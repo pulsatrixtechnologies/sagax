@@ -1,4 +1,5 @@
 /** ACP MCP gate broker and session mcpServers list. */
+import { argumentsDigest } from "../../approvals/unproven-rule.ts";
 import { chmodSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createServer as createNetServer, type Server as NetServer, type Socket } from "node:net";
@@ -114,7 +115,7 @@ export function createAcpMcp(deps: AcpMcpDeps) {
             tool: "other",
             summary: `${mcpTool}${preview}`.slice(0, 200),
             mcpTool,
-            ...(typeof ask.review === "string" && ask.review ? { input: ask.review.slice(0, 2000) } : {}),
+            ...(typeof ask.review === "string" && ask.review ? { input: ask.review.slice(0, 2000), inputDigest: argumentsDigest(mcpTool, { review: ask.review }) } : {}),
             sagaxGate: true,
             approvalScope: current.controlsHost ? "local-computer" : undefined,
             // never a session-wide grant: every call is its own card

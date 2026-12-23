@@ -34,6 +34,9 @@ export interface FakeOAuthMcpOptions {
   /** Queued answers for refresh_token grants (consumed in order). After the
    * queue is empty, behaviour falls back to refuseRefresh / valid refresh. */
   refreshAnswers?: FakeRefreshAnswer[];
+  /** Advertise client ID metadata documents and read one, at the address the
+   * client id names, on every authorization (null: nothing readable there). */
+  clientIdDocument?: (clientId: string) => Promise<Record<string, unknown> | null>;
 }
 
 export interface FakeOAuthMcp {
@@ -123,6 +126,7 @@ export async function startFakeOAuthMcp(options: FakeOAuthMcpOptions = {}): Prom
           response_types_supported: ["code"],
           code_challenge_methods_supported: options.noS256 ? ["plain"] : ["S256"],
           token_endpoint_auth_methods_supported: ["none", "client_secret_post"],
+          ...(options.clientIdDocument ? { client_id_metadata_document_supported: true } : {}),
           ...(options.offlineAccess ? { scopes_supported: ["notes:read", "offline_access"] } : {}),
         });
         return;
@@ -138,6 +142,14 @@ export async function startFakeOAuthMcp(options: FakeOAuthMcpOptions = {}): Prom
         if (q.get("response_type") !== "code" || q.get("code_challenge_method") !== "S256" || !q.get("code_challenge") || !q.get("state")) {
           send(400, { error: "invalid_request" });
           return;
+        }
+        if (options.clientIdDocument) {
+          const clientId = q.get("client_id") ?? "";
+          const document = clientId.startsWith("https://") ? await options.clientIdDocument(clientId) : null;
+          if (document?.client_id !== clientId || !(document.redirect_uris as unknown[])?.includes(q.get("redirect_uri"))) {
+            send(400, { error: "invalid_client" });
+            return;
+          }
         }
         const code = `code-${++counter}`;
         codes.set(code, { challenge: q.get("code_challenge")!, redirectUri: q.get("redirect_uri")!, clientId: q.get("client_id")!, resource: q.get("resource") ?? "" });

@@ -52,6 +52,40 @@ it("groups failures arriving in separate frames, with each run still reachable",
   expect(host.textContent).toBe("");
 });
 
+it("stays up while a menu inside it is open, then leaves once that menu closes", () => {
+  draw([failure(1)]);
+  const banner = host.querySelector("[data-transient-notice]")!;
+  const menu = document.createElement("button");
+  menu.setAttribute("aria-expanded", "true");
+  banner.append(menu);
+  act(() => vi.advanceTimersByTime(TRANSIENT_NOTICE_RULES.visibleMs));
+  expect(host.querySelector("[data-transient-notice]")).not.toBeNull();
+  menu.setAttribute("aria-expanded", "false");
+  act(() => vi.advanceTimersByTime(200));
+  expect(host.querySelector("[data-transient-notice]")).toBeNull();
+});
+
+it("stays up while focus is inside it, then leaves once focus moves on", () => {
+  draw([failure(1)]);
+  const close = host.querySelector<HTMLButtonElement>('[aria-label="Close"]')!;
+  close.focus();
+  act(() => vi.advanceTimersByTime(TRANSIENT_NOTICE_RULES.visibleMs));
+  expect(host.querySelector("[data-transient-notice]")).not.toBeNull();
+  close.blur();
+  act(() => vi.advanceTimersByTime(200));
+  expect(host.querySelector("[data-transient-notice]")).toBeNull();
+});
+
+it("does not extend the deadline when focus leaves before it", () => {
+  draw([failure(1)]);
+  const close = host.querySelector<HTMLButtonElement>('[aria-label="Close"]')!;
+  close.focus();
+  act(() => vi.advanceTimersByTime(1_000));
+  close.blur();
+  act(() => vi.advanceTimersByTime(TRANSIENT_NOTICE_RULES.visibleMs - 1_000));
+  expect(host.querySelector("[data-transient-notice]")).toBeNull();
+});
+
 it("expires the whole burst once, without extending the first banner's timer", () => {
   const first = failure(1);
   draw([first]);

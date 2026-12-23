@@ -12218,6 +12218,22 @@
         }
       }
     },
+    "An administrator's key": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La clé d'un administrateur"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A chave de um administrador"
+          }
+        }
+      }
+    },
     "An agent is working. Update will be available when every agent is done. Your files and logins stay, installed apps and packages are removed.": {
       "localizations": {
         "en": {
@@ -36837,6 +36853,22 @@
         }
       }
     },
+    "Getting secure entry ready…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Préparation de la saisie sécurisée…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparando a digitação segura…"
+          }
+        }
+      }
+    },
     "Getting started": {
       "localizations": {
         "en": {
@@ -58612,6 +58644,22 @@
         }
       }
     },
+    "One more step on this device": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encore une étape sur cet appareil"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mais uma etapa neste aparelho"
+          }
+        }
+      }
+    },
     "One of your rules": {
       "localizations": {
         "en": {
@@ -58784,6 +58832,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Seule une personne connectée avec Pulsatrix peut changer cette photo."
+          }
+        }
+      }
+    },
+    "Only an administrator of this server can provide this key.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seul un administrateur de ce serveur peut fournir cette clé."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Só um administrador deste servidor pode fornecer esta chave."
           }
         }
       }
@@ -62237,38 +62301,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Parear de novo"
-          }
-        }
-      }
-    },
-    "Pair again by QR code, or finish on your computer.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jumelle de nouveau avec le code QR, ou termine sur ton ordinateur."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pareie de novo por QR code, ou conclua no seu computador."
-          }
-        }
-      }
-    },
-    "Pair again to enter here": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jumelle de nouveau pour saisir ici"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pareie de novo para digitar aqui"
           }
         }
       }
@@ -74582,6 +74614,22 @@
         }
       }
     },
+    "Saved securely on your server.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistré de façon sécurisée sur ton serveur."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvo com segurança no seu servidor."
+          }
+        }
+      }
+    },
     "Saved securely. The task resumed.": {
       "localizations": {
         "fr": {
@@ -85718,6 +85766,13 @@
         }
       }
     },
+    "Text continues below": {
+      "localizations": {
+        "en": { "stringUnit": { "state": "translated", "value": "Text continues below" } },
+        "fr": { "stringUnit": { "state": "translated", "value": "Le texte continue plus bas" } },
+        "pt-BR": { "stringUnit": { "state": "translated", "value": "O texto continua abaixo" } }
+      }
+    },
     "Text fade threshold": {
       "localizations": {
         "fr": {
@@ -91108,6 +91163,22 @@
         }
       }
     },
+    "This device was paired before secure entry existed. Connect it once over Tailscale, or scan a new code from Remote access in your computer's settings.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cet appareil a été jumelé avant l'arrivée de la saisie sécurisée. Connecte-le une fois par Tailscale, ou scanne un nouveau code dans Accès à distance, dans les réglages de ton ordinateur."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este aparelho foi pareado antes de existir a digitação segura. Conecte-o uma vez pelo Tailscale ou escaneie um novo código em Acesso remoto, nos ajustes do seu computador."
+          }
+        }
+      }
+    },
     "This device was removed from the computer. Pair it again to reconnect.": {
       "localizations": {
         "fr": {
@@ -91820,22 +91891,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cette page veut ouvrir :"
-          }
-        }
-      }
-    },
-    "This pairing predates secure phone entry. Scan a fresh QR from Sagax, or finish this request on your computer.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ce jumelage est antérieur à la saisie sécurisée sur téléphone. Balaie un nouveau code QR dans Sagax, ou termine cette demande sur ton ordinateur."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Este pareamento é anterior à digitação segura pelo telefone. Escaneie um novo QR do Sagax ou conclua esta solicitação no seu computador."
           }
         }
       }
@@ -96552,6 +96607,38 @@
         }
       }
     },
+    "Update Sagax on your computer, then come back to this card. You can also finish there.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mets Sagax à jour sur ton ordinateur, puis reviens à cette carte. Tu peux aussi terminer là-bas."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atualize o Sagax no seu computador e volte a este cartão. Você também pode terminar lá."
+          }
+        }
+      }
+    },
+    "Update Sagax on your server, then come back to this card. You can also finish there.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mets Sagax à jour sur ton serveur, puis reviens à cette carte. Tu peux aussi terminer là-bas."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atualize o Sagax no seu servidor e volte a este cartão. Você também pode terminar lá."
+          }
+        }
+      }
+    },
     "Update the template": {
       "localizations": {
         "en": {
@@ -97190,6 +97277,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Usar outro computador"
+          }
+        }
+      }
+    },
+    "Use Apple Passwords, 1Password, Bitwarden, or paste. The value goes to your server over an encrypted connection and is never added to chat.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utilise Mots de passe d'Apple, 1Password, Bitwarden, ou colle la valeur. Elle va à ton serveur par une connexion chiffrée et n'est jamais ajoutée à la conversation."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use o Apple Senhas, 1Password, Bitwarden ou cole. O valor vai para o seu servidor por uma conexão criptografada e nunca é adicionado à conversa."
           }
         }
       }
@@ -98697,6 +98800,262 @@
           "stringUnit": {
             "state": "translated",
             "value": "Voix : xAI"
+          }
+        }
+      }
+    },
+    "Voice: %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voice: %@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Voix : %@"
+          }
+        }
+      }
+    },
+    "The voice you chose for calls (%@) is not reachable. Check its connection, or pick another one in Settings > Providers > Voice on your computer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The voice you chose for calls (%@) is not reachable. Check its connection, or pick another one in Settings > Providers > Voice on your computer."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La voix choisie pour tes appels (%@) est injoignable. Vérifie sa connexion, ou choisis-en une autre dans Réglages > Fournisseurs > Voix sur ton ordinateur."
+          }
+        }
+      }
+    },
+    "The voice you chose for calls (%@) has no key you can use. Add one, or pick another voice in Settings > Providers > Voice on your computer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The voice you chose for calls (%@) has no key you can use. Add one, or pick another voice in Settings > Providers > Voice on your computer."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La voix choisie pour tes appels (%@) n'a aucune clé utilisable. Ajoutes-en une, ou choisis une autre voix dans Réglages > Fournisseurs > Voix sur ton ordinateur."
+          }
+        }
+      }
+    },
+    "%@ xAI could not take the call either.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ xAI could not take the call either."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ xAI n'a pas pu prendre l'appel non plus."
+          }
+        }
+      }
+    },
+    "%@ This call runs on xAI.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ This call runs on xAI."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Cet appel passe par xAI."
+          }
+        }
+      }
+    },
+    "xAI could not take this call. It goes on with %@.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "xAI could not take this call. It goes on with %@."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "xAI n'a pas pu prendre cet appel. Il continue avec %@."
+          }
+        }
+      }
+    },
+    "the organization's %@ key%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "the organization's %@ key%@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "la clé %@ de l'organisation%@"
+          }
+        }
+      }
+    },
+    "this server's %@ key%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "this server's %@ key%@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "la clé %@ de ce serveur%@"
+          }
+        }
+      }
+    },
+    "your %@ key%@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "your %@ key%@"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ta clé %@%@"
+          }
+        }
+      }
+    },
+    "Ask an admin, or add your own %@ key in Settings > Providers.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ask an admin, or add your own %@ key in Settings > Providers."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demande à un admin, ou ajoute ta propre clé %@ dans Réglages > Fournisseurs."
+          }
+        }
+      }
+    },
+    "Add credits to that %@ account, or change the key in Settings > Providers.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Add credits to that %@ account, or change the key in Settings > Providers."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ajoute des crédits à ce compte %@, ou change la clé dans Réglages > Fournisseurs."
+          }
+        }
+      }
+    },
+    "%@ has no credits left for %@. %@ The answers stay in the chat.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ has no credits left for %@. %@ The answers stay in the chat."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ n'a plus de crédits pour %@. %@ Les réponses restent dans le chat."
+          }
+        }
+      }
+    },
+    "%@ rejected %@: invalid, revoked, or without voice permission. %@ The answers stay in the chat.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ rejected %@: invalid, revoked, or without voice permission. %@ The answers stay in the chat."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ a refusé %@ : invalide, révoquée ou sans permission pour la voix. %@ Les réponses restent dans le chat."
+          }
+        }
+      }
+    },
+    "%@ is rate-limiting %@. It comes back by itself; the answers stay in the chat.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is rate-limiting %@. It comes back by itself; the answers stay in the chat."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ limite le débit de %@. Ça revient tout seul; les réponses restent dans le chat."
+          }
+        }
+      }
+    },
+    "%@ voice is not answering right now. The answers stay in the chat.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ voice is not answering right now. The answers stay in the chat."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La voix %@ ne répond pas en ce moment. Les réponses restent dans le chat."
+          }
+        }
+      }
+    },
+    "%@ no longer has the chosen voice. Pick another one in the call settings.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ no longer has the chosen voice. Pick another one in the call settings."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ n'a plus la voix choisie. Choisis-en une autre dans les réglages de l'appel."
           }
         }
       }
@@ -104289,6 +104648,22 @@
         }
       }
     },
+    "Your computer can't take this yet": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton ordinateur ne peut pas encore recevoir ceci"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seu computador ainda não pode receber isto"
+          }
+        }
+      }
+    },
     "Your computer could not open its credential store, so it cannot say which accounts are connected. Nothing has been disconnected. Restarting Sagax on your computer usually clears this.": {
       "localizations": {
         "fr": {
@@ -105020,6 +105395,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Votre clé de sécurité n'a pas confirmé. Rien n'a été approuvé."
+          }
+        }
+      }
+    },
+    "Your server can't take this yet": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton serveur ne peut pas encore recevoir ceci"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seu servidor ainda não pode receber isto"
           }
         }
       }
@@ -117853,6 +118244,22 @@
         }
       }
     },
+    "shortcuts.hint.visitPlaces": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chats and pages"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversations et pages"
+          }
+        }
+      }
+    },
     "shortcuts.hint.toggleSidebar": {
       "localizations": {
         "en": {
@@ -118169,6 +118576,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Écran du bot"
+          }
+        }
+      }
+    },
+    "shortcuts.item.visitHistory": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back / forward"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reculer ou avancer"
           }
         }
       }

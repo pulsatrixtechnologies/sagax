@@ -580,6 +580,12 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["POST"], path: /^\/api\/routines$/ },
   { methods: ["GET", "PATCH", "DELETE"], path: /^\/api\/routines\/[\w-]+$/ },
   { methods: ["POST"], path: /^\/api\/routines\/[\w-]+\/(?:run|check)$/ },
+  // Adopting a routine (server/routes/routine-adoption.ts): the bot's owner
+  // takes a routine as their own, on their own sign-in in the app. The
+  // handler answers only that owner (never an act-as session, a bot, or
+  // anyone else), so a person adopts a routine of their own bot without an
+  // administrator.
+  { methods: ["GET", "POST"], path: /^\/api\/routines\/[\w-]+\/adoption$/ },
   // #4558: the person's own "always" answers on a routine's cards
   // (routes/routine-always-choices.ts): the handler answers only the
   // routine's person, anyone else (an admin included) gets 404

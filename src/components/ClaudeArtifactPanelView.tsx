@@ -26,7 +26,7 @@ import { useStoreOptional } from "@/state/store";
 import { ClaudeArtifactCard, ClaudeArtifactConsentCard, OpenButton, SagaxCopyButton, useSagaxCopy } from "./ClaudeArtifactCard";
 import { PAGE_ROUND_BUTTON, PageHeader } from "./PageHeader";
 import { PageTitlePill } from "./PageViewer";
-import { widgetFrameAttributes } from "./WidgetFrame";
+import { widgetSandboxAttributes } from "./WidgetHost";
 
 /** The round Back of a reading in the bot panel: the Library list, or the
  * panel's tab when the reading came from elsewhere. */
@@ -57,7 +57,7 @@ export function ClaudeArtifactFrame({ html, title }: { html: string; title: stri
     // a browser's plain canvas (the system Canvas colour, light) behind a
     // page that paints no ground of its own, in every skin
     <div className="flex min-h-0 flex-1 flex-col bg-[color:Canvas] [color-scheme:light]">
-      <iframe key={resets} ref={frame} {...widgetFrameAttributes(srcDoc, t("rich.artifact.aria", { title }))} loading="eager"
+      <iframe key={resets} ref={frame} {...widgetSandboxAttributes(t("rich.artifact.aria", { title }))} srcDoc={srcDoc} loading="eager"
         data-claude-artifact-frame=""
         onLoad={() => {
           loads.current += 1;

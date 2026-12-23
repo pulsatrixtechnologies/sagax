@@ -185,6 +185,12 @@ final class DesktopSettingsTests: XCTestCase {
 
     func testBackupExportRequestsAndFileName() throws {
         XCTAssertThrowsError(try client.exportWorkspaceBackupRequest(password: "short"))
+        let asked = try client.exportWorkspaceBackupRequest(password: "twelve chars!", job: "fixture-job")
+        XCTAssertEqual(asked.url?.path, "/api/workspace-backup/export-jobs/fixture-job")
+        let waiting = WorkspaceBackupExportStatus(state: "waiting")
+        XCTAssertNil(try waiting.ready())
+        XCTAssertEqual(try WorkspaceBackupExportStatus(state: "ready", id: "a1").ready()?.id, "a1")
+        XCTAssertThrowsError(try WorkspaceBackupExportStatus(state: "failed", status: 409).ready())
         let request = try client.exportWorkspaceBackupRequest(password: "twelve chars!")
         XCTAssertEqual(request.httpMethod, "POST")
         XCTAssertEqual(request.url?.path, "/api/workspace-backup/export")

@@ -23,6 +23,7 @@ import { CAP_EVENT_MESSAGE, CAP_HELLO_MESSAGE, CAP_MESSAGE, CAP_READY_MESSAGE, C
 import { PAGE_MODE_EXIT_MESSAGE, PAGE_SELECTION_MESSAGE } from "../../shared/page-selection.ts";
 import { ANNOTATE_FOCUS_MESSAGE, ANNOTATE_FOUND_MESSAGE, ANNOTATE_MARKS_MESSAGE, ANNOTATE_MODE_MESSAGE, ANNOTATE_SELECT_MESSAGE, THREAD_LIMITS } from "../../shared/page-threads.ts";
 import { PAGE_TYPING_MESSAGE } from "../../shared/page-changed.ts";
+import { PERSON_PRESSED_SOURCE } from "../../shared/person-press.ts";
 import { PAGE_ANNOTATION_MESSAGE, PAGE_BANNER_NAME_MAX, PAGE_HEIGHT_MAX, PAGE_LIMITS, PAGE_OPEN_MESSAGE, PAGE_SCROLL_MAX, PAGE_SCROLL_MESSAGE, PAGE_SCROLL_INSET_MESSAGE, PAGE_SIZE_ASK, PAGE_SIZE_MESSAGE, pageCsp, pageFrameSandbox, pageIsHtml, type PageAppearance, type PageKind, type PageTheme, type ReaderComment } from "../../shared/published-pages.ts";
 
 /** Server side, before every HTML version is served: no element that can
@@ -204,15 +205,16 @@ export const REPORT_SIZE_SOURCE = String.raw`(function(){"use strict";var last="
  * Hash links (#slide-n) stay in the frame. */
 export const OPEN_BRIDGE_SOURCE = String.raw`(function(){"use strict";
 function ok(u){if(typeof u!=="string"||!u||u.charAt(0)==="#")return null;try{var x=new URL(u);if(x.username||x.password)return null;if(x.protocol==="https:"||x.protocol==="http:")return x.hostname?x.href:null;if(x.protocol==="mailto:")return x.href}catch(e){}return null}
-function ask(u){var href=ok(u);if(!href)return false;try{parent.postMessage({type:"${PAGE_OPEN_MESSAGE}",url:href},"*")}catch(e){}try{if(window.top&&window.top!==window)window.top.postMessage({type:"${PAGE_OPEN_MESSAGE}",url:href},"*")}catch(e){}return true}
+function ask(u){var href=ok(u);if(!href)return false;try{parent.postMessage({type:"${PAGE_OPEN_MESSAGE}",url:href},{targetOrigin:"*",includeUserActivation:true})}catch(e){}try{if(window.top&&window.top!==window)window.top.postMessage({type:"${PAGE_OPEN_MESSAGE}",url:href},{targetOrigin:"*",includeUserActivation:true})}catch(e){}return true}
 addEventListener("click",function(e){var t=e.target;while(t&&t.nodeType===1&&String(t.localName).toLowerCase()!=="a")t=t.parentElement;if(!t||String(t.localName).toLowerCase()!=="a")return;if(ask(t.getAttribute("href"))){e.preventDefault();e.stopPropagation()}},true);
 try{window.open=function(u){ask(typeof u==="string"?u:"");return null}}catch(e){}
 })();`;
 
 /** The wrapper opens a validated URL the page frame posted (system browser
- * via window.open; Electron's setWindowOpenHandler routes it out). */
+ * via window.open; Electron's setWindowOpenHandler routes it out), after a
+ * real click in it only (shared/person-press.ts). */
 export const WRAPPER_OPEN_SOURCE = String.raw`(function(){"use strict";
-addEventListener("message",function(e){var f=document.querySelector("iframe");if(!f||e.source!==f.contentWindow)return;var d=e.data;if(!d||d.type!=="${PAGE_OPEN_MESSAGE}"||typeof d.url!=="string")return;try{var u=new URL(d.url);if(u.username||u.password)return;if(u.protocol!=="https:"&&u.protocol!=="http:"&&u.protocol!=="mailto:")return;if((u.protocol==="https:"||u.protocol==="http:")&&!u.hostname)return;window.open(u.href,"_blank","noopener,noreferrer")}catch(x){}});
+addEventListener("message",function(e){var f=document.querySelector("iframe");if(!f||e.source!==f.contentWindow)return;var d=e.data;if(!d||d.type!=="${PAGE_OPEN_MESSAGE}"||typeof d.url!=="string"||!${PERSON_PRESSED_SOURCE})return;try{var u=new URL(d.url);if(u.username||u.password)return;if(u.protocol!=="https:"&&u.protocol!=="http:"&&u.protocol!=="mailto:")return;if((u.protocol==="https:"||u.protocol==="http:")&&!u.hostname)return;window.open(u.href,"_blank","noopener,noreferrer")}catch(x){}});
 })();`;
 
 /** The anchor of a selection, shared by the frame's bridges (#4099), in two

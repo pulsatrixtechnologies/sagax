@@ -1572,12 +1572,14 @@ Content-Type: application/json
 - `GET /api/org/link/call-voice` is a WebSocket. Its credential is
   `Authorization: Bearer <ticket>`, never the link token (`401` without a
   valid ticket, `404` on a server that is not linked). The first frame is
-  `{"type":"start","bot":"<bot id>","language":"fr"|"en","checks":true}`;
+  `{"type":"start","bot":"<bot id>","language":"fr"|"en","checks":true,"identifiedBy":"attested"|"pin"}`;
   the answer comes within a few seconds:
   `{"type":"ready","callId","provider","sampleRate":8000,"encoding":"mulaw","checks":true}`
   or `{"type":"refused","code"}` then the close (`not_selected`: the bot's
   voice is not one this server speaks for; `voice_unreachable`: it does not
-  answer now; `no_such_bot`; `person_unavailable`; `invalid_start`).
+  answer now; `no_such_bot`; `person_unavailable`; `invalid_start`; `caller_unproven`:
+  `identifiedBy` does not say what proves the caller, and the line answers
+  with its own voice).
   With `checks`, every request of the person is shown to the line before
   the bot gets it, `{"type":"request","id","text"}`, and nothing of the
   line's audio is heard until the line answers

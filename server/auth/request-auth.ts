@@ -422,6 +422,7 @@ export const PERMISSION_ROUTES: ReadonlyArray<{ methods: readonly string[]; path
   { methods: ["POST"], path: /^\/api\/browser-engine\/install$/, permission: "host.shell" },
   // backup.workspace: the export, never the restore
   { methods: ["GET", "POST"], path: /^\/api\/workspace-backup\/(?:status|client-state|export|download\/[\w.-]{1,200})$/, permission: "backup.workspace" },
+  { methods: ["GET", "POST", "DELETE"], path: /^\/api\/workspace-backup\/export-jobs\/[\w-]+$/, permission: "backup.workspace" },
   // server.settings
   // 2026-10-22 the config write opens to EITHER server.settings (the
   // whole installation) OR server.experimental (the switches of Settings >

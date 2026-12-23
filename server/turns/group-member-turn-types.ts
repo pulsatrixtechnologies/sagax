@@ -117,6 +117,7 @@ export type GroupMemberTurnHost = {
   groupSpeakers: any,
   guardTurnDispatch: any,
   guestDrivenTurns: any,
+  unprovenTurns?: Map<string, { generation: string; source: string }>,
   guestEngineRefusal: any,
   harnessCommandSource: any,
   harnessCommands: any,

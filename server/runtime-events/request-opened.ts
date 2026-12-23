@@ -23,6 +23,7 @@ import {
 } from "../approvals/owner-autonomy.ts";
 import {
   cardRuleCandidate,
+  unprovenRuleCandidate,
   folderRuleCandidate,
   matchOwnerRule,
   ownerDecision,
@@ -30,6 +31,7 @@ import {
   ruleInputFor,
 } from "../approvals/owner-approval.ts";
 import { appendDecision, decisionCall } from "../decision-log.ts";
+import { previewIsPartial } from "../tools/tool-summary.ts";
 import { allowSavedPermission } from "../turns/saved-permission-pass.ts";
 import { cardStandingGrants, orgServerExecRouting } from "../exec-target.ts";
 import { HOST_RUN_REASONS } from "../engines/engine-access.ts";
@@ -72,6 +74,15 @@ export function customRuleCallOf(event: any, defaultInstanceId: string): CustomR
     summary: event.summary,
   };
 }
+
+/** A line nothing proves the sender of (a text, a call known by the number it shows): each action is a card, and only what
+ * the person always allowed for that very request from that source answers (D-20261222-102). `unprovenBy`: that source.
+ * Its card is the person's, as in their own turn: the place it acts on is still theirs, never an admin's (`notTheirs`). */
+function unprovenCall(host: any, threadId: string, guestDriven: boolean): { unprovenBy: string | null; notTheirs: boolean } {
+  return { unprovenBy: host.botmailConfined.unprovenBy?.(threadId) ?? null, notTheirs: guestDriven && host.botmailConfined.cards?.(threadId) !== true };
+}
+/** Such a turn asks for every built-in: a read of a file in its own folder is no action to confirm; a command is. */
+const readsOwnFolder = (event: any): boolean => event.launchFolderRead === true && !event.command;
 
 export function handleRequestOpened(event: any, ctx: any, host: any): void {
   const {
@@ -120,6 +131,7 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
       // A mail-woken routine run (S2) is held the same way: Ask, and no rule
       // the owner saved answers for it.
       const guestDriven = host.cloudGuestDriven(event.threadId) || host.botmailConfined(event.threadId);
+      const { unprovenBy, notTheirs } = unprovenCall(host, event.threadId, guestDriven);
       const ownApprovalMode = (who: BotRecord) => host.approvalModeForTurn(who, host.isInternalTurn(event.threadId), event.threadId);
       // A room turn runs at the level it was sent with, which a Chief's
       // handoff may have raised (roomTurnApprovalMode). The bot's own level
@@ -198,7 +210,7 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
       // 2026-10-16: a tool of the owner's own isolated environment (their
       // server environment, their Local VM), mounted for this turn, runs
       // unasked while the organization allows it (member-environment.ts).
-      const ownEnvironment = Boolean(permission && asker && event.requestId && host.ownEnvironmentRequest(asker, event.threadId, event.mcpTool ?? event.tool, guestDriven));
+      const ownEnvironment = Boolean(permission && asker && event.requestId && host.ownEnvironmentRequest(asker, event.threadId, event.mcpTool ?? event.tool, notTheirs));
       // 2026-10-16 security review: what Sagax may answer by itself (its own
       // tools, the owner's environment) is held for a card when the person
       // protects one of the call's classes with a security key, so that
@@ -262,7 +274,7 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
       // at their own level, never an admin's; and an owner who holds
       // host.commands (given in Perspicax) answers the server commands of
       // their own bots.
-      const destination = permission && asker && event.requestId ? host.destinationOfCall(asker, event.threadId, event.mcpTool ?? event.tool, guestDriven) : null;
+      const destination = permission && asker && event.requestId ? host.destinationOfCall(asker, event.threadId, event.mcpTool ?? event.tool, notTheirs) : null;
       const ownDestination = Boolean(destination);
       // 2026-10-19 (PR 3): on a bot someone else owns, the speaker's own
       // destination is the speaker's card.
@@ -296,7 +308,7 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
       // place it picks keeps its own rules (member-environment.ts
       // ownComputerChoiceCall).
       const ownComputerChoice = Boolean(permission && asker && event.requestId && !host.foreignToolSpelling(event.mcpTool ?? event.tool, foreignServers)
-        && host.ownComputerChoiceRequest(asker, event.threadId, event.mcpTool ?? event.tool, cardAnswerer, guestDriven));
+        && host.ownComputerChoiceRequest(asker, event.threadId, event.mcpTool ?? event.tool, cardAnswerer, notTheirs));
       const serverLevelReason = memberAsker && asker ? host.memberBotAdminReason({
         tool: event.mcpTool ?? event.tool, command: event.command,
         // #1169: a file view names its path in its arguments
@@ -369,7 +381,7 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
       // A phone call's turn asks for every built-in only so the call's line
       // sees it first (voice/call-line-check.ts callLineLaunchRead): a read
       // the engine runs unasked at Ask is answered as it would be there.
-      const launchRead = Boolean(asker && !guestDriven && !strictCard && !foreignDestination && callLineLaunchRead(host, event));
+      const launchRead = Boolean(asker && !strictCard && !foreignDestination && (guestDriven ? unprovenBy !== null && readsOwnFolder(event) : callLineLaunchRead(host, event)));
       const attachmentRead = Boolean(ownDestination && asker && !strictCard && destinationOrigin === "owner" && ownAttachmentRead({
         tool: event.mcpTool ?? event.tool,
         input: typeof event.input === "string" ? event.input : undefined,
@@ -467,7 +479,7 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
           break;
         }
       }
-      decideRequestOpened(event, ctx, host, { adminApproval, adminReason: serverLevelReason, asker, attachmentRead, cardAnswerer, destination, destinationAnswerer, destinationOrigin, effectiveApprovalMode, emailDraftCall, xPostCall, emailDraftRequest, foreignDestination, gateGrantBlocked, grantsOffered, guestDriven, internalTool, launchRead, memberAsker, ownComputerChoice, ownDestination, ownEnvironment, ownFilesRead, ownSandboxCall, permission, perspicaxSelfKind, readOnlyCommand, readOnlyText, safetyEffect, safetyWho, selfAnswerStepUp, serverCommandHolder, speakerEnvironmentRules, strictCard, unattended });
+      decideRequestOpened(event, ctx, host, { adminApproval, adminReason: serverLevelReason, asker, attachmentRead, cardAnswerer, destination, destinationAnswerer, destinationOrigin, effectiveApprovalMode, emailDraftCall, xPostCall, emailDraftRequest, foreignDestination, gateGrantBlocked, grantsOffered, guestDriven, internalTool, launchRead, memberAsker, ownComputerChoice, ownDestination, ownEnvironment, ownFilesRead, ownSandboxCall, permission, perspicaxSelfKind, readOnlyCommand, readOnlyText, safetyEffect, safetyWho, selfAnswerStepUp, serverCommandHolder, speakerEnvironmentRules, strictCard, unattended, unprovenBy });
       break;
     }
   }
@@ -476,7 +488,7 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
 /** The verdict half of request.opened: saved commands, custom and owner rules, then the card. */
 function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
   const { pushMessage } = ctx;
-  const { adminApproval, adminReason, asker, attachmentRead, cardAnswerer, destination, destinationAnswerer, destinationOrigin, effectiveApprovalMode, emailDraftCall, xPostCall, emailDraftRequest, foreignDestination, gateGrantBlocked, grantsOffered, guestDriven, internalTool, launchRead, memberAsker, ownComputerChoice, ownDestination, ownEnvironment, ownFilesRead, ownSandboxCall, permission, perspicaxSelfKind, readOnlyCommand, readOnlyText, safetyEffect, safetyWho, selfAnswerStepUp, serverCommandHolder, speakerEnvironmentRules, strictCard, unattended } = s;
+  const { adminApproval, adminReason, asker, attachmentRead, cardAnswerer, destination, destinationAnswerer, destinationOrigin, effectiveApprovalMode, emailDraftCall, xPostCall, emailDraftRequest, foreignDestination, gateGrantBlocked, grantsOffered, guestDriven, internalTool, launchRead, memberAsker, ownComputerChoice, ownDestination, ownEnvironment, ownFilesRead, ownSandboxCall, permission, perspicaxSelfKind, readOnlyCommand, readOnlyText, safetyEffect, safetyWho, selfAnswerStepUp, serverCommandHolder, speakerEnvironmentRules, strictCard, unattended, unprovenBy } = s;
       const command = permission && asker && event.requestId && !event.requiresExplicitApproval && event.command && !strictCard && !guestDriven
         ? host.commandAllowlistCandidate({ ...event.command, providerInstanceId: event.providerInstanceId ?? asker.modelSelection.instanceId })
         // #1098: a command in the person's own sandbox can be saved too
@@ -588,7 +600,9 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
           // (sagax-internal-tools.ts) on any engine and at any level, except
           // a Data call that is not visibly contained, a send, a rule change or a
           // class the person protects with a security key.
-          sagaxInternal: !strictCard && !guestDriven && !event.requiresExplicitApproval && internalTool !== null
+          // On a text's turn this server's own tools ask in the app at their route, once (unproven-action.ts).
+          sagaxInternal: !strictCard && !event.requiresExplicitApproval && internalTool !== null
+            && (!guestDriven || (internalTool === "agents" && host.botmailConfined.cards?.(event.threadId) === true))
             && host.sagaxInternalSelfAnswers(event.mcpTool ?? event.tool, typeof event.input === "string" ? event.input : undefined, asker ? host.dataSelfAnswerRoots(asker, event.threadId) : [], host.IDENTITY.kind === "perspicax"),
           // Only at Auto or Auto-accept edits, only the owner's own turn
           // (reads excepted), never a call a security key protects.
@@ -651,7 +665,8 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
         : undefined;
       const offeredApp = screenApp && host.appRuleOffered(screenApp) ? screenApp : undefined;
       const ownerCall = ownerLayer && asker
-        ? { ownerId: cardAnswerer, botOwnerId: host.effectiveBotOwner(asker), botId: asker.id, tool: ownerTool, ...(ruleInput !== undefined ? { input: ruleInput } : {}), ...(event.command?.cwd ? { cwd: event.command.cwd } : {}), ...(offeredApp ? { app: offeredApp } : {}), ...(ownSandboxCall ? { ownSandbox: true } : {}) }
+        ? { ownerId: cardAnswerer, botOwnerId: host.effectiveBotOwner(asker), botId: asker.id, tool: ownerTool, ...(ruleInput !== undefined ? { input: ruleInput } : {}), ...(event.command?.cwd ? { cwd: event.command.cwd } : {}), ...(offeredApp ? { app: offeredApp } : {}), ...(ownSandboxCall ? { ownSandbox: true } : {}),
+          ...(unprovenBy !== null ? { unprovenBy } : {}), ...(event.inputDigest ? { inputDigest: event.inputDigest } : {}) }
         : null;
       // 2026-10-17 (re-review of #690): the owner's permission mode (auto,
       // bypass) and Always allow rules never answer what Sagax itself would
@@ -786,7 +801,13 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
       // meet: a rule in words that asks first, or the organization's switch off
       const holdsBeforeAsk = alwaysAllowHolds({ customDecision, ownSandbox: ownSandboxCall });
       const ownerRuleCandidate0 = holdsBeforeAsk && ((owner?.kind === "card" && owner.reason !== "admin") || (strictCall && !baseVerdict?.approve))
-        ? cardRuleCandidate({
+        ? unprovenBy !== null ? unprovenRuleCandidate({
+          tool: ownerTool,
+          ...(typeof event.input === "string" ? { input: event.input } : {}),
+          ...(event.command?.command ? { command: event.command.command } : {}),
+          ...(event.command?.cwd ? { cwd: event.command.cwd } : {}),
+          ...(event.inputDigest ? { inputDigest: event.inputDigest } : {})
+        }, unprovenBy, host.serverApprovalWords(host.languageOfPerson(cardAnswerer))) : cardRuleCandidate({
           tool: ownerTool,
           ...(typeof event.input === "string" ? { input: event.input } : {}),
           ...(event.command?.command ? { command: event.command.command } : {}),
@@ -845,7 +866,8 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
         ? allowSavedPermission(host, {
           threadId: event.threadId,
           tools: [event.tool, event.mcpTool],
-          summary: typeof event.summary === "string" ? event.summary : "",
+          // a text's: the same call to the letter, not the same line on the card; none when it is not known whole
+          summary: `${typeof event.summary === "string" ? event.summary : ""}${unprovenBy === null ? "" : `\0${event.input && !previewIsPartial(event.input) ? event.input : `?${event.requestId}`}`}`,
           safety: safetyEffect?.kind === "stop" ? "stop" : safetyEffect?.kind === "hold" ? "hold" : "ok",
           alreadyApproved: Boolean(verdict?.approve),
           canRespond: typeof answeringInstance?.adapter?.respondToRequest === "function",

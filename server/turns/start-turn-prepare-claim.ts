@@ -121,6 +121,7 @@ export function createPrepareClaimStartTurn(host: StartTurnHost) {
   }
   // Guest-driven for as long as it runs, wherever it runs (cloudGuestDriven).
   if (state.guestConfined) guestDrivenTurns.set(state.threadId, state.dispatchClaimId);
+  if (state.unprovenBy) host.unprovenTurns?.set(state.threadId, { generation: state.dispatchClaimId, source: state.unprovenBy });
   state.resourceOwner= { threadId: state.threadId, generation: state.dispatchClaimId };
   turnResourceOwners.set(state.threadId, state.resourceOwner);
   directTurnGenerationByThread.set(state.threadId, state.dispatchClaimId);

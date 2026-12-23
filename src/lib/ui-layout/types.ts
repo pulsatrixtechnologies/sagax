@@ -13,6 +13,7 @@ export const ZONE_IDS = [
   "botPage",
   "botPanelSections",
   "botPanelButtons",
+  "routineNotice",
   // a layout's own list of places (src/lib/places.ts, #8300)
   "places",
   "appearanceChoices",
@@ -71,6 +72,7 @@ export const CONVERSATION_HEADER_COMPONENT_IDS = [
 export type ConversationHeaderComponentId = (typeof CONVERSATION_HEADER_COMPONENT_IDS)[number];
 
 /** Bot page (profile tabs + General cards) and bot panel tab pills. */
+export const MEMORY_GAUGE_IDS = ["memory:pressure", "memory:meters"] as const;
 export const BOT_PAGE_COMPONENT_IDS = [
   "tab:general",
   "tab:outcomes",
@@ -84,6 +86,7 @@ export const BOT_PAGE_COMPONENT_IDS = [
   "panel:activity",
   "panel:library",
   "panel:coding",
+  ...MEMORY_GAUGE_IDS,
 ] as const;
 export type BotPageComponentId = (typeof BOT_PAGE_COMPONENT_IDS)[number];
 

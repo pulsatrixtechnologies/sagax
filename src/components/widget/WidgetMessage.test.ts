@@ -200,13 +200,25 @@ describe("drawing a widget", () => {
     mount(row(sample("kitchenSink")));
     expect(find("img")).toBeNull();
     act(() => find<HTMLButtonElement>(`button[title="${t("attach.externalHidden")}"]`)!.click());
-    const image = find<HTMLImageElement>("img")!;
+    // The page itself never draws an outside address (shared/page-policy.ts):
+    // the image stands where the <img> stood, in the frame of its own
+    // (OutsideImage), loaded lazily.
+    expect(find("img")).toBeNull();
+    const frame = find<HTMLIFrameElement>('iframe[data-outside-picture="https://mausbot.com/og.png"]')!;
+    expect(frame).not.toBeNull();
+    expect(frame.getAttribute("loading")).toBe("lazy");
+    const box = frame.closest<HTMLElement>('[role="img"]')!;
+    expect(box.getAttribute("aria-label")).toBe("MausBot");
+    expect(Number.parseFloat(box.style.aspectRatio)).toBeCloseTo(16 / 9);
+    expect(box.style.borderRadius).toBe("12px");
+    // The frame's page loads the picture with no referrer.
+    const page = document.implementation.createHTMLDocument("");
+    Object.defineProperty(page, "location", { value: { pathname: "/outside-picture.html" } });
+    Object.defineProperty(frame, "contentDocument", { value: page });
+    act(() => frame.dispatchEvent(new Event("load")));
+    const image = page.querySelector("img")!;
     expect(image.getAttribute("src")).toBe("https://mausbot.com/og.png");
-    expect(image.getAttribute("alt")).toBe("MausBot");
-    expect(image.getAttribute("loading")).toBe("lazy");
-    expect(image.getAttribute("referrerpolicy")).toBe("no-referrer");
-    expect(Number.parseFloat(image.style.aspectRatio)).toBeCloseTo(16 / 9);
-    expect(image.style.borderRadius).toBe("12px");
+    expect(image.referrerPolicy).toBe("no-referrer");
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

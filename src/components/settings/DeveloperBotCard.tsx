@@ -8,28 +8,22 @@
  */
 import { useEffect, useState } from "react";
 
-import { useConfirm } from "@/components/ConfirmProvider";
 import { downloadBotZip, showBotZipExport } from "@/lib/bot-zip";
 import { takeDeveloperBot, useDeveloperBotRequest } from "@/lib/developer-bot-request";
 import { t } from "@/lib/i18n";
 import {
-  deleteMemoryDoc,
-  fetchMemoryOverview,
   fetchSemanticRecallStatus,
   semanticRecallConfig,
-  type MemoryFileInfo,
-  type MemoryOverview,
   type SemanticRecallStatus,
 } from "@/lib/memory";
-import { readableError } from "@/lib/plain-error";
 import { api, type Bot, type ConfigStatus } from "@/state/store";
 import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 
 import { AlwaysAllowedCard, WorkingFolder } from "../bot-settings/AccessSection";
 import { BotEventSubscriptions } from "../bot-settings/BotEventSubscriptions";
 import { BotWebhooks, canManageBotWebhooks } from "../bot-settings/BotWebhooks";
-import { MemoryFileRows, MemoryGauge, SemanticRecallCard } from "../bot-settings/MemorySectionParts";
-import { PaneSection } from "../bot-settings/PaneSection";
+import { MemorySection } from "../bot-settings/MemorySection";
+import { SemanticRecallCard } from "../bot-settings/MemorySectionParts";
 import { ToolSelectionCard } from "../bot-settings/ToolSelectionCard";
 import { useBotSettingsDerived } from "../bot-settings/useBotSettingsDerived";
 import { CompactRow, DescribedRow, PillSelect, PRIMARY_PILL, SettingsGroup, Switch } from "../SettingsPrimitives";
@@ -88,52 +82,20 @@ function DeveloperBotSections({ bot }: { bot: Bot }) {
   );
 }
 
-/** The memory's technical side: the size gauge, the daily logs (the bot's
- * own record, deleted here, read on the Memory page) and the embeddings
+/** The memory's technical side: the size gauge, the daily logs and the embeddings
  * endpoint of recall by meaning. */
 function DeveloperMemoryCards({ bot }: { bot: Bot }) {
   const state = useStoreFields("config");
   const dispatch = useStoreDispatch();
-  const confirm = useConfirm();
-  const [overview, setOverview] = useState<MemoryOverview | null>(null);
   const [semantic, setSemantic] = useState<SemanticRecallStatus | null>(null);
-  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    void fetchMemoryOverview(bot.id).then((next) => { if (live) setOverview(next); }).catch((e) => { if (live) setError(readableError(e)); });
     void fetchSemanticRecallStatus(bot.id).then((next) => { if (live) setSemantic(next); }).catch(() => {});
     return () => { live = false; };
   }, [bot.id]);
-  const openMemoryPage = () => {
-    dispatch({ type: "toggleAppSettings", open: false });
-    dispatch({ type: "toggleMemoryManager", open: true });
-  };
-  const remove = async (file: MemoryFileInfo) => {
-    if (!(await confirm({
-      title: t("botPanel.memory.confirmDelete", { name: file.name }),
-      confirmLabel: t("common.delete"),
-      tone: "danger",
-    }))) return;
-    setError(null);
-    try {
-      const { overview: next } = await deleteMemoryDoc(bot.id, file.path);
-      setOverview(next);
-    } catch (e) {
-      setError(readableError(e));
-    }
-  };
   return (
     <>
-      <PaneSection data-developer-memory-logs="" title={t("botPanel.memory.logs")} help={t("botPanel.memory.logsHint")}>
-        {overview && <div className="mb-3"><MemoryGauge index={overview.index} /></div>}
-        <MemoryFileRows
-          files={overview?.logs ?? []}
-          empty={overview ? t("botPanel.memory.noneYet") : t("botPanel.loading")}
-          onOpen={openMemoryPage}
-          onDelete={(file) => void remove(file)}
-        />
-        {error && <p role="alert" className="mt-2 text-[12.5px] text-danger">{error}</p>}
-      </PaneSection>
+      <MemorySection key={bot.id} bot={bot} dailyLogs />
       {semantic && (
         <SemanticRecallCard
           status={semantic}

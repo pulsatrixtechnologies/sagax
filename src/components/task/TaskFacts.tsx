@@ -9,6 +9,7 @@ import { ChevronRight, FileText } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { useLocalAbsoluteFileLink, useThreadFileLink } from "@/lib/thread-file-links";
+import { humanPath } from "@/lib/short-path";
 import { ChatFileLink } from "../ChatFileLink";
 import { GROUP_CARD } from "../SettingsPrimitives";
 
@@ -45,17 +46,28 @@ export function taskFacts({ startedAt, endedAt, duration, startedBy, botName, en
   return facts;
 }
 
+/** A file row's label: the path as a person reads it (a Sagax folder names
+ * itself, no id on screen; UX gate 2026-12-22), with a break opportunity at
+ * the last separator so the file name stays one run. The full path lives in
+ * the tooltip and Copy path. */
+function TaskFileLabel({ path }: { path: string }) {
+  const label = humanPath(path);
+  const cut = label.lastIndexOf("/");
+  if (cut < 0) return <>{label}</>;
+  return <>{label.slice(0, cut + 1)}<wbr />{label.slice(cut + 1)}</>;
+}
+
 /** A file the task touched: the chat's own file link when the app can open
  * it (the conversation serves it, or it is on this computer), else its path. */
 function TaskFile({ path, threadId }: { path: string; threadId?: string }) {
   const listed = useThreadFileLink(threadId, path, true);
   const absolute = useLocalAbsoluteFileLink(threadId ? path : "");
   const link = listed ?? absolute;
-  if (link) return <ChatFileLink link={link} row>{path}</ChatFileLink>;
+  if (link) return <ChatFileLink link={link} row><TaskFileLabel path={path} /></ChatFileLink>;
   return (
     <>
       <FileText size={12} aria-hidden="true" className="mt-[3px] shrink-0 text-ink-secondary" />
-      <span className="min-w-0 break-all font-mono" title={path}>{path}</span>
+      <span className="min-w-0 break-words font-mono" title={path}><TaskFileLabel path={path} /></span>
     </>
   );
 }

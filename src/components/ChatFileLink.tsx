@@ -158,7 +158,10 @@ export function ChatFileLink({ link, children, code = true, row = false }: { lin
   const trigger = props.ref;
   const label = t("fileLink.openAria", { name: file.name });
 
-  return <>
+  // A row keeps the link and its error status in one column (UX gate
+  // 2026-12-22): side by side in the list's flex row, the status squeezed
+  // to a 35 px column. break-words, not break-all: a file name stays whole.
+  const rowBody = <>
     <button
       {...props}
       type="button"
@@ -169,9 +172,12 @@ export function ChatFileLink({ link, children, code = true, row = false }: { lin
       className={cn(row ? "flex min-w-0 items-start gap-2 font-mono" : "inline break-words", !row && code && "ui-code-chip", "cursor-pointer text-start underline decoration-ink-tertiary/60 decoration-dotted underline-offset-[3px] hover:decoration-solid hover:decoration-accent [unicode-bidi:isolate]")}
       dir="ltr"
     >
-      <FileText size={12} aria-hidden className={row ? "mt-[3px] shrink-0 text-ink-secondary" : "me-1 inline-block align-[-1px] opacity-70"} />{row ? <span className="min-w-0 break-all">{children}</span> : children}
+      <FileText size={12} aria-hidden className={row ? "mt-[3px] shrink-0 text-ink-secondary" : "me-1 inline-block align-[-1px] opacity-70"} />{row ? <span className="min-w-0 break-words">{children}</span> : children}
     </button>
     {status}
+  </>;
+  return <>
+    {row ? <span className="flex min-w-0 flex-col">{rowBody}</span> : rowBody}
     {menu}
     {viewer === "html" && <HtmlFileDialog path={file.path} name={file.name} message={{ threadId, messageId: file.messageId }} returnFocus={trigger.current} onClose={() => setViewer(false)} />}
     {viewer === "markdown" && <MarkdownFileDialog path={file.path} name={file.name} message={{ threadId, messageId: file.messageId }} returnFocus={trigger.current} onClose={() => setViewer(false)} />}

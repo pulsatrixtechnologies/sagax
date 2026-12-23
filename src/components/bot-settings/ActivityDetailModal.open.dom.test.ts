@@ -8,6 +8,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { BotActivityDetail } from "../../../shared/bot-activity";
+import { containsUuid } from "../../../shared/human-id";
+import { setLocale, t } from "@/lib/i18n";
 import { initialState, type Bot } from "@/state/store";
 import { BotEditorStore } from "@/state/store";
 import { resetThreadFileLinks } from "@/lib/thread-file-links";
@@ -156,5 +158,90 @@ describe("an activity's files in the browser app", () => {
     flushSync(() => document.querySelector<HTMLButtonElement>("[data-task-facts] > button")!.click());
     await settle();
     expect(fileLink()?.textContent).toBe("Makefile");
+  });
+});
+
+// A workspace file's row: the person reads the folder, the id stays on the
+// tooltip and Copy path, the name stays one run, and a missing file says so
+// on its own line (the row is a column, not a squeezed flex sibling).
+const BOT_UUID = "5752d21c-e77c-4a83-84f0-66048216a5df";
+const THREAD_UUID = "d4eb1f10-ceef-428a-afdd-d53d1194c2e7";
+const WORKSPACE_FILE = `/Users/ann/Library/Application Support/Sagax/task-workspaces/${BOT_UUID}/${THREAD_UUID}/notes.md`;
+
+function textRuns(root: Element): string[] {
+  const runs: string[] = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let node = walker.nextNode();
+  while (node) {
+    if (node.textContent) runs.push(node.textContent);
+    node = walker.nextNode();
+  }
+  return runs;
+}
+
+describe("a workspace file row stays readable when the file is gone", () => {
+  async function openDetail(locale: "en" | "fr") {
+    setLocale(locale);
+    openLocalFile.mockImplementation(async () => "missing");
+    const item = { ...detail, files: [WORKSPACE_FILE] } as BotActivityDetail;
+    vi.stubGlobal("fetch", (input: RequestInfo | URL) => Promise.resolve(new Response(JSON.stringify(
+      String(input).includes("/files")
+        ? { files: [{ id: "f", messageId: "m", source: "written", path: WORKSPACE_FILE, name: "notes.md", at: 1, size: 1, available: true }] }
+        : { item },
+    ), { headers: { "content-type": "application/json" } })));
+    vi.stubGlobal("matchMedia", () => ({ matches: false, media: "", addEventListener() {}, removeEventListener() {} }));
+    const state = { ...initialState, bots: [bot], selectedId: bot.id, settingsOpen: true };
+    const value = { state, dispatch, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
+    const container = document.createElement("div");
+    document.body.append(container);
+    root = createRoot(container);
+    flushSync(() => root.render(createElement(BotEditorStore, {
+      value,
+      children: createElement(ActivityDetailPane, { item, wide: true, onClose: () => {}, onChanged: () => {} }),
+    })));
+    await settle();
+    flushSync(() => document.querySelector<HTMLButtonElement>("[data-task-facts] > button")!.click());
+    await settle();
+  }
+
+  afterEach(() => { setLocale("en"); });
+
+  async function shownRow(locale: "en" | "fr") {
+    await openDetail(locale);
+    const link = document.querySelector<HTMLButtonElement>("[data-task-facts] [data-file-link]")!;
+    const label = `${t("folder.conversation")}/notes.md`;
+    expect(link.textContent).toBe(label);
+    expect(containsUuid(link.textContent ?? "")).toBe(false);
+    expect(link.getAttribute("title")).toBe(WORKSPACE_FILE);
+    const name = link.querySelector("span")!;
+    expect(name.className).toContain("break-words");
+    expect(name.className).not.toContain("break-all");
+    expect(textRuns(name)).toContain("notes.md");
+    expect(name.querySelector("wbr")).not.toBeNull();
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    flushSync(() => { link.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, clientX: 8, clientY: 8 })); });
+    await settle();
+    const copy = [...document.querySelectorAll<HTMLButtonElement>('[data-file-link-menu] [role="menuitem"]')]
+      .find((item) => item.textContent === t("fileLink.copyPath"));
+    flushSync(() => copy!.click());
+    await settle();
+    expect(writeText).toHaveBeenCalledWith(WORKSPACE_FILE);
+    flushSync(() => link.click());
+    await settle();
+    const status = document.querySelector<HTMLElement>("[data-task-facts] [role='status']")!;
+    const row = status.closest("li")!;
+    expect(status.textContent).toBe(t("fileLink.missing"));
+    expect(status.parentElement).toBe(link.parentElement);
+    expect(status.parentElement).not.toBe(row);
+    expect(status.parentElement?.className).toContain("flex-col");
+  }
+
+  it("names the folder in English and puts the missing note on its own line", async () => {
+    await shownRow("en");
+  });
+
+  it("names the folder in French and puts the missing note on its own line", async () => {
+    await shownRow("fr");
   });
 });

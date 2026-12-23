@@ -8,7 +8,6 @@ import type { Bot } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
 import { CardCloseButton } from "./AskCard";
 import { PendingApprovalActions, PendingApprovalPanel, type Pending } from "./PendingApproval";
-import { reviewPrintOf } from "@/lib/request-review";
 import { heldXDraftOf, XHeldDraft } from "./XHeldDraft";
 
 export function InlineApproval({ pending, threadId, bot, askerName, groupId, conversationBotId, fallback, embedded = false }: {
@@ -87,8 +86,8 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
         // stay when the thread scrolls (#8500).
         <div data-approval-buttons="" inert={!canAnswer || covered} className={cn(
           !canAnswer && "invisible [&:not([inert])]:visible",
-          // over the composer the card scrolls: the answers of a request that is read first stay at its foot
-          fallback && reviewPrintOf(message.card) && "approval-float-fill sticky bottom-0 z-[1] shadow-[0_0.5rem_0_0_var(--color-composer)]",
+          // over the composer the card scrolls: its answers stay at its foot
+          fallback && "approval-float-fill sticky bottom-0 z-[1] shadow-[0_0.5rem_0_0_var(--color-composer)]",
         )}>
           {heldXDraftOf(message)
             ? <div className="px-4 pb-3 pt-2"><XHeldDraft message={message} threadId={askedIn} requestId={requestId} onDecided={decided} onDecideFailed={failed} /></div>

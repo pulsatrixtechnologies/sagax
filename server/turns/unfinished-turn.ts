@@ -301,7 +301,7 @@ function notACallItRan(tool: ToolRow, refused: ReadonlySet<ToolRow>): boolean {
   if (refused.has(tool)) return true;
   const name = tool.name?.trim() ?? "";
   if (!name || failedTurnCause(name) !== null || name.startsWith("notice:") || marksNoTool(tool)) return true;
-  if (/^(?:not run|refused)\b/i.test(name) || tool.ruleNotice || tool.roleNotice) return true;
+  if (/^(?:not run|refused)\b/i.test(name) || tool.ruleNotice?.outcome === "denied" || tool.roleNotice) return true;
   if (settledWithoutYes(name) || settledChipDeclined(name)) return true;
   const words = toolFailureText(tool.output)?.trim();
   return Boolean(words && (isEngineLimitWords(words) || PERSON_REFUSED.test(words) || bridgeRefusedLine(words)));

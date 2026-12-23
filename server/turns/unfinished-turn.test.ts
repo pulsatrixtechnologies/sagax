@@ -615,6 +615,15 @@ describe("decideUnfinishedTurn", () => {
     expect(decideUnfinishedTurn([tool("read_file", false), text("I can't read it.")], person)).toBe("give_up");
   });
 
+  it("a call a rule allowed ran: its failure is still continued, a rule's refusal is not", () => {
+    const ruled = (outcome: "approved" | "denied") => ({ role: "bot", kind: "activity", tool: { name: "read_file", ok: false, ruleNotice: { id: "r1", when: "reading a file", behavior: outcome === "denied" ? "deny" : "allow", botId: null, outcome } } } as Row);
+    const said = text("I can't read it.");
+    expect(decideUnfinishedTurn([ruled("approved"), said], person)).toBe("give_up");
+    expect(decideUnfinishedTurn([ruled("approved")], { ...person, automated: true })).toBe("after_tools");
+    expect(decideUnfinishedTurn([ruled("approved")], { ...person, ok: false })).toBe("tool_failure");
+    expect(decideUnfinishedTurn([ruled("denied"), said], person)).toBeNull();
+  });
+
   it("once per person's message: the continued turn is never continued again", () => {
     const guard = createUnfinishedTurnGuard();
     expect(guard.continued("t1", "u1")).toBe(false);

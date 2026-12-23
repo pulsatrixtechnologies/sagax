@@ -1,4 +1,4 @@
-import { Download, ChevronRight, MapPin } from "lucide-react";
+import { Download, ChevronRight, MapPin, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { fileExtension, sortFiles, threadFileUrl, type ThreadFile } from "@/lib/chat-files";
 import { downloadBlob } from "@/lib/diagram-view";
@@ -174,9 +174,15 @@ function Outputs({ bot, drafts }: { bot: Bot; drafts: Drafts }) {
   </>;
 }
 
-export function FinishedWork({ bot, drafts }: { bot?: Bot; drafts: Drafts }) {
+/** `onClose`, when the list is worn as a sheet (#8717, WorkReview), draws
+ * its close button beside the title. */
+export function FinishedWork({ bot, drafts, onClose }: { bot?: Bot; drafts: Drafts; onClose?: () => void }) {
   return <div data-layout-library="" role="tabpanel" className="min-h-0 flex-1 overflow-auto px-5 pb-6 pt-2">
-    <h1 className="mb-4 px-2 text-[22px] font-semibold">{t("finishedWork.title")}</h1>
+    <h1 className="mb-4 flex items-center justify-between gap-2 px-2 text-[22px] font-semibold">
+      <span className="min-w-0 truncate">{t("finishedWork.title")}</span>
+      {onClose && <button type="button" data-work-review-close="" aria-label={t("common.close")} onClick={onClose}
+        className="flex size-8 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-circle-hover hover:text-ink"><X size={18} aria-hidden="true" /></button>}
+    </h1>
     {bot ? <Outputs drafts={drafts} bot={bot} /> : empty()}
   </div>;
 }

@@ -1054,7 +1054,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
   // iframe widget or a chart is not torn down and rebuilt on each token.
   const components = useMemo<Components>(() => {
     const scopedMessage = threadId && messageId ? { threadId, messageId } : undefined;
-    const copyConversation = offerSagaxCopy && botId && scopedMessage ? { botId, threadId: scopedMessage.threadId } : undefined;
+    const copyConversation = offerSagaxCopy && botId && scopedMessage ? { botId, ...scopedMessage } : undefined;
     const pendingAt = (node: unknown) => {
       const offset = nodeOffset(node);
       return openFence >= 0 && offset !== undefined && offset >= openFence;

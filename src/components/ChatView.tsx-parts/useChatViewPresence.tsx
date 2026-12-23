@@ -70,7 +70,7 @@ export function useChatViewPresence({
   const submitEdit = useCallback(
     (messageId: string, text: string) => {
       setEditingId(null); // closes the editor first — a double Enter can't fork twice
-      dispatch({ type: "editMessage", botId: bot.id, threadId: bot.threadId, messageId, text });
+      dispatch({ type: "editMessage", botId: bot.id, threadId: bot.threadId, messageId, text, typed: true });
     },
     [bot.id, bot.threadId, dispatch],
   );
@@ -236,7 +236,7 @@ export function useChatViewPresence({
   // A theme that offers the accent choice (chat-accent.ts, #8695) follows it.
   const accent = useChatAccentStyle(MAUS_COLORS[bot.color]);
   const bubbleStyle = accent.style as CSSProperties;
-  const accentCards = accent.cards;
+  const accentOffered = accent.offered;
   // #2149: a window over this chat (coding, a bot-to-bot or routine
   // conversation) toggles the same panel from its pill, ends above this
   // composer, and closes when the person sends here.
@@ -255,6 +255,6 @@ export function useChatViewPresence({
     lastUserMessage, lastUserMessageHasAttachments,
     lastMessage, activity, waiting, onCall, liveShown, popping, presenceVisible,
     announcement, busySince, regenerate, currentLink, threadLink, latestPageVersion,
-    botPill, chatHeader, chatWindow, bubbleStyle, accentCards, Root, togglePanelFromPill,
+    botPill, chatHeader, chatWindow, bubbleStyle, accentOffered, Root, togglePanelFromPill,
   };
 }

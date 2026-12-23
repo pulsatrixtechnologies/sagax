@@ -29,6 +29,8 @@ import {
   routineRunReceipt,
 } from "./routine-run-internal.ts";
 import { PASS, type RouteHandler } from "./table.ts";
+import { routineAdoptionAnswer, type RoutineAdoptionDeps } from "./routine-adoption.ts";
+import { outsideWrite, ROUTINE_ADOPTION_OPEN } from "../routines/routine-origin.ts";
 import { routineScheduleCardZone, routineScheduleDates } from "../routines/routine-schedule-card.ts";
 import { cardLocale, routineScheduleSummary } from "../routines/routine-schedule-copy.ts";
 import { historyWriterOf } from "../history-writer.ts";
@@ -85,7 +87,11 @@ export interface RoutinesHttpDeps {
   actorKey(auth: RequestAuth & { kind: "session" }): string;
   nobodyKey(): string;
   withWriter<T>(writer: string, work: () => T): T;
-  routineActor(auth: RequestAuth): { actorPrincipalId: string } | undefined;
+  routineActor(auth: RequestAuth): { actorPrincipalId: string; through?: string } | undefined;
+  /** What a person's AI client is told of a routine it just made that runs without the saved secrets (server/routines/routine-origin.ts). */
+  withheldNotice?(auth: RequestAuth, routineId: string): string | undefined;
+  /** Adopting a routine (server/routes/routine-adoption.ts). */
+  adoption?: Pick<RoutineAdoptionDeps<Routine>, "open" | "view" | "adopt">;
   isTriggerSchedule(schedule: unknown): boolean;
   bindOwnedTrigger(routine: Routine): void;
   auditRunAs(auth: RequestAuth, routine: Routine, before: string | undefined): void;
@@ -209,11 +215,12 @@ export function createRoutinesHttpRoutes(deps: RoutinesHttpDeps): RouteHandler {
       }
       const writer = auth.kind === "session" ? deps.actorKey(auth) : deps.nobodyKey();
       const routine = deps.withWriter(writer, () =>
-        deps.create(body, undefined, { ...deps.routineActor(auth), ...runAsChoice }));
+        deps.create(body, undefined, { ...deps.routineActor(auth), ...outsideWrite(deps.routineActor(auth)), ...runAsChoice }));
+      const notice = deps.withheldNotice?.(auth, routine.id);
       if (deps.isTriggerSchedule(routine.schedule)) deps.bindOwnedTrigger(routine);
       deps.auditRunAs(auth, routine, deps.routineActor(auth)?.actorPrincipalId);
       recordRoutineChange(routine.botId, routine.id, "create", body, historyWriterOf(auth));
-      return json(res, 201, { routine: deps.onWire(routine) });
+      return json(res, 201, { routine: deps.onWire(routine), ...(notice ? { notice } : {}) });
     }
 
     if (path === "/api/routines/wake" && method === "GET") {
@@ -324,6 +331,27 @@ export function createRoutinesHttpRoutes(deps: RoutinesHttpDeps): RouteHandler {
       }
       res.setHeader("cache-control", "no-store");
       return json(res, 200, { people: people.map(({ principalId, name, avatarUrl }) => ({ principalId, name, avatarUrl })), invited: deps.shares.list(routine.id, actor) });
+    }
+
+    const adoptionMatch = path.match(/^\/api\/routines\/([\w-]+)\/adoption$/);
+    if (adoptionMatch && (method === "GET" || method === "POST")) {
+      const visible = deps.visible(auth, path);
+      const viewerId = deps.viewerId(auth);
+      const answer = routineAdoptionAnswer<Routine>({
+        open: () => Boolean(deps.adoption && (deps.adoption.open ? deps.adoption.open() : ROUTINE_ADOPTION_OPEN)),
+        routine: (id) => {
+          const target = deps.listRoutines().find((candidate) => candidate.id === id);
+          return target && deps.routineVisible(target, visible) && (!viewerId || deps.routineSeenBy(target, viewerId)) ? target : undefined;
+        },
+        botOwner: (botId) => { const bot = deps.bot(botId); return bot ? deps.botOwner(bot) : undefined; },
+        routineActor: deps.routineActor,
+        onWire: deps.onWire,
+        view: (id, owner) => deps.adoption?.view(id, owner) ?? null,
+        adopt: (id, owner, seen) => deps.adoption?.adopt(id, owner, seen) ?? null,
+      }, auth, method, adoptionMatch[1]!, method === "POST" ? await readBody(req) : undefined);
+      res.setHeader("cache-control", "no-store");
+      if (answer.status < 300 && method === "POST") recordRoutineChange(deps.routineBotId(adoptionMatch[1]!) ?? "", adoptionMatch[1]!, "update", { adopted: true }, historyWriterOf(auth));
+      return json(res, answer.status, answer.body);
     }
 
     const checkMatch = path.match(/^\/api\/routines\/([\w-]+)\/check$/);

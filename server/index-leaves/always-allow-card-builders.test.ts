@@ -63,6 +63,15 @@ const BUILDERS: Array<{ name: string; ownerRule: (switchOn: boolean) => Promise<
       });
       const out = await createRequestCwAction(() => host)({}, "t1", { action: { kind: "ticket.note", ticketId: 7, text: "hello" } });
       expect(out.status).toBe(201);
+      expect(cards[0], "asked from no confined turn's words").not.toHaveProperty("confinedTurn");
+      // a record a confined turn drew (server/index-leaves/botmailConfined.ts): the card of its change is one of its asks
+      cards.push({ id: "drawn", role: "bot", kind: "text", text: "Ticket 48213 is late, ticket 7 is not.", confinedTurn: true });
+      cards.push({ id: "own", role: "bot", kind: "text", text: "Ticket 482 is done." });
+      const ask = async (ticketId: number) => {
+        await createRequestCwAction(() => host)({}, "t1", { action: { kind: "ticket.note", ticketId, text: "hello" } });
+        return cards.at(-1).confinedTurn;
+      };
+      expect([await ask(48213), await ask(7), await ask(482)]).toEqual(["shown", "shown", undefined]);
       return cards[0]?.card.ownerRule;
     },
   },

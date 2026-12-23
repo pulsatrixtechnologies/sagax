@@ -1,9 +1,12 @@
 // Whole-app UI customize layout (D-20261127-004, M-20261127-056, #5443).
 // A component moves and hides inside its zone only; never changes zone.
 
+import type { InterfaceLayout } from "../interface-layout";
+
 export { UI_LAYOUT_KEY } from "../../../shared/ui-layout";
 
 export const ZONE_IDS = [
+  "tableTools", "codeTools",
   "composerBar",
   "sidebar",
   "conversationHeader",
@@ -18,7 +21,16 @@ export type ZoneId = (typeof ZONE_IDS)[number];
 /** Movable composer bar items (text field and Send stay fixed outside). The
  * bar has no Stop: the activity line above it holds it (D-20261204-015). */
 export const COMPOSER_BAR_COMPONENT_IDS = ["plus", "model", "usage", "voice"] as const;
-export type ComposerBarComponentId = (typeof COMPOSER_BAR_COMPONENT_IDS)[number];
+/** Every id the bar's zone keeps: Research joins the four only where the
+ * layout's + menu offers it (Inspired by Claude, #8701). A saved order without
+ * it draws it beside the +, and no other layout has to step over it. */
+export const COMPOSER_BAR_KNOWN_IDS = [...COMPOSER_BAR_COMPONENT_IDS, "research"] as const;
+export type ComposerBarComponentId = (typeof COMPOSER_BAR_KNOWN_IDS)[number];
+/** Only list and step through controls the preset offers. Keep all saved ids. */
+export function composerBarIds(composer: InterfaceLayout["composer"]): readonly string[] {
+  const ids = composer.plus === "connections" ? COMPOSER_BAR_KNOWN_IDS : COMPOSER_BAR_COMPONENT_IDS;
+  return composer.model === "none" ? ids.filter((id) => id !== "model") : ids;
+}
 
 export const USAGE_PLACEMENTS = ["inBar", "above", "below"] as const;
 export type UsagePlacement = (typeof USAGE_PLACEMENTS)[number];
@@ -34,8 +46,12 @@ export const SIDEBAR_KNOWN_COMPONENT_IDS = [
   "new",
   "pinnedTiles",
   "projects",
+  "dots-work",
+  "dots-roster",
   "library",
   "accountUsage",
+  "placesInbox",
+  "threadOwner",
 ] as const;
 export type SidebarKnownComponentId = (typeof SIDEBAR_KNOWN_COMPONENT_IDS)[number];
 
@@ -87,7 +103,10 @@ export const BOT_PANEL_SECTION_IDS = [
   "permissions",
   "provenance",
 ] as const;
-export type BotPanelSectionId = (typeof BOT_PANEL_SECTION_IDS)[number];
+// The registry includes Dots-only controls. The column and its settings
+// still use the activity and head lists above and below.
+export const PANEL_SECTIONS = ["dotsProfile", "dotsContact", ...BOT_PANEL_SECTION_IDS, "dotsLibrary", "dotsDelete"] as const;
+export type BotPanelSectionId = (typeof PANEL_SECTIONS)[number];
 
 /** Sections that keep their own show switch in Settings (panel-visibility.ts):
  * they move with the others, and their eye is that switch, never a second
@@ -96,7 +115,8 @@ export const BOT_PANEL_OWN_SWITCH_SECTIONS = ["suggestions", "permissions"] as c
 
 /** The round buttons at the top right of the bot panel, left to right. */
 export const BOT_PANEL_BUTTON_IDS = ["gear", "share", "close"] as const;
-export type BotPanelButtonId = (typeof BOT_PANEL_BUTTON_IDS)[number];
+export const PANEL_BUTTONS = [...BOT_PANEL_BUTTON_IDS, "dotsAvatar", "dotsCall", "dotsChannels"] as const;
+export type BotPanelButtonId = (typeof PANEL_BUTTONS)[number];
 
 export type ZoneLayout = {
   /** Visible components in left-to-right / top-to-bottom order. */

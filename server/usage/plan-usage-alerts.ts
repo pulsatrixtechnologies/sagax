@@ -34,7 +34,8 @@ export function newPlanUsageAlerts(report: PlanUsageReport, scope: string, thres
       const value = row[window];
       if (!value.available || value.usedPercent === null) continue;
       const level = value.usedPercent >= 100 ? "limit" : value.usedPercent >= line ? "warn" : null;
-      if (!level) continue;
+      // The limit notice says all turns wait. OpenCode can still use other providers.
+      if (!level || (level === "limit" && row.driver === "opencode")) continue;
       const key = `${scope}\u0000${row.id}\u0000${window}\u0000${(value.resetsAt ?? "").slice(0, 16)}\u0000${level}`;
       if (announcedWindows.has(key)) continue;
       announcedWindows.set(key, true);
@@ -62,13 +63,31 @@ export function claudeHasExtraUsageRoom(row: Pick<PlanProviderRow, "driver" | "f
  * no reset (Sagax cannot say until when), or while the row still shows extra
  * usage or credit left: the engine answers on it (review, 2026-11-02). */
 export function spentPlanUntil(row: PlanProviderRow): number | null {
-  if (row.state !== "windows") return null;
+  if (row.state !== "windows" || row.driver === "opencode") return null;
   if (row.extra?.some((line) => EXTRA_ALLOWANCE.test(line.label.trim()) && line.remainingPercent > 0)) return null;
+  return spentUntil([row.fiveHour, row.weekly]);
+}
+
+// Keep the payer prefix for the report watch, but never match an engine hold.
+export function goPlanKey(payer: string, instanceId: string): string {
+  return `${payer}\u0000${instanceId}\u0000opencode-go`;
+}
+
+export function spentGoUntil(row: PlanProviderRow): number | null {
+  if (row.state !== "windows" || row.driver !== "opencode") return null;
+  // With no reset time, the report watch keeps polling until the next reading clears Go.
+  return spentUntil([row.fiveHour, row.weekly, ...row.extra.filter(line => line.monthly)], Infinity);
+}
+
+function spentUntil(
+  windows: { available?: boolean; usedPercent: number | null; resetsAt: string | null }[],
+  unknownReset: number | null = null,
+): number | null {
   let until: number | null = null;
-  for (const window of [row.fiveHour, row.weekly]) {
-    if (!window.available || window.usedPercent === null || window.usedPercent < 100) continue;
+  for (const window of windows) {
+    if (window.available === false || window.usedPercent === null || window.usedPercent < 100) continue;
     const at = window.resetsAt ? Date.parse(window.resetsAt) : Number.NaN;
-    if (!Number.isFinite(at)) return null;
+    if (!Number.isFinite(at)) return unknownReset;
     until = until === null ? at : Math.max(until, at);
   }
   return until;
@@ -77,7 +96,7 @@ export function spentPlanUntil(row: PlanProviderRow): number | null {
 /** #2192: the fullest window used-percent on this plan row (0–100), or null
  * when the row has no windows. Used to rotate accounts before the limit. */
 export function planUsedPercent(row: PlanProviderRow): number | null {
-  if (row.state !== "windows") return null;
+  if (row.state !== "windows" || row.driver === "opencode") return null;
   let used: number | null = null;
   for (const window of [row.fiveHour, row.weekly]) {
     if (!window.available || window.usedPercent === null) continue;

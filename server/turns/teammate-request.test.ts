@@ -65,6 +65,7 @@ function parkHost() {
   };
   const shownBefore = new Map<string, Record<string, unknown>>();
   const host: Record<string, any> = {
+    botmailConfined: { shownFor: (_from: string, write: () => unknown) => write() },
     store: {
       bot: (id: string) => bots[id],
       taskByThread: (_botId: string, threadId: string) => ({ threadId, title: "@Kiro · work" }),

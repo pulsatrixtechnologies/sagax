@@ -12,7 +12,7 @@ import { useId, useRef, useEffect, useState, type ReactNode } from "react";
 import { useInboxTrayOpen } from "@/lib/inbox-tray";
 import { useProjectsOn } from "@/lib/project-view";
 import { layOutPlaces, openPlace, PLACES } from "@/lib/places";
-import { UiMovableBlock, useUiCustomize } from "./ui-customize";
+import { UiMovable, UiMovableBlock, useUiCustomize } from "./ui-customize";
 import { orderedSidebarSections } from "@/lib/ui-layout/sidebar-order";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { NewProjectDialog, projectBots } from "./projects/NewProjectDialog";
@@ -278,6 +278,7 @@ function ConversationHistory({ library, showAll }: { library: boolean; showAll: 
   const now = useRelativeNow();
   const [range, setRange] = useState<Range>("latest");
   const [expanded, setExpanded] = useState(false);
+  const customizing = useUiCustomize().active;
   const labels = { latest: t("sidebar.places.latest"), day: t("sidebar.places.day"), week: t("sidebar.places.week"), all: t("sidebar.places.all") };
   const entries = useRecentDays().flatMap((day) => day.entries);
   const title = library ? t("botPanel.tab.library") : labels[range];
@@ -289,7 +290,11 @@ function ConversationHistory({ library, showAll }: { library: boolean; showAll: 
 
   return <section data-recent-threads="" aria-label={title}>
     <div className="flex h-8 items-center justify-between px-3 text-xs text-sidebar-ink-secondary">
-      <h3>{title}</h3>
+      <h3 className="min-w-0 truncate">{title}</h3>
+      {/* One control for the names on every row: they repeat, so each row carries none. */}
+      {customizing && <UiMovable zoneId="sidebar" id="threadOwner" className="min-w-0" list={["threadOwner"]} label={t("ui.customize.item.threadOwner")}>
+        <span className="max-w-24 truncate px-1">{t("ui.customize.item.threadOwner")}</span>
+      </UiMovable>}
       {!library && <SidebarPopoverMenu restoreOnSelect ariaLabel={t("sidebar.places.filter")} placement="below-start"
         items={ranges.map((key) => ({ key, label: labels[key], active: range === key, onSelect: () => { setRange(key); setExpanded(false); } }))}
         renderTrigger={() => <span className="flex size-7 items-center justify-center rounded-md hover:bg-sidebar-hover"><SlidersHorizontal size={14} /></span>} />}

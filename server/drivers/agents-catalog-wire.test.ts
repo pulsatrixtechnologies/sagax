@@ -247,14 +247,19 @@ const BUDGET_BASELINE: Record<string, number> = {
   // delete_artifact leave the list (still callable); propose_page takes a
   // source, an interval and a pause; list_pages and delete_page join. The
   // direct profiles go down to their measured wire; rooms stay in their 2%.
+  // 2026-12-21: owner_confirms on propose_routine and propose_routine_action
+  // (the card the owner answers by hand). The direct non-chief
+  // profiles without shared, past their cap once main's rename_thread joined,
+  // move to the measured wire.
   "direct": 105574,
   "direct+voice": 106538,
-  "direct+shared": 107468,
-  "direct+shared+voice": 108432,
+  // Refs #9790: rename_thread joins the direct catalog (measured wire).
+  "direct+shared": 109878,
+  "direct+shared+voice": 110842,
   "direct+skills": 106935,
   "direct+skills+voice": 107899,
-  "direct+skills+shared": 108829,
-  "direct+skills+shared+voice": 109793,
+  "direct+skills+shared": 111314,
+  "direct+skills+shared+voice": 112278,
   "room": 102130,
   "room+voice": 103094,
   "room+shared": 104024,
@@ -273,14 +278,14 @@ const BUDGET_BASELINE: Record<string, number> = {
   "room+own-thread+skills+shared+voice": 108120,
   // #2048: choose_page_target joins the catalog (measured wire).
   // #5461: same show_html / update_html text as the chief direct profiles.
-  "direct+non-chief": 94773,
-  "direct+voice+non-chief": 95737,
-  "direct+shared+non-chief": 96667,
-  "direct+shared+voice+non-chief": 97631,
-  "direct+skills+non-chief": 96134,
-  "direct+skills+voice+non-chief": 97098,
-  "direct+skills+shared+non-chief": 98028,
-  "direct+skills+shared+voice+non-chief": 98992,
+  "direct+non-chief": 96678,
+  "direct+voice+non-chief": 97642,
+  "direct+shared+non-chief": 99077,
+  "direct+shared+voice+non-chief": 100041,
+  "direct+skills+non-chief": 98114,
+  "direct+skills+voice+non-chief": 99078,
+  "direct+skills+shared+non-chief": 100513,
+  "direct+skills+shared+voice+non-chief": 101477,
   // 2026-11-06 #2519 (#2204 port): assignment_status joins the room catalog (measured wire).
   "room+non-chief": 91323,
   "room+voice+non-chief": 92287,

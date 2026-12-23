@@ -1,3 +1,6 @@
+import { useInterfaceLayout } from "@/lib/interface-layout";
+import { useUiLayout } from "@/lib/ui-layout/preference";
+import { useUiCustomize } from "./ui-customize";
 import { useSharedClock } from "@/lib/shared-clock";
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { plainPreviewText } from "@/lib/plain-preview";
@@ -6,7 +9,7 @@ import type { Bot, BotProject, Task } from "@/state/store";
 import { cn } from "@/lib/cn";
 import { t, activeLocale } from "@/lib/i18n";
 import { nextRename } from "@/lib/rename";
-import { threadRefUrl } from "@/lib/thread-refs";
+import { copiedThreadUrl } from "@/lib/thread-refs";
 import { copyText } from "@/lib/copy-text";
 import { openTeamBotFromThread, teamBotSourceAllowed } from "@/lib/teambot-from-thread";
 import { BotAvatar } from "./Avatar";
@@ -241,6 +244,15 @@ export function orderedSidebarThreads<T extends ThreadRowTask>(tasks: T[], activ
     .map((entry) => entry.task);
 }
 
+function BubbleOwner({ ownerId, name }: { ownerId: string; name?: string }) {
+  const places = useInterfaceLayout().left === "places";
+  const customize = useUiCustomize();
+  const saved = useUiLayout();
+  // Hidden in Customize, the name stays for screen readers only.
+  const shown = places && !(customize.active ? customize.draft : saved).zones.sidebar.hidden.includes("threadOwner");
+  return <span data-thread-owner={ownerId} title={name} dir={shown ? "auto" : undefined} className={shown ? "max-w-[40%] shrink-0 truncate text-xs font-normal text-sidebar-ink-secondary" : "sr-only"}>{name}</span>;
+}
+
 type ThreadRowProps = {
   task: ThreadRowTask;
   /** the bot or room that owns the thread: the link's ?bot= */
@@ -258,7 +270,7 @@ type ThreadRowProps = {
   /** A list across bots (a layout's recents, RecentThreads): the row stands
    * on its own, not under its bot's row, and ends with that bot's mascot. */
   ownerBot?: Bot;
-  /** The places column shows the owner and time in the tooltip. */
+  /** The places column shows the owner beside the title and the time in the tooltip. */
   bubble?: boolean;
   groupName?: string;
   /** The same for a room's or a colleague's thread: their face (#8352). */
@@ -377,7 +389,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
             <span data-thread-byline="" className="min-w-[4.5rem] max-w-[45%] shrink-[4] truncate font-normal text-sidebar-ink-secondary/80">{byline}</span>
           )}
         </span>
-        {bubble && <span data-thread-owner={ownerId} title={ownerBot?.name ?? groupName} className="sr-only">{ownerBot?.name ?? groupName}</span>}
+        {bubble && <BubbleOwner ownerId={ownerId} name={ownerBot?.name ?? groupName} />}
         {task.unread && <span className="sr-only">{t("task.unread")}</span>}
       </button>}
       {task.link && <a href={task.link} target="_blank" rel="noreferrer" dir="ltr" title={task.link} aria-label={t("task.openLink", { link: threadLinkLabel(task.link) ?? task.link })}
@@ -404,7 +416,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
       ...(onClosed ? { onClosed: (closed: boolean, onSettled: (ok: boolean) => void) => onClosed(task, closed, onSettled) } : {}),
       ...(onMove ? { onMove: (folderId: string | null) => onMove(task, folderId) } : {}),
       // A failed write leaves the link available to copy again.
-      onCopyLink: () => { void copyText(threadRefUrl({ botId: ownerId, threadId: task.threadId })); },
+      onCopyLink: () => { void copyText(copiedThreadUrl({ botId: ownerId, threadId: task.threadId })); },
       ...(onRegenerateTitle ? { onRegenerateTitle: (onSettled: (ok: boolean) => void) => onRegenerateTitle(task, onSettled) } : {}),
       ...(onLink ? { onRemoveLink: () => onLink(task, null) } : {}),
       ...(teamBotSourceAllowed(ownerId) ? { onCreateTeamBot: () => openTeamBotFromThread({ botId: ownerId, threadId: task.threadId, title: task.title }) } : {}),

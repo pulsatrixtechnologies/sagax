@@ -918,13 +918,21 @@ export function createHostComputerRouter(deps: {
     return accessSeen.get(`${principalId.trim().toLowerCase()}|${hostId}`) === "ask" && !isReadOnlyCommand(command);
   }
 
-  /** The turn's workplace line about host computers, from the last list
-   * (refreshed in the background for the next turn): the chosen host, or the
+  const loadingNotes = new Set<string>();
+
+  /** The turn's workplace line about host computers, from the last list:
+   * the chosen host, or the
    * hosts this bot may use without a pick, the ones whose tags the request
    * names first (whatever the Computer setting: the host is extra). */
   function turnNote(principalId: string, botId: string, text: string, _auto: boolean): string | null {
     const key = principalId.trim().toLowerCase();
-    void views(principalId).catch(() => undefined);
+    // Only a locally marked computer can appear here. On cold start share
+    // one lookup across bots. Page reads and host actions refresh the list.
+    if (!Object.values(deps.store.hosts(principalId)).some((host) => host.botComputer)) return null;
+    if (!lastViews.has(key) && !loadingNotes.has(key)) {
+      loadingNotes.add(key);
+      void views(principalId).catch(() => undefined).finally(() => loadingNotes.delete(key));
+    }
     const marked = (lastViews.get(key) ?? []).filter((host) => host.botComputer);
     if (!marked.length) return null;
     const chosen = promptPart(principalId, botId, marked);

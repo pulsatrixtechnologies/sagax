@@ -3,13 +3,14 @@ import { useEffect, useRef, useState, type MutableRefObject } from "react";
 import { api, type AppState, type Bot } from "@/state/store";
 import { loadBotActivity, type BotActivityList } from "@/lib/bot-activity";
 import { pendingApprovals, type Pending } from "@/components/PendingApproval";
+import { reviewPrintOf } from "@/lib/request-review";
 import { buildTray, type TrayApproval, type TrayTarget } from "./tray";
 import { t } from "@/lib/i18n";
 import type { FloatingSnapshot } from "./protocol";
 
 /** A tray row with its message: the shared rule reads the question off it. The row still shows `detail`. */
 function trayApproval(threadId: string, pending: Pending): TrayApproval {
-  return { threadId, requestId: pending.requestId, tool: pending.tool, detail: pending.detail ?? "", message: pending.message };
+  return { threadId, requestId: pending.requestId, tool: pending.tool, detail: pending.detail ?? "", message: pending.message, ...(reviewPrintOf(pending.message.card) ? { review: true } : {}) };
 }
 
 export interface FloatingTrayState {

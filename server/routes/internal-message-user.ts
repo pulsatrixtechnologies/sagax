@@ -54,6 +54,9 @@ export interface MessageUserNotice {
 
 export interface MessageUserDeps {
   store: MessageUserStore;
+  /** Writes what the turn of that conversation shows the person: a confined turn's is marked, and a button pressed on it
+   * gives a confined turn (server/index-leaves/botmailConfined.ts, shownFor). */
+  shownFor<T>(fromThreadId: string, write: () => T): T;
   /** The bot's conversation this turn speaks in, null when it is not the bot's. */
   connectorThread(botId: string, threadId: string): { group?: { id: string } } | null;
   /** The person the bot works for (principal id). */
@@ -102,12 +105,13 @@ export function createInternalMessageUserRoutes(deps: MessageUserDeps): Internal
     if (group.id === source.group?.id) {
       return json(res, 409, { error: "you are already speaking in that group: say it in your reply instead" });
     }
-    const message = store.appendMessage(group.threadId, {
+    const { threadId } = group;
+    const message = deps.shownFor(fromThreadId, () => store.appendMessage(threadId, {
       role: "bot",
       kind: "text",
       text,
       from: { botId: bot.id, name: bot.name, color: bot.color },
-    });
+    }));
     const audience = [targetId, ownerId];
     const unreadFor = [...new Set([...(group.unreadFor ?? []), ...audience])].sort();
     const updated = store.patchGroup(group.id, { unread: true, unreadFor }) ?? group;

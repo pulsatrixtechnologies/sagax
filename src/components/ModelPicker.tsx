@@ -47,6 +47,7 @@ import {
   isDesktopLocalModel,
   modelLabel,
   modelSelectionForPick,
+  pickerSelection,
   providerRailUnready,
   removableKeySection,
   type ComposerModelChip,
@@ -227,9 +228,11 @@ export function ModelPicker({
   const anyOpen = menu;
   const accountModels = useMyEngineModels(myEngines, anyOpen);
 
-  const selection: ModelSelection = choose
+  const savedSelection: ModelSelection = choose
     ? { instanceId: choose.value?.instanceId ?? "", model: choose.value?.model ?? "" }
     : bot.modelSelection;
+  const active = state.instances.find((instance) => instance.instanceId === savedSelection.instanceId);
+  const selection = pickerSelection(active, savedSelection);
   const autoOn = selection.auto === true && !viewerLocal && !choose;
   const autoTask = state.own?.tasks
     ?.find((task) => task.threadId === (threadId ?? bot.threadId));
@@ -237,7 +240,6 @@ export function ModelPicker({
   const autoStatus = useAutoModelStatus(bot.id, threadId, (autoOn || anyOpen || watchHolds) && !choose, JSON.stringify([selection, state.config?.disabledModels, state.config?.myDisabledModels, state.instances]), anyOpen || watchHolds);
   const autoPreview = autoStatus?.auto ? autoStatus.pick : null;
   const autoRecord = autoOn ? autoTask?.autoModel ?? autoPreview : null;
-  const active = state.instances.find((instance) => instance.instanceId === selection.instanceId);
   const autoInstance = autoRecord ? state.instances.find((instance) => instance.instanceId === autoRecord.instanceId) ?? active : active;
   const configured = configuredModelInstances(state.instances, selection.instanceId);
   const offerContext = engineOfferContext(state.config, orgMode, myEngines);
@@ -323,7 +325,7 @@ export function ModelPicker({
 
   const afterChange = useModelChangeChat(bot, inComposer && !choose && !alsoApplyTo?.length);
   const { pick, setEffort, chooseAuto, chooseMode, setAutoOptimize } = makeModelPickerActions({
-    getState, dispatch, bot, choose, threadId, alsoApplyTo, viewerLocal, selection, autoOn, busyUpdatesBotDefault, notAllowed, closeAll, afterChange,
+    getState, dispatch, bot, choose, threadId, alsoApplyTo, viewerLocal, selection: savedSelection, autoOn, busyUpdatesBotDefault, notAllowed, closeAll, afterChange,
   });
 
   const limits = useEngineLimits(anyOpen);

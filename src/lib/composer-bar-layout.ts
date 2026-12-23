@@ -13,16 +13,18 @@ import {
   subscribeUiLayout,
   resetUiLayoutStoreForTests,
 } from "./ui-layout/preference";
-import { COMPOSER_BAR_COMPONENT_IDS, type ZoneLayout } from "./ui-layout/types";
+import { COMPOSER_BAR_COMPONENT_IDS, COMPOSER_BAR_KNOWN_IDS, type ZoneLayout } from "./ui-layout/types";
 
 export const COMPOSER_BAR_ITEMS = COMPOSER_BAR_COMPONENT_IDS;
-export type ComposerBarItem = (typeof COMPOSER_BAR_ITEMS)[number];
+export type ComposerBarItem = (typeof COMPOSER_BAR_KNOWN_IDS)[number];
 
 export type ComposerBarLayout = {
   /** Movable buttons in left-to-right order (visible only). */
   order: readonly ComposerBarItem[];
   /** How many of the first items sit left of the fixed text field. */
   left: number;
+  /** The person hid Research: its row leaves the + menu too. */
+  researchHidden?: true;
 };
 
 export const COMPOSER_BAR_LAYOUT_KEY = "sagax.composerBarLayout.v1";
@@ -35,7 +37,7 @@ export const DEFAULT_COMPOSER_BAR_LAYOUT: ComposerBarLayout = Object.freeze({
 const EMPTY_ORDER: readonly ComposerBarItem[] = Object.freeze([]);
 
 function isItem(value: unknown): value is ComposerBarItem {
-  return typeof value === "string" && (COMPOSER_BAR_ITEMS as readonly string[]).includes(value);
+  return typeof value === "string" && (COMPOSER_BAR_KNOWN_IDS as readonly string[]).includes(value);
 }
 
 /** Parse the stored JSON (legacy shape). Missing or broken values become the default. */
@@ -146,6 +148,18 @@ export function composerBarSlots(
   };
 }
 
+/** Research in the bar: where the person placed it, else right after the +;
+ * out of both sides where the composer does not offer it. */
+export function withResearchSlot(slots: { left: ComposerBarItem[]; right: ComposerBarItem[] }, offered: boolean): { left: ComposerBarItem[]; right: ComposerBarItem[] } {
+  const all = [...slots.left, ...slots.right];
+  if (!offered) return all.includes("research")
+    ? { left: slots.left.filter((id) => id !== "research"), right: slots.right.filter((id) => id !== "research") }
+    : slots;
+  if (all.includes("research")) return slots;
+  const beside = (side: ComposerBarItem[]) => side.flatMap((id) => id === "plus" ? [id, "research" as const] : [id]);
+  return { left: beside(slots.left), right: beside(slots.right) };
+}
+
 // useSyncExternalStore needs the same object while the underlying uiLayout
 // reference is unchanged (React compares getSnapshot with Object.is).
 let cachedFromUi: ReturnType<typeof getUiLayout> | null = null;
@@ -169,15 +183,16 @@ export function composerBarLayoutOfZone(zone: ZoneLayout): ComposerBarLayout {
   return {
     order: zone.order.filter(shown),
     left: zone.order.slice(0, split).filter(shown).length,
+    ...(hidden.has("research") ? { researchHidden: true as const } : {}),
   };
 }
 
 function fromStore(): ComposerBarLayout {
   const ui = getUiLayout();
   if (ui === cachedFromUi) return cachedComposerLayout;
-  const { order, left } = composerBarLayoutOfZone(ui.zones.composerBar);
+  const { order, ...rest } = composerBarLayoutOfZone(ui.zones.composerBar);
   cachedFromUi = ui;
-  cachedComposerLayout = { order: Object.freeze(order), left };
+  cachedComposerLayout = { order: Object.freeze(order), ...rest };
   return cachedComposerLayout;
 }
 

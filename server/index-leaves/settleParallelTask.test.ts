@@ -5,6 +5,7 @@ import { createSettleParallelFallback } from "./settleParallelFallback.ts";
 /** A parallel task "task-1" opened from the conversation "main". */
 function fakeHost(awaiting: boolean) {
   const appended: any[] = [];
+  const shownFor: string[] = [];
   const bot = { id: "bot-1", name: "Gaston" };
   const task = { threadId: "task-1", title: "Slogans", parallelOf: { threadId: "main", messageId: "m-1", cardMessageId: "c-1" } as any, closedBy: undefined as { botId: string; name: string; at: number } | undefined };
   const host: Record<string, any> = {
@@ -28,8 +29,10 @@ function fakeHost(awaiting: boolean) {
     patchParallelCard: () => {},
     markTaskContextExternallyUpdated: () => {},
     drainQueuedSends: () => {},
+    // whose words these are, for the mark of a confined task (botmailConfined.ts)
+    botmailConfined: { shownFor: (from: string, write: () => unknown) => { shownFor.push(from); return write(); } },
   };
-  return { host, appended, task, setAwaiting: (value: boolean) => { awaiting = value; } };
+  return { host, appended, shownFor, task, setAwaiting: (value: boolean) => { awaiting = value; } };
 }
 
 describe("settleParallelTask (#2808)", () => {
@@ -44,6 +47,7 @@ describe("settleParallelTask (#2808)", () => {
     expect(world.appended).toHaveLength(1);
     expect(world.appended[0]).toMatchObject({ threadId: "main", parallelTask: { role: "result", state: "done" } });
     expect(world.appended[0].text).toContain("Nova proposes three slogans.");
+    expect(world.shownFor, "written in the conversation as the task's").toEqual(["task-1"]);
   });
 
   it("settling a done task never closes its thread (#8446)", () => {

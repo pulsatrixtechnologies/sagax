@@ -14,10 +14,11 @@ import { LISTED_PLACE_IDS, PLACES } from "../places";
 import type { ComponentSpec, ZoneId, ZoneSpec } from "./types";
 import {
   BOT_PAGE_COMPONENT_IDS,
-  BOT_PANEL_BUTTON_IDS,
+  PANEL_BUTTONS,
   BOT_PANEL_OWN_SWITCH_SECTIONS,
-  BOT_PANEL_SECTION_IDS,
+  PANEL_SECTIONS,
   COMPOSER_BAR_COMPONENT_IDS,
+  COMPOSER_BAR_KNOWN_IDS,
   CONVERSATION_HEADER_COMPONENT_IDS,
   SIDEBAR_KNOWN_COMPONENT_IDS,
   type BotPanelButtonId,
@@ -27,7 +28,7 @@ import {
 /** Matches Sidebar.tsx-parts/helpers GENERAL_SECTION_ID (kept here to avoid lib→components). */
 const GENERAL_SECTION_ID = "builtin:general";
 
-const composerComponents: ComponentSpec[] = COMPOSER_BAR_COMPONENT_IDS.map((id) => ({
+const composerComponents: ComponentSpec[] = COMPOSER_BAR_KNOWN_IDS.map((id) => ({
   id,
   hideable: true,
   fixed: false,
@@ -38,7 +39,7 @@ const sidebarKnown: ComponentSpec[] = SIDEBAR_KNOWN_COMPONENT_IDS.map((id) => ({
   id,
   hideable: true,
   fixed: false,
-  labelKey: id === "projects" ? "projects.title" : id === "library" ? "botPanel.tab.library" : `ui.customize.item.${id}`,
+  labelKey: id === "placesInbox" ? "sidebar.account.inbox" : id === "dots-work" ? "ui.customize.item.dotsWork" : id === "dots-roster" ? "sidebar.dots.roster" : id === "projects" ? "projects.title" : id === "library" ? "botPanel.tab.library" : `ui.customize.item.${id}`,
 }));
 
 /** Built-in section ids that may appear as sidebar zone components. */
@@ -75,6 +76,10 @@ const botPageComponents: ComponentSpec[] = BOT_PAGE_COMPONENT_IDS.map((id) => ({
 /** Each panel section's name is the title the panel draws over it, so the
  * Customize mode and Settings say what the person sees (M-20261203-037). */
 export const BOT_PANEL_SECTION_LABEL_KEYS: Record<BotPanelSectionId, string> = {
+  dotsProfile: "persona.group.profile",
+  dotsContact: "botPanel.contact",
+  dotsLibrary: "botPanel.tab.library",
+  dotsDelete: "common.delete",
   routines: "routines.upcoming.title",
   suggestions: "botPanel.suggestions.title",
   computer: "botPanel.tab.computer",
@@ -88,12 +93,15 @@ export const BOT_PANEL_SECTION_LABEL_KEYS: Record<BotPanelSectionId, string> = {
 
 /** Each head button's name is its own tooltip. */
 export const BOT_PANEL_BUTTON_LABEL_KEYS: Record<BotPanelButtonId, string> = {
+  dotsAvatar: "botPanel.avatar.edit",
+  dotsCall: "floatingBots.menu.call",
+  dotsChannels: "botProfile.channels",
   gear: "botPanel.editPersona",
   share: "botProfile.share",
   close: "common.close",
 };
 
-const botPanelSectionComponents: ComponentSpec[] = BOT_PANEL_SECTION_IDS.map((id) => ({
+const botPanelSectionComponents: ComponentSpec[] = PANEL_SECTIONS.map((id) => ({
   id,
   // Suggested and Permissions keep their own switch (panel-visibility.ts).
   hideable: !(BOT_PANEL_OWN_SWITCH_SECTIONS as readonly string[]).includes(id),
@@ -101,7 +109,7 @@ const botPanelSectionComponents: ComponentSpec[] = BOT_PANEL_SECTION_IDS.map((id
   labelKey: BOT_PANEL_SECTION_LABEL_KEYS[id],
 }));
 
-const botPanelButtonComponents: ComponentSpec[] = BOT_PANEL_BUTTON_IDS.map((id) => ({
+const botPanelButtonComponents: ComponentSpec[] = PANEL_BUTTONS.map((id) => ({
   id,
   hideable: true,
   fixed: false,
@@ -148,6 +156,25 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     labelKey: "ui.customize.zone.botPanelButtons",
     components: Object.freeze(botPanelButtonComponents),
   },
+  tableTools: {
+    id: "tableTools",
+    labelKey: "rich.table.region",
+    components: [
+      { id: "filter", labelKey: "rich.table.filter" },
+      { id: "csv", labelKey: "rich.table.copyCsv" },
+      { id: "markdown", labelKey: "rich.table.copyMarkdown" },
+      { id: "fullscreen", labelKey: "rich.table.fullscreen" },
+    ].map(item => ({ ...item, hideable: true, fixed: false })),
+  },
+  codeTools: {
+    id: "codeTools",
+    labelKey: "markdownEditor.code",
+    components: [
+      { id: "wrap", labelKey: "chatMarkdown.wrap" },
+      { id: "copy", labelKey: "chatMarkdown.copyCode" },
+      { id: "more", labelKey: "chat.moreMenu.aria" },
+    ].map(item => ({ ...item, hideable: true, fixed: false })),
+  },
   places: {
     id: "places",
     labelKey: "ui.customize.zone.places",
@@ -182,16 +209,20 @@ export function defaultZoneOrder(zoneId: ZoneId): string[] {
       "new",
       "pinnedTiles",
       "projects",
+      "dots-work",
+      "dots-roster",
       "library",
       GENERAL_SECTION_ID,
       BUILT_IN_SECTION_ID,
       "accountUsage",
+      "placesInbox",
+      "threadOwner",
     ];
   }
   if (zoneId === "conversationHeader") return [...CONVERSATION_HEADER_COMPONENT_IDS];
   if (zoneId === "botPage") return [...BOT_PAGE_COMPONENT_IDS];
-  if (zoneId === "botPanelSections") return [...BOT_PANEL_SECTION_IDS];
-  if (zoneId === "botPanelButtons") return [...BOT_PANEL_BUTTON_IDS];
+  if (zoneId === "botPanelSections") return [...PANEL_SECTIONS];
+  if (zoneId === "botPanelButtons") return [...PANEL_BUTTONS];
   if (zoneId === "places") return [...LISTED_PLACE_IDS];
-  return [];
+  return ZONE_REGISTRY[zoneId].components.map(item => item.id);
 }

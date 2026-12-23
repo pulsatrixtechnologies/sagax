@@ -16,7 +16,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { verificationServerEnvironment } from "../../scripts/control-omb.ts";
 import { removeTempDir, waitForExit } from "../testing/cleanup.ts";
 import { freePortBlock } from "../testing/ports.ts";
-import { BOTMAIL_CONFINED_SECRET_REFUSED } from "./bot-inbound-mail.ts";
+import { widgetActions } from "../../shared/widget.ts";
+import { BOTMAIL_CONFINED_PEER_REFUSED, BOTMAIL_CONFINED_SECRET_REFUSED } from "./bot-inbound-mail.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const FAKE_CLAUDE = join(ROOT, "server/testing/fake-claude-cli.ts");
@@ -91,15 +92,22 @@ describe.skipIf(!POSIX)("the confinement verdict where server/index.ts wires it 
         mailfast: { driver: "claudeAgent", access: "api", config: { cli: FAKE_CLAUDE, requireApiKey: true, fullAuto: false }, environment: { FAKE_CLAUDE_DUMP: mailDump, FAKE_CLAUDE_VERSION: "2.1.290" } },
       },
     }));
-    const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "server/index.ts")], {
-      cwd: ROOT,
-      env: { SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1", ...verificationServerEnvironment(process.env, home, port), SAGAX_AGENT_BROWSER_PATH: stubEngine(home), SAGAX_CREDENTIAL_VAULT_LOOPBACK: "1", SAGAX_ANTHROPIC_API_KEY: "sk-ant-test-fake-key-000000" },
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    children.push(child);
+    let child!: ChildProcess;
     let output = "";
-    child.stdout!.on("data", (chunk) => { output += String(chunk); });
-    child.stderr!.on("data", (chunk) => { output += String(chunk); });
+    const boot = async () => {
+      child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "server/index.ts")], {
+        cwd: ROOT,
+        env: { SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1", ...verificationServerEnvironment(process.env, home, port), SAGAX_AGENT_BROWSER_PATH: stubEngine(home), SAGAX_CREDENTIAL_VAULT_LOOPBACK: "1", SAGAX_ANTHROPIC_API_KEY: "sk-ant-test-fake-key-000000" },
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      children.push(child);
+      child.stdout!.on("data", (chunk) => { output += String(chunk); });
+      child.stderr!.on("data", (chunk) => { output += String(chunk); });
+      await expect.poll(async () => {
+        if (child.exitCode !== null) throw new Error(`server exited during boot:\n${output}`);
+        try { return (await fetch(`${base}/api/health`)).ok; } catch { return false; }
+      }, { timeout: 60_000, interval: 100 }).toBe(true);
+    };
     const api = async (method: string, path: string, body?: unknown, bearer?: string) => {
       const response = await fetch(base + path, {
         method, headers: { origin: base, ...(bearer ? { authorization: `Bearer ${bearer}` } : {}), ...(body === undefined ? {} : { "content-type": "application/json" }) },
@@ -107,10 +115,7 @@ describe.skipIf(!POSIX)("the confinement verdict where server/index.ts wires it 
       });
       return { status: response.status, body: await response.json().catch(() => null) as any };
     };
-    await expect.poll(async () => {
-      if (child.exitCode !== null) throw new Error(`server exited during boot:\n${output}`);
-      try { return (await fetch(`${base}/api/health`)).ok; } catch { return false; }
-    }, { timeout: 30_000, interval: 100 }).toBe(true);
+    await boot();
 
     // The person's API key, exposed to both bots' commands, allowed Always.
     const created = await api("POST", "/api/me/credentials", { kind: "apiKey", name: "Shop key", apiKey: KEY_VALUE, domains: ["api.example.test"], commandVariable: KEY_VAR });
@@ -206,16 +211,132 @@ describe.skipIf(!POSIX)("the confinement verdict where server/index.ts wires it 
     expect(await toolText("fill_credential", { credential: "cred_fake_8327", field: "password" })).toContain(BOTMAIL_CONFINED_SECRET_REFUSED);
     const spent = await api("POST", "/api/internal/mcp-servers", { name: "billing", type: "http", url: "https://mcp.example.com/", headers: { Authorization: `Bearer ${ref}` } }, comms);
     expect(spent).toEqual({ status: 400, body: { error: BOTMAIL_CONFINED_SECRET_REFUSED } });
+    // The confined run asks the person something on a card that holds no run, then ends.
+    const agents = confined.mcpConfig.mcpServers.agents.env as Record<string, string>;
+    const drawn = await api("POST", "/api/internal/options-card", { tool: "ask_choice", question: "File this message?", options: ["Approve", "Refuse"], wait: false }, agents.SAGAX_COMMS_TOKEN);
+    expect(drawn.status, JSON.stringify(drawn.body)).toBe(201);
     writeFileSync(release, "");
     await released();
 
-    // Run 3, full tools again on the same conversation: the reference was
-    // never spent, so this add goes through.
+    // Full tools again, same conversation: while the card of the confined
+    // turn waits, the next run there is still confined (botmailConfined.ts).
     await setFullTools(true);
+    const held = await fire();
+    expect(held.argv, "the card of the confined turn still waits").toContain("--restricted");
+    expect(held.env[KEY_VAR]).toBeUndefined();
+    const heldComms = held.mcpConfig.mcpServers.agents.env.SAGAX_COMMS_TOKEN as string;
+    expect(await api("POST", "/api/internal/credentials/secret", { name: "Shop key", delivery: "ref" }, heldComms)).toEqual({ status: 403, body: { error: BOTMAIL_CONFINED_SECRET_REFUSED, code: "botmail_confined" } });
+    writeFileSync(release, "");
+    await released();
+    // The person answers the card. The run that drew it is long over (the
+    // card held no run), and the turn that answers it is confined all the
+    // same: prepared without a shell or the key, refused the secret routes.
+    const threadId = agents.SAGAX_THREAD_ID;
+    const rows = (await api("GET", `/api/threads/${threadId}/messages`)).body?.messages as Array<{ id: string; confinedTurn?: boolean; card?: { requestId?: string } }>;
+    const drawnRow = rows.find((row) => row.id === drawn.body.messageId);
+    const card = drawnRow?.card;
+    expect(drawnRow?.confinedTurn, "marked by the store as it was written").toBe(true);
+    rmSync(mailDump, { force: true });
+    expect((await api("POST", `/api/threads/${threadId}/respond`, { requestId: card!.requestId, behavior: "answer", message: "Approve" })).status).toBeLessThan(300);
+    await expect.poll(() => existsSync(mailDump), { timeout: 30_000 }).toBe(true);
+    const answer = JSON.parse(readFileSync(mailDump, "utf8"));
+    expect(answer.argv, "the turn that answers a card of a confined turn").toContain("--restricted");
+    expect(answer.env[KEY_VAR]).toBeUndefined();
+    const answerComms = answer.mcpConfig.mcpServers.agents.env.SAGAX_COMMS_TOKEN as string;
+    expect(await api("POST", "/api/internal/credentials/secret", { name: "Shop key", delivery: "ref" }, answerComms)).toEqual({ status: 403, body: { error: BOTMAIL_CONFINED_SECRET_REFUSED, code: "botmail_confined" } });
+
+    // The answer's turn stays confined to its end, whatever joins it: the bot has written something in it (a widget),
+    // then the person writes to it, presses a button that opens a page, starts a parallel task and queues a message.
+    const refused = async (token: string, when: string) => {
+      expect(await api("POST", "/api/internal/credentials/secret", { name: "Shop key", delivery: "ref" }, token), when).toEqual({ status: 403, body: { error: BOTMAIL_CONFINED_SECRET_REFUSED, code: "botmail_confined" } });
+      expect(await api("POST", "/api/internal/threads", {}, token), when).toEqual({ status: 403, body: { error: BOTMAIL_CONFINED_PEER_REFUSED, code: "botmail_confined" } });
+      expect(await api("POST", "/api/internal/waits", { label: "Ten o'clock", kind: "time_reached", in_minutes: 60, follow_up: "Send it." }, token), when).toEqual({ status: 403, body: { error: BOTMAIL_CONFINED_PEER_REFUSED, code: "botmail_confined" } });
+    };
+    const shown = await api("POST", "/api/internal/options-card", { tool: "show_widget", widget: { type: "Card", children: [
+      { type: "Text", value: "Reading the message" },
+      { type: "Button", label: "Open the routines", onClickAction: { type: "open_page", payload: { page: "routines" } } },
+      { type: "Button", label: "Go on", onClickAction: { type: "go.on" } },
+    ] } }, answerComms);
+    expect(shown.status, JSON.stringify(shown.body)).toBe(201);
+    const say = (body: Record<string, unknown>) => api("POST", `/api/bots/${mailBot}/messages`, { threadId, ...body });
+    const press = async (button: number, sendId: string, more: Record<string, unknown> = {}) => {
+      const all = (await api("GET", `/api/threads/${threadId}/messages`)).body?.messages as any[];
+      return say({ ...more, sendId, widgetAction: { messageId: shown.body.messageId, ref: widgetActions(all.find((row) => row.id === shown.body.messageId).widget.root)[button]!.ref, rev: 0 } });
+    };
+    await refused(answerComms, "before anything joins the turn");
+    expect((await say({ text: "Also check the date." })).body, "joined to the turn").toMatchObject({ steered: true });
+    await refused(answerComms, "words that joined the turn");
+    expect((await press(0, "device-press-0001")).body, "opened on the device").toMatchObject({ device: true });
+    await refused(answerComms, "a button that opened a page");
+    rmSync(mailDump, { force: true });
+    const beside = await say({ text: "Look up the supplier.", busyMode: "parallel" });
+    expect(beside.body?.parallel?.threadId, JSON.stringify(beside.body)).toBeTruthy();
+    await refused(answerComms, "a parallel task beside the turn");
+    await expect.poll(() => existsSync(mailDump), { timeout: 30_000 }).toBe(true);
+    const task = JSON.parse(readFileSync(mailDump, "utf8"));
+    expect(task.mcpConfig.mcpServers.agents.env.SAGAX_THREAD_ID, "the parallel task's own conversation").toBe(beside.body.parallel.threadId);
+    expect(task.argv, "a parallel task started from a confined conversation").toContain("--restricted");
+    await refused(task.mcpConfig.mcpServers.agents.env.SAGAX_COMMS_TOKEN, "the parallel task");
+    expect((await say({ text: "Then read the next one.", busyMode: "after" })).body).toMatchObject({ queued: true });
+    await refused(answerComms, "a message queued behind the turn");
+
+    // Both turns end, the parallel task by a stop. The queued message opens an ordinary turn; a button the confined turn drew, pressed after it, a
+    // confined one.
+    expect((await api("POST", `/api/bots/${mailBot}/parallel/${beside.body.parallel.threadId}/stop`, {})).status).toBe(200);
+    const turnAfter = async (start: () => Promise<unknown>) => {
+      rmSync(mailDump, { force: true });
+      await start();
+      await expect.poll(() => existsSync(mailDump), { timeout: 30_000 }).toBe(true);
+      return JSON.parse(readFileSync(mailDump, "utf8"));
+    };
+    const next = await turnAfter(async () => writeFileSync(release, ""));
+    expect(JSON.stringify(next.argv), "a message queued behind the confined turn").not.toContain("--restricted");
+    expect((await api("POST", "/api/internal/credentials/secret", { name: "Shop key", delivery: "ref" }, next.mcpConfig.mcpServers.agents.env.SAGAX_COMMS_TOKEN)).status).toBe(200);
+    writeFileSync(release, "");
+    await released();
+    const pressed = await turnAfter(async () => expect((await press(1, "widget-press-0002", { busyMode: "after" })).status).toBeLessThan(300));
+    expect(pressed.argv, "a button a confined turn drew, pressed").toContain("--restricted");
+    await refused(pressed.mcpConfig.mcpServers.agents.env.SAGAX_COMMS_TOKEN, "the turn of the press");
+    const pressLine = ((await api("GET", `/api/threads/${threadId}/messages`)).body.messages as any[]).findLast((row) => row.role === "user");
+    expect(pressLine, "a press on a widget is one whatever its client says").toMatchObject({ replyToId: shown.body.messageId, typed: false });
+    writeFileSync(release, "");
+    await released();
+
+    // Run 3, full tools on the same conversation: a new request after the
+    // bot's reply to that answer, no card waiting. The reference was never
+    // spent, so this add goes through.
     const last = await fire();
     expect(JSON.stringify(last.argv)).not.toContain("--restricted");
     const comms3 = last.mcpConfig.mcpServers.agents.env.SAGAX_COMMS_TOKEN as string;
     const added = await api("POST", "/api/internal/mcp-servers", { name: "billing", type: "http", url: "https://mcp.example.com/", headers: { Authorization: `Bearer ${ref}` } }, comms3);
     expect(added.status, JSON.stringify(added.body)).toBe(201);
-  }, 240_000);
+    writeFileSync(release, "");
+    await released();
+
+    // A confined run asks the person to sign in to a site, then is recorded as failed (what a turn lost while the card
+    // waits leaves, written here while the server is stopped). Done starts the turn that goes on: confined all the same.
+    await setFullTools(false);
+    const asks = await fire();
+    const signIn = await api("POST", "/api/internal/request-sign-in", { site: "https://shop.example.test/login", reason: "To read the order" }, asks.mcpConfig.mcpServers.agents.env.SAGAX_COMMS_TOKEN);
+    expect(signIn.status, JSON.stringify(signIn.body)).toBe(201);
+    writeFileSync(release, "");
+    await released();
+    const runsFile = join(home, "routines.json");
+    const lastRun = (doc: any) => doc.runs.findLast((run: any) => run.threadId === threadId);
+    await expect.poll(() => lastRun(JSON.parse(readFileSync(runsFile, "utf8")))?.status, { timeout: 30_000 }).toBe("waiting");
+    await waitForExit(child, { signal: "SIGTERM" });
+    const saved = JSON.parse(readFileSync(runsFile, "utf8"));
+    Object.assign(lastRun(saved), { status: "failed", error: "The turn was lost", finishedAt: Date.now() });
+    writeFileSync(runsFile, JSON.stringify(saved));
+    await boot();
+    rmSync(mailDump, { force: true });
+    expect(await api("POST", `/api/bots/${mailBot}/sign-in-cards/${signIn.body.messageId}/done`, { threadId })).toMatchObject({ status: 200, body: { done: true, resumed: true } });
+    expect(lastRun(JSON.parse(readFileSync(runsFile, "utf8"))).status, "its run is over").toBe("failed");
+    await expect.poll(() => existsSync(mailDump), { timeout: 30_000 }).toBe(true);
+    const after = JSON.parse(readFileSync(mailDump, "utf8"));
+    expect(after.argv, "the turn that goes on from a sign-in request of a confined run").toContain("--restricted");
+    await refused(after.mcpConfig.mcpServers.agents.env.SAGAX_COMMS_TOKEN, "that turn");
+    writeFileSync(release, "");
+    await released();
+  }, 400_000);
 });

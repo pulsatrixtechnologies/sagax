@@ -3890,6 +3890,7 @@
   "mcp.oauth.popupBlocked": "Ton navigateur a bloqué la fenêtre de connexion. Autorise les fenêtres surgissantes pour cette page, puis réessaie.",
   "mcp.oauth.redirectUri": "URI de redirection",
   "mcp.oauth.required": "Connexion requise",
+  "mcp.oauth.resume": "Reprendre la connexion",
   "mcp.oauth.requiredWith": "Connecte-toi avec {issuer} pour que les bots puissent utiliser ce serveur.",
   "mcp.oauth.signIn": "Se connecter",
   "mcp.oauth.signInAgain": "Se reconnecter",

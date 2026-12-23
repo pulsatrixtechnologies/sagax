@@ -934,7 +934,7 @@ private struct OptionsCardBody: View {
         } else if let card = message.card, ProactiveChoiceCardView.draws(card) {
             // #3465: a watch domain's choice card, in the compact look (#3457)
             ProactiveChoiceCardView(chat: chat, message: message)
-        } else if let card = message.card, FlatQuestionCardView.draws(card) {
+        } else if FlatQuestionCardView.draws(message) {
             // a bot's flat ask: the same question card (QuestionSheet)
             FlatQuestionCardView(chat: chat, message: message)
         } else {

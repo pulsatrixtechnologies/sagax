@@ -513,6 +513,27 @@ public enum ApprovalOutcome: Hashable, Sendable {
     }
 }
 
+// MARK: - Approval expiry
+
+public enum ApprovalExpiry {
+    /// The time left on an ask in the unit a person reads: whole days, then
+    /// whole hours, then a running m:ss in the last hour.
+    public static func timeLeft(seconds: Int, locale: Locale = .current) -> String {
+        let clock = String(format: "%d:%02d", seconds / 60, seconds % 60)
+        guard seconds >= 3600 else { return clock }
+        let days = seconds >= 86_400
+        let unit = days ? 86_400 : 3600
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = locale
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
+        let formatter = DateComponentsFormatter()
+        formatter.calendar = calendar
+        formatter.unitsStyle = .full
+        formatter.allowedUnits = days ? [.day] : [.hour]
+        return formatter.string(from: TimeInterval((seconds + unit / 2) / unit * unit)) ?? clock
+    }
+}
+
 // MARK: - Option card (OptionCard.tsx)
 
 public enum OptionCardRules {
@@ -523,6 +544,14 @@ public enum OptionCardRules {
         // #4475: so does a bot's question drawn in the chat
         message.kind == .options && message.card != nil && message.card?.requestId == nil && message.card?.proactiveProposal == nil
             && message.card?.roleTransition == nil && message.card?.requestType != "question"
+    }
+
+    /// A first-run quiz still open: its choices are offered, as the desktop's
+    /// question sheet does (`OptionCard.tsx`).
+    public static func offersQuizChoices(_ message: Message) -> Bool {
+        guard isOnboardingCard(message), let card = message.card else { return false }
+        return !card.options.isEmpty && card.mascotProposal == nil && card.answered == nil
+            && card.dismissed != true && card.expired != true && card.skipped != true
     }
 
     /// Hidden once picked, dismissed, or talked past (a later user text).

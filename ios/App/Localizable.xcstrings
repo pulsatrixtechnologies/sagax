@@ -19413,7 +19413,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chef de cabinet"
+            "value": "Bot principal"
           }
         },
         "pt-BR": {
@@ -126141,7 +126141,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chef"
+            "value": "Bot principal"
           }
         }
       }
@@ -129069,9 +129069,21 @@
     "%lld runs": {
       "localizations": {
         "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%lld exécutions"
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld exécution"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld exécutions"
+                }
+              }
+            }
           }
         }
       }

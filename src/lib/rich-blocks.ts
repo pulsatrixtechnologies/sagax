@@ -15,6 +15,7 @@ import { csvCell } from "./csv-cell.ts";
 //   ```cw     a ConnectWise widget (application/vnd.sagax.cw+json)
 // Claude harness <antArtifact> tags are rewritten by liftClaudeChatBlocks.
 
+import { quietWidgetSource, WIDGET_GUARD, WIDGET_TRUSTED_TYPES } from "./widget-guard.ts";
 import { WIDGET_KIT_CSS, WIDGET_THEME_LISTENER, widgetThemeFromTokens, type WidgetTheme } from "./widget-kit.ts";
 
 export type RichFenceKind = "email" | "widget" | "chart" | "csv" | "cw" | "x-post" | "x-posts";
@@ -239,6 +240,11 @@ export const WIDGET_MESSAGE = "omb-widget-size";
  * the system browser. Never allow-popups: the frame posts the URL, the parent
  * runs the same open-external path as an artifact Open button (#1799). */
 export const WIDGET_OPEN_MESSAGE = "omb-widget-open";
+/** To the page around a widget (public/widget-frame.html): the document to
+ * draw; and from it: the widget is there, `again` when its frame went on to
+ * another page. */
+export const WIDGET_DOCUMENT_MESSAGE = "sagax-widget-document";
+export const WIDGET_LOADED_MESSAGE = "sagax-widget-loaded";
 export const WIDGET_MIN_HEIGHT = 48;
 export const WIDGET_MAX_HEIGHT = 1600;
 
@@ -274,7 +280,7 @@ export function parseWidgetOpenMessage(data: unknown): string | null {
 
 /** Inside the frame: catch <a href> clicks and window.open, post the URL to
  * the parent, never navigate the opaque frame or attempt a popup. */
-export const WIDGET_OPEN_BRIDGE = `(function(){function ok(u){if(typeof u!=="string"||!u||u.charAt(0)==="#")return null;try{var x=new URL(u);if(x.username||x.password)return null;if(x.protocol==="https:"||x.protocol==="http:")return x.hostname?x.href:null;if(x.protocol==="mailto:")return x.href}catch(e){}return null}function ask(u){var href=ok(u);if(!href)return false;try{parent.postMessage({type:${JSON.stringify(WIDGET_OPEN_MESSAGE)},url:href},"*")}catch(e){}return true}addEventListener("click",function(e){var t=e.target;while(t&&t.nodeType===1&&String(t.localName).toLowerCase()!=="a")t=t.parentElement;if(!t||String(t.localName).toLowerCase()!=="a")return;var href=t.getAttribute("href");if(ask(href)){e.preventDefault();e.stopPropagation()}},true);try{window.open=function(u){ask(typeof u==="string"?u:"");return null}}catch(e){}})();`;
+export const WIDGET_OPEN_BRIDGE = `(function(){function ok(u){if(typeof u!=="string"||!u||u.charAt(0)==="#")return null;try{var x=new URL(u);if(x.username||x.password)return null;if(x.protocol==="https:"||x.protocol==="http:")return x.hostname?x.href:null;if(x.protocol==="mailto:")return x.href}catch(e){}return null}function ask(u){var href=ok(u);if(!href)return false;try{parent.postMessage({type:${JSON.stringify(WIDGET_OPEN_MESSAGE)},url:href},{targetOrigin:"*",includeUserActivation:true})}catch(e){}return true}addEventListener("click",function(e){var t=e.target;while(t&&t.nodeType===1&&String(t.localName).toLowerCase()!=="a")t=t.parentElement;if(!t||String(t.localName).toLowerCase()!=="a")return;var href=t.getAttribute("href");if(ask(href)){e.preventDefault();e.stopPropagation()}},true);try{window.open=function(u){ask(typeof u==="string"?u:"");return null}}catch(e){}})();`;
 
 /** The srcdoc for a widget. The CSP meta comes before any widget byte, so the
  * policy is in force before the first widget script parses; a widget that
@@ -292,7 +298,7 @@ export function buildWidgetDocument(source: string, theme: WidgetTheme | "light"
   // theme first, kit second, the widget's own <style> last: a widget that
   // sets its own colors still wins over the kit
   const extra = bridge ? `<script>${bridge}</script>` : "";
-  return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${WIDGET_CSP}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style id="sagax-theme">${resolved.css}</style><style id="sagax-kit">${font}${WIDGET_KIT_CSS}</style><script>${reporter}${WIDGET_THEME_LISTENER}${WIDGET_OPEN_BRIDGE}</script>${extra}</head><body>${source}</body></html>`;
+  return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${WIDGET_CSP}"><meta http-equiv="Content-Security-Policy" content="${WIDGET_TRUSTED_TYPES}"><meta http-equiv="x-dns-prefetch-control" content="off"><script>${WIDGET_GUARD}</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style id="sagax-theme">${resolved.css}</style><style id="sagax-kit">${font}${WIDGET_KIT_CSS}</style><script>${reporter}${WIDGET_THEME_LISTENER}${WIDGET_OPEN_BRIDGE}</script>${extra}</head><body>${quietWidgetSource(source)}</body></html>`;
 }
 
 /** The srcdoc for a page someone else made, read live (a claude.ai artifact

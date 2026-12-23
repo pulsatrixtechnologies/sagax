@@ -1,6 +1,7 @@
 // Same-origin attachment previews plus the reusable image viewer used by
 // Markdown. Transcript paths are resolved through attachmentImageUrl; model
 // text never gets to turn an arbitrary local path into a browser request.
+import { OutsideImage } from "./OutsideImage";
 import { contentReferrerPolicy, externalImageHost, isExternalImageSource } from "@/lib/content-referrer";
 import {
   useEffect,
@@ -336,7 +337,7 @@ export function AttachmentThumbnail({
           aria-label={t("attach.previewImageAria", { name: image.name })}
           title={t("attach.previewAria", { name: image.name })}
         >
-          <img
+          <OutsideImage
             key={`${image.src}:${attempt}`}
             src={image.src}
             referrerPolicy={contentReferrerPolicy(image.src)}

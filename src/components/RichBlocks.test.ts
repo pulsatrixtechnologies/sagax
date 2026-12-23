@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { ChatMarkdown, CODE_COLLAPSE_LINES } from "./ChatMarkdown";
 import { EmailCard } from "./EmailCard";
-import { widgetFrameAttributes } from "./WidgetFrame";
+import { widgetSandboxAttributes } from "./WidgetHost";
 import { ChartBlock, chartTableModel, CHART_PALETTE } from "./ChartBlock";
 import { RichTable, tableModelFromDelimited, FILTER_THRESHOLD } from "./RichTable";
 import { parseChartSpec, parseEmailBlock, WIDGET_CSP } from "@/lib/rich-blocks";
@@ -61,7 +61,7 @@ describe("widget", () => {
     expect(iframe).not.toContain("allow-forms");
     expect(iframe).not.toContain("allow-top-navigation");
     expect(iframe).toMatch(/referrerpolicy="no-referrer"/i);
-    const srcdoc = /srcdoc="([^"]*)"/i.exec(iframe)?.[1] ?? "";
+    const srcdoc = /data-widget-document="([^"]*)"/i.exec(iframe)?.[1] ?? "";
     expect(srcdoc).not.toBe("");
     expect(srcdoc.indexOf("Content-Security-Policy")).toBeLessThan(srcdoc.indexOf("onclick"));
     expect(html).toContain("View source");
@@ -69,7 +69,7 @@ describe("widget", () => {
   });
 
   it("exposes the exact frame attributes", () => {
-    expect(widgetFrameAttributes("<p>x</p>", "Widget")).toMatchObject({ sandbox: "allow-scripts", referrerPolicy: "no-referrer", allow: "" });
+    expect(widgetSandboxAttributes("Widget")).toMatchObject({ sandbox: "allow-scripts", referrerPolicy: "no-referrer", allow: "" });
     expect(WIDGET_CSP).toContain("connect-src 'none'");
   });
 

@@ -1088,7 +1088,7 @@ import {
 import { audienceEquals, narrowestAudience, ownerKeepsSight, parseVisibility, roomFeeds, routineVisible, SEES_EVERYTHING, SEES_NOTHING, VisibleSet, type PathSubject, type ThreadOwner, type Viewer } from "./bots/bot-visibility.ts";
 import { serviceThreadViewer, serviceViewerClosed } from "./cli/service-viewer.ts";
 import { browserNavigationRefusal } from "./browser/browser-navigation.ts";
-import { describeBrand, loadBrand } from "./brand.ts";
+import { brandForPage, describeBrand, loadBrand } from "./brand.ts";
 import { SseRuntimeDeltaCoalescer } from "./streams/sse-fanout.ts";
 import { PhoneSecretBridge, PhoneSecretSubmissionRegistry } from "./phone/phone-secret.ts";
 import { effectiveBotOwner as resolveBotOwner, recordedBotOwner } from "./bots/bot-owner.ts";
@@ -1394,7 +1394,7 @@ import { createBotWizardStore } from "./bots/bot-wizard-store.ts";
 import { awaySkipsDetail, LocalAwayTracker, verdictFromPresence } from "./routines/routine-away.ts";
 import { createPersonLabelRoutes } from "./routes/person-labels.ts";
 import { createMeAvatarRoutes } from "./routes/me-avatar.ts";
-import { createPersonProductsRoutes, createSaveProductKeyCard, createSetProductKey } from "./routes/person-products.ts";
+import { createPersonProductsRoutes, createSaveProductKeyCard, createSetProductKey, readProductIcon } from "./routes/person-products.ts";
 import { productKeyCardShownText, productKeyResumeText, type PersonProduct } from "../shared/person-products.ts";
 import { createPersonProductsClient } from "./perspicax/person-products.ts";
 import { createRecordCardsClient } from "./perspicax/record-cards.ts";
@@ -28922,7 +28922,7 @@ const saveProductKeyCard = createSaveProductKeyCard({
   state: (botId, threadId, messageId) => currentSecretState(botId, threadId, messageId),
 });
 ROUTES.push(createPersonProductsRoutes({
-  organization: personProductsLinked,
+  organization: personProductsLinked, icon: (key) => readProductIcon(perspicaxDirectory && oidcRp?.serverOrigin(), key),
   person: personProductsOwner,
   subjectToken: personProductsSubjectToken,
   client: personProducts,
@@ -34961,7 +34961,7 @@ PRE_AUTH_AFTER_RESOLVE.push(createUnauthHealthBrandRoutes({
   healthzUnreadyBody,
   // #1996: stranger /api/health carries the Sagax release (forkVersion).
   healthIdentity: { ...HEALTH_IDENTITY, version: releaseVersion() },
-  loadBrand,
+  loadBrand: () => brandForPage(),
 }));
 ROUTES.push(async (ctx) => {
   if (await workspaceBackupRoutes(ctx.req, ctx.res, ctx.path, ctx.auth)) return;

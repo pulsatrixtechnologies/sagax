@@ -99,7 +99,7 @@ import { downloadBlob, exportableMermaidSource, exportFileName, inlineDiagramMax
 import { fenceBareSagaxVideos, parseSagaxVideoFence, youtubeVideoId } from "../../shared/video-widget.ts";
 import { SagaxVideoFenceView } from "./video/SagaxVideoFence";
 import { ChatMediaLink } from "./video/ChatMediaLink";
-import { bareMediaKind } from "../../shared/bare-image-urls.ts";
+import { bareMediaKind, isGifHostFile } from "../../shared/bare-image-urls.ts";
 import { YouTubeMiniPlayer } from "./video/YouTubeMiniPlayer";
 import { readableError } from "@/lib/plain-error";
 
@@ -107,6 +107,9 @@ import { readableError } from "@/lib/plain-error";
 // thread re-mounts straight from cache, same idea as the code highlight cache,
 // with a smaller cap because SVGs are bigger than highlighted code
 import { mermaidCache } from "@/lib/mermaid-cache";
+import { renderDiagram } from "@/lib/diagram-frame";
+import { quietSvg } from "@/lib/quiet-svg";
+import { OutsideDrawing } from "./OutsideImage";
 // every mermaid.render() call needs an id no earlier call used, including the
 // calls that failed and may have left an orphan element behind
 let mermaidRenderId = 0;
@@ -322,11 +325,8 @@ function mermaidConfig(scheme: "dark" | "light", fontSize: number) {
 }
 
 async function renderMermaid(code: string, scheme: "dark" | "light", fontSize: number): Promise<string> {
-  const module = await import("mermaid");
   mermaidRenderId += 1;
-  module.default.initialize(mermaidConfig(scheme, fontSize));
-  const out = await module.default.render(`omb-mermaid-${mermaidRenderId}`, code);
-  return out.svg;
+  return renderDiagram(`omb-mermaid-${mermaidRenderId}`, code, mermaidConfig(scheme, fontSize));
 }
 
 const DiagramViewer = lazy(() => import("./DiagramViewer"));
@@ -358,9 +358,11 @@ function useDiagramBox(element: HTMLElement | null): { width: number; viewport: 
  * Mermaid fence renderer: draws the diagram instead of highlighting its
  * source. Mermaid is a heavy import, so it loads only when a diagram fence
  * actually appears — the same lazy pattern Shiki uses. The SVG
- * mermaid.render() returns under securityLevel "strict" is the only thing
- * injected; a diagram that fails to parse falls back to its source with the
- * error above it.
+ * mermaid.render() returns under securityLevel "strict", laid out where
+ * nothing outside loads (diagram-frame.ts), is the only thing injected, and
+ * without its outside addresses (quiet-svg.ts): its pictures wait for "Load
+ * image", like every picture a message names. A diagram that fails to parse
+ * falls back to its source with the error above it.
  *
  * Inline, the diagram fits the column: scaled to its width and under a
  * height cap (inlineDiagramSize), never past its natural size. When fitting
@@ -381,7 +383,11 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
   const [skinEpoch, setSkinEpoch] = useState(0);
   // a diagram drawn before paints in its first frame, in the page's scheme;
   // the effect below re-checks the scheme against the frame itself
-  const [svg, setSvg] = useState<string | null>(() => cachedDiagram(code));
+  const [drawn, setDrawn] = useState<string | null>(() => cachedDiagram(code));
+  const { svg, outside } = useMemo(() => (drawn ? quietSvg(drawn) : { svg: null, outside: false }), [drawn]);
+  // the drawing whose outside pictures the person asked for
+  const [allowed, setAllowed] = useState<string | null>(null);
+  const full = outside && allowed === drawn ? drawn : null;
   // The source that drawing came from. A later source is not saved until it draws.
   const [svgCode, setSvgCode] = useState<string | null>(() => (cachedDiagram(code) ? code : null));
   // stable for the same SVG, so a re-render keeps the drawn diagram's DOM
@@ -410,7 +416,7 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
     const key = mermaidKey(scheme, code, fontSize);
     const cached = mermaidCache.get(key);
     if (cached) {
-      setSvg(cached);
+      setDrawn(cached);
       setSvgCode(code);
       setError(null);
       return;
@@ -420,7 +426,7 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
       .then((out) => {
         if (!alive) return;
         mermaidCache.set(key, out);
-        setSvg(out);
+        setDrawn(out);
         setSvgCode(code);
         setError(null);
       })
@@ -538,7 +544,7 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
               : "relative mx-auto max-w-full [&_svg]:!h-auto [&_svg]:!max-w-full"}
             style={fitted ? { width: fitted.width, height: fitted.height } : undefined}
           >
-            <div className="size-full" dangerouslySetInnerHTML={markup} />
+            {full ? <OutsideDrawing svg={full} className={fitted ? "size-full" : "aspect-[4/3] w-full"} /> : <div className="size-full" dangerouslySetInnerHTML={markup} />}
             {fitted?.cramped && (
               <button
                 type="button"
@@ -556,6 +562,12 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
           </div>
         </div>
       )}
+      {outside && !full && (
+        <p className="flex flex-wrap items-center gap-2 px-3 pb-3 text-[12px] text-ink-secondary">
+          {t("attach.externalHidden")}
+          <button type="button" className="rounded-md border border-hairline/50 bg-panel px-2.5 py-1 text-ink hover:bg-raised" onClick={() => setAllowed(drawn)}>{t("attach.loadImage")}</button>
+        </p>
+      )}
       {(showSource || !svg || error) && (
         <pre className="overflow-x-auto p-3 text-[12px] leading-[18px] text-ink">{code}</pre>
       )}
@@ -563,10 +575,11 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
         <Suspense fallback={null}>
           <DiagramViewer
             svg={svg}
+            full={full}
             code={code}
             title={t("diagram.title")}
             background={exportBackground()}
-            renderForExport={() => renderMermaid(exportableMermaidSource(code), scheme, mermaidFontPx(frame.current))}
+            renderForExport={async () => quietSvg(await renderMermaid(exportableMermaidSource(code), scheme, mermaidFontPx(frame.current))).svg}
             onClose={() => setViewer(null)}
             returnFocus={viewer}
           />
@@ -600,8 +613,9 @@ function CitedFileLink({ filePath, botId, message, node, inlinePath, children }:
   </CitedFileAccess>;
 }
 
-/** A bare picture URL a bot wrote on its own line: the picture itself, the
- * rendering a GIF a person sends gets, and a click opens it large. */
+/** A GIF host's file a bot wrote on its own line: the picture itself, the
+ * rendering a GIF a person sends gets, and a click opens it large. It loads at
+ * once, so only an address isGifHostFile accepts comes here. */
 export function BareImage({ src, name, openUrl }: { src: string; name: string; openUrl?: string }) {
   const [open, setOpen] = useState(false);
   const image: PreviewImage = { src, name, openUrl };
@@ -1174,10 +1188,11 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
         const linkedTo = (props as Record<string, unknown>)["data-open-url"];
         const drawn = drawImage?.({ src, alt, ...(typeof linkedTo === "string" ? { openUrl: linkedTo } : {}) });
         if (drawn !== undefined) return drawn;
-        // a bare GIF / picture address on its own line is the picture, drawn as
-        // a GIF a person sends is (MemeImage: whole, animated, not cropped)
+        // a GIF host's own file, its address alone on a line, is drawn as a
+        // GIF a person sends is (MemeImage: whole, animated, not cropped); any
+        // other bare picture address goes through the external image guard below
         const bare = (props as Record<string, unknown>)["data-bare-image"];
-        if (bare === "gif" || bare === "image") {
+        if ((bare === "gif" || bare === "image") && isGifHostFile(src)) {
           const url = markdownImageOpenUrl(src);
           return <BareImage src={src} name={markdownImageName(src, alt)} openUrl={url} />;
         }

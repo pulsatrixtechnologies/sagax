@@ -33,7 +33,8 @@ import { pageCapabilitiesAny, pageCapabilitiesOf } from "../../shared/page-capab
 import { readerText } from "../../shared/page-reader";
 import { capabilityBridgeSource } from "../../server/pages/published-pages-render.ts";
 import { createAppConnectorBroker, type AppCapCard } from "./app-connector-broker";
-import { postWidgetTheme, useWidgetTheme, widgetFrameAttributes } from "./WidgetFrame";
+import { postWidgetTheme, useWidgetTheme } from "./WidgetFrame";
+import { WidgetHost } from "./WidgetHost";
 import { WidgetCardFrame } from "./widget/WidgetCardFrame";
 
 const DEFAULT_HEIGHT = 160;
@@ -49,11 +50,10 @@ function SandboxedAppFrame({ srcDoc, title, theme, onEscaped, hostFrame, onReady
   title: string;
   theme: WidgetTheme;
   onEscaped: () => void;
-  hostFrame?: { current: HTMLIFrameElement | null };
+  hostFrame: { current: HTMLIFrameElement | null };
   onReady?: () => void;
 }) {
-  const frame = useRef<HTMLIFrameElement>(null);
-  const loads = useRef(0);
+  const frame = hostFrame;
   const [height, setHeight] = useState(DEFAULT_HEIGHT);
   const themeRef = useRef(theme);
   themeRef.current = theme;
@@ -63,10 +63,9 @@ function SandboxedAppFrame({ srcDoc, title, theme, onEscaped, hostFrame, onReady
   // a skin change after load: the frame swaps its theme rule in place
   useEffect(() => {
     postWidgetTheme(frame.current, theme);
-  }, [theme]);
+  }, [frame, theme]);
 
   useEffect(() => {
-    loads.current = 0;
     const onMessage = (event: MessageEvent) => {
       const source = frame.current?.contentWindow;
       if (acceptWidgetOpen(event, source)) return;
@@ -78,23 +77,19 @@ function SandboxedAppFrame({ srcDoc, title, theme, onEscaped, hostFrame, onReady
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [srcDoc]);
+  }, [frame, srcDoc]);
 
   return (
-    <iframe
-      ref={(node) => {
-        frame.current = node;
-        if (hostFrame) hostFrame.current = node;
-      }}
-      {...widgetFrameAttributes(srcDoc, title)}
-      onLoad={() => {
+    <WidgetHost
+      frame={frame}
+      html={srcDoc}
+      title={title}
+      scheme={theme.scheme}
+      onLoaded={() => {
         postWidgetTheme(frame.current, themeRef.current);
-        loads.current += 1;
-        // the first load is our srcdoc; any later one is the app navigating
-        // its own frame, the one thing a sandbox cannot forbid
-        if (loads.current > 1) onEscaped();
         readyRef.current?.();
       }}
+      onEscaped={onEscaped}
       style={{ height, colorScheme: theme.scheme }}
       className="block w-full border-0 bg-transparent"
     />

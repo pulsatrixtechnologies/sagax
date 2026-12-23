@@ -27,10 +27,10 @@ export function BreadcrumbTitle({ bot, config, menu }: {
   return (
     <span data-chat-breadcrumb="" className="flex min-w-0 items-center gap-1.5 text-[14.5px]">
       <BotAvatar bot={bot} size={18} />
-      <span className="shrink-0 text-ink-secondary">{bot.name}</span>
+      <span data-crumb-name="" className="shrink-0 text-ink-secondary">{bot.name}</span>
       {title && <>
         <span aria-hidden="true" className="shrink-0 text-ink-tertiary">/</span>
-        <span className="min-w-0 truncate text-ink">{title}</span>
+        <span data-crumb-title="" className="min-w-0 truncate text-ink">{title}</span>
       </>}
       {menu && <span ref={anchor} className="shrink-0">{menu(share)}</span>}
       {share && <ChatSharePill bot={bot} config={config} anchor={anchor} open={sharing} onOpenChange={setSharing} />}

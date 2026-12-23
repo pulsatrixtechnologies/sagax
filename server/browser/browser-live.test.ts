@@ -2,6 +2,7 @@ import { EventEmitter } from "node:events";
 import type { ServerResponse } from "node:http";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BrowserRuntime } from "./browser-runtime.ts";
+import { watchPageDialogs } from "./browser-dialogs.ts";
 import { BrowserActionFailedError, BrowserLive, browserStreamPort, normalizeBrowserLiveMessage, parseBrowserLiveAction } from "./browser-live.ts";
 
 const execute = vi.hoisted(() => vi.fn());
@@ -79,7 +80,8 @@ beforeEach(() => {
     watch: vi.fn(() => () => {}),
     settled: vi.fn(async () => {}),
   } as unknown as BrowserRuntime;
-  live = new BrowserLive({ runtime });
+  // Dialogs have their own tests below: the others count what is sent to the browser.
+  live = new BrowserLive({ runtime, watchDialogs: async () => undefined });
   SocketFixture.instances = [];
   SocketFixture.initialMessages = []; SocketFixture.failOpen = false;
   vi.stubGlobal("WebSocket", SocketFixture);
@@ -96,6 +98,198 @@ async function open({ botId = "bot-a", session = "profile-a", owner = "admin-a",
     spec: { command: "/trusted/agent-browser", args: ["mcp", "--tools", "core"], env: { AGENT_BROWSER_SESSION: session, AGENT_BROWSER_SOCKET_DIR: "/isolated/socket", ...env } } });
   return { res, socket: SocketFixture.instances.at(-1)!, action: (body: unknown) => live.action({ viewerId: res.id, botId, owner, body }) };
 }
+
+describe("page dialogs (#9885)", () => {
+  type Listener = (method: string, params: Record<string, unknown>, sessionId?: string) => void;
+  function devtools() {
+    const sent: Array<{ method: string; params?: Record<string, unknown>; sessionId?: string }> = [];
+    const state = { emit: (() => {}) as Listener, closed: false, sent };
+    const connect = vi.fn(async (_url: string, _timeoutMs?: number, onEvent?: Listener) => {
+      state.emit = onEvent!;
+      return {
+        send: async (method: string, params?: Record<string, unknown>, sessionId?: string) => {
+          sent.push({ method, params, sessionId });
+          return method === "Target.attachToTarget" ? { sessionId: `s-${String(params?.targetId)}` } : {};
+        },
+        close: () => { state.closed = true; },
+      };
+    });
+    live = new BrowserLive({ runtime, watchDialogs: (watch) => watchPageDialogs({ ...watch, connect }) });
+    answer("ws://127.0.0.1:9333/devtools/browser/abc");
+    return { state, connect };
+  }
+  const answer = (cdpUrl: string) => nativeInput.mockImplementation(async () => Response.json({ success: true, data: { cdpUrl } }));
+  const dialog = (url: string) => ({ url, type: "confirm", message: "private words" });
+
+  // The real DevTools client, down to the socket: only the browser is stood in for.
+  it("names the page of each tab's dialog, without the parameters of its address", async () => {
+    live = new BrowserLive({ runtime });
+    answer("ws://127.0.0.1:9333/devtools/browser/abc");
+    const { res } = await open();
+    type Sent = { id: number; method: string; params: { targetId?: string }; sessionId?: string };
+    const find = () => SocketFixture.instances.find((socket) => socket.url.includes("/devtools/"));
+    await vi.waitFor(() => expect(find()?.messages).toHaveLength(1));
+    const browser = find()!;
+    const sent = () => browser.messages as Sent[];
+    expect(sent()[0]).toMatchObject({ method: "Target.setDiscoverTargets" });
+    browser.receive({ id: sent()[0]!.id, result: {} });
+    for (const [targetId, type] of [["one", "page"], ["two", "page"], ["worker", "service_worker"]]) {
+      browser.receive({ method: "Target.targetCreated", params: { targetInfo: { targetId, type } } });
+    }
+    expect(sent().slice(1).map((call) => call.params.targetId)).toEqual(["one", "two"]);
+    for (const call of sent().slice(1)) browser.receive({ id: call.id, result: { sessionId: `s-${call.params.targetId}` } });
+    await vi.waitFor(() => expect(sent().filter((call) => call.method === "Page.enable").map((call) => call.sessionId)).toEqual(["s-one", "s-two"]));
+    browser.receive({ method: "Page.javascriptDialogOpening", sessionId: "s-one", params: dialog("https://user:secret@one.example/cart?token=abc#pay") });
+    browser.receive({ method: "Page.javascriptDialogOpening", sessionId: "s-two", params: dialog("http://two.example:8080/a/b?q=1#/route?x=2") });
+    expect(res.events("dialog")).toEqual([{ url: "https://one.example/cart" }, { url: "http://two.example:8080/a/b" }]);
+    expect(res.chunks.join("")).not.toMatch(/token|secret|private words|q=1|#pay|route/);
+    res.destroy();
+    // both dialogs are still open: the socket stays until each one ends
+    expect(browser.readyState).not.toBe(3);
+    browser.receive({ method: "Page.javascriptDialogClosed", sessionId: "s-one", params: { result: true } });
+    expect(browser.readyState).not.toBe(3);
+    browser.receive({ method: "Page.javascriptDialogClosed", sessionId: "s-two", params: { result: true } });
+    expect(browser.readyState).toBe(3);
+  });
+
+  it("leaves an open dialog in place when the view closes, then drops the DevTools connection", async () => {
+    live = new BrowserLive({ runtime });
+    answer("ws://127.0.0.1:9333/devtools/browser/abc");
+    const { res } = await open();
+    type Sent = { id: number; method: string };
+    const find = () => SocketFixture.instances.find((socket) => socket.url.includes("/devtools/"));
+    await vi.waitFor(() => expect(find()?.messages).toHaveLength(1));
+    const browser = find()!;
+    browser.receive({ id: (browser.messages[0] as Sent).id, result: {} });
+    browser.receive({ method: "Target.targetCreated", params: { targetInfo: { targetId: "one", type: "page" } } });
+    await vi.waitFor(() => expect((browser.messages as Sent[]).some((call) => call.method === "Target.attachToTarget")).toBe(true));
+    const attach = (browser.messages as Sent[]).find((call) => call.method === "Target.attachToTarget")!;
+    browser.receive({ id: attach.id, result: { sessionId: "s-one" } });
+    await vi.waitFor(() => expect((browser.messages as Sent[]).some((call) => call.method === "Page.enable")).toBe(true));
+    // Closing this socket while a dialog is up is what makes confirm() return false.
+    let dialogUp = false;
+    let dismissed = false;
+    const original = browser.close.bind(browser);
+    browser.close = () => { if (dialogUp) dismissed = true; original(); };
+    dialogUp = true;
+    browser.receive({ method: "Page.javascriptDialogOpening", sessionId: "s-one", params: dialog("https://shop.example/cart") });
+    expect(res.events("dialog")).toEqual([{ url: "https://shop.example/cart" }]);
+    res.destroy();
+    expect(dismissed).toBe(false);
+    expect(browser.readyState).not.toBe(3);
+    dialogUp = false;
+    browser.receive({ method: "Page.javascriptDialogClosed", sessionId: "s-one", params: { result: false, userInput: "" } });
+    expect(dismissed).toBe(false);
+    expect(browser.readyState).toBe(3);
+  });
+
+  it("drops the DevTools connection when the view closes and no dialog is open", async () => {
+    const { state } = devtools();
+    const { res } = await open();
+    await vi.waitFor(() => expect(state.sent).not.toHaveLength(0));
+    res.destroy();
+    expect(state.closed).toBe(true);
+  });
+
+  it("keeps a dialog event while the view is behind, unless another one takes the browser meanwhile", async () => {
+    const { state } = devtools();
+    const { res } = await open();
+    await vi.waitFor(() => expect(state.sent).not.toHaveLength(0));
+    const raise = (url: string) => state.emit("Page.javascriptDialogOpening", dialog(url), "s-one");
+    res.backpressure = true;
+    raise("https://one.example/"); // written, and fills the buffer
+    raise("https://two.example/");
+    raise("https://three.example/");
+    res.backpressure = false;
+    res.emit("drain");
+    expect(res.events("dialog")).toEqual([{ url: "https://one.example/" }, { url: "https://two.example/" }, { url: "https://three.example/" }]);
+    res.backpressure = true;
+    raise("https://four.example/");
+    raise("https://five.example/");
+    held.set("profile-a", "another-view");
+    res.backpressure = false;
+    res.emit("drain");
+    expect(res.events("dialog")).toHaveLength(4);
+  });
+
+  // The stream outlives a relaunched Chrome: the view stays, the DevTools socket does not.
+  it("attaches again to a relaunched browser, and only once its socket has closed", async () => {
+    live = new BrowserLive({ runtime });
+    answer("ws://127.0.0.1:9333/devtools/browser/abc");
+    const { res, socket: stream } = await open();
+    const sockets = () => SocketFixture.instances.filter((socket) => socket.url.includes("/devtools/"));
+    type Sent = { id: number; method: string };
+    const attached = async (count: number) => {
+      await vi.waitFor(() => expect(sockets()[count - 1]?.messages).toHaveLength(1));
+      const browser = sockets()[count - 1]!;
+      browser.receive({ id: (browser.messages[0] as Sent).id, result: {} });
+      await new Promise((resolve) => setImmediate(resolve));
+      return browser;
+    };
+    const status = (connected: boolean) => stream.receive({ type: "status", connected, screencasting: true });
+    const first = await attached(1);
+    status(true);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(sockets()).toHaveLength(1);
+    first.close();
+    status(false);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(sockets()).toHaveLength(1); // nothing to attach to yet
+    status(true);
+    const second = await attached(2);
+    second.receive({ method: "Page.javascriptDialogOpening", sessionId: "s", params: dialog("https://again.example/?q=1") });
+    expect(res.events("dialog")).toEqual([{ url: "https://again.example/" }]);
+    // Relaunched again while the next connection is still being made.
+    second.close();
+    status(true);
+    await vi.waitFor(() => expect(sockets()[2]?.messages).toHaveLength(1));
+    sockets()[2]!.close();
+    status(true);
+    const fourth = await attached(4);
+    fourth.receive({ method: "Page.javascriptDialogOpening", sessionId: "s", params: dialog("https://later.example/") });
+    expect(res.events("dialog")).toEqual([{ url: "https://again.example/" }, { url: "https://later.example/" }]);
+    res.destroy();
+    expect(fourth.readyState).not.toBe(3);
+    fourth.receive({ method: "Page.javascriptDialogClosed", sessionId: "s", params: { result: true } });
+    expect(fourth.readyState).toBe(3);
+  });
+
+  it("gives no address for a page that has none to show", async () => {
+    const { state } = devtools();
+    const { res } = await open();
+    await vi.waitFor(() => expect(state.sent).not.toHaveLength(0));
+    state.emit("Page.javascriptDialogOpening", dialog("data:text/html,<script>alert(1)</script>"), "s-one");
+    expect(res.events("dialog")).toEqual([{ url: "" }]);
+  });
+
+  it("says nothing to a view while another one holds the browser, and disconnects with the view", async () => {
+    const { state } = devtools();
+    const { res } = await open();
+    await vi.waitFor(() => expect(state.sent).not.toHaveLength(0));
+    held.set("profile-a", "another-view");
+    state.emit("Page.javascriptDialogOpening", dialog("https://one.example/"), "s-one");
+    expect(res.events("dialog")).toEqual([]);
+    res.destroy();
+    expect(state.closed).toBe(false);
+    state.emit("Page.javascriptDialogClosed", { result: true }, "s-one");
+    expect(state.closed).toBe(true);
+  });
+
+  it("leaves a preview, the person's own Chrome and an address elsewhere alone", async () => {
+    const { connect } = devtools();
+    await live.open({ botId: "bot-a", session: "preview", owner: "admin-a", isCurrent: () => true, preview: true,
+      res: new ResponseFixture() as unknown as ServerResponse, spec: { command: "/trusted/agent-browser", env: {} } });
+    await open({ session: "mine", env: { AGENT_BROWSER_CDP: "http://127.0.0.1:9222" } });
+    await open({ session: "auto", env: { AGENT_BROWSER_AUTO_CONNECT: "1" } });
+    expect(nativeInput).not.toHaveBeenCalled();
+    answer("ws://browser.example:9333/devtools/browser/abc");
+    await open({ session: "far" });
+    await vi.waitFor(() => expect(nativeInput).toHaveBeenCalledOnce());
+    expect(nativeInput.mock.calls[0]![0]).toBe("http://127.0.0.1:43210/api/command");
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(connect).not.toHaveBeenCalled();
+  });
+});
 
 describe("browser viewer protocol boundary", () => {
   it.each(["console", "command", "result", "chat", "unknown"])("drops %s messages, including their private payloads", (type) => {
@@ -663,7 +857,7 @@ describe("authenticated browser viewer relay", () => {
     await expect(runtime.withAgentAction("profile-a", async () => true)).rejects.toThrow("Restart");
   });
   it("keeps uncertain discrete key presses behind the existing restart barrier and hides raw failures", async () => {
-    runtime = new BrowserRuntime(); live = new BrowserLive({ runtime });
+    runtime = new BrowserRuntime(); live = new BrowserLive({ runtime, watchDialogs: async () => undefined });
     const a = await open(); await a.action({ type: "take" });
     nativeInput.mockImplementationOnce(async () => Response.json({ success: false, error: "password=private" }));
     await expect(a.action({ type: "input_keyboard", eventType: "keyDown", key: "Enter" })).rejects.toThrow("could not confirm this input");

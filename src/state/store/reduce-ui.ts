@@ -18,8 +18,8 @@ export function reduceUi(state: AppState, action: Action, reduce: ReduceFn): App
       if (!id) return state.memoryRecordId === null ? state : { ...state, memoryRecordId: null };
       // the fact a chip under a reply points at; any other open names none
       const mark = action.mark?.trim() || null;
-      if (state.memoryRecordId === id && state.memoryRecordMark === mark && !state.settingsOpen && !state.computerOpen && !state.personPanelId && !state.inspectorOpen && !state.activityOpen && !state.appSettingsOpen && !state.artifactPanel && !state.personaEditor) return state;
-      return { ...state, memoryRecordId: id, memoryRecordMark: mark, settingsOpen: false, computerOpen: false, personPanelId: null, inspectorOpen: false, activityOpen: false, appSettingsOpen: false, artifactPanel: null, personaEditor: null };
+      if (state.memoryRecordId === id && state.memoryRecordMark === mark && !state.settingsOpen && !state.computerOpen && !state.personPanelId && !state.inspectorOpen && !state.appSettingsOpen && !state.artifactPanel && !state.personaEditor) return state;
+      return { ...state, memoryRecordId: id, memoryRecordMark: mark, settingsOpen: false, computerOpen: false, personPanelId: null, inspectorOpen: false, appSettingsOpen: false, artifactPanel: null, personaEditor: null };
     }
     case "openPersonPanel": {
       const personId = action.personId?.trim() || null;
@@ -37,7 +37,6 @@ export function reduceUi(state: AppState, action: Action, reduce: ReduceFn): App
         && !state.computerOpen
         && !state.personPanelId
         && !state.inspectorOpen
-        && !state.activityOpen
         && !state.appSettingsOpen
       ) {
         return state;
@@ -51,7 +50,6 @@ export function reduceUi(state: AppState, action: Action, reduce: ReduceFn): App
         memoryRecordId: null,
         panelOwner: null,
         inspectorOpen: false,
-        activityOpen: false,
         appSettingsOpen: false,
         personaEditor: null,
       };
@@ -69,7 +67,6 @@ export function reduceUi(state: AppState, action: Action, reduce: ReduceFn): App
           selectedId: group.id,
           settingsOpen: true,
           panelOwner: null,
-          activityOpen: false,
           personPanelId: null,
           memoryRecordId: null,
           computerOpen: false,
@@ -127,7 +124,6 @@ export function reduceUi(state: AppState, action: Action, reduce: ReduceFn): App
         selectedId,
         settingsOpen: open,
         panelOwner: open ? owner : null,
-        activityOpen: open ? false : state.activityOpen,
         // The pointer persists across bots and rooms (select) and across
         // switches to another bot's profile; a deep link names its target.
         botSettingsSection: action.section ?? state.botSettingsSection,
@@ -229,7 +225,6 @@ export function reduceUi(state: AppState, action: Action, reduce: ReduceFn): App
         personPanelId: null,
         memoryRecordId: null,
         inspectorOpen: false,
-        activityOpen: false,
         appSettingsOpen: false,
         artifactPanel: null,
         botActivityTarget: target,
@@ -267,6 +262,7 @@ export function reduceUi(state: AppState, action: Action, reduce: ReduceFn): App
           threadId: action.threadId,
           messageId: action.messageId,
           matchText: action.matchText,
+          segment: action.segment,
           nonce: (state.focusMessage?.nonce ?? 0) + 1,
           consumed: false,
         },
@@ -291,7 +287,6 @@ export function reduceUi(state: AppState, action: Action, reduce: ReduceFn): App
         memoryRecordId: open ? null : state.memoryRecordId,
         settingsOpen: open ? false : state.settingsOpen,
         inspectorOpen: open ? false : state.inspectorOpen,
-        activityOpen: open ? false : state.activityOpen,
         appSettingsOpen: open ? false : state.appSettingsOpen,
         artifactPanel: open ? null : state.artifactPanel,
         personaEditor: open ? null : state.personaEditor,
@@ -348,20 +343,6 @@ export function reduceUi(state: AppState, action: Action, reduce: ReduceFn): App
         memoryRecordId: open ? null : state.memoryRecordId,
         settingsOpen: open ? false : state.settingsOpen,
         computerOpen: open ? false : state.computerOpen,
-        activityOpen: open ? false : state.activityOpen,
-        appSettingsOpen: open ? false : state.appSettingsOpen,
-        artifactPanel: open ? null : state.artifactPanel,
-      };
-    }
-    case "toggleActivity": {
-      const open = action.open ?? !state.activityOpen;
-      return {
-        ...state,
-        activityOpen: open,
-        memoryRecordId: open ? null : state.memoryRecordId,
-        settingsOpen: open ? false : state.settingsOpen,
-        computerOpen: open ? false : state.computerOpen,
-        inspectorOpen: open ? false : state.inspectorOpen,
         appSettingsOpen: open ? false : state.appSettingsOpen,
         artifactPanel: open ? null : state.artifactPanel,
       };
@@ -373,7 +354,6 @@ export function reduceUi(state: AppState, action: Action, reduce: ReduceFn): App
       return {
         ...state,
         appSettingsOpen: open,
-        activityOpen: open ? false : state.activityOpen,
         appSettingsSection: target ? target.section : state.appSettingsSection,
         appSettingsSubPage: open ? action.subPage ?? target?.subPage ?? null : null,
         personPanelId: open ? null : state.personPanelId,

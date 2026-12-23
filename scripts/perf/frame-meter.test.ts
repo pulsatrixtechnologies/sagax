@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUT_KEY } from "../../src/lib/interface-layout.ts";
 import { INTERFACE_MODE_KEY } from "../../src/lib/interface-mode.ts";
 import { LANGUAGE_KEY } from "../../src/lib/language-preference.ts";
-import { SKINS } from "../../src/lib/skins.ts";
+import { SKINS, SKIN_KEY } from "../../src/lib/skins.ts";
 import { SHOW_THREADS_KEY } from "../../src/lib/thread-preferences.ts";
 import { BENCH_KEYS, LAYOUT_SKINS } from "./bench-keys.ts";
 import { FRAME_BUDGET_MS, frameWork, parseGraphicsTime, processMeter, type WorkEvent } from "./frame-meter.ts";
@@ -59,7 +59,7 @@ describe("processMeter", () => {
 
 describe("the bench's storage", () => {
   it("is the app's own", () => {
-    expect(BENCH_KEYS).toMatchObject({ showThreads: SHOW_THREADS_KEY, language: LANGUAGE_KEY, interfaceMode: INTERFACE_MODE_KEY, interfaceLayout: INTERFACE_LAYOUT_KEY });
+    expect(BENCH_KEYS).toMatchObject({ showThreads: SHOW_THREADS_KEY, language: LANGUAGE_KEY, interfaceMode: INTERFACE_MODE_KEY, interfaceLayout: INTERFACE_LAYOUT_KEY, skin: SKIN_KEY });
     expect(Object.keys(LAYOUT_SKINS).sort()).toEqual([...INTERFACE_LAYOUT_IDS].sort());
     const skins = SKINS.map((skin) => skin.id as string);
     for (const pair of Object.values(LAYOUT_SKINS)) for (const skin of pair) expect(skins).toContain(skin);

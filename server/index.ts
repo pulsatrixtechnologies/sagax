@@ -1134,7 +1134,7 @@ import { createSharedComputersRoutes } from "./routes/shared-computers-http.ts";
 import { createHostedSlackRoutes } from "./routes/hosted-slack.ts";
 import { createBotInboundMailReadRoutes } from "./routes/bot-inbound-mail.ts";
 import { createWatchableResourcesRoutes } from "./routes/watchable-resources.ts";
-import { BOT_MAIL_ASSERTION_ACTORS, BOTMAIL_CONFINED_WHY, BOTMAIL_ENGINE_REFUSAL, botmailEvent, botmailTaggedPrompt, createBotInboundMailRoute, senderDomain } from "./mail/bot-inbound-mail.ts";
+import { BOT_MAIL_ASSERTION_ACTORS, BOTMAIL_CONFINED_WHY, UNPROVEN_LINE_WHY, BOTMAIL_ENGINE_REFUSAL, botmailEvent, botmailTaggedPrompt, createBotInboundMailRoute, senderDomain } from "./mail/bot-inbound-mail.ts";
 import { TELEPHONY_ASSERTION_ACTORS, createBotInboundTelephonyRoute } from "./bots/bot-inbound-telephony.ts";
 import { receptionAskOutcome } from "./bots/public-reception.ts";
 import { PERSPICAX_EVENTS_ACTORS, createPerspicaxEventsRoute } from "./perspicax/perspicax-events.ts";
@@ -9757,7 +9757,7 @@ function openerFrom(fromThreadId: string): string | undefined {
 const ROUTINE_FROM_BEFORE = "This routine was made before this update. Open it and save it once to run it with full access.";
 const CONVERSATION_FROM_BEFORE = "This conversation is from before My Cloud was only yours, so this bot works in it without a shell. Start a new conversation to use it fully.";
 function confinedWhy(threadId: string): string {
-  if (!cloudGuestDriven(threadId) && botmailConfined(threadId)) return BOTMAIL_CONFINED_WHY;
+  if (!cloudGuestDriven(threadId) && botmailConfined(threadId)) return botmailConfined.asks(threadId) ? UNPROVEN_LINE_WHY : BOTMAIL_CONFINED_WHY;
   return CONVERSATION_FROM_BEFORE;
 }
 function guestEngineRefusal(threadId: string): string {
@@ -13749,7 +13749,7 @@ const approvalModeForTurn = (bot: BotRecord, peerInitiated = false, threadId = b
     memberOwned: memberOwnedInOrg(bot),
     memberLevelAllowed: memberTurnLevel(stored, memberAutoApprovalAllowed(cfg.organization)) === stored,
     guest: cloudGuestDriven(threadId),
-    mail: botmailConfined(threadId),
+    mail: botmailConfined(threadId), unproven: botmailConfined.asks(threadId),
     peerInitiated,
     engineRuns: (mode) => supportsApprovalMode(bot.modelSelection, mode),
   });
@@ -33931,7 +33931,7 @@ try {
 setInterval(() => { void feedbackService.tick().catch(() => {}); }, 5 * 60_000).unref();
 ROUTES.push(createFeedbackRoutes({ dataDir: DATA_DIR, service: feedbackService, actorPrincipalId }));
 ROUTES.push(createBotsMessagesRoutes({
-  codeChangeScope, codeChangePrincipal, botmailConfined,
+  codeChangeScope, codeChangePrincipal, botmailConfined, acceptDirectSend,
   feedback: feedbackService,
   // #3471: a waiting card skipped (never a deny): closed, the turn told
   skipWaitingCard: (threadId: string, requestId: string) => waitingCardSkip.skipCard(threadId, requestId),

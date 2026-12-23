@@ -249,6 +249,7 @@ const BOTMAIL_CONFINED_LIFT = "Do what you can here. Once that run has ended and
 export const BOTMAIL_CONFINED_PEER_REFUSED = `${BOTMAIL_CONFINED_HERE}: no work can be handed to another bot, a room or a new conversation. ${BOTMAIL_CONFINED_LIFT}`;
 export const BOTMAIL_ENGINE_REFUSAL = "This bot's engine can't run a routine woken by an email or a phone message without a shell. Use Claude or Codex for this bot, or turn on full tools for this trigger.";
 export const BOTMAIL_CONFINED_WHY = "This turn comes from an email or a phone message: no shell, and every change or send asks first. The trigger's owner can turn on full tools for it.";
+export const UNPROVEN_LINE_WHY = "This turn answers a text or a call, and nothing proves who sent it: no shell, and every change or send asks you in the app.";
 
 /** #8327: nor the internal routes that release or use a saved secret: a
  * login, an API key or a secret by name (request_login, the by-name

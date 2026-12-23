@@ -54,7 +54,7 @@ function fixture(mayJoin = vi.fn((..._asked: unknown[]) => true), queueSteeredMe
     busy = stillBusy;
     acknowledge("steered");
   }
-  return { send, steer, finishSteer, startTurn, rows };
+  return { send, steer, finishSteer, startTurn, rows, answerSignInsInChat: host.answerSignInsInChat };
 }
 
 it.each([realtime, call])("starts a settled call send once with its metadata %#", async (fields) => {
@@ -96,6 +96,22 @@ it("waits for a turn of its own when it answers what a confined turn drew and an
   expect(queue).toHaveBeenCalledWith(input.botId, input.threadId, input.text, expect.objectContaining(wrote));
   expect(steer).not.toHaveBeenCalled();
   expect(rows).toEqual([]);
+});
+
+it("a line nothing proves the sender of waits for its own turn, never beside the running work, and answers no sign-in", async () => {
+  const queue = vi.fn((..._queued: unknown[]) => ({ id: "queued" }));
+  const refused = fixture(vi.fn(() => false), queue);
+  expect(await refused.send({ ...input, via: "call", unproven: true, personPresent: false })).toMatchObject({ queued: true });
+  expect(refused.steer).not.toHaveBeenCalled();
+  expect(queue).toHaveBeenCalledWith(input.botId, input.threadId, input.text, expect.objectContaining({ unproven: true, via: "call" }));
+  // a turn that already asks before each action takes it, told what it is
+  const joined = fixture();
+  const steered = joined.send({ ...input, via: "sms", unproven: true, personPresent: false });
+  joined.finishSteer(true);
+  await steered;
+  expect(joined.steer).toHaveBeenCalledWith(input.threadId, expect.stringContaining("nothing proves that they sent it"), expect.anything());
+  expect(joined.rows).toEqual([expect.objectContaining({ steered: true, unproven: true, via: "sms", text: input.text })]);
+  expect(joined.answerSignInsInChat).not.toHaveBeenCalled();
 });
 
 it("keeps a late typed steer in the composer", async () => {

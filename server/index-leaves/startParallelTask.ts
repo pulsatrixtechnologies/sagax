@@ -129,7 +129,7 @@ async function startParallelTask(input: {
   // it reads the last lines of the conversation it leaves: from a confined one it starts confined (botmailConfined.ts)
   const confined = host.botmailConfined(input.threadId);
   host.store.setTaskParallelOf(bot.id, child.threadId, {
-    threadId: input.threadId, messageId: anchorId, cardMessageId: card.id, at: now, ...(confined ? { confined: true } : {}),
+    threadId: input.threadId, messageId: anchorId, cardMessageId: card.id, at: now, ...(confined ? { confined: true } : {}), ...(host.botmailConfined.asks?.(input.threadId) ? { asks: true as const } : {}),
     ...(input.principalId ? { principalId: input.principalId } : {}),
     ...(input.byBot ? { byBot: true } : {}),
     ...(input.resources?.length ? { resources: input.resources } : {}),

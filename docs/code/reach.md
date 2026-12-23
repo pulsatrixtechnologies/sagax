@@ -438,16 +438,31 @@ only wakes a routine, like bot email. Covered by
   log: the event log row says "Text from ***0100"; one admin activity row,
   category `webhook`, action `bot-phone.delivered` or `bot-phone.notice`,
   actor the owner `via: "perspicax-voice"`: bot, event, masked number,
-  PIN result, trigger counts.
-- Texting your own bot (2026-10-29, `server/sms-conversation.ts`): an
-  `sms` that is `authenticated` (Perspicax admits only a number listed AND
-  verified on the line, in a PIN session) with `person.id` equal to the
-  assertion's `sub` (the line owner) is the person themself. It becomes a
-  turn of their single conversation with the bot (`conversationOrStart`, the
-  one send_prompt lands in; a first conversation is opened, never a
-  confidential one), sent as the person through `performAsMember` (actor
-  `perspicax-voice`, every check of a typed line), the line marked
-  `via: "sms"` ("via text message" under it). When the turn ends, the
+  whether the caller was proven, trigger counts.
+- Who is proven (D-20261222-083; `senderProven` in
+  `server/bots/telephony-event.ts`, the only place that says so): any number
+  can be shown on a phone, so a number alone proves nothing. The event's
+  `identifiedBy` says how Perspicax recognized the person: `pin` (typed on
+  this call), `attested` (the carrier fully attests the number), `dialed`
+  (the line itself called their verified number), or `caller_id` (the number
+  alone). Only the first three prove a caller, with `authenticated: true`; an
+  absent or unknown value proves nothing, and nothing proves a text.
+- Texting or calling your own bot (2026-10-29, `server/sms-conversation.ts`):
+  an `sms` that is `authenticated` (its number is listed AND verified on the
+  line) or a `call_request`, with `person.id` equal to the assertion's `sub`
+  (the line owner), becomes a turn of their single conversation with the bot
+  (`conversationOrStart`, the one send_prompt lands in; a first conversation
+  is opened, never a confidential one), sent as the person through
+  `performAsMember` (actor `perspicax-voice`), the line marked `via: "sms"`
+  ("via text message" under it) or `via: "call"`. A proven caller's words are
+  a line they wrote (`typed`). Any other line is `unproven`: the same place,
+  the same answer by text, but its turn is confined like an email's
+  (`server/index-leaves/botmailConfined.ts`), asks before each action in the
+  app at every level, Full access included (`turn-level.ts`), starts and stops
+  no goal, answers no question or sign-in that waits, runs no engine command,
+  and the model reads its words as unproven. The person's next line in the app
+  runs as usual. It joins a running turn only when that one already asks the
+  same way; else it waits for its own. When the turn ends, the
   bot's own text replies after that line go back by `voice_sms` (the
   person's own access, to the number it came from), one text of at most
   1200 characters. Only the bot's own words go back (#4114): no text says

@@ -8,6 +8,11 @@
  *   request, after the bot has written something since that answer; what is started from a confined conversation (a
  *   parallel task, the bot's own look into a run that failed) is confined from its start, the same way.
  *
+ * A LINE NOTHING PROVES THE SENDER OF (`unproven`: a text, a call known by the number it shows) opens a confined turn of
+ * its own, whatever it says and whenever it starts again. It joins no other turn than one of these, is never a new
+ * request that lifts the confinement, and what it asks is asked of the person at every approval level, Full access
+ * included (`asks`).
+ *
  * What is an answer is not guessed from the words. The client says which lines the person WROTE (`typed`: the message
  * box, the voice, a text message, the reply of a notification). A line sent without it (`typed: false`: any button,
  * suggestion, task, player, record) is a press: confined when a confined turn has written there since the last line
@@ -152,12 +157,12 @@ function openingLine(read: Read, turn: any, text?: string): Opening | null {
   }
   const edited = turn.editedMessageId ? read.all.find((message) => message.id === turn.editedMessageId) : undefined;
   if (turn.editedMessageId && !edited) return null;
-  if (!edited) return { read, index: read.path.length, line: { role: "user", text, replyToId: turn.replyTo?.id, typed: turn.typed, pressedOn: turn.pressedOn } };
+  if (!edited) return { read, index: read.path.length, line: { role: "user", text, replyToId: turn.replyTo?.id, ...writtenOf(turn) } };
   // the line opens its own branch: nothing said on another one is before it
   const path = branchBefore(read.all, edited);
   const { confinedOpening, ...line } = edited;
   const again = edited.text === text;
-  return { read: { ...read, path, cards: path }, index: path.length, line: { ...line, text, typed: undefined, pressedOn: undefined, ...writtenOf(again ? edited : turn) },
+  return { read: { ...read, path, cards: path }, index: path.length, line: { ...line, text, typed: undefined, pressedOn: undefined, unproven: undefined, ...writtenOf(again ? edited : turn) },
     // the line a run itself opened, sent again once that run is over: no verdict of its own
     ...(again && confinedOpening !== undefined && confinedOpening !== "run" ? { recorded: confinedOpening !== false } : {}) };
 }
@@ -219,8 +224,9 @@ function held(host: Host, threadId: string, all: any[], besides?: { id: string }
 
 /** The turn is confined by what it answers or goes on with, whatever holds the conversation. */
 function byItself(read: Read, opening: Opening | null, turn: any): boolean {
-  if (turn?.confined) return true; // what set it off was (setOff)
+  if (turn?.confined || turn?.unproven) return true; // what set it off was (setOff), or nothing proves who wrote it
   if (!opening) return goesOn(read);
+  if (opening.line.unproven) return true;
   if (opening.recorded === true) return true;
   // the same words sent again open the ordinary turn they had; a turn under way started again keeps what joined it
   if (opening.recorded === false && !turn.userMessage) return false;
@@ -249,12 +255,30 @@ botmailConfined.besides = confined;
 botmailConfined.mayJoin = (threadId: string, turn: any, text?: string): boolean => {
   const host = getHost();
   try {
+    // a line nothing proves the sender of joins only a turn that already asks before each action
+    if (turn.unproven) return Boolean(host.guestDrivenTurns?.has(threadId)) && botmailConfined.asks(threadId);
     if (host.guestDrivenTurns?.has(threadId)) return true;
     if (turn.confined) return false;
     const read = saved(host, threadId);
     return !answersConfined(read, { role: "user", text, replyToId: turn.replyTo?.id ?? turn.replyToId, ...writtenOf(turn) }, read.path.length);
   } catch {
     return false;
+  }
+};
+
+/** Whether every action asks the person here, at Full access too: the conversation is confined since a line nothing
+ * proves the sender of opened a turn in it (or in the one a parallel task left), with no ordinary turn opened after it. */
+botmailConfined.asks = (threadId: string): boolean => {
+  try {
+    if (!confined(threadId)) return false;
+    const { store } = getHost();
+    const path = store.activePath(threadId);
+    const ordinary = path.findLastIndex((message) => message.confinedOpening === false);
+    const owner = store.botByThread(threadId);
+    if (ordinary < 0 && owner && store.taskByThread(owner.id, threadId)?.parallelOf?.asks) return true;
+    return path.some((message, index) => index > ordinary && message.unproven === true);
+  } catch {
+    return true;
   }
 };
 

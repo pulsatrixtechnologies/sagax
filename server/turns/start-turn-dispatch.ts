@@ -99,8 +99,8 @@ export function createDispatchStartTurn(host: StartTurnHost) {
     if (!state.warmOnly) turnTrace(state.threadId, "access");
     // An engine slash command typed by a person (or set in a routine)
     // reaches the engine verbatim (server/harness-commands.ts); a peer hop
-    // or a card continuation never runs one.
-    const typedCommand = !state.opts?.cardContinuation && state.commsDepth === 0
+    // or a card continuation never runs one, nor a line nothing proves they sent.
+    const typedCommand = !state.opts?.cardContinuation && state.commsDepth === 0 && !state.userMessage.unproven
       ? await typedCommandForTurn(state.resolvedImages.text, harnessCommandSource(state.bot, state.threadId, {
         scope: {
           botId: state.bot.id,

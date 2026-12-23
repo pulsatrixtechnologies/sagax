@@ -75,6 +75,8 @@ export interface TaskParallelOf {
   at: number;
   /** Started from a confined conversation: its own starts confined (server/index-leaves/botmailConfined.ts). */
   confined?: true;
+  /** And every action there asks the person, at every approval level (server/index-leaves/botmailConfined.ts, asks). */
+  asks?: true;
   /** Who asked (organization server): the person whose limit it counts in. */
   principalId?: string;
   /** Set once the result was posted back. */

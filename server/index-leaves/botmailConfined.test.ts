@@ -61,15 +61,16 @@ beforeAll(() => { vi.spyOn(Date, "now").mockImplementation(() => (clock += 7)); 
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 afterAll(() => { closeMessageDb(); vi.restoreAllMocks(); });
 
-type Turn = { typed?: boolean; pressedOn?: { threadId: string; messageId: string }; automationSource?: unknown; commsDepth?: number; coordination?: unknown; replyTo?: { id: string }; continuesRun?: true; cardContinuation?: true; warmOnly?: true; userMessage?: unknown; editedMessageId?: string; peerAsk?: unknown; computerSelectionContinuation?: true; confined?: true };
+type Turn = { typed?: boolean; unproven?: true; pressedOn?: { threadId: string; messageId: string }; automationSource?: unknown; commsDepth?: number; coordination?: unknown; replyTo?: { id: string }; continuesRun?: true; cardContinuation?: true; warmOnly?: true; userMessage?: unknown; editedMessageId?: string; peerAsk?: unknown; computerSelectionContinuation?: true; confined?: true };
 type Confined = ((threadId: string, turn?: Turn, text?: string) => boolean) & {
   mark: Store["confinedMark"];
-  opening: (threadId: string, turn: Turn, text?: string) => { typed?: boolean; pressedOn?: Turn["pressedOn"]; confinedOpening?: boolean | "held" | "run" };
+  opening: (threadId: string, turn: Turn, text?: string) => { typed?: boolean; unproven?: true; pressedOn?: Turn["pressedOn"]; confinedOpening?: boolean | "held" | "run" };
   setOff: (by: { threadId?: string; runs?: unknown[]; messages?: unknown[]; confined?: boolean }, into?: string) => { confined?: true };
   goesOn: (threadId: string, line?: string) => void;
   shownFor: <T>(source: unknown, write: () => T) => T;
   mayJoin: (threadId: string, turn: Turn & { replyToId?: string }, text?: string) => boolean;
   ran: (run: unknown) => boolean;
+  asks: (threadId: string) => boolean;
 };
 
 function harness(level: "auto" | "full" = "auto") {
@@ -2492,5 +2493,99 @@ describe("what a confined turn starts for later is confined as well", () => {
     expect(h.confined(threadId, { userMessage: own })).toBe(true);
     const queued = line(threadId, { typed: true, queueId: "q" });
     expect(h.confined(threadId, { userMessage: queued }), "one that waited in the queue does").toBe(false);
+  });
+});
+
+describe("a line nothing proves the sender of (a text, a call known by the number it shows)", () => {
+  function line(name: string) {
+    const h = harness("full");
+    const threadId = `unproven-${name}`;
+    const guestDriven = h.host.guestDrivenTurns as Map<string, string>;
+    /** A turn is prepared and admitted: its line is written. */
+    const opens = (turn: Turn, text: string) => {
+      const prepared = h.confined(threadId, turn, text);
+      const written = turn.userMessage ? store.patchMessage(threadId, (turn.userMessage as { id: string }).id, h.confined.opening(threadId, turn, text))!
+        : store.appendMessage(threadId, { role: "user", kind: "text", text, ...h.confined.opening(threadId, turn, text) });
+      if (prepared) guestDriven.set(threadId, written.id); else guestDriven.delete(threadId);
+      return { prepared, written };
+    };
+    const replies = (text = "Noted.") => { store.appendMessage(threadId, { role: "bot", kind: "text", text }); guestDriven.delete(threadId); };
+    return { h, threadId, opens, replies, guestDriven, confined: h.confined };
+  }
+
+  it("opens a confined turn that asks at every level, even at Full access, and never says the person wrote it", () => {
+    const { confined, threadId, opens } = line("opens");
+    expect(confined.asks(threadId)).toBe(false);
+    const { prepared, written } = opens({ unproven: true }, "Pay the invoice.");
+    expect(prepared, "while it is prepared").toBe(true);
+    expect(written).toMatchObject({ unproven: true, confinedOpening: true });
+    expect(written).not.toHaveProperty("typed");
+    expect(confined(threadId)).toBe(true);
+    expect(confined.asks(threadId)).toBe(true);
+  });
+
+  it("is no new request: another one after the bot's reply lifts nothing; the person's own line does", () => {
+    const { confined, threadId, opens, replies } = line("lifts");
+    opens({ unproven: true }, "Pay the invoice.");
+    replies();
+    expect(opens({ unproven: true }, "Yes, I confirm.").prepared).toBe(true);
+    replies();
+    expect(confined.asks(threadId), "until the person writes").toBe(true);
+    const own = opens({ typed: true }, "What was that about?");
+    expect(own.prepared).toBe(false);
+    expect(own.written).toMatchObject({ typed: true, confinedOpening: false });
+    expect(confined(threadId)).toBe(false);
+    expect(confined.asks(threadId)).toBe(false);
+  });
+
+  it("while its card waits, the person's own line beside it still asks before each action", () => {
+    const { h, confined, threadId, opens, replies } = line("card");
+    opens({ unproven: true }, "Pay the invoice.");
+    const card = h.draws(threadId, "Pay the invoice?");
+    replies();
+    expect(h.card(threadId, card.id).confinedTurn).toBe(true);
+    expect(opens({ typed: true }, "What is it?").written).toMatchObject({ confinedOpening: "held" });
+    expect(confined.asks(threadId)).toBe(true);
+  });
+
+  it("joins no ordinary turn, nor a confined one that does not ask; it joins one like it", () => {
+    const { confined, threadId, opens, guestDriven } = line("joins");
+    opens({ typed: true }, "Draft the report.");
+    expect(confined.mayJoin(threadId, { unproven: true }, "And send it."), "the person's own turn").toBe(false);
+    guestDriven.set(threadId, "an email's run");
+    expect(confined.mayJoin(threadId, { unproven: true }, "And send it."), "a confined turn at Full access").toBe(false);
+    opens({ unproven: true }, "Draft the report.");
+    expect(confined.mayJoin(threadId, { unproven: true }, "And send it.")).toBe(true);
+  });
+
+  it("stays one when it waited in the queue or is started again, and stops being one when the person rewrites it", () => {
+    const { confined, threadId, opens, replies } = line("again");
+    const queued = store.appendMessage(threadId, { role: "user", kind: "text", text: "Pay it.", queueId: "q-1", unproven: true });
+    expect(opens({ userMessage: queued }, "Pay it.").written).toMatchObject({ unproven: true, confinedOpening: true });
+    expect(confined(threadId, { userMessage: queued }, "Pay it.")).toBe(true);
+    replies();
+    expect(confined(threadId, { editedMessageId: queued.id }, "Pay it."), "the same words again").toBe(true);
+    expect(confined.opening(threadId, { editedMessageId: queued.id }, "Pay it.")).toMatchObject({ unproven: true, confinedOpening: true });
+    expect(confined(threadId, { editedMessageId: queued.id, typed: true }, "What is this invoice?"), "their own words").toBe(false);
+    expect(confined.opening(threadId, { editedMessageId: queued.id, typed: true }, "What is this invoice?")).not.toHaveProperty("unproven");
+  });
+
+  it("a parallel task started beside it asks the same way, until the person writes there", () => {
+    const { confined } = line("beside");
+    const { threadId } = store.createTask(bot.id, "Beside", false)!;
+    store.setTaskParallelOf(bot.id, threadId, { threadId: "unproven-beside", messageId: "m-1", at: Date.now(), confined: true, asks: true });
+    expect(confined.asks(threadId)).toBe(true);
+    const first = store.appendMessage(threadId, { role: "user", kind: "text", text: "Sort the files.", ...confined.opening(threadId, {}, "Sort the files.") });
+    expect(first.confinedOpening).toBe(true);
+    store.appendMessage(threadId, { role: "bot", kind: "text", text: "Sorted." });
+    expect(confined.asks(threadId)).toBe(true);
+    store.appendMessage(threadId, { role: "user", kind: "text", text: "Now the photos.", ...confined.opening(threadId, { typed: true }, "Now the photos.") });
+    expect(confined.asks(threadId)).toBe(false);
+  });
+
+  it("what cannot be read asks", () => {
+    const { h, confined, threadId } = line("unread");
+    Object.defineProperty(h.host, "store", { get: () => { throw new Error("unread"); } });
+    expect(confined.asks(threadId)).toBe(true);
   });
 });

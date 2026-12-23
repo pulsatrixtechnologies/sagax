@@ -86,6 +86,8 @@ export type StartTurnOptions = {
   typed?: boolean;
   /** The message a press was made on (Message.pressedOn). */
   pressedOn?: Message["pressedOn"];
+  /** Nothing proves who sent the words (Message.unproven). */
+  unproven?: true;
   /** The Data result the person was viewing: stored on the user line, and
    * its hint goes in front of the provider text for this turn and for
    * every retry of it (edit/regenerate, backup engine, computer

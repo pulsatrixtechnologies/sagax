@@ -988,7 +988,7 @@ export function runContentMigration(budgetMs = 8): { done: boolean } {
   return { done: false };
 }
 
-export interface FollowupPayload extends Pick<Message, "typed" | "pressedOn"> {
+export interface FollowupPayload extends Pick<Message, "typed" | "pressedOn" | "unproven"> {
   text: string; confined?: true; // set off by a confined turn (index-leaves/botmailConfined.ts setOff)
   prompt?: string;
   replyToId?: string;

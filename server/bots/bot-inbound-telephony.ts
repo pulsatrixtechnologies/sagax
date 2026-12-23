@@ -6,7 +6,7 @@
 //                                     to one of that person's bots
 //
 // Perspicax owns the line: Twilio's webhooks, their signature, the IVR, the
-// PIN check and the choice of bot (its IVR may offer several of the
+// PIN, the carrier's attestation and the choice of bot (its IVR may offer several of the
 // person's bots) all happen there. It then posts the event here.
 //
 // Delivery, chosen to match bot email (server/mail/bot-inbound-mail.ts) rather
@@ -24,15 +24,17 @@
 //
 //   - `sms`, `call_request`, `call_summary` wake the bot with the text
 //     (`sms.received`, `call.requested`, `call.summary`);
-//   - 2026-10-29 / #2194: an `sms` or authenticated `call_request` the line
-//     owner made from their own verified number (`authenticated`,
-//     `person.id` is the assertion's `sub`; SMS also `sender: owner_mobile`
-//     when Perspicax sends it) is the person reaching their bot: it becomes
-//     a turn of their unified conversation with the bot (`via: "sms"` or
-//     `via: "call"`) and the answer goes back by text
-//     (server/sms-conversation.ts, `ownText`). The phone triggers keep
-//     everyone else's texts and unauthenticated call requests. A carrier
-//     keyword alone (STOP, HELP) is never a turn;
+//   - 2026-10-29 / #2194: an `sms` or a `call_request` from the line
+//     owner's own verified number (`person.id` is the assertion's `sub`; SMS
+//     also `sender: owner_mobile` when Perspicax sends it) becomes a turn of
+//     their unified conversation with the bot (`via: "sms"` or `via:
+//     "call"`) and the answer goes back by text (server/sms-conversation.ts,
+//     `ownText`). It is the person's own turn only when they are proven to be
+//     there (`senderProven`: the carrier's full attestation, or their PIN);
+//     any other call, and every text, opens a confined turn whose actions are
+//     confirmed in the app (D-20261222-083). The phone triggers keep everyone
+//     else's texts and calls. A carrier keyword alone (STOP, HELP) is never a
+//     turn;
 //   - `call_started`, `pin_locked`, `call_rejected` are notices: metadata
 //     only, one admin activity row, no run;
 //   - `call_result` (2026-10-28) ends a conversation call the bot placed
@@ -117,6 +119,7 @@ import {
   TELEPHONY_WAKE_KINDS,
   isTelephonyNotice,
   parseTelephonyEvent,
+  senderProven,
   type CallProgressBody,
   type CallResultBody,
   type CallRow,
@@ -169,7 +172,7 @@ const TITLES: Record<string, string> = {
 export type TelephonySenderKind = "owner_mobile" | "allowlisted" | "verified_caller";
 
 const SENDER_KIND_LABEL: Record<TelephonySenderKind, string> = {
-  owner_mobile: "Owner's own verified mobile",
+  owner_mobile: "The owner's own mobile number (nothing proves who sent it)",
   allowlisted: "External number on the owner's SMS list (not the owner)",
   verified_caller: "Another verified person on the line (not the owner)",
 };
@@ -200,7 +203,7 @@ export function telephonySenderKindLabel(kind: TelephonySenderKind | undefined):
 
 /** The normalized event every telephony trigger receives, or null for a
  * notice. The title holds no caller text (it is metadata); the short header
- * (event, numbers, PIN check, person) sits in the same text as the caller's
+ * (event, numbers, whether the caller is proven, person) sits in the same text as the caller's
  * words, so it stays inside the fence as data. `fields.sender` stays the
  * E.164 number so filters keep matching; `senderLabel` is the human label
  * for the bot turn, the event log and the UI. */
@@ -210,18 +213,19 @@ export function telephonyTriggerEvent(event: TelephonyEvent): NormalizedTriggerE
   const label = telephonySenderLabel(event);
   const personName = event.person?.name?.trim();
   const senderKind = telephonySenderKindLabel(event.sender);
+  const proven = senderProven(event);
   const header = [
     `Event: ${event.event}`,
     `Caller: ${label}`,
     `From: ${event.from}`,
     `Line: ${event.line.number}`,
-    `Caller authenticated: ${event.authenticated ? "yes" : "no"}`,
+    `Caller authenticated: ${proven ? "yes" : "no"}`,
     // #4241: a message left at the line's public reception
     ...(publicReceptionMessage(event) ? ["Source: public reception (the caller is not on the line's list)"] : []),
     ...(senderKind ? [`Sender: ${senderKind}`] : []),
     ...(personName && personName !== label
       ? [`Person (as Perspicax identified the caller): ${personName}`]
-      : !event.authenticated && personName
+      : !proven && personName
         ? [`Display name (unverified): ${personName}`]
         : event.person && !personName
           ? [`Person (as Perspicax identified the caller): (no name)`]
@@ -253,6 +257,7 @@ export interface TelephonyDeliveryRow {
   notice: boolean;
   /** `***1234`. */
   caller: string;
+  /** The person was proven to be there (senderProven), never by the number shown alone. */
   authenticated: boolean;
   triggers: number;
   delivered: number;
@@ -282,8 +287,9 @@ export interface TelephonyRouteDeps {
    * text. False: it could not start, the event goes to the phone triggers
    * as before. Absent: always the triggers. `label` is the human caller
    * label for message metadata and the UI (never a raw id). `via` stamps
-   * the chat line (`sms` or `call`). */
-  ownText?(input: { ownerPrincipalId: string; sub: string; botId: string; from: string; text: string; label: string; via: "sms" | "call" }): Promise<boolean>;
+   * the chat line (`sms` or `call`). `proven`: the person is proven to be
+   * there; else their turn is confined (server/sms-conversation.ts). */
+  ownText?(input: { ownerPrincipalId: string; sub: string; botId: string; from: string; text: string; label: string; via: "sms" | "call"; proven: boolean }): Promise<boolean>;
   /** Allowlisted SMS contact persona for this owner (#2194). */
   allowlistedContact?(ownerPrincipalId: string, from: string): PhoneLineContact | null;
   /** One row in the person's unified chat with the bot (allowlisted
@@ -448,7 +454,7 @@ export function createBotInboundTelephonyRoute(deps: TelephonyRouteDeps): (req: 
       seen.add(seenKey, now());
       deps.record({
         botId: bot.id, botName: bot.name, ownerPrincipalId: owner.principalId, event: event.event, notice: true,
-        caller: maskedCaller(event.from), authenticated: event.authenticated, triggers: 0, delivered: 1, duplicate: 0, ignored: 0,
+        caller: maskedCaller(event.from), authenticated: senderProven(event), triggers: 0, delivered: 1, duplicate: 0, ignored: 0,
       });
       return send(res, 202, { event: event.event, applied: true });
     }
@@ -478,7 +484,7 @@ export function createBotInboundTelephonyRoute(deps: TelephonyRouteDeps): (req: 
       seen.add(seenKey, now());
       deps.record({
         botId: bot.id, botName: bot.name, ownerPrincipalId: owner.principalId, event: event.event, notice: false,
-        caller: maskedCaller(event.from), authenticated: event.authenticated, triggers: 0, delivered: 1, duplicate: 0, ignored: 0,
+        caller: maskedCaller(event.from), authenticated: senderProven(event), triggers: 0, delivered: 1, duplicate: 0, ignored: 0,
       });
       return send(res, 202, { event: event.event, notice: false, triggers: 0, delivered: 1, duplicate: 0, ignored: 0, conversation: true });
     };
@@ -523,12 +529,13 @@ export function createBotInboundTelephonyRoute(deps: TelephonyRouteDeps): (req: 
         text: event.content!.text.trim(),
         label: ownLineLabel(event),
         via: ownLineVia(event.event),
+        proven: senderProven(event),
       });
       if (started) {
         seen.add(seenKey, now());
         deps.record({
           botId: bot.id, botName: bot.name, ownerPrincipalId: owner.principalId, event: event.event, notice: false,
-          caller: maskedCaller(event.from), authenticated: true, triggers: 0, delivered: 1, duplicate: 0, ignored: 0,
+          caller: maskedCaller(event.from), authenticated: senderProven(event), triggers: 0, delivered: 1, duplicate: 0, ignored: 0,
         });
         return send(res, 202, { event: event.event, notice, triggers: 0, delivered: 1, duplicate: 0, ignored: 0, conversation: true });
       }
@@ -644,7 +651,7 @@ export function createBotInboundTelephonyRoute(deps: TelephonyRouteDeps): (req: 
       event: event.event,
       notice,
       caller: maskedCaller(event.from),
-      authenticated: event.authenticated,
+      authenticated: senderProven(event),
       triggers: triggers.length,
       delivered,
       duplicate,

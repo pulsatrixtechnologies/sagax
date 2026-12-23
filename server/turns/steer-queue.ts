@@ -97,6 +97,8 @@ interface QueueEntry {
     typed?: boolean;
     /** The message a press was made on (Message.pressedOn). */
     pressedOn?: Message["pressedOn"];
+    /** Nothing proves who sent the words (Message.unproven). */
+    unproven?: true;
     /** Set off by a confined turn, with no gesture of the person (index-leaves/botmailConfined.ts setOff). */
     confined?: true;
   }>;
@@ -205,7 +207,7 @@ export function queueSteeredMessage(
   botId: string,
   threadId: string,
   text: string,
-  options: { prompt?: string; replyToId?: string; sendId?: string; dataContext?: Message["dataContext"]; reason?: SteerQueueReason; unattended?: boolean; peerAsk?: Message["peerAsk"]; origin?: WorkOrigin; sender?: ResolvedSender; trigger?: UsageTrigger; speaker?: TurnSpeaker; voiceCall?: Message["voiceCall"]; callId?: string; via?: "call" | "sms"; existingMessageId?: string; front?: boolean; aiClient?: boolean; typed?: boolean; pressedOn?: Message["pressedOn"]; confined?: true } = {},
+  options: { prompt?: string; replyToId?: string; sendId?: string; dataContext?: Message["dataContext"]; reason?: SteerQueueReason; unattended?: boolean; peerAsk?: Message["peerAsk"]; origin?: WorkOrigin; sender?: ResolvedSender; trigger?: UsageTrigger; speaker?: TurnSpeaker; voiceCall?: Message["voiceCall"]; callId?: string; via?: "call" | "sms"; existingMessageId?: string; front?: boolean; aiClient?: boolean; typed?: boolean; pressedOn?: Message["pressedOn"]; unproven?: true; confined?: true } = {},
 ): QueuedSteer {
   const id = newId();
   const entry = queues.get(threadId) ?? { botId, items: [] };
@@ -453,6 +455,8 @@ function joinQueuedPrompts(prompts: string[]): string {
 function coalesceIdentity(item: QueueEntry["items"][number]): string {
   // #2575: one AI client prompt, one turn, one reply
   if (item.aiClient === true) return `ai-client:${item.messageId}`;
+  // a line nothing proves the sender of never joins the person's own words
+  if (item.unproven) return `unproven:${item.messageId}`;
   // a line set off by a confined turn opens its own: never the end of another's
   if (item.confined) return `confined:${coalesceIdentity({ ...item, confined: undefined })}`;
   if (item.peerAsk?.incident) return "incident";

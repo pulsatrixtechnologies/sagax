@@ -114,6 +114,8 @@ export interface FloatingTrayItem {
   canStop: boolean;
   /** The row opens its thread in the app. */
   canOpen: boolean;
+  /** Confirmed only once its whole request was read: the row opens the chat instead of allowing. */
+  review?: boolean;
 }
 
 /** The activity tray, while it is open. */

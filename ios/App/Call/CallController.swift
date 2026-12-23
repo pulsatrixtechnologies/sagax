@@ -943,7 +943,7 @@ final class CallController: ObservableObject {
                         await engine.say(String(localized: "That did not get through. Could you say it again?"))
                     }
                 case let .room(room):
-                    await session.send(words, to: .room(room))
+                    await session.send(words, to: .room(room), typed: true)
                     if session.actionError != nil, self.target?.id == target.id {
                         self.note = session.actionError
                         session.actionError = nil
@@ -1211,6 +1211,10 @@ final class CallController: ObservableObject {
             return String(localized: "A skill is enabled once you have read it, after the drive. You can say no now to deny it.")
         case .skillReview:
             return String(localized: "Open this chat to review the complete skill before enabling it. You can say no now to deny it.")
+        case .requestReview where CarRoute.isDriving:
+            return String(localized: "This one is confirmed once you have read it, after the drive. You can say no now to cancel it.")
+        case .requestReview:
+            return String(localized: "Open this chat to read the whole request before you confirm it. You can say no now to cancel it.")
         case .approvalFailed:
             return String(localized: "I couldn't save that decision. Please try again.")
         }

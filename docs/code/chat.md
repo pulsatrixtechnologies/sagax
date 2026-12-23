@@ -553,7 +553,8 @@ shows it; the system prompt says so (`WIDGET_SELF_CHECK_PROMPT`).
   fresh hidden conversation by default (about 5 100 tokens instead of 9 300
   after a few jobs); it continues one only when the caller passes
   `thread_id` (one of its own). Bots calling `send_prompt` keep one
-  conversation per pair. `sagax_send` continues the hidden thread unless
+  conversation per pair, and a confined turn's requests one of their own
+  (`server/index-leaves/botRequestConversation.ts`). `sagax_send` continues the hidden thread unless
   `newThread: true`, and honours a `threadId` as given: the one `sagax_bots`
   lists is the person's own visible conversation.
 - A conversation that buzzed the phones and is then read anywhere sends

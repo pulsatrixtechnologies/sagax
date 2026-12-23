@@ -114,7 +114,10 @@ describe("/api/claude-artifacts (the person's routes)", () => {
     expect(await call("POST", path, body)).toMatchObject({ status: 400 });
     expect(await call("POST", path, { ...body, threadId: "t-main", destination: "public" })).toMatchObject({ status: 400 });
     expect(await call("POST", path, { ...body, threadId: "t-main" })).toEqual({ status: 200, body: { ok: true } });
-    expect(copy).toHaveBeenCalledExactlyOnceWith(expect.anything(), "bot-1", "t-main", URL_A, "sagax");
+    expect(copy).toHaveBeenCalledExactlyOnceWith(expect.anything(), "bot-1", "t-main", URL_A, "sagax", undefined);
+    // the message its button is on
+    expect(await call("POST", `${path}?messageId=m-1`, { ...body, threadId: "t-main" })).toMatchObject({ status: 200 });
+    expect(copy).toHaveBeenLastCalledWith(expect.anything(), "bot-1", "t-main", URL_A, "sagax", { threadId: "t-main", messageId: "m-1" });
     expect(log).toEqual([]);
   });
 

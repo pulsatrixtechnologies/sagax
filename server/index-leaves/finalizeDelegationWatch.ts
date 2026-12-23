@@ -125,7 +125,7 @@ function finalizeDelegationWatch(
           text: `@${targetName} replied to the delegated task:\n\n${reply.trim()}`
         };
         if (target) sourceReply.from = { botId: target.id, name: target.name, color: target.color };
-        host.store.appendMessage(watched.sourceThreadId, sourceReply);
+        host.botmailConfined.shownFor(threadId, () => host.store.appendMessage(watched.sourceThreadId, sourceReply));
       } else {
         host.store.appendMessage(watched.sourceThreadId, {
           role: "bot",
@@ -148,10 +148,11 @@ function finalizeDelegationWatch(
       // for the receipt instead; waking would answer it a second time.
       if (!cancelled && watched.completionOwner !== "external") {
         const wakeSpeaker = host.threadContinuationSpeaker(watched.sourceThreadId);
+        const { confined } = host.botmailConfined.setOff({ threadId });
         if (ok) {
-          host.wakeDelegationSource(source, watched.sourceThreadId, targetName, undefined, watched.routineRunId, wakeSpeaker);
+          host.wakeDelegationSource(source, watched.sourceThreadId, targetName, undefined, watched.routineRunId, wakeSpeaker, confined);
         } else {
-          host.wakeDelegationSource(source, watched.sourceThreadId, targetName, failureName || "the delegated turn did not finish", watched.routineRunId, wakeSpeaker);
+          host.wakeDelegationSource(source, watched.sourceThreadId, targetName, failureName || "the delegated turn did not finish", watched.routineRunId, wakeSpeaker, confined);
         }
       }
     }

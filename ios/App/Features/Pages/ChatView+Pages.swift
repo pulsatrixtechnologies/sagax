@@ -61,7 +61,7 @@ extension ChatView {
         guard chat.isBot, page.botId == chat.id, session.account?.canWrite(in: threadId) != false else { return nil }
         let busyMode: BusySendMode? = BusySendChoice.routesAuto(for: chat) && session.surfaceGate.allows(.busySendChoice) ? .auto : nil
         return PageAsk(chat: chat, working: chat.busy) { words, ref in
-            Task { _ = await session.send(text: words, attachments: [], to: chat, options: SendOptions(busyMode: busyMode, page: ref)) }
+            Task { _ = await session.send(text: words, attachments: [], to: chat, options: SendOptions(busyMode: busyMode, page: ref, typed: true)) }
         }
     }
 }

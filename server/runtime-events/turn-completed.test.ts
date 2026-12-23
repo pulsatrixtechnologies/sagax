@@ -290,6 +290,16 @@ describe("handleTurnCompleted and a turn that ended silent", () => {
     }
   });
 
+  it("writes a teammate's outcome as what that turn shows elsewhere (index-leaves/botmailConfined.ts)", () => {
+    let from: string | undefined;
+    const outcomes: unknown[] = [];
+    settle({ ok: true }, [person, { role: "bot", kind: "text", turnId: "turn-1", text: "Done." }], {
+      botmailConfined: { shownFor: (source: string, write: () => unknown) => { from = source; try { return write(); } finally { from = undefined; } } },
+      relayPersonAttention: () => ({ posted: false }), peerOutcomeDeps: {}, settlePeerOutcome: () => { outcomes.push(from); },
+    });
+    expect(outcomes).toEqual(["t-silent"]);
+  });
+
   it("a failed turn whose engine said nothing gets one failed-turn row with the cause", () => {
     const appended = settle({ ok: false, stopReason: "exit_before_result" }, [person]);
     expect(appended).toEqual([{ threadId: "t-silent", message: expect.objectContaining({

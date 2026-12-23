@@ -25,6 +25,7 @@ function resumeTurnsCutByRestart(): void {
     host.legacyHandoffsDropped.add(threadId);
     host.store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name: "Resuming after a restart", ok: true } });
     const speaker = host.threadContinuationSpeaker(threadId, run);
+    host.botmailConfined.goesOn(threadId);
     void host.startTurn(run.botId, ROUTINE_RESUME_PROMPT, { threadId, cardContinuation: true, ...(speaker ? { speaker } : {}) })
       .catch((error) => host.routines?.failRunById(run.id, `${ROUTINE_RESTARTED}: ${error instanceof Error ? error.message : String(error)}`));
   }
@@ -110,6 +111,7 @@ function resumePromptFor(host: Host, turn: { threadId: string; at: number }): st
 function launchDirectResume(host: Host, turn: DirectResume, failed: (threadId: string, why: string) => void): void {
   // #3609: the person the cut turn spoke for, as its thread keeps it.
   const speaker = host.turnSpeakers?.get(turn.threadId);
+  host.botmailConfined.goesOn(turn.threadId);
   void host.startTurn(turn.botId, turn.prompt, {
     threadId: turn.threadId, cardContinuation: true,
     ...(speaker ? { speaker } : {})

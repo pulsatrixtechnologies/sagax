@@ -63,7 +63,7 @@ async function serve() {
     },
     routines: { listRoutines: () => [], deferNextRun: () => null } as unknown as RoutineManager,
     requests: { submit: async () => { throw new Error("unused"); } },
-    threadTitle: () => null,
+    threadTitle: () => null, person: () => undefined,
     threadEngine: () => "grok",
     engineName: () => "Grok",
   })];
@@ -95,7 +95,7 @@ describe("GET /api/limit-resets (#1918)", () => {
       }),
       routines: { listRoutines: () => [], deferNextRun: () => null } as unknown as RoutineManager,
       requests: { submit: async () => { throw new Error("unused"); } },
-      threadTitle: () => null,
+      threadTitle: () => null, person: () => undefined,
       threadEngine: () => "grok",
       engineName: () => "Grok",
     })];
@@ -152,7 +152,7 @@ describe("GET /api/limit-resets (#1918)", () => {
 // for the reset (the limit failover sends it again then), "Continue at" makes
 // no second run: the route answers what is already planned.
 describe("POST /api/limit-resets/continue (#3552)", () => {
-  async function post(held: number | null, routines: Array<Record<string, unknown>> = []) {
+  async function post(held: number | null, routines: Array<Record<string, unknown>> = [], reads: (auth: RequestAuth) => boolean = () => true) {
     const submitted: unknown[] = [];
     const removed: string[] = [];
     const routes = [createLimitResetRoutes({
@@ -160,7 +160,8 @@ describe("POST /api/limit-resets/continue (#3552)", () => {
       routines: { listRoutines: () => routines.filter((routine) => !removed.includes(routine.id as string)), deferNextRun: () => null,
         remove: (id: string) => { removed.push(id); return true; } } as unknown as RoutineManager,
       requests: { submit: async (input) => { submitted.push(input); return { messageId: "m", result: { resultId: "r1" } } as never; } },
-      threadTitle: () => "Report",
+      threadTitle: (_botId, _threadId, auth) => reads(auth) ? "Report" : null,
+      person: (auth) => (auth as { session: { principalId: string } }).session.principalId,
       threadEngine: () => "grok",
       engineName: () => "Grok",
       heldUntil: () => held,
@@ -188,7 +189,14 @@ describe("POST /api/limit-resets/continue (#3552)", () => {
   it("still sets up the continuation for a turn the limit stopped with nothing held", async () => {
     const { status, submitted } = await post(null);
     expect(status).toBe(201);
-    expect(submitted).toHaveLength(1);
+    // it runs as the person who asked, never as the bot's owner for want of one
+    expect(submitted).toEqual([expect.objectContaining({ botId: "bot", threadId: "t-1", actorPrincipalId: ADA })]);
+  });
+
+  it("continues no conversation the person does not read", async () => {
+    const { status, submitted } = await post(null, [], () => false);
+    expect(status).toBe(404);
+    expect(submitted).toEqual([]);
   });
 
   // review: a "Continue at" made while nothing was held, then a message held

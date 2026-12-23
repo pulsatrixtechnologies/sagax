@@ -16,6 +16,8 @@ export const ZONE_IDS = [
   "routineNotice",
   // a layout's own list of places (src/lib/places.ts, #8300)
   "places",
+  "appearanceChoices",
+  "reviewChoices",
 ] as const;
 export type ZoneId = (typeof ZONE_IDS)[number];
 

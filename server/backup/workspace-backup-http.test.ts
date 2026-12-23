@@ -24,6 +24,7 @@ vi.mock("../workspace-backup.ts", async (original) => ({
   createWorkspaceBackup: archive.create, stageWorkspaceBackup: archive.stage,
   commitPendingWorkspaceRestore: archive.commit, removeWorkspaceBackupJob: archive.remove,
 }));
+import { followBackupExport } from "../../src/lib/workspace-backup-upload.ts";
 import { createWorkspaceBackupRoutes, isWorkspaceBackupSessionControl, isWorkspaceRestoreRoute } from "./workspace-backup-http.ts";
 
 it("distinguishes restore operations from backup exports", () => {
@@ -43,6 +44,7 @@ let sessions: SessionRegistry;
 let maintenance: WorkspaceBackupMaintenance;
 let admin: ReturnType<SessionRegistry["issue"]>;
 let onRestart: (() => void) | undefined;
+let idle: () => boolean;
 
 function fakeArchive() {
   const id = randomUUID();
@@ -57,6 +59,7 @@ function fakeArchive() {
 beforeEach(async () => {
   vi.resetAllMocks();
   onRestart = undefined;
+  idle = () => true;
   dataDir = mkdtempSync(join(tmpdir(), "omb-backup-http-"));
   maintenance = new WorkspaceBackupMaintenance();
   sessions = new SessionRegistry({ file: join(dataDir, "sessions.json") });
@@ -84,7 +87,7 @@ beforeEach(async () => {
         (current.kind !== "session" || (original.kind === "session" && current.session.id === original.session.id)));
     },
     status: () => ({ busy: maintenance.active, pendingRestore: maintenance.pendingRestore }),
-    exclusive: (work, keepLocked) => maintenance.run(work, { idle: () => true, pause: () => {}, resume: () => {}, flush: async () => {} }, keepLocked),
+    exclusive: (work, keepLocked, queue) => maintenance.runWhenQuiet(work, { idle: () => idle(), pause: () => {}, resume: () => {}, flush: async () => {} }, keepLocked, queue),
     restart: () => onRestart?.(),
   });
   server = createServer(async (req, res) => {
@@ -147,6 +150,114 @@ it.each(["revoke", "logout"])("keeps session controls authenticated and usable d
   expect(archive.remove).toHaveBeenCalledWith(dataDir, output.id);
   expect(existsSync(join(dataDir, ".backups", output.id))).toBe(false);
   expect(maintenance.active).toBe(false);
+});
+
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+const jobPath = () => `/api/workspace-backup/export-jobs/${randomUUID()}`;
+const ask = (path: string, method = "GET", token = admin.token) => fetch(`${url}${path}`, { method, headers: { authorization: `Bearer ${token}` } });
+async function settled(path: string): Promise<Record<string, unknown>> {
+  for (;;) {
+    const job = await ask(path).then((response) => response.json()) as Record<string, unknown>;
+    if (job.state !== "waiting" && job.state !== "running") return job;
+    await pause(50);
+  }
+}
+/** The page's own follower, over fetch with every request cut after `timeoutMs`. */
+const timedApi = (timeoutMs: number) => async <T,>(path: string, init?: RequestInit): Promise<T> => {
+  const response = await fetch(`${url}${path}`, { ...init, headers: { "content-type": "application/json", authorization: `Bearer ${admin.token}` }, signal: AbortSignal.timeout(timeoutMs) });
+  const body = await response.json() as T & { error?: string };
+  if (!response.ok) throw Object.assign(new Error(body.error), { status: response.status });
+  return body;
+};
+
+it("makes one archive for a write that outlasts the caller's request timeout", async () => {
+  const release = maintenance.request();
+  const exporting = followBackupExport({ password: PASSWORD, clientState: {} }, { api: timedApi(300), wait: () => pause(50) });
+  await pause(1200);
+  expect(archive.create).not.toHaveBeenCalled();
+  release();
+  const made = await exporting;
+  expect(archive.create).toHaveBeenCalledTimes(1);
+  expect((await ask(`/api/workspace-backup/download/${made.id}`)).status).toBe(200);
+});
+
+it("keeps one queued export per requester: asking again follows it, with the password typed last", async () => {
+  const release = maintenance.request();
+  const first = jobPath(), second = jobPath(), cloud = jobPath();
+  expect((await post(first, { password: PASSWORD })).status).toBe(202);
+  expect((await post(first, { password: PASSWORD })).status).toBe(202);
+  expect((await post(second, { password: "a newer password 456" })).status).toBe(202);
+  expect((await post(cloud, { password: "cloud password 789", purpose: "cloud" })).status).toBe(202);
+  release();
+  const [one, two, apart] = [await settled(first), await settled(second), await settled(cloud)];
+  expect(one).toEqual(two);
+  expect(archive.create.mock.calls.map((call) => call[1].password).sort()).toEqual(["a newer password 456", "cloud password 789"]);
+  // The other requester's archive did not take this one's download away.
+  for (const job of [one, apart]) expect((await ask(`/api/workspace-backup/download/${job.id}`)).status).toBe(200);
+});
+
+it("leaves upload, preview and restore free while an export only waits", async () => {
+  // The exclusive work of the export waits on a request; the restore does not queue and needs none in flight.
+  const uploaded = await fetch(`${url}/api/workspace-backup/upload`, { method: "POST", headers: { authorization: `Bearer ${admin.token}` }, body: "fixture bytes" }).then((response) => response.json()) as { id: string };
+  const release = maintenance.request();
+  const job = jobPath();
+  await post(job, { password: PASSWORD });
+  const second = await fetch(`${url}/api/workspace-backup/upload`, { method: "POST", headers: { authorization: `Bearer ${admin.token}` }, body: "fixture bytes" });
+  expect(second.status).toBe(200);
+  const { id } = await second.json() as { id: string };
+  expect(id).not.toBe(uploaded.id);
+  const preview = await post("/api/workspace-backup/preview", { id, password: PASSWORD });
+  expect(preview.status).toBe(200);
+  const staged = await preview.json() as { id: string };
+  release();
+  expect((await settled(job)).state).toBe("ready");
+  expect((await post("/api/workspace-backup/restore", { id: staged.id, confirmation: "REPLACE" })).status).toBe(200);
+});
+
+it("fails a waiting export once a restore is committed", async () => {
+  const uploaded = await fetch(`${url}/api/workspace-backup/upload`, { method: "POST", headers: { authorization: `Bearer ${admin.token}` }, body: "fixture bytes" }).then((response) => response.json()) as { id: string };
+  const staged = await post("/api/workspace-backup/preview", { id: uploaded.id, password: PASSWORD }).then((response) => response.json()) as { id: string };
+  let busy = true;
+  idle = () => !busy;
+  const job = jobPath();
+  await post(job, { password: PASSWORD });
+  expect((await post("/api/workspace-backup/restore", { id: staged.id, confirmation: "REPLACE" })).status).toBe(409);
+  busy = false;
+  maintenance.pendingRestore = true;
+  maintenance.active = true;
+  expect(await settled(job)).toMatchObject({ state: "failed", status: 503 });
+  expect(archive.create).not.toHaveBeenCalled();
+});
+
+it("drops a queued export its requester cancels, and keeps it from another session", async () => {
+  const release = maintenance.request();
+  const job = jobPath();
+  await post(job, { password: PASSWORD });
+  const other = sessions.issue({ label: "Other admin", scopes: ["admin", "client"] });
+  expect((await ask(job, "GET", other.token)).status).toBe(404);
+  await ask(job, "DELETE", other.token);
+  expect((await ask(job)).status).toBe(200);
+  expect((await ask(job, "DELETE")).status).toBe(200);
+  expect((await ask(job)).status).toBe(404);
+  release();
+  await pause(600);
+  expect(archive.create).not.toHaveBeenCalled();
+});
+
+it("makes no archive for a session revoked while its export waited", async () => {
+  const release = maintenance.request();
+  const job = jobPath();
+  await post(job, { password: PASSWORD });
+  sessions.revoke(admin.session.id);
+  release();
+  await pause(600);
+  expect(archive.create).not.toHaveBeenCalled();
+});
+
+it("refuses a plain export during a write at once, as before", async () => {
+  const release = maintenance.request();
+  expect((await post("/api/workspace-backup/export", { password: PASSWORD })).status).toBe(409);
+  release();
 });
 
 it("does not broaden maintenance exemptions beyond the three exact session routes", () => {
@@ -282,4 +393,29 @@ it("accepts 50 GiB of workspace data within a single GCM stream", () => {
   expect(MAX_WORKSPACE_BACKUP_BYTES).toBe(50 * 1024 ** 3);
   expect(MAX_WORKSPACE_BACKUP_UPLOAD_BYTES).toBeGreaterThan(MAX_WORKSPACE_BACKUP_BYTES);
   expect(MAX_WORKSPACE_BACKUP_UPLOAD_BYTES).toBeLessThan((2 ** 32 - 2) * 16);
+});
+
+it("asks again after a lost first answer, and drops the job when the page leaves", async () => {
+  const release = maintenance.request();
+  const asked: string[] = [];
+  const real = timedApi(5_000);
+  let lost = false;
+  const api = async <T,>(path: string, init?: RequestInit): Promise<T> => {
+    asked.push(`${init?.method ?? "GET"} ${path}`);
+    const answer = await real<T>(path, init);
+    if (!lost) { lost = true; throw new TypeError("connection cut"); }
+    return answer;
+  };
+  const page = new AbortController();
+  const exporting = followBackupExport({ password: PASSWORD, clientState: {} }, { api, signal: page.signal, wait: () => pause(50) });
+  const failed = expect(exporting).rejects.toThrow();
+  await pause(400);
+  expect(asked[1]).toBe(asked[0]);
+  page.abort();
+  await failed;
+  await pause(100);
+  expect(asked.at(-1)).toMatch(/^DELETE /);
+  release();
+  await pause(600);
+  expect(archive.create).not.toHaveBeenCalled();
 });

@@ -164,6 +164,23 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "destination", labelKey: "place.action.changeRoutine", hideable: true, fixed: false },
     ],
   },
+  appearanceChoices: {
+    id: "appearanceChoices",
+    labelKey: "settings.group.appearance",
+    components: [
+      { id: "skinMode", labelKey: "settings.theme.mode", fixed: false, hideable: true },
+      { id: "chatAccent", labelKey: "settings.chatAccent.title", fixed: false, hideable: true },
+      { id: "botAccent", labelKey: "settings.botAccent.title", fixed: false, hideable: true },
+    ],
+  },
+  reviewChoices: {
+    id: "reviewChoices",
+    labelKey: "approvalRules.mode.title",
+    components: [
+      { id: "reviewMode", labelKey: "approvalRules.mode.row", fixed: false, hideable: true },
+      { id: "exceptions", labelKey: "settings.permissions.exceptions", fixed: false, hideable: true },
+    ],
+  },
   tableTools: {
     id: "tableTools",
     labelKey: "rich.table.region",

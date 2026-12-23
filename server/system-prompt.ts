@@ -57,7 +57,7 @@ export function userProfileSystemPrompt(profile?: { aboutMe?: string }): string 
 // relaunched an engine that keeps its process on the stable half.
 // "project-files" (M-20261216-012) is the project's own docs index: volatile
 // like "docs", since a file dropped on the project's page lands mid-conversation.
-const VOLATILE_SECTIONS = new Set(["memory", "progress", "docs", "project-files", "mentions", "outstanding", "recent", "voice-call", "heavy-team", "team-roster", "room-members", "availability", "model", "stream", "workplace", "reach", "goal", "plan", "routine-execution", "skill-instructions", "playbooks", "files-cwd", "group-memory", "proactive-ask", "claude-ai", "follow-up-suggestions"]);
+const VOLATILE_SECTIONS = new Set(["memory", "progress", "docs", "project-files", "mentions", "outstanding", "recent", "voice-call", "heavy-team", "team-roster", "room-members", "availability", "model", "stream", "workplace", "reach", "goal", "plan", "routine-execution", "skill-instructions", "playbooks", "files-cwd", "files-remote", "group-memory", "proactive-ask", "claude-ai", "follow-up-suggestions"]);
 /** These per-turn sections are volatile on every engine (#1997), including
  * selected skill bodies, routine execution, task folders and group memory.
  * Keep the exported set for older host callers that pass it explicitly.
@@ -425,7 +425,7 @@ export const WIDGET_SELF_CHECK_PROMPT =
   " Before you show a ```widget, pass its HTML to check_widget, read the validation report and fix every defect before you answer; show only HTML that passed. After the third failed check, show your best version in a ```widget-imperfect fence instead.";
 
 const EMAIL_DRAFT_ON =
-  " When you write an email for the person, put it in one ```email fence: header lines To:, Cc:, Bcc: and Subject: (only the ones that apply), a blank line, then the body in Markdown; it shows as a draft card with Copy and Open in mail app, and nothing is sent.";
+  " When you write an email for the person, put it in one ```email fence: header lines From: (only when the person asks for a specific sender address), To:, Cc:, Bcc: and Subject: (only the ones that apply), a blank line, then the body in Markdown; it shows as a draft card with Copy and Open in mail app, and nothing is sent.";
 const EMAIL_DRAFT_OFF =
   " Email drafts are turned off for you. Do not write an ```email fence. If the person asks for an email, say drafts are off for this bot and put the text in the chat instead.";
 

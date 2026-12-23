@@ -7,7 +7,7 @@ import { canManageBackups } from "@/lib/viewer";
 import { t, activeLocale } from "@/lib/i18n";
 import { DANGER_PILL, DescribedRow, HelpTip, PILL, SettingsGroup } from "./SettingsPrimitives";
 import { collectWorkspaceClientState, WORKSPACE_RESTORE_MARKER } from "@/lib/workspace-backup-client";
-import { uploadBackupFile, previewUploadedBackup, cancelBackupUpload } from "@/lib/workspace-backup-upload";
+import { uploadBackupFile, previewUploadedBackup, cancelBackupUpload, followBackupExport } from "@/lib/workspace-backup-upload";
 import { readableError } from "@/lib/plain-error";
 import { WorkspaceBackupRestartNotice } from "./workspace-backup-recovery";
 
@@ -105,9 +105,9 @@ function WorkspaceBackupForm() {
 
   const exportBackup = () => perform("export", async () => {
     if (!validPassword(exportPassword) || exportPassword !== confirmPassword) return;
-    const result: { id: string; filename: string } = await api("/api/workspace-backup/export", {
-      method: "POST", body: JSON.stringify({ password: exportPassword, clientState: collectWorkspaceClientState() }),
-    });
+    const controller = new AbortController();
+    transfer.current = controller;
+    const result = await followBackupExport({ password: exportPassword, clientState: collectWorkspaceClientState() }, { api, signal: controller.signal });
     if (alive.current) { setExportPassword(""); setConfirmPassword(""); }
     // Native download streams large archives without buffering them in the
     // renderer. Same-origin cookies/desktop headers preserve owner access.

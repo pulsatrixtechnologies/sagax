@@ -43,6 +43,12 @@ for (const { skin, theme } of skins) {
     shots.push({ name: `d1-name-${width}-${theme}`, query: `layout=claude&screen=chat&page=closed&lang=en&skin=${skin}&botname=${encodeURIComponent(LONG_BOT)}`, width });
   }
 }
+// The short name at 390: it must show whole beside the controls (the crumb
+// sits in the flow, so the controls take their own space; the reserve
+// subtracted from an in-flow title cut a short name with room left).
+for (const { skin } of skins) {
+  shots.push({ name: `d1s-short-${skin}`, query: `layout=claude&screen=chat&page=closed&lang=en&skin=${skin}`, width: 390 });
+}
 for (const { skin, theme, width } of [
   { skin: "daylight", theme: "light", width: 1440 },
   { skin: "pulsatrix", theme: "dark", width: 390 },

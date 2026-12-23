@@ -90,8 +90,12 @@ describe("the Claude layout's conversation", () => {
     expect(crumb.textContent).toContain("Atlas");
     expect(crumb.textContent).toContain("/");
     expect(crumb.textContent).toContain("This week's tickets");
-    // The title box stops before the header controls, so a long name cannot run under them.
-    expect(header.querySelector("[data-chat-header-center]")!.getAttribute("style") ?? "").toContain("--header-controls-reserve");
+    // The crumb sits in the flow beside the controls, which already take
+    // their own space: no reserve is subtracted from its cap, so a short
+    // name is never cut with empty room left (#10229). The 70% cap stays.
+    const centerStyle = header.querySelector("[data-chat-header-center]")!.getAttribute("style") ?? "";
+    expect(centerStyle).not.toContain("--header-controls-reserve");
+    expect(centerStyle).toContain("70%");
     // the share pill holds the header's right as well as the menu's row; the bot panel stays at its right
     expect(header.querySelector("[data-chat-share-pill]")).not.toBeNull();
     expect(header.querySelector("[data-chat-bot-panel]")).not.toBeNull();

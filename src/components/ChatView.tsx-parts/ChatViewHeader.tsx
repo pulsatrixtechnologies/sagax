@@ -435,11 +435,11 @@ export function ChatViewHeader({
         // bubbles when the column is narrow. Pulsatrix Light makes it
         // `relative`.
         center={centerNode}
-        // #10229: the breadcrumb's box stops at the right controls (the
-        // measured reserve the bar publishes), so a long bot name truncates
-        // before the Share pill and the panel button instead of running under
-        // them. The class cap keeps the wider start-aligned room otherwise.
-        centerStyle={breadcrumb ? { ...headerNoDragStyle, maxWidth: "min(70%, calc(100% - var(--header-controls-reserve, 0px)))" } : headerNoDragStyle}
+        // #10229: the breadcrumb sits in the flow, so the right controls
+        // already take their own space beside it and no reserve is subtracted
+        // (that reserve belongs to the centred title, out of the flow); the
+        // 70% cap keeps the wider start-aligned room otherwise.
+        centerStyle={breadcrumb ? { ...headerNoDragStyle, maxWidth: "70%" } : headerNoDragStyle}
         centerClassName={barInHeader ? "pointer-events-none w-full max-w-[min(420px,calc(100%-8rem))]"
           : conversationHeader === "title" || breadcrumb ? undefined : cn(
             "@max-[30rem]/chathead:static @max-[30rem]/chathead:min-w-0",

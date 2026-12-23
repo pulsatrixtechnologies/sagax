@@ -135,8 +135,56 @@ function ApiKeyRequestCard({
         ? "The key is safe; resuming failed"
         : "Waiting to resume safely";
 
+  // #8306: the short menu lists this bot's saved keys, by name only; the
+  // listing never carries a key value. It loads when the pending card opens
+  // so the link is drawn only when this bot has a key to offer here.
+  const loadSavedKeys = async () => {
+    if (savedLoading) return;
+    setSavedLoading(true);
+    try {
+      const state = await loadCredentials();
+      setSavedItems(usableSavedKeys(state.items ?? [], botId, threadId, Date.now(), secret.delivery));
+      setSavedFailed(false);
+    } catch {
+      setSavedFailed(true);
+    } finally {
+      setSavedLoading(false);
+    }
+  };
+  const offerSaved = savedKeyOfferFits(secret.savedFor, viewerId);
+  const savedLoadedRef = useRef(false);
+  useEffect(() => {
+    if (!custom || cardFolds || !offerSaved || savedLoadedRef.current) return;
+    savedLoadedRef.current = true;
+    void loadSavedKeys();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [custom, cardFolds, offerSaved]);
+
+  // Keyboard: opening moves focus into the menu, Escape closes it and hands
+  // focus back to the link, and picking a key lands focus on the chosen row.
+  const closeSavedMenu = () => {
+    setSavedOpen(false);
+    savedTriggerRef.current?.focus();
+  };
+  usePopoverDismiss(savedOpen, savedRootRef, closeSavedMenu);
+  useEffect(() => {
+    if (!savedOpen) return;
+    const first = savedMenuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]');
+    (first ?? savedMenuRef.current)?.focus();
+  }, [savedOpen]);
+  useEffect(() => {
+    if (picked) pickedRowRef.current?.focus();
+  }, [picked]);
+  useEffect(() => {
+    if (picked || !focusValue.current) return;
+    focusValue.current = false;
+    valueRef.current?.focus();
+  }, [picked]);
+
   // A successful decline has no durable card to show. If its continuation
   // failed, bring the card back with the same retry affordance as a saved key.
+  // Every hook stays above this return: closing the card must not render
+  // fewer hooks than the open card did.
   if (declined && (secret.resumed || !error)) return null;
 
   const notifyProvided = async () => {
@@ -183,52 +231,6 @@ function ApiKeyRequestCard({
       setSaving(false);
     }
   };
-
-  // #8306: the short menu lists this bot's saved keys, by name only; the
-  // listing never carries a key value. It loads when the pending card opens
-  // so the link is drawn only when this bot has a key to offer here.
-  const loadSavedKeys = async () => {
-    if (savedLoading) return;
-    setSavedLoading(true);
-    try {
-      const state = await loadCredentials();
-      setSavedItems(usableSavedKeys(state.items ?? [], botId, threadId, Date.now(), secret.delivery));
-      setSavedFailed(false);
-    } catch {
-      setSavedFailed(true);
-    } finally {
-      setSavedLoading(false);
-    }
-  };
-  const offerSaved = savedKeyOfferFits(secret.savedFor, viewerId);
-  const savedLoadedRef = useRef(false);
-  useEffect(() => {
-    if (!custom || cardFolds || !offerSaved || savedLoadedRef.current) return;
-    savedLoadedRef.current = true;
-    void loadSavedKeys();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [custom, cardFolds, offerSaved]);
-
-  // Keyboard: opening moves focus into the menu, Escape closes it and hands
-  // focus back to the link, and picking a key lands focus on the chosen row.
-  const closeSavedMenu = () => {
-    setSavedOpen(false);
-    savedTriggerRef.current?.focus();
-  };
-  usePopoverDismiss(savedOpen, savedRootRef, closeSavedMenu);
-  useEffect(() => {
-    if (!savedOpen) return;
-    const first = savedMenuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]');
-    (first ?? savedMenuRef.current)?.focus();
-  }, [savedOpen]);
-  useEffect(() => {
-    if (picked) pickedRowRef.current?.focus();
-  }, [picked]);
-  useEffect(() => {
-    if (picked || !focusValue.current) return;
-    focusValue.current = false;
-    valueRef.current?.focus();
-  }, [picked]);
 
   const save = async (event?: FormEvent) => {
     event?.preventDefault();
@@ -421,7 +423,7 @@ function ApiKeyRequestCard({
           )}
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-ink-tertiary">
             <span className="flex items-center gap-1">
-              <LockKeyhole size={11} />{" "}
+              <LockKeyhole size={11} className="shrink-0" />{" "}
               {!custom
                 ? "Stored securely by Sagax and never added to chat."
                 : secret.delivery === "file" ? t("secretCard.file") : t("secretCard.ref")}

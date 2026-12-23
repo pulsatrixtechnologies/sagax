@@ -1,0 +1,82 @@
+[
+  {
+    "file": "d4-loading-390-light.png",
+    "name": "d4-loading-390-light",
+    "query": "layout=claude&screen=chat&page=0&lang=en&skin=daylight&fresh=1",
+    "width": 390,
+    "dom": {
+      "nameTag": null,
+      "nameAriaExpanded": null,
+      "nameClipped": null,
+      "nameBeforeControls": null,
+      "crumbReserve": "171px",
+      "centerMaxWidth": null,
+      "greetingClipped": null,
+      "greetingLines": null,
+      "loading": null,
+      "recentText": "Latest conversationsNo conversations yet.",
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "d4-loading-1440-light.png",
+    "name": "d4-loading-1440-light",
+    "query": "layout=claude&screen=chat&page=0&lang=en&skin=daylight&fresh=1",
+    "width": 1440,
+    "dom": {
+      "nameTag": null,
+      "nameAriaExpanded": null,
+      "nameClipped": null,
+      "nameBeforeControls": null,
+      "crumbReserve": "171px",
+      "centerMaxWidth": null,
+      "greetingClipped": null,
+      "greetingLines": null,
+      "loading": null,
+      "recentText": "Latest conversationsNo conversations yet.",
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "d4-loading-390-dark.png",
+    "name": "d4-loading-390-dark",
+    "query": "layout=claude&screen=chat&page=0&lang=en&skin=pulsatrix&fresh=1",
+    "width": 390,
+    "dom": {
+      "nameTag": null,
+      "nameAriaExpanded": null,
+      "nameClipped": null,
+      "nameBeforeControls": null,
+      "crumbReserve": "171px",
+      "centerMaxWidth": null,
+      "greetingClipped": null,
+      "greetingLines": null,
+      "loading": null,
+      "recentText": "Latest conversationsNo conversations yet.",
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "d4-loading-1440-dark.png",
+    "name": "d4-loading-1440-dark",
+    "query": "layout=claude&screen=chat&page=0&lang=en&skin=pulsatrix&fresh=1",
+    "width": 1440,
+    "dom": {
+      "nameTag": null,
+      "nameAriaExpanded": null,
+      "nameClipped": null,
+      "nameBeforeControls": null,
+      "crumbReserve": "171px",
+      "centerMaxWidth": null,
+      "greetingClipped": null,
+      "greetingLines": null,
+      "loading": null,
+      "recentText": "Latest conversationsNo conversations yet.",
+      "horizontalOverflow": false
+    },
+    "errors": []
+  }
+]

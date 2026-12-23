@@ -240,3 +240,18 @@ describe("an account row with an action", () => {
     expect(actions!.querySelector("button")!.parentElement!.querySelectorAll("button")).toHaveLength(2);
   });
 });
+
+// A row with only a status (a first account that still needs a sign-in) must
+// sit on the card's edge. An empty action slot is still a flex item, and the
+// cluster's gap then holds the status 12 px in from the buttons under it.
+describe("an account row with neither an action nor Sign out", () => {
+  it("does not render an empty action slot after the status", () => {
+    const page = detail(mcpItem("tickets"));
+    const row = page.querySelector("[data-plugin-accounts] > li")!;
+    const cluster = row.children[1] as HTMLElement;
+    expect(cluster.textContent).toContain("Needs sign-in");
+    expect(cluster.querySelector("button")).toBeNull();
+    expect(cluster.querySelector(".gap-3")).toBeNull();
+    expect(cluster.children).toHaveLength(1);
+  });
+});

@@ -214,16 +214,19 @@ export function PluginDetailView(props: PluginDetailProps) {
                   </div>
                   <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-x-3 gap-y-1">
                     {account.status === "connected" ? <ConnectedPill /> : <PluginStatusLabel status={account.status} className="text-[12px] font-normal" />}
-                    {/* the action and Sign out stay together: a narrow row never leaves the icon alone */}
-                    <div className="flex items-center gap-3">
-                      {account.action}
-                      {account.onRemove && (
-                        <button type="button" disabled={busy} onClick={account.onRemove} aria-label={account.removeLabel} title={account.removeLabel}
-                          className="rounded-md p-1.5 text-ink-secondary hover:bg-danger/10 hover:text-danger disabled:opacity-40">
-                          <LogOut size={14} />
-                        </button>
-                      )}
-                    </div>
+                    {/* the action and Sign out stay together: a narrow row never leaves the icon alone.
+                        an empty slot is still a flex item, and the cluster's gap then insets the status */}
+                    {(account.action || account.onRemove) && (
+                      <div className="flex items-center gap-3">
+                        {account.action}
+                        {account.onRemove && (
+                          <button type="button" disabled={busy} onClick={account.onRemove} aria-label={account.removeLabel} title={account.removeLabel}
+                            className="rounded-md p-1.5 text-ink-secondary hover:bg-danger/10 hover:text-danger disabled:opacity-40">
+                            <LogOut size={14} />
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </li>
               ))}

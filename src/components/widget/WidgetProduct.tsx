@@ -40,7 +40,7 @@ export function productButtonWords(label: string): string {
 const STARS = [0, 1, 2, 3, 4];
 
 function Rating({ value, reviews }: { value: number; reviews?: number }) {
-  // #10170: the numbers in the person's locale, as the price beside them is
+  // 10170: the numbers in the person's locale, as the price beside them is
   const shown = new Intl.NumberFormat(activeLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value);
   const label = t("widget.product.rating", { value: shown });
   return (

@@ -191,7 +191,7 @@ export function WidgetBooking({ node }: { node: WidgetNode }) {
               key={start}
               type="button"
               data-widget-ref={slot.ref}
-              // #10170: the chip is named in the app's language, not in the
+              // 10170: the chip is named in the app's language, not in the
               // label the bot recorded the press under
               aria-label={t("widget.booking.book", { when: bookingMoment(start, zone, locale) })}
               aria-pressed={chosen ? picked : undefined}

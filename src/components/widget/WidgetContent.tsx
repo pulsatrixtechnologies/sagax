@@ -132,7 +132,7 @@ export function WidgetBadge({ node }: { node: WidgetNode }) {
 
 export function WidgetProgress({ node }: { node: WidgetNode }) {
   const percent = Math.round(Math.min(1, Math.max(0, widgetNumber(node, "value") ?? 0)) * 100);
-  // #10170: the percentage in the person's locale, as everywhere else ("62 %" beside "62%")
+  // 10170: the percentage in the person's locale, as everywhere else ("62 %" beside "62%")
   const shown = new Intl.NumberFormat(activeLocale(), { style: "percent", maximumFractionDigits: 0 }).format(percent / 100);
   const label = widgetString(node, "label");
   return (

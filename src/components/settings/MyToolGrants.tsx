@@ -86,11 +86,8 @@ export function MyToolGrants() {
           <p className="px-3.5 py-2.5 text-[13px] text-ink-secondary">{t("myToolAccess.empty")}</p>
         ) : (
           rows.map((row) => {
-            const expires = row.expiresAt && row.state === "active"
-              ? t("myToolAccess.expiresIn", {
-                days: Math.max(1, Math.ceil((row.expiresAt - Date.now()) / 86_400_000)),
-              })
-              : null;
+            const days = row.expiresAt && row.state === "active" ? Math.max(1, Math.ceil((row.expiresAt - Date.now()) / 86_400_000)) : null;
+            const expires = days === null ? null : t(days === 1 ? "myToolAccess.expiresInOne" : "myToolAccess.expiresIn", { days });
             const description = [t(STATE_KEY[row.state]), expires].filter(Boolean).join(" · ");
             return (
               <div key={row.id}>

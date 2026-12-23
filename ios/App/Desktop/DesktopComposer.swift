@@ -8,8 +8,8 @@
 // (28, filled with the bot's colour). A draft of more than one line takes
 // the pill's whole width, the buttons below. The + opens the menu of the
 // reference design: Attach files and Teach a task, then what a touch screen
-// needs a row for (the camera, a voice note, paste, search). #2106 puts the model choice back on a compact chip in
-// the chat bar (same store as Settings > Models); the approval level stays
+// needs a row for (the camera, a voice note, paste, search). #2106 puts
+// the model choice back on a compact chip in the chat bar (same store as Settings > Models); the approval level stays
 // in the bot's settings. The + menu and the "/" menu float above it, as the
 // desktop's popovers do. [M-20261209-044]
 import SwiftUI

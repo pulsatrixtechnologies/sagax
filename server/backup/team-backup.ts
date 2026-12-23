@@ -1,3 +1,4 @@
+import { writtenOf } from "../messages/written-by.ts";
 import { botLimitRefusal } from "../bots/workspace-bot-limit.ts";
 import { newId, type ModelSelection } from "../contracts.ts";
 import { botMascotBody } from "../../shared/mascot-bodies.ts";
@@ -120,6 +121,8 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
         id: message.id, role: message.role, text: text(messageText(message)), at: message.at,
         parentId: message.parentId ?? null, replyToId: message.replyToId,
         from: message.from, peerPost: message.peerPost,
+        // a line that is not the person's stays so in the copy (#9826)
+        ...(message.unproven ? writtenOf(message) : {}),
       })),
     }));
   };
@@ -247,6 +250,7 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
         ? { from: { ...message.from, botId: botIds.get(message.from.botId)! } }
         : message.from ? { text: `${message.from.name}:\n${message.text}` } : {}),
       peerPost: message.peerPost,
+      ...(message.unproven ? writtenOf(message) : {}),
     }));
     store.importTranscript(threadId, messages, task.activeLeafId ? ids.get(task.activeLeafId)! : null);
   };

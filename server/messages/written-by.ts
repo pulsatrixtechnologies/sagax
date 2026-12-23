@@ -58,6 +58,13 @@ export const unprovenSourceOf = (from: string, via: "sms" | "call" | "applicatio
 /** The same, as a send says it: anything else is a source of its own, which no kept rule names. */
 export const unprovenSourceIn = (body: Record<string, unknown>): string => (typeof body.unprovenBy === "string" && /^[0-9a-f]{32}$/.test(body.unprovenBy) ? body.unprovenBy : "unknown");
 
+/** Who a label names for a line of the person's side: the application that wrote it (#9826), else `person`. */
+export const lineAuthor = (line: { application?: string }, person: string): string =>
+  line.application ? `${line.application.replace(/["[\]\r\n]/g, "")} (an application, not the person)` : person;
+/** A line's words where only the text travels (a call's history, an excerpt): an application's open with its name. */
+export const namedLine = (line: { application?: string; text?: string }): string =>
+  line.application ? `[${lineAuthor(line, "")}] ${line.text ?? ""}` : line.text ?? "";
+
 /** What the model reads of such a line, in the turn it opens and in every later one. */
 export function unprovenLineText(text: string, application?: string): string {
   if (application) {

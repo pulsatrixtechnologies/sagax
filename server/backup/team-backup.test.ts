@@ -70,6 +70,17 @@ describe("additive portable team backups", () => {
     expect(store.bots).toHaveLength(100);
   });
 
+  it("an application's line stays the application's in the copy (#9826)", () => {
+    const { store, routines, chief } = fixture();
+    const marks = { unproven: true as const, unprovenBy: "a".repeat(32), application: "Osprey Desk" };
+    const task = store.createTask(chief.id, "Report")!;
+    store.appendMessage(task.threadId, { role: "user", kind: "text", text: "Send the report", ...marks });
+    const backup = parseTeamBackup(JSON.parse(JSON.stringify(createTeamBackup(store, routines.listRoutines(), "Lines"))));
+    const restored = importTeamBackup(store, routines, backup, selection()).bots.find((bot) => bot.name === "Mira 2")!;
+    const copy = store.tasks(restored.id).find((item) => item.title === "Report")!;
+    expect(store.messagesFor(copy.threadId)).toMatchObject([{ text: "Send the report", ...marks }]);
+  });
+
   it("carries tool restrictions through backup and import without restoring execution grants", () => {
     const { store, routines, chief, scout } = fixture();
     const scope = { allow: ["native:read", "mcp:notes:read"], deny: ["mcp:notes:write"] };

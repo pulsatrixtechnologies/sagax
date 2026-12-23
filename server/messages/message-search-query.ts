@@ -55,7 +55,7 @@ export interface SearchHit {
   /** where the match sits inside `snippet`, for highlighting */
   matchStart: number;
   matchLength: number;
-  /** room messages: which member said it */
+  /** room messages: which member said it; on a user-role line, the application that wrote it (#9826) */
   from?: string;
 }
 
@@ -152,7 +152,7 @@ function plainHits(database: DatabaseSync, needle: string, pattern: string, limi
   database.function("sagax_search_lower", { deterministic: true }, (value) => typeof value === "string" ? value.toLowerCase() : null);
   const scope = (threadId ? "thread_id = ? AND " : "") + (before === undefined ? "" : "at <= ? AND ");
   const statement = database.prepare(
-    "SELECT thread_id, id, at, role, kind, text, json_extract(json, '$.tool.name') AS tool_name, json_extract(json, '$.from.name') AS from_name, json_extract(json, '$.webhookPost') AS webhook_post FROM messages " +
+    "SELECT thread_id, id, at, role, kind, text, json_extract(json, '$.tool.name') AS tool_name, COALESCE(json_extract(json, '$.from.name'), json_extract(json, '$.application')) AS from_name, json_extract(json, '$.webhookPost') AS webhook_post FROM messages " +
       `WHERE ${scope}((kind = 'text' AND text IS NOT NULL AND sagax_search_lower(text) LIKE ? ESCAPE '\\') ` +
       "   OR (kind = 'activity' AND tool_name IS NOT NULL AND sagax_search_lower(tool_name) LIKE ? ESCAPE '\\')) " +
       "ORDER BY at DESC LIMIT ?",
@@ -234,7 +234,7 @@ function sealedHits(database: DatabaseSync, needle: string, limit: number, threa
     candidates.push({ rowid: row.rowid, at: row.at });
   }
   candidates.sort((a, b) => b.at - a.at);
-  const read = database.prepare("SELECT m.thread_id, m.id, m.at, m.role, m.kind, m.sealed, m.key_id, json_extract(m.json, '$.from.name') AS from_name, json_extract(m.json, '$.webhookPost') AS webhook_post FROM messages m WHERE m.rowid = ?");
+  const read = database.prepare("SELECT m.thread_id, m.id, m.at, m.role, m.kind, m.sealed, m.key_id, COALESCE(json_extract(m.json, '$.from.name'), json_extract(m.json, '$.application')) AS from_name, json_extract(m.json, '$.webhookPost') AS webhook_post FROM messages m WHERE m.rowid = ?");
   const out: SearchHit[] = [];
   for (const candidate of candidates) {
     const row = read.get(candidate.rowid) as (HitRow & { sealed: Uint8Array | null; key_id: string | null }) | undefined;

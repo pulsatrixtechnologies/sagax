@@ -373,6 +373,18 @@ describe("steer-queue module", () => {
     expect(store.messages.map((message) => [message.unproven, message.typed, message.via])).toEqual([[true, undefined, "sms"], [undefined, true, undefined], [true, undefined, "sms"]]);
   });
 
+  it("keeps the application that wrote a line on the message it drains, through a restart too (#9826)", () => {
+    const bot = fakeBot("bot-application-drain", "thread-application-drain", false);
+    const store = fakeStore([bot]);
+    const run = vi.fn();
+    const marks = { unproven: true as const, unprovenBy: "a".repeat(32), application: "Osprey Desk" };
+    queueSteeredMessage(bot.id, bot.threadId, "from the application", { sender: { name: "Ada", id: "pr_ada" }, aiClient: true, ...marks });
+    restoreSteeredMessages();
+    drainSteeredMessages(store, run);
+    expect(store.messages[0]).toMatchObject({ text: "from the application", aiClient: true, ...marks });
+    expect(run.mock.calls[0][3]).toMatchObject(marks);
+  });
+
   it("keeps whether the person wrote a line on the message it drains, through a restart too", () => {
     const bot = fakeBot("bot-typed-drain", "thread-typed-drain", false);
     const store = fakeStore([bot]);

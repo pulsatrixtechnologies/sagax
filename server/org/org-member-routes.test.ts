@@ -498,6 +498,12 @@ describe("threads, approvals and nudges", () => {
     expect(replyAfter(read.messages, "m2")).toBeNull();
   });
 
+  it("names the application that wrote a line, never the person it acts for (#9826)", () => {
+    const line = { id: "m1", role: "user", kind: "text", text: "go", at: 1, sender: { name: "Bob" } };
+    const read = readThreadPage("t1", { messages: [{ ...line, application: "Osprey Desk" }, { ...line, id: "m2" }] }, null);
+    expect(read.messages.map((message) => message.sender)).toEqual([{ name: "Osprey Desk" }, { name: "Bob" }]);
+  });
+
   it("shows a routine run's result card in the chat it landed in (#3152)", () => {
     const page = { messages: [
       { id: "m1", role: "user", kind: "text", text: "hi", at: 1 },

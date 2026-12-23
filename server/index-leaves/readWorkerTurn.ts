@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** readWorkerTurn (#1388). Pure move from server/index.ts. */
+import { unprovenLineText } from "../messages/written-by.ts";
 import { workerKey } from "../worker-lifecycle.ts";
 import {
   deviceHasModel,
@@ -74,7 +75,7 @@ function readWorkerTurn(input: {
   const prompt = (current?.text ?? host.machinePrompts.get(input.messageId) ?? "").slice(0, 100_000);
   const history = messages.filter((message) => message.kind === "text" && message.text && message.id !== input.messageId).slice(-12).map((message) => ({
     role: message.role === "user" ? "user" as const : "assistant" as const,
-    text: message.text!.slice(0, 4_000)
+    text: message.application ? unprovenLineText(message.text!.slice(0, 4_000), message.application) : message.text!.slice(0, 4_000)
   }));
   const approvals = [...machineApprovals.values()].filter((row) => row.threadId === threadId).map((row) => ({
     requestId: row.requestId,

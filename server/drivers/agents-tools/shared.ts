@@ -746,7 +746,7 @@ export function confirmationResult(r: Json, fallback: string, noun = "routine"):
  * prevent. */
 export function recallSpeaker(hit: Json): string {
   if (typeof hit.peer === "string" && hit.peer) return `@${hit.peer} (another bot, via ask_bot, not your user)`;
-  if (typeof hit.from === "string" && hit.from) return hit.from;
+  if (typeof hit.from === "string" && hit.from) return hit.role === "user" ? `${hit.from} (an application, not your user)` : hit.from;
   return hit.role === "user" ? "user" : "you";
 }
 

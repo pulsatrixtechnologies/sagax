@@ -1677,7 +1677,7 @@ export interface RecallHit {
   kind?: "digest";
   /** the matched text, with each matched term wrapped in [brackets] */
   snippet: string;
-  /** room messages: which member said it */
+  /** room messages: which member said it; on a user-role line, the application that wrote it (#9826) */
   from?: string;
   /** a user-role line another bot delivered with ask_bot: that bot's name.
    * The stored text opens with a note saying so, but the snippet windows
@@ -1793,7 +1793,7 @@ export function readMessageText(
 ): { threadId: string; messageId: string; at: number; role: string; text: string; from?: string; peer?: string; webhook?: true } | null {
   const row = db()
     .prepare(
-      "SELECT id, at, role, text, json, sealed, key_id, json_extract(json, '$.from.name') AS from_name, " +
+      "SELECT id, at, role, text, json, sealed, key_id, COALESCE(json_extract(json, '$.from.name'), json_extract(json, '$.application')) AS from_name, " +
         "json_extract(json, '$.peerAsk.name') AS peer_name, json_extract(json, '$.webhookPost') AS webhook_post FROM messages " +
         `WHERE thread_id = ? AND id = ? AND kind = 'text' AND ${HAS_TEXT}`,
     )
@@ -1924,7 +1924,7 @@ function sealedRecall(query: string, threadIds: readonly string[], limit: number
   const window = rangeClause(range, "m.at");
   const rows = db()
     .prepare(
-      "SELECT m.thread_id, m.id, m.at, m.role, m.kind, m.json, m.sealed, m.key_id, json_extract(m.json, '$.from.name') AS from_name, " +
+      "SELECT m.thread_id, m.id, m.at, m.role, m.kind, m.json, m.sealed, m.key_id, COALESCE(json_extract(m.json, '$.from.name'), json_extract(m.json, '$.application')) AS from_name, " +
         "json_extract(m.json, '$.peerAsk.name') AS peer_name, json_extract(m.json, '$.webhookPost') AS webhook_post, " +
         "bm25(messages_sealed_fts, 1.0, 0.5) AS score " +
         "FROM messages_sealed_fts JOIN messages m ON m.rowid = messages_sealed_fts.rowid " +
@@ -1963,7 +1963,7 @@ function plainRecall(match: string, threadIds: readonly string[], limit: number,
   const window = rangeClause(range, "m.at");
   const rows = db()
     .prepare(
-      "SELECT m.thread_id, m.id, m.at, m.role, m.kind, json_extract(m.json, '$.from.name') AS from_name, " +
+      "SELECT m.thread_id, m.id, m.at, m.role, m.kind, COALESCE(json_extract(m.json, '$.from.name'), json_extract(m.json, '$.application')) AS from_name, " +
         `json_extract(m.json, '$.peerAsk.name') AS peer_name, json_extract(m.json, '$.webhookPost') AS webhook_post, substr(m.text, 1, ${PEER_NOTE_HEAD_CHARS}) AS head, ` +
         `snippet(messages_fts, 0, '[', ']', '…', ${SNIPPET_TOKENS}) AS snippet, bm25(messages_fts) AS score ` +
         "FROM messages_fts JOIN messages m ON m.rowid = messages_fts.rowid " +
@@ -2016,7 +2016,7 @@ export function recentMessages(threadIds: readonly string[], range: RecallRange,
   const window = rangeClause(range, "m.at");
   const rows = db()
     .prepare(
-      "SELECT m.thread_id, m.id, m.at, m.role, m.json, m.sealed, m.key_id, json_extract(m.json, '$.from.name') AS from_name, " +
+      "SELECT m.thread_id, m.id, m.at, m.role, m.json, m.sealed, m.key_id, COALESCE(json_extract(m.json, '$.from.name'), json_extract(m.json, '$.application')) AS from_name, " +
         `json_extract(m.json, '$.peerAsk.name') AS peer_name, json_extract(m.json, '$.webhookPost') AS webhook_post, substr(m.text, 1, ${Math.max(PEER_NOTE_HEAD_CHARS, RECENT_HEAD_CHARS)}) AS head ` +
         `FROM messages m WHERE m.kind = 'text' AND ${HAS_TEXT_M} AND m.thread_id IN (${placeholders})${window.sql} ` +
         "ORDER BY m.at DESC LIMIT ?",

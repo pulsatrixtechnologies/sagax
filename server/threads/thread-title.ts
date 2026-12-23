@@ -5,6 +5,7 @@
 // lines, never tool output, cards or screen frames, and bounded so the
 // one-shot stays as cheap as the first-message one. A finished Live call is
 // named from the requests spoken on it: the user lines that carry its id.
+import { lineAuthor } from "../messages/written-by.ts";
 import { redactSecretsInText } from "../redact.ts";
 import type { Message } from "../store.ts";
 
@@ -73,7 +74,7 @@ export function titleConversationExcerpt(messages: readonly Message[]): string {
       const message = messages[index]!;
       // peer asides and still-queued lines are not the conversation yet
       if (message.kind !== "text" || !message.text || message.aside || message.queued) continue;
-      yield { label: message.role === "user" ? "User" : "Bot", text: message.text };
+      yield { label: message.role === "user" ? lineAuthor(message, "User") : "Bot", text: message.text };
     }
   }
   return excerptLines(newestFirst(), EXCERPT_MAX_MESSAGES).reverse().join("\n");

@@ -1,3 +1,4 @@
+import { lineAuthor } from "./written-by.ts";
 import { isSuggestionsWidget } from "../../shared/widget-suggestions.ts";
 import type { WidgetAction } from "../../shared/widget.ts";
 import type { Message } from "../store.ts";
@@ -17,7 +18,7 @@ export function replyExcerpt(text: string, limit = MAX_REPLY_EXCERPT): string {
   return `${clean.slice(0, Math.max(0, limit - 1)).trimEnd()}…`;
 }
 export function replySpeaker(message: Message, userName = "User"): string {
-  return message.role === "user" ? userName : (message.from?.name ?? "Assistant");
+  return message.role === "user" ? lineAuthor(message, userName) : (message.from?.name ?? "Assistant");
 }
 
 /** What a message replies to. A press on a widget (POST /api/bots/:id/messages

@@ -20,6 +20,10 @@ const message = z.object({
   replyToId: key.optional(),
   from: z.object({ botId: key, name, color: z.string().max(40) }).optional(),
   peerPost: z.object({ scheduled: z.boolean().optional(), unattended: z.boolean().optional() }).optional(),
+  /** A line that is not proven to be the person's, and the application that wrote it (Message.unproven, application). */
+  unproven: z.literal(true).optional(),
+  unprovenBy: z.string().max(200).optional(),
+  application: name.optional(),
 });
 const task = z.object({
   key,

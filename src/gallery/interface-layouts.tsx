@@ -38,6 +38,12 @@ import { useStoreSelector } from "../state/store-selector";
 import "../styles.css";
 
 const params = new URLSearchParams(location.search);
+// Capture parameters for #10229's shots: a long bot name (the header's
+// crumb), a long person name (the home greeting) and a fresh store that has
+// not hydrated yet (the left column's loading state).
+const botName = params.get("botname");
+const personName = params.get("person");
+const fresh = params.get("fresh") === "1";
 const layoutParam = (params.get("layout") ?? "sagax") as InterfaceLayoutId;
 const layout = INTERFACE_LAYOUTS[INTERFACE_LAYOUT_IDS.includes(layoutParam) ? layoutParam : "sagax"];
 const screen = params.get("screen") === "home" ? "home" : "chat";
@@ -70,7 +76,7 @@ const reply = (body: unknown) => new Response(JSON.stringify(body), { status: 20
 window.fetch = async (input, init) => {
   const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href);
   if (layout.left === "rail" && url.pathname === "/api/me/desktop-bridge") return reply({ offered: false });
-  if (url.pathname === "/api/config") return reply({ profile: { name: "Example User" } });
+  if (url.pathname === "/api/config") return reply({ profile: { name: personName ?? "Example User" } });
   if (url.pathname === "/api/pages/policy") return reply({ linkSharing: true, readerComments: true });
   const version = /^\/api\/pages\/[^/]+\/versions\/(\d+)$/.exec(url.pathname);
   if (version) return reply({ version: { n: Number(version[1]), kind: "html", title: pageTitle, state: "published", previewPath: `/pages/preview/${pageId}/${version[1]}` } });
@@ -176,7 +182,7 @@ const noMessage = (id: string) => ({ messages: [] as Message[], activeLeafId: un
 const team: Bot[] = [
   { ...bot("nova", "Nova", { chiefOfStaff: true, title: fr ? "Chef de cabinet" : "Chief of staff", mascotBody: "squircle", pinned: true }, fr ? "Je coordonne la semaine." : "Coordinating the week.", 4),
     ...(screen === "home" ? noMessage("nova") : {}) },
-  { ...bot("atlas", "Atlas", { title: fr ? "Opérations du centre de services" : "Service desk operations", color: (params.get("color") ?? "pink") as Bot["color"], mascotBody: "circle", section: "My team" }, "", 8),
+  { ...bot("atlas", botName ?? "Atlas", { title: fr ? "Opérations du centre de services" : "Service desk operations", color: (params.get("color") ?? "pink") as Bot["color"], mascotBody: "circle", section: "My team" }, "", 8),
     ...(screen === "chat" ? { messages: conversation, activeLeafId: conversation.at(-1)?.id } : noMessage("atlas")) } as Bot,
   bot("iris", "Iris", { title: "Dev Ops", color: "orange", mascotBody: "drop", section: "My team", unread: screen === "chat" }, fr ? "Mémoire nettoyée." : "Memory tidied up.", 42),
   bot("milo", "Milo", { title: fr ? "Vérification" : "Review", color: "teal", mascotBody: "blob", section: "My team" }, fr ? "Je vérifie la règle." : "Checking the rule.", 70),
@@ -189,12 +195,14 @@ if (layout.left === "rail" && screen === "chat") {
     { threadId: "report", title: fr ? "Bilan de la semaine" : "Weekly report", surface: "cloud", busy: true, createdAt: at + 1 },
   ] as Bot["tasks"];
 }
+// #10229 fresh=1: nothing loaded yet, so the left column has no threads to list.
+if (fresh) for (const member of team) member.tasks = [];
 const start: AppState = {
   ...initialState,
   connected: true,
-  hydrated: true,
+  hydrated: !fresh,
   selectedId: "atlas",
-  config: { profile: { name: "Example User" } } as AppState["config"],
+  config: { profile: { name: personName ?? "Example User" } } as AppState["config"],
   bots: team,
   sections: ["My team"],
   instances: [{ instanceId: "gallery", driverKind: "codex", displayName: "Gallery", snapshot: { state: "available" }, models: { options: [{ id: "m", label: "Gallery model" }] } } as unknown as AppState["instances"][number]],

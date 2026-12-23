@@ -249,7 +249,8 @@ describe("the dots layout's chords", () => {
 
   it("leaves the keys of the other lists alone", async () => {
     await mount("dots");
-    for (const [key, mods] of [["ArrowUp", { altKey: true }], ["Tab", { ctrlKey: true }], ["[", { metaKey: true }], ["Enter", { metaKey: true }], ["M", { metaKey: true, shiftKey: true }], ["k", { metaKey: true }], ["P", { metaKey: true, shiftKey: true }], ["b", { metaKey: true }]] as const) {
+    // the brackets are back and forward in every layout (#9858)
+    for (const [key, mods] of [["ArrowUp", { altKey: true }], ["Tab", { ctrlKey: true }], ["Enter", { metaKey: true }], ["M", { metaKey: true, shiftKey: true }], ["k", { metaKey: true }], ["P", { metaKey: true, shiftKey: true }], ["b", { metaKey: true }]] as const) {
       expect(await press(key, mods), key).toEqual({ taken: false, prevented: false });
     }
     expect(stepBot).not.toHaveBeenCalled();

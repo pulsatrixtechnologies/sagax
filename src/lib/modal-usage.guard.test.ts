@@ -50,6 +50,7 @@ const USE_MODAL_DIALOG_ALLOW = new Set([
   "components/routines/ScopedRoutinePanel.tsx", // the docked routine panel, Escape as the bot panel: a panel, no decision in it (#6839)
   "components/projects/NewProjectDialog.tsx", // the project window's Escape and focus, through the shared helper (D-20261216-055, #8367)
   "components/PlacesSidebar.tsx", // the rail's floating library window's Escape and focus, through the shared helper (#9155)
+  "components/CommandPalette.tsx", // the split search keeps Tab inside and closes on Escape, through the shared helper (#10096)
 ]);
 
 /** Files that may mention window.confirm only in comments (or this guard). */

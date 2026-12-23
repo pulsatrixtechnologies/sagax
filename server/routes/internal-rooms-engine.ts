@@ -107,7 +107,7 @@ export async function handleRunWithEngine(call: InternalRoomsCall): Promise<type
   const title = (rawTitle || message.replace(/\s+/g, " ")).slice(0, 60).trim() || `On ${choice.engineLabel}`;
   // the part runs on the sign-in named (a second Grok account in its own folder)
   const selection: ModelSelection = { instanceId: choice.instanceId, model: choice.model, ...(choice.account ? { account: choice.account } : {}) };
-  const task = store.createTask(from.id, title, false, undefined, { botId: from.id, name: from.name, at: Date.now() },
+  const task = store.createTask(from.id, title, false, undefined, { botId: from.id, name: from.name, at: Date.now(), ...botmailConfined.setOff({ threadId: fromThreadId }) },
     relayLevel, openedThreadOwner(from, fromThreadId, from), selection, false, undefined, false);
   if (!task) return json(res, 500, { error: "couldn't open a thread for that part" });
   threadStarters.set(task.threadId, openerFrom(fromThreadId));

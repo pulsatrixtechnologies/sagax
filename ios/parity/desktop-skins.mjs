@@ -27,7 +27,7 @@ const dist = resolve(distArg);
 const out = resolve(outArg);
 mkdirSync(out, { recursive: true });
 const css = readdirSync(join(dist, "assets")).filter((f) => f.endsWith(".css")).map((f) => join(dist, "assets", f));
-const skins = ["pulsatrix", "pulsatrix-light", "midnight", "atelier", "foundry", "lagoon", "graphite", "linen", "dusk", "daylight", "retro98"];
+const skins = ["sagax-dark", "sagax-light", "pulsatrix", "pulsatrix-light", "midnight", "atelier", "foundry", "lagoon", "graphite", "linen", "dusk", "daylight", "retro98"];
 const swatches = [
   ["app", "bg-app"],
   ["card", "bg-card"],

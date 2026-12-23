@@ -24,6 +24,9 @@ export interface PlanExtra {
   remainingPercent: number;
   usedPercent: number;
   resetsAt: string | null;
+  /** #9350: the account's monthly allowance, drawn in its rows; other
+   * extras (a model's slice) stay out of the rows. Absent on older servers. */
+  monthly?: boolean;
 }
 
 export interface PlanModelUsage {

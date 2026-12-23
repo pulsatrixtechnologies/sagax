@@ -6,6 +6,27 @@
 export type Grounds = { scheme: "light" | "dark"; app: string; ink: string; surfaces: string[] };
 
 export const SKIN_GROUNDS: Record<string, Grounds> = {
+  "sagax-dark": {
+    "scheme": "dark",
+    "app": "#1b1916",
+    "ink": "#f3efe6",
+    "surfaces": [
+      "#1b1916",
+      "#1f1d19",
+      "#24211d"
+    ]
+  },
+  "sagax-light": {
+    "scheme": "light",
+    "app": "#eae3d3",
+    "ink": "#0a0a0b",
+    "surfaces": [
+      "#eae3d3",
+      "#efe9db",
+      "#f4efe3",
+      "#ded5c1"
+    ]
+  },
   "pulsatrix": {
     "scheme": "dark",
     "app": "#121212",
@@ -183,29 +204,6 @@ export const SKIN_GROUNDS: Record<string, Grounds> = {
       "#0b0b0b",
       "#212121",
       "#171717"
-    ]
-  },
-  "duet-light": {
-    "scheme": "light",
-    "app": "#f9f9f7",
-    "ink": "#0b0b0b",
-    "surfaces": [
-      "#f9f9f7",
-      "#f2f2ef",
-      "#ededeb",
-      "#fbfbf9",
-      "#f2f2f0"
-    ]
-  },
-  "duet-dark": {
-    "scheme": "dark",
-    "app": "#1f1e1d",
-    "ink": "#faf9f5",
-    "surfaces": [
-      "#1f1e1d",
-      "#1a1918",
-      "#30302e",
-      "#262624"
     ]
   },
   "reference-light": {

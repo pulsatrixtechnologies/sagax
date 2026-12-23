@@ -1,10 +1,12 @@
 // In-app feedback (#2618, #3299): `/feedback` typed in any chat is the one
 // way in, and the report stays in that chat. The server reads the chat it is
-// typed in (chat-facts.ts), asks at most one question, shows the exact,
-// anonymized text that will leave, files it as a GitHub issue with the
-// server's own token on Send, and posts the issue's status back into the
-// same conversation. Without a token, reports wait in a local queue and are
-// retried. There is no Feedback bot: a server that still has the one older
+// typed in (chat-facts.ts), asks at most one question, shows the exact text
+// that will leave (names, addresses, ids and secrets it recognizes replaced),
+// the repository it goes to and who can read it, files it as a GitHub issue with the server's own token on Send, and
+// posts the issue's status back into the same conversation. Without a token,
+// reports wait in a local queue and are retried. A report goes only where the
+// person was shown it goes: when that changed since, it is shown again
+// (#9577). There is no Feedback bot: a server that still has the one older
 // versions made retires it at startup (retireFeedbackBot). No card offers a
 // report on its own: a bot that hears frustration with Sagax tells the
 // person to type /feedback (server/system-prompt.ts).
@@ -12,19 +14,19 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { writeFileAtomic } from "../atomic.ts";
 import {
-  FEEDBACK_PLATFORMS, isFeedbackCommand, type FeedbackAppContext, type FeedbackKind, type FeedbackReportView,
+  FEEDBACK_ADDRESS, FEEDBACK_PLATFORMS, isFeedbackCommand, type FeedbackAppContext, type FeedbackReportView,
   type FeedbackSource, type FeedbackStatus,
 } from "../../shared/feedback.ts";
 import type { AnonymizeNames } from "./anonymize.ts";
-import { anonymize } from "./anonymize.ts";
 import { chatFacts, type ChatMessageLike } from "./chat-facts.ts";
-import type { FeedbackConfig } from "./config.ts";
+import { DEFAULT_FEEDBACK_REPO, type FeedbackConfig } from "./config.ts";
+import { createFeedbackQueue, type Destination, type FeedbackRecord } from "./file-queue.ts";
 import {
   feedbackAnswers, feedbackLanguage, isCancelOption, isSendOption, nextFeedbackStep, openFeedbackStep,
   SEND_OPTIONS, type FeedbackAnswers, type FeedbackLanguage, type FeedbackMarker, type FlowCard, type FlowMessage,
 } from "./flow.ts";
-import { fileIssue, issueStatus, type GithubFiler } from "./github.ts";
-import { buildReport, type FiledReport, type ReportContext, type ReportSpan } from "./report.ts";
+import { repoVisibility, type GithubFiler, type RepoVisibility } from "./github.ts";
+import { buildReport, reportAsKept, type FiledReport, type ReportContext, type ReportSpan } from "./report.ts";
 import { feedbackText } from "./words.ts";
 
 export interface StoredMessage extends FlowMessage, Omit<ChatMessageLike, "feedback" | "role" | "kind" | "text"> {
@@ -72,37 +74,6 @@ export interface FeedbackDeps {
   now?: () => number;
 }
 
-type RecordStatus = "draft" | "cancelled" | FeedbackStatus;
-
-interface FeedbackRecord {
-  id: string;
-  owner: string | null;
-  botId: string;
-  threadId: string;
-  lang: FeedbackLanguage;
-  createdAt: number;
-  updatedAt: number;
-  status: RecordStatus;
-  /** The words typed after /feedback. */
-  said: string;
-  context: ReportContext;
-  /** A report older versions offered on their own after a frustrated
-   * message: retired at the first sweep (#3299). */
-  offer?: boolean;
-  kind?: FeedbackKind;
-  /** The text the person was last shown on the preview: exactly what is
-   * filed on Send (#3299). */
-  report?: FiledReport;
-  issueNumber?: number;
-  issueUrl?: string;
-  duplicate?: boolean;
-  attempts?: number;
-  nextTryAt?: number;
-  lastError?: string;
-  /** The queued notice was posted once already. */
-  queuedNoticed?: boolean;
-}
-
 export interface FeedbackMessageInput {
   botId: string;
   threadId: string;
@@ -115,44 +86,6 @@ export interface FeedbackMessageInput {
   /** The answer is a click on the flow's own card: it never waits for the
    * card to be the last word, whatever the busy bot said since. */
   viaCard?: boolean;
-}
-
-const RETRY_MS = 5 * 60_000;
-const POLL_WINDOW_MS = 60 * 24 * 60 * 60_000;
-/** #3018: an unfinished report nobody touched for this long is dropped and its card retired. */
-export const DRAFT_TTL_MS = 7 * 24 * 60 * 60_000;
-
-const WORDS = {
-  fr: {
-    cancelled: "Annulé : rien n'a été envoyé.",
-    queuedNoToken: (manual: string) => `En file d'attente : signalement prêt et gardé ici. Ce serveur n'a pas de jeton GitHub pour l'envoyer à l'équipe : un administrateur du serveur doit définir la variable SAGAX_FEEDBACK_GITHUB_TOKEN (ou l'enregistrer par PUT /api/admin/feedback-config). Il part dès que le jeton est défini. En attendant, tu peux ${manual}.`,
-    manualLink: (url: string) => `[ouvrir le signalement sur GitHub](${url}) toi-même (il est déjà rempli)`,
-    queuedError: "L'envoi n'a pas passé pour l'instant; le signalement est gardé ici et je réessaie automatiquement.",
-    sent: (link: string) => `Envoyé à l'équipe : ${link}. Je te tiens au courant ici.`,
-    duplicate: (link: string) => `Un signalement semblable est déjà ouvert (${link}) : j'y ai ajouté le tien.`,
-    received: (link: string) => `Reçu par l'équipe (${link}).`,
-    in_progress: (link: string) => `L'équipe y travaille (${link}).`,
-    resolved: (link: string) => `Résolu (${link}). Merci pour le signalement!`,
-  },
-  en: {
-    cancelled: "Cancelled: nothing was sent.",
-    queuedNoToken: (manual: string) => `Queued: report ready and kept here. This server has no GitHub token to send it to the team: a server admin must set the SAGAX_FEEDBACK_GITHUB_TOKEN environment variable (or save it with PUT /api/admin/feedback-config). It goes out as soon as the token is set. Meanwhile you can ${manual}.`,
-    manualLink: (url: string) => `[open the report on GitHub](${url}) yourself (it is already filled in)`,
-    queuedError: "Sending did not go through for now; the report is kept here and I retry on my own.",
-    sent: (link: string) => `Sent to the team: ${link}. I'll keep you posted here.`,
-    duplicate: (link: string) => `A similar report is already open (${link}): I added yours to it.`,
-    received: (link: string) => `Received by the team (${link}).`,
-    in_progress: (link: string) => `The team is working on it (${link}).`,
-    resolved: (link: string) => `Resolved (${link}). Thanks for the report!`,
-  },
-} as const;
-
-/** A pre-filled "new issue" page: the fallback that needs no server token. */
-export function manualIssueUrl(repo: string, report: { title: string; body: string; labels?: readonly string[] }): string {
-  const body = report.body.length > 5000 ? `${report.body.slice(0, 4999)}…` : report.body;
-  const query = new URLSearchParams({ title: report.title, body });
-  if (report.labels?.length) query.set("labels", report.labels.join(","));
-  return `https://github.com/${repo}/issues/new?${query.toString()}`;
 }
 
 function newReportId(): string {
@@ -224,8 +157,22 @@ export function createFeedbackService(deps: FeedbackDeps) {
     return removed;
   }
 
-  function filer(): GithubFiler | null {
-    const config = deps.config();
+  /** What GitHub last said about a repository other than the product's. */
+  const visibilities = new Map<string, RepoVisibility>();
+  const isProductRepo = (repo: string) => repo.toLowerCase() === DEFAULT_FEEDBACK_REPO;
+
+  function destination(config: FeedbackConfig = deps.config()): Destination {
+    return { repo: config.repo, visibility: isProductRepo(config.repo) ? "public" : visibilities.get(config.repo) ?? "unknown" };
+  }
+
+  /** Asks GitHub who can read the repository, so the next preview can say
+   * it. No call without a token, nor for the product's public repository. */
+  async function checkDestination(config: FeedbackConfig = deps.config()): Promise<void> {
+    const target = filer(config);
+    if (target && !isProductRepo(config.repo)) visibilities.set(config.repo, await repoVisibility(target));
+  }
+
+  function filer(config: FeedbackConfig = deps.config()): GithubFiler | null {
     if (!config.token) return null;
     return { repo: config.repo, token: config.token, ...(deps.fetch ? { fetch: deps.fetch } : {}) };
   }
@@ -331,6 +278,7 @@ export function createFeedbackService(deps: FeedbackDeps) {
     const step = nextFeedbackStep(record.lang, answersOf(record), record.id, record.context.error || record.context.chat?.error);
     if (step.kind === "ask") {
       delete record.report;
+      delete record.shownTo;
       save();
       post(record.threadId, step.marker, { kind: "text", text: feedbackText(record.lang, "feedback.server.detailQuestion") });
       return;
@@ -338,82 +286,34 @@ export function createFeedbackService(deps: FeedbackDeps) {
     // #3299: the person sees the exact text that leaves, whole. It is kept
     // as shown: Send files this text, not one rebuilt from newer logs. A
     // detail added at the preview builds it again and shows it again.
-    const report = reportOf(record);
+    showPreview(record, reportOf(record));
+  }
+
+  /** Where the report goes, who can read it there and the private address,
+   * then the exact text of the issue and of the comment that replaces it
+   * when a similar issue is open, then the Send card, which names the destination
+   * again: a phone or an AI client may show the card alone. */
+  function showPreview(record: FeedbackRecord, built: FiledReport, notice?: string): void {
+    const shown = destination();
+    const report = reportAsKept(built);
     record.report = report;
+    record.shownTo = shown;
     save();
-    post(record.threadId, undefined, { kind: "text", text: `${feedbackText(record.lang, "feedback.server.previewIntro")}\n\n**${report.title}**\n\n${report.body}` });
+    const vars = { repo: shown.repo, address: FEEDBACK_ADDRESS };
+    const intro = [
+      notice,
+      feedbackText(record.lang, `feedback.server.destination.${shown.visibility}`, vars),
+      shown.visibility === "private" ? undefined : feedbackText(record.lang, "feedback.server.privateInstead", vars),
+      feedbackText(record.lang, "feedback.server.previewIntro"),
+    ].filter(Boolean).join("\n\n");
+    post(record.threadId, undefined, { kind: "text", text: [
+      intro, `**${report.title}**`, report.body, feedbackText(record.lang, "feedback.server.similarIntro"), report.comment,
+    ].join("\n\n") });
     // the Feedback product's send preview (a report to a third party, the person's own send); full-access: exempt
     post(record.threadId, { step: "preview", reportId: record.id }, {
       kind: "options",
-      card: { title: feedbackText(record.lang, "feedback.server.previewTitle"), subtitle: feedbackText(record.lang, "feedback.server.previewSubtitle"), options: [...SEND_OPTIONS[record.lang]] },
+      card: { title: feedbackText(record.lang, "feedback.server.previewTitle"), subtitle: feedbackText(record.lang, `feedback.server.previewSubtitle.${shown.visibility}`, vars), options: [...SEND_OPTIONS[record.lang]] },
     });
-  }
-
-  function link(record: FeedbackRecord): string {
-    return record.issueUrl ? `[#${record.issueNumber}](${record.issueUrl})` : `#${record.issueNumber}`;
-  }
-
-  function postStatus(record: FeedbackRecord, line: string): void {
-    // a report of the retired Feedback bot keeps its status, in no chat
-    if (!store.bot(record.botId)) return;
-    post(record.threadId, { step: "status", reportId: record.id }, { kind: "text", text: line });
-  }
-
-  async function fileRecord(record: FeedbackRecord): Promise<void> {
-    const target = filer();
-    const words = WORDS[record.lang];
-    if (!target) {
-      // #3218: nothing to retry without a token: no timer, the report goes out once one is set
-      record.status = "queued";
-      delete record.nextTryAt;
-      if (!record.queuedNoticed) postStatus(record, words.queuedNoToken(words.manualLink(manualIssueUrl(deps.config().repo, record.report!))));
-      record.queuedNoticed = true;
-      save();
-      return;
-    }
-    try {
-      const issue = await fileIssue(target, record.report!);
-      record.status = "sent";
-      record.issueNumber = issue.number;
-      record.issueUrl = issue.url;
-      record.duplicate = issue.duplicate;
-      delete record.nextTryAt;
-      delete record.lastError;
-      record.updatedAt = now();
-      postStatus(record, issue.duplicate ? words.duplicate(link(record)) : words.sent(link(record)));
-    } catch (error) {
-      record.status = "queued";
-      record.attempts = (record.attempts ?? 0) + 1;
-      record.nextTryAt = now() + Math.min(RETRY_MS * record.attempts, 6 * 60 * 60_000);
-      // never the token: the filer's errors carry only method, path and status
-      record.lastError = anonymize(error instanceof Error ? error.message : String(error), {}).slice(0, 300);
-      if (!record.queuedNoticed) postStatus(record, words.queuedError);
-      record.queuedNoticed = true;
-    }
-    save();
-  }
-
-  function submit(record: FeedbackRecord): void {
-    // the text on the preview card, as the person saw it
-    record.report ??= reportOf(record);
-    record.kind = kindOf(record.report);
-    record.status = "queued";
-    record.updatedAt = now();
-    save();
-    retireStaleCards(record.threadId);
-    track(fileRecord(record));
-  }
-
-  function cancel(record: FeedbackRecord): void {
-    record.status = "cancelled";
-    record.updatedAt = now();
-    save();
-    retireStaleCards(record.threadId);
-    post(record.threadId, { step: "status", reportId: record.id }, { kind: "text", text: WORDS[record.lang].cancelled });
-  }
-
-  function kindOf(report: FiledReport): FeedbackKind {
-    return report.labels.includes("enhancement") ? "idea" : report.labels.includes("question") ? "question" : "bug";
   }
 
   /** What the app attached, cut to size. */
@@ -491,60 +391,13 @@ export function createFeedbackService(deps: FeedbackDeps) {
 
     const stored = userMessage();
     if (marker?.step === "preview") {
-      if (isSendOption(text, true)) submit(record);
-      else if (isCancelOption(text, true)) cancel(record);
+      if (isSendOption(text, true)) queue.submit(record);
+      else if (isCancelOption(text, true)) queue.cancel(record);
       else advance(record);
       return stored;
     }
     advance(record);
     return stored;
-  }
-
-  /** Retry the queue and read filed issues' status back (every 5 minutes). */
-  let swept = false;
-  async function tick(): Promise<void> {
-    // #3018: drafts left unfinished expire; cards left behind by earlier
-    // versions (one per reopened flow) are retired once after a start.
-    const stale = new Set<string>();
-    for (const record of records) {
-      // #3299: a card older versions offered on their own files nothing now
-      const retired = record.offer && record.status === "draft";
-      if (retired || record.status === "draft" && now() - (record.updatedAt ?? record.createdAt) > DRAFT_TTL_MS) {
-        record.status = "cancelled";
-        record.updatedAt = now();
-        stale.add(record.threadId);
-      }
-      if (!swept) stale.add(record.threadId);
-    }
-    swept = true;
-    if (stale.size) {
-      save();
-      for (const threadId of stale) {
-        try { retireStaleCards(threadId); } catch { /* the next sweep */ }
-      }
-    }
-    const target = filer();
-    for (const record of records) {
-      if (record.status === "queued" && record.report && (record.nextTryAt ?? 0) <= now() && target) {
-        await fileRecord(record);
-        continue;
-      }
-      if (!target || !record.issueNumber || record.duplicate) continue;
-      if (record.status !== "sent" && record.status !== "received" && record.status !== "in_progress") continue;
-      if (now() - record.createdAt > POLL_WINDOW_MS) continue;
-      try {
-        const status = await issueStatus(target, record.issueNumber);
-        if (status === record.status || status === "sent" && record.status === "sent") continue;
-        if (status === "sent") continue;
-        record.status = status;
-        record.updatedAt = now();
-        const words = WORDS[record.lang];
-        postStatus(record, status === "received" ? words.received(link(record)) : status === "in_progress" ? words.in_progress(link(record)) : words.resolved(link(record)));
-        save();
-      } catch {
-        // read again on the next tick
-      }
-    }
   }
 
   function list(owner: string | null): FeedbackReportView[] {
@@ -562,11 +415,27 @@ export function createFeedbackService(deps: FeedbackDeps) {
       .reverse();
   }
 
+  /** Once at boot: the old bot goes, and the first preview can already say
+   * who can read a repository of the organization's own (#9577). */
+  function start(): void {
+    void checkDestination().catch(() => {});
+    retireFeedbackBot();
+  }
+
+  /** Send, the retry queue and the status read-back live in file-queue.ts
+   * (#9602); the flow wires them to the records, the store and the preview. */
+  const queue = createFeedbackQueue({
+    config: deps.config, now, store, records, save, track, post,
+    retireStaleCards, showPreview, reportOf, filer, checkDestination, destination,
+  });
+
   return {
+    start,
     retireFeedbackBot,
     handleMessage,
     answerCard,
-    tick,
+    checkDestination: () => checkDestination(),
+    tick: queue.tick,
     list,
     flush: async () => { await Promise.all(pending); },
   };

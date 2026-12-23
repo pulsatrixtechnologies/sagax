@@ -3,7 +3,7 @@
 
 import { isHideable } from "./registry";
 import type { UiLayoutV1, UsagePlacement, ZoneId, ZoneLayout } from "./types";
-import { COMPOSER_BAR_COMPONENT_IDS, ZONE_IDS } from "./types";
+import { COMPOSER_BAR_KNOWN_IDS, ZONE_IDS } from "./types";
 
 function cloneZone(zone: ZoneLayout): ZoneLayout {
   return { ...zone, order: [...zone.order], hidden: [...zone.hidden] };
@@ -111,6 +111,18 @@ export function setUsagePlacement(layout: UiLayoutV1, placement: UsagePlacement)
   return withZone(layout, "composerBar", { ...cloneZone(zone), usagePlacement: placement });
 }
 
-export function isComposerBarItem(id: string): id is (typeof COMPOSER_BAR_COMPONENT_IDS)[number] {
-  return (COMPOSER_BAR_COMPONENT_IDS as readonly string[]).includes(id);
+/** Gives Research its own place in the message bar, right after the +, so the
+ * Customize mode can move it. Hidden or already placed, nothing changes. */
+export function placeComposerResearch(layout: UiLayoutV1): UiLayoutV1 {
+  const zone = layout.zones.composerBar;
+  const plus = zone.order.indexOf("plus");
+  if (plus < 0 || zone.order.includes("research") || zone.hidden.includes("research")) return layout;
+  const order = [...zone.order];
+  order.splice(plus + 1, 0, "research");
+  const left = zone.left ?? 0;
+  return withZone(layout, "composerBar", { ...cloneZone(zone), order, left: plus < left ? left + 1 : left });
+}
+
+export function isComposerBarItem(id: string): id is (typeof COMPOSER_BAR_KNOWN_IDS)[number] {
+  return (COMPOSER_BAR_KNOWN_IDS as readonly string[]).includes(id);
 }

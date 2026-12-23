@@ -62,7 +62,7 @@ export type PaletteAction =
   | { kind: "artifact"; botId: string; artifactId: string; title: string }
   | { kind: "newConversation" }
   | { kind: "newBot" }
-  | { kind: "routines" }
+  | { kind: "routines"; routineId?: string; botId?: string; at?: number }
   | { kind: "teamMap" }
   | { kind: "myProfile" }
   | { kind: "connectApps" }

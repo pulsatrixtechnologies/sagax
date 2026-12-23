@@ -1,3 +1,5 @@
+import { ComposerResearchChip } from "./ComposerPlusCluster";
+import type { ResearchToggle } from "./useLayoutPlusItems";
 import type { ReactNode, RefObject } from "react";
 import { useDraftFilled } from "@/lib/drafts";
 import { useInterfaceLayout } from "@/lib/interface-layout";
@@ -123,6 +125,7 @@ export function ComposerActionBar({
   meter,
   trailingOrder = ["model", "usage", "voice"],
   plusSlot,
+  research,
   customize,
 }: {
   bot?: Bot;
@@ -177,6 +180,7 @@ export function ComposerActionBar({
   trailingOrder?: readonly ComposerBarItem[];
   /** The + cluster when the layout puts it right of the field. */
   plusSlot?: ReactNode;
+  research?: ResearchToggle;
   customize?: ComposerCustomizeApi;
 }) {
   const customizing = Boolean(customize?.customizing);
@@ -237,6 +241,8 @@ export function ComposerActionBar({
   const slot = (id: ComposerBarItem): ReactNode => {
     switch (id) {
       case "plus": return wrap("plus", plusSlot ?? null);
+      case "research": return research && (research.checked || customize?.customizing)
+        ? wrap("research", <ComposerResearchChip research={research} customizing={Boolean(customize?.customizing)} />) : null;
       case "model": return wrap("model", modelChip);
       case "usage": return wrap("usage", usage);
       case "voice":

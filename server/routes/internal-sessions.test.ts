@@ -260,17 +260,22 @@ describe("createInternalSessionsRoutes", () => {
 
   it("POST /vm-exec runs a command when a Local VM is claimed (happy)", async () => {
     const exec = vi.fn(async () => ({ stdout: "hi", exitCode: 0 }));
+    const commandVariables = vi.fn(() => ({}));
     const route = createInternalSessionsRoutes(baseDeps({
       attachmentVm: async () => ({ workspaceDir: "/tmp/vm" }),
       containerExec: exec,
+      commandVariables,
     }));
     const { sent } = await call(route, {
       path: "/api/internal/vm-exec",
       method: "POST",
       body: { command: "printf hi" },
+      capability: { botId: BOT.id, threadId: "t-1", generation: "g7" },
     });
     expect(sent).toEqual([{ status: 200, body: { stdout: "hi", exitCode: 0 } }]);
     expect(exec).toHaveBeenCalledOnce();
+    // the command variables are asked for the calling turn, by its own identifier
+    expect(commandVariables.mock.calls).toEqual([[BOT.id, "t-1", "g7"]]);
   });
 
   it("GET /rooms refuses a foreign source (403)", async () => {

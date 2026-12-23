@@ -2,6 +2,8 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 
+const layout = vi.hoisted(() => ({ left: "bots" }));
+vi.mock("@/lib/interface-layout", () => ({ useInterfaceLayout: () => layout }));
 // Drawn open: the menu's own motion and dismissal are not what is tested here.
 vi.mock("./MenuMotion", () => ({ useMenuMotion: () => ({ shown: true, exitProps: {}, className: "" }) }));
 vi.mock("@/hooks/use-popover-dismiss", () => ({ usePopoverDismiss: () => {} }));
@@ -36,4 +38,13 @@ it("draws an item's attention dot on the item itself, in its tone", () => {
   expect(item("Settings")).not.toMatch(/rounded-full bg-(accent|danger)/);
   // the trigger draws only what renderTrigger returns
   expect(html.split('role="menu"')[0]).not.toMatch(/rounded-full bg-(accent|danger)/);
+});
+
+it.each(["places", "bots", "drawer", "rail"])("marks the current item without restoring focus only in places (%s)", left => {
+  layout.left = left;
+  const html = render([
+    { key: "a", label: "First", active: true, onSelect: () => {} },
+    { key: "b", label: "Second", onSelect: () => {} },
+  ]);
+  expect(html.match(/aria-current="true"/g) ?? []).toHaveLength(left === "places" ? 1 : 0);
 });

@@ -4,7 +4,7 @@
 // that keeps the two halves from drifting apart, and it means adding a skin is
 // one CSS block plus one line in SKINS.
 
-import { autoPairs, isSkinDepth, isSkinTexture, isStoredTint, LEGACY_SKINS, normalizeWorn, readSkinAuto, writeSkinAuto, type SkinDepth, type SkinTexture } from "./skin-families";
+import { autoPairs, followsSystem, isSkinDepth, isSkinTexture, isStoredTint, isUnchosenDefault, LEGACY_SKINS, normalizeWorn, PHONE_SKINS, readRememberedVariants, readSkinAuto, readSkinMode, writeSkinAuto, type SkinDepth, type SkinTexture } from "./skin-families";
 import { customKindOf } from "./custom-tint";
 import { SKIN_IDS, type SkinId } from "./skin-ids";
 
@@ -20,8 +20,10 @@ export type Skin = {
 };
 
 export const SKINS: readonly Skin[] = [
-  { id: "pulsatrix", name: "Pulsatrix", tagline: "Pulsatrix blue on a neutral dark ground." },
-  { id: "pulsatrix-light", name: "Pulsatrix Light", tagline: "Pulsatrix blue on a bright ice ground, with the same soft glow from the top." },
+  { id: "sagax-dark", name: "Sagax", tagline: "Warm charcoal lit in amber, the colours of the Pulsatrix website." },
+  { id: "sagax-light", name: "Sagax Light", tagline: "Linen and ochre, the colours of the Pulsatrix website by day." },
+  { id: "pulsatrix", name: "Pulsatrix Blue", tagline: "Pulsatrix blue on a neutral dark ground." },
+  { id: "pulsatrix-light", name: "Pulsatrix Blue Light", tagline: "Pulsatrix blue on a bright ice ground, with the same soft glow from the top." },
   { id: "midnight", name: "Midnight", tagline: "The original. Cool and dark." },
   { id: "atelier", name: "Atelier", tagline: "Daylight on paper, warm and quiet." },
   { id: "foundry", name: "Foundry", tagline: "Night shift. Dark, warm, lit in brass." },
@@ -36,8 +38,6 @@ export const SKINS: readonly Skin[] = [
   { id: "claude-dark", name: "Claude", tagline: "Inspired by Claude: the Mac app's neutral greys, replies in a sans." },
   { id: "reference-light", name: "Grok Bot", tagline: "Inspired by Grok Bot: the Sand greys, the system font, monochrome buttons, a blue for the unread and the links." },
   { id: "reference-dark", name: "Grok Bot", tagline: "Inspired by Grok Bot: the Sand greys, the system font, monochrome buttons, a blue for the unread and the links." },
-  { id: "duet-light", name: "Claude Duet", tagline: "Inspired by Claude Duet: one airy thread, round bubbles, round white buttons, a clay presence dot." },
-  { id: "duet-dark", name: "Claude Duet", tagline: "Inspired by Claude Duet: one airy thread, round bubbles, round white buttons, a clay presence dot." },
   { id: "dots-light", name: "Dots", tagline: "Inspired by Dots: a white page, round grey bubbles, your bubble and Send in your bot's colour." },
   { id: "dots-dark", name: "Dots", tagline: "Inspired by Dots: a white page, round grey bubbles, your bubble and Send in your bot's colour." },
 ];
@@ -47,7 +47,8 @@ export function visibleSkins(unlocked: boolean, active?: SkinId): readonly Skin[
   return SKINS.filter((skin) => !skin.secret || unlocked || skin.id === active);
 }
 
-export const DEFAULT_SKIN: SkinId = "pulsatrix";
+/** The palette of the website; its light or dark skin follows the system until the person picks one (defaultSkin). */
+export const DEFAULT_SKIN: SkinId = "sagax-dark";
 
 const KEY = "omb-skin";
 /** The colour (or Windows edition) laid over the worn skin; absent for the family's own look. */
@@ -87,10 +88,15 @@ export function prefersDarkScheme(): boolean {
   }
 }
 
+/** The skin worn here for a stored one only the iPhone app draws, or undefined. */
+function phoneSkinStandIn(stored: string | null | undefined): SkinId | undefined {
+  return stored && Object.hasOwn(PHONE_SKINS, stored) ? PHONE_SKINS[stored] : undefined;
+}
+
 /** The stored skin as worn: under Auto (skin-families.ts), the stored
  * variant's light or dark skin for the system's scheme now. */
 export function resolveStoredSkin(stored: string | null | undefined, auto: boolean, prefersDark: boolean): SkinId {
-  const raw = isSkinId(stored) ? stored : DEFAULT_SKIN;
+  const raw = isSkinId(stored) ? stored : phoneSkinStandIn(stored) ?? DEFAULT_SKIN;
   // a skin no variant lists any more is worn as its mapped base (its colour comes from readSkinTint)
   const skin = LEGACY_SKINS[raw]?.skin ?? raw;
   if (!auto) return skin;
@@ -105,6 +111,7 @@ export function readSkinTint(): string | null {
     const stored = store?.getItem(KEY);
     const legacy = isSkinId(stored) ? LEGACY_SKINS[stored] : undefined;
     if (legacy) return legacy.tint;
+    if (phoneSkinStandIn(stored)) return null;
     const tint = store?.getItem(SKIN_TINT_KEY);
     return isStoredTint(tint) ? tint : null;
   } catch {
@@ -153,11 +160,36 @@ export function applySkinTexture(texture: SkinTexture): void {
   stampChoice("skinTexture", SKIN_TEXTURE_KEY, texture, "none");
 }
 
+/** A kept skin id, or null when it is only a default this app wrote by
+ * itself: the person never chose it, so they wear today's default. */
+export function chosenSkin(stored: string | null | undefined, tint?: string | null): string | null {
+  const store = getStore();
+  return isUnchosenDefault(stored, { auto: readSkinAuto(store), tint: tint ?? null, remembered: readRememberedVariants(store) }) ? null : (stored ?? null);
+}
+
+/** The skin of someone who never chose one: the default in the system's scheme, or in the mode a bot named. */
+export function defaultSkin(): SkinId {
+  const mode = readSkinMode(getStore());
+  return resolveStoredSkin(DEFAULT_SKIN, true, mode === "light" || mode === "dark" ? mode === "dark" : prefersDarkScheme());
+}
+
 export function readSkin(): SkinId {
   try {
-    return resolveStoredSkin(getStore()?.getItem(KEY), readSkinAuto(getStore()), prefersDarkScheme());
+    const store = getStore();
+    const kept = chosenSkin(store?.getItem(KEY), store?.getItem(SKIN_TINT_KEY));
+    return kept === null ? defaultSkin() : resolveStoredSkin(kept, readSkinAuto(store), prefersDarkScheme());
   } catch {
     return DEFAULT_SKIN;
+  }
+}
+
+/** Remember a choice as it was made; applySkin alone never replaces a stored
+ * phone-only skin with the one worn in its place. */
+export function storeSkin(id: string): void {
+  try {
+    getStore()?.setItem(KEY, id);
+  } catch {
+    /* quota or private mode: the skin still applies for this session */
   }
 }
 
@@ -167,10 +199,11 @@ export function readSkin(): SkinId {
  */
 export function chooseSkin(id: SkinId, auto: boolean, tint: string | null = null): void {
   writeSkinAuto(auto && Boolean(autoPairs()[id]), getStore());
+  storeSkin(id);
   applySkin(id, tint);
 }
 
-/** Under Auto, the system switching between light and dark switches the
+/** Under Auto, or on a default nobody chose, the system switching between light and dark switches the
  * variant's skin, live. Installed once by main.tsx; returns the remover. */
 export function installSkinAutoFollow(): () => void {
   let query: MediaQueryList | undefined;
@@ -181,7 +214,7 @@ export function installSkinAutoFollow(): () => void {
   }
   if (!query) return () => undefined;
   const follow = () => {
-    if (!readSkinAuto(getStore())) return;
+    if (!followsSystem(getStore())) return;
     const worn = document.documentElement.dataset.skin;
     const next = resolveStoredSkin(worn, true, query?.matches === true);
     if (next !== worn) applySkin(next);
@@ -253,7 +286,10 @@ export function applySkin(requested: SkinId, requestedTint?: string | null): voi
   // the token reads once more on the next frame, when the page can paint.
   if (typeof requestAnimationFrame === "function") requestAnimationFrame(syncThemeColor);
   try {
-    getStore()?.setItem(KEY, id);
+    // A phone-only skin worn as its stand-in stays stored: the person's choice
+    // reaches the iPhone app unchanged.
+    const kept = getStore()?.getItem(KEY);
+    if (!phoneSkinStandIn(kept) || resolveStoredSkin(kept, readSkinAuto(getStore()), prefersDarkScheme()) !== id) getStore()?.setItem(KEY, id);
     if (tint) getStore()?.setItem(SKIN_TINT_KEY, tint);
     else getStore()?.removeItem(SKIN_TINT_KEY);
   } catch {

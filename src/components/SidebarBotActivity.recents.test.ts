@@ -92,6 +92,22 @@ describe("recentThreadsByDay", () => {
     expect(days[0]!.entries[1]).toMatchObject({ kind: "group", groupId: "sam", groupName: "Sam", groupThreadId: "s1" });
   });
 
+  // #9868 (UPS-7-14): a routine that is running shows as active in the
+  // recents; opening its row opens the run's journal. Finished runs stay out,
+  // their home being the run history and the run card.
+  it("keeps a running routine's thread in the recents, and leaves finished runs out", () => {
+    const runs = [{ id: "run-live", status: "running" }, { id: "run-wait", status: "waiting" }, { id: "run-done", status: "completed" }];
+    const ada = bot("ada", "Ada", [
+      task("a1", "Mine", { updatedAt: at(17, 9) }),
+      task("a2", "Running", { routineRunId: "run-live", updatedAt: at(17, 13), busy: true, activity: "working" }),
+      task("a3", "Done run", { routineRunId: "run-done", updatedAt: at(17, 12) }),
+    ]);
+    const days = recentThreadsByDay([ada], {}, {}, [], runs);
+    expect(rows(days).flat()).toEqual(["ada:a2", "ada:a1"]);
+    // no runs handed in: the recents keep their shape, routine runs stay out
+    expect(rows(recentThreadsByDay([ada], {})).flat()).toEqual(["ada:a1"]);
+  });
+
   it("marks a thread with a queued send", () => {
     const ada = bot("ada", "Ada", [task("a1", "Busy", { updatedAt: at(17) })]);
     expect(recentThreadsByDay([ada], { a1: [{}] })[0]!.entries[0]!.task.queued).toBe(true);

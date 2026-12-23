@@ -13,11 +13,11 @@ import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { isWorking, threadUpdatedLabel, useRelativeNow } from "./SidebarThreadRow";
 import { StatusDot } from "./StatusDot";
 
-export function topicName(task: Task, main: boolean) {
+function topicName(task: Task, main: boolean) {
   return main ? t("topics.main") : task.title.trim() || t("task.newShort");
 }
 
-export function TopicSignals({ tasks }: { tasks: Task[] }) {
+function TopicSignals({ tasks }: { tasks: Task[] }) {
   return <>
     {tasks.some(task => task.unread) && <StatusDot label={t("task.unread")} tone="accent" className="absolute right-0 top-0 bg-unread" ringClassName="border-circle" sizeClassName="size-3" />}
     {tasks.some(isWorking) && <Loader2 size={15} role="img" aria-label={t("chat.activity.working")} className="absolute bottom-0 right-0 animate-spin rounded-full bg-circle text-success" />}
@@ -77,6 +77,9 @@ function TopicRow({ task, main, selected, open, visible, now }: {
   );
 }
 
+/** The main bot's topics, each with its last line and its unread and working
+ * marks. It came with the phone layout that left the web (M-20261221-168): no
+ * screen draws it now. */
 export function TopicDrawer({ close, visible = true, onChoose }: { close: () => void; visible?: boolean; onChoose?: () => void }) {
   const now = useRelativeNow();
   const drawer = useRef<HTMLElement>(null);

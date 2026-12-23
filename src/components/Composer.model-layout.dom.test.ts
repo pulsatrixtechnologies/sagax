@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Parity (#8693, #8710): the grok and duet layouts keep the model
+// Parity (#8693, #8710): the grok layout keeps the model
 // out of the message box, as their reference apps do: no chip in the bar,
 // no Model row in the + menu, no picker mounted there, whatever the bar's
 // own setting says. Every other layout keeps its model control: the chip in
@@ -63,16 +63,6 @@ function modelControls() {
   };
 }
 
-/** The phone-only layout wears its look only under the drawer width
- * (SIDEBAR_DRAWER_BELOW): the duet cases run on a phone-sized window, a
- * desktop window wears the default layout (#8729). */
-const stubPhone = () => {
-  vi.stubGlobal("matchMedia", (query: string) => ({
-    matches: 390 >= Number(/(\d+)px/.exec(query)?.[1] ?? 0),
-    media: query, addEventListener() {}, removeEventListener() {},
-  }));
-};
-
 beforeEach(() => {
   localStorage.clear();
   resetUiLayoutStoreForTests();
@@ -92,9 +82,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-describe("the layouts whose reference app has no model control in the box", () => {
-  it.each<InterfaceLayoutId>(["grok", "duet"])("%s: no chip, no Model row in the + menu, no picker in the box", (id) => {
-    if (id === "duet") stubPhone();
+describe("the layout whose reference app has no model control in the box", () => {
+  it.each<InterfaceLayoutId>(["grok"])("%s: no chip, no Model row in the + menu, no picker in the box", (id) => {
     interfaceLayoutChoice.set(id);
     const box = modelControls();
     expect(box.pickers).toBe(0);
@@ -106,8 +95,7 @@ describe("the layouts whose reference app has no model control in the box", () =
     expect(box.items[0]).toBe("attach");
   });
 
-  it.each<InterfaceLayoutId>(["grok", "duet"])("%s: still none when the bar's own setting hides the chip (a Duet preset applied before this change)", (id) => {
-    if (id === "duet") stubPhone();
+  it.each<InterfaceLayoutId>(["grok"])("%s: still none when the bar's own setting hides the chip", (id) => {
     interfaceLayoutChoice.set(id);
     setUiLayout(hideInZone(getUiLayout(), "composerBar", "model"));
     const box = modelControls();
@@ -115,8 +103,7 @@ describe("the layouts whose reference app has no model control in the box", () =
     expect(box.row).toBeNull();
   });
 
-  it.each(["grok", "duet"] as const)("%s: the same once the whole preset is applied", (id) => {
-    if (id === "duet") stubPhone();
+  it.each(["grok"] as const)("%s: the same once the whole preset is applied", (id) => {
     applyInterfacePreset(id);
     const box = modelControls();
     expect(box.pickers).toBe(0);

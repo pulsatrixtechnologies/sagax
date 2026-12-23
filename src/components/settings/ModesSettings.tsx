@@ -9,6 +9,7 @@
 import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 
+import { modelEffortLevels } from "../../../shared/model-capabilities";
 import { effortLabel } from "@/lib/effort-label";
 import { t } from "@/lib/i18n";
 import { favoriteKey, useModelFavorites } from "@/lib/model-favorites";
@@ -249,7 +250,7 @@ export function ModesSettings() {
     .map((instance) => ({
       instanceId: instance.instanceId,
       name: [engineLabel(instance.displayName, instance.instanceId), instance.snapshot.account?.email].filter((part, index, parts) => part && parts.indexOf(part) === index).join(" · "),
-      models: instance.models.options.map((option) => ({ id: option.id, label: option.label, effortLevels: option.effortLevels ?? instance.capabilities?.effortLevels ?? [] })),
+      models: instance.models.options.map((option) => ({ id: option.id, label: option.label, effortLevels: option.effortLevels ?? modelEffortLevels(option, instance.capabilities?.effortLevels) })),
       ...((instance as SummaryMarks).canWrite === false ? { canWrite: false } : {}),
       ...((instance as SummaryMarks).summaryModels ? { summaryModels: (instance as SummaryMarks).summaryModels } : {}),
     }));

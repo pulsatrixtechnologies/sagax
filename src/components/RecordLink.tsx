@@ -8,7 +8,8 @@
 // Nothing here navigates, and the chip is a button with no address: the link's
 // own scheme is never handed to the shell, shown in a status bar, copied as a
 // link address or opened by a middle click (a thread reference is the same).
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { RowMessage } from "@/lib/pressed-message";
+import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { FileText } from "lucide-react";
 
 import { RecordCard, RecordProductMark } from "@/components/RecordCard";
@@ -79,7 +80,8 @@ export function RecordLink({ record, draftId, children, openPinned, onClosed }: 
   const chipName = t(product ? "recordCard.chipName" : "recordCard.chipNameBare", { kind: kindName, number: text, product: product?.name ?? "" });
   // Schedule me and Dispatch the ticket go to the conversation the record was named in; in a room, to the
   // person's Primary Bot; with neither, they are not offered (nothing would take them)
-  const askBot = recordAskBot(store, draftId);
+  const messageId = useContext(RowMessage);
+  const askBot = recordAskBot(store, draftId, messageId);
   const personId = recordWindowPersonId(store?.state.config?.viewer?.principalId);
   const openInDesktopWindow = personId !== null && canOpenRecordInOwnWindow();
   // a console that cannot serve cards: the chip reads as plain words. The same
@@ -96,7 +98,7 @@ export function RecordLink({ record, draftId, children, openPinned, onClosed }: 
     // the first time, the window takes the size this kind's record window has inside the app
     const box = recordWindowBox(readRecordWindow(recordWindowType(record)), recordWindowView());
     const title = recordWindowTitle(kept && "card" in kept ? kept.card : null, { kind: kindName, label: text });
-    return requestRecordWindowOpen({ personId: personId!, record, label: text, draftId, title, width: box.width, height: box.height });
+    return requestRecordWindowOpen({ personId: personId!, record, label: text, draftId, messageId, title, width: box.width, height: box.height });
   };
 
   return (
@@ -136,7 +138,7 @@ export function RecordLink({ record, draftId, children, openPinned, onClosed }: 
             // the desktop app: « Open in a window » puts the record shown in a window of its own (M-20261210-006)
             ownWindow={openInDesktopWindow ? {
               open: (target, size) => {
-                void requestRecordWindowOpen({ personId, record: target.ref, label: target.label, draftId, title: recordWindowTitle(target.card, { kind: target.kindName, label: target.label }), ...size })
+                void requestRecordWindowOpen({ personId, record: target.ref, label: target.label, draftId, messageId, title: recordWindowTitle(target.card, { kind: target.kindName, label: target.label }), ...size })
                   // the record inside goes once its window shows it: never an empty screen between the two
                   .then((result) => result === "created" ? whenRecordWindowShown(recordWindowId(personId)).then(() => true) : result === "focused")
                   .then((moved) => { if (moved) close(); });

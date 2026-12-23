@@ -1,4 +1,5 @@
 {
+  "botPanel.contact": "連絡先",
   "settings.group.themeColors": "テーマと色",
   "projects.title": "プロジェクト",
   "projects.all": "すべてのプロジェクト",
@@ -1578,6 +1579,8 @@
   "approval.rule.added": "許可ルールに追加しました",
   "approval.rule.edit": "ルールを編集",
   "approval.details.viewFull": "リクエスト全体を表示",
+  "approval.review.open": "リクエストを表示",
+  "approval.review.continue": "続きを読む",
   "approval.details.hideFull": "リクエスト全体を隠す",
   "whop.description": "Whop の公式連携で、商品、支払いリンク、会員登録、決済を扱えます。",
   "whop.otherAppsSetup": "Whop は接続済みです。他のアプリを使うには、接続サービスを設定または復旧してください。",
@@ -1869,6 +1872,7 @@
   "chat.export.copy": "Markdown としてコピー",
   "chat.export.copied": "コピーしました",
   "chat.export.download": ".md としてダウンロード",
+  "chat.export.downloadReply": "この回答をダウンロード",
   "chat.usage.menu": "使用量",
   "chat.loadEarlier": "以前のメッセージを読み込む",
   "chat.loadingEarlier": "以前のメッセージを読み込んでいます…",

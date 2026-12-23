@@ -183,7 +183,7 @@ describe("only in Dots: every other theme and the default layout keep their own"
   afterEach(() => vi.unstubAllGlobals());
 
   it("knows Dots by its two skins", () => {
-    expect(["dots-light", "dots-dark", "pulsatrix", "claude-light", "duet-dark", "reference-light"].map((skin) => dotsWorn(rootOf(skin).root))).toEqual([true, true, false, false, false, false]);
+    expect(["dots-light", "dots-dark", "pulsatrix", "claude-light", "reference-light"].map((skin) => dotsWorn(rootOf(skin).root))).toEqual([true, true, false, false, false]);
   });
 
   it("applies Medium and the smaller step under Dots, and reads them as the defaults elsewhere", () => {
@@ -192,7 +192,7 @@ describe("only in Dots: every other theme and the default layout keep their own"
     const dots = rootOf("dots-light");
     applyAccessibility(dots.root);
     expect([dots.attributes.get("data-contrast"), dots.attributes.get("data-text-size")]).toEqual([undefined, "small"]);
-    for (const skin of ["pulsatrix", "pulsatrix-light", "claude-light", "reference-dark", "duet-light"]) {
+    for (const skin of ["pulsatrix", "pulsatrix-light", "claude-light", "reference-dark"]) {
       const other = rootOf(skin);
       applyAccessibility(other.root);
       expect([...other.attributes.keys()], skin).toEqual(["data-skin"]);
@@ -215,8 +215,8 @@ describe("only in Dots: every other theme and the default layout keep their own"
   it("keeps the shortcuts catalog and the other preset themes as they were", () => {
     expect(shortcutGroupsFor("enter")).toBe(SHORTCUT_GROUPS);
     expect(SHORTCUT_GROUPS.flatMap((group) => group.items).some((item) => item.id === "reset-text-size")).toBe(false);
-    for (const id of ["claude", "reference", "duet"] as const) expect(findFamily(id)!.variants.map((variant) => variant.id), id).toEqual(["basic"]);
-    expect(SKIN_FAMILIES.filter((family) => family.accentOnly).map((family) => family.id)).toEqual(["dots"]);
+    for (const id of ["claude", "reference"] as const) expect(findFamily(id)!.variants.map((variant) => variant.id), id).toEqual(["basic"]);
+    expect(SKIN_FAMILIES.filter((family) => family.accentOnly).map((family) => family.id)).toEqual(["sagax", "dots"]);
     // the sheet's colour, contrast and text size rules all name a Dots skin
     const added = sheet.slice(sheet.indexOf("The colour choice (#8718)"));
     for (const selector of added.match(/^[^\s/*}][^{]*\{/gm) ?? []) expect(selector, selector).toMatch(/data-skin="dots-(light|dark)"/);

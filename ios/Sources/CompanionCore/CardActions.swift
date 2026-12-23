@@ -52,11 +52,29 @@ public struct ProposalRequestMarker: Codable, Hashable, Sendable {
     public var operation: Operation?
     /// Team setup: a deletion rather than a setup.
     public var deletion: Bool?
+    /// A routine card: the print of what it shows, sent back by a screen
+    /// that had the whole request in view (shared/routine-request.ts).
+    public var shown: String? = nil
+    /// Confirmed only once the whole request was read: the routine gets its
+    /// bot's saved logins and keys.
+    public var reviewFirst: Bool? = nil
 
     public init(operation: Operation? = nil, deletion: Bool? = nil) {
         self.operation = operation
         self.deletion = deletion
     }
+}
+
+extension OptionCard {
+    /// What a routine card needs read whole before it is confirmed: its
+    /// print. Nil on every other card.
+    public var reviewPrint: String? {
+        routineRequest?.reviewFirst == true ? routineRequest?.shown ?? "" : nil
+    }
+
+    /// A surface that cannot show the whole request (a banner, a widget, the
+    /// watch, the car) opens the chat instead of answering this card.
+    public var readBeforeAnswer: Bool { skillRequest != nil || reviewPrint != nil }
 }
 
 // MARK: - Risk (lib/approval-describe.ts)
@@ -260,6 +278,9 @@ public struct ApprovalDockActions: Hashable, Sendable {
     public var primary: ApprovalPrimary = .allowOnce
     /// A learned skill without a reviewed hash is deny-only.
     public var primaryDisabled = false
+    /// The whole request comes first: no Confirm and no Always allow here,
+    /// one button opens it (`Choice.review`).
+    public var reviewFirst = false
 }
 
 /// The body of one `POST /api/threads/:t/respond` the dock sends.
@@ -388,16 +409,18 @@ public enum ApprovalDockRules {
             actions.primary = .confirm
         }
         actions.primaryDisabled = skill && card.skillRequest?.reviewedSha256 == nil
+        actions.reviewFirst = card.reviewPrint != nil
         return actions
     }
 
-    public enum Choice: Hashable, Sendable { case allowOnce, deny, alwaysAllowTool, alwaysAllowSession, alwaysAllowCommand, alwaysAllowRule, alwaysAllowFolder }
+    public enum Choice: Hashable, Sendable { case allowOnce, deny, alwaysAllowTool, alwaysAllowSession, alwaysAllowCommand, alwaysAllowRule, alwaysAllowFolder, review }
 
     /// #3415: the compact card's answers on one row, least destructive
     /// last: Deny, the one Always allow this card can keep (its folder one
     /// beside it), Allow once. A card an admin answers offers none here.
     public static func answers(_ actions: ApprovalDockActions) -> [Choice] {
         guard !actions.waitingForAdmin else { return [] }
+        if actions.reviewFirst { return [.deny, .review] }
         var row: [Choice] = [.deny]
         if actions.alwaysAllowRule {
             row.append(.alwaysAllowRule)
@@ -414,14 +437,15 @@ public enum ApprovalDockRules {
     }
 
     /// The respond body for one dock button (`decideRequest` in the store).
-    public static func decision(_ choice: Choice, for pending: PendingApproval) -> ApprovalDecision {
+    /// `read`: the whole request was on this screen, so its print goes back.
+    public static func decision(_ choice: Choice, for pending: PendingApproval, read: Bool = false) -> ApprovalDecision {
         let card = pending.card
         let allow = choice != .deny
         var decision = ApprovalDecision(
             requestId: pending.requestId,
             behavior: allow ? "allow" : "deny",
             message: allow ? nil : "Denied by the user.",
-            reviewedSha256: allow ? card.skillRequest?.reviewedSha256 : nil,
+            reviewedSha256: allow ? card.skillRequest?.reviewedSha256 ?? (read ? card.reviewPrint : nil) : nil,
             always: choice == .alwaysAllowSession && card.allowKey == nil && card.allowSession == true,
             rememberCommand: choice == .alwaysAllowCommand,
             alwaysAllowKey: choice == .alwaysAllowTool ? card.allowKey : nil

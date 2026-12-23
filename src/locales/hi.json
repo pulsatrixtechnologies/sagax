@@ -1,4 +1,5 @@
 {
+  "botPanel.contact": "संपर्क",
   "settings.group.themeColors": "थीम और रंग",
   "projects.title": "प्रोजेक्ट",
   "projects.all": "सभी प्रोजेक्ट",
@@ -1586,6 +1587,8 @@
   "approval.rule.added": "आपके अनुमति नियमों में जोड़ा गया",
   "approval.rule.edit": "नियम संपादित करें",
   "approval.details.viewFull": "पूरा अनुरोध देखें",
+  "approval.review.open": "अनुरोध देखें",
+  "approval.review.continue": "आगे पढ़ें",
   "approval.details.hideFull": "पूरा अनुरोध छिपाएँ",
   "attach.imageUnavailable": "छवि उपलब्ध नहीं है",
   "attach.imageOutsideWorkspace": "यह तस्वीर इस चैट के कार्य फ़ोल्डर से बाहर है, इसलिए इसे यहाँ नहीं दिखाया जा सकता",

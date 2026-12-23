@@ -37,7 +37,7 @@ import type { VoiceAccessCard } from "./VoiceModeBar";
 
 export type CallMetrics = LiveCallMetrics;
 
-type AskedApproval = { requestId: string; skill: boolean; routine: boolean; submitted: boolean };
+type AskedApproval = { requestId: string; skill: boolean; review: boolean; routine: boolean; submitted: boolean };
 type AskedQuestion = { requestId: string; messageId: string };
 
 export function useLiveCallEngineSession(args: {
@@ -273,6 +273,10 @@ export function useLiveCallEngineSession(args: {
           const allow = decision === "allow";
           if (allow && open.skill) {
             void call.say(t("voiceMode.skillReview"));
+            return;
+          }
+          if (allow && open.review) {
+            void call.say(t("voiceMode.requestReview"));
             return;
           }
           open.submitted = true;

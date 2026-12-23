@@ -1564,7 +1564,7 @@ function memberRouteTools(deps: OrgMemberRouteDeps) {
       closed: true,
       decision: plan.decision,
       state,
-      ...(plan.picked ? { option: plan.picked } : {}),
+      ...(plan.picked ? { option: plan.picked } : {}), ...(typeof objectOf(reply.body)?.notice === "string" ? { message: objectOf(reply.body)!.notice } : {}),
       ...(state === "unavailable" ? { message: "The approval closed, but the bot's turn had already ended: the answer did not reach it. Send it a new prompt if the work still matters." } : {}),
     });
   };
@@ -2155,7 +2155,7 @@ function memberRoutesWrite(deps: OrgMemberRouteDeps, tools: MemberRouteTools): M
             ? { ...owned, ...updated, ...(typeof updated.prompt === "string" ? { prompt: updated.prompt } : {}), ...(Object.hasOwn(patch, "prompt") ? { prompt: patch.prompt } : {}) }
             : { ...owned, ...patch, ...(Object.hasOwn(patch, "prompt") ? { prompt: patch.prompt } : {}) };
           deps.versionReads?.wrote(reader, target, routineVersion(row as Record<string, unknown>));
-          return answer({ routine: projectRoutine(row, rows.runs, true) });
+          return answer({ routine: projectRoutine(row, rows.runs, true), ...(typeof objectOf(reply.body)?.notice === "string" ? { message: objectOf(reply.body)!.notice } : {}) });
         });
       },
     },

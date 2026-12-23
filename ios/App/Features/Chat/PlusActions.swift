@@ -52,10 +52,9 @@ extension ChatView {
 
     /// Attachments, what the conversation offers, what the bot or the group
     /// offers, then sharing: one section each.
-    @ViewBuilder
     private func plusRows(_ actions: [PlusAction]) -> some View {
         let groups = PlusMenuGroups.split(actions)
-        ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
+        return ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
             Section {
                 ForEach(group) { action in
                     Button(role: action.destructive ? .destructive : nil) {

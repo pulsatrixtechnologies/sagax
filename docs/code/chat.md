@@ -608,6 +608,10 @@ the same composer row in Simple and Advanced mode"),
   `ModelPicker.tsx`). Bot settings in Simple keep the two stacked approval
   choices (`ApprovalModeSelector` with `wide`).
 
+The Message bar choice in Appearance > Conversation (Compact and
+Expanded) is shared by Pulsatrix, Studio and Atelier; in the Expanded
+bar the controls sit below the field.
+
 ## Coding chat: a coding task opens where the chat is (2026-11-03)
 
 Decision (maintainer): a row of Details > Coding no longer opens the task sheet in the

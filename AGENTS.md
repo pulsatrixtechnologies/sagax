@@ -62,7 +62,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 - Personal Appearance switches (M-20261216-012, #5964), off by default, change nothing while off and stay hidden until their lot wires them (`docs/code/chat.md`).
 - A layout dresses and places existing components, never copies one (2026-12-17, #8296).
 - Every UI change reads `docs/design/ux-reference-grokbot-cursor.md` and passes the UX gate there, with headless before and after captures beside the conforming neighbour page (2026-11-07).
-- Pulsatrix, Studio and Atelier share the Message bar choice in Appearance > Conversation. Compact is the default, with the model in +. Expanded keeps the controls below the field.
+- Pulsatrix, Studio and Atelier share the Message bar choice in Appearance > Conversation. Compact is the default, with the model in +.
 - The composer mode menu follows `docs/model-modes.md`: Auto, Fast, Expert, Heavy, Custom, then Effort (one name everywhere, never Reasoning) (2026-11-26, #5408; iPad #5529).
 - On iPhone the Custom and Effort cascades share their native menus with iPad. Custom > Manage models opens the Models page on iPhone as on iPad (#5610).
 - Under Auto the person's choice always holds: any Effort level she clicks, even "Recommended", is sent and used every turn; until then the Effort row shows no value, no level checked, Auto decides turn by turn; clicking the checked level again hands it back to Auto (D-20261126-017).
@@ -75,7 +75,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 - The chat bar's voice button does the mode the person used last; dictation before any use (2026-11-26, #5399). A `split` layout draws both (#8313). A `message` layout previews audio locally before upload and keeps a separate call control (#8711).
 - The bot panel's Activity sections and round head buttons are the person's to hide and move in the one layout: Customize in place, the same list in Settings > Appearance; a hidden Close never takes Escape away (2026-12-03, #6268).
 - A bot's title always sits under its name, plain secondary grey, never a tag, pill or outline, on every surface (2026-11-06).
-- A Heavy run's experts are the conversation's bot duplicated, drawn as its header draws it, the bot unchanged, in the row and the Thoughts panel: never a colour per expert, an owl or a generic shape, on the desktop and the phone (`docs/model-modes.md`, 2026-11-27, M-20261127-178, #5487).
+- A Heavy run's experts are the conversation's bot duplicated, the bot unchanged, in the row and the Thoughts panel: never a colour per expert, an owl or a generic shape, on the desktop and the phone (`docs/model-modes.md`, 2026-11-27, M-20261127-178, #5487).
 - A surface that was a window stays a window, and a page stays a page, unless the owner asks (2026-11-02).
 - Every record of every plugin opens in the one record window: moved, resized, size and place kept per person and per window type, each side scrolling on its own (`docs/code/perspicax.md`, M-20261127-101, M-20261127-147, #5458).
 - Never hard-code a colour in a component; fix a failing contrast pair in the skin, never in the `.tsx` (2026-10-08).
@@ -126,7 +126,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 ## Engines and models
 
 - A usage limit is transparent: the turn continues on a backup at once, no card, and the next engine is told the steps already taken; a routine on its bot's organization account waits instead (2026-10-19, 2026-10-29, D-20261207-043).
-- A caller waiting on a thread (a run_with_engine part) waits for the turn the usage-limit failover carried to the next engine and is told which engine ran it and which refused; it ends with the refusal only if no engine took it on (`docs/code/engines.md`, 2026-11-19, #4878).
+- A caller waiting on a thread waits for the turn the usage-limit failover carried to the next engine and is told which engine ran it and which refused; it ends with the refusal only if no engine took it on (`docs/code/engines.md`, 2026-11-19, #4878).
 - A model refusal holds that model only, never the whole engine, unless its plan is spent (2026-11-02).
 - Auto never picks outside the providers the admin left on, a model turned off or a model the provider refused; a refusal climbs toward a stronger model, and a pin always wins (2026-10-29, 2026-10-30).
 - A mode, Auto included, never picks or names a model whose every account is at its usage limit or cannot serve the person now; it takes the next one and keeps the person's setting. All at their limit: the turn keeps its list, the menu names no model and says when one is back (2026-11-26, #5403).
@@ -174,7 +174,6 @@ Nested `AGENTS.md` files take precedence in their directories.
 ## Organization server
 
 - During an outage, refuse organization connectors in the offline brief and keep personal connections available without temporary tokens (2026-12-20, #6583).
-
 - A member manages their own bots and settings in their own environment without an admin; an admin gate is only for what reaches others, the organization or the shared server (2026-10-26).
 - Members never see each other's endpoints or desktops (2026-10-30).
 - A refused vendor permission is reported, never bypassed through another host or credential (2026-11-04).

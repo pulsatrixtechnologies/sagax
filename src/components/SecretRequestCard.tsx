@@ -139,51 +139,6 @@ function ApiKeyRequestCard({
         ? t("secretCard.resumeFailed")
         : t("secretCard.waiting");
 
-  const notifyProvided = async () => {
-    await api(`${endpoint}/provided`, {
-      method: "POST",
-      body: JSON.stringify({ threadId }),
-    });
-  };
-
-  const retryResume = async () => {
-    if (saving) return;
-    setSaving(true);
-    setLocalError(null);
-    try {
-      await api(`${endpoint}/resume`, {
-        method: "POST",
-        body: JSON.stringify({ threadId }),
-      });
-    } catch (error) {
-      setLocalError(readableError(error));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  // Kept behind the card on the server, never in Settings; saving it resumes
-  // the bot. A picked saved key posts its item id: the server copies the
-  // value from the vault, the card never holds it.
-  const saveCustom = async () => {
-    if (saving || (!picked && !value.trim())) return;
-    setSaving(true);
-    setLocalError(null);
-    try {
-      await api(`${endpoint}/save`, {
-        method: "POST",
-        body: JSON.stringify(picked ? { threadId, itemId: picked.id } : { threadId, value: value.trim() }),
-      });
-      setValue("");
-      setPicked(null);
-      returnFocusToComposer();
-    } catch (error) {
-      setLocalError(readableError(error));
-    } finally {
-      setSaving(false);
-    }
-  };
-
   // #8306: the short menu lists this bot's saved keys, by name only; the
   // listing never carries a key value. It loads when the pending card opens
   // so the link is drawn only when this bot has a key to offer here.
@@ -230,6 +185,57 @@ function ApiKeyRequestCard({
     valueRef.current?.focus();
   }, [picked]);
 
+  // A successful decline has no durable card to show. If its continuation
+  // failed, bring the card back with the same retry affordance as a saved key.
+  // Every hook stays above this return: closing the card must not render
+  // fewer hooks than the open card did.
+  if (declined && (secret.resumed || !error)) return null;
+
+  const notifyProvided = async () => {
+    await api(`${endpoint}/provided`, {
+      method: "POST",
+      body: JSON.stringify({ threadId }),
+    });
+  };
+
+  const retryResume = async () => {
+    if (saving) return;
+    setSaving(true);
+    setLocalError(null);
+    try {
+      await api(`${endpoint}/resume`, {
+        method: "POST",
+        body: JSON.stringify({ threadId }),
+      });
+    } catch (error) {
+      setLocalError(readableError(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Kept behind the card on the server, never in Settings; saving it resumes
+  // the bot. A picked saved key posts its item id: the server copies the
+  // value from the vault, the card never holds it.
+  const saveCustom = async () => {
+    if (saving || (!picked && !value.trim())) return;
+    setSaving(true);
+    setLocalError(null);
+    try {
+      await api(`${endpoint}/save`, {
+        method: "POST",
+        body: JSON.stringify(picked ? { threadId, itemId: picked.id } : { threadId, value: value.trim() }),
+      });
+      setValue("");
+      setPicked(null);
+      returnFocusToComposer();
+    } catch (error) {
+      setLocalError(readableError(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const save = async (event?: FormEvent) => {
     event?.preventDefault();
     if (custom) return saveCustom();
@@ -264,11 +270,6 @@ function ApiKeyRequestCard({
       body: JSON.stringify({ threadId }),
     }).catch(() => {});
   };
-
-  // A successful decline has no durable card to show. If its continuation
-  // failed, bring the card back with the same retry affordance as a saved key.
-  // Below every hook: a card dismissed while it is drawn renders again.
-  if (declined && (secret.resumed || !error)) return null;
 
   if (superseded) {
     return (
@@ -429,7 +430,7 @@ function ApiKeyRequestCard({
           )}
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-ink-tertiary">
             <span className="flex items-center gap-1">
-              <LockKeyhole size={11} />{" "}
+              <LockKeyhole size={11} className="shrink-0" />{" "}
               {!custom
                 ? t("secretCard.storedBySagax")
                 : secret.delivery === "file" ? t("secretCard.file") : t("secretCard.ref")}

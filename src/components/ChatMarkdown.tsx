@@ -286,6 +286,11 @@ function mermaidScheme(element: HTMLElement | null): "dark" | "light" {
 export interface MermaidDiagramProps {
   /** Mermaid diagram source from a fenced code block. */
   code: string;
+  /** The fence is still being written (#10178): the source is never shown
+   * raw and a half-written parse error never flashes — the diagram is drawn
+   * from what the source parses to, so the block grows with the diagram
+   * instead of jumping from code to image when the fence closes. */
+  pending?: boolean;
 }
 
 const MERMAID_FONT = '"Geist Variable", -apple-system, BlinkMacSystemFont, "SF UI Text", "Segoe UI", system-ui, sans-serif';
@@ -375,7 +380,7 @@ function cachedDiagram(code: string): string | null {
   return mermaidCache.get(mermaidKey(mermaidScheme(root), code, mermaidFontPx(root))) ?? null;
 }
 
-export function MermaidDiagram({ code }: MermaidDiagramProps) {
+export function MermaidDiagram({ code, pending = false }: MermaidDiagramProps) {
   const frame = useRef<HTMLDivElement | null>(null);
   const [canvas, setCanvas] = useState<HTMLDivElement | null>(null);
   const [skinEpoch, setSkinEpoch] = useState(0);
@@ -524,10 +529,19 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
           </button>
         </div>
       </div>
-      {error && (
+      {error && !pending && (
         <p role="alert" className="px-3 pt-2 text-[12px] text-danger">
           Diagram could not be rendered: {error}
         </p>
+      )}
+      {/* #10178: an open fence keeps a band from its first line, the same
+          640x280 box a chart reserves, until a diagram has drawn. The raw
+          source stays hidden, so the block is not a one-line header that
+          jumps to the picture when the fence closes. */}
+      {pending && !markup && (
+        <div className="px-3 py-3" role="status" aria-label={t("diagram.title")}>
+          <div aria-hidden="true" data-diagram-pending="" className="aspect-[640/280] w-full rounded bg-inset/40" />
+        </div>
       )}
       {markup && (
         <div ref={setCanvas} className="min-w-0 p-3">
@@ -556,7 +570,9 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
           </div>
         </div>
       )}
-      {(showSource || !svg || error) && (
+      {/* #10178: while the fence is still being written the raw source is
+          never shown. The band above holds the place until a diagram draws. */}
+      {(showSource || (!svg && !pending) || (error && !pending)) && (
         <pre className="overflow-x-auto p-3 text-[12px] leading-[18px] text-ink">{code}</pre>
       )}
       {viewer && svg && (
@@ -1105,7 +1121,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
         // a mermaid fence is a picture, not a program: hand it to the
         // diagram renderer instead of the highlighter
         if (lang.trim().toLowerCase() === "mermaid") {
-          return <MermaidDiagram code={code} />;
+          return <MermaidDiagram code={code} pending={pending} />;
         }
         // a video card the bot wrote: ```video, or the envelope as ```json
         const videoFence = pending || inert ? null : parseSagaxVideoFence(code, lang);

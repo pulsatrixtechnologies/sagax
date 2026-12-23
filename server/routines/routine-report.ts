@@ -304,6 +304,9 @@ export interface RoutineRunRowFacts extends RoutineRunReportFacts {
   autoPaused?: boolean;
   /** The run already has its row in this conversation. */
   existing?: boolean;
+  /** Runs missed while the computer was off or asleep. The receipt is the
+   * card the person opens, even when this routine does not post each result. */
+  missedCount?: number;
 }
 
 const LIVE_RUN = new Set<string>(["queued", "running", "waiting"]);
@@ -321,6 +324,10 @@ const LIVE_RUN = new Set<string>(["queued", "running", "waiting"]);
  * nothing for the person above all, on time or late, with or without the
  * nothing-to-report line, writes nothing and keeps nothing. */
 export function routineRunMayWriteRow(run: RoutineRunRowFacts): boolean {
+  // A receipt that counts missed runs is the card the person opens to choose
+  // where the routine runs. It is written even when the routine does not post
+  // each result. A missed occurrence is still not alerted on its own.
+  if ((run.missedCount ?? 0) > 0) return true;
   const signal = routineRunSignal(run);
   // #4051: a run the person started keeps its row to the end, a quiet
   // result and a stop included

@@ -202,6 +202,12 @@ const FULL = { direct: "direct+skills+shared+voice", room: "room+own-thread+skil
 // (measured wire).
 // 2026-12-18: progress_update (the durable progress registry, #5655) joins the
 // catalog; the room profiles already at the cap move to the measured bytes.
+// 2026-12-23 (#9743): list_org_members joins direct and room turns. The
+// description stays short so the widest profile remains under the soft
+// ceiling. direct and direct+voice, past the cap, move to the measured
+// bytes, and so do the room non-chief profiles that share a room: two of
+// them past the cap, and the six above them so a smaller profile's
+// baseline never sits above a larger one's (#4923).
 const BUDGET_BASELINE: Record<string, number> = {
   // #6339: three coding session tools, measured with the full tool wire.
   // #2909: ask_choice says its answers must answer the question and takes
@@ -251,15 +257,15 @@ const BUDGET_BASELINE: Record<string, number> = {
   // (the card the owner answers by hand). The direct non-chief
   // profiles without shared, past their cap once main's rename_thread joined,
   // move to the measured wire.
-  "direct": 105574,
-  "direct+voice": 106538,
+  "direct": 107802,
+  "direct+voice": 108766,
   // Refs #9790: rename_thread joins the direct catalog (measured wire).
-  "direct+shared": 109878,
-  "direct+shared+voice": 110842,
-  "direct+skills": 106935,
-  "direct+skills+voice": 107899,
-  "direct+skills+shared": 111314,
-  "direct+skills+shared+voice": 112278,
+  "direct+shared": 110314,
+  "direct+shared+voice": 111278,
+  "direct+skills": 109089,
+  "direct+skills+voice": 110053,
+  "direct+skills+shared": 111750,
+  "direct+skills+shared+voice": 112714,
   "room": 102130,
   "room+voice": 103094,
   "room+shared": 104024,
@@ -289,20 +295,20 @@ const BUDGET_BASELINE: Record<string, number> = {
   // 2026-11-06 #2519 (#2204 port): assignment_status joins the room catalog (measured wire).
   "room+non-chief": 91323,
   "room+voice+non-chief": 92287,
-  "room+shared+non-chief": 93217,
-  "room+shared+voice+non-chief": 94181,
+  "room+shared+non-chief": 95104,
+  "room+shared+voice+non-chief": 96068,
   "room+skills+non-chief": 92759,
   "room+skills+voice+non-chief": 93723,
-  "room+skills+shared+non-chief": 94653,
-  "room+skills+shared+voice+non-chief": 95617,
+  "room+skills+shared+non-chief": 96540,
+  "room+skills+shared+voice+non-chief": 97504,
   "room+own-thread+non-chief": 93019,
   "room+own-thread+voice+non-chief": 93983,
-  "room+own-thread+shared+non-chief": 94913,
-  "room+own-thread+shared+voice+non-chief": 95877,
+  "room+own-thread+shared+non-chief": 96800,
+  "room+own-thread+shared+voice+non-chief": 97764,
   "room+own-thread+skills+non-chief": 94455,
   "room+own-thread+skills+voice+non-chief": 95419,
-  "room+own-thread+skills+shared+non-chief": 96349,
-  "room+own-thread+skills+shared+voice+non-chief": 97313,
+  "room+own-thread+skills+shared+non-chief": 98236,
+  "room+own-thread+skills+shared+voice+non-chief": 99200,
   // Annotations on check_delegation / wait_delegation (read-only policy).
   // External runtime does not mount send_meme (or the rest of the agents catalog).
   // 2026-11-06 #2519 (#2204 port): coordinate_bots and assignment_status on external (measured wire).

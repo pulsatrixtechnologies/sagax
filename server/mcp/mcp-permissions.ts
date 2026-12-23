@@ -51,6 +51,8 @@ export const MCP_PERMISSIONS: readonly McpPermission[] = [
   // Reads
   p("bots:list", "read", "list_bots", "sagax", ["sagax_bots"]),
   p("rooms:list", "read", "list_rooms"),
+  // the people the speaker sees in the app's directory (server/routes/internal-org-members.ts)
+  p("people:list", "read", "list_org_members"),
   p("rooms:targets", "read", "list_room_targets"),
   p("threads:list", "read", "list_threads"),
   p("teamsetup:list", "read", "list_team_setup"),

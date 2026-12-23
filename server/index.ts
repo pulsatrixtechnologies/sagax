@@ -352,7 +352,7 @@ import { checkWidgetForTurn, WidgetCheckAttempts, WidgetRenderer } from "./widge
 import { bundledKnowledgeIndex } from "./self-knowledge/self-knowledge.ts";
 import { createSelfKnowledgeInternalRoutes } from "./routes/self-knowledge-internal.ts"; import { createProgressInternalRoutesFromStore as createProgressInternalRoutes } from "./routes/progress-internal.ts"; // progress_update
 import { createWebSearchInternalRoutes } from "./routes/web-search-internal.ts";
-import { createPersonSearchRoutes } from "./index-leaves/personSearchRoutes.ts";
+import { createPersonSearchRoutes } from "./index-leaves/personSearchRoutes.ts"; import { createOrgMembersRoutes } from "./index-leaves/orgMembersRoutes.ts";
 import { createImageProviders } from "./index-leaves/imageProviders.ts";
 import { personImageCredentials } from "./media/chat-image.ts";
 import { personGrokAccountToken, soloGrokVoiceToken } from "./voice/grok-account-voice.ts";
@@ -22337,7 +22337,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
   createPrimaryApprovalsInternalRoutes({ handle: (input) => primaryApprovals().handle(input) }),
   // sagax_web_search and start_research: one search step, the person's own
   // key behind one address refusal (server/index-leaves/personSearchRoutes.ts)
-  ...personSearchRoutes.internal,
+  ...personSearchRoutes.internal, createOrgMembersRoutes(getLeafHost, connectorsTurnPrincipal), // #9743: list_org_members
   createSendMemeInternalRoutes({
     config: (capability) => {
       const scope = memeScopeForThread(capability.threadId);

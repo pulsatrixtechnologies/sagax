@@ -94,6 +94,32 @@ queued). `SAGAX_HEADLESS_TASK_WAIT_MS` (1 h) bounds one task's turn. Tests:
 `server/cli/headless-cli.test.ts`, `server/headless-task-runner.test.ts`,
 `server/headless-tasks.e2e.test.ts` (fake engine).
 
+## Schedules between teams: sagax schedules export / apply (#9812)
+
+`sagax schedules export --team NAME --output FILE` and `sagax schedules apply
+FILE --team NAME` (server/cli/schedule-files.ts) read and write through the
+running server's routine routes (`--port`), so its checks apply; a server that
+does not treat this computer as its owner refuses both. The file is a team
+file (`openmaus.team`): each bot's name and its routines' name, prompt and
+schedule (cron, interval or one-time), and what holds its runs back (read and
+draft only, time limit, only while the person is there, required computer,
+skills and MCP servers); no grant, model or person. Apply adds or tightens
+those limits and never lifts one. A goal travels as its line in the
+instructions. A cloud run, attached files, the role it acts as and its other
+settings are not carried and are noted. A daily schedule is written as cron in
+the zone the server reads it in; a flexible
+start window is not carried and is noted. Listed as skipped: event and
+limit-reset triggers, watch and room goal routines, another person's routine
+and a one-time date already past (at export or apply). A team is named
+exactly; another case is taken only when one team matches. Apply finds each
+bot by name in the target team (all of them before writing), then matches a
+routine by bot and name: a new one is created paused, a changed one is
+updated and stays on or off. A same-named trigger routine there is left as
+it is. A routine
+the server refuses (an ended schedule on a copy that is on) is listed as
+skipped with its words, and the others are still applied. Tests:
+`server/cli/schedule-files.test.ts`, `server/schedule-files.e2e.test.ts`.
+
 ## Show a task in my Chrome (2026-10-29)
 
 The person shows a task once in their own Chrome and a bot replays it.

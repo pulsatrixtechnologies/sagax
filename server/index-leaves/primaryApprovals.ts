@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** primaryApprovals (#1388). Pure move from server/index.ts. */
+import { ANSWER_TOOL } from "../approvals/aimed-answer.ts";
 export type Host = Record<string, any>;
 
 export function createIndexPrimaryApprovals(getHost: () => Host): any {
@@ -31,6 +32,7 @@ function primaryApprovals() {
   };
   host.primaryApprovalService ??= host.createPrimaryApprovals({
     turn: host.primaryTurnGate,
+    aims: (botId, threadId, generation) => host.primaryTurnGate(botId, threadId, generation, "aim"),
     pending: (turn) => {
       const auth = host.primaryListAuth(actorOf(turn));
       if (!auth) return [];
@@ -60,6 +62,7 @@ function primaryApprovals() {
           kind: item.kind === "question" ? "question" : item.kind === "proposal" ? "proposal" : "permission",
           needsKey: item.needsKey === true,
           ...(host.store.isConfidentialThread(item.threadId) ? { confidential: true } : {}),
+          ...(card.tool === ANSWER_TOOL ? { answers: true } : {}),
           options,
           ...(always ? { always } : {}),
           ...(card.ownerRule?.description ? { alwaysScope: card.ownerRule.description } : {})

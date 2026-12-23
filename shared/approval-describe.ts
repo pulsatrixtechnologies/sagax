@@ -21,6 +21,14 @@ export interface ApprovalWords {
 }
 
 export const APPROVAL_EN: Readonly<Record<string, string>> = Object.freeze({
+  "approval.answer.allow": "approve a request from {bot}",
+  "approval.answer.always": "approve a request from {bot} and always allow it from now on",
+  "approval.answer.deny": "deny a request from {bot}",
+  "approval.answer.alwaysDeny": "deny a request from {bot} and always deny it from now on",
+  "approval.answer.reply": "answer a question from {bot}",
+  "approval.answer.cancel": "stop what {bot} is doing",
+  "approval.answer.confidential": "A request in a confidential conversation. Open that conversation to read it.",
+  "approval.answer.unclear": "A text or a call asks to answer an approval, but it is not clear which one. Nothing was approved or denied: answer it yourself in the app.",
   "approval.card.allowTo": "Allow {name} to {action}?",
   "question.card.title": "Your bot has a question",
   "question.card.declinedByClient": "The person declined to answer this question from their AI client. Do not go ahead with what it asked; continue without it, or say what you need.",
@@ -609,6 +617,17 @@ function recipientsOf(args: Record<string, unknown> | undefined, words: Approval
   return words.t("approval.summary.to", { who });
 }
 
+const ANSWERS: Readonly<Record<string, string>> = {
+  allow: "allow", always_allow: "always", always_allow_this: "always", deny: "deny", always_deny: "alwaysDeny", answer: "reply", cancel: "cancel",
+};
+/** The answer to another bot's card that a text asked for: which bot, and what the answer does
+ * (server/approvals/aimed-answer.ts). */
+function answerPhrase(tool: string, args: Record<string, unknown> | undefined, words: ApprovalWords): string | undefined {
+  const bot = tool === "sagax_approvals" ? (args?.target as { bot?: unknown } | undefined)?.bot : undefined;
+  const does = typeof args?.decision === "string" && Object.hasOwn(ANSWERS, args.decision) ? ANSWERS[args.decision] : undefined;
+  return typeof bot === "string" && does ? words.t(`approval.answer.${does}`, { bot }) : undefined;
+}
+
 /** The whole reading of one permission ask. `input` is the card's full
  * JSON when the server sent it, else its (maybe truncated) subtitle. */
 export function describeApproval(
@@ -628,6 +647,8 @@ export function describeApproval(
   if (!parsed.server) {
     return { risk: riskFor(undefined, hints, builtin), argsJson };
   }
+  const answers = answerPhrase(parsed.name, args, words);
+  if (answers) return { action: answers, server: parsed.server, tool: parsed.name, argsJson };
   const { product, prefixTokens } = productFor(parsed, gateway && !hints?.product?.trim() ? { ...hints, product: gateway.product } : hints);
   const toolName = parsed.name;
   // acme_desk__query_schedule → [acme, desk, query, schedule]; the product

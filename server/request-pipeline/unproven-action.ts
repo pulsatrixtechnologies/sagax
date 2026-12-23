@@ -11,10 +11,14 @@
 //   - what has a card of its own whatever the turn (OWN_CARD): a routine, a profile, a model or a rule proposed,
 //     a setting, an act, a meeting, a connector's call. "Always" on those keeps that very card (botmailConfined.mark).
 // A tool that is not known here gets the card.
+//
+// Whatever is quoted of such a line, it is not the person's word (ownWords, the one place that says so): a setting it asks
+// for gets its own card, and an answer to a card that waits gets one that shows that card (approvals/aimed-answer.ts).
 import { approvalPlain } from "../../shared/approval-describe.ts";
 import { AGENT_TOOL_CALL_HEADER, AGENT_TOOL_HEADER } from "../../shared/agent-tool-headers.ts";
 import { APPROVAL_WAITING_CODE, APPROVAL_WAITING_STATUS } from "../../shared/approval-waiting.ts";
 import { WEB_SEARCH_TOOL_NAME } from "../../shared/web-search.ts";
+import { aimedAnswer, ANSWER_TOOL, type AimedAnswer } from "../approvals/aimed-answer.ts";
 import { HELP_TOOL_NAMES } from "../drivers/agents-help-tools.ts";
 import { BOTMAIL_CONFINED_SECRET_REFUSED, UNPROVEN_SECRET_REFUSED, botmailConfinedInternalRefusal } from "../mail/bot-inbound-mail.ts";
 import { isReadOnlyAgentTool } from "../tools/agent-tool-policy.ts";
@@ -68,13 +72,39 @@ const POLL_MS = 90_000;
 const KEPT = 200;
 
 type Answer = "allow" | "deny" | "timeout";
-interface Asked { answer: Promise<Answer> }
+interface Asked { answer: Promise<Answer>; aimed?: AimedAnswer }
 /** The cards of the calls under way, by the id the tool's proxy gives one call: a tool that reaches several routes is
  * asked once, and a request that asks again finds the same card. */
 const asked = new Map<string, Asked>();
 
 export const UNPROVEN_DENIED = "The person said no to this in the app. Do not do it another way; say so in one short sentence.";
 export const UNPROVEN_UNANSWERED = "Nobody answered the card in the app, so this was not done. Say in one short sentence that it waits for their yes in the app, and that they can ask again.";
+
+export const UNPROVEN_LINE_CODE = "unproven_line";
+const APPROVALS = "/api/internal/approvals";
+const SETTINGS = "/api/internal/settings";
+
+/** Whether the words of the line that started that conversation's turn are the person's own. Where every action asks in
+ * the app (botmailConfined.asks), only what they typed is, and their own message beside a card that a text left open.
+ * THE ONE PLACE that says it: what a quote of the line may do reads it here (index-leaves/primaryTurnGate.ts). */
+export function ownWords(host: Record<string, any>, threadId: string, line: { unproven?: true; typed?: boolean; confinedOpening?: boolean | "held" | "run" }): boolean {
+  if (line.unproven) return false;
+  return line.typed === true || (line.confinedOpening === "held" && line.typed !== false) || !host.botmailConfined.asks(threadId);
+}
+/** The line that started the turn under way there. */
+const startedBy = (host: Record<string, any>, threadId: string) => {
+  const id = host.directRequestOwners?.get(threadId)?.messageId;
+  return id ? host.store.messagesFor(threadId).find((row: any) => row.id === id) : undefined;
+};
+
+/** A temporary agent put away: the settings tool does it with no card of its own (index-leaves/temporaryAgentSetting.ts). */
+function putsAway(host: Record<string, any>, { threadId }: { threadId: string }, path: string, { action, key, target, value }: Record<string, unknown>): boolean {
+  if (path !== SETTINGS || action !== "set" || (key !== "bot.hidden" && key !== "bot.delete") || value === false || typeof target !== "string") return false;
+  const temporary = host.store.bot(target.trim())?.temporary;
+  if (!temporary || temporary.archived) return false;
+  const line = startedBy(host, threadId);
+  return !line || !ownWords(host, threadId, line);
+}
 
 /** Whether that request is an action the person is asked about first. `body`: what tells a route's writes from its reads. */
 export function asksFirst(input: { path: string; method: string; tool?: string; body?: Record<string, unknown> }): boolean {
@@ -100,14 +130,17 @@ export async function unprovenActionRefusal(host: Record<string, any>, request: 
   const { capability, headers, path } = request;
   const named = headers[AGENT_TOOL_HEADER];
   const tool = typeof named === "string" && named ? named.slice(0, 120) : undefined;
-  if (capability.kind !== "agents" || !asksFirst({ path, method: request.method, body: request.body, ...(tool ? { tool } : {}) })) return null;
+  if (capability.kind !== "agents" || !(asksFirst({ path, method: request.method, body: request.body, ...(tool ? { tool } : {}) }) || putsAway(host, capability, path, request.body))) return null;
   const input = Object.fromEntries(Object.entries(request.body).filter(([key]) => !CALLER_FIELDS.has(key)));
-  const name = `agents__${tool ?? path.slice(path.lastIndexOf("/") + 1).replace(/-/g, "_")}`;
+  const answers = path === APPROVALS && (input.action === "answer" || input.action === "cancel");
+  const name = answers ? ANSWER_TOOL : `agents__${tool ?? path.slice(path.lastIndexOf("/") + 1).replace(/-/g, "_")}`;
   const id = headers[AGENT_TOOL_CALL_HEADER];
   const key = `${capability.threadId}\0${capability.generation}\0${typeof id === "string" && id ? id.slice(0, 80) : `${name}\0${JSON.stringify(input)}`}`;
   let waiting = asked.get(key);
   if (!waiting) {
-    waiting = { answer: ask(host, capability, name, input) };
+    const aimed = answers ? aimedAnswer(host, capability, input, wordsFor(host, capability), startedBy(host, capability.threadId)) : undefined;
+    if (aimed && "refused" in aimed) return aimed.refused;
+    waiting = { answer: ask(host, capability, name, input, aimed), ...(aimed ? { aimed } : {}) };
     asked.set(key, waiting);
     if (asked.size > KEPT) asked.delete(asked.keys().next().value!);
   }
@@ -116,14 +149,23 @@ export async function unprovenActionRefusal(host: Record<string, any>, request: 
   clearTimeout(timer);
   if (answer === "waiting") return { status: APPROVAL_WAITING_STATUS, body: { error: "This waits for the person's yes in the app.", code: APPROVAL_WAITING_CODE } };
   if (answer !== "allow") return { status: 403, body: { error: answer === "deny" ? UNPROVEN_DENIED : UNPROVEN_UNANSWERED, code: "unproven_not_allowed" } };
+  if (waiting.aimed) {
+    // the yes was to the card it showed: that one, as it was, and no other
+    const now = aimedAnswer(host, capability, { ...input, card: waiting.aimed.ref }, wordsFor(host, capability));
+    if ("refused" in now || now.state !== waiting.aimed.state) return { status: 409, body: { error: "The card it is about was answered or has changed since, so nothing was answered. If it still waits, the person answers it in the app.", code: "unproven_not_allowed" } };
+    request.body.card = waiting.aimed.ref;
+  }
   return "allowed";
 }
 
-async function ask(host: Record<string, any>, capability: { botId: string; threadId: string }, tool: string, input: Record<string, unknown>): Promise<Answer> {
+/** The words of who answers the cards there. */
+const wordsFor = (host: Record<string, any>, { botId, threadId }: { botId: string; threadId: string }) => host.serverApprovalWords(host.languageOfPerson(host.approvalOwnerId(host.store.bot(botId), threadId)));
+
+async function ask(host: Record<string, any>, capability: { botId: string; threadId: string }, tool: string, input: Record<string, unknown>, aimed?: AimedAnswer): Promise<Answer> {
   const { botId, threadId } = capability;
   const bot = host.store.bot(botId);
-  const toolInput = JSON.stringify(input);
-  const words = host.serverApprovalWords(host.languageOfPerson(host.approvalOwnerId(bot, threadId)));
+  const toolInput = JSON.stringify(aimed?.shown ?? input);
+  const words = wordsFor(host, capability);
   const plain = approvalPlain({ botName: bot?.name, tool, toolInput }, words);
   // the words it would send or hand on are what the person decides on
   const said = ["message", "text", "prompt", "instructions", "title", "name"].map((field) => input[field]).find((value) => typeof value === "string" && value.trim());
@@ -131,9 +173,10 @@ async function ask(host: Record<string, any>, capability: { botId: string; threa
   host.store.setTaskActivity?.(botId, threadId, "waiting-on-you");
   try {
     return await host.confirmHeldCard({
-      threadId, botId, tool, toolInput, waitMs: WAIT_MS, proposed: { tool, input },
-      summary: `${plain?.line ?? tool}${typeof said === "string" ? `: ${said}` : ""}`,
-      ...(plain ? { plain: { title: plain.title, line: plain.line, action: plain.action, locale: words.locale ?? "en", ...(plain.risk ? { risk: plain.risk } : {}) } } : {}),
+      threadId, botId, tool, toolInput, waitMs: WAIT_MS, proposed: aimed?.proposed ?? { tool, input },
+      summary: aimed?.line ?? `${plain?.line ?? tool}${typeof said === "string" ? `: ${said}` : ""}`,
+      ...(aimed ? { ruleDescription: aimed.rule, once: aimed.once } : {}),
+      ...(plain ? { plain: { title: plain.title, line: aimed?.line ?? plain.line, action: plain.action, locale: words.locale ?? "en", ...(plain.risk ? { risk: plain.risk } : {}) } } : {}),
     });
   } catch (error) {
     console.error(`[unproven] a card could not be asked: ${error instanceof Error ? error.name : "error"}`);

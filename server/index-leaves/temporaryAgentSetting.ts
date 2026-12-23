@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** temporaryAgentSetting (#1388). Pure move from server/index.ts. */
+import { answeredInApp } from "../approvals/answered-in-app.ts";
 export type Host = Record<string, any>;
 
 export function createTemporaryAgentSetting(getHost: () => Host): any {
@@ -39,8 +40,9 @@ async function temporaryAgentSetting(input: { args: Record<string, unknown>; bot
   }
   if (archived) return reply(200, `@${bot.name} (temporary agent) is already archived. Nothing changed; it no longer appears in lists and is purged on its own.`);
   // a Primary Bot archives another's temporary agent on the person's words,
-  // as archive_bot does for any bot (askedBotChange); its creator, at once
-  if (!creator) {
+  // as archive_bot does for any bot (askedBotChange); its creator, at once.
+  // Asked by a text, the person allowed it on its card first (request-pipeline/unproven-action.ts)
+  if (!creator && !answeredInApp(input.threadId)) {
     const quote = typeof args.quote === "string" ? args.quote : "";
     const gate = quote ? host.primaryTurnGate(input.botId, input.threadId, input.generation, "settings") : null;
     const proved = gate && !("error" in gate) && host.checkPersonQuote({ quote, message: gate.message.text, intent: "setting" }).ok

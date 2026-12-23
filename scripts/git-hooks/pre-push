@@ -11,6 +11,11 @@
 # related test. It writes no ok-<sha> stamp of the merge gate. The merge
 # queue's push is a working push, so it runs this same light gate.
 #
+# SAGAX_GATE_RUNNER, unset by default, names a command that runs the light
+# gate's test files (the beside check) on another machine. The same files run
+# here when it cannot, a red one there refuses the push, and every other check
+# stays here. The contract is in scripts/gate-runner.mjs.
+#
 # The whole gate, `pnpm verify:merge`, runs on a push to main or to a
 # release/* branch. SAGAX_GATE=merge still selects that whole gate, and
 # nothing sets the variable. That push accepts a stamp verify-merge.mjs
@@ -165,7 +170,8 @@ mkdir -p "$TICKET_DIR"
 # source terms are single threaded), so a gate beside another costs little CPU
 # and about doubles the pushes gated an hour. The gates stay on the machine
 # that pushes (D-20261130-004: the build VM is for the night runs and the
-# signing, a push never wakes it). Memory is what binds: a gate peaks near
+# signing, a push never wakes it); only the light gate's test files may go
+# through SAGAX_GATE_RUNNER, when the person who pushes sets it. Memory is what binds: a gate peaks near
 # 5 GB (its typecheck, and a guard test that starts a server), and a machine
 # short of memory swaps, which slows every gate running on it at once. So the
 # first lane always runs, as one at a time did, and a lane beyond it opens

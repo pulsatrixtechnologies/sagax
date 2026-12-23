@@ -77,6 +77,33 @@ export class MessageEnvelope {
   }
 }
 
+/** The same skim for a server-sent event: only what its `data:` lines carry
+ * is the message, so field names never land inside it. Lines may be cut
+ * anywhere between two pieces. */
+export class EventEnvelope extends MessageEnvelope {
+  /** The current line's field name, until its colon. */
+  private field = "";
+  private reading: "field" | "data" | "other" = "field";
+
+  override push(text: string): void {
+    let at = 0;
+    while (at < text.length) {
+      if (this.reading === "field") {
+        const char = text[at++]!;
+        if (char === ":") this.reading = this.field === "data" ? "data" : "other";
+        if (char === ":" || char === "\n") this.field = "";
+        else if (this.field.length < TOKEN_MAX) this.field += char;
+        continue;
+      }
+      const newline = text.indexOf("\n", at);
+      const end = newline === -1 ? text.length : newline + 1;
+      if (this.reading === "data") super.push(text.slice(at, end));
+      if (newline !== -1) this.reading = "field";
+      at = end;
+    }
+  }
+}
+
 /** What a request whose answer was over the limit fails with: a size error,
  * never a lost connection. */
 export function tooLargeText(maxBytes: number): string {

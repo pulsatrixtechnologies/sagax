@@ -272,7 +272,7 @@ export function sharedCommand(command, cwd, signal) {
 
 /** Persistent official Cua MCP transport: observation references survive the
  * next call. Ending sharing closes this transport, not the app's own daemon. */
-export function createSharedCua(connection, macDisplays) {
+export function createSharedCua(connection, macDisplays, cursorOverlay) {
   const child = spawn(connection.mcpCommand, connection.mcpArgs, {
     stdio: ["pipe", "pipe", "ignore"], windowsHide: true,
     env: { PATH: process.env.PATH, HOME: process.env.HOME, ...connection.mcpEnv },
@@ -317,14 +317,23 @@ export function createSharedCua(connection, macDisplays) {
       }
       if (typeof operation.tool_name !== "string" || !operation.tool_name) throw new Error("Choose a tool from computer_tools first");
       if (macDisplays && operation.tool_name === pointAtControlTool.name) {
-        return pointAtControl(operation.arguments, macDisplays, (name, args) =>
-          request("tools/call", { name, arguments: args }, signal));
+        const driverCall = (name, toolArgs) => request("tools/call", { name, arguments: toolArgs }, signal);
+        return pointAtControl(operation.arguments, macDisplays, (name, toolArgs) => {
+          if (cursorOverlay && name === "move_cursor" && toolArgs?.scope !== "desktop") {
+            return cursorOverlay.trackMove(connection.socketPath, toolArgs, () => driverCall(name, toolArgs));
+          }
+          return driverCall(name, toolArgs);
+        });
       }
       // Tool and every argument checked here, on this computer: nothing the
       // server sends reaches the driver unless a lent screen accepts it.
       const lent = lentScreenArguments(operation.tool_name, operation.arguments, macDisplays);
       if (lent.error) throw new Error(lent.error);
-      return request("tools/call", { name: operation.tool_name, arguments: lent.arguments }, signal);
+      const call = () => request("tools/call", { name: operation.tool_name, arguments: lent.arguments }, signal);
+      if (macDisplays && cursorOverlay && operation.tool_name === "move_cursor" && lent.arguments.scope !== "desktop") {
+        return cursorOverlay.trackMove(connection.socketPath, lent.arguments, call);
+      }
+      return call();
     },
     close() { lines.close(); fail(new Error("Computer sharing stopped")); },
   };

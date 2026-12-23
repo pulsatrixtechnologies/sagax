@@ -8,7 +8,8 @@ import type { ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useBotPanelSectionVisibility } from "@/lib/panel-visibility";
-import { botPanelButtonOrder, botPanelSectionOrder } from "@/lib/ui-layout/bot-panel-order";
+import { PANEL_BUTTONS, PANEL_SECTIONS } from "@/lib/ui-layout/types";
+import { orderedOf } from "@/lib/ui-layout/ordered-of";
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import { BOT_PANEL_BUTTON_LABEL_KEYS, BOT_PANEL_SECTION_LABEL_KEYS } from "@/lib/ui-layout/registry";
 import type { BotPanelButtonId, BotPanelSectionId, ZoneId } from "@/lib/ui-layout/types";
@@ -27,18 +28,24 @@ function useZone(zoneId: ZoneId) {
   return { zone: ui.active ? ui.draft.zones[zoneId] : stored.zones[zoneId] };
 }
 
+/** Expanded details follow the button that owns them and stay out of the edit controls. */
+export function usePanelButtonDetails(id: BotPanelButtonId) {
+  const { zone } = useZone("botPanelButtons");
+  return !useUiCustomize().active && !zone.hidden.includes(id);
+}
+
 /** The Activity tab's sections, top to bottom in the person's order; the
  * Dots profile card draws its own through this too, `className` its measure. */
 export function BotPanelSections({ offered, className }: { offered: Offered<BotPanelSectionId>; className?: string }) {
   const { zone } = useZone("botPanelSections");
   const zoneProps = useUiZoneProps("botPanelSections");
   const visibility = useBotPanelSectionVisibility();
-  const ids = botPanelSectionOrder(zone).filter((id) => offered[id] !== undefined);
+  const ids = (orderedOf(zone, PANEL_SECTIONS) as BotPanelSectionId[]).filter((id) => offered[id] !== undefined);
   return (
     <div data-bot-panel-sections="" {...zoneProps} className={cn("flex flex-col gap-5 px-4 pb-6 max-lg:px-2", className)}>
       {ids.map((id) => (
         <UiMovableBlock key={id} zoneId="botPanelSections" id={id} label={t(BOT_PANEL_SECTION_LABEL_KEYS[id] as LocaleKey)}
-          list={ids} visibility={visibility[id]}>
+          nestedControls={id === "dotsProfile" || id === "dotsContact"} list={ids} visibility={visibility[id]}>
           {offered[id]}
         </UiMovableBlock>
       ))}
@@ -49,14 +56,15 @@ export function BotPanelSections({ offered, className }: { offered: Offered<BotP
 /** The round buttons at the panel's top right, left to right in the
  * person's order. In the Customize mode a button only moves: a press on
  * Close closes nothing then. */
-export function BotPanelHeadButtons({ offered, children }: { offered: Offered<BotPanelButtonId>; children?: ReactNode }) {
+export function BotPanelHeadButtons({ offered, children, pills }: { pills?: boolean; offered: Offered<BotPanelButtonId>; children?: ReactNode }) {
   const { zone } = useZone("botPanelButtons");
   const zoneProps = useUiZoneProps("botPanelButtons");
-  const ids = botPanelButtonOrder(zone).filter((id) => offered[id] != null);
+  const ids = (orderedOf(zone, PANEL_BUTTONS) as BotPanelButtonId[]).filter((id) => offered[id] != null);
   return (
-    <div data-bot-panel-buttons="" {...zoneProps} className="pointer-events-auto flex items-center gap-2">
+    <div data-bot-panel-buttons="" {...zoneProps} onDragStart={pills ? (event) => event.stopPropagation() : undefined}
+      className={pills ? "relative flex flex-wrap items-stretch gap-2" : "pointer-events-auto flex items-center gap-2"}>
       {ids.map((id) => (
-        <UiMovable key={id} zoneId="botPanelButtons" id={id} label={t(BOT_PANEL_BUTTON_LABEL_KEYS[id] as LocaleKey)} list={ids} inertContent
+        <UiMovable key={id} zoneId="botPanelButtons" id={id} label={t(pills && id === "gear" ? "botPanel.editBot" : BOT_PANEL_BUTTON_LABEL_KEYS[id] as LocaleKey)} list={ids} inertContent
           // in the mode, the handle and the eye sit on the panel's colour, readable over the banner
           className="bg-[var(--bot-panel-bg)] pl-1 pr-0.5">
           {offered[id]}

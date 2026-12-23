@@ -24,6 +24,7 @@ function fakeHost(parentBot = "bot-lead") {
     root: { id: "root", rootId: "root", botId: parentBot, threadId: `${parentBot === "bot-lead" ? "lead" : "other"}-main` },
   };
   const host: Record<string, any> = {
+    botmailConfined: { shownFor: vi.fn((_from: string, write: () => unknown) => write()) },
     store: {
       bot: (id: string) => bots[id],
       taskByThread: (_botId: string, threadId: string) => ({ threadId, title: threadId }),
@@ -70,6 +71,7 @@ describe("postInputRequest, a question between two bots of the same person (D-20
     expect(h.appended).toHaveLength(1);
     const [threadId, card] = h.appended[0]!;
     expect(threadId).toBe("lead-main");
+    expect(h.host.botmailConfined.shownFor, "shown there for the conversation that asks").toHaveBeenCalledWith("work", expect.any(Function));
     expect(card).toMatchObject({
       role: "bot", kind: "activity", from: { botId: "bot-team", name: "Team" },
       tool: { name: `Team needs your input: ${QUESTION}` },

@@ -87,6 +87,14 @@ describe("channel tasks", () => {
       pinnedMessageId: "audit-pin",
     });
     expect(store.groupByThread(second.threadId)?.id).toBe(channel.id);
+
+    // A split pane shows the second thread while the first stays active.
+    store.patchGroupTask(channel.id, second.threadId, { pinnedMessageId: "pane-pin" });
+    expect(store.group(channel.id)).toMatchObject({ threadId: first, pinnedMessageId: "launch-pin" });
+    expect(store.switchGroupTask(channel.id, second.threadId)?.pinnedMessageId).toBe("pane-pin");
+    store.patchGroupTask(channel.id, first, { pinnedMessageId: undefined });
+    expect(store.group(channel.id)?.pinnedMessageId).toBe("pane-pin");
+    expect(store.switchGroupTask(channel.id, first)?.pinnedMessageId).toBeUndefined();
   });
 
   it("renames and deletes tasks but never removes the final conversation", async () => {
@@ -110,6 +118,21 @@ describe("channel tasks", () => {
     const longTitle = "x".repeat(100);
 
     expect(store.createGroupTask(channel.id, `  ${longTitle}  `)?.title).toBe(longTitle.slice(0, 80));
+  });
+
+  // Refs #9790: the bot that opened a room thread is recorded on it, and
+  // the record survives a restart, so only it may rename the thread.
+  it("remembers the bot that opened a room thread, and survives a reload", async () => {
+    const { store, Store } = await freshStore();
+    const bot = store.createBot();
+    const channel = store.createGroup("Product", [bot.id]);
+    const opened = store.createGroupTask(channel.id, "Launch plan", true, undefined, bot.id)!;
+    const theirs = store.createGroupTask(channel.id, "Notes")!;
+
+    expect(opened.openedByBotId).toBe(bot.id);
+    expect(theirs.openedByBotId).toBeUndefined();
+    const reloaded = new Store(() => ({ instanceId: "claude", model: "m" }));
+    expect(reloaded.groupTaskByThread(channel.id, opened.threadId)?.openedByBotId).toBe(bot.id);
   });
 
   it("can create a background task without changing the active conversation", async () => {

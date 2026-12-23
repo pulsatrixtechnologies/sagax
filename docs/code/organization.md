@@ -722,7 +722,7 @@ onboarding tests:
   when signed out or no organization server is saved; an unreachable server
   changes nothing). The server keeps them in `owner-identity.json`, adds them
   to `GET /api/auth/session` and serves `/api/people/<operator>/avatar?v=`;
-  the companion sidecar lets that route through. Refreshed at server start,
+  the Mobile app sidecar lets that route through. Refreshed at server start,
   after a sign-in, when saved servers change and every 15 minutes. Tests:
   `server/people/owner-identity*.test.ts`, `electron/owner-identity.node-test.mjs`,
   `PARITY_OWNER=1` with `OrgAvatarUITests`.

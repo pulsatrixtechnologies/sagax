@@ -91,7 +91,7 @@ function parseSkins(source) {
  * colour token for their subtree. */
 function parseBands(source) {
   const bands = [];
-  for (const [, id, selector, body] of source.matchAll(/(?:^|\n)\[data-skin="([a-z0-9-]+)"\]\s+(\.[\w-]+)\s*\{([^}]*)\}/g)) {
+  for (const [, id, selector, body] of source.matchAll(/(?:^|\n)\[data-skin="([a-z0-9-]+)"\]\s+(\.[\w-]+|:is\(\[data-sidebar-surface\], \[data-icon-rail\]\))\s*\{([^}]*)\}/g)) {
     const tokens = declarations(body);
     if (Object.keys(tokens).some((name) => name.startsWith("--color-"))) bands.push({ id, selector, tokens });
   }

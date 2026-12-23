@@ -20,6 +20,15 @@ import {
   type UsageRow,
 } from "./usage-ledger.ts";
 import { usageViewerOf } from "../routes/usage.ts";
+import {
+  bindUsageTurnFieldsEnabled,
+  clearTurnSendFacts,
+  countTurnAttachments,
+  noteTurnSendFacts,
+  settledTurnUsageFields,
+  takeTurnSendFacts,
+  usageTurnOutcome,
+} from "./usage-turn-fields.ts";
 
 function row(overrides: Partial<UsageRow> = {}): Omit<UsageRow, "at"> & { at?: string } {
   return {
@@ -415,4 +424,119 @@ it("shows no cost and no sell price for a local model, and still counts its toke
   expect(total).toMatchObject({ turns: 1, input: 1200, output: 300, costUsd: null, billableUsd: null });
   expect(groups[0]).toMatchObject({ turns: 1, input: 1200, costUsd: null, billableUsd: null });
   expect(usageCsv([local], prices).split("\n")[1]).toContain(",ollama::qwen3-30b,openaiCompat,");
+});
+
+// Product insights, lot A2: the turn fields of the ledger row. Off unless
+// the productInsights flag is on, and then only from the fixed catalog.
+describe("usage ledger turn fields", () => {
+  let dataDir: string;
+  beforeEach(() => { dataDir = mkdtempSync(join(tmpdir(), "omb-usage-")); });
+  afterEach(async () => {
+    await removeTempDir(dataDir);
+    bindUsageTurnFieldsEnabled(() => false);
+    clearTurnSendFacts();
+  });
+
+  const readBack = async () => {
+    await flushUsageLedger(dataDir);
+    return readUsage(dataDir, { from: new Date("2026-09-01T00:00:00Z"), to: new Date("2026-09-30T23:59:59Z") });
+  };
+
+  it("writes no new field while the flag is off, and still reads rows of today", async () => {
+    bindUsageTurnFieldsEnabled(() => false);
+    appendUsage(dataDir, row({
+      at: "2026-09-03T10:00:00.000Z",
+      via: "phone", ttfwMs: 812, leftBeforeFirstWord: true,
+      outcome: { kind: "limited", code: "quota" }, attachments: 2, lang: "fr",
+    }));
+    appendUsage(dataDir, row({ at: "2026-09-03T11:00:00.000Z" }));
+    const rows = await readBack();
+    expect(rows).toHaveLength(2);
+    for (const saved of rows) {
+      for (const field of ["via", "ttfwMs", "leftBeforeFirstWord", "outcome", "attachments", "lang"]) {
+        expect(saved).not.toHaveProperty(field);
+      }
+    }
+    expect(rows[0]).toMatchObject({ botId: "b1", costUsd: 0.012 });
+  });
+
+  it("writes the catalog values while the flag is on", async () => {
+    bindUsageTurnFieldsEnabled(() => true);
+    appendUsage(dataDir, row({
+      at: "2026-09-03T10:00:00.000Z",
+      via: "phone", ttfwMs: 812.6, leftBeforeFirstWord: true,
+      outcome: { kind: "limited", code: "quota" }, attachments: 2, lang: "FR",
+    }));
+    const [saved] = await readBack();
+    expect(saved).toMatchObject({
+      via: "phone", ttfwMs: 813, leftBeforeFirstWord: true,
+      outcome: { kind: "limited", code: "quota" }, attachments: 2, lang: "fr",
+    });
+  });
+
+  it("brings a value outside the catalog back to other and drops what is not a catalog value", async () => {
+    bindUsageTurnFieldsEnabled(() => true);
+    appendUsage(dataDir, row({
+      at: "2026-09-03T10:00:00.000Z",
+      via: "a-surface-not-in-the-catalog", lang: "a-language-not-in-the-catalog",
+      attachments: "3" as unknown as number, ttfwMs: -5,
+      leftBeforeFirstWord: "yes" as unknown as boolean,
+      outcome: { kind: "a-kind-not-in-the-catalog" } as unknown as UsageRow["outcome"],
+    }));
+    const [saved] = await readBack();
+    expect(saved!.via).toBe("other");
+    expect(saved!.lang).toBe("other");
+    expect(saved).not.toHaveProperty("attachments");
+    expect(saved).not.toHaveProperty("ttfwMs");
+    expect(saved).not.toHaveProperty("leftBeforeFirstWord");
+    expect(saved).not.toHaveProperty("outcome");
+  });
+
+  it("names a voice engine's row voice when it carries no surface of its own", async () => {
+    bindUsageTurnFieldsEnabled(() => true);
+    appendUsage(dataDir, row({ at: "2026-09-03T10:00:00.000Z", driverKind: "demo-voice" }));
+    appendUsage(dataDir, row({ at: "2026-09-03T11:00:00.000Z", driverKind: "claudeAgent" }));
+    const rows = await readBack();
+    expect(rows[0]).toMatchObject({ via: "voice" });
+    expect(rows[1]).not.toHaveProperty("via");
+  });
+
+  it("counts the attachment tags of a send and never reads a file name", () => {
+    const text = 'look <attached-image path="/tmp/one.png"/>\nand <attached-file path="/tmp/two.pdf" name="two.pdf"/> plus <attached-image path="/tmp/three.webp"/>';
+    expect(countTurnAttachments(text)).toBe(3);
+    expect(countTurnAttachments("no tags here")).toBe(0);
+  });
+
+  it("keeps a send's facts in memory for its turn only, and notes nothing while the flag is off", () => {
+    bindUsageTurnFieldsEnabled(() => true);
+    noteTurnSendFacts("t-facts", { via: "phone", text: 'x <attached-image path="/tmp/a.png"/>', lang: "fr" });
+    expect(takeTurnSendFacts("t-facts")).toMatchObject({ via: "phone", attachments: 1, lang: "fr" });
+    expect(takeTurnSendFacts("t-facts")).toBeUndefined();
+    bindUsageTurnFieldsEnabled(() => false);
+    noteTurnSendFacts("t-facts", { via: "phone", text: "", lang: "fr" });
+    expect(takeTurnSendFacts("t-facts")).toBeUndefined();
+  });
+
+  it("orders the outcome of a settled turn: a stop, then the limit, then the turn's own ok", () => {
+    expect(usageTurnOutcome({ ok: false, stopped: true }, "quota")).toEqual({ kind: "stopped" });
+    expect(usageTurnOutcome({ ok: false, stopped: false }, "rate_limited")).toEqual({ kind: "limited", code: "rate_limited" });
+    expect(usageTurnOutcome({ ok: false, stopped: false }, null)).toEqual({ kind: "error" });
+    expect(usageTurnOutcome({ ok: true, stopped: false }, null)).toEqual({ kind: "ok" });
+  });
+
+  it("reads the settled turn's timing and surface for its row", () => {
+    bindUsageTurnFieldsEnabled(() => true);
+    noteTurnSendFacts("t-timed", { via: "web", text: "", lang: "en" });
+    expect(settledTurnUsageFields({ threadId: "t-timed", ok: true, stopped: false, firstResponseMs: 180 })).toMatchObject({
+      via: "web", lang: "en", ttfwMs: 180, outcome: { kind: "ok" },
+    });
+    noteTurnSendFacts("t-left", { via: "desktop", text: "", lang: "en" });
+    const left = settledTurnUsageFields({ threadId: "t-left", ok: false, stopped: true, stopReason: "interrupted", firstResponseMs: null });
+    expect(left).toMatchObject({ via: "desktop", outcome: { kind: "stopped" }, leftBeforeFirstWord: true });
+    expect(left).not.toHaveProperty("ttfwMs");
+    expect(settledTurnUsageFields({ threadId: "t-left", ok: true, stopped: false, room: true })).toMatchObject({ via: "room" });
+    bindUsageTurnFieldsEnabled(() => false);
+    noteTurnSendFacts("t-off", { via: "web", text: "", lang: "en" });
+    expect(settledTurnUsageFields({ threadId: "t-off", ok: true, stopped: false })).toEqual({});
+  });
 });

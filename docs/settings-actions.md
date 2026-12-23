@@ -238,6 +238,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Pinned | Thread list > Pin | `sagax_settings` get, set `thread.pinned` | simple |
 | Archived (a time, null to restore) | Thread list > Archive | `sagax_settings` get, set `thread.archived` | simple |
 | Snoozed until | Thread list > Snooze | `sagax_settings` get, set `thread.snoozedUntil` | simple |
+| Follow-up delay in whole minutes (0 turns it off) | Conversation menu > Follow-up | `sagax_settings` get, set `thread.followUpMinutes` | simple |
 | Model and effort of this conversation | Composer > model picker | `sagax_settings` get, set `thread.model` | simple |
 | Project | Thread menu > Move to project | `sagax_settings` get, set `thread.project` | simple |
 | Confidential (one way) | Thread menu > Confidential | `sagax_settings` get, set `thread.confidential` | simple |
@@ -387,6 +388,7 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Accent on bot reply bubbles (1 on, 0 off, the default: the reference grey; the phone follows the same choice) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.botBubbleAccent` | simple |
 | Show replies as they are written (on, the default; off shows each reply once it is finished) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.streamReplies` | simple |
 | Chat width (reading 960px, the default; wide ~1280px; full fills the pane) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.chatWidth` | simple |
+| Message bar for Pulsatrix, Studio and Atelier (compact by default, expanded for two rows) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.messageBar` | simple |
 | Space under the composer (small 16px; standard 48px, the default; large 80px) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.composerBottomSpace` | simple |
 | Conversation header (pill: the bot's name in a centred pill, the default; title: a plain title at the top left) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.conversationHeader` | simple |
 | Usage in the message bar (on, the default; off hides the usage pill) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.usagePillInBar` | simple |
@@ -402,9 +404,9 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Projects (off, the default; on shows the Projects section in the sidebar, the Projects page and each project's page, with where each project lives) | Settings > General > Appearance > More appearance > Sidebar | `sagax_settings` get, set `appearance.projects` | simple |
 | Light model menu (off, the default; on opens one level from the composer's model pill: modes, favorites, More models, then Effort) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.lightModelMenu` | simple |
 | Hide bot avatars in the sidebar (off, the default; on draws each bot row as its name and role, with a small dot beside the name while it works, waits or failed a step; the collapsed rail keeps its avatars) | Settings > General > Appearance > More appearance > Sidebar | `sagax_settings` get, set `appearance.hideSidebarAvatars` | simple |
-| Accent for messages and cards in a chat with one bot, on a theme that offers the choice (bot, the default: the bot's own color; black keeps them black) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.chatAccent` | simple |
-| Interface layout (the window's arrangement alone: sagax, claude, grok, duet, dots; the theme stays the worn one) | Settings > General > Appearance | `sagax_settings` get, set `appearance.interfaceLayout` | simple |
-| Apply an interface preset by its id (sagax: today's window, claude, grok, duet, dots): its layout, theme and the appearance settings it lists; get answers the preset the worn settings match, customized when one moved | Settings > General > Appearance | `sagax_settings` get, set `appearance.interfacePreset` | simple |
+| Accent for your messages in a chat with one bot, on a theme that offers the choice (bot, the default: the bot's own color; black keeps them black) | Settings > General > Appearance > More appearance > Conversation | `sagax_settings` get, set `appearance.chatAccent` | simple |
+| Interface layout (the window's arrangement alone: sagax, claude, grok, dots; the theme stays the worn one) | Settings > General > Appearance | `sagax_settings` get, set `appearance.interfaceLayout` | simple |
+| Apply an interface preset by its id (sagax: today's window, claude, grok, dots): its layout, theme and the appearance settings it lists; get answers the preset the worn settings match, customized when one moved | Settings > General > Appearance | `sagax_settings` get, set `appearance.interfacePreset` | simple |
 
 ### Notifications et confidentialité
 

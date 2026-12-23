@@ -1,6 +1,6 @@
 // Headless captures of the pending custom secret card's saved-key offer
 // (2026-12-18): the card with the link, then the open menu, in the default
-// skin and the reference-dark, dots, claude and duet skins, in both languages.
+// skin and the reference-dark, dots and claude skins, in both languages.
 // The saved-keys list is answered by a page route with id-and-name items only;
 // no key value exists anywhere in this run. Nothing opens a window.
 //   node --experimental-strip-types scripts/testing/capture-secret-card.ts <outDir>
@@ -13,7 +13,7 @@ import { mountPreview, type MountedPreview } from "./preview-fixture.ts";
 const outDir = resolve(process.argv[2] ?? ".scratch/secret-card");
 mkdirSync(outDir, { recursive: true });
 
-const SKINS = ["pulsatrix", "reference-dark", "dots-light", "claude-light", "duet-light"] as const;
+const SKINS = ["pulsatrix", "reference-dark", "dots-light", "claude-light"] as const;
 const key = (id: string, name: string) => ({
   id, kind: "apiKey", name, domains: [],
   hasPassword: false, hasTotp: false, hasApiKey: true, hasNotes: false,

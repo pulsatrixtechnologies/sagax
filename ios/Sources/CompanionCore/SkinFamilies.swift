@@ -68,7 +68,7 @@ public struct SkinVariant: Equatable, Hashable, Identifiable, Sendable {
 }
 
 public enum SkinFamilyID: String, CaseIterable, Identifiable, Sendable {
-    case phone, pulsatrix, studio, atelier, retro98
+    case phone, sagax, pulsatrix, studio, atelier, retro98
     public var id: String { rawValue }
 }
 

@@ -40,7 +40,7 @@ describe("the response font row", () => {
     expect(row()).not.toBeNull();
   });
 
-  it.each(["pulsatrix", "daylight", "reference-light", "reference-dark", "duet-light", "duet-dark", "dots-light", "dots-dark"])("is not offered under %s", (skin) => {
+  it.each(["pulsatrix", "daylight", "reference-light", "reference-dark", "dots-light", "dots-dark"])("is not offered under %s", (skin) => {
     wear(skin);
     act(() => root.render(createElement(ResponseFontRow)));
     expect(row()).toBeNull();

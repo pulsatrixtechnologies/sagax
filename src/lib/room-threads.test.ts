@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { roomSpeakerIds, roomThreadSpeakerId, roomThreadWorking, roomThreadsWorkingElsewhere } from "./room-threads";
+import { roomMessagePin, roomSpeakerIds, roomThreadSpeakerId, roomThreadWorking, roomThreadsWorkingElsewhere } from "./room-threads";
 import type { Group } from "@/state/store";
 
 type Room = Pick<Group, "threadId" | "working" | "busyBotId" | "tasks">;
@@ -17,6 +17,20 @@ describe("room thread state", () => {
       { threadId: "draft", title: "Draft", createdAt: 3, working: true, busyBotId: "pixel" },
     ],
   };
+
+  it("reads and changes only the thread shown in a split pane", () => {
+    const pane = { ...room, id: "room", threadId: "draft", pinnedMessageId: "first",
+      tasks: room.tasks!.map(task => ({ ...task, pinnedMessageId: task.threadId === "draft" ? "second" : "first" })) };
+    const pin = roomMessagePin(pane);
+    expect(pin.id).toBe("second");
+    expect(pin.set(null)).toEqual({ type: "updateGroupTask", groupId: "room", threadId: "draft", patch: { pinnedMessageId: null } });
+    expect(roomMessagePin({ ...pane, dm: true, peopleDm: true }).set("new")).toEqual({
+      type: "updateGroupTask", groupId: "room", threadId: "draft", patch: { pinnedMessageId: "new" },
+    });
+    expect(roomMessagePin({ ...pane, dm: true, tasks: undefined }).set(null)).toEqual({
+      type: "patchGroup", groupId: "room", patch: { pinnedMessageId: "" },
+    });
+  });
 
   it("reads each thread's own work and speaker, not the room's", () => {
     expect(roomThreadWorking(room, "open")).toBe(false);

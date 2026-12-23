@@ -7,9 +7,10 @@ import CompanionCore
 
 extension Session {
     /// One dock decision. "Always allow" saves the bot's grant BEFORE the
-    /// answer goes out: the bot may ask again within milliseconds.
-    func decide(_ choice: ApprovalDockRules.Choice, on pending: PendingApproval, in chat: Chat) async {
-        var decision = ApprovalDockRules.decision(choice, for: pending)
+    /// answer goes out: the bot may ask again within milliseconds. `read`:
+    /// the whole request was on the screen that answers.
+    func decide(_ choice: ApprovalDockRules.Choice, on pending: PendingApproval, in chat: Chat, read: Bool = false) async {
+        var decision = ApprovalDockRules.decision(choice, for: pending, read: read)
         let thread = pending.answerThread(conversation: chat.threadId)
         // A step-up made for this card covers its Always allow and its
         // Allow, each once (server/auth/step-up-gate.ts): one Face ID, not two.
@@ -172,7 +173,7 @@ extension Session {
     /// #4440: a routine run's form answered in words from the pinned card:
     /// the words go to the bot, then the form is settled answered with them.
     func answerForm(_ entry: PinnedWaitingEntry, card: PersonAttentionCard, text: String) async throws {
-        try await answerAttention(card, text: text)
+        try await answerAttention(card, text: text, pressedOn: entry.formPlace.map { PressedMessage(threadId: $0.threadId, messageId: $0.messageId) })
         guard let client = computerClient, let place = entry.formPlace else { return }
         try? await client.markFormAnswered(botId: place.botId, threadId: place.threadId, messageId: place.messageId, answer: text)
     }

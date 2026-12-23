@@ -68,8 +68,12 @@ function isWaitStep(step: Step): step is WaitStep {
 
 /** Adapts a live scenario into the tier-1 scenario shape the world already
  * boots: empty scripted turns (the real model drives), wait steps widened
- * to the configured turn timeout, and only the assertion-shaped invariants
- * (botReplied is live-only and scored separately). */
+ * to the configured turn timeout, only the assertion-shaped invariants
+ * (botReplied is live-only and scored separately), and after every
+ * waitForTurns an extra wait for the bot to be idle again: a turn's last
+ * messages can appear before the bot releases, and a send inside that tail
+ * window can be dropped without ever starting a turn, which froze every
+ * multi-turn scenario. */
 export function toScenario(live: LiveScenario, config: LiveConfig): Scenario {
   return {
     id: live.id,
@@ -79,11 +83,11 @@ export function toScenario(live: LiveScenario, config: LiveConfig): Scenario {
     gates: [...new Set(live.steps.flatMap((step) => (step.kind === "writeGate" ? [step.gate] : [])))],
     librarySkills: [],
     bots: live.bots.map((bot) => ({ ...bot, turns: [] })),
-    steps: live.steps.map((step) =>
-      isWaitStep(step) && step.timeoutMs === undefined
-        ? { ...step, timeoutMs: config.turnTimeoutMs }
-        : step,
-    ),
+    steps: live.steps.flatMap((step): Step[] => {
+      const widened = isWaitStep(step) && step.timeoutMs === undefined ? { ...step, timeoutMs: config.turnTimeoutMs } : step;
+      if (widened.kind !== "waitForTurns") return [widened];
+      return [widened, { kind: "waitForBusy", bot: widened.bot, busy: false, timeoutMs: config.turnTimeoutMs }];
+    }),
     assertions: live.invariants.filter((invariant): invariant is Assertion => invariant.kind !== "botReplied"),
   };
 }

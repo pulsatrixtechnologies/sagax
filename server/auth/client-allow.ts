@@ -131,6 +131,8 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["POST"], path: /^\/api\/shared-computers\/(?:connect|[\w-]+\/(?:poll|lease|result|disconnect))$/, feature: "sharedComputers" },
   ...CLIENT_DESKTOP_BRIDGE_ROUTES,
   { methods: ["GET", "PUT"], path: /^\/api\/me\/local-models$/ },
+  // GAP-5a (#9211): the person's local model downloads: GET lists them, POST starts one.
+  { methods: ["GET", "POST"], path: /^\/api\/me\/local-models\/pull$/ },
   // Organization server (SAGAX_IDENTITY=perspicax): a member pairs their own
   // phone or computer. The handler binds the code to the member's person and
   // clamps its scopes to the session's own.
@@ -994,4 +996,5 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["GET"], path: /^\/api\/scheduled-sends$/ },
   { methods: ["GET"], path: /^\/api\/scheduled-sends\/journal$/ },
   { methods: ["POST"], path: /^\/api\/scheduled-sends\/[\w-]+\/cancel$/ },
+  { methods: ["POST"], path: /^\/api\/groups\/[\w-]+\/scheduled-messages$/ }, // posted later (#9810), under the send route's own posting rule
 ];

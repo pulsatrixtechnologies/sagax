@@ -22,6 +22,8 @@ export type PersonAttentionKind = "human" | "question" | "failure";
 export interface PersonAttentionItem {
   /** The item as the bot wrote it, without its tag or bullet (markdown kept). */
   text: string;
+  /** Only for a generated line when the bot supplied no reason. */
+  fallbackStatus?: RunStatusNote["state"];
   /** The ConnectWise ticket it names, when it names exactly one first. */
   ticketId?: number;
   /** A deep link to that ticket (server side, from the site it knows). */
@@ -261,6 +263,7 @@ export function runStatusReason(status: RunStatusNote): string {
 /** The failure card's item for a declared failed or partial run. */
 function failureOf(status: RunStatusNote): PersonAttention | undefined {
   const found = item(runStatusReason(status));
+  if (found && !status.reason) found.fallbackStatus = status.state;
   return found ? { kind: "failure", items: [found] } : undefined;
 }
 

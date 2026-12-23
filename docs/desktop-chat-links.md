@@ -29,6 +29,22 @@ sagax://bot/<bot-id>
   thread, the conversation the person last wrote in. Handy for a team map
   whose Chat button only knows the bot's id. A room's id works here too.
 
+## The server in a copied link
+
+**Copy link** also names the Sagax server the chat is on, so a device paired
+with several servers can tell which one is meant:
+
+```text
+sagax://thread/<thread-id>?bot=<bot-id>&server=<server-id>
+sagax://bot/<bot-id>?server=<server-id>
+```
+
+`<server-id>` is the public id the server gives in its environment descriptor.
+It identifies the server and grants nothing: a link carries no access token.
+`server=` is optional when opening, and a reference inside a sent message does
+not carry it. A phone paired directly with a desktop app, with no server id on
+record, leaves it out.
+
 ## What opening one does
 
 - Brings the window to the front. If it is showing a connected server (**Server**
@@ -52,9 +68,9 @@ sagax://bot/<bot-id>
 
 Like the `sagax://cloud` and `sagax://organization` links, these are
 local-shell actions: a page loaded from a remote server never receives them, and
-the browser build has no such links at all. An app connected to another
-computer as its companion (**Settings → Remote access → Connect to another
-computer**) opens them against that computer's chats, the ones it shows.
+the browser build has no such links at all. A Desktop app in client
+mode, connected to another computer (**Settings → Remote access → Connect to
+another computer**), opens them against that computer's chats, the ones it shows.
 
 ## Permission buttons (`sagax://permission/<id>`)
 

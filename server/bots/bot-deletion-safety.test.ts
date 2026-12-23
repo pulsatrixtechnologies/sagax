@@ -19,6 +19,7 @@ import { journalFile } from "../memory/memory-journal.ts";
 import * as mdb from "../messages/message-db.ts";
 import { Store, type BotRecord, type StoreChange } from "../store.ts";
 import { UnsafeIdPathError } from "../store-id.ts";
+import { buildPerBotLocalVmTarget } from "../computer/per-bot-local-vm.ts";
 import { workspaceDir, WORKSPACES_DIR } from "../workspace/workspace.ts";
 import { clearPendingBotDeletion, eraseRemovedBot, eraseRemovedBotNow, notePendingBotDeletion, PENDING_FILE_CAP, pendingBotDeletions, resumeBotDeletions } from "./bot-deletion.ts";
 import { setOverflowBotDeletion } from "./bot-deletion-overflow.ts";
@@ -102,6 +103,22 @@ describe("bot deletion: only what the bot owns, whatever the file says (#5949)",
     }, completed)).toBe(1);
     expect(erased).toEqual(ids.slice(1));
     expect(completed.mock.calls).toEqual([["large", audience]]);
+    expect(pendingBotDeletions()).toEqual([]);
+  });
+
+  it("resumes private desktop cleanup only for the bot missing from the roster", async () => {
+    const store = new Store(selection);
+    const live = store.createBot({ name: "Live" });
+    const desktop = (id: string) => buildPerBotLocalVmTarget(id, "test").workspaceDir;
+    const gone = sentinel(join(desktop("gone"), ".browser-profiles", "state"));
+    const keep = [desktop(live.id), join(DATA_DIR, "vm-home"), join(DATA_DIR, "vm-homes", "pool-0")]
+      .map((dir) => sentinel(join(dir, "notes.txt")));
+    notePendingBotDeletion(live.id, []);
+    notePendingBotDeletion("gone", []);
+
+    expect(await new Store(selection).resumeBotDeletions()).toBe(1);
+    expect(existsSync(gone)).toBe(false);
+    for (const path of keep) expect(existsSync(path)).toBe(true);
     expect(pendingBotDeletions()).toEqual([]);
   });
 

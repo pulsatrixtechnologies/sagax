@@ -30,3 +30,8 @@ it("counts each recorded failed attempt and follows the latest declared stages",
   const input = JSON.stringify({ plan: [{ step: "Read", status: "completed" }, { step: "Place", status: "in_progress" }, { step: "Report", status: "pending" }] });
   expect(historySteps([{ id: "plan", at: 1, name: "update_plan", input }]).map(step => step.phase)).toEqual(["done", "running", "pending"]);
 });
+
+it("shows missed occurrences alongside the actual result", () => {
+  setLocale("en");
+  expect(historySummary(run({ missedCount: 2, output: "Ready" }))).toBe("Missed: 2 · Ready");
+});

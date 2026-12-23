@@ -10,10 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { initialState, openBot, StoreProvider, useStore, type Action, type AppState, type Bot, type Message } from "./store";
 import { openBotConversationActions } from "@/components/thread-home";
 import { landOnSearchHit } from "@/lib/focus-message";
-import { useShowThreads } from "@/lib/thread-preferences";
+import { setShowThreads, useShowThreads } from "@/lib/thread-preferences";
 import { TopicDrawer } from "@/components/TopicDrawer";
-import { interfaceLayoutChoice } from "@/lib/interface-layout";
-import { selectLayoutForViewport } from "@/testing/layout-viewport";
 import { useThreadPrefetch } from "./thread-prefetch";
 import type { ThreadPrefetcher } from "@/lib/thread-page-cache";
 
@@ -143,11 +141,10 @@ describe("thread switching from the page cache", () => {
   });
 });
 
-it("opens the chosen Duet topic transcript and then the empty server-created topic", async () => {
-  const previous = interfaceLayoutChoice.get();
+it("opens the chosen topic's transcript and then the empty server-created topic", async () => {
   try {
     await act(async () => {
-      selectLayoutForViewport("duet");
+      setShowThreads(true);
       root.render(createElement(StoreProvider, null, createElement(Probe), createElement(TopicDrawer, { close: vi.fn() })));
     });
     const buttons = () => host.querySelectorAll<HTMLButtonElement>("aside button");
@@ -166,12 +163,11 @@ it("opens the chosen Duet topic transcript and then the empty server-created top
     expect(bot().messages).toEqual([]);
     expect(buttons()[2]?.getAttribute("aria-current")).toBe("true");
   } finally {
-    act(() => interfaceLayoutChoice.set(previous));
+    act(() => setShowThreads(false));
   }
 });
 
-it("Duet search lands on an older topic and Tasks and call setup keep it open", async () => {
-  const previous = interfaceLayoutChoice.get();
+it("search lands on an older thread and Tasks and call setup keep it open", async () => {
   let threads = false;
   function Preference() {
     threads = useShowThreads();
@@ -179,7 +175,7 @@ it("Duet search lands on an older topic and Tasks and call setup keep it open", 
   }
   try {
     await act(async () => {
-      selectLayoutForViewport("duet");
+      setShowThreads(true);
       root.render(createElement(StoreProvider, null, createElement(Probe), createElement(Preference)));
       dispatch({ type: "taskSwitched", bot: scout("two", [message("m2", "newer")]) });
     });
@@ -204,6 +200,6 @@ it("Duet search lands on an older topic and Tasks and call setup keep it open", 
     expect(bot().switchingTo).toBeUndefined();
     expect(calls().some(call => call.includes("/tasks/two"))).toBe(false);
   } finally {
-    act(() => interfaceLayoutChoice.set(previous));
+    act(() => setShowThreads(false));
   }
 });

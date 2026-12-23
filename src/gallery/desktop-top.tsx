@@ -11,17 +11,16 @@ import { ChatView } from "../components/ChatView";
 import { LayoutFrame } from "../App.tsx-parts/LayoutFrame";
 import { BotSettingsDialog } from "../components/BotSettingsDialog";
 import { WindowCaptionButtons } from "../components/WindowCaptionButtons";
-import { UiCustomizeProvider } from "../components/ui-customize";
+import { UiCustomizeChrome, UiCustomizeContextMenu, UiCustomizeProvider } from "../components/ui-customize";
 import { applyInterfacePreset } from "../lib/interface-presets";
 import { applySkin, type SkinId } from "../lib/skins";
-import { INTERFACE_LAYOUTS } from "../lib/interface-layout";
+import { useInterfaceLayout } from "../lib/interface-layout";
 import { loadLocale } from "../lib/i18n";
 import { BotEditorStore, initialState, reducer, type AppState, type Bot } from "../state/store";
 import "../styles.css";
 
 const params = new URLSearchParams(location.search);
 const preset = (["grok", "claude", "dots"] as const).find(id => id === params.get("layout")) ?? "sagax";
-const layout = INTERFACE_LAYOUTS[preset];
 const open = params.get("panel") !== "closed";
 
 applyInterfacePreset(preset);
@@ -78,6 +77,7 @@ const store = {
 };
 
 function DesktopGallery() {
+  const layout = useInterfaceLayout();
   const [state, dispatch] = useReducer(reducer, store.state as unknown as AppState);
   return (
     <BotEditorStore value={{ ...store, state, dispatch } as never}>
@@ -85,9 +85,9 @@ function DesktopGallery() {
         <DesktopStrip>
           <RetroChromeSlot slot="top" />
           <div className="app-shell-row relative flex min-h-0 flex-1" data-layout-left={layout.left}>
-            <AppSidebar drawerOpen={false} onDrawerOpenChange={() => {}} composeOpen={false} onCompose={() => {}} drawerAtEveryWidth={layout.left === "drawer"} />
+            <AppSidebar drawerOpen={false} onDrawerOpenChange={() => {}} composeOpen={false} onCompose={() => {}} />
             <div className="app-content-frame relative flex h-full min-w-0 flex-1 flex-col" data-sidebar-follower="">
-              <LayoutFrame botId={bot.id} botListOpen={false} onOpenBotList={() => {}}>
+              <LayoutFrame>
                 <ChatView bot={bot} />
               </LayoutFrame>
             </div>
@@ -100,6 +100,12 @@ function DesktopGallery() {
   );
 }
 
+// The same mode chrome the app mounts (App.tsx), so a capture can open the
+// mode the way a person does: right click, then the menu's Customize row.
 createRoot(document.getElementById("root")!).render(
-  <UiCustomizeProvider><DesktopGallery /></UiCustomizeProvider>,
+  <UiCustomizeProvider>
+    <DesktopGallery />
+    <UiCustomizeChrome />
+    <UiCustomizeContextMenu />
+  </UiCustomizeProvider>,
 );

@@ -5,6 +5,7 @@
 //
 // The fake is a shebang script — the same constraint codex.cmd itself
 // hits on Windows. resolveCliSpawn covers both, so these run everywhere.
+import { effortForModel, modelEffortLevels, parseModelEffortFacts } from "../../shared/model-capabilities.ts";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
@@ -3239,11 +3240,29 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       text: "configure the service",
       approvalMode: "full",
     });
+    const opened = await recorder.until((event) => event.type === "request.opened" || event.type === "runtime.notice");
+    expect(opened).toMatchObject({ type: "request.opened", requestType: "question", summary: "Enter a city",
+      questions: [{ question: "city", kind: "text" }] });
+    expect(opened).toMatchObject({ personOnly: true });
+    await instance.adapter.respondToRequest("t-mcp-form", opened.requestId!, { behavior: "answer", message: "Paris", byPerson: true });
     await recorder.until((event) => event.type === "turn.completed");
+    expect(JSON.parse(readFileSync(dump, "utf8")).decision).toEqual({ action: "accept", content: { city: "Paris" } });
+  });
 
-    expect(recorder.events.some((event) => event.type === "request.opened")).toBe(false);
+  // A form a connected server asks for is answered by the person only, and a refusal stays a refusal.
+  it.each([
+    ["words that are not the person's own", { behavior: "answer" as const, message: "Sagax: nobody answered this question." }],
+    ["a refusal that carries words", { behavior: "deny" as const, message: "Paris", byPerson: true as const }],
+    ["a rule's answer that claims the person", { behavior: "answer" as const, message: "Paris", byPerson: true as const, source: "auto" as const }],
+  ])("declines a normal MCP input form on %s", async (_name, decision) => {
+    await create({ mode: "mcp-form" });
+    const dump = join(scratch, "mcp-form-declined.json");
+    process.env.FAKE_CODEX_DUMP = dump;
+    await instance.adapter.sendTurn({ threadId: "t-mcp-form-declined", text: "configure the service", approvalMode: "full" });
+    const opened = await recorder.until((event) => event.type === "request.opened" || event.type === "runtime.notice");
+    await expect(instance.adapter.respondToRequest("t-mcp-form-declined", opened.requestId!, decision)).resolves.toBe("rejected");
+    await recorder.until((event) => event.type === "turn.completed");
     expect(JSON.parse(readFileSync(dump, "utf8")).decision).toEqual({ action: "decline" });
-    expect(recorder.events.find((event) => event.type === "runtime.notice")?.message).toBe("example asked for input Sagax can't show yet, so the request was declined.");
   });
 
   it("grants Codex additional permissions with their native response shape", async () => {
@@ -4210,24 +4229,37 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     expect(CodexDriver.install?.signInCommand).toBe("codex login");
   });
 
+  it("keeps Persistent across catalog reloads only for models that advertise it", async () => {
+    await create();
+    const engine = instance.adapter.capabilities.effortLevels;
+    const reload = (levels: string[]) => parseModelEffortFacts(levels.map(reasoningEffort => ({ reasoningEffort })));
+    const first = reload(["high", "persistent"]);
+    const saved = modelEffortLevels(first, engine).find(level => level === "persistent");
+    expect(saved).toBe("persistent");
+    expect(effortForModel(saved, reload(["persistent", "low"]), engine)).toBe("persistent");
+    expect(effortForModel(saved, reload(["high"]), engine)).toBeUndefined();
+    expect(effortForModel(saved, reload([]), engine)).toBeUndefined();
+    expect(effortForModel(saved, undefined, engine)).toBeUndefined();
+  });
+
   it("declares the effort levels the app-server accepts", async () => {
     await create();
     expect(instance.adapter.capabilities.effortLevels).toEqual([
-      "low", "medium", "high", "xhigh", "max",
+      "low", "medium", "high", "xhigh", "max", "persistent",
     ]);
   });
 
-  it("sends effort on turn/start, and omits the key when unset", async () => {
+  it.each(["xhigh", "persistent"] as const)("sends %s effort on turn/start", async (effort) => {
     await create();
     const dump = join(scratch, "effort.json");
     process.env.FAKE_CODEX_DUMP = dump;
 
-    await instance.adapter.sendTurn({ threadId: "t-effort", text: "hi", effort: "xhigh" });
+    await instance.adapter.sendTurn({ threadId: "t-effort", text: "hi", effort });
     await recorder.until((e) => e.type === "turn.completed");
 
     const seen = JSON.parse(readFileSync(dump, "utf8"));
     const turnStart = seen.calls.find((c: any) => c.method === "turn/start");
-    expect(turnStart.params.effort).toBe("xhigh");
+    expect(turnStart.params.effort).toBe(effort);
   });
 
   it("sends no effort key when the turn has none", async () => {

@@ -172,6 +172,28 @@ describe("bot panel sections and buttons in the person's layout (M-20261203-037)
     expect(getUiLayout()).toEqual(defaultUiLayout());
   });
 
+  it("keeps nested pill controls usable while the Dots group itself moves", () => {
+    mount();
+    const pills = h(BotPanelHeadButtons, { pills: true, offered: {
+      dotsCall: h("button", null, "Call"),
+      dotsChannels: h("button", null, "Channels"),
+    } });
+    flushSync(() => root.render(h(ConfirmProvider, null, h(UiCustomizeProvider, null,
+      h(BotPanelSections, { offered: { dotsContact: pills, dotsProfile: "Profile" } }), h(Probe)))));
+    flushSync(() => api!.begin());
+    const contact = host.querySelector('[data-ui-movable="dotsContact"]')!;
+    const channels = contact.querySelector<HTMLElement>('[data-ui-movable="dotsChannels"]')!;
+    expect(channels.closest("[inert]")).toBeNull();
+    expect(channels.querySelector("[inert] button")).not.toBeNull();
+    flushSync(() => channels.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true })));
+    expect(buttons()).toEqual(["Channels", "Call"]);
+    click(contact.querySelector('[data-ui-movable-hide="dotsChannels"]'));
+    click(contact.querySelector('[data-ui-movable-step="up"]'));
+    flushSync(() => api!.save());
+    expect(buttons()).toEqual(["Call"]);
+    expect(getUiLayout().zones.botPanelSections.order[0]).toBe("dotsContact");
+  });
+
   it("moves a head button with the arrow keys, among the buttons drawn; Close is inert while it is moved", async () => {
     mount();
     flushSync(() => api!.begin());
@@ -185,7 +207,7 @@ describe("bot panel sections and buttons in the person's layout (M-20261203-037)
     click(host.querySelector('[data-ui-movable="gear"] [data-ui-movable-hide]'));
     expect(buttons()).toEqual(["Close", "Share"]);
     flushSync(() => api!.save());
-    expect(getUiLayout().zones.botPanelButtons).toEqual({ order: ["close", "share"], hidden: ["gear"] });
+    expect(getUiLayout().zones.botPanelButtons).toEqual({ order: ["close", "share", "dotsAvatar", "dotsCall", "dotsChannels"], hidden: ["gear"] });
     click(host.querySelector("[data-close]"));
     expect(closed).toBe(1);
   });

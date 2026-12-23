@@ -1159,6 +1159,17 @@ describe("LiveCallController relay", () => {
       expect(t.deps.respond).toHaveBeenCalledTimes(2);
     });
 
+    it("says once what the answer has to say", async () => {
+      const t = await live({ respond: vi.fn(async () => ({ ok: true as const, notice: "Open the app for the rest." })) });
+      t.message(approval());
+      await vi.advanceTimersByTimeAsync(0);
+      hear(t, "yes", 5_000);
+      await delegate(t, "del_2", 5_100);
+      t.patch({ ...approval({ answered: "allow" }) });
+      await vi.advanceTimersByTimeAsync(CONSENT_SETTLE_MS + 1);
+      expect(t.socket().appends("commentary").filter((e) => e.content === "Open the app for the rest.")).toHaveLength(1);
+    });
+
     it("lets the user try again when saving the decision throws", async () => {
       const t = await live({ respond: vi.fn().mockRejectedValueOnce(new Error("store offline")).mockResolvedValue({ ok: true }) });
       t.message(approval());
@@ -1226,6 +1237,22 @@ describe("LiveCallController relay", () => {
       expect(said).toHaveLength(1);
       expect(said[0]).toContain("OpenAI image key");
       expect(said[0]).toMatch(/never ask .*aloud/i);
+    });
+
+    it("leaves a health alert silent and sends the next request to the bot", async () => {
+      const t = await live();
+      const count = t.socket().appends("instructions").length;
+      t.message({ id: "q1", kind: "options", card: { askKey: "product:demo", title: "Check", subtitle: "Offline", options: ["Retry"], requestId: "r7" } });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(t.socket().appends("instructions")).toHaveLength(count);
+      hear(t, "check my mail", 5000);
+      await delegate(t, "del_2", 5100);
+      expect(t.deps.respond).not.toHaveBeenCalled();
+      expect(t.deps.send).toHaveBeenCalledOnce();
+      t.patch({ id: "bad", requestMessageId: "m1", text: "Offline", turnTerminal: true, turnSucceeded: false });
+      t.patch({ id: "ok", requestMessageId: "m1", text: "Ready.", turnTerminal: true });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(t.socket().appends("commentary").map((row) => row.content)).toEqual(["Ready."]);
     });
 
     it("answers a bot question with the next request", async () => {

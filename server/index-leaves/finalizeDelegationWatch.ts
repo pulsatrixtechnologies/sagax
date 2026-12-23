@@ -2,7 +2,7 @@
 /** finalizeDelegationWatch (#1388). Pure move from server/index.ts. */
 import { masteryDelegationFacts } from "../achievements/achievements-mastery.ts";
 import { getOrCreateChannel, mirrorReply, mirrorActivity } from "../comms-visibility.ts";
-import { recordDelegationReceipt } from "../peers/delegation-receipts.ts";
+import { recordDelegationReceipt, trackEnginePart } from "../peers/delegation-receipts.ts";
 import { canReachPeer } from "../peers/peer-roster.ts";
 export type Host = Record<string, any>;
 
@@ -12,6 +12,7 @@ function finalizeDelegationWatch(
   ok: boolean,
   reply = "",
   failureName = "Delegated turn did not finish",
+  cancelled = false,
 ): boolean {
   const host = getHost();
   const watched = host.delegationWatch.get(threadId);
@@ -22,7 +23,7 @@ function finalizeDelegationWatch(
   const source = watched.sourceBotId
     ? host.store.bot(watched.sourceBotId)
     : (watched.sourceThreadId ? host.store.botByThread(watched.sourceThreadId) : undefined);
-  if (!watched.oneWay && source && target && !canReachPeer(source, target)) {
+  if (!watched.oneWay && source && target && source.id !== target.id && !canReachPeer(source, target)) {
     ok = false;
     reply = "";
     failureName = "Result withheld: team or peer access changed while the teammate was working";
@@ -40,10 +41,11 @@ function finalizeDelegationWatch(
       sourceThreadId: watched.sourceThreadId,
       toBotId: watched.toBotId,
       toBotName: host.store.bot(watched.toBotId)?.name ?? watched.toBotId,
-      status: ok ? "done" : "failed",
+      status: cancelled ? "cancelled" : ok ? "done" : "failed",
       result: ok ? reply : failureName,
       ...(worker?.role === "worker" ? { workerModel: { engine: worker.engineLabel, model: worker.modelLabel, ...(worker.taskClass ? { taskClass: worker.taskClass } : {}) } } : {})
     });
+    trackEnginePart(threadId);
     host.recordMastery(masteryDelegationFacts({
       person: host.achievementThreadPerson(watched.sourceThreadId),
       sourceThreadId: watched.sourceThreadId,
@@ -123,7 +125,7 @@ function finalizeDelegationWatch(
           text: `@${targetName} replied to the delegated task:\n\n${reply.trim()}`
         };
         if (target) sourceReply.from = { botId: target.id, name: target.name, color: target.color };
-        host.store.appendMessage(watched.sourceThreadId, sourceReply);
+        host.botmailConfined.shownFor(threadId, () => host.store.appendMessage(watched.sourceThreadId, sourceReply));
       } else {
         host.store.appendMessage(watched.sourceThreadId, {
           role: "bot",
@@ -144,12 +146,13 @@ function finalizeDelegationWatch(
       // not finish. Idle-checked and burst-capped so a busy source or a
       // re-delegating loop cannot spin up runs. An external runtime polls
       // for the receipt instead; waking would answer it a second time.
-      if (watched.completionOwner !== "external") {
+      if (!cancelled && watched.completionOwner !== "external") {
         const wakeSpeaker = host.threadContinuationSpeaker(watched.sourceThreadId);
+        const { confined } = host.botmailConfined.setOff({ threadId });
         if (ok) {
-          host.wakeDelegationSource(source, watched.sourceThreadId, targetName, undefined, watched.routineRunId, wakeSpeaker);
+          host.wakeDelegationSource(source, watched.sourceThreadId, targetName, undefined, watched.routineRunId, wakeSpeaker, confined);
         } else {
-          host.wakeDelegationSource(source, watched.sourceThreadId, targetName, failureName || "the delegated turn did not finish", watched.routineRunId, wakeSpeaker);
+          host.wakeDelegationSource(source, watched.sourceThreadId, targetName, failureName || "the delegated turn did not finish", watched.routineRunId, wakeSpeaker, confined);
         }
       }
     }

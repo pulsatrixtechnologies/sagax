@@ -5,10 +5,23 @@
 // true while any thread works — so every reader that means "this thread"
 // goes through these helpers. A server too old to report per-task state ran
 // one thread at a time, which the fallbacks reproduce.
-import type { Group, GroupTask } from "@/state/store";
+import type { Action, Group, GroupTask } from "@/state/store";
 
 type RoomThreads = Pick<Group, "threadId" | "working" | "busyBotId" | "tasks">;
-type RoomThread = Pick<GroupTask, "threadId" | "working" | "busyBotId">;
+type RoomThread = Pick<GroupTask, "threadId" | "working" | "busyBotId" | "pinnedMessageId">;
+type PinRoom = RoomThreads & Pick<Group, "id" | "dm" | "peopleDm" | "pinnedMessageId">;
+
+// A split pane can show a different thread from the room's active one.
+// Only bot-to-bot conversations have no tasks. The view also marks people DMs as dm.
+export function roomMessagePin(group: PinRoom) {
+  const single = group.dm && !group.peopleDm;
+  return {
+    id: single ? group.pinnedMessageId : taskOf(group, group.threadId)?.pinnedMessageId,
+    set: (id: string | null): Action => single
+      ? { type: "patchGroup", groupId: group.id, patch: { pinnedMessageId: id ?? "" } }
+      : { type: "updateGroupTask", groupId: group.id, threadId: group.threadId, patch: { pinnedMessageId: id } },
+  };
+}
 
 function reportsPerThread(task: RoomThread | undefined): task is RoomThread {
   return Boolean(task) && (typeof task!.working === "boolean" || task!.busyBotId !== undefined);

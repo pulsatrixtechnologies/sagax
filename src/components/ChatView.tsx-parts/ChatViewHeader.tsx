@@ -8,7 +8,6 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { useLayoutEffect, useRef, useState, type CSSProperties, type Dispatch, type HTMLAttributes, type ReactNode } from "react";
-import { createPortal } from "react-dom";
 import { downloadBotZip, showBotZipExport } from "@/lib/bot-zip";
 import { splitBesideMain } from "@/lib/split-view";
 import { CallOverlay } from "../CallView";
@@ -23,7 +22,6 @@ import { useCallBarFolded } from "@/lib/voice-mode/call-bar-fold";
 import { setCallBarColumnPx, useCallBarFitsHeader } from "@/lib/voice-mode/call-bar-fit";
 import { useCallSettings } from "@/lib/voice-mode/call-settings";
 import { WatchScreenButton, watchScreenPlace } from "../WatchScreenButton";
-import { useRoundsSlots } from "../rounds-slot";
 import { useConversationHeader } from "@/lib/conversation-header";
 import { useSidebarViewport } from "@/lib/sidebar-preferences";
 import { useStoreSelector } from "@/state/store-selector";
@@ -39,6 +37,7 @@ import { UiMovable, uiMovableTag, useUiCustomize, useUiZoneProps } from "@/compo
 import { useUiLayout } from "@/lib/ui-layout/preference";
 import {
   conversationHeaderControlOrder,
+  conversationHeaderHidden,
   conversationHeaderTitleVisible,
 } from "@/lib/ui-layout/conversation-header-order";
 import type { EffectivePlace } from "@/lib/place";
@@ -124,12 +123,6 @@ export function ChatViewHeader({
   const callHostHere = onThisCall && (callFolded || fitsHeader);
   const headerRef = useRef<HTMLDivElement>(null);
   const controlsRef = useRef<HTMLDivElement>(null);
-  // The layout's `rounds` top (Claude Duet, RoundsHeader.tsx) stands for this
-  // bar, which portals the rest into the rounds row (rounds-slot.tsx); a call
-  // with this bot keeps the bar, which holds it, as does a header outside it.
-  const slots = useRoundsSlots();
-  const roundsOnTop = useInterfaceLayout().top === "rounds" && !onThisCall && !side && slots.start !== null && slots.end !== null;
-  const roundsControls = useRef<HTMLDivElement>(null);
   const [sharing, setSharing] = useState(false);
   useLayoutEffect(() => {
     const element = headerRef.current;
@@ -172,7 +165,7 @@ export function ChatViewHeader({
       observer.disconnect();
       element.style.removeProperty(HEADER_CONTROLS_RESERVE_VAR);
     };
-  }, [side, roundsOnTop, hideName]);
+  }, [side, hideName]);
   const conversationHeader = useConversationHeader();
   // Dots (lot D5b, DotsThread.tsx): the dot at the head of its thread, its bar's own buttons
   const threadHead = useDotsThreadHead();
@@ -189,8 +182,6 @@ export function ChatViewHeader({
   const headerZone = useConversationHeaderZone();
   const titleVisible = conversationHeaderTitleVisible(headerZone);
   const controlOrder = conversationHeaderControlOrder(headerZone);
-  // there, "…" holds the share pill and Watch, unless the zone hides it (D-20261127-004)
-  const inMenu = roundsOnTop && controlOrder.includes("exportMenu");
   // #5985: on the automatic rail and the drawer the reference keeps the
   // centred pill with one round control at its right (the bot panel). Export,
   // tasks and Watch stay on the wide layout for that pill.
@@ -218,7 +209,14 @@ export function ChatViewHeader({
   // The layout's panel icon (lot D6, #8351): the grok layout's gear, as the
   // reference's header draws it; the same button, action and label.
   const panelGear = useInterfaceLayout().panelIcon === "gear";
-  const desktop = useDesktopStrip() && !side && !roundsOnTop;
+  const desktop = useDesktopStrip() && !side;
+  // The back/forward pair at the head (#9513): a hideable component of this
+  // zone, fixed at the head (it hides, it does not move). Hidden, the header
+  // draws no arrows and no empty slot; the keyboard shortcuts and gestures
+  // (useLayoutChords' conversation-back/forward events) keep working.
+  const historyArrows = desktop && panelGear && !conversationHeaderHidden(headerZone, "historyArrows")
+    ? wrapControl("historyArrows", <ConversationHistory />)
+    : null;
   const labelled = desktop && !hideName && !panelGear && !breadcrumb && !threadHead;
   const PanelIcon = desktop && pillPanelOpen ? PanelRightClose : panelGear ? PanelGear : desktop ? PanelRightOpen : PanelRight;
   const panelLabel = labelled ? t(pillPanelOpen ? "approval.applied.hideDetails" : "approval.applied.details")
@@ -260,7 +258,7 @@ export function ChatViewHeader({
   const grouped = desktop || hideName;
   const groupedMenu = grouped && controlOrder.includes("exportMenu");
   const picker = useThreadsMode() === "header" && controlOrder.includes("tasks");
-  const watchPlace = inMenu || groupedMenu ? watchScreenPlace(messages, liveTools, place) : null;
+  const watchPlace = groupedMenu ? watchScreenPlace(messages, liveTools, place) : null;
   const access = chatShareState(bot);
   const callShare = hideName && groupedMenu && chatShareOffered(bot, state.config);
   const exportMenu = groupedMenu ? conversationMenu({
@@ -268,9 +266,6 @@ export function ChatViewHeader({
     ...(watchPlace ? { watch: { label: t("chat.watchScreen"), onOpen: () => openScreenPanel(watchPlace) } } : {}),
     ...(picker ? { taskBot: bot, tasksFirst: controlOrder.indexOf("tasks") < controlOrder.indexOf("exportMenu") } : {}),
     ...(threadHead ? { extraActions: (close: () => void) => <DotsBarActions bot={bot} controls={null} closeMenu={close} /> } : {}),
-  }) : inMenu ? conversationMenu({
-    ...(chatShareOffered(bot, state.config) ? { share: { label: access.label, icon: <access.Icon size={16} />, onOpen: () => setSharing(true) } } : {}),
-    ...(watchPlace ? { watch: { label: t("chat.watchScreen"), onOpen: () => openScreenPanel(watchPlace) } } : {}),
   }) : !breadcrumb && !narrowHeader && (!panelOpen || !showThreads) ? conversationMenu() : null;
   // The title's "…" is the same menu: hidden in the header's zone, it leaves
   // the title too (D-20261127-004), and the share pill keeps its own place.
@@ -289,8 +284,7 @@ export function ChatViewHeader({
     </>
   );
 
-  // The rounds row needs its own Watch button when Customize hides the menu.
-  const watchScreen = (desktop || roundsOnTop || !narrowHeader) && !side && !inMenu ? (
+  const watchScreen = (desktop || !narrowHeader) && !side ? (
     <WatchScreenButton messages={messages} liveTools={liveTools} place={place} />
   ) : null;
 
@@ -305,7 +299,7 @@ export function ChatViewHeader({
     // Dots (lot D5b): the profile is its panel button; no task picker in its bar
     ? { botPanel: <DotsProfileButton panelOpen={pillPanelOpen} onTogglePanel={onTogglePanel} />, exportMenu, liveCall }
     // the open page's pane holds it (Claude's layout, lot D3c)
-    : { botPanel: panelInPane || roundsOnTop ? null : botPanelButton, exportMenu, liveCall, tasks };
+    : { botPanel: panelInPane ? null : botPanelButton, exportMenu, liveCall, tasks };
   const orderedControls = controlOrder.map((id) => wrapControl(id, controlById[id] ?? null));
 
   // The title wears its id outside the mode too (no box of its own there), so
@@ -340,7 +334,7 @@ export function ChatViewHeader({
     {/* #8702: the crumb's "…" keeps its share row, and the pill holds the
         header's right too (the reference has Share upper right as well as on
         the menu); during a call the bar still owns the header (M-20261211-006). */}
-    {onThisCall || inMenu ? null : <ChatSharePill bot={bot} config={state.config} />}
+    {onThisCall ? null : <ChatSharePill bot={bot} config={state.config} />}
     {watchScreen}
     {orderedControls}
     </>}
@@ -355,12 +349,7 @@ export function ChatViewHeader({
       {(macInset || browser) && <div className="content-topbar-strip" />}
       </>}
       {/* Header */}
-      {roundsOnTop && <>
-        {pinnedPages.length > 0 && createPortal(<div className="window-no-drag min-w-0 flex-1"><ChatPinnedPages /></div>, slots.start!)}
-        {createPortal(<div ref={roundsControls} data-rounds-controls={inMenu ? "menu" : "pills"} {...headerZoneProps} className="window-no-drag flex shrink-0 items-center gap-2">{controls}</div>, slots.end!)}
-        <ChatSharePill bot={bot} config={state.config} anchor={roundsControls} open={sharing} onOpenChange={setSharing} />
-      </>}
-      {side ? (typeof side.header === "function" ? side.header(side.panel ? botPill : null) : side.header) : roundsOnTop ? null : <ChatHeaderBar
+      {side ? (typeof side.header === "function" ? side.header(side.panel ? botPill : null) : side.header) : <ChatHeaderBar
         {...(headerDragProps as HTMLAttributes<HTMLDivElement>)}
         {...(hideName ? { "data-call-bar-place": barInHeader ? "header" : "flow" } : {})}
         // The person's choice (Settings > Appearance > Conversation, #4536):
@@ -371,14 +360,20 @@ export function ChatViewHeader({
         className={breadcrumb ? "border-b border-hairline [&>[data-chat-edge-fade]]:hidden" : undefined}
         // Pinned published pages (#5463): chips on the left of the top bar,
         // separate from Library pin / favorite.
-        start={desktop && panelGear ? <><ConversationHistory />{pinned}</> : pinned}
+        start={desktop && panelGear ? <>{historyArrows}{pinned}</> : pinned}
         // @container/chathead lets the chips on the right fold to icon
         // bubbles when the column is narrow. Pulsatrix Light makes it
         // `relative`.
         center={centerNode}
         centerStyle={headerNoDragStyle}
         centerClassName={barInHeader ? "pointer-events-none w-full max-w-[min(420px,calc(100%-8rem))]"
-          : conversationHeader === "title" || breadcrumb ? undefined : "@max-[30rem]/chathead:static @max-[30rem]/chathead:min-w-0"}
+          : conversationHeader === "title" || breadcrumb ? undefined : cn(
+            "@max-[30rem]/chathead:static @max-[30rem]/chathead:min-w-0",
+            // Give the title the space left after the name, so it truncates first.
+            "@max-[30rem]/chathead:[&_[data-bot-header-label]]:flex-1",
+            // In flow the controls already take their own space beside the pill.
+            "@max-[30rem]/chathead:[--header-controls-reserve:0px]",
+          )}
         startClassName={pinnedPages.length > 0 ? (conversationHeader === "title" ? "w-0 min-w-0 max-w-[46%] flex-1 overflow-hidden" : "max-w-none overflow-hidden") : undefined}
         // The zone a right-click menu names (M-20261129-029). After the drag
         // props, so the header's drag contract reads exactly as it did.
@@ -401,6 +396,9 @@ export function ChatViewHeader({
   );
 }
 
+/** The back/forward pair at the head of the header (#9513). It keeps its own
+ * flex row so the gap between the two buttons holds whether the wrapControl
+ * span is a plain span, a display: contents box or a Customize-mode pill. */
 function ConversationHistory() {
   const [available, setAvailable] = useState({ back: false, forward: false });
   useLayoutEffect(() => {
@@ -410,7 +408,7 @@ function ConversationHistory() {
     return () => window.removeEventListener("conversation-history", update);
   }, []);
   return (
-    <>
+    <span className="flex shrink-0 items-center gap-1">
       <button type="button" data-history-back="" disabled={!available.back} title={t("browser.nav.back")} aria-label={t("browser.nav.back")} className={cn(CIRCLE_BUTTON, "disabled:opacity-40")}
         onClick={() => window.dispatchEvent(new Event("conversation-back"))}>
         <ArrowLeft {...CIRCLE_ICON} />
@@ -419,6 +417,6 @@ function ConversationHistory() {
         onClick={() => window.dispatchEvent(new Event("conversation-forward"))}>
         <ArrowRight {...CIRCLE_ICON} />
       </button>
-    </>
+    </span>
   );
 }

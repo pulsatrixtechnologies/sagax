@@ -1,3 +1,4 @@
+import { displayContainingPoint } from "./agent-cursor-displays.mjs";
 import { lentScreenArguments } from "./lent-screen-tools.mjs";
 
 export const pointAtControlTool = {
@@ -14,6 +15,16 @@ export const pointAtControlTool = {
 
 const normalized = value => typeof value === "string" ? value.trim().normalize().toLowerCase() : "";
 const roleName = role => normalized(role).replace(/^ax/, "");
+const hasText = value => typeof value === "string" && value.trim() !== "";
+const COUNTS = ["element_count", "total_element_count", "returned_element_count", "filtered_element_count"];
+const countFits = (count, returned) => count === undefined || count === null || (typeof count === "number" && count <= returned);
+
+// Same rule as wholeTree: a missing or cut tree can hide a second control with the same name.
+function completeTree(state) {
+  const returned = Array.isArray(state?.elements) ? state.elements.length : 0;
+  return state?.elements_complete === true && state?.truncated !== true && !hasText(state?.truncation_reason)
+    && COUNTS.every(key => countFits(state?.[key], returned));
+}
 
 function control(reply, target, name, role) {
   let state = reply?.structuredContent;
@@ -22,13 +33,26 @@ function control(reply, target, name, role) {
     if (!text) return;
     try { state = JSON.parse(text); } catch { return; }
   }
-  if (reply?.isError || state?.refusal || !Array.isArray(state?.elements) || state.truncated || state.elements_complete === false) return;
+  if (reply?.isError || state?.refusal || !completeTree(state)) return;
   if ([state, state.window].some(info => (info?.pid != null && info.pid !== target.pid) ||
       (info?.window_id != null && info.window_id !== target.window_id))) return;
   const matches = state.elements.filter(item =>
     (!role || roleName(item?.role) === role) &&
     [item?.label, item?.title, item?.name, item?.description].some(label => normalized(label) === name));
   if (matches.length === 1) return matches[0];
+}
+
+// `frame` is screen points for the agent pointer. Screenshot pixels are a different field and are not used.
+// A display scale is not applied: points are already logical, including on a high-density display.
+export function controlScreenPoint(frame, displays) {
+  if (!frame || typeof frame !== "object") return null;
+  const width = Number.isFinite(frame.width) ? frame.width : frame.w;
+  const height = Number.isFinite(frame.height) ? frame.height : frame.h;
+  if (![frame.x, frame.y, width, height].every(Number.isFinite) || !(width > 0) || !(height > 0)) return null;
+  const point = { x: frame.x + width / 2, y: frame.y + height / 2 };
+  const list = typeof displays === "function" ? displays() : displays;
+  if (!displayContainingPoint(point, list)) return null;
+  return point;
 }
 
 // One personal bridge operation. Never forward the caller's options to a move.
@@ -43,7 +67,10 @@ export async function pointAtControl(input, displays, call) {
     throw new Error(checked.error || "Use only pid, window_id and session to identify the window.");
   }
   const target = checked.arguments;
-  const read = () => call("get_window_state", { ...target, tree_format: "elements", include_screenshot: false });
+  const query = name.trim().includes("|") ? undefined : name.trim();
+  const read = () => call("get_window_state", {
+    ...target, tree_format: "elements", include_screenshot: false, ...(query ? { query } : {}),
+  });
   const find = reply => control(reply, target, normalized(name), roleName(role));
   const initial = await read();
   if (initial?.structuredContent?.refusal) return initial;
@@ -52,12 +79,11 @@ export async function pointAtControl(input, displays, call) {
     const current = await read();
     if (current?.structuredContent?.refusal) return current;
     const fresh = find(current);
-    const frame = fresh?.frame;
-    if (frame && fresh.role === match.role && [frame.x, frame.y, frame.width, frame.height].every(Number.isFinite)
-        && frame.width > 0 && frame.height > 0) {
-      // AX positions are global screen points. A window target would select screenshot pixels.
+    const point = controlScreenPoint(fresh?.frame, displays);
+    if (point && fresh.role === match.role) {
+      // Screen points, no window target: a target would select screenshot pixels.
       const move = lentScreenArguments("move_cursor", {
-        x: frame.x + frame.width / 2, y: frame.y + frame.height / 2, scope: "window",
+        x: point.x, y: point.y, scope: "window",
         ...(target.session !== undefined ? { session: target.session } : {}),
       }, displays);
       if (!move.error) return call("move_cursor", move.arguments);

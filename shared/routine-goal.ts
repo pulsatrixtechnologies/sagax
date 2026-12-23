@@ -27,6 +27,8 @@ export interface RoutineGoal {
   checks?: number;
   /** Runs in a row whose progress note did not change. */
   stalled?: number;
+  /** Delay used after the last consecutive block, including across restarts. */
+  blockedDelayMs?: number;
   /** The next check the bot chose, if any. */
   nextCheckAt?: number;
   /** When the last run checked it. */
@@ -171,6 +173,7 @@ export function loadRoutineGoal(value: unknown): RoutineGoal | undefined {
     lastCheckedAt: finiteTime(goal.lastCheckedAt),
     checks: count(goal.checks),
     stalled: count(goal.stalled),
+    blockedDelayMs: count(goal.blockedDelayMs),
   };
   for (const [key, field] of Object.entries(fields)) if (field !== undefined) (out as unknown as Record<string, number>)[key] = field;
   if (typeof goal.progress === "string" && goal.progress.trim()) out.progress = goal.progress.trim().slice(0, ROUTINE_GOAL_PROGRESS_CHARS);
@@ -314,6 +317,7 @@ export function expireGoal(goal: RoutineGoal, now: number): { goal: RoutineGoal;
 export function stepGoal(goal: RoutineGoal, report: GoalReport, now: number): GoalStep {
   const next: RoutineGoal = { ...goal, checks: (goal.checks ?? 0) + 1, lastCheckedAt: now };
   delete next.nextCheckAt;
+  delete next.blockedDelayMs;
   const note = report.note;
   // No note says nothing moved: it never resets the count (the 78,95 % case,
   // where the bot sometimes skipped its note and the alert never rang).
@@ -331,9 +335,15 @@ export function stepGoal(goal: RoutineGoal, report: GoalReport, now: number): Go
     next.expiredAt = now;
     return { goal: next, stop: true, problem: `The goal's deadline passed before it was reached${next.progress ? `. Last progress: ${next.progress}` : ""}` };
   }
-  if (report.nextCheckAt !== undefined) {
+  let at = report.nextCheckAt;
+  if (report.status === "blocked") {
+    const backoff = clampNextCheck(now + 2 * (goal.blockedDelayMs ?? 0), now);
+    at = Math.max(at ?? now, backoff);
+    next.blockedDelayMs = at - now;
+  }
+  if (at !== undefined) {
     // Never past the deadline: the last check lands on it.
-    next.nextCheckAt = goal.deadline ? Math.min(report.nextCheckAt, Math.max(goal.deadline, now + ROUTINE_GOAL_MIN_CHECK_MS)) : report.nextCheckAt;
+    next.nextCheckAt = goal.deadline ? Math.min(at, Math.max(goal.deadline, now + ROUTINE_GOAL_MIN_CHECK_MS)) : at;
   }
   if (report.status === "blocked") {
     return { goal: next, stop: false, problem: `The goal is blocked${note ? `: ${note}` : ""}` };
@@ -363,6 +373,7 @@ export function routineGoalBlock(goal: RoutineGoal, now: number): string {
     "Always end with these two lines (they are removed from your report):",
     "GOAL_STATUS: achieved | in_progress | blocked: <short progress note, a number when there is one>",
     "NEXT_CHECK: in <N>m|h|d, or an RFC 3339 time with its offset (when to look again; omit when achieved)",
+    "If a website temporarily blocks you, report blocked and respect its retry time. Before retrying a booking, check for an existing confirmation. Once confirmed, report achieved without booking again.",
     "Say achieved only when the goal is verifiably met; the routine then stops by itself.",
   );
   return lines.join("\n");

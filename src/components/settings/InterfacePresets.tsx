@@ -1,11 +1,10 @@
 import type { ReactNode } from "react";
-import { INTERFACE_LAYOUTS, useInterfaceLayout, layoutOfferedOn } from "@/lib/interface-layout";
+import { INTERFACE_LAYOUTS, useInterfaceLayout } from "@/lib/interface-layout";
 import { INTERFACE_PRESETS, applyAppearance, presetForFamily, selectedAppearance, hasCustomAppearance } from "@/lib/interface-presets";
-import { useSidebarViewport } from "@/lib/sidebar-preferences";
 import { findFamily, type SkinFamilyId } from "@/lib/skin-families";
-import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useConfirm } from "../ConfirmProvider";
+import { SettingBadge, useSettingChanged } from "./SettingsNews";
 import { SettingsGroup } from "../SettingsPrimitives";
 import { SkinPicker } from "../SkinPicker";
 
@@ -15,7 +14,7 @@ function PresetMiniature({ family }: { family: SkinFamilyId }) {
   return (
     <>
       {layout.left === "bots" && (
-        <div className="flex w-[28px] shrink-0 flex-col gap-[3px] border-r border-hairline bg-panel p-[4px]">
+        <div data-mini-sidebar="" className="flex w-[28px] shrink-0 flex-col gap-[3px] border-r border-hairline bg-panel p-[4px]">
           {layout.pinnedAs === "grid" ? (
             <span className="grid grid-cols-2 gap-[3px]">
               <span className="h-[9px] rounded-sm bg-accent/70" /><span className="h-[9px] rounded-sm bg-raised" />
@@ -54,16 +53,9 @@ function PresetMiniature({ family }: { family: SkinFamilyId }) {
           </div>
         </>
       )}
-      <div className={cn("flex min-w-0 flex-1 flex-col gap-[4px] p-[6px]", layout.column === "centered" && "mx-[10%] border-x border-hairline")}>
+      <div className="flex min-w-0 flex-1 flex-col gap-[4px] p-[6px]">
         {layout.top === "pill" && <span className="mx-auto h-[6px] w-[26px] rounded-full bg-raised ring-1 ring-hairline" />}
         {layout.top === "breadcrumb" && <span className="h-[3px] w-[45%] rounded-full bg-ink-secondary/40" />}
-        {layout.top === "rounds" && (
-          <span className="mx-auto flex gap-[4px]">
-            <span className="size-[7px] rounded-full bg-raised ring-1 ring-hairline" />
-            <span className="size-[7px] rounded-full bg-accent" />
-            <span className="size-[7px] rounded-full bg-raised ring-1 ring-hairline" />
-          </span>
-        )}
         {layout.top === "threadHead" && (
           <span className="flex items-center gap-[3px]">
             <span className="size-[8px] rounded-full bg-accent" />
@@ -84,13 +76,6 @@ function PresetMiniature({ family }: { family: SkinFamilyId }) {
         ) : (
           <span className="mt-auto h-[11px] rounded-full bg-inset ring-1 ring-hairline" />
         )}
-        {layout.under === "tabs" && (
-          <span className="flex justify-center gap-[6px]">
-            <span className="h-[3px] w-[16px] rounded-full bg-accent/70" />
-            <span className="h-[3px] w-[16px] rounded-full bg-ink-secondary/30" />
-            <span className="h-[3px] w-[16px] rounded-full bg-ink-secondary/30" />
-          </span>
-        )}
       </div>
     </>
   );
@@ -99,7 +84,7 @@ function PresetMiniature({ family }: { family: SkinFamilyId }) {
 export function InterfacePresets({ children }: { children?: ReactNode }) {
   const confirm = useConfirm();
   const layout = useInterfaceLayout();
-  const viewport = useSidebarViewport();
+  const changed = useSettingChanged();
   const apply = async (family: SkinFamilyId) => {
     if (hasCustomAppearance() && !await confirm({
       title: t("settings.presets.confirmTitle"),
@@ -107,13 +92,13 @@ export function InterfacePresets({ children }: { children?: ReactNode }) {
       confirmLabel: t("settings.presets.confirmApply"),
     })) return;
     applyAppearance(family);
+    changed("interfacePresets");
   };
   return (
-    <SettingsGroup title={t("settings.group.appearance")} groupId="theme">
+    <SettingsGroup title={t("settings.group.themeColors")} groupId="theme" accessory={<SettingBadge id="interfacePresets" />}>
       <div data-settings-row="interfacePresets" data-settings-keywords={t("settings.presets.keywords")} className="px-3 pb-1 pt-2">
         <SkinPicker only="themes" customizeOpen={false} appearance={{
           preview: (family) => <PresetMiniature family={family} />,
-          offered: (family) => layoutOfferedOn(presetForFamily(family).layout, viewport),
           layoutName: layout.id === "sagax" ? "Sagax" : findFamily(INTERFACE_PRESETS[layout.id].theme)!.name,
           selected: (family) => selectedAppearance(layout.id, family),
           apply,

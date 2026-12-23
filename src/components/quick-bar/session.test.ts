@@ -76,7 +76,7 @@ it("holds what was picked for this conversation only, shows it as chips and send
   const act = (action: Parameters<typeof handleQuickAction>[0], current = session, viewer = "local-owner") =>
     handleQuickAction(action, current, bots, viewer, false, dispatch, vi.fn())!;
   const target = { viewer: "local-owner", botId: "wren", threadId: session.threadId };
-  const element = { kind: "element", app: "Sheets", title: "Open tickets", text: "" } as const;
+  const element = { kind: "element", app: "Sheets", icon: "iVBORw0KGgo=", title: "Open tickets", text: "" } as const;
   // A pick made for another bot, another topic or another person never lands here, nor does one with nothing in it.
   for (const wrong of [{ ...target, botId: "finch" }, { ...target, threadId: "elsewhere" }, { ...target, viewer: "bea" }]) {
     expect(act({ kind: "picked", target: wrong, pick: element }).picks).toBeUndefined();
@@ -91,7 +91,7 @@ it("holds what was picked for this conversation only, shows it as chips and send
   expect(one.note).toBeUndefined();
   const two = act({ kind: "picked", target, pick: { kind: "element", app: "Notes", title: "Draft", text: "first line\nsecond  line" } }, one);
   expect(pickChips(two.picks)).toEqual([
-    { id: two.picks![0]!.id, app: "Sheets", label: "Open tickets", quoted: false },
+    { id: two.picks![0]!.id, app: "Sheets", icon: element.icon, label: "Open tickets", quoted: false },
     { id: two.picks![1]!.id, app: "Notes", label: "first line second line", quoted: true },
   ]);
   expect(act({ kind: "pickEnd", reason: "picked" }, two).picks).toHaveLength(2);

@@ -215,10 +215,12 @@ describe("CI concurrency", () => {
     const scope = workflow.jobs.static.steps.find((step: { id?: string }) => step.id === "scope");
     expect(scope.env).toEqual({ GH_TOKEN: "${{ github.token }}" });
     // known-failures reads the previous main run's sightings and opens the
-    // regression issues; nothing else gets more than the workflow's read.
+    // regression issues; ui-smoke's tracking step does the same for renderer
+    // smoke results; nothing else gets more than the workflow's read.
     expect(workflow.jobs["known-failures"].permissions).toEqual({ contents: "read", actions: "read", issues: "write" });
+    expect(workflow.jobs["ui-smoke"].permissions).toEqual({ contents: "read", issues: "write" });
     for (const [name, job] of Object.entries(workflow.jobs) as [string, { permissions?: unknown }][]) {
-      if (name !== "static" && name !== "known-failures") expect(job.permissions, name).toBeUndefined();
+      if (name !== "static" && name !== "known-failures" && name !== "ui-smoke") expect(job.permissions, name).toBeUndefined();
     }
   });
 

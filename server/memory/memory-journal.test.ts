@@ -25,6 +25,8 @@ import {
   recordMemoryChange,
   resetMemoryJournalState,
   revertMemoryChange,
+  settleOpenTurnFile,
+  type MemoryWritten,
   trimMemoryJournal,
   unifiedDiff,
 } from "./memory-journal.ts";
@@ -350,6 +352,49 @@ describe("revertMemoryChange", () => {
     }
     recordMemoryChange(bot, { path: "HEARTBEAT.md", actor: "person", via: "editor", before: "a", after: "b" });
     expect(seen).toEqual([`${bot}:HEARTBEAT.md`]);
+  });
+
+  it("tells its listeners which turns may have written it: the one whose tool did, or every one under way", () => {
+    const bot = freshBot();
+    ensureWorkspace(bot);
+    const file = join(workspaceDir(bot), "HEARTBEAT.md");
+    const seen: MemoryWritten[] = [];
+    const stop = onMemoryChange((botId, path, written) => { if (botId === bot && path === "HEARTBEAT.md") seen.push(written); });
+    const told = () => seen.splice(0).map(({ after, via, threads }) => [after, via, [...threads].sort()]);
+    try {
+      journalMemoryWrite(bot, "HEARTBEAT.md", "- one\n", { actor: "bot", via: "tool", threadId: "mail" });
+      expect(told()).toEqual([["- one\n", "tool", ["mail"]]]);
+      journalMemoryWrite(bot, "HEARTBEAT.md", "- two\n", { actor: "person", via: "ui", threadId: "mail" });
+      expect(told(), "the person's").toEqual([["- two\n", "ui", []]]);
+      beginMemoryTurn(bot, "mail");
+      settleOpenTurnFile(bot, "HEARTBEAT.md");
+      expect(told()).toEqual([]);
+      // with the turn's own file tools, found by what comes first
+      writeFileSync(file, "- three\n");
+      settleOpenTurnFile(bot, "HEARTBEAT.md");
+      expect(told(), "a read of it meanwhile").toEqual([["- three\n", "turn", ["mail"]]]);
+      writeFileSync(file, "- four\n\n");
+      beginMemoryTurn(bot, "home");
+      expect(told(), "another turn that starts").toEqual([["- four\n\n", "disk", ["mail"]]]);
+      writeFileSync(file, "- five\n\n\n");
+      endMemoryTurn("home");
+      expect(told(), "another turn that ends").toEqual([["- five\n\n\n", "turn", ["home", "mail"]]]);
+      rmSync(file);
+      endMemoryTurn("mail");
+      expect(told()).toEqual([[null, "turn", ["mail"]]]);
+      writeFileSync(file, "- six\n");
+      settleOpenTurnFile(bot, "HEARTBEAT.md");
+      expect(told(), "no turn under way: nobody's yet").toEqual([]);
+      beginMemoryTurn(bot, "home");
+      writeFileSync(file, "- seven, longer\n");
+      endMemoryTurn("home");
+      expect(told().at(-1)).toEqual(["- seven, longer\n", "turn", ["home"]]);
+      writeFileSync(file, "- eight, longer still\n");
+      beginMemoryTurn(bot, "mail");
+      expect(told(), "written between two turns: the person's, not the one that starts").toEqual([["- eight, longer still\n", "disk", []]]);
+    } finally {
+      stop();
+    }
   });
 
   it("empties MEMORY.md rather than deleting it when reverting its creation", async () => {

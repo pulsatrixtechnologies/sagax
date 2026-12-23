@@ -68,7 +68,7 @@ final class SkinsTests: XCTestCase {
     }
 
     func testLightAndDarkNature() {
-        let light: Set<SkinID> = [.pulsatrixLight, .atelier, .lagoon, .linen, .daylight, .retro98]
+        let light: Set<SkinID> = [.sagaxLight, .pulsatrixLight, .atelier, .lagoon, .linen, .daylight, .retro98]
         for id in SkinID.allCases {
             XCTAssertEqual(id.isDark, !light.contains(id), id.rawValue)
             // bubble text follows the surface it sits on, never the phone
@@ -78,20 +78,23 @@ final class SkinsTests: XCTestCase {
 
     func testSelection() {
         var s = ThemeSelection()
-        XCTAssertEqual(s.mode, .system, "Settings reads System · Black")
-        XCTAssertEqual(s.skin(deviceDark: false), .black, "the default is the reference look, Black, on a light phone too")
-        XCTAssertEqual(s.skin(deviceDark: true), .black)
+        XCTAssertEqual(s.mode, .system)
+        XCTAssertEqual(s.skin(deviceDark: false), .sagaxLight, "the default follows the phone")
+        XCTAssertEqual(s.skin(deviceDark: true), .sagaxDark)
+        XCTAssertFalse(s.pinsAppearance)
+        s.lightSkin = .black
+        s.darkSkin = .black
         XCTAssertTrue(s.pinsAppearance, "Black twice pins the window dark: status bar and keyboard match the references")
         s.lightSkin = ThemeSelection.suggestedLight
         XCTAssertEqual(s.skin(deviceDark: true), .black)
-        XCTAssertEqual(s.skin(deviceDark: false), .pulsatrixLight)
+        XCTAssertEqual(s.skin(deviceDark: false), .sagaxLight)
         XCTAssertFalse(s.pinsAppearance)
         s.mode = .fixed
         s.fixedSkin = .black
         XCTAssertEqual(s.skin(deviceDark: false), .black, "Owner's case: a light phone keeps Black whole")
         XCTAssertTrue(s.pinsAppearance)
         s.mode = .computer
-        XCTAssertEqual(s.skin(deviceDark: false), .pulsatrixLight, "no computer answer yet: follow the system pair")
+        XCTAssertEqual(s.skin(deviceDark: false), .sagaxLight, "no computer answer yet: follow the system pair")
         s.computerSkin = .foundry
         s.computerFont = .serif
         XCTAssertEqual(s.skin(deviceDark: false), .foundry)
@@ -101,7 +104,7 @@ final class SkinsTests: XCTestCase {
     }
 
     func testMigration() {
-        XCTAssertEqual(ThemeSelection.migrating(appearanceMode: nil, tone: nil).skin(deviceDark: false), .black, "never chose: Black")
+        XCTAssertEqual(ThemeSelection.migrating(appearanceMode: nil, tone: nil).skin(deviceDark: false), .sagaxLight, "never chose: the default")
         let dark = ThemeSelection.migrating(appearanceMode: "dark", tone: "dim")
         XCTAssertEqual(dark.mode, .fixed)
         XCTAssertEqual(dark.skin(deviceDark: false), .dim)
@@ -121,8 +124,8 @@ final class SkinsTests: XCTestCase {
         XCTAssertEqual(ComputerAppearance(preferences: ["omb-skin": "meadow"]).tint, .green)
         XCTAssertNil(ComputerAppearance(preferences: ["omb-skin": "retro98", "omb-skin-tint": "red"]).tint, "a tint the family lacks is dropped")
         XCTAssertEqual(ComputerAppearance(preferences: ["omb-skin": "retro98", "omb-skin-tint": "xp"]).tint, .xp)
-        XCTAssertEqual(ComputerAppearance(preferences: [:]).skin, .pulsatrix, "the desktop's default")
-        XCTAssertEqual(ComputerAppearance(preferences: ["omb-skin": "black"]).skin, .pulsatrix, "phone-only ids are not desktop skins")
+        XCTAssertEqual(ComputerAppearance(preferences: [:]).skin, .sagaxDark, "the desktop's default")
+        XCTAssertEqual(ComputerAppearance(preferences: ["omb-skin": "black"]).skin, .sagaxDark, "phone-only ids are not desktop skins")
         let written = ComputerAppearance.preferences(skin: .black, font: .skin, retroUnlocked: false)
         XCTAssertEqual(written["omb-skin"], "midnight")
         XCTAssertNil(written["omb.retro98.on"])
@@ -135,12 +138,12 @@ final class SkinsTests: XCTestCase {
         XCTAssertFalse(SkinID.visible(retroUnlocked: false, active: .retro98).contains(.retro98))
         XCTAssertFalse(SkinID.visible(retroUnlocked: true).contains(.retro98))
         // the legacy skins are worn as a base and a colour, never listed
-        XCTAssertEqual(Set(SkinID.visible(retroUnlocked: true)), [.black, .dim, .pulsatrix, .pulsatrixLight, .midnight, .atelier, .foundry, .daylight])
+        XCTAssertEqual(Set(SkinID.visible(retroUnlocked: true)), [.black, .dim, .sagaxDark, .sagaxLight, .pulsatrix, .pulsatrixLight, .midnight, .atelier, .foundry, .daylight])
     }
 
     func testSharedDefaults() throws {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: "skins-tests-\(UUID().uuidString)"))
-        XCTAssertEqual(SharedThemeKeys.skin(in: defaults, deviceDark: false), .black, "nothing written yet: the default, Black")
+        XCTAssertEqual(SharedThemeKeys.skin(in: defaults, deviceDark: false), .sagaxLight, "nothing written yet: the default")
         var s = ThemeSelection(lightSkin: .atelier, darkSkin: .dusk)
         SharedThemeKeys.write(s, resolvedFixed: nil, to: defaults)
         XCTAssertEqual(SharedThemeKeys.skin(in: defaults, deviceDark: false), .atelier)

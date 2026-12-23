@@ -54,6 +54,15 @@ vi.mock("shiki/engine/javascript", () => ({
 beforeEach(() => { vi.spyOn(threadFiles, "useThreadCitationAccess").mockReturnValue(true); });
 afterEach(() => { vi.mocked(threadFiles.useThreadCitationAccess).mockRestore(); });
 
+it("separates reply sections without adding space above the first heading", () => {
+  const text = "## Status\n\nReady\n\n### Next steps\n\n- Review\n- Publish";
+  const html = renderToStaticMarkup(createElement(ChatMarkdown, { text }));
+  expect(html.match(/role="heading"/g)).toHaveLength(2);
+  const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  expect(css).toMatch(/\.chat-md > \[role="heading"\] \{\s*margin-top: 1rem;/);
+  expect(css).toMatch(/\.chat-md > \[role="heading"\]:first-child \{\s*margin-top: 0;/);
+});
+
 describe("mention highlighting", () => {
   const mentionPeers = [{ name: "Atlas" }, { name: "調査担当" }];
   it("carries bot colors into Markdown without coloring everyone as a bot", () => {

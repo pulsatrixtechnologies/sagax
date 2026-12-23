@@ -140,8 +140,10 @@ export type RoutinePrecheckVerdict =
    * `proactive` (#4250, S5): the wake identity of a code check that stands
    * for a proactive kind (a Flow watch, the checklist): the run carries it
    * as a proactive wake did (its topic, its watches, the reads its yes
-   * covers), so its feedback, its exits and its attention stay the same. */
-  | { wake: true; note?: string; proactive?: RoutineRunProactive }
+   * covers), so its feedback, its exits and its attention stay the same.
+   * `confined`: what it found was left by a confined turn, so the run is
+   * confined (server/index-leaves/botmailConfined.ts). */
+  | { wake: true; note?: string; proactive?: RoutineRunProactive; confined?: true }
   | { wake: false; reason: string };
 
 /** Hard cap for one evaluation, so a pre-check never holds the scheduler. */
@@ -292,7 +294,7 @@ export async function runRoutinePrecheck(
     }
     if (verdict.wake) {
       const note = typeof verdict.note === "string" ? verdict.note.slice(0, ROUTINE_WATCH_LIMITS.maxNoteChars) : "";
-      const proactive = verdict.proactive ? { proactive: structuredClone(verdict.proactive) } : {};
+      const proactive = { ...(verdict.proactive ? { proactive: structuredClone(verdict.proactive) } : {}), ...(verdict.confined ? { confined: true as const } : {}) };
       return note ? { wake: true, note, ...proactive } : { wake: true, ...proactive };
     }
     return { wake: false, reason: String(verdict.reason ?? "Nothing to report").slice(0, 200) };

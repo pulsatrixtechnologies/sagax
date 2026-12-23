@@ -8,6 +8,7 @@ describe("effortLabel", () => {
   });
 
   it("capitalizes ordinary levels", () => {
+    expect(effortLabel("persistent")).toBe("Persistent");
     expect(effortLabel("high")).toBe("High");
     expect(effortLabel("xhigh")).toBe("X-High");
   });

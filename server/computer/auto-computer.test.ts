@@ -178,6 +178,7 @@ describe("Auto guidance (prompt fixture)", () => {
     expect(text).toContain("switch again mid-task");
     expect(text).toContain("point_at_control when listed");
     expect(text).toContain("point at it with move_cursor, never a text-only answer");
+    expect(text).toContain("Report the display only if drawing was confirmed");
   });
 
   it("keeps the per-message line short and free of the rules (2026-10-20 perf parity)", () => {

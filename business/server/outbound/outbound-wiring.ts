@@ -1,5 +1,5 @@
-// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
-// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE and business/ADDITIONAL-PERMISSION.md.
+// SPDX-License-Identifier: LicenseRef-Sagax-Public-1.0
+// Copyright 2026 Pulsatrix Technologies inc. See business/LICENSE.
 // R13 wiring (parité the reference design V4, 59, 83), kept out of server/index.ts: the
 // phone call cards (business/server/outbound/outbound-calls.ts) and the purchase cards of the
 // payment vault (server/vault/credential-vault.ts) in the conversation, the

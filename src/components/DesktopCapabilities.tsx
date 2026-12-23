@@ -1,7 +1,17 @@
 import { createContext, useMemo, useContext, useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { cacheDesktopCapabilities, initialDesktopCapabilities, loadDesktopCapabilities } from "@/lib/desktop";
+import { PanelLeft } from "lucide-react";
+import { t } from "@/lib/i18n";
+import { useInterfaceLayout } from "@/lib/interface-layout";
+import { toggleSidebarCollapsed, useSidebarDensity, useSidebarViewport } from "@/lib/sidebar-preferences";
+import { useUiLayout } from "@/lib/ui-layout/preference";
+import { sidebarHeadOrder } from "@/lib/ui-layout/sidebar-order";
+import { useRetroSkin } from "./RetroChromeHost";
+import { UiMovable } from "./ui-customize/UiMovable";
+import { useUiCustomize } from "./ui-customize/UiCustomizeMode";
 
 type DesktopState = {
+  sidebarInStrip?: boolean;
   capabilities: DesktopCapabilities;
   ready: boolean;
 };
@@ -45,22 +55,65 @@ export function useDesktopStrip() {
   return useContext(StripContext);
 }
 
-/** The main shell owns the caption. Its children now have the same usable
- * area as a natively framed window. Detached windows retain their insets. */
+// Keep the same focus target when the list folds. The drag region is a
+// earlier sibling so the button and its Customize controls win hit testing.
+function MacSidebarButton() {
+  const expanded = useSidebarDensity() !== "icons";
+  const { left } = useInterfaceLayout();
+  const customize = useUiCustomize();
+  const layout = useUiLayout();
+  const order = sidebarHeadOrder((customize.active ? customize.draft : layout).zones.sidebar);
+  const slot = order.indexOf("collapse");
+  if (slot < 0) return null;
+  // Keep clear of Search even at the minimum sidebar width. When folded,
+  // the 88px bot rail ends just before the toggle, history follows it.
+  const offset = expanded ? slot * 16 : left === "bots" ? 16 : 0;
+  const label = t(expanded ? "sidebar.collapse" : "sidebar.expand");
+  return (
+    <div className="window-no-drag absolute left-20 top-[9px] z-30 flex items-center pr-2" style={{ marginLeft: offset }}>
+      <UiMovable zoneId="sidebar" id="collapse" label={t("ui.customize.item.collapse")} list={order} inertContent>
+        <button type="button" data-mac-sidebar="" aria-expanded={expanded} aria-label={label} title={label}
+          className="flex size-7 items-center justify-center rounded-md text-ink-secondary hover:bg-raised hover:text-ink focus-visible:-outline-offset-2!"
+          onClick={() => toggleSidebarCollapsed()}>
+          <PanelLeft size={18} strokeWidth={1.75} aria-hidden="true" />
+        </button>
+      </UiMovable>
+    </div>
+  );
+}
+
+/** Only Windows has a separate caption. Mac children still own their drag
+ * regions and the space around the inset window buttons. */
 export function DesktopStrip({ children }: { children: ReactNode }) {
   const desktop = useDesktopCapabilities();
   const chrome = desktop.capabilities.windowChrome;
+  const retro = useRetroSkin();
+  const viewport = useSidebarViewport();
+  const layout = useInterfaceLayout();
+  // In Customize, let the expanded bot list render all three movable
+  // controls in its ordered flex row, including their grips and hide buttons.
+  const density = useSidebarDensity();
+  const customize = useUiCustomize();
+  const inlineToggle = customize.active && layout.left === "bots" && density !== "icons";
+  const sidebarInStrip = !inlineToggle && chrome === "mac-inset" && !retro && viewport === "wide";
   const content = useMemo<DesktopState>(() => ({
-    ...desktop, capabilities: { ...desktop.capabilities, windowChrome: "native" },
-  }), [desktop]);
+    ...desktop, sidebarInStrip,
+    capabilities: chrome === "win-caption" ? { ...desktop.capabilities, windowChrome: "native" } : desktop.capabilities,
+  }), [desktop, sidebarInStrip, chrome]);
   if (chrome !== "win-caption" && chrome !== "mac-inset") return children;
   return (
     <StripContext value>
-      <div data-desktop-strip={chrome} className="flex h-[28px] shrink-0 bg-panel shadow-[inset_0_-1px_var(--color-hairline)]">
-        <div {...captionChrome(chrome).dragProps}
-          className={chrome === "mac-inset" ? "ml-24 min-w-12 flex-1" : "mr-[132px] min-w-12 flex-1"} />
-      </div>
+      {chrome === "win-caption" ? (
+        <div data-desktop-strip={chrome} className="flex h-[28px] shrink-0 bg-panel shadow-[inset_0_-1px_var(--color-hairline)]">
+          <div {...captionChrome(chrome).dragProps} className="mr-[132px] min-w-12 flex-1" />
+        </div>
+      ) : (
+        <div data-desktop-strip={chrome} {...captionChrome(chrome).dragProps}
+          className="pointer-events-none absolute left-0 top-0 h-11 w-20" />
+      )}
       <DesktopContext value={content}>{children}</DesktopContext>
+      {/* Blink subtracts no-drag regions in DOM order, after the headers. */}
+      {sidebarInStrip && <MacSidebarButton />}
     </StripContext>
   );
 }

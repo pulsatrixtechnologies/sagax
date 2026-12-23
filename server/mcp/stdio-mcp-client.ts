@@ -12,6 +12,7 @@ import { type ChildProcessWithoutNullStreams } from "node:child_process";
 import { spawnChild } from "../process/spawn-helper.ts";
 import { REMOTE_MCP_STARTUP_MS } from "./mcp-http.ts";
 import { joinTextRuns, mcpContentToPiContent, type PiToolContent } from "./mcp-tool-content.ts";
+import { tooLargeText, type SkippedMessage } from "./oversize-message.ts";
 import { attachStdioFrameReader, type AttachedStdioFrames } from "./stdio-frame-reader.ts";
 import { withoutSignIns } from "../drivers/pi-sign-in-env.ts";
 
@@ -109,7 +110,7 @@ export class StdioMcp {
     // past it while still unfinished halts the stream too.
     const frames = attachStdioFrameReader(child.stdout, (frame) => this.onFrame(frame), undefined, {
       maxFrameBytes: MCP_MAX_FRAME_BYTES,
-      onFrameTooLarge: () => disconnect(new Error(`MCP frame exceeded ${MCP_MAX_FRAME_BYTES} bytes`)),
+      onOversizedFrame: (message) => this.onOversized(message),
     });
     this.frames = frames;
     child.on("error", disconnect);
@@ -139,6 +140,21 @@ export class StdioMcp {
       child.kill();
     } catch {
       /* already gone */
+    }
+  }
+
+  /** #9768: an answer over the size limit fails its own request; the server
+   * stays connected. One that names no request fails those waiting. */
+  private onOversized({ id, method }: SkippedMessage): void {
+    const tooLarge = new Error(tooLargeText(MCP_MAX_FRAME_BYTES));
+    // The server's own request: answered as any other it sends.
+    if (method) {
+      if (id !== undefined) this.onFrame(JSON.stringify({ id, method: "oversized" }));
+    } else if (id === undefined) {
+      this.failAll(tooLarge);
+    } else if (typeof id === "number") {
+      this.pending.get(id)?.reject(tooLarge);
+      this.pending.delete(id);
     }
   }
 
@@ -280,7 +296,7 @@ export class StdioMcp {
   /** tools/call → Pi content. Every block the server sent is kept in a form the model reads (mcp-tool-content.ts),
    * and text is bounded so a remote server cannot flood the model context. Text within its bound keeps its place
    * among the images; text cut short comes first, as one block, with the images after it. */
-  async callTool(name: string, args: unknown, signal?: AbortSignal): Promise<{ content: PiToolContent[]; isError: boolean }> {
+  async callTool(name: string, args: unknown, signal?: AbortSignal, folder?: string): Promise<{ content: PiToolContent[]; isError: boolean }> {
     if (!signal?.aborted && (!this.child || this.reconnecting)) {
       await this.reconnect();
       // A long tool call must not consume the next catalog refresh's budget.
@@ -292,7 +308,7 @@ export class StdioMcp {
       MCP_TOOL_TIMEOUT_MS,
       signal,
     )) as { content?: unknown; structuredContent?: unknown; isError?: boolean } | undefined;
-    const converted = mcpContentToPiContent(res?.content);
+    const converted = await mcpContentToPiContent(res?.content, folder);
     const text = converted.flatMap((item) => (item.type === "text" ? [item.text] : [])).join("\n");
     const images = converted.filter((item) => item.type === "image");
     // A structured result with no content blocks is shown as its JSON, so the model reads it too.

@@ -553,7 +553,8 @@ shows it; the system prompt says so (`WIDGET_SELF_CHECK_PROMPT`).
   fresh hidden conversation by default (about 5 100 tokens instead of 9 300
   after a few jobs); it continues one only when the caller passes
   `thread_id` (one of its own). Bots calling `send_prompt` keep one
-  conversation per pair. `sagax_send` continues the hidden thread unless
+  conversation per pair, and a confined turn's requests one of their own
+  (`server/index-leaves/botRequestConversation.ts`). `sagax_send` continues the hidden thread unless
   `newThread: true`, and honours a `threadId` as given: the one `sagax_bots`
   lists is the person's own visible conversation.
 - A conversation that buzzed the phones and is then read anywhere sends
@@ -1235,7 +1236,14 @@ restores its words and citation alongside the current draft.
 Local absolute file and directory links offer the existing file-manager
 reveal action directly (#4483), without first attempting a download. On
 macOS it reads Show in Finder, on Windows Show in Explorer. The native
-bridge validates the path and reports a missing target. The same reveal is
+bridge validates the path and reports a missing target. For a cited local
+file, the existing file menu adds Save a copy after reveal. Right-click,
+the Menu key and Shift+F10 open it. Escape restores focus to the file.
+The desktop bridge checks availability on each opening. Folders and
+missing files omit Save a copy. The system dialog lets the person choose
+the destination. Cancellation is silent and copying onto the source or a
+hard link leaves its bytes intact. See the [menu captures](../mockups/save-copy/).
+The same pair of actions is
 on the organization server's page drawn by this desktop app (#5018,
 `revealInFolder` in `BUNDLED_EXTRA`); a paired remote client keeps using
 server file access instead of opening a server path locally.

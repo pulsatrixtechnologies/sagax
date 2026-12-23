@@ -70,7 +70,7 @@ export function ChatViewShell(m: Record<string, any>) {
     quoteEarlier, streamEngine, streamDrawn, earlierConversations, conversationsOpen, toggleConversations,
     editingId, setEditingId, startEdit, cancelEdit, submitEdit,
     lastUserMessage, lastUserMessageHasAttachments, activity, onCall, liveShown, popping, presenceVisible,
-    announcement, busySince, regenerate, threadLink, latestPageVersion, botPill, chatHeader, chatWindow, bubbleStyle, accentCards, Root, preview,
+    announcement, busySince, regenerate, threadLink, latestPageVersion, botPill, chatHeader, chatWindow, bubbleStyle, accentOffered, Root, preview,
   } = m;
   const railFits = useRailFits(scrollRef, runCardOpen);
   const chatColumnClassName = useChatColumnClass();
@@ -126,7 +126,7 @@ export function ChatViewShell(m: Record<string, any>) {
       data-page-beside={pageBeside ? "" : undefined}
       data-page-cover={pageCover ? "" : undefined}
       data-greeting-host={greetingHost ? "" : undefined}
-      data-chat-accent={accentCards ? "" : undefined}
+      data-chat-accent={accentOffered ? "" : undefined}
       style={bubbleStyle}
       className={cn(
         "app-glow relative isolate flex h-full min-w-0 flex-1 bg-app",
@@ -202,7 +202,7 @@ export function ChatViewShell(m: Record<string, any>) {
       <BackgroundEffectLayer paneRef={scrollRef} effect={backgroundEffect} />
       <div
         ref={scrollRef}
-        data-transcript-viewport=""
+        data-transcript-viewport="" data-chat-bubbles=""
         style={{ scrollPaddingTop: `calc(3.5rem + ${CHAT_EDGE_FADE_PX.top}px)`, scrollPaddingBottom: `calc(${composerDock.pad} + ${waitingOverlay.height}px)` }}
         data-virtual-root=""
         className={cn("h-full overflow-x-hidden overflow-y-auto overscroll-y-contain px-4 [overflow-anchor:none]", backgroundEffect && "relative")}

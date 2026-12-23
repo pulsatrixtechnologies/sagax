@@ -19,8 +19,8 @@ export interface ComposerPlaceholderInput {
    * chat header's pill and the bot panel say it. */
   botTitle?: string;
   /** The layout's own words for the empty box of a 1:1 conversation
-   * (src/lib/interface-layout.ts `composer.placeholder`): "Message" under
-   * the duet layout. Null or absent keeps "Message <name> · <role>". */
+   * (src/lib/interface-layout.ts `composer.placeholder`): "Reply…" under
+   * the claude layout. Null or absent keeps "Message <name> · <role>". */
   layout?: LocaleKey | null;
 }
 
@@ -52,6 +52,6 @@ export function botNameAndTitle(name: string, title?: string): string {
   return role ? `${name} · ${role}` : name;
 }
 
-function botPlaceholder(name: string, title?: string): string {
+export function botPlaceholder(name: string, title?: string): string {
   return name.trim() ? t("composer.placeholder.bot", { name: botNameAndTitle(name.trim(), title) }) : t("composer.placeholder.write");
 }

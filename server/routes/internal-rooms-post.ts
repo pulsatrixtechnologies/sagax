@@ -203,11 +203,12 @@ export async function handlePostToRoom(call: InternalRoomsCall): Promise<typeof 
         parked.filter((attachment) => attachment.kind !== "audio"),
       );
   }
-  // A current thread the person archived is hidden: the post opens a fresh current thread instead (room-post-thread.ts).
   // Classify only after room admission. The sender cannot declare a report.
   const run = call.activeRoutineRunForThread(fromThreadId);
   const scheduled = run?.triggerSource === "schedule" && !run.manual;
-  const posted = store.appendMessage(roomPostThread(store, room, message), {
+  const freshThreadId = roomPostThread(store, room, call.cloudGuestDriven(fromThreadId), poster.id);
+  const destination = freshThreadId ? { ...room, threadId: freshThreadId } : room;
+  const posted = store.appendMessage(destination.threadId, {
     role: "bot",
     kind: "text",
     text: message,
@@ -218,7 +219,15 @@ export async function handlePostToRoom(call: InternalRoomsCall): Promise<typeof 
   internalCapability.roomPosts = (internalCapability.roomPosts ?? 0) + 1;
   detachParkedAudio?.();
   store.patchGroup(room.id, { unread: true });
-  notifyRoomPost?.(room, poster, message, notify);
+  if (freshThreadId && typeof posted.text === "string") {
+    try {
+      store.titleGroupTaskFromFirstMessage(room.id, posted.text, freshThreadId);
+    } catch {
+      // The redacted post already landed. A title failure must not invite a retry.
+      console.warn("[rooms] Could not save the room post title");
+    }
+  }
+  notifyRoomPost?.(destination, poster, message, notify);
   // The same visibility contract the peer tools keep: whatever a bot
   // does elsewhere shows up in the conversation it is actually in.
   // The chip is settled — the post has already landed — and carries
@@ -229,12 +238,12 @@ export async function handlePostToRoom(call: InternalRoomsCall): Promise<typeof 
     role: "bot",
     kind: "activity",
     tool: { name: `Posted in ${room.name}`, ok: true },
-    comm: { groupId: room.id, withBotId: poster.id, withName: room.name, withColor: poster.color },
+    comm: { groupId: room.id, threadId: destination.threadId, withBotId: poster.id, withName: room.name, withColor: poster.color },
   };
   if (owner.group) chip.from = { botId: poster.id, name: poster.name, color: poster.color };
   store.appendMessage(fromThreadId, chip);
   // 2026-10-30: the room's other bots may act on a post that names
   // them; a chain of bots waking each other stops at the hop limit.
-  offerRoomPostToBots(room, poster, message, posted.id, Math.max(1, proactiveHopsFromThread(fromThreadId)));
+  offerRoomPostToBots(destination, poster, message, posted.id, Math.max(1, proactiveHopsFromThread(fromThreadId)));
   return json(res, 201, { ok: true, messageId: posted.id, roomName: room.name, attachedVoiceNote });
 }

@@ -73,7 +73,10 @@ enum DesktopSkinVariantData {
 
     /// SKIN_FAMILIES (src/lib/skin-families.ts).
     static let families: [Family] = [
-        Family(id: "pulsatrix", name: "Pulsatrix", tagline: "Perspicax's own look: neutral dark chrome, Geist and Pulsatrix blue.", secret: false, variants: [
+        Family(id: "sagax", name: "Sagax", tagline: "The colours of the Pulsatrix website: warm charcoal and amber, linen and ochre by day.", secret: false, variants: [
+            Variant(id: "basic", light: "sagax-light", dark: "sagax-dark", tint: nil, group: .color),
+        ]),
+        Family(id: "pulsatrix", name: "Pulsatrix Blue", tagline: "Perspicax's own look: neutral dark chrome, Geist and Pulsatrix blue.", secret: false, variants: [
             Variant(id: "basic", light: "pulsatrix-light", dark: "pulsatrix", tint: nil, group: .color),
             Variant(id: "red", light: "pulsatrix-light", dark: "pulsatrix", tint: .red, group: .color),
             Variant(id: "pink", light: "pulsatrix-light", dark: "pulsatrix", tint: .pink, group: .color),
@@ -188,6 +191,8 @@ enum DesktopSkinVariantData {
 
     /// Each base skin's swatch (--skin-swatch).
     static let baseSwatches: [String: String] = [
+        "sagax-light": "#8a5a00",
+        "sagax-dark": "#e0aa3e",
         "pulsatrix-light": "#2f62dd",
         "pulsatrix": "#3c76f4",
         "daylight": "#3a3a3a",

@@ -82,7 +82,9 @@ export interface InternalRoomsStore {
   patchTask(botId: string, threadId: string, patch: Record<string, unknown>): void;
   patchGroup(groupId: string, patch: Record<string, unknown>): InternalRoomsGroup | null | undefined;
   activeGroupTask(groupId: string): { archivedAt?: number } | null | undefined;
-  createGroupTask(groupId: string): { threadId: string } | null | undefined;
+  createGroupTask(groupId: string, title?: string, activate?: boolean, projectId?: string, openedByBotId?: string): { threadId: string } | null | undefined;
+  groupTaskByThread(groupId: string, threadId: string): { threadId: string; title: string; openedByBotId?: string } | null | undefined;
+  renameGroupTask(groupId: string, threadId: string, title: string): { threadId: string; title: string } | null | undefined;
   titleGroupTaskFromFirstMessage(groupId: string, text: string, threadId?: string): unknown;
   patchBot(botId: string, patch: Record<string, unknown>): InternalRoomsBot | null | undefined;
   createBot(input: Record<string, unknown>, opts?: { seedMessages?: boolean; approvalMode?: string }): InternalRoomsBot;
@@ -132,7 +134,7 @@ export interface InternalRoomsDeps {
   pollOnlyCaller(capability: InternalCapabilityView): boolean;
   peerSpeaker(fromBotId: string, fromThreadId?: string): unknown;
   cloudGuestDriven(threadId: string): boolean;
-  botmailConfined(threadId: string): boolean;
+  botmailConfined: ((threadId: string) => boolean) & { setOff(by: import("../index-leaves/botmailConfined.ts").SetOffBy): import("../index-leaves/botmailConfined.ts").SetOff };
   relayEnginesFor(bot: InternalRoomsBot, speaker: unknown, confined?: boolean): readonly RelayEngine[];
   approvalModeForBot(bot: InternalRoomsBot): ApprovalMode;
   /** One-arg owner lookup (index closes over the local operator id). */

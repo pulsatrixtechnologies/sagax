@@ -1,3 +1,4 @@
+import { SettingsDot } from "./SettingsNews";
 // The "▸" row of a Settings page (#4457) and who sees each sub-page. Apart
 // from settings-sub-pages.tsx (the sub-pages' content) so a page can draw its
 // rows without importing every sub-page.
@@ -37,7 +38,7 @@ export function SubPageEntry({ id, summary, cardId }: { id: SettingsSubPageId; s
       bare
       cardId={cardId ?? id}
       title={t(SETTINGS_SUB_PAGES[id].titleKey)}
-      summary={summary}
+      summary={id === "general.appearance" ? <>{summary}<SettingsDot section="general" /></> : summary}
       onOpen={() => scope.openSubPage(id)}
     />
   );

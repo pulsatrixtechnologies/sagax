@@ -182,10 +182,10 @@ describe("the light skins' shared rules", () => {
   });
 });
 
-// The Claude and Claude Duet families draw their interface in the closest free
+// The Claude family draws its interface in the closest free
 // face, never an app's own font: Schibsted Grotesk (SIL OFL 1.1), bundled
 // (nothing fetched at run time) and downloaded only when a skin names it.
-describe("the families' free face", () => {
+describe("the family's free face", () => {
   it("is declared once, from the bundled woff2, as a variable face, with its licence and notice", () => {
     const faces = [...STYLES.matchAll(/@font-face\s*\{([^}]*)\}/g)].map(([, body]) => body).filter((body) => body.includes('"Schibsted Grotesk"'));
     expect(faces).toHaveLength(1);

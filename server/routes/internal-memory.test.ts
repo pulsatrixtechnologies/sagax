@@ -366,6 +366,24 @@ describe("createInternalMemoryRoutes", () => {
     expect(pageSource).toHaveBeenCalledOnce();
   });
 
+  it("reads a page link pasted from the common domain of link-shared pages (#6380)", async () => {
+    const getPageByAddress = vi.fn((address: string) => address === "dashboard"
+      ? { id: "page-dashboard", botId: bot.id, threadId: "t-1", versions: [{ n: 1 }] } : null);
+    const route = createInternalMemoryRoutes(deps({
+      pageOrigin: () => "https://app.example.test",
+      pagesCommonDomain: () => "https://pages.example.test",
+      getPageByAddress,
+      pageSource: vi.fn(() => ({ content: "Dashboard" }) as never),
+    }));
+    const pasted = call(route, {
+      path: "/api/internal/page-comments",
+      capability: { botId: bot.id, threadId: "t-1", generation: "g-1" },
+      body: { page_id: "https://pages.example.test/pages/view/dashboard", action: "source" },
+    });
+    await pasted.run();
+    expect(pasted.sent).toEqual([{ status: 200, body: { pageId: "page-dashboard", content: "Dashboard" } }]);
+  });
+
   it("POST /api/internal/page-comments refuses rooms (409)", async () => {
     const route = createInternalMemoryRoutes(deps({
       groupByThread: () => ({ id: "g1", name: "Room", memberIds: ["bot-1"] }),

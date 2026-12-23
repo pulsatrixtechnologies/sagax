@@ -303,6 +303,8 @@ export interface AcpSupport {
    * returns an offered model, or null to keep today's strict behaviour. A
    * replaced, non-empty request is reported to the person as a notice. */
   fallbackModel?(sessionConfig: unknown, catalogDefault: string): string | null;
+  /** Match the requested model to the session's wire format before checking availability. */
+  normalizeSessionSelection?(turn: SendTurnInput, offered: readonly string[]): SendTurnInput;
   /** The environment variable this runtime reads its new-session default
    * model from. Set at spawn to the turn's model so session/new already runs
    * it and the separate model switch is skipped. It is not part of the spawn

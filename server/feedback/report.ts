@@ -5,8 +5,10 @@
 // request ids, the failed tool calls), what the app attached (version,
 // surface, page, OS, its own log) and what the server knows (its version,
 // the bot's engine and model, recent warnings). Every line passes through
-// the anonymizer. Pictures never leave: an image the person attached is only
+// the anonymizer, which replaces what it recognizes and can miss the rest:
+// the person reads the text before it leaves. Pictures never leave: an image the person attached is only
 // counted, since a picture cannot be anonymized.
+import { redactSecretsInText } from "../redact.ts";
 import { FEEDBACK_KIND_LABEL, FEEDBACK_LABEL, FEEDBACK_UNTRIAGED_LABEL, type FeedbackKind, type FeedbackPlatform, type FeedbackSource } from "../../shared/feedback.ts";
 import { anonymize, anonymizeLines, anonymizeTechnical, anonymizeToolName, anonymizeWords, maskUnknownNames, type AnonymizeNames } from "./anonymize.ts";
 import type { ChatFacts } from "./chat-facts.ts";
@@ -41,6 +43,32 @@ export interface FiledReport {
   title: string;
   body: string;
   labels: string[];
+}
+
+/** A report ready to be shown and filed, word for word. */
+export interface KeptReport extends FiledReport {
+  /** What is added to an open issue with a similar title, in place of a new one. */
+  comment: string;
+}
+
+/** The report as a conversation keeps it (#9577). The server's store masks
+ * a bot's words before keeping them, and a sentence put together from masked
+ * parts can hold a new match, so the same mask runs here until it changes
+ * nothing: what is kept, shown and filed is then one text. */
+export function reportAsKept(report: FiledReport): KeptReport {
+  const kept = (text: string) => {
+    let out = text;
+    for (let pass = 0; pass < 5; pass += 1) {
+      const next = redactSecretsInText(out);
+      if (next === out) break;
+      out = next;
+    }
+    return out;
+  };
+  const title = kept(report.title);
+  const body = kept(report.body);
+  const context = body.split("\n## ").find((section) => section.startsWith("Context")) ?? "";
+  return { ...report, title, body, comment: kept(`+1 from another in-app report: ${title}\n\n${context ? `## ${context}` : ""}`.trim()) };
 }
 
 const KIND_WORD: Record<FeedbackKind, string> = { bug: "Bug", idea: "Idea", question: "Question" };
@@ -200,7 +228,7 @@ export function buildReport(answers: FeedbackAnswers, context: ReportContext, na
   } else {
     sections.push(`## ${kind === "idea" ? "Idea" : "Question"}\n\n${words ? quote(words) : "_Not given._"}`);
   }
-  if (asks.length) sections.push(`## What the person was doing\n\nTheir last requests in the chat, oldest first, anonymized.\n\n${asks.map((ask) => quote(ask)).join("\n\n")}`);
+  if (asks.length) sections.push(`## What the person was doing\n\nTheir last requests in the chat, oldest first, with automatic replacements.\n\n${asks.map((ask) => quote(ask)).join("\n\n")}`);
   if (words) sections.push(`## In their words\n\n${quote(words)}`);
   if (extra.length) sections.push(`## Added details\n\n${extra.map((line) => `- ${oneLine(line)}`).join("\n")}`);
   const attachments: string[] = [];
@@ -227,8 +255,8 @@ export function buildReport(answers: FeedbackAnswers, context: ReportContext, na
     `| Opened from | ${context.source === "slash" ? "/feedback" : context.source} |`,
   ].join("\n"));
   if (errorLines.length) sections.push(`## Error\n\n${fenced(errorLines)}`);
-  if (context.serverLines?.length) sections.push(`## Server log\n\nRecent warnings and errors, anonymized.\n\n${fenced(anonymizeLines(context.serverLines, names, 40))}`);
-  if (context.clientLogs?.length) sections.push(`## App log\n\nRecent console lines, anonymized.\n\n${fenced(anonymizeLines(context.clientLogs, names, 40))}`);
+  if (context.serverLines?.length) sections.push(`## Server log\n\nRecent warnings and errors, with automatic replacements.\n\n${fenced(anonymizeLines(context.serverLines, names, 40))}`);
+  if (context.clientLogs?.length) sections.push(`## App log\n\nRecent console lines, with automatic replacements.\n\n${fenced(anonymizeLines(context.clientLogs, names, 40))}`);
   if (context.spans?.length) {
     sections.push([
       "## Recent spans",
@@ -238,7 +266,7 @@ export function buildReport(answers: FeedbackAnswers, context: ReportContext, na
       ...context.spans.slice(-20).map((span) => `| ${cell(anonymizeTechnical(span.name, names))} | ${Math.round(span.ms)} ms | ${span.ok ? "ok" : "error"} |`),
     ].join("\n"));
   }
-  sections.push("---\n_Filed with /feedback in Sagax. Names of people, organizations, clients, bots, connectors and computers (including proper nouns in the person's words, requests, errors and logs), tickets, addresses, ids, paths and secrets are replaced by neutral words on the server before filing._");
+  sections.push("---\n_Filed with /feedback in Sagax. Names, addresses, ticket numbers, ids, paths and secrets that the server recognizes are replaced automatically before filing. Some can be missed._");
   return {
     title: reportTitle(kind, point, pageName || undefined),
     body: sections.join("\n\n"),

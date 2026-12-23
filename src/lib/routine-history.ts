@@ -65,6 +65,14 @@ function failedSteps(count: number) {
 }
 
 export function historySummary(run: RoutineRun): string {
+  const summary = resultSummary(run);
+  if (run.redacted || !run.missedCount) return summary;
+  const label = t("routines.status.missed");
+  const count = `${label}: ${run.missedCount}`;
+  return summary === label ? count : `${count} · ${summary}`;
+}
+
+function resultSummary(run: RoutineRun): string {
   if (run.redacted || run.status === "nothing_to_report") return routineRunLabel(run);
   if (run.completionNotes) {
     let count = 0;

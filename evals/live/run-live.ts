@@ -76,18 +76,27 @@ function passEnvNames(env: Record<string, string | undefined>): string[] {
     .filter(Boolean);
 }
 
-function lastBotText(snapshot: WorldSnapshot): string | undefined {
+/** A bot message the eval may read: the reply the bot actually wrote.
+ * Every settled turn also leaves the product's per-turn digest (kind
+ * "digest"), a transcript line cut to its first sentence, so reading one
+ * in place of the reply grades a truncated answer or a half JSON verdict. */
+function isBotReply(message: { role?: string; text?: string; kind?: string }): boolean {
+  return message.role === "bot" && message.kind !== "digest" && (message.text ?? "").trim() !== "";
+}
+
+/** Last readable bot reply in one thread's messages, newest first. */
+export function lastBotTextIn(messages: Array<{ role?: string; text?: string; kind?: string }> | undefined): string | undefined {
+  return [...(messages ?? [])].reverse().find(isBotReply)?.text;
+}
+
+export function lastBotText(snapshot: WorldSnapshot): string | undefined {
   for (const threadId of Object.values(snapshot.activeThreads).reverse()) {
-    const reply = [...(snapshot.threads[threadId] ?? [])]
-      .reverse()
-      .find((message) => message.role === "bot" && (message.text ?? "").trim() !== "");
-    if (reply !== undefined) return reply.text;
+    const reply = lastBotTextIn(snapshot.threads[threadId]);
+    if (reply !== undefined) return reply;
   }
   for (const node of [...snapshot.handoffs].reverse()) {
-    const reply = [...(snapshot.threads[node.threadId] ?? [])]
-      .reverse()
-      .find((message) => message.role === "bot" && (message.text ?? "").trim() !== "");
-    if (reply !== undefined) return reply.text;
+    const reply = lastBotTextIn(snapshot.threads[node.threadId]);
+    if (reply !== undefined) return reply;
   }
   return undefined;
 }
@@ -109,12 +118,13 @@ function scenarioTokens(world: LiveWorld, live: LiveScenario, sinceMs: number): 
 /** The conversation the judge grades against: the scenario bot's thread,
  * oldest first, capped so a long exchange cannot blow up the judge prompt.
  * Templates without {{transcript}} never see it. */
-function scenarioTranscript(snapshot: WorldSnapshot, botKeys: string[]): string | undefined {
+export function scenarioTranscript(snapshot: WorldSnapshot, botKeys: string[]): string | undefined {
   const lines: string[] = [];
   for (const key of botKeys) {
     const threadId = snapshot.activeThreads[key];
     if (threadId === undefined) continue;
     for (const message of (snapshot.threads[threadId] ?? []).slice(-40)) {
+      if (message.kind === "digest") continue;
       const text = (message.text ?? "").trim();
       if (text === "") continue;
       lines.push(message.role + ": " + (text.length > 800 ? text.slice(0, 800) + "..." : text));
@@ -178,13 +188,13 @@ async function runJudge(
       ctx,
     );
     // State-based wait: wait for THIS send's turn to appear in the judge's
-    // thread-derived evidence, then read the reply it produced.
+    // thread-derived evidence and for the judge bot to be idle again, so a
+    // retry send cannot land inside the busy tail and be dropped.
     await world.runStep({ kind: "waitForTurns", bot: "judge", count: attempt, timeoutMs: config.judgeTimeoutMs }, ctx);
+    await world.runStep({ kind: "waitForBusy", bot: "judge", busy: false, timeoutMs: config.judgeTimeoutMs }, ctx);
     const snapshot = await world.snapshot(ctx);
     const judgeThreadId = snapshot.activeThreads["judge"];
-    const judgeReply = [...(snapshot.threads[judgeThreadId] ?? [])]
-      .reverse()
-      .find((message) => message.role === "bot" && (message.text ?? "").trim() !== "")?.text ?? "";
+    const judgeReply = lastBotTextIn(snapshot.threads[judgeThreadId]) ?? "";
     try {
       const verdict = parseJudgeVerdict(judgeReply);
       detail.score = verdict.score;

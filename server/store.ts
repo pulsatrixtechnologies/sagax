@@ -38,6 +38,7 @@ import type { BotProfilePatch } from "./bots/bot-profile.ts";
 import { peerAllowKey, type PeerAction } from "./peers/peer-approval-key.ts";
 import { DATA_DIR, loadBrowserProfileIdAliases } from "./config.ts";
 import { forgetConversationSendReceipts, runCommand, type Command } from "./commands.ts";
+import { settleCopiedRunRequest } from "./routines/routine-notices.ts";
 import * as mdb from "./messages/message-db.ts";
 import { applyProjectPatch, type FolderProjectPatch } from "./threads/folder-project.ts";
 import { ThreadCache, type ThreadState } from "./threads/thread-cache.ts";
@@ -1773,12 +1774,11 @@ export class Store {
 
   private emit(change: StoreChange) {
     for (const listener of Array.from(this.listeners)) {
-      try {
-        listener(change);
-      } catch (error) {
-        console.error("store: change listener threw", error);
-      }
+      try { listener(change); } catch (error) { console.error("store: change listener threw", error); }
     }
+    // FIX-048 (#9460): a request card settled in a conversation settles the
+    // copy of its run card elsewhere, after the patch above went out.
+    if (change.type === "message.patch" && (change.message.signIn || change.message.connectorSetup || change.message.secret)) settleCopiedRunRequest(this, change.threadId, change.message, mdb.openWaitingRowCandidates);
   }
 
   group(id: string): GroupRecord | undefined {
@@ -2013,7 +2013,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     return taskIn(group.tasks, threadId);
   }
 
-  createGroupTask(groupId: string, title?: string, activate = true, projectId?: string): GroupTaskRecord | null {
+  createGroupTask(groupId: string, title?: string, activate = true, projectId?: string, openedByBotId?: string): GroupTaskRecord | null {
     const group = this.group(groupId);
     if (!group || group.dm) return null;
     const createdAt = Date.now();
@@ -2022,7 +2022,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       title: title?.trim().slice(0, 80) || UNTITLED_TASK,
       createdAt,
       updatedAt: createdAt,
-      ...(projectId && group.projects?.some((project) => project.id === projectId) ? { projectId } : {}),
+      ...(projectId && group.projects?.some((project) => project.id === projectId) ? { projectId } : {}), ...(openedByBotId ? { openedByBotId } : {}),
     };
     const tasksBefore = this.saveNames.groupTaskDigest(group.tasks);
     group.tasks = [task, ...(group.tasks ?? [])];
@@ -2064,18 +2064,19 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   /** A thread's organization state, the same fields a bot thread takes:
    * archive, close, snooze, folder and pin. `undefined` clears a field. A
    * folder must be one of this group's. */
-  patchGroupTask(groupId: string, threadId: string, patch: Partial<Pick<GroupTaskRecord, "archivedAt" | "closedBy" | "snoozedUntil" | "projectId" | "pinned" | "turnTiming">>): GroupTaskRecord | null {
+  patchGroupTask(groupId: string, threadId: string, patch: Partial<Pick<GroupTaskRecord, "archivedAt" | "closedBy" | "snoozedUntil" | "projectId" | "pinned" | "pinnedMessageId" | "turnTiming">>): GroupTaskRecord | null {
     const group = this.group(groupId);
     const task = this.groupTaskByThread(groupId, threadId);
     if (!group || !task) return null;
     if (patch.projectId !== undefined && !group.projects?.some((project) => project.id === patch.projectId)) return null;
     const tasksBefore = this.saveNames.groupTaskDigest(group.tasks);
-    for (const field of ["archivedAt", "closedBy", "snoozedUntil", "projectId", "pinned", "turnTiming"] as const) {
+    for (const field of ["archivedAt", "closedBy", "snoozedUntil", "projectId", "pinned", "pinnedMessageId", "turnTiming"] as const) {
       if (!Object.prototype.hasOwnProperty.call(patch, field)) continue;
       const value = patch[field];
       if (value === undefined || (field === "pinned" && value !== true)) delete task[field];
       else Object.assign(task, { [field]: value });
     }
+    if (group.threadId === threadId && "pinnedMessageId" in patch) group.pinnedMessageId = task.pinnedMessageId;
     this.saveNames.noteGroupTasks(tasksBefore, group.tasks);
     this.saveGroupsSoon();
     this.emit({ type: "group", groupId });
@@ -2310,7 +2311,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
 
   appendMessage(threadId: string, message: Omit<Message, "id" | "at"> & { at?: number }, command?: Command): Message {
     const t = this.thread(threadId);
-    const full: Message = { id: newId(), at: Date.now(), parentId: t.activeLeafId, ...redactBotAuthored(message) };
+    const full: Message = this.confinedMark(threadId, { id: newId(), at: Date.now(), parentId: t.activeLeafId, ...redactBotAuthored(message) });
     const persist = () => { mdb.appendMessage(threadId, full); return full; };
     const committed = command ? runCommand(command, persist) : persist();
     if (committed.id !== full.id) return committed;
@@ -2344,7 +2345,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     const t = this.thread(threadId);
     const anchorExists = anchorId !== undefined && t.messages.some((m) => m.id === anchorId);
     if (!anchorExists || t.activeLeafId === anchorId) return this.appendMessage(threadId, message);
-    const full: Message = { id: newId(), at: Date.now(), ...redactBotAuthored(message), parentId: anchorId };
+    const full: Message = this.confinedMark(threadId, { id: newId(), at: Date.now(), ...redactBotAuthored(message), parentId: anchorId });
     const children = t.messages.filter((m) => m.parentId === anchorId);
     t.messages.push(full);
     mdb.insertMessage(threadId, full); // the leaf stays where it was, in SQLite too
@@ -2476,7 +2477,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     if (idx === -1) return null;
     // #3515: a bot's text patched in (its final words, a routine's report) is stored without run markers
     // #4507: new words drop the old linked copy; record links ride in recordText
-    const merged = { ...t.messages[idx], ...patch, card: patch.card ?? t.messages[idx].card };
+    const merged = this.confinedMark(threadId, { ...t.messages[idx], ...patch, card: patch.card ?? t.messages[idx].card }, t.messages[idx]);
     if ("text" in patch && !("recordText" in patch)) delete merged.recordText;
     const next = splitRecordText(withoutRunMarkersIn(merged));
     // SQLite is the durable source of truth. Persist before changing memory so
@@ -3211,8 +3212,8 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   /** Who owns a bot, as one key per person. index.ts sets the server's own
    * rule (an unrecorded owner is the local operator); the default keeps a
    * bare store usable in tests: the recorded owner, else the operator. */
-  botOwnerKey: (bot: BotRecord) => string = (bot) =>
-    typeof bot.ownerUserId === "string" && bot.ownerUserId.trim() ? bot.ownerUserId.trim().toLowerCase() : "";
+  botOwnerKey: (bot: BotRecord) => string = (bot) => typeof bot.ownerUserId === "string" && bot.ownerUserId.trim() ? bot.ownerUserId.trim().toLowerCase() : "";
+  confinedMark: <T extends Message>(threadId: string, message: T, before?: Message) => T = (_threadId, message) => message; // set by index.ts: the marks of server/index-leaves/botmailConfined.ts (`before`: the row it replaces)
 
   /** The Primary Bot of the person who owns `id`, if any. */
   primaryBotOf(ownerKey: string): BotRecord | undefined {

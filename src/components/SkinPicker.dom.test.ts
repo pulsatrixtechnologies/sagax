@@ -57,11 +57,11 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("SkinPicker", () => {
   it("shows the families, not the twelve skins, and Hibou 98 only once unlocked", () => {
-    open("pulsatrix");
+    open("sagax-dark");
     const families = [...host.querySelectorAll("[data-skin-family]")].map((el) => el.getAttribute("data-skin-family"));
     // the themes of the interface presets are families too (M-20261217-036)
-    expect(families).toEqual(["pulsatrix", "studio", "atelier", "claude", "reference", "duet", "dots"]);
-    expect(tile("pulsatrix")!.getAttribute("aria-pressed")).toBe("true");
+    expect(families).toEqual(["sagax", "pulsatrix", "studio", "atelier", "claude", "reference", "dots"]);
+    expect(tile("sagax")!.getAttribute("aria-pressed")).toBe("true");
     expect(host.textContent).not.toMatch(/[–—]/);
   });
 
@@ -172,6 +172,21 @@ describe("SkinPicker", () => {
     await act(async () => { swatch("yellow")!.click(); await flush(); });
     expect(worn()).toEqual(["daylight", "yellow"]);
     expect(localStorage.getItem(SKIN_MODE_KEY)).toBe("auto");
+  });
+
+  // D-20261221-212, D-20261221-215
+  it("opens the default nobody chose on Auto, and Dark picked over it stays Dark", async () => {
+    open("sagax-dark");
+    expect(modePill()!.textContent).toContain("Auto");
+    const row = (group: string) => host.querySelector(`[data-settings-row="skinVariant-${group}"]`);
+    expect([row("duo"), row("ambiance"), swatch("yellow")]).toEqual([null, null, null]);
+    const trigger = modePill()!.querySelector<HTMLButtonElement>("[aria-haspopup='listbox']")!;
+    await act(async () => { trigger.click(); await flush(); });
+    const dark = [...document.body.querySelectorAll<HTMLElement>("[role='option']")].find((el) => el.textContent?.includes("Dark"))!;
+    await act(async () => { dark.click(); await flush(); });
+    expect(worn()).toEqual(["sagax-dark", null]);
+    expect(modePill()!.textContent).toContain("Dark");
+    expect(JSON.parse(localStorage.getItem(SKIN_VARIANTS_KEY)!)).toEqual({ sagax: "basic" });
   });
 
   it("shows Intensity on a colour only, and stamps it and the texture", async () => {

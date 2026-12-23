@@ -655,7 +655,7 @@ function CodingChatWindow({ target, onClose }: { target: CodingChatTarget; onClo
   const send = threadId ? async (text: string) => {
     await api(`/api/bots/${encodeURIComponent(target.botId)}/messages`, {
       method: "POST",
-      body: JSON.stringify({ text, threadId, sendId: crypto.randomUUID(), ...(live ? { busyMode: "steer" } : {}) }),
+      body: JSON.stringify({ text, typed: true, threadId, sendId: crypto.randomUUID(), ...(live ? { busyMode: "steer" } : {}) }),
     });
     setFollowUntil(Date.now() + FOLLOW_MS);
     void load();

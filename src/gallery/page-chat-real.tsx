@@ -59,6 +59,7 @@ const summary = (): PublishedPageSummary => ({
 const realFetch = window.fetch.bind(window);
 window.fetch = async (input, init) => {
   const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href);
+  if (url.pathname === "/api/me/preferences" && url.searchParams.get("view") === "promptPins") return reply([]);
   if (url.pathname === "/api/pages/policy") return reply({ linkSharing: true, readerComments: true });
   const version = /^\/api\/pages\/[^/]+\/versions\/(\d+)$/.exec(url.pathname);
   if (version) return reply({ version: { n: Number(version[1]), kind: "html", title, state: "proposed", previewPath: `/pages/preview/${pageId}/${version[1]}` } });
@@ -121,7 +122,7 @@ const start: AppState = {
   ...(wait ? { config: { features: { showToolCalls: true } } as AppState["config"] } : {}),
   selectedId: "scout",
   bots: [scout],
-  instances: [{ instanceId: "gallery", driverKind: "codex", displayName: "Gallery", snapshot: { state: "available" }, models: { options: [{ id: "m", label: fr ? "Modèle de la galerie" : "Gallery model" }] } } as unknown as InstanceInfo],
+  instances: [{ instanceId: "gallery", driverKind: "codex", capabilities: { agentsMcp: true }, displayName: "Gallery", snapshot: { state: "available" }, models: { options: [{ id: "m", label: fr ? "Modèle de la galerie" : "Gallery model" }] } } as unknown as InstanceInfo],
 };
 
 // The real reducer, minus actions this server-less fixture cannot satisfy

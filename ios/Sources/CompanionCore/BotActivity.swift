@@ -781,7 +781,7 @@ public extension CompanionClient {
             text: text,
             to: .bot(id: botId, threadId: threadId),
             sendId: UUID().uuidString.lowercased(),
-            options: SendOptions(busyMode: .steer)
+            options: SendOptions(busyMode: .steer, typed: true)
         )
     }
 

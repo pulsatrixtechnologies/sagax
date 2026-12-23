@@ -110,6 +110,13 @@ final class SecureEntryTests: XCTestCase {
         XCTAssertEqual(offer(server, "ttsKey"), .server)
     }
 
+    func testATypedHostIsJudgedByTheAddressItDials() throws {
+        XCTAssertTrue(try XCTUnwrap(Connection.parse("mac.fixture.ts.net:8799")).dialsProtectedRoute)
+        XCTAssertTrue(try XCTUnwrap(Connection.parse("https://sagax.example")).dialsProtectedRoute)
+        XCTAssertFalse(try XCTUnwrap(Connection.parse("192.168.1.42:8799")).dialsProtectedRoute)
+        XCTAssertFalse(try XCTUnwrap(Connection.parse("http://sagax.example")).dialsProtectedRoute)
+    }
+
     // MARK: Saving on a server
 
     func testAServerCardSavesAsTheWebPageDoes() throws {

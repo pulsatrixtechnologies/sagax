@@ -510,7 +510,7 @@ final class Session: ObservableObject {
 
     /// The exact route the current client will use for a credential write.
     var phoneCredentialTransportIsProtected: Bool {
-        client?.connection.activeEndpoint?.protectsCredentials == true
+        client?.connection.dialsProtectedRoute == true
     }
 
     /// How completing this pairing for secret cards last ended (SecureEntry.swift).
@@ -2878,7 +2878,7 @@ final class Session: ObservableObject {
               let target = secret.target,
               let requestKey = secret.requestKey
         else { throw PhoneSecretError.unavailable }
-        guard client.connection.activeEndpoint?.protectsCredentials == true else {
+        guard client.connection.dialsProtectedRoute else {
             throw PhoneSecretError.insecureTransport
         }
 
@@ -3025,7 +3025,7 @@ final class Session: ObservableObject {
               let publicKey = connection.secretPublicKey,
               (try? PhoneSecretCrypto.publicKeyId(publicKey)) == prepared.envelope.keyId
         else { throw PhoneSecretError.unavailable }
-        guard client.connection.activeEndpoint?.protectsCredentials == true else {
+        guard client.connection.dialsProtectedRoute else {
             throw PhoneSecretError.insecureTransport
         }
 

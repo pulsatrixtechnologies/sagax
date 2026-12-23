@@ -158,6 +158,13 @@ extension CompanionClient {
 }
 
 extension Connection {
+    /// Whether the route this connection dials may carry a secret. A server
+    /// paired by a typed host has no complete route yet: `baseURL` dials its
+    /// host and port, so that same address is judged.
+    public var dialsProtectedRoute: Bool {
+        (activeEndpoint ?? CompanionEndpoint.direct(host: host, port: port, priority: 0))?.protectsCredentials == true
+    }
+
     /// Whether the phone can seal a credential for this computer.
     public var hasSecureEntry: Bool { secretPublicKey != nil && companionDeviceId != nil }
 

@@ -5,6 +5,7 @@
 // sees the bot: the chat header's share pill, whose window opens under "…".
 import { useRef, useState, type ReactNode } from "react";
 import { t } from "@/lib/i18n";
+import { threadTitleForDisplay } from "@/lib/untitled-thread-title";
 import type { Bot, ConfigStatus } from "@/state/store";
 import { BotAvatar } from "../Avatar";
 import { ChatSharePill, chatShareOffered, chatShareState } from "../bot-profile/ShareBotButton";
@@ -28,7 +29,7 @@ export function BreadcrumbTitle({ bot, config, menu, panelOpen = false, onToggle
 }) {
   const anchor = useRef<HTMLSpanElement>(null);
   const [sharing, setSharing] = useState(false);
-  const title = (bot.tasks ?? []).find((task) => task.threadId === bot.threadId)?.title?.trim();
+  const title = threadTitleForDisplay((bot.tasks ?? []).find((task) => task.threadId === bot.threadId)?.title?.trim());
   const access = chatShareState(bot);
   const share = menu && chatShareOffered(bot, config) ? { label: access.label, icon: <access.Icon size={16} />, onOpen: () => setSharing(true) } : undefined;
   return (

@@ -54,6 +54,17 @@ describe("a member's own secret request card (#4471)", () => {
     expect(requiredScope(method, path, {})).toBe("client");
   });
 
+  // #10215: GET and POST /api/routines/:id/adoption had no class and fell to
+  // admin. Adopting is the bot owner's own act. The handler still answers
+  // only that owner, on their own sign-in.
+  it.each([
+    ["GET", "/api/routines/a/adoption"],
+    ["POST", "/api/routines/a/adoption"],
+  ])("is the person's own route: %s %s", (method, path) => {
+    expect(requiredScope(method, path, ORG)).toBe("client");
+    expect(requiredScope(method, path, {})).toBe("client");
+  });
+
   it("lets a member's session save the value instead of refusing it", () => {
     dir = mkdtempSync(join(tmpdir(), "route-scopes-"));
     const sessions = new SessionRegistry({ file: join(dir, "sessions.json") });

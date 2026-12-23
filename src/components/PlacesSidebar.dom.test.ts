@@ -507,6 +507,19 @@ describe("the Claude layout's left column", () => {
     expect(all("[data-recent-threads] [data-sidebar-thread-row]")).toHaveLength(3);
   });
 
+  it("shows a loading state instead of an empty list while the bots are still loading", async () => {
+    const { hydrated: _loaded, ...waiting } = state;
+    state = { ...waiting, bots: [], groups: [] };
+    await draw();
+    const recent = q("[data-recent-threads]")!;
+    expect(recent.textContent).not.toContain(t("sidebar.places.empty"));
+    expect(recent.querySelector("[data-places-loading]")!.textContent).toContain(t("botPanel.loading"));
+    state = { ...state, hydrated: true } as AppState;
+    await draw();
+    expect(q("[data-places-loading]")).toBeNull();
+    expect(q("[data-recent-threads]")!.textContent).toContain(t("sidebar.places.empty"));
+  });
+
   it("leaves today's sidebar unchanged in the default layout", async () => {
     await draw("sagax");
     expect(q("[data-places-titlebar]")).toBeNull();

@@ -645,19 +645,20 @@ function Spoiler({ children }: { children?: ReactNode }) {
   const [revealed, setRevealed] = useState(false);
   if (!revealed) {
     return (
-      <span className="relative mx-px inline-block rounded px-1 py-px">
+      <span data-spoiler="" className="relative mx-px inline-block max-w-full rounded px-1 py-px align-baseline [overflow-wrap:anywhere]">
         <span
           aria-hidden="true"
-          className="pointer-events-none select-none bg-raised text-transparent [&_*]:!text-transparent [&_a]:!no-underline"
+          className="pointer-events-none select-none text-transparent [overflow-wrap:anywhere] [&_*]:!text-transparent [&_a]:!no-underline"
         >
           {children}
         </span>
         <button
           type="button"
+          data-spoiler-cover=""
           aria-label={t("chatMarkdown.revealSpoiler")}
           title={t("chatMarkdown.revealSpoiler")}
           onClick={() => setRevealed(true)}
-          className="absolute inset-0 rounded bg-raised/90"
+          className="absolute inset-0 rounded border border-ink/45 bg-ink/20"
         />
       </span>
     );
@@ -952,11 +953,16 @@ export function Callout({ kind, title, dir, children }: { kind: CalloutKind; tit
   "use memo";
   const style = CALLOUT_STYLE[kind];
   const Icon = style.icon;
+  const label = title || t(style.label);
+  // Note and Important paint their border in a fixed blue or purple. That
+  // color on the title sits under 4.5:1 on both schemes. The ink token is
+  // already checked against the text surface; the icon keeps the accent.
+  const inkTitle = kind === "note" || kind === "important";
   return (
     <div dir={dir} role="note" data-callout={kind} className={`my-2 rounded-lg border-s-[3px] bg-[var(--callout-bg)] px-3 py-2 ${style.tone}`}>
       <div className="mb-1 flex items-center gap-1.5 text-[13px] font-semibold">
         <Icon size={14} aria-hidden="true" className="shrink-0" />
-        <span>{title || t(style.label)}</span>
+        {inkTitle ? <span data-callout-title="" className="text-ink">{label}</span> : <span>{label}</span>}
       </div>
       <div className="text-ink [&>:where(:not(:first-child))]:mt-2">{children}</div>
     </div>
@@ -1332,7 +1338,10 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
       },
       ol({ node, children, className, start }: BlockProps & { className?: string; start?: number }) {
         const tasks = className?.includes("contains-task-list");
-        return <ol start={start} dir={blockDirection(node)} className={tasks ? "space-y-1 ps-1" : "list-decimal space-y-1 ps-5"}>{children}</ol>;
+        // em, not rem: some layouts draw replies at 16px with a wide face and
+        // no bubble padding, so a rem gutter (ps-5) lets the first digit hang
+        // out of the transcript and get clipped. 2.75em keeps "10." inside.
+        return <ol start={start} dir={blockDirection(node)} className={tasks ? "space-y-1 ps-1" : "list-decimal space-y-1 ps-[2.75em]"}>{children}</ol>;
       },
       li({ children, className, id }: BlockProps & { className?: string; id?: string }) {
         if (className?.includes("task-list-item")) {
@@ -1357,7 +1366,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
         // GFM footnotes arrive as <section data-footnotes>
         if ((rest as Record<string, unknown>)["data-footnotes"] !== undefined || className?.includes("footnotes")) {
           return (
-            <section aria-label={t("rich.footnotes")} className="mt-3 border-t border-hairline/30 pt-2 text-[12px] text-ink-secondary [&_ol]:ps-5 [&_p]:inline">
+            <section aria-label={t("rich.footnotes")} className="mt-3 border-t border-hairline/30 pt-2 text-[12px] text-ink-secondary [&_ol]:ps-[2.75em] [&_p]:inline">
               {children}
             </section>
           );
@@ -1421,7 +1430,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
   const wideTable = /(^|\n)\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*(\n|$)/.test(source);
   return (
     <div className={wideTable ? "chat-wide min-w-0" : "min-w-0"}>
-    <div className="chat-md min-w-0 [&>:where(:not(:first-child))]:mt-2">
+    <div className="chat-md wrap-anywhere min-w-0 [&>:where(:not(:first-child))]:mt-2">
       <Markdown
         remarkPlugins={[remarkGfm, remarkMath, remarkWindowsPathDestinations,
           // A plain path is a file link only on a surface that can open it: the

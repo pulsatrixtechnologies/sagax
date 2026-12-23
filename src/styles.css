@@ -3319,6 +3319,10 @@
 .chat-md {
   line-height: 1.75;
   font-family: "omb-chat", var(--font-sans);
+  /* anywhere, not break-word: a fit-content bubble sizes to the longest
+     unspaced word, then the transcript clips whatever sticks out. anywhere
+     counts those breaks in the minimum size, so the word stays in the bubble. */
+  overflow-wrap: anywhere;
 }
 /* A chat bubble's prose keeps the bubble's 22px line (#4093, the
    reference's transcript: 15px on 22px; CHAT_BUBBLE_TEXT_CLASS). */
@@ -6985,6 +6989,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 /* Read-aloud highlights follow the audio clock. Both motion settings collapse
    the shared transition duration while keeping the current word visible. */
 .read-aloud-text [data-read-aloud-word] {
+  overflow-wrap: anywhere;
   border-radius: var(--radius-sm);
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;

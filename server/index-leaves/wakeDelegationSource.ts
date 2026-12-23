@@ -3,7 +3,7 @@
 export type Host = Record<string, any>;
 
 export function createWakeDelegationSource(getHost: () => Host): any {
-function wakeDelegationSource(source: BotRecord, threadId: string, targetName: string, failureReason?: string, routineRunId?: string, speaker?: TurnSpeaker, confined?: true) {
+function wakeDelegationSource(source: BotRecord, threadId: string, targetName: string, failureReason?: string, routineRunId?: string, speaker?: TurnSpeaker, confined?: ConfinedBy) {
   const host = getHost();
 
   if (!host.store.taskByThread(source.id, threadId)) return;

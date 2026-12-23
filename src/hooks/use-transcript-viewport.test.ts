@@ -8,7 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const react = vi.hoisted(() => {
   type Committed = { deps?: DependencyList; cleanup?: void | (() => void) };
   type Pending = { slot: number; layout: boolean; deps?: DependencyList; run: () => void | (() => void) };
-  const runtime = { slots: [] as unknown[], cursor: 0, dirty: false, pending: [] as Pending[] };
+  const runtime = { slots: [] as unknown[], cursor: 0, dirty: false, pending: [] as Pending[], phase: "render" };
   const same = (a?: DependencyList, b?: DependencyList) =>
     Boolean(a && b && a.length === b.length && a.every((value, index) => Object.is(value, b[index])));
   const effect = (layout: boolean) => (run: () => void | (() => void), deps?: DependencyList) => {
@@ -62,10 +62,12 @@ const react = vi.hoisted(() => {
       if (runtime.dirty) continue;
       commit();
       const pending = [...runtime.pending.filter((e) => e.layout), ...runtime.pending.filter((e) => !e.layout)];
-      for (const { slot, deps, run } of pending) {
+      for (const { slot, deps, run, layout } of pending) {
+        runtime.phase = layout ? "layout" : "passive";
         (runtime.slots[slot] as Committed | undefined)?.cleanup?.();
         runtime.slots[slot] = { deps, cleanup: run() };
       }
+      runtime.phase = "idle";
       if (!runtime.dirty) return;
     }
     throw new Error("render did not settle");
@@ -76,7 +78,7 @@ vi.mock("react", async (original) => ({ ...await original<typeof import("react")
 
 const store = vi.hoisted(() => ({
   state: {
-    focusMessage: null as null | { threadId: string; messageId: string; nonce: number; consumed: boolean },
+    focusMessage: null as null | { threadId: string; messageId: string; segment?: true; nonce: number; consumed: boolean },
     loadingOlder: {} as Record<string, true>,
   },
   dispatch: (() => {}) as (action: unknown) => void,
@@ -111,6 +113,8 @@ class Scroller {
   clientHeight = 400;
   clientWidth = 400;
   calls: ScrollToOptions[] = [];
+  /** Which effect phase issued each scrollTo (layout runs before paint). */
+  phases: string[] = [];
   get scrollHeight() {
     return this.rows * ROW + this.extra;
   }
@@ -124,6 +128,7 @@ class Scroller {
   }
   scrollTo(options: ScrollToOptions) {
     this.calls.push(options);
+    this.phases.push(react.runtime.phase);
     this.scrollTop = Math.max(0, Math.min(options.top ?? this.scrollTop, this.bottom));
   }
 }
@@ -239,6 +244,44 @@ const press = (key: string, target: unknown = {}) => {
 };
 
 describe("transcript viewport", () => {
+  it("opens on the last message before paint, not after the first frame", () => {
+    const view = mount({ ownerId: "room-a", threadId: "room-a-main", messages: rows(30) });
+    expect(view.current.following).toBe(true);
+    expect(scroller.scrollTop).toBe(scroller.bottom);
+    expect(scroller.phases[0]).toBe("layout");
+  });
+
+  it("keeps following when settling rows move the scroll position, and the growth re-pins the end", () => {
+    const view = mount({ messages: rows(30) });
+    expect(view.current.following).toBe(true);
+    const left = scroller.scrollTop;
+    // A link opens against estimated row sizes. The real rows then change
+    // the scroll height and the browser reports a lower position, still
+    // short of the last message. That is layout, not the reader scrolling up.
+    scroller.extra = 240;
+    scroller.scrollTop = left - 80;
+    view.act(() => view.current.scrollHandlers.onScroll());
+    expect(view.current.following).toBe(true);
+    for (const watch of resizeWatch) {
+      if (watch.targets.includes(scroller)) watch.callback();
+    }
+    expect(scroller.scrollTop).toBe(scroller.bottom);
+  });
+
+  it("hides the jump pill once a jump settles on the bottom, even when the last step clamped upward", () => {
+    const view = mount({ messages: rows(30) });
+    scroller.scrollTop = 400;
+    view.act(() => view.current.scrollHandlers.onScroll());
+    expect(view.current.following).toBe(false);
+    // The content above the fold was shorter than its estimate, so the
+    // browser clamps onto the real end from a higher scroll offset.
+    scroller.extra = -900;
+    scroller.scrollTop = scroller.bottom;
+    view.act(() => view.current.scrollHandlers.onScroll());
+    expect(scroller.scrollTop).toBe(scroller.bottom);
+    expect(view.current.following).toBe(true);
+  });
+
   it("opening a room lands on its last message at once: no smooth scroll, no glide", () => {
     const view = mount({ ownerId: "room-a", threadId: "room-a-main", messages: rows(30) });
     expect(scroller.scrollTop).toBe(scroller.bottom);
@@ -262,6 +305,17 @@ describe("transcript viewport", () => {
     scroller.calls = [];
     view.act(() => view.current.jumpToLatest());
     expect(scroller.calls.at(-1)?.behavior).toBe("auto");
+  });
+
+  it("goes to the end when the live topic is asked for", () => {
+    const view = mount({ messages: rows(30) });
+    view.act(() => view.current.scrollHandlers.onWheel({ deltaY: -40, deltaX: 0 } as never));
+    scroller.scrollTop = 100;
+    store.state.focusMessage = { threadId: "thread", messageId: "", segment: true, nonce: 1, consumed: false };
+    view.act(() => {});
+    expect(view.current.following).toBe(true);
+    expect(scroller.scrollTop).toBe(scroller.bottom);
+    expect(dispatched).toContainEqual({ type: "focusMessageConsumed", nonce: 1 });
   });
 
   it("follows new rows to the bottom until the reader scrolls up", () => {

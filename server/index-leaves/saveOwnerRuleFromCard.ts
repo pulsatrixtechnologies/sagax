@@ -54,7 +54,7 @@ function saveOwnerRuleFromCard(auth: RequestAuth, threadId: string, requestId: s
   // #2091 (decided 2026-11-05): whatever the card offers is saved, the whole
   // tool included; no "cannot be remembered" refusal by caution
   // #5364: a sagax_settings Always allow without a bot target is person-wide
-  const savedBotId = candidate.tool === "sagax_settings" && !candidate.scope?.target ? null : bot.id;
+  const savedBotId = candidate.tool === "sagax_settings" && !candidate.scope?.target && candidate.from !== "unproven" ? null : bot.id;
   // a routine card confirmed only once it was read whole keeps no rule before
   // that either: the answer this rule comes with would be refused
   const review = card.routineRequest?.reviewFirst ? routineReviewRefusal(card.routineRequest, { ...host.routineActor(auth), reviewedSha256 }) : null;
@@ -67,7 +67,8 @@ function saveOwnerRuleFromCard(auth: RequestAuth, threadId: string, requestId: s
   }
   // Match the per-skill lookup used when staging future requests. The
   // aggregate scope describes the card only and must never grant a tool.
-  const candidates = multiple ? batch.map(skillRuleCandidate) : [candidate];
+  // A text's card keeps the whole batch it shows, and nothing for one skill apart (D-20261222-102).
+  const candidates = multiple && candidate.from !== "unproven" ? batch.map(skillRuleCandidate) : [candidate];
   const inputs = candidates.map(item => ({
     ownerId, botId: savedBotId, tool: item.tool, scope: item.scope,
     ...(item.destructive ? { destructive: item.destructive } : {}),

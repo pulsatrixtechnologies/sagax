@@ -36,6 +36,13 @@ describe("desktop appearance keys", () => {
     expect(sameAppearance({ "omb-skin": "dusk" }, {})).toBe(false);
   });
 
+  // #10208: the phone calls on the voice provider chosen on this computer
+  it("carries the voice preference as a JSON object, nothing else under that key", () => {
+    const voice = JSON.stringify({ voice: "", speed: 1, language: "auto", tts: "computer" });
+    expect(cleanDesktopAppearance({ "omb.voiceMode.v1": voice })).toEqual({ "omb.voiceMode.v1": voice });
+    for (const bad of ["computer", "[]", "null", "{", `{"a":"${"x".repeat(9_000)}"}`]) expect(cleanDesktopAppearance({ "omb.voiceMode.v1": bad })).toEqual({});
+  });
+
   it("carries the HD mascots switch, on or off only", () => {
     expect(cleanDesktopAppearance({ "omb-skin": "midnight", "sagax.hdMascots.v1": "off" })).toEqual({ "omb-skin": "midnight", "sagax.hdMascots.v1": "off" });
     expect(cleanDesktopAppearance({ "sagax.hdMascots.v1": "on" })).toEqual({ "sagax.hdMascots.v1": "on" });

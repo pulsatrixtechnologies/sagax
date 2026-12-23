@@ -180,6 +180,13 @@ export function tFromServer(key: string | undefined, fallback: string | undefine
   return key && Object.hasOwn(en, key) ? t(key as LocaleKey) : fallback;
 }
 
+/** Like `tFromServer`, with interpolation values: a server-chosen key this
+ * build does not know (an older client meeting a newer server) falls back to
+ * the words stored beside it, so the line always reads (#9918). */
+export function tFromServerVars(key: string | undefined, params: Record<string, string | number> | undefined, fallback: string | undefined): string | undefined {
+  return key && Object.hasOwn(en, key) ? t(key as LocaleKey, params) : fallback;
+}
+
 /** Look up a catalog string. `{name}` placeholders interpolate from params;
  * a placeholder without a matching param stays verbatim so a bad pack shows
  * its seams instead of dropping words. */

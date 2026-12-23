@@ -4,11 +4,14 @@ import { memberIdsDropBot } from "../workers.ts";
 import { applyHumanIds } from "../rooms/channel-membership.ts";
 import { parseConversationTurnTimeout } from "../rooms/room-turn-timeout.ts";
 import { checkedGroupPicture } from "../groups/group-picture.ts";
+import type { WorkingFolderCheck } from "../people/working-folder.ts";
 import { pictureReaderId, serverImageReach } from "../attachments/readable-image.ts";
 export type Host = Record<string, any>;
 
 export function createUpdateChannel(getHost: () => Host): any {
-function updateChannel(groupId: string, value: unknown) {
+/** `checkFolder`: the caller's working-folder check (server/people/working-folder.ts);
+ * a caller without one never changes the folder. */
+function updateChannel(groupId: string, value: unknown, checkFolder?: (folder: unknown) => WorkingFolderCheck) {
   const host = getHost();
 
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -151,8 +154,9 @@ function updateChannel(groupId: string, value: unknown) {
     if (existing.pinnedCwd !== undefined) {
       throw Object.assign(new Error("the room's working folder is fixed after its first turn"), { status: 409 });
     }
-    const checked = host.validateBotCwd(body.cwd);
-    if (!checked.ok) throw Object.assign(new Error(checked.error), { status: 400 });
+    if (!checkFolder) throw Object.assign(new Error("the working folder cannot be changed here"), { status: 403 });
+    const checked = checkFolder(body.cwd);
+    if (!checked.ok) throw Object.assign(new Error(checked.error), { status: checked.status });
     patch.cwd = checked.cwd ?? undefined;
   }
   // one pinned message per room; null/"" clears. The id is not

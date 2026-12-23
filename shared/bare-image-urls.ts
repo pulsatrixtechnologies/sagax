@@ -67,6 +67,20 @@ export function bareImageKind(raw: string): BareImageKind | null {
   return null;
 }
 
+// The hosts that serve a GIF host's files, whole: never a subdomain of them,
+// nor a name that only looks like one.
+const GIF_FILE_HOST = /^(?:(?:media\d*|i)\.giphy|(?:media\d*|c)\.tenor)\.com$/;
+
+/** A GIF host's own media file and nothing more: https, the host's default
+ * port, no user info, query or fragment. The one outside picture the chat
+ * draws as soon as a message names it; every other address waits behind the
+ * "Load image" frame (ChatMarkdown), like an author-written `![](url)`. */
+export function isGifHostFile(raw: string): boolean {
+  const url = bareImageKind(raw) ? parseBareUrl(raw)?.url : undefined;
+  return Boolean(url && url.protocol === "https:" && GIF_FILE_HOST.test(url.hostname)
+    && !url.port && !url.username && !url.password && !raw.includes("?") && !raw.includes("#"));
+}
+
 const FENCE = /^[ \t]*(`{3,}|~{3,})/;
 const URL_LINE = /^[ \t]*<?(https?:\/\/[^\s<>]+?)>?[ \t]*$/i;
 

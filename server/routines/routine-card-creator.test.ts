@@ -17,7 +17,6 @@ import { routineLineage, speakerPrincipal, type TurnSpeaker } from "../engines/e
 import { createResolveLiveProposal } from "../index-leaves/resolveLiveProposal.ts";
 import { createSaveOwnerRuleFromCard } from "../index-leaves/saveOwnerRuleFromCard.ts";
 import { createSendRoutineResolution } from "../index-leaves/sendRoutineResolution.ts";
-import { createTurnStartFor } from "../index-leaves/turnStartFor.ts";
 import { speakerFor } from "../request-speaker.ts";
 import { createPrepareClaimStartTurn } from "../turns/start-turn-prepare-claim.ts";
 import { ThreadSpeakers } from "../turns/thread-speakers.ts";
@@ -25,6 +24,8 @@ import { hidesCharacters, KEEPS_SECRETS_LINE, NOT_SHOWN_WHOLE_LINE, oneLine } fr
 import { adoptRoutine, noteRoutineApproval, routineCardPrint, routineDefinitionPrint, routineOriginView, ROUTINE_REVIEW_FIRST, routineRegisteredBy, routineWithoutSecretsLine, sessionWritesThrough } from "./routine-origin.ts";
 import { RoutineRequestService } from "./routine-requests.ts";
 import { createRoutineTurnSubmit } from "./routine-turn-submit.ts";
+import { createRoutineAsker } from "./routine-asker.ts";
+import { createTurnPerson } from "../people/turn-person.ts";
 import { RoutineManager } from "./routines.ts";
 
 const ADA = "pr_ada";
@@ -88,6 +89,7 @@ function server(options: { grant?: Grant; accounts?: boolean; language?: string;
       patchMessage: (id: string, messageId: string, patch: any) => { const found = (threads.get(id) ?? []).find((m) => m.id === messageId); if (found) Object.assign(found, patch); return found ?? null; },
     } as never,
     routines, now: () => now, timeZone: () => said.zone,
+    asker: createRoutineAsker({ organization: () => options.accounts ?? true, mayRunRoutinesOf: (person) => person === ADA, mayRunNow: (person) => person === ADA }),
     autoApply: () => options.grant ?? null, newPaused: () => false,
     recordsCreator: () => options.accounts ?? true, botOwner: (id) => said.owners ? said.owners[id] : said.owner,
     language: () => options.language ?? "en",
@@ -96,8 +98,8 @@ function server(options: { grant?: Grant; accounts?: boolean; language?: string;
   });
   // server/index.ts submitRoutine, the same expression
   const submit = createRoutineTurnSubmit(service, {
-    privateThreads: () => true, groupByThread: () => undefined,
-    turnStartFor: createTurnStartFor(() => ({ turnSpeakers, turnRoutineLineage })), speaker: (id) => turnSpeakers.get(id),
+    organization: () => options.accounts ?? true, bot: () => bot,
+    turnPerson: createTurnPerson({ effectiveBotOwner: () => ADA, bot: () => bot, botByThread: () => bot, taskByThread: () => null, turnSpeaker: (id) => turnSpeakers.get(id) }),
   });
   const stored = (id: string | undefined) => (JSON.parse(JSON.stringify((routines as any).routines)) as any[]).find((r) => r.id === id);
   const byName = (name: string) => (JSON.parse(JSON.stringify((routines as any).routines)) as any[]).find((r) => r.name === name);

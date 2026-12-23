@@ -2,7 +2,7 @@
  * POST /api/bots/:id/messages and /messages/guarded (#1388 B3).
  * Never imports server/index.ts.
  */
-import { writtenBy, type WrittenBy } from "../messages/written-by.ts";
+import { unprovenLine, unprovenSourceIn, writtenBy, type WrittenBy } from "../messages/written-by.ts";
 import { randomUUID } from "node:crypto";
 import { notePersonWrote } from "../team-work/person-note.ts";
 
@@ -148,6 +148,8 @@ async function runSequencedBotSend(input: {
   engineSteersImages: any;
   /** botmailConfined.mayJoin: false for a press on what a confined turn drew, while an ordinary turn runs. */
   mayJoin: (threadId: string, turn: { replyTo?: ReplyTarget } & WrittenBy, text: string) => boolean;
+  /** botmailConfined.joining: the words count as written while the engine takes them; call what it returns once it answered. */
+  joining: (threadId: string, turns: Array<{ text: string; replyTo?: ReplyTarget } & WrittenBy>) => () => void;
   startCallBrainTurn: any;
   startDuplexCallTurn: any;
   startOfflineBriefTurn: any;
@@ -163,7 +165,7 @@ async function runSequencedBotSend(input: {
     activeGroupTurnForBot, autoRoutableThread, botAtThreadCapacity, busyClassifyEngine,
     clearUnattended, computerSelectionTurns, enginesRead, handoffs, isInternalTurn,
     orgFullAccessPolicy, orgJoinsRunningTurn, parksBehindCoordination, preemptAtSafePoint,
-    refreshUnsetModelSelections, registry, routableSteers, runningRequestText, runningTurnInstance, engineSteersImages, mayJoin,
+    refreshUnsetModelSelections, registry, routableSteers, runningRequestText, runningTurnInstance, engineSteersImages, mayJoin, joining,
     startCallBrainTurn, startDuplexCallTurn, startOfflineBriefTurn, startOrQueueDirectMessage, startParallelTask, startTurn, stoppingThreads,
   } = input;
 
@@ -363,9 +365,13 @@ async function runSequencedBotSend(input: {
       // The pictures go as native input, their tags out of the words (acceptDirectSend does the same).
       const words = promptWithReply(questionWithBrowserPage(resolvedAttachments.text, dataContext, browserPageBlock), replyTo, cfg.profile?.name?.trim() || "User");
       if (routable) routableSteers.open(steerId, { botId: bot.id, threadId, text, context: routeContext });
-      steered = await instance.adapter
-        .steer(threadId, voiceCallSteerPrompt(routable ? orchestratedSteerText(steerId, words) : words, voiceCall), { steerId, ...(resolvedAttachments.images.length > 0 ? { images: resolvedAttachments.images } : {}) })
-        .catch((): SteerOutcome => "indeterminate");
+      // No await between the engine's answer and the line written below.
+      const joined = joining(threadId, [{ text, replyTo, ...wrote }]);
+      try {
+        steered = await instance.adapter
+          .steer(threadId, voiceCallSteerPrompt(routable ? orchestratedSteerText(steerId, words) : words, voiceCall), { steerId, ...(resolvedAttachments.images.length > 0 ? { images: resolvedAttachments.images } : {}) })
+          .catch((): SteerOutcome => "indeterminate");
+      } finally { joined(); }
     }
     // steer() is awaited adapter work. The turn can settle, the task can
     // switch, or the whole bot can be deleted before its acknowledgement
@@ -623,6 +629,21 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
     if (!store.taskByThread(bot.id, threadId)) {
       return json(res, 409, { error: "the bot switched tasks before it could receive the message" });
     }
+    // A line whose sender nothing proves (a text, a call known by the number it shows) is only words: it starts or stops
+    // no goal, answers no card and presses nothing. A turn of its own answers it, confined (index-leaves/botmailConfined.ts).
+    const unproven = unprovenLine(body);
+    if (unproven) {
+      if (guarded || pressed) return json(res, 400, { error: "a line with no proven sender is text only" });
+      try {
+        assertWithinBudget(cfg, DATA_DIR);
+      } catch (error) {
+        return json(res, 409, { error: error instanceof Error ? error.message : String(error), code: "spend_cap" });
+      }
+      return json(res, 202, await deps.acceptDirectSend({
+        botId: bot.id, threadId, text: typed, sendId: parseSendId(body.sendId), sender: messageSender(auth), trigger: usageTriggerFor(auth), speaker: speakerFor(auth),
+        via: unproven, personPresent: false, unproven: true, unprovenBy: unprovenSourceIn(body),
+      }));
+    }
     // While the thread is on a live call, every send to it is a call turn,
     // marked or not (typed words, a retry, an old page): server state,
     // not only the page's mark (server/voice/voice-call-session.ts).
@@ -841,7 +862,7 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
           activeGroupTurnForBot, autoRoutableThread, botAtThreadCapacity, busyClassifyEngine,
           clearUnattended, computerSelectionTurns, enginesRead, handoffs, isInternalTurn,
           orgFullAccessPolicy, orgJoinsRunningTurn, parksBehindCoordination, preemptAtSafePoint,
-          refreshUnsetModelSelections, registry, routableSteers, runningRequestText, runningTurnInstance, engineSteersImages, mayJoin: deps.botmailConfined.mayJoin,
+          refreshUnsetModelSelections, registry, routableSteers, runningRequestText, runningTurnInstance, engineSteersImages, mayJoin: deps.botmailConfined.mayJoin, joining: deps.botmailConfined.joining,
           startCallBrainTurn, startDuplexCallTurn, startOfflineBriefTurn, startOrQueueDirectMessage, startParallelTask, startTurn, stoppingThreads,
         });
         // Duplex can acknowledge a stop or a superseded send without admitting words.

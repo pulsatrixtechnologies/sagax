@@ -1,3 +1,4 @@
+import type { ConfinedBy } from "../shared/confined-by.ts";
 import type { StoredMessage } from "./stored-message.ts";
 export type { StoredMessage } from "./stored-message.ts";
 import { ENGINE_EXITED_SENTENCE, isEngineExitedBeforeReply } from "../shared/engine-exit-words.ts";
@@ -291,7 +292,7 @@ export interface AgentCaller {
    * transport fills it; the core only carries it to notify). */
   speakerPrincipalId?: string;
   /** A bot caller whose turn is confined as it calls (server/index-leaves/botmailConfined.ts, setOff): so is what it asks for. */
-  confined?: true;
+  confined?: ConfinedBy;
 }
 
 /** The agent's default model as list_agents / get_agent show it (#1944). */

@@ -75,17 +75,17 @@ final class ApprovalContentTests: XCTestCase {
     /// Both closed cards write what runs on the scroll that says it goes on,
     /// in words, on screen and to VoiceOver; the other cards keep their block.
     func testBothFoldsSayThatALongTextGoesOn() throws {
-        let app = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("App")
-        func source(_ file: String) throws -> String { try String(contentsOf: app.appendingPathComponent(file), encoding: .utf8) }
-        let scroll = try source("Cards/ApprovalTextScroll.swift")
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        func source(_ file: String) throws -> String { try String(contentsOf: root.appendingPathComponent(file), encoding: .utf8) }
+        let scroll = try source("App/Cards/ApprovalTextScroll.swift")
         XCTAssertTrue(scroll.contains("Text(\"Text continues below\")"))
         XCTAssertTrue(scroll.contains(".accessibilityHint("), "the text itself says it to VoiceOver")
         XCTAssertTrue(scroll.contains("ApprovalContent.goesOn("))
-        let desktop = try source("Desktop/DesktopTranscript.swift")
+        let desktop = try source("App/Desktop/DesktopTranscript.swift")
         XCTAssertTrue(desktop.contains("DesktopApprovalBlock(text: text, size: 12, theme: theme, saysMore: true)"))
         XCTAssertTrue(desktop.contains("DesktopApprovalBlock(text: detail, size: 12.5, theme: theme)"))
-        let catalog = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(try source("Localizable.xcstrings").utf8)) as? [String: Any])
+        let catalog = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(try source("App/Localizable.xcstrings").utf8)) as? [String: Any])
         let entry = (catalog["strings"] as? [String: Any])?["Text continues below"] as? [String: Any]
         XCTAssertNotNil((entry?["localizations"] as? [String: Any])?["fr"])
     }

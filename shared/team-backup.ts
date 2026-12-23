@@ -21,8 +21,12 @@ const message = z.object({
   parentId: key.nullable(),
   replyToId: key.optional(),
   from: z.object({ botId: key, name, color: z.string().max(40) }).optional(),
-  /** An outside line's writer (shared/outside-line.ts). */
-  sender: z.object({ name: z.string().max(200) }).optional().catch(undefined),
+  // Which person wrote a user line (shared/wire.ts ResolvedSender), so a
+  // restored room line shows under its author. Absent in backups written
+  // before this field: the import restores those under a neutral label,
+  // never under a person's name. An outside line's writer
+  // (shared/outside-line.ts) is a name alone.
+  sender: z.object({ name: z.string().max(200), id: z.string().max(200).optional() }).optional(),
   peerPost: z.object({ scheduled: z.boolean().optional(), unattended: z.boolean().optional() }).optional(),
 });
 const task = z.object({

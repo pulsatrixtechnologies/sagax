@@ -180,6 +180,15 @@ describe("a room's outside line, copied", () => {
     expectOutside(copied, "a borrowed id");
   });
 
+  it.each(["a team backup and its restore", "an organization copy and its import"])("is restored under its origin alone by %s, whoever the copy names", async (path) => {
+    for (const role of ["outside", undefined]) {
+      const copied = await COPIES[path]!(linkedRoom(), (row) => { row.role = role; row.sender = { name: "Eve", id: "pr_owner" }; });
+      expect(copied.role).toBe("outside");
+      expect(copied.sender).toEqual({ name: "Telegram · Eve" });
+      expectOutside(copied, path);
+    }
+  });
+
   it("keeps the person's own line and the bot's as they were", async () => {
     const { store, routines, room, bot } = linkedRoom();
     store.appendMessage(room.threadId, { role: "bot", kind: "text", text: "done", from: { botId: bot.id, name: "Mira", color: "blue" } });

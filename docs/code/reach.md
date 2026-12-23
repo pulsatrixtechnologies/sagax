@@ -589,7 +589,10 @@ for themself, for every bot they can see: no admin, no owner check.
     name quoted. A role that is missing or unknown reads as `outside` in the
     database, a restored backup, the MCP server and the phones: a copy that
     loses a field never makes the line a person's. A new reader of a line's
-    author uses `byRole`, which asks for an answer per role. The writer is
+    author uses `byRole`, which asks for an answer per role. A model's history
+    has only `user` and `assistant`: `historyRole` and `historyLine` tell the
+    line apart there. `scripts/testing/message-role.guard.test.mjs` fails when
+    any file gives "not a bot's line" one answer. The writer is
     stored and shown as `Telegram · <name>`, the origin first, and read
     through `lineAuthorName` (`OutsideLine.swift` and `OutsideLine.kt` on the
     phones; cases in `shared/outside-name.vectors.json`). Copies of a line are

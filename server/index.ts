@@ -22269,7 +22269,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     page: (capability, topicId, before) => {
       const bot = store.bot(capability.botId)!;
       const userName = botUserName(bot);
-      const page = recallTopicPage(segmentHistory(bot, topicId).entries, (entry) => (entry.role === "user" ? userName : bot.name), before);
+      const page = recallTopicPage(segmentHistory(bot, topicId).entries, { person: userName, bot: bot.name }, before);
       return { ...page, text: redactSecretsInText(page.text) };
     },
     noteCarried: (capability, topicIds) => store.noteCarriedThreads(capability.botId, capability.threadId, topicIds)

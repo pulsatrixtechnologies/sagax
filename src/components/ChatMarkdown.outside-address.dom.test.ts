@@ -7,6 +7,12 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatMarkdown } from "./ChatMarkdown";
 
+// What Mermaid gives back for a diagram; the page it draws in needs a real
+// browser (scripts/testing/outside-addresses.chrome.test.ts).
+const mermaid = vi.hoisted(() => ({ initialize: vi.fn(), render: vi.fn() }));
+vi.mock("mermaid", () => ({ default: mermaid }));
+vi.mock("@/lib/diagram-frame", () => ({ renderDiagram: async (id: string, code: string) => (await mermaid.render(id, code)).svg }));
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let root: Root;
@@ -80,7 +86,9 @@ it("draws the picture once the person asks for it", async () => {
   await draw(PICTURES[0]!);
   const load = [...container.querySelectorAll("button")].find((button) => button.textContent === "Load image")!;
   await act(async () => load.click());
-  expect(container.querySelector("img")?.getAttribute("src")).toBe(PICTURES[0]);
+  // in its own frame: the page's policy refuses it (shared/page-policy.ts)
+  expect(container.querySelector("iframe")?.dataset.outsidePicture).toBe(PICTURES[0]);
+  expect(container.querySelector("iframe")?.getAttribute("src")).toBe("/outside-picture.html");
 });
 
 it.each([
@@ -91,6 +99,40 @@ it.each([
 ])("still draws a GIF host's own file: %s", async (url) => {
   await draw(url);
   expect(container.querySelector("[data-bare-image] img")?.getAttribute("src")).toBe(url);
+});
+
+const OUT = "https://pictures.example.test/note.png";
+const DRAWINGS: Array<[string, string]> = [
+  ["a label's picture", `<foreignObject><div xmlns="http://www.w3.org/1999/xhtml"><img src="${OUT}"></div></foreignObject>`],
+  ["a label's srcset", `<foreignObject><div xmlns="http://www.w3.org/1999/xhtml"><img srcset="${OUT} 1x"></div></foreignObject>`],
+  ["a label's style", `<foreignObject><div xmlns="http://www.w3.org/1999/xhtml" style="background:url(${OUT})">x</div></foreignObject>`],
+  ["an escaped style", `<foreignObject><div xmlns="http://www.w3.org/1999/xhtml" style="background:\\75rl(${OUT})">x</div></foreignObject>`],
+  ["an image shape", `<image href="${OUT}"></image>`],
+  ["an xlink image", `<image xlink:href="//pictures.example.test/note.png"></image>`],
+  ["a filter", `<filter id="f"><feImage href="${OUT}"></feImage></filter>`],
+  ["a paint server", `<rect fill="url(${OUT}#p)"></rect>`],
+  ["an animated address", `<image><set attributeName="href" to="${OUT}"></set></image>`],
+];
+
+describe.each(surfaces)("a diagram in %s", (_name, props) => {
+  it.each(DRAWINGS)("loads nothing for %s before the person asks", async (label, inside) => {
+    mermaid.render.mockResolvedValue({ svg: `<svg viewBox="0 0 200 100"><g class="node"><text>Ship</text></g>${inside}</svg>` });
+    const loaded = await draw("```mermaid\nflowchart LR\n  %% " + label + (props as object === surfaces[1][1] ? " card" : "") + "\n```", props);
+    expect(loaded.filter((value) => value !== "/outside-picture.html")).toEqual([]);
+    expect(container.querySelector("svg .node")?.textContent).toBe("Ship");
+    const load = [...container.querySelectorAll("button")].find((button) => button.textContent === "Load image")!;
+    await act(async () => load.click());
+    expect(container.querySelector("iframe")?.getAttribute("src")).toBe("/outside-picture.html");
+  });
+
+  it("is drawn as it came when it names nothing outside, its links kept", async () => {
+    const svg = `<svg viewBox="0 0 200 100"><a href="https://docs.example.test/"><text>Docs https://docs.example.test</text></a><path marker-end="url(#d_arrow)" d="M0 0"></path></svg>`;
+    mermaid.render.mockResolvedValue({ svg });
+    await draw("```mermaid\nflowchart LR\n  Plain-->Diagram" + (props as object === surfaces[1][1] ? "2" : "") + "\n```", props);
+    expect(container.querySelector("svg a")?.getAttribute("href")).toBe("https://docs.example.test/");
+    expect(container.querySelector("[marker-end]")?.getAttribute("marker-end")).toBe("url(#d_arrow)");
+    expect(container.textContent).not.toContain("Load image");
+  });
 });
 
 describe.each(surfaces)("a video card in %s", (_name, props) => {

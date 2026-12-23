@@ -33,6 +33,10 @@ vi.mock("react", async (importOriginal) => {
   return { ...react, useEffect: vi.fn(react.useEffect) };
 });
 
+// The page a diagram is laid out in needs a real browser.
+const diagram = vi.hoisted(() => ({ render: async (_id: string, _code: string, _config: object): Promise<string> => "<svg></svg>" }));
+vi.mock("@/lib/diagram-frame", () => ({ renderDiagram: (id: string, code: string, config: object) => diagram.render(id, code, config) }));
+
 // The highlighter is created once per page. Tests replace what that one
 // instance calls, instead of swapping the module out from under it.
 const shiki = vi.hoisted(() => ({
@@ -1285,7 +1289,12 @@ it("renders mermaid strictly and serves repeat views from cache", async () => {
   const effect = vi.mocked(React.useEffect).mockImplementation((callback) => { effects.push(callback); });
   const initialize = vi.fn();
   const render = vi.fn().mockResolvedValue({ svg: "<svg>sea lanes</svg>" });
-  vi.doMock("mermaid", () => ({ default: { initialize, render } }));
+  diagram.render = async (id, code, config) => {
+    initialize(config);
+    return ((await render(id, code)) as { svg: string }).svg;
+  };
+  // this file has no DOM: a parser that finds nothing to take out
+  vi.stubGlobal("DOMParser", class { parseFromString() { return { querySelectorAll: () => [] }; } });
   const cleanup: ReturnType<React.EffectCallback>[] = [];
   const fence = "```mermaid\nflowchart LR\n  Ship-->Sea\n```";
   try {
@@ -1302,14 +1311,14 @@ it("renders mermaid strictly and serves repeat views from cache", async () => {
     // a settled remount (revisiting the thread, a skin flip) re-renders from
     // cache: the diagram is in its first frame, and still exactly one real
     // mermaid render for this source
-    expect(renderToStaticMarkup(createElement(ChatMarkdown, { text: fence }))).toContain("<svg>sea lanes</svg>");
+    await vi.waitFor(() => expect(renderToStaticMarkup(createElement(ChatMarkdown, { text: fence }))).toContain("<svg>sea lanes</svg>"));
     for (const callback of effects.splice(0)) cleanup.push(callback());
     await Promise.resolve();
     expect(render).toHaveBeenCalledTimes(1);
   } finally {
     for (const close of cleanup) if (typeof close === "function") close();
     effect.mockImplementation(originalUseEffect);
-    vi.doUnmock("mermaid");
+    vi.unstubAllGlobals();
   }
 });
 

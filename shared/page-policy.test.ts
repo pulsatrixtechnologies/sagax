@@ -24,6 +24,10 @@ describe("the page's policy", () => {
     }
   });
 
+  it("allows no service that goes to an address it is given", () => {
+    expect(PAGE_POLICY).not.toMatch(/google\.com|gstatic/);
+  });
+
   it("keeps the frames the app frames unable to load more than their part", () => {
     const picture = read(`public${FRAMED_PAGES.picture}`);
     expect(picture).toContain("default-src 'none'; img-src http: https: data:;");
@@ -36,12 +40,14 @@ describe("pageDrawsPicture", () => {
   const page = "https://sagax.example.test/chat";
   it.each([
     "/api/attachments/a.png", "data:image/png;base64,AAAA", "blob:https://sagax.example.test/1", "https://sagax.example.test/x.png", "",
-    "https://pbs.twimg.com/media/a.jpg", "https://media3.giphy.com/media/a/giphy.gif", "https://www.google.com/s2/favicons?domain=acme.test&sz=64", "https://i.ytimg.com/vi/x/hqdefault.jpg",
+    "https://pbs.twimg.com/media/a.jpg", "https://media3.giphy.com/media/a/giphy.gif", "https://i.ytimg.com/vi/x/hqdefault.jpg",
   ])("is the page's own to draw: %s", (src) => expect(pageDrawsPicture(src, page)).toBe(true));
 
   it.each([
     "https://pictures.example.test/a.png", "//pictures.example.test/a.png", "\\\\pictures.example.test\\a.png", "http://pbs.twimg.com/a.jpg",
-    "https://giphy.com.example.test/a.gif", "https://evilgiphy.com/a.gif", "https://giphy.com/a.gif", "https://www.google.com/url?q=x", "https://media.giphy.com:8443/a.gif", "http://sagax.example.test/x.png",
+    "https://giphy.com.example.test/a.gif", "https://evilgiphy.com/a.gif", "https://giphy.com/a.gif", "https://www.google.com/url?q=x",
+    // a service that asks the site it is given for its icon carries words out (perspicax#3012)
+    "https://www.google.com/s2/favicons?domain=acme.test&sz=64", "https://ssl.gstatic.com/images/a.png", "https://media.giphy.com:8443/a.gif", "http://sagax.example.test/x.png",
   ])("needs the frame: %s", (src) => expect(pageDrawsPicture(src, page)).toBe(false));
 
   it("draws every GIF host file the chat shows at once", () => {

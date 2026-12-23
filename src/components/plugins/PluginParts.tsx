@@ -43,7 +43,7 @@ export function ServiceIcon({ card, className = "size-11", glyph, faviconSize = 
   }
   if (stage === 1 && card.domain) {
     return (
-      <img
+      <OutsideImage
         src={`https://www.google.com/s2/favicons?domain=${card.domain}&sz=${faviconSize}`}
         alt=""
         loading="lazy"

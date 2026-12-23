@@ -9,25 +9,36 @@ const LOCAL = /^\s*(?:#|data:)/i;
 const ADDRESSES = new Set(["src", "srcset", "poster", "background", "data", "href", "xlink:href", "action", "formaction", "ping", "imagesrcset", "lowsrc"]);
 /** Elements that load or rewrite an address, and draw nothing of a diagram. */
 const LOADERS = "link, meta, base, iframe, frame, object, embed, script, animate, set";
-/** What still reaches outside once the `url()` that do not are set aside: another url(), a sheet, an image function, any `//host`. */
-const REACHES = /@import|\burl\s*\(|\bsrc\s*\(|image-set\s*\(|\bimage\s*\(|cross-fade\s*\(|\/\//i;
-const LOCAL_URL = /\burl\(\s*(?:"(?:#|data:)[^"]*"|'(?:#|data:)[^']*'|(?:#|data:)[^)"']*)\s*\)/gi;
+/** What still reaches outside once the `url()` that do not are set aside: another url(), a sheet, an image function (and any `//host`: reaches). */
+const LOADS = /@import|\burl\s*\(|\bsrc\s*\(|image-set\s*\(|\bimage\s*\(|cross-fade\s*\(/i;
+/** A `url()` that stays inside. No quote, bracket, space or brace in it: with
+ * one, a text (`content:"url('#"`) would pass for the start of a reference
+ * and hide the real `url()` after it. */
+const LOCAL_URL = /\burl\(\s*(["']?)(?:#|data:)[^"'()\s{}\\]*\1\s*\)/gi;
+const COMMENT = /\/\*[\s\S]*?(?:\*\/|$)/g;
 
-/** CSS as the browser reads it: comments gone, escapes (`\75rl(`) resolved. */
+/** CSS as the browser reads it: escapes resolved (`\75rl(`). */
 function plainCss(css: string): string {
-  return css.replace(/\/\*[\s\S]*?(?:\*\/|$)/g, " ")
-    .replace(/\\(?:([0-9a-f]{1,6})\s?|\r?\n|([\s\S]))/gi, (_all, hex?: string, char?: string) => {
-      const code = hex ? Number.parseInt(hex, 16) : 0;
-      return hex ? (code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "�") : char ?? "";
-    });
+  return css.replace(/\\(?:([0-9a-f]{1,6})\s?|\r?\n|([\s\S]))/gi, (_all, hex?: string, char?: string) => {
+    const code = hex ? Number.parseInt(hex, 16) : 0;
+    return hex ? (code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : "�") : char ?? "";
+  });
 }
 
-const reaches = (css: string) => REACHES.test(plainCss(css).replace(LOCAL_URL, ""));
+/** Comments are read too, except for a plain `//host`: a text that looks like
+ * one (`content:"/*"`) would hide what follows it. */
+function reaches(css: string): boolean {
+  const plain = plainCss(css).replace(LOCAL_URL, "");
+  return LOADS.test(plain) || plain.replace(COMMENT, " ").includes("//");
+}
+
+/** Whether every picture a `srcset` offers is inside the drawing. */
+const localSet = (value: string) => value.trim().split(/\s+/).every((part) => /^,*(?:$|#|data:|[\d.]+[wxh],?$)/i.test(part));
 
 /** A sheet without its rules that reach outside; the whole sheet when they cannot be told apart. */
 export function quietSheet(css: string): string {
   if (!reaches(css)) return css;
-  const kept = plainCss(css).replace(/@import[^;]*;?/gi, "").replace(/[^{};]+(?=[;}]|$)/g, (part) => (reaches(part) ? "" : part));
+  const kept = plainCss(css).replace(COMMENT, " ").replace(/@import[^;]*;?/gi, "").replace(/[^{};]+(?=[;}]|$)/g, (part) => (reaches(part) ? "" : part));
   return reaches(kept) ? "" : kept;
 }
 
@@ -52,7 +63,7 @@ export function quietSvg(svg: string): { svg: string; outside: boolean } {
       const value = node.getAttribute(name) ?? "";
       const attribute = name.toLowerCase();
       const link = node.localName === "a" && attribute.endsWith("href");
-      const loads = ADDRESSES.has(attribute) ? !link && value.trim() !== "" && !LOCAL.test(value)
+      const loads = ADDRESSES.has(attribute) ? !link && value.trim() !== "" && !(attribute.endsWith("srcset") ? localSet(value) : LOCAL.test(value))
         : attribute === "style" ? reaches(value) : /url\s*\(/i.test(plainCss(value).replace(LOCAL_URL, ""));
       if (!loads) continue;
       node.removeAttribute(name);

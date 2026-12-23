@@ -57,10 +57,11 @@ const messages: Message[] = [
 
 let host: HTMLDivElement;
 let root: Root;
-async function render(layout: "sagax" | "claude") {
+async function render(layout: "sagax" | "claude", shown: Bot = bot) {
   await act(async () => { interfaceLayoutChoice.set(layout); });
-  fixture.state = { bots: [{ ...bot, messages }], selectedId: bot.id, activeView: "chat" };
-  await act(async () => { root.render(createElement(ChatView, { bot: { ...bot, messages } })); });
+  const current = { ...shown, messages: shown.messages?.length ? shown.messages : messages };
+  fixture.state = { bots: [current], selectedId: current.id, activeView: "chat" };
+  await act(async () => { root.render(createElement(ChatView, { bot: current })); });
   await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
 }
 const q = (selector: string) => host.querySelector<HTMLElement>(selector);
@@ -89,6 +90,8 @@ describe("the Claude layout's conversation", () => {
     expect(crumb.textContent).toContain("Atlas");
     expect(crumb.textContent).toContain("/");
     expect(crumb.textContent).toContain("This week's tickets");
+    // The title box stops before the header controls, so a long name cannot run under them.
+    expect(header.querySelector("[data-chat-header-center]")!.getAttribute("style") ?? "").toContain("--header-controls-reserve");
     // the share pill holds the header's right as well as the menu's row; the bot panel stays at its right
     expect(header.querySelector("[data-chat-share-pill]")).not.toBeNull();
     expect(header.querySelector("[data-chat-bot-panel]")).not.toBeNull();
@@ -173,6 +176,33 @@ describe("the Claude layout's conversation", () => {
     expect(header.querySelector("[data-conversation-menu]")).toBeNull();
     // the share pill comes back to its own place, as in the default layout
     expect(header.querySelector("[data-chat-share-pill]")).not.toBeNull();
+  });
+
+  it("ends a long bot name with an ellipsis before the header buttons, and a click on the name opens the panel", async () => {
+    const long = "Marie-Antoinette Coordonnatrice des livraisons";
+    await render("claude", { ...bot, name: long });
+    const header = q("[data-chat-header-bar]")!;
+    const name = header.querySelector<HTMLButtonElement>("[data-chat-breadcrumb-name]")!;
+    expect(name.tagName).toBe("BUTTON");
+    expect(name.textContent).toBe(long);
+    expect(name.className).toContain("truncate");
+    expect(name.getAttribute("aria-expanded")).toBe("false");
+    expect(name.getAttribute("aria-label")).toContain(long);
+    // The thread title stays, and it yields before the name.
+    const title = header.querySelector<HTMLElement>("[data-chat-breadcrumb-title]")!;
+    expect(title.textContent).toBe("This week's tickets");
+    expect(title.className).toContain("truncate");
+    await act(async () => { name.click(); });
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "restoreBotPanel" });
+  });
+
+  it("leaves the bot name as text when this window cannot open a panel", async () => {
+    vi.stubGlobal("ogb", { remoteClient: { active: true } });
+    await render("claude");
+    const name = q("[data-chat-breadcrumb-name]")!;
+    expect(name.tagName).not.toBe("BUTTON");
+    expect(name.textContent).toBe("Atlas");
+    expect(q("[data-chat-bot-panel]")).toBeNull();
   });
 
   it("uses the compact box without Claude's note or model row by default", async () => {

@@ -28,6 +28,7 @@ import type { McpServerSpec, RemoteMcpSpec } from "../contracts.ts";
 import { McpHttpError, RemoteMcpClient } from "./mcp-http.ts";
 import { identityClient, isIdentityClient, markIdentityTried } from "./mcp-client-identity.ts";
 import { chooseSecretMethod, discoveredAuth, discoverMcpAuth, hostOf, registrationMethod, withOfflineAccess, type DiscoveredAuth } from "./mcp-oauth-discovery.ts";
+import { resumableFlow, type PendingFlow } from "./mcp-oauth-pending.ts";
 import { refreshRefusal } from "./mcp-oauth-refresh.ts";
 import { sendsCredentials, SIGN_IN_CHECK_TOOL } from "./mcp-sign-in-check.ts";
 import { addressRefusal, guardedFetch } from "../public-fetch.ts";
@@ -519,18 +520,6 @@ export interface McpOAuthOptions {
   sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
 }
 
-interface PendingFlow {
-  name: string;
-  account: string;
-  serverUrl: string;
-  verifier: string;
-  redirectUri: string;
-  createdAt: number;
-  /** A phone's sign-in sheet (ASWebAuthenticationSession) waits for this
-   * address; the callback redirects there instead of showing a page. */
-  returnTo?: string;
-}
-
 /** `account` only for an account other than the default one. */
 /** One saved sign-in of a server, as the listing shows it. */
 export interface McpAccountStatus extends McpAuthStatus {
@@ -562,6 +551,8 @@ export class McpOAuthManager {
   private readonly timeoutMs: number;
   private readonly sleep: (ms: number, signal?: AbortSignal) => Promise<void>;
   private readonly pending = new Map<string, PendingFlow>();
+  /** Flows exchanging their code: still waiting, never redeemed or resumed again. */
+  private readonly exchanging = new Set<PendingFlow>();
   private readonly refreshing = new Map<string, Promise<boolean>>();
   private readonly probing = new Map<string, Promise<McpAuthStatus>>();
   private readonly memo = new Map<string, ProbeMemo>();
@@ -650,6 +641,9 @@ export class McpOAuthManager {
       const signal = this.signal(outer);
       const record = this.record(name, server);
       const outcome = await probeServer(this.fetcher, server, signal, this.bearerFor(record));
+      // A sign-in that ended while we asked: this answer is about what it replaced, so nothing is written over it.
+      const now = this.record(name, server);
+      if (now && (now.tokens?.access !== record?.tokens?.access || now.lastError !== record?.lastError)) return this.status(name, server)!;
       if (outcome.kind === "open") {
         if (record?.tokens) {
           // Our token worked: keep the record, clear any stale failure.
@@ -727,6 +721,10 @@ export class McpOAuthManager {
     outer?: AbortSignal,
   ): Promise<{ authorizationUrl: string; redirectUri?: string }> {
     const account = input.account ?? DEFAULT_MCP_ACCOUNT;
+    // A sign-in left half-way is resumed until it expires: nothing is asked of the server again.
+    this.sweep();
+    const waiting = resumableFlow(this.pending.values(), { ...input, name, account, serverUrl: server.url, publicUrl: this.publicUrl(), answeredRedirectUri: (() => { const rec = this.record(name, server, account); return rec ? identityClient(rec, this.publicUrl())?.redirectUri : undefined; })() });
+    if (waiting) return { authorizationUrl: waiting.authorizationUrl };
     let base = this.record(name, server);
     if (!base || (base.clientIdMetadata === undefined && !base.registrationEndpoint && !base.client)) {
       await this.probe(name, server, outer);
@@ -787,12 +785,10 @@ export class McpOAuthManager {
       const oldest = [...this.pending.entries()].sort((a, b) => a[1].createdAt - b[1].createdAt)[0];
       if (oldest) this.pending.delete(oldest[0]);
     }
-    // One pending flow per account: a second click replaces the first.
+    // One pending flow per account: one that starts over replaces the last.
     for (const [key, flow] of this.pending) if (flow.name === name && flow.account === account) this.pending.delete(key);
     const state = base64url(randomBytes(32));
     const { verifier, challenge } = pkcePair();
-    this.pending.set(state, { name, account, serverUrl: server.url, verifier, redirectUri: client.redirectUri, createdAt: this.now(), ...(input.returnTo ? { returnTo: input.returnTo } : {}) });
-
     const url = new URL(record.authorizationEndpoint);
     url.searchParams.set("response_type", "code");
     url.searchParams.set("client_id", client.id);
@@ -802,7 +798,9 @@ export class McpOAuthManager {
     url.searchParams.set("state", state);
     url.searchParams.set("resource", record.resource);
     if (record.scope) url.searchParams.set("scope", record.scope);
-    return { authorizationUrl: url.toString(), ...(client.redirectUri !== input.redirectUri ? { redirectUri: client.redirectUri } : {}) };
+    const authorizationUrl = url.toString();
+    this.pending.set(state, { name, account, serverUrl: server.url, verifier, redirectUri: client.redirectUri, createdAt: this.now(), authorizationUrl, publicUrl: this.publicUrl(), ...(client.redirectUri !== input.redirectUri ? { answeredRedirectUri: client.redirectUri } : {}),...(input.returnTo ? { returnTo: input.returnTo } : {}) });
+    return { authorizationUrl, ...(client.redirectUri !== input.redirectUri ? { redirectUri: client.redirectUri } : {}) };
   }
 
   private async register(record: McpOAuthRecord, redirectUri: string, signal: AbortSignal): Promise<NonNullable<McpOAuthRecord["client"]>> {
@@ -846,7 +844,8 @@ export class McpOAuthManager {
     const flow = state ? this.pending.get(state) : undefined;
     if (state) this.pending.delete(state);
     if (!flow) return { ok: false, error: "This sign-in link has expired or was already used. Start the sign-in again from Sagax." };
-    const result = await this.finish(flow, query, outer);
+    this.exchanging.add(flow);
+    const result = await this.finish(flow, query, outer).finally(() => this.exchanging.delete(flow));
     return flow.returnTo ? { ...result, returnTo: flow.returnTo } : result;
   }
 
@@ -901,10 +900,10 @@ export class McpOAuthManager {
   }
 
   /** True while a flow for `name` (one account, or any) is waiting for
-   * its redirect. */
+   * its redirect or for its tokens. */
   pendingFor(name: string, account?: string): boolean {
     this.sweep();
-    return [...this.pending.values()].some((flow) => flow.name === name && (account === undefined || flow.account === account));
+    return [...this.pending.values(), ...this.exchanging].some((flow) => flow.name === name && (account === undefined || flow.account === account));
   }
 
   private sweep(): void {

@@ -10,7 +10,7 @@
 // The dialog keeps this mounted while hidden so an unsaved draft survives
 // a visit to another section. A file opens only when the person clicks it.
 import { FileText, TriangleAlert } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { discardConfirmRequest, useConfirm } from "@/components/ConfirmProvider";
 import { cn } from "@/lib/cn";
@@ -302,6 +302,29 @@ type MemorySectionProps = { bot: Bot; active?: boolean } & (
   | { dailyLogs?: false; onToggle: (enabled: boolean) => void }
 );
 
+/** #9970: the daily log list of a bot's developer card. */
+function DailyLogsPane({ overview, error, editor, onOpen, onDelete }: {
+  overview: MemoryOverview | null;
+  error: string | null;
+  editor: ReactNode;
+  onOpen: (file: MemoryFileInfo, opener?: HTMLElement) => void;
+  onDelete: (file: MemoryFileInfo) => void;
+}) {
+  return (
+    <PaneSection data-developer-memory-logs="" title={t("botPanel.memory.logs")} help={t("botPanel.memory.logsHint")}>
+      {overview && <div className="mb-3"><MemoryGauge index={overview.index} /></div>}
+      <MemoryFileRows
+        files={overview?.logs ?? []}
+        empty={overview ? t("botPanel.memory.noneYet") : t("botPanel.loading")}
+        onOpen={onOpen}
+        onDelete={onDelete}
+      />
+      {editor}
+      {error && <p role="alert" className="mt-2 text-[12.5px] text-danger">{error}</p>}
+    </PaneSection>
+  );
+}
+
 export function MemorySection({ bot, active = true, dailyLogs, onToggle }: MemorySectionProps) {
   const confirm = useConfirm();
   const [overview, setOverview] = useState<MemoryOverview | null>(null);
@@ -583,21 +606,17 @@ export function MemorySection({ bot, active = true, dailyLogs, onToggle }: Memor
 
   if (dailyLogs) {
     return (
-      <PaneSection data-developer-memory-logs="" title={t("botPanel.memory.logs")} help={t("botPanel.memory.logsHint")}>
-        {overview && <div className="mb-3"><MemoryGauge index={overview.index} /></div>}
-        <MemoryFileRows
-          files={overview?.logs ?? []}
-          empty={overview ? t("botPanel.memory.noneYet") : t("botPanel.loading")}
-          onOpen={(file, opener) => {
-            void open(file.path).then((opened) => {
-              if (opened && opener) lastRowFocus.current = opener;
-            });
-          }}
-          onDelete={(file) => void remove(file)}
-        />
-        {editor}
-        {error && <p role="alert" className="mt-2 text-[12.5px] text-danger">{error}</p>}
-      </PaneSection>
+      <DailyLogsPane
+        overview={overview}
+        error={error}
+        editor={editor}
+        onOpen={(file, opener) => {
+          void open(file.path).then((opened) => {
+            if (opened && opener) lastRowFocus.current = opener;
+          });
+        }}
+        onDelete={(file) => void remove(file)}
+      />
     );
   }
 

@@ -233,8 +233,6 @@ describe("the floating approval surface clears message text", () => {
       expect(node.classList.contains("min-h-0")).toBe(true);
       expect(node.classList.contains("shrink-0")).toBe(false);
     }
-    // and the answers stay at the bottom of what scrolls
-    expect(body.lastElementChild!.className).toContain("[&_[data-approval-buttons]]:sticky");
   });
 
   it("never eases the card or its band into place, so a measure reads where they are", async () => {

@@ -2387,6 +2387,8 @@
   "approval.rule.added": "Adicionado às suas regras de permissão",
   "approval.rule.edit": "Editar regra",
   "approval.details.viewFull": "Ver a solicitação completa",
+  "approval.review.open": "Ver a solicitação",
+  "approval.review.continue": "Continuar lendo",
   "approval.details.hideFull": "Ocultar a solicitação completa",
   "chat.gotoGroup.agents": "{count} agentes",
   "chat.gotoGroup.agentsOne": "1 agente",

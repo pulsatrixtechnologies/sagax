@@ -147,6 +147,8 @@
 //   FAKE_ACP_MCP_TRANSPORTS  comma list of remote MCP transports the agent
 //                       advertises in initialize (mcpCapabilities), e.g. "http,sse"
 //   FAKE_ACP_PERMISSION_OPTIONS JSON options override in permission mode
+//   FAKE_ACP_RUN_COMMANDS JSON array of commands: in permission mode, each is asked for in turn, as a call of its own, and
+//                     really runs, with sh in this process's folder, when it is allowed
 //   FAKE_ACP_MCP_LIST_FILE  JSON answer to _x.ai/mcp/list (its managedGateway
 //                   servers only when GROK_MANAGED_MCP_GATEWAY_TOOLS_ENABLED=true).
 //   FAKE_ACP_MCP_CONNECT=1  as grok does (#4394): session/new, load and resume
@@ -294,7 +296,7 @@
 // on a pooled child it also holds earlier turns' switches.
 //
 // Keep this file dependency-free — it runs as a bare `node` subprocess.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, sep } from "node:path";
 
@@ -2313,6 +2315,25 @@ function handle(msg: any) {
           }
           complete();
         })().catch((error) => out({ jsonrpc: "2.0", id: msg.id, error: { code: -32000, message: String(error) } }));
+        return;
+      }
+      if (mode === "permission" && process.env.FAKE_ACP_RUN_COMMANDS) {
+        const left = (JSON.parse(process.env.FAKE_ACP_RUN_COMMANDS) as string[]).map((command, index) => ({ toolCallId: `run-${index}`, command }));
+        const next = () => {
+          const one = left.shift();
+          const update = (fields: Record<string, unknown>) => out({ jsonrpc: "2.0", method: "session/update", params: { sessionId: msg.params?.sessionId, update: fields } });
+          if (!one) { update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "ran them all" } }); complete(); return; }
+          const call = { toolCallId: one.toolCallId, kind: "execute", title: one.command, rawInput: { command: one.command } };
+          update({ sessionUpdate: "tool_call", status: "pending", ...call });
+          pendingPermissionId = 9001;
+          onPermissionAnswered = (allowed) => {
+            if (allowed) spawnSync("/bin/sh", ["-c", one.command], { stdio: "ignore", timeout: 60_000 });
+            update({ sessionUpdate: "tool_call_update", toolCallId: one.toolCallId, status: allowed ? "completed" : "failed", content: [] });
+            next();
+          };
+          out({ jsonrpc: "2.0", id: pendingPermissionId, method: "session/request_permission", params: { sessionId: msg.params?.sessionId, toolCall: call, options: [{ optionId: "allow-once", kind: "allow_once" }, { optionId: "reject", kind: "reject_once" }] } });
+        };
+        next();
         return;
       }
       if (mode === "permission") {

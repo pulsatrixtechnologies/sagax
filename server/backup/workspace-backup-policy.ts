@@ -306,7 +306,7 @@ const secretFlag = (arg: string): "next" | "inline" | null => {
 
 /** The positions of an argument list that hold a secret: a value shaped like
  * one, a `--secret=value`, and the argument after a `--secret` flag. */
-function secretArgs(items: readonly unknown[]): Set<number> {
+export function secretArgs(items: readonly unknown[]): Set<number> {
   const drop = new Set<number>();
   items.forEach((item, i) => {
     if (typeof item !== "string") return;

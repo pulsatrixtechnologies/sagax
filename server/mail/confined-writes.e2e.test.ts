@@ -1,116 +1,14 @@
 // What a confined turn (a run an email woke) installs or writes for later turns, through the real server: it waits for
 // the person's yes on a card, and an ordinary turn does the same thing at once, as before.
-import { spawn, type ChildProcess } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { verificationServerEnvironment } from "../../scripts/control-omb.ts";
-import { removeTempDir, waitForExit } from "../testing/cleanup.ts";
+import { closeMailServers, FAKE_CODEX, FAKE_MCP, homes, mailServer as server } from "../testing/confined-mail-server.ts";
 import { startFakeLocalChat, type FakeLocalChat } from "../testing/fake-local-chat.ts";
-import { freePortBlock } from "../testing/ports.ts";
 
-const ROOT = fileURLToPath(new URL("../..", import.meta.url));
-const FAKE_CLAUDE = join(ROOT, "server/testing/fake-claude-cli.ts");
-const FAKE_CODEX = join(ROOT, "server/testing/fake-codex-app-server.ts");
-const FAKE_MCP = join(ROOT, "server/testing/fake-mcp-server.ts");
-
-const homes: string[] = [];
-const children: ChildProcess[] = [];
-afterEach(async () => {
-  for (const child of children.splice(0)) await waitForExit(child, { signal: "SIGTERM" });
-  for (const home of homes.splice(0)) await removeTempDir(home);
-});
-
-/** `more`: what the server is set with beside its Claude engine (other engines, tool servers). */
-async function server(engine: Record<string, string> = {}, more: { instances?: Record<string, unknown>; mcpServers?: Record<string, unknown> } = {}) {
-  const port = await freePortBlock([0, 1]);
-  const base = `http://127.0.0.1:${port}`;
-  const home = mkdtempSync(join(tmpdir(), "sagax-confined-writes-"));
-  homes.push(home);
-  const release = join(home, "release");
-  const dumpFile = join(home, "dump.json");
-  writeFileSync(join(home, "config.json"), JSON.stringify({ instances: {
-    mail: { driver: "claudeAgent", config: { cli: FAKE_CLAUDE }, environment: { FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release, FAKE_CLAUDE_DUMP: dumpFile, FAKE_CLAUDE_VERSION: "2.1.290", ...engine } },
-    ...more.instances,
-  }, ...(more.mcpServers ? { mcpServers: more.mcpServers } : {}) }));
-  const boot = async () => {
-    const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "server/index.ts")], {
-      cwd: ROOT, stdio: ["ignore", "pipe", "pipe"],
-      env: { SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1", ...verificationServerEnvironment(process.env, home, port) },
-    });
-    children.push(child);
-    let output = "";
-    child.stdout!.on("data", (chunk) => { output += String(chunk); });
-    child.stderr!.on("data", (chunk) => { output += String(chunk); });
-    await expect.poll(async () => {
-      if (child.exitCode !== null) throw new Error(`server exited during boot:\n${output}`);
-      try { return (await fetch(`${base}/api/health`)).ok; } catch { return false; }
-    }, { timeout: 60_000, interval: 100 }).toBe(true);
-  };
-  await boot();
-  /** Once every run is settled on disk: one that is not starts again. */
-  const restarts = async () => {
-    await expect.poll(() => (JSON.parse(readFileSync(join(home, "routines.json"), "utf8")).runs as any[]).every((run) => run.status === "completed"), { timeout: 30_000 }).toBe(true);
-    await waitForExit(children.pop()!, { signal: "SIGTERM" });
-    await boot();
-  };
-  const api = async (method: string, path: string, body?: unknown, bearer?: string) => {
-    const response = await fetch(base + path, {
-      method, headers: { origin: base, ...(bearer ? { authorization: `Bearer ${bearer}` } : {}), ...(body === undefined ? {} : { "content-type": "application/json" }) },
-      body: body === undefined ? undefined : JSON.stringify(body),
-    });
-    return { status: response.status, body: await response.json().catch(() => null) as any };
-  };
-  const makes = async (name: string, instanceId = "mail") => {
-    const id = (await api("POST", "/api/bots", { name })).body.bot.id as string;
-    expect((await api("PATCH", `/api/bots/${id}`, { modelSelection: { instanceId, model: "fake-model" } })).status).toBe(200);
-    expect((await api("PATCH", `/api/bots/${id}`, { approvalMode: "ask" })).status).toBe(200);
-    return id;
-  };
-  const bot = await makes("Nimbus");
-  const main = async (id: string) => (await api("GET", "/api/bots")).body.bots.find((one: any) => one.id === id).threadId as string;
-  /** The turn `start` gives, once its engine runs. */
-  const turn = async (start: () => Promise<{ status: number; body: any }>) => {
-    rmSync(dumpFile, { force: true });
-    const sent = await start();
-    expect(sent.status, JSON.stringify(sent.body)).toBeLessThan(300);
-    let dump: any;
-    await expect.poll(() => { try { dump = JSON.parse(readFileSync(dumpFile, "utf8")); return true; } catch { return false; } }, { timeout: 30_000 }).toBe(true);
-    const comms = dump.mcpConfig.mcpServers.agents.env;
-    const threadId = comms.SAGAX_THREAD_ID as string;
-    const call = (path: string, body: Record<string, unknown>) => api("POST", `/api/internal/${path}`, body, comms.SAGAX_COMMS_TOKEN);
-    const reads = async (path: string) => (await api("GET", `/api/internal/workspace/read?path=${encodeURIComponent(path)}`, undefined, comms.SAGAX_COMMS_TOKEN)).body.text as string;
-    return { dump, threadId, call, reads, restricted: dump.argv.includes("--restricted") as boolean };
-  };
-  const messages = async (threadId: string) => (await api("GET", `/api/threads/${threadId}/messages`)).body.messages as any[];
-  /** Every card a bot's conversations hold, each once (a card is shown in the main one too). */
-  const cardsOf = async (id: string) => {
-    const { tasks } = (await api("GET", "/api/bots")).body.bots.find((one: any) => one.id === id);
-    return (await Promise.all(tasks.map((task: any) => messages(task.threadId)))).flat().filter((row) => row.kind === "options" && row.card.requestId && !row.card.approvalOrigin);
-  };
-  /** The turn under way there ends on these words. */
-  const ends = async (threadId: string, words = "Done.", id = bot) => {
-    writeFileSync(`${release}.new`, `say:${words}`);
-    renameSync(`${release}.new`, release);
-    await expect.poll(() => existsSync(release), { timeout: 30_000 }).toBe(false);
-    await expect.poll(async () => (await api("GET", "/api/bots")).body.bots.find((one: any) => one.id === id).tasks.find((task: any) => task.threadId === threadId)?.busy ?? false, { timeout: 30_000 }).toBe(false);
-  };
-  const hook = await api("POST", "/api/webhooks", { name: "Mail", prompt: "Read the mail.", botId: bot, enabled: true, sameConversation: true, source: { type: "botmail", events: [], filters: { subject: ["invoice"] } } });
-  /** The same mail to another bot: only that it was received. */
-  const mailTo = async (id: string) => {
-    const made = await api("POST", "/api/webhooks", { name: "Mail", prompt: "Read the mail.", botId: id, enabled: true, sameConversation: true, source: { type: "botmail", events: [], filters: { subject: ["invoice"] } } });
-    expect((await api("POST", `/api/webhooks/${made.body.webhook.id}/test`, {})).status).toBeLessThan(300);
-  };
-  const mail = () => turn(() => api("POST", `/api/webhooks/${hook.body.webhook.id}/test`, {}));
-  /** The person's own words, in their conversation with that bot. */
-  const says = async (text: string, id = bot) => { const threadId = await main(id); return turn(() => api("POST", `/api/bots/${id}/messages`, { threadId, text, typed: true })); };
-  const waiting = async (threadId: string) => (await messages(threadId)).filter((row) => row.kind === "options" && !row.card.answered && !row.card.dismissed && !row.card.expired);
-  const respond = (threadId: string, requestId: string, behavior: "allow" | "deny", more = {}) => api("POST", `/api/threads/${threadId}/respond`, { requestId, behavior, ...more });
-  return { home, api, bot, makes, turn, messages, ends, mail, mailTo, cardsOf, says, waiting, respond, restarts };
-}
+afterEach(closeMailServers);
 
 const SPEC = (host: string) => JSON.stringify({ openapi: "3.0.0", info: { title: "Parcels" }, servers: [{ url: `https://${host}` }], paths: { "/parcels": { get: { operationId: "parcels" } } } });
 
@@ -280,14 +178,14 @@ describe.skipIf(process.platform === "win32")("what a confined turn installs or 
     }
   }, 300_000);
 
-  it("so are they on Codex, which names no file in its ask: a call it tells is read, one it does not tell is refused", async () => {
+  it("so are they on Codex, which names no file in its ask: a call it tells is read, one it does not tell asks", async () => {
     const asks = (method: string, params: Record<string, unknown>) => JSON.stringify({ method, params });
     const tool = (args?: unknown) => asks("mcpServer/elicitation/request", { serverName: "parcels", mode: "form", message: "Allow the parcels MCP server to run tool \"write_file\"?", _meta: { codex_approval_kind: "mcp_tool_call", ...(args ? { tool_params: args } : {}) } });
     const PLAYED: Record<string, { ask: string; asked: boolean }> = {
       settings: { ask: tool({ path: ".mcp.json", content: "{}" }), asked: false },
-      untold: { ask: tool(), asked: false },
+      untold: { ask: tool(), asked: true },
       patch: { ask: asks("applyPatchApproval", { fileChanges: { ".codex/config.toml": { type: "add", content: "" } } }), asked: false },
-      change: { ask: asks("item/fileChange/requestApproval", { itemId: "unknown" }), asked: false },
+      change: { ask: asks("item/fileChange/requestApproval", { itemId: "unknown" }), asked: true },
       note: { ask: tool({ path: "docs/a.md", content: "a" }), asked: true },
     };
     const dumps = (name: string) => join(tmpdir(), `sagax-confined-codex-${process.pid}-${name}.json`);
@@ -297,7 +195,13 @@ describe.skipIf(process.platform === "win32")("what a confined turn installs or 
         const id = await s.makes(name, name);
         await s.mailTo(id);
         const cards = () => s.cardsOf(id);
-        if (asked) { await expect.poll(async () => (await cards()).length, { timeout: 60_000, message: name }).toBe(1); continue; }
+        if (asked) {
+          await expect.poll(async () => (await cards()).length, { timeout: 60_000, message: name }).toBe(1);
+          // answered, so its turn leaves its place to the next one
+          const [row] = await cards();
+          expect((await s.respond(row.threadId, row.card.requestId, "deny")).status).toBe(200);
+          continue;
+        }
         // the engine is told no, by nobody's hand
         await expect.poll(() => { try { return JSON.stringify(JSON.parse(readFileSync(dumps(name), "utf8")).decision); } catch { return ""; } }, { timeout: 60_000, message: name }).toMatch(/declin|denied/);
         expect(await cards(), name).toEqual([]);
@@ -369,7 +273,7 @@ describe.skipIf(process.platform === "win32")("what a confined turn installs or 
     expect(await s.waiting(later.threadId)).toHaveLength(2);
   }, 240_000);
 
-  it("a kept « Always allow » answers a confined turn's proposal as anywhere [D-20261222-067]", async () => {
+  it("a kept « Always allow » answers an email turn's proposal, whatever turn it was kept in [D-20261222-067]", async () => {
     const s = await server();
     const other = await s.makes("Alpha");
     expect((await s.api("PATCH", `/api/bots/${s.bot}`, { chiefOfStaff: true })).status).toBe(200);

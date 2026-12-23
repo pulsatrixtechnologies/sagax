@@ -40,8 +40,10 @@ export interface ConfinedWriteRequest {
   input: Record<string, unknown>;
   /** What makes it this very request, when `input` does not say it all: what an Always allow keeps. */
   exact?: unknown;
-  /** Its keys and tokens: sealed in the file, never on the card nor in the rule. */
+  /** Its keys and tokens, and what may hold one: sealed in the file, never on the card nor in the rule. */
   secret?: Record<string, unknown>;
+  /** Nothing in `secret` reads as a key: without a credential store it is kept as it is, and not refused. */
+  clear?: boolean;
 }
 
 type Carried = { ok: true } | { ok: false; status?: number; error: string };
@@ -68,8 +70,11 @@ export interface ConfinedWrites {
 /** What "Always allow" on that card keeps. */
 export interface ConfinedRule { tool: string; scope: Record<string, string>; description: string; from?: "unproven" }
 
-interface Row extends Omit<ConfinedWriteRequest, "secret" | "exact"> {
+/** What the yes carries out, and nothing of what the card says of it. */
+interface Row extends Pick<ConfinedWriteRequest, "kind" | "payload"> {
   sealed?: string;
+  /** The same, as it is: nothing in it reads as a key and no credential store could seal it. */
+  open?: Record<string, unknown>;
   requestId: string;
   botId: string;
   threadId: string;
@@ -148,16 +153,18 @@ export function createConfinedWrites(deps: ConfinedWritesDeps): ConfinedWrites {
   return {
     carries(kind, carrier) { carriers.set(kind, carrier); },
     waits: (threadId) => deps.confined(threadId) && !answeredInApp(threadId),
-    ask({ botId, threadId }, { secret, exact, ...request }) {
+    ask({ botId, threadId }, { secret: asked, clear, exact, ...request }) {
       const bot = deps.bot(botId);
       const requestId = randomUUID();
       const said = redactSecretsInText(request.text).trim();
       const words = deps.words(botId, threadId);
       const subtitle = words.t(SENTENCE[request.kind], { name: bot?.name ?? "", text: said.length > QUOTED_MAX ? `${said.slice(0, QUOTED_MAX).trimEnd()}…` : said });
       const tool = TOOL[request.kind];
-      const key = secret && deps.key?.();
+      const key = asked && deps.key?.();
+      const open = clear && key?.kind !== "key" ? asked : undefined;
+      const secret = open ? undefined : asked;
       if (secret && key?.kind !== "key") return { status: 503, body: { error: "The credential store is unavailable on this server, so nothing was added." } };
-      const print = secret && key?.kind === "key" ? { print: printOf(secret, key.key) } : {};
+      const print = secret && key?.kind === "key" ? { print: printOf(secret, key.key) } : open ? { print: wholeCallDigest(JSON.stringify(open)) } : {};
       // the very request, in any conversation of the bot's: never its conversation, its date or where it is filed
       const very = { kind: request.kind, exact: exact ?? request.input, ...print };
       const { offered, kept: rule } = deps.always({ botId, threadId }, {
@@ -173,7 +180,7 @@ export function createConfinedWrites(deps: ConfinedWritesDeps): ConfinedWrites {
       const payload = JSON.parse(JSON.stringify({ ...request.payload, ...print })) as ConfinedWritePayload;
       if (live.some((row) => row.botId === botId && row.threadId === threadId && row.kind === request.kind && isDeepStrictEqual(row.payload, payload))) return answer;
       // kept before it is shown: a card always has what its yes carries out
-      keep([...live, { ...request, payload, requestId, botId, threadId, ...(secret && key?.kind === "key" ? { sealed: sealPrivate(secret, key.key) } : {}) }]);
+      keep([...live, { kind: request.kind, payload, requestId, botId, threadId, ...(secret && key?.kind === "key" ? { sealed: sealPrivate(secret, key.key) } : open ? { open } : {}) }]);
       // full-access: exempt (a confined turn never runs at Full)
       deps.append(threadId, {
         role: "bot", kind: "options",
@@ -212,7 +219,7 @@ export function createConfinedWrites(deps: ConfinedWritesDeps): ConfinedWrites {
       if (behavior === "allow") {
         const key = row.sealed ? deps.key?.() : undefined;
         if (row.sealed && key?.kind !== "key") return { status: 503, body: { error: "The credential store is unavailable on this server: nothing was changed." } };
-        const done = await carrier.yes(row.payload, row.sealed && key?.kind === "key" ? openPrivate(row.sealed, key.key) : undefined);
+        const done = await carrier.yes(row.payload, row.sealed && key?.kind === "key" ? openPrivate(row.sealed, key.key) : row.open);
         // the card stays: the person can try again, or refuse
         if (!done.ok) return { status: done.status ?? 409, body: { error: done.error } };
       }

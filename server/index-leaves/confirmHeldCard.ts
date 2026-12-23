@@ -64,7 +64,7 @@ async function confirmHeldCard(request: { threadId?: string; botId?: string; too
     requestId: held.requestId,
     ...(holdNeedsKey ? { needsKey: true } : {})
   }));
-  const answer = await held.answer;
+  const answer = await (host.bus?.heldCard(threadId, held.requestId, held.answer, (given) => given === "allow") ?? held.answer);
   if (answer === "timeout") {
     const stale = host.store.messagesFor(threadId).find((row) => row.id === message.id);
     if (stale?.card && !stale.card.answered) {

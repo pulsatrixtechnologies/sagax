@@ -12,8 +12,6 @@ export interface ShellCommand {
   into: string[];
   /** What it is given to read, written in the line itself. */
   doc?: string;
-  /** It reads what another command prints. */
-  fed: boolean;
   /** What it prints goes to another command. */
   piped: boolean;
 }
@@ -41,7 +39,7 @@ function closing(text: string, from: string, to: string, start: number): number 
 
 function read(text: string, vars: Map<string, string>, out: ShellCommand[], depth: number): boolean {
   if (depth > 6) return false;
-  const fresh = (fed = false): ShellCommand => ({ words: [], into: [], fed, piped: false });
+  const fresh = (): ShellCommand => ({ words: [], into: [], piped: false });
   let command = fresh();
   let word = "";
   let begun = false;
@@ -64,7 +62,7 @@ function read(text: string, vars: Map<string, string>, out: ShellCommand[], dept
     endWord();
     command.piped = feeds;
     if (command.words.length || command.into.length || command.doc !== undefined) out.push(command);
-    command = fresh(feeds);
+    command = fresh();
   };
   /** The commands inside a text that is no command itself. */
   const substitutions = (inside: string): boolean => !/\$\(|`/.test(inside) || read(`: "${inside.replaceAll("\"", "\\\"")}"`, new Map(vars), out, depth + 1);
@@ -150,8 +148,6 @@ function read(text: string, vars: Map<string, string>, out: ShellCommand[], dept
         at += mark[0].length - 1;
       } else if (text[at + 1] === "&") { at += /^[<>]&[\d-]/.test(text.slice(at)) ? 2 : 1; if (!/\d|-/.test(text[at]!)) goes = "into"; }
       else {
-        // a file it reads is what it is given, as another command's words are
-        if (c === "<") command.fed = true;
         while (text[at + 1] === ">" || text[at + 1] === "|") at += 1;
         goes = c === ">" ? "into" : "word";
       }

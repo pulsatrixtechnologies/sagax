@@ -18003,6 +18003,8 @@
   "approval.confined.docs": "Pendant le traitement d'un courriel ou d'un message téléphonique reçu, {name} demande de changer ses documents : « {text} »",
   "approval.confined.threadTitle": "Pendant le traitement d'un courriel ou d'un message téléphonique reçu, {name} demande de renommer cette conversation : « {text} »",
   "approval.confined.service": "Pendant le traitement d'un courriel ou d'un message téléphonique reçu, {name} demande d'installer un service pour tes bots : « {text} »",
+  "approval.confined.settingsBack": "Un tour lancé par un courriel ou un message téléphonique a changé des fichiers qui disent aux moteurs de tes bots quoi lancer : {files}. Sagax a refusé cette action et les a remis comme ils étaient.",
+  "approval.confined.settingsLost": "Un tour lancé par un courriel ou un message téléphonique a changé des fichiers qui disent aux moteurs de tes bots quoi lancer : {files}. Sagax a refusé cette action, mais n'a pas pu tous les remettre : vérifie-les avant de t'en servir.",
   "approval.held.confined": "Demandé pendant le traitement d'un courriel ou d'un message téléphonique reçu.",
   "approval.tool.writeMemory": "écrire dans sa mémoire",
   "approval.tool.changeRules": "changer ses règles",

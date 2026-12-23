@@ -164,12 +164,29 @@ Settings > Security (`MyApprovalRules`, also `rules.owner` and
   question. A meeting join card offers Always allow for that provider
   (`sagax:meeting`, #3367); the consent announcement in the meeting chat
   still runs for other participants.
-- A confined turn (one an email or a phone message woke) is answered by the
-  person's own rules as anywhere (D-20261222-067), a text's only by the rule kept
-  for that very request from that source (D-20261222-102). The card of what it
-  writes or installs (`confined-writes.ts`) keeps that very request too: its
-  rule (`confined:<tool>`) holds a digest of all it says. No rule opens an
-  engine's settings files (D-20261222-025, `docs/code/reach.md`).
+- In a confined turn (one an email or a phone message woke), a kept Always allow
+  answers this much today (D-20261222-067, D-20261222-102):
+  - an email's turn, a proposal (a profile, a model, a rule, what it writes or
+    installs): yes, whatever turn the rule was kept in;
+  - an email's turn, a request of the engine's own tools or of a tool server: only
+    a rule kept on the card of a turn that is not the person's own words (an
+    email's, a routine's...). One kept in the app, in their own turn, does not
+    answer there: the card opens again;
+  - a text's turn: only the rule kept for that very request from that source.
+  The card of what a confined turn writes or installs (`confined-writes.ts`) keeps
+  that very request: its rule (`confined:<tool>`) holds a digest of all it says,
+  its address and its keys included.
+- No card and no rule lets a confined turn change an engine's settings files (its
+  settings, its tool servers, its skills, its plugins; D-20261222-025). A request
+  that plainly names one is refused with no card. Any other asks as usual, a
+  command that is hard to read included, and is judged by what it did: the files
+  are compared before and after each action and at the end of the turn, put back
+  as they were when they changed, and the person and the bot are told
+  (`docs/code/reach.md`). Known limit: a program the person allowed that is still at
+  work once its action is over, and writes later, is not fully covered. In the
+  bot's own folder and this server's `config.json` it is seen until the bot's next
+  ordinary turn starts; in a home or a project, only until the next action or the
+  end of the turn, since a change there may be the person's own.
 - A security key the person chose for one of the call's classes is still
   asked each time; the rule never answers it (step-up wins). Saving the
   rule itself is always-grant.

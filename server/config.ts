@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { stripOpenAiEndpointSuffix } from "../shared/openai-compat-url.ts";
-import { writeFileAtomic } from "./atomic.ts";
+import { beforeOwnWrite, writeFileAtomic } from "./atomic.ts";
 import { mergeOpenAiCompatDefaults } from "./config-openai-compat.ts";
 import { OPENCODE_PROVIDER_ENV, PROVIDER_CREDENTIAL_ENV } from "./provider-credential-env.ts";
 import { ensureOwnerOnlyDataDir } from "./owner-only-acl.ts";
@@ -1018,7 +1018,7 @@ export function saveConfig(
   },
   options: { replaceInstances?: boolean } = {},
 ): void {
-  const p = join(DATA_DIR, "config.json");
+  const p = beforeOwnWrite(join(DATA_DIR, "config.json"));
   let disk: JsonObject = {};
   try {
     const parsed = jsonObjectSchema.safeParse(parseJson(readFileSync(p, "utf8")));

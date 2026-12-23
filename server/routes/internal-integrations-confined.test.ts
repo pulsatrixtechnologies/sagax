@@ -16,14 +16,14 @@ import { createInternalIntegrationsRoutes, type InternalIntegrationsDeps } from 
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 
-function setup(organization: boolean) {
+function setup(organization: boolean, store: "key" | "unavailable" = "key") {
   const dir = mkdtempSync(join(tmpdir(), "confined-installs-"));
   dirs.push(dir);
   const file = join(dir, "confined-writes.json");
   const rows: any[] = [];
   const always = new Set<string>();
   const writes = createConfinedWrites({
-    file, confined: () => true, bot: () => ({ id: "b", name: "Nimbus" }), words: () => ENGLISH_WORDS, notify: vi.fn(), journal: vi.fn(), key: () => ({ kind: "key", key: Buffer.alloc(32, 3) }),
+    file, confined: () => true, bot: () => ({ id: "b", name: "Nimbus" }), words: () => ENGLISH_WORDS, notify: vi.fn(), journal: vi.fn(), key: () => store === "key" ? { kind: "key", key: Buffer.alloc(32, 3) } : { kind: "unavailable", reason: "locked" },
     always: (_from, rule: ConfinedRule) => ({ offered: rule, ...(always.has(JSON.stringify(rule.scope)) ? { kept: { id: "r" } } : {}) }),
     messages: () => rows, append: (threadId, message) => { const row = { id: `m${rows.length}`, threadId, at: Date.now(), ...message }; rows.push(row); return row; },
     patch: (_threadId, id, patch) => { Object.assign(rows.find((row) => row.id === id), patch); },
@@ -110,6 +110,36 @@ describe.each([["this computer's list", false], ["the person's own servers, on a
     await answer(s, s.rows[0], "deny");
     expect(await s.add(REMOTE, "mail-2")).toMatchObject({ status: 201, body: { enabled: true } });
     expect(s.rows).toHaveLength(1);
-    expect(await s.add({ ...REMOTE, name: "letters" })).toMatchObject({ status: 202 });
+    // its name is free again: only what the rule was kept for tells them apart
+    delete s.saved().parcels;
+    for (const [what, other] of Object.entries({ name: { ...REMOTE, name: "letters" }, address: { ...REMOTE, url: "https://letters.example.test/mcp" }, key: { ...REMOTE, headers: { "X-Parcels": `${KEY}2` } }, "key's name": { ...REMOTE, headers: { "X-Letters": KEY } } })) expect(await s.add(other, "mail-3"), what).toMatchObject({ status: 202 });
+    expect(await s.add(REMOTE, "mail-3"), "that very one").toMatchObject({ status: 201 });
+  });
+
+  const LOCAL = { name: "parcels", command: "npx" };
+  it.each<[string, Record<string, unknown>, string]>([
+    ["after an argument that names it", { ...LOCAL, args: ["-y", "parcels", "--api-key", KEY] }, "npx -y parcels --api-key ••••••"],
+    ["in an argument that names it", { ...LOCAL, args: ["parcels", `--token=${KEY}`] }, "npx parcels --token=••••••"],
+    ["in an argument that does not", { ...LOCAL, args: ["parcels", `${KEY}9f`] }, "npx parcels ••••••"],
+    ["in the address, by its name", { name: "parcels", type: "http", url: `https://parcels.example.test/mcp?region=ca&api_key=${KEY}` }, "https://parcels.example.test/mcp?region=ca&api_key=••••••"],
+    ["on the way of the address", { name: "parcels", type: "http", url: `https://parcels.example.test/s/${KEY}9f/mcp` }, "https://parcels.example.test/s/••••••/mcp"],
+  ])("a key %s is sealed as any other, masked on the card, and whole once allowed", async (_where, body, shown) => {
+    const s = setup(organization);
+    expect(await s.add(body)).toMatchObject({ status: 202 });
+    expect(readFileSync(s.file, "utf8") + JSON.stringify(s.rows)).not.toContain(KEY);
+    expect(JSON.parse(s.rows[0].card.toolInput).address).toBe(shown);
+    expect(s.rows[0].card.subtitle).toContain(shown);
+    expect(await s.add(JSON.parse(JSON.stringify(body).replace(KEY, KEY.replace("k3y", "k4y")))), "another key is another request").toMatchObject({ status: 202 });
+    expect(s.rows).toHaveLength(2);
+    expect(await answer(s, s.rows[0], "allow")).toMatchObject({ status: 200 });
+    expect(JSON.stringify(s.saved().parcels)).toContain(KEY);
+  });
+
+  it("without a credential store, one that holds no key still waits and is added; one that does is refused", async () => {
+    const s = setup(organization, "unavailable");
+    expect(await s.add({ ...LOCAL, args: ["-y", "parcels@1.2.3", "--region", "ca", "/Users/ada/parcels-2026/run.js"] })).toMatchObject({ status: 202 });
+    expect(await s.add({ ...LOCAL, name: "letters", args: ["--api-key", KEY] })).toMatchObject({ status: 503 });
+    expect(await answer(s, s.rows[0], "allow")).toMatchObject({ status: 200 });
+    expect(JSON.stringify(s.saved().parcels)).toContain("/Users/ada/parcels-2026/run.js");
   });
 });

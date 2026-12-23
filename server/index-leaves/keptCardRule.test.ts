@@ -19,7 +19,7 @@ function harness(rules: OwnerRule[], source: string | null, card?: Record<string
   return { settles: (candidate: Parameters<typeof keptCardRule>[2] = MEETING) => keptCardRule(bot, "t-1", candidate)?.id, exactRule };
 }
 
-it("an email's turn is settled by the person's own rule, as anywhere; a text's rule never answers it [D-20261222-067]", () => {
+it("an email's proposal is settled by the person's own rule; a text's rule never answers it [D-20261222-067]", () => {
   const settles = (rule: OwnerRule) => createKeptCardRule(() => ({
     approvalOwnerId: () => "pr_ada", securityKeys: { required: () => [] }, ownerApprovals: { rulesOf: () => [rule] },
     botmailConfined: Object.assign(() => true, { asks: () => false, unprovenBy: () => null }),

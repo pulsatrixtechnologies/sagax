@@ -2,6 +2,7 @@
 // (server/approvals/confined-writes.ts): a described service and a server added by its address or its command are only
 // checked until then, and saved and switched on by the yes. Any other end of the card leaves nothing, its name free.
 import type { ConfinedWriteAnswer, ConfinedWrites } from "../approvals/confined-writes.ts";
+import { shownTarget } from "../mcp/shown-target.ts";
 import type { DisabledMcpServerAdd, StoredMcpServer } from "../mcp/mcp-registry.ts";
 import { PersonConnectionsError, type PersonalMcpInput } from "../people/person-connections.ts";
 
@@ -41,22 +42,23 @@ export function sharedServerAdd(deps: ConfinedInstallDeps, body: unknown, botId:
   return policy ? { ok: false, status: 403, error: policy, code: "managed_policy" } : added;
 }
 
-/** The values a server is added with that are nobody's to read: sealed while they wait. */
+/** The values a server is added with that are nobody's to read. */
 const PRIVATE = ["env", "headers", "oauth", "token"];
+/** Where it is and what starts it: a key may be in there too, so they are sealed with them while they wait. */
+const SEALED = [...PRIVATE, "url", "command", "args"];
 const filled = (value: unknown): boolean => value !== undefined && value !== null && !(typeof value === "object" && !Object.keys(value).length);
-const apart = (body: Body): { body: Body; secret?: Body } => {
+const apart = (body: Body): { body: Body; secret: Body } => {
   const entries = Object.entries(body);
-  const secret = Object.fromEntries(entries.filter(([key, value]) => PRIVATE.includes(key) && filled(value)));
-  return { body: Object.fromEntries(entries.filter(([key]) => !(key in secret))), ...(Object.keys(secret).length ? { secret } : {}) };
+  const secret = Object.fromEntries(entries.filter(([key, value]) => SEALED.includes(key) && filled(value)));
+  return { body: Object.fromEntries(entries.filter(([key]) => !(key in secret))), secret };
 };
-const targetOf = ({ url, command, args }: Body): string => typeof url === "string" ? url : [command, ...(Array.isArray(args) ? args : [])].join(" ");
 const keysOf = ({ env, headers, headerName, token }: Body): string[] => [...Object.keys(env ?? {}), ...Object.keys(headers ?? {}), ...(headerName ? [String(headerName)] : token ? ["Authorization"] : [])].sort();
 
 export function createConfinedInstalls(deps: ConfinedInstallDeps) {
   const waits = deps.confinedWrites;
   waits.carries("service", {
-    yes: (payload) => {
-      const { person, name, spec } = payload as { person: string | null; name: string; spec: string };
+    yes: (payload, secret) => {
+      const { person, name, spec } = { ...payload, ...secret } as { person: string | null; name: string; spec: string };
       const result = deps.installService?.(person, name, spec) ?? { error: "No personal account for this connection." };
       return "error" in result ? { ok: false, status: 409, error: result.error } : { ok: true };
     },
@@ -91,17 +93,19 @@ export function createConfinedInstalls(deps: ConfinedInstallDeps) {
       if (!could) return { status: 403, body: { error: "No personal account for this connection." } };
       if ("error" in could) return { status: 400, body: could };
       const { address, operations } = could.service!;
-      return waits.ask({ botId: from.botId, threadId: from.threadId }, { kind: "service", payload: { person, name, spec }, exact: { person, name, spec }, text: `${name} · ${address}`, input: { name, address, operations } });
+      const shown = shownTarget({ url: address });
+      return waits.ask({ botId: from.botId, threadId: from.threadId }, { kind: "service", payload: { person, name }, exact: { person, name }, text: `${name} · ${shown.text}`, input: { name, address: shown.text, operations }, secret: { spec }, clear: !shown.keys.length });
     },
     /** For a server the caller has checked. The answer while it waits; "yes" when an Always allow of the person's says so
      * already; null in an ordinary turn. */
     server(from: { botId: string; threadId: string }, person: string | null, whole: object): ConfinedWriteAnswer | "yes" | null {
       if (!waits.waits(from.threadId)) return null;
       const { body, secret } = apart(whole as Body);
-      const target = targetOf(body), keys = keysOf(whole as Body), name = String(body.name);
+      const target = shownTarget(whole as Body), name = String(body.name);
+      const keys = [...new Set([...keysOf(whole as Body), ...target.keys])].sort();
       return waits.ask({ botId: from.botId, threadId: from.threadId }, {
-        kind: "mcp-server", payload: { person, botId: from.botId, body }, exact: { person, body, keys }, text: `${name} · ${target}`,
-        input: { name, address: target, ...(keys.length ? { keys } : {}) }, ...(secret ? { secret } : {}),
+        kind: "mcp-server", payload: { person, botId: from.botId, body }, exact: { person, body, keys }, text: `${name} · ${target.text}`,
+        input: { name, address: target.text, ...(keys.length ? { keys } : {}) }, secret, clear: !keys.length,
       }) ?? "yes";
     },
   };

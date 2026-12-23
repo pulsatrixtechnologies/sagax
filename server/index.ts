@@ -2175,6 +2175,7 @@ import { mcpOAuthStartSchema } from "./index-leaves/mcpOAuthStartSchema.ts";
 import { PROACTIVE_RUN_NAMES } from "./index-leaves/proactiveRunNames.ts";
 import { createBotmailConfined } from "./index-leaves/botmailConfined.ts";
 import { confinedWritesOf } from "./approvals/confined-writes.ts";
+import { settingsWatchOf } from "./index-leaves/settingsWatch.ts";
 import { writeDailyLogLine } from "./index-leaves/dailyLogLine.ts";
 import { writeProcedureNote } from "./index-leaves/procedureNote.ts";
 import { createConfinedSecretUses } from "./index-leaves/confinedSecretUses.ts";
@@ -10300,6 +10301,7 @@ bus.setConnectorPlanLookup(claudeAiConnectorsOwn);
 bus.subscribe((event) => {
   if (event.type === "turn.completed" || event.type === "session.exited") heldRequests.retireTurn(event.threadId, event.turnId);
 });
+bus.setTurnGuard(settingsWatchOf(getLeafHost));
 bus.attach(registry.instances());
 const personalProviderInstances = new PersonalProviderInstances({
   inUse: (id) => [...runningTurnEngines.values()].some((engine) => engine.instanceId === id),

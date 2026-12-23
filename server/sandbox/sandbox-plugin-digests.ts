@@ -24,6 +24,7 @@ import type { Stats } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
 import { join, resolve, sep } from "node:path";
 
+import { afterOwnWrite } from "../atomic.ts";
 import { readFolderSliced, type FolderRead, type WorkspaceManifest } from "./sandbox-workspace-copy.ts";
 
 /** The digest of a manifest: every file's path, size and sha256. */
@@ -160,4 +161,5 @@ export const pluginFolderDigests = new PluginFolderDigests();
  * saved): the next turn computes that folder's digest again. */
 export function notePluginFolderChanged(path: string): void {
   pluginFolderDigests.forget(path);
+  afterOwnWrite(path);
 }

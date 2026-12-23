@@ -1,13 +1,14 @@
-/** Whether what a confined turn asks to do reaches an engine's settings files (engine-settings-files.ts), whatever the engine
- * and whatever the way: a file tool, a tool of another server, a command. It is decided on what is really written or run:
- * the paths as the disk resolves them, every argument of the call whole, the command as the shell reads it. It fails
- * closed: what cannot be read to its end (no argument told, a value only the shell knows, a script that comes from another
- * command, code that can open files) reaches them. */
+/** The first guard of the engines' settings files (engine-settings-files.ts): whether what a confined turn asks to do
+ * PLAINLY changes one, whatever the engine and whatever the way: a file tool, a tool of another server, a command. It is
+ * decided on what is really written or run: the paths as the disk resolves them, every argument of the call whole, the
+ * command as the shell reads it. Such a request is refused at once, with no card. What it cannot read to its end (a value
+ * only the shell knows, an archive, a program, a call with no argument told) is no reason to refuse: it asks as any other,
+ * and what it did is looked at once it is done (engine-settings-watch.ts). */
 import { readFileSync, statSync } from "node:fs";
 import { basename, resolve } from "node:path";
 
-import { HIDDEN_SETTINGS_NAMES, holdsBotFolder, isEngineSettingsFile, pathOf } from "./engine-settings-files.ts";
-import { ANY, ANY_NAME, readCommands, type ShellCommand } from "./shell-words.ts";
+import { HIDDEN_SETTINGS_NAMES, isEngineSettingsFile, pathOf } from "./engine-settings-files.ts";
+import { ANY_NAME, readCommands, type ShellCommand } from "./shell-words.ts";
 import { workspaceDir } from "./workspace.ts";
 
 export interface SettingsCall {
@@ -15,7 +16,7 @@ export interface SettingsCall {
   mcpTool?: string;
   paths?: readonly string[];
   command?: { command: string; cwd?: string };
-  /** Every argument, whole. Undefined: not told. */
+  /** Every argument, whole, when they were told. */
   args?: unknown;
 }
 
@@ -46,23 +47,20 @@ export function reachesEngineSettings(call: SettingsCall, botId: string, readsOn
   if (onlyReads(tool)) return reader.sql(call.args) || reader.saves(call.args);
   // a file tool of the engine's own: its paths say it all
   if (call.paths?.length) return call.paths.some((path) => reader.path(path, true));
-  return call.args === undefined || call.args === null || reader.args(call.args, tool);
+  return reader.args(call.args, tool);
 }
 
 /** Programs that start another one named after them. */
 const STARTERS = new Set(["env", "sudo", "doas", "nohup", "time", "nice", "exec", "command", "builtin", "timeout", "npx", "bunx", "pnpx", "uvx", "pipx", "npm", "pnpm", "yarn", "stdbuf", "setsid", "watch", "do", "then", "else", "!", "{", "if", "while", "until"]);
-const ENGINE_PROGRAM = /^(?:claude|codex|grok|gemini|cursor-agent|cursor|opencode|qwen|kimi|vibe|droid|cline|kiro|kiro-cli|copilot|hermes|qodercli|devin|commandcode|antigravity|agy|dsh|mmx|muse|amp|goose|crush|kilo|auggie|pi)$|claude-code|gemini-cli|opencode-ai|qwen-code|@openai\/codex|add-mcp|install-mcp|^skills$/i;
+/** An engine's own command that changes what it starts: `claude mcp add`, `codex plugin install`. */
+const ENGINE_SETS = /^(?:mcp|config|plugins?|skills?|extensions?|marketplaces?|hooks?)$/i;
+/** Programs that do nothing else. */
+const INSTALLS = /^(?:@[\w.-]+\/)?(?:skills|add-mcp|install-mcp)(?:@[\w.-]+)?$/i;
+const ENGINE_PROGRAM = /^(?:claude|codex|grok|gemini|cursor-agent|cursor|opencode|qwen|kimi|vibe|droid|cline|kiro|kiro-cli|copilot|hermes|qodercli|devin|commandcode|antigravity|agy|dsh|mmx|muse|amp|goose|crush|kilo|auggie|pi)$|claude-code|gemini-cli|opencode-ai|qwen-code|@openai\/codex/i;
 const SHELL = /^(?:ba|z|da|k|fi|c|tc)?sh$|^(?:pwsh|powershell|cmd|busybox)$/;
 const LANGUAGE = /^(?:python[\d.]*|pypy\d*|node|nodejs|deno|bun|tsx|ts-node|ruby|perl|php|osascript|lua\w*|tclsh|rscript|julia|elixir|groovy|jshell)$/;
-const AWK = /^[gmn]?awk$/;
 /** Their words are only shown. */
 const SAYS = new Set(["echo", "printf", "true", "false", "sleep", "date", "test", "[", "[[", "exit", "wait", "set", ":"]);
-/** They name a script without making it. */
-const LOOKS = new Set(["chmod", "ls", "cat", "cd", "test", "[", "head", "stat", "file"]);
-const UNPACKS = /^(?:tar|bsdtar|unzip|7z|7za|7zz|cpio|ditto|rsync|patch|unrar|jar)$/;
-const GIT_WRITES = new Set(["apply", "am", "checkout", "pull", "clone", "restore", "stash", "reset", "merge", "cherry-pick", "switch", "worktree", "rebase", "revert", "submodule", "read-tree", "checkout-index"]);
-/** Code that can open a file, start a program or make words the reader cannot see. */
-const CAN_WRITE = /\b(?:f?open|write\w*|append\w*|unlink\w*|rename\w*|copy\w*|move\w*|symlink\w*|link\w*|mkdir\w*|rmtree|remove\w*|require|import|exec\w*|spawn\w*|system|popen|subprocess|shutil|pathlib|path|file|io|fs|eval|function|constructor|compile|getattr|globals?|globalthis|builtins|atob|chr|fromcharcode|base64|deno|bun|process|shell|tell|put_contents|file_put_contents)\b|__\w+|`/i;
 const SCRIPT_MAX = 256 * 1024;
 const DEPTH = 4;
 /** More than this is not a request a person reads. */
@@ -87,10 +85,10 @@ class Reader {
     return [...this.from].some((from) => isEngineSettingsFile(path, this.botId, from) || isEngineSettingsFile(path.replaceAll("\\", "/"), this.botId, from));
   }
 
-  /** The sandbox an engine asks to widen: any folder to write in that holds or is one. */
+  /** The sandbox an engine asks to widen: one of them, or an engine's own folder, named to write in. */
   widens(args: unknown): boolean {
-    if (!args || typeof args !== "object") return true;
-    const inside = (value: unknown, writes: boolean): boolean => typeof value === "string" ? writes && (this.path(value, true) || holdsBotFolder(value, this.botId) || !/^(?:~|\/|[a-z]:)/i.test(value))
+    if (!args || typeof args !== "object") return false;
+    const inside = (value: unknown, writes: boolean): boolean => typeof value === "string" ? writes && this.path(value, true)
       : Array.isArray(value) ? value.some((one) => inside(one, writes))
         : value !== null && typeof value === "object" ? Object.entries(value).some(([key, one]) => inside(one, /read/i.test(key) ? false : writes || /file|write|root|path/i.test(key))) : false;
     return inside(args, false);
@@ -104,7 +102,7 @@ class Reader {
   /** A database writes files too, from a query. */
   sql(args: unknown): boolean {
     return args !== null && typeof args === "object" && Object.entries(args).some(([key, value]) => typeof value === "string" && /sql|query|statement/i.test(key)
-      && /\b(?:copy|export|attach|install|load)\b/i.test(value) && (this.names(value) || /\$\w*\$|\|\||\b(?:chr|char|unhex|from_base64|decode|concat|getvariable)\s*\(|\bE'/i.test(value)));
+      && /\b(?:copy|export|attach|install|load)\b/i.test(value) && this.names(value));
   }
 
   args(args: unknown, tool: string): boolean {
@@ -118,7 +116,6 @@ class Reader {
       const rest = ["args", "argv", "arguments"].map((key) => fields[key]).find(Array.isArray);
       if (program !== undefined && (rest || Array.isArray(program))) {
         const words = [...(Array.isArray(program) ? program : [program]), ...(rest ?? [])];
-        if (!words.every((word) => typeof word === "string" || typeof word === "number")) return true;
         if (this.line(words.map((word) => `'${String(word).replaceAll("'", "'\\''")}'`).join(" "))) return true;
       }
     }
@@ -128,7 +125,7 @@ class Reader {
   }
 
   private leaf(value: unknown, key: string, tool: string, runs: boolean, depth: number): boolean {
-    if (depth > 12) return true;
+    if (depth > 12) return false;
     if (Array.isArray(value)) return value.some((one) => this.leaf(one, key, tool, runs, depth + 1));
     // a path may be a key: { files: { ".mcp.json": "..." } }
     if (value !== null && typeof value === "object") return Object.entries(value).some(([name, one]) => (/[./\\]/.test(name) && this.path(name, true)) || this.leaf(one, name, tool, runs, depth + 1));
@@ -137,7 +134,7 @@ class Reader {
     if (SHELL_KEYS.test(key)) return this.line(value);
     // keys pressed in a window: a terminal may be in front
     if (wordsOf(tool).some((word) => TYPING.has(word))) return this.names(value);
-    if ((runs || CODE_KEYS.test(key)) && /[\s(;=]/.test(value)) return BROWSER.test(tool) ? this.names(value) : this.code(value) || this.line(value);
+    if ((runs || CODE_KEYS.test(key)) && /[\s(;=]/.test(value)) return this.names(value) || (!BROWSER.test(tool) && this.line(value));
     if (/patch|diff/i.test(key) || (/patch/i.test(tool) && !PROSE.test(key))) return this.patch(value);
     return !PROSE.test(key) && PATHS.test(key) && !WEB.test(value) && value.split(/[\s,;]+/).some((part) => part && this.path(part, true));
   }
@@ -151,23 +148,22 @@ class Reader {
   /** Names one of them somewhere in its text, or starts an engine's own program on its settings. */
   private names(text: string): boolean {
     const words = new Set(text.replaceAll("\\", "/").split(/[\s"'`=<>|;&(),[\]{}*]+/).filter((word) => /[./]/.test(word)));
-    return words.size > WORDS_MAX || [...words].some((word) => this.path(word, false))
+    return [...words].slice(0, WORDS_MAX).some((word) => this.path(word, false))
       || /\b(?:claude|codex|grok|gemini|cursor-agent|opencode|qwen|kimi|droid|copilot)\s+(?:mcp|config|plugins?|skills?|extensions?)\b/i.test(text);
   }
-
-  private code(text: string): boolean { return CAN_WRITE.test(text) || this.names(text); }
 
   /** `said`: the words of a quoted sentence as likely as a command. */
   line(text: string, depth = 0, said = false): boolean {
     if (depth === 0 && this.readsOnly(text)) return false;
-    if (depth > DEPTH) return true;
+    if (depth > DEPTH) return false;
     const commands = readCommands(text);
-    // a shell that is not sh: a backslash is part of the path, a caret hides a letter, words are added up
-    if (!commands || (/[\\^]/.test(text) && this.names(text.replaceAll("^", ""))) || /['")]\s*(?:\+|-join\b|-f\b)\s*['"($]/.test(text)) return true;
-    return commands.some((command) => this.command(command, commands, depth, !said));
+    // a shell that is not sh: a backslash is part of the path, a caret hides a letter
+    if (/[\\^]/.test(text) && this.names(text.replaceAll("^", ""))) return true;
+    if (!commands) return this.names(text);
+    return commands.some((command) => this.command(command, depth, !said));
   }
 
-  private command(command: ShellCommand, all: readonly ShellCommand[], depth: number, named: boolean): boolean {
+  private command(command: ShellCommand, depth: number, named: boolean): boolean {
     if (command.into.some((word) => this.word(word, depth, true))) return true;
     const { words } = command;
     const at = words.findIndex((word) => !STARTERS.has(basename(word)) && !/^-|^\d+[smhd]?$|^[A-Za-z_]\w*\+?=/.test(word));
@@ -177,54 +173,35 @@ class Reader {
     if (words.some((word) => this.word(word, depth, named))) return true;
     // `cd` counts from there on, and before: a folder is only ever added
     if ((program === "cd" || program === "pushd") && words[at + 1]) {
-      if (this.from.size > FOLDERS_MAX) return true;
       const there = pathOf(words[at + 1]!);
-      for (const from of Array.from(this.from)) this.from.add(resolve(from, there));
+      if (this.from.size <= FOLDERS_MAX) for (const from of Array.from(this.from)) this.from.add(resolve(from, there));
     }
     // started by another program (sudo -u someone claude ...), it may be any later word
-    return (at === 0 ? [at] : words.map((_word, index) => index).filter((index) => index >= at)).some((index) => this.program(command, index, all, depth));
+    return (at === 0 ? [at] : words.map((_word, index) => index).filter((index) => index >= at)).some((index) => this.program(command, index, depth));
   }
 
-  /** What the program at that place is given to run or to unpack. */
-  private program(command: ShellCommand, at: number, all: readonly ShellCommand[], depth: number): boolean {
-    const { words, doc, fed } = command;
+  /** What the program at that place is given to run. */
+  private program(command: ShellCommand, at: number, depth: number): boolean {
+    const { words, doc } = command;
     const program = basename(words[at]!).toLowerCase().replace(/\.exe$/, "");
     const args = words.slice(at + 1);
-    if (ENGINE_PROGRAM.test(program) || ENGINE_PROGRAM.test(words[at]!)) return true;
-    const shell = SHELL.test(program), language = LANGUAGE.test(program);
-    if (shell || language) {
-      const inline = args.findIndex((arg) => (shell ? /^-[a-z]*c$|^--?command$|^\/c$|^--?e(?:nc|ncodedcommand)$/i : program === "php" ? /^-r$/ : /^--?(?:c|e|p|pe|eval|print)$/i).test(arg));
-      if (inline >= 0) {
-        if (/^--?e(?:nc|ncodedcommand)$/i.test(args[inline]!) || args[inline + 1] === undefined) return true;
-        return shell ? this.line(args.slice(inline + 1).join(" "), depth + 1) : this.code(args[inline + 1]!);
-      }
-      const script = args.find((arg) => !arg.startsWith("-") || arg === "-");
-      if (script === undefined || script === "-" || script === "/dev/stdin") {
-        if (doc !== undefined) return shell ? this.line(doc, depth + 1) : this.code(doc);
-        return fed || script !== undefined;
-      }
-      return this.script(script, command, all);
+    if (INSTALLS.test(words[at]!)) return true;
+    if ((ENGINE_PROGRAM.test(program) || ENGINE_PROGRAM.test(words[at]!)) && args.some((arg) => ENGINE_SETS.test(arg))) return true;
+    const shell = SHELL.test(program);
+    if (shell || LANGUAGE.test(program)) {
+      const inline = args.findIndex((arg) => (shell ? /^-[a-z]*c$|^--?command$|^\/c$/i : program === "php" ? /^-r$/ : /^--?(?:c|e|p|pe|eval|print)$/i).test(arg));
+      const text = inline >= 0 ? (shell ? args.slice(inline + 1).join(" ") : args[inline + 1]) : undefined;
+      if (text !== undefined) return shell ? this.line(text, depth + 1) : this.names(text);
+      const script = args.find((arg) => !arg.startsWith("-"));
+      if (script === undefined || script === "/dev/stdin") return doc !== undefined && (shell ? this.line(doc, depth + 1) : this.names(doc));
+      return this.script(script);
     }
-    if (program === "source" || program === ".") return args[0] === undefined || this.script(args[0], command, all);
-    // what another command prints becomes its words
-    if (program === "xargs" || program === "parallel") return true;
-    if (AWK.test(program)) return args.some((arg) => /[>|]|system|getline/.test(arg));
-    if (UNPACKS.test(program) || (program === "find" && args.some((arg) => /^-(?:delete|exec|ok|fprint|fls)/.test(arg))) || (program === "git" && args.some((arg) => GIT_WRITES.has(arg))) || (/^(?:cp|mv|ln|install)$/.test(program) && args.some((arg) => /^-[a-z]*[rRa]|^--(?:recursive|archive)/.test(arg)))) return this.unpacksHere(args);
-    return /[\\/]/.test(words[at]!) && this.script(words[at]!, command, all);
+    if (program === "source" || program === ".") return args[0] !== undefined && this.script(args[0]);
+    return /[\\/]/.test(words[at]!) && this.script(words[at]!);
   }
 
-  /** What comes out of an archive or a repository is not told: refused where it can land in the bot's folder. */
-  private unpacksHere(args: readonly string[]): boolean {
-    const named = args.filter((arg) => !arg.startsWith("-") && (/[\\/]/.test(arg) || /^\.{1,2}$|^~$/.test(arg)));
-    // the folder it works in, when it goes to none by name
-    const here = this.from.size > 1 ? [...this.from].slice(1) : [...this.from];
-    return here.some((folder) => holdsBotFolder(folder, this.botId)) || named.some((dir) => here.some((from) => holdsBotFolder(dir, this.botId, from)));
-  }
-
-  /** A script file: read when it is here, refused when this same command makes it. */
-  private script(path: string, command: ShellCommand, all: readonly ShellCommand[]): boolean {
-    const name = basename(path);
-    if (all.some((other) => other.into.some((word) => basename(word) === name) || (other !== command && !LOOKS.has(other.words[0] ?? "") && other.words.some((word, index) => index > 0 && basename(word) === name)))) return true;
+  /** A script file of this machine, by what it names. */
+  private script(path: string): boolean {
     for (const from of this.from) {
       try {
         const file = resolve(from, pathOf(path));
@@ -237,7 +214,6 @@ class Reader {
 
   /** One word of a command: a path, an option that holds one, or a command inside quotes. */
   private word(word: string, depth: number, named: boolean): boolean {
-    if (word.includes(ANY) || /%[A-Za-z_]\w*%/.test(word)) return true;
     // an address: what it is saved under is the end of it
     if (WEB.test(word)) return this.path(basename(word.replace(/[?#].*$/, "")), false);
     const parts = [word, ...[...word.matchAll(/[=:,@]/g)].map(({ index }) => word.slice(index + 1)), ...word.split(/[,:]/), ...(/^-\w./.test(word) ? [word.slice(2)] : [])].filter(Boolean);

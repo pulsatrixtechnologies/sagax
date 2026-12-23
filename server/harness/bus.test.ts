@@ -53,6 +53,34 @@ describe("EventBus", () => {
     ensureDirs();
   });
 
+  it("a guard stands around each turn: its start, each answer, each event, a card of the server's own [D-20261222-025]", async () => {
+    const { instance, emit } = await liveInstance();
+    const sendTurn = vi.fn(async () => ({ turnId: "t" })), respondToRequest = vi.fn(async () => "allowed-once" as const);
+    Object.assign(instance.adapter, { sendTurn, respondToRequest });
+    const bus = new EventBus();
+    bus.attach([instance]);
+    const seen: RuntimeEvent[] = [];
+    bus.subscribe((event) => seen.push(event));
+    await instance.adapter.sendTurn({ threadId: "a", text: "before any guard" });
+    const said: string[] = [];
+    bus.setTurnGuard({
+      starts: (_instance, input) => { said.push("starts"); return { input: { ...input, text: `${input.text}!` }, sent: () => said.push("sent") }; },
+      asks: (threadId, requestId) => { said.push(`asks ${threadId} ${requestId}`); },
+      answers: (threadId, requestId, allowed) => { said.push(`answers ${threadId} ${requestId} ${allowed}`); },
+      passes: (event) => ({ ...event, threadId: "seen" }),
+    });
+    await instance.adapter.sendTurn({ threadId: "a", text: "go" });
+    expect(sendTurn.mock.calls).toEqual([[{ threadId: "a", text: "before any guard" }], [{ threadId: "a", text: "go!" }]]);
+    sendTurn.mockRejectedValueOnce(new Error("no"));
+    await expect(instance.adapter.sendTurn({ threadId: "a", text: "go" })).rejects.toThrow("no");
+    await instance.adapter.respondToRequest("a", "r1", { behavior: "allow" });
+    await instance.adapter.respondToRequest("a", "r2", { behavior: "deny" });
+    expect(await bus.heldCard("a", "r3", Promise.resolve("allow"), (answer) => answer === "allow")).toBe("allow");
+    expect(said).toEqual(["starts", "sent", "starts", "sent", "answers a r1 true", "answers a r2 false", "asks a r3", "answers a r3 true"]);
+    emit(testEvent());
+    expect(seen.at(-1)?.threadId).toBe("seen");
+  });
+
   it("stamps events from an attached adapter with the instanceId", async () => {
     const { instance, emit } = await liveInstance();
     const bus = new EventBus();

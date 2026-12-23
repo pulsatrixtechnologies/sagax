@@ -201,32 +201,49 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   person's memory, the daily log, the rules, the documents (HEARTBEAT.md
   included, whose approved lines still start confined runs) and the title of a
   room thread. The yes carries out exactly what was asked, kept in
-  `confined-writes.json` until then, its keys sealed with the vault key. Nothing
+  `confined-writes.json` until then, a server's address, command, arguments and
+  keys sealed with the vault key, and that file in no backup. Nothing
   is saved anywhere else before the yes, so a refusal, a skip, a Stop or the
   card's age leaves nothing and a server's name stays free. The answer starts no
   turn, so the card holds no run (`noHold`), and a waiting one confines the
   conversation as any card of a confined turn. A skill keeps its own review card,
-  which says where it comes from (`approval.held.confined`). An Always allow of the
-  person's answers as anywhere (D-20261222-067); the one kept on the card of a
+  which says where it comes from (`approval.held.confined`). What an Always allow
+  answers there is in `docs/code/approvals.md`; the one kept on the card of a
   write or an install is for that very request. A text's request has already had
   its one card when it reaches this place (`answered-in-app.ts`), so it goes on as
   allowed there (D-20261222-102). What a confined turn says is kept neither in the
   daily log line of the turn, nor by the memory capture, nor as a procedure note
   (D-20261222-017, D-20261222-022).
-- A confined turn writes none of the files an engine loads by itself
-  (`.mcp.json`, `.claude/`, `.codex/`, the bot's `skills/`, any `SKILL.md`, this
-  server's own `config.json`), a card or not, an Always allow or not
-  (D-20261222-025; `server/workspace/engine-settings-files.ts`). What reaches one is
-  decided in `engine-settings-reach.ts` on what is really written or run: the
-  paths as the disk resolves them, every argument of the call, the command as a
-  shell reads it (`shell-words.ts`). It fails closed: no argument told, a value only
-  the shell knows, inline code that can open files, a script read from another
-  command, an archive unpacked in the bot's folder. Two doors ask it, before any
-  card: an engine's own ask (`request-opened.ts`; each driver tells the whole
-  arguments beside the event, `server/harness/call-arguments.ts`) and a call that
-  passes by this server's routes (`request-pipeline/engine-settings-door.ts`). Any
-  other file asks as before. The table engine x
-  way x form is `engine-settings-reach.test.ts`.
+- A confined turn changes none of the files an engine reads to know what to start
+  (`.mcp.json`, `.claude/settings.json`, `.codex/config.toml`, the skills, the
+  plugins..., this server's own `config.json`), a card or not, an Always allow or not
+  (D-20261222-025). The one list is `server/workspace/engine-settings-files.ts`: named
+  files for each engine, whole folders only for the bot's own skills and plugins,
+  never a sign-in or a cache. Two guards read it:
+  - `engine-settings-reach.ts` refuses at once, with no card, what plainly names
+    one: the paths as the disk resolves them, every argument of the call, the command
+    as a shell reads it (`shell-words.ts`). It is asked by an engine's own ask
+    (`request-opened.ts`; each driver tells the whole arguments beside the event,
+    `server/harness/call-arguments.ts`) and by a call that passes by this server's
+    routes (`request-pipeline/engine-settings-door.ts`). What it cannot read to its
+    end is not refused: it asks as any other.
+  - `engine-settings-watch.ts` looks at the files themselves, for every engine
+    (`EventBus.setTurnGuard`, `server/index-leaves/settingsWatch.ts`): read before
+    each action, compared as soon as it ends and at the end of the turn, put back
+    byte for byte when they changed (`engine-settings-state.ts`), the action then
+    shown as refused and told to the person and the bot. Of a file that holds an
+    account too (`.claude.json`), only its settings are compared and put back. What
+    stood in their place goes to `set-aside/` in the data folder, never deleted. The
+    bot's own files and `config.json` are looked at once more as its next ordinary
+    turn starts; a home or a project is not, since the person changes those by hand.
+    What Sagax writes itself is told from an engine's (`ownWrite`, `server/atomic.ts`):
+    a new function that writes in a bot's skills or plugins goes through it. An
+    ordinary turn beside keeps what it changes too, except what it does not name
+    while an allowed action of the confined one runs.
+    The known limit is in `docs/code/approvals.md`.
+  Tests: `engine-settings-reach.test.ts` (engine x way x form),
+  `settingsWatch.test.ts`, and on a real server for every engine
+  `server/mail/confined-settings.e2e.test.ts`.
 - What it shows in another conversation (`botmailConfined.shownFor`: a
   routine's item, its widget, its row, a relayed question, a parallel task's
   result, a `message_user` or `message_person` line; `confinedTurn: "shown"`) confines the turn that answers it, there or

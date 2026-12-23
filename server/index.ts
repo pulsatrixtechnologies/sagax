@@ -874,7 +874,9 @@ import { createScreenFrameSource } from "./computer/screen-frame-source.ts";
 import { screenFrameHash } from "./computer/screen-frame-gate.ts";
 import { RoutineRequestService } from "./routines/routine-requests.ts";
 
-import { createRoutineTurnSubmit } from "./routines/routine-turn-submit.ts";
+import { createRoutineTurnRule, createRoutineTurnSubmit } from "./routines/routine-turn-submit.ts";
+import { createRoutineAsker } from "./routines/routine-asker.ts";
+import { createTurnPerson, createTurnPersonFacts } from "./people/turn-person.ts";
 import { directApply, learnedSkillRuleCandidate, reviewedSkillNeedsCard, UNDO_STALE } from "./direct-apply.ts";
 import { createAgentCard } from "./widgets/chat-widgets.ts";
 import { createCodeChangeHost } from "./index-leaves/codeChangeHost.ts";
@@ -3109,6 +3111,7 @@ bindLeafHost({
   get newBotApprovalMode() { return newBotApprovalMode; },
   get orgDeniesFull() { return orgDeniesFull; },
   get workingFolder() { return workingFolder; },
+  get turnWorksForOther() { return turnWorksForOther; },
   get engineTurnLevel() { return engineTurnLevel; },
   get orgAdminCaller() { return orgAdminCaller; },
   get orgKeyConfigured() { return orgKeyConfigured; },
@@ -8516,13 +8519,15 @@ const settleProposalByRule = createSettleProposalByRule(getLeafHost);
 const saveOwnerRuleFromCard = createSaveOwnerRuleFromCard(getLeafHost);
 const revokeLegacyKey = createRevokeLegacyKey(getLeafHost);
 const memberFolderRoots = createMemberFolderRoots(getLeafHost);
+const turnPersonDeps = {
+  organization: () => IDENTITY.kind === "perspicax", effectiveBotOwner,
+  bot: (id: string) => store.bot(id), botByThread: (threadId: string) => store.botByThread(threadId), taskByThread: (botId: string, threadId: string) => store.taskByThread(botId, threadId),
+  turnSpeaker: (threadId: string) => turnSpeakers.get(threadId)
+};
+const turnPerson = createTurnPerson(turnPersonDeps);
+const { turnPersonAt, turnWorksForOther } = createTurnPersonFacts(turnPerson, { ...turnPersonDeps, isOrgAdmin: principalIsOrgAdmin, soloPerson: (threadId) => safetyPrincipal(threadId).principalId });
 /** The one check of a working folder a person or their bot names. */
-const workingFolder = createWorkingFolderRule({
-  organization: () => IDENTITY.kind === "perspicax",
-  sessionPrincipal, effectiveBotOwner, memberOwnedInOrg, isOrgAdmin: principalIsOrgAdmin, memberFolderRoots,
-  bot: (id) => store.bot(id), botByThread: (threadId) => store.botByThread(threadId), taskByThread: (botId, threadId) => store.taskByThread(botId, threadId),
-  turnSpeaker: (threadId) => turnSpeakers.get(threadId)
-});
+const workingFolder = createWorkingFolderRule({ ...turnPersonDeps, sessionPrincipal, memberOwnedInOrg, isOrgAdmin: principalIsOrgAdmin, memberFolderRoots });
 const { threadFolderForSkills, codeChangeScopeForTurn, codeChangeScope, codeChangePrincipal } = createCodeChangeHost(getLeafHost);
 const orgFullAccessRefusalFor = createOrgFullAccessRefusalFor(getLeafHost);
 const auditApprovalModeChange = createAuditApprovalModeChange(getLeafHost);
@@ -20404,6 +20409,7 @@ const routineRequests = new RoutineRequestService({
   normalizeWatch: normalizeWatchForSave,
   store,
   routines,
+  asker: createRoutineAsker({ organization: turnPersonDeps.organization, mayRunRoutinesOf: principalMayRunRoutine, mayRunNow: speakerMayRunRoutineNow }),
   // The details panel reads in the language of the person who answers the
   // card: the bot owner's saved choice, else the language their app asks in (#2805).
   language: (botId) => {
@@ -22434,7 +22440,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
   createRoutineRunInternalRoutes<Routine, RoutineRun>({
     ownsThread: (botId, threadId) => Boolean(connectorThread(botId, threadId)),
     routines: () => routines?.listRoutines() ?? [],
-    speaker: (threadId) => safetyPrincipal(threadId).principalId,
+    speaker: turnPersonAt,
     mayRunNow: speakerMayRunRoutineNow,
     check: (routine) => routines!.checkReadiness(routine),
     // #1996, #7933: cited paths are looked for where the routine will run; a place it cannot read says why.
@@ -22455,12 +22461,13 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
   // event_subscriptions (#2700): the bot's own outbound event subscriptions
   createEventSubscriptionsInternalRoutes({
     ownsThread: (botId, threadId) => Boolean(connectorThread(botId, threadId)),
-    speaker: (threadId) => safetyPrincipal(threadId).principalId,
+    speaker: turnPersonAt,
     botOwner: (botId) => {
       const bot = store.bot(botId);
       return bot ? effectiveBotOwner(bot) || undefined : undefined;
     },
     routine: subscriptionRoutine,
+    mayRunNow: speakerMayRunRoutineNow,
     store: botEventSubscriptions,
     checkDestination: botEventDestinationCheck
   }),
@@ -23102,9 +23109,8 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       settleProposalByRule(bot as unknown as BotRecord, threadId, proposed, resolve),
     safetyArm,
     appendDecision: (row) => appendDecision(DATA_DIR, row as Parameters<typeof appendDecision>[1]),
-    submitRoutine: createRoutineTurnSubmit(routineRequests, {
-      privateThreads, groupByThread: (id) => store.groupByThread(id), turnStartFor, speaker: (id) => turnSpeakers.get(id) }),
-    resolveRoutine: (args) => routineRequests.resolve(args),
+    submitRoutine: createRoutineTurnSubmit(routineRequests, { ...turnPersonDeps, turnPerson }),
+    resolveRoutine: createRoutineTurnRule(routineRequests, { ...turnPersonDeps, turnPerson }),
     submitProfile: (input) => profileRequests.submit(input as unknown as Parameters<typeof profileRequests.submit>[0]),
     soulSorted: (botId) => soulSorter.flush(botId),
     resolveProfile: (args) => profileRequests.resolve(args) as { claimed: boolean; state: string; targetBotId: string },
@@ -24017,7 +24023,7 @@ ROUTES.push(createBotVersionRoutes({
 ROUTES.push(createUndoRoutes({
   // Undo answers the card like "allow" does: owner-only first (approvalAnswerRefusal), then who may answer in this thread.
   refusal: (auth, threadId, requestId) => approvalAnswerRefusal(auth, threadId, requestId) ?? cardAnswerRefusal(auth, threadId, requestId, "allow"),
-  undo: (auth, res, threadId, requestId) => withDecisionActor(decisionActorFor(auth), () => undoAppliedChange(res, threadId, requestId))
+  undo: (auth, res, threadId, requestId) => withDecisionActor(decisionActorFor(auth), () => undoAppliedChange(res, threadId, requestId, routineActor(auth)?.actorPrincipalId))
 }));
 // The bot profile's Links, Media and Files tabs and Share as Template
 // (server/routes/bot-library.ts, iOS parity). When the bot is shared, the
@@ -28447,7 +28453,11 @@ ROUTES.push(createLimitResetRoutes({
   },
   routines: routines!,
   requests: routineRequests,
-  threadTitle: (botId, threadId) => store.taskByThread(botId, threadId)?.title ?? null,
+  threadTitle: (botId, threadId, auth) => {
+    const bot = store.bot(botId);
+    return bot && botThreadReadable(bot, threadId, channelFilterViewerId(auth)) ? store.taskByThread(botId, threadId)?.title ?? null : null;
+  },
+  person: (auth, _botId, threadId) => IDENTITY.kind === "perspicax" ? routineActor(auth)?.actorPrincipalId ?? turnPerson.conversation(threadId) : undefined,
   threadEngine: (botId, threadId) => {
     const live = runningTurnEngines.get(threadId)?.instanceId;
     if (live) return live;

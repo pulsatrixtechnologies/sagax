@@ -8,8 +8,7 @@
 // path that sets a folder without it.
 import { validateBotCwd, validateBotCwdFor, type RemoteCwdDeps } from "../bots/bot-cwd.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
-import { speakerPrincipal, type TurnSpeaker } from "../engines/engine-access.ts";
-import { threadOwner } from "../threads/thread-privacy.ts";
+import { createTurnPerson, type OwnedBot, type TurnPersonDeps } from "./turn-person.ts";
 import { insideFolderRoots, MEMBER_FOLDER_REFUSED } from "./member-folders.ts";
 
 export type WorkingFolderCheck =
@@ -33,21 +32,14 @@ export type FolderPerson = string | null;
  * folder moves. */
 export interface FolderSource { threadId: string; confirmed?: boolean; botId?: string }
 
-type OwnedBot = { id: string; ownerUserId?: unknown };
-
-export interface WorkingFolderDeps {
+export interface WorkingFolderDeps extends TurnPersonDeps {
   /** a server several people share (Perspicax) */
   organization(): boolean;
   sessionPrincipal(auth: RequestAuth): string | undefined;
-  effectiveBotOwner(bot: { ownerUserId?: unknown }): string;
   /** the bot's person is a member, not an organization admin */
   memberOwnedInOrg(bot: { ownerUserId?: unknown }): boolean;
   isOrgAdmin(principalId: string): boolean;
   memberFolderRoots(principalId: string): readonly string[];
-  bot(id: string): OwnedBot | null | undefined;
-  botByThread(threadId: string): OwnedBot | null | undefined;
-  taskByThread(botId: string, threadId: string): { ownerPrincipalId?: string } | null | undefined;
-  turnSpeaker(threadId: string): TurnSpeaker | undefined;
 }
 
 export interface WorkingFolderRule {
@@ -62,26 +54,18 @@ export interface WorkingFolderRule {
 }
 
 export function createWorkingFolderRule(deps: WorkingFolderDeps): WorkingFolderRule {
+  const reader = createTurnPerson(deps);
   const requestPerson = (auth: RequestAuth): FolderPerson =>
     !deps.organization() || auth.kind === "loopback" || auth.scopes.includes("admin") ? null : deps.sessionPrincipal(auth) ?? "";
   const ownerPerson = (bot: { ownerUserId?: unknown }): FolderPerson =>
     deps.memberOwnedInOrg(bot) ? deps.effectiveBotOwner(bot) : null;
 
-  /** The person a bot's turn works for: who spoke, else whose conversation
-   * it is. A recorded speaker nobody knows is "" (refused), never the
-   * conversation's person: the rule of speakerPrincipal. In a group, a bot's
-   * own routine works for its owner, as in a conversation; a turn there with
-   * no person at all is recorded as the operator's, and that is nobody. */
+  /** The person a bot's turn works for (turn-person.ts), or whose
+   * conversation it is once a person answers the card: a group's is then
+   * bound by the bot's person alone. "" is refused. */
   function turnPerson(source: FolderSource, acting: OwnedBot | null | undefined): FolderPerson {
-    const direct = deps.botByThread(source.threadId);
-    const conversation = direct ? threadOwner(deps.taskByThread(direct.id, source.threadId), deps.effectiveBotOwner(direct)) : undefined;
-    if (source.confirmed && conversation === undefined) return null;
-    const speaker = source.confirmed ? undefined : deps.turnSpeaker(source.threadId);
-    const from = speaker?.origin === "peer" && speaker.fromBotId ? deps.bot(speaker.fromBotId) : undefined;
-    const routineBot = direct ?? (speaker?.origin === "owner-routine" ? acting : undefined);
-    const spoke = speaker ? speakerPrincipal(speaker, routineBot ? deps.effectiveBotOwner(routineBot) : "", from ? deps.effectiveBotOwner(from) : undefined) : "";
-    const person = (speaker ? spoke : conversation ?? "").trim().toLowerCase();
-    return person && deps.isOrgAdmin(person) ? null : person;
+    const person = source.confirmed ? reader.conversation(source.threadId) : reader.of(source.threadId, acting);
+    return person === undefined || (person && deps.isOrgAdmin(person)) ? null : person;
   }
 
   function judge(checked: ReturnType<typeof validateBotCwd>, people: readonly FolderPerson[]): WorkingFolderCheck {

@@ -1552,7 +1552,7 @@ export interface OptionCardData extends WaitCardField, CardRecordTextsField {
    * file of the folder of the one this card reads (and its subfolders).
    * An ordinary card names the file's folder. An admin card names one
    * agent root for a read (`from: "admin"`). */
-  ownerRuleFolder?: { tool: string; scope: Record<string, string>; destructive?: "delete" | "bulk" | "external-message"; description: string; /** the folder rule covers changing files (write, delete), not only reading */ writes?: boolean; /** set when this folder rule answers an admin card */ from?: "admin" | "hold" | "origin" };
+  ownerRuleFolder?: { tool: string; scope: Record<string, string>; destructive?: "delete" | "bulk" | "external-message"; description: string; /** the folder rule covers changing files (write, delete), not only reading */ writes?: boolean; /** set when this folder rule answers an admin card */ from?: "admin" | "hold" | "origin" | "unproven" };
   /** 2026-10-28: the person's own "Ask first" rule that kept this card
    * (whatever the approval level), in its own words, so the waiting line
    * names it. An organization's or a custom rule rides `customRule`. */

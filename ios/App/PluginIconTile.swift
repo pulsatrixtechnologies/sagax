@@ -33,6 +33,7 @@ struct PluginGlyph {
         "context7": PluginGlyph(symbol: "books.vertical.fill", background: Color(hex: 0x0E7C66)),
         "deepwiki": PluginGlyph(symbol: "book.pages.fill", background: Color(hex: 0x2B4FD8)),
         "cloudflare": PluginGlyph(symbol: "cloud.fill", background: Color(hex: 0xF38020)),
+        "hindsight": PluginGlyph(symbol: "brain", background: Color(hex: 0x0F766E)),
     ]
 }
 

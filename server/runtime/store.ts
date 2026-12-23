@@ -91,8 +91,10 @@ defaultAnswer: z.string().optional(),
   request: z.string().optional(),
   question: z.string().optional(),
   answer: z.string().optional(),
+  answerFromRequester: z.boolean().optional(),
   partialReported: z.boolean().optional(),
   carrying: z.array(z.string()).optional(),
+  carryingTurns: z.array(z.number()).optional(),
   budgets: z.object({ since: z.number(), requests: z.number(), executions: z.number(), wakes: z.number() }).optional(),
   // A root parked on the person's cards, and a node that continues in place:
   // both must come back whole, or a park would lose its cards on the next
@@ -656,6 +658,7 @@ export function openRuntimeStore(path: string): RuntimeStore {
               a.result = "";
               delete a.question;
               delete a.answer;
+              delete a.answerFromRequester;
               delete a.outcomeDetail;
               delete a.evidence;
               delete a.doneWhen;

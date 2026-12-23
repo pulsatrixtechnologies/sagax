@@ -3,7 +3,7 @@
 // (lot 7: the full window is gone; Auto chain and recovery live in Settings).
 // Model and effort travel through the same action from the chip and composer.
 import { SHOW_MODELS_ADVANCED } from "./settings/provider-settings-visibility";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Monitor } from "lucide-react";
 import { type Bot, type ModelSelection, type useStore } from "@/state/store";
@@ -48,7 +48,6 @@ import {
   modelLabel,
   modelSelectionForPick,
   pickerSelection,
-  saveViewerChoice,
   providerRailUnready,
   removableKeySection,
   type ComposerModelChip,
@@ -76,6 +75,7 @@ import type { ModelPanelProps } from "./ModelPanel";
 import { CUSTOM_GLYPH, MODE_GLYPHS, MODE_MENU_WIDTH } from "./ModeMenu";
 import { PERSONALIZE_PREFERENCES } from "@/lib/personalize-preferences";
 import { heldReasonLine, modelPickerHoldKind, useModelPickerHold } from "./ModelPicker.tsx-parts/useModelPickerHold";
+import { useTurnedOffModelRepair } from "./ModelPicker.tsx-parts/useTurnedOffModelRepair";
 
 export {
   COMPOSER_MODEL_EVENT,
@@ -138,26 +138,7 @@ export interface ModelChoose {
 /** The bot the menu leans on when it only chooses (no bot is touched). */
 const CHOOSE_BOT = { id: "", name: "", threadId: "", busy: false, tasks: [], modelSelection: { instanceId: "", model: "" } } as unknown as Bot;
 
-export function ModelPicker({
-  bot: botProp,
-  choose,
-  threadId,
-  className,
-  contained = false,
-  listChip = false,
-  inComposer = false,
-  viewerLocal = false,
-  label,
-  windowOnly = false,
-  onWindowClose,
-  headless = false,
-  menuControl,
-  onChip,
-  fallbackAnchor,
-  /** Other selected bots that receive the same model and effort. */
-  alsoApplyTo,
-  modes = true,
-}: {
+interface ModelPickerProps {
   /** Omitted with `choose`. */
   bot?: Bot;
   choose?: ModelChoose;
@@ -185,11 +166,32 @@ export function ModelPicker({
   onChip?: (chip: ComposerModelChip | null) => void;
   /** Headless: what the menu opens above when no row asked (the mascot). */
   fallbackAnchor?: () => HTMLElement | null;
+  /** Other selected bots that receive the same model and effort. */
   alsoApplyTo?: readonly string[];
   /** #4900, #5088: in the composer the menu is the mode menu (Auto, Fast, Expert, Heavy,
    * Manual). `false` keeps the model panel's own short view there. */
   modes?: boolean;
-}) {
+}
+
+export function ModelPicker({
+  bot: botProp,
+  choose,
+  threadId,
+  className,
+  contained = false,
+  listChip = false,
+  inComposer = false,
+  viewerLocal = false,
+  label,
+  windowOnly = false,
+  onWindowClose,
+  headless = false,
+  menuControl,
+  onChip,
+  fallbackAnchor,
+  alsoApplyTo,
+  modes = true,
+}: ModelPickerProps) {
   const dispatch = useStoreDispatch();
   const { refreshInstances, refreshModels: refreshInstanceModels } = useStoreCommands();
   const getState = useStoreGetter();
@@ -356,48 +358,10 @@ export function ModelPicker({
     limits,
     acceptModel: choose?.model,
   });
-  // A turned-off pick is repaired when the menu opens, as the server repairs
-  // it (applyModelSwitches): Auto, starting on the same engine when it can; a
-  // thread with its own model goes back to the bot's. The menu says so.
-  const [movedLine, setMovedLine] = useState<string | null>(null);
-  const [repaired] = useState(() => ({ key: null as string | null }));
-  const replacementInstance = selectable.find((instance) => instance.instanceId === replacement?.instanceId);
-  const replacementModel = replacement?.model;
-  const onChoose = choose?.onPick;
-  useEffect(() => {
-    if (!menu) {
-      repaired.key = null;
-      setMovedLine(null);
-      return;
-    }
-    const key = `${savedSelection.instanceId}/${savedSelection.model}`;
-    if (locked || !excluded || repaired.key === key) return;
-    const own = !onChoose && !viewerLocal;
-    const toBot = own && follows === false && !botModelOff;
-    if (own && bot.busy) return;
-    if (!toBot && (!replacementInstance || !replacementModel)) return;
-    repaired.key = key;
-    // only a model that was turned off is called that (not one this picker refuses)
-    const said = (line: "auto" | "autoViewer" | "follow" | "picked", next = "") => {
-      if (selectedOff) setMovedLine(t(`model.turnedOff.${line}`, { model: modelLabel(active, savedSelection.model), next }));
-    };
-    if (toBot) {
-      dispatch({ type: "setModel", botId: bot.id, threadId: threadId ?? bot.threadId, selection: profile.modelSelection });
-      said("follow");
-    } else if (onChoose) {
-      onChoose({ instanceId: replacementInstance!.instanceId, model: replacementModel! });
-      said("picked", modelLabel(replacementInstance, replacementModel!));
-    } else if (viewerLocal) {
-      saveViewerChoice(dispatch, bot.id, { mode: "auto", model: null });
-      said("autoViewer");
-    } else {
-      dispatch({
-        type: "setModel", botId: bot.id, threadId: threadId ?? bot.threadId, updateBotDefault: true,
-        selection: { ...modelSelectionForPick(savedSelection, replacementInstance!, replacementModel!), auto: true },
-      });
-      said("auto");
-    }
-  }, [menu, locked, excluded, selectedOff, follows, botModelOff, replacementInstance, replacementModel, onChoose, viewerLocal, dispatch, bot.id, bot.busy, bot.threadId, threadId, savedSelection, active, profile.modelSelection, repaired]);
+  const movedLine = useTurnedOffModelRepair({
+    menu, locked, excluded, selectedOff, follows, botModelOff, replacement, selectable,
+    onChoose: choose?.onPick, viewerLocal, dispatch, bot, threadId, savedSelection, active, profile,
+  });
   const onRow = (row: ModelMenuRow) => {
     if (row.kind === "keep") {
       choose?.keep?.onKeep();

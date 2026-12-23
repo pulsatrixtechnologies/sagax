@@ -74,6 +74,49 @@ export interface ModelPickerSections {
   replacement?: ModelSelection;
 }
 
+/** The rows above the engines: a keep row, Auto, and the bot's own model. */
+function pickerTopRows(input: {
+  keepRow: ModelMenuRow | undefined;
+  viewerLocal: boolean;
+  autoOn: boolean;
+  autoPreview: { modelLabel: string } | null | undefined;
+  autoRecord: { modelLabel: string } | null | undefined;
+  selection: ModelSelection;
+  follows: boolean | undefined;
+  botModelOff: boolean;
+  botOff: boolean;
+  profile: Bot;
+  botModelInstance: InstanceInfo | undefined;
+  botModelName: string;
+  health: { orgMode: boolean; myEngines: MyEnginesState };
+}): ModelMenuRow[] {
+  const {
+    keepRow, viewerLocal, autoOn, autoPreview, autoRecord, selection, follows, botModelOff, botOff,
+    profile, botModelInstance, botModelName, health,
+  } = input;
+  // #2106: Auto's detail names the Optimize preference (Intelligence / Balance / Cost).
+  const autoShown = autoPreview ?? autoRecord;
+  const optimize = autoOptimizeOf(selection.autoOptimize);
+  const autoDetail = autoOn
+    ? (autoShown ? `${t(`model.auto.optimize.${optimize}`)} · ${autoShown.modelLabel}` : t(`model.auto.optimize.${optimize}`))
+    : t("model.auto.rowHint");
+  return [
+    ...(keepRow ? [keepRow] : []),
+    ...(!viewerLocal ? [{
+      key: "auto", kind: "auto" as const, label: t("model.auto.label"), current: autoOn,
+      detail: autoDetail,
+    }] : []),
+    // A turned-off model is not offered through the bot either; on Auto the
+    // bot's row says Auto rather than the model Auto was started from.
+    ...(follows !== undefined && !botModelOff ? [{
+      key: "follow", kind: "follow" as const, label: t("model.useBotModel", { name: profile.name }),
+      detail: botOff ? t("model.auto.label") : modelLabel(botModelInstance, profile.modelSelection.model),
+      keywords: botOff ? undefined : botModelName, current: follows,
+      warning: !botOff && botModelInstance && !modelUsable(botModelInstance, profile.modelSelection.model, health) ? t("model.notResponding") : undefined,
+    }] : []),
+  ];
+}
+
 export function buildModelPickerSections(input: ModelPickerSectionsInput): ModelPickerSections {
   const {
     orgMode, accountModels, selection: savedSelection, switches, autoOn, follows, selectedVariantLabel,
@@ -206,30 +249,12 @@ export function buildModelPickerSections(input: ModelPickerSectionsInput): Model
   const botOff = !modelOn(switches, profile.modelSelection.instanceId, profile.modelSelection.model);
   const botModelOff = botOff && profile.modelSelection.auto !== true;
 
-  // The rows above the engines: Auto (the bot's choice; a shared bot's
-  // viewer pins their own model, the owner's Auto stays the owner's) and,
-  // in a thread, the bot's own model. #2106: Auto's detail names the
-  // Optimize preference (Intelligence / Balance / Cost).
-  const autoShown = autoPreview ?? autoRecord;
-  const optimize = autoOptimizeOf(selection.autoOptimize);
-  const autoDetail = autoOn
-    ? (autoShown ? `${t(`model.auto.optimize.${optimize}`)} · ${autoShown.modelLabel}` : t(`model.auto.optimize.${optimize}`))
-    : t("model.auto.rowHint");
-  const topRows: ModelMenuRow[] = [
-    ...(keepRow ? [keepRow] : []),
-    ...(!viewerLocal ? [{
-      key: "auto", kind: "auto" as const, label: t("model.auto.label"), current: autoOn,
-      detail: autoDetail,
-    }] : []),
-    // A turned-off model is not offered through the bot either; on Auto the
-    // bot's row says Auto rather than the model Auto was started from.
-    ...(follows !== undefined && !botModelOff ? [{
-      key: "follow", kind: "follow" as const, label: t("model.useBotModel", { name: profile.name }),
-      detail: botOff ? t("model.auto.label") : modelLabel(botModelInstance, profile.modelSelection.model),
-      keywords: botOff ? undefined : botModelName, current: follows,
-      warning: !botOff && botModelInstance && !modelUsable(botModelInstance, profile.modelSelection.model, health) ? t("model.notResponding") : undefined,
-    }] : []),
-  ];
+  // Auto (the bot's choice; a shared bot's viewer pins their own model, the
+  // owner's Auto stays the owner's) and, in a thread, the bot's own model.
+  const topRows = pickerTopRows({
+    keepRow, viewerLocal, autoOn, autoPreview, autoRecord, selection, follows, botModelOff, botOff,
+    profile, botModelInstance, botModelName, health,
+  });
 
   // The menu lists every engine the bot can use: its own first, then the
   // others the server allows. An engine to install or blocked by a policy

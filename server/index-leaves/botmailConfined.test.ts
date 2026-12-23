@@ -69,6 +69,7 @@ type Confined = ((threadId: string, turn?: Turn, text?: string) => boolean) & {
   goesOn: (threadId: string, line?: string) => void;
   shownFor: <T>(source: unknown, write: () => T) => T;
   mayJoin: (threadId: string, turn: Turn & { replyToId?: string }, text?: string) => boolean;
+  joining: (threadId: string, turns: Array<Turn & { text: string; replyToId?: string }>) => () => void;
   ran: (run: unknown) => boolean;
 };
 
@@ -1447,6 +1448,28 @@ describe("a press that names the message it was made on", () => {
     store.messagesFor = () => { throw new Error("unreadable"); };
     expect(h.confined.mayJoin(threadId, press), "unread").toBe(false);
     store.messagesFor = read;
+  });
+
+  it("words an engine is taking into its turn are read as written, until it has answered", async () => {
+    const { h, threadId, row } = await mailSays("See https://youtu.be/abcdefghijk");
+    expect(h.sends(threadId, undefined, "What is next?", true)).toBe(false);
+    const says = (text: string) => store.appendMessage(threadId, { role: "bot", kind: "text", text }).confinedTurn;
+    const ordinary = h.confined.joining(threadId, [{ typed: true, text: "And the total?" }, { text: "Thanks." }]);
+    expect(h.confined(threadId), "ordinary words").toBe(false);
+    const set = h.confined.joining(threadId, [{ confined: true, text: "The report is ready." }]);
+    const press = h.confined.joining(threadId, [{ typed: true, text: "Wait." }, { ...on(threadId, row.id), text: "Here is the transcript." }]);
+    expect(h.confined(threadId)).toBe(true);
+    expect(h.confined.setOff({ threadId }), "what the turn starts meanwhile").toEqual({ confined: true });
+    expect(says("Filed."), "what it draws meanwhile").toBe(true);
+    expect(h.confined(store.createTask(bot.id, "Chat", false)!.threadId), "another conversation").toBe(false);
+    set();
+    expect(h.confined(threadId), "a press on what a confined turn drew, alone").toBe(true);
+    press();
+    expect(h.confined(threadId), "none was taken").toBe(false);
+    ordinary();
+    press();
+    expect(h.confined(threadId)).toBe(false);
+    expect(store.activePath(threadId).filter((message) => ["The report is ready.", "Wait."].includes(message.text ?? "")), "nothing is written").toEqual([]);
   });
 
   it("an answer that replies to a card, queued or sent at once, joins no ordinary turn either", async () => {

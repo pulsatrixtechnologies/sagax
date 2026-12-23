@@ -17,6 +17,7 @@ import { questionWithBrowserPage } from "../attached-browser-page.ts";
 import { armTitleAfterReply, shouldArmTitle } from "../threads/title-after-reply.ts";
 import { openingChanges } from "../index-leaves/botmailConfined.ts";
 import { unprovenLineText } from "../messages/written-by.ts";
+import { lineAuthorName } from "../../shared/outside-line.ts";
 import type { Store, Message } from "../store.ts";
 import type { StartTurnHost } from "./start-turn-types.ts";
 import type { TurnState, PrepareResult } from "./start-turn-state.ts";
@@ -291,7 +292,7 @@ export function createPrepareAdmitStartTurn(
     : voiceCallSection(
       state.userMessage,
       store.activePath(state.threadId).findLast((message: any) => message.role === "user" && message.id !== state.userMessage?.id && !message.peerAsk && message.at <= state.userMessage!.at),
-      state.userMessage.sender?.name ?? botUserName(state.bot),
+      lineAuthorName(state.userMessage) ?? botUserName(state.bot),
     );
   // Organization server: where this turn's tools run, and for whom, decided
   // once (server/desktop/desktop-bridge.ts); the speaker's own attachments are

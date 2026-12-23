@@ -8,7 +8,7 @@ import { applyHoldDirective, classifyHoldDirective, heldMemberLine, rememberHeld
 import { peerName } from "../peers/peer-roster.ts";
 import { transcriptText } from "../messages/replies.ts";
 import { escapeNotes } from "../peers/peer-provenance.ts";
-import { isOutsideLine, outsideQuote } from "../../shared/outside-line.ts";
+import { isOutsideLine, lineAuthorName, outsideQuote } from "../../shared/outside-line.ts";
 
 /** A member is held: no route gives it a turn until the person brings it back. */
 export function roomHeld(group: GroupRecord | null | undefined, botId: string): boolean {
@@ -77,9 +77,9 @@ export function heldReplayFor(store: Store, groupId: string, threadId: string, b
   const lines = entries.flatMap((entry) => {
     const message = byId.get(entry.messageId);
     if (!message?.text) return [];
-    const speaker = message.role === "user" ? message.sender?.name ?? userName : message.from ? peerName(message.from.name) : "Bot";
+    const speaker = message.role === "user" ? lineAuthorName(message) ?? userName : message.from ? peerName(message.from.name) : "Bot";
     const said = escapeNotes(transcriptText(message, byId, userName)).slice(0, 1_000);
-    if (isOutsideLine(message)) return [outsideQuote(message.sender?.name, said)];
+    if (isOutsideLine(message)) return [outsideQuote(speaker, said)];
     const line = `${speaker}: ${said}`;
     return roomContext.includes(line) ? [`${speaker}: (in the conversation above) ${escapeNotes(message.text).slice(0, 120)}`] : [line];
   });

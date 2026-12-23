@@ -58,7 +58,7 @@ public enum ReplyPreview {
     /// `replyAuthor`: a user line is yours unless a peer wrote it; a bot line
     /// is its speaker, the chat's name, or "Assistant".
     public static func author(of message: Message, fallbackName: String?) -> Author {
-        if message.isOutsideLine { return .named(message.outsideWriter) }
+        if message.isOutsideLine, let name = message.authorName { return .named(name) }
         if message.role == .user {
             return PeerLine.parse(message).map { .named($0.name) } ?? .you
         }

@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** startParallelTask (#1388). Pure move from server/index.ts. */
+import { lineAuthorName } from "../../shared/outside-line.ts";
 import { writtenOf } from "../messages/written-by.ts";
 import { join } from "node:path";
 import { parallelAdmission, parallelBrief, parallelResourceBlocked, parallelTaskTitle, prepareParallelWorkspace } from "../parallel-tasks.ts";
@@ -148,7 +149,7 @@ async function startParallelTask(input: {
     .filter((message) => message.id !== anchorId && message.kind === "text" && message.text?.trim()
       && (message.role === "user" || message.role === "bot") && !message.parallelTask)
     .slice(-6)
-    .map((message) => ({ role: message.role === "user" ? "user" as const : "bot" as const, text: message.text!, ...(message.sender?.name ? { name: message.sender.name } : {}) }));
+    .map((message) => ({ role: message.role === "user" ? "user" as const : "bot" as const, text: message.text!, name: lineAuthorName(message) }));
   const brief = parallelBrief({
     request: host.promptWithReply(`${input.browserPageBlock ?? ""}${input.text}`, input.replyTo, input.sender?.name || host.cfg.profile?.name?.trim() || "User"),
     conversationTitle: parentTask.title,

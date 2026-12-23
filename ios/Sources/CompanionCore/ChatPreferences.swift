@@ -218,7 +218,7 @@ public func rosterPreviewLine(_ messages: [Message], detail: ActivityDetail, wor
         return RosterPreviewLine(text: text, kind: .plain)
     }
     let kind = rosterPreviewKind(of: last)
-    guard kind == .attachment, last.kind == .text, last.role == .user else {
+    guard kind == .attachment, last.kind == .text, last.role == .user, !last.isOutsideLine else {
         return RosterPreviewLine(text: text, kind: kind)
     }
     // A person's upload is stored as a transport tag: show the words, or the
@@ -251,7 +251,7 @@ public func isReceivedComm(_ comm: CommChip, toolName: String?) -> Bool {
 func previewText(of message: Message) -> String {
     switch message.kind {
     // a reply's Markdown reads as its words in a row (PlainText)
-    case .text: return PlainText.from(markdown: message.webhookContent?.task ?? message.text ?? "")
+    case .text: return message.withOutsideWriter(PlainText.from(markdown: message.webhookContent?.task ?? message.text ?? ""))
     // a pending card's question is the preview; the roster row already
     // says "waiting on you" beside it
     case .options:

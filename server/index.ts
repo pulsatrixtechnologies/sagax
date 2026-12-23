@@ -1435,7 +1435,7 @@ import { ReachMe } from "./reach-me/service.ts";
 import { createReachCodeStore, createReachMeStore } from "./reach-me/store.ts";
 import { ReachMeSecrets } from "./reach-me/secrets.ts";
 import { createSmsChannel } from "./reach-me/sms.ts";
-import { ReachTelegram, telegramTeamRooms, isOutsideLine } from "./reach-me/telegram.ts";
+import { ReachTelegram, telegramTeamRooms, isOutsideLine, lineAuthorName } from "./reach-me/telegram.ts";
 import { ReachWhatsApp } from "./reach-me/whatsapp.ts";
 import { ReachTeams, REACH_TEAMS_RUN_NAME, REACH_TEAMS_WEBHOOK } from "./reach-me/teams.ts";
 import { setReachMeSmsHandler } from "./reach-me/inbound.ts";
@@ -26144,8 +26144,8 @@ ROUTES.push(createModerationRoutes({
       // A person's line names its sender; one without is the operator's.
       const senderId = message.sender?.id?.trim();
       author = senderId
-        ? { id: senderId.toLowerCase(), name: message.sender?.name?.trim() || personDisplayName(principals.byId(senderId)) || "", kind: "person" }
-        : { id: localPrincipalId().toLowerCase(), name: message.sender?.name?.trim() || cfg.profile?.name?.trim() || "", kind: "person" };
+        ? { id: senderId.toLowerCase(), name: lineAuthorName(message)?.trim() || personDisplayName(principals.byId(senderId)) || "", kind: "person" }
+        : { id: localPrincipalId().toLowerCase(), name: lineAuthorName(message)?.trim() || cfg.profile?.name?.trim() || "", kind: "person" };
     } else if (message.from?.botId) {
       author = { id: message.from.botId, name: message.from.name, kind: "bot" };
     } else if (bot) {

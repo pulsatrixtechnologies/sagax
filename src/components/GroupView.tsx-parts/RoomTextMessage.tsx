@@ -1,6 +1,7 @@
 import { pressedOn } from "@/lib/pressed-message";
 import { useBotReplyBubbleClass } from "@/lib/bot-reply-bubbles";
 import { recordTextOf } from "../../../shared/record-cards";
+import { isOutsideLine } from "../../../shared/outside-line";
 import type { OrgDirectoryPerson } from "@/lib/perspicax-org";
 import { useEffect, useRef, useState } from "react";
 import { t, activeLocale } from "@/lib/i18n";
@@ -310,7 +311,7 @@ export function RoomTextMessage({
                   return highlightCitationSource(citation);
                 }}
               />}
-              {(m.via === "api" || m.via === "telegram") && (
+              {(m.via === "api" || isOutsideLine(m)) && (
                 <div className="mt-1 text-[11px] text-ink-secondary">{t(m.via === "api" ? "group.viaApi" : "group.viaTelegram")}</div>
               )}
               {collapsible && (

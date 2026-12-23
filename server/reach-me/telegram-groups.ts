@@ -8,7 +8,7 @@
 // admin of the group) for Telegram to hand it the ordinary messages.
 import { randomBytes } from "node:crypto";
 
-import { outsideName, outsideText } from "../../shared/outside-line.ts";
+import { outsideText, outsideWriter } from "../../shared/outside-line.ts";
 import type { Message } from "../store.ts";
 import type { ReachMeStore, ReachTelegramLink } from "./store.ts";
 
@@ -45,8 +45,7 @@ export function telegramTeamRooms<R extends Room>(deps: {
     post(threadId, line) {
       // Telegram hands an update again after a restart
       if (deps.store.messagesFor(threadId).some((message) => message.sendId === line.sendId)) return;
-      const name = outsideName(line.author);
-      deps.store.appendMessage(threadId, { role: "user", kind: "text", text: outsideText(line.text), sender: { name: name ? `${name} (Telegram)` : "Telegram" }, via: "telegram", relayed: true, sendId: line.sendId });
+      deps.store.appendMessage(threadId, { role: "user", kind: "text", text: outsideText(line.text), sender: { name: outsideWriter(line.author) }, via: "telegram", relayed: true, sendId: line.sendId });
     },
   };
 }

@@ -13,8 +13,8 @@ final class PeoplePresenceTests: XCTestCase {
 
     // MARK: Initials
 
-    func testAnOutsideWritersSuffixIsNoInitial() {
-        XCTAssertEqual(People.authorInitials("Eve (Telegram)"), "E")
+    func testTheDotAfterAnOriginIsNoInitial() {
+        XCTAssertEqual(People.authorInitials("Telegram · Eve"), "TE")
         XCTAssertEqual(People.authorInitials("Sam Taylor"), "ST")
         XCTAssertEqual(People.authorInitials(""), "?")
     }

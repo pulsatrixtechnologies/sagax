@@ -3,7 +3,7 @@
 import type { CaptureTurn, RoomLine } from "../memory/memory-capture.ts";
 import type { Message } from "../store.ts";
 import { extractTurnImages } from "../turns/turn-images.ts";
-import { isOutsideLine } from "../../shared/outside-line.ts";
+import { isOutsideLine, lineAuthorName } from "../../shared/outside-line.ts";
 
 export type Host = Record<string, any>;
 
@@ -70,7 +70,7 @@ export function captureRoomTurnFor(path: readonly Message[], botId: string, turn
     if (message.role === "user") {
       if (message.peerAsk || message.aside || isOutsideLine(message)) continue;
       const text = extractTurnImages(message.text).text;
-      lines.push(writtenByBotPerson(message.sender, botPerson) ? { by: "person", name: "Person", text } : { by: "other", name: message.sender.name, text });
+      lines.push(writtenByBotPerson(message.sender, botPerson) ? { by: "person", name: "Person", text } : { by: "other", name: lineAuthorName(message), text });
     } else if (message.role === "bot" && message.from && message.from.botId !== botId && !message.webhookPost) {
       lines.push({ by: "peer", name: message.from.name, text: message.text });
     }

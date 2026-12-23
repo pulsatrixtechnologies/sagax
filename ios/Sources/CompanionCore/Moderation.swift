@@ -115,7 +115,7 @@ public enum Moderation {
             let id = norm(sender.id)
             guard !id.isEmpty, id != norm(viewer.principalId) else { return nil }
             if let email = viewer.normalizedEmail, id == email { return nil }
-            let name = sender.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let name = (message.authorName ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             return Author(id: id, name: name.isEmpty ? id : name)
         }
         guard inRoom, let from = message.from, !isBot(from.botId) else { return nil }

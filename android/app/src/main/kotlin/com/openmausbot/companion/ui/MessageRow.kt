@@ -97,7 +97,9 @@ import com.openmausbot.companion.core.Message
 import com.openmausbot.companion.core.OptionCard
 import com.openmausbot.companion.core.ThreadRef
 import com.openmausbot.companion.core.ToolActivity
+import com.openmausbot.companion.core.authorName
 import com.openmausbot.companion.core.forTask
+import com.openmausbot.companion.core.isOutsideLine
 import com.openmausbot.companion.core.routineExecutionRef
 import com.openmausbot.companion.core.TranscriptCard
 import com.openmausbot.companion.core.TranscriptCards
@@ -540,6 +542,15 @@ private fun TextBubble(
                         color = Color(MausPalette.argb(it.color)),
                     )
                 }
+            }
+            // Nor is a line of a linked group yours, whatever side it is on.
+            if (message.isOutsideLine) {
+                Text(
+                    text = message.authorName.orEmpty(),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = BubbleColor.mineText,
+                )
             }
             // Voice notes sit above the attachment gallery, as they do on the
             // desktop transcript: the note is the message, not an appendix to it.

@@ -964,7 +964,7 @@ struct CallTranscriptPanel: View {
                 // the bot's words as they are said: no raw markdown, the
                 // full answer stays in the chat
                 let spoken = message.role == .user ? raw : SpokenText.transcriptText(raw)
-                return Entry(id: message.id, you: message.role == .user, text: spoken.isEmpty ? raw : spoken, interrupted: call.interrupted.contains(message.id), unheard: call.unheard[message.id])
+                return Entry(id: message.id, you: message.role == .user && !message.isOutsideLine, text: message.withOutsideWriter(spoken.isEmpty ? raw : spoken), interrupted: call.interrupted.contains(message.id), unheard: call.unheard[message.id])
             }
     }
 

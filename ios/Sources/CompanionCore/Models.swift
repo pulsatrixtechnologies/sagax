@@ -1832,6 +1832,10 @@ public struct SearchHit: Codable, Hashable, Identifiable, Sendable {
     public var name: String
     public var task: String?
     public var onActivePath: Bool
+    /// Who said it, when the server names them; `outside`: a linked group's
+    /// line (OutsideLine.swift).
+    public var from: String?
+    public var outside: Bool?
 
     public var id: String { "\(threadId):\(messageId)" }
 }

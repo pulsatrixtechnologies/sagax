@@ -2,15 +2,16 @@ import { createSecretKey, type KeyObject } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
 import { BlindTokenizer, ContentSealError, bloomHas, deriveSubkey, gramCodesOf, messageAad, openText } from "../encryption/content-crypto.ts";
+import { OUTSIDE_VIA, isOutsideLine, outsideWriter } from "../../shared/outside-line.ts";
 import { WEBHOOK_AUTHOR } from "../peers/peer-provenance.ts";
 
 /** A recalled line's author, marked when it is a linked group's outside text. */
 export const recalledFrom = (row: { from_name: string | null; via?: string | null }) =>
-  ({ ...(row.from_name ? { from: row.from_name } : {}), ...(row.via === "telegram" ? { outside: true as const } : {}) });
+  isOutsideLine(row) ? { from: outsideWriter(row.from_name), outside: true as const } : row.from_name ? { from: row.from_name } : {};
 
-/** Who wrote a stored line: its bot, or the outside writer of a linked group's line (shared/outside-line.ts). */
+/** Who wrote a stored line: its bot, or the name an outside line was stored with; read it through recalledFrom. */
 export const authorNameSql = (json: "json" | "m.json") =>
-  `coalesce(json_extract(${json}, '$.from.name'), CASE WHEN json_extract(${json}, '$.via') = 'telegram' THEN coalesce(json_extract(${json}, '$.sender.name'), 'Telegram') END)`;
+  `coalesce(json_extract(${json}, '$.from.name'), CASE WHEN json_extract(${json}, '$.via') = '${OUTSIDE_VIA}' THEN json_extract(${json}, '$.sender.name') END)`;
 
 /** An unwrapped content key, as the search needs it (content-keys.ts LiveKey). */
 export interface OpenKey {
@@ -65,6 +66,8 @@ export interface SearchHit {
   matchLength: number;
   /** room messages: which member said it */
   from?: string;
+  /** a linked group's line: `from` opens with where it comes from */
+  outside?: true;
 }
 
 /** Shared query and snippet logic; the worker never calls the write-side open(). */
@@ -160,7 +163,7 @@ function plainHits(database: DatabaseSync, needle: string, pattern: string, limi
   database.function("sagax_search_lower", { deterministic: true }, (value) => typeof value === "string" ? value.toLowerCase() : null);
   const scope = (threadId ? "thread_id = ? AND " : "") + (before === undefined ? "" : "at <= ? AND ");
   const statement = database.prepare(
-    `SELECT thread_id, id, at, role, kind, text, json_extract(json, '$.tool.name') AS tool_name, ${authorNameSql("json")} AS from_name, json_extract(json, '$.webhookPost') AS webhook_post FROM messages ` +
+    `SELECT thread_id, id, at, role, kind, text, json_extract(json, '$.tool.name') AS tool_name, ${authorNameSql("json")} AS from_name, json_extract(json, '$.via') AS via, json_extract(json, '$.webhookPost') AS webhook_post FROM messages ` +
       `WHERE ${scope}((kind = 'text' AND text IS NOT NULL AND sagax_search_lower(text) LIKE ? ESCAPE '\\') ` +
       "   OR (kind = 'activity' AND tool_name IS NOT NULL AND sagax_search_lower(tool_name) LIKE ? ESCAPE '\\')) " +
       "ORDER BY at DESC LIMIT ?",
@@ -175,6 +178,7 @@ function plainHits(database: DatabaseSync, needle: string, pattern: string, limi
     text: string | null;
     tool_name: string | null;
     from_name: string | null;
+    via: string | null;
     webhook_post: number | null;
   }>;
   return rows.map((row) => hitOf(row, row.kind === "activity" ? (row.tool_name ?? "") : (row.text ?? ""), needle));
@@ -187,6 +191,7 @@ interface HitRow {
   role: string;
   kind: string;
   from_name: string | null;
+  via: string | null;
   webhook_post: number | null;
 }
 
@@ -213,7 +218,7 @@ function hitOf(row: HitRow, haystack: string, needle: string): SearchHit {
     matchStart: match?.start ?? head.length,
     // A defensive fallback must not mark arbitrary snippet text as the hit.
     matchLength: match?.length ?? 0,
-    ...(row.webhook_post ? { from: WEBHOOK_AUTHOR } : row.from_name ? { from: row.from_name } : {}),
+    ...(row.webhook_post ? { from: WEBHOOK_AUTHOR } : recalledFrom(row)),
   };
 }
 
@@ -242,7 +247,7 @@ function sealedHits(database: DatabaseSync, needle: string, limit: number, threa
     candidates.push({ rowid: row.rowid, at: row.at });
   }
   candidates.sort((a, b) => b.at - a.at);
-  const read = database.prepare(`SELECT m.thread_id, m.id, m.at, m.role, m.kind, m.sealed, m.key_id, ${authorNameSql("m.json")} AS from_name, json_extract(m.json, '$.webhookPost') AS webhook_post FROM messages m WHERE m.rowid = ?`);
+  const read = database.prepare(`SELECT m.thread_id, m.id, m.at, m.role, m.kind, m.sealed, m.key_id, ${authorNameSql("m.json")} AS from_name, json_extract(m.json, '$.via') AS via, json_extract(m.json, '$.webhookPost') AS webhook_post FROM messages m WHERE m.rowid = ?`);
   const out: SearchHit[] = [];
   for (const candidate of candidates) {
     const row = read.get(candidate.rowid) as (HitRow & { sealed: Uint8Array | null; key_id: string | null }) | undefined;

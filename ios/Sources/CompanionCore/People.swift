@@ -29,7 +29,7 @@ public enum People {
     public static func authorInitials(_ label: String) -> String {
         let parts = label.trimmingCharacters(in: .whitespacesAndNewlines)
             .split(whereSeparator: { " \t\n@._-".contains($0) })
-            // a part that opens with punctuation is no name: "Eve (Telegram)" is E
+            // a part that opens with punctuation is no name: "Telegram · Eve" is TE
             .filter { !($0.first?.isPunctuation ?? true) }
         let letters = parts.prefix(2).compactMap(\.first).map(String.init).joined()
         return letters.isEmpty ? "?" : letters.uppercased()
@@ -86,19 +86,6 @@ public extension OrgDirectory {
     }
 }
 
-// MARK: - A line written outside (shared/outside-line.ts)
-
-public extension Message {
-    /// A message of a linked Telegram group: nobody of this server wrote it.
-    var isOutsideLine: Bool { role == .user && via == "telegram" }
-
-    /// Its writer's name as the server stored it.
-    var outsideWriter: String {
-        let name = (sender?.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-        return name.isEmpty ? "Telegram" : name
-    }
-}
-
 // MARK: - A room line's author (room-authors.ts)
 
 public enum RoomAuthor: Hashable, Sendable {
@@ -125,15 +112,14 @@ public enum RoomAuthor: Hashable, Sendable {
         if message.role == .user {
             // written outside: the name as it is, never the viewer nor a
             // person of the directory
-            if message.isOutsideLine {
-                let name = message.outsideWriter
+            if message.isOutsideLine, let name = message.authorName {
                 return .person(key: "outside:\(name.lowercased())", name: name, initials: People.authorInitials(name), personId: nil)
             }
-            guard let sender = message.sender else { return .me }
+            guard let sender = message.sender, let author = message.authorName else { return .me }
             let id = People.norm(sender.id)
             if !id.isEmpty, id == People.norm(viewer.principalId) { return .me }
-            if id.isEmpty, let email = viewer.normalizedEmail, People.norm(sender.name) == email { return .me }
-            let other = sender.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            if id.isEmpty, let email = viewer.normalizedEmail, People.norm(author) == email { return .me }
+            let other = author.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !other.isEmpty else { return .me }
             let person = id.isEmpty ? nil : directory?.person(id)
             let local = message.via == "api" ? other : People.emailLocalPart(other)

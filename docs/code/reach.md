@@ -585,9 +585,12 @@ for themself, for every bot they can see: no admin, no owner check.
     a deleted bot's groups are no longer heard. Such a line is outside text
     (`shared/outside-line.ts`): every reader of what a person wrote skips it,
     its attachment tags name no file, and a bot reads it as one quoted line
-    that opens with the outside mark, its writer's name quoted. The name is
-    stored as it reads on screen, a room shows it whole, and the bubble says
-    the line came from Telegram (`group.viaTelegram`).
+    that opens with the outside mark, its writer's name quoted. The writer is
+    stored and shown as `Telegram · <name>`, the origin first, and read only
+    through `lineAuthorName` (`OutsideLine.swift` and `OutsideLine.kt` on the
+    phones; cases in `shared/outside-name.vectors.json`, held by
+    `scripts/testing/outside-author.guard.test.ts`). The bubble says the line
+    came from Telegram (`group.viaTelegram`), and an export quotes its words.
     Telegram hands ordinary group messages to a bot only with BotFather's
     privacy mode off, or the bot an admin of the group.
   - whatsapp (`server/reach-me/whatsapp.ts`, 2026-10-27): the person's own

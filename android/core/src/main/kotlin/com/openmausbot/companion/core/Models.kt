@@ -282,6 +282,8 @@ data class Message(
     val via: String? = null,
     /** Items only the person can do. Present: a routine row stays (#3990). */
     val attention: JsonElement? = null,
+    /** Who sent a user line. Read its name through [authorName]. */
+    val sender: MessageAuthor? = null,
 ) {
     @Serializable(with = MessageKindSerializer::class)
     enum class Kind { TEXT, OPTIONS, ACTIVITY, SCREEN, DIGEST, COMPACTION, ROUTINE_RUN, UNKNOWN }
@@ -661,6 +663,9 @@ data class SearchHit(
     val name: String,
     val task: String? = null,
     val onActivePath: Boolean,
+    /** Who said it, when the computer names them; `outside`: a linked group's line. */
+    val from: String? = null,
+    val outside: Boolean? = null,
 ) {
     val id: String get() = "$threadId:$messageId"
 }

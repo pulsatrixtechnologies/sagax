@@ -24,8 +24,8 @@ describe("room authors", () => {
     expect(personInitials("Sam Taylor")).toBe("ST");
     expect(personInitials("marie.l")).toBe("ML");
     expect(personInitials("")).toBe("?");
-    expect(personInitials("Eve (Telegram)")).toBe("E");
-    expect(personInitials("Sam Taylor (Telegram)")).toBe("ST");
+    expect(personInitials("Telegram · Eve")).toBe("TE");
+    expect(personInitials("Telegram · Sam Taylor")).toBe("TS");
   });
 
   it("places the viewer's own lines as self, whoever the viewer is", () => {
@@ -47,13 +47,13 @@ describe("room authors", () => {
     expect(roomAuthor({ role: "user" }, member, people)).toMatchObject({ kind: "person", name: "Operator Jo", key: "person:operator" });
   });
 
-  it("keeps an outside writer's name as written, and never takes them for a person of the directory", () => {
+  it("reads an outside writer behind the origin, and never takes them for a person of the directory", () => {
     const line = (name: string, id?: string) => ({ role: "user" as const, via: "telegram" as const, sender: { name, ...(id ? { id } : {}) } });
-    expect(roomAuthor(line("Sam Example@x (Telegram)"), member, people)).toEqual({
-      kind: "person", key: "outside:sam example@x (telegram)", name: "Sam Example@x (Telegram)", initials: "SE",
+    expect(roomAuthor(line("Sam Example@x"), member, people)).toEqual({
+      kind: "person", key: "outside:telegram · sam example\uff20x", name: "Telegram · Sam Example\uff20x", initials: "TS",
     });
-    const claimed = roomAuthor(line("Eve (Telegram)", SAM), member, people);
-    expect(claimed).toMatchObject({ name: "Eve (Telegram)", key: "outside:eve (telegram)" });
+    const claimed = roomAuthor(line("Eve", SAM), member, people);
+    expect(claimed).toMatchObject({ name: "Telegram · Eve", key: "outside:telegram · eve" });
     expect(claimed).not.toHaveProperty("personId");
     expect(roomAuthor({ role: "user", via: "api", sender: { name: "Sam Example@x", id: "g1" } }, member, people)).toMatchObject({ name: "Sam Example@x" });
   });

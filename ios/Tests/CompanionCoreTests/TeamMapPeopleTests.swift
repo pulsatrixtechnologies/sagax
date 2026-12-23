@@ -168,14 +168,15 @@ final class TeamMapPeopleTests: XCTestCase {
         XCTAssertEqual(RoomAuthor.of(try message(role: "assistant", from: "ara"), viewer: viewer, directory: nil), .bot(id: "ara"))
     }
 
-    func testAnOutsideWritersNameStaysAsWritten() throws {
+    func testAnOutsideWriterIsReadBehindTheOrigin() throws {
         let viewer = RoomViewer(principalId: "pr_me", email: "alex@x.test")
-        let eve = RoomAuthor.of(try message(role: "user", sender: ["name": "Sam Rivera@x (Telegram)"], via: "telegram"), viewer: viewer, directory: directory)
-        XCTAssertEqual(eve, .person(key: "outside:sam rivera@x (telegram)", name: "Sam Rivera@x (Telegram)", initials: "SR", personId: nil))
+        let eve = RoomAuthor.of(try message(role: "user", sender: ["name": "Telegram · Sam Rivera＠x"], via: "telegram"), viewer: viewer, directory: directory)
+        XCTAssertEqual(eve, .person(key: "outside:telegram · sam rivera＠x", name: "Telegram · Sam Rivera＠x", initials: "TS", personId: nil))
         // neither the viewer nor a person of the directory, whatever it names
         for sender in [["name": "alex@x.test"], ["name": "Eve", "id": "pr_me"], ["name": "Eve", "id": "pr_sam"]] {
             let author = RoomAuthor.of(try message(role: "user", sender: sender, via: "telegram"), viewer: viewer, directory: directory)
-            XCTAssertEqual(author, .person(key: "outside:\(sender["name"]!.lowercased())", name: sender["name"]!, initials: People.authorInitials(sender["name"]!), personId: nil))
+            let name = OutsideLine.writer(sender["name"])
+            XCTAssertEqual(author, .person(key: "outside:\(name.lowercased())", name: name, initials: People.authorInitials(name), personId: nil))
         }
         let unnamed = RoomAuthor.of(try message(role: "user", via: "telegram"), viewer: viewer, directory: directory)
         XCTAssertEqual(unnamed, .person(key: "outside:telegram", name: "Telegram", initials: "T", personId: nil))
@@ -184,8 +185,8 @@ final class TeamMapPeopleTests: XCTestCase {
     }
 
     func testAQuoteOfAnOutsideLineNamesItsWriter() throws {
-        let line = try message(role: "user", sender: ["name": "Eve@x (Telegram)"], via: "telegram")
-        XCTAssertEqual(ReplyPreview.author(of: line, fallbackName: nil), .named("Eve@x (Telegram)"))
+        let line = try message(role: "user", sender: ["name": "Eve@x"], via: "telegram")
+        XCTAssertEqual(ReplyPreview.author(of: line, fallbackName: nil), .named("Telegram · Eve＠x"))
     }
 
     func testRunsBreakOnAuthorOrFiveMinutes() {

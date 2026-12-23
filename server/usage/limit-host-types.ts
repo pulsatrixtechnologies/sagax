@@ -1,6 +1,7 @@
 import type { AccountPick } from "../../shared/account-switch.ts";
 import type { LimitFailoverLine } from "../../shared/limit-failover.ts";
 import type { ModelSelection } from "../../shared/wire.ts";
+import type { ConfinedBy } from "../../shared/confined-by.ts";
 import type { EngineRefusal } from "../engines/engine-refusals.ts";
 import type { AccountRetry, LimitCandidate, LimitDispatch, LimitEngine, LimitFailoverStore } from "./limit-failover.ts";
 
@@ -106,9 +107,9 @@ export interface LimitFailoverHostDeps {
    * queued or failed run this failover replaces; the host cancels it first
    * so the new run is not stuck behind a reconnect / usage wait. `setOff`:
    * what `setOffByRun` said of the run a scheduled resume replaces. */
-  rerunRoutine: (routineId: string, fromRunId?: string, setOff?: { confined?: true }) => boolean;
+  rerunRoutine: (routineId: string, fromRunId?: string, setOff?: { confined?: ConfinedBy }) => boolean;
   /** Whether a run started again in place of this one is confined (index-leaves/botmailConfined.ts setOff). */
-  setOffByRun?: (runId: string) => { confined?: true };
+  setOffByRun?: (runId: string) => { confined?: ConfinedBy };
   /** Cancels a waiting or queued park without starting a new run (no-backup
    * wait path: the scheduled resume owns the restart). */
   clearRoutineRun?: (runId: string) => void;

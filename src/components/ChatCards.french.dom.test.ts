@@ -10,11 +10,8 @@ import { StoreProvider, type Message } from "@/state/store";
 import { CREDENTIAL_TARGETS } from "../../shared/credential-request";
 import { parseWidgetInput } from "../../shared/widget";
 
-vi.mock("mermaid", () => ({
-  default: {
-    initialize: () => {},
-    render: async () => { throw new Error("Parse error on line 2: got 'DIAMOND_START'"); },
-  },
+vi.mock("@/lib/diagram-frame", () => ({
+  renderDiagram: async () => { throw new Error("Parse error on line 2: got 'DIAMOND_START'"); },
 }));
 
 const { SecretRequestCard } = await import("./SecretRequestCard");

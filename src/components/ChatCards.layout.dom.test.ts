@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { StoreProvider, type Message } from "@/state/store";
 
-vi.mock("mermaid", () => ({ default: { initialize: () => {}, render: async () => { throw new Error("no"); } } }));
+vi.mock("@/lib/diagram-frame", () => ({ renderDiagram: async () => { throw new Error("no"); } }));
 
 const { SecretRequestCard } = await import("./SecretRequestCard");
 const { StepRow } = await import("./StepRow");

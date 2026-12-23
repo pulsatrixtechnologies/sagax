@@ -29,6 +29,7 @@ import { execFileSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { releaseNotesFile } from "./check-release-notes.mjs";
+import { compareVersions, versionParts } from "./release-versions.mjs";
 
 const VERSION = /^\d+\.\d+\.\d+$/;
 const ENGLISH = /^## English[ \t]*$/m;
@@ -38,6 +39,7 @@ const MERGE_PR = /^Merge pull request #(\d+)\b/;
 const CONVENTIONAL_TYPE = /^([a-z]+)(\([^)]*\))?!?:/;
 const INTERNAL_LINE = /<!--\s*internal:([^>]*?)-->/gi;
 const SINCE_LINE = /<!--\s*since:([^>]*?)-->/gi;
+const SHORT_RELEASE_REF = /^refs\/remotes\/([^/]+)\/release\/(\d+\.\d+\.\d+)(?:-([A-Za-z0-9]+))?$/;
 const NOTES_FILE = /^docs\/releases\/(\d+\.\d+\.\d+)\.md$/;
 /** What a version cut changes: the version fields and the notes with their images. */
 const VERSION_FILES = /^(package\.json|ios\/project\.yml|docs\/releases\/.+)$/;
@@ -150,26 +152,41 @@ export function sinceOfNotes(notes) {
 }
 
 /**
- * @param {string} version X.Y.Z
- * @returns {[number, number, number]}
+ * Remote short-release branch that still contains `tag` for this version.
+ * Prefer the exact release/<version> name, and origin over another remote.
+ * @param {(args: string[]) => string} run
+ * @param {string} tag
+ * @param {string} version
+ * @returns {string | null}
  */
-function versionParts(version) {
-  return String(version).split(".").map(Number);
-}
-
-/**
- * @param {string} a X.Y.Z
- * @param {string} b X.Y.Z
- * @returns {number} below zero when a is the older version
- */
-function compareVersions(a, b) {
-  const left = versionParts(a);
-  const right = versionParts(b);
-  return left[0] - right[0] || left[1] - right[1] || left[2] - right[2];
+function shortReleaseHolding(run, tag, version) {
+  let raw;
+  try {
+    raw = run(["for-each-ref", "--contains", tag, "--format=%(refname)", "refs/remotes"]);
+  } catch {
+    return null;
+  }
+  const branches = raw.split("\n").map((line) => line.trim()).filter(Boolean).flatMap((ref) => {
+    const match = SHORT_RELEASE_REF.exec(ref);
+    if (!match || match[2] !== version) return [];
+    const word = match[3] || null;
+    return [{
+      remote: match[1],
+      word,
+      name: word ? `release/${version}-${word}` : `release/${version}`,
+    }];
+  });
+  if (!branches.length) return null;
+  const rank = (branch) => (branch.word ? 2 : 0) + (branch.remote === "origin" ? 0 : 1);
+  return [...branches].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))[0].name;
 }
 
 /**
  * The greatest canonical tag below `version` whose commit is inside `to`.
+ * A published short-branch tag that is not in `to` is a refusal, not a tag
+ * to skip: the notes would otherwise start at an older release and ask again
+ * for pull requests that tag already covered. A stray tag with no short
+ * release branch is still skipped (issue #1709).
  * @param {{ version: string, to?: string, cwd?: string, git?: (args: string[], options?: { cwd?: string }) => string }} input
  * @returns {{ ok: true, tag: string } | { ok: false, message: string }}
  */
@@ -196,6 +213,19 @@ export function previousTag({ version, to = "HEAD", cwd, git = defaultGit }) {
       run(["merge-base", "--is-ancestor", entry.tag, `${to}^{commit}`]);
       return { ok: true, tag: entry.tag };
     } catch {
+      const version = `${entry.parts[0]}.${entry.parts[1]}.${entry.parts[2]}`;
+      const branch = shortReleaseHolding(run, entry.tag, version);
+      if (branch) {
+        return {
+          ok: false,
+          message: [
+            `${entry.tag} is the previous published tag, and it is not an ancestor of ${to}.`,
+            `Merge the short release branch ${branch} into main before the next cut, so the repair commits and ${entry.tag} are in main's history.`,
+            `Do not start the notes at an older tag: that asks again for pull requests ${entry.tag} already covered.`,
+            "Copying only the version files and the notes does not bring the tag back.",
+          ].join(" "),
+        };
+      }
       // A tag off this history (issue #1709): keep looking further back.
     }
   }

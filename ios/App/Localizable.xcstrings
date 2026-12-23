@@ -118116,6 +118116,22 @@
         }
       }
     },
+    "shortcuts.hint.visitPlaces": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chats and pages"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conversations et pages"
+          }
+        }
+      }
+    },
     "shortcuts.hint.toggleSidebar": {
       "localizations": {
         "en": {
@@ -118432,6 +118448,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Écran du bot"
+          }
+        }
+      }
+    },
+    "shortcuts.item.visitHistory": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Back / forward"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reculer ou avancer"
           }
         }
       }

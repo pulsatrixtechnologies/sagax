@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, Download, ExternalLink, ImageOff, LoaderCircle, RotateCcw, X, ZoomIn, ZoomOut } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { OutsideImage } from "./OutsideImage";
 import { contentReferrerPolicy } from "@/lib/content-referrer";
 import { t } from "@/lib/i18n";
 import { canonicalDownloadFilename } from "@/lib/message-file";
@@ -196,7 +197,7 @@ export function AttachmentPreviewDialog({
             </button>
           </div>
         </header>
-        <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-4 sm:p-8">
+        <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-4 [container-type:size] sm:p-8">
           {current.media === "video" || current.media === "audio" ? (
             <div className="relative flex min-h-[160px] w-full items-center justify-center">
               {failed ? (
@@ -261,7 +262,8 @@ export function AttachmentPreviewDialog({
                 </button>
               </div>
             ) : (
-              <img
+              <OutsideImage
+                sizing="contain"
                 key={`${current.src}:${attempt}`}
                 src={current.src}
                 referrerPolicy={contentReferrerPolicy(current.src)}

@@ -32,6 +32,17 @@ function workspace(files: Record<string, string> = {}) {
   return { bot: `restore-test-bot-${seq}`, cwd, at, write, read };
 }
 
+/** Whether the temp filesystem tells two names apart that differ in case. */
+function caseSensitiveFolder(): boolean {
+  const dir = mkdtempSync(join(tmpdir(), "omb-case-"));
+  try {
+    writeFileSync(join(dir, "probe"), "");
+    return !existsSync(join(dir, "PROBE"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 /** Rewrite a file the way many tools do: a new file renamed over the old one. */
 function replace(path: string, text: string): void {
   writeFileSync(`${path}.tmp-new`, text);
@@ -215,7 +226,6 @@ describe("restoreTurnFiles", () => {
 
   it.each([
     ["data.db", "data.db.bak", "new data"],
-    ["photo.jpg", "photo.JPG", null],
     [".env", "env.backup", null],
   ])("does not destroy the only copy of %s renamed to %s", async (from, to, written) => {
     const ws = workspace({ [from]: "only copy" });
@@ -228,6 +238,19 @@ describe("restoreTurnFiles", () => {
 
     expect(result?.kept).toEqual([to]);
     expect(ws.read(to)).toBe("only copy");
+  });
+
+  // A case-only rename needs a filesystem that tells the two names apart: on
+  // a case-insensitive one the snapshot sees no change at all, so there is
+  // nothing to restore.
+  it.skipIf(!caseSensitiveFolder())("does not destroy the only copy of photo.jpg renamed to photo.JPG", async () => {
+    const ws = workspace({ "photo.jpg": "only copy" });
+    await turn(ws, "turn-1", () => renameSync(ws.at("photo.jpg"), ws.at("photo.JPG")));
+
+    const result = await restoreTurnFiles(ws.bot, "thread-ada", "turn-1");
+
+    expect(result?.kept).toEqual(["photo.JPG"]);
+    expect(ws.read("photo.JPG")).toBe("only copy");
   });
 
   // Renamed and then rewritten, the file is indistinguishable from a new one:

@@ -28,7 +28,8 @@
 // open beside the chat. A section with nothing to show is not drawn, title
 // included. The section title opens ActivityListModal, the history (newest
 // first, by status, searchable, each entry's detail beside the list), and a
-// card opens ActivityDetailModal. The
+// card opens the conversation it is about (#9867), its file buttons opening
+// the file; a card with no conversation opens ActivityDetailModal. The
 // list refetches when the bot's threads change (the store's event stream)
 // and polls while work runs.
 //

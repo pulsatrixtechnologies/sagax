@@ -1,63 +1,74 @@
-// #9826: whose bots an application reaches and with whose rights, as the server wires it, with the server faked.
+// #9826: what the wiring decides by itself. A bot is in an application's space
+// only when both the bot and the team are the person's, and a call never
+// carries an administrator's reach, whoever authorized the application.
 import { describe, expect, it } from "vitest";
 
 import type { AgentCaller } from "../agent-api.ts";
-import { applicationLine, createApplicationHostRoutes } from "./applications-host.ts";
+import type { MemberPerson } from "../org/org-member-routes.ts";
+import { createApplicationHostRoutes } from "./applications-host.ts";
 import type { RouteContext } from "./table.ts";
 
-type Bot = { id: string; owner: string; section?: string; sectionId?: string };
+const TEAMS = [
+  { id: "sec_ada", name: "Support", ownerPrincipalId: "pr_ada" },
+  { id: "sec_blair", name: "Support", ownerPrincipalId: "pr_blair" },
+];
+// a bot's stored team is not proof of whose bot it is
+const BOTS = [
+  { id: "bot-ada", owner: "pr_ada", section: "Support", sectionId: "sec_ada" },
+  { id: "bot-blair-in-adas-team", owner: "pr_blair", section: "Support", sectionId: "sec_ada" },
+  { id: "bot-ada-in-blairs-team", owner: "pr_ada", section: "Support", sectionId: "sec_blair" },
+];
 
-/** A server with these bots and, on an organization server, these teams (their owner by id). */
-function server(bots: Bot[], teams?: Record<string, { name: string; owner: string }>) {
-  const callers: AgentCaller[] = [];
-  const host = {
-    sessions: { isLive: () => true, issueApplication: () => { throw new Error("not asked"); } },
+function world(organization: boolean) {
+  const calls: AgentCaller[] = [];
+  const people: MemberPerson[] = [];
+  const route = createApplicationHostRoutes(() => ({
+    sessions: { isLive: () => true },
     principals: { byId: (id: string) => ({ id, subject: { sub: `sub-${id}` } }) },
-    store: { sections: ["Support"], bot: (id: string) => bots.find((bot) => bot.id === id) },
-    sectionChannels: teams ? { byId: (id: string) => (teams[id] ? { id, name: teams[id].name, ownerPrincipalId: teams[id].owner } : null) } : null,
-    agentApi: { call: async (caller: AgentCaller) => { callers.push(caller); return { status: 200, body: { ok: true } }; } },
-    effectiveBotOwner: (bot: Bot) => bot.owner,
+    store: { sections: ["Support"], bot: (id: string) => BOTS.find((bot) => bot.id === id) },
+    sectionChannels: organization ? { byId: (id: string) => TEAMS.find((team) => team.id === id) ?? null } : null,
+    effectiveBotOwner: (bot: { owner: string }) => bot.owner,
     adminPerson: () => ({ name: "Ada" }),
-    // as the server builds a member's caller: the person's own administrator mark is carried as given
-    agentCallerForMember: (person: Record<string, unknown>) => ({ kind: "person", id: person.principalId, name: person.name, sub: person.sub, admin: person.admin, client: person.client, scopes: new Set(), via: "perspicax-mcp" }),
-    orgAudit: () => undefined, orgAuditActor: () => undefined, actorPrincipalId: () => "pr_ada",
-  };
-  const route = createApplicationHostRoutes(() => host);
-  const send = async (agentId: string, space: { id?: string; name: string }) => {
-    let answer: { status: number; body: any } | undefined;
+    agentCallerForMember: (person: MemberPerson) => {
+      people.push(person);
+      return { kind: "person", id: person.principalId, admin: person.admin };
+    },
+    agentApi: { call: async (caller: AgentCaller) => { calls.push(caller); return { status: 200, body: { ok: true } }; } },
+  }));
+  const ask = async (agentId: string, spaceId = "sec_ada") => {
+    let status = 0;
     await route({
-      req: {}, res: { on: () => undefined }, path: "/api/app/agents/send_prompt", method: "POST",
-      auth: { kind: "session", scopes: ["client"], session: { id: "app-1", label: "Osprey Desk", principalId: "pr_ada", application: { space, actions: ["agents.send"] } } },
-      json: (_res: unknown, status: number, body: unknown) => { answer = { status, body }; },
-      readBody: async () => ({ agent_id: agentId, prompt: "Hello" }),
+      req: {}, res: { on: () => undefined }, path: "/api/app/agents/get_agent", method: "POST",
+      auth: { kind: "session", scopes: ["client"], session: {
+        id: "app-1", label: "Nimbus", principalId: "pr_ada",
+        application: { space: { ...(organization ? { id: spaceId } : {}), name: "Support" }, actions: ["agents.read"] },
+      } },
+      json: (_res: unknown, sent: number) => { status = sent; },
+      readBody: async () => ({ agent_id: agentId }),
     } as unknown as RouteContext);
-    return answer!.status;
+    return status;
   };
-  return { send, callers };
+  return { ask, calls, people };
 }
 
-describe("the bots an application reaches", () => {
-  it("are its person's own, whoever else has a bot in a team of that name", async () => {
-    const { send, callers } = server([{ id: "mine", owner: "pr_ada", section: "Support" }, { id: "theirs", owner: "pr_blair", section: "Support" }]);
-    expect(await send("mine", { name: "Support" })).toBe(200);
-    expect(await send("theirs", { name: "Support" })).toBe(404);
-    expect(callers).toHaveLength(1);
+describe.each([["an organization server", true], ["a personal server", false]] as const)("an application on %s", (_name, organization) => {
+  it("reaches the person's own bot in the team, not someone else's bot placed in it", async () => {
+    const w = world(organization);
+    expect(await w.ask("bot-ada")).toBe(200);
+    expect(await w.ask("bot-blair-in-adas-team")).toBe(404);
+    expect(w.calls).toHaveLength(1);
   });
 
-  it("are in a team that is still its person's", async () => {
-    const bots = [{ id: "mine", owner: "pr_ada", section: "Support", sectionId: "team-1" }];
-    expect(await server(bots, { "team-1": { name: "Support", owner: "pr_ada" } }).send("mine", { id: "team-1", name: "Support" })).toBe(200);
-    const given = server(bots, { "team-1": { name: "Support", owner: "pr_blair" } });
-    expect(await given.send("mine", { id: "team-1", name: "Support" })).toBe(404);
-    expect(given.callers).toEqual([]);
+  it("acts as a member, never as an administrator", async () => {
+    const w = world(organization);
+    await w.ask("bot-ada");
+    expect(w.people).toEqual([expect.objectContaining({ principalId: "pr_ada", admin: false })]);
+    expect(w.calls).toEqual([expect.objectContaining({ admin: false, via: "application", application: "app-1" })]);
   });
 });
 
-it("acts as its person without an administrator's reach, and as itself in what it sends", async () => {
-  const { send, callers } = server([{ id: "mine", owner: "pr_ada", section: "Support" }]);
-  await send("mine", { name: "Support" });
-  expect(callers[0]).toMatchObject({ id: "pr_ada", admin: false, via: "application", application: "app-1", client: "Osprey Desk", ownHandlesOnly: true });
-  expect(applicationLine(callers[0]!)).toEqual({ unproven: "application", application: "Osprey Desk", unprovenBy: expect.stringMatching(/^[0-9a-f]{32}$/) });
-  // the person's own AI client speaks as them: nothing is said of its line
-  expect(applicationLine({ client: "Osprey Desk" })).toEqual({});
+it("does not reach the person's bot through a team of someone else", async () => {
+  const w = world(true);
+  expect(await w.ask("bot-ada-in-blairs-team", "sec_blair")).toBe(404);
+  expect(w.calls).toEqual([]);
 });

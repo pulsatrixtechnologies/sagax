@@ -65,6 +65,8 @@ export interface RecordOwnWindow {
   label: string;
   /** the composer of the conversation it was opened from (`bot:<botId>:<threadId>`, a room's) */
   draftId?: string;
+  /** the message that named the record */
+  messageId?: string;
   /** the window's title: kind, number and title */
   title: string;
   at: number;
@@ -137,9 +139,10 @@ function readEntry(raw: unknown, person: string): RecordOwnWindow | null {
   const botId = typeof value.botId === "string" && BOT_ID.test(value.botId) ? value.botId : NO_BOT;
   const label = plain(value.label) || record.id;
   const draftId = typeof value.draftId === "string" && DRAFT_ID.test(value.draftId) ? value.draftId : undefined;
+  const messageId = typeof value.messageId === "string" && RECORD_ID.test(value.messageId) ? value.messageId : undefined;
   const title = plain(value.title, 120) || label;
   const at = typeof value.at === "number" && Number.isSafeInteger(value.at) && value.at > 0 ? value.at : 0;
-  return { windowId, owner: person, botId, record, label, title, at, ...(draftId ? { draftId } : {}) };
+  return { windowId, owner: person, botId, record, label, title, at, ...(draftId ? { draftId } : {}), ...(messageId ? { messageId } : {}) };
 }
 
 function storage(): Storage | undefined {
@@ -317,6 +320,7 @@ export interface OpenRecordOwnWindow {
   record: RecordRef;
   label: string;
   draftId?: string;
+  messageId?: string;
   title: string;
   /** the signed-in person: without one the window is refused and nothing is kept */
   personId: string;

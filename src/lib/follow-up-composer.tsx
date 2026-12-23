@@ -2,6 +2,7 @@ import { createContext, useCallback, useMemo, type ReactNode } from "react";
 import type { Action, Message } from "@/state/store";
 import { composerDock } from "./composer-floor";
 import { followUpSuggestions } from "./follow-up-preference";
+import { pressedOn } from "./pressed-message";
 
 export function latestFollowUpReply(messages: readonly Message[], busy: boolean): Message | undefined {
   if (busy) return undefined;
@@ -54,11 +55,11 @@ export type FollowUpOwner = { botId: string; threadId: string } | { groupId: str
  * fields, with its own send id, so the person's row shows at once wherever
  * the action is reduced and a retry is never doubled, and chat mode in a
  * room. Nothing of the draft travels with it: no reply target, no file. */
-export function followUpSend(owner: FollowUpOwner, text: string): Extract<Action, { type: "send" | "sendGroup" }> {
+export function followUpSend(owner: FollowUpOwner, text: string, replyId?: string): Extract<Action, { type: "send" | "sendGroup" }> {
   const sendId = crypto.randomUUID();
   return "groupId" in owner
-    ? { type: "sendGroup", groupId: owner.groupId, text, sendId, threadId: owner.threadId, mode: "chat" }
-    : { type: "send", botId: owner.botId, text, sendId, threadId: owner.threadId };
+    ? { type: "sendGroup", groupId: owner.groupId, text, sendId, threadId: owner.threadId, mode: "chat", ...pressedOn(owner.threadId, replyId) }
+    : { type: "send", botId: owner.botId, text, sendId, threadId: owner.threadId, ...pressedOn(owner.threadId, replyId) };
 }
 
 // A conversation may be open twice. Only the chips in the pane of the
@@ -121,8 +122,8 @@ export function FollowUpComposerProvider({ owner, dispatch, messages, unavailabl
   const id = room ? owner.groupId : owner.botId;
   const { threadId } = owner;
   const send = useCallback(
-    (text: string) => dispatch(followUpSend(room ? { groupId: id, threadId } : { botId: id, threadId }, text)),
-    [dispatch, room, id, threadId],
+    (text: string) => dispatch(followUpSend(room ? { groupId: id, threadId } : { botId: id, threadId }, text, reply?.id)),
+    [dispatch, room, id, threadId, reply?.id],
   );
   const conversation = `${room ? "group" : "bot"}:${id}:${threadId}`;
   const context = useMemo(() => reply ? { replyId: reply.id, conversation, send } : null, [reply, conversation, send]);

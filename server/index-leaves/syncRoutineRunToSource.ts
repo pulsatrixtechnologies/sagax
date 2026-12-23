@@ -350,7 +350,7 @@ function syncRoutineRunToSource(run: RoutineRun): string | null{
   // #4234: a finished run's widget for the person is drawn at its row, in
   // this conversation, usable there (rooms draw no widget)
   if (run.status === "completed" && !source.group) {
-    const widgetId = routineRunWidget(host.store, { runThreadId: run.threadId, conversationId: sourceThreadId, keptId: existing?.routineRun?.widgetId });
+    const widgetId = host.botmailConfined.shownFor(run, () => routineRunWidget(host.store, { runThreadId: run.threadId, conversationId: sourceThreadId, keptId: existing?.routineRun?.widgetId }));
     if (widgetId) {
       card.widgetId = widgetId;
       // it waits on the person until answered: Today, the pinned row and the
@@ -370,7 +370,7 @@ function syncRoutineRunToSource(run: RoutineRun): string | null{
   let cardId: string | undefined = existing?.id;
   rowLog("run", existing ? "patch" : "append", card, waits || Boolean(attention));
   if (existing) {
-    host.store.patchMessage(sourceThreadId, existing.id, { text, routineRun: card, ...(attention ? { attention } : {}) });
+    host.botmailConfined.shownFor(run, () => host.store.patchMessage(sourceThreadId, existing.id, { text, routineRun: card, ...(attention ? { attention } : {}) }));
   } else {
     const message: Omit<Message, "id" | "at"> = {
       role: "bot",
@@ -382,7 +382,7 @@ function syncRoutineRunToSource(run: RoutineRun): string | null{
     if (source.group) {
       message.from = { botId: source.bot.id, name: source.bot.name, color: source.bot.color };
     }
-    cardId = host.store.appendMessage(sourceThreadId, message)?.id;
+    cardId = host.botmailConfined.shownFor(run, () => host.store.appendMessage(sourceThreadId, message)?.id);
   }
   // Something for the person turns the conversation unread, once per state.
   if (reportableUnread && drawnEverywhere(card, attentionFound) && (statusChanged || (attentionNew && attentionRings))) {

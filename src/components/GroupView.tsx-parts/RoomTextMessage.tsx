@@ -1,3 +1,4 @@
+import { pressedOn } from "@/lib/pressed-message";
 import { useBotReplyBubbleClass } from "@/lib/bot-reply-bubbles";
 import { recordTextOf } from "../../../shared/record-cards";
 import type { OrgDirectoryPerson } from "@/lib/perspicax-org";
@@ -347,7 +348,7 @@ export function RoomTextMessage({
                       mentionPeers={mentionPeers}
                       everyone={!group.dm}
                       message={{ threadId: group.threadId, messageId: m.id }}
-                      youtubeSendToBot={(body) => dispatch({ type: "sendGroup", groupId: group.id, threadId: group.threadId, text: body })}
+                      youtubeSendToBot={(body) => dispatch({ type: "sendGroup", groupId: group.id, threadId: group.threadId, text: body, ...pressedOn(group.threadId, m.id) })}
                       delivered={replyGroup?.delivered}
                       collapseCodeAfter={CODE_BUBBLE_COLLAPSE_LINES}
                     />

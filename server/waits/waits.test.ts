@@ -170,8 +170,11 @@ describe("WaitManager", () => {
 
   it("fires once: one line, one follow-up, the card settled, and the wait gone", async () => {
     const h = harness();
+    const changes: string[] = [];
+    h.manager.onListChange = (bot, thread) => changes.push(`${bot}/${thread}/${h.manager.list(bot).length}`);
     await h.create({ kind: "file_exists", path: "/r.txt" }, { label: "the report", followUp: "Summarise it." });
     h.stamp = { size: 1, mtimeMs: 1 }; h.advance(5_000); await h.manager.tick(); await h.manager.tick();
+    expect(changes).toEqual(["bot-1/t-1/1", "bot-1/t-1/0"]);
     expect(h.posts).toEqual([{ status: "fired", text: "the report: done. /r.txt is there now." }]);
     expect(h.followUp).toHaveBeenCalledTimes(1);
     expect(h.settleCard.mock.calls.map(([, how]) => how)).toEqual(["fired"]);

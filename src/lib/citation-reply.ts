@@ -12,7 +12,7 @@ export function citationReplyAction(citation: CitationAttachment, ownerType: "bo
   const quote = withCitationComment(citation, "");
   const draftId = `${ownerType}:${ownerId}:${threadId}`;
   const send = {
-    text: composeMessage(text, [quote, ...images]), threadId, sendId: crypto.randomUUID(),
+    text: composeMessage(text, [quote, ...images]), threadId, sendId: crypto.randomUUID(), typed: true as const,
     onError: () => { appendComposerDraft(draftId, text); appendDraftAttachments(draftId, [quote, ...images]); },
   };
   return ownerType === "bot" ? { type: "send", botId: ownerId, ...send } : { type: "sendGroup", groupId: ownerId, mode: "chat", ...send };

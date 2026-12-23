@@ -5,7 +5,7 @@ import { buildDelegationFailurePrompt, buildDelegationRevivalPrompt } from "../p
 export type Host = Record<string, any>;
 
 export function createDispatchDelegationWake(getHost: () => Host): any {
-function dispatchDelegationWake(botId: string, threadId: string, targetName: string, failureReason?: string, routineRunId?: string, budgetAcquired = false, speaker?: TurnSpeaker) {
+function dispatchDelegationWake(botId: string, threadId: string, targetName: string, failureReason?: string, routineRunId?: string, budgetAcquired = false, speaker?: TurnSpeaker, confined?: true) {
   const host = getHost();
 
   if (!host.store.taskByThread(botId, threadId)) return;
@@ -17,6 +17,7 @@ function dispatchDelegationWake(botId: string, threadId: string, targetName: str
   const prompt = failureReason
     ? buildDelegationFailurePrompt(targetName, failureReason)
     : buildDelegationRevivalPrompt(targetName);
+  host.botmailConfined.setOff({ confined }, threadId);
   void host.startTurn(botId, prompt, {
     threadId,
     cardContinuation: true,
@@ -30,7 +31,7 @@ function dispatchDelegationWake(botId: string, threadId: string, targetName: str
       // Raced with a user turn claiming the bot — retry once it settles.
       // This is the same logical wake, so keep its original budget charge.
       if (isTurnAdmissionBlocked(error)) {
-        host.pendingDelegationWakes.set(threadId, { botId, targetName, failureReason, routineRunId, budgetAcquired: true, ...(speaker ? { speaker } : {}) });
+        host.pendingDelegationWakes.set(threadId, { botId, targetName, failureReason, routineRunId, budgetAcquired: true, ...(speaker ? { speaker } : {}), ...(confined ? { confined } : {}) });
         return;
       }
       host.store.appendMessage(threadId, {

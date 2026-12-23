@@ -55,13 +55,13 @@ const renderAt = (width: number) => {
 };
 
 describe("Appearance", () => {
-  it("shows one named grid with six desktop choices and no layout menu", () => {
+  it("shows one named grid with seven desktop choices and no layout menu", () => {
     const grid = container.querySelector('[role="group"][aria-label="Appearance"]')!;
     expect([...grid.querySelectorAll("[data-skin-family]")].map((button) => button.textContent)).toEqual([
-      "Pulsatrix", "Studio", "Atelier", "Claude", findFamily("reference")!.name, "Dots",
+      "Sagax", "Pulsatrix Blue", "Studio", "Atelier", "Claude", findFamily("reference")!.name, "Dots",
     ]);
     expect(container.querySelector("[data-pill-select]")).toBeNull();
-    expect(checked()).toBe("pulsatrix");
+    expect(checked()).toBe("sagax");
   });
 
   it("draws the shared layout in each family colour and the distinct preset shapes", () => {
@@ -82,7 +82,7 @@ describe("Appearance", () => {
   });
 
   it.each([
-    ["pulsatrix", "sagax"], ["studio", "sagax"], ["atelier", "sagax"],
+    ["sagax", "sagax"], ["pulsatrix", "sagax"], ["studio", "sagax"], ["atelier", "sagax"],
     ["claude", "claude"], ["reference", "grok"], ["dots", "dots"],
   ] as const)("applies %s with the %s settings", async (family, id) => {
     await act(async () => { applyInterfacePreset(id === "dots" ? "claude" : "dots"); });
@@ -110,7 +110,7 @@ describe("Appearance", () => {
     localStorage.setItem("omb-skin", "duet-light");
     renderAt(width);
     expect(tile("duet")).toBeNull();
-    expect(checked()).toBe("pulsatrix");
+    expect(checked()).toBe("sagax");
     expect(localStorage.getItem(INTERFACE_LAYOUT_KEY)).toBe("duet");
     expect(localStorage.getItem("omb-skin")).toBe("duet-light");
     await act(async () => { tile("studio")!.click(); });
@@ -121,7 +121,7 @@ describe("Appearance", () => {
   it("shows Claude colours with the Sagax layout as custom", () => {
     act(() => { chooseSkin("claude-light", false); });
     renderAt(1280);
-    expect(container.querySelectorAll('[data-skin-family][aria-pressed="false"]')).toHaveLength(6);
+    expect(container.querySelectorAll('[data-skin-family][aria-pressed="false"]')).toHaveLength(7);
     expect(container.textContent).toContain("Custom");
     expect(container.textContent).toContain("Claude colours with the Sagax layout");
   });

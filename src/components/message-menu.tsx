@@ -1,6 +1,6 @@
 // What moves into a message's "more" menu, built the same way for 1:1 chats
 // and rooms, bot answers and the person's own bubbles.
-import { Ban, Code, Eye, Flag, Loader2, Pencil, Pin, PinOff, RefreshCw, Square, UserCheck, Volume2 } from "lucide-react";
+import { Ban, Code, Download, Eye, Flag, Loader2, Pencil, Pin, PinOff, RefreshCw, Square, UserCheck, Volume2 } from "lucide-react";
 import { confirmAsync } from "@/components/ConfirmProvider";
 import { MessageMenuItem as MenuRow } from "@/components/MessageHoverActions";
 import { t } from "@/lib/i18n";
@@ -10,6 +10,8 @@ import { useSpeakAction } from "@/components/SpeakButton";
 import { appVersion } from "@/lib/app-links";
 import { openBugReport } from "@/lib/bug-report";
 import { readShortSummary, reportMessageBug, type ReadableMessage } from "@/lib/message-read-report";
+import { replyMarkdownDownload, replyMarkdownFileName } from "@/lib/reply-markdown-download";
+import { downloadMarkdownTranscript } from "@/lib/export-transcript";
 import { speaker } from "@/lib/tts";
 import { voiceSummary } from "@/lib/voice-summary";
 
@@ -26,9 +28,10 @@ function pinItem(pin: PinAction | undefined): MessageMenuItem[] {
   }];
 }
 
-/** A bot answer: regenerate, pin, then read aloud and raw markdown in the
- * view section. Reply, Copy and Copy request ID come first in every
- * message's menu (MessageHoverActions). */
+/** A bot answer: regenerate, pin, then read aloud, raw markdown, this
+ * reply as a Markdown file (#9849) and report a bug in the view section.
+ * Reply, Copy and Copy request ID come first in every message's menu
+ * (MessageHoverActions). */
 export function useBotMessageMenu({
   text,
   botId,
@@ -80,9 +83,10 @@ type SpeakState = {
 };
 
 /** The view section of a bot answer, one list for a room and a one-to-one
- * chat: read aloud, a short summary, raw markdown, report a bug. Summary
- * and report call the shared handlers with the clicked message and the
- * message this menu was opened on; a different message is refused. */
+ * chat: read aloud, a short summary, raw markdown, download this reply,
+ * report a bug. Summary, report and download call the shared handlers with
+ * the clicked message and the message this menu was opened on; a different
+ * message is refused. */
 export function botAnswerViewItems({
   text,
   messageId,
@@ -152,6 +156,18 @@ export function botAnswerViewItems({
       section: "view",
     });
     if (allowed) {
+      items.push({
+        key: "download-markdown",
+        icon: <Download {...ACTION_ICON} />,
+        label: t("chat.export.download"),
+        title: t("chat.export.downloadReply"),
+        onSelect: () => {
+          // the one reply, as it is written: its code blocks stay, and
+          // nothing of another exchange comes with it (#9849)
+          downloadMarkdownTranscript(replyMarkdownFileName(), replyMarkdownDownload({ text }));
+        },
+        section: "view",
+      });
       items.push({
         key: "report",
         icon: <Flag {...ACTION_ICON} />,

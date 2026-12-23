@@ -8,7 +8,8 @@ function json(res: { status?: number; body?: unknown }, status: number, body: un
 }
 
 function deps(overrides: Record<string, unknown> = {}) {
-  const messages: Array<{ threadId: string; message: Record<string, unknown> }> = [];
+  const messages: Array<{ threadId: string; message: Record<string, unknown>; shownFor?: string }> = [];
+  let shownFor: string | null = null;
   const groups = [
     {
       id: "g-existing",
@@ -22,12 +23,13 @@ function deps(overrides: Record<string, unknown> = {}) {
   const bot = { id: "bot-1", name: "Scout", color: "green", threadId: "t-bot", alwaysAllow: [] as string[] };
   return {
     organization: () => true,
+    shownFor: <T>(from: string, write: () => T): T => { shownFor = from; try { return write(); } finally { shownFor = null; } },
     store: {
       bot: (id: string) => (id === bot.id ? bot : null),
       groups,
       group: (id: string) => groups.find((group) => group.id === id) ?? null,
       appendMessage: (threadId: string, message: Record<string, unknown>) => {
-        messages.push({ threadId, message });
+        messages.push({ threadId, message, ...(shownFor ? { shownFor } : {}) });
         return { id: `m-${messages.length}` };
       },
       patchGroup: (id: string, patch: Record<string, unknown>) => {
@@ -114,7 +116,8 @@ describe("createInternalMessagePersonRoutes", () => {
     const res = await call(route, { principalId: "pr_ada", message: "Deploy at 4." });
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ ok: true, groupId: "g-existing", created: false });
-    expect(d.messages.some((row) => row.threadId === "t-group" && row.message.text === "Deploy at 4.")).toBe(true);
+    // written as what this turn shows them, so a confined turn's line is marked
+    expect(d.messages.some((row) => row.threadId === "t-group" && row.shownFor === "t-bot" && row.message.text === "Deploy at 4.")).toBe(true);
     expect(d.notify).toHaveBeenCalledWith(expect.objectContaining({
       kind: "message", audience: ["pr_ada"], groupId: "g-existing",
     }));

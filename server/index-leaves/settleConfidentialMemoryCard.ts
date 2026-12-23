@@ -34,7 +34,7 @@ async function settleConfidentialMemoryCard(auth: RequestAuth, threadId: string,
   // thread, never as an on-behalf request (which a confidential thread refuses)
   const sent = await host.performBotActRoute(actor, {
     kind: "route", method: "POST", path: `/api/bots/${pending.botId}/messages`,
-    body: { text: french ? "Oui : fais exactement l'appel proposé sur la carte, avec les mêmes arguments." : "Yes: make exactly the call shown on the card, with the same arguments.", threadId }
+    body: { text: french ? "Oui : fais exactement l'appel proposé sur la carte, avec les mêmes arguments." : "Yes: make exactly the call shown on the card, with the same arguments.", threadId, typed: false, pressedOn: { threadId, messageId: message.id } }
   }, 8000, { continuation: threadId });
   if (sent.status >= 300) return { status: 502, body: { error: "The bot could not be asked to make the call. Try again." } };
   return { status: 200, body: { ok: true, outcome: "allowed-once" } };

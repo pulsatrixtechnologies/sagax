@@ -1,6 +1,7 @@
 // @ts-nocheck
+import { createThreadFollowUps } from "./proactive/thread-follow-up.ts";
 import { drainSteeredMessages } from "./turns/steer-queue.ts";
-import { drainChannelMessages, restoreChannelMessages } from "./rooms/channel-queue.ts";
+import { channelItemLine, drainChannelMessages, restoreChannelMessages } from "./rooms/channel-queue.ts";
 import { applyRoomHoldsFromMessage as holdsApplyFromMessage, clearHeldReplay as holdsClearReplay, heldReplayFor as holdsReplayFor, noteHeldSkip as holdsNoteSkip, roomHeld as holdsRoomHeld, setRoomHold as holdsSetRoomHold } from "./rooms/room-member-holds.ts";
 import { agentBrowserIntegration } from "./browser/browser-engine.ts";
 import { browserProfilePartitionTarget } from "./config.ts";
@@ -527,7 +528,7 @@ import { createHeldRolesRoute } from "./routes/perspicax-held-roles.ts";
 import { routineRoleCoverageRoute } from "./routes/routine-role-coverage.ts";
 import { chainRoleRoutes, createRoleTabRoutes } from "./routes/perspicax-roles-tab.ts";
 import { createEmailDraftRoutes } from "./routes/email-drafts.ts";
-import { createScheduledSendRoutes } from "./index-leaves/scheduledSendRoutes.ts";
+import { createScheduledSendRoutes } from "./index-leaves/scheduledSendRoutes.ts"; import { createScheduledRoomMessageRoutes } from "./index-leaves/scheduledRoomMessageRoutes.ts";
 import { createThreadWarmRoutes, warmBotAccessRefusal } from "./routes/thread-warm.ts";
 import { createEmailSendPasses, sendWithMailer } from "./mail/email-draft-send.ts";
 import { mailConnectorsOf, type EmailConnector, type EmailSendRequestCard } from "../shared/email-draft-send.ts";
@@ -1090,7 +1091,7 @@ import { SseRuntimeDeltaCoalescer } from "./streams/sse-fanout.ts";
 import { PhoneSecretBridge, PhoneSecretSubmissionRegistry } from "./phone/phone-secret.ts";
 import { effectiveBotOwner as resolveBotOwner, recordedBotOwner } from "./bots/bot-owner.ts";
 import { cloudGuestSendRefusal, cloudThreadRefusal } from "./cloud-thread-refusal.ts";
-import { legacyPersonKey, personKey, speakerFor } from "./request-speaker.ts";
+import { legacyPersonKey, personKey, routineNotice, sessionWritesThrough, speakerFor, withheldRunMark, withheldNotice } from "./request-speaker.ts";
 import { channelFilterViewer, channelViewerId, searchHitVisible } from "./rooms/channel-visibility.ts";
 import { atLeast, botLevel, canOnBot, canInChannel, type BotFacts, type BotGrant, type Level, type TeamRef, type Viewer as AuthzViewer } from "./auth/authz.ts";
 import { canOnThread, threadOwner as privateThreadOwner, narrowBotForViewer, ownThreads, type ThreadAction } from "./threads/thread-privacy.ts";
@@ -1133,7 +1134,7 @@ import { createSharedComputersRoutes } from "./routes/shared-computers-http.ts";
 import { createHostedSlackRoutes } from "./routes/hosted-slack.ts";
 import { createBotInboundMailReadRoutes } from "./routes/bot-inbound-mail.ts";
 import { createWatchableResourcesRoutes } from "./routes/watchable-resources.ts";
-import { BOT_MAIL_ASSERTION_ACTORS, BOTMAIL_CONFINED_SECRET_REFUSED, botmailEvent, botmailTaggedPrompt, createBotInboundMailRoute, senderDomain } from "./mail/bot-inbound-mail.ts";
+import { BOT_MAIL_ASSERTION_ACTORS, BOTMAIL_CONFINED_WHY, BOTMAIL_ENGINE_REFUSAL, botmailEvent, botmailTaggedPrompt, createBotInboundMailRoute, senderDomain } from "./mail/bot-inbound-mail.ts";
 import { TELEPHONY_ASSERTION_ACTORS, createBotInboundTelephonyRoute } from "./bots/bot-inbound-telephony.ts";
 import { receptionAskOutcome } from "./bots/public-reception.ts";
 import { PERSPICAX_EVENTS_ACTORS, createPerspicaxEventsRoute } from "./perspicax/perspicax-events.ts";
@@ -1703,7 +1704,7 @@ import { createScopeChannelApproval } from "./index-leaves/scopeChannelApproval.
 import { createJournalRowsFor } from "./index-leaves/journalRowsFor.ts";
 import { createUpdateInstallationPlugin } from "./index-leaves/updateInstallationPlugin.ts";
 import { createSaveOwnerRuleFromCard } from "./index-leaves/saveOwnerRuleFromCard.ts";
-import { createDispatchSecretResume } from "./index-leaves/dispatchSecretResume.ts";
+import { createDispatchSecretResume, createWakeFromOutbound } from "./index-leaves/dispatchSecretResume.ts";
 import { createReadyLocalVmForTurn } from "./index-leaves/readyLocalVmForTurn.ts";
 import { createSelectableComputers } from "./index-leaves/selectableComputers.ts";
 import { createIngestEngineHook } from "./index-leaves/ingestEngineHook.ts";
@@ -1843,6 +1844,9 @@ import { createBotComputerShell } from "./index-leaves/botComputerShell.ts";
 import { createSubjectSeesChannel } from "./index-leaves/subjectSeesChannel.ts";
 import { createStopGroupThreads } from "./index-leaves/stopGroupThreads.ts";
 import { createStartAgentPrompt } from "./index-leaves/startAgentPrompt.ts";
+import { createAgentReplyWakes } from "./index-leaves/agentReplyWakes.ts";
+import { createResumeSenderOfReply } from "./index-leaves/resumeSenderOfReply.ts";
+import { createRunRootTurn } from "./index-leaves/runRootTurn.ts";
 import { createSettleConfidentialMemoryCard } from "./index-leaves/settleConfidentialMemoryCard.ts";
 import { createScopedPluginMcp } from "./index-leaves/scopedPluginMcp.ts";
 import { createRoutineSeenBy } from "./index-leaves/routineSeenBy.ts";
@@ -2168,6 +2172,8 @@ import { guardedSendSchema } from "./index-leaves/guardedSendSchema.ts";
 import { mcpOAuthStartSchema } from "./index-leaves/mcpOAuthStartSchema.ts";
 import { PROACTIVE_RUN_NAMES } from "./index-leaves/proactiveRunNames.ts";
 import { createBotmailConfined } from "./index-leaves/botmailConfined.ts";
+import { createConfinedSecretUses } from "./index-leaves/confinedSecretUses.ts";
+import { queuedLineMarks } from "./messages/written-by.ts";
 import { createAuditRoutineRunAs } from "./index-leaves/auditRoutineRunAs.ts";
 import { createApplyDesktopMutationTokenMessage } from "./index-leaves/applyDesktopMutationTokenMessage.ts";
 import { createViewerBotActivity } from "./index-leaves/viewerBotActivity.ts";
@@ -2348,6 +2354,7 @@ import { createPeerSpeaker } from "./index-leaves/peerSpeaker.ts";
 import { createPartialAlreadyWritten } from "./index-leaves/partialAlreadyWritten.ts";
 import { createOrgJoinsRunningTurn } from "./index-leaves/orgJoinsRunningTurn.ts";
 import { createOpenedThreadOwner } from "./index-leaves/openedThreadOwner.ts";
+import { createBotRequestConversation } from "./index-leaves/botRequestConversation.ts";
 import { createNoteAutoApproval } from "./index-leaves/noteAutoApproval.ts";
 import { createMisuseTextRefusal } from "./index-leaves/misuseTextRefusal.ts";
 import { createMessageWindow } from "./index-leaves/messageWindow.ts";
@@ -2489,7 +2496,7 @@ import { createAgentModelSummary } from "./index-leaves/agentModelSummary.ts";
 import { createUserComputerSpeaking } from "./index-leaves/userComputerSpeaking.ts";
 import { createUsableCredential } from "./index-leaves/usableCredential.ts";
 import { createSettingsStepUpGate } from "./index-leaves/settingsStepUpGate.ts";
-import { createPagesSeparation } from "./index-leaves/pagesSeparation.ts";
+import { createPagesSeparation, withCommonDomain } from "./index-leaves/pagesSeparation.ts";
 import { createOpenPersonCard } from "./index-leaves/openPersonCard.ts";
 import { createAgentPendingApproval, createAgentPendingForCaller } from "./index-leaves/agentPendingApproval.ts";
 import { agentApiMessages } from "./index-leaves/agentApiMessages.ts";
@@ -7697,7 +7704,6 @@ bindLeafHost({
   get saveOrgAllowGrokBridge() { return saveOrgAllowGrokBridge; },
   get setRoomHold() { return setRoomHold; },
   get turnEvidence() { return turnEvidence; },
-  get wakeAfterAgentReply() { return wakeAfterAgentReply; },
   get claimGroupMemberBot() { return claimGroupMemberBot; },
   get directRootPending() { return directRootPending; },
   get drainAgentReplyWakes() { return drainAgentReplyWakes; },
@@ -8297,29 +8303,7 @@ const sendReceipts = createSendReceipts({
   patchMessage: (threadId, messageId, patch) => store.patchMessage(threadId, messageId, patch),
   openerOf: (botId, threadId) => store.taskByThread(botId, threadId)?.openedBy,
   botName: (botId) => store.bot(botId)?.name,
-  resume: ({ senderId, senderThreadId, replierId, replierThreadId, text }) => {
-    const sender = store.bot(senderId);
-    const replier = store.bot(replierId);
-    // a direct conversation of the sender's only: a room's sender reads the
-    // receipt on its chip there
-    if (!sender || !replier || !store.taskByThread(senderId, senderThreadId)) return;
-    const line = redactSecretsInText(text);
-    const peerAsk = { botId: replier.id, name: replier.name, unattended: true };
-    const speaker = peerSpeaker(replier.id, replierThreadId);
-    // the sender's own turn may still run: the line waits in its queue
-    const decision = admit("peer", {}, {
-      threadBusy: threadBusy(senderId, senderThreadId),
-      atCapacity: botAtThreadCapacity(senderId, senderThreadId),
-      groupTurn: Boolean(activeGroupTurnForBot(senderId)),
-    });
-    if (decision.action !== "start") {
-      queueSteeredMessage(senderId, senderThreadId, line, { ...(decision.action === "queue" && decision.reason ? { reason: decision.reason } : {}), unattended: true, peerAsk, speaker, origin: OUTSIDE });
-      return;
-    }
-    void startTurn(senderId, line, { threadId: senderThreadId, unattended: true, peerAsk, speaker, origin: OUTSIDE }).catch((error) => {
-      console.error(`send_to_bot resume failed on ${senderThreadId}: ${error instanceof Error ? error.message : String(error)}`);
-    });
-  },
+  resume: createResumeSenderOfReply(getLeafHost),
 });
 const surfacePeerNotice = createSurfacePeerNotice(getLeafHost);
 const replayPendingProactive = createReplayPendingProactive(getLeafHost);
@@ -8561,6 +8545,7 @@ const sweepBackgroundThreads = createSweepBackgroundThreads(getLeafHost);
 const hideBotThreadsOnce = createHideBotThreadsOnce(getLeafHost);
 const migrateThreadOwners = createMigrateThreadOwners(getLeafHost);
 const openedThreadOwner = createOpenedThreadOwner(getLeafHost);
+const botRequestConversation = createBotRequestConversation(getLeafHost);
 const privateRecallFilter = createPrivateRecallFilter(getLeafHost);
 const recentWorkFor = createRecentWorkFor(getLeafHost);
 const segmentDigestText = createSegmentDigestText(getLeafHost);
@@ -8663,7 +8648,7 @@ const resumeHeldSteersAfterCrash = createResumeHeldSteersAfterCrash(getLeafHost)
 // Team storage and team memory scoping (#2045, #4460): server/index-leaves/teamMemoryScope.ts.
 const { sectionMigrationOwner, sectionOwnerEvidence, orgSectionNames, teamStorageKeyFor, teamStorageKeyForAuth, teamMemoryPersonScoped, teamMemoryUnclaimedReader, scopeTeamMemoryToPeople, teamMemoryKeyFor, teamMemoryKeyForAuth, teamMemoryPromptFor, teamMemoryToolPrompt } = createTeamMemoryScope(getLeafHost);
 // #1388: functions the split dropped, restored verbatim from the pre-split server/index.ts.
-export const pendingAgentReplyWakes = new Map<string, { botId: string; agentName: string; speaker?: TurnSpeaker }>();
+const { drainAgentReplyWakes, agentReplied } = createAgentReplyWakes(getLeafHost);
 function browserSessionSpec(binaryPath: string, session: string, profile: string | undefined) {
   return agentBrowserIntegration({
     binaryPath,
@@ -8721,11 +8706,6 @@ function turnEvidence(nodeRows: { tool?: { name?: string; ok?: boolean } | null 
   return { toolCalls: tools.length, tools, okToolCalls };
 }
 
-function wakeAfterAgentReply(botId: string, threadId: string, agentName: string, speaker?: TurnSpeaker): void {
-  pendingAgentReplyWakes.set(threadId, { botId, agentName, ...(speaker ? { speaker } : {}) });
-  drainQueuedSends();
-}
-
 function claimGroupMemberBot(botId: string, operation: GroupTurnOperation): GroupMemberBotAvailability {
   const availability = groupMemberBotAvailability(botId, operation);
   if (availability === "ready") roomMemberLock.claim(botId, operation.threadId);
@@ -8735,18 +8715,6 @@ function claimGroupMemberBot(botId: string, operation: GroupTurnOperation): Grou
 function directRootPending(threadId: string): boolean {
   return coordinator.all().some((n) => !n.parentId && !n.groupId && n.threadId === threadId &&
     (n.status === "waiting" || n.status === "resume" || n.status === "queued"));
-}
-
-function drainAgentReplyWakes(): void {
-  if (pendingAgentReplyWakes.size === 0) return;
-  const pending = [...pendingAgentReplyWakes.entries()];
-  pendingAgentReplyWakes.clear();
-  for (const [threadId, wake] of pending) {
-    if (threadBusy(wake.botId, threadId)) { pendingAgentReplyWakes.set(threadId, wake); continue; }
-    void startTurn(wake.botId, `@${wake.agentName} finished. Continue with what you were doing.`, {
-      threadId, cardContinuation: true, ...(wake.speaker ? { speaker: wake.speaker } : {}),
-    }).catch((error) => console.error(`agent-reply wake failed on ${threadId}: ${error instanceof Error ? error.message : String(error)}`));
-  }
 }
 
 function drainQueuedChannelSendsNow(): void {
@@ -8774,7 +8742,7 @@ function drainQueuedChannelSendsNow(): void {
       } catch (error) {
         for (const item of items) {
           if (!store.messagesFor(threadId).some((message) => message.queueId === item.id && message.role === "user")) {
-            store.appendMessage(threadId, { role: "user", kind: "text", text: item.text, replyToId: item.replyToId, sendId: item.sendId, channelMode: item.mode, queueId: item.id, via: item.via, sender: item.sender });
+            store.appendMessage(threadId, channelItemLine(item));
           }
         }
         store.appendMessage(threadId, {
@@ -9788,8 +9756,6 @@ function openerFrom(fromThreadId: string): string | undefined {
  * the owner is told about one, and when its engine cannot be confined. */
 const ROUTINE_FROM_BEFORE = "This routine was made before this update. Open it and save it once to run it with full access.";
 const CONVERSATION_FROM_BEFORE = "This conversation is from before My Cloud was only yours, so this bot works in it without a shell. Start a new conversation to use it fully.";
-const BOTMAIL_ENGINE_REFUSAL = "This bot's engine can't run a routine woken by an email or a phone message without a shell. Use Claude or Codex for this bot, or turn on full tools for this trigger.";
-const BOTMAIL_CONFINED_WHY = "This run was woken by an email or a phone message: no shell, and every change or send asks first. The trigger's owner can turn on full tools for it.";
 function confinedWhy(threadId: string): string {
   if (!cloudGuestDriven(threadId) && botmailConfined(threadId)) return BOTMAIL_CONFINED_WHY;
   return CONVERSATION_FROM_BEFORE;
@@ -11821,6 +11787,7 @@ const store = new Store(
   true,
 );
 storeReady = true;
+const sweepThreadFollowUps = createThreadFollowUps(store, newBotGreetingLanguage);
 // #3609: a stop written by an older release kept the cut turns' speakers in
 // its own file; they move into their threads once, before the runtime's
 // first tick, so those turns resume as the person they spoke for.
@@ -12345,19 +12312,18 @@ function vaultHttpMounted(botId: string, threadId: string): boolean {
   const principalId = vaultPrincipalForThread(threadId);
   return Boolean(principalId) && credentialVault.injectable(principalId!, botId, threadId);
 }
-/** 2026-10-26: the API keys the person exposed to this bot's commands
- * (server/vault/credential-command-env.ts), read again for every turn and
- * command; none for a turn its trigger confines (#8327, botmailConfined). */
-function commandVariablesFor(botId: string, threadId: string, principalId: string | null = vaultPrincipalForThread(threadId)): Record<string, string> {
-  return principalId && !botmailConfined(threadId) ? credentialVault.commandVariables(principalId, botId, threadId) : {};
+/** The three uses of a saved secret outside the secret routes, each for the calling turn it is given (index-leaves/confinedSecretUses.ts). */
+const confinedSecretUses = createConfinedSecretUses(getLeafHost);
+function commandVariablesFor(botId: string, threadId: string, principalId: string | null = vaultPrincipalForThread(threadId), turn?: string): Record<string, string> {
+  return confinedSecretUses.commandVariables(botId, threadId, principalId, turn);
 }
 /** The command variables a turn's engine shell gets: none where the engine
  * has no shell of its own on this computer (an organization server). */
-function turnCommandEnvironment(instance: Parameters<typeof withholdHostToolsFor>[0], botId: string, threadId: string): { commandEnvironment?: Record<string, string>; piKitIdentity?: PiKitIdentity } {
+function turnCommandEnvironment(instance: Parameters<typeof withholdHostToolsFor>[0], botId: string, threadId: string, turn?: string): { commandEnvironment?: Record<string, string>; piKitIdentity?: PiKitIdentity } {
   // #2024: a pi turn under a SAGAX_PI_KIT_DIR kit fills its template with the person's identity
   const kit = instance.driverKind === "piAgent" && piKitDir(process.env) ? { piKitIdentity: piKitIdentityFor(vaultPrincipalForThread(threadId)) } : {};
   if (withholdHostToolsFor(instance)) return kit;
-  const vars = commandVariablesFor(botId, threadId);
+  const vars = commandVariablesFor(botId, threadId, undefined, turn);
   return Object.keys(vars).length ? { commandEnvironment: vars, ...kit } : kit;
 }
 /** #2024: what this server knows of a person for a pi kit's APPEND_SYSTEM.md
@@ -13125,7 +13091,7 @@ function pageReaderBot(viewer: { principalId?: string; computerOwner?: boolean }
 const publishedPageOrigin = (req: IncomingMessage) =>
   (IDENTITY.kind === "perspicax" ? IDENTITY.publicOrigin : null) ?? publicUrl() ?? requestOrigin(req) ?? "http://127.0.0.1";
 const publishedPageRouteDeps: PublishedPageRouteDeps = {
-  pages: publishedPages,
+  pages: withCommonDomain(publishedPages, () => pagesSeparation()),
   owner: (auth) => IDENTITY.kind === "perspicax" && auth.kind === "session" ? auth.session.principalId?.trim() || undefined : undefined,
   isPerson: (auth) => IDENTITY.kind === "perspicax"
     ? auth.kind === "session" && Boolean(auth.session.principalId?.trim())
@@ -14174,40 +14140,7 @@ function runRoomRootTurn(node: HandoffView, group: GroupRecord, bot: BotRecord, 
  * conversation going on: person-visible, bound to the request it belongs
  * to, ended like any turn (the fold's "done"). The composed text is the
  * harness's own line (envelope.ts composeRootTurn), never an envelope. */
-function runRootTurn(node: HandoffView, bot: BotRecord, signal: AbortSignal, composed: ComposedTurn): Promise<HostTurnResult> {
-  if (composed.turn === "rerun") store.appendMessage(node.threadId, { role: "bot", kind: "activity", tool: { name: "Resuming after a restart", ok: true } });
-  parkedSeats.delete(node.id);
-  const owner = directRequestOwners.get(node.threadId);
-  const ownRequest = owner && !owner.stopped && owner.generations.has(node.id) ? owner : undefined;
-  return new Promise<HostTurnResult>(resolve => {
-    let done = false;
-    const finish = (outcome: HostTurnResult) => {
-      if (done) return;
-      done = true; signal.removeEventListener("abort", abort); resolve(outcome);
-    };
-    const abort = () => {
-      void interruptDirectThread(bot.id, node.threadId).catch(() => {});
-      finish({ ok: false, text: "The turn was stopped" });
-    };
-    signal.addEventListener("abort", abort, { once: true });
-    if (signal.aborted) { abort(); return; }
-    // The root's later execution speaks for whoever its turn was admitted
-    // for (organization engine access, MCP as that person); after a restart
-    // nobody is known and the gate fails closed.
-    const rootSpeaker = turnSpeakers.get(node.threadId);
-    void startTurn(bot.id, composed.text, {
-      threadId: node.threadId, cardContinuation: true,
-      ...(rootSpeaker ? { speaker: rootSpeaker } : {}),
-      // The request this root belongs to keeps its record (origin, proof);
-      // a root whose request a newer line replaced carries its own origin.
-      ...(ownRequest?.messageId ? { requestMessageId: ownRequest.messageId } : {}),
-      ...(ownRequest ? {} : { origin: node.origin ?? OUTSIDE }),
-      unattended: isUnattended(bot.id, node.threadId),
-      coordination: { id: node.id, resumed: false, settle: finish },
-      onDispatchError: error => finish({ ok: false, text: error }),
-    }).catch(error => finish({ ok: false, text: String(error) }));
-  });
-}
+const runRootTurn = createRunRootTurn(getLeafHost);
 
 /** What the follow-up journal held for each direct thread when this process
  * started, read once, before the boot recovery below settles its rows (the
@@ -16571,8 +16504,8 @@ const limitFailover = createLimitFailoverHost({
     const ran = autoTurnsByThread.get(threadId)?.entry;
     if (ran) rememberAutoRefusal(payer, ran, until);
   },
-  resend: createLimitFailoverResend(getLeafHost, coordinationAccountRetries),
-  rerunRoutine: (routineId, fromRunId) => {
+  resend: createLimitFailoverResend(getLeafHost, coordinationAccountRetries), setOffByRun: (runId) => botmailConfined.setOff({ runs: [listedRun(routines, runId)] }),
+  rerunRoutine: (routineId, fromRunId, setOff) => {
     const routine = routines?.getRoutine(routineId);
     if (!routine?.enabled || !routines) return false;
     // Clear a waiting / queued run parked on reconnect or usage wait so the
@@ -16584,7 +16517,7 @@ const limitFailover = createLimitFailoverHost({
     // #2939: the rerun of a person's run is still theirs, so the memory's
     // duplicate check (automatic runs only) never takes it for a copy of
     // the run that just hit the limit.
-    return Boolean(routines.runNow(routineId, undefined, routineRerunStartedBy(prior)));
+    return Boolean(routines.runNow(routineId, undefined, routineRerunStartedBy(prior), undefined, prior ? botmailConfined.setOff({ runs: [prior] }) : setOff));
   },
   clearRoutineRun: (runId) => {
     const prior = listedRun(routines, runId);
@@ -17123,7 +17056,7 @@ function waitingKeyedCards(person: string, onlyBot?: string): WaitingKeyedCard[]
     if (!task || task.confidential === true || pageOwnerFor(task, effectiveBotOwner(bot)) !== person) continue;
     const card = message.card!;
     const question = card.questionRequest?.questions?.[0]?.question || card.subtitle || card.title;
-    cards.push({ botId: bot.id, person, row: `${threadId}\u0000${message.id}`, key, factsAt: card.factsAt ?? message.at, question });
+    cards.push({ botId: bot.id, person, row: `${threadId}\u0000${message.id}`, key, factsAt: card.factsAt ?? message.at, question, ...botmailConfined.setOff({ messages: [message] }) });
   }
   return cards;
 }
@@ -17135,15 +17068,15 @@ function waitingKeyedCards(person: string, onlyBot?: string): WaitingKeyedCard[]
  * asks again the ones whose facts changed (widgets/open-cards-recheck.ts). */
 const openCardsRecheck = new OpenCardsRecheck({
   now: () => Date.now(),
-  start: (botId, person, prompt) => {
+  start: (botId, person, prompt, setOff) => {
     const bot = store.bot(botId);
     if (!bot || bot.hidden) return false;
     // the bot's conversation for these checks, a fresh one once it has grown
     // (its context never keeps growing with every check)
-    const kept = agentConversationFor(bot, person, CARD_CHECK_CALLER, false);
-    const threadId = kept && store.messagesFor(kept).length < CARD_CHECK_CONVERSATION_ROWS ? kept : agentConversationFor(bot, person, CARD_CHECK_CALLER, true);
+    const kept = agentConversationFor(bot, person, CARD_CHECK_CALLER, false, setOff);
+    const threadId = kept && store.messagesFor(kept).length < CARD_CHECK_CONVERSATION_ROWS ? kept : agentConversationFor(bot, person, CARD_CHECK_CALLER, true, setOff);
     if (!threadId || threadBusy(bot.id, threadId)) return false;
-    const speaker = personSpeaker(person);
+    const speaker = personSpeaker(person); botmailConfined.setOff(setOff, threadId);
     void startTurn(bot.id, prompt, { threadId, cardContinuation: true, keepClosed: true, ...(speaker ? { speaker } : {}) })
       .catch((error) => console.warn(`[card-check] ${botId}: ${error instanceof Error ? error.message : String(error)}`));
     return true;
@@ -17225,7 +17158,7 @@ function personItemCards(run: Pick<RoutineRun, "id" | "routineId" | "routineName
   const at = (one: Pick<RoutineRun, "finishedAt" | "scheduledFor">) => one.finishedAt ?? one.scheduledFor ?? 0;
   if (routines?.runsOfRoutineAsStored(run.routineId).some((other) => other.id !== run.id && other.status === "completed" && at(other) > at(run))) return undefined;
   const person = run.runAs ?? attentionPerson(bot, threadId);
-  return syncItemCardsIn(bot, threadId, run, items, person, options).left;
+  return botmailConfined.shownFor(run, () => syncItemCardsIn(bot, threadId, run, items, person, options).left);
 }
 
 /** #4233, #4238: the one item card path in `threadId` (the bot's
@@ -17413,7 +17346,7 @@ const routineProblemCards = new RoutineProblemCards<Routine>({
     // #5100: openedBy marks this as a bot's hidden investigation, not a #291
     // AI-client conversation, so its turns are never relayed into the chat.
     const task = store.createTask(bot.id, routine.name, false, undefined,
-      { botId: bot.id, name: bot.name, at: Date.now() }, undefined, person, runTaskModelFor(bot.id, latest), true);
+      { botId: bot.id, name: bot.name, at: Date.now(), ...botmailConfined.setOff({ runs }) }, undefined, person, runTaskModelFor(bot.id, latest), true);
     if (!task) { unavailable(""); return; }
     const threadId = task.threadId;
     const prompt = investigationPrompt(routine, runs, words.locale, words.t("routine.problemCard.pause"),
@@ -17450,7 +17383,7 @@ const routineProblemCards = new RoutineProblemCards<Routine>({
     const place = routineProblemPlace(routine, !("retire" in input));
     if (!place) return;
     const { bot, threadId, group } = place;
-    const posted = createAgentCard({
+    const posted = botmailConfined.shownFor(investigationRuns(routine).findLast(botmailConfined.ran) ?? null, () => createAgentCard({
       store,
       bot,
       threadId,
@@ -17459,7 +17392,7 @@ const routineProblemCards = new RoutineProblemCards<Routine>({
       personLanguage: languageOfPerson(effectiveRunAs(routine)),
       raiseQuestion: (choice: HarnessChoice) => raiseHarnessQuestion(threadId, { ...choice, ...(group ? { askerBotId: bot.id } : {}), ...(options?.quiet ? { quiet: true as const } : {}) }),
       askKeys: askKeysFor(bot, threadId, threadId),
-    });
+    }));
     if (!posted.ok) console.warn(`routine ${routine.id} fix card: ${posted.error}`);
     // #4438: the raw words its plain sentence replaced, under Details
     else if ("question" in input) routineFixCardDetails(routine, input.key, input.technical);
@@ -17524,7 +17457,7 @@ const routineCheapPathCards = new RoutineCheapPathCards<Routine>({
     const place = routineProblemPlace(routine, !("retire" in input));
     if (!place) return false;
     const { bot, threadId, group } = place;
-    const posted = createAgentCard({
+    const posted = botmailConfined.shownFor(investigationRuns(routine).findLast(botmailConfined.ran) ?? null, () => createAgentCard({
       store,
       bot,
       threadId,
@@ -17534,7 +17467,7 @@ const routineCheapPathCards = new RoutineCheapPathCards<Routine>({
       // a saving to take or leave: shown and waiting, never rung
       raiseQuestion: (choice: HarnessChoice) => raiseHarnessQuestion(threadId, { ...choice, ...(group ? { askerBotId: bot.id } : {}), quiet: true as const }),
       askKeys: askKeysFor(bot, threadId, threadId),
-    });
+    }));
     if (!posted.ok) console.warn(`routine ${routine.id} cheap path card: ${posted.error}`);
     return posted.ok;
   },
@@ -19165,10 +19098,10 @@ const waitingOnPersonChips = new Map<string, {
  * organization mode, nothing in solo mode. */
 /** The principal of an organization request, when it is a signed-in person
  * (a routine they write runs as them); undefined otherwise (D5). */
-function routineActor(auth: RequestAuth): { actorPrincipalId: string } | undefined {
+function routineActor(auth: RequestAuth): { actorPrincipalId: string; through?: string } | undefined {
   if (IDENTITY.kind !== "perspicax" || auth.kind !== "session") return undefined;
   const principalId = auth.session.principalId?.trim();
-  return principalId ? { actorPrincipalId: principalId } : undefined;
+  return principalId ? { actorPrincipalId: principalId, ...sessionWritesThrough(auth.session) } : undefined;
 }
 /** Whether this person may still run the routine's work: `run` on its bot,
  * and for a room goal, the room too. */
@@ -19261,9 +19194,9 @@ function routineGoalSender(run: { runAs?: string; botId: string }): { sender: Re
   return name ? { sender: { name, id: principalId } } : {};
 }
 /** The speaker of a routine run's turns. */
-function routineRunSpeaker(run: { runAs?: string; botId: string }): TurnSpeaker {
+function routineRunSpeaker(run: { runAs?: string; botId: string; routineId?: string }): TurnSpeaker {
   const principalId = effectiveRunAs(run);
-  return principalId ? { origin: "owner-routine", principalId } : { origin: "owner-routine" };
+  return { origin: "owner-routine", ...(principalId ? { principalId } : {}), ...withheldRunMark(routines, run) };
 }
 /** A room turn no person asked for: a goal routine's run speaks as its
  * runAs; any other automation stays the operator (engine) or the owner's
@@ -20084,6 +20017,9 @@ const {
   shellLoopGuard, directTurnBudget, publishRuntime, savedSteps, localRoutineAway, routineRunPerson, subscriptionRoutine, botEventDestinationCheck, routinesArea,
 } = createRoutineReadinessArea(getLeafHost);
 routines = routinesArea;
+// from here the runs can be read: the store marks what a confined conversation draws for the person (botmailConfined.ts)
+store.confinedMark = botmailConfined.mark;
+const { createBotWaitPanel } = await import("./index-leaves/botWaitPanel.ts"); const botWaitPanel = createBotWaitPanel(getLeafHost); botWaitPanel.wire();
 resumeEngineReconnectForPerson = (person, engineName) => {
   const botIds = store.bots
     .filter((bot) => effectiveBotOwner(bot) === person)
@@ -20477,7 +20413,7 @@ const routineRequests = new RoutineRequestService({
   personTurn: (threadId) => turnStartFor(threadId) === "person",
   cloudReady: cloudRoutineReadiness,
   canPersist: proposalPersistence,
-  newPaused: () => newRoutinesPaused(cfg),
+  newPaused: () => newRoutinesPaused(cfg), recordsCreator: () => IDENTITY.kind === "perspicax", withheld: (threadId) => botmailConfined.withheld(threadId), botOwner: (botId) => { const bot = store.bot(botId); return bot ? effectiveBotOwner(bot) : undefined; },
   // Cross-bot routines: the confirmation card can sit open indefinitely, so
   // the target is re-authorized when the user confirms, not just at proposal.
   validateTarget: (proposerBotId, target) => {
@@ -22237,8 +22173,7 @@ ROUTES.push(createPreferenceImportRoutes({
     return effectiveBotOwner(bot) === viewerId;
   }
 }));
-ROUTES.push(createBotTaskRoutes({
-  tasks: () => botTaskStore,
+ROUTES.push(createBotTaskRoutes({ ...botWaitPanel.deps(), tasks: () => botTaskStore,
   mayUseBot: (auth, botId) => {
     const bot = store.bot(botId);
     if (!bot) return false;
@@ -22746,7 +22681,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       // are answered on it, which a passive card cannot carry
       const formAsk = Boolean(ask && (ask.questions !== undefined || ask.items !== undefined));
       const raises = harnessQuestionThread(cardThread) || Boolean(room && keyedAsk) || Boolean(personThread) || Boolean(reception) || formAsk;
-      const posted = createAgentCard({
+      const posted = botmailConfined.shownFor(threadId, () => createAgentCard({
         store, bot, threadId: cardThread,
         requestMessageId: cardThread === threadId ? directRequestOwners.get(threadId)?.messageId : undefined,
         input: askChoiceProseLinked(body, (text) => recordLinksInReply(text, threadId, bot)),
@@ -22787,7 +22722,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
             }),
           },
         },
-      });
+      }));
       // #4219: a card the run drew in its source room dies with the run
       if (runRoom && posted.ok && posted.messageId) routines?.recordRoomCard(threadId, { threadId: runRoom, messageId: posted.messageId });
       // #4233: a keyed ask that replaced its pending card in an earlier
@@ -22810,7 +22745,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     validatePageActions: validatePageActions(() => perspicaxMcp),
     getPage: (id) => publishedPages.get(id),
     getPageByAddress: (address) => publishedPages.open(address)?.page,
-    pageOrigin: publishedPageOrigin,
+    pageOrigin: publishedPageOrigin, pagesCommonDomain: () => publishedPages.commonDomain(),
     pageRecords: (body, caller) => pageRecordHost(publishedPages, pageStore, pageLive)(body, caller),
     pageSource: (pageId, n, range) => publishedPages.source(pageId, n, range),
     replyPage: (pageId, threadId, input) => publishedPages.reply(pageId, threadId, input),
@@ -22854,7 +22789,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     },
     appendMemoryLog: (botId, text, opts) => appendMemoryLog(botId, text as string, opts),
     updateRules: (botId, update, opts) => updateRules(botId, update as never, opts),
-    updateDoc: (botId, update, opts) => updateDoc(botId, update as never, opts),
+    updateDoc: (botId, update, opts) => heartbeat.noted(botId, updateDoc(botId, update as never, opts)),
     searchDocs: (botId, q, limit) => searchDocFiles(botId, q, limit),
     markWorkspaceUse,
     // #4439: the bot saves it itself, into the memory its person may write
@@ -22918,7 +22853,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     browserIntegration: (botId, profile, threadId) => browserIntegration(botId, profile ?? undefined, undefined, threadId),
     currentBrowserSession,
     vaultPrincipalForThread,
-    fillBrowserCredentials: ({ principalId, botId, threadId, approvalMode }) => fillResolverFor(
+    fillBrowserCredentials: ({ principalId, botId, threadId, approvalMode, turn }) => fillResolverFor(
       credentialVault,
       { principalId, botId, threadId },
       onePasswordReaderFor(threadId),
@@ -22931,7 +22866,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
           return keyed.length ? null : "Full access";
         },
         onOrder: (listing, hours) => orderFollowUps.schedule({ principalId, purchaseId: listing.id, botId: listing.botId, threadId: listing.threadId }, hours),
-        confined: () => (botmailConfined(threadId) ? BOTMAIL_CONFINED_SECRET_REFUSED : null)
+        confined: () => confinedSecretUses.fillRefusal(threadId, principalId, turn)
       },
     ),
     claimTurnResource: (capability, resource) => claimTurnResource(capability as InternalCapability, resource),
@@ -22956,7 +22891,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     autoComputerToolRefusal,
     handleUserSandboxMcp,
     saveToolResult: (capability, text, truncated) => toolResults.save(capability, text, truncated),
-    commandVariablesFor: (botId, threadId, principalId) => commandVariablesFor(botId, threadId, principalId),
+    commandVariablesFor: (botId, threadId, principalId, turn) => commandVariablesFor(botId, threadId, principalId, turn),
     withCommandVariables,
     sandboxBridgeEnv: (capability, ownerId) => sandboxBridgeTurnEnv(capability, ownerId),
     userSandboxExec: (ownerId, input, botId) => userSandbox!.exec(ownerId, input as never, botId),
@@ -23101,7 +23036,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       }
     },
     computerHeld: (botId) => botComputerControlSnapshot(botId).held,
-    commandVariables: (botId, threadId) => commandVariablesFor(botId, threadId),
+    commandVariables: (botId, threadId, turn) => commandVariablesFor(botId, threadId, undefined, turn),
     touchVmIdle: (vm) => localVmIdleFor(vm as unknown as LocalVmTarget).touch(),
     containerRuntime: async () => (await containerRuntimeStatus()).runtime ?? undefined,
     containerExec: (vm, command, opts) => containerExec(vm as unknown as LocalVmTarget, command, {
@@ -23303,7 +23238,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     pollOnlyCaller: (capability) => pollOnlyCaller(capability as InternalCapability),
     peerSpeaker: (fromBotId, fromThreadId) => peerSpeaker(fromBotId, fromThreadId),
     cloudGuestDriven,
-    botmailConfined: (threadId: string) => botmailConfined(threadId),
+    botmailConfined,
     relayEnginesFor: (bot, speaker, confined) => relayEnginesFor(bot as unknown as BotRecord, speaker as TurnSpeaker, confined) as never,
     approvalModeForBot: (bot) => approvalModeFor(bot as never),
     effectiveBotOwner: (bot) => effectiveBotOwner(bot as never),
@@ -23370,6 +23305,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
   createInternalMessagePersonRoutes({
     organization: () => IDENTITY.kind === "perspicax",
     store: store as never,
+    shownFor: botmailConfined.shownFor,
     approvalBus,
     connectorThread: (botId, threadId) => {
       const owner = connectorThread(botId, threadId);
@@ -23424,7 +23360,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       const principal = vaultPrincipalForThread(threadId);
       try { return Boolean(principal) && credentialVault.secretGranted(principal!, itemId, botId, threadId); } catch { return false; }
     },
-    redeemMcpBody: (body, botId, threadId) => customSecretVault.redeemMcpServer(body, botId, threadId, botmailConfined(threadId) ? BOTMAIL_CONFINED_SECRET_REFUSED : null) as never,
+    redeemMcpBody: (body, botId, threadId, turn) => confinedSecretUses.redeemMcpBody(body, botId, threadId, turn) as never,
     refSavedForLabel: (botId, label) => customSecretVault.hasLiveRef(botId, label),
     sharedMcpPersonalRefusal,
     mcpPolicyRefusal,
@@ -23498,6 +23434,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
   // owner, that person and the bot, created when missing.
   createInternalMessageUserRoutes({
     store: store as unknown as Parameters<typeof createInternalMessageUserRoutes>[0]["store"],
+    shownFor: botmailConfined.shownFor,
     connectorThread,
     ownerOf: (bot) => { const record = store.bot(bot.id); return record ? effectiveBotOwner(record) : ""; },
     reachablePeople: (ownerId) => messageUserReachablePeople(ownerId),
@@ -24342,7 +24279,7 @@ ROUTES.push(createSecurityKeyRoutes({
   })
 }));
 // 2026-10-16: an email draft's Send: an approval card, then the send on Allow (server/routes/email-drafts.ts, server/mail/email-draft-send.ts).
-ROUTES.push(createEmailDraftRoutes({ ask: requestEmailDraftSend, status: emailDraftStatus })); ROUTES.push(createScheduledSendRoutes(getLeafHost)); // D-20261213-034 lot 2
+ROUTES.push(createEmailDraftRoutes({ ask: requestEmailDraftSend, status: emailDraftStatus })); ROUTES.push(createScheduledSendRoutes(getLeafHost)); ROUTES.push(createScheduledRoomMessageRoutes(getLeafHost, { applyRoomHolds: applyRoomHoldsFromMessage, assertSpendCap: () => { assertWithinBudget(cfg, DATA_DIR); }, desktopManaged: DESKTOP_MANAGED })); // D-20261213-034 lot 2, #9810
 // #4638: the X draft card's Post, Discard and state
 ROUTES.push(createXPostRoutes({ post: (...args) => xPostCard().post(...args), discard: (...args) => xPostCard().discard(...args), status: (...args) => xPostCard().status(...args), account: (...args) => xPostCard().account(...args) }));
 ROUTES.push(createThreadWarmRoutes({ warm: threadWarmRequest }));
@@ -29587,7 +29524,7 @@ const voiceModeDeps: VoiceModeDeps = {
               via: "call",
               voiceCall: voiceCalls.markFor(threadId, { callId, ...(language ? { language } : {}) }),
               callId,
-              personPresent: true
+              personPresent: true, typed: true
             });
             return "queued" in receipt
               ? { queued: true as const, sendId }
@@ -29597,7 +29534,7 @@ const voiceModeDeps: VoiceModeDeps = {
           busy: () => Boolean(store.taskByThread(target.botId, threadId)?.busy),
           timeoutMs: REALTIME_WORK_TIMEOUT_MS
         }),
-        respond: async (requestId, behavior) => (await respondToCard({ auth, threadId, requestId, behavior, callId })).ok
+        respond: async (requestId, behavior) => await respondToCard({ auth, threadId, requestId, behavior, callId })
       };
     }
   },
@@ -29996,7 +29933,7 @@ onArtifactPublished((event) => {
     ?? (event.threadId ? safetyPrincipal(event.threadId).principalId : undefined)
     ?? (IDENTITY.kind === "solo" ? localPrincipalId() : undefined);
   if (!principalId) return;
-  claudeArtifactTracked().track({ principalId, botId: event.botId, url: event.url, title: event.title ?? "" });
+  claudeArtifactTracked().track({ principalId, botId: event.botId, url: event.url, title: event.title ?? "", ...(event.threadId ? botmailConfined.setOff({ threadId: event.threadId }) : {}) });
   ensureClaudeArtifactCommentsRoutine(principalId, event.botId);
 });
 function claudeArtifactPrincipal(auth: RequestAuth): string | undefined {
@@ -30008,7 +29945,7 @@ ROUTES.push(createClaudeArtifactRoutes({
   call: personClaudeArtifactCall,
   cache: claudeArtifactSummaryCache(),
   tracked: claudeArtifactTracked(),
-  copy: async (auth, botId, threadId, url, destination) => {
+  copy: async (auth, botId, threadId, url, destination, pressedOn) => {
     const bot = store.bot(botId);
     if (!bot) return { status: 404, error: "unknown bot" };
     const viewerId = channelFilterViewerId(auth);
@@ -30032,7 +29969,7 @@ ROUTES.push(createClaudeArtifactRoutes({
         sender: messageSender(auth),
         trigger: usageTriggerFor(auth),
         speaker: speakerFor(auth),
-        personPresent: true
+        personPresent: true, typed: false, pressedOn
       });
       return { ok: true };
     } catch (error) {
@@ -32889,7 +32826,7 @@ const agentApi = createAgentApi({
     if (patched.status >= 300) return agentRouteRefusal(patched, "The routine could not be updated.");
     const routine = (patched.body as { routine?: Record<string, unknown> })?.routine
       ?? (patched.body as Record<string, unknown>);
-    return { routine: routine && typeof routine === "object" ? routine : { id: routineId, ...body } };
+    return { routine: routine && typeof routine === "object" ? routine : { id: routineId, ...body }, ...routineNotice(patched.body) };
   },
   // #4172: the Automations editor's own creation and deletion, as the person.
   async createRoutine(caller, agentId, input) {
@@ -32903,7 +32840,7 @@ const agentApi = createAgentApi({
     });
     if (made.status >= 300) return agentRouteRefusal(made, "The routine could not be created.");
     const routine = (made.body as { routine?: Record<string, unknown> } | null)?.routine;
-    return { routine: routine && typeof routine === "object" ? routine : {} };
+    return { routine: routine && typeof routine === "object" ? routine : {}, ...routineNotice(made.body) };
   },
   async deleteRoutine(caller, routineId) {
     if (caller.kind !== "person") {
@@ -32962,7 +32899,7 @@ const agentApi = createAgentApi({
   // client) and the chat folds the exchange into one chip whose sheet keeps
   // it all (#291). The turn runs at the bot's own level, live (#1169): one
   // level to reason about.
-  async conversation(caller, agentId) {
+  async conversation(caller, agentId, named) {
     const target = store.bot(agentId);
     if (!target) return agentRefuse(404, "unknown_agent", "No such agent.");
     if (caller.kind === "person") {
@@ -32977,12 +32914,8 @@ const agentApi = createAgentApi({
     const from = agentApiCallerBot(caller);
     if (!from || !caller.sourceThreadId) return agentRefuse(403, "forbidden", "This bot cannot open a conversation.");
     if (store.isConfidentialThread(caller.sourceThreadId)) return agentRefuse(403, "confidential_thread", CONFIDENTIAL_PEER_REFUSED);
-    const existing = agentUnifiedThreadForBot(caller, target);
-    if (existing) return { threadId: existing };
-    // the person has no conversation with this bot yet: their first one
-    const task = store.createTask(target.id, undefined, false, undefined, undefined, undefined, openedThreadOwner(from, caller.sourceThreadId, target));
-    if (!task) return agentRefuse(500, "server_error", "The conversation could not be created.");
-    return { threadId: task.threadId };
+    const threadId = botRequestConversation(caller, from, target, named);
+    return threadId ? { threadId } : agentRefuse(500, "server_error", "The conversation could not be created.");
   },
   // #2193: bridge_thread_id → person's unified chat (never a separate open thread).
   async bridgeConversation(caller, agentId, bridgeThreadId, prompt) {
@@ -33063,7 +32996,7 @@ const agentApi = createAgentApi({
     const prepared = agentApiStageFiles(caller, target, files, prompt, threadId);
     if ("code" in prepared) return prepared;
     const { staged, text } = prepared;
-    const started = await startAgentPrompt(from, target, threadId, text, caller.sourceThreadId, capability, wake);
+    const started = await startAgentPrompt(from, target, threadId, text, caller.sourceThreadId, capability, wake, caller.confined);
     // #4632: the conversation keeps the files the server staged for it; a refused send leaves none
     if ("code" in started) removeBotStagedFiles(target.id, staged);
     else store.addStagedFiles(target.id, threadId, staged);
@@ -33083,26 +33016,7 @@ const agentApi = createAgentApi({
     if (threadBusy(agentId, threadId) || coordinator.activeDirect(threadId) || personWroteIn(threadId)) return;
     store.autoArchiveTasks([{ botId: agentId, threadId }]);
   },
-  notify(caller, agent, result) {
-    if (caller.kind !== "bot" || !caller.sourceThreadId) return;
-    const source = store.bot(caller.id);
-    const target = store.bot(agent.id);
-    if (!source || !store.taskByThread(source.id, caller.sourceThreadId)) return;
-    const text = result.status === "interrupted"
-      ? `@${agent.name} did not finish the turn you sent with send_prompt: ${result.error ?? "a server restart cut it and it did not resume"}.`
-      : result.finished
-      ? (result.reply ? `@${agent.name} finished the turn you sent with send_prompt:\n\n${result.reply}` : `@${agent.name} finished the turn you sent with send_prompt, without text.`)
-      : `@${agent.name} is waiting for a person to answer an approval before it can go on (send_prompt).`;
-    store.appendMessage(caller.sourceThreadId, { role: "bot", kind: "text", text, ...(target ? { from: { botId: target.id, name: target.name, color: target.color } } : {}) });
-    if (result.finished) {
-      // Prefer the source thread's last speaker (incl. owner-routine lineage);
-      // speakerPrincipalId alone skipped routine wakes (#2191 / #318).
-      // Base deferred the wake through wakeAfterAgentReply; keep that path.
-      const wakeSpeaker = threadContinuationSpeaker(caller.sourceThreadId)
-        ?? (caller.speakerPrincipalId ? { origin: "person" as const, principalId: caller.speakerPrincipalId } : undefined);
-      wakeAfterAgentReply(source.id, caller.sourceThreadId, agent.name, wakeSpeaker);
-    }
-  }
+  notify: agentReplied,
 });
 /** #1170: the one conversation a bot has with a person, where work sent
  * to it over the agent API lands: the open one they last wrote in
@@ -33555,7 +33469,7 @@ const liveCalls = new LiveCallController({
       via: "call",
       callId,
       // a person is on the call: these are their words
-      personPresent: true,
+      personPresent: true, typed: true,
       // #4216: a new request may start beside the running work; it counts in this person's parallel limit
       ...(auth.kind === "session" ? { principalId: personKey(auth.session) } : {})
     });
@@ -33567,7 +33481,7 @@ const liveCalls = new LiveCallController({
   },
   respond: async (input) => {
     const result = await respondToCard(input);
-    if (result.ok) return { ok: true };
+    if (result.ok) return { ok: true, ...(result.notice ? { notice: result.notice } : {}) };
     // respondToCard's 401: the session that started the call has ended
     if (result.status === 401) throw new LiveCallSignedOutError();
     return { ok: false, error: result.error };
@@ -33920,7 +33834,7 @@ ROUTES.push(createRoutinesHttpRoutes({
   actorKey: (auth) => actorKey(auth),
   nobodyKey: () => CLOUD_NOBODY_KEY,
   withWriter: (writer, work) => withRoutineWriter(writer, work),
-  routineActor: (auth) => routineActor(auth),
+  routineActor: (auth) => routineActor(auth), withheldNotice: (auth, id) => withheldNotice(routines!, id, languageOfPerson(routineActor(auth)?.actorPrincipalId)), adoption: { view: (id, owner) => routines!.adoptionView(id, owner), adopt: (id, owner, seen) => routines!.adopt(id, owner, seen) },
   isTriggerSchedule: (schedule) => isTriggerSchedule(schedule as Parameters<typeof isTriggerSchedule>[0]),
   bindOwnedTrigger: (routine) => bindOwnedTrigger(routine),
   auditRunAs: (auth, routine, before) => auditRoutineRunAs(auth, routine, before),
@@ -34017,7 +33931,7 @@ try {
 setInterval(() => { void feedbackService.tick().catch(() => {}); }, 5 * 60_000).unref();
 ROUTES.push(createFeedbackRoutes({ dataDir: DATA_DIR, service: feedbackService, actorPrincipalId }));
 ROUTES.push(createBotsMessagesRoutes({
-  codeChangeScope, codeChangePrincipal,
+  codeChangeScope, codeChangePrincipal, botmailConfined,
   feedback: feedbackService,
   // #3471: a waiting card skipped (never a deny): closed, the turn told
   skipWaitingCard: (threadId: string, requestId: string) => waitingCardSkip.skipCard(threadId, requestId),
@@ -34276,7 +34190,7 @@ ROUTES.push(createGroupOrderRoutes({
   visibleFor: (auth) => visibleTo(viewerFor(auth, "/api/groups/order")),
 }));
 ROUTES.push(createGroupsHttpRoutes({
-  store,
+  store, botmailConfined,
   dataDir: DATA_DIR,
   roomMemberContexts,
   visibleFor: (auth, path) => visibleTo(viewerFor(auth, path)),
@@ -35146,7 +35060,7 @@ ROUTES.push(createBotAvatarGenerateRoutes({
   personLanguage: (principalId) => personLanguageCode(languageOfPerson(principalId)),
   wireBot, broadcast,
 }));
-ROUTES.push(createBotObservabilityRoutes({ store, DATA_DIR, EVENTS_DIR, ownerOrAdminOf, computerOwner }));
+ROUTES.push(createBotObservabilityRoutes({ store, ownerOrAdminOf, computerOwner }));
 ROUTES.push(createFleetRoutes({ entitled, fleetSocketPath, fleetAvailable, fleetRequest }));
 ROUTES.push(createBotSecretCardRoutes({
   getConfig: () => cfg, provideSecretFromPhone, secretMessage, phoneSecretSubmissions, phoneSecretSubmissionKey, resumeSecretCard, currentSecretState, saveCustomSecret, saveProductKey: saveProductKeyCard,
@@ -35930,7 +35844,7 @@ const startTurnRunner = createStartTurn({
   markWorkspaceUse,
   deliverMcpResult: createDeliverMcpResult({
     exists: (bot, thread) => Boolean(store.taskByThread(bot, thread)),
-    busy: threadBusy, startTurn,
+    busy: threadBusy, startTurn, setOff: botmailConfined.setOff,
   }),
   mcpCallTimeoutMinutes,
   messageFileRootsForThread,
@@ -36291,7 +36205,7 @@ await loadOutboundFeatures(SERVER_ROOT, {
     const person = principals.byId(principalId);
     return person?.subject && person.subject.iss === IDENTITY.issuer ? person.subject.sub : null;
   },
-  wake: (botId, threadId, messageId, prompt) => dispatchSecretResume({ botId, threadId, messageId, label: "outbound", outcome: "provided", prompt }),
+  wake: createWakeFromOutbound(getLeafHost),
   // Auto (and Full) may skip the per-call request card after the one-time consent
   approvalMode: (botId, threadId) => {
     const bot = store.projectBotForTask(botId, threadId) ?? store.bot(botId);
@@ -36389,10 +36303,8 @@ try {
 } catch (error) {
   console.warn(`attachments: startup partial cleanup failed: ${error instanceof Error ? error.message : String(error)}`);
 }
-// The minute timer: the short sweeps that run every 60 s share one timer, so
-// the server keeps to the #4250 timer budget (server/routines/probe-engine-wiring.test.ts,
-// #4608). Each sweep fails on its own and never stops the others.
 setInterval(() => {
+  try { sweepThreadFollowUps(); } catch (error) { reportBackgroundError(error); }
   try { cleanupResumableUploads(Date.now(), recoverArchiveUpload); } catch { /* Retry the next sweep. */ }
   try { bookingOutcome.sweep(); } catch (error) { reportBackgroundError(error); }
   void hostComputers.sweep().catch(reportBackgroundError);
@@ -36423,7 +36335,7 @@ for (const row of chatFollowups()) {
   // The aside lane is gone: a peer's words reach a teammate through the
   // runtime now. A row it left behind is dropped, never run.
   if (row.kind === "aside") { settleChatFollowups([row.id], null); continue; }
-  if (row.status !== "dispatching" && row.status !== "interrupted") continue;
+  if (row.kind === "scheduled" || (row.status !== "dispatching" && row.status !== "interrupted")) continue; // #9810: what a restore paused keeps its words, unposted
   const owned = row.kind === "channel"
     ? Boolean(store.groupByThread(row.threadId)?.id === row.ownerId)
     : Boolean(store.taskByThread(row.ownerId, row.threadId));
@@ -36432,9 +36344,8 @@ for (const row of chatFollowups()) {
   const messages = store.messagesFor(row.threadId);
   const recovered = messages.find((message) => message.queueId === row.id && message.role === "user") ?? store.appendMessage(row.threadId, {
     role: "user", kind: "text", text: row.payload.text, replyToId: row.payload.replyToId,
-    sendId: row.payload.sendId, queueId: row.id, sender: row.payload.sender,
-    ...(row.kind === "channel" ? { channelMode: row.payload.mode, via: row.payload.via } : {}),
-    ...(row.kind === "bot" ? spokenLineFields(row.payload.via, row.payload.callId) : {}),
+    sendId: row.payload.sendId, queueId: row.id, sender: row.payload.sender, ...queuedLineMarks(row.payload),
+    ...(row.kind === "channel" ? { channelMode: row.payload.mode, via: row.payload.via } : spokenLineFields(row.payload.via, row.payload.callId)),
   });
   // Nor as a message a resumed session has not seen: count it as handed.
   const recoveredTask = row.kind !== "channel" ? store.taskByThread(row.ownerId, row.threadId) : undefined;

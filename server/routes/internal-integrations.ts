@@ -195,7 +195,7 @@ export interface InternalIntegrationsDeps {
   githubPostCard?(principalId: string, threadId: string, start: { userCode: string; verificationUri: string; expiresAt: number }, from?: Record<string, unknown>): string | undefined;
   credentialConfigured(credentialId: CredentialTargetId): boolean;
   /** Swap secretRef values in an add_mcp_server body before it is saved. */
-  redeemMcpBody?<T>(body: T, botId: string, threadId: string): { ok: true; value: T; commit(): void } | { ok: false; error: string };
+  redeemMcpBody?<T>(body: T, botId: string, threadId: string, turn: string): { ok: true; value: T; commit(): void } | { ok: false; error: string };
   /** #8623: whether this bot may use this vault item in this conversation,
    * by the vault's own grant rule (CredentialVault.granted). */
   mcpKeyGranted?(itemId: string, botId: string, threadId: string): boolean;
@@ -332,7 +332,7 @@ export function createInternalIntegrationsRoutes(deps: InternalIntegrationsDeps)
         return json(res, 200, { name: asked.name, restarted: true, personal: true, text: `Restarted MCP server ${asked.name}. Its saved keys stay. ${RESTART_WHEN}` });
       }
       if (asked.action !== "add") return json(res, 400, { error: RESTART_UNKNOWN_ACTION });
-      const redeemed = deps.redeemMcpBody?.(asked.body, sender.id, threadId);
+      const redeemed = deps.redeemMcpBody?.(asked.body, sender.id, threadId, capability.generation);
       if (redeemed && !redeemed.ok) return json(res, 400, { error: redeemed.error });
       const input = personalMcpInputFromAgent(redeemed ? redeemed.value : asked.body);
       if (typeof input === "string") return json(res, 400, { error: input });
@@ -406,7 +406,7 @@ export function createInternalIntegrationsRoutes(deps: InternalIntegrationsDeps)
         let body = asked.body;
         let commitRedeem: (() => void) | undefined;
         if (deps.redeemMcpBody) {
-          const redeemed = deps.redeemMcpBody(body, sender.id, capability.threadId);
+          const redeemed = deps.redeemMcpBody(body, sender.id, capability.threadId, capability.generation);
           if (!redeemed.ok) return json(res, 400, { error: redeemed.error });
           body = redeemed.value;
           commitRedeem = redeemed.commit;

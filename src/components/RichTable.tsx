@@ -242,15 +242,15 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
       data-filtered={revealTools && query.trim() ? "" : undefined}
       className="group/table rich-table my-2 w-fit min-w-[min(100%,var(--chat-prose-max))] max-w-full overflow-hidden rounded-lg border border-hairline/50 bg-panel text-ink">
       <div data-block-tools="" className="flex flex-wrap items-center gap-1.5 border-b border-hairline/40 bg-inset px-2.5 py-1.5 text-[11px] text-ink-secondary">
-        <Table2 size={12} aria-hidden="true" className="shrink-0" />
-        <span className="me-auto tabular-nums text-ink" aria-live="polite" data-testid="rich-table-rows">
+        <Table2 size={12} aria-hidden="true" data-block-part="" className="shrink-0" />
+        <span data-block-part="" className="me-auto tabular-nums text-ink" aria-live="polite" data-testid="rich-table-rows">
           {query && order.length !== model.rows.length
             ? t("rich.table.filtered", { shown: order.length, count: model.rows.length })
             : tableRowLabel(model.rows.length)}
         </span>
         <BlockActions zone={revealTools ? "tableTools" : undefined}>
           {filterable && (
-            <label key="filter" className="flex min-w-0 items-center gap-1 rounded border border-hairline/40 bg-panel px-1.5 py-0.5 focus-within:ring-2 focus-within:ring-accent/50">
+            <label key="filter" data-block-part="" className="flex min-w-0 items-center gap-1 rounded border border-hairline/40 bg-panel px-1.5 py-0.5 focus-within:ring-2 focus-within:ring-accent/50">
               <Search size={11} aria-hidden="true" />
               <input
                 type="search"
@@ -264,6 +264,7 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
           )}
           <button key="csv"
             type="button"
+            data-block-part=""
             onClick={() => void copy("csv", tableToCsv(headerText, shownText))}
             className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
             aria-label={copied === "csv" ? t("rich.copied") : t("rich.table.copyCsv")}
@@ -274,6 +275,7 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
           </button>
           <button key="markdown"
             type="button"
+            data-block-part=""
             onClick={() => void copy("md", tableToMarkdown(headerText, shownText, model.align))}
             className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
             aria-label={copied === "md" ? t("rich.copied") : t("rich.table.copyMarkdown")}
@@ -285,6 +287,7 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
           {!large && (
             <button key="fullscreen"
               type="button"
+              data-block-part=""
               onClick={(event) => setFullscreen(event.currentTarget)}
               className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
               aria-label={t("rich.table.fullscreen")}

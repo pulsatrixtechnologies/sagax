@@ -34,7 +34,7 @@ describe("#4250 step b: the checklist is a routine's pre-check", () => {
 
   it("the routine follows HEARTBEAT.md: at start, on each journaled edit, and within the hour on a pass the server already makes", () => {
     expect(source).toMatch(/heartbeat\.syncAll\(\)/);
-    expect(routinesSource).toMatch(/onMemoryChange\(\(botId, path\) => \{\n\s*if \(path === HEARTBEAT_PATH\) heartbeat\.sync\(botId\);/);
+    expect(routinesSource).toMatch(/onMemoryChange\(\(botId, path, written\) => \{ if \(path === HEARTBEAT_PATH\) heartbeat\.written\(botId, written\);/);
     expect(source).toMatch(/briefCardsPass\(\);[\s\S]{0,600}heartbeat\.syncDue\(\)/);
   });
 

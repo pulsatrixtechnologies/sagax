@@ -1103,6 +1103,16 @@
       "owner": "unassigned",
       "reason": "Failing when the list was first filled by https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607.",
       "since": "2026-11-11"
+    },
+    {
+      "file": "server/encryption/content-at-rest.test.ts",
+      "test": "migration > files: plain to sealed to plain, every byte the same",
+      "platforms": [
+        "windows-latest"
+      ],
+      "owner": "unassigned",
+      "reason": "Windows 100ns timestamps do not survive the seal's restore: statSync reports mtimeMs as a double (about 0.0005 ms apart at this epoch) and fs.utimes takes seconds, so the restored file's mtime lands a few 100ns ticks off and exact equality cannot hold. The restore code is unchanged since 0.8.36 and no Windows run executed this file before #8479; its three siblings above have been listed since 2026-11-11.",
+      "since": "2026-12-23"
     }
   ],
   "seeded": "https://github.com/pulsatrixtechnologies/sagax/actions/runs/42945073607"

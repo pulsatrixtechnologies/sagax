@@ -110,7 +110,7 @@ export function RoomMessageItem({
   state: Pick<ReturnType<typeof useStore>["state"], "config" | "bots" | "routines" | "instances">;
   dispatch: ReturnType<typeof useStore>["dispatch"];
 }): ReactNode {
-  const user = m.role === "user";
+  const user = m.role !== "bot";
   const { author, joinsAbove, joinsBelow } = run;
   const newCluster = !joinsAbove;
   const mine = author.kind === "self";

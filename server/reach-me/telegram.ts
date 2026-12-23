@@ -11,7 +11,8 @@
 // - Out: sendMessage to that chat (free).
 // - Back: a message of that chat goes to `onReply` (the reach-me service
 //   answers the card when it starts with an open code) and the person gets a
-//   short acknowledgement. Messages of any other chat are dropped unread.
+//   short acknowledgement. Messages of any other chat are dropped unread,
+//   except a Telegram group the person linked to a team (./telegram-groups.ts).
 // - The token is never logged, never in an answer, an audit row or a prompt.
 import { randomBytes } from "node:crypto";
 
@@ -19,7 +20,10 @@ import { composeReachText, reachAckText, type ReachChannel, type ReachOutbound, 
 import type { ReachMeSecrets } from "./secrets.ts";
 import type { ReachReplyOutcome } from "./service.ts";
 import type { ReachMeStore, ReachTelegramLink } from "./store.ts";
+import { TelegramGroups, type TelegramGroupMessage, type TelegramTeams } from "./telegram-groups.ts";
 import { reportBackgroundError } from "../background-error.ts";
+
+export { telegramTeamRooms } from "./telegram-groups.ts";
 
 export const TELEGRAM_API = "https://api.telegram.org";
 export const TELEGRAM_LINK_TTL_MS = 15 * 60_000;
@@ -36,19 +40,23 @@ export interface ReachTelegramDeps {
   fetch?: typeof fetch;
   now?(): number;
   log?(line: string): void;
+  /** Teams a Telegram group can be linked to. */
+  teams?: TelegramTeams;
   /** setInterval by default; tests drive `poll` by hand. */
   schedule?(run: () => void, ms: number): () => void;
 }
 
 type TelegramUpdate = {
   update_id: number;
-  message?: { chat?: { id?: number; type?: string }; text?: string };
+  message?: Omit<TelegramGroupMessage, "chat"> & { chat?: { id?: number; type?: string; title?: string } };
 };
 
 export type TelegramConnect = { ok: true; username: string; link: string } | { ok: false; error: string; status: number };
 
 export class ReachTelegram {
   private readonly deps: ReachTelegramDeps;
+  /** Telegram groups linked to teams; null where the server gave no teams. */
+  readonly groups: TelegramGroups | null;
   private readonly fetcher: typeof fetch;
   private readonly now: () => number;
   private readonly log: (line: string) => void;
@@ -62,6 +70,7 @@ export class ReachTelegram {
     this.fetcher = deps.fetch ?? fetch;
     this.now = deps.now ?? Date.now;
     this.log = deps.log ?? ((line) => console.log(line));
+    this.groups = deps.teams ? new TelegramGroups({ settings: deps.settings, teams: deps.teams, language: deps.language, now: this.now, wake: () => this.ensurePolling() }) : null;
   }
 
   private async call(token: string, method: string, body: Record<string, unknown>): Promise<{ ok: boolean; result?: unknown; status: number }> {
@@ -106,11 +115,12 @@ export class ReachTelegram {
   }
 
   /** What the screen shows: the bot's @username and whether the chat is linked. */
-  view(person: string, botId: string): { connected: boolean; username?: string; linking: boolean } {
+  view(person: string, botId: string): { connected: boolean; username?: string; linking: boolean; groups?: Array<{ team: string; name: string; title: string }> } {
     const link = this.deps.settings.telegram(person, botId);
     const token = this.deps.secrets.telegramToken(person, botId);
     if (!link || !token) return { connected: false, linking: false };
-    return { connected: link.chatId !== undefined, username: link.username, linking: link.chatId === undefined && Boolean(link.linkCode) && (link.linkExpiresAt ?? 0) > this.now() };
+    const groups = this.groups?.list(person, link) ?? [];
+    return { connected: link.chatId !== undefined, username: link.username, linking: link.chatId === undefined && Boolean(link.linkCode) && (link.linkExpiresAt ?? 0) > this.now(), ...(groups.length ? { groups } : {}) };
   }
 
   channel(): ReachChannel {
@@ -144,13 +154,13 @@ export class ReachTelegram {
     this.stop = schedule(() => void this.poll().catch(reportBackgroundError), TELEGRAM_POLL_MS);
   }
 
-  /** What waits on Telegram right now: links to finish and chats with an open card. */
+  /** What waits on Telegram right now: links to finish, chats with an open card, linked groups. */
   private watched(): Array<{ person: string; botId: string; link: ReachTelegramLink; token: string }> {
     const at = this.now();
     const out: Array<{ person: string; botId: string; link: ReachTelegramLink; token: string }> = [];
     for (const { person, botId, link } of this.deps.settings.telegramLinks()) {
       const linking = link.chatId === undefined && Boolean(link.linkCode) && (link.linkExpiresAt ?? 0) > at;
-      if (!linking && !(link.chatId !== undefined && this.deps.waiting(person, botId))) continue;
+      if (!linking && !(link.chatId !== undefined && this.deps.waiting(person, botId)) && !this.groups?.waits(botId, link)) continue;
       const token = this.deps.secrets.telegramToken(person, botId);
       if (token) out.push({ person, botId, link, token });
     }
@@ -186,6 +196,11 @@ export class ReachTelegram {
       this.offsets.set(key, update.update_id + 1);
       const chat = update.message?.chat;
       const text = typeof update.message?.text === "string" ? update.message.text : "";
+      if (chat && typeof chat.id === "number" && (chat.type === "group" || chat.type === "supergroup")) {
+        const chatId = chat.id;
+        await this.groups?.receive(entry.person, update.message as TelegramGroupMessage, (reply) => this.call(entry.token, "sendMessage", { chat_id: chatId, text: reply }));
+        continue;
+      }
       if (!chat || typeof chat.id !== "number" || chat.type !== "private" || !text) continue;
       const link = this.deps.settings.telegram(entry.person, entry.botId);
       if (!link) return;

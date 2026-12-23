@@ -993,7 +993,7 @@ export interface WireMessage extends WaitLineField {
    * the durable return path offers once (#4842, #4861, #4862). */
   teamReport?: boolean;
   id: string;
-  role: "bot" | "user";
+  role: import("./outside-line.ts").MessageRole;
   kind: "text" | "options" | "activity" | "screen" | "video" | "secret" | "productKey" | "signin" | "routine.run" | "goal.run" | "digest" | "compaction" | "access" | "nudge" | "call" | "widget" | "app" | "routines" | "roster";
   text?: string;
   /** #4507: a bot's `text` with its record links

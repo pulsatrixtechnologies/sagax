@@ -22,6 +22,7 @@ import { closeMessageDb,
   openApprovalCardMessages,
   openPendingInboxCards,
   personWroteAfter,
+  probeMessageDb,
   latestSaidByBot,
   readMessageText,
   readLatestMessageText,
@@ -67,6 +68,19 @@ describe("message-db", () => {
     expect(recallMessages("quarterly figures", ["t-room"])[0]).toMatchObject({ outside: true });
     insertMessage("t-room", msg("p1", "mine", { at: 200 }));
     expect(personWroteAfter("t-room", 1)).toBe(true);
+  });
+
+  it("keeps one supervisor row across probes without changing messages", () => {
+    insertMessage("t-a", msg("a1", "hello"));
+    probeMessageDb();
+    probeMessageDb();
+    const reader = new DatabaseSync(join(DATA_DIR, "messages.db"), { readOnly: true });
+    try {
+      expect(reader.prepare("SELECT id FROM supervisor_probe").all()).toEqual([{ id: 1 }]);
+      expect(reader.prepare("SELECT id FROM messages").all()).toEqual([{ id: "a1" }]);
+    } finally {
+      reader.close();
+    }
   });
 
   // 2026-11-03 (audit S-5): the workspace tidy looked up to 400 fragments

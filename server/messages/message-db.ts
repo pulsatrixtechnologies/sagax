@@ -23,12 +23,15 @@ import { MessageSearchWorker } from "../message-search-worker.ts";
 import { authorNameSql, recalledFrom, messageThreadIdsInDatabase, newestAtsInDatabase, searchMessagesInDatabase, type SealedKeyMaterial, type SearchHit } from "./message-search-query.ts";
 import { cjkSearchText, cjkTokenParts, ftsPhrase, hasCjk, withoutSearchMarks } from "./cjk-search.ts";
 import { reportBackgroundError } from "../background-error.ts";
+import { ensureMessageSchema, probeDatabase } from "./message-db-schema.ts";
 import { ensureMemoryIndex } from "./message-db-memory-index.ts";
 import { countThreadRowsUpTo, deleteThreadRows, deleteThreadRowsInRange } from "./thread-rows-delete.ts";
 import { createAttachmentNameIndex } from "./message-db-attachment-names.ts";
 export type { SearchHit } from "./message-search-query.ts";
 import { CHECK_RUN_CARD, ensureRecallIndex, ensureSealedSchema, OPEN_WAITING_ROW, SEALED_UNPROJECTED } from "./message-db-sealed-schema.ts";
 export { describeMissingFts5 } from "./message-db-sealed-schema.ts";
+
+export const probeMessageDb = () => probeDatabase(db());
 
 const DB_FILE = () => join(DATA_DIR, "messages.db");
 
@@ -56,55 +59,7 @@ function open(): DatabaseSync {
   const db = new DatabaseSync(file);
   db.exec("PRAGMA journal_mode = WAL");
   db.exec("PRAGMA synchronous = NORMAL");
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS messages (
-      thread_id TEXT NOT NULL,
-      id TEXT NOT NULL,
-      at INTEGER NOT NULL,
-      role TEXT NOT NULL,
-      kind TEXT NOT NULL,
-      text TEXT,
-      json TEXT NOT NULL,
-      PRIMARY KEY (thread_id, id)
-    );
-    CREATE INDEX IF NOT EXISTS messages_thread ON messages(thread_id);
-    -- at is not part of the primary key, so newest-per-thread reads cannot
-    -- walk these rows in time order on messages_thread. Created on every
-    -- open, including a database that already has messages.
-    CREATE INDEX IF NOT EXISTS messages_thread_at ON messages(thread_id, at);
-    -- kind-filtered scans: working goal runs and similar.
-    CREATE INDEX IF NOT EXISTS messages_kind ON messages(kind);
-    CREATE TABLE IF NOT EXISTS thread_state (
-      thread_id TEXT PRIMARY KEY,
-      active_leaf_id TEXT
-    );
-    CREATE TABLE IF NOT EXISTS thread_reads (
-      thread_id TEXT NOT NULL,
-      participant_id TEXT NOT NULL,
-      message_id TEXT NOT NULL,
-      at INTEGER NOT NULL,
-      PRIMARY KEY (thread_id, participant_id)
-    );
-    CREATE TABLE IF NOT EXISTS chat_followups (
-      id TEXT PRIMARY KEY,
-      kind TEXT NOT NULL,
-      owner_id TEXT NOT NULL,
-      thread_id TEXT NOT NULL,
-      send_id TEXT,
-      status TEXT NOT NULL,
-      payload TEXT NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS chat_followups_receipt ON chat_followups(kind, owner_id, thread_id, send_id);
-    -- deleteThread / rebind followups by thread alone (receipt index is kind-led).
-    CREATE INDEX IF NOT EXISTS chat_followups_thread ON chat_followups(thread_id);
-    CREATE TABLE IF NOT EXISTS command_receipts (
-      kind TEXT NOT NULL,
-      key TEXT NOT NULL,
-      at INTEGER NOT NULL,
-      result TEXT NOT NULL,
-      PRIMARY KEY (kind, key)
-    );
-  `);
+  ensureMessageSchema(db);
   ensureRecallIndex(db);
   ensureMemoryIndex(db);
   ensureSealedSchema(db);
@@ -988,8 +943,8 @@ export function runContentMigration(budgetMs = 8): { done: boolean } {
   return { done: false };
 }
 
-export interface FollowupPayload extends Pick<Message, "typed" | "pressedOn"> {
-  text: string; confined?: true; // set off by a confined turn (index-leaves/botmailConfined.ts setOff)
+export interface FollowupPayload extends Pick<Message, "typed" | "pressedOn" | "unproven" | "unprovenBy"> {
+  text: string; confined?: import("../../shared/confined-by.ts").ConfinedBy; // set off by a confined turn (index-leaves/botmailConfined.ts setOff)
   prompt?: string;
   replyToId?: string;
   sendId?: string;

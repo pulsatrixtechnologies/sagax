@@ -1314,7 +1314,10 @@ describe("the wiring this file copies", () => {
   });
 
   it("the route gate asks the secrets verdict for the calling turn, and so do the three uses wired outside the routes", () => {
-    expect(read("../request-pipeline/run-internal.ts")).toContain("host.botmailConfined.secrets?.(internalCapability.threadId, internalCapability.generation) !== false");
+    // read before any route runs, and refused there
+    expect(read("../request-pipeline/run-internal.ts")).toContain("const confined = confinedInternalCall(host, internalCapability, path, method);\n    if (confined.refusal) {\n      json(res, 403, confined.refusal);\n      return true;");
+    expect(read("../request-pipeline/unproven-action.ts")).toContain("const { threadId, generation, kind } = capability;");
+    expect(read("../request-pipeline/unproven-action.ts")).toContain("if (refusal && (secret ? host.botmailConfined.secrets?.(threadId, generation) !== false : !asksInApp)) {");
     const index = read("../index.ts");
     // command variables, for the person whose keys they are, and the turn each caller names
     expect(index).toContain("return confinedSecretUses.commandVariables(botId, threadId, principalId, turn);");
@@ -1441,7 +1444,7 @@ describe("the three uses outside the secret routes answer the calling turn, neve
     expect(own.requestPurchase(buy("https://other.example.test/pay")).ok).toBe(true);
     expect(s.vault.pendingPurchases(ADA)).toHaveLength(1);
     // a bot in Full access keeps Full in a turn a trigger confines (the stored level is not lowered) ...
-    const level = (stored: "full" | "auto") => turnApprovalLevel({ level: stored, orgDeniesFull: false, memberOwned: false, memberLevelAllowed: true, guest: false, mail: true, peerInitiated: false, engineRuns: () => true });
+    const level = (stored: "full" | "auto") => turnApprovalLevel({ level: stored, orgDeniesFull: false, memberOwned: false, memberLevelAllowed: true, guest: false, mail: true, unproven: false, peerInitiated: false, engineRuns: () => true });
     expect(level("full")).toBe("full");
     expect(level("auto")).toBe("ask");
     // ... so its purchase is approved at once under Full access, on any site, with no card to answer

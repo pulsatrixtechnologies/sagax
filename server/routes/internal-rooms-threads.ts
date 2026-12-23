@@ -226,7 +226,7 @@ export async function handleInternalThreads(call: InternalRoomsCall): Promise<ty
   if (target.id === from.id) {
     const inherited = parentThreadModel(from.id, fromThreadId);
     // a thread a confidential conversation opens is confidential, its owner's
-    const task = store.createTask(from.id, title, false, projectId, { botId: from.id, name: from.name, at: Date.now() },
+    const task = store.createTask(from.id, title, false, projectId, { botId: from.id, name: from.name, at: Date.now(), ...call.botmailConfined?.setOff({ threadId: fromThreadId }) },
       readOnly ? "ask" : inherited.approvalMode, openedThreadOwner(from, fromThreadId, from), inherited.modelSelection, false, undefined, store.isConfidentialThread(fromThreadId));
     if (!task) return json(res, 500, { error: "couldn't create that thread" });
     if (autoWorkspace) store.patchTask(from.id, task.threadId, { autoWorkspace });
@@ -272,7 +272,7 @@ export async function handleInternalThreads(call: InternalRoomsCall): Promise<ty
   }
   // nothing of a confidential conversation is handed to another bot
   if (store.isConfidentialThread(fromThreadId)) return json(res, 403, { error: CONFIDENTIAL_PEER_REFUSED, code: "confidential_thread" });
-  const task = store.createTask(target.id, title, false, projectId, { botId: from.id, name: from.name, at: Date.now() }, undefined, openedThreadOwner(from, fromThreadId, target));
+  const task = store.createTask(target.id, title, false, projectId, { botId: from.id, name: from.name, at: Date.now(), ...call.botmailConfined?.setOff({ threadId: fromThreadId }) }, undefined, openedThreadOwner(from, fromThreadId, target));
   if (!task) return json(res, 500, { error: "couldn't create that thread" });
   // The work is still for the person whose request the opener is on.
   threadStarters.set(task.threadId, openerFrom(fromThreadId));

@@ -20,6 +20,7 @@ import { serverAddress } from "@/lib/org-join";
 import { readPreferences } from "@/lib/user-preferences-sync";
 import { api } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
+import { OutsideImage } from "../OutsideImage";
 import { inputClass, PrimaryButton } from "./beats/shared";
 
 function localStorageOrNull(): Pick<Storage, "getItem" | "setItem" | "removeItem"> {
@@ -151,7 +152,7 @@ export function LaunchScreen({
         <div className="flex shrink-0 flex-col items-center">
           <div className="welcome-maus flex shrink-0">
             {logo ? (
-              <img src={logo} alt="" width={72} height={72} className="h-[72px] w-[72px] object-contain" />
+              <OutsideImage src={logo} alt="" width={72} height={72} className="h-[72px] w-[72px] object-contain" />
             ) : (
               <PulsatrixMark size={72} ground="app" />
             )}

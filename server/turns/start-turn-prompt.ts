@@ -43,7 +43,7 @@ function fillToolPurposes(state: TurnState): void {
     driverKind: state.instance.driverKind,
     compact: state.compactPrompt?.agents,
     knownUse: state.agentsKnownUse,
-    guestConfined: state.guestConfined,
+    guestConfined: state.engineConfinement === "confined",
     tools: state.instance.config?.tools,
   });
   const cues = toolPurposeLines(listingEnv);

@@ -358,6 +358,10 @@ back (`place_phone_call` mode `conversation`). Spec: section 10 of
   bridge, and the socket decides anyway. The ticket names one person; the
   socket acts as that person, on a bot the app's own `target` check lets
   them use.
+- The socket takes a proven caller only: its `start` says how the line
+  recognized the person (`identifiedBy`, `docs/code/reach.md`); without a
+  proof it answers `caller_unproven` and the line goes on with its own voice,
+  whose requests are confined.
 - The socket is answered in time: a `ready` or a refusal within
   `ANSWER_MS` of its `start`, under the wait of the service that owns the
   line. A voice slow to show (sources that do not list, a greeting that

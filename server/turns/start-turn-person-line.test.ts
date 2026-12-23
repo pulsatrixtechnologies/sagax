@@ -16,6 +16,10 @@ describe("the person's own line (answers a parked question)", () => {
   it.each([{ coordination: true }, { cardContinuation: true }, { automationSource: "routine" }, { peerAsk: { name: "Peer" } }, { editedMessageId: "m1" }])("is never automation or a peer: %j", (opts) => {
     expect(isPersonOwnLine(line(opts), isAct)).toBe(false);
   });
+  it("is never a line nothing proves they sent, sent now or waited in the queue", () => {
+    expect(isPersonOwnLine(line({ unproven: true }), isAct)).toBe(false);
+    expect(isPersonOwnLine(line({}, { userMessage: { unproven: true } }), isAct)).toBe(false);
+  });
   it("is never a warm-up or a deeper hop", () => {
     expect(isPersonOwnLine(line({}, { warmOnly: true }), isAct)).toBe(false);
     expect(isPersonOwnLine(line({}, { commsDepth: 1 }), isAct)).toBe(false);

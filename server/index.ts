@@ -10354,7 +10354,7 @@ const mcpOAuth = new McpOAuthManager({
     if (mcpOAuthKey?.kind === "key") return mcpOAuthKey;
     mcpOAuthKey = resolveVaultKey(DATA_DIR);
     return mcpOAuthKey;
-  })
+  }), publicUrl
 });
 /** Why the organisation refuses this instance for bots, or undefined. */
 function policyModelRefusal(instance: { instanceId: string; driverKind: string }): string | undefined {

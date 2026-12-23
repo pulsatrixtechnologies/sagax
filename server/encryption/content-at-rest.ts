@@ -39,7 +39,6 @@ import {
   readFileSync,
   readSync,
   readdirSync,
-  realpathSync,
   renameSync,
   statSync,
   unlinkSync,
@@ -49,10 +48,11 @@ import {
   type Stats,
 } from "node:fs";
 import { appendFile, chmod, link, lstat, open as openHandle, rename, unlink, utimes, type FileHandle } from "node:fs/promises";
-import { basename, dirname, join, relative, sep } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { Readable } from "node:stream";
 
 import { DATA_DIR } from "../config.ts";
+import { rootOfPath } from "./content-at-rest-path.ts";
 import { ContentSealError } from "./content-crypto.ts";
 import type { ExportedContentKey } from "../content-export.ts";
 import { ContentKeyUnavailable, WORKSPACE_OWNER, type LiveKey } from "./content-keys.ts";
@@ -174,29 +174,8 @@ export function registerAtRestRoot(root: AtRestRoot): void {
   scheduleAtRest();
 }
 
-const realRoots = new Map<string, string>();
-function realDir(dir: string): string {
-  let real = realRoots.get(dir);
-  if (real === undefined) {
-    try { real = realpathSync(dir); } catch { return dir; }
-    realRoots.set(dir, real);
-  }
-  return real;
-}
-
-function under(dir: string, path: string): string | null {
-  const rel = relative(dir, path);
-  return rel && !rel.startsWith("..") && !rel.startsWith(sep) && !/^[A-Za-z]:/.test(rel) ? rel.split(sep).join("/") : null;
-}
-
-/** The root a path is in, by its spelling or by the root's real path (a
- * caller that resolved links, /var and /private/var on macOS). */
 function rootOf(path: string): { root: AtRestRoot; relativePath: string } | null {
-  for (const root of roots) {
-    const rel = under(root.dir, path) ?? under(realDir(root.dir), path);
-    if (rel) return { root, relativePath: rel };
-  }
-  return null;
+  return rootOfPath(path, roots);
 }
 
 /** The context a file at `path` is sealed under: what it is, so a sealed

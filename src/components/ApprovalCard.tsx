@@ -98,7 +98,7 @@ export function approvalCardOutcome(card: OptionCardData): string | undefined {
   if (card.undone === true) return t("approval.status.undone");
   const isProposal = Boolean(card.routineRequest || card.skillRequest || card.profileRequest || card.modelRequest || card.ruleRequest || card.teamSetupRequest);
   if (card.answered !== "allow") return card.teamSetupRequest?.suggestion ? t("approval.status.notNow") : isProposal ? t("approval.status.cancelled") : t("approval.status.denied");
-  if (card.teamSetupRequest) return card.teamSetupRequest.deletion ? "Bot deleted" : card.teamSetupRequest.pluginImport ? t("approval.status.teamImported") : "Team setup applied";
+  if (card.teamSetupRequest) return card.teamSetupRequest.deletion ? t("approval.status.botDeleted") : card.teamSetupRequest.pluginImport ? t("approval.status.teamImported") : t("approval.status.teamSetupApplied");
   const routineAction = card.routineRequest?.operation.action;
   if (routineAction === "rotate_webhook_key") return t("approval.status.routineUpdated");
   if (routineAction) return t(ROUTINE_SETTLED_LABEL[routineAction]);
@@ -473,6 +473,7 @@ export function ApprovalCard({
             : <X size={13} aria-hidden="true" className={pill?.tone === "danger" ? "text-danger" : "text-ink-tertiary"} />}
         </span>}
         label={pill?.label ?? outcome ?? ""}
+        keepLabel
         target={action ? action[0]!.toLocaleUpperCase() + action.slice(1) : undefined}
         extra={byVoice}
       >
@@ -528,6 +529,7 @@ export function ApprovalCard({
         data={{ "data-proposal-receipt": done ? "success" : "neutral" }}
         icon={done ? <Check size={13} aria-hidden="true" className="text-success" /> : <X size={13} aria-hidden="true" className="text-ink-tertiary" />}
         label={outcome ?? ""}
+        keepLabel
         target={proposalTarget(card)}
         extra={byVoice}
       >

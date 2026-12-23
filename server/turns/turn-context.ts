@@ -1,6 +1,7 @@
 import type { DriverKind } from "../contracts.ts";
 import { peerName } from "../peers/peer-roster.ts";
 import { wrapUntrusted } from "../../shared/safety-review.ts";
+import { historyLine } from "../../shared/outside-line.ts";
 import { replaysTranscriptNatively } from "../runtime/capabilities.ts";
 
 // Every driver built on createOpenAIChatRuntime gets its history via
@@ -97,7 +98,7 @@ export function buildRecoveryText(input: {
   return [
     RECOVERED_PREAMBLE,
     "",
-    ...input.transcript.map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.text}`),
+    ...input.transcript.map((m) => historyLine(m, "User", "Assistant")),
     "",
     "[Now reply to the user's latest message:]",
     "",
@@ -119,7 +120,7 @@ export function buildTurnContext(input: TurnContextInput): {
     turnText: [
       rewound ? REWOUND_PREAMBLE : externallyUpdated ? EXTERNAL_UPDATE_PREAMBLE : fresh ? FRESH_PREAMBLE : input.paused ? PAUSED_PREAMBLE : COMPACTED_PREAMBLE,
       "",
-      ...transcript.map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.text}`),
+      ...transcript.map((m) => historyLine(m, "User", "Assistant")),
       "",
       "[Now reply to the user's latest message:]",
       "",

@@ -33,7 +33,7 @@ describe("semantic recall beside FTS5", () => {
       search: () => [
         { source: "memory", label: "memory/places.md", snippet: "the quiet room upstairs", score: 2 },
         { source: "conversation", label: "t-private", threadId: "t-private", role: "user", snippet: "a private aside", score: 3 },
-        { source: "conversation", label: "t-ok", threadId: "t-ok", role: "assistant", snippet: "the quiet room is booked", score: 2, at: 7 },
+        { source: "conversation", label: "t-ok", threadId: "t-ok", role: "bot", snippet: "the quiet room is booked", score: 2, at: 7 },
       ],
     };
     setSemanticIndex(local);

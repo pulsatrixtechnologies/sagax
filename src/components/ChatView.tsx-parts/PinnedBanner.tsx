@@ -25,7 +25,7 @@ export function PinnedBanner({
   if (!pinned || pinned.kind !== "text") return null;
   const pinnedPeer = peerLine(pinned);
   const sender =
-    pinned.role === "user" ? (pinnedPeer?.name ?? t("chat.you")) : (pinned.from?.name ?? bot.name);
+    pinnedPeer?.name ?? (pinned.role === "user" ? t("chat.you") : (pinned.from?.name ?? bot.name));
   const text = citationPreviewText(pinnedPeer?.body ?? pinned.text ?? "").replace(/\s+/g, " ").trim();
   if (!text) return null;
   return (

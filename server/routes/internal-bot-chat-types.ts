@@ -64,13 +64,13 @@ export interface InternalBotChatStore {
   isConfidentialThread?(threadId: string): boolean;
   createTask(...args: unknown[]): { threadId: string; title: string } | null | undefined;
   deleteTask(botId: string, threadId: string): void;
-  workThread(botId: string, fromBotId: string, fromThreadId: string): { threadId: string; title?: string } | null | undefined;
+  workThread(botId: string, fromBotId: string, fromThreadId: string, confined?: import("../../shared/confined-by.ts").ConfinedBy): { threadId: string; title?: string } | null | undefined;
 }
 
 export interface InternalBotChatCoordinator {
   node(taskId: string): { status: string; result: string; executions: number; id?: string; botId?: string; threadId?: string; [key: string]: unknown } | null | undefined;
   has(taskId: string): boolean;
-  enqueue(...args: unknown[]): { node: { id: string; botId: string; threadId: string; status: string; [key: string]: unknown }; duplicate?: boolean; joined?: boolean };
+  enqueue(...args: unknown[]): { node: { id: string; botId: string; threadId: string; status: string; [key: string]: unknown }; duplicate?: boolean; joined?: boolean; answered?: boolean };
   tick(): void;
   endTurn(id: string, result: { ok: boolean; text: string }): void;
   status(id: string): AssignmentStatusView | undefined;

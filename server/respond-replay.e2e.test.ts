@@ -144,7 +144,10 @@ posixOnly("a replayed respond for a settled card", () => {
           client.until((frame) => frame.kind === "message.patch" && isCardFrame(frame) && frame.message.card.answered)));
         expect(settled.map((frame) => frame.message.card.answered)).toEqual(["allow", "allow"]);
         expect((await messages(bot.threadId)).find((m) => m.card?.requestId === requestId)?.card.answered).toBe("allow");
-        expect(await userDecisionsFor(requestId)).toHaveLength(1);
+        // The decision row is appended fire-and-forget, so it can land a
+        // moment after the card settles: wait for it, then count.
+        const decisions = await waitFor(() => userDecisionsFor(requestId).then((rows) => (rows.length ? rows : null)), 10_000);
+        expect(decisions, "the decision never reached the log").toHaveLength(1);
         expect(await undelivered(bot.threadId)).toHaveLength(0);
       } finally {
         secondClient.close();

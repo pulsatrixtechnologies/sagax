@@ -108,12 +108,15 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       ...SAGAX,
       id: "grok",
       pinnedAs: "rows",
+      settingsChoices: "tiles",
+      confirmActions: "equal",
       panelIcon: "gear",
       // #8693: the reference app picks the model itself, so this layout's box holds no model control
       // #8694: its reference shows the live voice control only while the box is empty; dictation stays with a draft
       composer: { ...SAGAX.composer, row: "inline", voice: "split", voiceWithDraft: "emptyOnly", model: "none", hideZeroContext: true },
       richBlockTools: "reveal",
       search: "split",
+      routineList: "compact",
       // #8697: this layout wears the desktop chords its reference app publishes (src/lib/layout-chords.ts)
       chords: "grok",
     });
@@ -204,7 +207,7 @@ describe("the message bar preference", () => {
 
   function Probe() {
     const layout = useInterfaceLayout();
-    return createElement("span", { "data-row": layout.composer.row }, layout.id);
+    return createElement("span", { "data-row": layout.composer.row, "data-model": layout.composer.model }, layout.id);
   }
   function mount() {
     host = document.createElement("div");
@@ -216,9 +219,13 @@ describe("the message bar preference", () => {
   it("defaults to compact, updates live and remembers the choice without changing presets", () => {
     mount();
     const row = () => host.querySelector("span")!.dataset.row;
+    const model = () => host.querySelector("span")!.dataset.model;
     expect(row()).toBe("inline");
+    // #10143: neither bar moves the model out of its row
+    expect(model()).toBe("bar");
     act(() => messageBar.set("expanded"));
     expect(row()).toBe("stacked");
+    expect(model()).toBe("bar");
     expect(localStorage.getItem(messageBar.key)).toBe("expanded");
     act(() => root.unmount());
     mount();

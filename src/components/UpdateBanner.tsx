@@ -21,9 +21,11 @@ import { desktopAppVersion } from "@/lib/app-links";
 import { brand } from "@/lib/brand";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
+import { declinedUpdateNoticeId, dismissNotice, readDismissals } from "@/lib/limit-notice-dismissals";
 import { useUpdaterState, type UpdaterState } from "@/lib/updater";
 import { useReportUpdateActivity } from "@/lib/update-activity";
 import { useUpdateCheckRequests, useUpdatePromptRequests } from "@/lib/update-prompt";
+import { useStoreOptional } from "@/state/store";
 import { ReleaseNotesBody } from "./ReleaseNotesMarkdown";
 import { CountPill, DialogFrame, DialogLayer, GROUP_CARD, PILL, PRIMARY_PILL } from "./SettingsPrimitives";
 
@@ -105,6 +107,7 @@ export function UpdateBanner({ noticesInStack = false }: { noticesInStack?: bool
   // The updater learns how many bots work: a restart warns or waits for them.
   useReportUpdateActivity();
   const s = useUpdaterState();
+  const person = useStoreOptional()?.state.config?.viewer?.principalId ?? null;
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [pending, setPending] = useState<"install" | "check" | null>(null);
   const [follow, setFollow] = useState<UpdateFollow>(null);
@@ -152,8 +155,14 @@ export function UpdateBanner({ noticesInStack = false }: { noticesInStack?: bool
   if (noticesInStack && !follow && (s.status === "downloaded" || s.status === "error")) return null;
   const key = `${s.status}:${s.version ?? ""}`;
   if (!follow && dismissed === key) return null;
+  const version = s.version?.trim() ?? "";
+  const asked = follow !== null || requests > 0;
+  // Later is kept with the sidebar notice, once per version. A check the
+  // person asked for, or the sidebar button, still opens that version.
+  if (view === "notes" && version && !asked && readDismissals(person).notice(declinedUpdateNoticeId(version))) return null;
 
   const dismiss = () => {
+    if (view === "notes" && version) dismissNotice(person, declinedUpdateNoticeId(version));
     setFollow(null);
     setDismissed(key);
   };

@@ -64,6 +64,7 @@ import { clipReadable, failureDetail, ROUTINE_STATUS_MARKER } from "../../shared
 import { stopCause } from "../drivers/engine-errors.ts";
 import { routineFailureText, routineRefusedStepsProblem, routineStepFailure, routineStepProblem } from "./routine-step-failure.ts";
 import { runHeldById } from "./routine-lookup.ts";
+import { adoptShownRoutine, noteRoutineApproval, routineAdoptionView, routineDefinitionPrint, routineOriginAtCreate, routineOriginView, routineRunDefinitions, watchRoutineWrite, withholdRoutineSecrets, type RoutineApprovalFacts, type RoutineWithheld, type RoutineWriteOrigin } from "./routine-origin.ts";
 import {
   evaluateRoutinePrecheck,
   isCodePrecheck,
@@ -216,6 +217,8 @@ export interface Routine {
   /** Slice 6: the principal this routine runs as (who wrote its work).
    * Absent: the target bot's owner (the coordinator for a room goal). */
   runAs?: string;
+  /** Server-private, never on the wire: who created it, who else changed it, its definition as the creator left it, the request they last approved on a card, and the write out of the app since which its runs read no saved secret (server/routines/routine-origin.ts). */
+  createdBy?: string; changedBy?: string; registered?: string; approved?: string; withheld?: RoutineWithheld;
   /** Slice 6: why the routine creates no runs until its person acts. */
   suspended?: RoutineSuspension;
   /** 2026-10-16: runs only while its person is there (server/routines/routine-away.ts).
@@ -815,7 +818,7 @@ export const ROUTINE_MEMORY_HINT_MAX_MS = 2_000;
 /** Slice 6: who writes a routine. `actorPrincipalId`: the signed-in person
  * (D5: whoever rewrites the work runs it); `runAs`: the person chosen in the
  * routine modal, already authorized by the route, which wins. */
-export interface RoutineWriteMeta {
+export interface RoutineWriteMeta extends RoutineWriteOrigin {
   actorPrincipalId?: string;
   runAs?: string;
   /** 2026-10-15: the conversation this change was made from (the person's
@@ -2187,7 +2190,7 @@ export class RoutineManager {
 
   private routineWithHealth(routine: Routine, runs: readonly RoutineRun[] = this.runsOfRoutine(routine.id)): Routine {
     const failures = this.failureStreakOf(routine, runs);
-    const { installedPackage: _installedPackage, ...visible } = cloneRoutine(routine);
+    const { installedPackage: _installedPackage, createdBy: _createdBy, changedBy: _changedBy, registered: _registered, approved: _approved, withheld: _withheld, ...visible } = cloneRoutine(routine);
     const week = weekRuns(runs, routine.id, this.now());
     return { ...visible, ...(failures ? { failureStreak: failures } : {}), ...(week ? { weekRuns: week } : {}) };
   }
@@ -2456,10 +2459,10 @@ export class RoutineManager {
     const id = randomUUID();
     const placed = clean.enabled ? this.placeInitial(id, clean.schedule, at, clean) : { start: null as number | null };
     if (clean.schedule.type === "cron" && clean.schedule.endDate && clean.enabled && placed.start === null) {
-      throw new Error("This schedule has no future runs. Choose a later end date or turn it off.");
+      throw new RoutineInputError("This schedule has no future runs. Choose a later end date or turn it off.");
     }
     if (clean.schedule.type === "interval" && clean.enabled && placed.start === null) {
-      throw new Error("This interval has no future runs. Choose a later end date or turn it off.");
+      throw new RoutineInputError("This interval has no future runs. Choose a later end date or turn it off.");
     }
     const routine: Routine = {
       id,
@@ -2468,12 +2471,15 @@ export class RoutineManager {
       // API cannot choose an arbitrary transcript as a reporting target.
       sourceThreadId: request?.threadId,
       ...(meta?.runAs || meta?.actorPrincipalId ? { runAs: meta.runAs || meta.actorPrincipalId } : {}),
+      ...routineOriginAtCreate(meta?.actorPrincipalId, meta?.fromFile === true, meta?.through),
       nextRunAt: placed.start,
       ...(placed.nominal != null ? { nominalRunAt: placed.nominal } : {}),
       createdAt: at,
       updatedAt: at,
     };
     const discardResults = this.applyResultsInput(routine, input.resultsThreadId);
+    if (routine.createdBy) { routine.registered = routineDefinitionPrint(routine); noteRoutineApproval(routine, meta?.approval); }
+    withholdRoutineSecrets(routine, { ...meta?.outside, request: request?.requestId });
     let foldersChanged = false;
     this.commitMutation(() => {
       this.routines.unshift(routine);
@@ -2594,10 +2600,10 @@ export class RoutineManager {
       nominalTouched = true;
     }
     if (clean.schedule.type === "cron" && clean.schedule.endDate && clean.enabled && nextRunAt === null) {
-      throw new Error("This schedule has no future runs. Choose a later end date or turn it off.");
+      throw new RoutineInputError("This schedule has no future runs. Choose a later end date or turn it off.");
     }
     if (clean.schedule.type === "interval" && clean.enabled && nextRunAt === null) {
-      throw new Error("This interval has no future runs. Choose a later end date or turn it off.");
+      throw new RoutineInputError("This interval has no future runs. Choose a later end date or turn it off.");
     }
     const destination = { ...routine, ...clean };
     if (destination.botId !== routine.botId) delete destination.resultsThreadId;
@@ -2608,6 +2614,8 @@ export class RoutineManager {
     // over the editor; the route checked who may make it.
     const actor = meta?.runAs || (workChanged ? meta?.actorPrincipalId : undefined);
     const discardResults = this.applyResultsInput(destination, patch.resultsThreadId);
+    // What the routine was, to tell any change of it, whatever the field (server/routines/routine-origin.ts).
+    const noteWrite = watchRoutineWrite(routine);
     let stopped: ReturnType<typeof cancelUnfinishedRuns> | undefined;
     let foldersChanged = false;
     this.commitMutation(() => {
@@ -2668,6 +2676,7 @@ export class RoutineManager {
         // route checked it): a pause of the previous person no longer holds.
         if (meta?.runAs && moved) delete routine.suspended;
       }
+      noteWrite({ actorPrincipalId: meta?.actorPrincipalId, through: meta?.through, approval: meta?.approval, outside: meta?.outside, request: request?.requestId });
       if (patch.enabled === false) stopped = cancelUnfinishedRuns(this.runs, routine.id, this.now(), "paused");
       if (request) this.rememberRoutineRequest(request, routine.id, now);
     }, discardResults);
@@ -2843,7 +2852,7 @@ export class RoutineManager {
    * run_routine from their conversation): its card shows from the start.
    * A request's run is the person's unless `startedBy` is null (#4201: a
    * run_now that applied on its own in a turn the person did not start). */
-  runNow(id: string, request?: RoutineRequestCommitFor<"run_now">, startedBy?: "person" | null, verifiesRunId?: string, setOff?: { confined?: true }): RoutineRun | null {
+  runNow(id: string, request?: RoutineRequestCommitFor<"run_now">, startedBy?: "person" | null, verifiesRunId?: string, setOff?: { confined?: RoutineRun["confined"] }): RoutineRun | null {
     if (request) {
       const receipt = this.matchingRoutineRequestReceipt(request);
       if (receipt) {
@@ -2861,7 +2870,7 @@ export class RoutineManager {
       // Preserve the invoking chat as provenance/fallback for this run.
       // The routine's results destination continues to win.
       if (verifiesRunId) run.verifiesRunId = verifiesRunId;
-      if (setOff?.confined || this.options.startsConfined?.(routine)) run.confined = true;
+      if (setOff?.confined || this.options.startsConfined?.(routine)) run.confined = setOff?.confined ?? true;
       if (request) run.sourceThreadId = request.threadId;
       if (startedBy === "person" || (request && startedBy !== null)) run.startedBy = "person";
       if (request) this.rememberRoutineRequest(request, run.id, this.now());
@@ -2922,6 +2931,7 @@ export class RoutineManager {
     resultsThreadId?: string;
     /** #8290: who the run is for when no routine owns it (a wait's follow-up: the person who booked it). */
     runAs?: string;
+    /** What woke it confines it, whatever its trigger or its owner allow. */ confined?: RoutineRun["confined"];
   }): { id: string } {
     this.assertWritable();
     const existing = this.webhookRunReceipt(input.webhookId, input.deliveryId);
@@ -2952,7 +2962,7 @@ export class RoutineManager {
       ...(owned?.subagentModel ? { subagentModel: owned.subagentModel } : {}),
       ...(owned?.target === "bot" && owned.actAs !== undefined ? { actAs: owned.actAs } : {}),
       ...(owned?.effort ? { effort: owned.effort } : {}),
-      ...(input.eventSource ? { eventSource: input.eventSource } : {}),
+      ...(input.eventSource ? { eventSource: input.eventSource } : {}), ...(input.confined ? { confined: input.confined } : {}),
       ...(input.sameConversation || owned?.sameConversation ? { sameConversation: true as const } : {}),
       ...(input.resultsThreadId ? { resultsThreadId: input.resultsThreadId } : {}),
       createdAt: this.now(),
@@ -2967,6 +2977,8 @@ export class RoutineManager {
     receipts.push({ webhookId: input.webhookId, deliveryId: input.deliveryId, runId: run.id, acceptedAt: this.now() });
     const previousRuns = this.runs.slice();
     this.runs.push(run);
+    // the definition this run's instructions were just read from (server/routines/routine-origin.ts)
+    if (owned) routineRunDefinitions.record(run.id, routineDefinitionPrint(owned));
     this.webhookRunReceipts = receipts;
     try { this.save(); }
     catch (error) {
@@ -5030,6 +5042,12 @@ export class RoutineManager {
     this.emitRoutine(routine);
     return true;
   }
+
+  /** Adoption (server/routines/routine-origin.ts): what the bot's owner is shown, then their gesture on that view. */
+  adoptionView(id: string, owner: string) { return routineAdoptionView(this.routines.find((candidate) => candidate.id === id), owner); }
+  adopt(id: string, owner: string, seen: string) { return adoptShownRoutine(this.routines.find((candidate) => candidate.id === id), owner, seen, (work) => this.commitMutation(work)); }
+  /** What a routine card is bound to: the stored definition's print, whether the routine is still as its creator left it, and whether it still is the request they approved. */
+  originOf(id: string, facts?: RoutineApprovalFacts) { const routine = this.routines.find((candidate) => candidate.id === id); return routine ? routineOriginView(routine, facts) : undefined; }
 
   /** Slice 6: the person consented again. Their delegation and person-out
    * suspensions clear, and recurring routines resume from now. */

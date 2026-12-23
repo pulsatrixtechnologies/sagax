@@ -208,9 +208,9 @@ local port cannot inherit the public route.
 3. Confirm the computer name and the displayed transport — **HTTPS connection**,
    **Tailscale connection**, or **Trusted local connection**. The phone stores
    its trust securely in Keychain; no iPhone account is required. A camera QR
-   also pins that computer's public credential-encryption key. Manual and old
-   pairings can still chat, but must scan a fresh QR before entering a key on
-   the phone.
+   also pins that computer's public credential-encryption key. A manual or old
+   pairing learns that key by itself over Tailscale (see Secure credential
+   entry); without Tailscale it needs a fresh QR to enter a key on the phone.
 4. If scanning is unavailable, open **Other ways to connect** for a nearby
    computer, manual address, or six-digit code.
 5. Revoking the phone on the Mac removes its access and lets it pair again.
@@ -228,8 +228,9 @@ routines to work, including through hosted HTTPS or Tailscale.
 After pairing, the phone periodically reads the authenticated, sidecar-owned
 `GET /api/companion/endpoints` snapshot. This lets an existing phone learn a
 new hosted address—or its withdrawal—without another pairing ceremony. The
-route never reaches the harness and returns only the computer name plus a
-bounded list of connection origins.
+route never reaches the harness and returns only the computer name, a
+bounded list of connection origins, and what the phone needs to seal a
+credential for this computer (below).
 
 A Sagax account is not required for nearby, manual, or Tailscale
 connections. Only the desktop owner signs in when enabling the optional hosted
@@ -246,8 +247,27 @@ its own Keychain.
 The packaged desktop creates one stable P-256 recipient key pair and keeps the
 private JWK inside its operating-system-encrypted credential document. Only the
 65-byte uncompressed public point is added to a camera QR. The phone validates
-and pins that point with the connection; manual and older pairings remain fully
-usable for chat but cannot submit a credential until they scan a fresh QR.
+and pins that point with the connection.
+
+A phone paired without it (an older app, a typed code, a nearby computer)
+completes its pairing by itself: the endpoint snapshot also carries
+`secureEntry`, the phone's own id on this computer and the public point. The
+phone keeps that answer only when the request really travelled inside the
+tailnet (both ends are tailnet addresses, and its own end is the VPN tunnel:
+`TailnetPath` in `SecureEntry.swift`), because WireGuard then authenticates
+the computer. It asks when a waiting card is on screen, over the Tailscale
+address among the routes the person agreed to, even while a hosted route is
+in use. A hosted address is not enough to learn the key: the relay that ends
+TLS could answer with another one. On such a pairing the card says to connect
+once over Tailscale or to scan a new code. A point pinned from a QR is never
+replaced this way.
+
+A phone paired with a server itself (no companion) has no recipient key and
+needs none. It answers a card as the web page does, over HTTPS or Tailscale:
+a secret the bot named goes to the card's own `save` route, a provider key to
+the server's settings, for an administrator. The screen record of these card
+states, with invented names, is in
+[docs/screenshots/ios-secret-card-older-pairing](screenshots/ios-secret-card-older-pairing/README.md).
 
 Credential submission is enabled only while the phone is using hosted HTTPS or
 a Tailscale route. Local and Bonjour chat pairing still work as before, but
@@ -275,7 +295,10 @@ target on the exact pending card, opens the ciphertext through its private
 Electron channel, and waits for the encrypted desktop store and live config to
 commit before it marks the card complete. Replays are idempotent; moving a
 ciphertext to another device, bot, task, card, target, or computer fails
-authentication. The native field is cleared immediately after local
+authentication. A secret the bot named itself (`customSecret`) takes the same
+sealed route; the server opens it and keeps it behind its card
+(`server/host/save-custom-secret.ts`), never in the desktop's store of
+provider keys. The native field is cleared immediately after local
 encryption. If the response is interrupted, the app retains only that exact
 ciphertext in memory and reuses it for Retry, so HPKE randomness cannot turn a
 network retry into a second credential write. Nothing is persisted on the
@@ -751,11 +774,11 @@ companion/
 
 ## Verification contract
 
-The merge gate for this feature is:
+For companion changes, start with these checks.
 
 ```sh
 pnpm typecheck
-pnpm test
+pnpm exec vitest run companion/test/routes.test.ts companion/test/viewer-relay.test.ts
 pnpm build:companion
 pnpm check:electron
 

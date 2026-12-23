@@ -26,6 +26,8 @@ export interface InterfaceLayout {
   id: InterfaceLayoutId;
   /** The left column: the bots sidebar, the places list (Claude), the icon rail and its list (Dots). */
   left: "bots" | "places" | "rail";
+  settingsChoices?: "tiles";
+  confirmActions?: "equal";
   /** The bots sidebar's pinned bots: tiles in a grid, or the primary bot's tile and the others as rows (Grok Bot). */
   pinnedAs: "grid" | "rows";
   /** Over the conversation: the centred pill, "bot / thread" at the top left (Claude), the bot at the head of its thread (Dots). */
@@ -40,6 +42,10 @@ export interface InterfaceLayout {
     voice: "menu" | "split" | "bar" | "message";
     /** The voice conversation's button once the box holds a draft: kept beside Send, or drawn only while the box is empty, dictation staying (Grok Bot, #8694). */
     voiceWithDraft: "kept" | "emptyOnly";
+    /** Send leaves the bar while the box is empty, where no voice control shares its seat (the compact bar). */
+    hideEmptySend?: boolean;
+    /** The one-line box never wraps: the model chip gives way first (the compact bar, #10143). */
+    keepOneRow?: boolean;
     /** The model chip: in the bar, under the box on the right (Claude, D-20261217-024), only in the + menu, or nowhere in the box (`none`, #8693, #8710: no chip, no Model row in the + menu; the bot's model stays in its settings and in Settings > Models). */
     model: "bar" | "under" | "plus" | "none";
     /** What the box's model control opens on: the modes, then the models, or
@@ -79,6 +85,7 @@ export interface InterfaceLayout {
   richBlockTools: "always" | "reveal";
   /** The two search chords: both open the one palette, or ⌘K opens it with a row that goes on into older messages and pages that are not favorites, and ⌘⇧F searches the bots alone (Grok Bot, #8696). */
   search: "one" | "split";
+  routineList?: "compact";
   /** Send a cropped browser frame or document page with a note. */
   regionNotes: boolean;
   /** Show the conversation picker in the desktop Quick bar. */
@@ -126,10 +133,13 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     ...SAGAX,
     id: "grok",
     pinnedAs: "rows",
+    settingsChoices: "tiles",
+    confirmActions: "equal",
     panelIcon: "gear",
     composer: { ...SAGAX.composer, row: "inline", voice: "split", voiceWithDraft: "emptyOnly", model: "none", hideZeroContext: true },
     richBlockTools: "reveal",
     search: "split",
+    routineList: "compact",
     chords: "grok",
   },
   dots: {
@@ -146,11 +156,13 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
 };
 
 // Keep the preset table independent of this preference. Other layouts
-// inherit the stacked composer.
+// inherit the stacked composer. The compact bar keeps the model chip in its
+// row: the model is always visible there, and folds into + only in a narrow
+// box, as in the expanded bar (#10143).
 export const messageBar = localChoice("sagax.messageBar.v1", ["compact", "expanded"] as const, "compact");
 const COMPACT: InterfaceLayout = {
   ...SAGAX,
-  composer: { ...SAGAX.composer, row: "inline", voice: "split", voiceWithDraft: "emptyOnly", model: "plus" },
+  composer: { ...SAGAX.composer, row: "inline", voice: "split", voiceWithDraft: "emptyOnly", hideEmptySend: true, keepOneRow: true },
 };
 
 export const interfaceLayoutChoice = localChoice<InterfaceLayoutId>(INTERFACE_LAYOUT_KEY, INTERFACE_LAYOUT_IDS, "sagax");

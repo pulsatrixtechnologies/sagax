@@ -17,6 +17,7 @@ import { createStopDirectThreadByPerson } from "../index-leaves/stopDirectThread
 import { createFinalizeDelegationWatch } from "../index-leaves/finalizeDelegationWatch.ts";
 import { findDelegationReceipt, loadDelegationReceipts } from "../peers/delegation-receipts.ts";
 import { PASS } from "./table.ts";
+import { anyWorkingFolder } from "../testing/any-working-folder.ts";
 
 const BOT: InternalRoomsBot = {
   id: "bot-1",
@@ -131,7 +132,7 @@ function baseDeps(over: Partial<InternalRoomsDeps> = {}): InternalRoomsDeps {
     hostedModelsAllows: () => true,
     hostedModelsError: () => "no",
     memberOwnedInOrg: () => false,
-    memberFolderRefusal: () => null,
+    workingFolder: anyWorkingFolder,
     settleMemberAutoLevels: () => undefined,
     isPerspicax: () => false,
     internalCapabilityIsActive: () => true,

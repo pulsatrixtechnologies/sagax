@@ -67,7 +67,7 @@ import { createDesktopAttention } from "./desktop-attention.mjs";
 import { unreadBadgeIcon } from "./color-dot.mjs";
 import { createAllWindowsClosedQuit } from "./window-all-closed.mjs";
 import { createPageContexts, isAccountHome } from "./page-contexts.mjs";
-import { APP_ICON, createLoadRecovery, isAppPage, loadErrorPage, loadingPage, loadOutcome, recoveryIconDataUrl, uiBundleState, waitForUiBundle } from "./load-recovery.mjs";
+import { APP_ICON, MENU_BAR_MARK, createLoadRecovery, isAppPage, loadErrorPage, loadingPage, loadOutcome, recoveryIconDataUrl, uiBundleState, waitForUiBundle } from "./load-recovery.mjs";
 import { confirmLanguage } from "./update-confirm.mjs";
 import { normalizeBotHotkeyConfig, normalizeRoster, slotAccelerator } from "./bot-roster.mjs";
 import { collisionFreeDownloadPath, defaultSaveName, registerChatFileIpc, revealDownloadWhenDone, revealInFolder, withSavableFile, writePrivateFile } from "./save-file.mjs";
@@ -1676,7 +1676,7 @@ function publishCompanyBackupState(value) {
 }
 
 function localBackupRequest(proc, route, init = {}) {
-  if (!proc || proc !== serverProc || !serverReady || !/^\/api\/workspace-backup\/(?:status|export|upload|preview|restore|download\/[A-Za-z0-9_-]+)$/.test(route)) {
+  if (!proc || proc !== serverProc || !serverReady || !/^\/api\/workspace-backup\/(?:status|export|export-jobs\/[A-Za-z0-9_-]+|upload|preview|restore|download\/[A-Za-z0-9_-]+)$/.test(route)) {
     throw new Error("This installation changed. Start this backup operation again.");
   }
   return fetch(`http://127.0.0.1:${SERVER_PORT}${route}`, { ...init, redirect: "error", credentials: "omit",
@@ -4532,6 +4532,7 @@ const usageTray = createUsageTray({
   platform: process.platform,
   appName: DISPLAY_NAME,
   appIcon: () => nativeImage.createFromPath(savedAppIcon()?.png ?? APP_ICON),
+  menuBarMark: () => nativeImage.createFromPath(MENU_BAR_MARK),
   onClick: (tray, figure) => quickBar.click(tray, figure),
   requestFigures: () => mainPage()?.send("usage-tray:refresh"),
   displayScale: () => screen.getPrimaryDisplay().scaleFactor,

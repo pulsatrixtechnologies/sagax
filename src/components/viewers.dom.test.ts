@@ -14,6 +14,13 @@ import { setLocale } from "@/lib/i18n";
 
 const mermaid = vi.hoisted(() => ({ initialize: vi.fn(), render: vi.fn() }));
 vi.mock("mermaid", () => ({ default: mermaid }));
+// the page Mermaid draws in needs a real browser: here it is called directly
+vi.mock("@/lib/diagram-frame", () => ({
+  renderDiagram: async (id: string, code: string, config: object) => {
+    mermaid.initialize(config);
+    return (await mermaid.render(id, code)).svg;
+  },
+}));
 
 const pdf = vi.hoisted(() => {
   const renderPage = vi.fn(() => ({ promise: Promise.resolve(), cancel: vi.fn() }));

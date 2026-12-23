@@ -170,6 +170,25 @@ describe("createBotsMessagesRoutes", () => {
       expect(deps.answerRequest).toHaveBeenCalledWith("work", "claude", "request-1", "allow", undefined, { id: "worker", name: "Ada" }, false, false, sessionOwner);
     });
 
+    it.each(["/api/threads/work/respond", "/api/bots/worker/respond"])("%s hands the card's print, sent back by the screen that showed it whole, to the routine card and to its rule", async path => {
+      const print = "a1".repeat(32);
+      const resolveAndSendRoutine = vi.fn((..._args: unknown[]) => true);
+      const deps = approvalDeps({
+        requestedTaskBot: () => ({ ...bot, id: "worker", threadId: "work" }),
+        store: { ...baseDeps().store, bot: () => ({ ...bot, id: "worker" }), messagesFor: () => [{ from: { botId: "worker" }, card: { requestId: "request-1", routineRequest: { reviewFirst: true, shown: print } } }] },
+        resolveAndSendRoutine, resolveAndSendTeamSetup: async () => false, teamSetupApplyRefusal: () => undefined,
+        routineActor: () => ({ actorPrincipalId: "pr_owner" }), cloudOwnerSession: () => false, routineKeyReveal: () => undefined,
+      });
+      const body = { threadId: "work", requestId: "request-1", behavior: "allow", rule: "allow" };
+      await call(deps, { path, body: { ...body, reviewedSha256: print } });
+      await call(deps, { path, body });
+      expect(resolveAndSendRoutine.mock.calls.map(([, answer]) => answer)).toEqual([
+        expect.objectContaining({ botId: "worker", requestId: "request-1", behavior: "allow", actorPrincipalId: "pr_owner", reviewedSha256: print }),
+        expect.objectContaining({ requestId: "request-1", reviewedSha256: undefined }),
+      ]);
+      expect(vi.mocked(deps.saveOwnerRuleFromCard).mock.calls.map((args: unknown[]) => args.slice(6))).toEqual([[print], []]);
+    });
+
     it("a card in another chat never bypasses the source answerer or security key", async () => {
       const deps = approvalDeps({ approvalAnswerRefusal: () => "Only the original owner may answer." });
       const refused = await call(deps, { path: "/api/threads/t1/respond", body: { requestId: "request-1", behavior: "allow" } });

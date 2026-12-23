@@ -66,6 +66,35 @@ describe("a saved Research in the Customize mode", () => {
   });
 });
 
+it("offers five movable pieces only in the split layout and saves positions on Save", async () => {
+  interfaceLayoutChoice.set("grok");
+  mount();
+  await new Promise(resolve => setTimeout(resolve));
+  const positions = () => document.querySelectorAll<HTMLSelectElement>("[data-piece-position]");
+  expect(positions()).toHaveLength(5);
+  const select = positions()[0]!;
+  select.value = "end";
+  flushSync(() => select.dispatchEvent(new Event("change", { bubbles: true })));
+  flushSync(() => api.save());
+  flushSync(() => api.begin());
+  expect(positions()[0]?.value).toBe("end");
+  flushSync(() => interfaceLayoutChoice.set("dots"));
+  expect(positions()).toHaveLength(0);
+});
+
+it("shows keyboard focus on each position choice (#10096)", async () => {
+  interfaceLayoutChoice.set("grok");
+  mount();
+  await new Promise(resolve => setTimeout(resolve));
+  const selects = [...document.querySelectorAll("[data-piece-position]")];
+  expect(selects).toHaveLength(5);
+  for (const select of selects) {
+    expect([...select.classList]).toEqual(expect.arrayContaining(["focus-visible:ring-2", "focus-visible:ring-focus"]));
+    // `inset` is also a theme colour here: ring-inset would paint the ring in it, unseen
+    expect(select.className).not.toContain("ring-inset");
+  }
+});
+
 it("keeps a hidden model saved in Grok and offers it again in Claude", async () => {
   interfaceLayoutChoice.set("grok");
   setUiLayout(hideInZone(defaultUiLayout(), "composerBar", "model"));

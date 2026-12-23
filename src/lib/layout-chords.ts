@@ -81,12 +81,14 @@ function grokRows(item: ShortcutItem, sendKey: SendKey): ShortcutItem[] {
     // the send key in the message box, or Cmd/Ctrl+Enter from anywhere
     case "send-message":
       return [sendKey === "mod-enter" ? item : { ...item, alt: MOD_ENTER }];
-    // Alt+Up and Alt+Down; then cycling with Control on every platform, and the visit history
+    // the history holds chats alone here, and says so
+    case "visit-history":
+      return [added(item.id, "shortcuts.item.visitHistory", { macKeys: item.macKeys, winKeys: item.winKeys }, { hint: "shortcuts.hint.visitHistory" })];
+    // Alt+Up and Alt+Down; then cycling with Control on every platform
     case "switch-bot":
       return [
         { ...item, macKeys: ["⌥", "↑ / ↓"], winKeys: ["Alt", "↑ / ↓"] },
         added("cycle-bots", "shortcuts.item.cycleBots", { macKeys: ["⌃", "Tab"], winKeys: ["Ctrl", "Tab"] }, { alt: { macKeys: ["⌃", "⇧", "Tab"], winKeys: ["Ctrl", "Shift", "Tab"] } }),
-        added("visit-history", "shortcuts.item.visitHistory", { macKeys: ["⌘", "[ / ]"], winKeys: ["Ctrl", "[ / ]"] }, { hint: "shortcuts.hint.visitHistory" }),
       ];
     // the bot panel (a second chord on macOS) and Connections, with the other panels
     case "close-panel":
@@ -173,6 +175,17 @@ function letterOf(event: ChordEvent): string {
 export function isPaletteToggle(event: ChordEvent): boolean {
   if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey) return false;
   return (activeChords() === "grok" ? letterOf(event) : event.key.toLowerCase()) === "k";
+}
+
+/** Back (-1) or forward (1) through the places visited, in the layouts other
+ * than grok (#9858): ⌘ on macOS and Ctrl elsewhere with a bracket, or the
+ * physical bracket key when the keyboard types another character there. With
+ * Shift it stays the previous or next bot. */
+export function historyStepFor(event: Pick<ChordEvent, "key" | "code" | "metaKey" | "ctrlKey" | "shiftKey" | "altKey">, isMac: boolean = isMacPlatform()): -1 | 1 | null {
+  if (!(isMac ? event.metaKey && !event.ctrlKey : event.ctrlKey && !event.metaKey) || event.shiftKey || event.altKey) return null;
+  if (event.key === "[" || event.code === "BracketLeft") return -1;
+  if (event.key === "]" || event.code === "BracketRight") return 1;
+  return null;
 }
 
 /** Which chord of the published list a key press is. ⌘ on macOS and Ctrl

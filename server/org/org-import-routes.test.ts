@@ -129,6 +129,12 @@ describe("POST /api/org/import", () => {
     expect(await h.call()).toMatchObject({ status: 201 });
   });
 
+  it("answers 409 with the bot limit's own sentence, without an audit row", async () => {
+    const h = harness({ importCopy: async () => { throw Object.assign(new Error("this workspace is limited to 100 bots"), { status: 409 }); } });
+    expect(await h.call()).toMatchObject({ status: 409, body: { code: "bot_limit", error: "this workspace is limited to 100 bots" } });
+    expect(h.audits).toHaveLength(0);
+  });
+
   it("answers 500 import_failed without an audit row when the write fails", async () => {
     const h = harness({ importCopy: async () => { throw new Error("disk full"); } });
     expect(await h.call()).toMatchObject({ status: 500, body: { code: "import_failed" } });

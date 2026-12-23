@@ -9,6 +9,7 @@
 // and https://docs.x.ai/developers/model-capabilities/audio/text-to-speech
 // Since 2026-10-29 OpenAI may hear and OpenAI or ElevenLabs may speak too
 // (shared/voice-providers.ts); the routes and the settings stay the same.
+import type { CallVoiceRoute } from "./voice-call-route.ts";
 import {
   cleanBotVoiceChoices,
   cleanProviderVoices,
@@ -379,4 +380,10 @@ export interface VoiceModeStatus {
   /** The provider the next request starts with, for this bot and person. */
   tts?: VoiceTtsProvider;
   stt?: VoiceSttProvider;
+  /** What the person picked for this bot, as this answer read it. Absent on
+   * an older server, which answers no `call` either. */
+  chosen?: { tts: VoiceTtsChoice; stt: VoiceSttChoice };
+  /** How a call runs with that choice (shared/voice-call-route.ts), for the
+   * clients that follow the server's verdict. Absent: no call can run. */
+  call?: CallVoiceRoute;
 }

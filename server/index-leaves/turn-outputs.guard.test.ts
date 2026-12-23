@@ -68,7 +68,7 @@ const HERE = [
 
 /** Only reads. */
 const READS = [
-  "agents", "assignment-status", "connectors", "recall-topic", "room-targets", "rooms", "routines", "self-knowledge", "send-status", "session-read", "session-search", "skills", "skills-find",
+  "agents", "assignment-status", "connectors", "org-members", "recall-topic", "room-targets", "rooms", "routines", "self-knowledge", "send-status", "session-read", "session-search", "skills", "skills-find",
   "team-setup-catalog", "terminal/resources", "workspace/read", "workspace/search",
 ];
 

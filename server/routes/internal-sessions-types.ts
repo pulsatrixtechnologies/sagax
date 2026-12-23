@@ -85,7 +85,8 @@ export interface InternalSessionsDeps {
   isActive(capability: InternalCapabilityView & { localVmTarget?: InternalSessionsVm }): boolean;
   requireActive(capability: InternalCapabilityView): void;
   computerHeld(botId: string): boolean;
-  commandVariables(botId: string, threadId: string): Record<string, string>;
+  /** `turn`: the calling turn's own identifier (its capability's). */
+  commandVariables(botId: string, threadId: string, turn: string): Record<string, string>;
   touchVmIdle(vm: InternalSessionsVm): void;
   containerRuntime(): Promise<string | undefined>;
   containerExec(

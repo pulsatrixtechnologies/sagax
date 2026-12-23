@@ -55,6 +55,13 @@ ${"Three tickets waited on a client answer for more than five days; I sent the f
 3 tickets reassigned, 2 over SLA; nothing else needs a decision tonight.`;
 
 describe("RoutineRunCard (#3581): a result is the chat's compact card, its report behind Details", () => {
+  it("keeps the missed count without offering a missing destination", () => {
+    const markup = draw({ message: message("missed", { missedCount: 3 }) });
+    expect(words(markup)).toContain("Missed: 3");
+    expect(markup).not.toContain("Change where it runs");
+    expect(draw({ message: message("completed") })).not.toContain("routineNotice");
+  });
+
   it("a finished run with a 3,000 character report is an AskCard with at most two lines and no report bubble", () => {
     expect(LONG_REPORT.length).toBeGreaterThan(2_000);
     const markup = draw({ message: message("completed", { summary: LONG_REPORT }), onOpen: vi.fn() });

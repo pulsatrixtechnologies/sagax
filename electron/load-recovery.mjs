@@ -22,6 +22,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const APP_ICON = path.join(path.dirname(fileURLToPath(import.meta.url)), "resources/app-icon.png");
+/** The mark alone, a macOS template image (its @2x file sits beside it). */
+export const MENU_BAR_MARK = path.join(path.dirname(fileURLToPath(import.meta.url)), "resources/menuBarMarkTemplate.png");
 
 /** The app icon as a data URL for main's own pages, or null. */
 let recoveryIcon;

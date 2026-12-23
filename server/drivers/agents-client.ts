@@ -8,6 +8,8 @@ import { readFileSync } from "node:fs";
 
 import { AGENT_TOOL_CALL_HEADER, AGENT_TOOL_HEADER } from "../../shared/agent-tool-headers.ts";
 
+import { APPROVAL_WAITING_CODE, APPROVAL_WAITING_STATUS } from "../../shared/approval-waiting.ts";
+
 export type Json = Record<string, unknown>;
 
 export interface HarnessClient {
@@ -30,7 +32,16 @@ export function createHarnessClient(baseUrl: string, token: string | (() => stri
     return body;
   }
 
+  // The request waits for a card in the app (shared/approval-waiting.ts): the same one is sent again until it is answered,
+  // or until the turn that asked is over and its token with it.
   async function apiResponse(path: string, init?: RequestInit): Promise<{ ok: boolean; status: number; body: Json }> {
+    for (;;) {
+      const answer = await once(path, init);
+      if (answer.status !== APPROVAL_WAITING_STATUS || answer.body.code !== APPROVAL_WAITING_CODE) return answer;
+    }
+  }
+
+  async function once(path: string, init?: RequestInit): Promise<{ ok: boolean; status: number; body: Json }> {
     const res = await fetch(baseUrl + path, {
       ...init,
       signal: init?.signal ?? AbortSignal.timeout(120_000),

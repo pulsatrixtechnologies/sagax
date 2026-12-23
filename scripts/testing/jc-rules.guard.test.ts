@@ -447,7 +447,7 @@ describe("every approval card offers Always allow, which keeps a rule (#2091)", 
     const heldStart = heldSrc.indexOf("async function confirmHeldCard(");
     const held = heldSrc.slice(heldStart, heldSrc.indexOf("\n}\n", heldStart));
     expect(held).toMatch(/const fingerprint = request\.fingerprint \?\? wholeCallDigest\(/);
-    expect(held).toMatch(/ownerRule: \{ \.\.\.candidate, from: "hold"/);
+    expect(held).toMatch(/ownerRule: \{ \.\.\.candidate, from: candidate\.from \?\? "hold"/);
   });
 
   it("a purchase card and a phone call card offer Always, on the card and at the server", () => {

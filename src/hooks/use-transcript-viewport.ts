@@ -11,11 +11,8 @@ import {
   useRef,
   useState,
   type DependencyList,
-  type PointerEvent,
-  type TouchEvent,
-  type WheelEvent,
 } from "react";
-import { BOTTOM_FOLLOW_THRESHOLD, haltBottomChase, shouldResumeBottomFollow, smoothBottomFollow, useBottomFollowResize } from "@/lib/bottom-follow";
+import { BOTTOM_FOLLOW_THRESHOLD, haltBottomChase, smoothBottomFollow, useBottomFollowResize } from "@/lib/bottom-follow";
 import { useFocusMessage } from "@/lib/focus-message";
 import { prefersReducedMotion, scrollMotion } from "@/lib/motion";
 import {
@@ -26,31 +23,12 @@ import {
   resolveTranscriptWindow,
   tailWindowStart,
 } from "@/lib/transcript-window";
+import { transcriptScrollHandlers, AUTO_EXPAND_TOP_THRESHOLD } from "@/hooks/transcript-scroll-handlers";
 import { useTranscriptReturn } from "@/hooks/use-transcript-return";
 import { readPlaceKept } from "@/lib/kept-read-place";
 import { useStoreDispatch, useStoreSelector, useStreamSelector } from "@/state/store-selector";
 
-export const AUTO_EXPAND_TOP_THRESHOLD = 250;
-
-/** Upward wheel, in pixels, that leaves the bottom while the pane is still
- * resting there. Smaller deltas are trackpad inertia and elastic bounce:
- * they used to drop follow, then the next line grew below the fold. */
-const UPWARD_WHEEL_DETACH = 16;
-
-/** True when the gesture started inside a scrollable box nested in the
- * transcript (code block, table, pre) that can still move up: the box eats the
- * gesture, the transcript itself does not move. */
-function nestedCanScrollUp(target: EventTarget | null, root: HTMLElement | null): boolean {
-  let node = target instanceof Element ? target : null;
-  while (node && node !== root) {
-    if (node instanceof HTMLElement && node.scrollHeight > node.clientHeight + 1 && node.scrollTop > 0) {
-      const overflowY = getComputedStyle(node).overflowY;
-      if (overflowY === "auto" || overflowY === "scroll") return true;
-    }
-    node = node.parentElement;
-  }
-  return false;
-}
+export { AUTO_EXPAND_TOP_THRESHOLD };
 
 /** A topic asked for by its start (segment) that is this live one: the
  * conversation goes to its end. Earlier topics are reached by the stream. */
@@ -385,86 +363,17 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
   useLiveTopicJump(threadId, focusMessage, jumpToLatest);
 
   // For the scrolling element, next to ref={scrollRef}.
-  const scrollHandlers = {
-    onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
-      // grabbing the scrollbar is a scroll gesture too — the lane lives
-      // past the content box (clientWidth excludes it)
-      const el = scrollRef.current;
-      if (el && e.target === el && e.nativeEvent.offsetX >= el.clientWidth) setBottomFollow(false);
-    },
-    onWheel: (e: WheelEvent<HTMLDivElement>) => {
-      // A real upward move: not a mostly horizontal swipe, not momentum noise,
-      // not a nested scroller (code block, table) that can still move up.
-      if (e.deltaY < -1 && Math.abs(e.deltaY) >= Math.abs(e.deltaX) && !nestedCanScrollUp(e.target, scrollRef.current)) {
-        // Still resting on the bottom: only a real upward move detaches.
-        // A small delta there is bounce, and follow must stay so the next
-        // line does not open above the fold.
-        if (canScrollUp() && (!atEnd() || e.deltaY <= -UPWARD_WHEEL_DETACH)) setBottomFollow(false);
-        const el = scrollRef.current;
-        // While following, only a real upward move asks for history: a
-        // thread whose page never overflows keeps following, so the bounce
-        // filter above never switched follow off, yet the reader who wants
-        // to read back must still be able to. A thread that fits the pane
-        // cannot detach follow on this gesture either (nothing moved).
-        if (el && el.scrollTop <= AUTO_EXPAND_TOP_THRESHOLD && (!followRef.current || e.deltaY <= -UPWARD_WHEEL_DETACH)) {
-          triggerAutoEarlier();
-        }
-      } else if (atEnd()) {
-        setBottomFollow(true);
-      }
-    },
-    onTouchStart: (e: TouchEvent<HTMLDivElement>) => {
-      touchY.current = e.touches[0]?.clientY ?? 0;
-    },
-    onTouchMove: (e: TouchEvent<HTMLDivElement>) => {
-      const y = e.touches[0]?.clientY ?? 0;
-      if (y > touchY.current + 4) {
-        if (canScrollUp() && !nestedCanScrollUp(e.target, scrollRef.current)) setBottomFollow(false);
-        const el = scrollRef.current;
-        // As the wheel: while following, only a real upward swipe asks for
-        // history (a tap or a resting finger is not one).
-        if (el && el.scrollTop <= AUTO_EXPAND_TOP_THRESHOLD && (!followRef.current || touchY.current - y > UPWARD_WHEEL_DETACH)) {
-          triggerAutoEarlier();
-        }
-      } else if (atEnd()) {
-        setBottomFollow(true);
-      }
-    },
-    onScroll: () => {
-      const el = scrollRef.current;
-      if (!el) return;
-      const scrollTop = el.scrollTop;
-      const prevScrollTop = previousScrollTop.current;
-      const height = el.scrollHeight;
-      // Rows replacing their estimate change the scroll height and the
-      // browser then reports a different scrollTop. That is not the reader
-      // leaving the bottom: follow stays, and the resize pin catches the end.
-      const layoutShift = previousScrollHeight.current !== 0 && height !== previousScrollHeight.current;
-      previousScrollHeight.current = height;
-      const distanceFromBottom = height - scrollTop - el.clientHeight;
-      const resume = shouldResumeBottomFollow({
-        following: followRef.current,
-        previousScrollTop: prevScrollTop,
-        scrollTop,
-        distanceFromBottom,
-      });
-      previousScrollTop.current = scrollTop;
-      // At the rest position with follow off (stale state): arm it again. No
-      // scroll is issued, so this never moves the viewport. A jump that
-      // clamps down onto the real end (the last step moved up) is still the
-      // end: the pill hides.
-      const atRest = distanceFromBottom < BOTTOM_FOLLOW_THRESHOLD;
-      // The pixels moved up, off the bottom. A wheel that never leaves the
-      // rest position must not detach follow; this does, once they have.
-      if (followRef.current && scrollTop + 1 < prevScrollTop && !atRest && !layoutShift) {
-        setBottomFollow(false);
-      } else if (resume || (!followRef.current && atRest)) {
-        setBottomFollow(true);
-      } else if (!followRef.current && scrollTop <= AUTO_EXPAND_TOP_THRESHOLD) {
-        triggerAutoEarlier();
-      }
-    },
-  };
+  const scrollHandlers = transcriptScrollHandlers({
+    scrollRef,
+    followRef,
+    previousScrollTop,
+    previousScrollHeight,
+    touchY,
+    setBottomFollow,
+    canScrollUp,
+    atEnd,
+    triggerAutoEarlier,
+  });
 
   return {
     scrollRef,

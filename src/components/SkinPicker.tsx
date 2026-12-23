@@ -278,11 +278,11 @@ export function SkinPicker({ appearance, modeFirst = false, customizeOpen, showF
 
   const tiles = useInterfaceLayout().settingsChoices === "tiles";
   if (only === "mode" && tiles && place.family.id !== "retro98") {
-    // Switching to System can leave the same skin stamped on the root.
-    // Read the mode on the render requested by wear even without a mutation.
-    const tileMode = readSkinAuto() && canFollowSystem(place.variant) ? "auto" : place.scheme;
+    // `mode` is the menu's value (followsSystem on every render). A default
+    // nobody chose stays on System, and wear() re-renders when that choice
+    // keeps the same stamped skin.
     const icons = { auto: Monitor, light: Sun, dark: Moon };
-    return <ChoiceTiles<SkinModeChoice> rowId="skinMode" label={t("settings.theme.mode")} value={tileMode}
+    return <ChoiceTiles<SkinModeChoice> rowId="skinMode" label={t("settings.theme.mode")} value={mode}
       onChange={next => wear(place.family, place.variant, next)}
       options={(["auto", "light", "dark"] as const).map(value => {
         const Icon = icons[value];

@@ -50,9 +50,29 @@ it("places both appearance choices before the separate app accent", () => {
     act(() => root.render(createElement(AppearanceThemeRows)));
     expect([...host.querySelectorAll("input")].map(input => input.value)).toEqual(["auto", "light", "dark", "black", "bot"]);
     expect(host.querySelector('[data-settings-row="botAccent"]')).toBeTruthy();
+    // A skin someone picked stays on that scheme. System is the other case.
+    expect(host.querySelector<HTMLInputElement>('input[value="light"]')!.checked).toBe(true);
     const system = host.querySelector<HTMLInputElement>('input[value="auto"]')!;
+    expect(system.checked).toBe(false);
     act(() => system.click());
     expect(system.checked).toBe(true);
+  } finally { act(() => root.unmount()); }
+});
+
+it("shows System on the mode tiles when nobody has chosen a mode", () => {
+  localStorage.removeItem("omb-skin");
+  localStorage.removeItem("omb-skin-mode");
+  localStorage.removeItem("omb-skin-tint");
+  localStorage.removeItem("omb-skin-variants");
+  document.documentElement.removeAttribute("data-skin");
+  document.documentElement.removeAttribute("data-skin-tint");
+  const root = mount();
+  try {
+    act(() => root.render(createElement(AppearanceThemeRows)));
+    const row = host.querySelector('[data-settings-row="skinMode"]')!;
+    expect(row.querySelector<HTMLInputElement>('input[value="auto"]')!.checked).toBe(true);
+    expect(row.querySelector<HTMLInputElement>('input[value="light"]')!.checked).toBe(false);
+    expect(row.querySelector<HTMLInputElement>('input[value="dark"]')!.checked).toBe(false);
   } finally { act(() => root.unmount()); }
 });
 

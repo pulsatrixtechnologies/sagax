@@ -16531,7 +16531,7 @@
   "chat.wait.processRunning": "{label} : c'est fait. {process} est en marche.",
   "chat.wait.processGone": "{label} : c'est fait. {process} s'est arrêté.",
   "chat.wait.botIdle": "{label} : c'est fait. {bot} a terminé.",
-  "chat.wait.timeReached": "{label} : c'est fait. Il est {time}, l'heure que vous avez choisie pour y revenir.",
+  "chat.wait.timeReached": "{label} : c'est fait. Il est {time}, l'heure que tu as choisie pour y revenir.",
   "composer.queued.restart": "Sagax redémarre. Ce message part dès qu'il est de retour.",
   "botProfile.review.title": "À réviser",
   "botProfile.review.enable": "Activer",

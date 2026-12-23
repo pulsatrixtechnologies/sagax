@@ -585,7 +585,7 @@ struct SearchResultRow: View {
                         .font(Theme.font(titleSize * typeScale, titleWeight))
                         .foregroundStyle(Theme.textPrimary)
                         .lineLimit(large ? 2 : 1)
-                    if m.quickSearch, case let .message(hit) = entry {
+                    if m.quickSearch, !large, case let .message(hit) = entry {
                         Text(verbatim: RelativeStamp.list(hit.at))
                             .font(Theme.font(12 * typeScale))
                             .foregroundStyle(Theme.textSecondary)
@@ -606,7 +606,7 @@ struct SearchResultRow: View {
                     detail(text)
                 }
                 // beside a two-line title the time floated mid-row
-                if large, !m.quickSearch, !busy, let label = Self.typeLabel(entry) {
+                if large, !busy, let label = Self.typeLabel(entry) {
                     Text(verbatim: label)
                         .font(Theme.font(12 * typeScale))
                         .foregroundStyle(Theme.textSecondary)

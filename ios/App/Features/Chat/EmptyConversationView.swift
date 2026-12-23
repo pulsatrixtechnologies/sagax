@@ -8,6 +8,7 @@ struct EmptyConversationView: View {
     let chat: Chat
     /// iPad desktop shell: the desktop's words alone, at its sizes.
     @Environment(\.desktopChatText) private var desktop
+    @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var session: Session
     @ObservedObject private var people = PeopleDirectory.shared
 
@@ -20,16 +21,17 @@ struct EmptyConversationView: View {
     }
 
     var body: some View {
+        let scale = ChatTextScale.of(typeSize)
         VStack(spacing: 12) {
             if desktop == nil {
                 ChatAvatarView(chat: chat, size: 84, background: Theme.bg)
                     .accessibilityHidden(true)
             }
             Text(verbatim: people.name(chat, session: session))
-                .font(desktop?.font(17, .semibold) ?? Theme.font(17, .semibold))
+                .font(desktop?.font(17, .semibold) ?? Theme.font(17 * scale, .semibold))
                 .foregroundStyle(desktop?.ink ?? Theme.textPrimary)
             Text(verbatim: line)
-                .font(desktop?.font(14) ?? Theme.Font.body)
+                .font(desktop?.font(14) ?? Theme.font(Theme.Font.bodySize * scale))
                 .foregroundStyle(desktop?.inkSecondary ?? Theme.textSecondary)
                 .lineLimit(6)
         }

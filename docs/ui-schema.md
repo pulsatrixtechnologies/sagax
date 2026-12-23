@@ -92,6 +92,8 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `bot.page.panel:activity` | `botPage.panel:activity` | `ui.customize.item.panel.activity` | no | yes | 13, 401, 69, 28 | 28 x 28 | 1440 x 900 |
 | `bot.page.panel:library` | `botPage.panel:library` | `ui.customize.item.panel.library` | no | yes | 86, 401, 65, 28 | 28 x 28 | 1440 x 900 |
 | `bot.page.panel:coding` | `botPage.panel:coding` | `ui.customize.item.panel.coding` | no | yes | 154, 401, 52, 28 | 28 x 28 | 1440 x 900 |
+| `bot.page.memory:pressure` | `botPage.memory:pressure` | `ui.customize.item.memory.pressure` | no | yes | 0, 0, 512, 18 | 28 x 18 | 1440 x 900 |
+| `bot.page.memory:meters` | `botPage.memory:meters` | `ui.customize.item.memory.meters` | no | yes | 0, 26, 512, 44 | 28 x 28 | 1440 x 900 |
 | `bot.sections.dotsProfile` | `botPanelSections.dotsProfile` | `persona.group.profile` | no | yes | 0, 0, 341, 100 | 28 x 28 | 1440 x 900 |
 | `bot.sections.dotsContact` | `botPanelSections.dotsContact` | `botPanel.contact` | no | yes | 0, 116, 341, 64 | 28 x 28 | 1440 x 900 |
 | `bot.sections.routines` | `botPanelSections.routines` | `routines.upcoming.title` | no | yes | 16, 0, 275, 136 | 28 x 28 | 1440 x 900 |

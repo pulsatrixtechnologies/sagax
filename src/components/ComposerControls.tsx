@@ -101,9 +101,9 @@ export const COMPOSER_ROWS_ALWAYS = "contents";
 
 /** The message box's shell clips its overflow on x (chatComposerShellClass):
  * the + menu, kept in the composer, stays inside its sides (#8289). */
-/** The jump-to-latest pill is z-10, a sibling of the composer dock (z-3).
- * A menu kept in the dock therefore painted under the pill. While that
- * menu is open the dock rises above the pill; the rows stay reachable. */
+/** A menu kept in the composer dock (z-3) paints at the dock's layer. While
+ * that menu is open the dock rises above what is drawn over the transcript,
+ * so the rows stay reachable. */
 export const COMPOSER_DOCK_MENU_Z = 30;
 
 export function setComposerDockMenuLayer(from: HTMLElement | null, open: boolean): void {

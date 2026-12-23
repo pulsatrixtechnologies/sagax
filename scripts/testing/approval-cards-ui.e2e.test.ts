@@ -7,6 +7,7 @@
 //   - a sign-in card's fields share one height;
 //   - a week-long approval reads in days, and its three answers share one
 //     resting style.
+// Each case runs its own server and raises its own card.
 //
 // Needs a Chromium for Playwright: its own download, or SAGAX_CAPTURE_CHROME
 // (a chrome-headless-shell or Chrome binary). Without one it is skipped with
@@ -38,6 +39,8 @@ async function openChat(browser: Browser, engine: Record<string, string>, approv
   const cli = (...args: string[]) => runControlOmb([...args, "--url", url]) as Promise<any>;
   const terms = await api("GET", "/api/me/terms");
   if (terms?.current) await api("POST", "/api/me/terms", { version: terms.current });
+  // a fresh server's first unlock notice would be drawn over the card
+  await api("PUT", "/api/me/achievements/settings", { settings: { toasts: false } });
   const { bot } = await cli("new-bot", "--name", "Pepper");
   if (approvalMode) await api("PATCH", `/api/bots/${bot.id}`, { approvalMode });
   const threadId = bot.activeTaskId as string;
@@ -83,6 +86,8 @@ const covered = (page: Page, card: string) => page.evaluate(async (selector) => 
   const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   const hits = new Set<string>();
   let shown = 0;
+  const controls = `${selector} :is(button, input, a, label, summary)`;
+  const present = document.querySelectorAll(controls).length;
   const end = scroller.scrollHeight - scroller.clientHeight;
   // a person's wheel: it is what turns "follow the end" off
   scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -200, bubbles: true }));
@@ -93,39 +98,51 @@ const covered = (page: Page, card: string) => page.evaluate(async (selector) => 
     if (!pill || getComputedStyle(pill).visibility === "hidden") continue;
     shown += 1;
     const a = pill.getBoundingClientRect();
-    for (const control of document.querySelectorAll<HTMLElement>(`${selector} :is(button, input, a, label, summary)`)) {
+    for (const control of document.querySelectorAll<HTMLElement>(controls)) {
       const b = control.getBoundingClientRect();
       if (b.width && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) {
         hits.add(control.textContent?.trim() || control.getAttribute("aria-label") || control.tagName);
       }
     }
   }
-  return { hits: [...hits], shown };
+  return { hits: [...hits], shown, present };
 }, card);
 
 suite("the waiting cards of a chat", () => {
   let browser: Browser;
-  let approval: Chat;
-  let vault: Chat;
 
   beforeAll(async () => {
     browser = await chromium.launch({ headless: true, ...(process.env.SAGAX_CAPTURE_CHROME ? { executablePath } : {}) });
-    approval = await openChat(browser, {
-      FAKE_CLAUDE_CAN_USE_TOOL: JSON.stringify([{ tool_name: "Bash", input: { command: COMMAND }, when: "[card]" }]),
-    }, "ask");
-    vault = await openChat(browser, {
-      FAKE_CLAUDE_MCP_CALLS: JSON.stringify([{ server: "agents", tool: "request_login", arguments: { domain: "example.com" }, when: "[card]" }]),
-    });
-  }, 300_000);
+  }, 60_000);
 
   afterAll(async () => {
-    await approval?.close();
-    await vault?.close();
     await browser?.close();
   }, 60_000);
 
-  it("lets the plus menu pass in front of Jump to latest", async () => {
-    const { page } = approval;
+  const withChat = async (engine: Record<string, string>, approvalMode: string | undefined, run: (chat: Chat) => Promise<void>) => {
+    const chat = await openChat(browser, engine, approvalMode);
+    try {
+      await run(chat);
+    } finally {
+      await chat.close();
+    }
+  };
+  const withApproval = (run: (chat: Chat) => Promise<void>) => withChat({
+    FAKE_CLAUDE_CAN_USE_TOOL: JSON.stringify([{ tool_name: "Bash", input: { command: COMMAND }, when: "[card]" }]),
+  }, "ask", run);
+  const withSignIn = (run: (chat: Chat) => Promise<void>) => withChat({
+    FAKE_CLAUDE_MCP_CALLS: JSON.stringify([{ server: "agents", tool: "request_login", arguments: { domain: "example.com" }, when: "[card]" }]),
+  }, undefined, run);
+  const raise = async ({ page, ask }: Chat, selector: string) => {
+    await ask();
+    const card = page.locator(selector);
+    await card.waitFor({ timeout: 30_000 });
+    await settle(page);
+    return card;
+  };
+  const APPROVAL = '[role="log"] [data-inline-approval]';
+
+  it("lets the plus menu pass in front of Jump to latest", () => withApproval(async ({ page }) => {
     await scrollUp(page, 600);
     await page.locator("[data-jump-pill]").waitFor();
     await page.click("[data-composer-plus]");
@@ -139,16 +156,10 @@ suite("the waiting cards of a chat", () => {
       })
       .map((row) => row.textContent));
     expect(blocked).toEqual([]);
-    await page.keyboard.press("Escape");
-    await toEnd(page);
-  });
+  }), 180_000);
 
-  it("shows a week-long approval in days, one resting style, its command inside the card", async () => {
-    const { page, ask } = approval;
-    await ask();
-    const card = page.locator('[role="log"] [data-inline-approval]');
-    await card.waitFor({ timeout: 30_000 });
-    await settle(page);
+  it("shows a week-long approval in days, one resting style, its command inside the card", () => withApproval(async (chat) => {
+    const card = await raise(chat, APPROVAL);
     expect(await card.locator("time").textContent()).toBe("Expires in 7 days");
     const borders = await card.locator("[data-approval-actions] button").evaluateAll((buttons) =>
       buttons.map((button) => getComputedStyle(button).borderTopColor));
@@ -160,21 +171,24 @@ suite("the waiting cards of a chat", () => {
     });
     expect(overflow.line).toBeLessThanOrEqual(1);
     expect(overflow.past).toBeLessThanOrEqual(0);
-  });
+  }), 180_000);
 
-  it("never puts Jump to latest on a control of the approval card", async () => {
+  it("never puts Jump to latest on a control of the approval card", () => withApproval(async (chat) => {
+    await raise(chat, APPROVAL);
     for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
-      await approval.page.setViewportSize(size);
-      await settle(approval.page);
-      await toEnd(approval.page);
-      const result = await covered(approval.page, "[data-inline-approval]");
+      await chat.page.setViewportSize(size);
+      await settle(chat.page);
+      await toEnd(chat.page);
+      const result = await covered(chat.page, "[data-inline-approval]");
+      expect(result.present).toBeGreaterThan(0);
       expect(result.shown).toBeGreaterThan(0);
       expect(result.hits).toEqual([]);
     }
-  });
+  }), 180_000);
 
-  it("never leaves a focusable Jump to latest out of sight in a short pane", async () => {
-    const { page } = approval;
+  it("never leaves a focusable Jump to latest out of sight in a short pane", () => withApproval(async (chat) => {
+    const { page } = chat;
+    await raise(chat, APPROVAL);
     for (const size of [{ width: 390, height: 664 }, { width: 1280, height: 640 }]) {
       await page.setViewportSize(size);
       await settle(page);
@@ -197,20 +211,18 @@ suite("the waiting cards of a chat", () => {
       });
       expect(lost).toEqual([]);
     }
-  });
+  }), 180_000);
 
-  it("gives the sign-in card's fields one height and keeps the pill off its controls", async () => {
-    const { page, ask } = vault;
-    await ask();
-    const card = page.locator("[data-vault-card]");
-    await card.waitFor({ timeout: 30_000 });
-    await settle(page);
+  it("gives the sign-in card's fields one height and keeps the pill off its controls", () => withSignIn(async (chat) => {
+    const { page } = chat;
+    const card = await raise(chat, "[data-vault-card]");
     const heights = await card.locator("input").evaluateAll((inputs) => inputs.map((input) => input.getBoundingClientRect().height));
     expect(heights).toHaveLength(5);
     expect(new Set(heights).size).toBe(1);
     await toEnd(page);
     const result = await covered(page, '[data-ask-card="pending"]');
+    expect(result.present).toBeGreaterThan(0);
     expect(result.shown).toBeGreaterThan(0);
     expect(result.hits).toEqual([]);
-  });
+  }), 180_000);
 });

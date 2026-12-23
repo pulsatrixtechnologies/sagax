@@ -244,7 +244,14 @@ posixOnly("A bot's working folder follows its person's folder rule on every path
     expect(role.status, role.text).toBe(200);
     const level = await api("PATCH", `/api/bots/${primary.id}`, bob, { approvalMode: "auto" });
     expect(level.status, level.text).toBe(200);
-    const modelSelection = (await botOf(bob, primary.id)).modelSelection;
+    // a bot born before the engine is ready has no selection yet (#10294);
+    // the server gives it the default once the engine is readable
+    let modelSelection = (await botOf(bob, primary.id)).modelSelection;
+    for (const deadline = Date.now() + 90_000; !modelSelection?.instanceId && Date.now() < deadline;) {
+      await sleep(250);
+      modelSelection = (await botOf(bob, primary.id)).modelSelection;
+    }
+    expect(modelSelection?.instanceId, "the member's new bot got an engine").toBeTruthy();
     const setUp = (name: string, cwd: string) => asBot(primary, "/api/internal/team-setup-requests", {
       plan: { reason: "Add a specialist.", operations: [{ action: "create", key: name, fields: { name, title: "Reader", soul: "Read the notes.", modelSelection, cwd } }] },
     }, bobId);

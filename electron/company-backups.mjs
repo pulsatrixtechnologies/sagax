@@ -1,9 +1,10 @@
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { createReadStream, createWriteStream } from "node:fs";
 import { chmod, lstat, mkdir, mkdtemp, rm, statfs } from "node:fs/promises";
 import { isAbsolute, join, parse, resolve } from "node:path";
 import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
+import { setTimeout as delay } from "node:timers/promises";
 
 const MAX_BYTES = 10 * 1024 ** 3;
 const PART_BYTES = 64 * 1024 ** 2;
@@ -66,7 +67,7 @@ function liveExpiry(value) {
 }
 
 /** Transfer an encrypted workspace archive. New temp files are .sagaxbackup. Never commits a restore. */
-export function createCompanyBackups({ localRequest, portalRequest, tempRoot, fetchImpl = fetch, allowLoopbackForTests = false, availableBytes }) {
+export function createCompanyBackups({ localRequest, portalRequest, tempRoot, fetchImpl = fetch, allowLoopbackForTests = false, availableBytes, exportPollMs = 2_000 }) {
   if (typeof localRequest !== "function" || typeof portalRequest !== "function" || typeof fetchImpl !== "function" || typeof tempRoot !== "string" ||
       !isAbsolute(tempRoot) || resolve(tempRoot) === parse(resolve(tempRoot)).root) throw new Error("A private backup transfer directory and request adapters are required.");
   const freeBytes = availableBytes ?? (async path => { const disk = await statfs(path, { bigint: true }); return Number(disk.bavail * disk.bsize > BigInt(Number.MAX_SAFE_INTEGER) ? BigInt(Number.MAX_SAFE_INTEGER) : disk.bavail * disk.bsize); });
@@ -75,14 +76,18 @@ export function createCompanyBackups({ localRequest, portalRequest, tempRoot, fe
     const available = await freeBytes(path);
     if (!Number.isFinite(available) || available < required + SPACE_MARGIN) fail("no_space", "There is not enough free disk space for this backup transfer and its temporary files.");
   }
+  const busy = () => fail("workspace_busy", "Wait for this installation to finish its current work before backing up or restoring.");
+  const accessChanged = () => fail("access_changed", "Access to this installation changed. Reopen Backups and try again.");
+  const localFailed = () => fail("local_backup_failed", "The local backup operation could not be completed. Check Backups in the desktop app and try again.");
   async function localJson(path, body, signal, preview = false) {
-    const response = await localRequest(path, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal, redirect: "error" });
+    const response = await localRequest(path, body === undefined ? { method: "GET", signal, redirect: "error" }
+      : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), signal, redirect: "error" });
     if (!response.ok) {
       await discard(response);
-      if (response.status === 401 || response.status === 403) fail("access_changed", "Access to this installation changed. Reopen Backups and try again.");
+      if (response.status === 401 || response.status === 403) accessChanged();
       if (preview && response.status === 400) fail("invalid_archive", "The backup password is incorrect, or the archive is damaged or unsupported. Nothing was restored.");
-      if ([409, 503].includes(response.status)) fail("workspace_busy", "Wait for this installation to finish its current work before backing up or restoring.");
-      fail("local_backup_failed", "The local backup operation could not be completed. Check Backups in the desktop app and try again.");
+      if ([409, 503].includes(response.status)) busy();
+      localFailed();
     }
     if (!response.body) fail("invalid_response", "The local backup service returned an empty response.");
     const chunks = []; let bytes = 0;
@@ -95,6 +100,24 @@ export function createCompanyBackups({ localRequest, portalRequest, tempRoot, fe
     try { result = JSON.parse(Buffer.concat(chunks).toString("utf8")); } catch { fail("invalid_response", "The local backup service returned invalid metadata."); }
     if (!record(result)) fail("invalid_response", "The local backup service returned invalid metadata.");
     return result;
+  }
+  /** The export as a job asked after: waiting for writes in progress keeps no request open, so none times out. */
+  async function localExport(body, signal) {
+    const path = `${LOCAL}/export-jobs/${randomUUID()}`;
+    try {
+      let job = await localJson(path, body, signal);
+      while (job.state === "waiting" || job.state === "running") {
+        await delay(exportPollMs, undefined, { signal });
+        job = await localJson(path, undefined, signal);
+      }
+      if (job.state === "ready") return job;
+      if (job.status === 401 || job.status === 403) accessChanged();
+      if (job.status === 409 || job.status === 503) busy();
+      localFailed();
+    } catch (error) {
+      try { await discard(await localRequest(path, { method: "DELETE", signal: AbortSignal.timeout(10_000), redirect: "error" })); } catch { /* The server drops a job nobody asks after. */ }
+      throw error;
+    }
   }
   async function transferToFile(response, file, expectedBytes, signal, report, phase) {
     const declared = response.headers.get("content-length");
@@ -157,7 +180,7 @@ export function createCompanyBackups({ localRequest, portalRequest, tempRoot, fe
         const clientState = input?.clientState ?? {};
         if (!record(clientState) || Object.values(clientState).some(value => typeof value !== "string") || Buffer.byteLength(JSON.stringify(clientState)) > 2 * 1024 ** 2) fail("invalid_preferences", "Saved desktop preferences exceed the supported backup limit.");
         report("exporting");
-        const exported = await localJson(`${LOCAL}/export`, { password, clientState }, operationSignal);
+        const exported = await localExport({ password, clientState, purpose: "cloud" }, operationSignal);
         if (!identifier(exported.id) || !archiveSize(exported.bytes)) fail("invalid_archive", "The exported encrypted archive must contain no more than 10 GiB.");
         const appVersion = input.appVersion ?? exported.summary?.appVersion ?? "unknown";
         if (typeof appVersion !== "string" || !/^[a-zA-Z\d][a-zA-Z\d ._+()-]{0,63}$/.test(appVersion)) fail("invalid_response", "The desktop app version is invalid.");

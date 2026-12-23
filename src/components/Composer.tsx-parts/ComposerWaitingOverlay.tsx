@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useState, type ReactNode, type Ref } from "react";
-import { restsAtEnd } from "@/lib/approval-visibility";
+import { restsAtEnd, stripCleared } from "@/lib/approval-visibility";
 import { useChatComposerShellClass } from "@/lib/chat-bubble-width";
 import { cn } from "@/lib/cn";
 import { TRANSCRIPT_GAP, useMeasuredHeight } from "@/lib/composer-dock";
@@ -43,13 +43,18 @@ export function useWaitingCardsClear(
 ): void {
   const { target, height } = overlay;
   useLayoutEffect(() => {
+    if (!target) return;
     const pane = scrollRef.current;
-    if (!pane || !target || !height || !restsAtEnd(pane)) return;
-    const asks = pane.querySelectorAll<HTMLElement>("[data-inline-approval] [data-approval-buttons]:not([inert])");
-    const card = asks[asks.length - 1]?.closest<HTMLElement>("[data-inline-approval]");
-    if (!card) return;
-    const gap = parseFloat(TRANSCRIPT_GAP) * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
-    const under = card.getBoundingClientRect().bottom + gap - target.getBoundingClientRect().top;
-    if (under > 0) pane.scrollTop += Math.min(under, height);
+    if (pane && height && restsAtEnd(pane)) clearLastCard(pane, target, height);
+    stripCleared(target, height);
   }, [scrollRef, target, height]);
+}
+
+function clearLastCard(pane: HTMLElement, strip: HTMLElement, height: number) {
+  const asks = pane.querySelectorAll<HTMLElement>("[data-inline-approval] [data-approval-buttons]:not([inert])");
+  const card = asks[asks.length - 1]?.closest<HTMLElement>("[data-inline-approval]");
+  if (!card) return;
+  const gap = parseFloat(TRANSCRIPT_GAP) * (parseFloat(getComputedStyle(document.documentElement).fontSize) || 16);
+  const under = card.getBoundingClientRect().bottom + gap - strip.getBoundingClientRect().top;
+  if (under > 0) pane.scrollTop += Math.min(under, height);
 }

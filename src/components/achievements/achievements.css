@@ -12,6 +12,13 @@
   transform: translate(-50%, -50%);
   pointer-events: none;
 }
+/* Over a modal window the banner takes the backdrop above it, and waits when
+   there is no room there (use-banner-place.ts, #10013). */
+.achievement-toaster[data-placed] { transition: top var(--transition-duration-ui) var(--ease-emphasized); }
+.achievement-toaster[data-waiting] { visibility: hidden; }
+/* its arrival plays again once it can be seen */
+.achievement-toaster[data-waiting] *,
+.achievement-toaster[data-waiting] *::after { animation: none !important; }
 
 .achievement-toast {
   --tier: #9aa3ad;
@@ -20,7 +27,7 @@
   align-items: center;
   gap: 12px;
   min-width: 300px;
-  max-width: min(440px, calc(100vw - 32px));
+  max-width: min(640px, calc(100vw - 32px));
   padding: 8px 14px 8px 8px;
   border-radius: 999px;
   color: #f4f6fa;
@@ -32,6 +39,8 @@
     0 0 24px -6px var(--tier);
   backdrop-filter: blur(14px);
   pointer-events: auto;
+  /* above a window the banner lies over a header the desktop app drags by */
+  -webkit-app-region: no-drag;
   overflow: hidden;
   animation: achievement-toast-in var(--transition-duration-enter) var(--ease-emphasized) both;
 }
@@ -99,6 +108,13 @@
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: rgb(244 246 250 / 0.66);
+  max-width: 100%;
+  white-space: nowrap;
+}
+.achievement-toast-kicker svg { flex-shrink: 0; }
+.achievement-toast-kicker-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .achievement-toast-points {
   flex-shrink: 0;
@@ -108,6 +124,7 @@
   font-variant-numeric: tabular-nums;
 }
 .achievement-toast-name {
+  max-width: 100%;
   overflow: hidden;
   font-size: 14px;
   font-weight: 600;
@@ -115,6 +132,7 @@
   white-space: nowrap;
 }
 .achievement-toast-reward {
+  max-width: 100%;
   overflow: hidden;
   font-size: 11.5px;
   color: rgb(244 246 250 / 0.72);
@@ -140,6 +158,37 @@
   color: rgb(244 246 250 / 0.55);
 }
 .achievement-toast-close:hover { color: #fff; background: rgb(255 255 255 / 0.1); }
+
+/* A phone: the words get the room. The pill nearly spans the window, the
+   badge and the gaps shrink and the reward's picture goes, its line naming it.
+   The banner stays at 64px at most, which the backdrop above a window holds. */
+@media (max-width: 560px) {
+  .achievement-toaster,
+  .achievement-toast { max-width: calc(100vw - 16px); }
+  .achievement-toast { padding-left: 6px; padding-right: 8px; }
+  .achievement-toast,
+  .achievement-toast-open { gap: 8px; }
+  .achievement-toast-badge { width: 32px; height: 32px; }
+  .achievement-toast-preview { display: none; }
+}
+
+/* Several at once: three names need more than one pill line on a narrow
+   window, so they take a second one, still within 64px. */
+.achievement-toast[data-group] { max-width: min(720px, calc(100vw - 32px)); }
+@media (max-width: 780px) {
+  .achievement-toast[data-group] { padding-top: 4px; padding-bottom: 4px; }
+  .achievement-toast[data-group] .achievement-toast-text { line-height: 1.15; }
+  .achievement-toast[data-group] .achievement-toast-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    font-size: 12px;
+    white-space: normal;
+  }
+}
+@media (max-width: 560px) {
+  .achievement-toast[data-group] { max-width: calc(100vw - 16px); }
+}
 
 @keyframes achievement-toast-in {
   from { opacity: 0; transform: translateY(-24px) scale(0.92); }

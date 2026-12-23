@@ -46,7 +46,7 @@ describe("AppMessage", () => {
     expect(iframe.getAttribute("sandbox")).toBe("allow-scripts");
     expect(iframe.getAttribute("sandbox")).not.toContain("allow-same-origin");
     expect(iframe.getAttribute("referrerpolicy")).toBe("no-referrer");
-    const srcdoc = iframe.getAttribute("srcdoc") ?? "";
+    const srcdoc = iframe.getAttribute("data-widget-document") ?? "";
     expect(srcdoc).toContain("<h1>Rapport</h1>");
     // the CSP comes before any app byte and forbids every network request
     expect(srcdoc).toContain("Content-Security-Policy");
@@ -63,7 +63,7 @@ describe("AppMessage", () => {
     const iframe = host.querySelector("iframe")!;
     expect(iframe.getAttribute("sandbox")).toBe("allow-scripts");
     expect(iframe.getAttribute("sandbox")).not.toContain("allow-same-origin");
-    const srcdoc = iframe.getAttribute("srcdoc") ?? "";
+    const srcdoc = iframe.getAttribute("data-widget-document") ?? "";
     expect(srcdoc).toContain("sagax-cap-ready");
     expect(srcdoc).toContain('defineProperty(window,"sagax"');
     expect(srcdoc).toContain("connect-src 'none'");
@@ -79,9 +79,9 @@ describe("AppMessage", () => {
 
   it("replaces the page in place on a live update (a new revision)", () => {
     const host = mount(appRow("abc-123", "<p>0%</p>"));
-    expect(host.querySelector("iframe")!.getAttribute("srcdoc")).toContain("<p>0%</p>");
+    expect(host.querySelector("iframe")!.getAttribute("data-widget-document")).toContain("<p>0%</p>");
     rerender(host, appRow("abc-123", "<p>100%</p>", { rev: 1 }));
-    const srcdoc = host.querySelector("iframe")!.getAttribute("srcdoc") ?? "";
+    const srcdoc = host.querySelector("iframe")!.getAttribute("data-widget-document") ?? "";
     expect(srcdoc).toContain("<p>100%</p>");
     expect(srcdoc).not.toContain("<p>0%</p>");
     // one surface only, not a second frame appended
@@ -110,6 +110,6 @@ describe("AppMessage", () => {
     expect(buttons.length).toBeGreaterThanOrEqual(2);
     act(() => buttons[0]!.click());
     expect(host.querySelectorAll("iframe")).toHaveLength(1);
-    expect(host.querySelector("iframe")!.getAttribute("srcdoc")).toContain("<p>was</p>");
+    expect(host.querySelector("iframe")!.getAttribute("data-widget-document")).toContain("<p>was</p>");
   });
 });

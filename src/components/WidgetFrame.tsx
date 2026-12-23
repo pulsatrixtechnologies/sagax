@@ -3,8 +3,9 @@
 // widget has an opaque origin and cannot read the app, its storage or its
 // cookies; no forms, popups, top navigation or downloads; and the document
 // opens with a CSP that forbids every network request. The only channel back
-// is a height number the parent clamps. If the widget navigates its own frame
-// away (the one thing a sandbox cannot forbid), the frame is reset.
+// is a height number the parent clamps. The document is drawn in a frame of
+// the app's own page (WidgetHost), which keeps it from going anywhere else; a
+// widget that tries is reset.
 //
 // The widget blends into the bubble: the document carries the shadcn/ui kit
 // (src/lib/widget-kit.ts) themed from the active skin, the frame has no
@@ -22,9 +23,9 @@ import {
   buildWidgetDocument,
   clampWidgetHeight,
   WIDGET_MESSAGE,
-  WIDGET_SANDBOX,
 } from "@/lib/rich-blocks";
 import { acceptWidgetOpen } from "@/lib/sandboxed-open";
+import { WidgetHost } from "./WidgetHost";
 import { readWidgetTheme, WIDGET_THEME_MESSAGE, widgetFontFace, type WidgetTheme } from "@/lib/widget-kit";
 
 const DEFAULT_HEIGHT = 120;
@@ -49,21 +50,10 @@ export function useWidgetTheme(ref: RefObject<Element | null>): WidgetTheme {
 }
 
 /** Hand a frame its theme. The frame has an opaque origin, hence "*"; the
- * message carries only the theme rule. */
+ * message carries only the theme rule and its scheme (WidgetHost's page takes
+ * the scheme, its frame must have the document's). */
 export function postWidgetTheme(frame: HTMLIFrameElement | null, theme: WidgetTheme): void {
-  frame?.contentWindow?.postMessage({ type: WIDGET_THEME_MESSAGE, css: theme.css }, "*");
-}
-
-/** Attributes every widget iframe carries. Exported for the tests. */
-export function widgetFrameAttributes(srcDoc: string, title: string) {
-  return {
-    sandbox: WIDGET_SANDBOX,
-    srcDoc,
-    title,
-    referrerPolicy: "no-referrer" as const,
-    allow: "",
-    loading: "lazy" as const,
-  };
+  frame?.contentWindow?.postMessage({ type: WIDGET_THEME_MESSAGE, css: theme.css, scheme: theme.scheme }, "*");
 }
 
 function SandboxedFrame({ srcDoc, title, theme, fill = false, onEscaped }: {
@@ -74,7 +64,6 @@ function SandboxedFrame({ srcDoc, title, theme, fill = false, onEscaped }: {
   onEscaped: () => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
-  const loads = useRef(0);
   const [height, setHeight] = useState(DEFAULT_HEIGHT);
   const themeRef = useRef(theme);
   themeRef.current = theme;
@@ -85,7 +74,6 @@ function SandboxedFrame({ srcDoc, title, theme, fill = false, onEscaped }: {
   }, [theme]);
 
   useEffect(() => {
-    loads.current = 0;
     const onMessage = (event: MessageEvent) => {
       const source = frame.current?.contentWindow;
       if (acceptWidgetOpen(event, source)) return;
@@ -100,17 +88,14 @@ function SandboxedFrame({ srcDoc, title, theme, fill = false, onEscaped }: {
   }, [srcDoc]);
 
   return (
-    <iframe
-      ref={frame}
-      {...widgetFrameAttributes(srcDoc, title)}
-      onLoad={() => {
-        // the srcdoc was built with the theme of its first render
-        postWidgetTheme(frame.current, themeRef.current);
-        loads.current += 1;
-        // the first load is our srcdoc; any later one is the widget
-        // navigating its frame to somewhere else
-        if (loads.current > 1) onEscaped();
-      }}
+    <WidgetHost
+      frame={frame}
+      html={srcDoc}
+      title={title}
+      scheme={theme.scheme}
+      // the document was built with the theme of its first render
+      onLoaded={() => postWidgetTheme(frame.current, themeRef.current)}
+      onEscaped={onEscaped}
       // the frame's color-scheme must match its document's, or Chromium
       // paints an opaque canvas behind a transparent widget
       style={fill ? { colorScheme: theme.scheme } : { height, colorScheme: theme.scheme }}

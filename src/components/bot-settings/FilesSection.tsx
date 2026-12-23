@@ -4,6 +4,7 @@
 // its newest page, and it serves each one by an opaque id under the same
 // roots the message file route uses. Nothing in this tab turns a host path
 // into a request.
+import { closeCoveringPanel } from "@/lib/covering-panel";
 import { copyText } from "@/lib/copy-text";
 import { focusFirstMenuItem, moveMenuFocus } from "@/lib/menu-keys";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -300,10 +301,7 @@ export function useThreadFiles(bot: Pick<Bot, "threadId" | "messages" | "hasMore
   const jump = (file: ThreadFile) => {
     dispatch({ type: "focusMessage", threadId, messageId: file.messageId });
     if (!bot.messages.some((message) => message.id === file.messageId)) setPendingJump(file.messageId);
-    // Below the desktop breakpoint this panel covers the chat.
-    if (typeof window !== "undefined" && window.matchMedia?.("(max-width: 1023px)").matches) {
-      dispatch({ type: "toggleSettings", open: false });
-    }
+    closeCoveringPanel(dispatch);
   };
 
   const patch = useCallback((id: string, change: Partial<ThreadFile>) => {

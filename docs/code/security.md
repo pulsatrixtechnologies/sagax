@@ -370,6 +370,34 @@ Keep these rules:
 - Tests that proxy a local upstream allow `127.0.0.1` explicitly (policy
   option or `vi.stubEnv`). Tests: `server/media/media-proxy-guard.test.ts`.
 
+## An address a message names waits for the person (2026-12-22)
+
+A picture, a video, a page or a font that the content of a message names is
+requested only after a gesture (Load image, Play): the address itself can carry
+words out. Three locks, each on its own:
+
+- The guards of the chat. A picture: `MarkdownImagePreview` (AttachmentPreview),
+  the one exception being a GIF host's own file (`isGifHostFile`). A video card:
+  `VideoPlayerWidget` with `resolveSource` loads nothing before Play, its poster
+  and its channel's picture included. A diagram: Mermaid lays it out in
+  `src/frames/diagram-frame.html` (`src/lib/diagram-frame.ts`), whose policy
+  loads nothing from outside, and `src/lib/quiet-svg.ts` takes the outside
+  addresses out of the SVG before the app draws it.
+- A widget's own policy (`WIDGET_CSP`) and `src/lib/widget-guard.ts`, for what a
+  policy does not see: a connection opened ahead of time (`<link rel=preconnect>`,
+  `dns-prefetch`) and WebRTC. The app page's `frame-src` stops a widget that
+  navigates its own frame, which only the page around a frame can do.
+- The app page's policy, `shared/page-policy.ts`, a `<meta>` of index.html so it
+  holds on the server, in the desktop app and on its bundled UI. Each exception
+  is there with its reason. An outside picture the page may not draw (one the
+  person asked for, a plugin's logo) is drawn by `OutsideImage` in
+  `public/outside-picture.html`: use it, never a new host in the policy.
+
+Tests: `src/components/ChatMarkdown.outside-address.dom.test.ts`,
+`src/lib/quiet-svg.test.ts`, `shared/page-policy.test.ts`,
+`server/widgets/widget-check.test.ts`, and in the built app, counting what
+leaves, `scripts/testing/outside-addresses-ui.e2e.test.ts`.
+
 ## No phone-home
 
 Sagax contacts no service of the original upstream project and sends no

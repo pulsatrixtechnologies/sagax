@@ -16,7 +16,10 @@
  * &card=question (a question card closes the conversation, #8695)
  * &card=routine (a routine card confirmed only once it was read whole; &routine=short|long|<number of steps>)
  * &reply=long (the last answer is several paragraphs, a list and a line of code)
- * &responseFont=serif (the response font of #8704, stamped for this page only) */
+ * &responseFont=serif (the response font of #8704, stamped for this page only)
+ * &customize=1 (open Customize mode on load) &name=short|long (the
+ * conversation's name: short, the default medium, or very long, #9989)
+ * &page=closed (no page beside the conversation in Claude's layout) */
 import { useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -24,7 +27,7 @@ import { AppSidebar } from "../components/AppSidebar";
 import { ChatView } from "../components/ChatView";
 import { KeyboardShortcutsModal } from "../components/KeyboardShortcutsModal";
 import { LayoutFrame } from "../App.tsx-parts/LayoutFrame";
-import { UiCustomizeContextMenu, UiCustomizeProvider } from "../components/ui-customize";
+import { UiCustomizeContextMenu, UiCustomizeProvider, useUiCustomize } from "../components/ui-customize";
 import { installAccessibility } from "../lib/accessibility-preferences";
 import { INTERFACE_LAYOUTS, INTERFACE_LAYOUT_KEY, INTERFACE_LAYOUT_IDS, type InterfaceLayoutId } from "../lib/interface-layout";
 import { loadLocale } from "../lib/i18n";
@@ -166,7 +169,7 @@ if (params.get("card") === "routine") {
 }
 // Claude opens a page beside the conversation: the card is already in the
 // thread, and the pane is the open page. The other layouts keep the card only.
-if (screen === "chat" && layout.page.opens === "beside" && params.get("card") !== "routine" && params.get("page") !== "0") {
+if (screen === "chat" && layout.page.opens === "beside" && params.get("page") !== "closed" && params.get("card") !== "routine") {
   openPagePanel({ pageId, botId: "atlas", threadId: "t-atlas", title: pageTitle, version: 1 });
 }
 // home: the selected bot and the Primary Bot hold
@@ -204,6 +207,21 @@ const start: AppState = {
   sections: ["My team"],
   instances: [{ instanceId: "gallery", driverKind: "codex", displayName: "Gallery", snapshot: { state: "available" }, models: { options: [{ id: "m", label: "Gallery model" }] } } as unknown as AppState["instances"][number]],
 } as AppState;
+
+// &name=short|long (#9989 captures): the header's conversation name, short
+// or very long; the default is the medium one.
+const nameParam = params.get("name");
+if (nameParam === "short") {
+  team[1] = { ...team[1]!, name: "Atlas", title: "" };
+} else if (nameParam === "long") {
+  team[1] = { ...team[1]!, name: fr ? "Adélaïde Desprofondeetsciencesdusupport" : "Adelaideofdeepandsciencesofsupportoperations", title: fr ? "Opérations avancées du centre de services, verification et suivi des billets de la semaine" : "Advanced service desk operations, review and the week's ticket follow-up" };
+}
+
+// A long thread title, so Claude's crumb has something to truncate.
+if (nameParam) {
+  const title = fr ? "Préparer le suivi hebdomadaire de tous les billets ouverts" : "Please prepare the weekly follow-up of every open ticket";
+  team[1] = { ...team[1]!, tasks: [{ threadId: "t-atlas", title, createdAt: 0, updatedAt: 0 }] };
+}
 
 function galleryReducer(state: AppState, action: Action): AppState {
   try {
@@ -251,9 +269,19 @@ function Gallery() {
   );
 }
 
+// &customize=1 (#9989 captures): open Customize mode on load.
+function CustomizeBegin() {
+  const ui = useUiCustomize();
+  useEffect(() => {
+    if (params.get("customize") === "1" && !ui.active) ui.begin();
+  }, [ui]);
+  return null;
+}
+
 createRoot(document.getElementById("root")!).render(
   <UiCustomizeProvider>
     <UiCustomizeContextMenu />
+    <CustomizeBegin />
     <Gallery />
   </UiCustomizeProvider>,
 );

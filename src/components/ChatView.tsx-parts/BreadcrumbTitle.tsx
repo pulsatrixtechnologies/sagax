@@ -35,17 +35,17 @@ export function BreadcrumbTitle({ bot, config, menu, panelOpen = false, onToggle
     <span data-chat-breadcrumb="" className="flex min-w-0 items-center gap-1.5 text-[14.5px]">
       <BotAvatar bot={bot} size={18} />
       {onTogglePanel && !remoteClient ? (
-        <button type="button" data-chat-breadcrumb-name="" aria-expanded={panelOpen}
+        <button type="button" data-crumb-name="" aria-expanded={panelOpen}
           aria-label={t(panelOpen ? "chat.closePanelAria" : "chat.openPanelAria", { name: bot.name })}
           title={t(panelOpen ? "chat.closePanel" : "chat.openPanel")}
           onClick={onTogglePanel}
           className="min-w-0 truncate text-ink-secondary">{bot.name}</button>
       ) : (
-        <span data-chat-breadcrumb-name="" className="shrink-0 text-ink-secondary">{bot.name}</span>
+        <span data-crumb-name="" className="shrink-0 text-ink-secondary">{bot.name}</span>
       )}
       {title && <>
         <span aria-hidden="true" className="shrink-0 text-ink-tertiary">/</span>
-        <span data-chat-breadcrumb-title="" className="min-w-0 truncate text-ink">{title}</span>
+        <span data-crumb-title="" className="min-w-0 truncate text-ink">{title}</span>
       </>}
       {menu && <span ref={anchor} className="shrink-0">{menu(share)}</span>}
       {share && <ChatSharePill bot={bot} config={config} anchor={anchor} open={sharing} onOpenChange={setSharing} />}

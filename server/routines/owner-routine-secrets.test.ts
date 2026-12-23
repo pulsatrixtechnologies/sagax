@@ -953,21 +953,17 @@ describe("any change by anyone but the creator ends the access, whatever the fie
   it("the bot's routine tool names who the routine runs as, and what it applies on its own has no author, on every kind of change", async () => {
     const { createRoutineTurnSubmit } = await import("./routine-turn-submit.ts");
     const seen: Array<Record<string, unknown>> = [];
-    const submit = (over: Partial<{ privateThreads: boolean; group: unknown; start: string; speaker: unknown }>) => {
+    const submit = (person: string, organization = true) => {
       createRoutineTurnSubmit({ submit: (args: Record<string, unknown>) => { seen.push(args); return {} as never; } } as never, {
-        privateThreads: () => over.privateThreads ?? true,
-        groupByThread: () => over.group,
-        turnStartFor: () => (over.start ?? "person") as never,
-        speaker: () => ("speaker" in over ? over.speaker : { origin: "person", principalId: ` ${ADA.toUpperCase()} ` }) as never,
-      })({ threadId: "t1", actorPrincipalId: BO });
+        organization: () => organization, bot: () => ({ id: BOT }), turnPerson: { of: () => person },
+      })({ threadId: "t1", botId: BOT, actorPrincipalId: BO });
       return seen.at(-1)!.actorPrincipalId;
     };
-    // a one-to-one conversation, a turn a person started: the person it runs as
-    expect(submit({})).toBe(ADA);
-    // never the caller's own word, and nobody for any other turn
-    for (const other of [{ start: "routine" }, { start: "peer" }, { group: {} }, { privateThreads: false }, { speaker: { origin: "owner-routine", principalId: ADA } }, { speaker: undefined }]) {
-      expect(submit(other), JSON.stringify(other)).toBeUndefined();
-    }
+    // the person the turn works for (server/people/turn-person.ts), never the caller's own word
+    expect(submit(ADA)).toBe(ADA);
+    // nobody known, or a server with no accounts: nobody
+    expect(submit("")).toBeUndefined();
+    expect(submit(ADA, false)).toBeUndefined();
     const requests = source("routine-requests.ts");
     // the change the bot applies on its own has no author, whatever the turn and the action
     expect(requests).toContain('        through: "bot",\n        ...(background ? { background } : {}),');
@@ -1318,7 +1314,10 @@ describe("the wiring this file copies", () => {
   });
 
   it("the route gate asks the secrets verdict for the calling turn, and so do the three uses wired outside the routes", () => {
-    expect(read("../request-pipeline/run-internal.ts")).toContain("host.botmailConfined.secrets?.(internalCapability.threadId, internalCapability.generation) !== false");
+    // read before any route runs, and refused there
+    expect(read("../request-pipeline/run-internal.ts")).toContain("const confined = confinedInternalCall(host, internalCapability, path, method);\n    if (confined.refusal) {\n      json(res, 403, confined.refusal);\n      return true;");
+    expect(read("../request-pipeline/unproven-action.ts")).toContain("const { threadId, generation, kind } = capability;");
+    expect(read("../request-pipeline/unproven-action.ts")).toContain("if (refusal && (secret ? host.botmailConfined.secrets?.(threadId, generation) !== false : !asksInApp)) {");
     const index = read("../index.ts");
     // command variables, for the person whose keys they are, and the turn each caller names
     expect(index).toContain("return confinedSecretUses.commandVariables(botId, threadId, principalId, turn);");
@@ -1445,7 +1444,7 @@ describe("the three uses outside the secret routes answer the calling turn, neve
     expect(own.requestPurchase(buy("https://other.example.test/pay")).ok).toBe(true);
     expect(s.vault.pendingPurchases(ADA)).toHaveLength(1);
     // a bot in Full access keeps Full in a turn a trigger confines (the stored level is not lowered) ...
-    const level = (stored: "full" | "auto") => turnApprovalLevel({ level: stored, orgDeniesFull: false, memberOwned: false, memberLevelAllowed: true, guest: false, mail: true, peerInitiated: false, engineRuns: () => true });
+    const level = (stored: "full" | "auto") => turnApprovalLevel({ level: stored, orgDeniesFull: false, memberOwned: false, memberLevelAllowed: true, guest: false, mail: true, unproven: false, peerInitiated: false, engineRuns: () => true });
     expect(level("full")).toBe("full");
     expect(level("auto")).toBe("ask");
     // ... so its purchase is approved at once under Full access, on any site, with no card to answer

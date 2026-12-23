@@ -182,14 +182,14 @@ describe("the Claude layout's conversation", () => {
     const long = "Marie-Antoinette Coordonnatrice des livraisons";
     await render("claude", { ...bot, name: long });
     const header = q("[data-chat-header-bar]")!;
-    const name = header.querySelector<HTMLButtonElement>("[data-chat-breadcrumb-name]")!;
+    const name = header.querySelector<HTMLButtonElement>("[data-crumb-name]")!;
     expect(name.tagName).toBe("BUTTON");
     expect(name.textContent).toBe(long);
     expect(name.className).toContain("truncate");
     expect(name.getAttribute("aria-expanded")).toBe("false");
     expect(name.getAttribute("aria-label")).toContain(long);
     // The thread title stays, and it yields before the name.
-    const title = header.querySelector<HTMLElement>("[data-chat-breadcrumb-title]")!;
+    const title = header.querySelector<HTMLElement>("[data-crumb-title]")!;
     expect(title.textContent).toBe("This week's tickets");
     expect(title.className).toContain("truncate");
     await act(async () => { name.click(); });
@@ -199,7 +199,7 @@ describe("the Claude layout's conversation", () => {
   it("leaves the bot name as text when this window cannot open a panel", async () => {
     vi.stubGlobal("ogb", { remoteClient: { active: true } });
     await render("claude");
-    const name = q("[data-chat-breadcrumb-name]")!;
+    const name = q("[data-crumb-name]")!;
     expect(name.tagName).not.toBe("BUTTON");
     expect(name.textContent).toBe("Atlas");
     expect(q("[data-chat-bot-panel]")).toBeNull();

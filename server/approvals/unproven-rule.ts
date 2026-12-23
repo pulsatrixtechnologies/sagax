@@ -1,0 +1,82 @@
+// "Always allow" on the card of an action a text asked for, or a call known only by the number it shows: it keeps that
+// very action and nothing wider (D-20261222-102). One more situation of the owners' rules (owner-approval.ts,
+// `from: "unproven"`), kept in the same store and listed with the others. Its scope is two digests:
+//   - `call`: the tool and everything it was asked with (every argument, the exact command and its folder; for a card
+//     that is no engine's call, all that the card proposes);
+//   - `source`: the number shown and the way it came (Message.unprovenBy).
+// Such a rule answers a line of that same source only, never another turn; and no other rule answers for such a line.
+import { createHash } from "node:crypto";
+
+import { canonicalJson } from "../../shared/canonical-json.ts";
+import { parseArgs, type ApprovalWords } from "../../shared/approval-describe.ts";
+import { previewIsPartial } from "../tools/tool-summary.ts";
+
+/** The scope keys of such a rule. A rule that lacks one of them answers nothing. */
+export const EXACT_CALL_KEY = "call";
+export const EXACT_SOURCE_KEY = "source";
+
+const digest = (value: unknown): string => createHash("sha256").update(canonicalJson(value)).digest("hex").slice(0, 32);
+
+/** The engine's own shell, which writes new words beside each command (`description`): they say nothing of what runs. A
+ * connector's tool always carries its server's name (`mcp__server__tool`), so none is ever read as this one. */
+const ENGINE_SHELL = "Bash";
+
+/** Every argument of an engine's call, as one digest; only the words of the engine's own shell are left out. A driver that holds the arguments whole sends it with its ask
+ * (`inputDigest`), since what a card shows of them can be masked or cut. */
+export function argumentsDigest(tool: string | undefined, args: Record<string, unknown>): string {
+  if (tool !== ENGINE_SHELL || typeof args.command !== "string") return digest(args);
+  const { description: _words, ...rest } = args;
+  return digest(rest);
+}
+
+/** One engine's call, whole: its tool, every argument, and the folder its command runs in. Null when something of it is
+ * not known (a value masked, cut or left out): two such calls that read the same may not be the same, so no rule can be
+ * kept for one, and none answers it. */
+export function exactCall(call: { tool: string; input?: string; cwd?: string; inputDigest?: string }): string | null {
+  const args = parseArgs(call.input);
+  const known = call.inputDigest ?? (args && !previewIsPartial(call.input!) ? argumentsDigest(call.tool, args) : null);
+  return known === null ? null : digest({ tool: call.tool, args: known, cwd: call.cwd?.trim() ?? "" });
+}
+
+export const exactScope = (call: string, source: string): Record<string, string> => ({ [EXACT_CALL_KEY]: call, [EXACT_SOURCE_KEY]: source });
+
+/** Whether a kept scope is that very one. A rule whose scope was cleared or changed by hand is none. */
+export const sameExactScope = (scope: Record<string, string>, asked: Record<string, string>): boolean =>
+  Object.keys(scope).length === 2 && Boolean(scope[EXACT_CALL_KEY]) && Boolean(scope[EXACT_SOURCE_KEY])
+  && scope[EXACT_CALL_KEY] === asked[EXACT_CALL_KEY] && scope[EXACT_SOURCE_KEY] === asked[EXACT_SOURCE_KEY];
+
+/** What a card that is no engine's call would keep, narrowed to all it proposes: `proposed` is everything the person
+ * reads and allows on it. */
+export function exactCandidate<T extends { tool: string; scope: Record<string, string>; description: string }>(candidate: T, proposed: unknown, source: string, words?: ApprovalWords): T & { from: "unproven" } {
+  return { ...candidate, scope: exactScope(digest({ tool: candidate.tool, scope: candidate.scope, proposed: proposed ?? null }), source), description: exactWords(candidate.description, words), from: "unproven" };
+}
+
+/** What a card that is no engine's call proposes, without what changes from one drawing of it to the next. */
+export function cardProposal(card: Record<string, unknown>): unknown {
+  const kept = Object.fromEntries(Object.entries(card).filter(([key]) => !DRAWN_ANEW.has(key)));
+  return withoutIds(kept);
+}
+/** Its own ids, its state, how it is offered and the words around it. */
+const DRAWN_ANEW: ReadonlySet<string> = new Set(["requestId", "ownerRule", "ownerRuleFolder", "allowKey", "allowSession", "commandAllowlist", "customRuleCandidate", "customRule",
+  "plain", "held", "heldCode", "heldRule", "heldItemId", "expiresAt", "reviewing", "answered", "answeredBy", "answeredText", "dismissed", "expired", "ruleSaved", "options", "recordTexts"]);
+const OWN_IDS: ReadonlySet<string> = new Set(["requestId", "createdAt", "requestedAt", "at", "expiresAt"]);
+const withoutIds = (value: unknown): unknown => Array.isArray(value) ? value.map(withoutIds)
+  : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).filter(([key]) => !OWN_IDS.has(key)).map(([key, inner]) => [key, withoutIds(inner)])) : value;
+
+/** How such a rule reads, on the card and where rules are listed. */
+export function exactWords(action: string, words?: ApprovalWords): string {
+  const named = action.slice(0, 380);
+  const said = words?.t(EXACT_WORDS_KEY, { action: named });
+  return said && said !== EXACT_WORDS_KEY ? said : `${named}: this exact request only, asked by text or phone from the same number`;
+}
+const EXACT_WORDS_KEY = "approval.rule.unproven";
+
+/** A card still to be answered that offers to keep more than what it shows. */
+export const offersWider = (message: Record<string, any>): boolean => message.kind === "options" && Boolean(message.card?.ownerRule) && message.card.ownerRule.from !== "unproven" && !message.card.answered;
+
+/** The same card offering only itself, asked from `source`; as it is when no source is named. */
+export function exactCard<T extends Record<string, any>>(message: T, source: string | null | undefined, words: () => ApprovalWords | undefined): T {
+  if (!source) return message;
+  const { ownerRuleFolder: _folder, allowKey: _key, allowSession: _session, commandAllowlist: _command, customRuleCandidate: _words, ...card } = message.card;
+  return { ...message, card: { ...card, ownerRule: exactCandidate(card.ownerRule, cardProposal(message.card), source, words()) } };
+}

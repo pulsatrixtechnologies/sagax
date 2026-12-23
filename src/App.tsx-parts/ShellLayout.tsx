@@ -328,7 +328,7 @@ export function ShellLayout(shell: ShellNavigation) {
         aria-hidden
         data-drawer-button-no-drag
         style={captionChrome.noDragStyle}
-        className="pointer-events-none absolute left-3 top-3 size-[30px] drawer:hidden"
+        className="pointer-events-none absolute left-3 top-2.5 size-9 drawer:hidden"
       />
       </div>
       <RetroChromeSlot slot="status" />

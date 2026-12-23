@@ -40,7 +40,7 @@ const widths = [390, 768, 1440];
 const shots = [];
 for (const { skin, theme } of skins) {
   for (const width of widths) {
-    shots.push({ name: `d1-name-${width}-${theme}`, query: `layout=claude&screen=chat&page=0&lang=en&skin=${skin}&botname=${encodeURIComponent(LONG_BOT)}`, width });
+    shots.push({ name: `d1-name-${width}-${theme}`, query: `layout=claude&screen=chat&page=closed&lang=en&skin=${skin}&botname=${encodeURIComponent(LONG_BOT)}`, width });
   }
 }
 for (const { skin, theme, width } of [
@@ -49,8 +49,8 @@ for (const { skin, theme, width } of [
 ]) {
   shots.push({
     name: `d2-panel-${width}-${theme}`, width,
-    query: `layout=claude&screen=chat&page=0&lang=en&skin=${skin}&botname=${encodeURIComponent(LONG_BOT)}`,
-    click: "[data-chat-breadcrumb-name]",
+    query: `layout=claude&screen=chat&page=closed&lang=en&skin=${skin}&botname=${encodeURIComponent(LONG_BOT)}`,
+    click: "[data-crumb-name]",
   });
 }
 for (const { skin, theme } of skins) {
@@ -62,7 +62,7 @@ shots.push(
 );
 for (const { skin, theme } of skins) {
   for (const width of [390, 1440]) {
-    shots.push({ name: `d4-loading-${width}-${theme}`, query: `layout=claude&screen=chat&page=0&lang=en&skin=${skin}&fresh=1`, width });
+    shots.push({ name: `d4-loading-${width}-${theme}`, query: `layout=claude&screen=chat&page=closed&lang=en&skin=${skin}&fresh=1`, width });
   }
 }
 
@@ -80,7 +80,7 @@ async function waitForServer(url, ms = 120_000) {
 
 /** What the page says about the four defects, read in the browser. */
 function readWindow() {
-  const name = document.querySelector("[data-chat-breadcrumb-name]");
+  const name = document.querySelector("[data-crumb-name]");
   const bar = document.querySelector("[data-chat-header-bar]");
   const controls = document.querySelector("[data-chathead-controls]");
   const greeting = document.querySelector("[data-greeting-line]");

@@ -69,7 +69,7 @@ function botActs() {
           tool: "act",
           botActRequest: { id: requestId },
           // 2026-10-19: what Always allow keeps on this card
-          ...(rule && alwaysAllowHolds({}) ? { ownerRule: { tool: rule.tool, scope: rule.scope, description: rule.description } } : {})
+          ...(rule && alwaysAllowHolds({}) ? { ownerRule: { tool: rule.tool, scope: rule.scope, description: rule.description, ...(rule.from ? { from: rule.from } : {}) } } : {})
         }
       });
       return { messageId: message.id };
@@ -77,22 +77,24 @@ function botActs() {
     // 2026-10-19 ("Toujours permettre" on every card): the person's own
     // rule for this bot, the very same setting or route (and value when it
     // is bound to one), while no security key of theirs protects the change
-    actRule: ({ person, botId, candidate, classes }) => {
+    narrowRule: (threadId, candidate, target) => host.exactRule?.(threadId, candidate, target) ?? candidate,
+    actRule: ({ person, botId, threadId, candidate, classes }) => {
       const owner = person ?? host.localPrincipalId();
       const protectedBy = classes.filter((name): name is StepUpClass => (STEP_UP_CLASSES as readonly string[]).includes(name));
       if (protectedBy.length && host.securityKeys.required(owner, protectedBy, owner).length) return null;
       // #5364: rulesOf already returns person-wide (botId null) rules; do not
       // require row.botId === botId or those never match.
-      const rule = host.ownerApprovals.rulesOf(owner, botId).find((row) => ruleCoversExactScope(row, candidate.tool, candidate.scope));
+      const rule = host.ownerApprovals.rulesOf(owner, botId).find((row) => (row.from === "unproven") === (candidate.from === "unproven") && ruleCoversExactScope(row, candidate.tool, candidate.scope));
+      if (candidate.from !== "unproven" && host.botmailConfined?.asks?.(threadId)) return null;
       return rule ? { id: rule.id } : null;
     },
     saveActRule: ({ person, botId, candidate }) => {
       const owner = person ?? host.localPrincipalId();
       // #5364: a sagax_settings Always allow without a bot target is the
       // person's rule for every bot.
-      const savedBotId = candidate.tool === "sagax_settings" && !candidate.scope.target ? null : botId;
+      const savedBotId = candidate.tool === "sagax_settings" && !candidate.scope.target && candidate.from !== "unproven" ? null : botId;
       try {
-        const saved = host.ownerApprovals.add({ ownerId: owner, botId: savedBotId, tool: candidate.tool, scope: candidate.scope, behavior: "allow", description: candidate.description });
+        const saved = host.ownerApprovals.add({ ownerId: owner, botId: savedBotId, tool: candidate.tool, scope: candidate.scope, ...(candidate.from ? { from: candidate.from } : {}), behavior: "allow", description: candidate.description });
         host.orgAudit({
           category: "approval", action: "approval.rule.save", target: host.auditBotTarget(botId),
           after: { rule: saved.id, behavior: saved.behavior, tool: saved.tool, ...(savedBotId === null ? { personWide: true } : {}) },

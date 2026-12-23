@@ -13,7 +13,7 @@
 // around the refusal (the key and the address left on disk, a revocation
 // landing during the resume, a second viewer, a re-open, the gateway
 // forgetting) gets the session back.
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
@@ -28,6 +28,7 @@ import { createRemoteSessionsAdminRoutes } from "../routes/remote-sessions-admin
 import { createRemoteSessionService, type PublishRemoteSession } from "./remote-sessions.ts";
 import { createRemoteSessionsAdmin } from "./remote-sessions-admin.ts";
 import { createUnattendedConsentStore } from "./remote-session-consent-store.ts";
+import { supportOwnersOfId } from "./remote-session-probe.ts";
 import { reviewedSeatCall, createUnattendedHosts, HOSTS_LIST_TOOL, HOST_REVOKE_TOOL, type PerspicaxSeat } from "./remote-unattended-hosts.ts";
 import type { ControlAuditEvent, ControlProcess } from "./remote-control-session.ts";
 
@@ -183,6 +184,35 @@ function fakeTailcat(home: string) {
   return bin;
 }
 
+/** The same stand-in in process. The opening loop's status pings with it;
+ * a real spawn sometimes outlives the fixed wait, so the resume check still
+ * sees the loop and answers retry. */
+const tailcatRun = async (args: readonly string[]) => {
+  if (args[0] === "genkey" && typeof args[3] === "string") {
+    writeFileSync(args[3], '{"Private":"test"}\n');
+    return { code: 0, stdout: `nodekey:${"0".repeat(63)}7\n`, stderr: "" };
+  }
+  return { code: 0, stdout: "", stderr: "" };
+};
+
+/** The sessions-folder scan is cached by the directory mtime. A read that
+ * lands in the same tick as open.json keeps the empty list, and rewriting
+ * the file does not move that mtime. Read until this session's owner is
+ * there, bumping the directory when the cached read is empty. */
+async function visibleOwner(dir: string): Promise<void> {
+  const sessions = path.join(dir, "sessions");
+  for (let i = 0; i < 30; i += 1) {
+    const seen = supportOwnersOfId(dir, SESSION_ID).some((row) => row.principalId === PRINCIPAL && row.botId === BOT);
+    if (seen) return;
+    try {
+      const next = statSync(sessions).mtimeMs + 1 + i;
+      utimesSync(sessions, next / 1000, next / 1000);
+    } catch { /* the sessions folder is not there yet */ }
+    await new Promise((done) => setTimeout(done, 0));
+  }
+  throw new Error("the saved opening was not visible");
+}
+
 /** The folders one person's server keeps: the support folder of the openings,
  * the data folder of the rows and the Flow home of the keys. */
 interface Folders { supportDir: string; dataDir: string; home: string }
@@ -200,7 +230,7 @@ function wiring(folders: Folders, seatCall: PerspicaxSeat["call"], service: Retu
     seat: async (_principalId, target) => ({ botId: target?.botId ?? BOT, threadId: target?.threadId ?? THREAD, call: reviewed, end: async () => {} }) as PerspicaxSeat,
     watching: () => false,
     resumeTarget: () => ({ botId: BOT, threadId: THREAD }),
-    local: () => ({ dir: folders.supportDir, technicianName: "Tech", orgName: "Acme", now: () => new Date(), sessionId: () => SESSION_ID }),
+    local: () => ({ dir: folders.supportDir, technicianName: "Tech", orgName: "Acme", now: () => new Date(), sessionId: () => SESSION_ID, run: tailcatRun }),
     closeById: (id) => service.adminClose(id),
     audit: () => {},
     ownerSub: () => INSTALLED_BY,
@@ -255,8 +285,12 @@ function rig(options: { review?: (payload: string) => Promise<unknown> } = {}) {
   });
   /** The route's own call, forwarded as it is made (person, bot, id, live code). */
   const resumeStatus = vi.fn((principalId: string, botId: string, id: string, liveCode: string | undefined) => hosts.resumeStatus(principalId, botId, id, liveCode));
-  /** The same decision without a live row: what a restarted server has. */
-  const status = (id: string) => hosts.resumeStatus(PRINCIPAL, BOT, id, undefined);
+  /** The same decision without a live row: what a restarted server has.
+   * The saved opening is read first, so a scan cached empty cannot answer closed. */
+  const status = async (id: string) => {
+    await visibleOwner(folders.supportDir);
+    return hosts.resumeStatus(PRINCIPAL, BOT, id, undefined);
+  };
   const routes = createRemoteSessionRoutes({ sessions: service, principalId: () => PRINCIPAL, resumeStatus, renew });
   const admin = createRemoteSessionsAdmin({
     rows: () => service.adminRows(),
@@ -269,6 +303,7 @@ function rig(options: { review?: (payload: string) => Promise<unknown> } = {}) {
 
   /** The viewer's GET (or POST /resume) on a session, as the browser sends it. */
   async function request(method: "GET" | "POST", id = SESSION_ID, headers: Record<string, string> = {}) {
+    await visibleOwner(folders.supportDir);
     const json = vi.fn();
     await routes({
       req: { headers }, res: {}, method,
@@ -501,6 +536,7 @@ function reopenedService(r: ReturnType<typeof rig>) {
     resumeStatus: (principalId: string, botId: string, id: string, liveCode: string | undefined) => hosts.resumeStatus(principalId, botId, id, liveCode),
   });
   async function request(method: "GET" | "POST", id: string, headers: Record<string, string> = {}) {
+    await visibleOwner(folders.supportDir);
     const json = vi.fn();
     await routes({
       req: { headers }, res: {}, method,
@@ -508,5 +544,9 @@ function reopenedService(r: ReturnType<typeof rig>) {
     } as never);
     return { status: json.mock.calls[0]?.[1] as number | undefined, body: json.mock.calls[0]?.[2] as Record<string, unknown> | undefined };
   }
-  return { hosts, status: (id: string) => hosts.resumeStatus(PRINCIPAL, BOT, id, undefined), request };
+  const status = async (id: string) => {
+    await visibleOwner(folders.supportDir);
+    return hosts.resumeStatus(PRINCIPAL, BOT, id, undefined);
+  };
+  return { hosts, status, request };
 }

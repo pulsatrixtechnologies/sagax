@@ -102,6 +102,7 @@ import { ChatMediaLink } from "./video/ChatMediaLink";
 import { bareMediaKind, isGifHostFile } from "../../shared/bare-image-urls.ts";
 import { YouTubeMiniPlayer } from "./video/YouTubeMiniPlayer";
 import { readableError } from "@/lib/plain-error";
+import { TechnicalDetails } from "./ApprovalParts";
 
 // rendered mermaid SVGs, keyed by skin scheme + content hash so revisiting a
 // thread re-mounts straight from cache, same idea as the code highlight cache,
@@ -465,11 +466,12 @@ export function MermaidDiagram({ code, pending = false }: MermaidDiagramProps) {
   // frame pins its own direction rather than inheriting the message's.
   return (
     <div ref={frame} dir="ltr" className="my-2 min-w-0 max-w-full overflow-hidden rounded-lg border border-hairline/40 bg-inset">
-      <div className="flex items-center justify-between gap-2 border-b border-hairline/30 bg-raised/30 px-3 py-1.5 text-xs">
-        <span title={t("chatMarkdown.mermaid")} className="min-w-0 truncate rounded border border-hairline/40 bg-raised px-1.5 py-0.5 text-[11px] font-medium tracking-wide text-ink select-none">
+      {/* a narrow column puts the actions under the title instead of cutting it */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline/30 bg-raised/30 px-3 py-1.5 text-xs">
+        <span title={t("chatMarkdown.mermaid")} className="shrink-0 rounded border border-hairline/40 bg-raised px-1.5 py-0.5 text-[11px] font-medium tracking-wide text-ink select-none">
           {t("chatMarkdown.mermaid")}
         </span>
-        <div className="flex shrink-0 items-center gap-1 whitespace-nowrap">
+        <div className="ms-auto flex shrink-0 items-center gap-1 whitespace-nowrap">
           {svg && !error && (
             <button
               type="button"
@@ -536,9 +538,10 @@ export function MermaidDiagram({ code, pending = false }: MermaidDiagramProps) {
         </div>
       </div>
       {error && !pending && (
-        <p role="alert" className="px-3 pt-2 text-[12px] text-danger">
-          Diagram could not be rendered: {error}
-        </p>
+        <div className="px-3 pt-2">
+          <p role="alert" className="text-[12px] text-danger">{t("rich.diagram.failed")}</p>
+          <TechnicalDetails text={error} />
+        </div>
       )}
       {/* #10178: an open fence keeps a band from its first line, the same
           640x280 box a chart reserves, until a diagram has drawn. The raw

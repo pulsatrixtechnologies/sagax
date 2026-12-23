@@ -275,7 +275,7 @@ export function MemoryFileRows({
   /** The one line shown when there are no files. */
   empty: string;
   selected?: string;
-  onOpen: (file: MemoryFileInfo) => void;
+  onOpen: (file: MemoryFileInfo, opener?: HTMLElement) => void;
   onDelete: (file: MemoryFileInfo) => void;
 }) {
   return (
@@ -292,7 +292,7 @@ export function MemoryFileRows({
                 selected === file.path ? "bg-control/60" : "hover:bg-control/40",
               )}
             >
-              <button type="button" onClick={() => onOpen(file)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+              <button type="button" onClick={(event) => onOpen(file, event.currentTarget)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
                 <FileText size={14} className="shrink-0 text-ink-secondary" />
                 <span className="truncate font-mono text-[12.5px] text-ink">{file.name}</span>
                 <span className="shrink-0 text-[11.5px] text-ink-secondary">

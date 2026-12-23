@@ -786,17 +786,12 @@ export function PillSelect<T extends string>({
   );
 }
 
-/** A compact Grok-style row: the label at the left, the control at the
- * right, no help text. */
+/** A compact row: label and control side by side from 28rem, stacked below that. No help text. */
 export function CompactRow({ label, children, className, rowId, keywords }: { label: React.ReactNode; children: React.ReactNode; className?: string; rowId?: string; keywords?: string }) {
   const labelId = useId();
   // The plain surface (the bot's profile page): the Channels row's type,
   // 14px titles in a 16px gutter.
   const plain = useSettingsSurface() === "plain";
-  // A long label beside a menu (Usage pill placement) used to crush to one
-  // word a line while the menu ran out of a phone-width sheet. The row is
-  // its own container: under 28rem the menu sits under the label; wider, the
-  // label stays on the left and the menu on the right.
   return (
     <div role="group" aria-labelledby={labelId} data-settings-row={rowId} data-settings-rowkind="compact" data-settings-keywords={keywords} className={cn("@container", plain ? "px-4" : "px-3.5", className)}>
       <div className="flex min-h-[44px] flex-col justify-center gap-1.5 py-2 @min-[28rem]:flex-row @min-[28rem]:items-center @min-[28rem]:justify-between @min-[28rem]:gap-5">

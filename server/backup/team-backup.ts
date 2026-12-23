@@ -4,6 +4,7 @@ import { botMascotBody } from "../../shared/mascot-bodies.ts";
 import { botMascotSkin } from "../../shared/mascot-skins.ts";
 import { takeImportName } from "../../shared/import-name.ts";
 import { isAgentConversation } from "../../shared/agent-conversation.ts";
+import { isOutsideLine, lineAuthorName } from "../../shared/outside-line.ts";
 import { MAX_TEAM_BACKUP_BYTES, parseTeamBackup, type BackupTask, type TeamBackup } from "../../shared/team-backup.ts";
 import type { BotVisibility } from "../../shared/wire.ts";
 import type { BotRecord, GroupRecord, Message, Store, TaskRecord } from "../store.ts";
@@ -123,7 +124,9 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
       messages: store.messagesFor(task.threadId).map((message) => ({
         id: message.id, role: message.role, text: text(messageText(message)), at: message.at,
         parentId: message.parentId ?? null, replyToId: message.replyToId,
-        from: message.from, sender: message.sender, peerPost: message.peerPost,
+        from: message.from, peerPost: message.peerPost,
+        // a line from outside keeps its writer's name behind its origin, and no person's id
+        sender: isOutsideLine(message) ? { name: lineAuthorName(message)! } : message.sender,
       })),
     }));
   };
@@ -254,7 +257,9 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
       // about who wrote it restores under the neutral label, never under a
       // person's name (a bot conversation keeps its own reading: its user
       // lines are the owner's).
-      ...(message.sender ? { sender: message.sender } : room && message.role === "user" ? { sender: { name: RESTORED_AUTHOR_UNKNOWN } } : {}),
+      // A line from outside keeps its writer's name alone, behind its origin.
+      ...(isOutsideLine(message) ? { sender: { name: lineAuthorName(message)! } }
+        : message.sender ? { sender: message.sender } : room && message.role === "user" ? { sender: { name: RESTORED_AUTHOR_UNKNOWN } } : {}),
       peerPost: message.peerPost,
     }));
     store.importTranscript(threadId, messages, task.activeLeafId ? ids.get(task.activeLeafId)! : null);

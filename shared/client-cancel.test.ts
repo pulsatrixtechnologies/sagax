@@ -85,6 +85,7 @@ describe("isCancelledTranscriptRow", () => {
 
   it("does not hide a person's message, a real error, or a bubble that also has files", () => {
     expect(row({ role: "user", kind: "text", text: CANCELLED })).toBe(false);
+    expect(row({ role: "outside", kind: "text", text: CANCELLED })).toBe(false);
     expect(row({ role: "bot", kind: "text", text: "rate limited" })).toBe(false);
     expect(row({ role: "bot", kind: "activity", tool: { name: "error: rate limited" } })).toBe(false);
     expect(row({ role: "bot", kind: "text", text: `${CANCELLED} See the logs.` })).toBe(false);

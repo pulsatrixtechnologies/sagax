@@ -769,7 +769,7 @@ add({
 });
 add({
   key: "notifications.reachMeTelegram", family: "notifications", target: "bot", value: "object",
-  label: "Reach me by Telegram: connect your own bot ({ token } from BotFather; the answer gives the t.me link to press Start), or { disconnect: true }",
+  label: "Reach me by Telegram: connect your own bot ({ token } from BotFather; the answer gives the t.me link to press Start), link a Telegram group to one team with { team: room id } (the answer gives the t.me link that adds your bot to the group) or { team, unlink: true }, or { disconnect: true }",
   where: "Bot panel > Overview > Reach me > Telegram",
   write: (ids, v) => (v && typeof v === "object" && (v as { disconnect?: unknown }).disconnect === true)
     ? { method: "DELETE", path: `/api/bots/${enc(ids.target!)}/reach-me/telegram` }

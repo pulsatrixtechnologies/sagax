@@ -7,12 +7,13 @@
 // first message after it. With neither point there is no divider, and none
 // when nothing came in after it.
 import { peerLine } from "@/lib/peer-message";
+import type { MessageRole } from "../../shared/outside-line";
 
 /** The fields the divider reads. The full message stays in the store, so
  * this module does not import it (#1381). */
 type Line = {
   id: string;
-  role: "bot" | "user";
+  role: MessageRole;
   text?: string;
   peerAsk?: { botId: string; name: string; unattended?: boolean };
 };

@@ -78,6 +78,7 @@ import { cleanBotGrants, type BotRecord, type Message, type Store, type TaskReco
 import type { WebhookTrigger } from "../triggers/webhooks.ts";
 import { TRIGGER_SOURCES, type TriggerSourceConfig } from "../../shared/trigger-sources.ts";
 import { storedTeamMemorySharing } from "../../shared/team-memory-sharing.ts";
+import { readMessageRole } from "../../shared/outside-line.ts";
 import { syncMemoryIndex, workspaceDir } from "../workspace/workspace.ts";
 import { isProjectsPath } from "../projects/project-content.ts";
 import { ZipError, ZipReader, ZipWriter } from "../zip.ts";
@@ -1053,8 +1054,8 @@ export async function importBotZip(host: BotZipHost, inspected: InspectedBotZip,
           if (!thread.success) throw new BotZipError(`A conversation in this zip is not valid: ${oldThread}.`, "invalid_zip");
           const messages: Message[] = [];
           for (const raw of thread.data.messages) {
-            if (typeof raw.id !== "string" || (raw.role !== "user" && raw.role !== "bot") || typeof raw.at !== "number") continue;
-            const message = portableMessage(raw as unknown as Message);
+            if (typeof raw.id !== "string" || typeof raw.at !== "number") continue;
+            const message = portableMessage({ ...raw, role: readMessageRole(raw.role) } as unknown as Message);
             if (message.attachments?.length) {
               message.attachments = message.attachments.flatMap((attachment) => {
                 const nameInZip = attachment.path.replaceAll("\\", "/").split("/").pop() ?? "";

@@ -8,7 +8,7 @@ import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, beforeAll, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it } from "vitest";
 
 import { removeTempDir, waitForExit } from "../testing/cleanup.ts";
 import { startFakeOAuthMcp, type FakeOAuthMcp } from "../testing/fake-oauth-mcp-server.ts";
@@ -37,7 +37,9 @@ const api = async (method: string, path: string, body?: unknown) => {
   return { status: res.status, body: await res.json() as any };
 };
 
-beforeAll(async () => {
+// Each test has its own server, app and folder.
+beforeEach(async () => {
+  log = "";
   fake = await startFakeOAuthMcp({
     registration: false,
     clientIdDocument: async (clientId) => {
@@ -60,7 +62,7 @@ beforeAll(async () => {
   }
 }, 60_000);
 
-afterAll(async () => {
+afterEach(async () => {
   if (child && child.exitCode === null) {
     child.kill("SIGTERM");
     await waitForExit(child);

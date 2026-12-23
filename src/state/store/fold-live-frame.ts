@@ -34,7 +34,7 @@ import { speaker } from "@/lib/tts";
 import { botShowsUnread } from "@/lib/bot-unread";
 import { botReadPoster } from "@/lib/bot-read-post";
 import { currentCall } from "@/lib/call";
-import { singleStreamTurnField } from "@/lib/thread-preferences";
+import { separateTranscripts } from "@/lib/thread-preferences";
 import { isViewersPrimaryBot } from "@/lib/primary-bot";
 import { viewerActorId } from "@/lib/viewer";
 import { clearWritingLive, setWritingLive } from "@/lib/writing-live";
@@ -221,11 +221,11 @@ export function foldLiveFrame(frame: ServerFrame, ctx: FoldLiveFrameCtx): void {
                   const trimmed = text.trim();
                   if (!trimmed) return;
                   if (target.groupId) {
-                    dispatch({ type: "sendGroup", groupId: target.groupId, text: trimmed, threadId: target.threadId || undefined });
+                    dispatch({ type: "sendGroup", groupId: target.groupId, text: trimmed, threadId: target.threadId || undefined, typed: true });
                     return;
                   }
                   if (target.botId) {
-                    dispatch({ type: "send", botId: target.botId, text: trimmed, threadId: target.threadId || undefined });
+                    dispatch({ type: "send", botId: target.botId, text: trimmed, threadId: target.threadId || undefined, typed: true });
                   }
                 },
               },
@@ -361,7 +361,7 @@ export function foldLiveFrame(frame: ServerFrame, ctx: FoldLiveFrameCtx): void {
           const commanded = command?.action as Action | undefined;
           if (commanded && commanded.type === "switchTask") {
             const target = stateRef.current.bots.find((candidate) => candidate.id === commanded.botId);
-            if (target) openBotThread(dispatch, target, commanded.threadId, !singleStreamTurnField().singleStream);
+            if (target) openBotThread(dispatch, target, commanded.threadId, separateTranscripts());
             break;
           }
           if (command) dispatch(command.action as Action);

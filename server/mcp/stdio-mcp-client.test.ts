@@ -1,3 +1,6 @@
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { EventEmitter } from "node:events";
 import { PassThrough } from "node:stream";
 import { expect, it, vi } from "vitest";
@@ -23,6 +26,36 @@ function server() {
 
 const spec = { command: "fixture", args: [], env: {}, enabled: false };
 const reply = '{"id":1,"result":{"tools":[]}}';
+
+it("recovers discovery after a failed reconnect and ignores late close events", async () => {
+  const original = server();
+  const failed = server();
+  const replacement = server();
+  const client = new StdioMcp(spec);
+  try {
+    const init = client.init();
+    original.stdout.write('{"id":1,"result":{}}\n');
+    await init;
+    original.emit("close", 1);
+
+    const listing = client.listTools();
+    failed.stdout.write('{"id":2,"error":{"message":"unavailable"}}\n');
+    await expect(listing).rejects.toThrow("unavailable");
+    expect(failed.kill).toHaveBeenCalledOnce();
+
+    const retry = client.listTools();
+    failed.emit("close", 1);
+    replacement.stdin.on("data", (chunk) => {
+      const { method, id } = JSON.parse(chunk.toString());
+      if (method === "tools/list") replacement.stdout.write(JSON.stringify({ id, result: { tools: [] } }) + "\n");
+    });
+    replacement.stdout.write('{"id":3,"result":{}}\n');
+    await expect(retry).resolves.toEqual([]);
+    expect(client.toolsVersion()).toBe(1);
+  } finally {
+    client.dispose();
+  }
+});
 
 it.each(["exit", "end"])("drains the last Pi response with %s first", async (first) => {
   const child = server();
@@ -111,4 +144,19 @@ it("shows a structured result that has no content blocks as its JSON, and says w
   expect((await called({ structuredContent: { total: 2 } })).content).toEqual([{ type: "text", text: '{\n  "total": 2\n}' }]);
   expect((await called({ content: [] })).content).toEqual([{ type: "text", text: "(empty result)" }]);
   expect((await called({ content: [{ type: "image", data: "cGFnZQ==", mimeType: "image/png" }] })).content).toEqual([{ type: "image", data: "cGFnZQ==", mimeType: "image/png" }]);
+});
+
+it("reports the saved binary resource to Pi", async () => {
+  const folder = mkdtempSync(join(tmpdir(), "mcp-file-"));
+  try {
+    const child = server();
+    const pending = new StdioMcp(spec).callTool("show", {}, undefined, folder);
+    const content = [{ type: "resource", resource: { uri: "memo://plan.pdf", blob: "cGxhbg==" } }];
+    child.stdout.write(JSON.stringify({ id: 1, result: { content } }) + "\n");
+    const result = await pending;
+    const dir = join(folder, "mcp-results");
+    const path = join(dir, readdirSync(dir)[0]);
+    expect(readFileSync(path, "utf8")).toBe("plan");
+    expect(result.content).toEqual([{ type: "text", text: expect.stringContaining(path) }]);
+  } finally { rmSync(folder, { recursive: true, force: true }); }
 });

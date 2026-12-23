@@ -1,5 +1,6 @@
 import type { SidebarState } from "./types";
-import { useCallback, useState, type ReactNode } from "react";
+import { ProjectRosterViewer, waitsShownInProjects } from "../projects/project-attention";
+import { useContext, useCallback, useState, type ReactNode } from "react";
 import type { Bot, Group } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
@@ -21,7 +22,7 @@ import { MIN_QUERY } from "../SearchResults";
 import type { SidebarDensity } from "@/lib/sidebar-preferences";
 import { GENERAL_BOT_ORDER_KEY, GENERAL_SECTION_ID, SECTION_DRAG_TYPE, isAutomaticSidebarSection, sectionLabel } from "./helpers";
 import type { MenuState, SectionListDrag, SelectionFor, TeamMapEntry } from "./types";
-import { UiMovable, uiMovableTag } from "@/components/ui-customize";
+import { UiMovableBlock, uiMovableTag } from "@/components/ui-customize";
 import { useSidebarRoomDrag } from "../SidebarRoomDrag";
 
 type BotRowProps = {
@@ -49,6 +50,10 @@ export function SidebarSectionList({
   q,
   state,
   sectionIds,
+  pinnedTiles,
+  projects,
+  work,
+  rosterLead,
   teamMap,
   botChats,
   peopleDms,
@@ -83,6 +88,11 @@ export function SidebarSectionList({
   q: string;
   state: SidebarState;
   sectionIds: string[];
+  pinnedTiles: ReactNode;
+  projects: ReactNode;
+  work?: ReactNode;
+  /** The row drawn above the sections, when the roster waits folded under `work`. */
+  rosterLead?: ReactNode;
   teamMap: TeamMapEntry[];
   botChats: Group[];
   peopleDms: Group[];
@@ -113,6 +123,7 @@ export function SidebarSectionList({
   /** Whole-app customize mode: wrap each section block as a movable component. */
   customizeSections?: boolean;
 }) {
+  const projectViewer = useContext(ProjectRosterViewer);
   const renameStarted = useCallback(() => setRenameBotId(null), [setRenameBotId]);
   const {
     draggingSectionId,
@@ -144,15 +155,45 @@ export function SidebarSectionList({
   });
 
   // the tight list (#7338): 2px between rows, 6px between teams, 24px headings
+  const isBlock = (id: string) => id === "projects" || id === "pinnedTiles" || id === "dots-work" || id === "dots-roster";
+  const teams = sectionIds.filter((id) => !isBlock(id));
   const tight = density === "tight";
   const stack = tight ? "flex flex-col gap-0.5" : "flex flex-col gap-1";
-  return (
+  // Keep the leading blocks outside the team's flex gap, including in the rail.
+  // A block moved between teams stays at its saved position in the stack.
+  // With the selected bot's work drawn, the roster waits in one folded group
+  // and the sections move inside it: blocks then step among blocks only.
+  const folded = sectionIds.includes("dots-roster") || Boolean(work);
+  const blocks = folded ? sectionIds.filter(isBlock) : sectionIds;
+  const firstTeam = folded || customizeSections ? 0 : teams.length ? sectionIds.indexOf(teams[0]) : sectionIds.length;
+  const [rosterOpen, setRosterOpen] = useState(false);
+  const block = (id: string): ReactNode => (
+    <UiMovableBlock key={id} zoneId="sidebar" id={id} list={blocks} nestedControls={id === "dots-roster"}
+      label={id === "dots-work" ? t("ui.customize.item.dotsWork") : id === "dots-roster" ? t("sidebar.dots.roster") : id === "projects" ? t("projects.title") : t("ui.customize.item.pinnedTiles")}>
+      {id === "dots-work" ? <div data-sidebar-section-id={id}>{work}</div> : id === "dots-roster" ? rosterFold() : id === "projects" ? projects : pinnedTiles}
+    </UiMovableBlock>
+  );
+  const rosterFold = () => {
+    const bots = [...teamMap.flatMap((team) => [...team.chiefs, ...team.members]).filter((bot) => !inTopGrid(bot)), ...builtInBots];
+    const rooms = [...botChats, ...peopleDms, ...sectionedRooms, ...unsectionedRooms];
+    const open = customizeSections || rosterOpen;
+    return (
+      <div data-dots-roster="" className="mt-3 flex flex-col">
+        <SidebarSectionHeader tight name={t("sidebar.dots.roster")} collapsed={!open} count={bots.length + rooms.length}
+          attention={open ? undefined : sidebarSectionAttention(bots, rooms)}
+          onToggle={() => setRosterOpen((value) => !value)} reorderable={false} dragging={false} />
+        {open && <>{rosterLead}{sections()}</>}
+      </div>
+    );
+  };
+  const sections = () => (
     <div className={stack}>
       <div className="sr-only" aria-live="polite">{roomAnnounce}</div>
       {matchingBots.length === 0 && visibleGroups.length === 0 && q && q.length < MIN_QUERY && (
         <div className="px-3 py-6 text-center text-[13px] text-sidebar-ink-secondary">{t("sidebar.noMatch", { query: q })}</div>
       )}
-      {sectionIds.map((id, index) => {
+      {(folded ? teams : sectionIds.slice(firstTeam)).map((id) => {
+        if (isBlock(id)) return block(id);
         const team = teamMap.find((item) => (item.key ? userSectionId(item.name) : GENERAL_SECTION_ID) === id);
         const sectionName = team?.name || userSectionName(id);
         const sectionDisplayName = team?.key && !isMyTeamSectionName(team.name) ? team.name : sectionLabel(id);
@@ -182,7 +223,9 @@ export function SidebarSectionList({
           sidebarBotActivityTasks(bot, state.pendingQueued).filter((task) => task.queued).map((task) => `${bot.name}: ${task.title}`)) : [];
         const attention = collapsed
           ? sidebarSectionAttention(
-              [...sectionChiefItems, ...sectionBotItems],
+              [...sectionChiefItems, ...sectionBotItems].map(bot =>
+                bot.activity === "waiting-on-you" && waitsShownInProjects(bot, projectViewer)
+                  ? { unread: bot.unread } : bot),
               sectionGroupItems,
             )
           : undefined;
@@ -215,7 +258,7 @@ export function SidebarSectionList({
             data-item-drop={itemDropId === id ? "" : undefined}
             className={cn(
               stack,
-              density !== "icons" && index > 0 && (tight ? "pt-1.5" : "pt-2.5"),
+              density !== "icons" && id !== teams[0] && (tight ? "pt-1.5" : "pt-2.5"),
               itemDropId === id && "rounded-lg bg-sidebar-hover/70 ring-1 ring-accent/50",
             )}
           >
@@ -237,7 +280,7 @@ export function SidebarSectionList({
                 collapsed={collapsed}
                 attention={attention}
                 onToggle={layoutInteractive ? () => toggleSection(id) : undefined}
-                reorderable={layoutInteractive && sectionIds.length > 1}
+                reorderable={layoutInteractive && teams.length > 1}
                 dragging={draggingSectionId === id}
                 onDragStart={(event) => {
                   event.dataTransfer.effectAllowed = "move";
@@ -326,22 +369,22 @@ export function SidebarSectionList({
         );
         if (!customizeSections) return sectionBlock;
         return (
-          <UiMovable
+          <UiMovableBlock
             key={id}
             zoneId="sidebar"
             id={id}
             label={sectionDisplayName}
-            className="block w-full"
+            list={sectionIds}
           >
             {sectionBlock}
-          </UiMovable>
+          </UiMovableBlock>
         );
       })}
 
       {builtInBots.length > 0 && (() => {
         const collapsed = sectionCollapsed(BUILT_IN_SECTION_ID);
         return (
-          <div data-sidebar-section-id={BUILT_IN_SECTION_ID} className={cn(stack, density !== "icons" && sectionIds.length > 0 && (tight ? "pt-1.5" : "pt-2.5"))}>
+          <div data-sidebar-section-id={BUILT_IN_SECTION_ID} className={cn(stack, density !== "icons" && teams.length > 0 && (tight ? "pt-1.5" : "pt-2.5"))}>
             {density !== "icons" && (
               <SidebarSectionHeader
                 tight={tight}
@@ -377,4 +420,9 @@ export function SidebarSectionList({
 
     </div>
   );
+  if (folded) return <>{blocks.map(block)}</>;
+  return <>
+    {sectionIds.slice(0, firstTeam).map(block)}
+    {sections()}
+  </>;
 }

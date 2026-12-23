@@ -236,7 +236,7 @@ struct BotRowMenu: View {
             }
             .accessibilityIdentifier("bot-row-share")
         case .copyLink:
-            Button { threadActions.copyLink(bot) } label: {
+            Button { threadActions.copyLink(bot, session: session) } label: {
                 Label(String(localized: "Copy link"), systemImage: "link")
             }
         case .copyConversationId:

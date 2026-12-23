@@ -21,17 +21,17 @@ export const LICENSE_URL = `${APP_REPOSITORY}/blob/main/LICENSING.md`;
 /**
  * About footer license line. Single constants so the UI follows the license
  * files on this tree (LICENSING.md, #6262, #7955): everything Pulsatrix
- * wrote is under the PolyForm Noncommercial License 1.0.0 (LICENSE) with the
- * Pulsatrix Additional Permission and the app store distribution condition;
- * the code that comes from the original project keeps the Apache License
- * 2.0, and third-party components keep their own licenses.
+ * wrote is under the Sagax Public License 1.0 (LICENSE), which carries the
+ * app store distribution condition; the code that comes from the original
+ * project keeps the Apache License 2.0, and third-party components keep
+ * their own licenses.
  * The locale strings and the iOS About mirror this line.
  */
-export const APP_LICENSE_ID = "PolyForm Noncommercial License 1.0.0" as const;
+export const APP_LICENSE_ID = "Sagax Public License 1.0" as const;
 export const APP_ORIGINAL_CODE_LICENSE_ID = "Apache License 2.0" as const;
 /** English About copyright line; locales may translate around these ids. */
 export const APP_LICENSE_FOOTER_EN =
-  `© 2026 Pulsatrix Technologies inc. Sagax is source available under the ${APP_LICENSE_ID} with Pulsatrix terms. Code from the original project keeps the ${APP_ORIGINAL_CODE_LICENSE_ID}, and third-party components keep their own licenses. Store distribution of Sagax or derivatives requires prior written permission.`;
+  `© 2026 Pulsatrix Technologies inc. Sagax is source available under the ${APP_LICENSE_ID}. Code from the original project keeps the ${APP_ORIGINAL_CODE_LICENSE_ID}, and third-party components keep their own licenses. Store distribution of Sagax or derivatives requires prior written permission.`;
 
 /** The installed desktop release. Browser and development pages use their build version. */
 export function desktopAppVersion(): string {

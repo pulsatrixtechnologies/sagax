@@ -141,6 +141,7 @@ export function stableCwdTurn(options: { cwd?: unknown }): { customType: string;
 
 
 interface PiToolContext {
+  cwd?: string;
   ui: {
     confirm(title: string, message: string): Promise<boolean>;
     // Dialogs resolve undefined when dismissed, timed out or aborted.
@@ -710,7 +711,7 @@ export default async function (pi: PiExtensionApi): Promise<void> {
                   return { content: [{ type: "text", text: "Blocked by the user." }], details: {} };
                 }
               }
-              const res = await (await connected()).callTool(toolName, params, signal);
+              const res = await (await connected()).callTool(toolName, params, signal, ctx.cwd);
               // A role switch changes the remote surface before its answer.
               // Register that surface before Pi builds the next model request.
               try { await refreshCatalog(); } catch {

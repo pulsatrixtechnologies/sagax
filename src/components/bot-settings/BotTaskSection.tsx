@@ -20,7 +20,7 @@
 // 403, an invalid answer) shows nothing at all, like an empty one: no red
 // line. The cause goes to the console, the last known list stays on screen,
 // and the section reads again by itself (backoff) until a read works.
-import { Check, CircleDashed, ListTodo, MessageCircleQuestion, MoreHorizontal, Trash2 } from "lucide-react";
+import { Check, CircleDashed, Hourglass, ListTodo, MessageCircleQuestion, MoreHorizontal, Trash2 } from "lucide-react";
 import { useCallback, useContext, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
@@ -29,6 +29,7 @@ import { cn } from "@/lib/cn";
 import { appendComposerDraft } from "@/lib/drafts";
 import { GROUPED_CARD, GROUPED_ROW } from "@/lib/grouped-card";
 import { t } from "@/lib/i18n";
+import { MOTION_MS, prefersReducedMotion } from "@/lib/motion";
 import { relativeTime } from "@/lib/memory";
 import { routeMissingOnServer } from "@/lib/server-route";
 import { useShowThreads } from "@/lib/thread-preferences";
@@ -39,6 +40,7 @@ import { navigateThreadMenu } from "../BotProjects";
 import { PanelPageHeader as RoutineDetailHeader } from "./PanelPage";
 import { MENU_ROW, MENU_SURFACE, MENU_FIT_ROW, useMenuInWindow } from "@/components/menu-look";
 
+type PanelWait = { id: string; label: string };
 type LoadState = "ok" | "failed" | "needsUpdate";
 type PersonMove = Exclude<BotTaskAction, "advance">;
 
@@ -130,6 +132,7 @@ export function useBotTaskList(botId: string, scope?: BotTaskScope) {
   const threadKey = scope ? [...scope.threadIds].sort().join(",") : "";
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
+  const [waits, setWaits] = useState<PanelWait[]>([]);
   const [tasks, setTasks] = useState<BotTask[] | null>(null);
   const [state, setState] = useState<LoadState>("ok");
   // Only the newest read lands: a slow answer never overwrites a newer one.
@@ -141,19 +144,21 @@ export function useBotTaskList(botId: string, scope?: BotTaskScope) {
     const ids = listKey ? listKey.split(",") : [];
     const read = scopeRef.current
       ? Promise.allSettled(ids.map((id) => api<{ tasks: BotTask[] }>(listPath(id)))).then((results) => mergeTaskLists(results, scopeRef.current?.threadIds))
-      : api<{ tasks: BotTask[] }>(listPath(botId));
+      : api<{ tasks: BotTask[]; waits?: PanelWait[] }>(listPath(botId));
     read
       .then((body) => {
         if (seq !== readSeq.current) return;
         if (!Array.isArray(body?.tasks)) throw new Error("the task list answer is not a list");
         retry.current.attempt = 0;
         setTasks(body.tasks);
+        setWaits("waits" in body && Array.isArray(body.waits) ? body.waits : []);
         setState("ok");
       })
       .catch((error: unknown) => {
         if (seq !== readSeq.current) return;
         const next = taskListFailure(error);
         if (next.tasks) setTasks(next.tasks);
+        if (next.state !== "failed") setWaits([]);
         setState(next.state);
         if (next.state !== "failed") { retry.current.attempt = 0; return; }
         // Not shown: the last known list stays, or nothing. Read again quietly.
@@ -165,6 +170,7 @@ export function useBotTaskList(botId: string, scope?: BotTaskScope) {
 
   useEffect(() => {
     setTasks(null);
+    setWaits([]);
     setState("ok");
     retry.current.attempt = 0;
     load();
@@ -187,7 +193,7 @@ export function useBotTaskList(botId: string, scope?: BotTaskScope) {
     };
   }, [botId, listKey, load]);
 
-  return { tasks, state, setTasks, setState, load };
+  return { tasks, waits, state, setTasks, setState, load };
 }
 
 export function BotTaskSection({ botId, scope }: { botId: string; scope?: BotTaskScope }) {
@@ -195,7 +201,19 @@ export function BotTaskSection({ botId, scope }: { botId: string; scope?: BotTas
   const threadsShown = useShowThreads();
   const bot = store?.bot;
   const canAnswer = scope ? true : Boolean(bot);
-  const { tasks, state, setTasks, setState, load } = useBotTaskList(botId, scope);
+  const { tasks, waits, state, setTasks, setState, load } = useBotTaskList(botId, scope);
+  // A settled wait has no Done record. Keep its label only through the exit.
+  const [previous, setPrevious] = useState({ botId, waits });
+  const leaving = previous.botId === botId && !scope
+    ? previous.waits.filter((old) => !waits.some((wait) => wait.id === old.id)) : [];
+  useEffect(() => {
+    if (!leaving.length || prefersReducedMotion()) {
+      setPrevious({ botId, waits });
+      return;
+    }
+    const timer = setTimeout(() => setPrevious({ botId, waits }), MOTION_MS.micro);
+    return () => clearTimeout(timer);
+  }, [botId, waits, leaving.length]);
   // Tasks that just moved to Done: "check" shows the green check, "fold" the
   // row going away. Done tasks that are not in here are not listed.
   const [finishing, setFinishing] = useState<Record<string, "check" | "fold">>({});
@@ -296,7 +314,7 @@ export function BotTaskSection({ botId, scope }: { botId: string; scope?: BotTas
   };
 
   const listed = tasks ? listBotTasks(tasks, new Set(Object.keys(finishing))) : null;
-  const total = listed?.length ?? 0;
+  const total = (listed?.length ?? 0) + waits.length + leaving.length;
   const open = openId ? tasks?.find((task) => task.id === openId) ?? null : null;
 
   const row = (task: BotTask) => {
@@ -356,7 +374,20 @@ export function BotTaskSection({ botId, scope }: { botId: string; scope?: BotTas
       </div>
       {state === "needsUpdate" ? <p data-bot-tasks-needs-update="true" className="text-[12px] text-ink-tertiary">{t("serverRoute.needsUpdate")}</p> : null}
       {state !== "needsUpdate" && listed && total > 0 ? (
-        <ul data-bot-task-list="true" className={cn(GROUPED_CARD, listed.some((task) => task.state === "waiting") && "border-accent/40")}>{listed.map(row)}</ul>
+        <ul data-bot-task-list="true" className={cn(GROUPED_CARD, listed.some((task) => task.state === "waiting") && "border-accent/40")}>
+          {listed.map(row)}
+          {[...waits, ...leaving].map((wait) => (
+            <li key={wait.id} data-bot-wait={wait.id} aria-hidden={leaving.includes(wait) || undefined}
+              className={cn(GROUPED_ROW, "flex items-center gap-2.5 py-2 motion-reduce:animate-none",
+                leaving.includes(wait) ? "animate-pop-out" : "animate-rise")}>
+              <Hourglass size={16} aria-hidden="true" className="shrink-0 text-ink-secondary" />
+              <div className="min-w-0">
+                <p title={wait.label} className="line-clamp-2 break-words text-[13px] leading-[18px] text-ink">{wait.label}</p>
+                <p className="text-[12px] leading-4 text-ink-secondary">{t("mascotStage.state.waiting")}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
       ) : null}
 
       {menu && createPortal(

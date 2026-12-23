@@ -3,16 +3,15 @@ import { botPillActions } from "@/components/BotHeaderPill";
 import { openBotSearch } from "@/lib/command-palette-open";
 import { COMPOSER_INPUT_SELECTOR } from "@/lib/composer-focus";
 import { useInterfaceLayout } from "@/lib/interface-layout";
-import { currentCall } from "@/lib/call";
-import { activeChords, isDuetCall, grokChordFor, isOwnSwitchBotChord, type LayoutChord } from "@/lib/layout-chords";
+import { grokChordFor, isOwnSwitchBotChord, type LayoutChord } from "@/lib/layout-chords";
 import { navigate } from "@/lib/view-transitions";
 import { NO_VISITS, stepVisit, visit } from "@/lib/visit-history";
 import { useStoreDispatch, useStoreGetter, useStoreSelector } from "@/state/store-selector";
 import { useDotsChords } from "./useDotsChords";
+import { MODAL } from "./layout-chord-modal";
 
 /** A window over the conversation holds the keyboard: the chords that act
  * on the conversation under it wait until it closes. */
-const MODAL = "dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true]";
 
 /** Press the main conversation's Send, as a click on it does; false when
  * it has nothing to send. */
@@ -44,20 +43,46 @@ export function useLayoutChords({ stepBot, setDrawerOpen }: {
     visits.current = visit(visits.current, selectedId);
   }, [selectedId]);
 
+  // Do not rerender the shell on every message just to enable an arrow.
+  const bots = useStoreSelector((current) => chords === "grok" ? current.bots : null,
+    (a, b) => a === b || Boolean(a && b && a.length === b.length && a.every((bot, i) => bot.id === b[i]?.id && bot.hidden === b[i]?.hidden)));
+  const groups = useStoreSelector((current) => chords === "grok" ? current.groups : null,
+    (a, b) => a === b || Boolean(a && b && a.length === b.length && a.every((group, i) => group.id === b[i]?.id)));
+  const destination = useCallback((delta: -1 | 1) => {
+    const current = getState();
+    return stepVisit(visits.current, delta, (id) =>
+      current.bots.some((bot) => bot.id === id && !bot.hidden) || current.groups.some((group) => group.id === id));
+  }, [getState]);
+
+  const move = useCallback((delta: -1 | 1) => {
+    const step = destination(delta);
+    if (!step) return;
+    visits.current = step.history;
+    setDrawerOpen(false);
+    navigate(() => dispatch({ type: "select", id: step.id }), delta === 1 ? "forward" : "back");
+  }, [dispatch, destination, setDrawerOpen]);
+  useEffect(() => {
+    if (chords !== "grok") return;
+    const publish = () => window.dispatchEvent(new CustomEvent("conversation-history", {
+      detail: { back: Boolean(destination(-1)), forward: Boolean(destination(1)) },
+    }));
+    publish();
+    window.addEventListener("conversation-history-request", publish);
+    const back = () => move(-1);
+    const forward = () => move(1);
+    window.addEventListener("conversation-back", back);
+    window.addEventListener("conversation-forward", forward);
+    return () => {
+      window.removeEventListener("conversation-history-request", publish);
+      window.removeEventListener("conversation-back", back);
+      window.removeEventListener("conversation-forward", forward);
+    };
+  }, [chords, move, destination, selectedId, bots, groups]);
+
   // the Dots layout's own list (#8717)
   const dotsChord = useDotsChords();
 
   return useCallback((event: KeyboardEvent): boolean => {
-    // A phone preset keeps its Mac shortcut even when the wide layout falls back.
-    if (isDuetCall(event) && activeChords() === "duet") {
-      if (event.repeat || document.querySelector(MODAL) || currentCall()) return true;
-      const call = Array.from(document.querySelectorAll<HTMLButtonElement>("[data-composer-shell] [data-call-target]:not([aria-expanded]):not(:disabled)"))
-        .find((button) => button.dataset.callTarget === selectedId && !button.closest("[data-side-chat]"));
-      if (!call) return false;
-      event.preventDefault();
-      call.click();
-      return true;
-    }
     if (chords === "dots") return dotsChord(event);
     if (chords !== "grok") return false;
     // ⌘⇧[ and ⌘⇧] are not in this list: nothing answers them here
@@ -79,13 +104,8 @@ export function useLayoutChords({ stepBot, setDrawerOpen }: {
       const current = getState();
       if (modal || current.pluginsOpen || current.botCatalogOpen || current.botWizard) return false;
       const delta = chord === "history-forward" ? 1 : -1;
-      const step = stepVisit(visits.current, delta, (id) =>
-        current.bots.some((bot) => bot.id === id && !bot.hidden) || current.groups.some((group) => group.id === id));
       event.preventDefault();
-      if (!step) return true;
-      visits.current = step.history;
-      setDrawerOpen(false);
-      navigate(() => dispatch({ type: "select", id: step.id }), delta === 1 ? "forward" : "back");
+      move(delta);
       return true;
     }
     // the desktop app's menu holds Cmd/Ctrl+Comma on every platform (electron/menu.mjs)
@@ -106,5 +126,5 @@ export function useLayoutChords({ stepBot, setDrawerOpen }: {
     else if (current.panelOwner) dispatch({ type: "toggleSettings", open: true, owner: null });
     else for (const action of botPillActions((current.settingsOpen || current.computerOpen) && !current.panelOwner)) dispatch(action);
     return true;
-  }, [selectedId, chords, dispatch, getState, stepBot, setDrawerOpen, dotsChord]);
+  }, [chords, dispatch, getState, stepBot, move, dotsChord]);
 }

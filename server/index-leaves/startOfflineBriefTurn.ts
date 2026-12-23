@@ -76,8 +76,8 @@ export function createStartOfflineBriefTurn(getHost: () => Host) {
     // The brief's model on this computer, reached directly; with none
     // reachable the line goes on the usual path.
     const engines = host.autoEnginesFor(bot, input.speaker, false, undefined, true);
-    const listed = engines.find((engine: any) => (engine.unranked ?? []).some((row: any) => row.id === brief.model));
-    const hold = listed
+    const listed = brief.model && engines.find((engine: any) => (engine.unranked ?? []).some((row: any) => row.id === brief.model));
+    const hold = listed && brief.model
       ? { instanceId: listed.instanceId, model: brief.model, label: brief.model }
       : pickCallBrain(engines);
     if (!hold) return null;

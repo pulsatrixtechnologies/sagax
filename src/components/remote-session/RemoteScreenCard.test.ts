@@ -229,6 +229,26 @@ describe("the chat screen card", () => {
 });
 
 describe("Take control: the bot computer's window over the live control socket", () => {
+  it("switches the picture and its pointer surface to actual size and back to fit", async () => {
+    act(() => root.render(createElement(RemoteScreenCard, { botId: "wren", view })));
+    await flush();
+    await click("[data-take-control]");
+    await flush();
+    const surface = $("[data-remote-control-viewport]")!;
+    const image = surface.querySelector("img")!;
+    expect(image.classList.contains("object-contain")).toBe(true);
+
+    await click("[data-remote-view-actual]");
+    expect(image.classList.contains("max-w-none")).toBe(true);
+    expect(surface.classList.contains("w-max")).toBe(true);
+    expect($("[data-remote-live-screen]")!.classList.contains("overflow-auto")).toBe(true);
+
+    await click("[data-remote-view-fit]");
+    expect(image.classList.contains("object-contain")).toBe(true);
+    expect(surface.classList.contains("w-max")).toBe(false);
+    expect($("[data-remote-live-screen]")!.classList.contains("overflow-auto")).toBe(false);
+  });
+
   it("opens the window (never the Computer tab), grants control, releases it and closes the socket", async () => {
     act(() => root.render(createElement(RemoteScreenCard, { botId: "wren", view })));
     await flush();
@@ -250,6 +270,8 @@ describe("Take control: the bot computer's window over the live control socket",
     await act(async () => { socket.open(); });
     // the v4 handshake goes out first, then the grant
     expect(socket.sent).toEqual([JSON.stringify({ t: "hello", caps: ["typed"] }), JSON.stringify({ t: "grant", on: true })]);
+    expect($("[data-remote-live-screen]")!.dataset.remoteInput).toBe("none");
+    await act(async () => { socket.onmessage?.({ data: new Uint8Array([255, 216]).buffer }); });
     expect($("[data-remote-live-screen]")!.dataset.remoteInput).toBe("control");
 
     await click("[data-takeover-control='release']");

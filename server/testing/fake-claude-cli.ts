@@ -55,7 +55,8 @@
 //                      reply until <dir>/NAME exists (its last marker).
 //   FAKE_CLAUDE_AUTH_AFTER_TURN  1: from the second turn, answer as not-logged-in; FAKE_CLAUDE_AUTH_AFTER_WORK  1: not-logged-in
 //     calls a tool first
-//   FAKE_CLAUDE_RELEASE with hang: the turn ends normally once this file exists; the file is removed when consumed.
+//   FAKE_CLAUDE_RELEASE with hang: the turn ends normally once this file exists; the file is removed when consumed,
+//                      by one process only when several wait for it.
 //   FAKE_CLAUDE_ELICIT  JSON request body: a "hang" turn (or a failing FAKE_CLAUDE_TRANSIENTS launch) first asks it
 //     as control_request "elicit-1"
 //   FAKE_CLAUDE_CONTROL_LOG  JSON-lines file every control_response the host writes is appended to
@@ -320,9 +321,9 @@
 //
 // Keep this file dependency-free — it runs as a bare `node` subprocess.
 import { spawn, spawnSync } from "node:child_process";
-import { appendFileSync, closeSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { runRoomHandoffAgent } from "./room-handoff-agent.ts";
 import { splitLaunchNote, volatileNoteIn } from "./launch-note.ts";
 import { isBackgroundStepPrompt } from "./background-steps.ts";
@@ -1329,11 +1330,17 @@ const playTurn = (prompt: JsonValue, late = false) => {
         return;
       }
       if (!release || !existsSync(release)) return;
+      // One file ends one turn: of two processes that see it at once, the one
+      // that takes it (a rename) ends, the other waits for the next file.
+      const taken = `${release}.${process.pid}`;
+      try { renameSync(release, taken); } catch { return; }
       clearInterval(held);
       // The file is gone once consumed: a test can wait for the release to
       // have happened, then reuse the path for the next run.
-      try { unlinkSync(release); } catch { /* consumed elsewhere */ }
-      out({ type: "assistant", message: { content: [{ type: "text", text: "released" }] } });
+      // "say:<words>" in it: the turn's last words.
+      let words = "";
+      try { words = readFileSync(taken, "utf8"); unlinkSync(taken); } catch { /* unreadable: the default words */ }
+      out({ type: "assistant", message: { content: [{ type: "text", text: words.startsWith("say:") ? words.slice(4) : "released" }] } });
       out({ type: "result", is_error: false, stop_reason: "end_turn", usage: { input_tokens: 10, output_tokens: 5 } });
       turnRunning = false;
       finishIfDone();
@@ -1847,7 +1854,9 @@ process.stdin.on("data", (c) => {
     // launch (env: the account and connector switches only, no secret).
     // FAKE_CLAUDE_COMMANDS_LOG: path to append that same line to (one per
     // launch). A `fake-commands.json` in CLAUDE_CONFIG_DIR adds that
-    // account's own commands (its user skills and plugins).
+    // account's own commands (its user skills and plugins). Each
+    // `--plugin-dir` folder adds the commands of its `commands/` folder
+    // (`<folder>:<file>` names, as Claude Code lists them).
     const control = prompt && typeof prompt === "object" && !Array.isArray(prompt) ? prompt as Record<string, any> : null;
     if (control?.type === "control_response") {
       if (process.env.FAKE_CLAUDE_CONTROL_LOG) appendFileSync(process.env.FAKE_CLAUDE_CONTROL_LOG, `${line}\n`);
@@ -1863,9 +1872,20 @@ process.stdin.on("data", (c) => {
       if (process.env.FAKE_CLAUDE_COMMANDS_DUMP) writeFileSync(process.env.FAKE_CLAUDE_COMMANDS_DUMP, probe);
       if (process.env.FAKE_CLAUDE_COMMANDS_LOG) appendFileSync(process.env.FAKE_CLAUDE_COMMANDS_LOG, `${probe}\n`);
       const accountCommands = process.env.CLAUDE_CONFIG_DIR ? join(process.env.CLAUDE_CONFIG_DIR, "fake-commands.json") : "";
+      const pluginCommands = argv.flatMap((arg, at) => {
+        if (arg !== "--plugin-dir") return [];
+        const folder = join(argv[at + 1] ?? "", "commands");
+        if (!existsSync(folder)) return [];
+        return readdirSync(folder).filter((file) => file.endsWith(".md")).map((file) => ({
+          name: `${basename(argv[at + 1] ?? "")}:${file.slice(0, -3)}`,
+          description: `Plugin command ${file.slice(0, -3)}.`,
+          argumentHint: "",
+        }));
+      });
       const commands = [
         ...(process.env.FAKE_CLAUDE_COMMANDS ? JSON.parse(readFileSync(process.env.FAKE_CLAUDE_COMMANDS, "utf8")) : [{ name: "compact", description: "Compact", argumentHint: "", builtin: true }]),
         ...(accountCommands && existsSync(accountCommands) ? JSON.parse(readFileSync(accountCommands, "utf8")) : []),
+        ...pluginCommands,
       ];
       out({ type: "control_response", response: { subtype: "success", request_id: control.request_id, response: { commands } } });
       continue;

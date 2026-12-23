@@ -21,7 +21,7 @@ import type { LocaleKey } from "@/locales";
 import { cn } from "@/lib/cn";
 import { CIRCLE_CLOSE_BUTTON, CIRCLE_ICON } from "@/lib/circle-button";
 import { copyText } from "@/lib/copy-text";
-import { botRefUrl } from "@/lib/thread-refs";
+import { copiedBotUrl } from "@/lib/thread-refs";
 import { initialsOf } from "@/lib/page-share-plan";
 import { personLabel } from "@/lib/human-label";
 import { personAvatarSrc } from "@/lib/profile-management";
@@ -147,7 +147,7 @@ function ShareTitle({ bot, titleId }: { bot: Bot; titleId: string }) {
   const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => () => { if (copiedTimer.current) clearTimeout(copiedTimer.current); }, []);
   const copy = () => {
-    void copyText(botRefUrl(bot.id)).then((result) => {
+    void copyText(copiedBotUrl(bot.id)).then((result) => {
       if (result !== "copied") return;
       setCopied(true);
       if (copiedTimer.current) clearTimeout(copiedTimer.current);
@@ -198,6 +198,10 @@ function AccessModeRow({ bot, editable, search }: {
 }) {
   const mode = accessModeOf(bot);
   const storedPeople = storedAddresses(bot.visibility);
+  // An email audience includes server admins. Directory grants alone do not.
+  const accessDetail = (option: AccessMode) => option === "people" && (bot.visibility || (!search && mode !== "people"))
+    ? t("botSettings.visibility.people")
+    : t(ACCESS_DETAIL[option]);
   const [editing, setEditing] = useState(false);
   const [people, setPeople] = useState(storedPeople);
   const [busy, setBusy] = useState(false);
@@ -254,13 +258,13 @@ function AccessModeRow({ bot, editable, search }: {
             options={accessChoices(mode).map((option) => ({
               value: option,
               label: t(ACCESS_LABEL[option]),
-              hint: t(ACCESS_DETAIL[option]),
+              hint: accessDetail(option),
             }))}
           />
         ) : (
           <div className="truncate text-[14px] leading-5 text-ink">{t(ACCESS_LABEL[mode])}</div>
         )}
-        <div className="truncate text-[12px] leading-4 text-ink-secondary">{t(ACCESS_DETAIL[mode])}</div>
+        <div className="truncate text-[12px] leading-4 text-ink-secondary">{accessDetail(mode)}</div>
         {showPeople && (
           <>
             <textarea

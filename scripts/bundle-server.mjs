@@ -58,6 +58,7 @@ const SERVER_ENTRIES = [
 
 // Helpers can be copied individually or located through their own import.meta.url.
 const STANDALONE_ENTRIES = [
+  "offline-brief.ts",
   "message-search.worker.ts",
   // WebP decode/scale off the main thread (server/webp-scale-worker.ts)
   "webp-scale.worker.ts",

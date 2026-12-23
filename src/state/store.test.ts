@@ -1175,6 +1175,23 @@ describe("config status frames", () => {
     expect(configStatusFromFrame({ allowedEngines: null } as ConfigStatusFrame).allowedEngines).toBeNull();
   });
 
+  it("keeps the privacy switches when a config frame lands", () => {
+    // A frame that leaves the switch out must not read as "off" over a saved
+    // "on": the new-thread picker (Sidebar, TaskPicker) must keep showing it.
+    const baseFrame: ConfigStatusFrame = {
+      box: { configured: false },
+      vps: { configured: false, sshAlias: "" },
+      rooms: { turnTimeoutMinutes: 10 },
+      localVm: { mode: "shared", maxInstances: 1 },
+    };
+    const status = configStatusFromFrame({ ...baseFrame, confidentialThreadsByDefault: true } as ConfigStatusFrame);
+    expect(status.confidentialThreadsByDefault).toBe(true);
+    const saved = reducer(initialState, { type: "configStatus", config: status });
+    expect(saved.config?.confidentialThreadsByDefault).toBe(true);
+    const after = reducer(saved, { type: "configStatus", config: configStatusFromFrame(baseFrame) });
+    expect(after.config?.confidentialThreadsByDefault).toBe(true);
+  });
+
   it("keeps each provider's own key flag through a live config update", () => {
     const status = configStatusFromFrame({
       openai: { configured: true },
@@ -2574,43 +2591,6 @@ describe("bot settings section", () => {
     };
     expect(reducer(state, { type: "select", id: "bot-a" })).toMatchObject(kept);
     expect(reducer(state, { type: "select", id: room.id })).toMatchObject(kept);
-  });
-});
-
-describe("activity panel", () => {
-  // The activity panel is a sibling of the inspector and the computer panel:
-  // one side panel at a time, and any view change closes it.
-  it("starts closed", () => {
-    expect(initialState.activityOpen).toBe(false);
-  });
-
-  it("toggleActivity opens it and closes the other side panels", () => {
-    const withPanels = { ...initialState, computerOpen: true, inspectorOpen: true, appSettingsOpen: true };
-    const next = reducer(withPanels, { type: "toggleActivity" });
-    expect(next.activityOpen).toBe(true);
-    expect(next.computerOpen).toBe(false);
-    expect(next.inspectorOpen).toBe(false);
-    expect(next.appSettingsOpen).toBe(false);
-    expect(reducer(next, { type: "toggleActivity" }).activityOpen).toBe(false);
-  });
-
-  it("opening the inspector or the computer closes the activity panel", () => {
-    const open = { ...initialState, activityOpen: true };
-    expect(reducer(open, { type: "toggleInspector", open: true }).activityOpen).toBe(false);
-    expect(reducer(open, { type: "toggleComputer", open: true }).activityOpen).toBe(false);
-  });
-
-  it("opening bot settings closes activity (and, in Sagax, the computer panel that shares its slot)", () => {
-    const open = { ...initialState, activityOpen: true, computerOpen: true };
-    const next = reducer(open, { type: "toggleSettings", open: true });
-    expect(next.activityOpen).toBe(false);
-    expect(next.computerOpen).toBe(false);
-  });
-
-  it("switching to routines or the team map closes the activity panel", () => {
-    const open = { ...initialState, activityOpen: true };
-    expect(reducer(open, { type: "showRoutines" }).activityOpen).toBe(false);
-    expect(reducer(open, { type: "showTeamMap" }).activityOpen).toBe(false);
   });
 });
 

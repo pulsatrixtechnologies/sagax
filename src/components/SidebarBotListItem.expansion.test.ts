@@ -12,6 +12,9 @@ const fixture = vi.hoisted(() => ({
 vi.mock("react", async (original) => {
   const actual = await original<typeof import("react")>();
   return { ...actual,
+    // The isolated owner has no surrounding project roster.
+    useContext: <T,>(context: import("react").Context<T>) =>
+      fixture.capturing && Object.is(context, ProjectRosterViewer) ? null : actual.useContext(context),
     useState: (initial: unknown) => {
       if (!fixture.capturing) return actual.useState(initial);
       const index = fixture.cursor++;
@@ -48,6 +51,7 @@ vi.mock("@/state/store-selector", async (original) => ({
   useStoreSelector: (select: (state: import("@/state/store").AppState) => unknown) => select(fixture.state as unknown as import("@/state/store").AppState),
   useStoreDispatch: () => vi.fn(),
 }));
+import { ProjectRosterViewer } from "./projects/project-attention";
 import { BotListItem } from "./Sidebar";
 
 const bot: Bot = {

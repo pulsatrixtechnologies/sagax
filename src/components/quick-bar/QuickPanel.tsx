@@ -8,20 +8,14 @@ import { ChatMarkdown } from "../ChatMarkdown";
 import { applyFloatingTheme } from "../floating-bots/theme";
 import "../floating-bots/floating-bots.css";
 import { QuickEntry } from "./QuickEntry";
+import { VoiceAlert } from "./VoiceAlert";
 import { CompactBar } from "./CompactBar";
 import { PermissionCard } from "./PermissionCard";
 import { PickChips, PickNote } from "./PickChips";
 import { PickOverlay } from "./PickOverlay";
 import { barPlaceholder } from "./placeholder";
 import { CallTools, FoldedCall, type CallPanel } from "./QuickCall";
-import type { PermissionAction, QuickView, VoiceHelp } from "./protocol";
-
-const helpLabels = {
-  microphone: "osPermission.action.openSystemSettings",
-  "open-connections": "voiceMode.openXaiKey",
-  "add-key": "voiceMode.addOwnKey",
-  retry: "voiceMode.retry",
-} as const satisfies Record<VoiceHelp, string>;
+import type { PermissionAction, QuickView } from "./protocol";
 
 type Bridge = NonNullable<Window["quickPanel"]>;
 
@@ -100,9 +94,14 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
   }, [voice?.dictation.text]);
   const entry = view.entry && !call;
   const pending = useRef("");
+  const returnToSelector = useRef(false);
   useLayoutEffect(() => {
-    if (view.entry?.failed) setDraft(pending.current);
-  }, [view.entry?.failed]);
+    if (view.entry?.failed && pending.current) {
+      setDraft(pending.current);
+      pending.current = "";
+      field.current?.focus();
+    }
+  }, [view.entry]);
   const index = bots.findIndex(bot => bot.id === selected);
   const bot = bots[index]!;
   useLayoutEffect(() => {
@@ -121,7 +120,10 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
     if (card) root.current?.querySelector<HTMLButtonElement>('[role="dialog"] button')?.focus();
     else if (call || dictating) { if (!folded && !root.current?.contains(document.activeElement)) root.current?.focus(); }
     else if (entry && menu) root.current?.querySelector<HTMLButtonElement>("[data-entry-choices] button")?.focus();
-    else field.current?.focus();
+    else if (entry && returnToSelector.current) {
+      returnToSelector.current = false;
+      root.current?.querySelector<HTMLButtonElement>('[aria-haspopup="menu"]')?.focus();
+    } else field.current?.focus();
   }, [selected, menu, card, Boolean(call), folded, dictating, Boolean(entry)]);
   useLayoutEffect(() => {
     const box = transcript.current;
@@ -138,7 +140,7 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
   const send = (value: string) => {
     const text = value.trim();
     if (!text) return;
-    pending.current = text;
+    pending.current = value;
     input({ kind: "send", botId: selected, text });
     setDraft("");
     setMenu(false);
@@ -164,8 +166,10 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
       style={{ ...grabStyle, "--bot": color } as React.CSSProperties} onKeyDown={event => {
         if (event.nativeEvent.isComposing) return;
         if (event.key === "Escape") {
-          if (entry && menu && !dictating) setMenu(false);
-          else if (permission && !["entry", "closed"].includes(permission.state)) act("dismiss");
+          if (entry && menu && !dictating) {
+            returnToSelector.current = true;
+            setMenu(false);
+          } else if (permission && !["entry", "closed"].includes(permission.state)) act("dismiss");
           else if (dictating) input({ kind: "dictate", botId: selected, action: "cancel" });
           else if (call) callEscape();
           else input({ kind: "close" });
@@ -192,14 +196,7 @@ export function QuickBar({ view, input }: { view: QuickView; input: Bridge["inpu
             setTools(next === tools ? null : next);
           }} />}
         {view.pickNote && <PickNote note={view.pickNote} />}
-        {voice?.error && !call && <div role="alert" className="menu-edge mt-2 rounded-2xl bg-panel p-4 text-sm shadow-xl">
-          {voice.error}
-          {voice.actions?.map(action => <button key={action} type="button" data-voice-action={action}
-            onClick={() => input({ kind: "voiceHelp", action, botId: selected })}
-            className="mt-2 mr-2 block rounded-lg bg-accent px-3 py-1.5 text-xs font-medium text-accent-ink hover:brightness-110">
-            {t(helpLabels[action])}
-          </button>)}
-        </div>}
+        <VoiceAlert voice={voice} selected={selected} input={input} />
         {menu && !call && !entry ? (
           <div className="menu-edge mt-2 max-h-80 w-fit min-w-64 cursor-auto overflow-auto rounded-2xl bg-panel p-2 shadow-xl">
             {bots.map(choice => <button key={choice.id} type="button" onClick={() => choose(choice.id)}

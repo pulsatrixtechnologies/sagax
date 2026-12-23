@@ -9,13 +9,13 @@ const end = { x: 50, y: 50 };
 const gesture = { isTrusted: true };
 const item = { app: "Example", title: "Note", text: "selected", role: "AXTextArea", frame: point };
 
-function fixture() {
+function fixture(value = item) {
   const target = { kind: "privateBot", account: "a", viewer: "ada", botId: "wren", threadId: "home", revision: 1 };
   const events = [];
   const worker = new EventEmitter();
   worker.postMessage = request => {
     events.push(request);
-    queueMicrotask(() => worker.emit("message", JSON.stringify(item)));
+    queueMicrotask(() => worker.emit("message", JSON.stringify(value)));
   };
   worker.terminate = () => events.push("terminated");
   const native = { trusted: () => true, secure: () => false };
@@ -59,13 +59,13 @@ test("only a personal gesture in a private Mac conversation loads the reader", (
 
 test("chat and voice deliver only the chosen fields once to the original conversation", async () => {
   for (const [mode, kind] of [["voice", "selection"], ["chat", "element"]]) {
-    const { open, events, target } = fixture();
+    const { open, events, target } = fixture({ ...item, icon: "YQ==" });
     const pick = open(mode);
     assert.deepEqual(await pick.hover(point), { role: item.role, frame: point });
     await Promise.all([pick[kind](point), pick.selection()]);
     await pick.element(point);
     const { kind: _kind, ...to } = target;
-    const value = { kind, app: item.app, text: item.text };
+    const value = { kind, app: item.app, icon: "YQ==", text: item.text };
     if (kind === "element") value.title = item.title;
     assert.deepEqual(events.slice(3), [{ to, pick: value }, "terminated", "picked"]);
   }

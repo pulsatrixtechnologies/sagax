@@ -148,6 +148,7 @@ export interface CatalogFacts {
   costInput?: number;
   costOutput?: number;
   releaseDate?: string;
+  listens?: boolean; speaks?: boolean; // Audio, from the row's modalities (shared/model-capabilities.ts); absent when the row says nothing.
 }
 
 /** Catalogue lookup by engine and the id the engine lists. */

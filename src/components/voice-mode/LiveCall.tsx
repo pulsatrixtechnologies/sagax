@@ -14,7 +14,7 @@ import { callTimers } from "@/lib/voice-mode/call-alive";
 import { VoiceCall } from "@/lib/voice-mode/call";
 import type { CallVoiceRoute } from "@/lib/voice-mode/api";
 import { readCallSettings } from "@/lib/voice-mode/call-settings";
-import { createSpeechFence, type SpeechFence } from "@/lib/voice-mode/speech-fence";
+import { createSpeechFence, pendingCallQuestion, type SpeechFence } from "@/lib/voice-mode/speech-fence";
 import type { VoiceOpenerOwner } from "@/lib/voice-mode/voice-opener";
 import type { CallState } from "@/lib/voice-mode/call-machine";
 import { publishLiveCall, retractLiveCall, useLiveCall, type LiveCallData } from "@/lib/voice-mode/live-call-store";
@@ -83,9 +83,7 @@ export function LiveCallEngine({ bot, route, onLocalUnavailable }: {
 
   const messages = visibleMessages(bot);
   const approval = pendingApprovals(messages)[0];
-  const question = messages.find(
-    (message) => message.kind === "options" && message.card?.requestId && !message.card.tool && !message.card.answered && !message.card.dismissed,
-  );
+  const question = pendingCallQuestion(messages);
 
   // Everything on screen when the call starts has been read or ignored.
   const spokenIds = useRef<Set<string>>(new Set());
@@ -97,7 +95,7 @@ export function LiveCallEngine({ bot, route, onLocalUnavailable }: {
     for (const m of messages) spokenIds.current.add(m.id);
     failure.current = new CallFailure(messages);
   }
-  const askedApproval = useRef<{ requestId: string; skill: boolean; routine: boolean; submitted: boolean } | null>(null);
+  const askedApproval = useRef<{ requestId: string; skill: boolean; review: boolean; routine: boolean; submitted: boolean } | null>(null);
   const askedQuestion = useRef<{ requestId: string; messageId: string } | null>(null);
   /** after a barge-in: the old turn's words are not spoken across the next send */
   const fence = useRef<SpeechFence>(createSpeechFence());

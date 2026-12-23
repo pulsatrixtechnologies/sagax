@@ -3,6 +3,7 @@
 // cached catalogs, live /v1/models) is tagged `custom` so ModelPicker
 // can hide it behind Custom. `codex app-server` thread/start takes
 // `model` + `modelProvider` separately; picker ids encode both.
+import { chatResponseJson, MODEL_CATALOG_MAX_BYTES } from "./chat-response-body.ts";
 import { readdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, join } from "node:path";
@@ -12,7 +13,7 @@ import { qualifiedModelLabel } from "../contracts.ts";
 import { engineStartGate } from "../engines/engine-start-gate.ts";
 import { killCliTree, spawnCli } from "../procs.ts";
 import { codexHome } from "./codex-identity.ts";
-import { MODEL_ID, TIERED_ID, codexTierOf } from "./codex-tier.ts";
+import { MODEL_ID, STANDARD_CODEX_TIER, TIERED_ID, codexTierOf } from "./codex-tier.ts";
 import { codexLocalProviderArgs, mergeLocalInject } from "./local-inject.ts";
 import { CODEX_PROVIDER_SEPARATOR, OFFICIAL_CODEX_PROVIDER, codexCatalogModelId } from "../../shared/codex-model-id.ts";
 import { parseModelEffortFacts } from "../../shared/model-capabilities.ts";
@@ -49,8 +50,17 @@ export function decodeCodexSelection(id: string | null | undefined, catalog?: Mo
 } {
   if (!id) return { model: null, modelProvider: null };
   const catalogId = codexCatalogModelId(id);
+  // A stored `openai::<model>` row is the same official model as its bare id,
+  // including the tier every plain row must re-state.
+  const plain = (model: string) => {
+    // A thread keeps the last tier it was sent, so a plain official row that
+    // names none would inherit the previous turn's accelerated speed: always
+    // send the catalog default, else Standard.
+    const serviceTier = catalog?.options.find(option => option.id === model)?.defaultServiceTier ?? STANDARD_CODEX_TIER;
+    return { model, modelProvider: OFFICIAL_CODEX_PROVIDER, serviceTier };
+  };
   // An explicitly qualified slug keeps any literal "+suffix", even for the built-in provider.
-  if (catalogId !== id) return { model: catalogId, modelProvider: OFFICIAL_CODEX_PROVIDER };
+  if (catalogId !== id) return plain(catalogId);
   const sep = id.indexOf(CODEX_PROVIDER_SEPARATOR);
   if (sep > 0) {
     return { model: id.slice(sep + CODEX_PROVIDER_SEPARATOR.length), modelProvider: id.slice(0, sep) };
@@ -61,8 +71,7 @@ export function decodeCodexSelection(id: string | null | undefined, catalog?: Mo
   if (!MODEL_ID.test(id)) return { model: id, modelProvider: null };
   const tiered = codexTierOf(id);
   if (tiered) return { model: tiered.model, modelProvider: OFFICIAL_CODEX_PROVIDER, serviceTier: tiered.tier };
-  const serviceTier = catalog?.options.find(option => option.id === id)?.defaultServiceTier;
-  return { model: id, modelProvider: OFFICIAL_CODEX_PROVIDER, ...(serviceTier ? { serviceTier } : {}) };
+  return plain(id);
 }
 
 /** Starts Codex on the chosen model's provider: codex-cli refuses a turn
@@ -406,7 +415,7 @@ async function probeProviderModels(
   try {
     const response = await fetchImpl(url, { signal: controller.signal, headers, redirect: "error" });
     if (!response.ok) return [];
-    return idsFromModelsPayload(await response.json());
+    return idsFromModelsPayload(await chatResponseJson(response, MODEL_CATALOG_MAX_BYTES));
   } catch {
     return [];
   } finally {

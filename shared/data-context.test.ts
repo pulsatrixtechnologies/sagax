@@ -202,3 +202,8 @@ describe("a new outcome asked from the bot page (#4098)", () => {
     expect(dataContextPrompt({ cardId: "c_1" })).not.toContain("outcome-request");
   });
 });
+
+it("asks the model to start research only for the selected turn", () => {
+  expect(promptWithDataContext("Tides?", { research: true })).toContain("start_research");
+  expect(promptWithDataContext("Tides?", undefined)).toBe("Tides?");
+});

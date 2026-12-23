@@ -164,4 +164,29 @@ describe("local update probe", () => {
     await route(call.context);
     expect(call.sent[0]?.status).toBe(503);
   });
+
+  it("counts a failed canary and stays quiet while maintenance runs or the server is not packaged", async () => {
+    vi.resetModules();
+    vi.stubEnv("COMPANION_DATA", "");
+    try {
+      const { supervisorProbeDeps: fresh } = await import("./health-public.ts");
+      const probe = vi.fn();
+      expect(fresh(() => false, () => true, probe).readiness()).toBeNull();
+      expect(probe).not.toHaveBeenCalled();
+      vi.stubEnv("COMPANION_DATA", "/var/data");
+      const duringMaintenance = fresh(() => true, () => true, probe);
+      expect(duringMaintenance.readiness()).toBeNull();
+      expect(duringMaintenance.isBusy()).toBe(true);
+      expect(probe).not.toHaveBeenCalled();
+      probe.mockImplementation(() => { throw new Error("disk"); });
+      const live = fresh(() => false, () => false, probe);
+      expect(live.readiness()).toBeNull();
+      expect(live.isBusy()).toBe(true);
+      probe.mockImplementation(() => undefined);
+      expect(live.readiness()).toEqual({ database: "ok", write_ok: true, journal_failed_writes: 1 });
+      expect(fresh(() => false, () => true, probe).isBusy()).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });

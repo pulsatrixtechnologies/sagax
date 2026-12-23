@@ -26,4 +26,6 @@ export type PendingDelegationWake = {
   routineRunId?: string;
   budgetAcquired?: boolean;
   speaker?: TurnSpeaker;
+  /** The part that comes back ran confined (botmailConfined.setOff). */
+  confined?: true;
 };

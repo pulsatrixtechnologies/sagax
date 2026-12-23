@@ -1,3 +1,4 @@
+import { workspaceLineName } from "../../shared/workspace-line.ts";
 import { rmSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -12,7 +13,7 @@ const ALICE = "pr_00000000-0000-4000-8000-000000000001";
 const BOB = "pr_00000000-0000-4000-8000-000000000002";
 const model = { instanceId: "claude", model: "fixture" };
 
-function fixture() {
+function fixture(external = false) {
   const store = new Store(() => model);
   const bot = store.createBot({ name: "Shared fixture", ownerUserId: ALICE }, { seedMessages: false });
   store.patchTask(bot.id, bot.threadId, { title: "Alice private conversation" });
@@ -23,8 +24,9 @@ function fixture() {
   const turnContinuationPending = (threadId: string) => holds.has(threadId);
   const selectionKey = (botId: string, viewerId: string) => JSON.stringify([botId, viewerId]);
   const effectiveBotOwner = (record: BotRecord) => resolveBotOwner(record, ALICE);
-  const { wireTask, listedTasks } = createBotWireViews({
+  const { wireBot, wireTask, listedTasks } = createBotWireViews({
     store,
+    externalRuntime: id => external && id === bot.id,
     threadsWithActiveCoordination: () => new Set(),
     cacheKeepWarmStatus: () => undefined,
     turnContinuationPending,
@@ -57,7 +59,7 @@ function fixture() {
       tasks: selectors.listedTasks(record.threadId, store.tasks(bot.id)).map((entry) => selectors.wireTask(entry, model)),
     }, { viewerId: person, botOwnerPrincipalId: ALICE, mine, mineTask: { ...task }, mineWireTask: { ...task }, activity: activity(person) });
   };
-  return { store, bot, alice, bob, holds, selectors, activity, select, project };
+  return { wireBot, store, bot, alice, bob, holds, selectors, activity, select, project };
 }
 
 beforeEach(() => rmSync(DATA_DIR, { recursive: true, force: true }));
@@ -132,4 +134,26 @@ describe("a viewer's scheduled continuation", () => {
     expect(f.project(ALICE)).toMatchObject({ activity: "waiting-on-you", busy: true });
     expect(f.project(BOB)).toMatchObject({ activity: "idle", busy: false });
   });
+});
+
+it("exposes only the Research restriction for an external bot", () => {
+  const { bot, wireBot } = fixture(true);
+  expect(wireBot(bot).researchUnavailable).toBe(true);
+});
+
+it("reports the last workspace or successful switch per thread without pinning it", () => {
+  const { store, alice, bob, selectors } = fixture();
+  const read = () => selectors.wireTask(alice, model);
+  alice.autoWorkspace = "this_computer";
+  expect(read().autoStartPreference).toBe("this_computer");
+  expect(read().lastAutoPlace).toBeUndefined();
+  store.appendMessage(alice.threadId, { role: "bot", kind: "activity", tool: { name: workspaceLineName({ target: "cloud" }), ok: true } });
+  const move = store.appendMessage(alice.threadId, { role: "bot", kind: "activity", tool: {
+    name: "sagax-computer__computer_select", input: '{"target":"this_computer"}', ok: false,
+  } });
+  expect(read().lastAutoPlace).toBe("cloud");
+  store.patchMessage(alice.threadId, move.id, { tool: { ...move.tool!, ok: true } });
+  expect(read().lastAutoPlace).toBe("this_computer");
+  expect(read().surface).toBeUndefined();
+  expect(selectors.wireTask(bob, model).lastAutoPlace).toBeUndefined();
 });

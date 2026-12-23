@@ -19,7 +19,7 @@ import type { RemoteSessionOs } from "../../shared/remote-session.ts";
 import { controlHelperCommand, controlSupported } from "./remote-control-helper.ts";
 import { tailcatEnv, tailcatSshArgv } from "./remote-session-probe.ts";
 
-export type ControlStopReason = "released" | "closed" | "deadline" | "helper_exit" | "protocol" | "replaced";
+export type ControlStopReason = "released" | "closed" | "deadline" | "helper_exit" | "remote_stop" | "protocol" | "replaced";
 
 export interface ControlAuditEvent {
   at: number;
@@ -203,6 +203,7 @@ export function createRemoteControlSessions(deps: {
       const result = decode(chunk);
       if (!Array.isArray(result)) { close("protocol"); return; }
       for (const message of result) {
+        if (message.kind === "stop") { close("remote_stop"); return; }
         if (message.kind === "meta") input.onMeta(message.meta);
         else if (message.kind === "frame") input.onFrame(message.bytes);
         else if (message.kind === "video") input.onVideo(message.bytes);

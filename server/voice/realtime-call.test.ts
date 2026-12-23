@@ -244,6 +244,35 @@ describe("realtime call bridge", () => {
     expect(JSON.stringify(upstream.of("conversation.item.create").at(-1))).toMatch(/Sent\./);
   });
 
+  it("says what a decision's answer has to say, once, before the bot's own words", async () => {
+    for (const early of [true, false]) {
+      let next!: (result: RealtimeWorkResult) => void;
+      const { upstream } = setup({
+        respond: async () => ({ ok: true, notice: "Open the app for the rest." }),
+        work: async () => ({ kind: "card", card: { requestId: "q1", prompt: "Allow once, or deny?" }, next: () => new Promise((resolve) => { next = resolve; }) }),
+      });
+      const said = () => upstream.of("conversation.item.create").map((event) => event.item.content[0].text).slice(1).join(" | ");
+      heard(upstream, "request", "Set up a routine");
+      await flush();
+      upstream.emit({ type: "response.created", response: { id: "ask" } });
+      upstream.emit({ type: "response.output_audio.delta", response_id: "ask", delta: pcm() });
+      // with no interruption, the card's own words are still playing when the yes comes
+      if (early) upstream.emit({ type: "input_audio_buffer.speech_started" });
+      heard(upstream, "u1", "Allow once.");
+      await flush();
+      expect(said()).toBe(early ? "Open the app for the rest." : "");
+      next({ kind: "answer", text: "Done." });
+      await flush();
+      upstream.emit({ type: "response.done", response: { id: "ask", status: "completed" } });
+      if (early) {
+        upstream.emit({ type: "response.created", response: { id: "told" } });
+        upstream.emit({ type: "response.done", response: { id: "told", status: "completed" } });
+      }
+      await flush();
+      expect(said()).toBe(early ? "Open the app for the rest. | Done." : "Open the app for the rest. Done.");
+    }
+  });
+
   it("drops a card the person never heard, so a later yes cannot allow it", async () => {
     const respond = vi.fn(async () => true);
     let release!: (result: RealtimeWorkResult) => void;
@@ -494,4 +523,14 @@ it("a spoken no to a card is never held by the line", async () => {
   await flush();
   expect(checkCard).not.toHaveBeenCalled();
   expect(respond).toHaveBeenCalledExactlyOnceWith("q2", "deny");
+});
+
+it("never sends the raw 503 to realtime speech when work fails", async () => {
+  const { upstream } = setup({
+    language: "fr-CA",
+    work: async () => ({ kind: "failed" as const, reason: "the vendor failed to answer (HTTP 503, upstream_error)." }),
+  });
+  heard(upstream, "u1", "Bonjour");
+  await flush();
+  expect(upstream.of("conversation.item.create").map((event) => event.item.content[0].text)).toEqual(["Ça n’a pas fonctionné. Tu peux réessayer."]);
 });

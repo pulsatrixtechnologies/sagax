@@ -1,5 +1,7 @@
 // POST /api/internal/run-with-engine (#1383). Matches this path itself and returns PASS otherwise.
 import type { ModelSelection } from "../../shared/model-selection.ts";
+import { trackEnginePart } from "../peers/delegation-receipts.ts";
+import { isShuttingDown } from "../process/http-shutdown.ts";
 import { newId } from "../contracts.ts";
 import { chooseRelayEngine, relayOpening, relayResultText, relayThreadLevel } from "../run-with-engine.ts";
 import { CONFIDENTIAL_PEER_REFUSED } from "../threads/confidential-threads.ts";
@@ -105,7 +107,7 @@ export async function handleRunWithEngine(call: InternalRoomsCall): Promise<type
   const title = (rawTitle || message.replace(/\s+/g, " ")).slice(0, 60).trim() || `On ${choice.engineLabel}`;
   // the part runs on the sign-in named (a second Grok account in its own folder)
   const selection: ModelSelection = { instanceId: choice.instanceId, model: choice.model, ...(choice.account ? { account: choice.account } : {}) };
-  const task = store.createTask(from.id, title, false, undefined, { botId: from.id, name: from.name, at: Date.now() },
+  const task = store.createTask(from.id, title, false, undefined, { botId: from.id, name: from.name, at: Date.now(), ...botmailConfined.setOff({ threadId: fromThreadId }) },
     relayLevel, openedThreadOwner(from, fromThreadId, from), selection, false, undefined, false);
   if (!task) return json(res, 500, { error: "couldn't open a thread for that part" });
   threadStarters.set(task.threadId, openerFrom(fromThreadId));
@@ -122,24 +124,28 @@ export async function handleRunWithEngine(call: InternalRoomsCall): Promise<type
     Number(process.env.SAGAX_RUN_WITH_ENGINE_WAIT_MS) || 300_000,
     mcpCallTimeoutMinutes(cfg) * 60_000 - 30_000,
   ));
-  const outcome = await askBotAndWait(from.id, relayOpening({ engineLabel: choice.engineLabel, sourceTitle, message }),
-    internalCapability.depth ?? 0, from.id, fromThreadId, task.threadId, { timeoutMs: waitMs, selfRelay: true });
-  requireActiveInternalCapability();
-  if (outcome.status === "timeout" && !delegationWatch.has(task.threadId)) {
-    // still running: the result is delivered here when it settles
-    const taskId = newId();
-    delegationWatch.set(task.threadId, {
-      toBotId: from.id,
-      toBotName: from.name,
-      taskId,
-      sourceThreadId: fromThreadId,
-      sourceBotId: from.id,
-      routineRunId: activeRoutineRunForThread(fromThreadId)?.id,
-      startedAtMs: Date.now() - waitMs,
-      ...externalCompletion(internalCapability),
-    });
-    delegatedThisTurn(taskId);
-    return json(res, 200, { timeout: true, taskId, engineLabel: choice.engineLabel, threadId: task.threadId });
+  const taskId = newId();
+  const part = {
+    taskId, toBotId: from.id, toBotName: from.name, sourceThreadId: fromThreadId, sourceBotId: from.id,
+    routineRunId: activeRoutineRunForThread(fromThreadId)?.id, startedAtMs: Date.now(),
+    ...externalCompletion(internalCapability),
+  };
+  trackEnginePart(task.threadId, part);
+  let outcome;
+  try {
+    outcome = await askBotAndWait(from.id, relayOpening({ engineLabel: choice.engineLabel, sourceTitle, message }),
+      internalCapability.depth ?? 0, from.id, fromThreadId, task.threadId, { timeoutMs: waitMs, selfRelay: true });
+    requireActiveInternalCapability();
+    if (outcome.status === "timeout" && !delegationWatch.has(task.threadId)) {
+      delegationWatch.set(task.threadId, part);
+      delegatedThisTurn(taskId);
+      return json(res, 200, { timeout: true, taskId, engineLabel: choice.engineLabel, threadId: task.threadId });
+    }
+  } finally {
+    // A normal answer during the shutdown drain still reached its caller.
+    if (!delegationWatch.has(task.threadId) && (outcome?.status === "reply" || !isShuttingDown())) {
+      trackEnginePart(task.threadId);
+    }
   }
   const status = (outcome.status === "timeout" ? "reply" : outcome.status) as "reply" | "failed" | "error";
   // #4878: the engine asked for was at its usage limit and the failover

@@ -6,6 +6,7 @@ import { writeFileAtomic } from "../atomic.ts";
 import type { AppConfig } from "../config.ts";
 import { customMcpServers } from "../config.ts";
 import type { McpServerSpec, StdioMcpSpec } from "../contracts.ts";
+import { resolveMcpServerKeys, type VaultKeyReader } from "../mcp/mcp-vault-keys.ts";
 import { addBotMcpServer, claimBotMcpServers, withoutBotMcpServers, type BotMcpServerAdd } from "../mcp/mcp-bot-servers.ts";
 import { AFTER_TIMEOUT_START_MS, createMcpHealth, nameList, toolLabel, type McpHealthDeps } from "../mcp/mcp-health.ts";
 import { probeMcpServer, type McpProbeResult } from "../mcp/mcp-probe.ts";
@@ -34,6 +35,8 @@ export interface McpServersHostDeps {
   probe?(server: StdioMcpSpec, asBot: { id: string; cwd: string }, timeoutMs?: number): Promise<McpProbeResult>;
   /** Drops a server's sign-in: its tokens and any sign-in still open. */
   forgetSignIn?(name: string): void;
+  /** #8623: reads a vault credential's key for a "vault:<id>" env value. */
+  vaultKeys?: VaultKeyReader;
 }
 
 const CLAIMED_FILE = (dataDir: string) => join(dataDir, "mcp-bot-servers.json");
@@ -47,8 +50,13 @@ export function claimedNotice(botName: string, names: readonly string[]): string
 }
 
 /** The enabled command servers this computer starts, by name, with the bot each is for. */
-export function enabledCommandServers(cfg: AppConfig): Record<string, StdioMcpSpec & { bot?: string }> {
-  return commandServersFor(cfg.mcpServers, parseStoredMcpServer);
+export function enabledCommandServers(cfg: AppConfig, keys?: VaultKeyReader): Record<string, StdioMcpSpec & { bot?: string }> {
+  const out = commandServersFor(cfg.mcpServers, parseStoredMcpServer);
+  // #8623: a "vault:<id>" key is read from the vault when the server starts.
+  for (const [name, server] of Object.entries(out)) {
+    out[name] = resolveMcpServerKeys(name, server, keys?.read);
+  }
+  return out;
 }
 
 export { MCP_RESTART_ENV };
@@ -64,7 +72,7 @@ export function withRestarts<T extends McpServerSpec>(servers: Record<string, T>
 }
 
 export function createMcpServersHost(deps: McpServersHostDeps) {
-  const configured = (bot: Bot): Record<string, McpServerSpec> => deps.policy(customMcpServers(deps.cfg(), bot.mcpServers, bot.id));
+  const configured = (bot: Bot): Record<string, McpServerSpec> => deps.policy(customMcpServers(deps.cfg(), bot.mcpServers, bot.id, deps.vaultKeys));
   /** None on an AI that starts no servers, and only those its tool selection reaches. */
   const started = (bot: Bot): string[] => (deps.startsServers(bot.id) ? Object.keys(configured(bot)).filter((name) => canUseMcpServer(bot.toolScope, name)) : []);
   /** Sagax has no bot-box wrap yet: a bot's command servers start from its own folder when it exists. */
@@ -80,7 +88,7 @@ export function createMcpServersHost(deps: McpServersHostDeps) {
   });
   const checks = createMcpHealth({
     file: join(deps.dataDir, "mcp-health.json"),
-    servers: () => enabledCommandServers(deps.cfg()),
+    servers: () => enabledCommandServers(deps.cfg(), deps.vaultKeys),
     users: (name) => deps.bots().filter((bot) => started(bot).includes(name)),
     start,
     tell: deps.tell,
@@ -105,7 +113,7 @@ export function createMcpServersHost(deps: McpServersHostDeps) {
     /** Reloads an enabled command server: the next turn of every bot that uses it starts a new process with what is saved
      * today (keys, sign-in and all), and it is tested now as `botId`'s turns start it. Null when no such server runs here. */
     async restart(name: string, botId: string): Promise<McpProbeResult | null> {
-      const server = enabledCommandServers(deps.cfg())[name];
+      const server = enabledCommandServers(deps.cfg(), deps.vaultKeys)[name];
       if (!server) return null;
       health.changed(name);
       const { bot: _bot, ...spec } = server;

@@ -327,7 +327,8 @@ export function createSetupStartTurn(host: StartTurnHost) {
       // one: back on the default, a thread that holds a level is rebuilt from
       // the transcript rather than resumed on that level.
       const effortHeld = !state.effort && typeof handed?.effort === "string";
-      const handedStale = Boolean(handed && (!unseen || effortHeld || (externalUpdate && handed.config !== config)));
+      const modelChanged = state.instance.driverKind === "codex" && handed?.model !== undefined && handed.model !== state.model;
+      const handedStale = Boolean(handed && (!unseen || modelChanged || effortHeld || (externalUpdate && handed.config !== config)));
       const { block: unseenBlock, placed } = unseen && !handedStale ? renderUnseen(unseen) : { block: "", placed: [] };
       const { turnText: contextTurnText, resume } = buildTurnContext({
         text: userTurnText,
@@ -362,7 +363,7 @@ export function createSetupStartTurn(host: StartTurnHost) {
         resumeCursor, sessionReset: !resume, recoveryText,
         handoff: state.strictResume ? {
           botId: state.bot.id, instanceId: state.instanceId, config, resumeCursor: typeof resumeCursor === "string" ? resumeCursor : undefined,
-          ...(state.instance.driverKind === "codex" ? { effort: state.effort ?? null } : {}),
+          ...(state.instance.driverKind === "codex" ? { model: state.model, effort: state.effort ?? null } : {}),
           started: sessionStart(state.contextOrder, contextTurnText !== userTurnText ? windowIds : [], carried),
           recovery: sessionStart(state.contextOrder, recoveryText !== undefined ? windowIds : [], carried),
           resumed: sessionStart(state.contextOrder, [], [...placed, ...carried]),

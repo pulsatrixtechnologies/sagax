@@ -86,7 +86,7 @@ const BREAKER_COOLDOWN_MS = 5 * 60_000;
  * "Unanswered" is doing the work — the count restarts when a person writes
  * in the room, so the ceiling measures bots talking past a person rather
  * than a room's total traffic. */
-const ESCALATE_WINDOW_MS = 5 * 60_000;
+export const ESCALATE_WINDOW_MS = 5 * 60_000;
 const ESCALATE_MAX = 2;
 /** Nothing older than the widest window can change any answer. */
 const RETENTION_MS = Math.max(SENDER_WINDOW_MS, DUPLICATE_WINDOW_MS, RING_WINDOW_MS, ESCALATE_WINDOW_MS);

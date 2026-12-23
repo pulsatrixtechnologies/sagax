@@ -1,13 +1,21 @@
+import { mkdtempSync, rmSync } from "node:fs";
 import type { ServerResponse } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import type { RequestAuth } from "../auth/request-auth.ts";
+import { McpOAuthManager, McpOAuthVault } from "../mcp/mcp-oauth.ts";
+import { startFakeOAuthMcp } from "../testing/fake-oauth-mcp-server.ts";
 import {
   createMcpServersHttpRoutes,
   type McpServersHttpDeps,
 } from "./mcp-servers-http.ts";
 import type { RouteContext } from "./table.ts";
 import { PASS } from "./table.ts";
+
+const probe = vi.hoisted(() => vi.fn());
+vi.mock("../mcp/mcp-probe.ts", () => ({ probeMcpServer: probe }));
 
 const admin: RequestAuth = {
   kind: "session",
@@ -47,6 +55,7 @@ function harness(over: Partial<McpServersHttpDeps> = {}) {
   let probes = 0;
   const forgotten: string[] = [];
   const deps: McpServersHttpDeps = {
+    vaultKeyRead: () => null,
     mcpServers: () => servers,
     mcpViewer: () => "pr_admin",
     mcpServerResponse: () => ({ servers: Object.keys(servers).map((name) => ({ name })) }),
@@ -129,6 +138,76 @@ function harness(over: Partial<McpServersHttpDeps> = {}) {
 }
 
 describe("createMcpServersHttpRoutes", () => {
+  it("saves through storage and resolves only the temporary OAuth probe", async () => {
+    const pointer = "vault:" + "d".repeat(24);
+    const persist = vi.fn();
+    const h = harness({ persistMcpServers: persist, vaultKeyRead: (_id, auth) => auth === admin ? "demo" : null });
+    const server = { name: "docs", url: "https://example.test/mcp", oauth: { clientId: "docs", clientSecret: pointer }, headers: {} };
+    await h.call("POST", "/api/mcp/servers", { body: server });
+    expect(persist).toHaveBeenCalledWith(expect.objectContaining({ docs: expect.anything() }));
+    h.servers().docs = server;
+    const probe = vi.spyOn(h.deps.mcpOAuth, "probe");
+    await h.call("POST", "/api/mcp/servers/docs/oauth/probe");
+    expect(probe.mock.calls[0][1]).toMatchObject({ oauth: { clientSecret: "demo" } });
+    expect(server.oauth.clientSecret).toBe(pointer);
+  });
+
+  it("resolves stdio keys only for the connection test", async () => {
+    const id = "a".repeat(24);
+    const h = harness({ vaultKeyRead: (item) => item === id ? "demo" : null });
+    const env = { KEY: `vault:${id}`, MODE: "test" };
+    h.servers().notes = { command: "demo", args: [], env };
+    probe.mockReset().mockResolvedValueOnce({ ok: true });
+    const { sent } = await h.call("POST", "/api/mcp/servers/notes/test");
+    expect(sent?.body).toEqual({ ok: true });
+    expect(probe.mock.calls[0]?.[0].env).toEqual({ KEY: "demo", MODE: "test" });
+    expect(env.KEY).toBe(`vault:${id}`);
+  });
+
+  it("uses resolved headers for the remote test and its OAuth retry", async () => {
+    const h = harness({ vaultKeyRead: () => "demo" });
+    const pointer = "vault:" + "b".repeat(24);
+    h.servers().notes = { type: "http", url: "https://mcp.example.test/mcp", headers: { "x-key": pointer } };
+    h.deps.mcpOAuth.refresh = async (_name, _server, force) => !!force;
+    probe.mockReset().mockResolvedValueOnce({ ok: false, status: 401 }).mockResolvedValueOnce({ ok: true });
+    const { sent } = await h.call("POST", "/api/mcp/servers/notes/test");
+    expect(sent?.body).toEqual({ ok: true });
+    expect(probe.mock.calls.map(([server]) => server.headers["x-key"])).toEqual(["demo", "demo"]);
+    expect(h.servers().notes).toMatchObject({ headers: { "x-key": pointer } });
+  });
+
+  it("DELETE drops the server and its sign-in", async () => {
+    const h = harness();
+    const { sent } = await h.call("DELETE", "/api/mcp/servers/notes");
+    expect(sent?.status).toBe(200);
+    expect(h.servers()).toEqual({});
+    expect(h.forgotten).toEqual(["notes"]);
+  });
+
+  it("DELETE leaves no account's sign-in to reach the connector with", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "mcp-delete-"));
+    const fake = await startFakeOAuthMcp();
+    try {
+      const oauth = new McpOAuthManager({ vault: new McpOAuthVault(dir, () => ({ kind: "key", key: Buffer.alloc(32, 7) })) });
+      const server = { type: "http" as const, url: fake.mcpUrl, headers: {} };
+      await oauth.probe("notes", server);
+      for (const account of ["default", "work"]) {
+        const { authorizationUrl } = await oauth.start("notes", server, { redirectUri: "http://127.0.0.1:65000/api/mcp-oauth/callback", account });
+        await oauth.callback((await fake.authorize(authorizationUrl)).searchParams);
+      }
+      expect(oauth.withAuthHeaders({ notes: server }).notes?.headers).toHaveProperty("Authorization");
+      const h = harness({ mcpOAuth: oauth });
+      await h.call("DELETE", "/api/mcp/servers/notes");
+      expect(oauth.vault.accounts("notes")).toEqual([]);
+      for (const account of ["default", "work"]) {
+        expect(oauth.withAuthHeaders({ notes: server }, () => account).notes?.headers ?? {}).not.toHaveProperty("Authorization");
+      }
+    } finally {
+      await fake.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
   it("PASSes foreign paths and /rename", async () => {
     const h = harness();
     expect((await h.call("GET", "/api/config")).out).toBe(PASS);

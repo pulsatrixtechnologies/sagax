@@ -6,7 +6,7 @@ describe("bot roles", () => {
   it("are distinct, short, and each has instructions to start from", () => {
     const ids = BOT_ROLES.map((role) => role.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(BOT_ROLES.length).toBeLessThanOrEqual(8);
+    expect(BOT_ROLES.length).toBeLessThanOrEqual(9);
     for (const role of BOT_ROLES) {
       expect(role.soul.length).toBeGreaterThan(40);
       expect(role.title).not.toBe("");

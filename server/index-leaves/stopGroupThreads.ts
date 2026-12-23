@@ -13,9 +13,12 @@ async function stopGroupThreads(   group: GroupRecord,   threadIds: readonly str
       : threadId === group.threadId && group.busyBotId
         ? host.store.bot(group.busyBotId)
         : undefined;
+    // The live engine map is the authority: a room whose speaker map missed
+    // the running member (the busyBotId fallback only covers the main
+    // thread) still has its turn interrupted, never skipped in silence.
     return {
       threadId,
-      instance: busy ? host.runningTurnInstance(busy, threadId) : undefined
+      instance: host.runningTurnEngines.get(threadId) ?? (busy ? host.runningTurnInstance(busy, threadId) : undefined)
     };
   });
   // Abort every queued operation before the first provider round trip;
@@ -28,6 +31,9 @@ async function stopGroupThreads(   group: GroupRecord,   threadIds: readonly str
     await instance?.adapter.interruptTurn(threadId).catch(host.reportBackgroundError);
     host.closeOpenApprovals(threadId);
   }
+  // How many target threads had a live engine: a caller that sees 0 on a
+  // room still working knows the stop missed, instead of a silent ok.
+  return interruptTargets.filter((target) => target.instance).length;
 
 }
   return stopGroupThreads;

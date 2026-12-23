@@ -21,6 +21,7 @@ function dispatchComputerResume(entry: ComputerResumeEntry): void {
         host.pendingComputerResumes.set(entry.threadId, entry);
         return;
       }
+      host.botmailConfined.goesOn(entry.threadId);
       await host.runGroupMemberTurn(
         current.group.id,
         entry.threadId,
@@ -44,6 +45,8 @@ function dispatchComputerResume(entry: ComputerResumeEntry): void {
     return;
   }
   const speaker = host.threadContinuationSpeaker(entry.threadId);
+  // it goes on with the turn that parked (botmailConfined.ts)
+  host.botmailConfined.goesOn(entry.threadId);
   void host.startTurn(entry.botId, prompt, {
     threadId: entry.threadId,
     cardContinuation: true,

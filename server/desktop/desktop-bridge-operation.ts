@@ -56,6 +56,11 @@ export type DesktopBridgeAction = (typeof DESKTOP_BRIDGE_ACTIONS)[number];
  * organization server's proxy carries exactly these, plus the media paths
  * below (server/desktop/desktop-local-models.ts). */
 export const LOCAL_MODEL_CHAT_PATHS = ["/models", "/chat/completions", "/messages"] as const;
+/** GAP-5a (#9211): the one path that downloads a model onto the computer.
+ * Only local-model-transfers.ts sends it, for an Ollama endpoint; the chat
+ * proxy (desktop-local-models.ts) never carries it. Keep in step with PATHS
+ * in electron/local-models.mjs (electron/local-models.node-test.mjs checks). */
+export const LOCAL_MODEL_PULL_PATH = "/api/pull";
 /** The media paths of D-20261129-059: the person's images and voice by
  * their own computer. Keep in step with LOCAL_MEDIA_PATHS in
  * electron/local-models.mjs (electron/local-models.node-test.mjs checks). */
@@ -89,7 +94,7 @@ export const desktopBridgeOperation = z.object({
   /** local_model: an endpoint id the desktop published. Not a URL. */
   endpoint: z.string().max(40).optional(),
   http_method: z.enum(["GET", "POST"]).optional(),
-  http_path: z.enum([...LOCAL_MODEL_CHAT_PATHS, ...LOCAL_MEDIA_HTTP_PATHS]).optional(),
+  http_path: z.enum([...LOCAL_MODEL_CHAT_PATHS, LOCAL_MODEL_PULL_PATH, ...LOCAL_MEDIA_HTTP_PATHS]).optional(),
   /** local_model JSON body. Never logged. */
   json: z.string().optional(),
   /** local_model: a transcription's multipart body in base64 (3 MB of

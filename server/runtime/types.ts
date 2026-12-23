@@ -187,10 +187,15 @@ export interface Assignment {
   question?: string;
   /** The person's answer, harness-quoted, carried into the next turn. */
   answer?: string;
+  /** `answer` is the requesting bot's, from the person's request (#9796). */
+  answerFromRequester?: boolean;
   /** While a turn runs: the awaited children whose open questions its input
    * carries. A restart that cuts that turn reruns it with them once more; no
    * other turn carries them again. */
   carrying?: string[];
+  /** Beside `carrying`: the child's turn (`executions`) that asked each one,
+   * so an answer never lands on a question asked after it (#9796). */
+  carryingTurns?: number[];
   /** A direct request has already sent its timed progress report. */
   partialReported?: boolean;
   /** On a root only: the budget window since its last durable progress. */
@@ -253,7 +258,9 @@ export type EventKind =
   | "retried"
   /** The person's review card allowed queued work it held (the sender's
    * peer comms need review): it may now start. No status change. */
-  | "approved";
+  | "approved"
+  /** Access to this settled report on one requester turn. */
+  | "resume_access";
 
 export interface AssignmentEvent {
   id: number;

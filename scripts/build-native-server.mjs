@@ -32,7 +32,7 @@ try {
   const runtime = platform === "win32" ? dirname(execPath) : dirname(dirname(execPath));
   cpSync(join(runtime, "LICENSE"), join(slot, "NODE-LICENSE"));
   for (const item of ["dist-server", "dist", "skills", "engines.lock.json", "LICENSE", "LICENSES",
-    "NOTICE", "LICENSING.md", "ADDITIONAL-PERMISSION.md", "TRADEMARKS.md"]) {
+    "NOTICE", "LICENSING.md", "TRADEMARKS.md"]) {
     cpSync(join(root, item), join(slot, item), { recursive: true });
   }
   assert.equal(JSON.parse(readFileSync(join(slot, "dist-server/version.json"), "utf8")).forkVersion, version);

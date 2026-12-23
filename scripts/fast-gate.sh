@@ -450,7 +450,13 @@ if [ -f package.json ]; then
     if [ -n "$BESIDE_ONLY" ] && [ -s "$BESIDE" ] && [ -x "$BIN/vitest" ]; then
       BESIDE_KNOWN="$(known_skip "$BESIDE")"
       [ -n "$BESIDE_KNOWN" ] && BESIDE_KNOWN=" -t $(q "$BESIDE_KNOWN")"
-      add_check beside "$(q "$BIN/vitest") run --reporter=dot$BESIDE_KNOWN$(qlist < "$BESIDE")"
+      # SAGAX_GATE_RUNNER: the same files, run through a runner on another
+      # machine, here when it cannot (scripts/gate-runner.mjs has the contract).
+      if [ -n "${SAGAX_GATE_RUNNER:-}" ] && [ -f scripts/gate-runner.mjs ]; then
+        add_check beside "node scripts/gate-runner.mjs $(q "$BESIDE")$BESIDE_KNOWN"
+      else
+        add_check beside "$(q "$BIN/vitest") run --reporter=dot$BESIDE_KNOWN$(qlist < "$BESIDE")"
+      fi
     fi
     if [ -s "$TESTS" ] && [ -x "$BIN/vitest" ]; then
       TESTS_KNOWN="$(known_skip "$TESTS")"
@@ -609,6 +615,7 @@ DIRECT_CUT="$LOG_DIR/direct-cut.txt"
 if [ -s "$DIRECT_CUT" ]; then
   echo "fast-gate: not run here: $(wc -l < "$DIRECT_CUT" | tr -d ' ') test file(s) that import a touched source past the time ceiling (listed in $DIRECT_CUT), they run after the merge"
 fi
+[ -n "${SAGAX_GATE_RUNNER:-}" ] && [ -f "$LOG_DIR/beside.log" ] && grep '^gate-runner: ' "$LOG_DIR/beside.log" | sed 's/^/  /'
 for n in $FAILED; do
   echo "--- $n (last 40 lines) ---"
   tail -n 40 "$LOG_DIR/$n.log"

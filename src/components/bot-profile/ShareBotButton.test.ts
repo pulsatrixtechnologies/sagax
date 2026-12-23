@@ -138,6 +138,7 @@ describe("ShareBotButton", () => {
     const mode = quiet.slice(quiet.indexOf("data-bot-share-access-mode"), quiet.indexOf("data-bot-share-owner"));
     expect(mode).not.toContain("data-pill-select");
     expect(mode).toContain("These people");
+    expect(mode).not.toContain("Listed people and admins");
     const alone = renderToStaticMarkup(createElement(ShareBotButton, { bot, open: true, onOpenChange: () => {}, grants: false, visibility: true }));
     expect(alone).toContain("data-bot-share-access");
     expect(alone).toContain("data-bot-share-access-mode");
@@ -218,6 +219,7 @@ describe("ShareBotButton", () => {
       onOpenChange: () => {},
       visibility: true,
     }));
+    expect(markup).toContain("Listed people and admins");
     const field = markup.slice(markup.indexOf("data-bot-share-people"));
     expect(markup).toContain("data-bot-share-access-mode=\"people\"");
     expect(field.slice(0, field.indexOf("</textarea>"))).toContain("ada@example.test");

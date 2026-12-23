@@ -22,7 +22,7 @@ import { DICTATION_BARS, dictationLevels } from "@/lib/composer-dictation";
 import { useDraftFilled } from "@/lib/drafts";
 import { dictationLanguageOptions, setComposerVoiceMode, setDictationLanguage, shownVoiceMode, useComposerVoiceMode, useDictationLanguage, type ComposerVoiceMode } from "@/lib/composer-voice";
 import { t } from "@/lib/i18n";
-import { INTERFACE_LAYOUTS, interfaceLayoutChoice, useInterfaceLayout } from "@/lib/interface-layout";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { LevelMeter, SECONDARY_CIRCLE } from "./ComposerControls";
 import { MENU_FIT_ROW, MENU_SURFACE, MenuDivider, MenuGlyph, menuRow } from "./menu-look";
 import { openMicrophone } from "./useComposerDictation";
@@ -76,7 +76,6 @@ export function ComposerVoiceButton({ record, dictation, conversation: offered, 
 }) {
   // a layout that calls from its top bar (Dots, lot D5b) keeps the mic here: the call is drawn once
   const { voice, voiceWithDraft } = useInterfaceLayout().composer;
-  const chosen = INTERFACE_LAYOUTS[interfaceLayoutChoice.use()].composer.voice;
   const conversation = voice === "bar" ? undefined : offered;
   const kept = useComposerVoiceMode();
   const mode = shownVoiceMode(kept, { conversation: Boolean(conversation) });
@@ -106,7 +105,7 @@ export function ComposerVoiceButton({ record, dictation, conversation: offered, 
   if (voice === "message") return (
     <span data-composer-voice-button="" className="flex items-center gap-1.5">
       {record && typeof navigator.mediaDevices?.getUserMedia === "function" && typeof AudioContext !== "undefined" && (
-        <button type="button" data-record-message="" className={SECONDARY_CIRCLE}
+        <button type="button" data-record-message="" className={cn(SECONDARY_CIRCLE, "size-11")}
           aria-label={t("composer.plus.voiceNote")} title={t("composer.plus.voiceNote")} onClick={record}>
           <Mic size={16} aria-hidden="true" />
         </button>
@@ -141,8 +140,6 @@ export function ComposerVoiceButton({ record, dictation, conversation: offered, 
   );
   return (
     <span ref={rootRef} data-composer-voice-button="" data-mode={split ? undefined : mode} data-voice-split={split ? "" : undefined} className={cn("relative flex h-7 shrink-0 items-center", split ? "gap-1.5" : "rounded-full bg-[var(--composer-control-fill)]")}>
-      {/* Keep the shortcut target mounted when a phone preset falls back to the wide menu. */}
-      {chosen === "message" && !split && mode !== "conversation" && <span hidden>{conversation}</span>}
       {split ? <span className="flex h-7 items-center rounded-full bg-[var(--composer-control-fill)]">{dictation}{menuToggle}</span> : <>{mode === "conversation" ? conversation : dictation}{menuToggle}</>}
       {split && (emptyOnly ? <WhileBoxEmpty draftId={draftId}>{conversation}</WhileBoxEmpty> : conversation)}
       {open && (

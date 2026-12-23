@@ -29,7 +29,10 @@ import {
   type UnattendedHostRow,
   type UnattendedHostScope,
 } from "../../shared/remote-unattended-host.ts";
-import { handleRemoteSupportCall, newSessionId, openUnattendedSession, type RemoteSupportContext } from "./remote-support-local.ts";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { supportOwnersOfId } from "./remote-session-probe.ts";
+import { recallSupportSession, handleRemoteSupportCall, newSessionId, openUnattendedSession, type RemoteSupportContext } from "./remote-support-local.ts";
 import { reportBackgroundError } from "../background-error.ts";
 
 /** Perspicax tools this page calls (names frozen with Perspicax, contract
@@ -38,6 +41,17 @@ export const HOSTS_LIST_TOOL = "remote_support_hosts";
 export const HOST_REVOKE_TOOL = "remote_support_host_revoke";
 /** One-time install code for a new host (Computers panel, 2026-11-06). */
 export const HOST_CODE_TOOL = "remote_support_host_code";
+
+export function reviewedSeatCall(call: PerspicaxSeat["call"], confidential: (tool: string, args: Record<string, unknown>) => unknown,
+  review: (payload: string) => Promise<unknown>): PerspicaxSeat["call"] {
+  return async (tool, args) => {
+    if (tool === "remote_support_open" && !args.host_id &&
+        (confidential(tool, args) || await review(JSON.stringify({ tool, args })))) {
+      return { status: 403, body: { isError: true } };
+    }
+    return call(tool, args);
+  };
+}
 
 /** One person's link to Perspicax for a page action: a bot of theirs with a
  * Perspicax account connection, its conversation (where the session card lands), and one
@@ -151,13 +165,15 @@ const samePerson = (principalId: string) => principalId.trim().toLowerCase();
 function finished(text: string): "connected" | "over" | null {
   const state = answerObject(text.split("\n")[0])?.state;
   if (state === "connected") return "connected";
-  if (state === "ended" || state === "cancelled" || state === "expired" || state === "closed") return "over";
+  if (state === "revoked" || state === "refused" || state === "denied" || state === "ended" || state === "cancelled" || state === "expired" || state === "closed") return "over";
   return null;
 }
 
 export function createUnattendedHosts(deps: {
   /** The person's Perspicax link, or a reason it cannot be made. */
   seat(principalId: string, target?: UnattendedSeatTarget): Promise<PerspicaxSeat | { error: string }>;
+  watching?(code: string): boolean;
+  resumeTarget?(botId: string): UnattendedSeatTarget | undefined;
   /** The technician side on this computer (support folder, name, org). */
   local(principalId: string): RemoteSupportContext;
   /** End a Sagax session row by its 12-hex id (cuts control and the tunnel). */
@@ -195,10 +211,11 @@ export function createUnattendedHosts(deps: {
    * host has not taken yet (#3505). Kept for `UNCONNECTED_KEEP_MS`. */
   const unconnected = new Map<string, { principalId: string; seatPrincipal: string; seatFor?: UnattendedSeatTarget; code: string; local: RemoteSupportContext; at: number }>();
   const revoked = new Set<string>();
+  const following = new Set<string>();
 
   /** One short call in the person's name; the link ends right after. */
-  async function withSeat<T>(principalId: string, work: (seat: PerspicaxSeat) => Promise<T>): Promise<T | { error: string }> {
-    const seat = await deps.seat(principalId).catch(() => ({ error: NO_SEAT }));
+  async function withSeat<T>(principalId: string, work: (seat: PerspicaxSeat) => Promise<T>, target?: UnattendedSeatTarget): Promise<T | { error: string }> {
+    const seat = await deps.seat(principalId, target).catch(() => ({ error: NO_SEAT }));
     if ("error" in seat) return seat;
     try {
       return await work(seat);
@@ -271,6 +288,67 @@ export function createUnattendedHosts(deps: {
     /** The hosts enrolled in this person's organization. */
     list,
 
+    // A lost local row alone never authorizes a replacement. Match the
+    // saved opening and ask the gateway before offering the normal open flow.
+    async resumeStatus(principalId: string, botId: string, id: string, liveCode: string | undefined) {
+      const { dir } = deps.local(principalId);
+      const owns = (row: { principalId?: string; botId?: string }) =>
+        row.principalId === samePerson(principalId) && row.botId === botId;
+      const code = liveCode ?? supportOwnersOfId(dir, id).find(owns)?.code;
+      if (!code) return { state: "closed" };
+      const original = recallSupportSession(dir, code);
+      if (!original || original.id !== id || !owns(original)) return { state: "closed" };
+      const hostId = original.hostId;
+      const stopped = () => (hostId && revoked.has(hostId)) ||
+        existsSync(join(dir, "sessions", original.code, "closed"));
+      if (stopped() || (!liveCode && !hostId && !original.attended)) return { state: "closed" };
+      // The normal opening loop owns the first status (and the one-time
+      // tunnel address). Do not race it with a second status call.
+      if (!liveCode && (following.has(id) || deps.watching?.(original.code))) return { state: "retry" };
+      const status = await withSeat(principalId, async (seat) => {
+        const response = await seat.call("remote_support_status", { code });
+        if (response.status >= 500) return "retry";
+        if (refusal(response)) return "closed";
+        const answer = answerObject(response.body.text);
+        if (typeof answer?.fetch_ip_count === "number" && answer.fetch_ip_count > 1) return "closed";
+        return String(answer?.state ?? "closed");
+      }, deps.resumeTarget?.(botId)).catch(() => "retry");
+      if (stopped()) return { state: "closed" };
+      if (typeof status !== "string" || status === "retry") return { state: "retry" };
+      // Only an opening Sagax can redo (an enrolled host, an attended invitation) is renewed.
+      const renewable = !!hostId || !!original.attended;
+      // A scheduled end needs a new gesture, attended or not, even if the
+      // gateway still reports connected: automatic resume is for a link loss only.
+      const expired = renewable && (status === "expired" || now() >= Date.parse(original.endAt));
+      if (!expired && status === "connected" && liveCode) return { state: "connected" };
+      if ((status === "expired" || status === "connected") && renewable) {
+        const rights = original.elevated ? "elevated" : "standard";
+        return { state: expired ? "expired" : status, manual: expired, renewal: { origin: original.origin, hostId, scope: original.scope ?? "full-control", rights } };
+      }
+      return { state: "closed" };
+    },
+
+    /** Start a fresh attended invitation. The normal watcher publishes the
+     * session only after the person joins with the new support code. */
+    async invite(principalId: string, target: UnattendedSeatTarget, options: { scope: string; rights: string }) {
+      const seat = await deps.seat(principalId, target);
+      if ("error" in seat) return null;
+      try {
+        const local = deps.local(principalId);
+        const session = (local.sessionId ?? newSessionId)();
+        const answer = await handleRemoteSupportCall({
+          name: "remote_support_open", args: { scope: options.scope, rights: options.rights },
+          local: { ...local, sessionId: () => session }, post: seat.call,
+        });
+        if (answer.isError) return null;
+        const entry = supportOwnersOfId(local.dir, session).find((row) =>
+          row.principalId === samePerson(principalId) && row.botId === target.botId);
+        return entry ? { session, botId: target.botId, code: entry.code } : null;
+      } finally {
+        await seat.end().catch(reportBackgroundError);
+      }
+    },
+
     /** Open an unattended session against an enrolled host. No admin
      * approval: any person who reaches this server may (decision of 2026-10-26).
      * Always available: unattended access is not a server mode (2026-11-01).
@@ -281,6 +359,7 @@ export function createUnattendedHosts(deps: {
       rights?: string;
       /** Open on this bot and conversation instead of the Primary Bot's. */
       seatFor?: UnattendedSeatTarget;
+      openingBotId?: string;
       /** The session id, before Perspicax is asked (a bot computer marks it quiet). */
       onSession?: (sessionId: string) => void;
     } = {}): Promise<HostOpenOutcome> {
@@ -335,7 +414,9 @@ export function createUnattendedHosts(deps: {
         auditOpen(false);
         return { ok: false, error: "unavailable", message: seat.error };
       }
+      const openingBotId = options.openingBotId ?? options.seatFor?.botId;
       const out = await openUnattendedSession({
+        origin: openingBotId ? { page: "bot", botId: openingBotId } : { page: "hosts" },
         hostId,
         args: { ...(options.scope ? { scope: options.scope } : {}), ...(options.rights ? { rights: options.rights } : {}) },
         local,
@@ -360,7 +441,10 @@ export function createUnattendedHosts(deps: {
       ids.add(out.session);
       openedFor.set(hostId, ids);
       auditOpen(true, seat.botId);
-      void follow(seat, local, hostId, out.code).catch(reportBackgroundError);
+      following.add(out.session);
+      void follow(seat, local, hostId, out.code)
+        .finally(() => following.delete(out.session))
+        .catch(reportBackgroundError);
       return { ok: true, code: out.code, botId: seat.botId, threadId: seat.threadId, session: out.session, ...(row.activeSession ? { otherSession: true as const } : {}) };
     },
 

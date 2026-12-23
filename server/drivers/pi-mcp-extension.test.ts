@@ -179,6 +179,34 @@ describe("Pi MCP tool names and output bounds", () => {
 });
 
 describe("StdioMcp", () => {
+  it("shares a new handshake after a killed server without replaying the interrupted call", async () => {
+    const client = createClient(`
+      import { createInterface } from "node:readline";
+      const methods = [];
+      createInterface({ input: process.stdin }).on("line", (line) => {
+        const { method, id, params } = JSON.parse(line);
+        methods.push(method);
+        if (method === "notifications/initialized") return;
+        if (params?.name === "stop") return process.kill(process.pid, "SIGKILL");
+        const result = method === "initialize" ? {} : {
+          content: [{ type: "text", text: methods.join(",") }],
+        };
+        console.log(JSON.stringify({ jsonrpc: "2.0", id, result }));
+      });
+    `);
+
+    await client.init();
+    await expect(client.callTool("stop", {})).rejects.toThrow("server exited");
+    const results = await Promise.all([client.callTool("read", {}), client.callTool("read", {})]);
+    const first = "initialize,notifications/initialized,tools/call";
+    expect(results.map((result) => result.content)).toEqual([
+      [{ type: "text", text: first }],
+      [{ type: "text", text: first + ",tools/call" }],
+    ]);
+    client.dispose();
+    await expect(client.callTool("read", {})).rejects.toThrow("client is closed");
+  });
+
   it("initializes, paginates tools/list, preserves images and truncates text", async () => {
     const client = createClient(`
       let buffer = "";

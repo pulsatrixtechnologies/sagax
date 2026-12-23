@@ -107,8 +107,9 @@ export function ChatFindBar({ threadId, threadIds, onClose }: { threadId: string
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hits]);
 
+  // `data-chat-find`: the bar's own field, which Cmd/Ctrl+L answers from anywhere (#8717)
   return (
-    <div className="w-full px-5 pb-2">
+    <div data-chat-find="" className="w-full px-5 pb-2">
       <div className="flex items-center gap-1.5 rounded-xl border border-hairline/50 bg-panel px-2 py-1.5 shadow-sm focus-within:border-focus">
         <Search size={15} className="shrink-0 text-ink-secondary" />
         <input

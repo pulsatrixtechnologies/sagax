@@ -1,6 +1,6 @@
-# Sagax Android companion
+# Sagax Mobile app (Android)
 
-The Android counterpart to the iOS companion app: pair a phone with a computer
+The Android counterpart to the iOS Mobile app: pair a phone with a computer
 running Sagax, then read and answer from the phone.
 
 - `applicationId` — `com.openmausbot.companion`

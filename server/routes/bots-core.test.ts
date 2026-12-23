@@ -253,6 +253,27 @@ describe("bots-core foreign paths", () => {
 });
 
 describe("bots-core auth refusals", () => {
+  it("refuses a project folder when the owner lacks the working-folder right", async () => {
+    // Current profiles tie bot ownership access and this right together. Split them here.
+    const callerCan = vi.fn(() => false);
+    const patchProject = vi.fn(() => ({ id: "p1" }));
+    const handler = createBotsCoreRoutes(baseDeps({
+      identity: { kind: "perspicax" },
+      callerCan,
+      store: storeStub({ patchProject }),
+    }));
+    const { ctx, json } = context("/api/bots/b1/projects/p1", "PATCH", sessionOwner, {
+      project: { place: { where: "cloud", folder: "/work" } },
+    });
+    await handler(ctx);
+    expect(json).toHaveBeenCalledWith(ctx.res, 403, expect.objectContaining({
+      error: "forbidden",
+      permission: "folders.botWorkingFolder",
+    }));
+    expect(callerCan).toHaveBeenCalledWith(sessionOwner, "folders.botWorkingFolder");
+    expect(patchProject).not.toHaveBeenCalled();
+  });
+
   it("refuses primary when the caller is not the owner", async () => {
     const handler = createBotsCoreRoutes(baseDeps({
       identity: { kind: "perspicax" },

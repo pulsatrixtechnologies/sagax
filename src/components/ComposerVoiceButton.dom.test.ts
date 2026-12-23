@@ -9,6 +9,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { messageBar } from "@/lib/interface-layout";
 import { setLocale } from "@/lib/i18n";
 import { COMPOSER_VOICE_MODE_KEY, DICTATION_LANGUAGE_KEY, readDictationLanguage, setComposerVoiceMode, setDictationLanguage } from "@/lib/composer-voice";
 import { ComposerVoiceButton } from "./ComposerVoiceButton";
@@ -32,6 +33,7 @@ const openMenu = () => click($("[data-composer-voice-menu-toggle]"));
 beforeEach(() => {
   setLocale("en");
   localStorage.clear();
+  messageBar.set("expanded");
   setComposerVoiceMode("dictation");
   setDictationLanguage("auto");
   dictate.mockReset();

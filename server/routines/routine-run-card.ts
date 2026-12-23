@@ -5,9 +5,13 @@ import { readableRoutineProblems } from "../../shared/routine-problems.ts";
 import { clipMarkdownPreservingFences, unclosedFenceOffset } from "../../src/lib/rich-blocks.ts";
 import { clipReadable, reportBrief } from "../../shared/routine-result.ts";
 import { redactSecretsInText } from "../redact.ts";
+import { routineWaitingLine } from "./routine-request-waits.ts";
+import { routineReportOutcome } from "./routine-report.ts";
 import type { RoutineRun } from "./routine-run-types.ts";
 import { ROUTINE_WAITING_ON_TEAMMATES, waitsOnTeammates } from "../../shared/routines.ts";
 import { personWord, readerLanguage } from "../people/person-words.ts";
+
+const QUESTION_WAIT = routineWaitingLine({ requestType: "question" }, undefined);
 
 /** The longest report a run's message carries in the conversation
  * (2026-10-29): the whole report, not the 2 000 characters the run's record
@@ -75,8 +79,17 @@ export function routineRunCard(run: RoutineRun, cardThreadId?: string, fullRepor
   const joined = Boolean(cardThreadId && run.threadId === cardThreadId);
   const report = fullReport?.trim() || run.output;
   const teamWait = run.status === "waiting" && waitsOnTeammates(run);
+  // A detached question needs the report that led to it. Claimed cards
+  // can already carry the report as their question.
+  let waitingLine = run.attention;
+  if (run.status === "waiting" && !teamWait && !joined && !run.quiet && report && waitingLine?.startsWith(QUESTION_WAIT)) {
+    const context = routineReportOutcome(report);
+    if (!context.quiet && context.report && !waitingLine.replace(/\s+/g, " ").includes(context.report.replace(/\s+/g, " "))) {
+      waitingLine += `\n\n${context.report}`;
+    }
+  }
   const visibleSummary = teamWait ? ROUTINE_WAITING_ON_TEAMMATES
-    : run.status === "waiting" ? run.attention
+    : run.status === "waiting" ? waitingLine
     : joined || run.quiet ? undefined : report;
   // 2026-11-06 (#2186): never cut inside a fenced block. A mid-widget slice
   // drew as raw code ("Widget-imperfect · N lines") in the chat card.

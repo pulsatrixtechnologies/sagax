@@ -1,6 +1,6 @@
 name: Self-hosting
 description: A problem running the Sagax server you installed yourself
-labels: [bug, self-host]
+labels: [bug]
 body:
   - type: checkboxes
     attributes:

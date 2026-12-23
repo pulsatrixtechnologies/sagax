@@ -1,3 +1,4 @@
+import { pressedOn } from "@/lib/pressed-message";
 import { useBotReplyBubbleClass } from "@/lib/bot-reply-bubbles";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { recordTextOf } from "../../../shared/record-cards";
@@ -157,7 +158,8 @@ export const Bubble = memo(function Bubble({
   "use memo";
   const botReplyClass = useBotReplyBubbleClass();
   // the last answer keeps its actions in sight beneath it, where the layout says so (Claude's, lot D3b)
-  const lastBeneath = useInterfaceLayout().lastReplyBar === "beneath" && onRegenerate !== undefined;
+  const layout = useInterfaceLayout();
+  const lastBeneath = layout.lastReplyBar === "beneath" && onRegenerate !== undefined;
   const bubbleWidths = useChatBubbleWidthClasses();
   const { botId, threadId, botName, viewerName, voiceId, tts, localVoice, bots, mentionPeers, focus, dispatch, onBranch, reactionSelf, bubbleStyle } = useChatRows();
   // Emoji reactions (src/components/Reactions.tsx): the smiley of the hover
@@ -448,7 +450,7 @@ export const Bubble = memo(function Bubble({
                   ))}
                 </div>
               )}
-              {message.remoteSession && <RemoteSessionCard botId={botId} threadId={threadId} view={message.remoteSession} />}
+              {message.remoteSession && <RemoteSessionCard botId={botId} threadId={threadId} view={message.remoteSession} messageId={message.id} />}
               {!user && message.resourceUsage && <ResourceUsageCard view={message.resourceUsage} />}
               {!user && message.connectorSetup && <ConnectorSetupCard threadId={threadId} view={message.connectorSetup} />}
               {message.terminalEmbed && <TerminalChatEmbed embed={message.terminalEmbed} owner={{ botId, threadId, messageId: message.id }} />}
@@ -466,7 +468,7 @@ export const Bubble = memo(function Bubble({
                       mentionPeers={mentionPeers}
                       message={{ threadId, messageId: message.id }}
                       offerSagaxCopy={message.role === "bot" && !peer}
-                      youtubeSendToBot={(body) => dispatch({ type: "send", botId, threadId, text: body })}
+                      youtubeSendToBot={(body) => dispatch({ type: "send", botId, threadId, text: body, ...pressedOn(threadId, message.id) })}
                       delivered={group?.delivered}
                       collapseCodeAfter={CODE_BUBBLE_COLLAPSE_LINES}
                     />

@@ -58,3 +58,26 @@ export function createUnauthHealthBrandRoutes(deps: UnauthHealthBrandRouteDeps):
     return PASS;
   };
 }
+
+let failedProbeWrites = 0;
+
+/** Readiness and idle for the packaged server. A failed canary stays in the count and the probe answers unready. */
+export function supervisorProbeDeps(
+  maintenanceActive: () => boolean,
+  idle: () => boolean,
+  probe: () => void,
+): Pick<UnauthHealthBrandRouteDeps, "readiness" | "isBusy"> {
+  return {
+    readiness: () => {
+      if (maintenanceActive() || !process.env.COMPANION_DATA) return null;
+      try {
+        probe();
+        return { database: "ok", write_ok: true, journal_failed_writes: failedProbeWrites };
+      } catch {
+        failedProbeWrites++;
+        return null;
+      }
+    },
+    isBusy: () => maintenanceActive() || !idle(),
+  };
+}

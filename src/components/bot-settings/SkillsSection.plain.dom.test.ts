@@ -12,14 +12,15 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SettingsSurfaceProvider } from "@/components/SettingsPrimitives";
-import { setLocale } from "@/lib/i18n";
+import { setLocale, t } from "@/lib/i18n";
 import type { Bot } from "@/state/store";
 
 // Let the same mounted profile lose write access while a review is pending.
+let skillsLibrary = true;
 const viewer = { botsReadOnly: false };
 vi.mock("@/state/store", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/state/store")>()),
-  useStore: () => ({ state: { bots: [], config: { features: {}, viewer } }, dispatch: () => {}, flushBotPatches: () => Promise.resolve() }),
+  useStore: () => ({ state: { bots: [], config: { features: { skillsLibrary }, viewer } }, dispatch: () => {}, flushBotPatches: () => Promise.resolve() }),
 }));
 
 const { SkillsSection } = await import("./SkillsSection");
@@ -74,6 +75,7 @@ describe("Skills on the profile page (plain)", () => {
 
   beforeEach(() => {
     setLocale("en");
+    skillsLibrary = true;
     viewer.botsReadOnly = false;
     request.mockClear();
     skillsAnswer = null;
@@ -242,6 +244,26 @@ describe("Skills on the profile page (plain)", () => {
     const offered = org.querySelector('[data-org-skill="triage"]')!;
     expect(offered.querySelector("button")!.className).toContain("ui-button");
     expectPlain(container.innerHTML);
+  });
+
+  it.each(["plain", "classic"])("leaves IME confirmation in the %s skill import field", async (surface) => {
+    skillsLibrary = false;
+    if (surface === "plain") {
+      await render();
+      await act(async () => { container.querySelector<HTMLButtonElement>("[data-bot-profile-add]")!.click(); });
+      await act(async () => { document.querySelector<HTMLElement>('[data-bot-profile-add-item="import"]')!.click(); });
+    } else {
+      await act(async () => root.render(createElement(BotEditorContext.Provider, {
+        value: { request: request as never },
+        children: createElement(SkillsSection, { bot }),
+      })));
+    }
+    const input = container.querySelector<HTMLInputElement>(`input[aria-label="${t("botPanel.skills.importAria")}"]`)!;
+    for (const [init, prevent] of [[{ isComposing: true }, true], [{ keyCode: 229 }, true], [{}, false]] as const) {
+      const enter = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true, ...init });
+      act(() => { input.dispatchEvent(enter); });
+      expect(enter.defaultPrevented).toBe(prevent);
+    }
   });
 
   it("keeps Manage in Plugins on the bordered surface", async () => {

@@ -104,5 +104,5 @@ export function buildFailedSendRetry(
   };
   // typed in the message box, sent again from its waiting line: a cancel
   // puts the words back in the box, as for the first send
-  return route.type === "sendGroup" ? { ...route, ...common, mode } : { ...route, ...common, fromMessageBox: true };
+  return route.type === "sendGroup" ? { ...route, ...common, mode, typed: true } : { ...route, ...common, fromMessageBox: true, typed: true };
 }

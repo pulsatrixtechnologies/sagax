@@ -82,6 +82,11 @@ export function singleStreamTurnField(): { singleStream: boolean } {
   return { singleStream: !showThreads() };
 }
 
+/** Whether each thread keeps its own transcript and unread state. */
+export function separateTranscripts(): boolean {
+  return showThreads();
+}
+
 /** D-20261216-058 B: with one conversation, a project's conversation opens
  * on its own, beside the stream, while the Projects switch is on. */
 export function projectConversationsOpen(): boolean {

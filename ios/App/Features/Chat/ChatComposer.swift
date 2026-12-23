@@ -87,7 +87,7 @@ extension ChatView {
             text: words, page: openPage, title: openPage?.title ?? "", version: openPage?.version,
             botId: chatAtSend.isBot ? chatAtSend.id : nil
         )
-        let options = SendOptions(replyToId: replyAtSend?.id, busyMode: busyMode, goal: goal, page: pageAtSend)
+        let options = SendOptions(replyToId: replyAtSend?.id, busyMode: busyMode, goal: goal, page: pageAtSend, typed: explicitText == nil)
         Task {
             let sent = await session.send(
                 text: requestText,
@@ -104,7 +104,7 @@ extension ChatView {
                 // either sends them (the same send id: never twice).
                 power.remember(FailedSend(
                     text: text, requestText: requestText, attachments: outgoingAttachments,
-                    replyToId: replyAtSend?.id, busyMode: busyMode, goal: goal,
+                    replyToId: replyAtSend?.id, busyMode: busyMode, goal: goal, typed: explicitText == nil,
                     threadId: chatAtSend.threadId, error: failure
                 ))
                 return

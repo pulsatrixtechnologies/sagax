@@ -14,6 +14,8 @@
 
 export const FOLLOW_UP_SUGGESTIONS_KEY = "sagax.followUpSuggestions.v1";
 
+export const PALETTE_RECENTS_KEY = "sagax.palette.recent.v1";
+
 export const USER_PREFERENCE_KEYS = [
   // appearance (the Hibou 98 switch goes with the skin it swaps)
   "omb-skin",
@@ -63,6 +65,8 @@ export const USER_PREFERENCE_KEYS = [
   "sagax.hdMascots.v1",
   // the desktop mascot's behavior (fly away during tasks, activity level)
   "omb.floatingBots.prefs.v1",
+  // Command palette Recent holds item IDs, never transcript hits.
+  PALETTE_RECENTS_KEY,
   // sidebar layout
   "openmausbot.sidebarDensity",
   "openmausbot.sidebarExpandedDensity.v1",
@@ -134,6 +138,12 @@ export const USER_PREFERENCE_KEYS = [
   // Settings > Appearance > Conversation: the space under the composer,
   // small (16px), standard (48px, absent) or large (80px)
   // (src/lib/composer-bottom-space.ts, #5238)
+  "sagax.messageBar.v1",
+  "sagax.searchFilters.v1",
+  "sagax.searchTiles.v1",
+  "sagax.searchDates.v1",
+  "sagax.routineSwitches.v1",
+  "sagax.routineStatistics.v1",
   "sagax.composerBottomSpace.v1",
   // Settings > Appearance > Conversation: the bot's name at the top of its
   // conversation, a centred pill (absent) or a plain title at the top left
@@ -160,7 +170,8 @@ export const USER_PREFERENCE_KEYS = [
   // #5443). Absorbs composerBarLayout and usagePillPlacement.
   "sagax.uiLayout.v1",
   // the interface layout a preset dresses the window in: "sagax" (absent),
-  // "claude", "grok", "duet" or "dots" (src/lib/interface-layout.ts, #8296)
+  // "claude", "grok" or "dots" (src/lib/interface-layout.ts, #8296); "duet",
+  // the iPhone app's own, is kept as it was stored
   "sagax.interfaceLayout.v1",
   // single stream: hours away or quiet before a return opens a fresh topic
   // (shared/fresh-topic.ts; "0" never)

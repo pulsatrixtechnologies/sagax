@@ -7,6 +7,11 @@ describe("simple effort levels", () => {
     expect(["low", "medium", "high", "max"].map((level) => friendlyEffort(level as never))).toEqual(["Quick", "Balanced", "Deep", "Max"]);
   });
 
+  it("offers Persistent when the model advertises it", () => {
+    expect(simpleEffortLevels(["low", "high", "persistent"], undefined)).toEqual(["low", "high", "persistent"]);
+    expect(friendlyEffort("persistent")).toBe("Persistent");
+  });
+
   it("uses X-High as the top step when there is no max", () => {
     expect(simpleEffortLevels(["low", "medium", "high", "xhigh"], undefined)).toEqual(["low", "medium", "high", "xhigh"]);
   });

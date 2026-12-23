@@ -2,9 +2,11 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import type { ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { CredentialVault } from "../vault/credential-vault.ts";
 import {
   createInternalIntegrationsRoutes,
+  MCP_KEY_NOT_GRANTED,
   raiseProductKeyCard,
   type InternalIntegrationsBot,
   type InternalIntegrationsDeps,
@@ -165,17 +167,22 @@ describe("createInternalIntegrationsRoutes", () => {
 
   it("POST /mcp-servers (perspicax) adds a personal remote server (201)", async () => {
     const addPersonalMcpServer = vi.fn(async () => undefined);
+    const redeemed: unknown[][] = [];
     const route = createInternalIntegrationsRoutes(deps({
       isPerspicax: () => true,
       addPersonalMcpServer,
+      redeemMcpBody: <T>(body: T, ...asked: unknown[]) => { redeemed.push(asked); return { ok: true, value: { ...body, headers: { Authorization: "demo" } }, commit: vi.fn() }; },
       sourceApprovalMode: () => "auto",
     }));
     const { sent, run } = call(route, {
       path: "/api/internal/mcp-servers",
-      body: { name: "tools", url: "https://example.com/mcp" },
+      body: { name: "tools", url: "https://example.com/mcp", headers: { Authorization: "ref" } },
     });
     await run();
-    expect(addPersonalMcpServer).toHaveBeenCalledOnce();
+    expect(addPersonalMcpServer).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ token: "demo" }));
+    // the reference is spent for the calling turn, named by its own identifier
+    expect(redeemed).toEqual([[expect.any(String), "t-1", "g-1"]]);
+    expect(JSON.stringify(sent)).not.toContain("demo");
     expect(sent[0]?.status).toBe(201);
     expect(sent[0]?.body).toMatchObject({ name: "tools", personal: true, enabled: true });
   });
@@ -192,13 +199,17 @@ describe("createInternalIntegrationsRoutes", () => {
   it("POST /mcp-servers (shared) adds a disabled server (201)", async () => {
     const persistMcpServers = vi.fn();
     const endMcpConfigUpdate = vi.fn();
+    const redeemed: unknown[][] = [];
     const route = createInternalIntegrationsRoutes(deps({
       persistMcpServers,
       endMcpConfigUpdate,
+      redeemMcpBody: <T>(body: T, ...asked: unknown[]) => { redeemed.push(asked); return { ok: true, value: body, commit: () => undefined }; },
       sourceApprovalMode: () => "ask",
     }));
     const { sent, run } = call(route, { path: "/api/internal/mcp-servers", body: { name: "tools", command: "npx" } });
     await run();
+    // the reference is spent for the calling turn, named by its own identifier
+    expect(redeemed).toEqual([[expect.any(String), "t-1", "g-1"]]);
     expect(persistMcpServers).toHaveBeenCalledOnce();
     expect(endMcpConfigUpdate).toHaveBeenCalledOnce();
     expect(sent[0]?.status).toBe(201);
@@ -631,4 +642,94 @@ it("installs a described service for the speaker only and refuses a room", async
     expect(sent[0]?.status).toBe(group ? 403 : 201);
   }
   expect(installService).toHaveBeenCalledExactlyOnceWith("ada", "nimbus", "document");
+});
+
+describe("a vault pointer in a bot's add_mcp_server (#8623)", () => {
+  const key = { kind: "key" as const, key: Buffer.alloc(32, 7) };
+  const dirs: string[] = [];
+  afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
+  /** The real vault and its own grant rule, for the person of the turn. */
+  const vaultOf = () => {
+    const dir = mkdtempSync(join(tmpdir(), "sagax-mcp-bot-key-"));
+    dirs.push(dir);
+    const vault = new CredentialVault(dir, () => key);
+    const item = vault.create("person-1", { kind: "apiKey", name: "Billing", apiKey: "demo-billing" });
+    const granted: InternalIntegrationsDeps["mcpKeyGranted"] = (itemId, botId, threadId) => vault.secretGranted("person-1", itemId, botId, threadId);
+    return { vault, pointer: `vault:${item.id}`, id: item.id, granted };
+  };
+  const shared = (pointer: string, over: Partial<InternalIntegrationsDeps>) => {
+    const persistMcpServers = vi.fn();
+    const server = { command: "npx", args: [] as string[], env: { API_KEY: pointer } as Record<string, string>, enabled: false };
+    const route = createInternalIntegrationsRoutes(deps({ persistMcpServers, addDisabledMcpServer: () => ({ ok: true as const, name: "tools", server, next: { tools: server } }), ...over }));
+    return { persistMcpServers, ...call(route, { path: "/api/internal/mcp-servers", body: { name: "tools", command: "npx", env: { API_KEY: pointer } } }) };
+  };
+  const personal = (pointer: string, over: Partial<InternalIntegrationsDeps>) => {
+    const addPersonalMcpServer = vi.fn(async () => undefined);
+    const route = createInternalIntegrationsRoutes(deps({ isPerspicax: () => true, addPersonalMcpServer, ...over }));
+    return { addPersonalMcpServer, ...call(route, { path: "/api/internal/mcp-servers", body: { name: "tools", url: "https://example.com/mcp", headers: { Authorization: pointer } } }) };
+  };
+
+  it("is refused in the shared list when the bot holds no grant on the item, and nothing is saved", async () => {
+    const { pointer, granted } = vaultOf();
+    const { sent, run, persistMcpServers } = shared(pointer, { mcpKeyGranted: granted });
+    await run();
+    expect(sent).toEqual([{ status: 403, body: { error: MCP_KEY_NOT_GRANTED, code: "not_granted" } }]);
+    expect(persistMcpServers).not.toHaveBeenCalled();
+    expect(JSON.stringify(sent)).not.toContain("demo-billing");
+  });
+
+  it("is refused in a person's own servers when the bot holds no grant on the item, and nothing is saved", async () => {
+    const { pointer, granted } = vaultOf();
+    const { sent, run, addPersonalMcpServer } = personal(` ${pointer} `, { mcpKeyGranted: granted });
+    await run();
+    expect(sent).toEqual([{ status: 403, body: { error: MCP_KEY_NOT_GRANTED, code: "not_granted" } }]);
+    expect(addPersonalMcpServer).not.toHaveBeenCalled();
+  });
+
+  it("is refused the same for an item that does not exist, another bot's grant, or no rule to ask", async () => {
+    const { vault, pointer, id, granted } = vaultOf();
+    vault.grant("person-1", id, { botId: "other-bot", mode: "always" });
+    for (const [value, rule] of [[pointer, granted], [`vault:${"0".repeat(24)}`, granted], [pointer, undefined]] as const) {
+      const { sent, run, persistMcpServers } = shared(value, { mcpKeyGranted: rule });
+      await run();
+      expect(sent[0]).toEqual({ status: 403, body: { error: MCP_KEY_NOT_GRANTED, code: "not_granted" } });
+      expect(persistMcpServers).not.toHaveBeenCalled();
+    }
+  });
+
+  it("is refused for a granted item that is not a saved API key, as any other read of a saved secret", async () => {
+    const { vault, granted } = vaultOf();
+    const other = vault.create("person-1", { kind: "login", name: "Portal", username: "demo-user", password: "demo-password", apiKey: "demo-portal-key", domains: ["example.org"] });
+    vault.grant("person-1", other.id, { botId: bot.id, mode: "always" });
+    await expect(vault.grantedSecretValue("person-1", other.id, bot.id, "t1")).resolves.toEqual({ ok: false, reason: "not_granted" });
+    const one = shared(`vault:${other.id}`, { mcpKeyGranted: granted });
+    await one.run();
+    expect(one.sent).toEqual([{ status: 403, body: { error: MCP_KEY_NOT_GRANTED, code: "not_granted" } }]);
+    expect(one.persistMcpServers).not.toHaveBeenCalled();
+    const two = personal(`vault:${other.id}`, { mcpKeyGranted: granted });
+    await two.run();
+    expect(two.sent).toEqual([{ status: 403, body: { error: MCP_KEY_NOT_GRANTED, code: "not_granted" } }]);
+    expect(two.addPersonalMcpServer).not.toHaveBeenCalled();
+    expect(JSON.stringify([one.sent, two.sent])).not.toContain("demo-portal-key");
+  });
+
+  it("is kept once the person granted the item to this bot, in both lists", async () => {
+    const { vault, pointer, id, granted } = vaultOf();
+    vault.grant("person-1", id, { botId: bot.id, mode: "always" });
+    const one = shared(pointer, { mcpKeyGranted: granted });
+    await one.run();
+    expect(one.sent[0]?.status).toBe(201);
+    expect(one.persistMcpServers).toHaveBeenCalledWith({ tools: expect.objectContaining({ env: { API_KEY: pointer } }) });
+    const two = personal(pointer, { mcpKeyGranted: granted });
+    await two.run();
+    expect(two.sent[0]?.status).toBe(201);
+    expect(two.addPersonalMcpServer).toHaveBeenCalledWith("person-1", expect.objectContaining({ token: pointer }));
+  });
+
+  it("leaves a server with no pointer alone", async () => {
+    const { sent, run, persistMcpServers } = shared("plain-value", {});
+    await run();
+    expect(sent[0]?.status).toBe(201);
+    expect(persistMcpServers).toHaveBeenCalledOnce();
+  });
 });

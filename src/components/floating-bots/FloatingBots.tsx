@@ -162,7 +162,7 @@ export function FloatingBots() {
     const threadId = bot.threadId;
     const sendId = crypto.randomUUID();
     patch(bot.id, (current) => ({ open: true, threadId, sendId, asked: text, error: false, lastReply: "", celebrate: false, history: withHistory(current) }));
-    dispatch({ type: "send", botId: bot.id, text, threadId, sendId, onError: () => patch(bot.id, { error: true, open: true }) });
+    dispatch({ type: "send", botId: bot.id, text, threadId, sendId, typed: true, onError: () => patch(bot.id, { error: true, open: true }) });
   }, [dispatch, patch]);
 
   const opened = useRef(new Map<string, boolean>());

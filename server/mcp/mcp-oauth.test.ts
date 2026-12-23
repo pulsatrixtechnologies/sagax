@@ -338,6 +338,38 @@ describe("tokens for engines", () => {
     expect(oauth.vault.get("notes")!.tokens!.access).not.toBe(second);
   });
 
+  it("keeps a live sign-in when a rotated refresh response is lost and the retry is refused", async () => {
+    fake = await startFakeOAuthMcp({ accessTtl: 30 });
+    const server = remote(fake.mcpUrl);
+    const initial = manager();
+    await signIn(initial, "notes", server);
+    let drop = true;
+    const oauth = new McpOAuthManager({
+      vault: initial.vault,
+      now: () => clock,
+      sleep: async () => {},
+      fetch: async (url, init) => {
+        const response = await fetch(url, init);
+        if (drop && response.ok) {
+          drop = false;
+          await response.arrayBuffer();
+          throw new TypeError("Connection lost after rotation");
+        }
+        return response;
+      },
+    });
+
+    await oauth.refreshDue({ notes: server });
+    expect(fake.tokenRequests.filter((row) => row.grant_type === "refresh_token")).toHaveLength(2);
+    expect(oauth.status("notes", server)?.auth).toBe("connected");
+    expect(oauth.withAuthHeaders({ notes: server }).notes.headers.Authorization).toBeTruthy();
+
+    clock += 31_000;
+    await oauth.refreshDue({ notes: server });
+    expect(oauth.status("notes", server)?.auth).toBe("expired");
+    expect(oauth.withAuthHeaders({ notes: server }).notes.headers).toEqual({});
+  });
+
   it("marks the server expired when the refresh token is refused", async () => {
     fake = await startFakeOAuthMcp({ accessTtl: 30, refuseRefresh: true });
     const oauth = manager();

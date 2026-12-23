@@ -40,6 +40,11 @@ export interface GroupsHttpStore {
 export interface GroupsHttpDeps {
   followUpPreference?: ReturnType<typeof import("../messages/follow-up-suggestions.ts").followUpPreferenceAccess>;
   store: GroupsHttpStore;
+  /** Whether words may join the turn under way (server/index-leaves/botmailConfined.ts). */
+  botmailConfined: {
+    mayJoin(threadId: string, turn: { replyToId?: string } & import("../messages/written-by.ts").WrittenBy, text: string): boolean;
+    joining(threadId: string, turns: ReadonlyArray<{ text: string; replyToId?: string } & import("../messages/written-by.ts").WrittenBy>): () => void;
+  };
   visibleFor(auth: RequestAuth, path: string): GroupsHttpVisible;
   viewerId(auth: RequestAuth): string | undefined;
   groupVisible(group: { id?: unknown; humanIds?: string[]; section?: unknown; peopleDm?: boolean; archivedAt?: number }, viewerId: string | undefined): boolean;
@@ -110,7 +115,7 @@ export interface GroupsHttpDeps {
   misuseActor(principalId: string | undefined, origin?: string): { triage: boolean; principalId?: string };
   usageTriggerFor(auth: RequestAuth): UsageTrigger | undefined;
   assertSpendCap(): void;
-  stopGroupThreads(group: GroupRecord, threadIds: string[]): Promise<void>;
+  stopGroupThreads(group: GroupRecord, threadIds: string[]): Promise<number>;
   groupEngineCommandRoute(group: GroupRecord, text: string, members: BotRecord[], channelMode: "chat" | "goal"): GroupCommandRoute | null;
   harnessCommandSource(bot: BotRecord, threadId: string, options: { group: GroupRecord; speaker: TurnSpeaker }): HarnessCommandSource | null;
   harnessCommandSpeaker(auth: RequestAuth): TurnSpeaker;

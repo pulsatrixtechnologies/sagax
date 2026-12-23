@@ -84,6 +84,16 @@ describe("send status view", () => {
     expect(view).toMatchObject({ id: "d1", state: "done", read: true, delivered: true, summary: "Answer", reply: "resume", sentAt: 1000 });
   });
 
+  it("only recovers a matching final receipt when the runtime node is gone", () => {
+    const { receipt, receipts } = setup();
+    receipts.settled(node("completed", { result: "Original reply" }));
+    const input = { threadId: "t-peer", botId: "peer", botName: "Bea", opener: OPENER, thread: [], receipt: receipt() };
+    expect(sendStatusView(input)).toMatchObject({ state: "done", summary: "Original reply" });
+    expect(sendStatusView({ ...input, threadId: "other" }).state).toBe("queued");
+    expect(sendStatusView({ ...input, node: node("running") }).state).toBe("read");
+    expect(sendStatusView({ ...input, receipt: { ...receipt(), state: "read" } }).state).toBe("queued");
+  });
+
   it("carries the recipient's question while it waits on the person", () => {
     const view = sendStatusView({ threadId: "t-peer", botId: "peer", botName: "Bea", opener: OPENER, node: node("waiting", { question: "Which day?" }), thread: [] });
     expect(view).toMatchObject({ state: "waiting", question: "Which day?", reply: "none" });

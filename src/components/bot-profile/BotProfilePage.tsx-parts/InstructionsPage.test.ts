@@ -337,6 +337,14 @@ describe("memory pressure on the Memory pill (#9838)", () => {
     expect(container.querySelectorAll("[data-memory-gauge] [role=meter]")).toHaveLength(2);
   });
 
+  it("keeps the editor while the memory overview has not answered", async () => {
+    vi.mocked(fetchMemoryOverview).mockReturnValue(new Promise(() => {}));
+    render({ initialPill: "memory" });
+    await flush();
+    expect(await markdownEditorIn(container, "memory:MEMORY.md")).not.toBeNull();
+    expect(q("[data-rules-save]")).not.toBeNull();
+  });
+
   it("says Unavailable with no meters when the reading fails", async () => {
     vi.mocked(fetchMemoryOverview).mockRejectedValue(new Error("offline"));
     render({ initialPill: "memory" });

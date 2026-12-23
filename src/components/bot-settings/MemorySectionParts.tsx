@@ -271,7 +271,9 @@ function GaugeBar({ label, value, share, fill }: { label: string; value: string;
       >
         <div className={cn("h-full rounded-full transition-[width,background-color] duration-150 motion-reduce:transition-none", fill)} style={{ width }} />
       </div>
-      <span className="w-[120px] shrink-0 text-right tabular-nums">{value}</span>
+      {/* No tabular-nums: in the Claude skin the feature pads the decimal
+       * mark to a digit's width, so "5.5 KB" reads "5 . 5 KB". */}
+      <span className="w-[120px] shrink-0 text-right">{value}</span>
     </div>
   );
 }

@@ -884,7 +884,9 @@ function MemoryPane({ bot, listing, memoryEditable, memory, onReload }: {
           <button type="button" className={buttonCls} onClick={() => setCreating(false)}>{t("common.cancel")}</button>
         </div>
       )}
-      {open && memoryEditable && capacity !== undefined && (entry?.editable === false ? (
+      {/* The editor never waits for the memory overview: while the reading is
+       * pending (or never answers) the person can already write and save. */}
+      {open && memoryEditable && (entry?.editable === false ? (
         <div className="text-[14px] leading-6 text-ink">
           <ChatMarkdown text={open.text} inert />
         </div>

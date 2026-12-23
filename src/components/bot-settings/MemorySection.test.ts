@@ -80,6 +80,8 @@ describe("MemoryGauge", () => {
     const markup = render(createElement(MemoryGauge, { index: index() }));
     expect(markup).toContain("40 / 200");
     expect(markup).toContain("2 KB / 23.4 KB");
+    // tabular-nums gives the decimal mark a digit's width in the Claude skin
+    expect(markup).toMatch(/<span class="w-\[120px\] shrink-0 text-right">2 KB \/ 23\.4 KB<\/span>/);
     expect(markup).not.toContain(" of 200 lines");
     expect(markup).toContain('aria-valuenow="20"');
     expect(markup).toContain("bg-accent");

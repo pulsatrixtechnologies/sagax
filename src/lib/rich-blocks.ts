@@ -432,11 +432,16 @@ export function nextSort(current: SortState, column: number): SortState {
   return current.direction === "asc" ? { column, direction: "desc" } : null;
 }
 
-/** RFC 4180 CSV with CRLF line ends, the form spreadsheets import cleanly.
- * A cell that starts with a formula trigger is prefixed with a quote so a
- * pasted table cannot run a spreadsheet formula. */
+/** A cell that starts with a formula trigger is prefixed with a quote so a
+ * pasted table cannot run a spreadsheet formula; plain numbers such as -5 are
+ * kept as they are. One rule for every clipboard form of the table. */
+function neutralizeFormulaCell(value: string): string {
+  return /^[=+\-@\t\r]/.test(value) && parseNumeric(value) === null ? `'${value}` : value;
+}
+
+/** RFC 4180 CSV with CRLF line ends, the form spreadsheets import cleanly. */
 export function tableToCsv(header: readonly string[], rows: readonly (readonly string[])[]): string {
-  const safe = (value: string) => csvCell(/^[=+\-@\t\r]/.test(value) && parseNumeric(value) === null ? `'${value}` : value);
+  const safe = (value: string) => csvCell(neutralizeFormulaCell(value));
   return [header, ...rows].map((row) => row.map(safe).join(",")).join("\r\n");
 }
 
@@ -457,6 +462,29 @@ export function tableToMarkdown(
     return value === "right" ? "---:" : value === "center" ? ":---:" : value === "left" ? ":---" : "---";
   }).join(" | ")} |`;
   return [cells(header), rule, ...rows.map(cells)].join("\n");
+}
+
+/**
+ * The same table as an HTML table, for the clipboard's text/html form: a rich
+ * destination (a document) receives real rows and columns, while the plain
+ * text form (CSV or Markdown) rides along as text/plain. Cells keep their
+ * accents; markup is escaped, never interpreted. A cell that starts with a
+ * formula trigger is neutralized by the same rule as the CSV form, since a
+ * spreadsheet pastes the HTML form first.
+ */
+export function tableToHtml(
+  header: readonly string[],
+  rows: readonly (readonly string[])[],
+  align: readonly ColumnAlign[] = [],
+): string {
+  const escape = (value: string) => neutralizeFormulaCell(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+  const styleOf = (index: number) => {
+    const value = align[index];
+    return value === "right" || value === "center" ? ` style="text-align:${value}"` : "";
+  };
+  const cellsOf = (row: readonly string[], cell: "th" | "td", index0: boolean) =>
+    header.map((_unused, index) => `<${cell}${index0 ? ' scope="col"' : ""}${styleOf(index)}>${escape(row[index] ?? "")}</${cell}>`).join("");
+  return `<table><thead><tr>${cellsOf(header, "th", true)}</tr></thead><tbody>${rows.map((row) => `<tr>${cellsOf(row, "td", false)}</tr>`).join("")}</tbody></table>`;
 }
 
 // ---------------------------------------------------------------------------

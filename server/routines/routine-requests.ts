@@ -27,6 +27,8 @@ import { parseRoutineActAs } from "../../shared/routine-act-as.ts";
 import { parseRoutineGoal, readRoutineGoalLines, ROUTINE_GOAL_MAX_CHARS, writeRoutineGoalLines, type RoutineGoal } from "../../shared/routine-goal.ts";
 import { goalOf, goalView, instructionsShown, saysGoal } from "./routine-card-goal.ts";
 import type { ReadinessRoutine } from "./routine-readiness.ts";
+import { ROUTINE_NOBODY, type RoutineAskerRule } from "./routine-asker.ts";
+import { putBackAs, restoredRoutine, restorePatch } from "./routine-undo.ts";
 import { missingRoutineConnection, withRequiredComputer, type RoutineReadinessResult, type RoutineRequirements } from "../../shared/routine-readiness.ts";
 import { parseJson, schemaIssue, type JsonObject, type JsonValue } from "../schema.ts";
 import {
@@ -434,6 +436,7 @@ const storedSnapshotSchema = storedDefinitionSchema.extend({
   groupId: z.string().min(1).max(128).optional(),
   resultsThreadId: z.string().min(1).max(128).optional(),
   withoutSecrets: z.literal(true).optional(),
+  runAs: z.string().min(1).max(200).optional(),
 }).strict();
 const storedUndoSchema = z.object({
   name: z.string().max(200),
@@ -509,6 +512,8 @@ export interface RoutineRequestServiceOptions {
   normalizeWatch?(routine: { id: string; botId: string; runAs?: string }, watch: RoutineWatchPrecheck): Promise<RoutineWatchPrecheck>;
   store: RoutineRequestStore;
   routines: RoutineManager;
+  /** What a person may have done to a routine, on a server several people share (routine-asker.ts). */
+  asker: RoutineAskerRule;
   now?: () => number;
   timeZone?: () => string;
   /** The language the card's details are written in for the person who
@@ -562,6 +567,7 @@ export interface ProposeRoutineRequestArgs {
   primaryAsked?: boolean;
   botId: string;
   threadId: string;
+  /** The person the turn works for (routine-turn-submit.ts). Absent on a server several people share: nobody known, so nothing applies without a card. */
   actorPrincipalId?: string;
   /** Untrusted model output; normalized by routineProposalSchema in propose(). */
   proposal: unknown;
@@ -1765,36 +1771,10 @@ function routineSnapshot(routine: Routine): RoutineRequestSnapshot | undefined {
   return storedSnapshotSchema.safeParse(snapshot).success ? snapshot : undefined;
 }
 
-/** Puts an updated routine's definition back exactly: an interval's
- * restrictions are cleared explicitly, since an omitted one is kept. */
-function restorePatch(before: RoutineRequestSnapshot, now: number, currentRequires?: RoutineRequirements): Partial<RoutineInput> {
-  const schedule = asSchedule(before.schedule, now);
-  return {
-    name: before.name,
-    prompt: before.instructions,
-    runOn: before.runOn,
-    schedule: schedule.type === "interval"
-      ? { ...schedule, weekdays: schedule.weekdays ?? null, window: schedule.window ?? null, endsAt: schedule.endsAt ?? null }
-      : schedule,
-    durationMinutes: before.durationMinutes,
-    timeoutMinutes: before.timeoutMinutes ?? null,
-    continuity: before.continuity === true,
-    overlap: before.overlap ?? "skip",
-    precheck: before.precheck === undefined ? null : structuredClone(before.precheck) as RoutineInput["precheck"],
-    folder: before.folder ?? null,
-    model: before.model ?? null,
-    subagentModel: before.subagentModel ?? null,
-    actAs: before.actAs ?? null,
-    requires: withRequiredComputer(currentRequires, before.requiresComputer === true),
-    effort: before.effort ?? null,
-    goal: before.goal ? { ...before.goal } : null,
-    runOnStartup: before.runOnStartup === true,
-  };
-}
-
 export class RoutineRequestService {
   private readonly store: RoutineRequestStore;
   private readonly routines: RoutineManager;
+  private readonly asker: RoutineAskerRule;
   private readonly now: () => number;
   private readonly timeZone: () => string;
   private readonly language?: RoutineRequestServiceOptions["language"];
@@ -1816,6 +1796,7 @@ export class RoutineRequestService {
   constructor(options: RoutineRequestServiceOptions) {
     this.store = options.store;
     this.routines = options.routines;
+    this.asker = options.asker;
     this.now = options.now ?? Date.now;
     this.timeZone = options.timeZone ?? (() => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC");
     this.language = options.language;
@@ -1861,11 +1842,17 @@ export class RoutineRequestService {
       const refusal = this.validateTarget(botId, operation.forBot);
       if (refusal) throw new RoutineRequestError(refusal, 403);
     }
+    const asked = args.actorPrincipalId;
+    const nobody = this.asker.organization() && !asked;
+    const notTheirs = this.askerRefusal(operation, asked);
+    if (notTheirs) throw new RoutineRequestError(notTheirs, 403);
     const fields = operation.action === "create" ? operation.routine : operation.action === "update" ? operation.changes : undefined;
     if (fields?.watch?.source.type === "tool" && this.normalizeWatch) {
       const target = operation.action === "update" ? this.routines.routineById(operation.routineId) : undefined;
+      // its tools are read as the person the watch will run as, never the bot's owner for want of one
+      if (nobody) throw new RoutineRequestError(ROUTINE_NOBODY, 403);
       try {
-        fields.watch = await this.normalizeWatch({ id: target?.id ?? "", botId: operation.forBot?.botId ?? botId, runAs: target?.runAs }, fields.watch);
+        fields.watch = await this.normalizeWatch({ id: target?.id ?? "", botId: operation.forBot?.botId ?? botId, runAs: asked ?? target?.runAs }, fields.watch);
       } catch (error) {
         throw new RoutineRequestError(error instanceof Error ? error.message : String(error));
       }
@@ -1874,12 +1861,12 @@ export class RoutineRequestService {
     // Keep the warning on the proposal itself, including a direct apply.
     // Never expose another bot owner's account details on the source card.
     let connectionWarning = "";
-    if (fields && this.connections) {
+    if (fields && this.connections && !nobody) {
       const draft = effectiveDefinition(operation, this.routines);
       const current = operation.action === "update" ? this.routines.routineById(operation.routineId) : undefined;
       if (draft) {
         const result = await this.connections({ id: current?.id, botId: operation.forBot?.botId ?? botId,
-          prompt: draft.instructions, runOn: draft.runOn, runAs: current?.runAs, requires: current?.requires });
+          prompt: draft.instructions, runOn: draft.runOn, runAs: asked ?? current?.runAs, requires: current?.requires });
         const missing = result.checks.filter(missingRoutineConnection);
         if (missing.length) {
           const labels = operation.forBot ? [] : missing.map(check => check.params?.engine ?? check.params?.server ?? check.params?.profile).filter(Boolean);
@@ -1912,7 +1899,7 @@ export class RoutineRequestService {
     // A bot applying its own routines keeps at most SELF_ROUTINE_CAP of them
     // on; a create or resume past that shows the card, as before. Full
     // access has no cap.
-    const automatic = !args.explicitConfirm && (grant === "full-access" || grant === "primary-bot" || (grant === "self" && !this.overSelfCap(operation, owner)));
+    const automatic = !args.explicitConfirm && !nobody && (grant === "full-access" || grant === "primary-bot" || (grant === "self" && !this.overSelfCap(operation, owner)));
     // What the owner's confirmation gives, said only where it gives it: a card
     // that waits for the person and shows all it writes, for a new routine, or
     // for a change to one still as its creator left it or its resume.
@@ -1980,7 +1967,7 @@ export class RoutineRequestService {
     try {
       const background = this.personTurn ? !this.personTurn(threadId) : false;
       result = this.resolve({
-        botId, threadId, requestId, behavior: "allow", actorPrincipalId: operation.action === "create" ? args.actorPrincipalId : undefined,
+        botId, threadId, requestId, behavior: "allow", actorPrincipalId: asked,
         // The routine's origin (routine-origin.ts): what the bot applies on its own has no author, whatever the turn.
         through: "bot",
         ...(background ? { background } : {}),
@@ -2005,6 +1992,14 @@ export class RoutineRequestService {
     throw new RoutineRequestError(result.state === "invalid" ? result.error : "The routine change could not be applied", result.state === "invalid" ? result.status : 409);
   }
 
+  /** Why this person can't have that done to the routine it is about, or null
+   * (`made`: the one a create made, for its Undo). */
+  private askerRefusal(operation: RoutineRequestOperation, person: string | undefined, made?: string): string | null {
+    const id = operation.action === "create" ? made : operation.routineId;
+    const routine = person && id ? this.routines.routineById(id) : undefined;
+    return routine ? this.asker.refusal(person!, operation.action === "create" ? "delete" : operation.action, routine) : null;
+  }
+
   /** Whether one more enabled routine would take the bot past the cap. */
   private overSelfCap(operation: RoutineRequestOperation, owner: string): boolean {
     if (operation.action !== "create" && operation.action !== "resume") return false;
@@ -2017,7 +2012,8 @@ export class RoutineRequestService {
   private snapshotOf(routineId: string, owner: string): RoutineRequestSnapshot | undefined {
     const routine = ownedRoutine(this.routines, routineId, owner);
     const snapshot = routine ? routineSnapshot(routine) : undefined;
-    return snapshot && this.routines.originOf(routineId)?.withheld ? { ...snapshot, withoutSecrets: true } : snapshot;
+    const runAs = this.asker.organization() ? routine?.runAs ?? this.botOwner?.(owner)?.trim() : undefined;
+    return snapshot && { ...snapshot, ...(runAs ? { runAs } : {}), ...(this.routines.originOf(routineId)?.withheld ? { withoutSecrets: true as const } : {}) };
   }
 
   /** Marks a card whose change applied without a person, with what its
@@ -2058,7 +2054,7 @@ export class RoutineRequestService {
   /** Puts back a change that applied without a person. Authorized by the
    * caller exactly like answering the card; refuses, applying nothing, once
    * the routine changed since. A second Undo reports already undone. */
-  undo(args: { botId: string; threadId: string; requestId: string }): UndoRoutineRequestResult {
+  undo(args: { botId: string; threadId: string; requestId: string; /** who takes it back */ actorPrincipalId?: string }): UndoRoutineRequestResult {
     const message = this.store
       .messagesFor(args.threadId)
       .find((candidate) => candidate.card?.requestId === args.requestId && candidate.card.routineRequest);
@@ -2080,6 +2076,8 @@ export class RoutineRequestService {
     const now = this.now();
     let routineId: string;
     let restoredId: string | undefined;
+    const notTheirs = this.askerRefusal(operation, args.actorPrincipalId, payload.resultId);
+    if (notTheirs) return cannot(notTheirs, 403);
     try {
       switch (operation.action) {
         case "run_now":
@@ -2100,37 +2098,19 @@ export class RoutineRequestService {
           const current = ownedRoutine(this.routines, routineId, owner);
           if (!current || current.updatedAt !== undo.appliedUpdatedAt) return stale;
           const patch = operation.action === "update"
-            ? restorePatch(undo.before!, now, current.requires)
+            ? restorePatch(undo.before!, asSchedule(undo.before!.schedule, now), current.requires)
             : { enabled: operation.action === "pause" };
           // The Undo is said in this conversation: its line says so too.
-          if (!this.routines.update(routineId, patch, undefined, { conversation: { threadId: args.threadId, messageId: message.id } })) return stale;
+          const person = operation.action === "update" ? putBackAs(undo.before!, args.actorPrincipalId) : {};
+          if (!this.routines.update(routineId, patch, undefined, { ...person, conversation: { threadId: args.threadId, messageId: message.id } })) return stale;
           break;
         }
         case "delete": {
           routineId = operation.routineId;
           const before = undo?.before;
           if (!before) return cannot("This change can't be undone here.");
-          restoredId = this.routines.create({
-            name: before.name,
-            prompt: before.instructions,
-            botId: owner,
-            ...(before.target ? { target: before.target, groupId: before.groupId } : {}),
-            runOn: before.runOn,
-            enabled: before.enabled,
-            schedule: asSchedule(before.schedule, now),
-            durationMinutes: before.durationMinutes,
-            ...(before.timeoutMinutes === undefined ? {} : { timeoutMinutes: before.timeoutMinutes }),
-            ...(before.continuity ? { continuity: true } : {}),
-            ...(before.overlap === "queue" ? { overlap: "queue" as const } : {}),
-            ...(before.precheck !== undefined ? { precheck: structuredClone(before.precheck) as RoutineInput["precheck"] } : {}),
-            ...(before.runOnStartup ? { runOnStartup: true } : {}),
-            ...(before.resultsThreadId ? { resultsThreadId: before.resultsThreadId } : {}),
-            ...(before.folder ? { folder: before.folder } : {}),
-            ...(before.requiresComputer ? { requires: { computer: true } } : {}),
-            ...(before.model ? { model: before.model } : {}),
-            ...(before.effort ? { effort: before.effort } : {}),
-            ...(before.goal ? { goal: { ...before.goal } } : {}),
-          }, undefined, before.withoutSecrets ? { outside: { through: "restored" } } : undefined).id;
+          restoredId = this.routines.create(restoredRoutine(before, owner, asSchedule(before.schedule, now)), undefined,
+            { ...putBackAs(before, args.actorPrincipalId), ...(before.withoutSecrets ? { outside: { through: "restored" } } : {}) }).id;
           break;
         }
         case "rotate_webhook_key":
@@ -2292,6 +2272,9 @@ export class RoutineRequestService {
         this.store.patchMessage(args.threadId, message.id, { card: { ...card, answered: "deny", held: undefined } });
         return { claimed: true, state: "denied" };
       }
+      // The card stays open, for someone who may answer it (routine-asker.ts).
+      const notTheirs = args.through === "bot" && !args.actorPrincipalId && this.asker.organization() ? ROUTINE_NOBODY : this.askerRefusal(payload.operation, args.actorPrincipalId);
+      if (notTheirs) return { claimed: true, state: "invalid", error: notTheirs, status: 403 };
       // The card stays open: the whole request comes first (routine-origin.ts).
       const review = routineReviewRefusal(payload, args);
       if (review) return { claimed: true, state: "invalid", error: review, status: 409 };

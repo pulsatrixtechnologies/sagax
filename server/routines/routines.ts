@@ -2852,7 +2852,7 @@ export class RoutineManager {
    * run_routine from their conversation): its card shows from the start.
    * A request's run is the person's unless `startedBy` is null (#4201: a
    * run_now that applied on its own in a turn the person did not start). */
-  runNow(id: string, request?: RoutineRequestCommitFor<"run_now">, startedBy?: "person" | null, verifiesRunId?: string, setOff?: { confined?: true }): RoutineRun | null {
+  runNow(id: string, request?: RoutineRequestCommitFor<"run_now">, startedBy?: "person" | null, verifiesRunId?: string, setOff?: { confined?: RoutineRun["confined"] }): RoutineRun | null {
     if (request) {
       const receipt = this.matchingRoutineRequestReceipt(request);
       if (receipt) {
@@ -2870,7 +2870,7 @@ export class RoutineManager {
       // Preserve the invoking chat as provenance/fallback for this run.
       // The routine's results destination continues to win.
       if (verifiesRunId) run.verifiesRunId = verifiesRunId;
-      if (setOff?.confined || this.options.startsConfined?.(routine)) run.confined = true;
+      if (setOff?.confined || this.options.startsConfined?.(routine)) run.confined = setOff?.confined ?? true;
       if (request) run.sourceThreadId = request.threadId;
       if (startedBy === "person" || (request && startedBy !== null)) run.startedBy = "person";
       if (request) this.rememberRoutineRequest(request, run.id, this.now());
@@ -2931,6 +2931,7 @@ export class RoutineManager {
     resultsThreadId?: string;
     /** #8290: who the run is for when no routine owns it (a wait's follow-up: the person who booked it). */
     runAs?: string;
+    /** What woke it confines it, whatever its trigger or its owner allow. */ confined?: RoutineRun["confined"];
   }): { id: string } {
     this.assertWritable();
     const existing = this.webhookRunReceipt(input.webhookId, input.deliveryId);
@@ -2961,7 +2962,7 @@ export class RoutineManager {
       ...(owned?.subagentModel ? { subagentModel: owned.subagentModel } : {}),
       ...(owned?.target === "bot" && owned.actAs !== undefined ? { actAs: owned.actAs } : {}),
       ...(owned?.effort ? { effort: owned.effort } : {}),
-      ...(input.eventSource ? { eventSource: input.eventSource } : {}),
+      ...(input.eventSource ? { eventSource: input.eventSource } : {}), ...(input.confined ? { confined: input.confined } : {}),
       ...(input.sameConversation || owned?.sameConversation ? { sameConversation: true as const } : {}),
       ...(input.resultsThreadId ? { resultsThreadId: input.resultsThreadId } : {}),
       createdAt: this.now(),

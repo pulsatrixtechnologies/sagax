@@ -3,7 +3,7 @@
 export type Host = Record<string, any>;
 
 export function createStartAgentPrompt(getHost: () => Host): any {
-async function startAgentPrompt(from: BotRecord, target: BotRecord, threadId: string, text: string, sourceThreadId: string, depth: number, wake?: PriorityDelivery, confined?: boolean): Promise<{ messageId: string | null } | Refusal> {
+async function startAgentPrompt(from: BotRecord, target: BotRecord, threadId: string, text: string, sourceThreadId: string, depth: number, wake?: PriorityDelivery, confined?: ConfinedBy): Promise<{ messageId: string | null } | Refusal> {
   const host = getHost();
   const { agentRefuse, queueSteeredMessage } = host;
 

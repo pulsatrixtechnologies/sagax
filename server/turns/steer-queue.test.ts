@@ -359,6 +359,20 @@ describe("steer-queue module", () => {
     ]);
   });
 
+  it("never merges a line nothing proves the sender of with the person's own words, through a restart too", () => {
+    const bot = fakeBot("bot-unproven-drain", "thread-unproven-drain", false);
+    const store = fakeStore([bot]);
+    const run = vi.fn();
+    const sender = { name: "Ada", id: "pr_ada" };
+    queueSteeredMessage(bot.id, bot.threadId, "a text", { sender, via: "sms", unproven: true });
+    queueSteeredMessage(bot.id, bot.threadId, "her own words", { sender, typed: true });
+    queueSteeredMessage(bot.id, bot.threadId, "another text", { sender, via: "sms", unproven: true });
+    restoreSteeredMessages();
+    for (let turn = 0; turn < 3; turn += 1) drainSteeredMessages(store, run);
+    expect(run.mock.calls.map((call) => call[2])).toEqual(["a text", "her own words", "another text"]);
+    expect(store.messages.map((message) => [message.unproven, message.typed, message.via])).toEqual([[true, undefined, "sms"], [undefined, true, undefined], [true, undefined, "sms"]]);
+  });
+
   it("keeps whether the person wrote a line on the message it drains, through a restart too", () => {
     const bot = fakeBot("bot-typed-drain", "thread-typed-drain", false);
     const store = fakeStore([bot]);

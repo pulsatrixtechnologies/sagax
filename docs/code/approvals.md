@@ -124,6 +124,18 @@ and the `ask_choice` tool description match. Fleet merge/release/deploy GO
 in chat is unchanged. Tests: `server/approvals/approval-level-prompt.test.ts`,
 `server/system-prompt.test.ts`, `server/bots/bot-overview.test.ts`.
 
+## Always allow from a text or an unproven call (D-20261222-102)
+
+- Such a card keeps a rule of its own kind (`from: "unproven"`,
+  `server/approvals/unproven-rule.ts`): a digest of the whole request (tool,
+  every argument, the exact command and its folder, all that a proposal's card
+  shows) and a digest of the source (the number shown and the way it came).
+- It answers that same request from that same source only, never an ordinary
+  turn, an email's or a held card; no other rule answers for a text.
+- Deny and Ask first rules still come first. A request whose arguments are not
+  known whole offers no Always allow. The driver sends what a card cannot show
+  as a digest (`inputDigest`).
+
 ## Always allow on every card (2026-10-19)
 
 Decision: "On doit avoir des cartes, mais avoir la possibilité de faire TOUJOURS

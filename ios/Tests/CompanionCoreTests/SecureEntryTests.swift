@@ -104,6 +104,11 @@ final class SecureEntryTests: XCTestCase {
         server.serverEnvironmentId = "env-1"
         server.serverScopes = ["client"]
         XCTAssertEqual(offer(server), .server)
+        XCTAssertEqual(offer(server, ""), .serverNotReady)
+        var unnamed = secret("customSecret")
+        unnamed.target = nil
+        XCTAssertEqual(SecretCardEntry.of(unnamed, connection: server, routeIsProtected: true, upgrade: .running), .serverNotReady)
+        XCTAssertEqual(offer(old, ""), .computerNotReady)
         XCTAssertEqual(offer(server, "ttsKey"), .adminOnly)
         XCTAssertEqual(offer(server, "customSecret", protected: false), .needsProtectedRoute)
         server.serverScopes = ["client", "admin"]

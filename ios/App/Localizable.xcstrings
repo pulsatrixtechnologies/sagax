@@ -96616,6 +96616,22 @@
         }
       }
     },
+    "Update Sagax on your server, then come back to this card. You can also finish there.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mets Sagax à jour sur ton serveur, puis reviens à cette carte. Tu peux aussi terminer là-bas."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atualize o Sagax no seu servidor e volte a este cartão. Você também pode terminar lá."
+          }
+        }
+      }
+    },
     "Update the template": {
       "localizations": {
         "en": {
@@ -105116,6 +105132,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Votre clé de sécurité n'a pas confirmé. Rien n'a été approuvé."
+          }
+        }
+      }
+    },
+    "Your server can't take this yet": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton serveur ne peut pas encore recevoir ceci"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seu servidor ainda não pode receber isto"
           }
         }
       }

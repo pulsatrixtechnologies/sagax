@@ -54,6 +54,7 @@ struct CredentialRequestCardView: View {
         case .preparing: return Text("Getting secure entry ready…")
         case .needsTailscaleOrCode: return Text("This device was paired before secure entry existed. Connect it once over Tailscale, or scan a new code from Remote access in your computer's settings.")
         case .computerNotReady: return Text("Update Sagax on your computer, then come back to this card. You can also finish there.")
+        case .serverNotReady: return Text("Update Sagax on your server, then come back to this card. You can also finish there.")
         case .adminOnly: return Text("Only an administrator of this server can provide this key.")
         default: return Text("Use secure phone access or Tailscale, or finish on your computer.")
         }
@@ -388,6 +389,9 @@ struct CredentialRequestCardView: View {
         case .computerNotReady:
             notice("Your computer can't take this yet", icon: "desktopcomputer",
                    "Update Sagax on your computer, then come back to this card. You can also finish there.")
+        case .serverNotReady:
+            notice("Your server can't take this yet", icon: "server.rack",
+                   "Update Sagax on your server, then come back to this card. You can also finish there.")
         case .adminOnly:
             notice("An administrator's key", icon: "person.badge.key.fill",
                    "Only an administrator of this server can provide this key.")

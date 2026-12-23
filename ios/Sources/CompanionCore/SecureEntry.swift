@@ -201,6 +201,8 @@ public enum SecretCardEntry: Equatable, Sendable {
     case needsTailscaleOrCode
     /// The computer offers no key: an older Sagax there.
     case computerNotReady
+    /// A server card names no target: an older Sagax there, and there is no computer.
+    case serverNotReady
     /// A provider key of a server is its administrators' to set.
     case adminOnly
 
@@ -208,11 +210,13 @@ public enum SecretCardEntry: Equatable, Sendable {
         _ secret: SecretRequestCardData, connection: Connection?, routeIsProtected: Bool, upgrade: SecureEntryUpgrade
     ) -> SecretCardEntry {
         guard let connection else { return .preparing }
-        guard secret.target?.isEmpty == false else { return .computerNotReady }
         if connection.pairedWithServer {
+            // A card with no target cannot be placed. There is no computer to update.
+            guard secret.target?.isEmpty == false else { return .serverNotReady }
             if secret.target != SecretCardRules.customTarget, !connection.canAdminister { return .adminOnly }
             return routeIsProtected ? .server : .needsProtectedRoute
         }
+        guard secret.target?.isEmpty == false else { return .computerNotReady }
         guard secret.requestKey?.isEmpty == false else { return .computerNotReady }
         if connection.hasSecureEntry { return routeIsProtected ? .sealed : .needsProtectedRoute }
         switch upgrade {

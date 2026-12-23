@@ -51,4 +51,31 @@ describe("ChatMarkdown task list", () => {
     expect(boxes).toHaveLength(items.length);
     for (const classes of boxes) expect(classes).toEqual(expect.arrayContaining(["absolute", "start-0"]));
   });
+
+  // A blank line puts the box inside the item's paragraph. That paragraph
+  // takes its own direction, so the box and the item's margin only agree
+  // when the item itself takes the direction of its own text.
+  it.each([
+    [
+      "left to right, then right to left",
+      "- [ ] Review the release notes before sending them today\n\n- [ ] לבדוק את ההערות לפני השליחה היום בבקשה",
+      ["ltr", "rtl"],
+    ],
+    [
+      "right to left, then left to right",
+      "- [ ] לבדוק את ההערות לפני השליחה היום בבקשה\n\n- [ ] Review the release notes before sending them today",
+      ["rtl", "ltr"],
+    ],
+  ])("gives each task the direction of its own text (%s)", (_name, markdown, expected) => {
+    const html = render(markdown);
+    const items = [...html.matchAll(/<li\b([^>]*)>/g)].map((match) => match[1]!);
+    expect(items).toHaveLength(expected.length);
+    const dirOf = (attrs: string) => /(?:^|\s)dir="(ltr|rtl)"/.exec(attrs)?.[1];
+    expect(items.map(dirOf)).toEqual(expected);
+    for (const attrs of items) {
+      const classes = /class="([^"]*)"/.exec(attrs)?.[1]?.split(" ") ?? [];
+      expect(classes.filter((name) => FLOW_BREAKERS.test(name))).toEqual([]);
+      expect(classes).toEqual(expect.arrayContaining(["relative", "ps-[23px]"]));
+    }
+  });
 });

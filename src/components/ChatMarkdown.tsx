@@ -1334,11 +1334,13 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
         const tasks = className?.includes("contains-task-list");
         return <ol start={start} dir={blockDirection(node)} className={tasks ? "space-y-1 ps-1" : "list-decimal space-y-1 ps-5"}>{children}</ol>;
       },
-      li({ children, className, id }: BlockProps & { className?: string; id?: string }) {
+      li({ node, children, className, id }: BlockProps & { className?: string; id?: string }) {
         if (className?.includes("task-list-item")) {
           // the box hangs in the margin: a flex row would make a column of
-          // every word, bold run and link of the task (#10152)
-          return <li id={id} className="relative list-none ps-[23px]">{children}</li>;
+          // every word, bold run and link of the task (#10152). The item
+          // takes the direction of its own text, so the margin and the box
+          // stay on the same side when a neighbour runs the other way.
+          return <li id={id} className="relative list-none ps-[23px]" dir={blockDirection(node)}>{children}</li>;
         }
         return <li id={id} className={id ? "scroll-mt-4" : undefined}>{children}</li>;
       },

@@ -57,6 +57,10 @@ function messageText(message: Message): string {
   return parts.filter(Boolean).join("\n");
 }
 
+/** The author a restored room line is shown under when its backup said
+ * nothing about who wrote it: a label, never a person's name. */
+export const RESTORED_AUTHOR_UNKNOWN = "Author unknown";
+
 /** What a backup of a subset carries (slice 8 organization copy). Without
  * options: every bot, room and routine, message text as written. */
 export interface TeamBackupOptions {
@@ -120,7 +124,7 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
       messages: store.messagesFor(task.threadId).map((message) => ({
         id: message.id, role: message.role, text: text(messageText(message)), at: message.at,
         parentId: message.parentId ?? null, replyToId: message.replyToId,
-        from: message.from, peerPost: message.peerPost,
+        from: message.from, sender: message.sender, peerPost: message.peerPost,
         // a line that is not the person's stays so in the copy (#9826)
         ...(message.unproven ? writtenOf(message) : {}),
       })),
@@ -238,7 +242,7 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
     if (!sections.has(key)) sections.set(key, takeImportName(section?.trim() || "Imported bots", takenSections, 60));
     return sections.get(key)!;
   };
-  const restore = (task: BackupTask, threadId: string) => {
+  const restore = (task: BackupTask, threadId: string, room: boolean) => {
     const ids = new Map(task.messages.map((message) => [message.id, newId()]));
     const messages: Message[] = task.messages.map((message) => ({
       id: ids.get(message.id)!, kind: "text", role: message.role, text: message.text, at: message.at,
@@ -249,6 +253,11 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
       ...(message.from && botIds.has(message.from.botId)
         ? { from: { ...message.from, botId: botIds.get(message.from.botId)! } }
         : message.from ? { text: `${message.from.name}:\n${message.text}` } : {}),
+      // A room line keeps its author; a room line whose backup said nothing
+      // about who wrote it restores under the neutral label, never under a
+      // person's name (a bot conversation keeps its own reading: its user
+      // lines are the owner's).
+      ...(message.sender ? { sender: message.sender } : room && message.role === "user" ? { sender: { name: RESTORED_AUTHOR_UNKNOWN } } : {}),
       peerPost: message.peerPost,
       ...(message.unproven ? writtenOf(message) : {}),
     }));
@@ -312,7 +321,7 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
       // Own the task IDs before writing their transcripts, so rollback also
       // removes partially imported history if persistence fails midway.
       store.patchBot(bot.id, { tasks, threadId: tasks[source.tasks.findIndex((task) => task.key === source.activeTask)].threadId });
-      source.tasks.forEach((task, i) => restore(task, tasks[i].threadId));
+      source.tasks.forEach((task, i) => restore(task, tasks[i].threadId, false));
     }
     for (const source of backup.groups) {
       const group = store.createGroup(takeImportName(source.name, takenGroups), source.memberIds.map((id) => botIds.get(id)!), source.dm, sectionFor(source.section));
@@ -346,7 +355,7 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
         }
         return store.createGroupTask(group.id, task.title, false)!.threadId;
       });
-      source.tasks.forEach((task, i) => restore(task, threads[i]));
+      source.tasks.forEach((task, i) => restore(task, threads[i], true));
       if (!source.dm) {
         store.patchGroup(group.id, { tasks: source.tasks.map((task, i) => ({
           threadId: threads[i], title: task.title, createdAt: task.createdAt,

@@ -7,7 +7,7 @@ import { DATA_DIR } from "../config.ts";
 import { Store, UNTITLED_TASK } from "../store.ts";
 import { flushOwnedFilesSync } from "../atomic.ts";
 import { RoutineManager } from "../routines/routines.ts";
-import { createTeamBackup, importTeamBackup } from "./team-backup.ts";
+import { createTeamBackup, importTeamBackup, RESTORED_AUTHOR_UNKNOWN } from "./team-backup.ts";
 import { parseTeamBackup } from "../../shared/team-backup.ts";
 import { WIDGET_SAMPLES } from "../../shared/widget-samples.ts";
 import { soulFile, soulHash } from "../bots/bot-folder.ts";
@@ -421,6 +421,74 @@ describe("additive portable team backups", () => {
     expect(store.messagesFor(restoredDm.threadId)[0]).toMatchObject({ text: "Mira:\nKeep this old reply" });
     // Exporting never repairs or removes the original records in place.
     expect(store.group(group.id)?.memberIds).toEqual([chief.id, scout.id]);
+  });
+
+  it("keeps the author of every room line through a backup and restore", () => {
+    const { store, routines, scout } = fixture();
+    const room = store.createGroup("Review room", [scout.id], false);
+    store.appendMessage(room.threadId, { role: "user", kind: "text", text: "First take", sender: { name: "Ada", id: "ada-session" }, at: 10 });
+    store.appendMessage(room.threadId, { role: "user", kind: "text", text: "Second take", sender: { name: "Bo" }, at: 11 });
+    store.appendMessage(room.threadId, { role: "bot", kind: "text", text: "Room take", from: { botId: scout.id, name: scout.name, color: scout.color }, at: 12 });
+    const backup = createTeamBackup(store, routines.listRoutines(), "Authors");
+    const authors = (messages: { text?: string; sender?: { name: string }; from?: { name: string } }[]) =>
+      messages.map((message) => [message.text, message.sender?.name ?? null, message.from?.name ?? null]);
+    expect(authors(backup.groups.find((group) => group.key === room.id)!.tasks[0]!.messages)).toEqual([
+      ["First take", "Ada", null], ["Second take", "Bo", null], ["Room take", null, "Scout"],
+    ]);
+    const restored = importTeamBackup(store, routines, JSON.parse(JSON.stringify(backup)), selection());
+    const roomCopy = restored.groups.find((group) => group.name === "Review room 2")!;
+    const lines = store.messagesFor(roomCopy.threadId);
+    expect(authors(lines)).toEqual([
+      ["First take", "Ada", null], ["Second take", "Bo", null], ["Room take", null, "Scout"],
+    ]);
+    expect(lines[0]!.sender?.id).toBe("ada-session");
+    // A bot conversation's own user lines are the owner's: never stamped.
+    const mira = restored.bots.find((bot) => bot.name === "Mira 2")!;
+    const firstThread = store.tasks(mira.id).find((task) => task.title === "First conversation")!.threadId;
+    expect(store.messagesFor(firstThread).find((message) => message.text === "Original question")).not.toHaveProperty("sender");
+  });
+
+  it("restores a room line whose backup carried no author as author unknown, never under a name", () => {
+    const { store, routines, scout } = fixture();
+    const room = store.createGroup("Quiet room", [scout.id], false);
+    store.appendMessage(room.threadId, { role: "user", kind: "text", text: "An old line", sender: { name: "Ada", id: "ada-session" }, at: 10 });
+    const backup = createTeamBackup(store, routines.listRoutines(), "Old backup");
+    // A backup written before senders travelled carries no author at all.
+    const old = JSON.parse(JSON.stringify(backup)) as typeof backup;
+    for (const group of old.groups) for (const task of group.tasks) for (const message of task.messages) {
+      delete (message as { sender?: unknown }).sender;
+    }
+    const restored = importTeamBackup(store, routines, old, selection());
+    const [line] = store.messagesFor(restored.groups.find((group) => group.name === "Quiet room 2")!.threadId);
+    expect(line).toMatchObject({ text: "An old line", sender: { name: RESTORED_AUTHOR_UNKNOWN } });
+  });
+
+  it("survives a backup missing each optional line field, one at a time", () => {
+    const { store, routines, scout } = fixture();
+    const room = store.createGroup("Field room", [scout.id], false);
+    const first = store.appendMessage(room.threadId, { role: "user", kind: "text", text: "A line", sender: { name: "Ada", id: "ada-session" }, at: 10 });
+    store.appendMessage(room.threadId, { role: "bot", kind: "text", text: "A reply", from: { botId: scout.id, name: scout.name, color: scout.color }, replyToId: first.id, peerPost: { unattended: true }, at: 11 });
+    const backup = createTeamBackup(store, routines.listRoutines(), "Fields");
+    const saved = backup.groups.find((group) => group.key === room.id)!.tasks[0]!.messages;
+    expect(saved[0]).toMatchObject({ sender: { name: "Ada", id: "ada-session" } });
+    expect(saved[1]).toMatchObject({ replyToId: first.id, from: { name: "Scout" }, peerPost: { unattended: true } });
+    const drops: [string, (message: Record<string, unknown>) => void, (string | null)[]][] = [
+      ["replyToId", (message) => { delete message.replyToId; }, ["Ada", "Scout"]],
+      ["from", (message) => { delete message.from; }, ["Ada", null]],
+      ["peerPost", (message) => { delete message.peerPost; }, ["Ada", "Scout"]],
+      ["sender.id", (message) => { if (message.sender) delete (message.sender as { id?: string }).id; }, ["Ada", "Scout"]],
+      ["sender", (message) => { delete message.sender; }, [RESTORED_AUTHOR_UNKNOWN, "Scout"]],
+    ];
+    for (const [field, drop, expected] of drops) {
+      const document = JSON.parse(JSON.stringify(backup)) as typeof backup;
+      for (const group of document.groups) for (const task of group.tasks) for (const message of task.messages) {
+        drop(message as Record<string, unknown>);
+      }
+      const restored = importTeamBackup(store, routines, document, selection());
+      const roomCopy = restored.groups.filter((group) => group.name.startsWith("Field room")).at(-1)!;
+      const lines = store.messagesFor(roomCopy.threadId);
+      expect(lines.map((message) => message.sender?.name ?? message.from?.name ?? null), field).toEqual(expected);
+    }
   });
 });
 

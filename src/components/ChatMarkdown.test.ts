@@ -1278,6 +1278,14 @@ describe("mermaid diagrams", () => {
     expect(html).toContain('title="Mermaid diagram"');
     expect(html).not.toContain("Ship--");
     expect(html).not.toContain("could not be rendered");
+    // the place is kept from the first line: the same band a chart reserves,
+    // not a one-line header that jumps when the picture draws
+    expect(html).toContain("data-diagram-pending");
+    expect(html).toContain("aspect-[640/280]");
+    const closed = renderToStaticMarkup(createElement(ChatMarkdown, {
+      text: "```mermaid\nflowchart LR\n  Ship-->Sea\n```",
+    }));
+    expect(closed).not.toContain("data-diagram-pending");
   });
 
   it("keeps ordinary fenced code on the highlighter path", () => {

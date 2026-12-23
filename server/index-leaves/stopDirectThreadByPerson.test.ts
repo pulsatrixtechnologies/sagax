@@ -7,14 +7,14 @@ import { createStopDirectThreadByPerson } from "../index-leaves/stopDirectThread
 import { closeMessageDb } from "../messages/message-db.ts";
 import { Store } from "../store.ts";
 import { createIdleThreads } from "../host/idle-threads.ts";
-import { KeptLiveText } from "../turns/kept-live-text.ts";
+import { MemberLiveText } from "../people/member-live-text.ts";
 import type { RuntimeEvent } from "../../shared/runtime-events.ts";
 
 function fixture() {
   const store = new Store(() => ({ instanceId: "claude", model: "claude-sonnet-5" }));
   const bot = store.createBot({ name: "Postie" });
   const thread = bot.threadId;
-  const kept = new KeptLiveText();
+  const kept = new MemberLiveText();
   const idle = createIdleThreads({
     store, claims: new Map(), generations: new Map(),
     engineTurn: () => true,
@@ -26,7 +26,7 @@ function fixture() {
     videoGenerations: { cancelThread: () => {} },
     threadBusy: () => true,
     liveTurnByThread,
-    keptLiveText: kept,
+    memberLiveText: kept,
     finishUntilRuns: { rounds: () => 0, reset: () => {} },
     stopDirectThread: async () => {},
     stopOwnSubagents: async () => {},

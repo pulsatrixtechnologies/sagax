@@ -534,6 +534,15 @@ export function MermaidDiagram({ code, pending = false }: MermaidDiagramProps) {
           Diagram could not be rendered: {error}
         </p>
       )}
+      {/* #10178: an open fence keeps a band from its first line, the same
+          640x280 box a chart reserves, until a diagram has drawn. The raw
+          source stays hidden, so the block is not a one-line header that
+          jumps to the picture when the fence closes. */}
+      {pending && !markup && (
+        <div className="px-3 py-3" role="status" aria-label={t("diagram.title")}>
+          <div aria-hidden="true" data-diagram-pending="" className="aspect-[640/280] w-full rounded bg-inset/40" />
+        </div>
+      )}
       {markup && (
         <div ref={setCanvas} className="min-w-0 p-3">
           <div
@@ -562,8 +571,7 @@ export function MermaidDiagram({ code, pending = false }: MermaidDiagramProps) {
         </div>
       )}
       {/* #10178: while the fence is still being written the raw source is
-          never shown — the diagram area is the diagram's own, drawn from
-          what parses, so closing the fence does not swap code for image. */}
+          never shown. The band above holds the place until a diagram draws. */}
       {(showSource || (!svg && !pending) || (error && !pending)) && (
         <pre className="overflow-x-auto p-3 text-[12px] leading-[18px] text-ink">{code}</pre>
       )}

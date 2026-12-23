@@ -1,7 +1,6 @@
 // @ts-nocheck
 /** stopDirectThreadByPerson (#1388). Pure move from server/index.ts. */
 import { stopCallBrainTurn } from "./startCallBrainTurn.ts";
-import { keptLiveText as sharedKeptLiveText } from "../turns/kept-live-text.ts";
 export type Host = Record<string, any>;
 
 export function createStopDirectThreadByPerson(getHost: () => Host): any {
@@ -38,10 +37,11 @@ async function stopDirectThreadByPerson(botId: string, threadId: string, utteran
   await host.stopOwnSubagents(botId, threadId);
   // #10178: a stopped reply keeps what it had written. The interrupted turn
   // never delivers its final text, so without this the streamed words are
-  // lost at the stop — and after a reload, nothing having been stored. Read
-  // after the interrupt: words the engine still delivered cleared the
+  // lost at the stop, and after a reload, nothing having been stored. The
+  // member API's buffer is the only copy (server/people/member-live-text.ts).
+  // Read after the interrupt: words the engine still delivered cleared the
   // buffer, so a reply that completed is never kept twice.
-  const written = (host.keptLiveText ?? sharedKeptLiveText)?.take?.(threadId);
+  const written = host.memberLiveText?.take?.(threadId);
   if (written) {
     host.store.appendMessage(threadId, { role: "bot", kind: "text", text: written, ...(liveTurnId ? { turnId: liveTurnId } : {}) });
   }

@@ -27,6 +27,8 @@ import { PRODUCT_ICONS_PATH, productIconKey } from "../../shared/product-icons.t
 import type { SecretRequestCardData } from "../../shared/wire.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
+export { readProductIcon } from "../perspicax/product-icon.ts";
+
 export interface PersonProductsOwner {
   principalId: string;
   /** the person's Perspicax subject: KeyBody's `sub` */
@@ -36,7 +38,7 @@ export interface PersonProductsOwner {
 export interface PersonProductsRouteDeps {
   /** A server signed in with Perspicax and linked to it. False: 404. */
   organization(): boolean;
-  /** A product's mark, from the linked Perspicax (PerspicaxDirectory.productIcon). */
+  /** A product's mark, from the linked Perspicax (perspicax/product-icon.ts). */
   icon?(key: string): Promise<Buffer | null>;
   /** The session's own person, or null (no person behind the session). */
   person(auth: RequestAuth): PersonProductsOwner | null;

@@ -1395,7 +1395,7 @@ import { createBotWizardStore } from "./bots/bot-wizard-store.ts";
 import { awaySkipsDetail, LocalAwayTracker, verdictFromPresence } from "./routines/routine-away.ts";
 import { createPersonLabelRoutes } from "./routes/person-labels.ts";
 import { createMeAvatarRoutes } from "./routes/me-avatar.ts";
-import { createPersonProductsRoutes, createSaveProductKeyCard, createSetProductKey } from "./routes/person-products.ts";
+import { createPersonProductsRoutes, createSaveProductKeyCard, createSetProductKey, readProductIcon } from "./routes/person-products.ts";
 import { productKeyCardShownText, productKeyResumeText, type PersonProduct } from "../shared/person-products.ts";
 import { createPersonProductsClient } from "./perspicax/person-products.ts";
 import { createRecordCardsClient } from "./perspicax/record-cards.ts";
@@ -28924,7 +28924,7 @@ const saveProductKeyCard = createSaveProductKeyCard({
   state: (botId, threadId, messageId) => currentSecretState(botId, threadId, messageId),
 });
 ROUTES.push(createPersonProductsRoutes({
-  organization: personProductsLinked, icon: async (key) => await perspicaxDirectory?.productIcon(key) ?? null,
+  organization: personProductsLinked, icon: (key) => readProductIcon(perspicaxDirectory && oidcRp?.serverOrigin(), key),
   person: personProductsOwner,
   subjectToken: personProductsSubjectToken,
   client: personProducts,

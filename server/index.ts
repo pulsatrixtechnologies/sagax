@@ -1716,7 +1716,7 @@ import { createRequestEmailDraftSend } from "./index-leaves/requestEmailDraftSen
 import { createCreateChannel } from "./index-leaves/createChannel.ts";
 import { createResolveAndSendEmailDraft } from "./index-leaves/resolveAndSendEmailDraft.ts";
 import { createPostInputRequest } from "./index-leaves/postInputRequest.ts";
-import { requestForRequester, requestInReply } from "./turns/teammate-request.ts";
+import { requestInReply, teammateQuestionHooks } from "./turns/teammate-request.ts";
 import { createIncomingHandoffReceipts } from "./index-leaves/incomingHandoffReceipts.ts";
 import { createBotCapabilitiesAs } from "./index-leaves/botCapabilitiesAs.ts";
 import { createAnswerRequest } from "./index-leaves/answerRequest.ts";
@@ -14663,7 +14663,7 @@ const coordinator: Coordinator = createCoordinator({
     // when the requester's conversation is itself a bot-to-bot one, the
     // conversation the person started the work in gets it too.
     park: (node, question, restored) => postInputRequest(node, question, false, restored),
-    forRequester: (node, parent, question) => requestForRequester(node, parent, question, teammateNames),
+    ...teammateQuestionHooks(teammateNames, settleInputRequests),
     // 0.8.46: closed without the person. #5037: a default_answer is never
     // their reply, so the cards say expired, not that a default was used.
     unparked: (node, _reason, defaulted) => settleInputRequests(node.threadId, defaulted ? "defaulted" : "expired"),

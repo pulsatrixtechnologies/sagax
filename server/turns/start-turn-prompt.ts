@@ -13,7 +13,8 @@ import { compactBotLast, compactBotLastWanted, localModelPrompt } from "../conte
 import { compactListedSchemaBytes } from "../context/context-buckets.ts";
 import { narrowCompactForWindow } from "../drivers/chat-size-limit.ts";
 import { engineOnLocalModel } from "../pi-own-model-servers-access.ts";
-import { memoryExcerptBytes } from "../workspace/workspace.ts";
+import { memoryExcerptBytes, remoteFolderPrompt } from "../workspace/workspace.ts";
+import { remoteFolderOf } from "../bots/bot-cwd.ts";
 import { namedByToolScope, ruleTextsFor, toolKeepNamedText } from "../tools/tool-keep.ts";
 import { keptConnectors, offerAgentsCatalog, offerConnectorCatalogs, withKeptAgentsListing } from "../tools/tool-keep-listing.ts";
 import type { StartTurnHost } from "./start-turn-types.ts";
@@ -42,7 +43,7 @@ function fillToolPurposes(state: TurnState): void {
     driverKind: state.instance.driverKind,
     compact: state.compactPrompt?.agents,
     knownUse: state.agentsKnownUse,
-    guestConfined: state.guestConfined,
+    guestConfined: state.engineConfinement === "confined",
     tools: state.instance.config?.tools,
   });
   const cues = toolPurposeLines(listingEnv);
@@ -227,6 +228,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
       // The conversation's own folder, on its own line, so the rest of the
       // file locations is the same bytes in every conversation of this bot.
       { id: "files-cwd", label: "Current working folder", text: state.stablePrompt && state.worksInWorkspace && serverFiles ? workspaceCwdPrompt(state.cwd) : "" },
+      { id: "files-remote", label: "Folder on the connected computer", text: state.integrations.agents ? remoteFolderPrompt(remoteFolderOf(store.taskByThread(state.bot.id, state.threadId), state.bot)) : "" },
       { id: "shell", label: "Long-running commands", text: state.worksInWorkspace ? longCommandsPrompt(state.computerPromptKind) : "" },
       { id: "computer", label: "Computer", text: computerPrompt(state.computerPromptKind) },
       { id: "team-computer", label: "Team computer", text: teamComputerPrompt(state.teamComputer) },

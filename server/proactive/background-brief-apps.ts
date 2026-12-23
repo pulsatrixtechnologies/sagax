@@ -10,13 +10,13 @@ import { briefReadTools, type BriefApp } from "./background-brief.ts";
 
 const CALL_MS = 8_000;
 
-function textOf(result: unknown): string | null {
+function textOf(result: unknown, max = 2_000): string | null {
   if (!result || typeof result !== "object") return null;
   const record = result as { isError?: boolean; content?: unknown; structuredContent?: unknown };
   if (record.isError === true) return null;
   if (record.structuredContent !== undefined) {
     try {
-      return JSON.stringify(record.structuredContent).slice(0, 2_000);
+      return JSON.stringify(record.structuredContent).slice(0, max);
     } catch {
       return null;
     }
@@ -27,15 +27,15 @@ function textOf(result: unknown): string | null {
     const row = block as { type?: unknown; text?: unknown };
     return row.type === "text" && typeof row.text === "string" ? row.text : "";
   }).join("\n").trim();
-  return text ? text.slice(0, 2_000) : null;
+  return text ? text.slice(0, max) : null;
 }
 
-async function callRemote(server: McpServerSpec, tool: string, signal: AbortSignal): Promise<string | null> {
+async function callRemote(server: McpServerSpec, tool: string, signal: AbortSignal, max?: number): Promise<string | null> {
   if (!isRemoteMcpServer(server)) return null;
   const client = new RemoteMcpClient(server);
   try {
     await client.initialize("Sagax", signal);
-    return textOf(await client.request("tools/call", { name: tool, arguments: {} }, signal));
+    return textOf(await client.request("tools/call", { name: tool, arguments: {} }, signal), max);
   } catch {
     return null;
   } finally {
@@ -43,7 +43,7 @@ async function callRemote(server: McpServerSpec, tool: string, signal: AbortSign
   }
 }
 
-function callStdio(server: McpServerSpec, tool: string, signal: AbortSignal): Promise<string | null> {
+function callStdio(server: McpServerSpec, tool: string, signal: AbortSignal, max?: number): Promise<string | null> {
   if (isRemoteMcpServer(server) || !("command" in server)) return Promise.resolve(null);
   return new Promise((resolve) => {
     if (signal.aborted) {
@@ -99,7 +99,7 @@ function callStdio(server: McpServerSpec, tool: string, signal: AbortSignal): Pr
         write({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: tool, arguments: {} } });
         return;
       }
-      if (value.id === 2) finish(textOf(value.result));
+      if (value.id === 2) finish(textOf(value.result, max));
     });
     child.stderr.resume();
     child.once("error", () => finish(null));
@@ -137,8 +137,8 @@ export async function listBriefApps(servers: Record<string, McpServerSpec>, disa
 }
 
 /** One read of one connected app. Null when it does not answer. */
-export function readBriefTool(server: McpServerSpec, tool: string, signal?: AbortSignal): Promise<string | null> {
+export function readBriefTool(server: McpServerSpec, tool: string, signal?: AbortSignal, max?: number): Promise<string | null> {
   const timeout = AbortSignal.timeout(CALL_MS);
   const combined = signal ? AbortSignal.any([signal, timeout]) : timeout;
-  return isRemoteMcpServer(server) ? callRemote(server, tool, combined) : callStdio(server, tool, combined);
+  return isRemoteMcpServer(server) ? callRemote(server, tool, combined, max) : callStdio(server, tool, combined, max);
 }

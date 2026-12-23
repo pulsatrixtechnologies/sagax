@@ -85,11 +85,6 @@ export function createScheduledRoomMessages(getHost: () => ScheduledRoomHost, de
 
   function schedule(input: ScheduleRoomMessageInput): ScheduledRoomMessage {
     const { groupId, threadId, text, at, author } = input;
-    if (!Number.isSafeInteger(at) || at <= now()) throw refuse(400, "at must be a time in the future (epoch milliseconds)");
-    const host = getHost();
-    const group = host.store.group(groupId);
-    if (!group) throw refuse(404, "no such group");
-    const id = `sched_${randomUUID()}`;
     if (input.sendId) {
       const same = chatFollowups("scheduled").find((row) => row.ownerId === groupId && row.threadId === threadId && row.payload.scheduled?.key === input.sendId);
       if (same) {
@@ -99,6 +94,13 @@ export function createScheduledRoomMessages(getHost: () => ScheduledRoomHost, de
         return { id: same.id, at };
       }
     }
+    // Only a new schedule needs a future time: a retry of one still waiting may
+    // arrive after it.
+    if (!Number.isSafeInteger(at) || at <= now()) throw refuse(400, "at must be a time in the future (epoch milliseconds)");
+    const host = getHost();
+    const group = host.store.group(groupId);
+    if (!group) throw refuse(404, "no such group");
+    const id = `sched_${randomUUID()}`;
     saveChatFollowup({
       id, kind: "scheduled", ownerId: groupId, threadId,
       payload: {

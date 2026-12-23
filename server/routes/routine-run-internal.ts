@@ -10,6 +10,7 @@ import { citedPaths } from "../routines/routine-cited-paths.ts";
 // admin), and the run is written to the activity log as that route writes it.
 // Without that check, anyone talking to a bot could start its owner's
 // routines, which run under the owner's credentials.
+import { ROUTINE_RUN_NOT_YOURS } from "../routines/routine-asker.ts";
 import type { InternalRouteHandler } from "./internal-route.ts";
 import { PASS } from "./table.ts";
 
@@ -40,7 +41,7 @@ export interface RoutineRunInternalDeps<R extends { id: string; botId: string },
   ownsThread(botId: string, threadId: string): boolean;
   routines(): readonly R[];
   /** The person this turn speaks for, if any. */
-  speaker(threadId: string): string | undefined;
+  speaker(threadId: string, botId: string): string | undefined;
   /** routineRunNowAllowed for that person (undefined: nobody speaks). */
   mayRunNow(principalId: string | undefined, routine: R): boolean;
   check?(routine: R): Promise<RoutineReadinessAnswer>;
@@ -134,9 +135,9 @@ export function createRoutineRunInternalRoutes<R extends { id: string; botId: st
     const routineId = typeof body.routineId === "string" ? body.routineId : "";
     const target = deps.routines().find((routine) => routine.id === routineId && routine.botId === capability.botId);
     if (!target) return json(res, 404, { error: "no such routine on this bot" });
-    const speaker = deps.speaker(capability.threadId);
+    const speaker = deps.speaker(capability.threadId, capability.botId);
     if (!deps.mayRunNow(speaker, target)) {
-      return json(res, 403, { error: "Only the bot's owner, the person this routine runs as or an admin can run it now.", code: "run_now_not_allowed", permission: "routines.runNowAny" });
+      return json(res, 403, { error: ROUTINE_RUN_NOT_YOURS, code: "run_now_not_allowed", permission: "routines.runNowAny" });
     }
     if (body.action === "check" || body.check === true) {
       if (!deps.check) return json(res, 503, { error: "Routine checks are unavailable" });

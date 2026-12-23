@@ -89,19 +89,3 @@ public enum FailedTurnWords {
         return cause == "turn stopped" ? String(localized: "Turn stopped") : ServerText.localized(cause)
     }
 }
-
-/// What is left before a card expires: days, then hours and minutes, then a
-/// minutes:seconds countdown.
-public enum ExpiryWords {
-    public static func remaining(_ seconds: Int) -> String {
-        if seconds >= 86_400 {
-            let days = (seconds + 43_200) / 86_400
-            return days == 1 ? String(localized: "1 day") : String(localized: "\(days) days")
-        }
-        if seconds >= 3_600 {
-            let minutes = String(format: "%02d", seconds % 3_600 / 60)
-            return String(localized: "\(seconds / 3_600) h \(minutes)")
-        }
-        return String(format: "%d:%02d", seconds / 60, seconds % 60)
-    }
-}

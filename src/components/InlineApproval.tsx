@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from "react";
 import { Timer } from "lucide-react";
 import { approvalSurfaceKey, reserveApproval, reopenApproval, settleApproval, useApprovalLocations, useApprovalSurface, useModalOverlayCovered } from "@/lib/approval-visibility";
 import { cn } from "@/lib/cn";
-import { t } from "@/lib/i18n";
+import { activeLocale, t } from "@/lib/i18n";
+import { approvalTimeLeft } from "@/lib/approval-expiry";
 import type { Bot } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
 import { CardCloseButton } from "./AskCard";
 import { PendingApprovalActions, PendingApprovalPanel, type Pending } from "./PendingApproval";
-import { reviewPrintOf } from "@/lib/request-review";
 import { heldXDraftOf, XHeldDraft } from "./XHeldDraft";
 
 export function InlineApproval({ pending, threadId, bot, askerName, groupId, conversationBotId, fallback, embedded = false }: {
@@ -48,7 +48,8 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   useApprovalSurface(ref, fallback || seconds === 0 ? [] : [key], false);
   useEffect(() => {
     if (deadline === undefined || seconds === 0) return;
-    const timer = setTimeout(() => setNow(Date.now()), Math.min(1000, Math.max(0, deadline - Date.now())));
+    // a delay read in days changes at most once a minute here
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(seconds !== undefined && seconds > DAY_SECONDS ? 60_000 : 1000, Math.max(0, deadline - Date.now())));
     return () => clearTimeout(timer);
   }, [deadline, seconds, now]);
   const requestId = message.card?.approvalOrigin?.requestId ?? pending.requestId;
@@ -74,7 +75,7 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
         <div className="mt-2 flex items-center gap-1.5 px-4 text-[12px] text-ink-secondary">
           <Timer size={14} aria-hidden="true" />
           <time dateTime={new Date(deadline).toISOString()} title={new Date(deadline).toLocaleString()} className="tabular-nums">
-            {seconds === 0 ? t("approval.pill.expired") : t("approval.card.expiresIn", { time: countdown(seconds) })}
+            {seconds === 0 ? t("approval.pill.expired") : t("approval.card.expiresIn", { time: approvalTimeLeft(seconds, activeLocale()) })}
           </time>
         </div>
       )}
@@ -86,8 +87,8 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
         // stay when the thread scrolls (#8500).
         <div data-approval-buttons="" inert={!canAnswer || covered} className={cn(
           !canAnswer && "invisible [&:not([inert])]:visible",
-          // over the composer the card scrolls: the answers of a request that is read first stay at its foot
-          fallback && reviewPrintOf(message.card) && "approval-float-fill sticky bottom-0 z-[1] shadow-[0_0.5rem_0_0_var(--color-composer)]",
+          // over the composer the card scrolls: its answers stay at its foot
+          fallback && "approval-float-fill sticky bottom-0 z-[1] shadow-[0_0.5rem_0_0_var(--color-composer)]",
         )}>
           {heldXDraftOf(message)
             ? <div className="px-4 pb-3 pt-2"><XHeldDraft message={message} threadId={askedIn} requestId={requestId} onDecided={decided} onDecideFailed={failed} /></div>
@@ -98,9 +99,4 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   );
 }
 
-function countdown(seconds: number): string {
-  const minutes = Math.floor(seconds / 60);
-  const hours = Math.floor(minutes / 60);
-  const tail = String(seconds % 60).padStart(2, "0");
-  return hours > 0 ? `${hours}:${String(minutes % 60).padStart(2, "0")}:${tail}` : `${minutes}:${tail}`;
-}
+const DAY_SECONDS = 86_400;

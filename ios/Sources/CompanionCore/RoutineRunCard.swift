@@ -65,6 +65,9 @@ public struct RoutineRunCard: Codable, Hashable, Sendable {
     /// with the nothing-to-report line); a wake's row without it leaves the
     /// chat (`RoutineRunRows.outOfChat`).
     public var forPerson: Bool
+    /// Runs missed while the computer was off or asleep. The row keeps the
+    /// count so it is still there after a reload.
+    public var missedCount: Int?
 
     /// The same problem, run after run, or (#3695, #3910) runs in a row that
     /// ended with problems, whatever they said.
@@ -152,7 +155,7 @@ public struct RoutineRunCard: Codable, Hashable, Sendable {
         autoPausedAfter: Int? = nil, problems: String? = nil, handedTo: [Handoff] = [],
         wakeTopic: String? = nil, watches: [WatchRef] = [], brief: String? = nil,
         repeat: Repeat? = nil, recovered: Recovered? = nil, startedAt: Double? = nil,
-        startedBy: String? = nil, forPerson: Bool = false
+        startedBy: String? = nil, forPerson: Bool = false, missedCount: Int? = nil
     ) {
         self.runId = runId
         self.routineId = routineId
@@ -175,12 +178,13 @@ public struct RoutineRunCard: Codable, Hashable, Sendable {
         self.startedAt = startedAt
         self.startedBy = startedBy
         self.forPerson = forPerson
+        self.missedCount = missedCount
     }
 
     private enum CodingKeys: String, CodingKey {
         case runId, routineId, routineName, scheduledFor, status, deferredAt
         case goalStatus, executionThreadId, summary, error, autoPausedAfter, problems, handedTo
-        case wakeTopic, watches, brief, `repeat`, recovered, startedAt, attention, startedBy, forPerson
+        case wakeTopic, watches, brief, `repeat`, recovered, startedAt, attention, startedBy, forPerson, missedCount
     }
 
     /// Field by field and forgiving: a card is a decoration on a message the
@@ -212,6 +216,8 @@ public struct RoutineRunCard: Codable, Hashable, Sendable {
         attention = (try? c.decodeIfPresent(String.self, forKey: .attention)).flatMap { $0 }
         startedBy = (try? c.decodeIfPresent(String.self, forKey: .startedBy)).flatMap { $0 }
         forPerson = (try? c.decodeIfPresent(Bool.self, forKey: .forPerson)).flatMap { $0 } ?? false
+        let rawMissed = try? c.decodeIfPresent(Int.self, forKey: .missedCount)
+        missedCount = rawMissed.flatMap { $0 > 0 ? $0 : nil }
     }
 
     /// #3581: the card's one or two lines: the server's brief, or the same

@@ -18,6 +18,7 @@ import { PANEL_ROW } from "@/lib/grouped-card";
 import { t } from "@/lib/i18n";
 import type { BotActivityStatus } from "../../../shared/bot-activity";
 import { ActivityStatusIcon } from "./ActivityCard";
+import { ActivityFileButton } from "../task/ActivityFileButton";
 
 /** The dotted spinner of a running session. */
 export function DottedSpinner({ size = 16 }: { size?: number }) {
@@ -103,9 +104,22 @@ export interface CodingSessionRowProps {
   openLabel?: string;
   /** A row under another (a step of a work): its icon under that row's title. */
   inset?: boolean;
+  /** Files the newest tool named. Each opens like a file name in the chat. */
+  files?: readonly string[];
+  /** The conversation those files belong to. */
+  threadId?: string;
 }
 
-export function CodingSessionRow({ title, hint, status, pull, attrs, onOpen, onIgnore, ignoreId, ignoreText, onStop, stopId, stopping = false, subtitle, subtitleHint, expanded, current = false, openLabel, inset = false }: CodingSessionRowProps) {
+function RowFiles({ threadId, files }: { threadId?: string; files?: readonly string[] }) {
+  if (!files || files.length === 0) return null;
+  return (
+    <span className="pointer-events-auto relative z-10 mt-0.5 flex min-w-0 flex-col gap-0.5">
+      {files.map((file) => <ActivityFileButton key={file} threadId={threadId} path={file} />)}
+    </span>
+  );
+}
+
+export function CodingSessionRow({ title, hint, status, pull, attrs, onOpen, onIgnore, ignoreId, ignoreText, onStop, stopId, stopping = false, subtitle, subtitleHint, expanded, current = false, openLabel, inset = false, files, threadId }: CodingSessionRowProps) {
   const state = codingRowState(status, pull);
   const number = state.pr ? prNumberText(state.pr) : "";
   return (
@@ -153,6 +167,7 @@ export function CodingSessionRow({ title, hint, status, pull, attrs, onOpen, onI
           )}
         </span>
         )}
+        <RowFiles threadId={threadId} files={files} />
       </span>
       {onOpen && (
         <ChevronRight

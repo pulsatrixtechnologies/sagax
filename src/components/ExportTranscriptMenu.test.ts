@@ -7,6 +7,8 @@ import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
+import en from "@/locales/en.json";
+import fr from "@/locales/fr.json";
 import type { Message } from "@/state/store";
 import { ExportTranscriptMenu } from "./ExportTranscriptMenu";
 
@@ -158,6 +160,36 @@ describe("the conversation's ... menu", () => {
     expect(container.querySelector("[data-conversation-menu]")!.getAttribute("aria-label")).toBe("Plus d'options");
     expect(open(container)).toEqual(["Copier en Markdown", "Télécharger en .md", "Inspecteur"]);
   });
+});
+
+it("offers History for a bot's runs (#9816)", async () => {
+  const onOpenHistory = vi.fn();
+  const container = render({ history: { onOpen: onOpenHistory } });
+  expect(open(container)).toContain("Run logs");
+  flushSync(() => menuRoot().querySelector<HTMLButtonElement>('[data-conversation-history]')!.click());
+  expect(onOpenHistory).toHaveBeenCalledTimes(1);
+  // The menu closes over a short exit pop: give the removal its deadline.
+  await new Promise((done) => setTimeout(done, 200));
+  expect(menuRoot().querySelector('[role="menu"]')).toBeNull();
+});
+
+it("says History in French (#9816)", () => {
+  setLocale("fr");
+  const container = render({ history: { onOpen: vi.fn() } });
+  expect(open(container)).toContain("Journaux d'exécution");
+});
+
+// Review of #10014: a second key with the same English and French as
+// routines.logs. The row reads the shared label, and the catalogs have no copy.
+it("uses the shared run-log label, with no second key (#10014)", () => {
+  expect(Object.hasOwn(en, "chat.runLogs")).toBe(false);
+  expect(Object.hasOwn(fr, "chat.runLogs")).toBe(false);
+  setLocale("en");
+  expect(open(render({ history: { onOpen: vi.fn() } }))).toContain(en["routines.logs"]);
+  root?.unmount();
+  document.body.innerHTML = "";
+  setLocale("fr");
+  expect(open(render({ history: { onOpen: vi.fn() } }))).toContain(fr["routines.logs"]);
 });
 
 it.each(["en", "fr"] as const)("sets and clears a thread follow-up in %s", (locale) => {

@@ -38,13 +38,7 @@ final class ServerTextTests: XCTestCase {
     }
 }
 
-final class ExpiryAndFailedTurnWordsTests: XCTestCase {
-    func testALongDelayReadsInDaysAndAShortOneCountsDown() {
-        XCTAssertEqual(ExpiryWords.remaining(10_079 * 60 + 41), "7 days")
-        XCTAssertEqual(ExpiryWords.remaining(3 * 3_600 + 5 * 60), "3 h 05")
-        XCTAssertEqual(ExpiryWords.remaining(581), "9:41")
-    }
-
+final class FailedTurnWordsTests: XCTestCase {
     func testAFailedTurnReadsAsItsCause() {
         XCTAssertEqual(FailedTurnWords.shown("error: the engine stopped"), "the engine stopped")
         XCTAssertEqual(FailedTurnWords.shown("error: turn stopped"), "Turn stopped")

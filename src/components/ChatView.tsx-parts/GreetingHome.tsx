@@ -33,9 +33,11 @@ export function GreetingHome({ bot }: { bot: Bot }) {
   const name = useStoreSelector((state) => state.config?.profile?.name);
   return (
     <div data-greeting-home="" className="pointer-events-none absolute inset-x-0 top-[24%] z-[4] flex flex-col items-center gap-4 px-6 text-center">
-      <div className="flex min-w-0 items-center gap-3">
+      {/* #10229: a long name wraps inside the column instead of being cut on
+          both sides by the truncate on a phone. */}
+      <div className="flex min-w-0 max-w-full items-center gap-3">
         <BotAvatar bot={bot} size={40} />
-        <span data-greeting-line="" className="min-w-0 truncate text-[34px] font-normal leading-tight tracking-[-0.01em] text-ink">{greetingLine(new Date().getHours(), name)}</span>
+        <span data-greeting-line="" className="min-w-0 break-words text-[34px] font-normal leading-tight tracking-[-0.01em] text-ink">{greetingLine(new Date().getHours(), name)}</span>
       </div>
     </div>
   );

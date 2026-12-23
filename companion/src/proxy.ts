@@ -19,11 +19,8 @@ import { StringDecoder } from "node:string_decoder";
 import { createGzip, type Gzip } from "node:zlib";
 
 import { bearerToken } from "./devices.ts";
-import {
-  COMPANION_ENDPOINT_KINDS,
-  MAX_COMPANION_ENDPOINTS,
-  type CompanionEndpoint,
-} from "./endpoints.ts";
+import { endpointSnapshot } from "./endpoint-snapshot.ts";
+import type { CompanionEndpoint } from "./endpoints.ts";
 import { createJsonScrubber } from "./json-scrub.ts";
 import {
   denyReason,
@@ -77,6 +74,11 @@ export interface ProxyOptions {
   /** Complete connection URLs for current mobile clients. `hosts` remains
    * alongside this field for builds that predate typed endpoints. */
   endpoints?: () => CompanionEndpoint[];
+  /** The computer's public credential-encryption key, the one a pairing QR
+   * carries. A phone paired without it (an older app, a typed code) learns it
+   * from the endpoint snapshot; whether to trust the route it came by is the
+   * phone's decision. Null where nothing here could open what it seals. */
+  secretPublicKey?: () => string | null;
   /** Register one authenticated, live event stream. The tracker can terminate
    * it synchronously when that device is revoked; the returned disposer is
    * called exactly once when either side closes it. */
@@ -86,11 +88,6 @@ export interface ProxyOptions {
   headersTimeoutMs?: number;
   /** Tests only: a lower whole-body ceiling, so a reply past it need not be tens of MiB. */
   wholeJsonBodyBytes?: number;
-}
-
-export interface CompanionEndpointSnapshot {
-  serverName: string;
-  endpoints: CompanionEndpoint[];
 }
 
 /** A JSON reply up to this size is scrubbed whole; past it, it is scrubbed as it streams, so a long history reaches a
@@ -258,57 +255,6 @@ function streamScrubbedJson(harness: IncomingMessage, res: ServerResponse, held:
     finish(rest);
   });
 }
-
-/** Reduce live endpoint metadata to the same tiny public shape returned at
- * pairing time. The hook is internal, but this still validates and caps it at
- * the network boundary so a future producer cannot accidentally publish an
- * extra field, path-bearing URL, or unbounded list. */
-const endpointSnapshot = (options: ProxyOptions): CompanionEndpointSnapshot => {
-  const endpoints: CompanionEndpoint[] = [];
-  const seen = new Set<string>();
-  for (const candidate of options.endpoints?.() ?? []) {
-    if (endpoints.length >= MAX_COMPANION_ENDPOINTS) break;
-    if (
-      !candidate ||
-      !COMPANION_ENDPOINT_KINDS.includes(candidate.kind) ||
-      typeof candidate.url !== "string" ||
-      !Number.isSafeInteger(candidate.priority) ||
-      candidate.priority < 0 ||
-      candidate.priority > 10_000 ||
-      Buffer.byteLength(candidate.url) > 2_048
-    ) {
-      continue;
-    }
-    let parsed: URL;
-    try {
-      parsed = new URL(candidate.url);
-    } catch {
-      continue;
-    }
-    if (
-      !["http:", "https:"].includes(parsed.protocol) ||
-      parsed.username ||
-      parsed.password ||
-      (parsed.pathname !== "" && parsed.pathname !== "/") ||
-      parsed.search ||
-      parsed.hash
-    ) {
-      continue;
-    }
-    const url = parsed.origin;
-    if (seen.has(url)) continue;
-    seen.add(url);
-    endpoints.push({
-      kind: candidate.kind,
-      priority: candidate.priority,
-      url,
-    });
-  }
-  return {
-    serverName: [...options.serverName()].slice(0, 200).join(""),
-    endpoints,
-  };
-};
 
 /** Who is asking, as the harness hears it from this sidecar: the companion
  * marker, and for an authenticated phone its registry id and the private
@@ -550,7 +496,7 @@ export function createProxyHandler(options: ProxyOptions) {
     // is sidecar-owned state, so answer locally after the shared bearer and
     // default-deny checks above and never send it to the harness.
     if (method === "GET" && path === "/api/companion/endpoints") {
-      return sendJson(res, 200, endpointSnapshot(options));
+      return sendJson(res, 200, endpointSnapshot(options, device?.id));
     }
 
     const mutationToken = device ? options.mutationToken?.() : undefined;

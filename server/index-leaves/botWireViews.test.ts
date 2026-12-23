@@ -1,3 +1,4 @@
+import { workspaceLineName } from "../../shared/workspace-line.ts";
 import { rmSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 
@@ -138,4 +139,21 @@ describe("a viewer's scheduled continuation", () => {
 it("exposes only the Research restriction for an external bot", () => {
   const { bot, wireBot } = fixture(true);
   expect(wireBot(bot).researchUnavailable).toBe(true);
+});
+
+it("reports the last workspace or successful switch per thread without pinning it", () => {
+  const { store, alice, bob, selectors } = fixture();
+  const read = () => selectors.wireTask(alice, model);
+  alice.autoWorkspace = "this_computer";
+  expect(read().autoStartPreference).toBe("this_computer");
+  expect(read().lastAutoPlace).toBeUndefined();
+  store.appendMessage(alice.threadId, { role: "bot", kind: "activity", tool: { name: workspaceLineName({ target: "cloud" }), ok: true } });
+  const move = store.appendMessage(alice.threadId, { role: "bot", kind: "activity", tool: {
+    name: "sagax-computer__computer_select", input: '{"target":"this_computer"}', ok: false,
+  } });
+  expect(read().lastAutoPlace).toBe("cloud");
+  store.patchMessage(alice.threadId, move.id, { tool: { ...move.tool!, ok: true } });
+  expect(read().lastAutoPlace).toBe("this_computer");
+  expect(read().surface).toBeUndefined();
+  expect(selectors.wireTask(bob, model).lastAutoPlace).toBeUndefined();
 });

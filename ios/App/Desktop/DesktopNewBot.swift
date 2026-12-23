@@ -48,7 +48,7 @@ struct DesktopNewBotModal: View {
                     header
                     // as tall as what it holds; it scrolls only past the window
                     ViewThatFits(in: .vertical) {
-                        choices
+                        choices.fixedSize(horizontal: false, vertical: true)
                         ScrollView { choices }
                     }
                 }

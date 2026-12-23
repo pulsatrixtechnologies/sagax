@@ -88,8 +88,9 @@ enum DesktopMenuStyle {
             if case .submenu = entry.kind { row += 22 }
             return row
         }.max() ?? 0
-        // 7 pt around the rows, 8 inside each, a hair for the face's rounding
-        return min(Self.maxWidth, max(width, widest + 32))
+        // 7 pt around the rows, 8 inside each, the row's own gap before its
+        // end and a hair for the face's rounding
+        return min(Self.maxWidth, max(width, widest + 42))
     }
 
     static let maxWidth: CGFloat = 340

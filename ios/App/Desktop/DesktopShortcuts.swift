@@ -266,14 +266,17 @@ struct DesktopShortcutsModal: View {
 }
 
 /// Whether a hardware keyboard is attached: the key hints (esc, ⌘1) show
-/// only then. The iPad on a Mac always has one.
+/// only then. The iPad on a Mac always has one; `-desktop.touchRows YES`
+/// (DesktopPointer) draws the bare iPad's look, without one.
 @MainActor
 final class DesktopKeyboard: ObservableObject {
     static let shared = DesktopKeyboard()
     @Published private(set) var present: Bool
     private var observers: [NSObjectProtocol] = []
 
-    private static var attached: Bool { ProcessInfo.processInfo.isiOSAppOnMac || GCKeyboard.coalesced != nil }
+    private static var attached: Bool {
+        !UserDefaults.standard.bool(forKey: "desktop.touchRows") && (ProcessInfo.processInfo.isiOSAppOnMac || GCKeyboard.coalesced != nil)
+    }
 
     private init() {
         present = Self.attached

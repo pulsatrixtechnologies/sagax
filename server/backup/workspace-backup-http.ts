@@ -15,6 +15,8 @@ import {
 } from "../workspace-backup.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { ownSessionRequest } from "../routes/auth-http.ts";
+import { createExportJobs, type ExportAsker, type ExportInput } from "./workspace-backup-export-jobs.ts";
+import type { MaintenanceQueue } from "./workspace-backup-maintenance.ts";
 
 import { diskErrorText, freeBytes, NO_ROOM_TEXT, noRoomText, sendFile, stageWorkspaceBackupInWorker, UPLOAD_ROOM_FACTOR, uploadPartOf, writeUploadPart } from "./workspace-backup-transfer.ts";
 
@@ -35,7 +37,7 @@ const failure = (message: string, status = 400) => Object.assign(new Error(messa
 /** `uploading`: a backup file arriving in parts (`received` of `total` bytes so far); it is an `upload` once whole. */
 /** `writing`: a part is being written into its file; `opening`: the check is reading its file. While either goes on the
  * file is not taken away under it: `gone` says to remove it when that ends, and `stop` ends a part's writing. */
-type Artifact = { owner: string; kind: "download" | "uploading" | "upload" | "staged"; path?: string; expires: number; summary?: WorkspaceBackupSummary; received?: number; total?: number; writing?: boolean; opening?: boolean; gone?: boolean; stop?: AbortController; active?: number };
+type Artifact = { owner: string; kind: "download" | "uploading" | "upload" | "staged"; path?: string; expires: number; summary?: WorkspaceBackupSummary; received?: number; total?: number; writing?: boolean; opening?: boolean; gone?: boolean; stop?: AbortController; active?: number; purpose?: ExportInput["purpose"] };
 function backupError(error: unknown) {
   return {
     error: error instanceof z.ZodError ? error.issues[0]?.message ?? "Invalid backup request." : noRoomText(error) ?? diskErrorText(error) ?? (error instanceof Error ? error.message : "Backup failed."),
@@ -69,7 +71,7 @@ export function createWorkspaceBackupRoutes(options: {
   dataDir: string;
   appVersion: string;
   readBody: (req: IncomingMessage, limit?: number) => Promise<unknown>;
-  exclusive: <T>(work: () => Promise<T>, keepLocked?: boolean) => Promise<T>;
+  exclusive: <T>(work: () => Promise<T>, keepLocked?: boolean, queue?: MaintenanceQueue) => Promise<T>;
   authorized: (req: IncomingMessage, auth: RequestAuth) => boolean;
   status: () => { busy: boolean; pendingRestore: boolean };
   restored: RestoreResult;
@@ -128,11 +130,47 @@ export function createWorkspaceBackupRoutes(options: {
       remove(id, artifact);
     }
   }
-  setInterval(expire, SWEEP_MS).unref();
-  function replacePrevious(auth: RequestAuth, kinds: Artifact["kind"][]) {
+  setInterval(() => { expire(); exportJobs.expire(); }, SWEEP_MS).unref();
+  function replacePrevious(auth: RequestAuth, kinds: Artifact["kind"][], purpose?: ExportInput["purpose"]) {
     expire();
-    for (const [id, artifact] of artifacts) if (artifact.owner === owner(auth) && kinds.includes(artifact.kind)) remove(id, artifact);
+    for (const [id, artifact] of artifacts) if (artifact.owner === owner(auth) && kinds.includes(artifact.kind) && artifact.purpose === purpose) remove(id, artifact);
   }
+  async function readExport(req: IncomingMessage): Promise<ExportInput> {
+    // Allow the full preference budget plus the JSON envelope/password.
+    const body = z.object({ password: passwordSchema, clientState: z.record(z.string(), z.string()).default({}), purpose: z.enum(["cloud"]).optional() }).parse(await options.readBody(req, MAX_CLIENT_STATE_BYTES + 8 * 1024));
+    if (Buffer.byteLength(JSON.stringify(body.clientState)) > MAX_CLIENT_STATE_BYTES) throw failure("Saved drafts exceed the 2 MB backup preference limit.", 413);
+    const clientState = Object.fromEntries(Object.entries(body.clientState).filter(([key]) => WORKSPACE_BACKUP_CLIENT_KEYS.includes(key as typeof WORKSPACE_BACKUP_CLIENT_KEYS[number])));
+    return { password: body.password, clientState, purpose: body.purpose };
+  }
+  /** Makes one archive for download once the workspace can be taken: at once, or when `queue` lets it. */
+  async function makeExport(asker: () => ExportAsker, queue?: MaintenanceQueue, started?: () => void) {
+    const result = await options.exclusive(async () => {
+      queue?.signal.throwIfAborted();
+      const { req, auth, input } = asker();
+      check(req, auth);
+      started?.();
+      replacePrevious(auth, ["download"], input.purpose);
+      if (artifacts.size >= 4) throw failure("There are already four backup files in progress. Restart or wait an hour before creating another.", 409);
+      return createWorkspaceBackup(options.dataDir, { password: input.password, clientState: input.clientState, appVersion: options.appVersion });
+    }, false, queue);
+    const { req, auth, input } = asker();
+    try { check(req, auth); } catch (error) { removeWorkspaceBackupJob(options.dataDir, result.id); throw error; }
+    artifacts.set(result.id, { owner: owner(auth), kind: "download", path: result.path, summary: result.summary, expires: Date.now() + EXPIRES_MS, purpose: input.purpose });
+    return { id: result.id, filename: `Sagax-${result.summary.createdAt.slice(0, 10)}.sagaxbackup`, bytes: statSync(result.path).size, summary: result.summary };
+  }
+  const exportJobs = createExportJobs({
+    produce: makeExport,
+    // Taken only as the export runs: a waiting one leaves upload, preview and restore free.
+    claim: () => {
+      if (operating) return null;
+      operating = true;
+      return () => { operating = false; };
+    },
+    describe: backupError,
+    discard: (id) => { const artifact = artifacts.get(id); if (artifact) remove(id, artifact); },
+    idleMs: UPLOAD_IDLE_MS,
+    keptMs: EXPIRES_MS,
+  });
   /** Before an upload begins: one of the same owner's still under way (this computer's windows and the app itself are
    * one owner) is not taken from under it, and the newcomer is told to wait. Any other of theirs gives way to it. */
   function beginUpload(auth: RequestAuth) {
@@ -221,19 +259,20 @@ export function createWorkspaceBackupRoutes(options: {
         return true;
       }
       if (method === "POST" && path === `${PREFIX}/export`) {
-        // Allow the full preference budget plus the JSON envelope/password.
-        const body = z.object({ password: passwordSchema, clientState: z.record(z.string(), z.string()).default({}) }).parse(await options.readBody(req, MAX_CLIENT_STATE_BYTES + 8 * 1024));
-        if (Buffer.byteLength(JSON.stringify(body.clientState)) > MAX_CLIENT_STATE_BYTES) throw failure("Saved drafts exceed the 2 MB backup preference limit.", 413);
-        const clientState = Object.fromEntries(Object.entries(body.clientState).filter(([key]) => WORKSPACE_BACKUP_CLIENT_KEYS.includes(key as typeof WORKSPACE_BACKUP_CLIENT_KEYS[number])));
-        const result = await operate(() => options.exclusive(async () => {
-          check(req, auth);
-          replacePrevious(auth, ["download"]);
-          if (artifacts.size >= 4) throw failure("There are already four backup files in progress. Restart or wait an hour before creating another.", 409);
-          return createWorkspaceBackup(options.dataDir, { password: body.password, clientState, appVersion: options.appVersion });
-        }));
-        try { check(req, auth); } catch (error) { removeWorkspaceBackupJob(options.dataDir, result.id); throw error; }
-        artifacts.set(result.id, { owner: owner(auth), kind: "download", path: result.path, summary: result.summary, expires: Date.now() + EXPIRES_MS });
-        json(res, 200, { id: result.id, filename: `Sagax-${result.summary.createdAt.slice(0, 10)}.sagaxbackup`, bytes: statSync(result.path).size, summary: result.summary });
+        const input = await readExport(req);
+        json(res, 200, await operate(() => makeExport(() => ({ req, auth, input }))));
+        return true;
+      }
+      // The same, as a job asked after, which waits for writes in progress instead of being refused.
+      const exportJob = /^\/api\/workspace-backup\/export-jobs\/([\w-]+)$/.exec(path);
+      if (exportJob && (method === "GET" || method === "POST" || method === "DELETE")) {
+        const id = z.string().uuid().parse(exportJob[1]).toLowerCase();
+        if (method === "DELETE") { exportJobs.cancel(owner(auth), id); json(res, 200, { id }); return true; }
+        if (method === "GET") { json(res, 200, exportJobs.ask(owner(auth), id, req, auth)); return true; }
+        const input = await readExport(req);
+        check(req, auth);
+        if (options.status().pendingRestore) throw failure("A workspace restore is ready. Fully quit and reopen Sagax (or restart the hosted server) to finish.", 503);
+        json(res, 202, exportJobs.start(owner(auth), id, { req, auth, input }));
         return true;
       }
       const download = /^\/api\/workspace-backup\/download\/([\w-]+)$/.exec(path);

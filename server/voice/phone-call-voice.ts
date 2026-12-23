@@ -18,6 +18,11 @@
 // Rules:
 //   - the ticket names one person: the socket acts as that person and no
 //     other, on a bot that person may use (the app's own `target` check);
+//   - the line's `start` says how it recognized the caller (`identifiedBy`):
+//     here the words heard are the person's own, a spoken yes answers a card
+//     and the replies are read out loud, so a caller nobody proved is refused
+//     (`caller_unproven`) and the line goes on with its own voice, whose
+//     requests are confined (server/sms-conversation.ts);
 //   - the bot's settings decide, read here and not taken from the caller: a
 //     bot on another vendor is refused without a word (`not_selected`), and
 //     the line goes on as it does today;
@@ -58,7 +63,7 @@
 //     audio and the call's words cross the socket.
 //
 // The socket, after the upgrade:
-//   in   {"type":"start","bot":"<bot id>","language":"fr"|"en","checks":true,"v":2}   first, once
+//   in   {"type":"start","bot":"<bot id>","language":"fr"|"en","checks":true,"v":2,"identifiedBy":"attested"|"pin"}   first, once
 //        or {"type":"summary","bot":"<bot id>","calls":["<callId>"],"instruction":"...","text":"..."}   first, once: answered, then the close
 //        binary frames                                            mu-law 8 kHz
 //        {"type":"request","id","run":true|false,"say":"...","covers":true}   the line's answer to a request
@@ -77,6 +82,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Socket } from "node:net";
 
 import type { RequestAuth } from "../auth/request-auth.ts";
+import { provesCaller } from "../bots/telephony-event.ts";
 import { grokVoiceFailure } from "../tts/grok.ts";
 import { websocketAccept } from "../streams/ws-bridge.ts";
 import { webSocketSession } from "../streams/ws-session.ts";
@@ -289,6 +295,7 @@ export function createPhoneCallVoice(deps: PhoneCallVoiceDeps) {
       return;
     }
     if (!botId || !checks) { person?.release(); refuse("invalid_start"); return; }
+    if (!provesCaller(start?.identifiedBy)) { person?.release(); refuse("caller_unproven"); return; }
     if (!person || !deps.voice.realtime) { person?.release(); refuse("person_unavailable"); return; }
     /** The line checks before an operation only: it is shown each one, and the words are talk to it. */
     const beforeOperation = typeof start?.v === "number" && start.v >= CALL_VOICE_V;
@@ -515,7 +522,7 @@ function carriedCalls() {
   };
 }
 
-interface StartFrame { type: "start" | "summary"; bot?: unknown; language?: unknown; checks?: unknown; v?: unknown; calls?: unknown; instruction?: unknown; text?: unknown }
+interface StartFrame { type: "start" | "summary"; bot?: unknown; language?: unknown; checks?: unknown; v?: unknown; identifiedBy?: unknown; calls?: unknown; instruction?: unknown; text?: unknown }
 /** The line's answer to one request: whether the bot gets it, the line's own
  * words, and whether the person is confirmed for the whole request an
  * operation belongs to. */

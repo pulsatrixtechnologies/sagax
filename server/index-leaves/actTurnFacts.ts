@@ -41,7 +41,8 @@ function actTurnFacts(threadId: string, generation: string) {
     : undefined;
   return {
     automation: Boolean(request?.automation),
-    guest: host.guestDrivenTurns.get(threadId) === generation,
+    // a text's turn acts for the person it shows once they allow it: each act and setting is their card (D-20261222-102)
+    guest: host.guestDrivenTurns.get(threadId) === generation && host.botmailConfined?.cards?.(threadId) !== true,
     // #5366: taskOwner fills provenPerson for a hand-off, never requestUsable.
     // A Stop or a stale generation must stay unusable even when a task has an owner.
     requestUsable: Boolean(request?.messageId) && request?.stopped !== true && Boolean(request?.generations.has(generation)),

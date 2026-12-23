@@ -64,7 +64,7 @@ export interface InternalBotChatStore {
   isConfidentialThread?(threadId: string): boolean;
   createTask(...args: unknown[]): { threadId: string; title: string } | null | undefined;
   deleteTask(botId: string, threadId: string): void;
-  workThread(botId: string, fromBotId: string, fromThreadId: string): { threadId: string; title?: string } | null | undefined;
+  workThread(botId: string, fromBotId: string, fromThreadId: string, confined?: import("../../shared/confined-by.ts").ConfinedBy): { threadId: string; title?: string } | null | undefined;
 }
 
 export interface InternalBotChatCoordinator {

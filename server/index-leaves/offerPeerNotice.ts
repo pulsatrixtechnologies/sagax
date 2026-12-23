@@ -18,6 +18,7 @@ function offerPeerNotice(child: HandoffView, parent: HandoffView | undefined) {
     ...(sender ? { senderId: sender.id, senderName: sender.name } : {}),
     hops: host.peerNoticeHops.get(child.threadId) ?? 1,
   });
+  Object.assign(event, host.botmailConfined.setOff({ threadId: child.threadId }));
   // 2026-11-02 (second pass): a notice no wake runs for (proactive off, the
   // hop limit, an expired sign-in) used to end there, unseen. The person
   // now reads it in the receiver's own conversation.

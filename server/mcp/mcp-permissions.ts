@@ -145,6 +145,9 @@ export const MCP_PERMISSIONS: readonly McpPermission[] = [
   p("replies:notify", "own", "set_reply_notify"),
   p("people:message", "own", "message_user", "sagax", ["message_person"]),
   p("threads:close", "own", "close_thread"),
+  // #9790: the room thread the bot itself opened, only while it speaks there
+  // (server/routes/internal-rooms-threads.ts); it names no other thread
+  p("threads:rename", "own", "rename_thread"),
   p("voice:note", "own", "send_voice_note"),
   p("voice:end", "own", "end_call"),
   // a call tool (M-20261215-044): written content posted into the call's own conversation

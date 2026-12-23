@@ -95,7 +95,7 @@ export function DesktopStrip({ children }: { children: ReactNode }) {
   const density = useSidebarDensity();
   const customize = useUiCustomize();
   const inlineToggle = customize.active && layout.left === "bots" && density !== "icons";
-  const sidebarInStrip = !inlineToggle && chrome === "mac-inset" && !retro && viewport === "wide" && layout.left !== "drawer";
+  const sidebarInStrip = !inlineToggle && chrome === "mac-inset" && !retro && viewport === "wide";
   const content = useMemo<DesktopState>(() => ({
     ...desktop, sidebarInStrip,
     capabilities: chrome === "win-caption" ? { ...desktop.capabilities, windowChrome: "native" } : desktop.capabilities,

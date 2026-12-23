@@ -996,4 +996,5 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["GET"], path: /^\/api\/scheduled-sends$/ },
   { methods: ["GET"], path: /^\/api\/scheduled-sends\/journal$/ },
   { methods: ["POST"], path: /^\/api\/scheduled-sends\/[\w-]+\/cancel$/ },
+  { methods: ["POST"], path: /^\/api\/groups\/[\w-]+\/scheduled-messages$/ }, // posted later (#9810), under the send route's own posting rule
 ];

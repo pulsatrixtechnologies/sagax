@@ -598,6 +598,15 @@ Keep these rules, covered by `server/pages/published-pages.test.ts`,
   checked on each request) and differs; the frames' `frame-ancestors` is
   then that app origin, and the app origin no longer serves frames. The
   wrappers stay on the app origin (they check the reader's session).
+- Common domain (#6380): `SAGAX_PAGES_PUBLIC_LINKS=1` with the separate
+  origin makes it the public address of pages shared with anyone who has the
+  link: their `url` is `<pages origin>/pages/view/<slug or token>`, and that
+  host also answers their wrapper, shared state, comments, live follow and
+  the reader bar's `/assets/` files, always as a reader who is not signed in
+  (org and private pages: 404, and they keep the app address). The app
+  address keeps answering, and it is where a signed-in reader has Share and
+  Annotate. Off by default (server/pages/page-common-domain.ts, test
+  page-common-domain.test.ts).
 - The app's preview is the reader's path, never a srcdoc: `GET
   /api/pages/:id/versions/:n` answers `previewPath`
   (`/pages/preview/<id>/<n>`, any version for the owner, or the live published
@@ -869,7 +878,7 @@ words mean the same thing, and `propose_page` is the tool. Rules:
 - The words (`src/locales/apps-naming.test.ts`): what a bot makes in Sagax is
   a "page" ("Sagax page" beside a Claude artifact); strings that say "app"
   stay; no string calls it an "Artifact".
-- 2026-12-10 (M-20261210-003, "only pages"): one store, the page registry.
+- 2026-12-10 (M-20261210-003, pages only): one store, the page registry.
   - A page that refreshes itself is a record of `published-pages.json` under
     an `art_` id, private to its person (draft, no link), with `selfRefresh`
     (source, interval), `pinned` (the favorite) and `window` (popped,
@@ -885,8 +894,8 @@ words mean the same thing, and `propose_page` is the tool. Rules:
   - A self-refreshing page's frame carries the data bridge
     (`window.sagax.data`, `onData`). Shared (a link, the organization, an
     invitation, the bot's Library), its readers read the source's stored
-    last data, read only, as of its last refresh (D-20261210-033, "Les
-    dernières données"): nothing runs for them. Its wrapper relays the new
+    last data, read only, as of its last refresh (D-20261210-033, last stored data): nothing runs for them.
+    Its wrapper relays the new
     data its parent app posts (`sagax-artifact-data`) down to the frame
     (`WRAPPER_DATA_RELAY_SOURCE`).
   - One place for every page (D-20261211-001): on desktop and web a page
@@ -897,7 +906,7 @@ words mean the same thing, and `propose_page` is the tool. Rules:
     lease and feeds the wrapper's relay. The artifact side panel, its own
     Library surface and its own window body are gone; a window a bot popped
     out under the page's id draws the page reader too.
-  - One cap (D-20261210-034, "Un seul plafond", `server/pages/page-room.ts`):
+  - One cap (D-20261210-034, a single cap, `server/pages/page-room.ts`):
     a self-refreshing page counts in the person's, the bot's and the
     server's pages and bytes like any page; there is no cap of its own. A
     store moved in above the cap keeps every page; only a new page is

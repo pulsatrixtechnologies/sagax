@@ -36,6 +36,7 @@ export type { PlanFetch, PlanResponse } from "./plan-usage-http.ts";
 export type { PlanAccount, PlanInstance, PlanDriver, PlanWindow, PlanExtra, PlanModelUsage, PlanWindows, PlanRowState, PlanProviderRow, PlanUsageReport, PlanFailure } from "./plan-usage-types.ts";
 
 import { apiKeyRow, directPlanRow } from "./plan-account-rows.ts";
+import { codexCreditBalance } from "./codex-credits.ts";
 import { parseOpenCodeGoUsage, readOpenCodeGoUsage } from "./opencode-usage.ts";
 
 export interface PlanCredential {
@@ -284,7 +285,7 @@ export function parseCodexUsage(body: unknown): PlanWindows {
   const extra = [...assigned.extra];
   if (root) collectCodexNamedLimits(root, models, extra);
   sortModelWindows(models);
-  return { ...assigned, extra, models, plan: planLabel(root?.plan_type ?? root?.plan) };
+  return { ...assigned, extra, models, plan: planLabel(root?.plan_type ?? root?.plan), creditBalance: codexCreditBalance(root?.credits) };
 }
 
 export function parseGrokUsage(credits: unknown, billing?: unknown, settings?: unknown): PlanWindows {
@@ -970,6 +971,7 @@ function okRow(account: PlanAccount, windows: PlanWindows): PlanProviderRow {
     weekly: windows.weekly,
     extra: windows.extra,
     models: windows.models,
+    ...(windows.creditBalance === undefined ? {} : { creditBalance: windows.creditBalance }),
   };
 }
 

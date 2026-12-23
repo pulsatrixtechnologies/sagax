@@ -97,6 +97,7 @@ function GroupCall({ group, members }: { group: Group; members: Bot[] }) {
     member?: Bot;
     routine: boolean;
     skill: boolean;
+    review: boolean;
     submitted: boolean;
   } | null>(null);
   const askedQuestion = useRef<{ requestId: string; member?: Bot } | null>(null);

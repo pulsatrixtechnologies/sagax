@@ -10,6 +10,8 @@ enum class AppearanceSkin(
     val isDark: Boolean,
     val colors: SkinColors,
 ) {
+    SAGAX_DARK("sagax-dark", "Sagax", true, SkinColors("1B1916", "1F1D19", "24211D", "F3EFE6", "B9B2A6", "E0AA3E", "14120F", "B4C48F", "E8997D", "48433A")),
+    SAGAX_LIGHT("sagax-light", "Sagax Light", false, SkinColors("EAE3D3", "EFE9DB", "F4EFE3", "0A0A0B", "5C564B", "8A5A00", "FBF7EE", "46542A", "86331A", "BFB39A")),
     MIDNIGHT("midnight", "Midnight", true, SkinColors("070707", "111111", "262626", "FCFCFC", "FCFCFC99", "1084FE", "FFFFFF", "38D591", "FF5667", "333333")),
     ATELIER("atelier", "Atelier", false, SkinColors("F5F1EB", "FBF8F2", "FFFFFF", "1A1A18", "6B6559", "A05F25", "FFFFFF", "3F6B47", "A33A32", "C8BDA8")),
     FOUNDRY("foundry", "Foundry", true, SkinColors("100E0B", "171410", "1E1A14", "F4EFE4", "B0A696", "D99A3E", "1C150C", "57B078", "E0685E", "3D3529")),
@@ -21,11 +23,16 @@ enum class AppearanceSkin(
     ;
 
     companion object {
-        /** Matches the desktop picker on a fresh install and for invalid old values. */
-        val DEFAULT = MIDNIGHT
+        /** The rows of the picker: following the phone (null, nothing stored) first, then each skin. */
+        val choices: List<AppearanceSkin?> = listOf<AppearanceSkin?>(null) + entries
 
-        fun fromWire(value: String?): AppearanceSkin =
-            entries.firstOrNull { it.wireValue == value } ?: DEFAULT
+        /** The skin a person chose, or null: nothing stored, or a value this build cannot read. */
+        fun fromWire(value: String?): AppearanceSkin? =
+            entries.firstOrNull { it.wireValue == value }
+
+        /** The skin to wear: the chosen one, else Sagax in the phone's own light or dark. */
+        fun resolve(chosen: AppearanceSkin?, phoneDark: Boolean): AppearanceSkin =
+            chosen ?: if (phoneDark) SAGAX_DARK else SAGAX_LIGHT
     }
 }
 

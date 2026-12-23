@@ -37,6 +37,7 @@ function dispatchSecretResume(entry: SecretResumeEntry) {
         host.pendingSecretResumes.set(`${entry.threadId}:${entry.messageId}`, entry);
         return;
       }
+      host.botmailConfined.setOff({ confined: entry.confined }, entry.threadId);
       await host.runGroupMemberTurn(
         current.group.id,
         entry.threadId,
@@ -69,6 +70,7 @@ function dispatchSecretResume(entry: SecretResumeEntry) {
     return;
   }
   const speaker = host.threadContinuationSpeaker(entry.threadId);
+  host.botmailConfined.setOff({ confined: entry.confined }, entry.threadId);
   void host.startTurn(entry.botId, prompt, {
     threadId: entry.threadId,
     cardContinuation: true,
@@ -84,4 +86,13 @@ function dispatchSecretResume(entry: SecretResumeEntry) {
   });
 }
   return dispatchSecretResume;
+}
+
+/** A call that ended, or a purchase, wakes the bot: as what the turn of its row was, however late. */
+export function createWakeFromOutbound(getHost: () => Host) {
+  return (botId: string, threadId: string, messageId: string, prompt: string): void => {
+    const host = getHost();
+    const row = host.store.messageById(threadId, messageId);
+    host.dispatchSecretResume({ botId, threadId, messageId, label: "outbound", outcome: "provided", prompt, ...host.botmailConfined.setOff(row ? { messages: [row] } : { threadId }) });
+  };
 }

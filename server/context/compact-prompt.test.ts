@@ -24,7 +24,7 @@ import { availableTools, catalogProfileFromEnv, compactListed, compactToolsFromE
 import { parseGateSearch, searchedCatalog } from "../mcp/mcp-gate-search.ts";
 import { searchedToolCall, stepToolId } from "../../shared/searched-tool-call.ts";
 import { compactPinsOf, emptyToolKeep, EVIDENCE_SESSIONS, foldToolSession, toolKeepVerdict } from "../tools/tool-keep.ts";
-import { workspaceCwdPrompt, workspaceLocationsPrompt } from "../workspace/workspace.ts";
+import { remoteFolderPrompt, workspaceCwdPrompt, workspaceLocationsPrompt } from "../workspace/workspace.ts";
 
 const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
@@ -131,6 +131,9 @@ describe("compact volatile half", () => {
     expect(one.slice(one.indexOf("Each conversation"))).toBe(whole.slice(whole.indexOf("Each conversation")));
     expect(workspaceCwdPrompt("/w/bot-1/thread-a")).toContain("/w/bot-1/thread-a");
     expect(workspaceCwdPrompt(undefined)).toBe("");
+    // a folder of the connected computer is named as that computer's
+    expect(remoteFolderPrompt("C:\\work")).toContain('"C:\\\\work". It is a path of that computer');
+    expect(remoteFolderPrompt(undefined)).toBe("");
   });
 });
 

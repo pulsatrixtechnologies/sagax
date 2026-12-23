@@ -176,7 +176,7 @@ export interface TaskOpenedBy {
    * Everything that conversation later sends this bot continues here. */
   threadId?: string;
   /** Opened by the server on what a confined turn left: its own turns are confined (server/index-leaves/botmailConfined.ts). */
-  confined?: true;
+  confined?: import("./confined-by.ts").ConfinedBy;
   /** send_to_bot reply "resume" (#3246): the recipient's settled turn
    * wakes the sender in `threadId` with a short return line. */
   reply?: "resume";
@@ -1311,6 +1311,8 @@ export interface WireMessage extends WaitLineField {
   /** The person wrote the line (the message box, the voice, a text message, a notification's reply): the client says
    * so. false: any other send of its own (a button, a suggestion). Absent: a client that does not say, or the server. */
   typed?: boolean;
+  /** A text or a call known only by the number it shows: its turn is confined and asks (botmailConfined.ts). Never beside `typed`. */
+  unproven?: true; /** where it came from (a digest), also on work it handed on */ unprovenBy?: string;
   /** `typed: false`: the message the button pressed is on, when the client says so. */
   pressedOn?: { threadId: string; messageId: string };
   /** A widget press the device performed itself (open_page, open_routine,
@@ -1543,14 +1545,14 @@ export interface OptionCardData extends WaitCardField, CardRecordTextsField {
     tool: string; scope: Record<string, string>; destructive?: "delete" | "bulk" | "external-message"; description: string;
     /** 2026-10-19 ("Toujours permettre" on every card): the card's
      * situation the rule also answers (server/approvals/owner-approval.ts `from`):
-     * an admin's card, a held card, a turn that is not the person's own. */
-    from?: "admin" | "hold" | "origin";
+     * an admin's card, a held card, a turn that is not the person's own, an unproven text or call. */
+    from?: "admin" | "hold" | "origin" | "unproven";
   };
   /** 2026-10-26 (#1065): the second choice of "Toujours permettre", every
    * file of the folder of the one this card reads (and its subfolders).
    * An ordinary card names the file's folder. An admin card names one
    * agent root for a read (`from: "admin"`). */
-  ownerRuleFolder?: { tool: string; scope: Record<string, string>; destructive?: "delete" | "bulk" | "external-message"; description: string; /** the folder rule covers changing files (write, delete), not only reading */ writes?: boolean; /** set when this folder rule answers an admin card */ from?: "admin" | "hold" | "origin" };
+  ownerRuleFolder?: { tool: string; scope: Record<string, string>; destructive?: "delete" | "bulk" | "external-message"; description: string; /** the folder rule covers changing files (write, delete), not only reading */ writes?: boolean; /** set when this folder rule answers an admin card */ from?: "admin" | "hold" | "origin" | "unproven" };
   /** 2026-10-28: the person's own "Ask first" rule that kept this card
    * (whatever the approval level), in its own words, so the waiting line
    * names it. An organization's or a custom rule rides `customRule`. */

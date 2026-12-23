@@ -9,7 +9,7 @@ import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { useLayoutEffect, useRef, useState, type CSSProperties, type Dispatch, type HTMLAttributes, type ReactNode } from "react";
 import { downloadBotZip, showBotZipExport } from "@/lib/bot-zip";
-import { splitBesideMain } from "@/lib/split-view";
+import { splitBesideMain, useSplitPaneShown } from "@/lib/split-view";
 import { CallOverlay } from "../CallView";
 import { ExportTranscriptMenu, type ExportTranscriptMenuProps } from "../ExportTranscriptMenu";
 import { BREADCRUMB_MENU, BreadcrumbTitle } from "./BreadcrumbTitle";
@@ -182,10 +182,10 @@ export function ChatViewHeader({
   const headerZone = useConversationHeaderZone();
   const titleVisible = conversationHeaderTitleVisible(headerZone);
   const controlOrder = conversationHeaderControlOrder(headerZone);
-  // #5985: on the automatic rail and the drawer the reference keeps the
-  // centred pill with one round control at its right (the bot panel). Export,
-  // tasks and Watch stay on the wide layout for that pill.
+  // #5985: on the automatic rail and the drawer the header keeps no Watch
+  // button and no task picker. #10022: its "…" stays, and holds both.
   const narrowHeader = sidebarViewport !== "wide";
+  const splitShown = useSplitPaneShown();
 
   const headerZoneProps = useUiZoneProps("conversationHeader");
   const wrapControl = (id: string, node: ReactNode): ReactNode => {
@@ -249,7 +249,7 @@ export function ChatViewHeader({
       }}
       {...(!remoteClient && showInspector && advanced ? { onToggleInspector: () => dispatch({ type: "toggleInspector" }), inspectorOpen: state.inspectorOpen } : {})}
       {...(dataItem ? { data: dataItem as never } : {})}
-      onSplit={(edge) => splitBesideMain(showThreads ? { kind: "bot", botId: bot.id, threadId: bot.threadId } : { kind: "bot", botId: bot.id }, edge)}
+      {...(splitShown ? { onSplit: (edge: "right" | "bottom") => splitBesideMain(showThreads ? { kind: "bot", botId: bot.id, threadId: bot.threadId } : { kind: "bot", botId: bot.id }, edge) } : {})}
       {...(!showThreads ? { onClearChat: () => startNewTopic(dispatch, bot), clearChatKey: bot.id } : {})}
       {...(threadHead ? { className: DOTS_BAR_BUTTON } : {})}
       {...extra}
@@ -258,15 +258,20 @@ export function ChatViewHeader({
   const grouped = desktop || hideName;
   const groupedMenu = grouped && controlOrder.includes("exportMenu");
   const picker = useThreadsMode() === "header" && controlOrder.includes("tasks");
-  const watchPlace = groupedMenu ? watchScreenPlace(messages, liveTools, place) : null;
+  // The "…" that also holds what the header has no room for: a desktop call or
+  // strip, and a narrow window (#10022). Claude's crumb draws its own, and
+  // takes the Watch row there too.
+  const foldingMenu = groupedMenu || (narrowHeader && !breadcrumb && controlOrder.includes("exportMenu"));
+  const watchPlace = foldingMenu || (narrowHeader && breadcrumb) ? watchScreenPlace(messages, liveTools, place) : null;
+  const watchRow = watchPlace ? { watch: { label: t("chat.watchScreen"), onOpen: () => openScreenPanel(watchPlace) } } : {};
   const access = chatShareState(bot);
   const callShare = hideName && groupedMenu && chatShareOffered(bot, state.config);
-  const exportMenu = groupedMenu ? conversationMenu({
+  const exportMenu = foldingMenu ? conversationMenu({
     ...(callShare ? { share: { label: access.label, icon: <access.Icon size={16} />, onOpen: () => setSharing(true) } } : {}),
-    ...(watchPlace ? { watch: { label: t("chat.watchScreen"), onOpen: () => openScreenPanel(watchPlace) } } : {}),
+    ...watchRow,
     ...(picker ? { taskBot: bot, tasksFirst: controlOrder.indexOf("tasks") < controlOrder.indexOf("exportMenu") } : {}),
-    ...(threadHead ? { extraActions: (close: () => void) => <DotsBarActions bot={bot} controls={null} closeMenu={close} /> } : {}),
-  }) : !breadcrumb && !narrowHeader && (!panelOpen || !showThreads) ? conversationMenu() : null;
+    ...(groupedMenu && threadHead ? { extraActions: (close: () => void) => <DotsBarActions bot={bot} controls={null} closeMenu={close} /> } : {}),
+  }) : !breadcrumb && (!panelOpen || !showThreads) ? conversationMenu() : null;
   // The title's "…" is the same menu: hidden in the header's zone, it leaves
   // the title too (D-20261127-004), and the share pill keeps its own place.
   const crumbMenu = !desktop && breadcrumb && controlOrder.includes("exportMenu");
@@ -302,6 +307,10 @@ export function ChatViewHeader({
     : { botPanel: panelInPane ? null : botPanelButton, exportMenu, liveCall, tasks };
   const orderedControls = controlOrder.map((id) => wrapControl(id, controlById[id] ?? null));
 
+  // Customize adds a handle and Hide to every control: in a narrow window the
+  // title takes its own row, so no header item covers another.
+  const stacked = uiCustomize.active && narrowHeader && !grouped && !breadcrumb;
+
   // The title wears its id outside the mode too (no box of its own there), so
   // a right click on it holds the title, not the whole header (M-20261129-029).
   // During this bot's call the name leaves. The bar takes the center when it
@@ -314,9 +323,11 @@ export function ChatViewHeader({
           zoneId="conversationHeader"
           id="title"
           label={t("ui.customize.item.title")}
+          // In the Customize mode the title gives way, as it does outside it.
+          className={stacked ? "min-w-0 max-w-full" : undefined}
         >
           {callHostHere ? <LiveCall bot={bot} /> : null}
-          {hideName ? null : breadcrumb ? <BreadcrumbTitle bot={bot} config={state.config} menu={crumbMenu ? (share) => conversationMenu({ share, className: BREADCRUMB_MENU }) : undefined} /> : threadHead ? <DotsThreadHead bot={bot} panelOpen={pillPanelOpen} onOpen={onTogglePanel} passive={desktop && !controlOrder.includes("botPanel")} /> : <ProjectConversationTitle bot={bot}>{chatHeader}</ProjectConversationTitle>}
+          {hideName ? null : breadcrumb ? <BreadcrumbTitle bot={bot} config={state.config} menu={crumbMenu ? (share) => conversationMenu({ share, ...watchRow, className: BREADCRUMB_MENU }) : undefined} /> : threadHead ? <DotsThreadHead bot={bot} panelOpen={pillPanelOpen} onOpen={onTogglePanel} passive={desktop && !controlOrder.includes("botPanel")} /> : <ProjectConversationTitle bot={bot}>{chatHeader}</ProjectConversationTitle>}
         </UiMovable>
       );
 
@@ -357,7 +368,7 @@ export function ChatViewHeader({
         // this bar, on the bar's own ground, which hides whatever scrolls
         // there. The transcript keeps its room under the bar either way.
         align={!hideName && (breadcrumb || conversationHeader === "title") ? "start" : "center"}
-        className={breadcrumb ? "border-b border-hairline [&>[data-chat-edge-fade]]:hidden" : undefined}
+        className={breadcrumb ? "border-b border-hairline [&>[data-chat-edge-fade]]:hidden" : stacked ? "flex-wrap" : undefined}
         // Pinned published pages (#5463): chips on the left of the top bar,
         // separate from Library pin / favorite.
         start={desktop && panelGear ? <>{historyArrows}{pinned}</> : pinned}
@@ -366,7 +377,9 @@ export function ChatViewHeader({
         // `relative`.
         center={centerNode}
         centerStyle={headerNoDragStyle}
-        centerClassName={barInHeader ? "pointer-events-none w-full max-w-[min(420px,calc(100%-8rem))]"
+        // `!`: stacked, the title takes the row over the bar's inline max width.
+        centerClassName={stacked ? cn("static w-full !max-w-full basis-full [&_[data-bot-header-label]]:flex-1", conversationHeader !== "title" && "justify-center")
+          : barInHeader ? "pointer-events-none w-full max-w-[min(420px,calc(100%-8rem))]"
           : conversationHeader === "title" || breadcrumb ? undefined : cn(
             "@max-[30rem]/chathead:static @max-[30rem]/chathead:min-w-0",
             // Give the title the space left after the name, so it truncates first.
@@ -383,7 +396,7 @@ export function ChatViewHeader({
         <div
           ref={controlsRef}
           data-chathead-controls
-          className="flex shrink-0 items-center gap-2 @max-[30rem]/chathead:ml-auto @max-[30rem]/chathead:justify-end @min-[30rem]/chathead:col-start-3 @min-[30rem]/chathead:justify-self-end"
+          className={cn(stacked && "max-w-full flex-wrap justify-end", "flex shrink-0 items-center gap-2 @max-[30rem]/chathead:ml-auto @max-[30rem]/chathead:justify-end @min-[30rem]/chathead:col-start-3 @min-[30rem]/chathead:justify-self-end")}
           // The caption buttons sit over the header's right end; drop this
           // icon row 16px (visual only — the header keeps its height) so the
           // buttons clear the 26px overlay while the rest of the layout stays.

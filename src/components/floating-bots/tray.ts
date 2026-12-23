@@ -22,6 +22,8 @@ export interface TrayApproval {
   detail: string;
   /** The card's message. The shared rule reads the question off it. Absent: the row is never grouped. */
   message?: unknown;
+  /** Confirmed only once its whole request was read (lib/request-review.ts): Allow opens the chat. */
+  review?: boolean;
 }
 
 function trayFace(approval: TrayApproval, botId: string): WaitingCardFace {
@@ -43,7 +45,7 @@ function similarNote(count: number): string {
 
 /** What a row stands for, kept by the brain. */
 export type TrayTarget =
-  | { kind: "approval"; botId: string; threadId: string; requestId: string }
+  | { kind: "approval"; botId: string; threadId: string; requestId: string; review?: boolean }
   | { kind: "running"; botId: string; threadId: string | null; canStop: boolean };
 
 const cut = (text: string, max = DETAIL_MAX) => {
@@ -75,8 +77,8 @@ export function buildTray({ botId, list, approvals, loading, now, title }: {
     // The count of folded cards is never cut: the card's own detail gives it the room.
     const note = similarNote(group.folded.length);
     const detail = note ? [cut(approval.detail, Math.max(1, DETAIL_MAX - note.length - 3)), note].filter(Boolean).join(" · ") : cut(approval.detail);
-    items.push({ id, kind: "approval", title: cut(title(approval.tool), 80), detail, canStop: true, canOpen: true });
-    targets.set(id, { kind: "approval", botId, threadId: approval.threadId, requestId: approval.requestId });
+    items.push({ id, kind: "approval", title: cut(title(approval.tool), 80), detail, canStop: true, canOpen: true, ...(approval.review ? { review: true } : {}) });
+    targets.set(id, { kind: "approval", botId, threadId: approval.threadId, requestId: approval.requestId, ...(approval.review ? { review: true } : {}) });
   });
   if (list) {
     const seen = new Set<string>();

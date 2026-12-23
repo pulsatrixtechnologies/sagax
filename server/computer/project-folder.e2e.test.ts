@@ -34,7 +34,8 @@ const rpc = (method: string, params?: unknown): Promise<any> => new Promise((res
  * and shared "site" folder. */
 interface Desktop { token: string; folder: SharedFolder; root: string; id: () => string; close: () => void; /** Writes left before this computer goes away mid-job; -1 never. */ dropAfter: number;
   /** A file this computer refuses to overwrite, as if it changed under the copy. */ refuse: string;
-  sleep: () => Promise<void>; wake: () => Promise<void> }
+  sleep: () => Promise<void>; wake: () => Promise<void>;
+  /** What happens on this computer just before a write lands. */ meanwhile?: (path: string) => void }
 let first: Desktop;
 let second: Desktop;
 
@@ -55,10 +56,11 @@ async function desktop(name: string): Promise<Desktop> {
       if (asleep) return new Response("{}", { status: 503 });
       if (url.endsWith("/poll")) lastPoll = { url, init: request };
       const response = await fetch(url, request);
-      if (!url.endsWith("/poll") || (self.dropAfter < 0 && !self.refuse) || !response.ok) return response;
+      if (!url.endsWith("/poll") || (self.dropAfter < 0 && !self.refuse && !self.meanwhile) || !response.ok) return response;
       const job = await response.clone().json() as any;
       const operation = job?.operation ?? job?.job?.operation;
       if (operation?.action !== "write_file") return response;
+      self.meanwhile?.(operation.path);
       if (self.refuse && operation.path === self.refuse && operation.expected_sha256) {
         operation.expected_sha256 = "0".repeat(64);
         return new Response(JSON.stringify(job), { status: 200, headers: { "content-type": "application/json" } });
@@ -330,6 +332,35 @@ describe.skipIf(process.platform === "win32")("a project folder that follows the
     await tool(second, "run_command", { command: "true" });
     expect(get(second, "p.txt")).toBe("saved work");
     expect(kept()).toHaveLength(1);
+  }, 90_000);
+
+  it("never overwrites an edit made between the scan and the restore", async () => {
+    const kept = () => readdirSync(second.root).filter(entry => entry.startsWith("Other copy (")).map(entry => get(second, `${entry}/p.txt`));
+    await newBot("Late edit tester");
+    put(first, "p.txt", "start");
+    await tool(first, "project_folder");
+    await tool(second, "list_files");
+    put(first, "p.txt", "saved work");
+    await tool(first, "run_command", { command: "true" });
+    second.meanwhile = path => { if (path !== "p.txt") return; second.meanwhile = undefined; put(second, "p.txt", "typed just now", new Date(Date.now() - 60_000)); };
+    expect(said(await tool(second, "list_files"))).toContain("not restored");
+    expect(get(second, "p.txt")).toBe("typed just now");
+    expect(said(await tool(second, "run_command", { command: "true" }))).toContain("two computers");
+    expect([get(second, "p.txt"), ...kept()]).toContain("typed just now");
+  }, 90_000);
+
+  it("never overwrites a file the scan did not list", async () => {
+    await newBot("Unlisted file tester");
+    put(first, "start.txt", "start");
+    await tool(first, "project_folder");
+    await tool(second, "list_files");
+    put(first, "README.md", "saved");
+    await tool(first, "run_command", { command: "true" });
+    // As where names ignore case: the write meets a file the listing never named.
+    second.meanwhile = path => { if (path === "README.md") put(second, "README.md", "another file"); };
+    expect(said(await tool(second, "list_files"))).toContain("not restored");
+    second.meanwhile = undefined;
+    expect(get(second, "README.md")).toBe("another file");
   }, 90_000);
 
   it("has saved a write and a command before the computer goes away", async () => {

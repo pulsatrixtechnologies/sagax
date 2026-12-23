@@ -133,19 +133,24 @@ export async function readSource(opts: Pick<CopyOptions, "request" | "from">, pa
 /** Write one file to the destination under the source's hash and verify what
  * landed. An existing destination file is overwritten, never silently kept:
  * the overwrite carries the file's current hash, so one that changes while
- * the copy runs is refused by the computer itself. */
-export async function writeVerified(opts: Pick<CopyOptions, "request" | "to">, path: string, content: string, sha256: string): Promise<CopiedFile> {
+ * the copy runs is refused by the computer itself.
+ *
+ * `expected` narrows that to what the caller saw: a hash overwrites that
+ * version only, null creates the file and never overwrites one. */
+export async function writeVerified(
+  opts: Pick<CopyOptions, "request" | "to">, path: string, content: string, sha256: string, expected?: string | null,
+): Promise<CopiedFile> {
   const base = { computer_id: opts.to.computer_id, action: "write_file" as const, folder_id: opts.to.folder_id, path, create_parents: true as const };
-  const first = await opts.request({ ...base, content, encoding: "base64" });
+  const first = await opts.request({ ...base, content, encoding: "base64", ...(expected ? { expected_sha256: expected } : {}) });
   const exists = bridgeRefusal(first);
   if (exists === undefined) {
     const written = payload(first, `Writing ${path}`);
     if (String(written.sha256 ?? "") !== sha256) {
       throw refusal(`Hash mismatch for ${path}: the copy landed as ${written.sha256}, not ${sha256}. The copy was refused.`);
     }
-    return { path, bytes: Number(written.bytes ?? Buffer.byteLength(content, "base64")), sha256 };
+    return { path, bytes: Number(written.bytes ?? Buffer.byteLength(content, "base64")), sha256, ...(expected ? { replaced: true } : {}) };
   }
-  if (!/EEXIST|exists/i.test(exists)) {
+  if (expected !== undefined || !/EEXIST|exists/i.test(exists)) {
     // The destination folder is read-only, protected, or the path is not a
     // file there: the computer's own words, naming the file.
     throw refusal(`Writing ${path} on the computer was refused: ${exists}`);

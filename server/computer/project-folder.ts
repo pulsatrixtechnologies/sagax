@@ -317,11 +317,11 @@ async function syncComputer(opts: SyncOptions, state: State, computer: LentCompu
   const persist = () => save(opts.dir, state);
 
   /** One verified write; false when the computer refused that file. */
-  const write = async (path: string, content: string, sha: string): Promise<boolean> => {
+  const write = async (path: string, content: string, sha: string, expected?: string | null): Promise<boolean> => {
     if (!opts.active()) throw new Error("The requesting turn ended");
     try {
       await opts.beforeWrite?.(path);
-      await writeVerified({ request: opts.request, to: { computer_id: computer.id, folder_id: binding.folderId, path: "" } }, path, content, sha);
+      await writeVerified({ request: opts.request, to: { computer_id: computer.id, folder_id: binding.folderId, path: "" } }, path, content, sha, expected);
       return true;
     } catch (error) {
       if ((error as { code?: string }).code !== "copy_refused" && (error as { code?: string }).code !== "safety_blocked") throw error;
@@ -403,7 +403,9 @@ async function syncComputer(opts: SyncOptions, state: State, computer: LentCompu
     if (!folder.write) { failed.push(`${path} (this folder is read-only)`); continue; }
     binding.writing = path;
     persist();
-    if (await write(inFolder(path), blob(opts.dir, entry.sha), entry.sha)) {
+    // Only over the version the scan saw: a later edit, or a file it did not
+    // list, stays as it is and the next comparison looks at it.
+    if (await write(inFolder(path), blob(opts.dir, entry.sha), entry.sha, here[path]?.sha ?? null)) {
       after[path] = { sha: entry.sha };
       binding.base[path] = { sha: entry.sha };
       written += 1;

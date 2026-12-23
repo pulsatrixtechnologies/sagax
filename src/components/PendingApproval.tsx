@@ -16,6 +16,7 @@ import { cn } from "@/lib/cn";
 import { t, tFromServer } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { ProposalBody } from "@/components/ProposalBody";
+import { redactSecretsInText } from "../../shared/redact";
 import { reviewPrintOf, useRequestReview } from "@/lib/request-review";
 import {
   adminWaitingLine,
@@ -26,7 +27,7 @@ import {
   toolApprovalView,
   toolLabel,
 } from "./approval-card-display";
-import { ApprovalFacts } from "./ApprovalFacts";
+import { ApprovalFacts, approvalFacts } from "./ApprovalFacts";
 import { ApprovalHeading, TechnicalDetails } from "./ApprovalParts";
 import { describeApproval, isTechnicalText } from "@/lib/approval-describe";
 import { reviewedSkillSha256 } from "../../shared/skill-request";
@@ -199,6 +200,15 @@ export function Stepper({ index, count, onPrevious, onNext }: { index: number; c
   );
 }
 
+/** Whether a summary line only repeats `whole`: the same words, or their
+ * start cut short with an ellipsis. */
+function saysAgain(summary: string, whole: string | undefined): boolean {
+  if (!whole) return false;
+  const flat = (text: string) => redactSecretsInText(text).replace(/\s+/g, " ").trim();
+  const line = flat(summary);
+  return line === flat(whole) || (line.endsWith("\u2026") && flat(whole).startsWith(line.slice(0, -1).trimEnd()));
+}
+
 export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   pending,
   count,
@@ -284,6 +294,11 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   // the command that runs, on its own line when the summary does not say it
   const heldRule = inline && !card?.customRule && card?.heldRule ? heldByRuleLine(card) : undefined;
   const commandLine = !proposal && visibleText && visibleText.trim() !== view?.summary?.trim() ? visibleText : undefined;
+  // the summary line is dropped where what it says is written whole under it
+  const written = !view?.summary ? []
+    : inline ? [commandLine, ...approvalFacts(view, commandLine).map(([, value]) => value)]
+    : detailsOpen ? [visibleText] : [];
+  const summary = written.some((whole) => saysAgain(view!.summary!, whole)) ? undefined : view?.summary;
   return (
     <CardRecordWords copies={card?.recordTexts}>
     <div
@@ -304,7 +319,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
       {identity && <div className="mb-1 break-words ps-[23px] text-[12px] text-ink-secondary">{identity}</div>}
       <ApprovalHeading
         title={<span aria-live="polite"><CardRecordText text={title} /></span>}
-        summary={view?.summary}
+        summary={summary}
         risk={view?.risk}
         context={commandLine || whoLine || pending.parallelTitle ? (
           <div className="mt-0.5 flex min-w-0 flex-col text-[12px] leading-5 text-ink-tertiary">

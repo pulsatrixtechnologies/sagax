@@ -7,7 +7,7 @@
 // nothing (server/index.ts keptCardRule matches allow rules only).
 
 export interface RuleCardLike {
-  ownerRule?: { from?: "admin" | "hold" | "origin" } | undefined;
+  ownerRule?: { from?: "admin" | "hold" | "origin" | "unproven" } | undefined;
   botActRequest?: unknown;
   cwActionRequest?: unknown;
   outboundRequest?: unknown;

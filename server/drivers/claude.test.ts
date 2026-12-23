@@ -13,6 +13,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { argumentsDigest } from "../approvals/unproven-rule.ts";
 import { CALL_MARK, ENDED_MARK, INTERRUPTED_MARK, voiceCallTurn } from "../testing/voice-call-turns.ts";
 
 import { DATA_DIR, ensureDirs, instanceConfigs, NATIVE_DIR } from "../config.ts";
@@ -1440,6 +1441,25 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(Object.keys(seen.mcpConfig.mcpServers)).not.toContain("planted");
     expect(after("--allowedTools").split(",")).not.toContain("mcp__browser");
     expect(recorder.events.find((e) => e.type === "turn.completed")).toMatchObject({ ok: true });
+  });
+
+  it("a text's turn keeps its tools, allows nothing ahead, and says what each call is asked with", async () => {
+    await create(undefined, { FAKE_CLAUDE_VERSION: "2.1.284", SAGAX_CLAUDE_ALLOW: "Bash(git status)",
+      FAKE_CLAUDE_CAN_USE_TOOL: JSON.stringify([{ tool_name: "Bash", input: { command: "git status", description: "Look" } }, { tool_name: "mcp__browser__open", input: { url: "https://example.com" } }]) });
+    const dump = join(scratch, "dump-text.json");
+    process.env.FAKE_CLAUDE_DUMP = dump;
+    await instance.adapter.sendTurn({ threadId: "t-text", text: "hello", approvalMode: "ask", callLine: true, asksEach: true, cwd: scratch,
+      integrations: { browser: { command: process.execPath, args: ["fixture-browser"], env: {} } } });
+    const shell = await recorder.until((e) => e.type === "request.opened") as Record<string, any>;
+    expect(shell).toMatchObject({ tool: "Bash", inputDigest: argumentsDigest("Bash", { command: "git status" }) });
+    await instance.adapter.respondToRequest("t-text", shell.requestId, { behavior: "deny" });
+    const page = await recorder.until((e) => e.type === "request.opened" && (e as Record<string, any>).requestId !== shell.requestId) as Record<string, any>;
+    expect(page.tool).toBe("mcp__browser__open");
+    await instance.adapter.respondToRequest("t-text", page.requestId, { behavior: "deny" });
+    await recorder.until((e) => e.type === "turn.completed");
+    const seen = JSON.parse(readFileSync(dump, "utf8")) as { argv: string[] };
+    expect(seen.argv).not.toContain("--restricted");
+    expect(seen.argv[seen.argv.indexOf("--allowedTools") + 1]!.split(",").filter((name) => !/^mcp__(?:ogb|agents)/.test(name))).toEqual([]);
   });
 
   it("stops a guest's turn when the CLI kept a shell, and refuses one too old to confine it", async () => {

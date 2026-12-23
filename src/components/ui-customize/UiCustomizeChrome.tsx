@@ -55,6 +55,7 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
   const hiddenEntries = useMemo(() => {
     const rows: { zoneId: ZoneId; id: string; label: string; zoneLabel: string }[] = [];
     for (const zoneId of ZONE_IDS) {
+      if ((zoneId === "appearanceChoices" || zoneId === "reviewChoices") && layout.settingsChoices !== "tiles") continue;
       if ((zoneId === "tableTools" || zoneId === "codeTools") && layout.richBlockTools !== "reveal") continue;
       const zone = api.draft.zones[zoneId];
       for (const id of zone.hidden) {
@@ -68,7 +69,7 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
       }
     }
     return rows;
-  }, [api.draft, composer, layout.richBlockTools]);
+  }, [api.draft, composer, layout.settingsChoices, layout.richBlockTools]);
 
   if (!api.active) return null;
   if (typeof document === "undefined" || !document.body) return null;

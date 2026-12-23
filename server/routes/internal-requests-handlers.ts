@@ -17,7 +17,7 @@ const routineRequestSourceSchema = {
   fromBotId: z.string().min(1).max(128),
   fromThreadId: z.string().min(1).max(128),
   // 2026-10-20: the person's words, when they asked their Primary Bot now
-  quote: z.string().max(600).optional(),
+  quote: z.string().max(600).optional(), ownerConfirms: z.literal(true).optional(), // the bot asks for the card its owner answers by hand (routine-origin.ts)
 };
 
 const routineRequestEnvelopeSchema = z.discriminatedUnion("action", [
@@ -565,7 +565,7 @@ export async function handleInternalRequestsEarly(deps: InternalRequestsDeps, ct
         canCommit: () => deps.isActive(capability),
         // a safety hold keeps its card; a quote that did not prove the ask
         // loses its fast path but never Full access (grantAfterQuote, 2026-11-08)
-        ...(routineSafety?.kind === "hold" ? { explicitConfirm: true } : {}),
+        ...(routineSafety?.kind === "hold" || body.ownerConfirms === true ? { explicitConfirm: true } : {}),
         ...(body.quote !== undefined && typeof askedProof === "string" ? { quoteRefused: true } : {}),
       }),
     );
@@ -579,7 +579,7 @@ export async function handleInternalRequestsEarly(deps: InternalRequestsDeps, ct
     }
     // 2026-10-19 ("Toujours permettre" on every card): never under a
     // safety hold; otherwise the person's kept rule settles the card
-    const byRule = proposed.state !== "applied" && proposed.messageId && routineSafety?.kind !== "hold"
+    const byRule = proposed.state !== "applied" && proposed.messageId && routineSafety?.kind !== "hold" && body.ownerConfirms !== true
       ? deps.settleProposalByRule(from, fromThreadId, { requestId: proposed.requestId, messageId: proposed.messageId }, (args) => deps.resolveRoutine(args))
       : undefined;
     if (byRule) {

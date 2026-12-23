@@ -6,6 +6,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import { WIDGET_DOCUMENT_MESSAGE, WIDGET_LOADED_MESSAGE } from "@/lib/rich-blocks";
 import { WIDGET_THEME_MESSAGE } from "@/lib/widget-kit";
 import { WidgetFrame } from "./WidgetFrame";
 
@@ -41,7 +42,7 @@ describe("WidgetFrame", () => {
     document.documentElement.style.setProperty("--color-ink", "#f5f5f5");
     const host = mount("<div class=\"card\">x</div>");
     const iframe = host.querySelector("iframe")!;
-    const srcdoc = iframe.getAttribute("srcdoc") ?? "";
+    const srcdoc = iframe.getAttribute("data-widget-document") ?? "";
     expect(srcdoc).toContain("--card:#161616");
     expect(srcdoc).toContain("--foreground:#f5f5f5");
     expect(iframe.getAttribute("sandbox")).toBe("allow-scripts");
@@ -70,7 +71,7 @@ describe("WidgetFrame", () => {
     document.documentElement.style.setProperty("--color-panel", "#161616");
     const host = mount("<p>x</p>");
     const iframe = host.querySelector("iframe")!;
-    const srcdoc = iframe.getAttribute("srcdoc");
+    const srcdoc = iframe.getAttribute("data-widget-document");
     const post = vi.fn();
     Object.defineProperty(iframe, "contentWindow", { configurable: true, value: { postMessage: post } });
 
@@ -90,7 +91,25 @@ describe("WidgetFrame", () => {
     expect(post.mock.calls.at(-1)?.[1]).toBe("*");
     // same frame, same document: the widget keeps its state
     expect(host.querySelector("iframe")).toBe(iframe);
-    expect(iframe.getAttribute("srcdoc")).toBe(srcdoc);
+    expect(iframe.getAttribute("data-widget-document")).toBe(srcdoc);
     expect(iframe.style.colorScheme).toBe("light");
+  });
+
+  it("gives its document to the page around it, never to the app's own, and resets when it leaves", async () => {
+    const host = mount("<p>x</p>");
+    const iframe = host.querySelector("iframe")!;
+    expect(iframe.getAttribute("src")).toMatch(/^\/widget-frame\.html#(light|dark)$/);
+    expect(iframe.hasAttribute("srcdoc")).toBe(false);
+    const contentWindow = { postMessage: vi.fn() };
+    Object.defineProperty(iframe, "contentWindow", { configurable: true, value: contentWindow });
+    await act(async () => { iframe.dispatchEvent(new Event("load")); });
+    expect(contentWindow.postMessage.mock.calls.map(([message]) => message)).toEqual([expect.objectContaining({ type: WIDGET_DOCUMENT_MESSAGE, html: iframe.getAttribute("data-widget-document") })]);
+    const loaded = (again: boolean) => act(async () => { window.dispatchEvent(new MessageEvent("message", { source: contentWindow as never, data: { type: WIDGET_LOADED_MESSAGE, again } })); });
+    await loaded(false);
+    expect(contentWindow.postMessage.mock.calls.at(-1)![0]).toMatchObject({ type: WIDGET_THEME_MESSAGE });
+    expect(host.querySelector('[role="alert"]')).toBeNull();
+    await loaded(true);
+    expect(host.querySelector('[role="alert"]')).not.toBeNull();
+    expect(host.querySelector("iframe")).not.toBe(iframe);
   });
 });

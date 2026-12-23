@@ -19,6 +19,7 @@ export interface UnauthHealthBrandRouteDeps {
   /** Spread into the stranger /api/health body (app + product + version).
    * #1996: version is the Sagax release people know (forkVersion). */
   healthIdentity: { readonly app: string; readonly product: string; readonly version: string };
+  /** The brand as the page reads it (server/brand.ts brandForPage). */
   loadBrand(): unknown;
 }
 
@@ -53,7 +54,7 @@ export function createUnauthHealthBrandRoutes(deps: UnauthHealthBrandRouteDeps):
       return json(res, 200, { ...deps.healthIdentity });
     }
     if (method === "GET" && path === "/api/brand" && !auth) {
-      return json(res, 200, deps.loadBrand());
+      return json(res, 200, await deps.loadBrand());
     }
     return PASS;
   };

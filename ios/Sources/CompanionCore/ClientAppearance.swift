@@ -70,8 +70,9 @@ extension CompanionClient {
             let values = ComputerAppearance.written(values, over: stored, personRecord: false).values
             var body: [String: String] = [:]
             for key in keys { body[key] = values[key] }
-            // the HD mascots switch kept there stays
+            // the HD mascots switch and the voice preference kept there stay
             body[DesktopAppearanceKeys.hdMascots] = stored[DesktopAppearanceKeys.hdMascots]
+            body[VoiceModeSettings.storageKey] = stored[VoiceModeSettings.storageKey]
             try await send(makeRequest("PUT", "/api/me/appearance", encodedBody: DesktopAppearanceBody(preferences: body)))
         }
     }

@@ -312,6 +312,32 @@ describe("catalog speech routes", () => {
     expect(realtime.openUpstream).not.toHaveBeenCalled();
   });
 
+  // #10208: the iPhone and iPad follow this verdict instead of a rule of their own
+  it("answers how a call runs with the person's and the bot's choice", async () => {
+    const vendor = { listVoices: async () => [], synthesizeStream: vi.fn() };
+    const { call } = harness({
+      orgMeansForMembers: () => true, serverKey: () => ORG_KEY, realtime: { openUpstream: vi.fn(), session: vi.fn() },
+      mediaSourcesFor: async () => [computer], elevenlabs: vendor,
+      providerKeys: (provider: string) => provider === "elevenlabs" ? [{ key: OWN_KEY, via: "speaker-key", source: "voice-key", last4: "c0Je", provider, payerPrincipalId: "p-ada" }] : [],
+      preference: () => ({ tts: "computer", bots: { "b-quasar": { tts: "elevenlabs" } } }),
+    } as unknown as Options);
+    const status = async (query = "") => (await call({ method: "GET", path: `/api/bots/b-quasar/voice/status${query}` })).body;
+    // the bot's own choice, then what this request asks for
+    expect(await status()).toMatchObject({ chosen: { tts: "elevenlabs", stt: "auto" }, call: { kind: "local", tts: "elevenlabs", stt: "xai", canFallback: true } });
+    expect(await status("?tts=computer&stt=computer")).toMatchObject({ chosen: { tts: "computer", stt: "computer" }, call: { kind: "local", tts: "computer", stt: "computer", canFallback: true } });
+    expect((await status("?tts=auto&stt=auto")).call).toEqual({ kind: "realtime", localUnavailable: false });
+    expect((await status("?tts=auto&stt=auto&ttsBackup=computer&sttBackup=computer")).call).toMatchObject({ kind: "realtime", backup: { tts: "computer", stt: "computer" } });
+    // a server that is not listed any more: the realtime voice, and the client names the choice that could not serve
+    expect(await status("?tts=server:gone&stt=auto")).toMatchObject({ chosen: { tts: "server:gone" }, call: { kind: "realtime", localUnavailable: true } });
+  });
+
+  it("answers no call when the chosen computer is away and nothing else serves the person", async () => {
+    const { call } = harness({ serverKey: () => undefined, mediaSourcesFor: async () => [], preference: () => ({ tts: "computer", stt: "computer" }) });
+    const { body } = await call({ method: "GET", path: "/api/bots/b-quasar/voice/status" });
+    expect(body).toMatchObject({ available: false, chosen: { tts: "computer", stt: "computer" } });
+    expect(body).not.toHaveProperty("call");
+  });
+
   it.each(["computer", "server:studio"])("serves both call roles through %s without a cloud key", async (provider) => {
     const source = { ...computer, id: provider, payer: "me" as const, key: undefined };
     const { call, xai, usage } = harness({ serverKey: () => undefined, mediaSourcesFor: async () => [source] });
@@ -612,6 +638,7 @@ describe("voice mode routes", () => {
     // Shared speech keys now advertise reply synthesis as well.
     expect(out.body).toEqual({
       provider: "xai", available: true, readAloud: true, realtime: false, organization: true, via: "speaker-key", duplex: true,
+      chosen: { tts: "auto", stt: "auto" },
       key: { source: "perspicax-key", last4: "c0Je" },
       keys: [{ source: "perspicax-key", last4: "c0Je" }, { source: "org-key", last4: "t6Yb" }],
       providers: { tts: ["xai"], stt: ["xai"] }, tts: "xai", stt: "xai",
@@ -622,7 +649,7 @@ describe("voice mode routes", () => {
   it("refuses with an access card for that person when no key serves them", async () => {
     const { call, xai } = harness({ serverKey: () => undefined });
     const status = await call({ method: "GET", path: "/api/bots/b-quasar/voice/status" });
-    expect(status.body).toEqual({ provider: "xai", available: false, organization: true, duplex: true, refusal: { cause: "no_credentials", keysUrl: "https://perspicax.example.test/console/keys" } });
+    expect(status.body).toEqual({ provider: "xai", available: false, organization: true, duplex: true, chosen: { tts: "auto", stt: "auto" }, refusal: { cause: "no_credentials", keysUrl: "https://perspicax.example.test/console/keys" } });
     const speak = await call({ method: "POST", path: "/api/bots/b-quasar/voice/speak", body: { text: "hello" } });
     expect(speak.status).toBe(403);
     expect(speak.body).toMatchObject({ code: "voice_no_access", cause: "no_credentials", card: { kind: "access", keysUrl: "https://perspicax.example.test/console/keys" } });
@@ -1106,7 +1133,7 @@ describe("voice mode uses the key that has funds (2026-10-28)", () => {
     const { call } = harness({ organization: false, speaker: () => ({ principalId: "" }) });
     const out = await call({ method: "GET", path: "/api/bots/b-quasar/voice/status" });
     // Shared speech keys now advertise reply synthesis as well.
-    expect(out.body).toEqual({ provider: "xai", available: true, readAloud: true, realtime: false, via: "server", duplex: true, key: { source: "server", last4: "t6Yb" }, keys: [{ source: "server", last4: "t6Yb" }], providers: { tts: ["xai"], stt: ["xai"] }, tts: "xai", stt: "xai" });
+    expect(out.body).toEqual({ provider: "xai", available: true, readAloud: true, realtime: false, via: "server", duplex: true, chosen: { tts: "auto", stt: "auto" }, key: { source: "server", last4: "t6Yb" }, keys: [{ source: "server", last4: "t6Yb" }], providers: { tts: ["xai"], stt: ["xai"] }, tts: "xai", stt: "xai" });
   });
 
   const ACCOUNT = "grk-ACCOUNTfake1Aa2Bb3Cc4Dd";

@@ -153,7 +153,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 - A computer or compatible server serves speech or dictation when the person selects it for that role, for themselves or their bot. Auto keeps the existing vendor and installed-voice order (D-20261119-027).
 - At the spending cap, voice from a local source goes on through the person's own computer or a computer shared with them. Paid voice stays blocked (D-20261202-015, D-20261203-023).
-- A desktop or web call with a selected computer or compatible speech server uses that source through the bot conversation; one notice if unreachable, then the realtime voice (2026-12-04, #6312).
+- A desktop, web, iPhone, iPad or car call with a selected computer or compatible speech server uses that source through the bot conversation; one notice if unreachable, then the realtime voice. One rule decides (`shared/voice-call-route.ts`); native apps follow the server's answer, never a copy (2026-12-04, #6312, 2026-12-22, #10208).
 - Never show a message's content on the car's screen (2026-10-30).
 - CarPlay template changes wait for acknowledgment or visible stack changes. The voice screen is presented, never pushed. After edits, run the scene and call controller tests (`docs/ios-carplay.md`, #5989, #6008).
 - Apple Watch push-to-talk reuses the app's recorder, speech to text and read-aloud in the bot's voice; never a second voice stack on the watch (2026-11-20, #5129).

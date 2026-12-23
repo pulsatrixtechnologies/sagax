@@ -366,8 +366,12 @@ describe.skipIf(process.platform === "win32")("a project folder that follows the
   const keptDir = (computer: Desktop) => readdirSync(computer.root).find(entry => entry.startsWith("Other copy ("))!;
   const keptFiles = (computer: Desktop) => readdirSync(join(computer.root, keptDir(computer))).sort();
 
-  it("never overwrites a file inside the kept copy", async () => {
+  /** A disk that ignores case cannot hold the two spellings this test sets up. */
+  const ignoresCase = () => { put(first, "case-probe", "x"); const same = existsSync(join(first.root, "CASE-PROBE")); rmSync(join(first.root, "case-probe")); return same; };
+
+  it("never overwrites a file inside the kept copy", async context => {
     await newBot("Two spellings tester");
+    if (ignoresCase()) context.skip();
     put(first, "README.md", "upper");
     put(first, "Readme.md", "mixed");
     await tool(first, "project_folder");
@@ -397,6 +401,62 @@ describe.skipIf(process.platform === "win32")("a project folder that follows the
     expect(said(await tool(second, "list_files"))).toContain("two computers");
     expect(keptFiles(second)).toEqual(["a.txt", "b.txt"]);
     expect(get(second, `${keptDir(second)}/a.txt`)).toBe("saved work");
+  }, 120_000);
+
+  const connected = (computer: Desktop) => expect.poll(async () => (await rpc("tools/call", { name: "list_shared_computers", arguments: {} })).result.content[0].text, { timeout: 30_000 }).toContain(computer.id());
+
+  it("applies a win of the resumed computer once, not again after an interrupted restore", async () => {
+    await newBot("Resumed win tester");
+    put(first, "f.txt", "v1");
+    await tool(first, "project_folder");
+    await tool(second, "list_files");
+    put(first, "f.txt", "from the first", new Date(Date.now() + 60_000));
+    put(first, "new.txt", "new");
+    await tool(first, "run_command", { command: "true" });
+    put(second, "f.txt", "from the second", new Date(Date.now() + 120_000));
+    // The second wins, then goes away while new.txt is restored.
+    second.meanwhile = path => { if (path === "new.txt") second.dropAfter = 0; };
+    expect(said(await tool(second, "list_files"))).toContain("offline");
+    second.meanwhile = undefined;
+    await tool(first, "run_command", { command: "true" });
+    expect(get(first, "f.txt")).toBe("from the second");
+    put(first, "f.txt", "later work", new Date(Date.now() + 180_000));
+    await tool(first, "run_command", { command: "true" });
+    await connected(second);
+    expect(said(await tool(second, "list_files"))).toContain("changed on two computers");
+    expect(get(second, "f.txt")).toBe("later work");
+    await tool(first, "list_files");
+    expect(get(first, "f.txt")).toBe("later work");
+  }, 150_000);
+
+  it("keeps a file and a folder of the same name in one kept copy", async () => {
+    await newBot("File and folder tester");
+    put(first, "a", "a file");
+    put(first, "f.txt", "v1");
+    await tool(first, "project_folder");
+    put(second, "a/x.txt", "in a folder");
+    await tool(second, "list_files");
+    put(first, "f.txt", "from the first", new Date(Date.now() + 60_000));
+    await tool(first, "run_command", { command: "true" });
+    put(second, "f.txt", "from the second", new Date(Date.now() + 120_000));
+    const notes = said(await tool(second, "list_files"));
+    expect(notes).not.toContain("could not be kept");
+    expect(notes).toContain("changed on two computers");
+    expect(keptFiles(second)).toEqual(["a", "a (2)", "f.txt"]);
+  }, 90_000);
+
+  it("tells the person about an edit made on a file whose restore was interrupted, keeping a dot name", async () => {
+    await newBot("Unfinished tester");
+    put(first, ".env", "SITE=1");
+    await tool(first, "project_folder");
+    second.meanwhile = path => { if (path === ".env") second.dropAfter = 0; };
+    expect(said(await tool(second, "list_files"))).toContain("offline");
+    second.meanwhile = undefined;
+    put(second, ".env", "SITE=2");
+    await connected(second);
+    const notes = said(await tool(second, "list_files"));
+    expect(notes).toContain("unfinished");
+    expect(notes).toContain("Tell the person");
   }, 120_000);
 
   it("has saved a write and a command before the computer goes away", async () => {

@@ -63,6 +63,8 @@ interface Binding {
   writing?: string;
   /** A two-copy case not finished yet. */
   aside?: { dir: string; winner: "saved" | "local"; done: boolean; /** This computer's files as they were kept. */ kept?: Record<string, string> };
+  /** What the person must still be told, until a comparison completes. */
+  tell?: string[];
   /** The turn that last brought this computer in step. */
   turn?: string;
 }
@@ -208,11 +210,12 @@ export async function followProjectFolder(opts: SyncOptions): Promise<string[]> 
     const before = opts.computers.find((entry) => entry.id === last.id);
     const bound = before && bind(state, before);
     if (before && bound) {
-      try { notes.push(...await syncComputer(opts, state, before, bound)); }
+      try { notes.push(...await syncComputer(opts, state, before, bound)); delete bound.tell; }
       catch { notes.push(`Project folder: ${before.name} could not be read just now, so its last saved copy is used.`); }
     }
   }
   notes.push(...await syncComputer(opts, state, computer, binding));
+  delete binding.tell;
   binding.turn = opts.turn;
   state.last = { id: computer.id, name: computer.name };
   save(opts.dir, state);
@@ -333,7 +336,7 @@ async function syncComputer(opts: SyncOptions, state: State, computer: LentCompu
    * a kept copy resumed, anything else gets a free name beside it. */
   const keepAt = async (path: string, content: string, sha: string): Promise<boolean> => {
     for (let number = 1; ; number += 1) {
-      const name = number === 1 ? path : path.replace(/(\.[^./]*)?$/, ` (${number})$1`);
+      const name = number === 1 ? path : path.replace(/((?<=[^/])\.[^./]*)?$/, ` (${number})$1`);
       const before = failed.length;
       if (await write(name, content, sha, null)) return true;
       if (!/EEXIST|already exists/i.test(failed.at(-1) ?? "")) return false;
@@ -352,7 +355,10 @@ async function syncComputer(opts: SyncOptions, state: State, computer: LentCompu
   const half = binding.writing;
   if (half && here[half] && here[half]!.sha !== state.files[half]?.sha && here[half]!.sha !== binding.base[half]?.sha) {
     const dir = await keptCopyDir(opts, computer.id, binding, `${computer.name}, unfinished`, now());
-    if (await keep(half, dir)) binding.base[half] = here[half]!;
+    if (await keep(half, dir)) {
+      binding.base[half] = here[half]!;
+      (binding.tell ??= []).push(`Project folder: "${half}" was changed while its restore was unfinished; that version is kept in "${under(folder.name, dir)}". Tell the person.`);
+    }
   }
   delete binding.writing;
 
@@ -386,7 +392,8 @@ async function syncComputer(opts: SyncOptions, state: State, computer: LentCompu
     if (!aside.done) {
       // The whole other copy lands before anything is overwritten.
       if (aside.winner === "saved") for (const path of Object.keys(here)) await keep(path, aside.dir);
-      else for (const [path, entry] of Object.entries(state.files)) await keepAt(under(aside.dir, path), blob(opts.dir, entry.sha), entry.sha);
+      // Deepest first: a file named like a folder then gets a name beside it.
+      else for (const [path, entry] of Object.entries(state.files).sort(([a], [b]) => b.split("/").length - a.split("/").length)) await keepAt(under(aside.dir, path), blob(opts.dir, entry.sha), entry.sha);
       if (failed.length) throw new Error(`The other copy could not be kept, so nothing was overwritten: ${failed.join("; ")}`);
       aside.done = true;
       aside.kept = Object.fromEntries(Object.entries(here).map(([path, entry]) => [path, entry.sha]));
@@ -403,7 +410,14 @@ async function syncComputer(opts: SyncOptions, state: State, computer: LentCompu
       ? Object.keys(here).filter((path) => state.files[path] || here[path]!.sha !== binding.base[path]?.sha)
       : changed.filter((path) => !state.files[path]);
     for (const path of taken) take(path);
-    notes.push(`Project folder: it changed on two computers since the last save. The most recent copy is now the folder; the other one is kept beside it in "${under(folder.name, aside.dir)}". Nothing was deleted. Tell the person.`);
+    (binding.tell ??= []).push(`Project folder: it changed on two computers since the last save. The most recent copy is now the folder; the other one is kept beside it in "${under(folder.name, aside.dir)}". Nothing was deleted. Tell the person.`);
+    // A win of this computer is applied once. An interrupted restore then
+    // resumes as an ordinary comparison, over whatever was saved meanwhile.
+    if (aside.winner === "local") {
+      binding.base = { ...binding.base, ...here };
+      delete binding.aside;
+      persist();
+    }
   } else {
     for (const path of changed) take(path);
   }
@@ -433,6 +447,7 @@ async function syncComputer(opts: SyncOptions, state: State, computer: LentCompu
   delete binding.aside;
   persist();
 
+  notes.push(...binding.tell ?? []);
   if (written) notes.push(`Project folder: ${written} file(s) brought up to date on ${computer.name} in "${under(folder.name, binding.path)}".`);
   if (failed.length) notes.push(`Project folder: not restored on ${computer.name}: ${failed.join("; ")}`);
   if (found.skipped.length) notes.push(`Project folder: these do not follow from ${computer.name}: ${found.skipped.join("; ")}`);

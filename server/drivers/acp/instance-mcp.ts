@@ -115,7 +115,7 @@ export function createAcpMcp(deps: AcpMcpDeps) {
             tool: "other",
             summary: `${mcpTool}${preview}`.slice(0, 200),
             mcpTool,
-            ...(typeof ask.review === "string" && ask.review ? { input: ask.review.slice(0, 2000), inputDigest: argumentsDigest({ review: ask.review }) } : {}),
+            ...(typeof ask.review === "string" && ask.review ? { input: ask.review.slice(0, 2000), inputDigest: argumentsDigest(mcpTool, { review: ask.review }) } : {}),
             sagaxGate: true,
             approvalScope: current.controlsHost ? "local-computer" : undefined,
             // never a session-wide grant: every call is its own card

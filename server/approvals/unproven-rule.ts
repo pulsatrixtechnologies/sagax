@@ -17,11 +17,14 @@ export const EXACT_SOURCE_KEY = "source";
 
 const digest = (value: unknown): string => createHash("sha256").update(canonicalJson(value)).digest("hex").slice(0, 32);
 
-/** Every argument of an engine's call, as one digest. An engine writes new words beside each command (`description`):
- * they say nothing of what runs, so they are left out. A driver that holds the arguments whole sends it with its ask
+/** The engine's own shell, which writes new words beside each command (`description`): they say nothing of what runs. A
+ * connector's tool always carries its server's name (`mcp__server__tool`), so none is ever read as this one. */
+const ENGINE_SHELL = "Bash";
+
+/** Every argument of an engine's call, as one digest; only the words of the engine's own shell are left out. A driver that holds the arguments whole sends it with its ask
  * (`inputDigest`), since what a card shows of them can be masked or cut. */
-export function argumentsDigest(args: Record<string, unknown>): string {
-  if (typeof args.command !== "string" && typeof args.cmd !== "string") return digest(args);
+export function argumentsDigest(tool: string | undefined, args: Record<string, unknown>): string {
+  if (tool !== ENGINE_SHELL || typeof args.command !== "string") return digest(args);
   const { description: _words, ...rest } = args;
   return digest(rest);
 }
@@ -31,7 +34,7 @@ export function argumentsDigest(args: Record<string, unknown>): string {
  * kept for one, and none answers it. */
 export function exactCall(call: { tool: string; input?: string; cwd?: string; inputDigest?: string }): string | null {
   const args = parseArgs(call.input);
-  const known = call.inputDigest ?? (args && !previewIsPartial(call.input!) ? argumentsDigest(args) : null);
+  const known = call.inputDigest ?? (args && !previewIsPartial(call.input!) ? argumentsDigest(call.tool, args) : null);
   return known === null ? null : digest({ tool: call.tool, args: known, cwd: call.cwd?.trim() ?? "" });
 }
 

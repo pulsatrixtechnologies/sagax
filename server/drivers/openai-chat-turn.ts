@@ -790,7 +790,7 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
             // A phone call's turn asks for Messages too: its reads are the person's (voice/call-line-check.ts).
             // the call's id rides on the ask, so the card pairs with this row
             // by id, never by position (D-20261215-013)
-            const asked = shown.ask || (callLineTurn(turn) && shown.mcpTool?.startsWith("messages__") === true) ? await approval.askWithSource(shown.title, shownPreview ?? "This tool has no arguments.", shown.grant, shown.mcpTool, call.id, argumentsDigest(shown.input as Record<string, unknown>)) : undefined;
+            const asked = shown.ask || (callLineTurn(turn) && shown.mcpTool?.startsWith("messages__") === true) ? await approval.askWithSource(shown.title, shownPreview ?? "This tool has no arguments.", shown.grant, shown.mcpTool, call.id, argumentsDigest(shown.mcpTool ?? shown.title, shown.input as Record<string, unknown>)) : undefined;
             const allowed = asked?.allowed ?? true;
             abort.signal.throwIfAborted();
             emit({ ...base(turn.threadId, turnId), type: "item.started", itemType: "tool", itemId: call.id,
@@ -802,7 +802,7 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
               // gets the same approval decision as any call of that tool
               result = await tools.execute(call.function.name, args as Record<string, unknown>, abort.signal, async (renamed) => {
                 const renamedPreview = renamed.input === args ? inputPreview : preview(renamed.input);
-                const again = renamed.ask ? await approval.askWithSource(renamed.title, renamedPreview ?? "This tool has no arguments.", renamed.grant, renamed.mcpTool, call.id, argumentsDigest(renamed.input as Record<string, unknown>)) : undefined;
+                const again = renamed.ask ? await approval.askWithSource(renamed.title, renamedPreview ?? "This tool has no arguments.", renamed.grant, renamed.mcpTool, call.id, argumentsDigest(renamed.mcpTool ?? renamed.title, renamed.input as Record<string, unknown>)) : undefined;
                 abort.signal.throwIfAborted();
                 if (again?.allowed === false) { denials.push(renamed.title); gateRefused = gateRefusal(again.source); }
                 return again?.allowed ?? true;

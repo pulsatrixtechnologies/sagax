@@ -215,7 +215,7 @@ s.handleServerRequest = (msg: any) => {
     ...(remoteArgs ? { mcpTool: "agents__remote_session_exec", input: askInputDetail(remoteArgs, 50_000) }
       : runs ? { input: JSON.stringify(params._meta?.tool_params?.arguments ?? {}) } : {}),
     ...(isLegacyMcpPermission && params._meta?.tool_params && typeof params._meta.tool_params === "object"
-      ? { inputDigest: argumentsDigest(runs ? params._meta.tool_params.arguments ?? {} : params._meta.tool_params) } : {}),
+      ? { inputDigest: argumentsDigest(tool, runs ? params._meta.tool_params.arguments ?? {} : params._meta.tool_params) } : {}),
     command: method === "execCommandApproval" || method === "item/commandExecution/requestApproval"
       ? permissionCommand(params.command, params.cwd ?? (
         // Helpers may have a different workspace from their parent.

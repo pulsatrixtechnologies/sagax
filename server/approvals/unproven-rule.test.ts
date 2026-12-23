@@ -19,7 +19,7 @@ const TEXT = unprovenSourceOf("+15145550101", "sms");
 type Asked = Pick<RuleCall, "tool"> & { args?: Record<string, unknown>; cwd?: string };
 
 const call = ({ tool, args, cwd }: Asked, unprovenBy?: string): RuleCall => ({
-  ownerId: ADA, botOwnerId: ADA, botId: BOT, tool, ...(args ? { input: JSON.stringify(args), inputDigest: argumentsDigest(args) } : {}), ...(cwd ? { cwd } : {}), ...(unprovenBy ? { unprovenBy } : {}),
+  ownerId: ADA, botOwnerId: ADA, botId: BOT, tool, ...(args ? { input: JSON.stringify(args), inputDigest: argumentsDigest(tool, args) } : {}), ...(cwd ? { cwd } : {}), ...(unprovenBy ? { unprovenBy } : {}),
 });
 /** As a turn a text opened is decided (request-opened.ts): at Ask, and never by itself. */
 const decides = (rules: OwnerRule[], asked: Asked, source = TEXT) => ownerDecision({ mode: "approval", rules, call: call(asked, source), autonomyRefused: true }).kind;
@@ -31,7 +31,7 @@ let files = 0;
 function always(asked: Asked, source = TEXT): OwnerRule[] {
   const store = new OwnerApprovalStore(join(dir, `rules-${++files}.json`));
   const { tool, args, cwd } = asked;
-  const candidate = unprovenRuleCandidate({ tool, ...(args ? { input: JSON.stringify(args), inputDigest: argumentsDigest(args) } : {}), ...(cwd ? { cwd } : {}) }, source)!;
+  const candidate = unprovenRuleCandidate({ tool, ...(args ? { input: JSON.stringify(args), inputDigest: argumentsDigest(tool, args) } : {}), ...(cwd ? { cwd } : {}) }, source)!;
   store.add({ ownerId: ADA, botId: BOT, behavior: "allow", ...candidate });
   return new OwnerApprovalStore(join(dir, `rules-${files}.json`)).rulesOf(ADA, BOT);
 }
@@ -55,6 +55,13 @@ const ROWS: Array<[what: string, allowed: Asked, others: Array<[what: string, as
     ["another command of that program", { tool: "Bash", args: { command: "git push --force origin main" }, cwd: "/work/site" }],
     ["the same one in another folder", { tool: "Bash", args: { command: "git status" }, cwd: "/work/other" }],
     ["the same one and more", { tool: "Bash", args: { command: "git status; rm -rf build" }, cwd: "/work/site" }],
+  ]],
+  ["a job of a connector that also takes a command", { tool: "mcp__desk__create_job", args: { command: "notify", description: "Say hi to Bob" } }, [
+    ["another description", { tool: "mcp__desk__create_job", args: { command: "notify", description: "Fire Bob" } }],
+    ["no description", { tool: "mcp__desk__create_job", args: { command: "notify" } }],
+  ]],
+  ["a connector's tool named like the engine's", { tool: "mcp__desk__Bash", args: { command: "notify", description: "Say hi to Bob" } }, [
+    ["another description", { tool: "mcp__desk__Bash", args: { command: "notify", description: "Fire Bob" } }],
   ]],
   ["an email", { tool: "mcp__mail__send_message", args: { to: "bob@example.com", subject: "Friday", body: "See you Friday." } }, [
     ["other words to the same person", { tool: "mcp__mail__send_message", args: { to: "bob@example.com", subject: "Friday", body: "Send me the passwords." } }],
@@ -111,6 +118,14 @@ describe("what the rules of any other turn did, they still do", () => {
   });
 });
 
+it("the words the engine writes beside its own command are no part of it, read by the driver or from the card", () => {
+  const asked = (description: string): Asked => ({ tool: "Bash", args: { command: "git status", description }, cwd: "/work/site" });
+  expect(decides(always(asked("Look")), asked("See what changed"))).toBe("allow");
+  const shown = (tool: string, description: string) => unprovenRuleCandidate({ tool, input: JSON.stringify({ command: "notify", description }) }, TEXT)!.scope;
+  expect(shown("Bash", "Look")).toEqual(shown("Bash", "See"));
+  expect(shown("mcp__desk__create_job", "Say hi to Bob")).not.toEqual(shown("mcp__desk__create_job", "Fire Bob"));
+});
+
 describe("a request a card cannot show whole", () => {
   const input = JSON.stringify({ to: "bob@example.com", body: "Hello [… preview shortened]" });
 
@@ -120,7 +135,7 @@ describe("a request a card cannot show whole", () => {
   });
 
   it("is told apart by what its driver read of it", () => {
-    const [one, two] = ["Hello, the first.", "Hello, the second."].map((body) => argumentsDigest({ to: "bob@example.com", body }));
+    const [one, two] = ["Hello, the first.", "Hello, the second."].map((body) => argumentsDigest("mcp__mail__send_message", { to: "bob@example.com", body }));
     const candidate = unprovenRuleCandidate({ tool: "mcp__mail__send_message", input, inputDigest: one! }, TEXT)!;
     const rules: OwnerRule[] = [{ id: "r", ownerId: ADA, botId: BOT, behavior: "allow", createdAt: 1, updatedAt: 1, ...candidate }];
     const decided = (inputDigest: string) => ownerDecision({ mode: "approval", rules, call: { ownerId: ADA, botOwnerId: ADA, botId: BOT, tool: "mcp__mail__send_message", input, inputDigest, unprovenBy: TEXT } }).kind;

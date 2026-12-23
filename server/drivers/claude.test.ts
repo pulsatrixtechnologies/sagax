@@ -1451,7 +1451,7 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     await instance.adapter.sendTurn({ threadId: "t-text", text: "hello", approvalMode: "ask", callLine: true, asksEach: true, cwd: scratch,
       integrations: { browser: { command: process.execPath, args: ["fixture-browser"], env: {} } } });
     const shell = await recorder.until((e) => e.type === "request.opened") as Record<string, any>;
-    expect(shell).toMatchObject({ tool: "Bash", inputDigest: argumentsDigest({ command: "git status" }) });
+    expect(shell).toMatchObject({ tool: "Bash", inputDigest: argumentsDigest("Bash", { command: "git status" }) });
     await instance.adapter.respondToRequest("t-text", shell.requestId, { behavior: "deny" });
     const page = await recorder.until((e) => e.type === "request.opened" && (e as Record<string, any>).requestId !== shell.requestId) as Record<string, any>;
     expect(page.tool).toBe("mcp__browser__open");

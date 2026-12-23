@@ -98,7 +98,7 @@ try {
           tool: ask.tool,
           summary: askSummary(ask),
           input: ask.kind === "permission" ? askInputDetail(withAbsolutePaths(ask.tool, ask.input, cwd) as typeof ask.input, ask.tool === "mcp__agents__remote_session_exec" ? 50_000 : undefined) : undefined,
-          ...(ask.kind === "permission" && ask.input && typeof ask.input === "object" ? { inputDigest: argumentsDigest(ask.input as Record<string, unknown>) } : {}),
+          ...(ask.kind === "permission" && ask.input && typeof ask.input === "object" ? { inputDigest: argumentsDigest(ask.tool, ask.input as Record<string, unknown>) } : {}),
           command: ask.kind === "permission" && ask.tool === "Bash"
             ? permissionCommand(ask.input.command, commandCwd) : undefined,
           paths: ask.kind === "permission" ? permissionPaths(ask.tool, ask.input, cwd) : undefined,

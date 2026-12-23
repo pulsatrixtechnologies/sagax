@@ -51,13 +51,16 @@ function answerIn(message: string): string | undefined {
 
 /** The teammate of this name whose open question this turn of `parent` was
  * handed, whatever thread the call would use: work opened in a thread of its
- * own is not where a plain call goes. With two of them, none is picked.
+ * own is not where a plain call goes. With two open ones, handed or not, none
+ * is picked.
  * "moved on": it has run again since, so what it asks now is not that one. */
-function askingChild(store: Pick<RuntimeStore, "get">, parent: Assignment, botId: string): Assignment | "several" | "moved on" | undefined {
+function askingChild(store: Pick<RuntimeStore, "get" | "children">, parent: Assignment, botId: string): Assignment | "several" | "moved on" | undefined {
   const carried = (parent.carrying ?? []).map((id, at) => ({ child: store.get(id), turn: parent.carryingTurns?.[at] }))
     .filter((one): one is { child: Assignment; turn: number | undefined } => one.child?.assignee.botId === botId);
-  if (carried.length > 1) return "several";
   const [one] = carried;
+  // (one stopped on approval cards is not a question in words)
+  const open = store.children(parent.id).filter((c) => c.assignee.botId === botId && c.status === "needs_input" && !c.cards?.length);
+  if (carried.length > 1 || (one && open.some((c) => c.id !== one.child.id))) return "several";
   return one && one.child.status === "needs_input" && one.child.executions !== one.turn ? "moved on" : one?.child;
 }
 

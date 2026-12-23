@@ -1556,6 +1556,23 @@ describe("who may answer a teammate's question, and what it counts as (#9796)", 
     expect(w.coordinator.children("gen-1")).toHaveLength(1);
   });
 
+  it("an older open question from the same teammate is not passed over for the one just handed", async () => {
+    const w = world((node, text) => {
+      if (node.botId === "builder") return { ok: true, text: `NEEDS INPUT: ${node.threadId === "builder-new" ? "Which account should I use?" : "Which date should it carry?"}` };
+      return node.id === "gen-1" && text.includes("[Sagax question from") ? "hold" : undefined;
+    });
+    const first = send(w, chief, "gen-1", undefined, builder, "Write the notes").node;
+    w.coordinator.sourceSettled("gen-1", true);
+    await turns(w);
+    // the question turn leaves the first one open and hands over more work
+    const second = send(w, chief, "gen-1", "gen-1", { botId: "builder", threadId: "builder-new" }, "Write the announcement").node;
+    w.coordinator.endTurn("gen-1", { ok: true, text: "" });
+    await turns(w);
+    expect(w.host.runs.filter(run => run.node.id === "gen-1").at(-1)!.asked).toEqual(["builder"]);
+    expect(() => send(w, chief, "gen-1", "gen-1", builder, "ANSWER: March 3")).toThrow(/more than one open question/);
+    for (const node of [first, second]) expect(w.coordinator.node(node.id)).toMatchObject({ status: "waiting" });
+  });
+
   it("two open questions from one teammate are both left to the person", async () => {
     const w = world((node, text) => {
       if (node.botId === "builder") return { ok: true, text: "NEEDS INPUT: Which date should it carry?" };

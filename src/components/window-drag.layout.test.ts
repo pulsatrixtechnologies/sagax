@@ -60,6 +60,9 @@ describe("window drag regions", () => {
       // reserve comment and 70% cap joined it (#10229); 900 before that (#7370).
       const header = source.slice(source.indexOf("<ChatHeaderBar"), source.indexOf("<ChatHeaderBar") + 1800);
       expect(header).toContain("{...(headerDragProps");
+      // The center style carries the name chip's no-drag opt-out; the prop
+      // may wrap it in a conditional or spread it into a wider object (#10229
+      // caps the breadcrumb room), so match the reference, not the wording.
       expect(header).toMatch(/centerStyle=\{[^}]*headerNoDragStyle/);
     }
     expect(chatView).toContain('<div className="content-topbar-strip" />');

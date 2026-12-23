@@ -3,7 +3,7 @@
 // `from: "unproven"`), kept in the same store and listed with the others. Its scope is two digests:
 //   - `call`: the tool and everything it was asked with (every argument, the exact command and its folder; for a card
 //     that is no engine's call, all that the card proposes);
-//   - `source`: the number shown and the way it came (Message.unprovenBy).
+//   - `source`: the number shown and the way it came, or the application (Message.unprovenBy, #9826).
 // Such a rule answers a line of that same source only, never another turn; and no other rule answers for such a line.
 import { createHash } from "node:crypto";
 
@@ -67,7 +67,7 @@ const withoutIds = (value: unknown): unknown => Array.isArray(value) ? value.map
 export function exactWords(action: string, words?: ApprovalWords): string {
   const named = action.slice(0, 380);
   const said = words?.t(EXACT_WORDS_KEY, { action: named });
-  return said && said !== EXACT_WORDS_KEY ? said : `${named}: this exact request only, asked by text or phone from the same number`;
+  return said && said !== EXACT_WORDS_KEY ? said : `${named}: this exact request only, from the same number by text or phone, or from the same application`;
 }
 const EXACT_WORDS_KEY = "approval.rule.unproven";
 

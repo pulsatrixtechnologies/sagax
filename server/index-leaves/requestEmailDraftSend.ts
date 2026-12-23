@@ -32,7 +32,10 @@ async function requestEmailDraftSend(auth: RequestAuth, threadId: string, body: 
   }
   const { from: wantedFrom, ...draft } = normalized.draft;
   if (wantedFrom) {
-    const servers = host.engineMcpServers(bot, undefined, host.actorPrincipalId(auth));
+    const person = host.actorPrincipalId(auth);
+    // an expired sign-in would leave the list unread until the bot's next turn
+    await host.refreshMcpOAuth(bot, person);
+    const servers = host.engineMcpServers(bot, undefined, person);
     const sender = await checkEmailSender({ connector, from: wantedFrom, servers, disabled: mcpDisabledTools(host.cfg) });
     if ("error" in sender) return { status: 400, body: sender };
     if (sender.from) draft.from = sender.from;

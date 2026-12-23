@@ -200,8 +200,8 @@ export function hashMemoryText(text: string): string {
 }
 
 export interface MemoryCapacity {
-  /** Lines and bytes on disk. A trailing newline counts as a line, the
-   * same way the load budget counts it. */
+  /** Lines and bytes on disk. A trailing newline is not an extra line,
+   * the same way memoryLineCount and the load budget count it. */
   lines: number;
   bytes: number;
   maxLines: number;

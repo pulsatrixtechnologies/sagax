@@ -11,6 +11,13 @@ A hosted server must restart before its browser's **Retry** can finish recovery.
 No restore writes into a running Store. The native-button workflow is exercised
 by the [company-backup fixture](company-backups.md).
 
+The app asks for an export as a job (`export-jobs/<id>`: POST, then GET until
+`ready`, DELETE to give it up). While writes are in progress the job waits
+without taking the backup operation slot, then runs once. One job is queued per
+session and purpose (the desktop's cloud backup apart), and asking again follows
+it. A job nobody asks after for 15 minutes is dropped. The plain `POST export`
+still refuses a busy workspace at once, for an app older than the server.
+
 The previous workspace is retained under `.backups/safety-<restore-id>/data`.
 Keep this copy until the restored workspace is checked. Do not publish it.
 The downloaded archive is encrypted; private staging and safety directories

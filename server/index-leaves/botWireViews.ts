@@ -13,6 +13,10 @@ import { readLastAutoPlace } from "../messages/message-db.ts";
 import { interBotConversations } from "../peers/inter-bot-conversations.ts";
 import { toWireTask, type BotRecord, type Store, type TaskRecord } from "../store.ts";
 
+/** A folder on the bot's connected computer (BotRecord.remoteCwd) reads as
+ * the bot's working folder on every client, for display only. */
+const shownFolder = (remoteCwd: string | undefined) => remoteCwd ? { cwd: remoteCwd } : {};
+
 interface BotWireViewDeps {
   externalRuntime?(botId: string): boolean;
   store: Pick<Store, "activityOf" | "bot" | "bots" | "botByThread" | "messagesFor" | "messagesTail" | "tasks">;
@@ -99,7 +103,8 @@ export function createBotWireViews({
 
   /** A bot's public view omits provider session bookkeeping. */
   const wireBot = (bot: BotRecord): WireBot => {
-    const { resumeCursors: _resumeCursors, tasks: allTasks, approvalModeFallback: _approvalModeFallback, approvalGrant, lastProfileRequestId: _lastProfileRequestId, lastTeamSetupReceipt: _lastTeamSetupReceipt, packageBase: _packageBase, perspicax: _perspicax, perspicaxActAs: _perspicaxActAs, assignedSkills: _assignedSkills, temporary: _temporary, createdByBot: _createdByBot, ...rest } = bot;
+    const { resumeCursors: _resumeCursors, tasks: allTasks, approvalModeFallback: _approvalModeFallback, approvalGrant, lastProfileRequestId: _lastProfileRequestId, lastTeamSetupReceipt: _lastTeamSetupReceipt, packageBase: _packageBase, perspicax: _perspicax, perspicaxActAs: _perspicaxActAs, assignedSkills: _assignedSkills, temporary: _temporary, createdByBot: _createdByBot, remoteCwd, ...stored } = bot;
+    const rest = { ...stored, ...shownFolder(remoteCwd) };
     const tasks = allTasks ? listedTasks(bot.threadId, allTasks) : undefined;
     // The aggregate only: a record projected onto one thread already carries
     // that thread's own activity.
@@ -178,7 +183,8 @@ export function createBotWireViews({
   /** The correlated private response carries the requested value so Electron
    * can validate it before sending the confirmation that makes it effective. */
   const wireTrustedApprovalBot = (bot: NonNullable<ReturnType<typeof store.bot>>) => {
-    const { resumeCursors: _resumeCursors, tasks: allTasks, approvalModeFallback: _approvalModeFallback, approvalGrant: _approvalGrant, lastProfileRequestId: _lastProfileRequestId, lastTeamSetupReceipt: _lastTeamSetupReceipt, packageBase: _packageBase, perspicax: _perspicax, assignedSkills: _assignedSkills, temporary: _temporary, createdByBot: _createdByBot, ...rest } = bot;
+    const { resumeCursors: _resumeCursors, tasks: allTasks, approvalModeFallback: _approvalModeFallback, approvalGrant: _approvalGrant, lastProfileRequestId: _lastProfileRequestId, lastTeamSetupReceipt: _lastTeamSetupReceipt, packageBase: _packageBase, perspicax: _perspicax, assignedSkills: _assignedSkills, temporary: _temporary, createdByBot: _createdByBot, remoteCwd, ...stored } = bot;
+    const rest = { ...stored, ...shownFolder(remoteCwd) };
     const tasks = allTasks ? listedTasks(bot.threadId, allTasks) : undefined;
     const coordinated = threadsWithActiveCoordination();
     return { ...rest, ...wireApprovalFields(bot), mainThreadId: botMainThread(bot.id), avatarUrl: rest.avatarUrl ?? null, ...(tasks ? { tasks: tasks.map((task) => wireTask(task, bot.modelSelection, coordinated)) } : {}) };

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadLocale, setLocale } from "@/lib/i18n";
 import { flowSupersededFixture, flowSupersededPluginsFixture } from "@/lib/flow-superseded.fixture";
 import type { BotCapabilities } from "@/lib/capabilities";
+import { answerPageBack } from "@/lib/place-history";
 import { CATEGORY_MODAL } from "./category-modal";
 
 let owner = true;
@@ -147,6 +148,33 @@ describe("PluginsPanel modal", () => {
     const connected = host.querySelector<HTMLButtonElement>("[data-plugins-connected]");
     if (connected && !host.querySelector('[data-plugins-main="installed"]')) await act(async () => { connected.click(); });
   };
+
+  // #9858: Cmd+[ is the window's back only once nothing is left to step back from here
+  it("steps back inside Connections before the window's history takes Cmd+[", async () => {
+    const taken = vi.fn(() => true);
+    const undo = answerPageBack(taken);
+    // the panel's steps are read between key presses: each must be drawn first
+    const env = globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    env.IS_REACT_ACT_ENVIRONMENT = true;
+    const back = () => act(async () => {
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "[", code: "BracketLeft", metaKey: true, ctrlKey: true, bubbles: true, cancelable: true }));
+    });
+    try {
+      await act(async () => { root.render(createElement(PluginsPanel)); });
+      await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+      // the manage page is a step inside the window: back returns to its catalog first
+      await act(async () => { host.querySelector<HTMLButtonElement>("[data-plugins-connected]")!.click(); });
+      expect(host.querySelector('[data-plugins-main="installed"]')).not.toBeNull();
+      await back();
+      expect(host.querySelector('[data-plugins-main="installed"]')).toBeNull();
+      expect(taken).not.toHaveBeenCalled();
+      await back();
+      expect(taken).toHaveBeenCalledTimes(1);
+    } finally {
+      undo();
+      env.IS_REACT_ACT_ENVIRONMENT = false;
+    }
+  });
 
   it("opens Connections as a centred modal dialog", async () => {
     await act(async () => {

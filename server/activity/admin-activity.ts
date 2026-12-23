@@ -292,8 +292,10 @@ export const BOT_AUDIT_FIELDS = [
 export function botAuditSnapshot(bot: Record<string, unknown> | null | undefined): Record<string, unknown> | null {
   if (!bot) return null;
   // "everyone" and no field are one audience.
-  const present = (field: string) => bot[field] !== undefined && !(field === "visibility" && bot[field] === "everyone");
-  return Object.fromEntries(BOT_AUDIT_FIELDS.filter(present).map((field) => [field, structuredClone(bot[field])]));
+  // A working folder on the bot's connected computer is the bot's working folder.
+  const value = (field: string) => field === "cwd" ? bot.remoteCwd ?? bot.cwd : bot[field];
+  const present = (field: string) => value(field) !== undefined && !(field === "visibility" && value(field) === "everyone");
+  return Object.fromEntries(BOT_AUDIT_FIELDS.filter(present).map((field) => [field, structuredClone(value(field))]));
 }
 
 /** A bot's audited fields that changed: a `visibility.update` row when its

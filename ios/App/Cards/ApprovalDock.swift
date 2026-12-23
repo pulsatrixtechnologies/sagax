@@ -350,7 +350,9 @@ struct ApprovalDock: View {
                                 ink: theme.danger, ring: theme.danger.opacity(0.4), id: "approval-deny") {
                         await session.decide(.deny, on: pending, in: chat)
                     }
-                    if actions.alwaysAllowRule {
+                    if actions.reviewFirst {
+                        // the whole request first: its Confirm is at the end of it
+                    } else if actions.alwaysAllowRule {
                         desktopPill(actions.alwaysAllowFolder ? (actions.alwaysAllowFolderWrites ? String(localized: "Always allow changes to this file") : String(localized: "Always allow this file")) : String(localized: "Always allow"), theme: theme, ink: theme.ink, ring: theme.hairline.opacity(0.5), id: "approval-always-allow") {
                             await session.decide(.alwaysAllowRule, on: pending, in: chat)
                         }
@@ -372,10 +374,16 @@ struct ApprovalDock: View {
                             await session.decide(.alwaysAllowSession, on: pending, in: chat)
                         }
                     }
-                    desktopPill(primaryLabel(actions.primary, pending), theme: theme, ink: theme.accentInk, fill: theme.accent, weight: .medium, id: "approval-allow-once") {
-                        await session.decide(.allowOnce, on: pending, in: chat)
+                    if actions.reviewFirst {
+                        desktopPill(String(localized: "approval.review.open", defaultValue: "View the request"), theme: theme, ink: theme.accentInk, fill: theme.accent, weight: .medium, id: "approval-review") {
+                            detail = pending
+                        }
+                    } else {
+                        desktopPill(primaryLabel(actions.primary, pending), theme: theme, ink: theme.accentInk, fill: theme.accent, weight: .medium, id: "approval-allow-once") {
+                            await session.decide(.allowOnce, on: pending, in: chat)
+                        }
+                        .disabled(actions.primaryDisabled)
                     }
-                    .disabled(actions.primaryDisabled)
                 }
             }
             .padding(.horizontal, 16)
@@ -390,6 +398,9 @@ struct ApprovalDock: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("approval-dock")
         .cardRecordTexts(card)
+        .sheet(item: $detail) { pending in
+            ApprovalDetailSheet(chat: chat, pending: pending)
+        }
     }
 
     /// The dock's block: a proposal's text, the exact command, or the
@@ -538,11 +549,11 @@ struct ApprovalDock: View {
                     }
                     VStack(spacing: 8) {
                         HStack(spacing: 8) {
-                            ForEach(row.filter { $0 == .deny || $0 == .allowOnce }, id: \.self) { choice in
+                            ForEach(row.filter { $0 == .deny || $0 == .allowOnce || $0 == .review }, id: \.self) { choice in
                                 answerButton(choice, actions: actions, pending: pending)
                             }
                         }
-                        ForEach(row.filter { $0 != .deny && $0 != .allowOnce }, id: \.self) { choice in
+                        ForEach(row.filter { $0 != .deny && $0 != .allowOnce && $0 != .review }, id: \.self) { choice in
                             answerButton(choice, actions: actions, pending: pending)
                         }
                     }
@@ -606,6 +617,10 @@ struct ApprovalDock: View {
                 await session.decide(.alwaysAllowSession, on: pending, in: chat)
             }
             .accessibilityHint(Text("The provider stops asking about this action until the session ends"))
+        case .review:
+            decisionButton(String(localized: "approval.review.open", defaultValue: "View the request"), style: .primary, id: "approval-review", whole: whole) {
+                detail = pending
+            }
         case .alwaysAllowFolder:
             EmptyView()
         }

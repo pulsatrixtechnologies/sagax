@@ -3341,6 +3341,10 @@
             "type": "string",
             "maxLength": 600,
             "description": "Primary Bot: the person's own words asking this now (bot named); applies at once."
+          },
+          "owner_confirms": {
+            "type": "boolean",
+            "description": "true: owner confirms a card; email-woken runs then keep saved logins and keys."
           }
         },
         "required": [
@@ -3634,6 +3638,10 @@
             "type": "string",
             "maxLength": 600,
             "description": "Primary Bot: the person's own words asking this now (bot named); applies at once."
+          },
+          "owner_confirms": {
+            "type": "boolean",
+            "description": "true: owner confirms a card; email-woken runs then keep saved logins and keys."
           }
         },
         "required": [

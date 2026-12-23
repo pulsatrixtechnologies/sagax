@@ -191,13 +191,7 @@ export const YouTubeMiniPlayer = memo(function YouTubeMiniPlayer({
         ) : null
       }
     >
-      <img
-        src={`https://i.ytimg.com/vi/${videoId}/maxresdefault.jpg`}
-        alt=""
-        onError={(e) => {
-          e.currentTarget.src = `https://i.ytimg.com/vi/${videoId}/hqdefault.jpg`;
-        }}
-      />
+      <YoutubePoster key={videoId} videoId={videoId} />
       {!posterOnly && (
         <div ref={mountRef} title={metaTitle || t("youtube.playerTitle")} hidden={embedError != null} />
       )}
@@ -212,6 +206,20 @@ export const YouTubeMiniPlayer = memo(function YouTubeMiniPlayer({
     </MediaPlayerChrome>
   );
 });
+
+/** The largest poster, then once the one every video has, then none: an image
+ * that cannot load must not be asked for again. */
+function YoutubePoster({ videoId }: { videoId: string }) {
+  const [size, setSize] = useState<"maxresdefault" | "hqdefault" | null>("maxresdefault");
+  if (!size) return null;
+  return (
+    <img
+      src={`https://i.ytimg.com/vi/${videoId}/${size}.jpg`}
+      alt=""
+      onError={() => setSize(size === "maxresdefault" ? "hqdefault" : null)}
+    />
+  );
+}
 
 /** The server answers with a code; the words are the app's, in the person's language. */
 export function transcriptErrorMessage(e: unknown): string {

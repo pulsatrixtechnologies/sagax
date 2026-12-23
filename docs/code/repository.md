@@ -46,8 +46,10 @@ Claude's closed-session volatile prompt cache holds at most 500 threads,
 like its neighboring session caches, and clears on dispose (#1719).
 An evicted entry resends the full volatile half on resume.
 
-`pnpm test` runs every vitest file in one serial process (about 45 minutes),
-then the broker, Electron and packaged-server checks. For day-to-day work use
+For local changes pass explicit file names, for example
+`pnpm exec vitest run scripts/testing/verification-docs.test.ts`.
+`pnpm test` runs Vitest, then Electron and packaged-server checks.
+For grouped runs on a test host use
 the sharded runner `scripts/testing/vitest-shards.mjs`, which runs N vitest
 processes at once (default: half the cores, at most 8), prints one summary
 and exits 1 on any failure:
@@ -183,10 +185,31 @@ merge. To repeat:
 
 ## Checks before a merge
 
-The guard tests that run before a merge are listed in
-`scripts/verify/release/verify-merge.mjs`. The full suite runs once, at the
-version cut. Day to day, use the sharded commands in Tests above. Root
-captures never land on `main`: they go on the `pr-assets/shared` branch under
+Run typecheck, lint, source terms and tests for the changed files before merging.
+A normal working push runs the light gate in `scripts/git-hooks/pre-push`,
+including locale checks, changed and adjacent tests, the standing rules scan
+and the file size ratchet (`.fast-gate`). A patch-equivalent rebase can reuse
+test results. A push to `main` or `release/*`, or `SAGAX_GATE=merge`, selects
+the whole gate in `scripts/verify/release/verify-merge.mjs`.
+
+`SAGAX_GATE_RUNNER`, unset by default, names a command that runs the light gate's
+test files on another machine: `<runner> <worktree> -- <command>` copies the worktree
+(no `.git`), runs the command there, passes its output and exit code back, and exits 3
+when that machine cannot be used. The files then run on the machine that pushes, and a
+line says so; a test that is red on the runner refuses the push. Tests that may read
+git, and files the runner skipped a test of, run on the machine that pushes. The
+contract is at the top of `scripts/gate-runner.mjs`.
+
+While working, any role (and any repository: Node, Rust, Python) runs
+`scripts/fast-gate.sh`: typecheck, lint, source terms and the tests of the
+touched files, 4 at a time, from the merge base plus the working tree.
+`--list` shows the files and checks, `--only lint,tests` narrows, a
+`.fast-gate` file (`name: command`) adds a repository's own checks. The cloud
+run image ships it as `fast-gate`.
+
+[CI](../../.github/workflows/ci.yml) runs Linux tests on pushes to main and
+all platforms nightly or on manual dispatch. Those runs follow the merge.
+Root captures never land on `main`: they go on the `pr-assets/shared` branch under
 `captures/`, or outside the repo.
 
 ## Where the descriptions live

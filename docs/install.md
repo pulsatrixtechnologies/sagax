@@ -43,7 +43,7 @@ and [Deploy Sagax on a VPS](deploy-vps.md) (step by step).
 
    | File | What it is |
    |---|---|
-   | `.env` | Your settings and the vault key. Created once, mode 0600, never overwritten. |
+   | `.env` | Your settings and the vault key. Created with mode 0600. A rerun updates the version and explicit options while preserving the key. |
    | `compose.yaml` | The server and Caddy, from `ghcr.io/pulsatrixtechnologies/sagax:<version>`. Rewritten on each run. |
    | `Caddyfile` | The edge: plain HTTP on `localhost:8080` by default, HTTPS with `--domain`. Rewritten on each run. |
    | `sagax` | The helper (below). Linked into `/usr/local/bin` or `~/.local/bin` when one is writable and no other `sagax` is on your PATH. |
@@ -86,6 +86,10 @@ For private access over Tailscale without a public domain, keep the default
 host name for HTTPS.
 
 ## The `sagax` helper
+
+If another `sagax` is on your PATH, use the helper in the install directory
+for every command below. Run `./sagax update --dry-run` there to preview the
+target, then `./sagax update X.Y.Z` with that version to apply it.
 
 | Command | What it does |
 |---|---|
@@ -132,7 +136,7 @@ Nothing here replaces the existing paths:
 
 - From a checkout, building the image yourself:
   [Docker (with HTTPS on your own domain)](self-hosting.md#docker-with-https-on-your-own-domain),
-  updated with `git pull && docker compose up -d --build`.
+  updated with `git pull && docker compose -f deploy/docker-compose.yml up -d --build`.
 - Without Docker: [From source](self-hosting.md#from-source) or the npm CLI
   (`sagax service install`).
 - Many client workspaces on one server: [`sagax fleet`](self-hosting.md#many-client-workspaces-on-one-server).

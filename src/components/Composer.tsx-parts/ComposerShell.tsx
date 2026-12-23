@@ -38,7 +38,7 @@ import { ComposerPlusCluster, ComposerResearchChip } from "./ComposerPlusCluster
 import { useUiCustomize } from "@/components/ui-customize";
 import { ModelPicker } from "../ModelPicker";
 import { botWithViewerSettings, useViewerBotOverride, viewerLocalBotSettings } from "@/lib/viewer-bot-overrides";
-import { COMPOSER_WIDE_ONLY } from "../ComposerControls";
+import { COMPOSER_FOLDED_SLOT, COMPOSER_WIDE_ONLY } from "../ComposerControls";
 import { CallButton } from "../CallView";
 import { VoiceMessagePreview } from "./VoiceMessagePreview";
 import { sendBlockStops } from "@/lib/send-state";
@@ -193,9 +193,7 @@ export function ComposerShell({
   const [memesOpen, setMemesOpen] = useState(false);
   const showMeter = Boolean(bot && !group && !remoteClient && layout.order.includes("usage"));
   const meter = showMeter ? <ComposerMeter bot={bot} threadId={threadId} /> : null;
-  // Fold into the existing + menu without overwriting the saved button order.
-  const foldModel = under.row === "inline" && under.model === "plus" && layout.order.includes("plus") && !customize.customizing;
-  const slots = withResearchSlot(barSlotsFor(composerBarSlots(layout, placement), modelOffBar || foldModel), Boolean(sendApi.research));
+  const slots = withResearchSlot(barSlotsFor(composerBarSlots(layout, placement), modelOffBar), Boolean(sendApi.research));
   const plusOnTrailing = slots.right.includes("plus");
   // #8501: the layout keeps the model chip out of the bar (the Dots
   // preset, or a chip the person hid): the + menu's Model row is then the
@@ -503,7 +501,7 @@ function composerSlotNodes(p: AnyProps) {
       : null;
     if (!node) return null;
     return (
-      <ComposerMovable key={id} id={id} customizing={customize.customizing} api={customize}>
+      <ComposerMovable key={id} id={id} customizing={customize.customizing} api={customize} className={id === "model" && !customize.customizing ? COMPOSER_FOLDED_SLOT : undefined}>
         {node}
       </ComposerMovable>
     );

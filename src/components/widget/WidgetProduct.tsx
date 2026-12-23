@@ -7,7 +7,7 @@ import type { ReactNode } from "react";
 import { Star } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
-import { widgetNumber, widgetString, type WidgetNode } from "../../../shared/widget";
+import { PRODUCT_BUY_LABEL, PRODUCT_VIEW_LABEL, widgetNumber, widgetString, type WidgetNode } from "../../../shared/widget";
 import { WidgetBadge } from "./WidgetContent";
 import type { WidgetWhere } from "./widget-where";
 import { kids } from "./widget-style";
@@ -24,6 +24,17 @@ export function productPrice(amount: string | undefined, currency: string | unde
     }
   }
   return [amount, currency].filter(Boolean).join(" ");
+}
+
+/** Buy now and View as the person reads them, alone or before the product's
+ * name ("Buy now: Trail shoes"). A label the bot wrote stays its own, and the
+ * recorded label the bot reads does not change. */
+export function productButtonWords(label: string): string {
+  for (const [stored, key] of [[PRODUCT_BUY_LABEL, "widget.product.buyNow"], [PRODUCT_VIEW_LABEL, "widget.product.view"]] as const) {
+    if (label === stored) return t(key);
+    if (label.startsWith(`${stored}: `)) return `${t(key)}${label.slice(stored.length)}`;
+  }
+  return label;
 }
 
 const STARS = [0, 1, 2, 3, 4];
@@ -104,7 +115,7 @@ export function WidgetProduct({ node, draw, inCarousel = false }: { node: Widget
       </div>
       {buttons.length > 0 && (
         <div className="mt-auto flex flex-col gap-1.5">
-          {buttons.map((button) => <div key={button.id} className="flex">{draw(button, PRODUCT_WHERE)}</div>)}
+          {buttons.map((button) => <div key={button.id} className="flex">{draw({ ...button, label: productButtonWords(widgetString(button, "label") ?? "") }, PRODUCT_WHERE)}</div>)}
         </div>
       )}
     </article>

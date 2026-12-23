@@ -93,6 +93,9 @@ export interface PlusMenuItem {
 export const COMPOSER_NARROW_ONLY = "hidden @max-[35rem]/composer:contents";
 /** Hidden while the capsule is narrow (the chip the + menu then holds). */
 export const COMPOSER_WIDE_ONLY = "contents @max-[35rem]/composer:hidden";
+/** On the bar's own wrapper of that chip: an empty wrapper would keep its gap,
+ * enough to push a phone's one-line bar onto two rows (#10143). */
+export const COMPOSER_FOLDED_SLOT = "@max-[35rem]/composer:hidden";
 /** Always drawn (the + menu's folded rows) when the layout keeps the model
  * chip out of the bar (#8501): the row is the model's only entry then, and
  * must never fold away with the capsule's width, as the Dots
@@ -101,9 +104,9 @@ export const COMPOSER_ROWS_ALWAYS = "contents";
 
 /** The message box's shell clips its overflow on x (chatComposerShellClass):
  * the + menu, kept in the composer, stays inside its sides (#8289). */
-/** The jump-to-latest pill is z-10, a sibling of the composer dock (z-3).
- * A menu kept in the dock therefore painted under the pill. While that
- * menu is open the dock rises above the pill; the rows stay reachable. */
+/** A menu kept in the composer dock (z-3) paints at the dock's layer. While
+ * that menu is open the dock rises above what is drawn over the transcript,
+ * so the rows stay reachable. */
 export const COMPOSER_DOCK_MENU_Z = 30;
 
 export function setComposerDockMenuLayer(from: HTMLElement | null, open: boolean): void {

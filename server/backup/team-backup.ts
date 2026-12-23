@@ -1,3 +1,4 @@
+import { botLimitRefusal } from "../bots/workspace-bot-limit.ts";
 import { newId, type ModelSelection } from "../contracts.ts";
 import { botMascotBody } from "../../shared/mascot-bodies.ts";
 import { botMascotSkin } from "../../shared/mascot-skins.ts";
@@ -205,6 +206,8 @@ export interface TeamBackupImportOptions {
 
 export function importTeamBackup(store: Store, routines: RoutineManager, input: unknown, selection: ModelSelection, options: TeamBackupImportOptions = {}) {
   const backup = parseTeamBackup(input);
+  const overLimit = botLimitRefusal(store.bots.length, backup.bots.length);
+  if (overLimit) throw Object.assign(new Error(overLimit), { status: 409 });
   const channels = options.ownerUserId ? options.sectionChannels : undefined;
   const createdChannels: string[] = [];
   const channelFor = (name: string) => {

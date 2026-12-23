@@ -267,3 +267,14 @@ describe("createTeamExportImportRoutes", () => {
     });
   });
 });
+
+describe("a backup restore past the bot limit", () => {
+  it("answers 409 with the limit's sentence", async () => {
+    const route = createTeamExportImportRoutes(deps({
+      importBackup: () => { throw Object.assign(new Error("this workspace is limited to 100 bots"), { status: 409 }); },
+    }));
+    const call = ctx("/api/teams/import", "POST", { format: "openmaus.backup" });
+    await route(call.context);
+    expect(call.sent[0]).toMatchObject({ status: 409, body: { error: "this workspace is limited to 100 bots" } });
+  });
+});

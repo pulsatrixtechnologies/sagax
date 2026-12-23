@@ -34,6 +34,7 @@ import type { SkillListing, SkillPackageStamp } from "../skills/skills.ts";
 import type { BotRecord, GroupRecord, InstalledPackageMetadata, Store } from "../store.ts";
 import { importedMemberProfile, type ParsedTeamManifest, type TeamManifestMember } from "../team/team-manifest.ts";
 import { takeImportName } from "../../shared/import-name.ts";
+import { botLimitRefusal } from "../bots/workspace-bot-limit.ts";
 import { decodeBase64, type PackageAgent, type PackageDocument, type PackageTrust } from "../../shared/package-format.ts";
 import type { BotVisibility, ModelSelection } from "../../shared/wire.ts";
 import type { ToolScope } from "../../shared/tool-scope.ts";
@@ -42,16 +43,17 @@ export const NO_BOTS_MESSAGE = "This package has no bots. Add it from your organ
 /** A file with skills only: a file never adds a skill without a bot or a preset to hold it. */
 export const NO_PRESETS_MESSAGE = "This file has no bots or preset bots to add. Its skills can be added from your organization's shelf.";
 
-export type PackageImportErrorCode = "no_bots" | "invalid_package";
+export type PackageImportErrorCode = "no_bots" | "invalid_package" | "bot_limit";
 
 /** A refusal before anything was created, as a plain sentence. */
 export class PackageImportError extends Error {
-  readonly status = 400;
+  readonly status: number;
   readonly code: PackageImportErrorCode;
   constructor(code: PackageImportErrorCode, message: string) {
     super(message);
     this.name = "PackageImportError";
     this.code = code;
+    this.status = code === "bot_limit" ? 409 : 400;
   }
 }
 
@@ -295,6 +297,8 @@ function runImport(source: ImportSource, options: PackageImportOptions, deps: Pa
   const members = pkg
     ? pkg.agents.map((agent) => ({ member: memberFromAgent(agent), agent }))
     : (source as { manifest: ParsedTeamManifest }).manifest.team.members.map((member) => ({ member, agent: undefined }));
+  const overLimit = botLimitRefusal(store.bots.length, members.length);
+  if (overLimit) throw new PackageImportError("bot_limit", overLimit);
 
   const importedBots: BotRecord[] = [];
   const createdGroups: GroupRecord[] = [];

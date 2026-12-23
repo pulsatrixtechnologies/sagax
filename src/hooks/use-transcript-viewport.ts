@@ -95,6 +95,9 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
   const [follow, setFollow] = useState(true);
   const followRef = useRef(true);
   const previousScrollTop = useRef(0);
+  /** Scroll height at the last scroll event, so a row settling (the height
+   * changes) is not read as the reader scrolling up. */
+  const previousScrollHeight = useRef(0);
   const touchY = useRef(0);
 
   // Windowed transcript: only a tail of the thread mounts (screenshots make
@@ -165,7 +168,9 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
 
   // A thread switch keeps the same owner, so the key is the transcript.
   // The search-focus effect below still turns follow off for a jump.
-  useEffect(() => setBottomFollow(true), [transcriptKey, setBottomFollow]);
+  // Layout, not after paint: the pin below has to see follow on before the
+  // first frame of the thread (a link or a reload starts at the top).
+  useLayoutEffect(() => setBottomFollow(true), [transcriptKey, setBottomFollow]);
 
   // A search result may be hundreds of rows before the mounted tail. Open a
   // bounded window around it first; useFocusMessage then scrolls and flashes
@@ -211,14 +216,25 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
   // `follow` is intentionally omitted: flipping it true used to yank the
   // viewport to the end. Re-pinning only arms future content; Jump to latest
   // and this effect on new rows do the scrolling.
-  useEffect(() => {
+  // useLayoutEffect: the first painted frame of a link or a reload is already
+  // on the last message. A passive effect painted the tail at the top, then
+  // jumped (a layout shift). A search jump pending for this thread owns the
+  // position, so the pin does not fight it.
+  useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el || !followRef.current) return;
+    // A search jump that this commit has not applied yet owns the position.
+    // Once it has been applied, a later send still pins the live tail.
+    const focusPending = Boolean(
+      focusMessage && !focusMessage.consumed && focusMessage.threadId === threadId && appliedFocus.current !== focusMessage.nonce,
+    );
+    if (focusPending) return;
     haltBottomChase(el);
     el.scrollTo({ top: el.scrollHeight });
     previousScrollTop.current = el.scrollTop;
+    previousScrollHeight.current = el.scrollHeight;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- pinOn is the caller's dependency list
-  }, [transcriptKey, messages.length, ...pinOn]);
+  }, [transcriptKey, threadId, messages.length, focusMessage, ...pinOn]);
 
   // Rows prepended at the front — Show earlier widening the local window, or
   // an older page arriving from the server — would push the row under the
@@ -404,21 +420,30 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
       if (!el) return;
       const scrollTop = el.scrollTop;
       const prevScrollTop = previousScrollTop.current;
+      const height = el.scrollHeight;
+      // Rows replacing their estimate change the scroll height and the
+      // browser then reports a different scrollTop. That is not the reader
+      // leaving the bottom: follow stays, and the resize pin catches the end.
+      const layoutShift = previousScrollHeight.current !== 0 && height !== previousScrollHeight.current;
+      previousScrollHeight.current = height;
+      const distanceFromBottom = height - scrollTop - el.clientHeight;
       const resume = shouldResumeBottomFollow({
         following: followRef.current,
-        previousScrollTop: previousScrollTop.current,
+        previousScrollTop: prevScrollTop,
         scrollTop,
-        distanceFromBottom: el.scrollHeight - scrollTop - el.clientHeight,
+        distanceFromBottom,
       });
       previousScrollTop.current = scrollTop;
       // At the rest position with follow off (stale state): arm it again. No
-      // scroll is issued, so this never moves the viewport.
-      const atRest = el.scrollHeight - scrollTop - el.clientHeight < BOTTOM_FOLLOW_THRESHOLD;
+      // scroll is issued, so this never moves the viewport. A jump that
+      // clamps down onto the real end (the last step moved up) is still the
+      // end: the pill hides.
+      const atRest = distanceFromBottom < BOTTOM_FOLLOW_THRESHOLD;
       // The pixels moved up, off the bottom. A wheel that never leaves the
       // rest position must not detach follow; this does, once they have.
-      if (followRef.current && scrollTop + 1 < prevScrollTop && !atRest) {
+      if (followRef.current && scrollTop + 1 < prevScrollTop && !atRest && !layoutShift) {
         setBottomFollow(false);
-      } else if (resume || (!followRef.current && atRest && scrollTop >= prevScrollTop)) {
+      } else if (resume || (!followRef.current && atRest)) {
         setBottomFollow(true);
       } else if (!followRef.current && scrollTop <= AUTO_EXPAND_TOP_THRESHOLD) {
         triggerAutoEarlier();

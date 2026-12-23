@@ -103,6 +103,9 @@ public struct VoiceModeSettings: Codable, Equatable, Sendable {
         return String(decoding: data, as: UTF8.self)
     }
 
+    /// The bots with an entry of their own.
+    public var botIds: [String] { ((extra["bots"] as? [String: Any]) ?? [:]).keys.sorted() }
+
     /// The provider that speaks for this bot: the bot's own choice, then the
     /// person's, nil for Auto (the desktop's `effectiveVoiceChoice`).
     public func ttsChoice(botId: String?) -> String? {
@@ -110,6 +113,28 @@ public struct VoiceModeSettings: Codable, Equatable, Sendable {
         let choice = (bot?["tts"] as? String) ?? (extra["tts"] as? String)
         guard let choice, Self.keepsTts(choice) else { return nil }
         return choice
+    }
+
+    /// Who hears for this bot, the same way; nil for Auto.
+    public func sttChoice(botId: String?) -> String? {
+        let bot = botId.flatMap { (extra["bots"] as? [String: Any])?[$0] as? [String: Any] }
+        guard let choice = (bot?["stt"] as? String) ?? (extra["stt"] as? String), Self.keepsStt(choice) else { return nil }
+        return choice
+    }
+
+    /// The provider tried right after the chosen one (`ttsBackup` or
+    /// `sttBackup`, D-20261215-007), the bot's own first; nil for none.
+    public func backup(_ role: String, botId: String?) -> String? {
+        let bot = botId.flatMap { (extra["bots"] as? [String: Any])?[$0] as? [String: Any] }
+        guard let choice = (bot?[role] as? String) ?? (extra[role] as? String), choice != "auto" else { return nil }
+        return role == "sttBackup" ? (Self.keepsStt(choice) ? choice : nil) : (Self.keepsTts(choice) ? choice : nil)
+    }
+
+    /// This choice as `GET /voice/status` reads it (the web's `checkVoiceMode`).
+    public func choiceQuery(botId: String?) -> [URLQueryItem] {
+        [("tts", ttsChoice(botId: botId) ?? "auto"), ("stt", sttChoice(botId: botId) ?? "auto"),
+         ("ttsBackup", backup("ttsBackup", botId: botId)), ("sttBackup", backup("sttBackup", botId: botId))]
+            .compactMap { name, value in value.map { URLQueryItem(name: name, value: $0) } }
     }
 
     /// The voice picked for one provider for this bot.
@@ -128,6 +153,16 @@ public struct VoiceModeSettings: Codable, Equatable, Sendable {
         view.ttsProvider = provider
         view.voice = voice(of: provider ?? "xai", botId: botId)
         view.resolvedFor = botId ?? ""
+        return view
+    }
+
+    /// These settings as one bot speaks on `provider`, whatever was picked:
+    /// the provider a call resolved (`VoiceCallRoute`), with that provider's voice.
+    public func speaking(as provider: String, botId: String) -> VoiceModeSettings {
+        var view = self
+        view.ttsProvider = provider
+        view.voice = voice(of: provider, botId: botId)
+        view.resolvedFor = botId
         return view
     }
 

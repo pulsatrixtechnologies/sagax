@@ -669,13 +669,14 @@ public extension CompanionClient {
         return try makeRequest(method, "/api/config", body: body)
     }
 
-    /// Settings > Backups > Export full backup: `POST
-    /// /api/workspace-backup/export` with the password, then the archive from
+    /// Settings > Backups > Export full backup: the export as a job
+    /// (`/api/workspace-backup/export-jobs/:id`, asked after so that waiting
+    /// for writes in progress times out no request), then the archive from
     /// `GET /api/workspace-backup/download/:id`, saved under the server's file
     /// name in the temporary directory for the share sheet. The password is
-    /// sent once and kept nowhere.
+    /// kept nowhere.
     func exportWorkspaceBackup(password: String) async throws -> URL {
-        let started = try await send(exportWorkspaceBackupRequest(password: password), as: WorkspaceBackupExport.self)
+        let started = try await followWorkspaceBackupExport(password: password)
         let (file, response) = try await performDownload(workspaceBackupDownloadRequest(id: started.id))
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
             throw APIError.status(code: http.statusCode, message: nil)
@@ -687,6 +688,55 @@ public extension CompanionClient {
         return destination
     }
 
+    /// Asks for the export, then asks after it until it is ready. A lost
+    /// answer is asked again (the server answers for the same job); a server
+    /// without the job route refuses the first ask (403 or 404) and is asked
+    /// the plain way. Cancelling the task drops the job.
+    private func followWorkspaceBackupExport(password: String, poll: UInt64 = 2_000_000_000) async throws -> WorkspaceBackupExport {
+        let job = UUID().uuidString.lowercased()
+        var started = false
+        var lostSince: Date?
+        do {
+            while true {
+                try Task.checkCancellation()
+                var answer: WorkspaceBackupExportStatus?
+                do {
+                    let request = started
+                        ? try makeRequest("GET", "/api/workspace-backup/export-jobs/\(job)")
+                        : try exportWorkspaceBackupRequest(password: password, job: job)
+                    answer = try await send(request, as: WorkspaceBackupExportStatus.self)
+                    started = true
+                    lostSince = nil
+                } catch APIError.status(code: let code, message: _) where !started && (code == 403 || code == 404) {
+                    return try await send(exportWorkspaceBackupRequest(password: password), as: WorkspaceBackupExport.self)
+                } catch {
+                    // No answer, or a proxy or a restarting server: ask again for a while.
+                    switch error as? APIError {
+                    case .transport?: break
+                    case let .status(code, _)? where code == 408 || code == 429 || code >= 500: break
+                    default: throw error
+                    }
+                    let since = lostSince ?? Date()
+                    lostSince = since
+                    if Date().timeIntervalSince(since) >= 600 { throw error }
+                }
+                if let ready = try answer?.ready() { return ready }
+                try await Task.sleep(nanoseconds: poll)
+            }
+        } catch {
+            if let cancel = try? makeRequest("DELETE", "/api/workspace-backup/export-jobs/\(job)") {
+                // Its own task: this one may be the cancelled one.
+                Task { try? await send(cancel) }
+            }
+            throw error
+        }
+    }
+
+    func exportWorkspaceBackupRequest(password: String, job: String) throws -> URLRequest {
+        guard password.count >= 12, password.count <= 1_024, Self.validRouteID(job) else { throw APIError.badURL }
+        return try makeRequest("POST", "/api/workspace-backup/export-jobs/\(job)", body: ["password": password])
+    }
+
     func exportWorkspaceBackupRequest(password: String) throws -> URLRequest {
         guard password.count >= 12, password.count <= 1_024 else { throw APIError.badURL }
         return try makeRequest("POST", "/api/workspace-backup/export", body: ["password": password])
@@ -695,6 +745,28 @@ public extension CompanionClient {
     func workspaceBackupDownloadRequest(id: String) throws -> URLRequest {
         guard Self.validRouteID(id) else { throw APIError.badURL }
         return try makeRequest("GET", "/api/workspace-backup/download/\(id)")
+    }
+}
+
+/// `/api/workspace-backup/export-jobs/:id`'s answer.
+public struct WorkspaceBackupExportStatus: Decodable, Equatable, Sendable {
+    public var state: String
+    public var id: String?
+    public var filename: String?
+    public var status: Int?
+    public var error: String?
+
+    /// The archive once ready, `nil` while it waits or runs; a failed one throws.
+    public func ready() throws -> WorkspaceBackupExport? {
+        switch state {
+        case "waiting", "running": return nil
+        case "ready":
+            guard let id else { break }
+            return WorkspaceBackupExport(id: id, filename: filename)
+        case "failed": throw APIError.status(code: status ?? 400, message: error)
+        default: break
+        }
+        throw APIError.transport("The computer sent something this app couldn't read.")
     }
 }
 

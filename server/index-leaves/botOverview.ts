@@ -22,7 +22,7 @@ async function botOverview(bot: BotRecord) {
       soul: bot.soul,
       computer: bot.computer,
       cloudBackend: bot.cloudBackend,
-      cwd: bot.cwd,
+      cwd: bot.remoteCwd ?? bot.cwd,
       autoApprove: bot.autoApprove,
       approvalMode: host.approvalModeForTurn(bot),
       approvePeerComms: bot.approvePeerComms,

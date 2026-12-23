@@ -21,7 +21,7 @@ function teamSetupApplyRefusal(auth: RequestAuth, req: IncomingMessage) {
       mayCreateBots: host.botCreationAllowed(auth),
       can: (permission) => host.callerCan(auth, permission),
       // #1098 (isolation): a folder outside the member's own roots
-      folderAllowed: (folder) => host.memberFolderRefusal(host.memberFolderPrincipal(auth), folder) === null
+      folderAllowed: (folder) => { const checked = host.workingFolder.forRequest(auth, folder); return checked.ok || checked.status !== 403; }
     });
     return refusal ? { ...refusal } : null;
   };

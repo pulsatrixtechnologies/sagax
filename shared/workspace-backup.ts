@@ -43,3 +43,10 @@ export type WorkspaceBackupPreviewStatus =
   | { state: "running" }
   | { state: "ready"; id: string; summary: WorkspaceBackupSummary }
   | { state: "failed"; error: string; errorKey?: string; errorParams?: Record<string, string | number> };
+
+/** An export being made (`/api/workspace-backup/export-jobs/<id>`): `waiting` for the writes in progress to finish,
+ * then `running`; `ready` names the archive to download; `failed` carries the status a refusal would have had. */
+export type WorkspaceBackupExportStatus =
+  | { state: "waiting" | "running" }
+  | { state: "ready"; id: string; filename: string; bytes: number; summary: WorkspaceBackupSummary }
+  | { state: "failed"; status: number; error: string; errorKey?: string; errorParams?: Record<string, string | number> };

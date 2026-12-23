@@ -217,7 +217,7 @@ export function ActivityDetailBody({ item, detail, error, now, engineName, onSto
       {detail && detail.children.length > 0 && (
         <SubagentList items={detail.children} now={now} botFor={botFor} onOpen={onOpenChild} />
       )}
-      <TaskFacts facts={facts} files={detail?.files ?? []} threadId={threadId} defaultOpen={factsOpen} ongoing={running} />
+      <TaskFacts facts={facts} files={detail?.files ?? []} threadId={threadId ?? shown.threadId} defaultOpen={factsOpen} ongoing={running} />
     </div>
   );
 
@@ -226,7 +226,7 @@ export function ActivityDetailBody({ item, detail, error, now, engineName, onSto
       ? <p className="text-[12.5px] text-ink-secondary">{t("botPanel.activity.stepsEmpty")}</p>
       : (
         <StepBoundary stepId={detail.id} fallbackText={stepFallbackText(detail.steps[0])}>
-          <ActivityStepGroups steps={detail.steps} truncated={detail.stepsTruncated} />
+          <ActivityStepGroups steps={detail.steps} truncated={detail.stepsTruncated} threadId={threadId ?? detail.threadId} />
         </StepBoundary>
       )
   );

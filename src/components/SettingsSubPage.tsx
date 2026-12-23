@@ -46,11 +46,13 @@ type KeyLike = { key: string; defaultPrevented: boolean; isComposing?: boolean; 
 /** Escape on a sub-page goes back to its section, not out of Settings,
  * unless something else already took it (a child editor, an IME, the
  * Settings search clearing its query, or a field that cancels its own edit
- * with it: `data-keeps-escape`, an account's name being renamed, #4376). */
+ * with it: `data-keeps-escape`, an account's name being renamed, #4376).
+ * A pushed page (the memory editor) owns Escape itself, and a confirmation
+ * dialog cancels with it: neither goes back a level. */
 export function subPageKeyAction(event: KeyLike): "back" | null {
   if (event.key !== "Escape" || event.defaultPrevented || event.isComposing) return null;
   const target = event.target as { closest?: (selector: string) => unknown } | null | undefined;
-  if (typeof target?.closest === "function" && target.closest("[data-settings-search], [data-keeps-escape]")) return null;
+  if (typeof target?.closest === "function" && target.closest("[data-settings-search], [data-keeps-escape], [data-panel-page], [role='alertdialog'], [data-modal-overlay]")) return null;
   return "back";
 }
 

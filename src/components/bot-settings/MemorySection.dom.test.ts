@@ -8,7 +8,7 @@ import { MemorySection } from "./MemorySection";
 const { read, save, typed } = vi.hoisted(() => ({ read: vi.fn(), save: vi.fn(), typed: { current: "" } }));
 vi.mock("@/lib/memory", async (original) => ({
   ...await original<typeof import("@/lib/memory")>(),
-  fetchMemoryOverview: async () => ({ topics: [] }),
+  fetchMemoryOverview: async () => overview,
   fetchMemoryJournal: async () => [],
   fetchUpkeepStatus: async () => null,
   fetchMemoryDoc: read,
@@ -17,7 +17,8 @@ vi.mock("@/lib/memory", async (original) => ({
 vi.mock("@/state/store-selector", () => ({ useStoreFields: () => ({ config: {} }), useStoreDispatch: () => vi.fn() }));
 vi.mock("./AdvancedFold", () => ({ AdvancedFold: () => null }));
 vi.mock("../settings/DeveloperLink", () => ({ DeveloperLink: () => null }));
-vi.mock("./PanelPage", () => ({ PanelPage: ({ children, footer }: React.PropsWithChildren<{ footer: React.ReactNode }>) => h(Fragment, null, children, h("footer", null, footer)) }));
+vi.mock("./PanelPage", () => ({ PanelPage: ({ children, footer, onClose }: React.PropsWithChildren<{ footer: React.ReactNode; onClose: () => void }>) =>
+  h(Fragment, null, h("button", { "data-close": "", onClick: onClose }), children, h("footer", null, footer)) }));
 vi.mock("../markdown/MarkdownEditor", () => ({
   MarkdownEditor: ({ value, onChange }: { value: string; onChange: (value: string) => void }) =>
     h(Fragment, null,
@@ -102,6 +103,51 @@ it("overwrites the server copy from an open conflict even on stored text", async
       ["MEMORY.md", "edited", "mine"],
       ["MEMORY.md", "mine", "theirs-hash"],
     ]);
+  } finally {
+    act(() => root.unmount());
+    vi.unstubAllGlobals();
+  }
+});
+
+const log = { name: "2026-12-20.md", path: "memory/log/2026-12-20.md", bytes: 12, modifiedAt: Date.now() };
+const overview = { topics: [], logs: [log], index: { lines: 1, maxLines: 200, bytes: 12, maxBytes: 1024 } };
+
+it.each([
+  { change: "append", current: "Monday\nNew line\n" },
+  { change: "rewrite", current: "Wednesday\n" },
+])("handles a concurrent $change while correcting a daily log", async ({ change, current }) => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  const doc = { path: log.path, hash: "first", text: "Monday\n", exists: true };
+  read.mockResolvedValue(doc);
+  save.mockReset().mockResolvedValueOnce({ ok: false, current, currentHash: "second" })
+    .mockImplementationOnce(async (_, path, text) => {
+      Object.assign(doc, { path, text, hash: "third" });
+      return { ok: true, doc, overview };
+    });
+  typed.current = "Tuesday\n";
+  try {
+    await act(async () => root.render(h(MemorySection, { bot: { id: "demo" } as Bot, dailyLogs: true })));
+    const open = () => [...host.querySelectorAll("button")].find((item) => item.textContent.includes(log.name));
+    expect(open()).toBeDefined();
+    await act(async () => open()!.click());
+    await act(async () => host.querySelector<HTMLElement>("[data-type]")!.click());
+    await act(async () => host.querySelector<HTMLElement>("footer button:last-child")!.click());
+    if (change === "rewrite") {
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(host.textContent).toContain("Overwrite with mine");
+      expect(host.querySelector("[data-doc]")?.textContent).toBe("Tuesday\n");
+      return;
+    }
+    expect(save.mock.calls).toEqual([
+      ["demo", log.path, "Tuesday\n", "first"],
+      ["demo", log.path, "Tuesday\nNew line\n", "second"],
+    ]);
+    await act(async () => host.querySelector<HTMLElement>("[data-close]")!.click());
+    expect(host.querySelector("[data-doc]")).toBeNull();
+    await act(async () => open()!.click());
+    expect(host.querySelector("[data-doc]")?.textContent).toBe("Tuesday\nNew line\n");
   } finally {
     act(() => root.unmount());
     vi.unstubAllGlobals();

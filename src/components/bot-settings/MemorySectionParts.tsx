@@ -269,7 +269,7 @@ function GaugeBar({ label, value, share, fill }: { label: string; value: string;
         aria-valuenow={Math.min(100, Math.round(share * 100))}
         aria-valuetext={value}
       >
-        <div className={cn("h-full rounded-full transition-[width,background-color] duration-150 motion-reduce:transition-none", fill)} style={{ width }} />
+        <div className={cn("h-full rounded-full transition-[width,background-color] duration-micro motion-reduce:transition-none", fill)} style={{ width }} />
       </div>
       {/* No tabular-nums: in the Claude skin the feature pads the decimal
        * mark to a digit's width, so "5.5 KB" reads "5 . 5 KB". */}

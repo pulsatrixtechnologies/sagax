@@ -70,7 +70,7 @@ export const DEF_MESSAGE_PERSON = {
 export const DEF_LIST_ORG_MEMBERS = {
     name: "list_org_members",
     description:
-      "List the people of the user's organization as the app's directory shows them (name, login, email, role, teams), when the user asks who is on their team or to find a person's exact name. For bots, use list_bots.",
+      "List organization members the directory shows (name, login, email, role, teams). Bots: list_bots.",
     inputSchema: { type: "object", additionalProperties: false, properties: {} },
   };
 

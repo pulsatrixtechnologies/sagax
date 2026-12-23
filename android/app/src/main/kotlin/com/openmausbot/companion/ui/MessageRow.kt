@@ -130,6 +130,8 @@ fun MessageRow(
     openAttachment: ((DisplayedMessageAttachment, Message, DownloadedFile?) -> Unit)? = null,
     /** Where an "Opened thread" chip goes; null leaves the chip a receipt. */
     openThread: ((ThreadRef) -> Unit)? = null,
+    /** Opens a request that is read whole before it is confirmed. */
+    openRequest: ((Message) -> Unit)? = null,
 ) {
     val session = LocalCompanion.current.session
     val scope = rememberCoroutineScope()
@@ -179,6 +181,7 @@ fun MessageRow(
                 openLink = openLink,
                 openAttachment = openAttachment,
                 openThread = openThread,
+                openRequest = openRequest,
                 runRef = runRef,
             )
 
@@ -425,6 +428,7 @@ private fun MessageContent(
     openLink: ((String, Message) -> Unit)?,
     openAttachment: ((DisplayedMessageAttachment, Message, DownloadedFile?) -> Unit)?,
     openThread: ((ThreadRef) -> Unit)?,
+    openRequest: ((Message) -> Unit)?,
     runRef: ThreadRef?,
 ) {
     when (message.kind) {
@@ -434,7 +438,7 @@ private fun MessageContent(
         Message.Kind.OPTIONS -> if (QuestionCardRules.drawsQuestionCard(message)) {
             QuestionCardView(chat, message, haptics)
         } else {
-            CardView(chat, message, haptics)
+            CardView(chat, message, haptics, openRequest)
         }
         Message.Kind.ACTIVITY -> {
             ActivityChip(message.tool, message.threadRef, openThread, teammateReport = message.threadRef != null || message.comm != null)
@@ -1168,7 +1172,7 @@ private val ACTIVITY_DOT = 7.dp
  * companion exists for — a bot stopped, and only a person can let it continue.
  */
 @Composable
-private fun CardView(chat: Chat, message: Message, haptics: Haptics) {
+private fun CardView(chat: Chat, message: Message, haptics: Haptics, openRequest: ((Message) -> Unit)?) {
     val card = message.card ?: return
     val session = LocalCompanion.current.session
     val scope = rememberCoroutineScope()
@@ -1194,9 +1198,21 @@ private fun CardView(chat: Chat, message: Message, haptics: Haptics) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text(card.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        // The detail of what is being approved is the thing worth copying.
-        SelectionContainer {
-            Text(card.subtitle, fontSize = 15.sp, color = secondaryTint)
+        val unread = card.isPending && card.reviewPrint != null
+        if (unread) {
+            // Its first words only: the whole request is read in its own sheet.
+            Text(
+                card.subtitle.replace(Regex("\\s+"), " ").trim(),
+                fontSize = 15.sp,
+                color = secondaryTint,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        } else {
+            // The detail of what is being approved is the thing worth copying.
+            SelectionContainer {
+                Text(card.subtitle, fontSize = 15.sp, color = secondaryTint)
+            }
         }
 
         card.held?.let {
@@ -1272,7 +1288,7 @@ private fun CardView(chat: Chat, message: Message, haptics: Haptics) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 // The buttons are the card's own options, never a string
                 // invented here. Session maps the choice to allow/deny/answer.
-                card.options.forEach { option ->
+                ApprovalChoices.answersOnCard(card).forEach { option ->
                     val refusal = ApprovalChoices.emphasis(option) == OptionEmphasis.SECONDARY
                     Button(
                         onClick = {
@@ -1297,7 +1313,12 @@ private fun CardView(chat: Chat, message: Message, haptics: Haptics) {
                             ButtonDefaults.buttonColors()
                         },
                     ) {
-                        Text(option)
+                        Text(if (unread) stringResource(R.string.mobile_cancel_77dfd213) else option)
+                    }
+                }
+                if (unread && openRequest != null) {
+                    Button(onClick = { openRequest(message) }, enabled = !answering) {
+                        Text(stringResource(R.string.mobile_view_the_request))
                     }
                 }
             }

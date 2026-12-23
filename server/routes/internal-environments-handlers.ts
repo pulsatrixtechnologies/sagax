@@ -140,6 +140,8 @@ export interface InternalEnvironmentsDeps {
     botId: string;
     threadId: string;
     approvalMode(): string;
+    /** The calling turn's own identifier (its capability's). */
+    turn: string;
   }): unknown;
   claimTurnResource(capability: InternalCapabilityView, resource: string): boolean;
   browserAgentRpc(
@@ -182,7 +184,8 @@ export interface InternalEnvironmentsDeps {
   handleUserSandboxMcp: typeof handleUserSandboxMcp;
   /** Hold a cut machine-tool answer for tool_result_read (TST-02). */
   saveToolResult(capability: InternalCapabilityView, text: string, truncated?: boolean): { id: string };
-  commandVariablesFor(botId: string, threadId: string, principalId?: string): Record<string, string>;
+  /** `turn`: the calling turn's own identifier (its capability's). */
+  commandVariablesFor(botId: string, threadId: string, principalId: string | undefined, turn: string): Record<string, string>;
   withCommandVariables: typeof withCommandVariables;
   /** #4081: the Perspicax bridge variables of this turn's commands in the
    * person's environment (server/perspicax/sandbox-bridge.ts), or null when
@@ -605,6 +608,7 @@ async function handleBrowserMcp(deps: InternalEnvironmentsDeps, ctx: InternalRou
       botId: bot.id,
       threadId: capability.threadId,
       approvalMode: () => deps.sourceApprovalMode(bot.id, capability.threadId),
+      turn: capability.generation,
     })
     : undefined;
   const beforeDispatch = () => {
@@ -736,7 +740,7 @@ async function handleSandboxMcp(deps: InternalEnvironmentsDeps, ctx: InternalRou
     if (rpcMethod === "tools/call") await deps.sandboxTidy?.(ownerId, capability.botId);
     const result = await deps.handleUserSandboxMcp(rpcMethod, frame?.params, {
       exec: async (input) => {
-        const placed = deps.withCommandVariables(input as never, deps.commandVariablesFor(capability.botId, capability.threadId, ownerId)) as SandboxExecInput;
+        const placed = deps.withCommandVariables(input as never, deps.commandVariablesFor(capability.botId, capability.threadId, ownerId, capability.generation)) as SandboxExecInput;
         // #4081: a command (run_command) reaches the bot's own Perspicax
         // connection through the bridge; a file tool's script needs nothing
         const bridge = placed.argv[0] === "bash" && placed.argv[1] === "-lc" ? deps.sandboxBridgeEnv?.(capability, ownerId) ?? null : null;
@@ -904,7 +908,7 @@ async function handleDesktopMcp(deps: InternalEnvironmentsDeps, ctx: InternalRou
         threadId: capability.threadId,
         tool: "desktop",
       }),
-      commandVariables: () => deps.commandVariablesFor(capability.botId, capability.threadId, person),
+      commandVariables: () => deps.commandVariablesFor(capability.botId, capability.threadId, person, capability.generation),
       hold: (full) => deps.saveToolResult(capability, full, true),
       // On apps a Mac already reports are listed once, through the messages server.
       macApps: () => deps.desktopBridgeMacApps?.(person) === true && !deps.desktopBridgeMacAppsOn?.(person)?.length,

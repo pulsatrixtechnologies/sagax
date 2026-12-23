@@ -1535,6 +1535,8 @@ class Session(
         card: OptionCard,
         choice: String,
         rememberingPermission: Boolean = true,
+        /** The whole request was on the screen that answers. */
+        read: Boolean = false,
     ) {
         val requestId = card.requestId ?: return
         if (
@@ -1549,7 +1551,7 @@ class Session(
             requestId = requestId,
             choice = choice,
             isPermission = card.isPermission,
-            reviewedSha256 = card.skillRequest?.reviewedSha256,
+            reviewedSha256 = card.skillRequest?.reviewedSha256 ?: card.reviewPrint.takeIf { read },
         )
     }
 

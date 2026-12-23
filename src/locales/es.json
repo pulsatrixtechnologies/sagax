@@ -1587,6 +1587,8 @@
   "approval.rule.added": "Añadido a tus reglas de permiso",
   "approval.rule.edit": "Editar regla",
   "approval.details.viewFull": "Ver la solicitud completa",
+  "approval.review.open": "Ver la solicitud",
+  "approval.review.continue": "Seguir leyendo",
   "approval.details.hideFull": "Ocultar la solicitud completa",
   "attach.imageUnavailable": "Imagen no disponible",
   "attach.imageOutsideWorkspace": "Esta imagen está fuera de la carpeta de trabajo de este chat, así que no se puede mostrar aquí",

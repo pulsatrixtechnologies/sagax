@@ -124,28 +124,35 @@ describe("an activity's files in the browser app", () => {
   });
   afterEach(() => { vi.useRealTimers(); });
 
-  async function openFromCard() {
+  // #9867 and D-20261222-047: the panel's own row opens its conversation, so
+  // the detail these two watch is the one the history list opens (its title
+  // button). Its file is a link once the conversation serves it, and the list
+  // is read again without reopening.
+  async function openHistory() {
     const value = { state: { ...initialState, bots: [bot], selectedId: bot.id, settingsOpen: true }, dispatch, flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
     const container = document.createElement("div");
     document.body.append(container);
     root = createRoot(container);
     flushSync(() => root.render(createElement(BotEditorStore, { value, children: createElement(ActivitySection, { bot }) })));
     await settle();
-    flushSync(() => document.querySelector<HTMLButtonElement>('[data-activity-card="thread:task"] button')!.click());
+    flushSync(() => document.querySelector<HTMLButtonElement>("[data-activity-history]")!.click());
+    await settle();
+    flushSync(() => document.querySelector<HTMLButtonElement>('[data-activity-history-list] [data-activity-card="thread:task"]')!.click());
     await settle();
   }
 
   const fileLink = () => document.querySelector<HTMLButtonElement>("[data-task-facts] [data-file-link]");
 
   it("shows the file of an ongoing activity and links it once written, without reopening", async () => {
-    await openFromCard();
+    await openHistory();
     expect(document.querySelector("[data-task-facts]")?.getAttribute("data-task-facts")).toBe("closed");
-    expect(document.querySelector("[data-task-facts] li")?.textContent).toBe(PATH);
+    expect(document.querySelector("[data-task-facts] li")?.textContent).toContain("notes.md");
     expect(fileLink()).toBeNull();
     finished = true;
-    await vi.advanceTimersByTimeAsync(3_000);
-    await settle();
-    expect(fileLink()?.textContent).toBe(PATH);
+    // the detail's revision moved, so its list is read again at once
+    await vi.waitUntil(async () => fileLink() !== null, { timeout: 6_000, interval: 20 });
+    expect(fileLink()?.textContent).toContain("notes.md");
+    expect(fileLink()!.getAttribute("title")).toBe(PATH);
     flushSync(() => fileLink()!.click());
     await settle();
     expect(document.querySelector('[role="dialog"]')?.textContent).toContain("notes.md");
@@ -154,10 +161,10 @@ describe("an activity's files in the browser app", () => {
   it("links a listed name the chat's prose filter would leave as words", async () => {
     finished = true;
     listed = ["Makefile"];
-    await openFromCard();
+    await openHistory();
     flushSync(() => document.querySelector<HTMLButtonElement>("[data-task-facts] > button")!.click());
     await settle();
-    expect(fileLink()?.textContent).toBe("Makefile");
+    expect(fileLink()?.textContent).toContain("Makefile");
   });
 });
 

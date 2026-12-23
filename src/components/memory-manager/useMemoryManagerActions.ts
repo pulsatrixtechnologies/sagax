@@ -15,6 +15,7 @@ import type { MemorySearchRequest } from "./useMemoryList";
 import type { Place } from "./memory-manager-types";
 import { defaultPublishScope, TEAM_KINDS, slugify, writePins } from "./memory-manager-helpers";
 import { tierSource } from "./memory-manager-data";
+import { appendRetryMerge } from "@/lib/memory-append-merge";
 import { memoryFolderActions } from "./memory-folder-actions";
 
 type Screen =
@@ -189,10 +190,18 @@ export function useMemoryManagerActions(input: MemoryActionsInput) {
             path = nextPath;
           }
         }
-        const result = await saveBotNote(source.botId, path, next.body, path === note.path ? note.hash : undefined);
+        let result = await saveBotNote(source.botId, path, next.body, path === note.path ? note.hash : undefined);
+        // The bot appended while the person was typing (#9970): the server's
+        // version is the one we opened with lines added. Keep those lines and
+        // retry once on the latest version, as the memory editor does.
+        if (!result.ok && path === note.path) {
+          const merge = appendRetryMerge(note.body, next.body, result.current, result.currentHash);
+          if (merge) result = await saveBotNote(source.botId, path, merge.text, merge.hash);
+        }
         if (!result.ok) {
+          // A real conflict: the typed draft stays as it is (no reload over
+          // it). Saving again retries the append against the latest file.
           setError(t("memoryManager.conflict"));
-          setNote({ ...note, body: result.current, hash: result.currentHash, bodyKind: detectBodyKind(result.current) });
           return false;
         }
         const row = { ...entry.row, id: path, path, title: path === "MEMORY.md" ? "MEMORY.md" : next.title };

@@ -6,6 +6,7 @@ import { PHONE_SECRET_PROTOCOL_VERSION, type PhoneSecretContext } from "../phone
 import {
   credentialIsConfigured,
   credentialResumeOutcome,
+  CUSTOM_SECRET_TARGET,
   isCredentialTargetId,
   PRODUCT_KEY_TARGET,
 } from "../../shared/credential-request.ts";
@@ -35,7 +36,12 @@ function secretSaved(cfg: AppConfig, secret: NonNullable<Message["secret"]>): bo
 
 export interface BotSecretCardRouteDeps {
   getConfig: () => AppConfig;
-  provideSecretFromPhone: (context: PhoneSecretContext, deviceId: string) => Promise<{ provided: boolean; resumed: boolean }>;
+  /** `saveCustom` keeps a secret the bot named itself, as the person answering. */
+  provideSecretFromPhone: (
+    context: PhoneSecretContext,
+    deviceId: string,
+    saveCustom?: (input: { value: string; phoneOperationId: string }) => Promise<{ status: number; body: Record<string, unknown> }>,
+  ) => Promise<{ provided: boolean; resumed: boolean }>;
   secretMessage: (botId: string, threadId: string, messageId: string) => Message | null;
   phoneSecretSubmissions: { has(key: string): boolean };
   phoneSecretSubmissionKey: (threadId: string, messageId: string, requestKey: string) => string;
@@ -44,7 +50,7 @@ export interface BotSecretCardRouteDeps {
   /** Keep a custom secret behind the card and resume the turn. The card's
    * answer carries a typed value or the id of a saved vault item, never both.
    * `auth` is the person answering, whose vault the save writes to. */
-  saveCustomSecret?: (auth: RequestAuth, botId: string, threadId: string, messageId: string, input: { value?: unknown; itemId?: string }) => { status: number; body: Record<string, unknown> } | Promise<{ status: number; body: Record<string, unknown> }>;
+  saveCustomSecret?: (auth: RequestAuth, botId: string, threadId: string, messageId: string, input: { value?: unknown; itemId?: string; phoneOperationId?: string }) => { status: number; body: Record<string, unknown> } | Promise<{ status: number; body: Record<string, unknown> }>;
   /** #4185: a product key card's values, sent to Perspicax as the person the
    * card was raised for, then tested; never kept here. */
   saveProductKey?: (auth: RequestAuth, botId: string, threadId: string, messageId: string, values: unknown) => Promise<{ status: number; body: Record<string, unknown> }>;
@@ -132,8 +138,9 @@ export function createBotSecretCardRoutes(deps: BotSecretCardRouteDeps): RouteHa
         return;
       }
       const parsed = phoneSecretEnvelopeSchema.safeParse(await readBody(req, 16_384));
-      // Custom secrets from a phone need a sealed open path not wired here yet; only allowlisted keys.
-      if (!parsed.success || !isCredentialTargetId(parsed.data?.target)) {
+      // A provider key of Settings, or a secret the bot named itself. A vault
+      // login and a product key are answered on their own routes.
+      if (!parsed.success || !(isCredentialTargetId(parsed.data.target) || parsed.data.target === CUSTOM_SECRET_TARGET)) {
         json(res, 400, { error: "The encrypted credential request is invalid" });
         return;
       }
@@ -141,12 +148,14 @@ export function createBotSecretCardRoutes(deps: BotSecretCardRouteDeps): RouteHa
         json(res, 404, NO_CARD);
         return;
       }
-      const state = await provideSecretFromPhone({
-        ...parsed.data,
-        botId: m[1],
-        messageId: m[2],
-        target: parsed.data.target
-      }, authenticatedDeviceId);
+      const [, botId, messageId] = m as unknown as [string, string, string];
+      const threadId = parsed.data.threadId;
+      const saveCustomSecret = deps.saveCustomSecret;
+      const state = await provideSecretFromPhone(
+        { ...parsed.data, botId, messageId },
+        authenticatedDeviceId,
+        saveCustomSecret && (async (input) => saveCustomSecret(auth, botId, threadId, messageId, input)),
+      );
       json(res, 200, state);
       return;
     }

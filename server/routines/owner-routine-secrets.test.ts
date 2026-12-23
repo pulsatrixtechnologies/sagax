@@ -26,9 +26,11 @@ import { createPeerSpeaker } from "../index-leaves/peerSpeaker.ts";
 import { createRoutineOnWire } from "../index-leaves/routineOnWire.ts";
 import { BOTMAIL_CONFINED_PEER_REFUSED, BOTMAIL_CONFINED_SECRET_REFUSED } from "../mail/bot-inbound-mail.ts";
 import { createRunInternal } from "../request-pipeline/run-internal.ts";
+import { createBotsMessagesQueueSteerRoutes } from "../routes/bots-messages-queue.ts";
 import { createCredentialVaultInternalRoutes } from "../routes/credential-vault-internal.ts";
 import { dispatchInternalRoutes } from "../routes/internal-route.ts";
 import { PASS } from "../routes/table.ts";
+import { cancelSteeredMessage, queueSteeredMessage } from "../turns/steer-queue.ts";
 import { storedTurnSpeaker } from "../turns/thread-speakers.ts";
 import { createPrepareClaimStartTurn } from "../turns/start-turn-prepare-claim.ts";
 import { CredentialVault } from "../vault/credential-vault.ts";
@@ -578,6 +580,40 @@ describe("what confines the turn besides its own trigger still does", () => {
       joins(s, drew.id);
       expect(await s.askSecret("t-join")).toEqual(s.REFUSED);
     }
+  });
+
+  it.each([
+    ["steered", {}, 200, 200], ["steered", { confined: true as const }, 403, 403], ["indeterminate", { confined: true as const }, 403, 403],
+    // the engine lost its answer
+    ["lost", { confined: true as const }, 403, 403],
+    // the engine did not take the words: they wait again, and nothing of them is left on the turn
+    ["refused", { confined: true as const }, 403, 200], ["refused", {}, 200, 200],
+  ] as const)("a queued line steered into the turn is read by its own marks, from before the engine answers (%s %o)", async (outcome, marks, during, status) => {
+    const s = server();
+    const threadId = `t-steer-${outcome}-${during}`;
+    await s.wake(s.createRoutine(ADA).id, threadId);
+    const queued = queueSteeredMessage(BOT, threadId, "The report is ready.", { unattended: true, peerAsk: { botId: "bot-b", name: "Atlas", unattended: true }, ...marks });
+    expect((await s.askSecret(threadId)).status, "it still waits").toBe(200);
+    const bot = { id: BOT, threadId, busy: true };
+    const json = vi.fn();
+    const askedMeanwhile: unknown[] = [];
+    // the engine acts on the words, then says what became of them
+    const steer = async () => {
+      askedMeanwhile.push(await s.askSecret(threadId));
+      if (outcome === "lost") throw new Error("no answer");
+      return outcome;
+    };
+    // the real route; the turn under way runs confined, so any line may join it (botmailConfined.mayJoin)
+    await createBotsMessagesQueueSteerRoutes({
+      requirePinnedClientThread: () => {}, requestedTaskBot: () => bot, clearUnattended: () => {}, drainQueuedSends: () => {},
+      store: { projectBotForTask: () => bot, taskByThread: () => ({}), appendMessage: s.writes, setTaskAskedAt: () => {} },
+      runningTurnInstance: () => ({ adapter: { capabilities: { queueing: true }, steer } }),
+      botmailConfined: { mayJoin: () => true, joining: s.botmailConfined.joining }, handoffs: { current: () => undefined, steered: () => {} },
+    })({ method: "POST", path: `/api/bots/${BOT}/queue/${queued.id}/steer`, auth: { kind: "session" }, readBody: async () => ({ threadId }), json } as never);
+    expect(json.mock.calls[0]![2]).toMatchObject(outcome === "refused" ? { queued: true } : { steered: true });
+    expect(askedMeanwhile, "before the engine answers").toEqual([during === 403 ? s.REFUSED : expect.objectContaining({ status: 200 })]);
+    expect(await s.askSecret(threadId), "after").toEqual(status === 403 ? s.REFUSED : expect.objectContaining({ status: 200 }));
+    expect(cancelSteeredMessage(BOT, queued.id, threadId), "still queued").toBe(outcome === "refused");
   });
 
   it("a run set off by a confined one, and a turn whose opening line cannot be read", async () => {

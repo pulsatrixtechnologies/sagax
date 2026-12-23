@@ -107,6 +107,7 @@ public enum BotConversations {
             guard !text.isEmpty else { return nil }
             let who: (String, String)
             if let ask = message.peerAsk { who = (ask.botId, ask.name) }
+            else if message.isOutsideLine { who = ("", message.authorName ?? "") }
             else if let from = message.from { who = (from.botId, from.name) }
             else { who = message.role == .user ? origin : destination }
             return BotConversationLine(id: message.id, speakerId: who.0, speakerName: who.1, text: text, at: message.at)

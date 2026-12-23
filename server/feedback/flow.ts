@@ -6,6 +6,7 @@
 // posts carries a server-side marker (`feedback`), so the next message from
 // the person answers it.
 import type { FeedbackKind, FeedbackStep } from "../../shared/feedback.ts";
+import type { MessageRole } from "../../shared/outside-line.ts";
 export type FeedbackLanguage = "fr" | "en";
 
 export interface FeedbackMarker {
@@ -27,7 +28,7 @@ export interface FlowCard {
 
 export interface FlowMessage {
   id?: string;
-  role: "bot" | "user";
+  role: MessageRole;
   kind: string;
   text?: string;
   card?: FlowCard;
@@ -104,6 +105,8 @@ export function feedbackAnswers(messages: readonly FlowMessage[], reportId: stri
       if (asked?.feedback?.step === "detail") answers.asked = true;
       continue;
     }
+    // a line from outside, or one whose role was lost, answers nothing
+    if (message.role !== "user") continue;
     const marker = asked?.feedback;
     const text = (message.text ?? "").trim();
     if (!marker || !text) continue;

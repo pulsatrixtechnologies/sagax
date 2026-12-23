@@ -4,7 +4,8 @@ import { transcriptWords } from "../../../shared/voice-note-words";
 import { useEffect, useState } from "react";
 
 import type { VoiceKeyInfo, VoiceModeRefusalCause, VoiceModeSettings, VoiceModeStatus, VoiceProviderFailure } from "../../../shared/voice-mode";
-import { encodeProviderVoices, isCatalogVoiceProvider, isVoiceSttProvider, isVoiceTtsProvider, type VoiceTtsProvider, type VoiceTtsChoice, type VoiceSttProvider, type VoiceSttChoice } from "../../../shared/voice-providers";
+import { encodeProviderVoices, isCatalogVoiceProvider, isVoiceTtsProvider, type VoiceTtsProvider, type VoiceTtsChoice, type VoiceSttProvider, type VoiceSttChoice } from "../../../shared/voice-providers";
+import { backupTakesCall, voiceCallRoute, type CallVoiceRoute, type LocalCallRoute } from "../../../shared/voice-call-route";
 import { readVoiceModeSettings, useVoiceModeSettings, voiceSettingsForBot } from "./settings";
 import { readSpeechClip, type SpeechClip } from "../tts/speech-clip";
 import { readableError } from "../plain-error";
@@ -628,61 +629,23 @@ export function voiceModeRealtimeUrl(botId: string, settings: VoiceModeSettings,
   return `${origin.replace(/^http/, "ws")}${base(botId)}/realtime?${query}`;
 }
 
-/** A call runs as an ordinary turn of the bot whose replies are spoken by a
- * speech source: xAI, OpenAI, ElevenLabs or a computer / speech server. Only
- * xAI's realtime voice listens in one session; the rest hears through the
- * call's transcription and speaks each reply (#6331). */
-export type CallSpeechProvider = Exclude<VoiceTtsProvider, "auto">;
-
-export type LocalCallRoute = { kind: "local"; tts: CallSpeechProvider; stt: Exclude<VoiceSttChoice, "auto">; canFallback: boolean; /** the server runs the full-duplex call path */ duplex: boolean };
-
-export type CallVoiceRoute =
-  | LocalCallRoute
-  /** `backup`: the voice the person chose to take the call when the realtime voice refuses it (D-20261215-007) */
-  | { kind: "realtime"; localUnavailable: boolean; backup?: LocalCallRoute };
-
-/** The realtime call's refusals another voice can answer: its credentials
- * refused it (credits, a key) or it could not be reached. */
-const BACKUP_TAKES = new Set(["realtime_key_refused", "realtime_unreachable", "realtime_not_configured", "spend_cap"]);
+export type { CallSpeechProvider, CallVoiceRoute, LocalCallRoute } from "../../../shared/voice-call-route";
 
 /** D-20261215-007: the route a refused realtime call goes on with, once:
  * the backup the person chose; null when there is none or the refusal is
  * not the voice's (the microphone, a dropped network). */
 export function callBackupRoute(route: CallVoiceRoute | null, code: string | undefined): LocalCallRoute | null {
-  return route?.kind === "realtime" && route.backup && code && BACKUP_TAKES.has(code) ? route.backup : null;
+  return route?.kind === "realtime" && route.backup && backupTakesCall(code) ? route.backup : null;
 }
 
-/** Keep the speech provider the person chose for this bot on the call: a
- * computer, a speech server or one of the hosted voices they have a key for
- * (#6331, D-20261130-012). A speech-only source keeps the separately
- * selected transcription provider. */
+/** The call's route for this bot on this page's own settings: the rule every
+ * client shares (shared/voice-call-route.ts). */
 export function callVoiceRoute(
   status: VoiceModeStatus | null | undefined,
   botId: string,
   settings = readVoiceModeSettings(),
 ): CallVoiceRoute | null {
-  if (!status) return null;
-  const { tts, stt, ttsBackup, sttBackup } = voiceSettingsForBot(settings, botId);
-  const offered = status.providers?.tts ?? [];
-  const hearing = status.providers?.stt ?? [];
-  if (tts !== "auto" && offered.includes(tts)) {
-    // an OpenAI or ElevenLabs choice speaks with that provider and hears
-    // with the selected or resolved transcription provider, xAI by default
-    const ear = stt !== "auto" && hearing.includes(stt) ? stt : status.stt && hearing.includes(status.stt) ? status.stt : hearing[0];
-    if (ear && hearing.includes(ear)) return { kind: "local", tts, stt: ear, canFallback: status.realtime === true, duplex: status.duplex === true };
-  }
-  // D-20261215-007: the backup speaks the call when the primary cannot, and
-  // hears with its own backup, else itself when it hears too
-  const backupEar = sttBackup && hearing.includes(sttBackup) ? sttBackup
-    : ttsBackup && isVoiceSttProvider(ttsBackup) && hearing.includes(ttsBackup) ? ttsBackup
-      : stt !== "auto" && hearing.includes(stt) ? stt : status.stt && hearing.includes(status.stt) ? status.stt : hearing[0];
-  const backup: LocalCallRoute | undefined = ttsBackup && offered.includes(ttsBackup) && backupEar
-    ? { kind: "local", tts: ttsBackup, stt: backupEar, canFallback: false, duplex: status.duplex === true }
-    : undefined;
-  // the server already names the backup first: the primary was refused lately (its credits)
-  if (backup && (status.realtime !== true || status.tts === ttsBackup)) return backup;
-  // the picked source that could not serve is named on the realtime call's pill (#6331)
-  return status.realtime === true ? { kind: "realtime", localUnavailable: isCatalogVoiceProvider(tts), ...(backup ? { backup } : {}) } : null;
+  return status ? voiceCallRoute(status, voiceSettingsForBot(settings, botId)) : null;
 }
 
 /** The person's providers for this bot, or for no bot (Settings > Voice):

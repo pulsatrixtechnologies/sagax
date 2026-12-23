@@ -74,6 +74,8 @@ import { ROUTINE_RUNS_LAB, seedRoutineRunsLab } from "./routine-ux-lab.mjs";
 import { RICH_LAB, seedRichLabBot, seedRichLabTranscript } from "./rich-lab.mjs";
 // PARITY_WIDGETS=1: every chat widget sample for the widget UI tests (widget-lab.mjs).
 import { WIDGET_LAB, seedWidgetLabBot, seedWidgetLabTranscript } from "./widget-lab.mjs";
+// PARITY_VOICE=1: stand-in voices, for the calls on the provider the person chose (voice-lab.mjs).
+import { VOICE_LAB, seedVoiceLab, startVoiceLab, voiceLabConfig, voiceLabRecord, voiceLabServerEnv } from "./voice-lab.mjs";
 // PARITY_LINKS=1: a second Ara conversation with the newest link, for Go to message (links-lab.mjs).
 import { LINKS_LAB, seedLinksLab, seedLinksLabTranscript } from "./links-lab.mjs";
 // PARITY_PAGES=1: a page that refreshes itself, its card in Ara's conversation and her Library (pages-lab.mjs).
@@ -186,6 +188,7 @@ function startServer(port, webhook) {
       ...(org ? orgServerEnv(org) : {}),
       ...(cardLabBroker ? cardLabServerEnv(cardLabBroker) : {}),
       ...(pluginLabBroker ? pluginLabServerEnv(pluginLabBroker) : {}),
+      ...(VOICE_LAB ? voiceLabServerEnv() : {}),
       TZ: process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
       ...orgEnv,
     },
@@ -653,7 +656,8 @@ function seedTranscripts(dataDir, seeded) {
 //
 //   GET    /__parity/computer   -> { batches, clipboard, clipboardWrites }
 //   DELETE /__parity/computer   -> resets the record
-const COMPUTER_DOUBLE = process.env.PARITY_COMPUTER_DOUBLE !== "0";
+// (the voice lab talks to the server itself: a call opens a WebSocket)
+const COMPUTER_DOUBLE = process.env.PARITY_COMPUTER_DOUBLE !== "0" && !VOICE_LAB;
 const computerRecord = { batches: [], clipboard: "Texte du presse-papiers distant", clipboardWrites: [] };
 let desktopShot = null;
 
@@ -818,7 +822,9 @@ async function main() {
     enterpriseStub = join(home, "enterprise-stub");
     orgEnterpriseStub(enterpriseStub);
   }
+  if (VOICE_LAB) { await startVoiceLab(); seedVoiceLab(dataDir); }
   writeFileSync(join(dataDir, "config.json"), JSON.stringify({
+    ...(VOICE_LAB ? voiceLabConfig() : {}),
     profile: { name: "Parity Person", email: "parity@example.com" },
     budgets: { monthlyUsd: 100 },
     imageGen: { provider: "custom", customUrl: `http://127.0.0.1:${await startImageStub()}/v1`, customModel: "parity-stub" },
@@ -908,6 +914,7 @@ async function main() {
     ...(ownerMode ? { owner: true, avatarRgb: ORG_AVATAR_RGB } : {}),
     pid: process.pid,
     dataDir,
+    ...(VOICE_LAB ? voiceLabRecord() : {}),
     ...(org ? { org: { cookieName: org.cookieName, cookieValue: org.cookieValue, issuer: org.idp.issuer, viewer: org.viewer } } : {}),
   };
   writeFileSync(join(OUT, "session.json"), `${JSON.stringify(record, null, 2)}\n`);

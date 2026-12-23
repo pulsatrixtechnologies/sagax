@@ -406,7 +406,7 @@ final class Session: ObservableObject {
     /// The captures: the pinned card opens on this item (`-waiting-cards-item`).
     var previewPinnedAt: Int?
     /// `GET /voice/status` per bot, kept a minute (voiceModeStatus).
-    private var voiceStatusCache: [String: (status: VoiceModeStatus, at: Date)] = [:]
+    private var voiceStatusCache: [String: (status: VoiceModeStatus, choice: String?, at: Date)] = [:]
     /// Why the last voice status could not be read (voiceModeStatus).
     private(set) var voiceStatusError: String?
     /// The live client, for the Settings sheet's own reads and writes
@@ -3849,10 +3849,14 @@ final class Session: ObservableObject {
     /// when the server could not be asked (`voiceStatusError` says why).
     func voiceModeStatus(botId: String) async -> VoiceModeStatus? {
         guard let client, !isDemo else { return nil }
-        if let cached = voiceStatusCache[botId], Date().timeIntervalSince(cached.at) < 60 { return cached.status }
+        // the answer is about the choice it was asked with: a new one asks again
+        let choice = { UserDefaults.standard.string(forKey: VoiceModeSettings.storageKey).flatMap { $0.isEmpty ? nil : $0 } }
+        if let cached = voiceStatusCache[botId], cached.choice == choice(), Date().timeIntervalSince(cached.at) < 60 { return cached.status }
+        await VoicePreferenceSync.reconcile(client)
+        let asked = choice()
         do {
-            let status = try await client.voiceModeStatus(botId: botId)
-            voiceStatusCache[botId] = (status, Date())
+            let status = try await client.voiceModeStatus(botId: botId, settings: asked.map { VoiceModeSettings.decode($0) })
+            voiceStatusCache[botId] = (status, asked, Date())
             voiceStatusError = nil
             return status
         } catch {

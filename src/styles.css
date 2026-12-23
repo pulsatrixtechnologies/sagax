@@ -3023,6 +3023,16 @@
 [data-skin="pulsatrix-light"] .content-topbar-strip {
   background: var(--color-sidebar);
 }
+/* On a phone the drawer button (36px at top 10px) sits in this band. A page
+   with no header row under it (My profile's banner) has nothing to continue
+   the band, so the strip takes a header's height and holds the whole disc
+   (#10001). */
+@media (max-width: 419.98px) {
+  .app-shell-row:has([data-sidebar-logo]) :not(:has(.content-topbar)) > .content-topbar-strip,
+  [data-skin="pulsatrix-light"] .app-shell-row :not(:has(.content-topbar)) > .content-topbar-strip {
+    height: var(--app-topbar-height);
+  }
+}
 /* Pulsatrix Light, no logo: the title-bar row sits under the same 36px band
    the chat draws, so its circles land at 46px like the rest (#5379). */
 [data-skin="pulsatrix-light"] [data-sidebar-title-row] {
@@ -3060,13 +3070,17 @@
   --color-raised: var(--color-sidebar-hover);
 }
 /* The phone drawer button sits on that navy band whenever the page has one,
-   so it takes the band's ink, not the light page's (#3039). */
+   so it takes the band's ink, not the light page's (#3039). Since #10001 the
+   button wears a disc of its own, so the band hands it the rail's whole circle
+   set (fill, ring, glyph): repainting only its colour left the pale
+   rail ink on the light frame's white disc (1.61:1), where the rail's own
+   circle reads light-on-navy at every skin's contrast. The three `--circle-*`
+   names are the ones the utilities inline (`@theme inline`), so they are the
+   ones a subtree can repaint. */
 [data-skin="pulsatrix-light"] .app-shell-row:has(.content-topbar) > [data-drawer-button] {
-  color: var(--color-sidebar-ink-secondary);
-}
-[data-skin="pulsatrix-light"] .app-shell-row:has(.content-topbar) > [data-drawer-button]:hover {
-  color: var(--color-sidebar-ink);
-  background: var(--color-sidebar-hover);
+  --circle-fill: var(--sidebar-circle-fill);
+  --circle-ring: var(--sidebar-circle-ring);
+  --circle-glyph: var(--sidebar-circle-glyph);
 }
 /* Chat's banner stack still reserves the 52px its floating header used to
    float over; the header is a normal block now, so that reservation would

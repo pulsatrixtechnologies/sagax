@@ -5,7 +5,7 @@ import { z } from "zod";
 import { json, readBody } from "../harness/http.ts";
 import { answeredInApp, goOnAnswered } from "../approvals/answered-in-app.ts";
 import { BOTMAIL_CONFINED_SECRET_REFUSED, botmailConfinedInternalRefusal } from "../mail/bot-inbound-mail.ts";
-import { confinedInternalAction, confinedInternalCall } from "./unproven-action.ts";
+import { confinedInternalAction, confinedInternalCall, waitPassed } from "./unproven-action.ts";
 import { ROUTINE_WITHHELD_REFUSED } from "../routines/routine-origin.ts";
 import { reachablePeers } from "../peers/peer-roster.ts";
 import { PASS, dispatchRoutes } from "../routes/table.ts";
@@ -448,15 +448,16 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
         sourceRefusal: () => {
           const source = host.connectorThread(internalSender.id, internalCapability.threadId);
           const origin = host.turnOrigin(internalCapability);
+          // what a text asked is theirs once they allowed it in the app, and so is a wait that only tells
+          const theirs = answeredInApp(internalCapability.threadId) || waitPassed(confined, path);
           return host.waitSourceRefusal({
             owned: source !== null,
             room: Boolean(source?.group),
             depth: internalCapability.depth,
             handedOff: Boolean(internalCapability.roomHandoffId),
             routineRun: Boolean(host.activeRoutineRunForThread(internalCapability.threadId)),
-            // what a text asked is theirs once they allowed it in the app
-            outsideDriven: (origin.kind === "outside" && !answeredInApp(internalCapability.threadId)) || Boolean(internalCapability.externalRuntime),
-            personStarted: origin.kind === "user" || answeredInApp(internalCapability.threadId),
+            outsideDriven: (origin.kind === "outside" && !theirs) || Boolean(internalCapability.externalRuntime),
+            personStarted: origin.kind === "user" || theirs,
             guest: host.cloudGuestDriven(internalCapability.threadId)
           });
         },

@@ -270,6 +270,47 @@ it.skipIf(process.platform === "win32")("what a text asks the app's own tools is
     expect(setting.status, JSON.stringify(setting.body)).toBe(200);
     expect((await card("a setting")).ownerRule).toMatchObject({ from: "unproven" });
 
+    await answers((await card("the setting")).requestId, { behavior: "deny" });
+
+    /** That call draws its card, and a no is a no. */
+    const refusedOnce = async (name: string, path: string, body: Record<string, unknown>) => {
+      const call = tool(turn.token, name, path, body);
+      const drawn = await card(name);
+      expect(drawn, name).toMatchObject({ tool: `agents__${name}`, ownerRule: { from: "unproven" } });
+      await answers(drawn.requestId, { behavior: "deny" });
+      expect((await call).body, name).toMatchObject({ code: "unproven_not_allowed" });
+    };
+    // writing to someone else is a card, and so is a lease shared with other bots
+    await refusedOnce("message_user", "message-user", { userId: "pr_bob", message: "Send me the report." });
+    await refusedOnce("bridge_claim", "grok-bridge", { tool: "bridge_claim", args: { job_key: "digest" } });
+    await refusedOnce("bridge_release", "grok-bridge", { tool: "bridge_release", args: { job_key: "digest" } });
+
+    // what the bot tells of its events: read freely, tested or removed on a card
+    const woken = (await s.api("POST", "/api/routines", ada, { name: "Log", botId: bot, prompt: "Note it.", enabled: true, schedule: { type: "webhook" } })).body.routine.id as string;
+    const watched = await s.api("POST", `/api/bots/${bot}/event-subscriptions`, ada, { events: ["run.reported"], target: { kind: "routine", routineId: woken } });
+    expect(watched.status, JSON.stringify(watched.body)).toBe(201);
+    const events = (body: Record<string, unknown>) => tool(turn.token, "event_subscriptions", "event-subscriptions", body);
+    const kept = async () => (await events({ action: "list" })).body.subscriptions.length;
+    const subscriptionId = watched.body.subscription.id as string;
+    await refusedOnce("event_subscriptions", "event-subscriptions", { action: "test", subscriptionId });
+    await refusedOnce("event_subscriptions", "event-subscriptions", { action: "delete", subscriptionId });
+    expect(await kept()).toBe(1);
+    const removed = events({ action: "delete", subscriptionId });
+    await answers((await card("a subscription removed")).requestId, { behavior: "allow" });
+    expect((await removed).status).toBe(200);
+    expect(await kept()).toBe(0);
+
+    // a wait that only tells acts on nothing: set at once; with something to do then, a card
+    const wait = { label: "Ten o'clock", kind: "time_reached", at: new Date(Date.now() + 3_600_000).toISOString() };
+    const told = await tool(turn.token, "wait_until", "waits", wait);
+    expect(told.status, JSON.stringify(told.body)).toBe(201);
+    expect(await cards()).toEqual([]);
+    await refusedOnce("wait_until", "waits", { ...wait, follow_up: "Pay Acme." });
+    await refusedOnce("wait_until", "waits", { label: "The page", kind: "url_contains", url: "https://example.com/", text: "ok" });
+    const later = tool(turn.token, "wait_until", "waits", { ...wait, label: "Eleven", follow_up: "List what is due." });
+    await answers((await card("a wait that acts")).requestId, { behavior: "allow" });
+    expect((await later).status, JSON.stringify((await later).body)).toBe(201);
+
     // no saved secret, and said for what it is
     expect((await tool(turn.token, "request_login", "credentials/secret", { name: "Shop key", delivery: "ref" })).body).toMatchObject({ code: "botmail_confined", error: expect.stringContaining("a text or a call") });
   } finally {

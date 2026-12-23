@@ -5,7 +5,9 @@
 //
 // No engine asks about these tools, so the card is asked here, before the route, for every one of them but:
 //   - what only reads, by the product's reviewed list (tools/agent-tool-policy.ts), its help and its web search;
-//   - what stays in this conversation, in front of the person (IN_CONVERSATION);
+//   - what stays in this conversation, in front of the person (IN_CONVERSATION): it changes nothing elsewhere and writes
+//     to nobody else. An app shown there that can call a connector, the bot or shared data is not that (appReachesOut);
+//   - what a route of several actions only reads, and a wait that only tells (NO_ACTION);
 //   - what has a card of its own whatever the turn (OWN_CARD): a routine, a profile, a model or a rule proposed,
 //     a setting, an act, a meeting, a connector's call. "Always" on those keeps that very card (botmailConfined.mark).
 // A tool that is not known here gets the card.
@@ -18,12 +20,15 @@ import { BOTMAIL_CONFINED_SECRET_REFUSED, UNPROVEN_SECRET_REFUSED, botmailConfin
 import { isReadOnlyAgentTool } from "../tools/agent-tool-policy.ts";
 
 const IN_CONVERSATION: ReadonlySet<string> = new Set([
-  "progress_update", "task_list", "show_widget", "update_widget", "check_widget", "show_html", "update_html", "react_to_message", "remove_reaction",
-  "send_meme", "send_voice_note", "post_to_chat", "message_user", "assignment_status", "list_room_targets", "list_terminal_resources", "resource_usage",
+  "progress_update", "show_widget", "update_widget", "check_widget", "react_to_message", "remove_reaction",
+  "send_meme", "send_voice_note", "post_to_chat", "assignment_status", "list_room_targets", "list_terminal_resources", "resource_usage",
   "skills_find", "memory_record",
   // the person signs in themselves, on the card it draws
   "request_sign_in", "connect_github", "open_connector_setup",
 ]);
+
+/** Shown in the conversation too, unless the app they draw reaches out of it. */
+const APP_TOOLS: ReadonlySet<string> = new Set(["show_html", "update_html"]);
 
 const OWN_CARD: ReadonlySet<string> = new Set([
   "/api/internal/routine-requests", "/api/internal/profile-requests", "/api/internal/model-requests", "/api/internal/rule-requests",
@@ -32,8 +37,28 @@ const OWN_CARD: ReadonlySet<string> = new Set([
   "/api/internal/call-connector", "/api/internal/remote-sessions/exec",
 ]);
 
-/** Routes whose request says whether it acts, and the field that says it. */
+/** Routes an email's turn is refused for some of their actions only, and the field that says which. */
 const BY_ACTION: ReadonlyMap<string, string> = new Map([["/api/internal/event-subscriptions", "action"], ["/api/internal/waits", "follow_up"], ["/api/internal/grok-bridge", "tool"]]);
+
+const WAITS = "/api/internal/waits";
+const absent = (value: unknown): boolean => value === undefined || value === null;
+
+/** Routes whose request says whether it acts: what is no action of each. Anything else asked of them gets the card,
+ * whoever calls: removing or testing a subscription, taking or giving back a shared lease and changing the person's
+ * to-do list act, though they hand nothing on. */
+const NO_ACTION: ReadonlyMap<string, (body: Record<string, unknown>) => boolean> = new Map([
+  // no action is a list, as the route reads it
+  ["/api/internal/event-subscriptions", ({ action }) => typeof action !== "string" || ["", "list"].includes(action.trim())],
+  ["/api/internal/grok-bridge", ({ tool }) => tool === "bridge_list_leases"],
+  ["/api/internal/task-list", ({ action }) => action === "list"],
+  // it tells the person here, later. With a follow-up it works then, and with an address this server calls it from now on
+  [WAITS, ({ follow_up, url }) => absent(follow_up) && absent(url)],
+]);
+
+/** A live app with a declaration (shared/page-capabilities.ts) or `uses` acts outside the conversation on a press inside
+ * it, with no card at Full access. Read loosely: what only looks like a declaration asks too. */
+const appReachesOut = ({ html, uses }: Record<string, unknown>): boolean =>
+  (Array.isArray(uses) ? uses.length > 0 : !absent(uses)) || (typeof html === "string" && /sagax-capabilities/i.test(html));
 
 /** Who the caller says it is: checked against its capability before this, and no part of what it asks. */
 const CALLER_FIELDS = new Set(["self", "fromBotId", "fromThreadId", "botId", "threadId", "depth"]);
@@ -51,13 +76,15 @@ const asked = new Map<string, Asked>();
 export const UNPROVEN_DENIED = "The person said no to this in the app. Do not do it another way; say so in one short sentence.";
 export const UNPROVEN_UNANSWERED = "Nobody answered the card in the app, so this was not done. Say in one short sentence that it waits for their yes in the app, and that they can ask again.";
 
-/** Whether that request is an action the person is asked about first. `action`: what tells a route's writes from its reads. */
-export function asksFirst(input: { path: string; method: string; tool?: string; action?: unknown }): boolean {
+/** Whether that request is an action the person is asked about first. `body`: what tells a route's writes from its reads. */
+export function asksFirst(input: { path: string; method: string; tool?: string; body?: Record<string, unknown> }): boolean {
   if (input.method === "GET" || input.method === "HEAD" || OWN_CARD.has(input.path)) return false;
-  const refusal = botmailConfinedInternalRefusal(input.path, input.method, input.action);
-  // the proxy's own plumbing names no tool; what hands work on asks whoever calls it. A wait that only tells, or a list
-  // of what is watched, is no action: those routes say which by what they are asked
-  if (!input.tool || BY_ACTION.has(input.path)) return refusal !== null;
+  const body = input.body ?? {};
+  const noAction = NO_ACTION.get(input.path);
+  if (noAction) return !noAction(body);
+  // the proxy's own plumbing names no tool; what hands work on asks whoever calls it
+  if (!input.tool) return botmailConfinedInternalRefusal(input.path, input.method) !== null;
+  if (APP_TOOLS.has(input.tool)) return appReachesOut(body);
   return !(isReadOnlyAgentTool(input.tool) || HELP_TOOL_NAMES.has(input.tool) || input.tool === WEB_SEARCH_TOOL_NAME || IN_CONVERSATION.has(input.tool));
 }
 
@@ -68,13 +95,12 @@ export async function unprovenActionRefusal(host: Record<string, any>, request: 
   headers: Record<string, string | string[] | undefined>;
   path: string;
   method: string;
-  action?: unknown;
   body: Record<string, unknown>;
 }): Promise<{ status: number; body: { error: string; code: string } } | "allowed" | null> {
   const { capability, headers, path } = request;
   const named = headers[AGENT_TOOL_HEADER];
   const tool = typeof named === "string" && named ? named.slice(0, 120) : undefined;
-  if (capability.kind !== "agents" || !asksFirst({ path, method: request.method, action: request.action, ...(tool ? { tool } : {}) })) return null;
+  if (capability.kind !== "agents" || !asksFirst({ path, method: request.method, body: request.body, ...(tool ? { tool } : {}) })) return null;
   const input = Object.fromEntries(Object.entries(request.body).filter(([key]) => !CALLER_FIELDS.has(key)));
   const name = `agents__${tool ?? path.slice(path.lastIndexOf("/") + 1).replace(/-/g, "_")}`;
   const id = headers[AGENT_TOOL_CALL_HEADER];
@@ -118,6 +144,10 @@ async function ask(host: Record<string, any>, capability: { botId: string; threa
   }
 }
 
+/** Whether a wait asked for in that conversation is the person's own to set, though a text asked: it has passed the gate
+ * (confinedInternalAction), so it only tells or they allowed it in the app. */
+export const waitPassed = (confined: { asksInApp: boolean }, path: string): boolean => confined.asksInApp && path === WAITS;
+
 type Capability = { kind: string; botId: string; threadId: string; generation: string };
 type Refusal = { error: string; code: string };
 
@@ -141,12 +171,11 @@ export function confinedInternalCall(host: Record<string, any>, capability: Capa
  * follow-up, or a message to a linked Grok do); a text's turn is asked in the app. Null: the request goes on. */
 export async function confinedInternalAction(host: Record<string, any>, request: { asksInApp: boolean; capability: Capability; headers: Record<string, string | string[] | undefined>; path: string; method: string; body: Record<string, unknown> }): Promise<{ status: number; body: Refusal } | "allowed" | null> {
   const { asksInApp, path, method, body } = request;
-  const action = body[BY_ACTION.get(path) ?? "action"];
   if (!asksInApp) {
-    const refusal = botmailConfinedInternalRefusal(path, method, action);
+    const refusal = botmailConfinedInternalRefusal(path, method, body[BY_ACTION.get(path) ?? "action"]);
     return refusal ? { status: 403, body: refusal } : null;
   }
-  const answer = await unprovenActionRefusal(host, { ...request, action });
+  const answer = await unprovenActionRefusal(host, request);
   if ((answer === null || answer === "allowed") && !host.internalCapabilityIsActive(request.capability)) return { status: 401, body: { error: "the internal turn capability has expired", code: "expired" } };
   return answer;
 }

@@ -473,6 +473,7 @@ export function ApprovalCard({
             : <X size={13} aria-hidden="true" className={pill?.tone === "danger" ? "text-danger" : "text-ink-tertiary"} />}
         </span>}
         label={pill?.label ?? outcome ?? ""}
+        keepLabel
         target={action ? action[0]!.toLocaleUpperCase() + action.slice(1) : undefined}
         extra={byVoice}
       >
@@ -528,6 +529,7 @@ export function ApprovalCard({
         data={{ "data-proposal-receipt": done ? "success" : "neutral" }}
         icon={done ? <Check size={13} aria-hidden="true" className="text-success" /> : <X size={13} aria-hidden="true" className="text-ink-tertiary" />}
         label={outcome ?? ""}
+        keepLabel
         target={proposalTarget(card)}
         extra={byVoice}
       >

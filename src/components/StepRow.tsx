@@ -13,6 +13,7 @@ import type { StepPhase } from "@/lib/step-label";
 
 export function StepRow({
   label,
+  keepLabel = false,
   target,
   extra,
   duration,
@@ -35,6 +36,8 @@ export function StepRow({
   shimmer = phase === "running",
 }: {
   label: string;
+  /** the label is a status the person must read whole: only the target is cut */
+  keepLabel?: boolean;
   /** what the step acted on, after the label in paler grey */
   target?: string;
   /** a small extra mark after the target (where the tool ran) */
@@ -93,7 +96,7 @@ export function StepRow({
       <span
         data-step-label
         className={cn(
-          "min-w-0 truncate",
+          keepLabel ? "shrink-0 whitespace-nowrap" : "min-w-0 truncate",
           shimmer && "thinking-shimmer",
           phase === "failed" && "text-danger/90",
         )}

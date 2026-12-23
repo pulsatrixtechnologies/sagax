@@ -265,7 +265,7 @@ export function ComposerAttachments({
               </Chip>
             ) : (
               <Chip key={a.id} label="file" title={a.path} onRemove={() => onRemove(a.id)}>
-                <div className="flex h-[76px] items-center gap-2">
+                <div className="flex min-h-[76px] items-center gap-2">
                   <FileIcon size={16} className="shrink-0 text-ink-secondary" />
                   <div className="min-w-0">
                     <div className="truncate text-[12px] text-ink">{a.name}</div>

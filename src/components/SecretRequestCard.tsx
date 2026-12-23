@@ -139,10 +139,6 @@ function ApiKeyRequestCard({
         ? t("secretCard.resumeFailed")
         : t("secretCard.waiting");
 
-  // A successful decline has no durable card to show. If its continuation
-  // failed, bring the card back with the same retry affordance as a saved key.
-  if (declined && (secret.resumed || !error)) return null;
-
   const notifyProvided = async () => {
     await api(`${endpoint}/provided`, {
       method: "POST",
@@ -269,6 +265,11 @@ function ApiKeyRequestCard({
     }).catch(() => {});
   };
 
+  // A successful decline has no durable card to show. If its continuation
+  // failed, bring the card back with the same retry affordance as a saved key.
+  // Below every hook: a card dismissed while it is drawn renders again.
+  if (declined && (secret.resumed || !error)) return null;
+
   if (superseded) {
     return (
       <AskSettledLine icon={<X size={13} />} ariaLabel={words.label}>
@@ -281,8 +282,11 @@ function ApiKeyRequestCard({
   if (stopped && !provided) {
     return (
       <AskSettledLine icon={<X size={13} />} ariaLabel={words.label}>
-        <span className="text-ink-secondary" title={words.description}>{words.label}</span>
-        <span> · {t("secretCard.stopped")}</span>
+        {/* a long name is cut, never what happened to the request */}
+        <span className="flex min-w-0">
+          <span className="min-w-0 truncate text-ink-secondary" title={words.description}>{words.label}</span>
+          <span className="shrink-0 whitespace-pre"> · {t("secretCard.stopped")}</span>
+        </span>
       </AskSettledLine>
     );
   }

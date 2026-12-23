@@ -455,11 +455,12 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
   // frame pins its own direction rather than inheriting the message's.
   return (
     <div ref={frame} dir="ltr" className="my-2 min-w-0 max-w-full overflow-hidden rounded-lg border border-hairline/40 bg-inset">
-      <div className="flex items-center justify-between gap-2 border-b border-hairline/30 bg-raised/30 px-3 py-1.5 text-xs">
-        <span title={t("chatMarkdown.mermaid")} className="min-w-0 truncate rounded border border-hairline/40 bg-raised px-1.5 py-0.5 text-[11px] font-medium tracking-wide text-ink select-none">
+      {/* a narrow column puts the actions under the title instead of cutting it */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline/30 bg-raised/30 px-3 py-1.5 text-xs">
+        <span title={t("chatMarkdown.mermaid")} className="shrink-0 rounded border border-hairline/40 bg-raised px-1.5 py-0.5 text-[11px] font-medium tracking-wide text-ink select-none">
           {t("chatMarkdown.mermaid")}
         </span>
-        <div className="flex shrink-0 items-center gap-1 whitespace-nowrap">
+        <div className="ms-auto flex shrink-0 items-center gap-1 whitespace-nowrap">
           {svg && !error && (
             <button
               type="button"

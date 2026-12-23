@@ -22,6 +22,7 @@ export const APPEARANCE_SKIN_IDS = [
   "claude-light", "claude-dark",
   "reference-light", "reference-dark",
   "dots-light", "dots-dark",
+  "sagax-light", "sagax-dark",
 ] as const;
 
 // The skins only the iPhone app draws (src/lib/skin-families.ts PHONE_SKINS):

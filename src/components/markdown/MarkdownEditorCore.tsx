@@ -279,8 +279,10 @@ export default function MarkdownEditorCore(props: MarkdownCoreProps) {
         },
       })),
     ]);
+    const carried = p.carrySelection;
     const state = EditorState.create({
       doc: p.value,
+      selection: carried ? EditorSelection.range(Math.min(carried.from, p.value.length), Math.min(carried.to, p.value.length)) : undefined,
       extensions: [
         history(),
         shortcuts,

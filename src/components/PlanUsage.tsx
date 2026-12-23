@@ -543,7 +543,16 @@ export function usePlanUsage(enabled = true): PlanUsageViewProps {
     const timer = window.setInterval(() => {
       if (document.visibilityState !== "hidden") void load(true);
     }, 120_000);
-    return () => window.clearInterval(timer);
+    // #9735: coming back to the page reads at once, one read, and never waits
+    // for the next cycle of the timer above.
+    const shown = () => {
+      if (document.visibilityState !== "hidden") void load(true);
+    };
+    document.addEventListener("visibilitychange", shown);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", shown);
+    };
   }, [enabled, load]);
 
   useEffect(() => {

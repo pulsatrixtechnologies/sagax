@@ -30,7 +30,7 @@ import {
   defaultVariant,
   placeOfSkin,
   readRememberedVariants,
-  readSkinAuto,
+  followsSystem,
   rememberVariant,
   resolveSkin,
   schemesOf,
@@ -75,13 +75,13 @@ function SkinMiniature() {
   return (
     <>
       {/* rail */}
-      <div className="flex w-[11px] shrink-0 flex-col items-center gap-[3px] bg-panel pt-[5px]">
+      <div data-mini-sidebar="" className="flex w-[11px] shrink-0 flex-col items-center gap-[3px] bg-panel pt-[5px]">
         <span className="size-[5px] rounded-full bg-accent" />
         <span className="size-[5px] rounded-full bg-ink-secondary/40" />
         <span className="size-[5px] rounded-full bg-ink-secondary/40" />
       </div>
       {/* sidebar — the top row is the selected conversation */}
-      <div className="flex w-[30px] shrink-0 flex-col gap-[3px] border-r border-hairline bg-panel p-[4px]">
+      <div data-mini-sidebar="" className="flex w-[30px] shrink-0 flex-col gap-[3px] border-r border-hairline bg-panel p-[4px]">
         <span className="flex h-[9px] w-full items-center gap-[2px] rounded-sm bg-raised px-[2px]">
           <span className="size-[4px] shrink-0 rounded-full bg-accent" />
           <span className="h-[2px] flex-1 rounded-full bg-ink/50" />
@@ -140,14 +140,15 @@ function wornSkin(): { skin: SkinId; tint: string | null } {
 /** The worn skin, its tint and the mode, re-read when anything changes the
  * skin (the picker, Auto following the system, Hibou 98, the phone). */
 export function useSkinState(): { skin: SkinId; tint: string | null; auto: boolean } {
-  const [state, setState] = useState(() => ({ ...wornSkin(), auto: readSkinAuto() }));
+  const [state, setState] = useState(wornSkin);
   useEffect(() => {
     const root = document.documentElement;
-    const observer = new MutationObserver(() => setState({ ...wornSkin(), auto: readSkinAuto() }));
+    const observer = new MutationObserver(() => setState(wornSkin()));
     observer.observe(root, { attributes: true, attributeFilter: ["data-skin", "data-skin-tint"] });
     return () => observer.disconnect();
   }, []);
-  return state;
+  // read at each render: the mode can change while the skin stays (Dark picked while Auto wears it)
+  return { ...state, auto: followsSystem() };
 }
 
 /** What a custom swatch shows: the colour, the gradient at its angle, or the

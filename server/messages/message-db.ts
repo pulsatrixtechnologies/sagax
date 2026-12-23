@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { setImmediate as yieldLoop } from "node:timers/promises";
 
+import { createAutoPlaceCache } from "./auto-place-cache.ts";
+import type { StoredRow } from "./stored-row.ts";
 import { DATA_DIR } from "../config.ts";
 import { CARD_REPLY_PREFIX } from "../../shared/waiting-items.ts";
 import { ContentSealError, fieldAad, messageAad, openField, openText, seal, sealField, sealedFieldKeyId } from "../encryption/content-crypto.ts";
@@ -345,6 +347,7 @@ export async function unlockContentKeys(): Promise<{ unlocked: number; failed: n
 }
 
 function forgetSealingState(): void {
+  autoPlaces.clear();
   ring?.reset();
   bindings.clear();
   pendingIndex.clear();
@@ -444,6 +447,11 @@ export function onMessageChange(listener: MessageListener): () => void {
   messageListeners.add(listener);
   return () => messageListeners.delete(listener);
 }
+
+const autoPlaces = createAutoPlaceCache(cached, decodeRow);
+onMessageChange(autoPlaces.invalidate);
+export const { readLastAutoPlace } = autoPlaces;
+
 function tellMessageListeners(threadId: string, messageId: string | null): void {
   for (const listener of messageListeners) {
     try { listener(threadId, messageId); } catch { /* never fails a write */ }
@@ -477,14 +485,6 @@ export function flushContentIndex(budgetMs = Infinity): void {
     }
   });
   for (const [rowid, entry] of entries.slice(done)) if (!pendingIndex.has(rowid)) pendingIndex.set(rowid, entry);
-}
-
-interface StoredRow {
-  thread_id?: string;
-  id?: string;
-  json: string;
-  sealed?: Uint8Array | null;
-  key_id?: string | null;
 }
 
 /** Test seam (#3662): how many stored rows were decoded since the process
@@ -988,8 +988,8 @@ export function runContentMigration(budgetMs = 8): { done: boolean } {
   return { done: false };
 }
 
-export interface FollowupPayload {
-  text: string;
+export interface FollowupPayload extends Pick<Message, "typed" | "pressedOn"> {
+  text: string; confined?: true; // set off by a confined turn (index-leaves/botmailConfined.ts setOff)
   prompt?: string;
   replyToId?: string;
   sendId?: string;
@@ -1020,7 +1020,7 @@ export interface FollowupPayload {
   /** When the words were queued (epoch ms), so drain-time coalescing can
    * tell a contiguous burst from hours-apart texts. Rows written before
    * this existed read as queued at restore time. */
-  queuedAt?: number;
+  queuedAt?: number; scheduled?: { at: number; authorId: string; session: boolean; email?: string; listed: boolean; key?: string }; // kind "scheduled": due time and author (#9810)
   /** Aside-lane rows (kind "aside"): the peer whose words these are. The
    * prompt carries the non-steering envelope; text stays the raw words. */
   aside?: {
@@ -1035,7 +1035,7 @@ export interface FollowupPayload {
 export type FollowupStatus = "pending" | "dispatching" | "interrupted" | "cancelled";
 export interface ChatFollowup {
   id: string;
-  kind: "bot" | "channel" | "aside";
+  kind: "bot" | "channel" | "aside" | "scheduled";
   ownerId: string;
   threadId: string;
   status: FollowupStatus;

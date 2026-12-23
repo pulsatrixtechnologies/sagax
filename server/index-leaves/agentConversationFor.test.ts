@@ -44,5 +44,10 @@ describe("agentConversationFor (#2631)", () => {
     const bot = { id: "b1" } as any;
     const first = conversationFor(bot, "p1", "Claude", true);
     expect(conversationFor(bot, "p1", "Claude", false)).toBe(first);
+    // what a confined turn left is read in one of its own (botmailConfined.ts)
+    expect(conversationFor(bot, "p1", "Claude", false, { confined: true })).not.toBe(first);
+    expect(h.tasks.at(-1).openedBy.confined).toBe(true);
+    expect(conversationFor(bot, "p1", "Claude", false, { confined: true })).toBe(h.tasks.at(-1).threadId);
+    expect(conversationFor(bot, "p1", "Claude", false)).toBe(first);
   });
 });

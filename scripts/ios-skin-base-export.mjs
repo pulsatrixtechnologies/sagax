@@ -20,7 +20,7 @@ export const CSS_PATH = join(ROOT, "src/styles.css");
 export const SWIFT_PATH = join(ROOT, "ios/Sources/CompanionCore/DesktopSkinsData.swift");
 
 /** The skins the app wears as a base, in the order the table lists them. */
-export const BASE_SKINS = ["pulsatrix", "pulsatrix-light", "midnight", "atelier", "foundry", "lagoon", "graphite", "linen", "dusk", "daylight", "retro98"];
+export const BASE_SKINS = ["sagax-dark", "sagax-light", "pulsatrix", "pulsatrix-light", "midnight", "atelier", "foundry", "lagoon", "graphite", "linen", "dusk", "daylight", "retro98"];
 
 /** The token names read from each block (DesktopSkins.keys in Skins.swift). */
 export const KEYS = [
@@ -47,6 +47,9 @@ export function readTokens(css, id) {
     if (at < 0) throw new Error(`${id} has no ${name}`);
     out[key] = text.slice(at + name.length + 1).split(";")[0].trim();
   }
+  // the bot's bubble a skin names itself (gen-bubble-tokens.mjs), for the skins that have one
+  const bubble = /--skin-bot-bubble:\s*(#[0-9a-f]{6})/i.exec(text)?.[1];
+  if (bubble) out["bot-bubble"] = bubble;
   return out;
 }
 
@@ -67,6 +70,7 @@ export function render(css) {
     for (let i = 0; i < KEYS.length; i += 3) {
       lines.push(`            ${KEYS.slice(i, i + 3).map((key) => `"${key}": "${tokens[key]}"`).join(", ")},`);
     }
+    if (tokens["bot-bubble"]) lines.push(`            "bot-bubble": "${tokens["bot-bubble"]}",`);
     lines.push("        ],");
   }
   lines.push("    ]", "}", "");

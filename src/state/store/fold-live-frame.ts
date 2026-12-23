@@ -221,11 +221,11 @@ export function foldLiveFrame(frame: ServerFrame, ctx: FoldLiveFrameCtx): void {
                   const trimmed = text.trim();
                   if (!trimmed) return;
                   if (target.groupId) {
-                    dispatch({ type: "sendGroup", groupId: target.groupId, text: trimmed, threadId: target.threadId || undefined });
+                    dispatch({ type: "sendGroup", groupId: target.groupId, text: trimmed, threadId: target.threadId || undefined, typed: true });
                     return;
                   }
                   if (target.botId) {
-                    dispatch({ type: "send", botId: target.botId, text: trimmed, threadId: target.threadId || undefined });
+                    dispatch({ type: "send", botId: target.botId, text: trimmed, threadId: target.threadId || undefined, typed: true });
                   }
                 },
               },

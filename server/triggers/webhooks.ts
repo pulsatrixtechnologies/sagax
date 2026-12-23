@@ -22,7 +22,7 @@ import {
   TRIGGER_SOURCES,
   TRIGGER_SOURCE_TYPES,
   isRelaySource,
-  type NormalizedTriggerEvent,
+  type NormalizedTriggerEvent, type TriggerDelivery,
   type TriggerAutomationStatus,
   type TriggerFilterKey,
   type TriggerSourceConfig,
@@ -92,7 +92,7 @@ export interface WebhookEvent {
   deliveryId?: string;
   /** Typed source: the event as normalized, and the owner's filters the
    *  provider sent nothing to check at reception. */
-  normalized?: NormalizedTriggerEvent;
+  normalized?: NormalizedTriggerEvent; /** what woke it confines the run */ confined?: TriggerDelivery["confined"];
   deferred?: Array<{ key: TriggerFilterKey; values: string[] }>;
   /** Typed source: an excerpt of the provider's raw body. */
   raw?: string;
@@ -128,7 +128,7 @@ export interface WebhookManagerOptions {
     /** Set when this webhook belongs to a routine: the run is that routine's. */
     routineId?: string;
     /** Reuse this webhook's previous run conversation when true. */
-    sameConversation?: boolean;
+    sameConversation?: boolean; /** what woke it confines the run */ confined?: TriggerDelivery["confined"];
   }) => { id: string };
   cancelQueued?: (webhookId: string, message: string) => void;
   pendingRuns?: (webhookId: string) => number;
@@ -1464,12 +1464,12 @@ export class WebhookManager {
   /** Events a connector poller found (inbound email, a calendar event about
    * to start). Same filters, dedupe, limits and fence as a signed delivery;
    * no signature because the event never crossed the network from outside. */
-  ingest(id: string, normalized: NormalizedTriggerEvent, dedupeKey: string): WebhookReceiveResult | null {
+  ingest(id: string, normalized: NormalizedTriggerEvent, dedupeKey: string, delivery?: TriggerDelivery): WebhookReceiveResult | null {
     const trigger = this.webhooks.find((candidate) => candidate.id === id);
     if (!trigger?.source) return null;
     if (normalized.source !== trigger.source.type) fail(400, "The event is from another source");
     if (!TRIGGER_SOURCES[trigger.source.type].events.includes(normalized.kind)) fail(400, `Unknown event “${normalized.kind}”`);
-    return this.deliverSource(trigger, normalized, `${trigger.source.type}:${dedupeKey}`, "Sagax connector");
+    return this.deliverSource(trigger, normalized, `${trigger.source.type}:${dedupeKey}`, "Sagax connector", undefined, delivery);
   }
 
   private deliverSource(
@@ -1477,7 +1477,7 @@ export class WebhookManager {
     normalized: NormalizedTriggerEvent,
     deliveryId: string,
     userAgent?: string,
-    raw?: string,
+    raw?: string, delivery?: TriggerDelivery,
   ): WebhookReceiveResult {
     const event: WebhookEvent = {
       payload: normalized as unknown as JsonValue,
@@ -1486,7 +1486,7 @@ export class WebhookManager {
       deliveryId: cutAt(deliveryId, 200),
       normalized,
       ...(userAgent ? { userAgent } : {}),
-      ...(raw ? { raw } : {}),
+      ...(raw ? { raw } : {}), ...(delivery?.confined ? { confined: delivery.confined } : {}),
     };
     if (trigger.verificationPending && !trigger.enabled) return this.captureVerification(trigger, event);
     const verdict = matchSourceFilters(trigger.source!, normalized);
@@ -1624,7 +1624,7 @@ export class WebhookManager {
       deliveryId,
       receivedAt: now,
       ...(owned ? { routineId: owned.id } : {}),
-      ...(trigger.sameConversation ? { sameConversation: true } : {}),
+      ...(trigger.sameConversation ? { sameConversation: true } : {}), ...(event.confined ? { confined: event.confined } : {}),
     });
     this.deliveries.push({ key: `${trigger.endpointId}:${deliveryId}`, runId: run.id, at: now });
     if (this.deliveries.length > MAX_DELIVERIES) {

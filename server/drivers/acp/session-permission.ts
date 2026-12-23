@@ -1,4 +1,5 @@
 /** ACP session/request_permission and related server→client asks. */
+import { argumentsDigest } from "../../approvals/unproven-rule.ts";
 import { MAX_QUESTION_TEXT, parseAskQuestions, parseChoices, questionAnswersByQuestion } from "../../../shared/ask-question.ts";
 import { parseToolId } from "../../../shared/approval-describe.ts";
 import type { RequestOutcome } from "../../contracts.ts";
@@ -281,6 +282,7 @@ export function createPermissionHandler(deps: PermissionHandlerDeps) {
             // person's computer it needs an exact operation to remember.
             allowSession: canAllowSession ? true : undefined,
             ...(searchedAgents ? { input: askInputDetail(searchedAgents.input) ?? "{}" } : connector.input ? { input: connector.input } : {}),
+            ...(!isQuestion && toolCall.rawInput && typeof toolCall.rawInput === "object" ? { inputDigest: argumentsDigest((searchedAgents?.input ?? toolCall.rawInput) as Record<string, unknown>) } : {}),
             ...(connector.engineConnector ? { engineConnector: true } : {}),
             ...(accountConnector ? { accountConnector: true } : {}),
             ...(connector.outward ? { outbound: true } : {}),

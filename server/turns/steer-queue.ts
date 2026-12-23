@@ -26,6 +26,7 @@ import { spokenLineFields } from "../voice/live-call-record.ts";
 import { workOriginSchema, type WorkOrigin } from "../peers/peer-provenance.ts";
 import { voiceQueuePrompt } from "../voice/voice-turn.ts";
 import type { ResolvedSender, SteerQueueReason } from "../../shared/wire.ts";
+import type { ConfinedBy } from "../../shared/confined-by.ts";
 import type { BotRecord, Message } from "../store.ts";
 import type { TurnSpeaker } from "../engines/engine-access.ts";
 import type { UsageTrigger } from "../usage/usage-ledger.ts";
@@ -99,8 +100,9 @@ interface QueueEntry {
     pressedOn?: Message["pressedOn"];
     /** Nothing proves who sent the words (Message.unproven). */
     unproven?: true;
+    unprovenBy?: string;
     /** Set off by a confined turn, with no gesture of the person (index-leaves/botmailConfined.ts setOff). */
-    confined?: true;
+    confined?: ConfinedBy;
   }>;
 }
 
@@ -207,7 +209,7 @@ export function queueSteeredMessage(
   botId: string,
   threadId: string,
   text: string,
-  options: { prompt?: string; replyToId?: string; sendId?: string; dataContext?: Message["dataContext"]; reason?: SteerQueueReason; unattended?: boolean; peerAsk?: Message["peerAsk"]; origin?: WorkOrigin; sender?: ResolvedSender; trigger?: UsageTrigger; speaker?: TurnSpeaker; voiceCall?: Message["voiceCall"]; callId?: string; via?: "call" | "sms"; existingMessageId?: string; front?: boolean; aiClient?: boolean; typed?: boolean; pressedOn?: Message["pressedOn"]; unproven?: true; confined?: true } = {},
+  options: { prompt?: string; replyToId?: string; sendId?: string; dataContext?: Message["dataContext"]; reason?: SteerQueueReason; unattended?: boolean; peerAsk?: Message["peerAsk"]; origin?: WorkOrigin; sender?: ResolvedSender; trigger?: UsageTrigger; speaker?: TurnSpeaker; voiceCall?: Message["voiceCall"]; callId?: string; via?: "call" | "sms"; existingMessageId?: string; front?: boolean; aiClient?: boolean; typed?: boolean; pressedOn?: Message["pressedOn"]; unproven?: true; unprovenBy?: string; confined?: ConfinedBy } = {},
 ): QueuedSteer {
   const id = newId();
   const entry = queues.get(threadId) ?? { botId, items: [] };
@@ -234,7 +236,7 @@ export function queueSteeredMessage(
     ...(options.existingMessageId ? { existingMessageId: options.existingMessageId } : {}),
     ...(options.aiClient ? { aiClient: true } : {}),
     ...writtenOf(options),
-    ...(options.confined ? { confined: true as const } : {}),
+    ...(options.confined ? { confined: options.confined } : {}),
   };
   const placed: PlacedPayload = options.front ? { ...item, front: true } : item;
   saveChatFollowup({ id, kind: "bot", ownerId: botId, threadId, payload: placed });

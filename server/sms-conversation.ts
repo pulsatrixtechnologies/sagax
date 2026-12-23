@@ -118,10 +118,12 @@ export type SmsTurnState = "running" | "queued" | "waiting" | "idle";
 
 export interface SmsConversationDeps {
   /** Send the words as the person into their conversation with the bot.
+   * `from` is the number they came from: kept as a digest on a line that is
+   * not proven, for what the person always allows from it.
    * `label` is the human caller label stamped on the message (never a raw id).
    * `via` is `"sms"` or `"call"` for the chat stamp. `proven`: the person is
    * proven to have said them; else the turn is confined and asks. */
-  send(input: { person: string; sub: string; botId: string; text: string; label: string; via: OwnLineVia; proven: boolean }): Promise<{ ok: true; threadId: string; messageId: string; delivery?: OwnLineDelivery } | { ok: false; error: string }>;
+  send(input: { person: string; sub: string; botId: string; from: string; text: string; label: string; via: OwnLineVia; proven: boolean }): Promise<{ ok: true; threadId: string; messageId: string; delivery?: OwnLineDelivery } | { ok: false; error: string }>;
   state(botId: string, threadId: string): SmsTurnState;
   /** The bot's words after `messageId` (text replies), or "" when none.
    * With `since`, only words finished after that time. */
@@ -175,7 +177,7 @@ export class SmsConversation {
   async start(event: OwnTextEvent): Promise<boolean> {
     const textedAt = this.now();
     const via = event.via ?? "sms";
-    const sent = await this.deps.send({ person: event.person, sub: event.sub, botId: event.botId, text: event.text, label: event.label, via, proven: event.proven });
+    const sent = await this.deps.send({ person: event.person, sub: event.sub, botId: event.botId, from: event.from, text: event.text, label: event.label, via, proven: event.proven });
     if (!sent.ok) {
       this.log(`sms-conversation: ${event.botId} could not start (${sent.error.slice(0, 120)})`);
       return false;

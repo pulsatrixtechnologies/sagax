@@ -509,7 +509,9 @@ import { ComputerAppReader } from "./computer/computer-app.ts";
 import { appRuleOffered } from "../shared/computer-app.ts";
 import { proposalReplacements } from "./proposal-budget.ts";
 import { memberTeamSetupRefusal, TEAM_SETUP_DESKTOP_MESSAGE, TEAM_SETUP_DESKTOP_ONLY } from "./team/team-setup-review.ts";
-import { matchOwnerRule, ruleCoversExactScope, type OwnerRule } from "./approvals/owner-approval.ts";
+import { matchOwnerRule, ruleCoversExactScope } from "./approvals/owner-approval.ts";
+import { createKeptCardRule } from "./index-leaves/keptCardRule.ts";
+import { answeredInApp } from "./approvals/answered-in-app.ts";
 import { OwnerApprovalStore } from "./approvals/owner-approval-store.ts";
 import { CustomRuleStore, registeredCustomRuleStore } from "./rules/custom-rules-store.ts";
 import {
@@ -3105,6 +3107,7 @@ bindLeafHost({
   get stepUpAnswerOf() { return stepUpAnswerOf; },
   get workspaceAdminPrincipal() { return workspaceAdminPrincipal; },
   get keptCardRule() { return keptCardRule; },
+  get exactRule() { return exactRule; }, get ruleWordsFor() { return ruleWordsFor; },
   get botsOwnedBy() { return botsOwnedBy; },
   get newBotGreetingLanguage() { return newBotGreetingLanguage; },
   get newBotApprovalMode() { return newBotApprovalMode; },
@@ -6248,7 +6251,7 @@ bindLeafHost({
   get CLOUD_NOBODY_KEY() { return CLOUD_NOBODY_KEY; },
   get cloudEarlierOwners() { return cloudEarlierOwners; },
   get routineWriterInFlight() { return routineWriterInFlight; },
-  get guestDrivenTurns() { return guestDrivenTurns; },
+  get guestDrivenTurns() { return guestDrivenTurns; }, get unprovenTurns() { return unprovenTurns; },
   get cloudGuestDrivenHandoff() { return cloudGuestDrivenHandoff; },
   get parentThreadModel() { return parentThreadModel; },
   get ROUTINE_FROM_BEFORE() { return ROUTINE_FROM_BEFORE; },
@@ -8442,6 +8445,7 @@ const runDispatchKpiSource = createRunDispatchKpiSource(getLeafHost);
 const refreshDispatchKpiAfterRun = createRefreshDispatchKpiAfterRun(getLeafHost);
 const botMailOwner = createBotMailOwner(getLeafHost);
 const botmailConfined = createBotmailConfined(getLeafHost);
+const { keptCardRule, exactRule, ruleWordsFor } = createKeptCardRule(getLeafHost);
 const smsReplyAfter = createSmsReplyAfter(getLeafHost);
 const savePersonPreferences = createSavePersonPreferences(getLeafHost);
 const botMemoryReachable = createBotMemoryReachable(getLeafHost);
@@ -9730,6 +9734,8 @@ function cloudGuestOpened(threadId: string): boolean {
  * thread, with their generation. They are guest-driven like the guest's
  * own conversation while they run (cloudGuestDriven). */
 const guestDrivenTurns = new Map<string, string>();
+/** Those that work for a line nothing proves the sender of, and where it came from (index-leaves/botmailConfined.ts). */
+const unprovenTurns = new Map<string, { generation: string; source: string }>();
 
 /** On a Cloud home: whether a handoff's chain started in (or passed
  * through) a guest-driven conversation: work a guest's turn hands a
@@ -13775,13 +13781,15 @@ function sourceApprovalMode(botId: string, threadId: string): ApprovalMode {
  * the requesting conversation runs at: proposals, routine cards, team setup
  * and peer contact all read it here. */
 function fullAccessForSource(botId: string, threadId: string): boolean {
+  // the person allowed this very request on its card in the app (request-pipeline/unproven-action.ts)
+  if (answeredInApp(threadId)) return true;
   return fullAccessActs(sourceApprovalMode(botId, threadId));
 }
 
 /** On a Cloud home a turn a guest drives keeps a card for every change,
  * even one to the bot itself. */
 function selfApplyBlocked(threadId: string): boolean {
-  return cloudGuestDriven(threadId) || botmailConfined(threadId);
+  return cloudGuestDriven(threadId) || (botmailConfined(threadId) && !answeredInApp(threadId));
 }
 
 /** Whether a bot's routine, skill, profile or model change applies without
@@ -15226,6 +15234,7 @@ const terminalFeature = installTerminalFeature({
   // webhook or someone else's routine (approvalModeForTurn, ownEnvironmentOrigin).
   ownLevel: (principalId, botId, threadId) => {
     const bot = store.bot(botId);
+    if (bot && answeredInApp(threadId)) return "full";
     if (!bot || cloudGuestDriven(threadId) || botmailConfined(threadId)) return null;
     if (effectiveBotOwner(bot).trim().toLowerCase() !== principalId.trim().toLowerCase()) return null;
     if (ownEnvironmentOrigin(bot, threadId) !== "owner") return null;
@@ -22481,7 +22490,8 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
   createConnectorsInternalRoutes({
     ownsThread: (botId, threadId) => Boolean(connectorThread(botId, threadId)),
     principal: connectorsTurnPrincipal,
-    confined: (threadId) => cloudGuestDriven(threadId) || botmailConfined(threadId),
+    // a text's turn has them: each call is a card in the app (D-20261222-102)
+    confined: (threadId) => cloudGuestDriven(threadId) || (botmailConfined(threadId) && !botmailConfined.cards(threadId)),
     accounts: (principalId) => connectorRegistry.accounts(principalId),
     callable: (provider) => connectorHub.callable(provider)
   }),
@@ -22490,7 +22500,8 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
   createCallConnectorInternalRoute({
     ownsThread: (botId, threadId) => Boolean(connectorThread(botId, threadId)),
     principal: connectorsTurnPrincipal,
-    confined: (threadId) => cloudGuestDriven(threadId) || botmailConfined(threadId),
+    // a text's turn has them: each call is a card in the app (D-20261222-102)
+    confined: (threadId) => cloudGuestDriven(threadId) || (botmailConfined(threadId) && !botmailConfined.cards(threadId)),
     accounts: (principalId) => connectorRegistry.accounts(principalId),
     hub: () => connectorHub,
     hold: holdConnectorCall,
@@ -23149,6 +23160,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     broadcastBot: (bot) => broadcast({ kind: "bot", bot: wireBot(bot as unknown as BotRecord) })
   }),
   internalBotChatRoute = createInternalBotChatRoutes({
+    confinedVerdict: (threadId) => botmailConfined.verdict(threadId),
     store: store as unknown as Parameters<typeof createInternalBotChatRoutes>[0]["store"],
     startTurn: (botId, text, opts) => startTurn(botId, text, opts as Parameters<typeof startTurn>[2]),
     coordinator: coordinator as unknown as Parameters<typeof createInternalBotChatRoutes>[0]["coordinator"],
@@ -27023,19 +27035,6 @@ function workspaceAdminPrincipal(personId: string): boolean {
 /** The allow rule saved on an admin's card of this bot that answers this
  * call now: its person still holds the right and protects none of the
  * call's classes with a security key. */
-
-/** 2026-10-19 ("Toujours permettre" on every card): the Always allow
- * the person who answers this bot's cards kept for a card that is not an
- * engine's own tool call (a held action, a send, a proposal), the very same
- * scope key for key; none while a security key of theirs protects one of
- * the classes. #2091 (decided 2026-11-05): a guest's turn is answered by the
- * rule like any other. */
-function keptCardRule(bot: BotRecord, threadId: string, candidate: { tool: string; scope: Record<string, string> }, classes: readonly StepUpClass[] = []): OwnerRule | undefined {
-  const answerer = approvalOwnerId(bot, threadId);
-  if (!answerer) return undefined;
-  if (classes.length && securityKeys.required(answerer, [...classes], answerer).length) return undefined;
-  return ownerApprovals.rulesOf(answerer, bot.id).find((rule) => rule.botId === bot.id && ruleCoversExactScope(rule, candidate.tool, candidate.scope));
-}
 
 /** What Always allow keeps on a proposal card (a routine, a profile, a
  * model): its kind and target, in plain words, and the security key
@@ -35410,7 +35409,7 @@ const runGroupMemberTurnRunner = createRunGroupMemberTurn({
   groupMemoryWritable,
   groupSpeakers,
   guardTurnDispatch,
-  guestDrivenTurns,
+  guestDrivenTurns, unprovenTurns,
   guestEngineRefusal,
   harnessCommandSource,
   harnessCommands,
@@ -35780,7 +35779,7 @@ const startTurnRunner = createStartTurn({
   mcpStartingPrompt,
   isRelayPart,
   guardTurnDispatch,
-  guestDrivenTurns,
+  guestDrivenTurns, unprovenTurns,
   guestEngineRefusal,
   handedStateUsable,
   handoffs,

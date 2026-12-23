@@ -97,7 +97,8 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 
 import { formatPhone } from "../../shared/outbound-call.ts";
-import type { NormalizedTriggerEvent } from "../../shared/trigger-sources.ts";
+import type { NormalizedTriggerEvent, TriggerDelivery } from "../../shared/trigger-sources.ts";
+import { confinedByUnproven, unprovenSourceOf } from "../messages/written-by.ts";
 import type { ConsoleAssertion, ConsoleAssertionActor } from "../auth/oidc-rp.ts";
 import { AssertionReplayCache } from "../org/org-admin-routes.ts";
 import { wrapUntrusted } from "../../shared/safety-review.ts";
@@ -313,7 +314,7 @@ export interface TelephonyRouteDeps {
    * proactive wake, confined). The sender is kept for the filters only. */
   unhandled?(input: { botId: string; ownerPrincipalId: string; key: string; from: string; label: string; text: string }): void;
   /** WebhookManager.ingest: throws an Error with `status` on a refusal. */
-  ingest(triggerId: string, event: NormalizedTriggerEvent, dedupeKey: string): WebhookReceiveResult | null;
+  ingest(triggerId: string, event: NormalizedTriggerEvent, dedupeKey: string, delivery?: TriggerDelivery): WebhookReceiveResult | null;
   record(row: TelephonyDeliveryRow): void;
   now?(): number;
 }
@@ -570,9 +571,14 @@ export function createBotInboundTelephonyRoute(deps: TelephonyRouteDeps): (req: 
     }
     if (normalized) {
       triggers = deps.triggers(bot.id);
+      // D-20261222-083: a line that shows the owner's own number and proves nothing keeps its confinement whatever takes
+      // it. A turn of their conversation could not start (a spending cap, a confidential conversation): the run a trigger
+      // gives it asks before each action too, whatever that trigger or its routine's full access allow.
+      const delivery: TriggerDelivery = event.person?.id === assertion.sub && !senderProven(event)
+        ? { confined: confinedByUnproven(unprovenSourceOf(event.from, event.event === "sms" ? "sms" : "call")) } : {};
       for (const id of triggers) {
         try {
-          const result = deps.ingest(id, normalized, event.eventId);
+          const result = deps.ingest(id, normalized, event.eventId, delivery);
           if (!result) ignored += 1;
           else if (result.duplicate) duplicate += 1;
           else if (result.ignored || result.captured || !result.runId) ignored += 1;

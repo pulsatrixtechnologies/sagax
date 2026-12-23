@@ -955,7 +955,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
     muted: (botId) => host().backgroundBriefs.wakeMuted(botId, "heartbeat"),
     setMuted: (botId, muted) => { host().backgroundBriefs.setWakeMuted(botId, "heartbeat", muted); },
     settle: (botId) => settleOpenTurnFile(botId, HEARTBEAT_PATH),
-    writtenConfined: (threadId) => host().botmailConfined.setOff({ threadId }).confined === true,
+    writtenConfined: (threadId) => host().botmailConfined.setOff({ threadId }).confined !== undefined,
   });
   // an edit of HEARTBEAT.md makes or moves its routine at once
   onMemoryChange((botId, path, written) => { if (path === HEARTBEAT_PATH) heartbeat.written(botId, written); });

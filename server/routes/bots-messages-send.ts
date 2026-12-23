@@ -2,7 +2,7 @@
  * POST /api/bots/:id/messages and /messages/guarded (#1388 B3).
  * Never imports server/index.ts.
  */
-import { unprovenLine, writtenBy, type WrittenBy } from "../messages/written-by.ts";
+import { unprovenLine, unprovenSourceIn, writtenBy, type WrittenBy } from "../messages/written-by.ts";
 import { randomUUID } from "node:crypto";
 import { notePersonWrote } from "../team-work/person-note.ts";
 
@@ -641,7 +641,7 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
       }
       return json(res, 202, await deps.acceptDirectSend({
         botId: bot.id, threadId, text: typed, sendId: parseSendId(body.sendId), sender: messageSender(auth), trigger: usageTriggerFor(auth), speaker: speakerFor(auth),
-        via: unproven, personPresent: false, unproven: true,
+        via: unproven, personPresent: false, unproven: true, unprovenBy: unprovenSourceIn(body),
       }));
     }
     // While the thread is on a live call, every send to it is a call turn,

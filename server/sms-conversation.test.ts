@@ -68,7 +68,7 @@ describe("the answer by text", () => {
     const { conversation, texts, sent } = harness(["running", "running", "idle"]);
     expect(await conversation.start(EVENT)).toBe(true);
     await conversation.drain();
-    expect(sent).toEqual([{ person: "pr_a", sub: "u_1", botId: "b1", text: "Quoi de neuf ?", label: "Osprey", via: "sms", proven: false }]);
+    expect(sent).toEqual([{ person: "pr_a", sub: "u_1", botId: "b1", from: "+15145550100", text: "Quoi de neuf ?", label: "Osprey", via: "sms", proven: false }]);
     expect(texts).toEqual([{ to: "+15145550100", body: "Trois factures, 3 en tout." }]);
   });
 
@@ -76,7 +76,7 @@ describe("the answer by text", () => {
     const { conversation, texts, sent } = harness(["running", "idle"]);
     expect(await conversation.start({ ...EVENT, via: "call", text: "Statut ?", proven: true })).toBe(true);
     await conversation.drain();
-    expect(sent).toEqual([{ person: "pr_a", sub: "u_1", botId: "b1", text: "Statut ?", label: "Osprey", via: "call", proven: true }]);
+    expect(sent).toEqual([{ person: "pr_a", sub: "u_1", botId: "b1", from: "+15145550100", text: "Statut ?", label: "Osprey", via: "call", proven: true }]);
     expect(texts).toEqual([{ to: "+15145550100", body: "Trois factures, 3 en tout." }]);
   });
 

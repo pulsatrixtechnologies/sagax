@@ -21,6 +21,7 @@ import { toolKeepBindTurn } from "../tools/tool-keep.ts";
 import { effortForTurn } from "./turn-effort.ts";
 import { personOwnAccount } from "../usage/limit-failover.ts";
 import { callLineMarksTurn } from "../voice/call-line-check.ts";
+import { confinementInput } from "./unproven-turn.ts";
 
 export function createDispatchStartTurn(host: StartTurnHost) {
   const {
@@ -206,7 +207,7 @@ export function createDispatchStartTurn(host: StartTurnHost) {
       // operation, or that call's warm, whose process its turns then take (voice/call-line-check.ts)
       ...(callLineMarksTurn(host, state.threadId, Boolean(state.warmOnly)) ? { callLine: true } : {}),
       toolScope: state.toolScope,
-      ...(state.guestConfined ? { guestConfined: true, confinedWhy: confinedWhy(state.threadId) } : {}),
+      ...confinementInput(state.engineConfinement, () => confinedWhy(state.threadId)),
       model: state.model,
       ...(subagentModel ? { subagentModel } : {}),
       ...(state.routineEffort ? { subagentEffort: turnEffort } : {}),
@@ -260,7 +261,7 @@ export function createDispatchStartTurn(host: StartTurnHost) {
         return { claudeAiConnectors: plan.claudeAi, grokCloudConnectors: plan.grokCloud };
       })(),
       ...pluginDirsFor(state.bot, state.instance, orgSpeakerPrincipal(state.bot, state.speaker)),
-      ...(host.deliverMcpResult ? { onMcpResult: host.deliverMcpResult.bind(null, state.bot.id, state.threadId, state.speaker, host.botmailConfined(state.threadId)) } : {}),
+      ...(host.deliverMcpResult ? { onMcpResult: host.deliverMcpResult.bind(null, state.bot.id, state.threadId, state.speaker, host.botmailConfined.verdict(state.threadId)) } : {}),
       mcpCallTimeoutMs: mcpCallTimeoutMinutes(cfg) * 60_000,
       ...(() => { const approvalWaitMs = routineApprovalWaitMs?.(state.threadId); return approvalWaitMs ? { approvalWaitMs } : {}; })(),
       cwd: state.cwd,

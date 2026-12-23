@@ -464,7 +464,22 @@ only wakes a routine, like bot email. Covered by
   app at every level, Full access included (`turn-level.ts`), starts and stops
   no goal, answers no question or sign-in that waits, runs no engine command,
   and the model reads its words as unproven. The person's next line in the app
-  runs as usual. It joins a running turn only when that one already asks the
+  runs as usual.
+  What an email's turn is refused is a card in the app here, once or always
+  (D-20261222-102, `botmailConfined.cards`; beside an email's work the email's
+  rule holds). The engine keeps its tools and asks before each
+  (`server/turns/unproven-turn.ts`: Claude and the API models ask, Codex runs
+  in its read-only sandbox, an engine that is not known to ask loses its own
+  tools of the machine, and one that can do neither is refused in plain words).
+  The app's own tools ask at their route, one card per call
+  (`server/request-pipeline/unproven-action.ts`), then apply with no second one
+  (`server/approvals/answered-in-app.ts`). What the person allows and is worked
+  elsewhere (a teammate, a new conversation, a parallel task) asks the same
+  way: the verdict it carries names the source (`ConfinedBy`). A saved secret
+  stays out of reach (D-20261222-067). When no turn of the conversation takes
+  the line and a phone trigger does, the run it wakes keeps that verdict,
+  whatever the trigger or its routine's full access allow (`RoutineRun.confined`).
+  It joins a running turn only when that one already asks the
   same way; else it waits for its own. When the turn ends, the
   bot's own text replies after that line go back by `voice_sms` (the
   person's own access, to the number it came from), one text of at most

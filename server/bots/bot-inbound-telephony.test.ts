@@ -366,7 +366,7 @@ const deps: TelephonyRouteDeps = {
   bot: (id) => (owners.has(id) ? { id, name: id === "bot_abc" ? "Helper" : "Other" } : null),
   owner: (id) => owners.get(id) ?? null,
   triggers: (botId) => state.hooks.list().filter((hook) => hook.enabled && hook.botId === botId && hook.source?.type === "telephony").map((hook) => hook.id),
-  ingest: (id, event, key) => state.hooks.ingest(id, event, key),
+  ingest: (id, event, key, delivery) => state.hooks.ingest(id, event, key, delivery),
   ownText: async (input) => {
     if (!ownTexts) return false;
     ownTexts.push(input);
@@ -662,6 +662,23 @@ describe("the person texting or speaking to their own bot (#2194)", () => {
     state.hooks.create(phoneTrigger());
     expect((await post(fresh("sms", { sender: "owner_mobile" }), token("u_123"))).body).toMatchObject({ delivered: 1, triggers: 1 });
     expect(state.queued).toHaveLength(1);
+  });
+
+  it("a line that shows the owner's number and proves nothing stays confined in the run a trigger gives it; a proven one is theirs", async () => {
+    state.hooks.create(phoneTrigger());
+    const confinedBy = async (event: Parameters<typeof fresh>[0], extra: Record<string, unknown>) => {
+      state.queued.length = 0;
+      expect((await post(fresh(event, extra), token("u_123"))).body).toMatchObject({ delivered: 1 });
+      return (state.queued[0] as { confined?: string }).confined;
+    };
+    const text = await confinedBy("sms", { sender: "owner_mobile" });
+    expect(text).toMatch(/^unproven:[0-9a-f]{32}$/);
+    expect(await confinedBy("sms", { sender: "owner_mobile", identifiedBy: "attested" }), "nothing proves a text").toBe(text);
+    const call = await confinedBy("call_request", { identifiedBy: "caller_id" });
+    expect(call).toMatch(/^unproven:/);
+    expect(call, "a call from that number is another source").not.toBe(text);
+    expect(await confinedBy("call_request", { identifiedBy: "pin" })).toBeUndefined();
+    expect((state.queued[0] as { prompt: string }).prompt).not.toContain("unproven:");
   });
 
   it("own SMS carries the number it came from as the label, never the owner's name nor a raw id (#4112)", async () => {

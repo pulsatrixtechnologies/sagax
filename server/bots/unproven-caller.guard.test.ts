@@ -33,7 +33,7 @@ it("the server says a person wrote a line in these places only", () => {
     // a chat message a meeting's own page was given: no line of a conversation
     "meetings/meet-scripts.ts": 1,
   });
-  expect(codeOf("mail/inbound-area.ts")).toContain("...(proven ? { typed: true } : { unproven: via })");
+  expect(codeOf("mail/inbound-area.ts")).toContain("...(proven ? { typed: true } : { unproven: via, unprovenBy: unprovenSourceOf(from, via) })");
 });
 
 it("what the phone service calls authenticated is read by the one rule, and to know a text's number", () => {

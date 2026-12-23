@@ -1,0 +1,152 @@
+// What a turn nothing proves the sender of asks this server's own tools to do: hand work to another bot, a room or a new
+// conversation, make or run a routine, write a memory, send something. An email's turn is refused those
+// (mail/bot-inbound-mail.ts). A text, or a call known only by the number it shows, gets one card in the app instead,
+// once or always, and the request goes on when the person allows it (D-20261222-083, D-20261222-102).
+//
+// No engine asks about these tools, so the card is asked here, before the route, for every one of them but:
+//   - what only reads, by the product's reviewed list (tools/agent-tool-policy.ts), its help and its web search;
+//   - what stays in this conversation, in front of the person (IN_CONVERSATION);
+//   - what has a card of its own whatever the turn (OWN_CARD): a routine, a profile, a model or a rule proposed,
+//     a setting, an act, a meeting, a connector's call. "Always" on those keeps that very card (botmailConfined.mark).
+// A tool that is not known here gets the card.
+import { approvalPlain } from "../../shared/approval-describe.ts";
+import { AGENT_TOOL_CALL_HEADER, AGENT_TOOL_HEADER } from "../../shared/agent-tool-headers.ts";
+import { APPROVAL_WAITING_CODE, APPROVAL_WAITING_STATUS } from "../../shared/approval-waiting.ts";
+import { WEB_SEARCH_TOOL_NAME } from "../../shared/web-search.ts";
+import { HELP_TOOL_NAMES } from "../drivers/agents-help-tools.ts";
+import { BOTMAIL_CONFINED_SECRET_REFUSED, UNPROVEN_SECRET_REFUSED, botmailConfinedInternalRefusal } from "../mail/bot-inbound-mail.ts";
+import { isReadOnlyAgentTool } from "../tools/agent-tool-policy.ts";
+
+const IN_CONVERSATION: ReadonlySet<string> = new Set([
+  "progress_update", "task_list", "show_widget", "update_widget", "check_widget", "show_html", "update_html", "react_to_message", "remove_reaction",
+  "send_meme", "send_voice_note", "post_to_chat", "message_user", "assignment_status", "list_room_targets", "list_terminal_resources", "resource_usage",
+  "skills_find", "memory_record",
+  // the person signs in themselves, on the card it draws
+  "request_sign_in", "connect_github", "open_connector_setup",
+]);
+
+const OWN_CARD: ReadonlySet<string> = new Set([
+  "/api/internal/routine-requests", "/api/internal/profile-requests", "/api/internal/model-requests", "/api/internal/rule-requests",
+  "/api/internal/act", "/api/internal/settings", "/api/internal/meetings/join",
+  // asked as a permission of the turn (runtime-events/request-opened.ts)
+  "/api/internal/call-connector", "/api/internal/remote-sessions/exec",
+]);
+
+/** Routes whose request says whether it acts, and the field that says it. */
+const BY_ACTION: ReadonlyMap<string, string> = new Map([["/api/internal/event-subscriptions", "action"], ["/api/internal/waits", "follow_up"], ["/api/internal/grok-bridge", "tool"]]);
+
+/** Who the caller says it is: checked against its capability before this, and no part of what it asks. */
+const CALLER_FIELDS = new Set(["self", "fromBotId", "fromThreadId", "botId", "threadId", "depth"]);
+const WAIT_MS = 60 * 60_000;
+/** One request of the tool's proxy waits this long, then asks again (drivers/agents-client.ts). */
+const POLL_MS = 90_000;
+const KEPT = 200;
+
+type Answer = "allow" | "deny" | "timeout";
+interface Asked { answer: Promise<Answer> }
+/** The cards of the calls under way, by the id the tool's proxy gives one call: a tool that reaches several routes is
+ * asked once, and a request that asks again finds the same card. */
+const asked = new Map<string, Asked>();
+
+export const UNPROVEN_DENIED = "The person said no to this in the app. Do not do it another way; say so in one short sentence.";
+export const UNPROVEN_UNANSWERED = "Nobody answered the card in the app, so this was not done. Say in one short sentence that it waits for their yes in the app, and that they can ask again.";
+
+/** Whether that request is an action the person is asked about first. `action`: what tells a route's writes from its reads. */
+export function asksFirst(input: { path: string; method: string; tool?: string; action?: unknown }): boolean {
+  if (input.method === "GET" || input.method === "HEAD" || OWN_CARD.has(input.path)) return false;
+  const refusal = botmailConfinedInternalRefusal(input.path, input.method, input.action);
+  // the proxy's own plumbing names no tool; what hands work on asks whoever calls it. A wait that only tells, or a list
+  // of what is watched, is no action: those routes say which by what they are asked
+  if (!input.tool || BY_ACTION.has(input.path)) return refusal !== null;
+  return !(isReadOnlyAgentTool(input.tool) || HELP_TOOL_NAMES.has(input.tool) || input.tool === WEB_SEARCH_TOOL_NAME || IN_CONVERSATION.has(input.tool));
+}
+
+/** The card, then the person's answer: null when nothing is asked, "allowed" when they said yes (the caller then goes on
+ * with it: approvals/answered-in-app.ts), else what the route answers. */
+export async function unprovenActionRefusal(host: Record<string, any>, request: {
+  capability: Capability;
+  headers: Record<string, string | string[] | undefined>;
+  path: string;
+  method: string;
+  action?: unknown;
+  body: Record<string, unknown>;
+}): Promise<{ status: number; body: { error: string; code: string } } | "allowed" | null> {
+  const { capability, headers, path } = request;
+  const named = headers[AGENT_TOOL_HEADER];
+  const tool = typeof named === "string" && named ? named.slice(0, 120) : undefined;
+  if (capability.kind !== "agents" || !asksFirst({ path, method: request.method, action: request.action, ...(tool ? { tool } : {}) })) return null;
+  const input = Object.fromEntries(Object.entries(request.body).filter(([key]) => !CALLER_FIELDS.has(key)));
+  const name = `agents__${tool ?? path.slice(path.lastIndexOf("/") + 1).replace(/-/g, "_")}`;
+  const id = headers[AGENT_TOOL_CALL_HEADER];
+  const key = `${capability.threadId}\0${capability.generation}\0${typeof id === "string" && id ? id.slice(0, 80) : `${name}\0${JSON.stringify(input)}`}`;
+  let waiting = asked.get(key);
+  if (!waiting) {
+    waiting = { answer: ask(host, capability, name, input) };
+    asked.set(key, waiting);
+    if (asked.size > KEPT) asked.delete(asked.keys().next().value!);
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const answer = await Promise.race([waiting.answer, new Promise<"waiting">((resolve) => { timer = setTimeout(() => resolve("waiting"), POLL_MS); timer.unref?.(); })]);
+  clearTimeout(timer);
+  if (answer === "waiting") return { status: APPROVAL_WAITING_STATUS, body: { error: "This waits for the person's yes in the app.", code: APPROVAL_WAITING_CODE } };
+  if (answer !== "allow") return { status: 403, body: { error: answer === "deny" ? UNPROVEN_DENIED : UNPROVEN_UNANSWERED, code: "unproven_not_allowed" } };
+  return "allowed";
+}
+
+async function ask(host: Record<string, any>, capability: { botId: string; threadId: string }, tool: string, input: Record<string, unknown>): Promise<Answer> {
+  const { botId, threadId } = capability;
+  const bot = host.store.bot(botId);
+  const toolInput = JSON.stringify(input);
+  const words = host.serverApprovalWords(host.languageOfPerson(host.approvalOwnerId(bot, threadId)));
+  const plain = approvalPlain({ botName: bot?.name, tool, toolInput }, words);
+  // the words it would send or hand on are what the person decides on
+  const said = ["message", "text", "prompt", "instructions", "title", "name"].map((field) => input[field]).find((value) => typeof value === "string" && value.trim());
+  host.watchdog?.setWaitingOnHuman?.(threadId, true);
+  host.store.setTaskActivity?.(botId, threadId, "waiting-on-you");
+  try {
+    return await host.confirmHeldCard({
+      threadId, botId, tool, toolInput, waitMs: WAIT_MS, proposed: { tool, input },
+      summary: `${plain?.line ?? tool}${typeof said === "string" ? `: ${said}` : ""}`,
+      ...(plain ? { plain: { title: plain.title, line: plain.line, action: plain.action, locale: words.locale ?? "en", ...(plain.risk ? { risk: plain.risk } : {}) } } : {}),
+    });
+  } catch (error) {
+    console.error(`[unproven] a card could not be asked: ${error instanceof Error ? error.name : "error"}`);
+    return "deny";
+  } finally {
+    host.watchdog?.setWaitingOnHuman?.(threadId, false);
+    if (host.store.taskByThread?.(botId, threadId)?.activity === "waiting-on-you") host.store.setTaskActivity?.(botId, threadId, "working");
+  }
+}
+
+type Capability = { kind: string; botId: string; threadId: string; generation: string };
+type Refusal = { error: string; code: string };
+
+/** How a request of a turn's own tools stands when its conversation is confined: refused at once (a saved secret; what an
+ * email's turn may not hand on), or still to be read by what it says (`readsBody`, confinedInternalAction). */
+export function confinedInternalCall(host: Record<string, any>, capability: Capability, path: string, method: string): { confined: boolean; asksInApp: boolean; readsBody: boolean; refusal?: Refusal } {
+  const { threadId, generation, kind } = capability;
+  const confined: boolean = host.botmailConfined(threadId);
+  if (!confined) return { confined, asksInApp: false, readsBody: false };
+  const asksInApp = host.botmailConfined.cards?.(threadId) === true;
+  const refusal = botmailConfinedInternalRefusal(path, method);
+  // a secret route asks the secrets verdict for the calling turn itself
+  const secret = refusal?.error === BOTMAIL_CONFINED_SECRET_REFUSED;
+  if (refusal && (secret ? host.botmailConfined.secrets?.(threadId, generation) !== false : !asksInApp)) {
+    return { confined, asksInApp, readsBody: false, refusal: secret && asksInApp ? { ...refusal, error: UNPROVEN_SECRET_REFUSED } : refusal };
+  }
+  return { confined, asksInApp, readsBody: method !== "GET" && (asksInApp ? kind === "agents" : method === "POST" && BY_ACTION.has(path)) };
+}
+
+/** What the validated body of that request adds: an email's turn is refused what hands work off (only creation, a wait's
+ * follow-up, or a message to a linked Grok do); a text's turn is asked in the app. Null: the request goes on. */
+export async function confinedInternalAction(host: Record<string, any>, request: { asksInApp: boolean; capability: Capability; headers: Record<string, string | string[] | undefined>; path: string; method: string; body: Record<string, unknown> }): Promise<{ status: number; body: Refusal } | "allowed" | null> {
+  const { asksInApp, path, method, body } = request;
+  const action = body[BY_ACTION.get(path) ?? "action"];
+  if (!asksInApp) {
+    const refusal = botmailConfinedInternalRefusal(path, method, action);
+    return refusal ? { status: 403, body: refusal } : null;
+  }
+  const answer = await unprovenActionRefusal(host, { ...request, action });
+  if ((answer === null || answer === "allowed") && !host.internalCapabilityIsActive(request.capability)) return { status: 401, body: { error: "the internal turn capability has expired", code: "expired" } };
+  return answer;
+}

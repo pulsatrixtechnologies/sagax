@@ -3,7 +3,9 @@
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { json, readBody } from "../harness/http.ts";
+import { answeredInApp, goOnAnswered } from "../approvals/answered-in-app.ts";
 import { BOTMAIL_CONFINED_SECRET_REFUSED, botmailConfinedInternalRefusal } from "../mail/bot-inbound-mail.ts";
+import { confinedInternalAction, confinedInternalCall } from "./unproven-action.ts";
 import { ROUTINE_WITHHELD_REFUSED } from "../routines/routine-origin.ts";
 import { reachablePeers } from "../peers/peer-roster.ts";
 import { PASS, dispatchRoutes } from "../routes/table.ts";
@@ -242,15 +244,12 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
       json(res, 403, { error: ROUTINE_WITHHELD_REFUSED, code: "routine_without_secrets" });
       return true;
     }
-    // A confined mail-woken run cannot pass its confinement on to derived work.
-    const mailConfined = host.botmailConfined(internalCapability.threadId);
-    if (mailConfined) {
-      const mailRefusal = botmailConfinedInternalRefusal(path, method);
-      // A secret route asks the secrets verdict for the calling turn itself.
-      if (mailRefusal && (mailRefusal.error !== BOTMAIL_CONFINED_SECRET_REFUSED || host.botmailConfined.secrets?.(internalCapability.threadId, internalCapability.generation) !== false)) {
-        json(res, 403, mailRefusal);
-        return true;
-      }
+    // A confined mail-woken run cannot pass its confinement on to derived work, and a text's turn is asked instead: one
+    // card in the app for each action (unproven-action.ts).
+    const confined = confinedInternalCall(host, internalCapability, path, method);
+    if (confined.refusal) {
+      json(res, 403, confined.refusal);
+      return true;
     }
     if (internalCapability.generation === host.EXTERNAL_RUNTIME_GENERATION && !host.externalRuntimeMayCall(method, path)) {
       json(res, 403, { error: "an external runtime can only list, ask, delegate to and coordinate its peers and read its delegations and assignments" });
@@ -346,12 +345,11 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
       }
       return body;
     };
-    // Only creation, a wait's follow-up, or a message to a linked Grok hands off work. Use the same validated body as the route.
-    if (mailConfined && method === "POST" && (path === "/api/internal/event-subscriptions" || path === "/api/internal/waits" || path === "/api/internal/grok-bridge")) {
-      const body = await readInternalBody();
-      const refusal = botmailConfinedInternalRefusal(path, method, path === "/api/internal/waits" ? body?.follow_up : path === "/api/internal/grok-bridge" ? body?.tool : body?.action);
-      if (refusal) {
-        json(res, 403, refusal);
+    if (confined.readsBody) {
+      const answer = await confinedInternalAction(host, { ...confined, capability: internalCapability, headers: req.headers, path, method, body: await readInternalBody() ?? {} });
+      if (answer === "allowed") goOnAnswered(internalCapability.threadId, res);
+      else if (answer) {
+        json(res, answer.status, answer.body);
         return true;
       }
     }
@@ -405,7 +403,7 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
         sourceThreadId: internalCapability.threadId,
         depth: internalCapability.depth,
         // read once, as the bot asks: an approval card may hold the request while its conversation changes
-        ...host.botmailConfined.setOff({ threadId: internalCapability.threadId, confined: mailConfined }),
+        ...host.botmailConfined.setOff({ threadId: internalCapability.threadId, ...(confined.confined && !confined.asksInApp ? { confined: true } : {}) }),
         // the person the source turn speaks for: its completion turn speaks
         // for them too, so their Perspicax connectors stay mounted (production
         // 2026-10-12: unknown_speaker on the a2a wake). Never a routine's.
@@ -456,8 +454,9 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
             depth: internalCapability.depth,
             handedOff: Boolean(internalCapability.roomHandoffId),
             routineRun: Boolean(host.activeRoutineRunForThread(internalCapability.threadId)),
-            outsideDriven: origin.kind === "outside" || Boolean(internalCapability.externalRuntime),
-            personStarted: origin.kind === "user",
+            // what a text asked is theirs once they allowed it in the app
+            outsideDriven: (origin.kind === "outside" && !answeredInApp(internalCapability.threadId)) || Boolean(internalCapability.externalRuntime),
+            personStarted: origin.kind === "user" || answeredInApp(internalCapability.threadId),
             guest: host.cloudGuestDriven(internalCapability.threadId)
           });
         },

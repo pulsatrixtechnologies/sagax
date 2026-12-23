@@ -3925,12 +3925,12 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   /** The thread `fromBotId` opened on this bot from its conversation
    * `fromThreadId` with coordinate_bots: one per conversation and teammate,
    * so whatever that conversation sends later continues it. A thread the
-   * person archived is left alone. */
-  workThread(botId: string, fromBotId: string, fromThreadId: string): TaskRecord | undefined {
+   * person archived is left alone. `confined`: a text's turn has its own, not to confine the ordinary work after it. */
+  workThread(botId: string, fromBotId: string, fromThreadId: string, confined?: TaskOpenedBy["confined"]): TaskRecord | undefined {
     // A work thread its person made confidential takes no more work: the
     // next request opens a new one (docs/confidential-threads.md).
     return this.tasks(botId).find((t) => t.openedBy?.kind === "work" && t.openedBy.botId === fromBotId &&
-      t.openedBy.threadId === fromThreadId && t.archivedAt === undefined && t.confidential !== true);
+      t.openedBy.threadId === fromThreadId && t.openedBy.confined === confined && t.archivedAt === undefined && t.confidential !== true);
   }
 
   /** A turn gets an independent snapshot without changing the selected task

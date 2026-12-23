@@ -129,7 +129,7 @@ that kind. Each installed CLI must answer `--version` or the build fails.
 | Kimi Code | `kimiAgent` | npm `@moonshot-ai/kimi-code` | 2.10.2 | MIT |
 | Qwen Code | `qwenAgent` | npm `@qwen-code/qwen-code` | 0.31.0 | Apache-2.0 |
 | OpenCode | `opencodeGo` | npm `opencode-ai` | 1.19.6 | MIT |
-| Droid | `droidAgent` | npm `@factory/cli` | 1.39.0 | Factory proprietary |
+| Droid | `droidAgent` | npm `@factory/cli` | 1.40.0 | Factory proprietary |
 | Grok Build | `grokAgent` | x.ai release binary, SHA-256 per architecture | 1.0.46 | Apache-2.0 |
 | Cursor Agent | `cursorAgent` | downloads.cursor.com package, SHA-256 per architecture | 2026.10.01-e373342 | Cursor proprietary |
 | Hermes Agent | `hermesAgent` | Python venv, editable install of the v2026.9.24 source archive (SHA-256) | 0.21.5 | MIT |

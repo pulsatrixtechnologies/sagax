@@ -175,6 +175,31 @@ describe("a live frame keeps history when its parent row is withheld", () => {
     expect(message.parentId).toBe("first");
   });
 
+  it("reads the parent chain through the store's method on its own receiver", () => {
+    // The real Store.messageById is a method that reads `this.threads`; a
+    // detached copy of it would run with `this` undefined and throw on
+    // every message frame (#10275).
+    const stored = [row("before", null, { text: "Still here" }), hiddenRoutine("switch", "before")];
+    const message = row("after", "switch", { text: "Next reply" });
+    const store = {
+      threads: new Map<string, { messages: Row[] }>([["thread-1", { messages: stored }]]),
+      messageById(threadId: string, messageId: string) {
+        return this.threads.get(threadId)?.messages.find((row) => row.id === messageId) ?? null;
+      },
+    };
+    const host: Record<string, unknown> = {
+      privateRowHidden: (row: Row) => row.privateRow === true,
+      routineToggleForApprovalViewer: (row: Row) => routineToggleForViewer(row, () => false),
+      scopeApprovalMessage: (_threadId: string, row: Row) => row,
+      store,
+    };
+    const scope = createScopeChannelApproval(() => host);
+    const result = scope({ kind: "message", threadId: "thread-1", message }, viewer);
+
+    expect(result.action).toBe("replace");
+    expect((result.payload.message as Row).parentId).toBe("before");
+  });
+
   it("relinks a group frame through the same page projection", () => {
     const messages = [
       row("before", "root", { text: "Still here" }),

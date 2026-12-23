@@ -698,7 +698,7 @@ export function PendingApprovalActions({
           data-decision="deny"
           onClick={() => decide("deny")}
           ref={active && isTeamSetup ? focusTeamSetupDismiss : undefined}
-          className={cn(ASK_CHIP, variant === "inline" ? "me-auto bg-ink/[0.07] text-ink" : "border-transparent bg-ink/[0.07] text-danger hover:bg-danger/10")}
+          className={variant === "inline" ? cn(secondary, "me-auto") : cn(ASK_CHIP, "border-transparent bg-ink/[0.07] text-danger hover:bg-danger/10")}
         >
           {denyLabel}
         </button>

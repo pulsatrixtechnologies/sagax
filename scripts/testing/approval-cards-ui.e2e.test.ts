@@ -1,0 +1,247 @@
+// The waiting cards of a chat, drawn for real (#10155): a real server (the
+// verification fixture, fake engine), the real renderer in a headless
+// Chromium. The rules:
+//   - "Jump to latest" never sits on a control of a pending card;
+//   - an open menu of the message bar passes in front of the pill;
+//   - a long command or record name wraps inside its card at phone width;
+//   - a sign-in card's fields share one height;
+//   - a week-long approval reads in days, and its three answers share one
+//     resting style.
+// Each case runs its own server and raises its own card.
+//
+// Needs a Chromium for Playwright: its own download, or SAGAX_CAPTURE_CHROME
+// (a chrome-headless-shell or Chrome binary). Without one it is skipped with
+// a notice; SAGAX_UI_E2E=1 makes the missing browser a failure.
+import { existsSync } from "node:fs";
+import { chromium, type Browser, type Locator, type Page } from "playwright";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { launchVerificationServer, runControlOmb, type VerificationServer } from "../control-omb.ts";
+import { fixtureApi, mountPreview, type MountedPreview } from "./preview-fixture.ts";
+
+const executablePath = process.env.SAGAX_CAPTURE_CHROME || (() => {
+  try { return chromium.executablePath(); } catch { return ""; }
+})();
+const available = Boolean(executablePath) && existsSync(executablePath);
+const required = process.env.SAGAX_UI_E2E === "1";
+if (!available && !required) console.log("skipping approval-cards ui e2e: no Chromium for Playwright (pnpm exec playwright install chromium, or SAGAX_CAPTURE_CHROME)");
+const suite = available || required ? describe : describe.skip;
+
+// One unbroken word, wider than a phone.
+const COMMAND = "npm run publish_report_for_the_quarterly_review_of_open_tickets_and_backup_checks_2026 --format pdf";
+
+// A record's name, at the longest the summary line quotes.
+const RECORD = "quarterly_review_of_open_tickets_and_backup_checks_for_every_site_2026.pdf";
+
+/** The element says `text` and stays inside its card. */
+async function expectInside(card: Locator, selector: string, text: string) {
+  const line = card.locator(selector);
+  expect(await line.textContent()).toContain(text);
+  const past = await line.evaluate((node) => ({
+    scrolls: node.scrollWidth - node.clientWidth,
+    right: node.getBoundingClientRect().right - node.closest("[data-inline-approval]")!.getBoundingClientRect().right,
+  }));
+  expect(past.scrolls).toBeLessThanOrEqual(1);
+  expect(past.right).toBeLessThanOrEqual(0);
+}
+
+interface Chat { page: Page; ask: () => Promise<void>; close: () => Promise<void> }
+
+async function openChat(browser: Browser, engine: Record<string, string>, approvalMode?: string): Promise<Chat> {
+  const fixture: VerificationServer = await launchVerificationServer({ ...process.env, ...engine });
+  const url = fixture.info.url;
+  const api = fixtureApi(url, { headers: { origin: url } });
+  const cli = (...args: string[]) => runControlOmb([...args, "--url", url]) as Promise<any>;
+  const terms = await api("GET", "/api/me/terms");
+  if (terms?.current) await api("POST", "/api/me/terms", { version: terms.current });
+  // a fresh server's first unlock notice would be drawn over the card
+  await api("PUT", "/api/me/achievements/settings", { settings: { toasts: false } });
+  const { bot } = await cli("new-bot", "--name", "Pepper");
+  if (approvalMode) await api("PATCH", `/api/bots/${bot.id}`, { approvalMode });
+  const threadId = bot.activeTaskId as string;
+  const say = (text: string) => api("POST", `/api/bots/${bot.id}/messages`, { threadId, text, singleStream: true });
+  const long = "The quarterly numbers, the open tickets and the backup check, line by line. ".repeat(5);
+  for (let turn = 0; turn < 5; turn++) {
+    await say(`history ${turn} ${long}`);
+    await cli("wait", "--bot", bot.id, "--task", threadId, "--timeout", "30");
+  }
+  const ui: MountedPreview = await mountPreview(fixture, { entry: "/scripts/testing/threads-preview.tsx", route: "/__approval-cards.html", title: "Approval cards", logLevel: "error" });
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await page.addInitScript(() => {
+    localStorage.setItem("omb-show-threads", "0");
+    localStorage.setItem("omb-language", "en");
+  });
+  await page.goto(ui.previewUrl);
+  await page.getByRole("textbox", { name: "Message Pepper" }).or(page.getByText("Skip tour")).first().waitFor({ timeout: 120_000 });
+  const skip = page.getByText("Skip tour");
+  if (await skip.isVisible().catch(() => false)) await skip.click();
+  return {
+    page,
+    ask: async () => { await say("[card] please do it"); },
+    close: async () => { await page.close(); await ui.close(); await fixture.close(); },
+  };
+}
+
+const settle = (page: Page) => page.waitForTimeout(500);
+const toEnd = (page: Page) => page.evaluate(() => {
+  const scroller = document.querySelector('[role="log"]')!.parentElement!;
+  scroller.scrollTop = scroller.scrollHeight;
+});
+const scrollUp = async (page: Page, pixels: number) => {
+  const size = page.viewportSize()!;
+  await page.mouse.move(size.width / 2, size.height / 3);
+  await page.mouse.wheel(0, -pixels);
+  await settle(page);
+};
+
+/** Walk the pending card through the pill's row and list every control the
+ * pill lands on. */
+const covered = (page: Page, card: string) => page.evaluate(async (selector) => {
+  const scroller = document.querySelector('[role="log"]')!.parentElement!;
+  const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  const hits = new Set<string>();
+  let shown = 0;
+  const controls = `${selector} :is(button, input, a, label, summary)`;
+  const present = document.querySelectorAll(controls).length;
+  const end = scroller.scrollHeight - scroller.clientHeight;
+  // a person's wheel: it is what turns "follow the end" off
+  scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -200, bubbles: true }));
+  for (let top = end; top >= Math.max(0, end - 600); top -= 6) {
+    scroller.scrollTop = top;
+    await frame();
+    const pill = document.querySelector<HTMLElement>("[data-jump-pill]");
+    if (!pill || getComputedStyle(pill).visibility === "hidden") continue;
+    shown += 1;
+    const a = pill.getBoundingClientRect();
+    for (const control of document.querySelectorAll<HTMLElement>(controls)) {
+      const b = control.getBoundingClientRect();
+      if (b.width && a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top) {
+        hits.add(control.textContent?.trim() || control.getAttribute("aria-label") || control.tagName);
+      }
+    }
+  }
+  return { hits: [...hits], shown, present };
+}, card);
+
+suite("the waiting cards of a chat", () => {
+  let browser: Browser;
+
+  beforeAll(async () => {
+    browser = await chromium.launch({ headless: true, ...(process.env.SAGAX_CAPTURE_CHROME ? { executablePath } : {}) });
+  }, 60_000);
+
+  afterAll(async () => {
+    await browser?.close();
+  }, 60_000);
+
+  const withChat = async (engine: Record<string, string>, approvalMode: string | undefined, run: (chat: Chat) => Promise<void>) => {
+    const chat = await openChat(browser, engine, approvalMode);
+    try {
+      await run(chat);
+    } finally {
+      await chat.close();
+    }
+  };
+  const withApproval = (run: (chat: Chat) => Promise<void>) => withChat({
+    FAKE_CLAUDE_CAN_USE_TOOL: JSON.stringify([{ tool_name: "Bash", input: { command: COMMAND }, when: "[card]" }]),
+  }, "ask", run);
+  const withSignIn = (run: (chat: Chat) => Promise<void>) => withChat({
+    FAKE_CLAUDE_MCP_CALLS: JSON.stringify([{ server: "agents", tool: "request_login", arguments: { domain: "example.com" }, when: "[card]" }]),
+  }, undefined, run);
+  const raise = async ({ page, ask }: Chat, selector: string) => {
+    await ask();
+    const card = page.locator(selector);
+    await card.waitFor({ timeout: 30_000 });
+    await settle(page);
+    return card;
+  };
+  const APPROVAL = '[role="log"] [data-inline-approval]';
+
+  it("lets the plus menu pass in front of Jump to latest", () => withApproval(async ({ page }) => {
+    await scrollUp(page, 600);
+    await page.locator("[data-jump-pill]").waitFor();
+    await page.click("[data-composer-plus]");
+    await page.locator("[data-composer-plus-menu]").waitFor();
+    await settle(page);
+    const blocked = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>("[data-composer-plus-menu] button")]
+      .filter((row) => {
+        const box = row.getBoundingClientRect();
+        // the row's middle and its right half, where the centred pill sits
+        return [0.5, 0.75].some((at) => !row.contains(document.elementFromPoint(box.left + box.width * at, box.top + box.height / 2)));
+      })
+      .map((row) => row.textContent));
+    expect(blocked).toEqual([]);
+  }), 180_000);
+
+  it("shows a week-long approval in days, one resting style, its command inside the card", () => withApproval(async (chat) => {
+    const card = await raise(chat, APPROVAL);
+    expect(await card.locator("time").textContent()).toBe("Expires in 7 days");
+    const borders = await card.locator("[data-approval-actions] button").evaluateAll((buttons) =>
+      buttons.map((button) => getComputedStyle(button).borderTopColor));
+    expect(borders).toHaveLength(3);
+    expect(new Set(borders.slice(0, 2))).toEqual(new Set(["rgba(0, 0, 0, 0)"]));
+    await expectInside(card, "dl > div > dd", COMMAND);
+  }), 180_000);
+
+  // The summary line quotes the name of the record the action is about: one
+  // long word there is not the command's to wrap.
+  it("wraps a long record name on the summary line inside the card", () => withChat({
+    FAKE_CLAUDE_CAN_USE_TOOL: JSON.stringify([{ tool_name: "mcp__acme_desk__create_report", input: { name: RECORD }, when: "[card]" }]),
+  }, "ask", async (chat) => {
+    const card = await raise(chat, APPROVAL);
+    await expectInside(card, "[data-approval-summary] > span:last-child", RECORD);
+  }), 180_000);
+
+  it("never puts Jump to latest on a control of the approval card", () => withApproval(async (chat) => {
+    await raise(chat, APPROVAL);
+    for (const size of [{ width: 390, height: 844 }, { width: 1440, height: 900 }]) {
+      await chat.page.setViewportSize(size);
+      await settle(chat.page);
+      await toEnd(chat.page);
+      const result = await covered(chat.page, "[data-inline-approval]");
+      expect(result.present).toBeGreaterThan(0);
+      expect(result.shown).toBeGreaterThan(0);
+      expect(result.hits).toEqual([]);
+    }
+  }), 180_000);
+
+  it("never leaves a focusable Jump to latest out of sight in a short pane", () => withApproval(async (chat) => {
+    const { page } = chat;
+    await raise(chat, APPROVAL);
+    for (const size of [{ width: 390, height: 664 }, { width: 1280, height: 640 }]) {
+      await page.setViewportSize(size);
+      await settle(page);
+      await toEnd(page);
+      const lost = await page.evaluate(async () => {
+        const scroller = document.querySelector('[role="log"]')!.parentElement!;
+        const wait = () => new Promise((resolve) => setTimeout(resolve, 80));
+        const found: number[] = [];
+        scroller.dispatchEvent(new WheelEvent("wheel", { deltaY: -200, bubbles: true }));
+        const end = scroller.scrollHeight - scroller.clientHeight;
+        for (let top = end; top >= Math.max(0, end - 800); top -= 20) {
+          scroller.scrollTop = top;
+          await wait();
+          const pill = document.querySelector<HTMLElement>("[data-jump-pill]");
+          if (!pill || pill.tabIndex < 0) continue;
+          const box = pill.getBoundingClientRect();
+          if (!pill.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2))) found.push(Math.round(box.top));
+        }
+        return found;
+      });
+      expect(lost).toEqual([]);
+    }
+  }), 180_000);
+
+  it("gives the sign-in card's fields one height and keeps the pill off its controls", () => withSignIn(async (chat) => {
+    const { page } = chat;
+    const card = await raise(chat, "[data-vault-card]");
+    const heights = await card.locator("input").evaluateAll((inputs) => inputs.map((input) => input.getBoundingClientRect().height));
+    expect(heights).toHaveLength(5);
+    expect(new Set(heights).size).toBe(1);
+    await toEnd(page);
+    const result = await covered(page, '[data-ask-card="pending"]');
+    expect(result.present).toBeGreaterThan(0);
+    expect(result.shown).toBeGreaterThan(0);
+    expect(result.hits).toEqual([]);
+  }), 180_000);
+});

@@ -274,7 +274,9 @@ export function VaultRequestCard({ botId, threadId, message }: { botId: string; 
                 {field("username", t("vault.field.username"), "text", "off")}
                 {field("password", t("vault.field.password"), "password", "new-password")}
               </div>
-              {field("totpSeed", t("vault.field.totpOptional"), "password", "off")}
+              <div className="flex flex-wrap gap-2">
+                {field("totpSeed", t("vault.field.totpOptional"), "password", "off")}
+              </div>
             </div>
           )}
           <div className="flex flex-wrap items-center gap-2">

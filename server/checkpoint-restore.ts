@@ -132,11 +132,18 @@ async function hiddenBefore(git: Git, shadow: string, commit: string, paths: str
 async function apply(git: Git, worktree: string, shadow: string, commit: string, record: TurnRecord): Promise<TurnRestore> {
   const result: TurnRestore = { restored: [], kept: [], failed: [], copies: null };
   const setAside = async (path: string) => {
+    // What the turn told git to ignore is never copied into our own storage.
+    if (ignored.has(path)) return;
     result.copies ??= await mkdtemp(join(shadow, "replaced-"));
     await mkdir(join(result.copies, posix.dirname(path)), { recursive: true });
     await copyFile(join(worktree, path), join(result.copies, path));
   };
-  const all = await changes(git, commit);
+  // A newly ignored file is not in the kept tree; the record says what it was.
+  const ignored = new Map(record.hidden.map((entry) => [entry.path, entry]));
+  const all = (await changes(git, commit)).map((change) => {
+    const left = ignored.get(change.path);
+    return left ? { ...change, after: { mode: left.mode, oid: left.oid } } : change;
+  });
   const created = all.filter((change) => change.before.mode === ABSENT).map((change) => change.path);
   const protectedPaths = new Set(record.skipped);
   if (all.some((change) => posix.basename(change.path) === ".gitignore")) {

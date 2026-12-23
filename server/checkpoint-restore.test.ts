@@ -295,6 +295,44 @@ describe("restoreTurnFiles", () => {
     expect(ws.read("settings.txt")).toBe("before");
   });
 
+  it("stores nothing of a file the turn added to the ignore rules", async () => {
+    const ws = workspace({ ".gitignore": "", "settings.txt": "placeholder" });
+    await turn(ws, "turn-1", () => {
+      ws.write("settings.txt", "token=only-in-the-folder");
+      ws.write(".gitignore", "settings.txt\n");
+    });
+    const shadow = join(CHECKPOINTS_DIR, ws.bot, createHash("sha256").update(realpathSync(ws.cwd)).digest("hex").slice(0, 16));
+    const oid = execFileSync("git", ["hash-object", "settings.txt"], { cwd: ws.cwd, encoding: "utf8" }).trim();
+    const stored = () => {
+      try {
+        execFileSync("git", ["--git-dir", join(shadow, ".git"), "cat-file", "-e", oid], { stdio: "ignore" });
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    expect(stored()).toBe(false);
+
+    const result = await restoreTurnFiles(ws.bot, "thread-ada", "turn-1");
+
+    expect(result?.restored.sort()).toEqual([".gitignore", "settings.txt"]);
+    expect(ws.read("settings.txt")).toBe("placeholder");
+    expect(stored()).toBe(false);
+    expect(existsSync(join(result!.copies!, "settings.txt"))).toBe(false);
+  });
+
+  it("keeps a newly ignored file a person changed after the turn", async () => {
+    const ws = workspace({ ".gitignore": "", "settings.txt": "before" });
+    await turn(ws, "turn-1", () => {
+      ws.write("settings.txt", "after");
+      ws.write(".gitignore", "settings.txt\n");
+    });
+    ws.write("settings.txt", "person");
+
+    expect((await restoreTurnFiles(ws.bot, "thread-ada", "turn-1"))?.kept).toEqual(["settings.txt"]);
+    expect(ws.read("settings.txt")).toBe("person");
+  });
+
   it.each([
     ["moved", (ws: ReturnType<typeof workspace>) => renameSync(ws.at("notes/a.txt"), ws.at("b.txt"))],
     ["copied", (ws: ReturnType<typeof workspace>) => ws.write("b.txt", "note")],

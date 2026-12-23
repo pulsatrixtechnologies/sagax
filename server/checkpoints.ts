@@ -24,7 +24,7 @@
 // the exclude categories follow Roo-Code's checkpoint service, and the
 // snapshot-before-every-turn cadence follows Cline.
 import { createHash } from "node:crypto";
-import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { lstat, readdir } from "node:fs/promises";
 import { homedir } from "node:os";
 import { isAbsolute, join, parse, resolve } from "node:path";
@@ -747,12 +747,15 @@ export interface TurnRecord {
   /** When the pre-turn snapshot was taken (file clock, ms). */
   since: number;
   skipped: string[];
+  /** What the turn left at paths it also added to the ignore rules. */
+  hidden: { path: string; mode: string; oid: string }[];
 }
 
 /** A path the diff calls deleted but still on disk was only hidden by a rule
- * the turn added. Stage it again, so the kept state holds what it is now. */
-async function stageHidden(worktree: string, env: NodeJS.ProcessEnv, deleted: string[], signal?: AbortSignal): Promise<void> {
-  const hidden: string[] = [];
+ * the turn added. Its content may be what the rule is there to keep out (a
+ * credential), so only its hash is recorded, never stored. */
+async function hashHidden(worktree: string, env: NodeJS.ProcessEnv, deleted: string[], signal?: AbortSignal): Promise<TurnRecord["hidden"]> {
+  const hidden: TurnRecord["hidden"] = [];
   for (const path of deleted) {
     const parts = path.split("/");
     // Not through a link, and not into a folder that became a repository.
@@ -760,17 +763,24 @@ async function stageHidden(worktree: string, env: NodeJS.ProcessEnv, deleted: st
       const dir = join(worktree, ...parts.slice(0, i + 1));
       return lstatSync(dir, { throwIfNoEntry: false })?.isDirectory() === true && !existsSync(join(dir, ".git"));
     });
-    if (reachable && lstatSync(join(worktree, path), { throwIfNoEntry: false })?.isDirectory() === false) hidden.push(`:(literal)${path}`);
+    const file = join(worktree, path);
+    const stat = reachable ? lstatSync(file, { throwIfNoEntry: false }) : undefined;
+    if (stat?.isSymbolicLink()) {
+      const oid = await runGit(["hash-object", "--stdin"], worktree, env, signal, readlinkSync(file));
+      hidden.push({ path, mode: "120000", oid: oid.trim() });
+    } else if (stat?.isFile()) {
+      const oid = await runGit(["hash-object", "--", file], worktree, env, signal);
+      hidden.push({ path, mode: stat.mode & 0o100 && process.platform !== "win32" ? "100755" : "100644", oid: oid.trim() });
+    }
   }
-  if (hidden.length) await runGit(["add", "-f", "--pathspec-from-file=-", "--pathspec-file-nul"], worktree, env, signal, [...hidden, ""].join("\0"));
+  return hidden;
 }
 
 async function keepTurn(worktree: string, shadow: string, env: NodeJS.ProcessEnv, fromHash: string, deleted: string[], keep: KeepTurn, signal?: AbortSignal): Promise<void> {
   const taken = pinnedSnapshots.get(shadow + liveRef(keep.pin));
   // Without it, nothing tells a created file from one that was there unseen.
   if (!taken) return;
-  const record: TurnRecord = { turn: keep.turn, cwd: worktree, ...taken };
-  await stageHidden(worktree, env, deleted, signal);
+  const record: TurnRecord = { turn: keep.turn, cwd: worktree, ...taken, hidden: await hashHidden(worktree, env, deleted, signal) };
   const tree = (await runGit(["write-tree"], worktree, env, signal)).trim();
   const commit = (await runGit(["commit-tree", tree, "-p", fromHash], worktree, env, signal, JSON.stringify(record))).trim();
   await runGit(["update-ref", turnRef(keep.thread), commit], worktree, env, signal);

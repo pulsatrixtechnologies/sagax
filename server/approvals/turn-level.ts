@@ -4,6 +4,9 @@
 // organization link). What still moves it, and nothing else:
 //   - the organization's own policy for Full access and for members' bots;
 //   - isolation between people: a guest drives the turn on a Cloud home;
+//   - a text, or a call known only by the number it shows: nothing proves
+//     that the person sent it, so what it asks is confirmed in the app at
+//     every level (D-20261222-083);
 //   - the engine cannot run the level.
 // A routine woken by an email runs at Ask below Full access; at Full access
 // the person's choice covers it too.
@@ -23,6 +26,8 @@ export interface TurnLevelFacts {
   guest: boolean;
   /** A routine run an email woke. */
   mail: boolean;
+  /** A line nothing proves the sender of opened this turn (botmailConfined.asks). */
+  unproven: boolean;
   /** Another bot started this turn. */
   peerInitiated: boolean;
   engineRuns: (mode: ApprovalMode) => boolean;
@@ -35,7 +40,7 @@ export function turnApprovalLevel(facts: TurnLevelFacts): ApprovalMode {
     if (stored === "custom") return "ask";
     if (!facts.memberLevelAllowed) return "ask";
   }
-  if (facts.guest) return "ask";
+  if (facts.guest || facts.unproven) return "ask";
   if (facts.mail && stored !== "full") return "ask";
   const mode = approvalModeForOrigin(stored, { peerInitiated: facts.peerInitiated });
   return facts.engineRuns(mode) ? mode : "ask";

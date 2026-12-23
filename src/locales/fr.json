@@ -12631,6 +12631,7 @@
   "approval.action.alwaysAllowFolderWrite": "Toujours permettre les modifications dans tout le dossier, suppressions comprises",
   "approval.rule.folder": "{action} dans {folder} et ses sous-dossiers",
   "approval.rule.folderChanges": "Créer, modifier, renommer, déplacer et supprimer des fichiers dans {folder} et ses sous-dossiers",
+  "approval.rule.unproven": "{action} : cette demande exacte seulement, venue par texto ou par téléphone du même numéro",
   "approval.computerApp.line": "{name} peut voir {app}, y cliquer et y saisir du texte sur cet ordinateur.",
   "resourceUsage.label": "Consommation de {host}",
   "resourceUsage.target.this-computer": "Ce poste",

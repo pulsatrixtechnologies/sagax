@@ -67,6 +67,9 @@ function fakeGateway() {
   };
   /** The tunnel address is handed out once, with the session's first status. */
   let handed = false;
+  /** Runs after the status answer is fixed and before it is returned, so a
+   * revocation can land while that answer still says connected. */
+  let duringStatus: (() => Promise<void> | void) | null = null;
   const answer = (value: unknown): { status: number; body: Record<string, unknown> } => ({
     status: 200, body: { text: JSON.stringify(value), isError: false, owner: { principalId: PRINCIPAL, botId: BOT } },
   });
@@ -88,6 +91,9 @@ function fakeGateway() {
       handed = true;
       const value: Record<string, unknown> = { state: gateway.state, client: "app" };
       if (first) value.address = ADDRESS;
+      const hook = duringStatus;
+      duringStatus = null;
+      if (hook) await hook();
       return answer(value);
     }
     if (tool === "remote_support_close") return answer({ state: "ended" });
@@ -97,7 +103,7 @@ function fakeGateway() {
     }
     return { status: 200, body: { text: "unknown tool", isError: true } };
   };
-  return { calls, gateway, seatCall };
+  return { calls, gateway, seatCall, armStatus(fn: () => Promise<void> | void) { duringStatus = fn; } };
 }
 
 /** A fake control helper: every process spawned is kept; a frame goes out
@@ -339,7 +345,7 @@ function rig(options: { review?: (payload: string) => Promise<unknown> } = {}) {
     service.publish(opened.published);
     return opened;
   }
-  return { ...folders, seatCall: fake.seatCall, gateway: fake.gateway, calls: fake.calls, service, hosts, status, resumeStatus, request, adminRequest, openSession, live, renew, reviews, control: () => helpers.at(-1)!, audits, messages };
+  return { ...folders, seatCall: fake.seatCall, gateway: fake.gateway, calls: fake.calls, service, hosts, status, resumeStatus, request, adminRequest, openSession, live, renew, reviews, armStatus: fake.armStatus, control: () => helpers.at(-1)!, audits, messages };
 }
 
 const openingFile = (dir: string) => path.join(dir, "sessions", CODE, "open.json");
@@ -349,6 +355,21 @@ const tools = (calls: Array<{ tool: string }>) => calls.map((call) => call.tool)
 function expireOpening(dir: string) {
   const saved = savedOpening(dir) as { end_at: string };
   writeFileSync(openingFile(dir), JSON.stringify({ ...saved, end_at: new Date(Date.now() - 1_000).toISOString() }));
+}
+
+/** The revocation kept on this server, not the closed file and not the gateway.
+ * The file is removed and the gateway reports the session connected: the resume
+ * still answers closed, and it never asks the gateway. Dropping the remembered
+ * revocation makes this answer connected; dropping the check at the start of
+ * the resume makes it ask the gateway. */
+async function expectRememberedRevocation(r: ReturnType<typeof rig>) {
+  const marker = path.join(r.supportDir, "sessions", CODE, "closed");
+  expect(existsSync(marker)).toBe(true);
+  rmSync(marker);
+  r.gateway.state = "connected";
+  const before = r.calls.length;
+  expect(await r.hosts.resumeStatus(PRINCIPAL, BOT, SESSION_ID, undefined)).toEqual({ state: "closed" });
+  expect(r.calls).toHaveLength(before);
 }
 
 it("V9131-1 a loss the gateway still holds comes back by itself: no gesture, no new code", async () => {
@@ -449,6 +470,7 @@ it("V9131-2 a revoked computer stays closed for every viewer, with its key gone 
   expect(await r.request("POST", SESSION_ID)).toEqual({ status: 200, body: { session: null, closed: true } });
   expect(r.renew).not.toHaveBeenCalled();
   expect(tools(r.calls).filter((tool) => tool === HOST_REVOKE_TOOL)).toEqual([HOST_REVOKE_TOOL]);
+  await expectRememberedRevocation(r);
 });
 
 it("V9131-2 the revocation ends the live control of the session at once", async () => {
@@ -475,18 +497,27 @@ it("V9131-2 the revocation ends the live control of the session at once", async 
   const before = r.audits.length;
   r.control().frame(false);
   expect(r.audits).toHaveLength(before);
+  await expectRememberedRevocation(r);
 });
 
 it("V9131-2 a revocation landing while the resume is being checked keeps the session closed", async () => {
-  // the gateway answered the status; before Sagax read it, the computer was revoked
+  // the gateway's answer is already connected; the revocation lands before Sagax
+  // reads it. The check after that answer is what keeps the session closed.
   const r = rig();
   await r.live();
-  r.gateway.state = "revoked";
-  expect(await r.adminRequest("revoke", { reason: "replaced" })).toEqual({ status: 200, body: { ok: true } });
+  const statuses = () => r.calls.filter((call) => call.tool === "remote_support_status").length;
+  const before = statuses();
+  r.armStatus(async () => {
+    await r.adminRequest("revoke", { reason: "replaced" });
+  });
+  expect(await r.status(SESSION_ID)).toEqual({ state: "closed" });
+  expect(statuses()).toBe(before + 1);
+  expect(r.gateway.state).toBe("revoked");
   expect((await r.request("GET", SESSION_ID, { "x-remote-resume": "1" })).body).toEqual({ session: null, closed: true });
   expect(await r.request("POST", SESSION_ID)).toEqual({ status: 200, body: { session: null, closed: true } });
   expect(r.renew).not.toHaveBeenCalled();
   expect(tools(r.calls).filter((tool) => tool === HOST_REVOKE_TOOL)).toEqual([HOST_REVOKE_TOOL]);
+  await expectRememberedRevocation(r);
 });
 
 it("V9131-2 a review that refuses the re-open stops it before the gateway is called", async () => {
@@ -501,18 +532,24 @@ it("V9131-2 a review that refuses the re-open stops it before the gateway is cal
   expect(invitation).toBeNull();
   expect(review).toHaveBeenCalledOnce();
   expect(r.calls).toHaveLength(before);
+  await expectRememberedRevocation(r);
 });
 
 it("V9131-2 a second viewer gets nothing: the session is theirs alone, and closed once", async () => {
   const r = rig();
   await r.live();
+  // the session is open for its owner, and for nobody else
+  expect(await r.status(SESSION_ID)).toMatchObject({ state: "connected" });
+  expect(await r.hosts.resumeStatus("other", BOT, SESSION_ID, undefined)).toEqual({ state: "closed" });
   expect(await r.adminRequest("revoke", {})).toEqual({ status: 200, body: { ok: true } });
   // another person of the organization: no row, no session of their own
   expect(r.service.list("other", BOT)).toEqual([]);
+  expect(r.service.list(PRINCIPAL, BOT)).toEqual([]);
   expect((await r.request("GET", SESSION_ID, { "x-remote-resume": "1" })).body).toEqual({ session: null, closed: true });
   // the revocation was sent once, and no session's control was stopped twice
   expect(r.calls.filter((call) => call.tool === HOST_REVOKE_TOOL)).toHaveLength(1);
   expect(r.audits.filter((event) => event.kind === "control.stop")).toHaveLength(0);
+  await expectRememberedRevocation(r);
 });
 
 /** A second server over the same folders, as a restarted Sagax sees them: no

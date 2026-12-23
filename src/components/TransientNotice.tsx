@@ -50,10 +50,32 @@ export function TransientNotice({ messages, render, settled }: {
   }, [messages, active, settled]);
 
   const firstId = active[0]?.id;
+  const holdRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!firstId) { setExpanded(false); return; }
-    const timer = setTimeout(() => setActive([]), TRANSIENT_NOTICE_RULES.visibleMs);
-    return () => clearTimeout(timer);
+    const deadline = Date.now() + TRANSIENT_NOTICE_RULES.visibleMs;
+    let timer = 0;
+    const held = () => {
+      const node = holdRef.current;
+      if (!node) return false;
+      const focus = document.activeElement;
+      if (focus && focus !== document.body && node.contains(focus)) return true;
+      return Boolean(node.querySelector('[aria-expanded="true"]'));
+    };
+    const tick = () => {
+      if (held()) {
+        timer = window.setTimeout(tick, 200);
+        return;
+      }
+      const left = deadline - Date.now();
+      if (left > 0) {
+        timer = window.setTimeout(tick, left);
+        return;
+      }
+      setActive([]);
+    };
+    timer = window.setTimeout(tick, TRANSIENT_NOTICE_RULES.visibleMs);
+    return () => window.clearTimeout(timer);
   }, [firstId]);
 
   if (!active.length) return null;
@@ -61,7 +83,7 @@ export function TransientNotice({ messages, render, settled }: {
   const content = (message: Message) => render(message, () => setActive((current) => current.filter((item) => item.id !== message.id)));
 
   return (
-    <div className="w-full px-5" data-transient-notice={firstId}>
+    <div ref={holdRef} className="w-full px-5" data-transient-notice={firstId}>
       <div role="status" className="mb-2 flex items-start gap-2 rounded-lg border border-hairline/40 bg-panel px-3 py-2 text-[13px] text-ink-secondary">
         <div className="min-w-0 flex-1">
           {active.length === 1 ? content(active[0]!) : (

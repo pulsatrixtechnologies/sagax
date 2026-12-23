@@ -163,6 +163,8 @@ describe("one rule for every routine, whatever starts it (#3990)", () => {
       row({ status: "failed", error: "engine" }),
       row({ status: "completed", goalStatus: "needs-input" }),
       row({ status: "failed", autoPausedAfter: 5 }),
+      // a quiet catch-up still carries how many runs were missed
+      row({ status: "completed", summary: "Rien à remonter.", missedCount: 3 }),
       { kind: "text", text: "hello" },
     ];
     for (const message of kept) expect(routineRunRowOutOfChat(message), JSON.stringify(message)).toBe(false);

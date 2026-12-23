@@ -13,6 +13,7 @@ export const ZONE_IDS = [
   "botPage",
   "botPanelSections",
   "botPanelButtons",
+  "routineNotice",
   // a layout's own list of places (src/lib/places.ts, #8300)
   "places",
   "appearanceChoices",

@@ -32,7 +32,7 @@ final class WatchVoices: ReadAloudVoices {
     }
 
     /// Continuous call for this bot: the phone's live-call gate
-    /// (`realtimeCallReady`, WatchCall.offersContinuous). Same cache window.
+    /// (`callRoute`, WatchCall.offersContinuous). Same cache window.
     func continuousCall(botId: String) async -> Bool {
         if let cached = continuous[botId], Date().timeIntervalSince(cached.at) < 60 { return cached.available }
         let voice = try? await client.voiceModeStatus(botId: botId)

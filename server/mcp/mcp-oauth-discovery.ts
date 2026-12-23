@@ -15,6 +15,8 @@ export interface McpAuthMetadata {
   /** RFC 8414 `token_endpoint_auth_methods_supported`; absent means
    * client_secret_basic for a client that has a secret. */
   tokenEndpointAuthMethods?: string[];
+  /** It reads a client's identity at the https address its client id names. */
+  clientIdMetadata?: boolean;
   /** The MCP URL, sent as the RFC 8707 `resource` so tokens are audience-bound. */
   resource: string;
   /** How the authorization server was found. `protected-resource`: an RFC 9728
@@ -53,6 +55,46 @@ export function resourceMetadataUrl(wwwAuthenticate: string | null): string | nu
 export function registrationMethod(methods?: readonly string[]) {
   if (!methods || methods.includes("none")) return "none";
   return methods.includes("client_secret_post") ? "client_secret_post" : "client_secret_basic";
+}
+
+export function chooseSecretMethod(supported: string[] | undefined): "client_secret_post" | "client_secret_basic" {
+  // RFC 8414: an absent list means client_secret_basic.
+  return !supported || supported.includes("client_secret_basic") ? "client_secret_basic" : "client_secret_post";
+}
+
+export function hostOf(value: string): string | undefined {
+  try {
+    return new URL(value).host;
+  } catch {
+    return undefined;
+  }
+}
+
+/** What the sign-in keeps of this metadata. */
+export interface DiscoveredAuth {
+  resource: string;
+  issuer: string;
+  authorizationEndpoint: string;
+  tokenEndpoint: string;
+  registrationEndpoint?: string;
+  revocationEndpoint?: string;
+  tokenAuthMethods?: string[];
+  clientIdMetadata?: boolean;
+  scope?: string;
+}
+
+export function discoveredAuth(meta: McpAuthMetadata): DiscoveredAuth {
+  return {
+    resource: meta.resource,
+    issuer: meta.issuer,
+    authorizationEndpoint: meta.authorizationEndpoint,
+    tokenEndpoint: meta.tokenEndpoint,
+    ...(meta.registrationEndpoint ? { registrationEndpoint: meta.registrationEndpoint } : {}),
+    ...(meta.revocationEndpoint ? { revocationEndpoint: meta.revocationEndpoint } : {}),
+    ...(meta.tokenEndpointAuthMethods ? { tokenAuthMethods: meta.tokenEndpointAuthMethods } : {}),
+    ...(meta.clientIdMetadata ? { clientIdMetadata: true } : {}),
+    ...(meta.scopes?.length ? { scope: meta.scopes.join(" ") } : {}),
+  };
 }
 
 interface DiscoverOptions {
@@ -177,6 +219,7 @@ export async function discoverMcpAuth(
     ...(revocationEndpoint ? { revocationEndpoint } : {}),
     ...(scopes?.length ? { scopes } : {}),
     ...(tokenEndpointAuthMethods?.length ? { tokenEndpointAuthMethods } : {}),
+    ...(metadata.client_id_metadata_document_supported === true ? { clientIdMetadata: true } : {}),
     resource: target.toString(),
     source: named === undefined ? "origin" : "protected-resource",
   };

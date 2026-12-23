@@ -8,7 +8,7 @@
 // admin of the group) for Telegram to hand it the ordinary messages.
 import { randomBytes } from "node:crypto";
 
-import { outsideText } from "../../shared/outside-line.ts";
+import { outsideName, outsideText } from "../../shared/outside-line.ts";
 import type { Message } from "../store.ts";
 import type { ReachMeStore, ReachTelegramLink } from "./store.ts";
 
@@ -129,7 +129,7 @@ export class TelegramGroups {
     const linked = links.flatMap(({ link }) => link.groups ?? []).find((group) => group.chatId === chatId);
     const team = linked && this.deps.teams.find(person, linked.teamId);
     if (!team) return;
-    const name = [message.from?.first_name, message.from?.last_name].filter(Boolean).join(" ").replace(/\s+/g, " ").trim().slice(0, 80);
-    this.deps.teams.post(team.threadId, { author: name ? `${name} (Telegram)` : "Telegram", text, sendId: `telegram:${chatId}:${message.message_id}` });
+    const author = outsideName([message.from?.first_name, message.from?.last_name].filter(Boolean).join(" "));
+    this.deps.teams.post(team.threadId, { author, text, sendId: `telegram:${chatId}:${message.message_id}` });
   }
 }

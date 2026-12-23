@@ -161,6 +161,14 @@ describe("a Telegram group linked to a team", () => {
     expect(texts("th-design")).toEqual([]);
   });
 
+  it("keeps where a line comes from in the name, whatever its writer calls themself", async () => {
+    const { connect, linkGroup, receive, posted } = setup();
+    await connect();
+    await linkGroup("team-design", -100);
+    await receive({ ...inGroup(-100, 5, "hello"), from: { ...ADA, first_name: "sam@acme.com\u202E:", last_name: undefined } });
+    expect(posted.get("th-design")?.at(-1)?.sender?.name).toBe("sam acme.com (Telegram)");
+  });
+
   it("follows a group Telegram turns into a supergroup", async () => {
     const { connect, linkGroup, receive, texts } = setup();
     await connect();

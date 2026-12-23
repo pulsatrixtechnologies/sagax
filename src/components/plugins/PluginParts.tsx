@@ -8,6 +8,7 @@ import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { WHOP_KEY, type PluginItem, type PluginStatus } from "@/lib/plugins-model";
 import type { Crumb } from "../Breadcrumb";
+import { OutsideImage } from "../OutsideImage";
 import { WhopIcon } from "../WhopIcon";
 import { builtinGlyph } from "@/lib/builtin-icons";
 import { SETTINGS_CARD_SURFACE } from "../SettingsPrimitives";
@@ -29,7 +30,7 @@ export function ServiceIcon({ card, className = "size-11", glyph, faviconSize = 
   const [stage, setStage] = useState(card.logo ? 0 : card.domain ? 1 : 2);
   if (stage === 0 && card.logo) {
     return (
-      <img
+      <OutsideImage
         src={card.logo}
         alt=""
         loading="lazy"
@@ -57,7 +58,7 @@ export function ServiceIcon({ card, className = "size-11", glyph, faviconSize = 
 export function RemoteImage({ src, kind = "connector", className }: { src: string; kind?: NeutralKind; className?: string }) {
   const [failed, setFailed] = useState(false);
   if (failed) return <NeutralTile kind={kind} className={className} />;
-  return <img src={src} alt="" loading="lazy" data-remote-image="" onError={() => setFailed(true)} className={cn("shrink-0 object-contain", className)} />;
+  return <OutsideImage src={src} alt="" loading="lazy" data-remote-image="" onError={() => setFailed(true)} className={cn("shrink-0 object-contain", className)} />;
 }
 
 /** An item with no mark at all (#4503: no letter tiles): ONE neutral tile, the app's quiet surface with a

@@ -1086,7 +1086,7 @@ import {
 import { audienceEquals, narrowestAudience, ownerKeepsSight, parseVisibility, roomFeeds, routineVisible, SEES_EVERYTHING, SEES_NOTHING, VisibleSet, type PathSubject, type ThreadOwner, type Viewer } from "./bots/bot-visibility.ts";
 import { serviceThreadViewer, serviceViewerClosed } from "./cli/service-viewer.ts";
 import { browserNavigationRefusal } from "./browser/browser-navigation.ts";
-import { describeBrand, loadBrand } from "./brand.ts";
+import { brandForPage, describeBrand, loadBrand } from "./brand.ts";
 import { SseRuntimeDeltaCoalescer } from "./streams/sse-fanout.ts";
 import { PhoneSecretBridge, PhoneSecretSubmissionRegistry } from "./phone/phone-secret.ts";
 import { effectiveBotOwner as resolveBotOwner, recordedBotOwner } from "./bots/bot-owner.ts";
@@ -34968,7 +34968,7 @@ PRE_AUTH_AFTER_RESOLVE.push(createUnauthHealthBrandRoutes({
   healthzUnreadyBody,
   // #1996: stranger /api/health carries the Sagax release (forkVersion).
   healthIdentity: { ...HEALTH_IDENTITY, version: releaseVersion() },
-  loadBrand,
+  loadBrand: () => brandForPage(),
 }));
 ROUTES.push(async (ctx) => {
   if (await workspaceBackupRoutes(ctx.req, ctx.res, ctx.path, ctx.auth)) return;

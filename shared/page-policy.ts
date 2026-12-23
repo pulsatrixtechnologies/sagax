@@ -1,0 +1,73 @@
+// The app page's own Content Security Policy: what the page may load, whoever
+// asks. The chat's guards ("Load image", Play) are the first lock; this is the
+// second, for a path one of them would miss: an outside address a message
+// names has nowhere to go from the page itself.
+//
+// It is written in index.html as a <meta>, not sent as a header, because the
+// page has three servers: the Sagax server (server/static-ui.ts), the desktop
+// app's first load (electron/boot-ui.mjs) and the desktop app's own bundle on
+// an organization server's origin (electron/bundled-ui.cjs).
+// shared/page-policy.test.ts holds the two texts together.
+//
+// Every exception below has its reason. An outside picture the person asked
+// for, or one the product names at an address of its own choosing (a plugin's
+// logo), is not an exception: it is drawn in a frame of its own
+// (src/components/OutsideImage.tsx), so the page never needs to allow it.
+
+/** Outside hosts whose pictures the page itself draws. All are fixed hosts of
+ * one vendor, which hand nothing to whoever wrote a message. */
+const PICTURE_HOSTS = [
+  // the GIF picker's previews (server/memes/providers.ts) and a GIF host's own file in a message (isGifHostFile)
+  "https://*.giphy.com", "https://*.tenor.com", "https://i.imgflip.com",
+  // a post's pictures, from X's own CDN (isXMediaHost)
+  "https://*.twimg.com", "https://ton.twitter.com",
+  // a YouTube player's still, named by an 11-character video id
+  "https://i.ytimg.com",
+  // the mark of an app in Plugins: Google's icon service, which answers from gstatic.com
+  "https://www.google.com/s2/favicons", "https://*.gstatic.com",
+];
+
+const DIRECTIVES: Record<string, readonly string[]> = {
+  // blob: and data: are bytes the page already holds (an attachment's preview, a chart, an avatar)
+  "img-src": ["'self'", "data:", "blob:", ...PICTURE_HOSTS],
+  // any http(s) source: a player asks for its source only once the person
+  // pressed Play (VideoPlayerWidget `resolveSource`), and a stream whose host
+  // the media proxy may not reach plays straight from it (#2505)
+  "media-src": ["'self'", "data:", "blob:", "https:", "http:"],
+  // same reason: hls.js reads such a stream's playlist and segments with
+  // requests. Only the app's own code can make one: a message brings none, and
+  // a widget's script runs in a frame whose policy refuses them all
+  "connect-src": ["'self'", "data:", "blob:", "https:", "http:"],
+  // the published pages' wrapper, the picture and diagram frames ('self'), a
+  // PDF of the workspace (blob:) and the YouTube player. A frame inherits no
+  // right to go elsewhere, so a widget cannot navigate its own frame away
+  "frame-src": ["'self'", "blob:", "https://www.youtube-nocookie.com"],
+  "style-src": ["'self'", "'unsafe-inline'"],
+  "font-src": ["'self'", "data:"],
+  "object-src": ["'self'", "blob:"],
+  "base-uri": ["'none'"],
+};
+
+export const PAGE_POLICY = Object.entries(DIRECTIVES).map(([name, sources]) => `${name} ${sources.join(" ")}`).join("; ");
+
+/** The pages of the app that the app itself frames; no other page of it may be framed. */
+export const FRAMED_PAGES = { picture: "/outside-picture.html", diagram: "/src/frames/diagram-frame.html" } as const;
+
+/** Whether the page itself may draw this picture; any other one needs OutsideImage's frame. */
+export function pageDrawsPicture(src: string, page = (globalThis as { location?: { href?: string } }).location?.href ?? "http://localhost/"): boolean {
+  let url: URL;
+  let origin: string;
+  try {
+    url = new URL(src, page);
+    origin = new URL(page).origin;
+  } catch {
+    return true; // no address: nothing is requested
+  }
+  if (url.origin === origin || url.protocol === "data:" || url.protocol === "blob:") return true;
+  return PICTURE_HOSTS.some((source) => {
+    const allowed = new URL(source.replace("*.", "any."));
+    if (url.protocol !== allowed.protocol || url.port) return false;
+    if (source.includes("*.") ? !url.hostname.endsWith(allowed.hostname.slice(3)) : url.hostname !== allowed.hostname) return false;
+    return allowed.pathname === "/" || url.pathname === allowed.pathname;
+  });
+}

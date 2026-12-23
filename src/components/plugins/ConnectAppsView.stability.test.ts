@@ -149,7 +149,7 @@ describe("a plugin's page in its tab", () => {
     expect(host.querySelector("[data-breadcrumb-current]")).toBeNull();
     expect(host.querySelector("[data-plugins-back]")?.getAttribute("aria-label")).toBe("Back to Installed");
     // the real mark, not the generic plugin piece
-    expect(host.querySelector("[data-plugins-detail-head] img")).not.toBeNull();
+    expect(host.querySelector("[data-plugins-detail-head] [data-outside-picture]")).not.toBeNull();
     // the technical name and source as small metadata
     expect(host.querySelector("[data-plugins-detail-meta]")?.textContent).toBe("example/marketplace");
     const states = [...document.querySelectorAll("[data-install-state]")].map((node) => [node.getAttribute("data-install-state"), node.getAttribute("data-install-on")]);

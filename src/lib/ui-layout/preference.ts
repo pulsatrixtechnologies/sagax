@@ -49,6 +49,9 @@ export function defaultUiLayout(): LoadedLayout {
         order: defaultZoneOrder("botPanelButtons"),
         hidden: [],
       },
+      routineNotice: { order: defaultZoneOrder("routineNotice"), hidden: [] },
+      appearanceChoices: { order: defaultZoneOrder("appearanceChoices"), hidden: [] },
+      reviewChoices: { order: defaultZoneOrder("reviewChoices"), hidden: [] },
       tableTools: { order: defaultZoneOrder("tableTools"), hidden: [] },
       codeTools: { order: defaultZoneOrder("codeTools"), hidden: [] },
       places: {

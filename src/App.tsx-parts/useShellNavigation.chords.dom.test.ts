@@ -77,9 +77,10 @@ describe.each(INTERFACE_LAYOUT_IDS.filter((id) => id !== "grok"))("the shell's k
     expect(state.selectedId).toBe("iris");
   });
 
-  it("gives Alt+Up/Down, Control+Tab and Cmd+[ no app-wide job", async () => {
+  // the brackets are back and forward (#9858): useShellNavigation.history.dom.test.ts
+  it("gives Alt+Up/Down and Control+Tab no app-wide job", async () => {
     await mount(layout);
-    for (const [key, mods] of [["ArrowDown", { altKey: true }], ["ArrowUp", { altKey: true }], ["Tab", { ctrlKey: true }], ["[", { metaKey: true, code: "BracketLeft" }]] as const) {
+    for (const [key, mods] of [["ArrowDown", { altKey: true }], ["ArrowUp", { altKey: true }], ["Tab", { ctrlKey: true }]] as const) {
       expect(await press(key, mods), key).toBe(false);
       expect(state.selectedId).toBe("atlas");
     }

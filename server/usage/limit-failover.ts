@@ -23,6 +23,7 @@ import type { AutoPayerVia } from "../../shared/auto-model.ts";
 import { runsOnNoAccount } from "../../shared/account-hold.ts";
 import { AFTER_RESET_MS } from "../../shared/limit-failover.ts";
 import type { ModelSelection } from "../../shared/wire.ts";
+import type { ConfinedBy } from "../../shared/confined-by.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { classifyRoutineFailure } from "../routines/routine-recovery.ts";
 
@@ -332,7 +333,7 @@ export function modelsRefusedOnMessage(row: LimitFailover | null | undefined, ru
 /** Something to start again once a limit resets, when nothing could take over. */
 export type LimitResume = (
   | { kind: "message"; botId: string; threadId: string; messageId: string; speaker?: unknown; trigger?: unknown }
-  | { kind: "routine"; routineId: string; /** The run it takes the place of was confined. */ confined?: true }
+  | { kind: "routine"; routineId: string; /** The run it takes the place of was confined. */ confined?: ConfinedBy }
 ) & {
   /** The engine whose reset it waits for. */
   engine: string;

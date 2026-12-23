@@ -378,6 +378,26 @@ export function ensureSection(target: SplitTarget, edge: SplitEdge, anchorId: st
   return leafId;
 }
 
+// SplitWorkspace hides every section but the main chat below this width
+// (Tailwind's max-md).
+const SPLIT_PANE_QUERY = "(min-width: 48rem)";
+
+function splitPaneMedia(): MediaQueryList | undefined {
+  return typeof window !== "undefined" ? window.matchMedia?.(SPLIT_PANE_QUERY) : undefined;
+}
+
+function subscribeSplitPane(listener: () => void): () => void {
+  const media = splitPaneMedia();
+  media?.addEventListener?.("change", listener);
+  return () => media?.removeEventListener?.("change", listener);
+}
+
+/** Whether the window is wide enough to show a section beside the main chat,
+ * so Split right / Split down are offered only where they do something. */
+export function useSplitPaneShown(): boolean {
+  return useSyncExternalStore(subscribeSplitPane, () => splitPaneMedia()?.matches ?? true, () => true);
+}
+
 /** Split right / Split down from the main chat's "..." menu: the
  * conversation in a new section beside the main chat. */
 export function splitBesideMain(target: SplitTarget, edge: SplitEdge): void {

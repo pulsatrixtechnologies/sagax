@@ -8,7 +8,7 @@
 // Leaf helpers are imported; index.ts locals (probes, install state, config
 // broadcast) arrive through deps.
 import { HEALTH_IDENTITY } from "../../electron/legacy-names.mjs";
-import { loadBrand } from "../brand.ts";
+import { brandForPage } from "../brand.ts";
 import {
   browserEngineStatus,
   ensureChrome,
@@ -133,7 +133,7 @@ export function createBrowserEngineRoutes(deps: BrowserEngineRouteDeps): RouteHa
     }
     // The brand for this deployment (server/brand.ts): read per request so edits show on reload.
     if (method === "GET" && path === "/api/brand") {
-      return json(res, 200, loadBrand());
+      return json(res, 200, await brandForPage());
     }
 
     return PASS;

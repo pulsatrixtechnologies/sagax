@@ -11,6 +11,7 @@ import type { RoomPostBudget } from "../rooms/room-post-budget.ts";
 import type { HandedOver } from "../runtime/coordinator-types.ts";
 import type { RelayEngine } from "../run-with-engine.ts";
 import type { Message } from "../store.ts";
+import type { WorkingFolderRule } from "../people/working-folder.ts";
 import type { InternalCapabilityView, InternalRouteContext } from "./internal-route.ts";
 import type { PASS } from "./table.ts";
 
@@ -202,7 +203,8 @@ export interface InternalRoomsDeps {
   hostedModelsAllows(selection: ModelSelection): boolean;
   hostedModelsError(): string;
   memberOwnedInOrg(bot: InternalRoomsBot): boolean;
-  memberFolderRefusal(ownerId: string | undefined, folder: string | null | undefined): { error: string; code?: string } | null;
+  /** the one check of a folder a bot names (server/people/working-folder.ts) */
+  workingFolder: Pick<WorkingFolderRule, "forBot">;
   settleMemberAutoLevels(botIds: readonly string[]): void;
   isPerspicax(): boolean;
   internalCapabilityIsActive(capability: InternalCapabilityView): boolean;
@@ -285,7 +287,7 @@ export interface InternalRoomsCall {
   newBotSelection: InternalRoomsDeps["newBotSelection"];
   checkedModelSelection: InternalRoomsDeps["checkedModelSelection"];
   memberOwnedInOrg: InternalRoomsDeps["memberOwnedInOrg"];
-  memberFolderRefusal: InternalRoomsDeps["memberFolderRefusal"];
+  workingFolder: InternalRoomsDeps["workingFolder"];
   settleMemberAutoLevels: InternalRoomsDeps["settleMemberAutoLevels"];
   createChannel: InternalRoomsDeps["createChannel"];
   updateChannel: InternalRoomsDeps["updateChannel"];

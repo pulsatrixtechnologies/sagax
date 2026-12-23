@@ -1,3 +1,4 @@
+import type { ConfinedBy } from "../../shared/confined-by.ts";
 import type { PartPair, RoutinePart } from "../packages/package-parts.ts";
 import type { SignalLevel } from "../../shared/signal-levels.ts";
 import type { EffortLevel } from "../../shared/model-selection.ts";
@@ -45,8 +46,9 @@ export interface RoutineRun {
   routineId: string;
   routineName: string;
   phoneLine?: string;
-  /** Started again by the server in place of a run that was confined (index-leaves/botmailConfined.ts setOff). */
-  confined?: true;
+  /** Started again by the server in place of a run that was confined (index-leaves/botmailConfined.ts setOff), or woken by a text
+   * or a call that shows its owner's number and proves nothing: confined whatever its trigger or its owner allow. */
+  confined?: ConfinedBy;
   /** Failed run whose investigation requested this verification. */
   verifiesRunId?: string;
   verifiedByRunId?: string;

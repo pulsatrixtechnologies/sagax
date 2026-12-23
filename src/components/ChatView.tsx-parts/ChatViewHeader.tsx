@@ -9,7 +9,7 @@ import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { useLayoutEffect, useRef, useState, type CSSProperties, type Dispatch, type HTMLAttributes, type ReactNode } from "react";
 import { downloadBotZip, showBotZipExport } from "@/lib/bot-zip";
-import { splitBesideMain } from "@/lib/split-view";
+import { splitBesideMain, useSplitPaneShown } from "@/lib/split-view";
 import { CallOverlay } from "../CallView";
 import { ExportTranscriptMenu, type ExportTranscriptMenuProps } from "../ExportTranscriptMenu";
 import { BREADCRUMB_MENU, BreadcrumbTitle } from "./BreadcrumbTitle";
@@ -240,10 +240,10 @@ export function ChatViewHeader({
   const pinnedPages = useWebPanels();
   const pinned = pinnedPages.length > 0 && !breadcrumb ? <ChatPinnedPages /> : undefined;
   const controlOrder = conversationHeaderControlOrder(headerZone);
-  // #5985: on the automatic rail and the drawer the reference keeps the
-  // centred pill with one round control at its right (the bot panel). Export,
-  // tasks and Watch stay on the wide layout for that pill.
+  // #5985: on the automatic rail and the drawer the header keeps no Watch
+  // button and no task picker. #10022: its "…" stays, and holds both.
   const narrowHeader = sidebarViewport !== "wide";
+  const splitShown = useSplitPaneShown();
 
   const headerZoneProps = useUiZoneProps("conversationHeader");
   const wrapControl = (id: string, node: ReactNode): ReactNode => {
@@ -294,6 +294,8 @@ export function ChatViewHeader({
     </button>
   ) : null;
 
+  // #9816: History opens the run log already narrowed to this bot.
+  const openRunHistory = () => dispatch({ type: "showRoutines", section: "logs", botId: bot.id });
   const conversationMenu = (extra: Partial<ExportTranscriptMenuProps> = {}) => (
     <ExportTranscriptMenu
       title={bot.name}
@@ -307,8 +309,9 @@ export function ChatViewHeader({
       }}
       {...(!remoteClient && showInspector && advanced ? { onToggleInspector: () => dispatch({ type: "toggleInspector" }), inspectorOpen: state.inspectorOpen } : {})}
       {...(dataItem ? { data: dataItem as never } : {})}
-      onSplit={(edge) => splitBesideMain(showThreads ? { kind: "bot", botId: bot.id, threadId: bot.threadId } : { kind: "bot", botId: bot.id }, edge)}
+      {...(splitShown ? { onSplit: (edge: "right" | "bottom") => splitBesideMain(showThreads ? { kind: "bot", botId: bot.id, threadId: bot.threadId } : { kind: "bot", botId: bot.id }, edge) } : {})}
       {...(!showThreads ? { onClearChat: () => startNewTopic(dispatch, bot), clearChatKey: bot.id } : {})}
+      history={{ onOpen: openRunHistory }}
       {...(threadHead ? { className: DOTS_BAR_BUTTON } : {})}
       {...extra}
     />
@@ -316,15 +319,20 @@ export function ChatViewHeader({
   const grouped = desktop || hideName;
   const groupedMenu = grouped && controlOrder.includes("exportMenu");
   const picker = useThreadsMode() === "header" && controlOrder.includes("tasks");
-  const watchPlace = groupedMenu ? watchScreenPlace(messages, liveTools, place) : null;
+  // The "…" that also holds what the header has no room for: a desktop call or
+  // strip, and a narrow window (#10022). Claude's crumb draws its own, and
+  // takes the Watch row there too.
+  const foldingMenu = groupedMenu || (narrowHeader && !breadcrumb && controlOrder.includes("exportMenu"));
+  const watchPlace = foldingMenu || (narrowHeader && breadcrumb) ? watchScreenPlace(messages, liveTools, place) : null;
+  const watchRow = watchPlace ? { watch: { label: t("chat.watchScreen"), onOpen: () => openScreenPanel(watchPlace) } } : {};
   const access = chatShareState(bot);
   const callShare = hideName && groupedMenu && chatShareOffered(bot, state.config);
-  const exportMenu = groupedMenu ? conversationMenu({
+  const exportMenu = foldingMenu ? conversationMenu({
     ...(callShare ? { share: { label: access.label, icon: <access.Icon size={16} />, onOpen: () => setSharing(true) } } : {}),
-    ...(watchPlace ? { watch: { label: t("chat.watchScreen"), onOpen: () => openScreenPanel(watchPlace) } } : {}),
+    ...watchRow,
     ...(picker ? { taskBot: bot, tasksFirst: controlOrder.indexOf("tasks") < controlOrder.indexOf("exportMenu") } : {}),
-    ...(threadHead ? { extraActions: (close: () => void) => <DotsBarActions bot={bot} controls={null} closeMenu={close} /> } : {}),
-  }) : !breadcrumb && !narrowHeader && (!panelOpen || !showThreads) ? conversationMenu() : null;
+    ...(groupedMenu && threadHead ? { extraActions: (close: () => void) => <DotsBarActions bot={bot} controls={null} closeMenu={close} /> } : {}),
+  }) : !breadcrumb && (!panelOpen || !showThreads) ? conversationMenu() : null;
   // The title's "…" is the same menu: hidden in the header's zone, it leaves
   // the title too (D-20261127-004), and the share pill keeps its own place.
   const crumbMenu = !desktop && breadcrumb && controlOrder.includes("exportMenu");
@@ -378,7 +386,7 @@ export function ChatViewHeader({
           className="min-w-0"
         >
           {callHostHere ? <LiveCall bot={bot} /> : null}
-          {hideName ? null : breadcrumb ? <BreadcrumbTitle bot={bot} config={state.config} menu={crumbMenu ? (share) => conversationMenu({ share, className: BREADCRUMB_MENU }) : undefined} /> : threadHead ? <DotsThreadHead bot={bot} panelOpen={pillPanelOpen} onOpen={onTogglePanel} passive={desktop && !controlOrder.includes("botPanel")} /> : <ProjectConversationTitle bot={bot}>{chatHeader}</ProjectConversationTitle>}
+          {hideName ? null : breadcrumb ? <BreadcrumbTitle bot={bot} config={state.config} menu={crumbMenu ? (share) => conversationMenu({ share, ...watchRow, className: BREADCRUMB_MENU }) : undefined} /> : threadHead ? <DotsThreadHead bot={bot} panelOpen={pillPanelOpen} onOpen={onTogglePanel} passive={desktop && !controlOrder.includes("botPanel")} /> : <ProjectConversationTitle bot={bot}>{chatHeader}</ProjectConversationTitle>}
         </UiMovable>
       );
 

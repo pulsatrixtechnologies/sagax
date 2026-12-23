@@ -4,6 +4,7 @@ import type { RequestAuth } from "../auth/request-auth.ts";
 import type { BotRecord } from "../store.ts";
 import { createPluginTeamImporter, createTeamExportImportRoutes, type TeamExportImportRouteDeps } from "./team-export-import.ts";
 import { PASS, type RouteContext } from "./table.ts";
+import { anyWorkingFolder } from "../testing/any-working-folder.ts";
 
 // I1: the plugin import's package and options, seen where the importer gets them.
 const imports = vi.hoisted(() => ({ calls: [] as Array<{ document: any; options: any }> }));
@@ -48,6 +49,7 @@ function deps(over: Partial<TeamExportImportRouteDeps> = {}): TeamExportImportRo
     collectExportSkills: () => new Map(),
     createBackup: (name) => ({ format: "openmaus.backup", name }),
     isPerspicax: () => false,
+    workingFolder: anyWorkingFolder,
     creatingBotOwnerId: () => "p1",
     botCreationAllowed: () => true,
     personBotsReadOnly: () => false,

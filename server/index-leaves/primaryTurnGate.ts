@@ -1,6 +1,7 @@
 // @ts-nocheck
 /** primaryTurnGate (#1388). Pure move from server/index.ts. */
 import { actorForTurn } from "../../shared/bot-act.ts";
+import { answeredInApp } from "../approvals/answered-in-app.ts";
 export type Host = Record<string, any>;
 
 export function createPrimaryTurnGate(getHost: () => Host): any {
@@ -25,6 +26,12 @@ function primaryTurnGate(botId: string, threadId: string, generation: string, pu
   const request = host.directRequestOwners.get(threadId);
   const message = request?.messageId ? host.store.messagesFor(threadId).find((row) => row.id === request.messageId) : undefined;
   if (!message || message.role !== "user" || message.peerAsk || typeof message.text !== "string") return { status: 403, code: "no_request", error: "No message of the person started this turn." };
+  // The words of a text, an unproven call or an application (#9826), and a press on what their turn drew, are not the
+  // person's: where botmailConfined.ts says the conversation asks, only what they typed counts, or this very request
+  // once they allowed it on its card (request-pipeline/unproven-action.ts).
+  if (message.typed !== true && host.botmailConfined.asks(threadId) && !answeredInApp(threadId)) {
+    return { status: 403, code: "not_owner_turn", error: "This turn is not the person's own message (a text, a call nothing proves is theirs, or an application they authorized): it answers no card and changes no setting on its words. They answer the card in the app." };
+  }
   let performActor: PerformActor = { kind: "operator" };
   if (actor.kind === "person") {
     const live = host.sessions.liveWhere((session) => host.personKey(session) === actor.personKey);

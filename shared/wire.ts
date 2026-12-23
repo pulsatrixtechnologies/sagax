@@ -1311,8 +1311,8 @@ export interface WireMessage extends WaitLineField {
   /** The person wrote the line (the message box, the voice, a text message, a notification's reply): the client says
    * so. false: any other send of its own (a button, a suggestion). Absent: a client that does not say, or the server. */
   typed?: boolean;
-  /** A text or a call known only by the number it shows: its turn is confined and asks (botmailConfined.ts). Never beside `typed`. */
-  unproven?: true; /** where it came from (a digest), also on work it handed on */ unprovenBy?: string;
+  /** A text, a call known only by the number it shows, or an application's message: its turn is confined and asks (botmailConfined.ts). Never beside `typed`. */
+  unproven?: true; /** where it came from (a digest), also on work it handed on */ unprovenBy?: string; /** #9826: the application that wrote it, by name */ application?: string;
   /** `typed: false`: the message the button pressed is on, when the client says so. */
   pressedOn?: { threadId: string; messageId: string };
   /** A widget press the device performed itself (open_page, open_routine,

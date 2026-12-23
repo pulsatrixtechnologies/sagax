@@ -393,7 +393,7 @@ export function createPrepareAdmitStartTurn(
   if (!state.warmOnly && !state.opts.cardContinuation && !state.opts.commsDepth && !state.opts.automationSource && !state.userMessage.peerAsk && !routineLineage(state.speaker)) {
     state.providerText = listeningSoFarFor(state.threadId, orgSpeakerPrincipal(state.bot, state.speaker), state.providerText);
   }
-  if (state.userMessage.unproven && !state.opts.cardContinuation) state.providerText = unprovenLineText(state.providerText); // nothing proves who sent it: the model is told so
+  if (state.userMessage.unproven && !state.opts.cardContinuation) state.providerText = unprovenLineText(state.providerText, state.userMessage.application); // nothing proves who sent it: the model is told so
   // Each call turn's words carry the call mark themselves: a live session
   // gets the volatile call section only when it changed, so from the second
   // call turn on the section alone never reached the engine.

@@ -8,7 +8,8 @@
  *   request, after the bot has written something since that answer; what is started from a confined conversation (a
  *   parallel task, the bot's own look into a run that failed) is confined from its start, the same way.
  *
- * A LINE NOTHING PROVES THE SENDER OF (`unproven`: a text, a call known by the number it shows) opens a confined turn of
+ * A LINE NOTHING PROVES THE SENDER OF (`unproven`: a text, a call known by the number it shows, and what an application
+ * the person authorized sends: it is not their word, #9826) opens a confined turn of
  * its own, whatever it says and whenever it starts again. It joins no other turn than one of these, is never a new
  * request that lifts the confinement, and what it asks is asked of the person at every approval level, Full access
  * included (`asks`). An email's turn is refused its shell, a hand-off, a routine or a setting: here each of them is a
@@ -176,7 +177,7 @@ function openingLine(read: Read, turn: any, text?: string): Opening | null {
   const path = branchBefore(read.all, edited);
   const { confinedOpening, ...line } = edited;
   const again = edited.text === text;
-  return { read: { ...read, path, cards: path }, index: path.length, line: { ...line, text, typed: undefined, pressedOn: undefined, unproven: undefined, unprovenBy: undefined, ...writtenOf(again ? edited : turn) },
+  return { read: { ...read, path, cards: path }, index: path.length, line: { ...line, text, typed: undefined, pressedOn: undefined, unproven: undefined, unprovenBy: undefined, application: undefined, ...writtenOf(again ? edited : turn) },
     // the line a run itself opened, sent again once that run is over: no verdict of its own
     ...(again && confinedOpening !== undefined && confinedOpening !== "run" ? { recorded: confinedOpening !== false } : {}) };
 }

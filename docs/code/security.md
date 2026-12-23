@@ -181,7 +181,16 @@ grant: a space (one of their teams) and actions
 never picked as the person's own session (`forPrincipal`, `liveWhere`,
 `delegate`). `sessions.json` keeps these under `applications`, apart from
 `sessions`. `server/routes/applications.ts` (wired by `applications-host.ts`) holds each call to the space, before
-it and again before its answer. Use: `docs/application-sdk.md`. Tests:
+it and again before its answer.
+
+A line an application sends is not the person's word: it is saved `unproven`,
+with `application` (its name) and a digest of its id as the source
+(`applicationLine`, `server/messages/written-by.ts`), and takes the one verdict
+of texts and unproven calls (`server/index-leaves/botmailConfined.ts`,
+`server/request-pipeline/unproven-action.ts`). `primaryTurnGate` sets such a
+turn aside, so its words answer no card and change no setting.
+Use: `docs/application-sdk.md`. Tests:
+`server/routes/applications-invariant.e2e.test.ts`, `server/routes/applications-host.test.ts`,
 `server/auth/application-access.test.ts`, `server/routes/applications.e2e.test.ts`,
 `server/routes/applications-org.e2e.test.ts`.
 

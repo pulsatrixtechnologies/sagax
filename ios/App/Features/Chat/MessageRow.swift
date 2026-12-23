@@ -79,6 +79,14 @@ struct MessageRow: View {
                 // someone this person blocked: folded, for them only
                 BlockedLineRow { revealedBlocked = true }
             } else {
+            // #9826: an application wrote it, not the person
+            if message.role == .user, let application = message.application {
+                Text(verbatim: application)
+                    .font(.system(size: 12))
+                    .foregroundStyle(Theme.textSecondary)
+                    .lineLimit(1)
+                    .accessibilityIdentifier("message-application")
+            }
             content
                 .environment(\.messageRow, MessageRowContext(hoverActions: desktop == nil || isPendingEdit ? nil : DesktopMessageActions(
                     copyText: message.webhookContent?.task ?? Citations.split(attachedContent.text).display,

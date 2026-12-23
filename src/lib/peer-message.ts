@@ -26,8 +26,13 @@ export interface PeerLine {
 }
 
 /** The party an AI client's line names (its chip and its sheet): the
- * renderer shows the localized label for it. */
+ * renderer shows the localized label for it (`peerName`). */
 export const AI_CLIENT_PARTY = "AI client";
+
+/** Who a line's chip names: an application by its name, an AI client by the
+ * app's own word (`aiClient`), a bot by its name. */
+export const peerName = (peer: PeerLine, aiClient: string): string =>
+  peer.delivery === "ai_client" && peer.name === AI_CLIENT_PARTY ? aiClient : peer.name;
 
 // The note is one bracketed line with a fixed opening; the wording after
 // the workspace clause varies by delivery and is not needed here.
@@ -41,9 +46,11 @@ const DELIVERY: Record<string, PeerDelivery> = {
 };
 
 /** Who wrote a user-role line, when it was not the person; null when it was. */
-export function peerLine(message: Pick<Message, "role" | "text" | "peerAsk" | "aiClient">): PeerLine | null {
+export function peerLine(message: Pick<Message, "role" | "text" | "peerAsk" | "aiClient" | "application">): PeerLine | null {
   if (message.role !== "user") return null;
   const text = message.text ?? "";
+  // #9826: an application the person authorized wrote it: named, never as them
+  if (message.application && !message.peerAsk) return { name: message.application, delivery: "ai_client", body: text };
   // #291: a person's AI client (send_prompt) wrote it, not the person typing
   if (message.aiClient === true && !message.peerAsk) return { name: AI_CLIENT_PARTY, delivery: "ai_client", body: text };
   const note = PROVENANCE_NOTE.exec(text);

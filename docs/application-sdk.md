@@ -39,8 +39,16 @@ const turn = await sagax.awaitTurn(agent.id, { handle: sent.handle });
 Each method is one agent tool ([agent-api.md](agent-api.md)) with that tool's
 arguments and answer, over `POST /api/app/agents/{tool}`. Tools offered:
 `list_agents`, `get_agent`, `read_latest_page`, `read_transcript_page`,
-`send_prompt`, `await_turn`. A turn runs with the agent's own approval level,
-and its cards still go to the person.
+`send_prompt`, `await_turn`.
+
+What an application sends is its own word, not the person's. The agent is told
+which application wrote, the conversation shows its name, and each action the
+message asks for (a file, a command, a routine, a setting, a message to
+someone, the answer to a card) is a card the person answers in the app,
+whatever the agent's approval level. A saved secret is not used in such a turn.
+Always allow on such a card is kept for that application and that exact request.
+`await_turn` says `waiting_for_approval` while a card is open. An agent whose
+engine cannot ask before each action refuses the prompt (`not_sent`).
 
 ## Limits and refusals
 

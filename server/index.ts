@@ -1130,7 +1130,7 @@ import { createRunGroupMemberTurn } from "./turns/group-member-turn.ts";
 import { PASS, PRE_AUTH_AFTER_RESOLVE, PRE_AUTH_ROUTES, ROUTES } from "./routes/table.ts";
 import { createAuthPublicRoutes, createAuthSessionRoutes } from "./routes/auth-http.ts";
 import { createCompanionPairRoutes, createPairingAdminRoutes } from "./routes/pairing.ts";
-import { createApplicationHostRoutes } from "./routes/applications-host.ts";
+import { applicationLine, createApplicationHostRoutes } from "./routes/applications-host.ts";
 import { createAgentCallerForMember } from "./index-leaves/agentCallerForMember.ts";
 import { createMcpOAuthCallbackRoutes } from "./routes/mcp-oauth-callback.ts";
 import { createHealthPublicRoutes, createUnauthHealthBrandRoutes, supervisorProbeDeps } from "./routes/health-public.ts";
@@ -32957,7 +32957,7 @@ const agentApi = createAgentApi({
         // #2575: a busy conversation queues the prompt for its own turn
         // (never steered into the running one, never merged with another
         // queued prompt), so every handle gets its own reply
-        busyMode: "after", aiClient: true,
+        busyMode: "after", aiClient: true, ...applicationLine(caller),
       } });
       const body = (sent.body ?? {}) as { message?: { id?: unknown }; queueId?: unknown; error?: unknown; message_?: unknown };
       if (sent.status >= 300) {

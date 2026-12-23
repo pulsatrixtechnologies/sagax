@@ -22,7 +22,7 @@ function directContext(bot: BotRecord, threadId: string, messages: Message[]) {
           : m.teamNote ? teamNoteContext(m.teamNote)
           // #4236: a call row's caller words, read inside the untrusted markers
           : m.callerData && m.role !== "user" ? callRowContext(m.text ?? "")
-          : m.unproven ? unprovenLineText(m.text ?? "")
+          : m.unproven ? unprovenLineText(m.text ?? "", m.application)
           : m.peerAsk ? peerLineText(m.peerAsk.name, m.text ?? "", "delivered")
             : m.webhookPost && m.role !== "user" ? webhookPostText(bot.name, host.transcriptText(m, messagesById, host.cfg.profile?.name?.trim() || "User"))
             : m.role !== "user" && m.from ? host.peerReplayText(m, m.from.name, host.transcriptText(m, messagesById, host.cfg.profile?.name?.trim() || "User"))

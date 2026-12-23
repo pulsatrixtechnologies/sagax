@@ -15,6 +15,7 @@ import { csvCell } from "./csv-cell.ts";
 //   ```cw     a ConnectWise widget (application/vnd.sagax.cw+json)
 // Claude harness <antArtifact> tags are rewritten by liftClaudeChatBlocks.
 
+import { quietWidgetSource, WIDGET_GUARD, WIDGET_TRUSTED_TYPES } from "./widget-guard.ts";
 import { WIDGET_KIT_CSS, WIDGET_THEME_LISTENER, widgetThemeFromTokens, type WidgetTheme } from "./widget-kit.ts";
 
 export type RichFenceKind = "email" | "widget" | "chart" | "csv" | "cw" | "x-post" | "x-posts";
@@ -292,7 +293,7 @@ export function buildWidgetDocument(source: string, theme: WidgetTheme | "light"
   // theme first, kit second, the widget's own <style> last: a widget that
   // sets its own colors still wins over the kit
   const extra = bridge ? `<script>${bridge}</script>` : "";
-  return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${WIDGET_CSP}"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style id="sagax-theme">${resolved.css}</style><style id="sagax-kit">${font}${WIDGET_KIT_CSS}</style><script>${reporter}${WIDGET_THEME_LISTENER}${WIDGET_OPEN_BRIDGE}</script>${extra}</head><body>${source}</body></html>`;
+  return `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="${WIDGET_CSP}"><meta http-equiv="Content-Security-Policy" content="${WIDGET_TRUSTED_TYPES}"><meta http-equiv="x-dns-prefetch-control" content="off"><script>${WIDGET_GUARD}</script><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style id="sagax-theme">${resolved.css}</style><style id="sagax-kit">${font}${WIDGET_KIT_CSS}</style><script>${reporter}${WIDGET_THEME_LISTENER}${WIDGET_OPEN_BRIDGE}</script>${extra}</head><body>${quietWidgetSource(source)}</body></html>`;
 }
 
 /** The srcdoc for a page someone else made, read live (a claude.ai artifact

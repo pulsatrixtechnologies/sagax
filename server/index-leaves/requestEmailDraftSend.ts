@@ -1,6 +1,8 @@
 // @ts-nocheck
 /** requestEmailDraftSend (#1388). Pure move from server/index.ts. */
 import { emailSendCard } from "../mail/email-draft-send.ts";
+import { checkEmailSender } from "../mail/gmail-senders.ts";
+import { mcpDisabledTools } from "../config.ts";
 import { emailDraftKey, emailDraftsEnabled, emailSendSummary, normalizeDraftForSend } from "../../shared/email-draft-send.ts";
 export type Host = Record<string, any>;
 
@@ -28,19 +30,30 @@ async function requestEmailDraftSend(auth: RequestAuth, threadId: string, body: 
   if (!connector) {
     return { status: 409, body: { error: "No mail connector can send this: connect Microsoft 365, Outlook or Gmail to this bot, or set up the server's mail.", code: "no_mail_connector" } };
   }
+  const { from: wantedFrom, ...draft } = normalized.draft;
+  if (wantedFrom) {
+    const person = host.actorPrincipalId(auth);
+    // an expired sign-in would leave the list unread until the bot's next turn
+    await host.refreshMcpOAuth(bot, person);
+    const servers = host.engineMcpServers(bot, undefined, person);
+    const sender = await checkEmailSender({ connector, from: wantedFrom, servers, disabled: mcpDisabledTools(host.cfg) });
+    if ("error" in sender) return { status: 400, body: sender };
+    if (sender.from) draft.from = sender.from;
+  }
   const draftKey = typeof body.draftKey === "string" && /^[\w-]{1,64}$/.test(body.draftKey) ? body.draftKey : emailDraftKey(normalized.draft);
   // a retry of the very same draft skips who already received it
-  const sameDraft = JSON.stringify(normalized.draft);
+  const sameDraft = JSON.stringify(draft);
   const earlier = [...store.messagesFor(threadId)].reverse()
     .find((row) => row.card?.emailSendRequest?.draftKey === draftKey && JSON.stringify(row.card.emailSendRequest.draft) === sameDraft)?.card?.emailSendRequest;
   const sentTo = earlier?.status === "failed" && earlier.sentTo?.length && earlier.connector.kind === connector.kind ? earlier.sentTo : undefined;
-  const request = { ...emailSendCard({ draft: normalized.draft, draftKey, connector, by: host.actorPrincipalId(auth) }), ...(sentTo ? { sentTo } : {}) };
-  const summary = emailSendSummary(normalized.draft, connector, host.languageOfRequest(auth));
+  const request = { ...emailSendCard({ draft, draftKey, connector, by: host.actorPrincipalId(auth) }), sender: wantedFrom ?? "", ...(sentTo ? { sentTo } : {}) };
+  const summary = emailSendSummary(draft, connector, host.languageOfRequest(auth));
   // the card's arguments never list Bcc addresses, only how many
   const toolInput = JSON.stringify({
-    to: normalized.draft.to, cc: normalized.draft.cc,
-    ...(normalized.draft.bcc.length ? { bccCount: normalized.draft.bcc.length } : {}),
-    subject: normalized.draft.subject, connector: connector.label,
+    ...(draft.from ? { from: draft.from } : {}),
+    to: draft.to, cc: draft.cc,
+    ...(draft.bcc.length ? { bccCount: draft.bcc.length } : {}),
+    subject: draft.subject, connector: connector.label,
     ...(sentTo ? { alreadySentTo: sentTo } : {})
   }, null, 2);
   // the email draft card: its send is then answered in request.opened

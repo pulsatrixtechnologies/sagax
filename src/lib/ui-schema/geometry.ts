@@ -4,6 +4,7 @@
 export type Box = readonly [x: number, y: number, width: number, height: number];
 
 export const boxes = {
+  routineNotice: { count: [0, 4, 51, 16], destination: [59, 0, 158, 24] },
   tableTools: {
     filter: [372, 6, 173, 28], csv: [549, 7, 45, 26], markdown: [598, 7, 77, 26], fullscreen: [679, 12, 19, 15],
   },
@@ -49,6 +50,12 @@ export const boxes = {
     taskList: [16, 521, 275, 62], coding: [16, 603, 275, 62],
     remoteSessions: [16, 685, 275, 174], permissions: [16, 879, 275, 62],
     provenance: [16, 961, 275, 62],
+  },
+  appearanceChoices: {
+    skinMode: [0, 0, 638, 119], chatAccent: [0, 119, 638, 119], botAccent: [0, 237, 638, 44],
+  },
+  reviewChoices: {
+    reviewMode: [0, 0, 640, 279], exceptions: [0, 291, 640, 278],
   },
   places: {
     new: [8, 60, 263, 36], search: [8, 98, 263, 36], "team-map": [8, 136, 263, 36],

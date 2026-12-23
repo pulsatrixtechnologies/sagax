@@ -17,6 +17,25 @@ repository. Do not add an upstream remote with push access.
 
 More specific `AGENTS.md` files override this note within their directories.
 
+## Issues, labels, milestones
+
+- An issue exists as soon as its work is planned. It has exactly one type label (`feature`, `bug`, `regression`,
+  `security`, `tech-debt`, `docs` or `infra`) and at least one `area:` label. `variant:` labels name the one layout
+  the work is for; `p1` to `p3`, `needs:owner`, `blocked:external` and `mockups-first` are set only when known.
+- Labels are applied and corrected automatically. No label outside the existing set is created by hand.
+- Its milestone says when: the version being prepared (`Sagax x.y.z`), `Next`, or `Later`. Each published version
+  has one closed milestone.
+- Work in progress has an assignee, and a `worker:` label when an agent does it.
+- One pull request per issue. The body says `Closes #n`, or `Refs #n` when a part is left to do; the merge closes
+  the issue. A pull request without a labelled issue does not merge. An integration batch carries the issues of the
+  pull requests it gathers.
+- Each workstream has one issue labelled `tracking` whose checklist lists its issues. No other list of work counts.
+- Two project boards are kept up to date, one per product: `Sagax` and `Perspicax`. The Sagax board lists every open
+  issue of this repository and every Perspicax issue labelled `product:sagax`. The Perspicax board lists the other
+  open Perspicax issues.
+- Security reports are handled privately (`SECURITY.md`): never describe an unfixed one in an issue, a pull request
+  or a comment.
+
 ## Tests
 
 The pi driver drains every turn's stderr, keeps only its last 8 KiB, and
@@ -172,6 +191,21 @@ including locale checks, changed and adjacent tests, the standing rules scan
 and the file size ratchet (`.fast-gate`). A patch-equivalent rebase can reuse
 test results. A push to `main` or `release/*`, or `SAGAX_GATE=merge`, selects
 the whole gate in `scripts/verify/release/verify-merge.mjs`.
+
+`SAGAX_GATE_RUNNER`, unset by default, names a command that runs the light gate's
+test files on another machine: `<runner> <worktree> -- <command>` copies the worktree
+(no `.git`), runs the command there, passes its output and exit code back, and exits 3
+when that machine cannot be used. The files then run on the machine that pushes, and a
+line says so; a test that is red on the runner refuses the push. Tests that may read
+git, and files the runner skipped a test of, run on the machine that pushes. The
+contract is at the top of `scripts/gate-runner.mjs`.
+
+While working, any role (and any repository: Node, Rust, Python) runs
+`scripts/fast-gate.sh`: typecheck, lint, source terms and the tests of the
+touched files, 4 at a time, from the merge base plus the working tree.
+`--list` shows the files and checks, `--only lint,tests` narrows, a
+`.fast-gate` file (`name: command`) adds a repository's own checks. The cloud
+run image ships it as `fast-gate`.
 
 [CI](../../.github/workflows/ci.yml) runs Linux tests on pushes to main and
 all platforms nightly or on manual dispatch. Those runs follow the merge.

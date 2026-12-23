@@ -1,3 +1,4 @@
+import type { ConfinedBy } from "../shared/confined-by.ts";
 import type { StoredMessage } from "./stored-message.ts";
 export type { StoredMessage } from "./stored-message.ts";
 import { ENGINE_EXITED_SENTENCE, isEngineExitedBeforeReply } from "../shared/engine-exit-words.ts";
@@ -291,7 +292,7 @@ export interface AgentCaller {
    * transport fills it; the core only carries it to notify). */
   speakerPrincipalId?: string;
   /** A bot caller whose turn is confined as it calls (server/index-leaves/botmailConfined.ts, setOff): so is what it asks for. */
-  confined?: true;
+  confined?: ConfinedBy;
 }
 
 /** The agent's default model as list_agents / get_agent show it (#1944). */
@@ -595,10 +596,10 @@ export interface AgentApiDeps extends TurnAnchorDeps {
   /** Partial Edit-bot fields (same checks as PATCH /api/bots/:id). */
   updateSettings?(caller: AgentCaller, agentId: string, fields: Record<string, unknown>): Promise<AgentSettingsResult | Refusal>;
   /** Enable/disable or edit a routine the caller may edit (same as member PATCH routines/{id}). */
-  updateRoutine?(caller: AgentCaller, routineId: string, patch: AgentRoutinePatch): Promise<{ routine: Record<string, unknown> } | Refusal>;
+  updateRoutine?(caller: AgentCaller, routineId: string, patch: AgentRoutinePatch): Promise<{ routine: Record<string, unknown>; message?: string } | Refusal>;
   /** #4172: a new routine on one of the caller's agents (the Automations
    * editor's own creation route, as the person). */
-  createRoutine?(caller: AgentCaller, agentId: string, input: AgentRoutinePatch & { name: string; instructions: string; schedule: Record<string, unknown> }): Promise<{ routine: Record<string, unknown> } | Refusal>;
+  createRoutine?(caller: AgentCaller, agentId: string, input: AgentRoutinePatch & { name: string; instructions: string; schedule: Record<string, unknown> }): Promise<{ routine: Record<string, unknown>; message?: string } | Refusal>;
   /** #4172: delete a routine the caller may change (the editor's own route). */
   deleteRoutine?(caller: AgentCaller, routineId: string): Promise<{ deleted: true } | Refusal>;
   /** #4939: conditional writes (server/write-versions.ts). The current
@@ -2078,7 +2079,7 @@ function createAgentApiConfigHandlers(env: {
       return versioned(caller, { kind: "routine", id: routineId }, args, () => deps.writeVersions?.routine(routineId) ?? null, async () => {
         const updated = await updateRoutine(caller, routineId, patch);
         if (isRefusal(updated)) return updated;
-        return ok({ routine_id: routineId, routine: updated.routine });
+        return ok({ routine_id: routineId, routine: updated.routine, ...(updated.message ? { message: updated.message } : {}) });
       });
     },
 
@@ -2106,7 +2107,7 @@ function createAgentApiConfigHandlers(env: {
       // #4939: the version a later update_routine passes as expected_version,
       // and this caller's copy now.
       const version = madeId ? createdVersion(deps, caller, { kind: "routine", id: madeId }) : null;
-      return ok({ routine_id: madeId, routine: made.routine, ...(version ? { version } : {}) });
+      return ok({ routine_id: madeId, routine: made.routine, ...(version ? { version } : {}), ...(made.message ? { message: made.message } : {}) });
     },
 
     // #4172: the Automations editor's Delete, as the person.

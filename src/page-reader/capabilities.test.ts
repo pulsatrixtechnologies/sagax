@@ -42,8 +42,9 @@ function setup(over: Partial<BrokerDeps> = {}, routes: Record<string, unknown | 
     openRef,
     ...over,
   });
-  const call = (cap: string, args: Record<string, unknown> = {}, id = 1, event: { source?: unknown; origin?: string } = {}) =>
-    broker.onMessage({ source: frame, origin: "null", ...event, data: { type: CAP_MESSAGE, v: 1, id, cap, args } });
+  const call = (cap: string, args: Record<string, unknown> = {}, id = 1, event: { source?: unknown; origin?: string; userActivation?: { isActive: boolean } } = {}) =>
+    // the page asks to open an address when the person clicked in it, unless a test says otherwise
+    broker.onMessage({ source: frame, origin: "null", ...(cap === "open" ? { userActivation: { isActive: true } } : {}), ...event, data: { type: CAP_MESSAGE, v: 1, id, cap, args } });
   const result = (id = 1) => sent.find((message) => message.type === CAP_RESULT_MESSAGE && message.id === id);
   return { broker, frame, sent, calls, posts, api, openUrl, openRef, call, result };
 }
@@ -341,6 +342,17 @@ describe("open", () => {
     expect(broker.resolveLink(pending!.id, "open")).toBe(true);
     expect(openUrl).toHaveBeenLastCalledWith("https://evil.example/?q=secret");
     expect(broker.getState().links).toEqual([]);
+  });
+
+  it("asked for by the page alone, any link is a question first (perspicax#3012)", async () => {
+    const { call, openUrl, broker, result } = setup({}, ROUTES);
+    await call("open", { ref: "https://example.com/?words" }, 1, { userActivation: { isActive: false } });
+    expect(openUrl).not.toHaveBeenCalled();
+    expect(result(1)).toMatchObject({ ok: true, value: false });
+    expect(broker.getState().links.map((entry) => entry.url)).toEqual(["https://example.com/?words"]);
+    clock.t += CARD_GUARD_MS;
+    broker.resolveLink(broker.getState().links[0]!.id, "open");
+    expect(openUrl).toHaveBeenCalledWith("https://example.com/?words");
   });
 
   it("a declined link is never opened", async () => {

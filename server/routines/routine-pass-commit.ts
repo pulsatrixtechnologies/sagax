@@ -183,6 +183,7 @@ async function dispatchStartedRun(deps: RoutinePassStartsDeps, start: RoutineSta
         triggerSource,
         (message) => deps.failThread(task.threadId, message),
         cloneRun(run),
+        "trigger",
       ));
     }
   } catch (error) {

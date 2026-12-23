@@ -279,7 +279,7 @@ final class RecordCardTests: XCTestCase {
             ("App/Cards/ApprovalDock.swift", "Text(verbatim: Self.plainLine(card, risk: risk))", "CardRecordRefs(text: Self.plainLine(card, risk: risk))"),
             ("App/Cards/ApprovalDock.swift", "Text(text)\n                    .font(Theme.mono(12))", "CardRecordRefs(text: text)"),
             ("App/Cards/ApprovalDock.swift", "DesktopApprovalFold(text: Self.desktopDetail(card)", "CardRecordRefs(text: Self.desktopDetail(card))"),
-            ("App/Cards/ApprovalReceiptViews.swift", "Text(text)\n                            .font(Theme.mono(12))", "CardRecordRefs(text: text)"),
+            ("App/Cards/ApprovalReceiptViews.swift", "Text(text)\n                        .font(Theme.mono(12))", "CardRecordRefs(text: text)"),
             ("App/Cards/ApprovalDetailSheet.swift", "descriptionBox(Text(verbatim: line))", "CardRecordRefs(text: line)"),
             ("App/Cards/ApprovalDetailSheet.swift", "Text(verbatim: detail)", "CardRecordRefs(text: detail)"),
             ("App/Cards/ApprovalDetailSheet.swift", "Text(verbatim: arguments)", "CardRecordRefs(text: arguments)"),

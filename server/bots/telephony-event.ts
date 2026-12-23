@@ -25,6 +25,27 @@ const MASKED_FROM: ReadonlySet<TelephonyEventType> = new Set(["pin_locked", "cal
 // name is written in the source.
 const LEGACY_PSA_PHONE_SOURCE = ["connect", "wise"].join("");
 
+/** How the phone service recognized the person of an event, and whether that proves they are there. Any number can be
+ * shown on a phone: a number alone never does. The only place that says so. */
+const RECOGNIZED = {
+  /** By the number shown alone. */
+  caller_id: false,
+  /** The caller's carrier fully attests that number. */
+  attested: true,
+  /** The person typed their PIN on that call. */
+  pin: true,
+  /** The line itself called the person's own verified number. */
+  dialed: true,
+} as const;
+export type RecognizedBy = keyof typeof RECOGNIZED;
+
+/** Whether what recognized a caller proves who they are. Nothing said, or a way not known here, proves nothing. */
+export const provesCaller = (by: unknown): boolean => typeof by === "string" && Object.hasOwn(RECOGNIZED, by) && RECOGNIZED[by as RecognizedBy];
+
+/** Whether the person of this event is proven to be there. Never for a text: nothing proves who sent one. */
+export const senderProven = (event: { event: string; authenticated: boolean; identifiedBy?: unknown }): boolean =>
+  event.event !== "sms" && event.authenticated && provesCaller(event.identifiedBy);
+
 export const E164 = /^\+[1-9]\d{6,14}$/;
 const MASKED = /^\*{3}\d{4}$/;
 const RFC3339 = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/i;
@@ -138,7 +159,10 @@ const telephonySchema = z.object({
     number: z.string().regex(E164),
   }),
   from: z.string().max(16),
+  /** What the phone service says; on its own it is no proof (`senderProven`). */
   authenticated: z.boolean(),
+  /** How it recognized the person (RECOGNIZED). Absent from an older one: then nothing is proven. */
+  identifiedBy: z.string().max(40).optional().catch(undefined),
   person: z.object({
     id: oneLine(1, 256),
     name: oneLine(0, 200),

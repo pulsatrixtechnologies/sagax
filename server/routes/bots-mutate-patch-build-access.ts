@@ -3,9 +3,11 @@
 import type { ApprovalMode } from "../../shared/approval-mode.ts";
 import { botMcpSelectionRefusal } from "../mcp/mcp-server-cap.ts";
 import type { BotPatchState, BotsMutateEnv } from "./bots-mutate-helpers.ts";
+import { workingFolderRefusalBody } from "../people/working-folder.ts";
 import { parseBuiltinPluginsPatch } from "../../shared/builtin-plugins.ts";
 import { botProductsAfter, parseBotProductsPatch } from "../../shared/bot-products.ts";
 import { keepDesktopRunningPatch } from "../computer/desk-awake.ts";
+import { botListBound } from "../bots/workspace-bot-limit.ts";
 
 export async function buildBotPatchAccess(env: BotsMutateEnv, state: BotPatchState): Promise<boolean> {
   const { m, body, patch, existingBot, normalizedSelection, computerSpecified, requestedComputer, patchStepUp } = state;
@@ -195,17 +197,13 @@ export async function buildBotPatchAccess(env: BotsMutateEnv, state: BotPatchSta
     }
   }
   if (body.cwd !== undefined) {
-    const checked = await env.validateBotCwdFor(body.cwd, { principalId: env.terminalPrincipalId(env.auth), botId: m[1], sessions: env.remoteSessions });
+    const checked = await env.workingFolder.forRequestOn(env.auth, body.cwd, { principalId: env.terminalPrincipalId(env.auth), botId: m[1], sessions: env.remoteSessions });
     if (!checked.ok) {
-      env.json(env.res, 400, { error: checked.error });
-      return true;
-    }
-    const outside = checked.remote ? null : env.memberFolderRefusal(env.memberFolderPrincipal(env.auth), checked.cwd);
-    if (outside) {
-      env.json(env.res, 403, { ...outside, field: "cwd" });
+      env.json(env.res, checked.status, workingFolderRefusalBody(checked));
       return true;
     }
     patch.cwd = checked.cwd ?? undefined;
+    patch.remoteCwd = checked.remoteCwd;
   }
   if (body.hidden === true && existingBot?.chiefOfStaff && body.chiefOfStaff !== false) {
     env.json(env.res, 400, { error: "choose another Primary Bot before hiding this bot" });
@@ -335,7 +333,7 @@ export async function buildBotPatchAccess(env: BotsMutateEnv, state: BotPatchSta
       env.json(env.res, 400, { error: "peers must be a list of bot ids, or null for every bot in this section" });
       return true;
     } else {
-      nextPeers = [...new Set<string>(body.peers)].slice(0, env.MAX_WORKSPACE_BOTS);
+      nextPeers = [...new Set<string>(body.peers)].slice(0, botListBound(env.store.bots.length, env.MAX_WORKSPACE_BOTS));
     }
     // A bot with no list is already at its widest, so the first list it
     // is ever given can only narrow it.

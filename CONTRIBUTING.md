@@ -371,7 +371,9 @@ merge queue's push is a working push, so it runs that same light gate. A rebase 
 patch runs lint, typecheck, catalogs and terms only, and leaves no OK stamp. On the whole gate,
 tests that directly import a changed file stay under the same 150 s ceiling as the related tests.
 A push to `main` or to a `release/*` branch runs the whole gate (`pnpm verify:merge`).
-`SAGAX_GATE=merge` also selects the whole gate. Keep the hook enabled.
+`SAGAX_GATE=merge` also selects the whole gate, and nothing sets it. `git push --no-verify` skips the hook once; `SAGAX_SKIP_HOOKS=1` skips it for a session.
+`SAGAX_GATE_RUNNER` (unset by default) runs the light gate's test files on another machine of yours; see
+`scripts/gate-runner.mjs`. Keep the hook enabled.
 
 Verify behavior against the isolated fixture described in
 [`docs/verification/README.md`](docs/verification/README.md) (`node --experimental-strip-types

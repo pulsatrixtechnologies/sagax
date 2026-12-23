@@ -1,5 +1,7 @@
 {
   "botPanel.contact": "Contato",
+  "rich.email.senderNotVerified": "{from} não é um endereço de remetente verificado desta conta {connector}.",
+  "rich.email.senderUnchecked": "{connector} não conseguiu listar os endereços verificados desta conta, então {from} não pode ser usado como remetente. Peça um rascunho sem a linha De.",
   "settings.group.themeColors": "Tema e cores",
   "projects.title": "Projetos",
   "projects.all": "Todos os projetos",
@@ -2387,6 +2389,8 @@
   "approval.rule.added": "Adicionado às suas regras de permissão",
   "approval.rule.edit": "Editar regra",
   "approval.details.viewFull": "Ver a solicitação completa",
+  "approval.review.open": "Ver a solicitação",
+  "approval.review.continue": "Continuar lendo",
   "approval.details.hideFull": "Ocultar a solicitação completa",
   "chat.gotoGroup.agents": "{count} agentes",
   "chat.gotoGroup.agentsOne": "1 agente",
@@ -2779,5 +2783,6 @@
   "knowledge.document.bytes": "{bytes} de {maxBytes}",
   "knowledge.document.lines": "{lines} de {maxLines} linhas",
   "needsYou.failed": "O bot informou que o trabalho falhou.",
-  "needsYou.partial": "O bot informou que apenas parte do trabalho foi concluída."
+  "needsYou.partial": "O bot informou que apenas parte do trabalho foi concluída.",
+  "mcp.oauth.resume": "Retomar o login"
 }

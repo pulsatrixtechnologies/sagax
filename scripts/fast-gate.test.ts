@@ -24,7 +24,7 @@ function git(...args: string[]) {
 
 function gate(...args: string[]) {
   const env: Record<string, string> = {};
-  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !k.startsWith("GIT_") && !k.startsWith("FAST_GATE")) env[k] = v;
+  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !k.startsWith("GIT_") && !k.startsWith("FAST_GATE") && k !== "SAGAX_GATE_RUNNER") env[k] = v;
   env.PATH = `${fakeBin}:${env.PATH}`;
   env.FAST_GATE_LOG_DIR = join(repo, ".gate-logs");
   const r = spawnSync("bash", [SCRIPT, ...args], { cwd: repo, encoding: "utf8", env });

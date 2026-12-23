@@ -16,6 +16,8 @@ import { cn } from "@/lib/cn";
 import { t, tFromServer } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { ProposalBody } from "@/components/ProposalBody";
+import { redactSecretsInText } from "../../shared/redact";
+import { reviewPrintOf, useRequestReview } from "@/lib/request-review";
 import {
   adminWaitingLine,
   adminWaitsOnServerRight,
@@ -25,7 +27,7 @@ import {
   toolApprovalView,
   toolLabel,
 } from "./approval-card-display";
-import { ApprovalFacts } from "./ApprovalFacts";
+import { ApprovalFacts, approvalFacts } from "./ApprovalFacts";
 import { ApprovalHeading, TechnicalDetails } from "./ApprovalParts";
 import { describeApproval, isTechnicalText } from "@/lib/approval-describe";
 import { reviewedSkillSha256 } from "../../shared/skill-request";
@@ -198,6 +200,15 @@ export function Stepper({ index, count, onPrevious, onNext }: { index: number; c
   );
 }
 
+/** Whether a summary line only repeats `whole`: the same words, or their
+ * start cut short with an ellipsis. */
+function saysAgain(summary: string, whole: string | undefined): boolean {
+  if (!whole) return false;
+  const flat = (text: string) => redactSecretsInText(text).replace(/\s+/g, " ").trim();
+  const line = flat(summary);
+  return line === flat(whole) || (line.endsWith("\u2026") && flat(whole).startsWith(line.slice(0, -1).trimEnd()));
+}
+
 export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   pending,
   count,
@@ -283,6 +294,11 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   // the command that runs, on its own line when the summary does not say it
   const heldRule = inline && !card?.customRule && card?.heldRule ? heldByRuleLine(card) : undefined;
   const commandLine = !proposal && visibleText && visibleText.trim() !== view?.summary?.trim() ? visibleText : undefined;
+  // the summary line is dropped where what it says is written whole under it
+  const written = !view?.summary ? []
+    : inline ? [commandLine, ...approvalFacts(view, commandLine).map(([, value]) => value)]
+    : detailsOpen ? [visibleText] : [];
+  const summary = written.some((whole) => saysAgain(view!.summary!, whole)) ? undefined : view?.summary;
   return (
     <CardRecordWords copies={card?.recordTexts}>
     <div
@@ -303,7 +319,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
       {identity && <div className="mb-1 break-words ps-[23px] text-[12px] text-ink-secondary">{identity}</div>}
       <ApprovalHeading
         title={<span aria-live="polite"><CardRecordText text={title} /></span>}
-        summary={view?.summary}
+        summary={summary}
         risk={view?.risk}
         context={commandLine || whoLine || pending.parallelTitle ? (
           <div className="mt-0.5 flex min-w-0 flex-col text-[12px] leading-5 text-ink-tertiary">
@@ -390,6 +406,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
           key={stepperKey(pending)}
           text={visibleText}
           skillRequest={card?.skillRequest}
+          reviewPrint={reviewPrintOf(card)}
           ariaLabel={
             isSkillApproval(pending)
               ? t("approval.aria.reviewSkill")
@@ -481,9 +498,14 @@ export function PendingApprovalActions({
   // 2026-10-20 : the card offers Deny, Always allow and Allow once
   // only; Always deny and the detailed editor live in Settings > Security.
   const canRememberCommand = ownerOrAdmin === true && !durableRequest && !ownerRule && !pending.allowKey && Boolean(pending.commandAllowlist);
+  // [D-20261221-130] a routine that will use the bot's saved logins is
+  // confirmed only once its whole request was on screen
+  const reviewPrint = reviewPrintOf(pending.message.card);
+  const review = useRequestReview(reviewPrint);
+  const unread = Boolean(review && !(review.open && review.seen));
   const reviewedSha256 = pending.message.card?.skillRequest
     ? reviewedSkillSha256(pending.message.card.skillRequest)
-    : undefined;
+    : unread ? undefined : reviewPrint;
   // "Toujours permettre ceci": a custom rule in the person's words, saved
   // from this card, then this request allowed (2026-10-16)
   const candidate = !durableRequest && !pending.message.card?.adminApproval ? pending.message.card?.customRuleCandidate : undefined;
@@ -578,7 +600,7 @@ export function PendingApprovalActions({
   // 2026-10-26 (#1065): a card of a file or a folder offers two choices,
   // this file (the exact path) and the whole folder (and its subfolders)
   const ownerRuleFolder = ownerRule && !durableRequest ? pending.message.card?.ownerRuleFolder : undefined;
-  const widening = !canRemember ? null : !orgPolicy.alwaysAllow && !durableRequest ? (
+  const widening = !canRemember || unread ? null : !orgPolicy.alwaysAllow && !durableRequest ? (
     <OrgAlwaysAllowOff />
   ) : recipientKeys && bot ? (
     <AlwaysAllowRecipients
@@ -681,15 +703,21 @@ export function PendingApprovalActions({
           {denyLabel}
         </button>
         {widening}
-        <button
-          type="button"
-          data-decision="allow"
-          onClick={() => decide("allow")}
-          disabled={isSkillRequest && !reviewedSha256}
-          className={ASK_PRIMARY_BUTTON}
-        >
-          {allowLabel}
-        </button>
+        {review && unread ? (
+          <button type="button" data-decision="review" onClick={review.advance} className={ASK_PRIMARY_BUTTON}>
+            {t(review.open ? "approval.review.continue" : "approval.review.open")}
+          </button>
+        ) : (
+          <button
+            type="button"
+            data-decision="allow"
+            onClick={() => decide("allow")}
+            disabled={isSkillRequest && !reviewedSha256}
+            className={ASK_PRIMARY_BUTTON}
+          >
+            {allowLabel}
+          </button>
+        )}
       </div>
       {ruleError}
     </div>

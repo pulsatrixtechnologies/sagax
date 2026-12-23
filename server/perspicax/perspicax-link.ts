@@ -518,7 +518,7 @@ export interface PerspicaxDirectoryOptions {
   timeoutMs?: number;
 }
 
-async function readLimitedBytes(response: Response, max: number): Promise<Buffer | null> {
+export async function readLimitedBytes(response: Response, max: number): Promise<Buffer | null> {
   const reader = response.body?.getReader();
   if (!reader) return Buffer.alloc(0);
   const chunks: Uint8Array[] = [];

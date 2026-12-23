@@ -9,7 +9,7 @@ let localOrigin = null;
 // counts, and only for the desktop-UI channels (desktopUiOnly): floating
 // bots, window controls, links, confirmations, the updater. Anything that
 // touches this computer's files, screen, logins or helpers stays localOnly,
-// except Show in folder (desktop:reveal-file), which the desktop's own UI
+// except Show in folder and the native copy chooser, which the desktop UI
 // may call and which returns no file bytes.
 let bundledOrigin = null;
 
@@ -93,7 +93,15 @@ function localOnlySync(channel, handler, denied = false) {
   };
 }
 
+/** Only the saved personal server's own top frame can drive app updates. */
+function isPersonalServerPage(event, contexts, environments) {
+  if (!event?.senderFrame?.url || event.senderFrame !== event.sender?.mainFrame) return false;
+  const own = contexts?.originOf(event.sender);
+  return Boolean(own && senderOrigin(event) === own && environments.some(entry => !entry.org && entry.origin === own));
+}
+
 module.exports = {
+  isPersonalServerPage,
   desktopUiOnly, getLocalOrigin, isBundledSender, isDesktopUiSender, isLocalSender, localOnly, localOnlySync, senderOrigin,
   setBundledOrigin, setLocalOrigin,
 };

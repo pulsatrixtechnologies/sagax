@@ -308,6 +308,8 @@ export interface MemoryChangeInput {
   actor: MemoryActor;
   via: string;
   threadId?: string;
+  /** Every conversation whose turn may have written it, when that is not one (MemoryWritten.threads). */
+  threads?: readonly string[];
   before: string | null;
   after: string | null;
 }
@@ -335,8 +337,17 @@ function advanceBaseline(botId: string, path: string, after: string | null): voi
 
 /** #4250: told after a bot's memory file changed through the journal (the
  * checklist routine follows HEARTBEAT.md, server/heartbeat/heartbeat.ts). */
-const changeListeners = new Set<(botId: string, path: string) => void>();
-export function onMemoryChange(listener: (botId: string, path: string) => void): () => void {
+export interface MemoryWritten {
+  before: string | null;
+  after: string | null;
+  via: string;
+  /** The conversations whose turn may have written it: the one whose tool did, or every one under way on the bot when
+   * the change was found on disk. None: the person, or the server's upkeep. */
+  threads: readonly string[];
+}
+type MemoryListener = (botId: string, path: string, written: MemoryWritten) => void;
+const changeListeners = new Set<MemoryListener>();
+export function onMemoryChange(listener: MemoryListener): () => void {
   changeListeners.add(listener);
   return () => changeListeners.delete(listener);
 }
@@ -350,7 +361,7 @@ export function recordMemoryChange(botId: string, change: MemoryChangeInput): Me
   advanceBaseline(botId, change.path, after);
   for (const listener of changeListeners) {
     try {
-      listener(botId, change.path);
+      listener(botId, change.path, { before, after, via: change.via, threads: change.threads ?? (change.actor === "bot" && change.threadId ? [change.threadId] : []) });
     } catch {
       // a listener never breaks the journal
     }
@@ -516,7 +527,7 @@ function currentDocs(botId: string): Map<string, string> {
  * have booted; what is already there is nobody's change now) and a
  * creation at turn end (begin seeded everything, so anything new since
  * is the turn's) — `unknownIsNew` says which. */
-function reconcile(botId: string, actor: MemoryActor, via: string, threadId: string | undefined, unknownIsNew: boolean): MemoryJournalEntry[] {
+function reconcile(botId: string, actor: MemoryActor, via: string, threadId: string | undefined, unknownIsNew: boolean, threads: readonly string[]): MemoryJournalEntry[] {
   const baseline = baselineFor(botId);
   const docs = currentDocs(botId);
   const rows: MemoryJournalEntry[] = [];
@@ -527,16 +538,31 @@ function reconcile(botId: string, actor: MemoryActor, via: string, threadId: str
       baseline.set(path, text);
       continue;
     }
-    const row = recordMemoryChange(botId, { path, actor, via, threadId, before: known ?? null, after: text });
+    const row = recordMemoryChange(botId, { path, actor, via, threadId, threads, before: known ?? null, after: text });
     if (row) rows.push(row);
   }
   // deleting the current key mid-iteration is defined for a Map
   for (const path of baseline.keys()) {
     if (docs.has(path)) continue;
-    const row = recordMemoryChange(botId, { path, actor, via, threadId, before: baseline.get(path) ?? null, after: null });
+    const row = recordMemoryChange(botId, { path, actor, via, threadId, threads, before: baseline.get(path) ?? null, after: null });
     if (row) rows.push(row);
   }
   return rows;
+}
+
+/** The conversations a turn of the bot is under way on, but `besides`. */
+function turnsUnderWay(botId: string, besides?: string): string[] {
+  return [...turnBots].filter(([threadId, bots]) => threadId !== besides && bots.has(botId)).map(([threadId]) => threadId);
+}
+
+/** A file read before the turns under way have ended: what one of them may have written there with its own file tools is
+ * journaled now, for its listeners to know whose it may be. No turn under way, or nothing written: nothing. */
+export function settleOpenTurnFile(botId: string, path: string): void {
+  const threads = turnsUnderWay(botId);
+  const before = baselineFor(botId).get(path) ?? null;
+  if (!threads.length) return;
+  const doc = readMemoryDoc(botId, path);
+  recordMemoryChange(botId, { path, actor: "bot", via: "turn", threadId: threads[0], threads, before, after: doc.exists ? doc.text : null });
 }
 
 /** Call at dispatch, after ensureWorkspace. A file seen for the first
@@ -550,8 +576,10 @@ export function beginMemoryTurn(botId: string, threadId: string): void {
       bots = new Set();
       turnBots.set(threadId, bots);
     }
+    // a turn still under way may be the one that wrote it
+    const others = turnsUnderWay(botId, threadId);
     bots.add(botId);
-    reconcile(botId, "person", "disk", undefined, false);
+    reconcile(botId, "person", "disk", undefined, false, others);
   } catch (error) {
     // a hashing or read failure must not stop the turn from dispatching
     console.error(`memory-journal: could not snapshot ${botId}:`, error instanceof Error ? error.message : error);
@@ -567,7 +595,7 @@ export function endMemoryTurn(threadId: string): MemoryJournalEntry[] {
   const rows: MemoryJournalEntry[] = [];
   for (const botId of bots) {
     try {
-      rows.push(...reconcile(botId, "bot", "turn", threadId, true));
+      rows.push(...reconcile(botId, "bot", "turn", threadId, true, [threadId, ...turnsUnderWay(botId, threadId)]));
     } catch (error) {
       console.error(`memory-journal: could not diff ${botId}:`, error instanceof Error ? error.message : error);
     }

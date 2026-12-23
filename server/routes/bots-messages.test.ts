@@ -170,6 +170,25 @@ describe("createBotsMessagesRoutes", () => {
       expect(deps.answerRequest).toHaveBeenCalledWith("work", "claude", "request-1", "allow", undefined, { id: "worker", name: "Ada" }, false, false, sessionOwner);
     });
 
+    it.each(["/api/threads/work/respond", "/api/bots/worker/respond"])("%s hands the card's print, sent back by the screen that showed it whole, to the routine card and to its rule", async path => {
+      const print = "a1".repeat(32);
+      const resolveAndSendRoutine = vi.fn((..._args: unknown[]) => true);
+      const deps = approvalDeps({
+        requestedTaskBot: () => ({ ...bot, id: "worker", threadId: "work" }),
+        store: { ...baseDeps().store, bot: () => ({ ...bot, id: "worker" }), messagesFor: () => [{ from: { botId: "worker" }, card: { requestId: "request-1", routineRequest: { reviewFirst: true, shown: print } } }] },
+        resolveAndSendRoutine, resolveAndSendTeamSetup: async () => false, teamSetupApplyRefusal: () => undefined,
+        routineActor: () => ({ actorPrincipalId: "pr_owner" }), cloudOwnerSession: () => false, routineKeyReveal: () => undefined,
+      });
+      const body = { threadId: "work", requestId: "request-1", behavior: "allow", rule: "allow" };
+      await call(deps, { path, body: { ...body, reviewedSha256: print } });
+      await call(deps, { path, body });
+      expect(resolveAndSendRoutine.mock.calls.map(([, answer]) => answer)).toEqual([
+        expect.objectContaining({ botId: "worker", requestId: "request-1", behavior: "allow", actorPrincipalId: "pr_owner", reviewedSha256: print }),
+        expect.objectContaining({ requestId: "request-1", reviewedSha256: undefined }),
+      ]);
+      expect(vi.mocked(deps.saveOwnerRuleFromCard).mock.calls.map((args: unknown[]) => args.slice(6))).toEqual([[print], []]);
+    });
+
     it("a card in another chat never bypasses the source answerer or security key", async () => {
       const deps = approvalDeps({ approvalAnswerRefusal: () => "Only the original owner may answer." });
       const refused = await call(deps, { path: "/api/threads/t1/respond", body: { requestId: "request-1", behavior: "allow" } });
@@ -212,6 +231,29 @@ describe("createBotsMessagesRoutes", () => {
       // a second decline finds the card closed
       const again = await call(deps, { path, body: { threadId: "work", requestId: "request-1", behavior: "answer", declined: true } });
       expect(again.sent?.status).toBe(409);
+    });
+
+    // A form a connected server asks for: the person's refusal reaches the
+    // engine as a refusal, never as an answer whose words could fill a field.
+    it.each(["/api/threads/work/respond", "/api/bots/worker/respond"])("%s: a declined form of a connected server is refused, never answered", async path => {
+      const rows = [{ id: "q1", role: "bot", kind: "options", card: { requestId: "request-1", requestType: "question", personOnly: true, title: "Your bot has a question", subtitle: "demo: Account name", options: [] } }];
+      const sourceBot = { ...bot, id: "worker", threadId: "work", modelSelection: { instanceId: "claude", model: "fake" } };
+      const deps = approvalDeps({
+        originApprovals: { sourceFor: () => null },
+        store: { ...baseDeps().store, bot: (id: string) => (id === "worker" ? sourceBot : null), botByThread: () => sourceBot, messagesFor: () => rows },
+        requestedTaskBot: () => sourceBot,
+        answerRequest: vi.fn(async () => "rejected"),
+        deliverLateQuestionAnswer: vi.fn(async () => ({ queued: false })),
+        questionDeclinedText: () => "La personne a refusé de répondre.",
+        teamSetupApplyRefusal: () => null, cloudOwnerSession: () => null, commandRememberRefusal: () => null,
+        resolveAndSendTeamSetup: () => false, resolveAndSendModel: () => false, resolveAndSendProfile: () => false, resolveAndSendRoutine: () => false, resolveAndSendRule: () => false,
+        sendSkillResolution: () => false, resolveSkillRequest: () => null, routineActor: () => null, routineKeyReveal: () => false,
+      });
+      const result = await call(deps, { path, body: { threadId: "work", requestId: "request-1", behavior: "answer", message: "The person declined to answer this question from their AI client.", declined: true } });
+      expect(result.sent).toEqual({ status: 200, body: { ok: true, outcome: "rejected" } });
+      expect(deps.answerRequest).toHaveBeenCalledOnce();
+      expect(deps.answerRequest).toHaveBeenCalledWith("work", "claude", "request-1", "deny", "La personne a refusé de répondre.", expect.anything(), false, false, sessionOwner);
+      expect(deps.deliverLateQuestionAnswer).not.toHaveBeenCalled();
     });
 
     // #5032: the engine's timer gave the model the no-answer note and let the

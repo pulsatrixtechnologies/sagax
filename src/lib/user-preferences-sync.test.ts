@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { loadPaletteRecents, PALETTE_RECENTS_KEY, rememberPaletteRecent } from "./palette-commands";
+import { positions } from "./compact-positions";
 import { applyPreferences, PREFERENCES_PATH, preferenceChanges, readPreferences, startPreferenceSync } from "./user-preferences-sync";
 
 function memory(initial: Record<string, string> = {}) {
@@ -145,6 +147,37 @@ const TWO = JSON.stringify({ sections: [{ name: "Ventes", items: ["bot:b1"] }, {
 const ONE = JSON.stringify({ sections: [{ name: "Ventes", items: ["bot:b1"] }] });
 
 describe("live preferences between a person's devices", () => {
+  it("shows a conversation opened in one browser in the other browser's palette", async () => {
+    const remote = liveServer({});
+    const first = memory();
+    const second = memory();
+    const connect = (storage: ReturnType<typeof memory>) =>
+      startPreferenceSync({ fetch: remote.fetch, storage, setInterval: noTimer });
+    const sender = (await connect(first))!;
+    const receiver = (await connect(second))!;
+    rememberPaletteRecent("room:launch", first);
+    await sender.check();
+    expect(receiver.receive({ preferences: remote.record() })).toEqual([PALETTE_RECENTS_KEY]);
+    expect(loadPaletteRecents(second)).toEqual(["room:launch"]);
+    await receiver.check();
+    expect(remote.patches).toHaveLength(1);
+  });
+
+  it("takes where a piece was placed in Customize to the other device (#10066)", async () => {
+    const remote = liveServer({});
+    const first = memory();
+    const second = memory();
+    const connect = (storage: ReturnType<typeof memory>) =>
+      startPreferenceSync({ fetch: remote.fetch, storage, setInterval: noTimer });
+    const sender = (await connect(first))!;
+    const receiver = (await connect(second))!;
+    const keys = Object.values(positions).map((choice) => choice.key);
+    for (const key of keys) first.setItem(key, "end");
+    await sender.check();
+    receiver.receive({ preferences: remote.record() });
+    expect(Object.fromEntries(second.values)).toEqual(Object.fromEntries(keys.map((key) => [key, "end"])));
+  });
+
   it("lists what changed: the keys to set and the keys to remove", () => {
     expect(preferenceChanges({ "omb-skin": "paper", "omb-font": "serif" }, { "omb-skin": "midnight", "omb-language": "fr" })).toEqual({
       set: { "omb-skin": "midnight", "omb-language": "fr" },

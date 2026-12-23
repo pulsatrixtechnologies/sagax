@@ -37,11 +37,10 @@ COPY --from=build --chown=maus:maus /src/dist ./dist
 # bundle it starts from; a missing folder answers no skill at all, quietly.
 COPY --from=build --chown=maus:maus /src/skills ./skills
 COPY --from=build --chown=maus:maus /src/NOTICE /src/LICENSE ./licenses/
-COPY --from=build --chown=maus:maus /src/ADDITIONAL-PERMISSION.md ./licenses/
 COPY --from=build --chown=maus:maus /src/LICENSES/Apache-2.0.txt ./licenses/
 COPY --from=build --chown=maus:maus /src/LICENSING.md ./licenses/
 COPY --from=build /src/TRADEMARKS.md ./licenses/
-LABEL org.opencontainers.image.licenses="Apache-2.0 AND LicenseRef-Pulsatrix-Noncommercial"
+LABEL org.opencontainers.image.licenses="Apache-2.0 AND LicenseRef-Sagax-Public-1.0"
 ENV HOME=/data \
     SAGAX_DUCKDB_DIR=/app/duckdb \
     OMB_DATA_DIR=/data/.openmausbot \

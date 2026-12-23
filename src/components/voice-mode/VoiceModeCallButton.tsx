@@ -3,6 +3,7 @@ import { AudioLines, PhoneOff } from "lucide-react";
 
 import { useStoreDispatch } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
+import { MENU_ROW } from "../menu-look";
 import { CTA_CIRCLE, CTA_DEFAULT, CTA_TONED, ctaStyle, type BotCtaColors } from "@/lib/voice-cta";
 import { endCall, startCall, useOnCall } from "@/lib/call";
 import { t } from "@/lib/i18n";
@@ -42,7 +43,8 @@ export function voiceUnavailableView(check: VoiceModeCheck, options: { group?: b
   return { title, lines: voiceAccessCardText({ cause: refusal.cause, admin, keysUrl: refusal.keysUrl }), actions, cause: refusal.cause };
 }
 
-export function VoiceModeCallButton({ targetId, targetName, botId, group, onStart, tone }: {
+export function VoiceModeCallButton({ targetId, targetName, botId, group, onStart, tone, menu }: {
+  menu?: boolean;
   targetId: string;
   targetName: string;
   /** the bot to ask about (absent for a room) */
@@ -109,18 +111,20 @@ export function VoiceModeCallButton({ targetId, targetName, botId, group, onStar
         }}
         aria-expanded={available ? undefined : open}
         aria-controls={available ? undefined : popoverId}
+        role={menu ? "menuitem" : undefined}
         data-call-target={targetId}
         data-voice-mode={available ? route?.kind === "local" ? "local" : "xai" : "unavailable"}
         aria-label={label}
         title={label}
         data-composer-voice=""
         style={active ? undefined : ctaStyle(tone)}
-        className={cn(
+        className={menu ? MENU_ROW : cn(
           CTA_CIRCLE,
           active ? "bg-danger text-white hover:brightness-110" : tone ? CTA_TONED : available ? CTA_DEFAULT : "bg-raised text-ink-tertiary",
         )}
       >
         {active ? <PhoneOff size={15} /> : <AudioLines size={16} strokeWidth={2.25} />}
+        {menu && label}
         {!available && !active && <span className="absolute right-1 top-1 size-1.5 rounded-full bg-warning ring-2 ring-app" aria-hidden="true" />}
       </button>
 
@@ -130,7 +134,7 @@ export function VoiceModeCallButton({ targetId, targetName, botId, group, onStar
           role="group"
           aria-label={view.title}
           data-voice-unavailable={view.cause}
-          className={cn("absolute bottom-full right-0 z-30 mb-2 w-[300px] rounded-xl border border-hairline popover-surface bg-panel p-3 text-left shadow-2xl", motion.className)}
+          className={cn(menu ? "w-64 p-2" : "absolute bottom-full right-0 z-30 mb-2 w-[300px] rounded-xl border border-hairline popover-surface bg-panel p-3 text-left shadow-2xl", motion.className)}
           {...motion.exitProps}
         >
           <div className="text-[13px] font-medium text-ink">{view.title}</div>

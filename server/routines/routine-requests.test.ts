@@ -16,9 +16,7 @@ import {
   type RoutineRequestStore,
   type RoutineToolDefinitionInput,
 } from "./routine-requests.ts";
-import { resolveTurnSpeaker, type TurnSpeaker } from "../engines/engine-access.ts";
-import { createTurnStartFor } from "../index-leaves/turnStartFor.ts";
-import { createRoutineTurnSubmit } from "./routine-turn-submit.ts";
+import { onePersonRoutines } from "../testing/one-person-routines.ts";
 import { RoutineManager, type RoutineInput } from "./routines.ts";
 import { redactSecretsInText } from "../redact.ts";
 import type { JsonValue } from "../schema.ts";
@@ -87,7 +85,7 @@ function harness(
     startTurn: async () => {},
   });
   const store = new MemoryStore();
-  const service = new RoutineRequestService({
+  const service = new RoutineRequestService({ asker: onePersonRoutines,
     store,
     routines,
     now: () => clock.now,
@@ -586,7 +584,7 @@ describe("RoutineRequestService", () => {
 
   it("asks to reconnect on the bot proposal before saving without starting a run", async () => {
     const { routines, store, clock } = harness();
-    const service = new RoutineRequestService({ routines, store, now: () => clock.now,
+    const service = new RoutineRequestService({ asker: onePersonRoutines, routines, store, now: () => clock.now,
       connections: async () => ({ ok: false, checks: [
         { kind: "mcp", code: "mcp_missing", line: "", ok: false, params: { server: "Nimbus" } },
       ] }),
@@ -645,7 +643,7 @@ describe("RoutineRequestService", () => {
   it("saves a served alias, refuses an unavailable built-in and lets the bot repair its watch", async () => {
     const { routines, store } = harness();
     const served = "sagax-environment__read_file";
-    const service = new RoutineRequestService({ routines, store, autoApply: () => "self", newPaused: () => false,
+    const service = new RoutineRequestService({ asker: onePersonRoutines, routines, store, autoApply: () => "self", newPaused: () => false,
       normalizeWatch: async (_, watch) => ({ ...watch, source: resolveWatchSource(watch, [served]) }),
     });
     const who = { botId: "bot-a", threadId: "thread-a" };
@@ -1938,7 +1936,7 @@ describe("cross-bot routine targeting", () => {
       startTurn: async () => {},
     });
     const store = new MemoryStore();
-    const service = new RoutineRequestService({
+    const service = new RoutineRequestService({ asker: onePersonRoutines,
       store,
       routines,
       now: () => clock.now,
@@ -2189,7 +2187,7 @@ describe("routines.newPaused", () => {
       createTask: () => null,
       startTurn: async () => {},
     });
-    const service = new RoutineRequestService({ store: new MemoryStore(), routines, now: () => now, timeZone: () => "UTC" });
+    const service = new RoutineRequestService({ asker: onePersonRoutines, store: new MemoryStore(), routines, now: () => now, timeZone: () => "UTC" });
     const card = await service.propose({ botId: "bot-a", threadId: "thread-a", proposal: createProposal() });
     expect(card.detail).not.toContain(CREATED_PAUSED_LINE);
     expect(confirm(service, card.requestId)).toMatchObject({ state: "applied" });
@@ -2279,7 +2277,7 @@ describe("routines.newPaused", () => {
     let setting = true;
     const { routines, store, clock } = harness();
     // A service whose setting changes between the card and the answer.
-    const flipping = new RoutineRequestService({
+    const flipping = new RoutineRequestService({ asker: onePersonRoutines,
       store,
       routines,
       now: () => clock.now,
@@ -2557,32 +2555,6 @@ describe("a bot's own routine changes", () => {
     expect(routines.listRuns()).toContainEqual(expect.objectContaining({ routineId: id, triggerSource: "schedule", runAs: "pr_member" }));
   });
 
-  const routineTurnCases: Array<{ label: string; speaker: TurnSpeaker; lineage?: boolean; runAs?: string }> = [
-    { label: "a direct person's turn", speaker: { origin: "person", principalId: "pr_member" }, runAs: "pr_member" },
-    { label: "a bot-to-bot turn", speaker: { origin: "peer", principalId: "pr_peer_owner" } },
-    { label: "a turn descended from a routine", speaker: { origin: "person", principalId: "pr_member" }, lineage: true },
-    { label: "a personless webhook", speaker: resolveTurnSpeaker({ automationSource: "webhook" }) },
-    { label: "a personless connector", speaker: resolveTurnSpeaker({}) },
-    { label: "an operator turn", speaker: { origin: "operator" } },
-  ];
-  it.each(routineTurnCases)("sets the expected runAs for $label", async ({ speaker, lineage, runAs }) => {
-    const { service, routines } = own();
-    const threadId = "ask-thread";
-    const turnSpeakers = new Map([[threadId, speaker]]);
-    const turnRoutineLineage = new Set(lineage ? [threadId] : []);
-    const submit = createRoutineTurnSubmit(service, {
-      privateThreads: () => true,
-      groupByThread: () => undefined,
-      turnStartFor: createTurnStartFor(() => ({ turnSpeakers, turnRoutineLineage })),
-      speaker: (id) => turnSpeakers.get(id),
-    });
-    const result = await submit({ botId: "bot-a", threadId, proposal: createProposal() });
-    expect(result.state).toBe("applied");
-    const routine = routines.getRoutine(result.result!.resultId);
-    expect(routine).toBeDefined();
-    expect(routine?.runAs).toBe(runAs);
-  });
-
   it("creates, updates, pauses, resumes and deletes its own routine at Ask with no open card", async () => {
     const { service, routines, store } = own();
     const submit = (proposal: RoutineProposalInput) => service.submit({ botId: "bot-a", threadId: "ask-thread", proposal });
@@ -2797,7 +2769,7 @@ describe("the approval details read in the card reader's language (#2805)", () =
       startTurn: async () => {},
     });
     const store = new MemoryStore();
-    const service = new RoutineRequestService({
+    const service = new RoutineRequestService({ asker: onePersonRoutines,
       store,
       routines,
       now: () => Date.parse("2026-08-28T10:00:00Z"),

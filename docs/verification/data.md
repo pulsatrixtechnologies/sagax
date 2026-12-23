@@ -132,7 +132,7 @@ virtualization, not an end-to-end performance benchmark.
 
 ## Current limits
 
-The legacy companion connection does not expose the Data routes; its chat
+The legacy Mobile app sidecar connection does not expose the Data routes; its chat
 receipt explains that the result must be opened in the workspace app.
 **Export** writes to the workspace host, not a browser download. Workspace
 backups currently omit the DuckDB database, so exports must be kept separately

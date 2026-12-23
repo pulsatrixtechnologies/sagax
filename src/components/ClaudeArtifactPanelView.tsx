@@ -12,6 +12,7 @@
 // Retry and Open in the browser; a page over the cap, the summary and Open in
 // the browser. A confidential conversation's copy is refused by the server,
 // as for the chat card.
+import { pressedOn } from "@/lib/pressed-message";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronLeft, Globe, Loader2, MessageSquare, RotateCw } from "lucide-react";
 
@@ -25,7 +26,7 @@ import { useStoreOptional } from "@/state/store";
 import { ClaudeArtifactCard, ClaudeArtifactConsentCard, OpenButton, SagaxCopyButton, useSagaxCopy } from "./ClaudeArtifactCard";
 import { PAGE_ROUND_BUTTON, PageHeader } from "./PageHeader";
 import { PageTitlePill } from "./PageViewer";
-import { widgetFrameAttributes } from "./WidgetFrame";
+import { widgetSandboxAttributes } from "./WidgetHost";
 
 /** The round Back of a reading in the bot panel: the Library list, or the
  * panel's tab when the reading came from elsewhere. */
@@ -56,7 +57,7 @@ export function ClaudeArtifactFrame({ html, title }: { html: string; title: stri
     // a browser's plain canvas (the system Canvas colour, light) behind a
     // page that paints no ground of its own, in every skin
     <div className="flex min-h-0 flex-1 flex-col bg-[color:Canvas] [color-scheme:light]">
-      <iframe key={resets} ref={frame} {...widgetFrameAttributes(srcDoc, t("rich.artifact.aria", { title }))} loading="eager"
+      <iframe key={resets} ref={frame} {...widgetSandboxAttributes(t("rich.artifact.aria", { title }))} srcDoc={srcDoc} loading="eager"
         data-claude-artifact-frame=""
         onLoad={() => {
           loads.current += 1;
@@ -85,7 +86,7 @@ function Notice({ text, onRetry }: { text: string; onRetry?: () => void }) {
 /** What stands in place of the frame when the page cannot be drawn. */
 function Unavailable({ page, artifact, onRetry }: { page: Exclude<ClaudeArtifactPageState, { kind: "loading" | "ready" }>; artifact: SideArtifact; onRetry(): void }) {
   const store = useStoreOptional();
-  const send = store ? (text: string) => store.dispatch({ type: "send", botId: artifact.botId, threadId: artifact.threadId, text }) : undefined;
+  const send = store ? (text: string) => store.dispatch({ type: "send", botId: artifact.botId, threadId: artifact.threadId, text, ...pressedOn(artifact.threadId, artifact.messageId) }) : undefined;
   return (
     <div data-claude-artifact-unavailable={page.kind} className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-3">
       {page.kind === "blocked" ? (
@@ -106,7 +107,7 @@ function Unavailable({ page, artifact, onRetry }: { page: Exclude<ClaudeArtifact
 export function ClaudeArtifactPanelView({ artifact, onBack, onClose }: { artifact: SideArtifact; onBack(): void; onClose(): void }) {
   const [attempt, setAttempt] = useState(0);
   const page = useClaudeArtifactPage(artifact.url, attempt);
-  const copy = useSagaxCopy(artifact.url, { botId: artifact.botId, threadId: artifact.threadId });
+  const copy = useSagaxCopy(artifact.url, { botId: artifact.botId, threadId: artifact.threadId, messageId: artifact.messageId });
   const owned = page.kind === "ready" && page.owned;
   const threads = useClaudeArtifactComments(artifact.url, owned);
   const openComments = owned ? (threads ?? []).filter((thread) => thread.status !== "resolved").length : 0;

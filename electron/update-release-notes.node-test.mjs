@@ -93,7 +93,7 @@ test("the fallback reads our release body from GitHub's public API", async () =>
   const calls = [];
   const fetch = async (url, init) => {
     calls.push({ url, init });
-    return { ok: true, json: async () => RELEASE };
+    return Response.json(RELEASE);
   };
   assert.equal(await fetchReleaseNotes("0.5.4", { fetch }), RELEASE.body.trim());
   assert.equal(calls.length, 1);
@@ -109,13 +109,13 @@ test("the fallback never asks for anything but a version and never fails the upd
     return value;
   };
   for (const version of ["", "latest", "../../x", "0.5", null, "0.5.4/../../evil"]) {
-    assert.equal(await fetchReleaseNotes(version, { fetch: answer({ ok: true, json: async () => RELEASE }) }), null);
+    assert.equal(await fetchReleaseNotes(version, { fetch: answer(Response.json(RELEASE)) }), null);
   }
   assert.equal(asked, 0);
-  assert.equal(await fetchReleaseNotes("0.5.4", { fetch: answer({ ok: false, json: async () => RELEASE }) }), null);
-  assert.equal(await fetchReleaseNotes("0.5.4", { fetch: answer({ ok: true, json: async () => ({ ...RELEASE, tag_name: "pulsa-v0.5.3" }) }) }), null);
-  assert.equal(await fetchReleaseNotes("0.5.4", { fetch: answer({ ok: true, json: async () => ({ ...RELEASE, draft: true }) }) }), null);
-  assert.equal(await fetchReleaseNotes("0.5.4", { fetch: answer({ ok: true, json: async () => ({ ...RELEASE, body: "  " }) }) }), null);
+  assert.equal(await fetchReleaseNotes("0.5.4", { fetch: answer(new Response(null, { status: 404 })) }), null);
+  assert.equal(await fetchReleaseNotes("0.5.4", { fetch: answer(Response.json({ ...RELEASE, tag_name: "pulsa-v0.5.3" })) }), null);
+  assert.equal(await fetchReleaseNotes("0.5.4", { fetch: answer(Response.json({ ...RELEASE, draft: true })) }), null);
+  assert.equal(await fetchReleaseNotes("0.5.4", { fetch: answer(Response.json({ ...RELEASE, body: "  " })) }), null);
   assert.equal(await fetchReleaseNotes("0.5.4", { fetch: async () => { throw new Error("offline"); } }), null);
 });
 
@@ -141,7 +141,7 @@ test("one update over several releases reads the notes of every version it skips
   ];
   const fetch = async (url) => {
     requested.push(url);
-    return { ok: true, json: async () => releases };
+    return Response.json(releases);
   };
   const notes = await fetchSkippedReleaseNotes("0.8.6", "0.8.9", { fetch });
   assert.deepEqual(requested, [releasesApiUrl()]);
@@ -157,7 +157,31 @@ test("one update over several releases reads the notes of every version it skips
 test("skipped notes never fail an update", async () => {
   assert.deepEqual(await fetchSkippedReleaseNotes("0.8.8", "0.8.9", { fetch: async () => { throw new Error("offline"); } }), []);
   assert.deepEqual(await fetchSkippedReleaseNotes("0.8.8", "0.8.9", { fetch: async () => ({ ok: false }) }), []);
-  assert.deepEqual(await fetchSkippedReleaseNotes("0.8.8", "0.8.9", { fetch: async () => ({ ok: true, json: async () => ({}) }) }), []);
+  assert.deepEqual(await fetchSkippedReleaseNotes("0.8.8", "0.8.9", { fetch: async () => (Response.json({})) }), []);
   assert.deepEqual(await fetchSkippedReleaseNotes("0.8.9", "0.8.8", { fetch: () => assert.fail("nothing to read") }), []);
   assert.deepEqual(await fetchSkippedReleaseNotes("bad", "0.8.9", { fetch: () => assert.fail("nothing to read") }), []);
+});
+
+test("release notes cancel an oversized stream before reading the rest", async () => {
+  let cancelled = false;
+  let sent = false;
+  const response = new Response(new ReadableStream({
+    pull(controller) {
+      if (sent) return controller.close();
+      sent = true;
+      controller.enqueue(new Uint8Array(1024 * 1024 + 1));
+    },
+    cancel() { cancelled = true; },
+  }, { highWaterMark: 0 }));
+  assert.equal(await fetchReleaseNotes("0.5.4", { fetch: async () => response }), null);
+  assert.equal(cancelled, true);
+});
+
+test("skipped releases cancel rejected responses without reading them", async () => {
+  for (const init of [{ status: 503 }, { headers: { "content-length": "99999999" } }]) {
+    const response = new Response("[]", init);
+    await fetchSkippedReleaseNotes("0.8.8", "0.8.9", { fetch: async () => response });
+    assert.equal(response.bodyUsed, true);
+    assert.equal(response.body.locked, false);
+  }
 });

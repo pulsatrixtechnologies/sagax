@@ -9,7 +9,7 @@ import { soulDiffLines } from "../../shared/line-diff.ts";
 import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile.ts";
 import { PROFILE_REQUEST_FIELDS, type ProfileRequestCardData, type ProfileRequestChanges } from "../../shared/profile-request.ts";
 import { parseBotProfilePatch, type BotProfilePatchInput } from "../bots/bot-profile.ts";
-import { validateBotCwd } from "../bots/bot-cwd.ts";
+import type { FolderSource, WorkingFolderCheck } from "../people/working-folder.ts";
 import { newId } from "../contracts.ts";
 import { UNDO_STALE, grantAfterQuote, type DirectApply, type DirectApplyCheck } from "../direct-apply.ts";
 import { profileRevision, profileSnapshot } from "./profile-revision.ts";
@@ -64,7 +64,7 @@ export interface ProfileRequestStore {
     },
   ): { id: string };
   patchMessage(threadId: string, messageId: string, patch: { card: OptionCardLike }): { id: string } | null;
-  patchBotProfile(id: string, patch: Partial<Pick<BotRecord, "name" | "title" | "description" | "cwd" | "soul" | "notifications" | "speakReplies" | "lastProfileRequestId">>, opts?: { soulWrite?: SoulWriteMode; soulActor?: SoulWriteActor }): BotRecord | null;
+  patchBotProfile(id: string, patch: Partial<Pick<BotRecord, "name" | "title" | "description" | "cwd" | "remoteCwd" | "soul" | "notifications" | "speakReplies" | "lastProfileRequestId">>, opts?: { soulWrite?: SoulWriteMode; soulActor?: SoulWriteActor }): BotRecord | null;
 }
 
 export interface ProfileRequestServiceOptions {
@@ -77,6 +77,10 @@ export interface ProfileRequestServiceOptions {
   canPersist?: (botId: string, threadId: string, opensCard: boolean) => { ok: true } | { ok: false; status: number; error: string };
   /** Primary Bot targeting another bot: returns a refusal sentence or null. Checked at propose AND confirm. */
   validateTarget?: (proposerBotId: string, targetBotId: string) => string | null;
+  /** The one check of a working folder (server/people/working-folder.ts),
+   * for the target bot's person and the conversation the change comes from.
+   * Asked at propose, at confirm (`confirmed`) and at undo. */
+  checkFolder: (targetBotId: string, folder: unknown, source: FolderSource) => WorkingFolderCheck;
 }
 
 export class ProfileRequestError extends Error {
@@ -127,7 +131,7 @@ function reasonText(value: unknown): string {
  * valid for the broader bot patch, not for a profile request (a voice pick
  * needs the harness catalog rendered on the card). Reject keys
  * outside the proposable fields ourselves first, for exact copy. */
-function parseChanges(input: unknown): ProfileRequestChanges {
+function parseChanges(input: unknown, checkFolder: (folder: unknown) => WorkingFolderCheck): ProfileRequestChanges {
   if (typeof input !== "object" || input === null || Array.isArray(input)) {
     throw new ProfileRequestError(CHOOSE_ONE);
   }
@@ -141,14 +145,14 @@ function parseChanges(input: unknown): ProfileRequestChanges {
     throw new ProfileRequestError(CHOOSE_ONE);
   }
   // The working folder is not a profile-patch field (PATCH /api/bots checks
-  // it with validateBotCwd, not parseBotProfilePatch), so it is split off and
-  // checked the same way that route does: absolute, exists, is a folder.
+  // it on its own, not in parseBotProfilePatch), so it is split off and gets
+  // that route's check: absolute, exists, is a folder, and one its person may name.
   // "" (or null) means the private workspace.
   const { cwd: rawCwd, ...profileInput } = input as Record<string, unknown>;
   let cwdChange: string | undefined;
   if (rawCwd !== undefined) {
-    const checked = validateBotCwd(rawCwd);
-    if (!checked.ok) throw new ProfileRequestError(checked.error, 400);
+    const checked = checkFolder(rawCwd);
+    if (!checked.ok) throw new ProfileRequestError(checked.error, checked.status);
     cwdChange = checked.cwd ?? "";
   }
   const parsed = Object.keys(profileInput).length
@@ -241,6 +245,7 @@ export class ProfileRequestService {
   private readonly now: () => number;
   private readonly canPersist?: ProfileRequestServiceOptions["canPersist"];
   private readonly autoApply?: ProfileRequestServiceOptions["autoApply"];
+  private readonly checkFolder: ProfileRequestServiceOptions["checkFolder"];
   /** Public: a caller's section membership can change between propose and
    * confirm, and tests flip this mid-scenario to model that. */
   validateTarget?: ProfileRequestServiceOptions["validateTarget"];
@@ -250,6 +255,7 @@ export class ProfileRequestService {
     this.now = options.now ?? Date.now;
     this.canPersist = options.canPersist;
     this.autoApply = options.autoApply;
+    this.checkFolder = options.checkFolder;
     this.validateTarget = options.validateTarget;
   }
 
@@ -280,9 +286,9 @@ export class ProfileRequestService {
     appliedBy?: DirectApply;
   } {
     const reason = reasonText(args.reason);
-    const changes = parseChanges(args.changes);
-
     const targetBotId = args.targetBotId ?? args.botId;
+    const changes = parseChanges(args.changes, (folder) => this.checkFolder(targetBotId, folder, { threadId: args.threadId, botId: args.botId }));
+
     const target = this.store.bot(targetBotId);
     if (!target) throw new ProfileRequestError(NO_SUCH_BOT, 404);
     const crossBot = targetBotId !== args.botId;
@@ -305,7 +311,7 @@ export class ProfileRequestService {
         finalChanges[field] = value;
       } else {
         const value = changes[field];
-        if (value === undefined || value === snapshot[field]) continue;
+        if (value === undefined || (value === snapshot[field] && !(field === "cwd" && target.remoteCwd))) continue;
         before[field] = redactSecretsInText(snapshot[field]);
         if (before[field] !== snapshot[field]) exactBefore = false;
         finalChanges[field] = value;
@@ -328,6 +334,7 @@ export class ProfileRequestService {
       reason,
       changes: finalChanges,
       before,
+      ...(finalChanges.cwd !== undefined && target.remoteCwd ? { beforeCwdOnComputer: true as const } : {}),
       expectedRevision: profileRevision(target),
     };
 
@@ -414,8 +421,11 @@ export class ProfileRequestService {
       if (field === "cwd" || payload.changes[field] === undefined) continue;
       (patch as Record<string, unknown>)[field] = rest[field];
     }
-    if (payload.changes.cwd !== undefined) {
-      const checked = validateBotCwd(cwd || null);
+    if (payload.changes.cwd !== undefined && payload.beforeCwdOnComputer) {
+      patch.cwd = undefined;
+      patch.remoteCwd = cwd;
+    } else if (payload.changes.cwd !== undefined) {
+      const checked = this.checkFolder(target.id, cwd || null, { threadId: args.threadId, confirmed: true });
       if (!checked.ok) return cannot(checked.error);
       patch.cwd = checked.cwd ?? undefined;
     }
@@ -487,13 +497,14 @@ export class ProfileRequestService {
       }
 
       const { cwd, ...rest } = payload.changes;
-      const validated = Object.keys(rest).length ? parseChanges(rest) : {};
+      const folderNow = (folder: unknown) => this.checkFolder(target.id, folder, { threadId: args.threadId, confirmed: true });
+      const validated = Object.keys(rest).length ? parseChanges(rest, folderNow) : {};
       const patch: Parameters<ProfileRequestStore["patchBotProfile"]>[1] = { ...validated, lastProfileRequestId: payload.requestId };
       if (cwd !== undefined) {
         // Re-checked at confirm: a card can sit open for days and the folder
-        // may be gone by then. 409 like the stale case — the card is no longer
-        // applicable as prepared.
-        const checked = validateBotCwd(cwd || null);
+        // may be gone by then, or no longer one its person may name. 409 like
+        // the stale case: the card is no longer applicable as prepared.
+        const checked = folderNow(cwd || null);
         if (!checked.ok) throw new ProfileRequestError(checked.error, 409, { terminal: true });
         patch.cwd = checked.cwd ?? undefined;
       }

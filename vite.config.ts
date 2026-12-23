@@ -36,14 +36,16 @@ export default defineConfig({
     // reproducible build's own date when SOURCE_DATE_EPOCH is set
     __BUILD_DATE__: JSON.stringify(new Date(process.env.SOURCE_DATE_EPOCH ? Number(process.env.SOURCE_DATE_EPOCH) * 1000 : Date.now()).toISOString().slice(0, 10)),
   },
-  // Two pages: the app, and the bar around a published page that a reader
+  // Three pages: the app, and the bar around a published page that a reader
   // opens from its link (page-reader.html, src/page-reader/). The server
-  // reads the built page-reader.html for its script and style tags.
+  // reads the built page-reader.html for its script and style tags. The third
+  // is the app's own frame where a diagram is laid out (src/lib/diagram-frame.ts).
   build: {
     rollupOptions: {
       input: {
         index: fileURLToPath(new URL("./index.html", import.meta.url)),
         "page-reader": fileURLToPath(new URL("./page-reader.html", import.meta.url)),
+        "diagram-frame": fileURLToPath(new URL("./src/frames/diagram-frame.html", import.meta.url)),
       },
       // The English catalog is needed at boot and can stay cached across
       // app-only changes. Shared modules under 10 KB used to ship as their

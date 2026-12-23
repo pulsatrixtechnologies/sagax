@@ -796,7 +796,7 @@ export function prepareWidgetPress(
       // Read again: two requests for one press can both get here, and the
       // bot may have replaced the tree while the message was on its way.
       const current = stored();
-      if (retry || !tone || !current || current.settled) return;
+      if (retry || !tone || !current || current.settled || (current.rev ?? 0) !== (payload.rev ?? 0)) return;
       const settled: WidgetSettled = { ref, label, tone, at: Date.now(), ...(sendId ? { sendId } : {}), ...sent, ...(queueId ? { queueId } : {}) };
       // a time pressed on a Booking waits for the calendar tool (booking-outcome.ts): pending, never booked yet
       if (action.type === BOOKING_ACTION || form) armBooking(threadId);

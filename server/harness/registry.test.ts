@@ -522,7 +522,9 @@ const args = process.argv.slice(2);
 appendFileSync(process.env.FAKE_NPM_LOG, JSON.stringify(args) + '\\n');
 const prefix = args[args.indexOf('--prefix') + 1];
 mkdirSync(join(prefix, 'bin'), { recursive: true });
-writeFileSync(join(prefix, 'bin', 'fakebin'), '#!/bin/sh\\necho fixture\\n', { mode: 0o755 });
+const spec = args.at(-1);
+const bin = spec.startsWith('bun@') ? 'bun' : spec.startsWith('@oh-my-pi/pi-coding-agent@') ? 'omp' : 'fakebin';
+writeFileSync(join(prefix, 'bin', bin), '#!/bin/sh\\necho fixture\\n', { mode: 0o755 });
 process.exit(0);
 `;
   let scratch: string;
@@ -551,6 +553,22 @@ process.exit(0);
     resetPathCacheForTests();
     return binDir;
   }
+
+  it("installs Bun and OMP for the named pi instance and keeps pi separate", async () => {
+    withFakeNpm(true);
+    const fake = makeFakeDriver({ kind: "piAgent" });
+    fake.driver.defaultConfig = () => ({ cli: "pi" });
+    const registry = new ProviderRegistry([fake.driver], { enginesBaseDir: join(scratch, "data") });
+    await registry.load({ pi: { driver: "piAgent" }, omp: { driver: "piAgent", config: { cli: "omp" } } });
+    const rows = Object.fromEntries((await registry.describe()).map(row => [row.instanceId, row]));
+    expect(rows.pi.cliDefault).toBe("pi");
+    expect(rows.omp.cliDefault).toBe("omp");
+    expect(rows.omp.cli).toBeUndefined();
+    expect(rows.omp.install?.server?.package).toBe("@oh-my-pi/pi-coding-agent");
+    expect(await registry.installRuntime("omp")).toBe(true);
+    const calls = readFileSync(process.env.FAKE_NPM_LOG!, "utf8").trim().split("\n");
+    expect(calls.map(line => JSON.parse(line).at(-1))).toEqual(["bun@latest", "@oh-my-pi/pi-coding-agent@latest"]);
+  });
 
   it("advertises and runs the install only when the driver names an npm package and npm is on PATH", async () => {
     withFakeNpm(true);

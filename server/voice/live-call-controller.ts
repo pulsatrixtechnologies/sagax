@@ -13,6 +13,8 @@
 //   reaches OpenAI (off);
 //   no speech and no work for idleMinutes → hang up.
 // Nothing said on the call is logged; the summary line has counters only.
+import { failedCallRow } from "../../shared/api-error-speech.ts";
+import { isHealthCard } from "../../shared/fix-card-keys.ts";
 import { LiveCallRequests } from "./live-call-requests.ts";
 import { randomUUID } from "node:crypto";
 import { spokenConsent } from "../../shared/call-consent.ts";
@@ -64,7 +66,8 @@ export type LiveSendResult =
   /** #4216: started beside the running work as its own parallel task;
    * `waiting` past the bot's parallel limit, until a slot frees. */
   | { kind: "parallel"; messageId: string; title: string; waiting: boolean };
-export type LiveRespondResult = { ok: true } | { ok: false; error: string };
+/** `notice`: one line to say to the person on the call. */
+export type LiveRespondResult = { ok: true; notice?: string } | { ok: false; error: string };
 
 export interface LiveCallDeps {
   store: { onChange(listener: (change: StoreChange) => void): () => void };
@@ -670,6 +673,7 @@ export class LiveCallController {
       message: decision === "deny" ? LIVE_COPY.deniedMessage : undefined,
     }, delegationId);
     if (!result) return;
+    if (result.ok && result.notice) this.append(call, "commentary", result.notice, delegationId);
     if (!result.ok && call.approval === open) {
       open.submitted = false;
       this.append(call, "commentary", LIVE_COPY.saveFailed(result.error.trim().slice(0, 200)), delegationId);
@@ -753,6 +757,7 @@ export class LiveCallController {
       this.onSetupCard(call, message);
       return;
     }
+    if (failedCallRow(message)) return;
     if (message.kind === "activity") {
       if (message.roomRequest?.phase === "result") {
         const output = call.requests.takeResult(message, this.deps.settings().readTypedReplies);
@@ -843,7 +848,7 @@ export class LiveCallController {
   private onCard(call: Call, message: Message): void {
     const card = message.card;
     if (!card?.requestId) return;
-    const kind = liveCardKind(card);
+    const kind = isHealthCard(card.askKey) || failedCallRow(message) ? null : liveCardKind(card);
     if (!kind) {
       this.onCardSettled(call, card.requestId);
       return;

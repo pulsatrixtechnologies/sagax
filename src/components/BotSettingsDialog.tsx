@@ -10,6 +10,7 @@
 // window directly (SandboxDesktopModal); every other link to the bot's
 // computer (the store's computerOpen) lands here and opens that same window
 // (#4208: the old computer side panel is gone).
+import { useDesktopStrip } from "./DesktopCapabilities";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { BOT_PANEL_BOUNDS, DockedPanelResizeHandle, useDockedPanelWidth } from "./DockedPanelResize";
 import { Lock, Settings, X } from "lucide-react";
@@ -58,6 +59,7 @@ import { BotPanelHeadButtons, BotPanelSections } from "./bot-settings/BotPanelLa
 import { PanelTabList } from "./bot-settings/PanelTabList";
 import { UiMovable, useUiCustomize, useUiZoneProps } from "@/components/ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
+import { elementId } from "@/lib/ui-schema/pages";
 import { botPanelTabOrder, panelTabComponentId, panelTabFromComponentId } from "@/lib/ui-layout/bot-page-order";
 import { botIsPrivate } from "@/lib/bot-sharing";
 import { viewerOwnsBot } from "@/lib/primary-bot";
@@ -96,6 +98,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   const dispatch = useStoreDispatch();
   const state = useStoreSelector((current) => ({ botSettingsSection: current.botSettingsSection, botSettingsExpandAccordion: current.botSettingsExpandAccordion, computerOpen: current.computerOpen, computerWindowView: current.computerWindowView, signInFocus: current.signInFocus, config: current.config, botPanelTab: current.botPanelTab, botPanelRestored: current.botPanelRestored, codingChat: current.codingChat, connected: current.connected }), shallowEqual);
   const runs = useStoreSelector((current) => botRoutineRuns(current, bot.id), shallowEqual);
+  const strip = useDesktopStrip();
   const { padClass, dragProps } = useCaptionChrome();
   const { macInset, browser } = useMacInsetChrome();
   const section = state.botSettingsSection;
@@ -289,7 +292,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
         data-panel-bot={bot.id}
         {...panelZoneProps}
         {...openMotion}
-        className={cn("app-docked-panel relative flex h-full min-w-0 shrink-0 flex-col border-l-[0.5px] border-pane-edge bg-[var(--bot-panel-bg)] outline-none max-lg:absolute max-lg:inset-0 max-lg:z-40 max-lg:w-auto!", reading && SIDE_READING_WIDTH_CLASS)}
+        className={cn("app-docked-panel relative flex h-full min-w-0 shrink-0 flex-col border-l-[0.5px] border-pane-edge bg-[var(--bot-panel-bg)] outline-none", !strip && "max-lg:absolute max-lg:inset-0 max-lg:z-40 max-lg:w-auto!", reading && SIDE_READING_WIDTH_CLASS)}
         {...(reading ? { "data-side-reading": "" } : {})}
       >
         <DockedPanelResizeHandle label="Resize settings" panel={dockedPanel} />
@@ -322,7 +325,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
                 <Settings size={18} strokeWidth={1.75} />
               </button>
             ),
-            close: (
+            close: strip ? null : (
               <button type="button" data-bot-panel-close="" onClick={closePanel} aria-label={t("common.close")} title={t("common.close")} className={CIRCLE_BUTTON}>
                 <X size={18} strokeWidth={1.75} />
               </button>
@@ -400,7 +403,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
                   reference's panel (#4151), aligned as the head above
                   (#5985 left, D-20261203-018 centred). Full width cards below. */}
               <div ref={tabsRef} data-bot-panel-tabs="" className={cn("flex px-3 pb-2.5 pt-4 max-lg:px-2", headAlign === "left" ? "justify-start" : "justify-center", showCompact && "invisible")}>
-                {renderPanelTabs(panelTabs, tab, chooseTab, false)}
+                {renderPanelTabs(panelTabs, tab, chooseTab, false, showCompact)}
               </div>
 
               {/* The sections in the person's order, without the ones they
@@ -473,7 +476,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   );
 }
 
-function renderPanelTabs(panelTabs: PanelTab[], tab: PanelTab, chooseTab: (next: PanelTab) => void, inBar: boolean) {
+function renderPanelTabs(panelTabs: PanelTab[], tab: PanelTab, chooseTab: (next: PanelTab) => void, inBar: boolean, hidden = false) {
   return (
     <PanelTabList
       tabs={panelTabs}
@@ -482,6 +485,8 @@ function renderPanelTabs(panelTabs: PanelTab[], tab: PanelTab, chooseTab: (next:
       ariaLabel={t("botPanel.tabsAria")}
       labelOf={(id) => t(`botPanel.tab.${id}`)}
       inBar={inBar}
+      // The in-flow copy stays mounted for measurement when the compact bar takes over.
+      tabProps={hidden ? undefined : id => ({ "data-ui-id": elementId("botPage", panelTabComponentId(id)) })}
       wrap={(id, button) => (
         <UiMovable
           zoneId="botPage"

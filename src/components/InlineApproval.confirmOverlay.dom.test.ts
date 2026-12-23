@@ -155,8 +155,13 @@ describe("an approval card under a confirm dialog", () => {
     mount(createElement(Harness, { open: false, panel: true }));
     await vi.waitFor(() => {
       expect(card()?.hasAttribute("inert")).toBe(true);
+      expect(card()?.closest<HTMLElement>("[data-inline-approval]")?.style.visibility).toBe("hidden");
       expect(card()?.classList.contains("invisible")).toBe(true);
       expect(container.querySelector("[data-approval-fallback] [data-approval-buttons]")).toBeTruthy();
     });
+    // its title keeps the width it had: the skip's place stays, out of reach
+    const skips = [...container.querySelectorAll<HTMLElement>("[data-card-skip]")];
+    expect(skips.map((each) => [Boolean(each.closest("[data-approval-fallback]")), Boolean(each.closest("[inert]"))])).toEqual(expect.arrayContaining([[false, true], [true, false]]));
+    expect(skips).toHaveLength(2);
   });
 });

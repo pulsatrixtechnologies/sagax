@@ -624,6 +624,7 @@ describe("resolveRequestAuth", () => {
     expect(routePermission("POST", "/api/webhooks/w/rotate", org)).toBeNull();
     expect(routePermission("GET", "/api/workspace-backup/status", org)).toBe("backup.workspace");
     expect(routePermission("POST", "/api/workspace-backup/export", org)).toBe("backup.workspace");
+    for (const method of ["GET", "POST", "DELETE"]) expect(routePermission(method, "/api/workspace-backup/export-jobs/fixture-id", org)).toBe("backup.workspace");
     expect(routePermission("DELETE", "/api/auth/sessions/abc", org)).toBe("people.manage");
     // never what changes admin rights
     expect(routePermission("POST", "/api/workspace-backup/restore", org)).toBeNull();

@@ -9,8 +9,8 @@
 // inside the window and the message box's shell (#8289).
 // A voice note (+ > Record a voice note) takes the same seat: cancel, a red
 // dot, the timer and a 24 bar waveform, then Send.
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowUp, AudioLines, Brain, Check, ChevronRight, Clock, Loader2, Mic, Paperclip, Plus, X } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { ArrowUp, AudioLines, Brain, Check, ChevronRight, Clock, Loader2, Mic, Paperclip, Plus, Square, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { formatDictationTime } from "@/lib/composer-dictation";
@@ -21,7 +21,7 @@ import { AnchoredPopover } from "./AnchoredPopover";
 import { useMenuMotion } from "./MenuMotion";
 import { COMPOSER_POPOVER_RISE, MENU_FIT_ROW, MENU_SURFACE, MenuDivider, MenuGlyph, menuRow } from "./menu-look";
 import type { ComposerModelChip, ComposerModelMenuControl } from "./ModelPicker";
-import { composerModelLabel } from "./ModelPicker.tsx-parts/helpers";
+import { composerModelLabel, pickerSelection } from "./ModelPicker.tsx-parts/helpers";
 import { chatBarChipLabel, shownMode } from "@/lib/model-mode";
 import { ultracodeFromSelection } from "@/lib/ultracode-chrome";
 import { useStoreSelector } from "@/state/store-selector";
@@ -31,7 +31,10 @@ import type { Bot, InstanceInfo } from "@/state/store";
  * or the model picked by hand), never only the base model name. */
 export function foldedModelRowLabel(instances: readonly InstanceInfo[], selection: Bot["modelSelection"]): string {
   const mode = shownMode(selection);
-  if (mode && selection.auto === true) return chatBarChipLabel(mode, selection.effort);
+  if (mode && selection.auto === true) {
+    const active = instances.find((instance) => instance.instanceId === selection.instanceId);
+    return chatBarChipLabel(mode, pickerSelection(active, selection).effort);
+  }
   return composerModelLabel(instances, selection);
 }
 
@@ -92,12 +95,24 @@ export const COMPOSER_NARROW_ONLY = "hidden @max-[35rem]/composer:contents";
 export const COMPOSER_WIDE_ONLY = "contents @max-[35rem]/composer:hidden";
 /** Always drawn (the + menu's folded rows) when the layout keeps the model
  * chip out of the bar (#8501): the row is the model's only entry then, and
- * must never fold away with the capsule's width, as the Duet and Dots
- * presets and a chip the person hid from the bar leave it nowhere else. */
+ * must never fold away with the capsule's width, as the Dots
+ * preset and a chip the person hid from the bar leave it nowhere else. */
 export const COMPOSER_ROWS_ALWAYS = "contents";
 
 /** The message box's shell clips its overflow on x (chatComposerShellClass):
  * the + menu, kept in the composer, stays inside its sides (#8289). */
+/** The jump-to-latest pill is z-10, a sibling of the composer dock (z-3).
+ * A menu kept in the dock therefore painted under the pill. While that
+ * menu is open the dock rises above the pill; the rows stay reachable. */
+export const COMPOSER_DOCK_MENU_Z = 30;
+
+export function setComposerDockMenuLayer(from: HTMLElement | null, open: boolean): void {
+  const dock = from?.closest<HTMLElement>("[data-composer-dock]");
+  if (!dock) return;
+  if (open) dock.style.zIndex = String(COMPOSER_DOCK_MENU_Z);
+  else if (dock.style.zIndex === String(COMPOSER_DOCK_MENU_Z)) dock.style.zIndex = "";
+}
+
 function composerShellBounds(anchor: HTMLElement): PlacementBounds | null {
   const shell = anchor.closest<HTMLElement>("[data-composer-shell]");
   if (!shell) return null;
@@ -139,6 +154,11 @@ export function ComposerPlusMenu({
   const wrapperRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const node = wrapperRef.current;
+    setComposerDockMenuLayer(node, motion.shown);
+    return () => setComposerDockMenuLayer(node, false);
+  }, [motion.shown]);
   const close = (refocus = false) => {
     setOpen(false);
     if (refocus) triggerRef.current?.focus();
@@ -484,14 +504,14 @@ export function DictationChip({ seconds, levels, processing, onStop, onCancel, o
 export const VOICE_NOTE_ICON = <AudioLines size={16} aria-hidden="true" />;
 
 /** The voice note's waveform: 2 px bars, 2 px apart, 3..16 px tall, in the danger red. */
-export function VoiceNoteWaveform({ bars }: { bars: number[] }) {
+export function VoiceNoteWaveform({ bars, preview }: { bars: number[]; preview?: boolean }) {
   return (
-    <span aria-hidden="true" className="flex h-4 shrink-0 items-center gap-[2px]" data-voice-note-waveform="">
+    <span aria-hidden="true" className={preview ? "flex min-w-0 flex-1 items-center justify-between" : "flex h-4 shrink-0 items-center gap-[2px]"} data-voice-note-waveform="">
       {bars.map((level, index) => (
         <span
           key={index}
           // full height, scaled: the waveform moves on the compositor, never by layout
-          className="h-4 w-[2px] rounded-full bg-danger/80 transition-transform duration-instant motion-reduce:transition-none"
+          className={preview ? "h-7 w-0.5 rounded-full bg-accent" : "h-4 w-[2px] rounded-full bg-danger/80 transition-transform duration-instant motion-reduce:transition-none"}
           style={{ transform: `scaleY(${Math.round(3 + Math.max(0, Math.min(1, level)) * 13) / 16})` }}
         />
       ))}
@@ -501,7 +521,8 @@ export function VoiceNoteWaveform({ bars }: { bars: number[] }) {
 
 /** The voice note pill: cancel, a recording dot, the timer and the waveform,
  * then Send (Escape cancels). While the clip uploads, a spinner. */
-export function VoiceNoteChip({ seconds, bars, sending, onCancel, onSend, sendTone }: {
+export function VoiceNoteChip({ review, seconds, bars, sending, onCancel, onSend, sendTone }: {
+  review?: boolean;
   seconds: number;
   bars: number[];
   sending: boolean;
@@ -538,7 +559,7 @@ export function VoiceNoteChip({ seconds, bars, sending, onCancel, onSend, sendTo
         onClick={onCancel}
         aria-label={t("composer.voiceNote.cancel")}
         title={t("composer.voiceNote.cancelHint")}
-        className={SECONDARY_CIRCLE}
+        className={cn(SECONDARY_CIRCLE, review && "size-11")}
         data-voice-note-cancel=""
       >
         <X size={SECONDARY_GLYPH} strokeWidth={2} aria-hidden="true" />
@@ -556,13 +577,13 @@ export function VoiceNoteChip({ seconds, bars, sending, onCancel, onSend, sendTo
         ref={sendRef}
         type="button"
         onClick={onSend}
-        aria-label={t("composer.voiceNote.send")}
-        title={t("composer.voiceNote.send")}
+        aria-label={t(review ? "chat.stop" : "composer.voiceNote.send")}
+        title={t(review ? "chat.stop" : "composer.voiceNote.send")}
         data-voice-note-send=""
         style={ctaStyle(sendTone)}
-        className={cn(CTA_CIRCLE, sendTone ? CTA_TONED : CTA_DEFAULT)}
+        className={cn(CTA_CIRCLE, sendTone ? CTA_TONED : CTA_DEFAULT, review && "size-11")}
       >
-        <ArrowUp size={16} strokeWidth={2.5} aria-hidden="true" />
+        {review ? <Square size={14} fill="currentColor" /> : <ArrowUp size={16} strokeWidth={2.5} aria-hidden="true" />}
       </button>
     </span>
   );

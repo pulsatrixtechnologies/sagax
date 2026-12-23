@@ -1,3 +1,4 @@
+import type { ConfinedBy } from "../../shared/confined-by.ts";
 import type { PartPair, RoutinePart } from "../packages/package-parts.ts";
 import type { SignalLevel } from "../../shared/signal-levels.ts";
 import type { EffortLevel } from "../../shared/model-selection.ts";
@@ -45,6 +46,9 @@ export interface RoutineRun {
   routineId: string;
   routineName: string;
   phoneLine?: string;
+  /** Started again by the server in place of a run that was confined (index-leaves/botmailConfined.ts setOff), or woken by a text
+   * or a call that shows its owner's number and proves nothing: confined whatever its trigger or its owner allow. */
+  confined?: ConfinedBy;
   /** Failed run whose investigation requested this verification. */
   verifiesRunId?: string;
   verifiedByRunId?: string;
@@ -78,6 +82,8 @@ export interface RoutineRun {
   botId: string;
   runOn: RoutineRunOn;
   scheduledFor: number;
+  /** Occurrences passed over at this wake, excluding runs the routine already saw and the one caught up. */
+  missedCount?: number;
   /** #5127: the nominal slot a flexible scheduled run belongs to. The late
    * window is measured from this, not from the hashed start. */
   slotAt?: number;
@@ -86,8 +92,8 @@ export interface RoutineRun {
   consumedSchedule?: true;
   status: RoutineRunStatus;
   manual: boolean;
-  /** Slice 6, fix 2: a run Perspicax rate limited stays queued until this
-   * time (ms), retried at most ROUTINE_ADMIT_MAX_ATTEMPTS times. */
+  /** Earliest admission (ms) for a spread start or a retry. Only rate
+   * limits count towards ROUTINE_ADMIT_MAX_ATTEMPTS. */
   admitAfter?: number;
   admitAttempts?: number;
   /** #3125: pre-flights taken while the server was still loading sign-ins. */

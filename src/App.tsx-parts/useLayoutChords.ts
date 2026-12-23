@@ -1,17 +1,16 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback } from "react";
 import { botPillActions } from "@/components/BotHeaderPill";
 import { openBotSearch } from "@/lib/command-palette-open";
 import { COMPOSER_INPUT_SELECTOR } from "@/lib/composer-focus";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { grokChordFor, isOwnSwitchBotChord, type LayoutChord } from "@/lib/layout-chords";
-import { navigate } from "@/lib/view-transitions";
-import { NO_VISITS, stepVisit, visit } from "@/lib/visit-history";
-import { useStoreDispatch, useStoreGetter, useStoreSelector } from "@/state/store-selector";
+import { useStoreDispatch, useStoreGetter } from "@/state/store-selector";
 import { useDotsChords } from "./useDotsChords";
+import { usePlaceHistory } from "./usePlaceHistory";
+import { MODAL } from "./layout-chord-modal";
 
 /** A window over the conversation holds the keyboard: the chords that act
  * on the conversation under it wait until it closes. */
-const MODAL = "dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true]";
 
 /** Press the main conversation's Send, as a click on it does; false when
  * it has nothing to send. */
@@ -25,10 +24,10 @@ function sendFromAnywhere(doc: Document = document): boolean {
 }
 
 /** The app-wide chords of a layout whose `chords` slot is not Sagax's own
- * (src/lib/layout-chords.ts, #8697). Returns the handler the shell's key
- * listener calls first: true when the key press is this list's, so the
- * shell's own chords leave it alone. In Sagax's own layout it is always
- * false and nothing changes. */
+ * (src/lib/layout-chords.ts, #8697), and back and forward in every layout.
+ * Returns the handler the shell's key listener calls first: true when the key
+ * press is this list's, so the shell's own chords leave it alone. In Sagax's
+ * own layout only Cmd/Ctrl+[ and ] are answered here. */
 export function useLayoutChords({ stepBot, setDrawerOpen }: {
   stepBot: (delta: -1 | 1) => boolean;
   setDrawerOpen: (open: boolean) => void;
@@ -36,19 +35,15 @@ export function useLayoutChords({ stepBot, setDrawerOpen }: {
   const chords = useInterfaceLayout().chords;
   const dispatch = useStoreDispatch();
   const getState = useStoreGetter();
-  const selectedId = useStoreSelector((current) => current.selectedId);
-  // the conversations visited in this window, for back and forward
-  const visits = useRef(NO_VISITS);
-  useEffect(() => {
-    visits.current = visit(visits.current, selectedId);
-  }, [selectedId]);
+  // back and forward (#8697, #9858): one history for every layout
+  const { move, answer: historyChord } = usePlaceHistory({ chords, setDrawerOpen });
 
   // the Dots layout's own list (#8717)
   const dotsChord = useDotsChords();
 
   return useCallback((event: KeyboardEvent): boolean => {
-    if (chords === "dots") return dotsChord(event);
-    if (chords !== "grok") return false;
+    if (chords === "dots" && dotsChord(event)) return true;
+    if (chords !== "grok") return historyChord(event);
     // ⌘⇧[ and ⌘⇧] are not in this list: nothing answers them here
     if (isOwnSwitchBotChord(event)) return true;
     const chord: LayoutChord | null = grokChordFor(event);
@@ -68,13 +63,8 @@ export function useLayoutChords({ stepBot, setDrawerOpen }: {
       const current = getState();
       if (modal || current.pluginsOpen || current.botCatalogOpen || current.botWizard) return false;
       const delta = chord === "history-forward" ? 1 : -1;
-      const step = stepVisit(visits.current, delta, (id) =>
-        current.bots.some((bot) => bot.id === id && !bot.hidden) || current.groups.some((group) => group.id === id));
       event.preventDefault();
-      if (!step) return true;
-      visits.current = step.history;
-      setDrawerOpen(false);
-      navigate(() => dispatch({ type: "select", id: step.id }), delta === 1 ? "forward" : "back");
+      move(delta);
       return true;
     }
     // the desktop app's menu holds Cmd/Ctrl+Comma on every platform (electron/menu.mjs)
@@ -95,5 +85,5 @@ export function useLayoutChords({ stepBot, setDrawerOpen }: {
     else if (current.panelOwner) dispatch({ type: "toggleSettings", open: true, owner: null });
     else for (const action of botPillActions((current.settingsOpen || current.computerOpen) && !current.panelOwner)) dispatch(action);
     return true;
-  }, [chords, dispatch, getState, stepBot, setDrawerOpen, dotsChord]);
+  }, [chords, dispatch, getState, stepBot, move, historyChord, dotsChord]);
 }

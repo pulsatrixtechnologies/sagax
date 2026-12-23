@@ -1,9 +1,14 @@
 import { execChildAsync } from "../process/spawn-helper.ts";
 import { randomUUID } from "node:crypto";
 import type { ServerResponse } from "node:http";
-import { BROWSER_VIEWPORT_ARGS, browserRuntimeEnv, ownsBrowserViewport, type BrowserRuntime } from "./browser-runtime.ts";
-import { closeBrowserSession } from "./browser-engine.ts";
+import { BROWSER_VIEWPORT_ARGS, attachesToChrome, browserRuntimeEnv, ownsBrowserViewport, type BrowserRuntime } from "./browser-runtime.ts";
+import os from "node:os";
+import { setTimeout as delay } from "node:timers/promises";
+import { join } from "node:path";
+import { browserRestoreKey, browserSessionsDirectory, inRunningBrowser, closeBrowserSession } from "./browser-engine.ts";
 import { browserInContainer } from "./browser-container.ts";
+import type { Cdp } from "../browser-sites.ts";
+import { watchPageDialogs } from "./browser-dialogs.ts";
 import { parseDescribedElement, teachDescribeScript, TeachRecordings, type TeachRecorder } from "./browser-teach.ts";
 import { subscribeHeartbeat } from "../streams/sse-fanout.ts";
 import { reportBackgroundError } from "../background-error.ts";
@@ -22,6 +27,27 @@ const VIEWPORT_TIMEOUT_MS = 5_000;
 // backoff for as long as the viewer stays, up to a limit. A probe that is
 // waiting in line answers as soon as the bot's command finishes.
 const STATUS_PROBE_MS = 10_000;
+function cpuTicks() {
+  let idle = 0, total = 0;
+  for (const { times } of os.cpus()) {
+    idle += times.idle;
+    total += times.user + times.nice + times.sys + times.idle + times.irq;
+  }
+  return { idle, total };
+}
+
+async function statusTimeout(signal: AbortSignal) {
+  if (process.platform !== "win32") return STATUS_PROBE_MS;
+  // Windows has no load average. Sample recent activity, not uptime.
+  const before = cpuTicks();
+  await delay(100, undefined, { signal });
+  const after = cpuTicks();
+  const elapsed = after.total - before.total;
+  if (elapsed <= 0) return STATUS_PROBE_MS;
+  const busy = Math.min(1, Math.max(0, 1 - (after.idle - before.idle) / elapsed));
+  return STATUS_PROBE_MS + Math.round((COMMAND_TIMEOUT_MS - STATUS_PROBE_MS) * busy);
+}
+
 const BUSY_RETRY_MS = [1_000, 2_000, 5_000];
 const BUSY_LIMIT_MS = 10 * 60_000;
 /** Where a browser the person opens lands, and a new tab opened from the
@@ -103,6 +129,15 @@ function displayUrl(value: unknown): string {
     url.username = ""; url.password = "";
     return url.href;
   } catch { return ""; }
+}
+
+/** A page's address as an event names it: no query, no fragment. */
+function pageAddress(value: unknown): string {
+  const shown = displayUrl(value);
+  if (!shown) return "";
+  const url = new URL(shown);
+  url.search = ""; url.hash = "";
+  return url.href;
 }
 
 /** Chrome's own launch-failure wording: the engine is installed and its
@@ -250,6 +285,14 @@ interface OpenOptions {
 interface Viewer extends OpenOptions {
   id: string;
   socket?: WebSocket;
+  /** The DevTools connection that hears this browser's dialogs. */
+  dialogs?: Cdp;
+  dialogsAttaching?: boolean;
+  dialogsAgain?: boolean;
+  /** Dialogs this connection has seen open and not yet closed. */
+  openDialogs?: number;
+  /** The view has ended: close that connection once no dialog is still open. */
+  releaseDialogs?: boolean;
   closed: boolean;
   blocked: boolean;
   stopHeartbeat?: () => void;
@@ -262,6 +305,8 @@ interface Viewer extends OpenOptions {
    * names the page shown again instead of staying empty (M-20261127-180). */
   hiddenPage?: ObjectValue[];
   pendingFrame?: ObjectValue;
+  /** Dialog events waiting for the transport: none of them comes a second time. */
+  pendingDialogs?: ObjectValue[];
   pendingActions: number;
   pressedKeys: Set<string>;
   pressedButtons: Set<string>;
@@ -281,9 +326,11 @@ export class BrowserLive {
   /** Teach by demonstration recordings, per person and browser session. */
   readonly teach = new TeachRecordings();
   private readonly inContainer: () => boolean;
-  constructor({ runtime, inContainer = browserInContainer }: { runtime: BrowserRuntime; inContainer?: () => boolean }) {
+  private readonly watchPage: typeof watchPageDialogs;
+  constructor({ runtime, inContainer = browserInContainer, watchDialogs = watchPageDialogs }: { runtime: BrowserRuntime; inContainer?: () => boolean; watchDialogs?: typeof watchPageDialogs }) {
     this.runtime = runtime;
     this.inContainer = inContainer;
+    this.watchPage = watchDialogs;
   }
 
   private current(viewer: Viewer): boolean {
@@ -295,7 +342,10 @@ export class BrowserLive {
     if (!viewer.res.headersSent) return; // A peer can change control while this viewer is still starting.
     if (viewer.waiting && message.type !== "waiting" && message.type !== "error") return;
     if (viewer.res.writableLength > MAX_BUFFER) { this.close(viewer); return; }
-    if (viewer.blocked) return;
+    if (viewer.blocked) {
+      if (message.type === "dialog") (viewer.pendingDialogs ??= []).push(message);
+      return;
+    }
     const { type, ...data } = message;
     let written: boolean;
     try { written = viewer.res.write(`event: ${type}\ndata: ${JSON.stringify(data)}\n\n`); }
@@ -307,10 +357,18 @@ export class BrowserLive {
       viewer.res.once("drain", () => {
         viewer.blocked = false; clearTimeout(viewer.drainTimer);
         this.control(viewer.session);
+        const dialogs = viewer.pendingDialogs ?? []; viewer.pendingDialogs = undefined;
+        for (const dialog of dialogs) this.sendDialog(viewer, dialog);
         const pending = viewer.pendingFrame; viewer.pendingFrame = undefined;
         if (pending) this.frame(viewer, pending);
       });
     }
+  }
+
+  /** Never to a view while another one holds the browser. */
+  private sendDialog(viewer: Viewer, message: ObjectValue): void {
+    const holder = this.runtime.heldBy(viewer.session);
+    if (!holder || holder === viewer.id) this.send(viewer, message);
   }
 
   private control(session: string): void {
@@ -369,6 +427,7 @@ export class BrowserLive {
     viewer.stopHeartbeat?.();
     clearTimeout(viewer.drainTimer);
     viewer.socket?.close();
+    this.releaseDialogWatch(viewer);
     viewer.hiddenFrame = undefined; viewer.pendingFrame = undefined;
     // the person's last view of this browser: their recording waits a little
     // for a reconnect, then is dropped (a closed window keeps nothing)
@@ -451,7 +510,7 @@ export class BrowserLive {
     const resetting = this.sessionResets.get(viewer.session);
     if (resetting) await resetting;
     await this.runtime.settled(viewer.session);
-    let status = await this.command(viewer, ["stream", "status"], STATUS_PROBE_MS);
+    let status = await this.command(viewer, ["stream", "status"], await statusTimeout(viewer.abort.signal));
     // A fill_credential write runs with the stream off (the stream sends
     // each command, script included): never turn it back on meanwhile.
     if (status.enabled !== true && typeof this.runtime.filling === "function" && this.runtime.filling(viewer.session)) throw new BrowserBusyError("The browser is typing a saved login. The live view comes back in a moment.");
@@ -515,6 +574,70 @@ export class BrowserLive {
     viewer.res.flushHeaders();
   }
 
+  private readonly saves = new Map<string, NodeJS.Timeout>();
+
+  // Allow the sign-in redirect to finish, even if the panel disconnects.
+  private checkpoint(viewer: Viewer): void {
+    const { session, spec, isCurrent } = viewer;
+    if (spec.env?.AGENT_BROWSER_RESTORE_SAVE !== "auto" || !spec.env.AGENT_BROWSER_ENCRYPTION_KEY) return;
+    clearTimeout(this.saves.get(session));
+    this.saves.set(session, setTimeout(() => {
+      this.saves.delete(session);
+      void Promise.resolve().then(async () => {
+        if (!isCurrent()) return;
+        const env = browserRuntimeEnv({ ...spec.env, AGENT_BROWSER_SESSION: session });
+        const path = join(browserSessionsDirectory(env), `${browserRestoreKey(session)}-${session}.json`);
+        await inRunningBrowser(spec.command, env, ["state", "save", path]);
+      }).catch(reportBackgroundError);
+    }, 2000).unref());
+  }
+
+  /** Closing the DevTools client while a dialog is open makes the page's
+   * confirm() return false. Hold the connection until the dialog ends. */
+  private releaseDialogWatch(viewer: Viewer): void {
+    const cdp = viewer.dialogs;
+    if (!cdp) return;
+    if ((viewer.openDialogs ?? 0) > 0) { viewer.releaseDialogs = true; return; }
+    viewer.dialogs = undefined;
+    viewer.releaseDialogs = false;
+    cdp.close();
+  }
+
+  /** Sends the view a `dialog` event naming the page that opened each one.
+   * Best effort: the view works without it. Never on the person's own Chrome,
+   * whose other tabs are not the bot's, and it shows its own dialogs. */
+  private async watchDialogs(viewer: Viewer): Promise<void> {
+    if (viewer.preview || !viewer.port || viewer.dialogs || attachesToChrome(viewer.spec.env ?? {})) return;
+    if (viewer.dialogsAttaching) { viewer.dialogsAgain = true; return; }
+    viewer.dialogsAttaching = true;
+    viewer.dialogsAgain = false;
+    let cdp: Cdp | undefined;
+    let lost = false;
+    try {
+      cdp = await this.watchPage({ port: viewer.port, signal: viewer.abort.signal,
+        onDialog: (url) => {
+          viewer.openDialogs = (viewer.openDialogs ?? 0) + 1;
+          this.sendDialog(viewer, { type: "dialog", url: pageAddress(url) });
+        },
+        onDialogClosed: () => {
+          viewer.openDialogs = Math.max(0, (viewer.openDialogs ?? 0) - 1);
+          if (viewer.closed) this.releaseDialogWatch(viewer);
+        },
+        onClosed: () => {
+          lost = true;
+          if (cdp && viewer.dialogs === cdp) { viewer.dialogs = undefined; viewer.openDialogs = 0; viewer.releaseDialogs = false; }
+        } });
+      if (!lost && cdp) viewer.dialogs = cdp;
+      if (!this.current(viewer)) this.releaseDialogWatch(viewer);
+    } catch (error) {
+      if (this.current(viewer)) reportBackgroundError(error);
+    } finally {
+      viewer.dialogsAttaching = false;
+    }
+    // The browser said it was running while this attempt was under way.
+    if (viewer.dialogsAgain && this.current(viewer)) await this.watchDialogs(viewer);
+  }
+
   private async input(viewer: Viewer, message: ObjectValue): Promise<void> {
     if (!viewer.port) throw new BrowserLiveError("The browser stream is not connected.", 409);
     let command: ObjectValue;
@@ -565,6 +688,7 @@ export class BrowserLive {
         chunks.push(chunk);
       }
       if (object(JSON.parse(Buffer.concat(chunks).toString("utf8")))?.success !== true) throw new Error("input failed");
+      if ((command.action === "press" && key === "Enter") || eventType === "mouseReleased") this.checkpoint(viewer);
       if (command.action === "press" || (command.action === "input_keyboard" && eventType === "keyUp")) viewer.pressedKeys.delete(key);
       if (type === "input_mouse" && eventType === "mouseReleased") viewer.pressedButtons.delete(String(fields.button));
     } catch { throw new BrowserLiveError("The browser could not confirm this input. Restart the browser before continuing.", 503); }
@@ -606,6 +730,8 @@ export class BrowserLive {
           viewer.hiddenPage = [...(viewer.hiddenPage ?? []).filter((kept) => kept.type !== hidden.type), hidden];
           return;
         }
+        // A relaunched browser (same stream) needs a new DevTools connection.
+        if (message.type === "status" && message.connected === true) void this.watchDialogs(viewer);
         if (message.type === "frame") this.frame(viewer, message);
         else {
           if (message.type === "url" && typeof message.url === "string") this.teach.get(viewer.owner, viewer.session)?.observeUrl(message.url);
@@ -624,6 +750,7 @@ export class BrowserLive {
         socket.addEventListener("open", () => { clearTimeout(timer); socket.removeEventListener("error", failed); socket.removeEventListener("close", failed); resolve(); }, { once: true });
       });
       if (!this.current(viewer)) { this.close(viewer); return; }
+      void this.watchDialogs(viewer);
       viewer.stopHeartbeat = subscribeHeartbeat(HEARTBEAT_MS, () => {
         if (!this.current(viewer) || (viewer.frameAt && Date.now() - viewer.frameAt > 2 * HEARTBEAT_MS)) { this.close(viewer); return; }
         this.control(viewer.session);

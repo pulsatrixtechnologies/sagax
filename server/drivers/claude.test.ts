@@ -13,6 +13,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { argumentsDigest } from "../approvals/unproven-rule.ts";
 import { CALL_MARK, ENDED_MARK, INTERRUPTED_MARK, voiceCallTurn } from "../testing/voice-call-turns.ts";
 
 import { DATA_DIR, ensureDirs, instanceConfigs, NATIVE_DIR } from "../config.ts";
@@ -1442,6 +1443,25 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(recorder.events.find((e) => e.type === "turn.completed")).toMatchObject({ ok: true });
   });
 
+  it("a text's turn keeps its tools, allows nothing ahead, and says what each call is asked with", async () => {
+    await create(undefined, { FAKE_CLAUDE_VERSION: "2.1.284", SAGAX_CLAUDE_ALLOW: "Bash(git status)",
+      FAKE_CLAUDE_CAN_USE_TOOL: JSON.stringify([{ tool_name: "Bash", input: { command: "git status", description: "Look" } }, { tool_name: "mcp__browser__open", input: { url: "https://example.com" } }]) });
+    const dump = join(scratch, "dump-text.json");
+    process.env.FAKE_CLAUDE_DUMP = dump;
+    await instance.adapter.sendTurn({ threadId: "t-text", text: "hello", approvalMode: "ask", callLine: true, asksEach: true, cwd: scratch,
+      integrations: { browser: { command: process.execPath, args: ["fixture-browser"], env: {} } } });
+    const shell = await recorder.until((e) => e.type === "request.opened") as Record<string, any>;
+    expect(shell).toMatchObject({ tool: "Bash", inputDigest: argumentsDigest("Bash", { command: "git status" }) });
+    await instance.adapter.respondToRequest("t-text", shell.requestId, { behavior: "deny" });
+    const page = await recorder.until((e) => e.type === "request.opened" && (e as Record<string, any>).requestId !== shell.requestId) as Record<string, any>;
+    expect(page.tool).toBe("mcp__browser__open");
+    await instance.adapter.respondToRequest("t-text", page.requestId, { behavior: "deny" });
+    await recorder.until((e) => e.type === "turn.completed");
+    const seen = JSON.parse(readFileSync(dump, "utf8")) as { argv: string[] };
+    expect(seen.argv).not.toContain("--restricted");
+    expect(seen.argv[seen.argv.indexOf("--allowedTools") + 1]!.split(",").filter((name) => !/^mcp__(?:ogb|agents)/.test(name))).toEqual([]);
+  });
+
   it("stops a guest's turn when the CLI kept a shell, and refuses one too old to confine it", async () => {
     await create(undefined, { FAKE_CLAUDE_VERSION: "2.1.284", FAKE_CLAUDE_KEEP_BASH: "1" });
     await instance.adapter.sendTurn({ threadId: "t-kept", text: "hello", approvalMode: "ask", guestConfined: true, confinedWhy: "This routine was made before this update." });
@@ -1975,6 +1995,35 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     await recorder.until((e) => e.type === "request.resolved" && e.requestId === "elicitation:elicit-1");
     await expect(instance.adapter.respondToRequest("t-elicit", "elicitation:elicit-1", { behavior: "allow" })).resolves.toBe("unavailable");
     await instance.adapter.interruptTurn("t-elicit");
+    await recorder.until((e) => e.type === "turn.completed");
+  });
+
+  it.each([
+    ["a timeout", { behavior: "answer" as const, message: "Sagax: nobody answered this question." }, "rejected"],
+    ["an unmarked answer", { behavior: "answer" as const, message: "Paris" }, "rejected"],
+    ["an automatic refusal", { behavior: "deny" as const, source: "auto" as const, message: "Paris" }, "rejected"],
+    ["an automatic answer claiming the person", { behavior: "answer" as const, source: "auto" as const, message: "Paris", byPerson: true as const }, "rejected"],
+    ["the person's answer", { behavior: "answer" as const, message: "Paris", byPerson: true as const }, "answered"],
+  ])("sends the MCP form response for %s", async (_name, decision, result) => {
+    const log = join(scratch, "control.ndjson");
+    await create("hang", {
+      FAKE_CLAUDE_ELICIT: JSON.stringify({
+        mcp_server_name: "acme", message: "Enter a city", mode: "form",
+        requested_schema: { type: "object", properties: { city: { type: "string" } }, required: ["city"] },
+      }),
+      FAKE_CLAUDE_CONTROL_LOG: log,
+    });
+    const threadId = "t-mcp-form";
+    await instance.adapter.sendTurn({ threadId, text: "go", approvalMode: "full" });
+    const opened = await recorder.until((e) => e.type === "request.opened");
+    expect(opened).toMatchObject({ requestType: "question", personOnly: true });
+    const outcome = await instance.adapter.respondToRequest(threadId, opened.requestId!, decision);
+    const response = result === "answered" ? { action: "accept", content: { city: "Paris" } } : { action: "decline" };
+    await vi.waitFor(() => expect(JSON.parse(readFileSync(log, "utf8"))).toEqual({
+      type: "control_response", response: { subtype: "success", request_id: "elicit-1", response },
+    }));
+    expect(outcome).toBe(result);
+    await instance.adapter.interruptTurn(threadId);
     await recorder.until((e) => e.type === "turn.completed");
   });
 

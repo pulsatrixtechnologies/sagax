@@ -1,5 +1,6 @@
 /** What a caller of startTurn may pass. Pure move from server/index.ts. */
 import type { ResolvedSender } from "../../shared/wire.ts";
+import type { ConfinedBy } from "../../shared/confined-by.ts";
 import type { DataContext } from "../data-context.ts";
 import type { TurnSpeaker } from "../engines/engine-access.ts";
 import type { AutoChainEntry } from "../models/model-auto.ts";
@@ -78,6 +79,17 @@ export type StartTurnOptions = {
   /** An external interface relayed the words through the guarded send
    * route (Message.relayed): nobody typed them in a client here. */
   relayed?: boolean;
+  /** One more turn the routine queue gives a run : its line is no new request (server/index-leaves/botmailConfined.ts). */
+  continuesRun?: true;
+  /** No gesture of the person started it, and what set it off was confined (botmailConfined.setOff). */
+  confined?: ConfinedBy;
+  /** Whether the person wrote the words (Message.typed); absent: not known. */
+  typed?: boolean;
+  /** The message a press was made on (Message.pressedOn). */
+  pressedOn?: Message["pressedOn"];
+  /** Nothing proves who sent the words (Message.unproven). */
+  unproven?: true;
+  unprovenBy?: string;
   /** The Data result the person was viewing: stored on the user line, and
    * its hint goes in front of the provider text for this turn and for
    * every retry of it (edit/regenerate, backup engine, computer

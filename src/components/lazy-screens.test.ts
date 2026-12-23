@@ -155,7 +155,7 @@ describe("lazyScreen", () => {
   it("a screen closed before its chunk fails leaves nothing behind", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     let fail!: (error: Error) => void;
-    const Screen = lazyScreen("ActivityPanel", (): Loaded => new Promise((_, reject) => (fail = reject)));
+    const Screen = lazyScreen("ScreenPanel", (): Loaded => new Promise((_, reject) => (fail = reject)));
     render(createElement(Screen, { text: "Activity" }));
     render(createElement("p", null, "chat"));
     fail(new TypeError("Failed to fetch dynamically imported module"));
@@ -180,7 +180,8 @@ describe("preloadScreens", () => {
     // 2026-11-27: ArtifactSidePanel (#5448). 2026-12-02: MyProfileHost (#6130).
     // 2026-12-11: ArtifactSidePanel left, the page reader opens every page (D-20261211-001).
     // 2026-12-13: MemoryRecordPanel joins the deferred screens, so the idle preload count is 32.
-    expect(preloads.length).toBe(32);
+    // 2026-12-22: the hidden receipt column left the deferred screens (#10025).
+    expect(preloads.length).toBe(31);
     const stop = preloadScreens();
     for (const preload of preloads) expect(preload).not.toHaveBeenCalled();
     idle!();
@@ -258,7 +259,7 @@ describe("launch bundle", () => {
     // the index chunk / modulepreload graph before first chat paint. DiffView
     // left after foldContext moved to diff-fold.ts. Keep them off this path.
     const deferred = [
-      "ActivityPanel", "artifacts/ArtifactsHost", "BotSettingsDialog", "bot-wizard/BotWizard", "BulkEditBotsDialog",
+      "artifacts/ArtifactsHost", "BotSettingsDialog", "bot-wizard/BotWizard", "BulkEditBotsDialog",
       "CommandPalette", "InspectorPanel", "KeyboardShortcutsModal",
       "LocalVmWorkspace", "memory-manager/MemoryManagerPanel", "NewBotDialog", "OrgImportDialog", "PersonPanel", "PluginsPanel",
       "RemoteAgentSettingsPanel", "remote-desktop-panel", "RoutineCalendarPage",

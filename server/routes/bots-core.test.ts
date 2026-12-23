@@ -13,6 +13,7 @@ import {
 } from "./bots-core.ts";
 import { PASS, type RouteContext } from "./table.ts";
 import { watchCardsFor } from "./bots-watch-cards.ts";
+import { anyWorkingFolder } from "../testing/any-working-folder.ts";
 
 const bot = {
   id: "b1",
@@ -138,8 +139,7 @@ function baseDeps(over: Partial<BotsCoreRouteDeps> = {}): BotsCoreRouteDeps {
     creatingBotOwnerId: () => "pr_owner",
     storedAvatarExists: () => true,
     personalProfileOf: () => false,
-    memberFolderRefusal: () => null,
-    memberFolderPrincipal: () => null,
+    workingFolder: anyWorkingFolder,
     checkedModelSelection: () => ({ ok: true, selection: { instanceId: "i1", model: "m" } }),
     hostedModels: null,
     ownerChosenVisibility: (_a, v) => v,
@@ -253,6 +253,27 @@ describe("bots-core foreign paths", () => {
 });
 
 describe("bots-core auth refusals", () => {
+  it("refuses a project folder when the owner lacks the working-folder right", async () => {
+    // Current profiles tie bot ownership access and this right together. Split them here.
+    const callerCan = vi.fn(() => false);
+    const patchProject = vi.fn(() => ({ id: "p1" }));
+    const handler = createBotsCoreRoutes(baseDeps({
+      identity: { kind: "perspicax" },
+      callerCan,
+      store: storeStub({ patchProject }),
+    }));
+    const { ctx, json } = context("/api/bots/b1/projects/p1", "PATCH", sessionOwner, {
+      project: { place: { where: "cloud", folder: "/work" } },
+    });
+    await handler(ctx);
+    expect(json).toHaveBeenCalledWith(ctx.res, 403, expect.objectContaining({
+      error: "forbidden",
+      permission: "folders.botWorkingFolder",
+    }));
+    expect(callerCan).toHaveBeenCalledWith(sessionOwner, "folders.botWorkingFolder");
+    expect(patchProject).not.toHaveBeenCalled();
+  });
+
   it("refuses primary when the caller is not the owner", async () => {
     const handler = createBotsCoreRoutes(baseDeps({
       identity: { kind: "perspicax" },
@@ -388,5 +409,33 @@ describe("a new bot's chosen MCP list (server/mcp/mcp-server-cap.ts)", () => {
     expect(json).toHaveBeenCalledWith(expect.anything(), 400, { error: "Invalid MCP server selection" });
     expect(createBot, "nothing is created for a refused list").not.toHaveBeenCalled();
     expect(deleteBot).not.toHaveBeenCalled();
+  });
+});
+
+describe("the configured bot limit (SAGAX_MAX_BOTS)", () => {
+  async function createWith(limit: string, bots: number) {
+    vi.stubEnv("SAGAX_MAX_BOTS", limit);
+    vi.resetModules();
+    const { createBotsCoreRoutes: routes } = await import("./bots-core.ts");
+    const createBot = vi.fn(() => bot);
+    const handler = routes(baseDeps({ store: storeStub({ bots: Array.from({ length: bots }, () => bot), createBot }) }));
+    const { ctx, json } = context("/api/bots", "POST", sessionOwner, { name: "Iris" });
+    await handler(ctx);
+    vi.unstubAllEnvs();
+    vi.resetModules();
+    return { createBot, json };
+  }
+
+  it("accepts the 101st bot with a limit of 101 and refuses the next", async () => {
+    expect((await createWith("101", 100)).createBot).toHaveBeenCalled();
+    const next = await createWith("101", 101);
+    expect(next.createBot).not.toHaveBeenCalled();
+    expect(next.json).toHaveBeenCalledWith(expect.anything(), 409, { error: "this workspace is limited to 101 bots" });
+  });
+
+  it("keeps 100 for an invalid value", async () => {
+    const refused = await createWith("lots", 100);
+    expect(refused.createBot).not.toHaveBeenCalled();
+    expect(refused.json).toHaveBeenCalledWith(expect.anything(), 409, { error: "this workspace is limited to 100 bots" });
   });
 });

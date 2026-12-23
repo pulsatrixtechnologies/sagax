@@ -2850,9 +2850,27 @@ describe("the Claude Code MCP servers switch (#1098)", () => {
 describe("a solo server's own modes (M-20261125-074, D-20261126-023)", () => {
   const seats = (count: number) => Array.from({ length: count }, (_, at) => ({ instanceId: `acct-${at + 1}`, model: `model-${at + 1}` }));
 
+  it("preserves Persistent effort in Fast and Expert modes", () => {
+    const model = { instanceId: "codex", model: "one", effort: "persistent" };
+    const modeModels = { fast: model, expert: model };
+    expect(parseConfigPatch({ modeModels }).modeModels).toEqual(modeModels);
+    expect(parseStoredConfig({ modeModels }).modeModels).toEqual(modeModels);
+  });
+
   it("keeps up to eight Heavy experts, saved and read back, and refuses a ninth", () => {
     expect(parseConfigPatch({ modeModels: { heavy: seats(8) } }).modeModels?.heavy).toEqual(seats(8));
     expect(parseStoredConfig({ modeModels: { heavy: seats(8) } }).modeModels?.heavy).toHaveLength(8);
     expect(() => parseConfigPatch({ modeModels: { heavy: seats(9) } })).toThrow();
   });
+});
+
+it("adds OMP alongside pi to new and saved product fleets and keeps custom commands", () => {
+  for (const instances of [undefined, { codex: { driver: "codex" } }]) {
+    const fleet = instanceConfigs({ instances });
+    expect(fleet.pi.driver).toBe("piAgent");
+    expect(fleet.omp).toMatchObject({ driver: "piAgent", displayName: "OMP", config: { cli: "omp" } });
+  }
+  const instances = { codex: { driver: "codex" }, omp: { driver: "piAgent", config: { cli: "custom-omp" } } };
+  expect(instanceConfigs({ instances }).omp.config).toEqual({ cli: "custom-omp" });
+  expect(instanceConfigs(withInstanceCli({ instances }, "omp", "").config).omp.config).toEqual({ cli: "omp" });
 });

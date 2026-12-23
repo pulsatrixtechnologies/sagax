@@ -142,33 +142,40 @@ function readSettings(env: Record<string, string | undefined>): FactorySettings 
   return JSON.parse(readFileSync(join(env.FACTORY_HOME_OVERRIDE || userHome(env), ".factory", "settings.json"), "utf8")) as FactorySettings;
 }
 
+/** The part of the catalog settings.json owns: custom models listed first,
+ *  favourites in the user's order, and the CLI's own default. Shared by the
+ *  full read and the startup overlay (#8936), so the first list of a later
+ *  start is current while CLI discovery is still pending. */
+function applyFactorySettings(catalog: ModelCatalog, settings: FactorySettings): ModelCatalog {
+  const custom = (settings.customModels ?? []).flatMap((m) => {
+    // Live inject rows come from mergeLocalInject as host::model. Skip the
+    // BYOK copies we wrote so the picker does not list the same model twice.
+    if (m.id?.startsWith(INJECT_ID_PREFIX)) return [];
+    const id = m.id || (m.model ? `custom:${m.model}` : "");
+    if (!id) return [];
+    return [{ id, label: m.displayName || m.model || id, custom: true as const }];
+  });
+  const merged = [...custom, ...catalog.options.filter((o) => !custom.some((c) => c.id === o.id))];
+
+  // Favourites first, in the user's own order; everything else keeps its
+  // existing order (Array.prototype.sort is stable).
+  const rank = new Map((settings.modelFavorites ?? []).map((id, i) => [id, i]));
+  const options = merged.sort((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity));
+
+  const configured = settings.sessionDefaultSettings?.model;
+  return {
+    ...catalog,
+    default: configured && options.some((o) => o.id === configured) ? configured : options[0]?.id ?? catalog.default,
+    options,
+  };
+}
+
 async function resolveModels(env: Record<string, string | undefined>, config: AcpConfig) {
   // upstream #8630: the installed CLI's own list, with each model's effort levels; the written list stands in.
   const builtIn = await droidBuiltInModels(config.cli, env, MODELS);
   let catalog = builtIn;
   try {
-    const settings = readSettings(env);
-    const custom = (settings.customModels ?? []).flatMap((m) => {
-      // Live inject rows come from mergeLocalInject as host::model. Skip the
-      // BYOK copies we wrote so the picker does not list the same model twice.
-      if (m.id?.startsWith(INJECT_ID_PREFIX)) return [];
-      const id = m.id || (m.model ? `custom:${m.model}` : "");
-      if (!id) return [];
-      return [{ id, label: m.displayName || m.model || id, custom: true as const }];
-    });
-    const merged = [...custom, ...builtIn.options.filter((o) => !custom.some((c) => c.id === o.id))];
-
-    // Favourites first, in the user's own order; everything else keeps its
-    // existing order (Array.prototype.sort is stable).
-    const rank = new Map((settings.modelFavorites ?? []).map((id, i) => [id, i]));
-    const options = merged.sort((a, b) => (rank.get(a.id) ?? Infinity) - (rank.get(b.id) ?? Infinity));
-
-    const configured = settings.sessionDefaultSettings?.model;
-    const fallback = options[0]?.id ?? builtIn.default;
-    catalog = {
-      default: configured && options.some((o) => o.id === configured) ? configured : fallback,
-      options,
-    };
+    catalog = applyFactorySettings(builtIn, readSettings(env));
   } catch {
     // no settings file yet, or unreadable: ship the built-ins
   }
@@ -256,6 +263,15 @@ const support: AcpSupport = {
   // never be what makes an otherwise logged-out instance look ready.
   isAuthenticated: (env) => authFilePaths(env).some(existsSync) || Boolean(env.FACTORY_API_KEY),
   resolveModels,
+  // #8936: a saved startup list is stale for whatever settings.json changed
+  // since; the settings-owned part is a plain file read, so overlay it.
+  startupCatalogOverlay: (cached, env) => {
+    try {
+      return applyFactorySettings(cached, readSettings(env));
+    } catch {
+      return cached;
+    }
+  },
   // Each model's effort levels come from the help; the core sends the picked one as the session's `reasoning_effort`.
   modelVariants: true,
   resolveTurnModel: (model, env) => (model ? ensureDroidInjectModel(model, env) : model),

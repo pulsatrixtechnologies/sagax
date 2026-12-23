@@ -33,11 +33,12 @@ import { createOrphanTranscriptSweep, messagesFile, ownedConversationIds, thread
 import type { SoulWrite, SoulWriteActor, SoulWriteMode } from "./bots/soul-sort.ts";
 import { cleanTemporaryAgent, type TemporaryAgent } from "./temporary-agents.ts";
 import { createdByBotMark } from "./bots/bot-creation.ts";
-import { folderWhenPinIsGone } from "./bots/bot-cwd.ts";
+import { firstFolders, folderWhenPinIsGone, oneFolder } from "./bots/bot-cwd.ts";
 import type { BotProfilePatch } from "./bots/bot-profile.ts";
 import { peerAllowKey, type PeerAction } from "./peers/peer-approval-key.ts";
 import { DATA_DIR, loadBrowserProfileIdAliases } from "./config.ts";
 import { forgetConversationSendReceipts, runCommand, type Command } from "./commands.ts";
+import { settleCopiedRunRequest } from "./routines/routine-notices.ts";
 import * as mdb from "./messages/message-db.ts";
 import { applyProjectPatch, type FolderProjectPatch } from "./threads/folder-project.ts";
 import { ThreadCache, type ThreadState } from "./threads/thread-cache.ts";
@@ -138,7 +139,7 @@ export const ENGINE_SESSIONS_KEPT = 64;
 /** TaskRecord fields no client may see. Everything else must be on WireTask:
  * the exactness assertion below fails to compile when either side drifts,
  * so a new server field forces a decision — wire-visible or private here. */
-export type TaskWirePrivateKeys = "resumeCursors" | "lastInstanceId" | "handedMessages" | "appliedCompactionId" | "contextSummaries" | "contextFloor" | "lastContextModel" | "surfaceSource" | "askedAt" | "autoWorkspace" | "streamSegment" | "segmentDigest" | "engineSessions" | "carriedThreads" | "forgetSessionsAtNextTurn" | "speaker" | "stagedFiles" | "toolScope" | "heavyExpert" | "progress";
+export type TaskWirePrivateKeys = "resumeCursors" | "lastInstanceId" | "handedMessages" | "appliedCompactionId" | "contextSummaries" | "contextFloor" | "lastContextModel" | "surfaceSource" | "askedAt" | "autoWorkspace" | "streamSegment" | "segmentDigest" | "engineSessions" | "carriedThreads" | "forgetSessionsAtNextTurn" | "speaker" | "stagedFiles" | "toolScope" | "heavyExpert" | "progress" | "remoteCwd";
 export type TaskWireProjection = Pick<TaskRecord, Exclude<keyof TaskRecord, TaskWirePrivateKeys>> & Pick<WireTask, TaskWireDerivedKeys>;
 type AssertExact<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
 type AssertSameKeys<A, B> = [keyof A] extends [keyof B] ? ([keyof B] extends [keyof A] ? true : never) : never;
@@ -156,8 +157,8 @@ export function toWireTask(task: TaskRecord, botModel: ModelSelection): WireTask
     appliedCompactionId: _appliedCompactionId, contextSummaries: _contextSummaries, contextFloor: _contextFloor, lastContextModel: _lastContextModel,
     surfaceSource, askedAt: _askedAt, autoWorkspace: _autoWorkspace, streamSegment: _streamSegment, segmentDigest: _segmentDigest,
     engineSessions: _engineSessions, carriedThreads: _carriedThreads, forgetSessionsAtNextTurn: _forgetSessionsAtNextTurn, speaker: _speaker,
-    stagedFiles: _stagedFiles, toolScope: _toolScope, heavyExpert: _heavyExpert, progress: _progress, ...stored } = task;
-  const wire: WireTask = { ...stored, modelSelection: structuredClone(task.modelSelection ?? botModel), followsBotModel: task.modelSelection === undefined,
+    stagedFiles: _stagedFiles, toolScope: _toolScope, heavyExpert: _heavyExpert, progress: _progress, remoteCwd, ...stored } = task;
+  const wire: WireTask = { ...stored, ...(remoteCwd ? { cwd: remoteCwd } : {}), modelSelection: structuredClone(task.modelSelection ?? botModel), followsBotModel: task.modelSelection === undefined,
     // only the fact, never when (shared/background-threads.ts)
     ...(task.askedAt !== undefined ? { personWrote: true as const } : {}) };
   // Who pinned stays private. A client learns only whether the pin is the
@@ -403,7 +404,7 @@ export { UNTITLED_TASK, UNTITLED_THREAD, threadTitleFrom, titleFromMessage, titl
  * WireTask[], avatarUrl is coerced to always-present). The exactness
  * assertion fails to compile when either side drifts, so a new server
  * field forces a decision — wire-visible or private here. */
-export type BotWirePrivateKeys = "resumeCursors" | "tasks" | "avatarUrl" | "approvalGrant" | "approvalModeFallback" | "lastProfileRequestId" | "lastTeamSetupReceipt" | "packageBase" | "perspicax" | "perspicaxActAs" | "assignedSkills" | "temporary" | "createdByBot";
+export type BotWirePrivateKeys = "resumeCursors" | "tasks" | "avatarUrl" | "approvalGrant" | "approvalModeFallback" | "lastProfileRequestId" | "lastTeamSetupReceipt" | "packageBase" | "perspicax" | "perspicaxActAs" | "assignedSkills" | "temporary" | "createdByBot" | "remoteCwd";
 export type BotWireProjection = Pick<BotRecord, Exclude<keyof BotRecord, BotWirePrivateKeys>>;
 export type BotWireProjectionIsExact = AssertExact<Omit<WireBot, "avatarUrl" | "tasks">, BotWireProjection> & AssertSameKeys<Omit<WireBot, "avatarUrl" | "tasks">, BotWireProjection>;
 export const botWireProjectionIsExact: BotWireProjectionIsExact = true;
@@ -1773,12 +1774,11 @@ export class Store {
 
   private emit(change: StoreChange) {
     for (const listener of Array.from(this.listeners)) {
-      try {
-        listener(change);
-      } catch (error) {
-        console.error("store: change listener threw", error);
-      }
+      try { listener(change); } catch (error) { console.error("store: change listener threw", error); }
     }
+    // FIX-048 (#9460): a request card settled in a conversation settles the
+    // copy of its run card elsewhere, after the patch above went out.
+    if (change.type === "message.patch" && (change.message.signIn || change.message.connectorSetup || change.message.secret)) settleCopiedRunRequest(this, change.threadId, change.message, mdb.openWaitingRowCandidates);
   }
 
   group(id: string): GroupRecord | undefined {
@@ -2013,7 +2013,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     return taskIn(group.tasks, threadId);
   }
 
-  createGroupTask(groupId: string, title?: string, activate = true, projectId?: string): GroupTaskRecord | null {
+  createGroupTask(groupId: string, title?: string, activate = true, projectId?: string, openedByBotId?: string): GroupTaskRecord | null {
     const group = this.group(groupId);
     if (!group || group.dm) return null;
     const createdAt = Date.now();
@@ -2022,7 +2022,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       title: title?.trim().slice(0, 80) || UNTITLED_TASK,
       createdAt,
       updatedAt: createdAt,
-      ...(projectId && group.projects?.some((project) => project.id === projectId) ? { projectId } : {}),
+      ...(projectId && group.projects?.some((project) => project.id === projectId) ? { projectId } : {}), ...(openedByBotId ? { openedByBotId } : {}),
     };
     const tasksBefore = this.saveNames.groupTaskDigest(group.tasks);
     group.tasks = [task, ...(group.tasks ?? [])];
@@ -2064,18 +2064,19 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   /** A thread's organization state, the same fields a bot thread takes:
    * archive, close, snooze, folder and pin. `undefined` clears a field. A
    * folder must be one of this group's. */
-  patchGroupTask(groupId: string, threadId: string, patch: Partial<Pick<GroupTaskRecord, "archivedAt" | "closedBy" | "snoozedUntil" | "projectId" | "pinned" | "turnTiming">>): GroupTaskRecord | null {
+  patchGroupTask(groupId: string, threadId: string, patch: Partial<Pick<GroupTaskRecord, "archivedAt" | "closedBy" | "snoozedUntil" | "projectId" | "pinned" | "pinnedMessageId" | "turnTiming">>): GroupTaskRecord | null {
     const group = this.group(groupId);
     const task = this.groupTaskByThread(groupId, threadId);
     if (!group || !task) return null;
     if (patch.projectId !== undefined && !group.projects?.some((project) => project.id === patch.projectId)) return null;
     const tasksBefore = this.saveNames.groupTaskDigest(group.tasks);
-    for (const field of ["archivedAt", "closedBy", "snoozedUntil", "projectId", "pinned", "turnTiming"] as const) {
+    for (const field of ["archivedAt", "closedBy", "snoozedUntil", "projectId", "pinned", "pinnedMessageId", "turnTiming"] as const) {
       if (!Object.prototype.hasOwnProperty.call(patch, field)) continue;
       const value = patch[field];
       if (value === undefined || (field === "pinned" && value !== true)) delete task[field];
       else Object.assign(task, { [field]: value });
     }
+    if (group.threadId === threadId && "pinnedMessageId" in patch) group.pinnedMessageId = task.pinnedMessageId;
     this.saveNames.noteGroupTasks(tasksBefore, group.tasks);
     this.saveGroupsSoon();
     this.emit({ type: "group", groupId });
@@ -2310,7 +2311,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
 
   appendMessage(threadId: string, message: Omit<Message, "id" | "at"> & { at?: number }, command?: Command): Message {
     const t = this.thread(threadId);
-    const full: Message = { id: newId(), at: Date.now(), parentId: t.activeLeafId, ...redactBotAuthored(message) };
+    const full: Message = this.confinedMark(threadId, { id: newId(), at: Date.now(), parentId: t.activeLeafId, ...redactBotAuthored(message) });
     const persist = () => { mdb.appendMessage(threadId, full); return full; };
     const committed = command ? runCommand(command, persist) : persist();
     if (committed.id !== full.id) return committed;
@@ -2344,7 +2345,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     const t = this.thread(threadId);
     const anchorExists = anchorId !== undefined && t.messages.some((m) => m.id === anchorId);
     if (!anchorExists || t.activeLeafId === anchorId) return this.appendMessage(threadId, message);
-    const full: Message = { id: newId(), at: Date.now(), ...redactBotAuthored(message), parentId: anchorId };
+    const full: Message = this.confinedMark(threadId, { id: newId(), at: Date.now(), ...redactBotAuthored(message), parentId: anchorId });
     const children = t.messages.filter((m) => m.parentId === anchorId);
     t.messages.push(full);
     mdb.insertMessage(threadId, full); // the leaf stays where it was, in SQLite too
@@ -2476,7 +2477,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     if (idx === -1) return null;
     // #3515: a bot's text patched in (its final words, a routine's report) is stored without run markers
     // #4507: new words drop the old linked copy; record links ride in recordText
-    const merged = { ...t.messages[idx], ...patch, card: patch.card ?? t.messages[idx].card };
+    const merged = this.confinedMark(threadId, { ...t.messages[idx], ...patch, card: patch.card ?? t.messages[idx].card }, t.messages[idx]);
     if ("text" in patch && !("recordText" in patch)) delete merged.recordText;
     const next = splitRecordText(withoutRunMarkersIn(merged));
     // SQLite is the durable source of truth. Persist before changing memory so
@@ -2753,7 +2754,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       } else {
         if (at < 0) throw new Error("A setup target no longer exists");
         const previous = nextBots[at];
-        next = { ...previous, ...operation.fields };
+        next = { ...previous, ...oneFolder<Partial<BotRecord>>(operation.fields) };
         if (operation.fields.modelSelection) next.tasks = this.withDefaultModel(previous);
         nextBots[at] = next;
       }
@@ -2944,7 +2945,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     // Runtime revocations must become effective in memory even when disk is
     // unavailable. Profile edits use the separate atomic path below.
     if ("tasks" in patch) forgetOwners(this);
-    Object.assign(bot, patch);
+    Object.assign(bot, oneFolder(patch));
     if (levelChanged) {
       // #4200: one level per bot. It reaches every conversation of the bot,
       // whoever opened it (an earlier pass kept the level of a conversation
@@ -3000,7 +3001,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
    * runtime revocation, a failed user edit must leave the old profile intact. */
   patchBotProfile(
     id: string,
-    patch: BotProfilePatch & Partial<Pick<BotRecord, "cwd" | "lastProfileRequestId">>,
+    patch: BotProfilePatch & Partial<Pick<BotRecord, "cwd" | "remoteCwd" | "lastProfileRequestId">>,
     /** #5019: how a soul in the patch is treated (server/bots/soul-sort.ts):
      * sorted right after (the default), a draft the person is typing, sorted
      * already by the caller, or a restore written as it was. */
@@ -3009,7 +3010,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     const bot = this.bot(id);
     if (!bot) return null;
     const soulBefore = bot.soul ?? "";
-    const next = { ...bot, ...patch };
+    const next = { ...bot, ...oneFolder(patch) };
     if (patch.soul !== undefined) {
       // soul write: noted after the save below
       next.soulHash = soulHash(patch.soul);
@@ -3211,8 +3212,8 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   /** Who owns a bot, as one key per person. index.ts sets the server's own
    * rule (an unrecorded owner is the local operator); the default keeps a
    * bare store usable in tests: the recorded owner, else the operator. */
-  botOwnerKey: (bot: BotRecord) => string = (bot) =>
-    typeof bot.ownerUserId === "string" && bot.ownerUserId.trim() ? bot.ownerUserId.trim().toLowerCase() : "";
+  botOwnerKey: (bot: BotRecord) => string = (bot) => typeof bot.ownerUserId === "string" && bot.ownerUserId.trim() ? bot.ownerUserId.trim().toLowerCase() : "";
+  confinedMark: <T extends Message>(threadId: string, message: T, before?: Message) => T = (_threadId, message) => message; // set by index.ts: the marks of server/index-leaves/botmailConfined.ts (`before`: the row it replaces)
 
   /** The Primary Bot of the person who owns `id`, if any. */
   primaryBotOf(ownerKey: string): BotRecord | undefined {
@@ -3703,7 +3704,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     const bot = this.botByThread(threadId);
     const task = bot ? this.taskByThread(bot.id, threadId) : undefined;
     if (!bot || !task || task.cwd === undefined) return false;
-    this.commitBotChange(bot, "the thread's folder", () => { delete task.cwd; }, undefined, true);
+    this.commitBotChange(bot, "the thread's folder", () => { delete task.cwd; delete task.remoteCwd; }, undefined, true);
     this.emit({ type: "bot", botId: bot.id });
     return true;
   }
@@ -3737,10 +3738,10 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       }
     }
     if (task.cwd !== undefined) return task.cwd;
-    const cwd = Object.keys(task.resumeCursors).length === 0 ? (opts.projectFolder ?? bot.cwd ?? fallbackCwd ?? null) : null; // a project's folder first (server/projects/project-turn.ts)
-    this.commitBotChange(bot, "the thread's folder", () => { task.cwd = cwd; }, undefined, true);
+    const first = firstFolders(task, bot, opts.projectFolder, fallbackCwd);
+    this.commitBotChange(bot, "the thread's folder", () => { Object.assign(task, first); }, undefined, true);
     this.emit({ type: "bot", botId });
-    return cwd;
+    return first.cwd;
   }
 
   /** The folder a room's member turns run in. Pins on the first turn that
@@ -3924,12 +3925,12 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   /** The thread `fromBotId` opened on this bot from its conversation
    * `fromThreadId` with coordinate_bots: one per conversation and teammate,
    * so whatever that conversation sends later continues it. A thread the
-   * person archived is left alone. */
-  workThread(botId: string, fromBotId: string, fromThreadId: string): TaskRecord | undefined {
+   * person archived is left alone. `confined`: a text's turn has its own, not to confine the ordinary work after it. */
+  workThread(botId: string, fromBotId: string, fromThreadId: string, confined?: TaskOpenedBy["confined"]): TaskRecord | undefined {
     // A work thread its person made confidential takes no more work: the
     // next request opens a new one (docs/confidential-threads.md).
     return this.tasks(botId).find((t) => t.openedBy?.kind === "work" && t.openedBy.botId === fromBotId &&
-      t.openedBy.threadId === fromThreadId && t.archivedAt === undefined && t.confidential !== true);
+      t.openedBy.threadId === fromThreadId && t.openedBy.confined === confined && t.archivedAt === undefined && t.confidential !== true);
   }
 
   /** A turn gets an independent snapshot without changing the selected task
@@ -4216,7 +4217,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
    * another of this bot's threads keeps the model a person picked there. */
   createTask(botId: string, title?: string, activate = true, projectId?: string, openedBy?: TaskOpenedBy, approvalMode?: "ask" | "full",
     ownerPrincipalId?: string, modelSelection?: ModelSelection, hidden = false, cwd?: string, confidential = false, approvalOwn?: ApprovalException,
-    routineRunId?: string): TaskRecord | null {
+    routineRunId?: string, /** a folder of the bot's connected computer (TaskRecord.remoteCwd) */ remoteCwd?: string): TaskRecord | null {
     const bot = this.bot(botId);
     if (!bot) return null;
     if (projectId !== undefined && !this.project(botId, projectId)) return null;
@@ -4227,7 +4228,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     // for one frame, it is the newest plain thread, which the one
     // conversation rule takes for the person's conversation (the chat
     // followed it and came back, 2026-11-03).
-    if (routineRunId) task.routineRunId = routineRunId;
+    Object.assign(task, routineRunId ? { routineRunId } : {}, remoteCwd ? { remoteCwd } : {});
     // A new thread is a record its messages, links and owner point to: on disk before it is used.
     this.commitBotChange(bot, "the new thread", () => {
       bot.tasks = [task, ...(bot.tasks ?? [])];

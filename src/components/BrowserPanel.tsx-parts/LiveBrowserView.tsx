@@ -127,6 +127,7 @@ export function LiveBrowserView(p: LiveBrowserViewProps) {
     command, input, reconnect, execute, startRecording, stopRecording, discardRecording, action, confirm, setError,
     docked,
   } = p;
+  const activeTab = tabs.find(tab => tab.active);
   const compact = Boolean(docked);
   // Compact: no opaque ground on the shell so Pulsatrix Light's navy panel
   // shows around `.content-card-body` under the `.content-topbar` tab row (#5486).
@@ -209,7 +210,9 @@ export function LiveBrowserView(p: LiveBrowserViewProps) {
           ? cn(PLAIN_FIELD, "flex-1 text-left")
           : "mx-1 min-w-0 flex-1 rounded-md bg-inset/60 px-2 py-1 text-center text-[12px] outline-none placeholder:text-ink-secondary focus:bg-inset focus:text-left focus:ring-1 focus:ring-accent/50"}
       />
-      <BrowserRegionNote bot={bot} frame={connected ? frame : null} title={tabs.find(tab => tab.active)?.title || t("browser.viewport.alt")} />
+      {!masked && <BrowserRegionNote key={JSON.stringify([bot.id, bot.threadId, activeTab?.tabId, activeTab?.url])}
+        bot={bot} frame={connected ? frame : null} tool={tool}
+        title={activeTab?.title?.trim() || activeTab?.url || t("browser.viewport.alt")} url={activeTab?.url} />}
       {compact && (
         <button ref={profilesButton} type="button" className={tool} title={docked?.title ? `${t("browser.profile.current", { name: profileName })} · ${docked.title}` : t("browser.profile.current", { name: profileName })} aria-label={t("browser.profiles.open")} aria-expanded={showProfiles} aria-haspopup="dialog" onClick={() => { handBack(); setShowProfiles((open) => !open); }}><UserRound {...glyph} /></button>
       )}

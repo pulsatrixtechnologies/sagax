@@ -39,7 +39,7 @@ function fixture(t, { platform = "darwin", answer = found } = {}) {
     destroy() { this.calls.push("destroy"); this.emit("closed"); }
     async loadURL(url) { this.url = url; }
   }
-  for (const name of ["show", "hide", "focus", "setAlwaysOnTop", "setVisibleOnAllWorkspaces"]) {
+  for (const name of ["show", "hide", "focus", "moveTop", "setAlwaysOnTop", "setVisibleOnAllWorkspaces"]) {
     Win.prototype[name] = function (...args) { this.calls.push(args.length ? [name, ...args] : name); };
   }
   const worker = new EventEmitter();
@@ -149,13 +149,14 @@ test("with the add key held each click adds a pick, the overlay stays and shows 
   assert.deepEqual(panel.calls, ["hide"]);
   assert.deepEqual(overlay.webContents.sent.at(-1)[1].picking.picked, [{ x: 40, y: 60, width: 300, height: 40 }]);
   // Another element: its outline joins the first.
-  state.answer = JSON.stringify({ ...found, frame: { x: 300, y: 400, width: 120, height: 30 } });
+  state.answer = JSON.stringify({ ...found, icon: "iVBORw0KGgo=", frame: { x: 300, y: 400, width: 120, height: 30 } });
   state.cursor = { x: 310, y: 410 };
   await tick();
   await settle();
   emit("quick:input", overlay.webContents, { kind: "pickAt", more: true });
   await settle();
   assert.equal(picked(), 2);
+  assert.equal(source.sent.at(-1)[1].pick.icon, "iVBORw0KGgo=");
   assert.deepEqual(overlay.webContents.sent.at(-1)[1].picking.picked,
     [{ x: 40, y: 60, width: 300, height: 40 }, { x: 200, y: 200, width: 120, height: 30 }]);
   assert.equal(source.sent.at(-1)[1].replace, undefined);

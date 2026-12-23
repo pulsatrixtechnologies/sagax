@@ -19,7 +19,8 @@ import { dayLabel, localDay } from "@/lib/transcript-derivations";
 import { viewerActorId } from "@/lib/viewer";
 import type { Bot, Group, Task } from "@/state/store";
 import type { ThreadListChoice } from "../../shared/background-threads";
-import { shallowEqual, useStoreSelector } from "@/state/store-selector";
+import { openRoutineRun } from "@/state/store";
+import { shallowEqual, useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { GroupAvatarStack } from "./GroupPanel";
 import { PersonAvatar } from "./MessageAuthor";
 import { useBotThreadRowActions } from "./Sidebar.tsx-parts/useBotThreadRowActions";
@@ -27,16 +28,22 @@ import { useGroupThreadRowActions } from "./Sidebar.tsx-parts/useGroupThreadRowA
 import { recentThreadsByDay, type AttentionThread } from "./SidebarBotActivity";
 import { SidebarThreadRow, stampClock, threadRecency, useRelativeNow } from "./SidebarThreadRow";
 
-type Row = { task: Task & { queued: boolean }; current: boolean; now: number };
+type Row = { bubble?: boolean; task: Task & { queued: boolean }; current: boolean; now: number };
 
-export function RecentThreadRow({ bot, task, current, now }: Row & { bot: Bot }) {
+/** #9868 (UPS-7-14): a running routine's row in the recents opens the run's
+ * journal window (its log, live), the way a notification opens it, never the
+ * thread beside the conversation. */
+export function RecentThreadRow({ bot, task, current, now, bubble }: Row & { bot: Bot }) {
+  const dispatch = useStoreDispatch();
   const actions = useBotThreadRowActions(bot);
-  return <SidebarThreadRow task={task} ownerId={bot.id} ownerBot={bot} current={current} now={stampClock(threadRecency(task), now)} locale={activeLocale()} {...actions} />;
+  const runId = task.routineRunId;
+  return <SidebarThreadRow bubble={bubble} task={task} ownerId={bot.id} ownerBot={bot} current={current} now={stampClock(threadRecency(task), now)} locale={activeLocale()} {...actions}
+    onSelect={runId ? () => openRoutineRun(dispatch, { runId, botId: bot.id }) : actions.onSelect} />;
 }
 
 /** A room's or a colleague's thread: its own list's row, ending with the
  * room's faces or the colleague's avatar where a bot's ends with its mascot. */
-function RecentGroupThreadRow({ group, task, current, now }: Row & { group: Group }) {
+function RecentGroupThreadRow({ group, task, current, now, bubble }: Row & { group: Group }) {
   const actions = useGroupThreadRowActions(group);
   const members = useStoreSelector((state) => groupMemberBots(group, state.bots), shallowEqual);
   const viewer = useStoreSelector((state) => viewerActorId(state.config));
@@ -49,22 +56,21 @@ function RecentGroupThreadRow({ group, task, current, now }: Row & { group: Grou
       {peerInitials !== undefined ? <PersonAvatar avatarUrl={peerAvatar} initials={peerInitials} size={18} /> : <GroupAvatarStack members={members} size={18} picture={group.avatarUrl} />}
     </span>
   ), [group.id, group.avatarUrl, name, peerAvatar, peerInitials, members]);
-  return <SidebarThreadRow task={task} ownerId={group.id} ownerMark={mark} current={current} now={stampClock(threadRecency(task), now)} locale={activeLocale()} {...actions} />;
+  return <SidebarThreadRow bubble={bubble} task={task} ownerId={group.id} groupName={name} ownerMark={mark} current={current} now={stampClock(threadRecency(task), now)} locale={activeLocale()} {...actions} />;
 }
 
 /** One thread across owners at its owner's own row (the recents, Pinned). */
-export function OwnerThreadRow({ entry, bots, groups, current, now }: Omit<Row, "task"> & { entry: AttentionThread; bots: Bot[]; groups: Group[] }) {
+export function OwnerThreadRow({ entry, bots, groups, current, now, bubble }: Omit<Row, "task"> & { entry: AttentionThread; bots: Bot[]; groups: Group[] }) {
   if (entry.kind === "bot") {
     const bot = bots.find((candidate) => candidate.id === entry.botId);
-    return bot ? <RecentThreadRow bot={bot} task={entry.task} current={current} now={now} /> : null;
+    return bot ? <RecentThreadRow bubble={bubble} bot={bot} task={entry.task} current={current} now={now} /> : null;
   }
   const group = groups.find((candidate) => candidate.id === entry.groupId);
-  return group ? <RecentGroupThreadRow group={group} task={entry.task} current={current} now={now} /> : null;
+  return group ? <RecentGroupThreadRow bubble={bubble} group={group} task={entry.task} current={current} now={now} /> : null;
 }
 
-/** The person's thread list choices the recents follow (recentThreadsByDay):
- * the list here and the duet layout's Tasks history (TasksView.tsx). */
-export function useRecentThreadChoice(): ThreadListChoice {
+/** The person's thread list choices the recents follow (recentThreadsByDay). */
+function useRecentThreadChoice(): ThreadListChoice {
   return { botThreads: useSidebarBotThreads(), personWorkThreads: usePersonWorkThreads(), hideSettled: useHideSettledThreads() };
 }
 
@@ -73,8 +79,9 @@ export function useRecentDays() {
   const bots = useStoreSelector((current) => current.bots);
   const groups = useStoreSelector((current) => current.groups);
   const queued = useStoreSelector((current) => current.pendingQueued);
+  const runs = useStoreSelector((current) => current.routineRuns);
   const choice = useRecentThreadChoice();
-  return recentThreadsByDay(bots, queued, choice, groups);
+  return recentThreadsByDay(bots, queued, choice, groups, runs);
 }
 
 export function RecentThreads() {

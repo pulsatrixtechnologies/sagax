@@ -38,7 +38,7 @@ export function ViewerDialog({ title, onClose, returnFocus, actions, size = "ful
     <dialog
       ref={ref}
       aria-labelledby={id}
-      onCancel={(event) => { event.preventDefault(); onClose(); }}
+      onCancel={(event) => { event.preventDefault(); event.stopPropagation(); onClose(); }}
       // Escape closes this dialog only, never a panel or dialog under it.
       onKeyDown={(event) => { if (event.key === "Escape") event.stopPropagation(); }}
       className={cn(

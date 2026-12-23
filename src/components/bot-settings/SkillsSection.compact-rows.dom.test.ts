@@ -77,6 +77,23 @@ describe("#4148 compact skill rows on the profile page", () => {
     await flush();
   };
   const row = (name: string) => container.querySelector<HTMLElement>(`[data-skill-row="${name}"]`)!;
+  it("keeps the selected skill when a previous read finishes late", async () => {
+    const { SkillEditorPage } = await import("./SkillEditorPage");
+    let finish!: () => void;
+    const read = async (path: string) => {
+      if (path.endsWith("/intake")) await new Promise<void>((resolve) => { finish = resolve; });
+      return editorPayload(path.split("/").pop()!);
+    };
+    const select = (name: string) => act(async () => root.render(plainSurface(createElement(BotEditorContext.Provider, {
+      value: { request: read as never },
+      children: createElement(SkillEditorPage, { botId: bot.id, target: { name }, onClose: vi.fn(), onSaved: vi.fn() }),
+    }))));
+    await select("intake");
+    await select("weekly-report");
+    await act(async () => finish());
+    expect(document.querySelector<HTMLInputElement>('[data-skill-field="name"]')?.value).toBe("weekly-report");
+  });
+
   const openMenu = async (name: string) => {
     await act(async () => { row(name).querySelector<HTMLButtonElement>("[data-skill-row-menu] button, button[data-skill-row-menu]")!.click(); });
     await flush();

@@ -1,4 +1,4 @@
-# Sagax companion (iOS)
+# Sagax Mobile app (iOS)
 
 Your bots keep running on the laptop. This is the phone you watch them from,
 answer their approvals on, and send them the next thing.
@@ -171,7 +171,7 @@ all, *silently*, which looks exactly like "no computers on this network".
 
 ## Regenerating the fixtures
 
-Whenever the companion API changes:
+Whenever the Mobile app sidecar's API changes:
 
 ```sh
 node scripts/capture/companion-fixtures.mjs   # from the repo root
@@ -206,14 +206,14 @@ sidecar does not expose the general bot or room `PATCH` routes,
 because those can also change execution policy, computers, connected apps, and
 working directories.
 
-Companion settings stay on the computer on purpose: losing the phone must not
+Pairing and device settings stay on the computer on purpose: losing the phone must not
 mean losing the ability to lock it out.
 
 Interactive cloud desktop access is additionally enabled per paired device and
 starts off. The phone asks the Mac to mint a fresh provider URL after an
 explicit warning, validates that it is HTTPS, opens it in an in-app Safari
 sheet, and never persists it. The Local VM's loopback-only noVNC listener and
-the host computer remain unreachable through the companion.
+the host computer remain unreachable through the sidecar.
 
 ## Design notes
 
@@ -321,7 +321,7 @@ screen, and there is no full-screen call page. A room's call keeps its own
 screen. Optional hosted HTTPS is an encrypted route
 back to the user's computer, not a second transcript store. Composer dictation is available.
 Task management, SQLite transcript search,
-transcript sharing, reactions, and edit/version controls use narrow companion
+transcript sharing, reactions, and edit/version controls use narrow sidecar
 routes and the computer remains the source of truth. Tailscale is supported
 through manual MagicDNS entry; it is not a dependency and Sagax does not
 operate a cloud copy of local data.
@@ -358,13 +358,12 @@ simulator build to catch any unexpected legacy identifiers in the bundle.
 
 The app in this directory (iPhone and iPad, Apple Watch, CarPlay and Siri,
 the widgets, the share extension, the notification extension) is under the
-PolyForm Noncommercial License 1.0.0 ([LICENSE](LICENSE)) with the
-Pulsatrix Additional Permission 1.0
-([ADDITIONAL-PERMISSION.md](ADDITIONAL-PERMISSION.md)), like the rest of
-the code written by Pulsatrix Technologies inc. in this repository. It is
-free for personal use, nonprofits and public bodies, small organizations,
-one person for their own work, a test lab and a 90-day proof of concept.
-Other commercial use comes with a Perspicax plan. The original-project
+Sagax Public License 1.0 ([LICENSE](LICENSE)), like the rest of the code
+written by Pulsatrix Technologies inc. in this repository. It is free for
+personal use, for a nonprofit, a school or a public body for its own use,
+for one 90-day trial per organization, for internal tests only to evaluate
+or develop contributions, and for contribution work. Commercial use needs a
+customer or reseller agreement with Pulsatrix. The original-project
 code listed in
 [LICENSES/Apache-2.0-SCOPE.md](../LICENSES/Apache-2.0-SCOPE.md) stays under
 the Apache License 2.0 ([LICENSE-SCOPE.md](LICENSE-SCOPE.md)). The map of

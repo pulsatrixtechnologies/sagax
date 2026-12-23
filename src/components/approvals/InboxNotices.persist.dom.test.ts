@@ -91,6 +91,18 @@ it("update error: stays closed after a restart, shows for another version or sta
   expect(titles()).toHaveLength(1);
 });
 
+it("a declined update stays closed after a restart, and the next version is offered", async () => {
+  fx.update = { status: "downloaded", version: "1.2.0" };
+  await render();
+  expect(titles()).toEqual(["Update ready"]);
+  await closeTop();
+  await remount();
+  expect(titles()).toEqual([]);
+  fx.update = { status: "downloaded", version: "1.3.0" };
+  await render();
+  expect(titles()).toEqual(["Update ready"]);
+});
+
 it("works without storage: closes for this session and never throws", async () => {
   vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => { throw new Error("denied"); });
   vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("denied"); });

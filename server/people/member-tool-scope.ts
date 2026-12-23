@@ -64,6 +64,9 @@ export const MEMBER_OWN_SCOPE_AGENT_TOOLS: Readonly<Record<string, MemberToolFam
   // #2389: whether this turn's reply alerts the bot's own person
   set_reply_notify: "conversation",
   close_thread: "conversation",
+  // #9790: the title of a room thread this bot opened; the route refuses a
+  // thread a person or another bot opened
+  rename_thread: "conversation",
   retry_thread: "conversation",
   create_options_card: "conversation",
   ask_choice: "conversation",
@@ -244,6 +247,8 @@ export const MEMBER_OWN_SCOPE_AGENT_TOOLS: Readonly<Record<string, MemberToolFam
   // a message to another person in the owner's name (#2118): the person's own
   // card at their own approval level, never answered by Sagax for them
   message_user: "own-account",
+  // the directory the speaker already reads in the app (#9743)
+  list_org_members: "read",
 });
 
 /** The agents tools that keep the admin gate when they would touch the

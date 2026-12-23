@@ -18,7 +18,9 @@ import { browserNavigationRefusal } from "../browser/browser-navigation.ts";
 import { pickComputer } from "../computer/computer-selection.ts";
 import { withCommandVariables } from "../vault/credential-command-env.ts";
 import type { DesktopBridgeOperation } from "../desktop/desktop-bridge.ts";
-import { botTmpScope, handleDesktopBridgeMcp } from "../desktop/desktop-bridge-tools.ts";
+import { macAppOfTool, MAC_APP_UPDATE_DESKTOP } from "../../electron/mac-apps.mjs";
+import { legacyNamedMac, namedMacOffText } from "../desktop/named-mac-tools.ts";
+import { botTmpScope, handleDesktopBridgeMcp, namesDesktop } from "../desktop/desktop-bridge-tools.ts";
 import { callDesktopOrMove } from "../desktop/desktop-order-move.ts";
 import { handleMessagesMcp } from "../imessage/imessage-mcp.ts";
 import { misusePathRefusal } from "../safety/misuse-guardrails.ts";
@@ -31,7 +33,7 @@ import type { PersonPlace } from "../attachments/connector-files.ts";
 import { SMALL_TALK_CLOUD_REFUSAL } from "../small-talk.ts";
 import { DESKTOP_BRIDGE_MCP_NAME } from "../../shared/bot-workplace.ts";
 import { parseSurface, surfaceLabel, type Surface } from "../surface.ts";
-import { chooseComputer, nameRefersToMachine, offlineComputerText, shellFileDesktopId, turnComputersFor, type TurnComputer } from "../computer/device-choice.ts";
+import { chooseComputer, nameRefersToMachine, offlineComputerText, namedDesktopTarget, turnComputersFor, type TurnComputer } from "../computer/device-choice.ts";
 import { reachableMachines } from "../computer/reachable-machines.ts";
 import { USER_SANDBOX_MCP_NAME } from "../sandbox/user-sandbox-routing.ts";
 import { UserSandboxUnavailable } from "../sandbox/user-sandbox-manager.ts";
@@ -138,6 +140,8 @@ export interface InternalEnvironmentsDeps {
     botId: string;
     threadId: string;
     approvalMode(): string;
+    /** The calling turn's own identifier (its capability's). */
+    turn: string;
   }): unknown;
   claimTurnResource(capability: InternalCapabilityView, resource: string): boolean;
   browserAgentRpc(
@@ -180,7 +184,8 @@ export interface InternalEnvironmentsDeps {
   handleUserSandboxMcp: typeof handleUserSandboxMcp;
   /** Hold a cut machine-tool answer for tool_result_read (TST-02). */
   saveToolResult(capability: InternalCapabilityView, text: string, truncated?: boolean): { id: string };
-  commandVariablesFor(botId: string, threadId: string, principalId?: string): Record<string, string>;
+  /** `turn`: the calling turn's own identifier (its capability's). */
+  commandVariablesFor(botId: string, threadId: string, principalId: string | undefined, turn: string): Record<string, string>;
   withCommandVariables: typeof withCommandVariables;
   /** #4081: the Perspicax bridge variables of this turn's commands in the
    * person's environment (server/perspicax/sandbox-bridge.ts), or null when
@@ -323,6 +328,7 @@ export interface InternalEnvironmentsDeps {
   userComputersRequest(speaker: unknown, operation: unknown, active: () => boolean, context: unknown): Promise<unknown>;
   sharedComputersList(principal: string | null): unknown[];
   sharedComputersRequest(operation: unknown, principal: string | null, active: () => boolean): Promise<unknown>;
+  reportCopyProgress?(threadId: string, filePath: string): void;
   readPersonalCopy(principal: string, kind: "chrome" | "folder", name: string): {
     at: number;
     kind: string;
@@ -602,6 +608,7 @@ async function handleBrowserMcp(deps: InternalEnvironmentsDeps, ctx: InternalRou
       botId: bot.id,
       threadId: capability.threadId,
       approvalMode: () => deps.sourceApprovalMode(bot.id, capability.threadId),
+      turn: capability.generation,
     })
     : undefined;
   const beforeDispatch = () => {
@@ -733,7 +740,7 @@ async function handleSandboxMcp(deps: InternalEnvironmentsDeps, ctx: InternalRou
     if (rpcMethod === "tools/call") await deps.sandboxTidy?.(ownerId, capability.botId);
     const result = await deps.handleUserSandboxMcp(rpcMethod, frame?.params, {
       exec: async (input) => {
-        const placed = deps.withCommandVariables(input as never, deps.commandVariablesFor(capability.botId, capability.threadId, ownerId)) as SandboxExecInput;
+        const placed = deps.withCommandVariables(input as never, deps.commandVariablesFor(capability.botId, capability.threadId, ownerId, capability.generation)) as SandboxExecInput;
         // #4081: a command (run_command) reaches the bot's own Perspicax
         // connection through the bridge; a file tool's script needs nothing
         const bridge = placed.argv[0] === "bash" && placed.argv[1] === "-lc" ? deps.sandboxBridgeEnv?.(capability, ownerId) ?? null : null;
@@ -832,7 +839,9 @@ async function handleDesktopMcp(deps: InternalEnvironmentsDeps, ctx: InternalRou
   const active = () => deps.isActive(capability);
   try {
     const autoState = rpcMethod === "tools/call" ? deps.autoComputerSelectionFor(capability) : null;
-    const autoRefusal = autoState && (
+    // Only the cloud step lets a named call past the refusal (#9094): a
+    // browser or Local VM step keeps its refusal on every call.
+    const autoRefusal = autoState && !(autoState.selected === "cloud" && namesDesktop(frame?.params)) && (
       deps.autoComputerToolRefusal(autoState.selected, DESKTOP_BRIDGE_MCP_NAME, String((frame?.params as { name?: unknown } | undefined)?.name ?? ""))
       ?? autoComputerToolRefusal(autoState.selected, DESKTOP_BRIDGE_MCP_NAME, String((frame?.params as { name?: unknown } | undefined)?.name ?? ""))
     );
@@ -899,11 +908,27 @@ async function handleDesktopMcp(deps: InternalEnvironmentsDeps, ctx: InternalRou
         threadId: capability.threadId,
         tool: "desktop",
       }),
-      commandVariables: () => deps.commandVariablesFor(capability.botId, capability.threadId, person),
+      commandVariables: () => deps.commandVariablesFor(capability.botId, capability.threadId, person, capability.generation),
       hold: (full) => deps.saveToolResult(capability, full, true),
       // On apps a Mac already reports are listed once, through the messages server.
       macApps: () => deps.desktopBridgeMacApps?.(person) === true && !deps.desktopBridgeMacAppsOn?.(person)?.length,
-      namedDesktop: (name: string) => shellFileDesktopId(deps.turnComputers?.(capability.threadId) ?? [], (key) => deps.deviceIdFor?.(person, key), name),
+      namedDesktop: (name, tool) => {
+        const computers = turnComputersFor(deps, capability);
+        const target = namedDesktopTarget(computers, key => deps.deviceIdFor?.(person, key), name);
+        const app = macAppOfTool(tool);
+        if (app) {
+          const apps = deps.desktopBridgeMacAppsOn?.(person, target.key) ?? [];
+          const tools = deps.desktopBridgeMacAppTools?.(person, target.key);
+          // An older Mac with no entry at all keeps the legacy behavior of
+          // the unnamed call, instead of "off"; every other computer is
+          // checked as before (#9094).
+          if (!legacyNamedMac(computers, target.key, apps, tools)) {
+            if (!apps.includes(app)) throw new Error(namedMacOffText(tool));
+            if (tools && !tools.includes(tool)) throw new Error(MAC_APP_UPDATE_DESKTOP);
+          }
+        }
+        return target.desktopId;
+      },
       // #2828: each bot its own temporary folder on the computer and the Local VM.
       tmpScope: () => capability.botId ? botTmpScope(capability.botId) : null,
     });

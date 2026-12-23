@@ -11,6 +11,7 @@ import { isPhoneToolCallName, PHONE_TOOL_OUTPUT_NOT_KEPT } from "../../shared/ph
 import { ChatToolSessionError, mountChatTools, type ChatToolSession, type ChatToolResult } from "./chat-mcp-tools.ts";
 import { assertImageTransport, chatImageBudget, chatToolImages, type ChatContentPart } from "./chat-images.ts";
 import { createChatToolApproval } from "./chat-tool-approval.ts";
+import { argumentsDigest } from "../approvals/unproven-rule.ts";
 import { callLineTurn } from "../voice/call-line-check.ts";
 import { ChatProtocolError, object } from "./openai-chat-protocol.ts";
 import { appendNative } from "./native.ts";
@@ -18,6 +19,7 @@ import { classifyError, computeBackoff, interruptibleDelay, isGatewayWait, RETRY
 import { localModelFailureLine, outOfCreditsMessage } from "./engine-errors.ts";
 import { toolSchemaProfileFor } from "../tool-schema-profile.ts";
 import { chatTurnCore, fittedToWindow, fixedPartBytes, narrowCompactForWindow, rememberTightChatWindow, RequestTooLargeError, sizeChange, smallerResend, tightChatWindow } from "./chat-size-limit.ts";
+import { REASONING_CONTINUE_NUDGE } from "./reasoning-continuation.ts";
 import { createReplyRoom, CUT_OFF_NOTE, serverOutOfRoom } from "./chat-reply-room.ts";
 import { requestTooLargeMessage } from "../../shared/request-too-large.ts";
 import { providerReplyCutMessage, providerReplyCutReason } from "../../shared/provider-reply-cut.ts";
@@ -492,7 +494,9 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
           }, tools.definitions, undefined, undefined, apiKey, turn.effort, turn.threadId);
           // A reply cut off at the token limit may be a call cut short, or the answer itself. Running half of a call is
           // worse than asking again. No tool list is required. Holdback stays only when tools are listed.
-          cutOff = Boolean(room && completion.finishReason === "length");
+          const reasoningOnly = !completion.text.trim() && !completion.toolCalls.length &&
+            (completion.protocolReasoning.trim() || completion.protocolReasoningDetails.length || completion.reasoning.trim());
+          cutOff = completion.finishReason === "length" && Boolean(room || reasoningOnly);
           if (cutOff && holdback) completion = { ...completion, text: holdback.said() };
           const written = holdback && !completion.toolCalls.length && completion.finishReason !== "length" ? textToolCalls(completion.text, tools.definitions) : null;
           unreadable = written?.kind === "unreadable" && !askedAgain;
@@ -644,12 +648,12 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
       abort.signal.throwIfAborted();
       // The window cut the reply off (a call or an answer): the prompt is shortened and the model asked to write in
       // smaller parts, once per step. A second cut in a row ends the turn on the cut line, the steps before it kept.
-      if (cutOff && room) {
+      if (cutOff) {
         if (cutOffs++) throw new ChatProtocolError(providerReplyCutMessage("length"));
         if (completion.text.trim()) messages.push({ role: "assistant", content: completion.text });
-        const shrunk = room.afterCutOff(messages, tools.definitions);
+        const shrunk = room?.afterCutOff(messages, tools.definitions);
         native("in", { cutOff: "length", ...(shrunk ? { tokensBefore: shrunk.before, tokensAfter: shrunk.after } : {}) });
-        messages.push({ role: "user", content: CUT_OFF_NOTE });
+        messages.push({ role: "user", content: room ? CUT_OFF_NOTE : REASONING_CONTINUE_NUDGE });
         emit({ ...base(turn.threadId, turnId), type: "turn.retrying", attempt: 1, delayMs: 0, reason: "context_full" });
         continue;
       }
@@ -786,7 +790,7 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
             // A phone call's turn asks for Messages too: its reads are the person's (voice/call-line-check.ts).
             // the call's id rides on the ask, so the card pairs with this row
             // by id, never by position (D-20261215-013)
-            const asked = shown.ask || (callLineTurn(turn) && shown.mcpTool?.startsWith("messages__") === true) ? await approval.askWithSource(shown.title, shownPreview ?? "This tool has no arguments.", shown.grant, shown.mcpTool, call.id) : undefined;
+            const asked = shown.ask || (callLineTurn(turn) && shown.mcpTool?.startsWith("messages__") === true) ? await approval.askWithSource(shown.title, shownPreview ?? "This tool has no arguments.", shown.grant, shown.mcpTool, call.id, argumentsDigest(shown.mcpTool ?? shown.title, shown.input as Record<string, unknown>)) : undefined;
             const allowed = asked?.allowed ?? true;
             abort.signal.throwIfAborted();
             emit({ ...base(turn.threadId, turnId), type: "item.started", itemType: "tool", itemId: call.id,
@@ -798,7 +802,7 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
               // gets the same approval decision as any call of that tool
               result = await tools.execute(call.function.name, args as Record<string, unknown>, abort.signal, async (renamed) => {
                 const renamedPreview = renamed.input === args ? inputPreview : preview(renamed.input);
-                const again = renamed.ask ? await approval.askWithSource(renamed.title, renamedPreview ?? "This tool has no arguments.", renamed.grant, renamed.mcpTool, call.id) : undefined;
+                const again = renamed.ask ? await approval.askWithSource(renamed.title, renamedPreview ?? "This tool has no arguments.", renamed.grant, renamed.mcpTool, call.id, argumentsDigest(renamed.mcpTool ?? renamed.title, renamed.input as Record<string, unknown>)) : undefined;
                 abort.signal.throwIfAborted();
                 if (again?.allowed === false) { denials.push(renamed.title); gateRefused = gateRefusal(again.source); }
                 return again?.allowed ?? true;
@@ -956,6 +960,7 @@ export async function runOpenAIChatTurn<Config>(deps: OpenAIChatSendTurnDeps<Con
         ...(ask.mcpTool ? { mcpTool: ask.mcpTool } : {}),
         // the call row this permission card holds (D-20261215-013)
         ...(ask.heldItemId ? { heldItemId: ask.heldItemId } : {}),
+        ...(ask.inputDigest ? { inputDigest: ask.inputDigest } : {}),
       }),
       resolved: (ask, allowed, source) => emit({
         ...base(turn.threadId, turnId), type: "request.resolved", requestId: ask.id,

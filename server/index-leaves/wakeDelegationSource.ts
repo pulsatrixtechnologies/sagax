@@ -3,7 +3,7 @@
 export type Host = Record<string, any>;
 
 export function createWakeDelegationSource(getHost: () => Host): any {
-function wakeDelegationSource(source: BotRecord, threadId: string, targetName: string, failureReason?: string, routineRunId?: string, speaker?: TurnSpeaker) {
+function wakeDelegationSource(source: BotRecord, threadId: string, targetName: string, failureReason?: string, routineRunId?: string, speaker?: TurnSpeaker, confined?: ConfinedBy) {
   const host = getHost();
 
   if (!host.store.taskByThread(source.id, threadId)) return;
@@ -13,10 +13,10 @@ function wakeDelegationSource(source: BotRecord, threadId: string, targetName: s
   // source processes it the moment it is free rather than only on a later
   // user nudge.
   if (host.threadBusy(source.id, threadId) || host.botAtThreadCapacity(source.id) || host.activeGroupTurnForBot(source.id)) {
-    host.pendingDelegationWakes.set(threadId, { botId: source.id, targetName, failureReason, routineRunId, ...(speaker ? { speaker } : {}) });
+    host.pendingDelegationWakes.set(threadId, { botId: source.id, targetName, failureReason, routineRunId, ...(speaker ? { speaker } : {}), ...(confined ? { confined } : {}) });
     return;
   }
-  host.dispatchDelegationWake(source.id, threadId, targetName, failureReason, routineRunId, false, speaker);
+  host.dispatchDelegationWake(source.id, threadId, targetName, failureReason, routineRunId, false, speaker, confined);
 
 }
   return wakeDelegationSource;

@@ -40,12 +40,11 @@ describe("packaged native modules", () => {
     }
     mkdirSync(join(checkout, "scripts"));
     for (const script of SCRIPTS) copyFileSync(join(root, "scripts", script), join(checkout, "scripts", script));
-    // #7955: the root LICENSE is the PolyForm Noncommercial text and the root
-    // carries the additional permission, so the copies from business/ (the
-    // same two texts) left the package; the Apache 2.0 text ships from LICENSES/.
+    // The root LICENSE is the Sagax Public License 1.0, so the copy from
+    // business/ (the same text) stays out of the package; the Apache 2.0
+    // text ships from LICENSES/.
     const licenseFiles = [
       ["LICENSE", "LICENSE"],
-      ["ADDITIONAL-PERMISSION.md", "ADDITIONAL-PERMISSION.md"],
       ["NOTICE", "NOTICE"],
       ["LICENSING.md", "LICENSING.md"],
       ["TRADEMARKS.md", "TRADEMARKS.md"],
@@ -79,12 +78,11 @@ describe("packaged native modules", () => {
 
   it("includes both licenses in the shared desktop package resources", () => {
     const manifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-    expect(manifest.license).toBe("SEE LICENSE IN LICENSING.md");
+    expect(manifest.license).toBe("LicenseRef-Sagax-Public-1.0 AND Apache-2.0");
 
     const config = parse(readFileSync(join(root, "electron-builder.yml"), "utf8"));
     expect(config.extraResources).toEqual(expect.arrayContaining([
       { from: "LICENSE", to: "licenses/Sagax-LICENSE.txt" },
-      { from: "ADDITIONAL-PERMISSION.md", to: "licenses/Sagax-ADDITIONAL-PERMISSION.md" },
       { from: "LICENSES/Apache-2.0.txt", to: "licenses/Sagax-Apache-2.0.txt" },
       { from: "NOTICE", to: "licenses/Sagax-NOTICE.txt" },
       { from: "LICENSING.md", to: "licenses/Sagax-LICENSING.md" },

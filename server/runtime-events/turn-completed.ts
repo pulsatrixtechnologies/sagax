@@ -20,6 +20,7 @@ import { wakeTopicOf } from "../routines/routine-run-card.ts";
 import { heavyUsage } from "../heavy-team.ts";
 import { silentTurnCause } from "../turns/silent-turn.ts";
 import { personLanguageCode, personWord } from "../people/person-words.ts";
+import { settledTurnUsageFields } from "../usage/usage-turn-fields.ts";
 /** Whether a finished routine run rings "done": a completed result the
  * routine posts, never a quiet one, never one whose items for the person
  * rang "needs you" from its card. #3695, #3990: any other run of a routine
@@ -365,6 +366,8 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // turn's requester reads only its failure.
       const settleDelegation = () => {
         host.settleParallelTask(event.threadId, { ok: event.ok, reply, why: event.stopReason ?? undefined });
+        // A shutdown interrupt belongs to the resumed part at next boot.
+        if (!event.ok && !clientStopped && isShuttingDown()) return;
         const failure = !event.ok && host.delegationWatch.has(event.threadId)
           ? `Delegated turn did not finish \u2014 ${host.stoppedTurnText(event.threadId, completedTurnId, undefined, event.stopReason)}`
           : "Delegated turn did not finish";
@@ -503,6 +506,7 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
       ...(promptBytes ? { promptBytes } : {}),
       costUsd: event.cost ?? null,
       ...host.turnDuration(event.threadId),
+      ...settledTurnUsageFields({ threadId: event.threadId, ok: event.ok, stopped, failureCause: turn.failureCause, stopReason: event.stopReason, firstResponseMs: host.turnCounters?.(event.threadId)?.firstResponseMs, routine: Boolean(routineRun) }),
       trigger: routineRun
         ? { kind: "routine", routineId: routineRun.routineId, label: routineRun.routineName, ...(routineRun.runAs ? { runAsPrincipalId: routineRun.runAs } : {}) }
         : internal
@@ -542,10 +546,10 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
       ? host.conversationOrStart(bot, host.privateThreads() ? host.effectiveBotOwner(bot) : undefined) : undefined;
     const incidentsCopied = Boolean(incidentsReport && incidentsReport !== event.threadId);
     if (incidentsCopied) {
-      host.store.appendMessage(incidentsReport!, {
+      host.botmailConfined.shownFor(event.threadId, () => host.store.appendMessage(incidentsReport!, {
         role: "bot", kind: "text", text: reply,
         threadRef: { botId: bot.id, threadId: event.threadId, title: settledTask!.title }
-      });
+      }));
       host.store.patchTask(bot.id, incidentsReport!, { unread: true });
       // The copy lands in the conversation, but its push follows the
       // turn's own rule: a quiet turn (turnAnswers: only reports that
@@ -563,24 +567,25 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
     try {
       const attentionInput = { bot, threadId: event.threadId, turnId: completedTurnId, ok: event.ok, stopped, runTurn: Boolean(routineRun) };
       let attention: { posted: boolean; peer?: unknown } | undefined;
-      const relayed = relayFinishedTurn({
+      // what a confined turn leaves in the person's conversation is a confined turn's there too (botmailConfined.ts)
+      const relayed = host.botmailConfined.shownFor(event.threadId, () => relayFinishedTurn({
         attention: () => (attention = host.relayPersonAttention(attentionInput, host.personAttentionDeps)),
         lateRun: () => host.mirrorLateRunReply(attentionInput, host.personAttentionDeps),
         // #3148: a turn the shutdown cut resumes at the next start; no
         // "did not finish (error)" trace in the chat for the restart.
         background: () => (!event.ok || stopped) && isShuttingDown() ? false : host.mirrorBackgroundReply(attentionInput, host.personAttentionDeps),
-      }, incidentsCopied);
+      }, incidentsCopied));
       // #4238: a teammate's request ends with its outcome for the person
       // (server/turns/peer-outcome-relay.ts): the items the bot raised
       // itself, never what its words seem to say [D-20261211-016]
       if (host.settlePeerOutcome && host.peerOutcomeDeps && !isShuttingDown()) {
         // what the attention relay carried is this outcome's items, recorded
         // once; a person who muted these cards gets none raised either
-        host.settlePeerOutcome({
+        host.botmailConfined.shownFor(event.threadId, () => host.settlePeerOutcome({
           ...attentionInput,
           ...(attention?.posted ? { carried: attention.peer ?? { keyed: [] } } : {}),
           ...(relayed === "muted" ? { muted: true } : {}),
-        }, host.peerOutcomeDeps);
+        }, host.peerOutcomeDeps));
       }
     } catch (error) {
       console.error(`[attention] not relayed: ${error instanceof Error ? error.message.slice(0, 160) : "error"}`);
@@ -672,6 +677,7 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
       ...(promptBytes ? { promptBytes } : {}),
       costUsd: event.cost ?? null,
       ...host.turnDuration(event.threadId),
+      ...settledTurnUsageFields({ threadId: event.threadId, ok: event.ok, stopped, failureCause: turn.failureCause, stopReason: event.stopReason, firstResponseMs: host.turnCounters?.(event.threadId)?.firstResponseMs, room: true }),
       trigger: routineRun
         ? { kind: "routine", routineId: routineRun.routineId, label: routineRun.routineName, ...(routineRun.runAs ? { runAsPrincipalId: routineRun.runAs } : {}) }
         : host.turnTriggers.get(event.threadId) ?? { kind: "owner" }

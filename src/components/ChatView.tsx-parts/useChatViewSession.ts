@@ -33,6 +33,7 @@ import { isRoutineAutoPausedNotice } from "../../../shared/transient-notices";
 import { autoPausedRoutineToResume, routineAutoPauseSettled } from "@/lib/transient-notice";
 import { useThreadRoutineRun } from "@/state/older-routine-runs";
 import type { SideChat } from "./sideChat";
+import { DOTS_GO_TO_LINE_EVENT } from "@/lib/dots-events";
 
 export function useChatViewSession(stored: Bot, side?: SideChat) {
   "use memo";
@@ -168,6 +169,12 @@ export function useChatViewSession(stored: Bot, side?: SideChat) {
 
   const computerStarting = computerStartLine(computerStart, bot.name);
   const [findOpen, setFindOpen] = useState(false);
+  // Cmd/Ctrl+L in the Dots layout opens the find bar for a line (#8717)
+  useEffect(() => {
+    const open = () => { if (!side) setFindOpen(true); };
+    window.addEventListener(DOTS_GO_TO_LINE_EVENT, open);
+    return () => window.removeEventListener(DOTS_GO_TO_LINE_EVENT, open);
+  }, [side]);
   const { replyTo, selectReply, clearReply, consumeReply, restoreReply } = useReplyDraft(
     bot.threadId,
     `bot:${bot.id}:${bot.threadId}`,
@@ -178,6 +185,7 @@ export function useChatViewSession(stored: Bot, side?: SideChat) {
     if (side) return;
     const onFind = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && !event.shiftKey && event.key.toLowerCase() === "f") {
+        if (event.defaultPrevented || document.querySelector("dialog[open], [aria-modal=true]")) return;
         event.preventDefault();
         setFindOpen(true);
       }

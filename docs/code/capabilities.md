@@ -816,7 +816,8 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   references (`connections.enc` migrates at first read); OAuth sign-ins live in
   their own `principals/<pid>/mcp-oauth.enc` (one `McpOAuthManager` per
   person, `ownsState` routes `/api/mcp-oauth/callback` to it). No answer
-  carries a token.
+  carries a token. An app that registers no client but reads client identities
+  gets this server's public one (`server/mcp/mcp-client-identity.ts`, #9766).
 - A personal server mounts for the turn's person only (`mountPersonalMcp`:
   the speaker, the owner for a routine; the workplace decision's person),
   never under a name already taken, never while it needs a sign-in, a token
@@ -1012,7 +1013,7 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   that marked request only, straight and never through the system proxy, on
   `127.0.0.1` then `::1`, and never on a port of the Sagax app itself
   (`appPorts`, its own server, and the ports it always listens on beside it,
-  such as a managed companion's origin gateway); every other request for
+  such as the origin gateway of a managed Mobile app sidecar); every other request for
   loopback is refused there as before. Before this, the desktop refused
   loopback whatever the server asked; now it opens any other port of its own
   loopback for a marked request. A Sagax server already runs commands on that

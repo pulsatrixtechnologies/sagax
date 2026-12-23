@@ -494,7 +494,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
       // Drop recoverRun's competing queued / reconnect wait so only this
       // scheduled resume restarts the routine.
       deps.clearRoutineRun?.(run.id);
-      store.schedule({ kind: "routine", routineId: run.routineId, engine: homeEngine.instanceId, at: homeReset + store.afterResetMs, payer: homePayer, ...(homeScope ? { scope: homeScope } : {}) });
+      store.schedule({ kind: "routine", routineId: run.routineId, ...deps.setOffByRun?.(run.id), engine: homeEngine.instanceId, at: homeReset + store.afterResetMs, payer: homePayer, ...(homeScope ? { scope: homeScope } : {}) });
       deps.replaceFailure(threadId, turnId, { kind: "waitingRoutine", ...waitFor }, dispatch.at);
       arm();
       return;
@@ -1180,7 +1180,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
       for (const resume of store.takeDue()) {
         try {
           if (resume.kind === "routine") {
-            deps.rerunRoutine(resume.routineId);
+            deps.rerunRoutine(resume.routineId, undefined, resume.confined ? { confined: resume.confined } : {});
             continue;
           }
           const sent = await deps.resend(resume.botId, resume.threadId, resume.messageId, resume.speaker, resume.trigger);

@@ -201,7 +201,7 @@ export function buildCodexInstanceApi(bag: Record<string, any>): ProviderInstanc
       dataMcp: true,
       images: true,
       nativeImageInput: true,
-      effortLevels: ["low", "medium", "high", "xhigh", "max"],
+      effortLevels: ["low", "medium", "high", "xhigh", "max", "persistent"],
       strictResume: true,
     },
     sendTurn,
@@ -228,7 +228,7 @@ export function buildCodexInstanceApi(bag: Record<string, any>): ProviderInstanc
       const finish = turn?.asks.get(requestId);
       if (!finish) return "unavailable"; // settled, timed out, or turn gone
       // Async questions return their own outcome after the steer settles.
-      return (await finish(decision.behavior, decision.message, harnessAnswerSource(decision)))
+      return (await finish(decision.behavior, decision.message, harnessAnswerSource(decision), decision.byPerson === true))
         ?? (decision.behavior === "allow" ? "allowed-once" : decision.behavior === "answer" ? "answered" : "rejected");
     },
     hasSession: (threadId) => active.has(threadId) || sessions.has(threadId),

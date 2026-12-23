@@ -3,6 +3,7 @@ import { z } from "zod";
 
 import { parseJson, type JsonValue } from "../schema.ts";
 import type { TriggerSourceSetup } from "../../shared/trigger-sources.ts";
+import { eventSignature, signedEventId, verifySignedEvent } from "./signed-event.ts";
 import { handshakeBeforeAuth } from "./trigger-sources.ts";
 import type { WebhookManager } from "./webhooks.ts";
 
@@ -275,6 +276,14 @@ export function createWebhookIngressHandler(
         return json(res, 401, { error: "Unauthorized" });
       }
       const raw = await readRawBody(req);
+      const signed = eventSignature(req.headers);
+      const verdict = signed && verifySignedEvent(token, signed, raw, Date.now());
+      if (verdict && !verdict.ok) {
+        limiter.fail(bucket);
+        manager.recordUnauthorized(match[1], { contentType: header(req, "content-type"), eventName: eventName(req) },
+          `Signature check failed: ${verdict.reason}`);
+        return json(res, 401, { error: "Unauthorized" });
+      }
       const contentType = header(req, "content-type")?.split(";")[0]?.trim().toLowerCase() ?? "text/plain";
       const payload = parsePayload(raw, contentType);
       const result = manager.receive(match[1], token, {
@@ -282,7 +291,7 @@ export function createWebhookIngressHandler(
         contentType,
         eventName: eventName(req),
         userAgent: header(req, "user-agent"),
-        deliveryId: deliveryId(req),
+        deliveryId: signed ? signedEventId(payload) : deliveryId(req),
       });
       return json(res, 202, { accepted: true, ...result });
     } catch (error) {

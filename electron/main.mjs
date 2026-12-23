@@ -67,10 +67,10 @@ import { createDesktopAttention } from "./desktop-attention.mjs";
 import { unreadBadgeIcon } from "./color-dot.mjs";
 import { createAllWindowsClosedQuit } from "./window-all-closed.mjs";
 import { createPageContexts, isAccountHome } from "./page-contexts.mjs";
-import { APP_ICON, createLoadRecovery, isAppPage, loadErrorPage, loadingPage, loadOutcome, recoveryIconDataUrl, uiBundleState, waitForUiBundle } from "./load-recovery.mjs";
+import { APP_ICON, MENU_BAR_MARK, createLoadRecovery, isAppPage, loadErrorPage, loadingPage, loadOutcome, recoveryIconDataUrl, uiBundleState, waitForUiBundle } from "./load-recovery.mjs";
 import { confirmLanguage } from "./update-confirm.mjs";
 import { normalizeBotHotkeyConfig, normalizeRoster, slotAccelerator } from "./bot-roster.mjs";
-import { collisionFreeDownloadPath, defaultSaveName, localFilesExist, openLocalFile, revealDownloadWhenDone, revealInFolder, withSavableFile, writePrivateFile } from "./save-file.mjs";
+import { collisionFreeDownloadPath, defaultSaveName, registerChatFileIpc, revealDownloadWhenDone, revealInFolder, withSavableFile, writePrivateFile } from "./save-file.mjs";
 import { openPdfInDefaultApp } from "./open-pdf.mjs";
 import { desktopViewerPermissionAllowed } from "./desktop-viewer-permissions.mjs";
 import { appPermissionHandlers, connectorSetupUrl, externalOpenUrl, externalWebUrl } from "./app-permissions.mjs";
@@ -137,7 +137,8 @@ import { reviveAfterFailedSwitch, switchLocalEnvironment, waitForLease } from ".
 import { createManagedDesktopClient, createManagedDesktopRelay, createManagedDesktopStore } from "./managed-desktop.mjs";
 import { createOrgLibrary } from "./org-library.mjs";
 import { createCompanyBackups } from "./company-backups.mjs";
-import { createOrgMemoryCache } from "./org-memory-cache.mjs";
+import { createBriefWatcher, watchBriefSession } from "./offline-brief-sync.mjs";
+import { createOrgMemoryCache, orgMemoryServerCall } from "./org-memory-cache.mjs";
 import { createSecurityKeyBrowser } from "./security-key-browser.mjs";
 import { openFolderInObsidian } from "./obsidian-vault.mjs";
 import { createCompanyBackupSchedule } from "./company-backup-schedule.mjs";
@@ -165,7 +166,7 @@ const { createDisplayMediaGuard, invokeDisplayMediaCallback, listenResponse, lis
   "./screen-preview.cjs",
 );
 const { STAGE_PREFIX: APPIMAGE_CUA_STAGE_PREFIX } = require("./cua-linux-bundle.cjs");
-const { desktopViewerUrl, sameDesktopViewerOrigin } = require("./desktop-viewer.cjs");
+const { desktopViewerUrl, handleViewerNavigation } = require("./desktop-viewer.cjs");
 const { createDesktopWorkspaceManager } = require("./desktop-workspace.cjs");
 const { createTrustedApprovalModeCoordinator } = require("./approval-trusted-mode.cjs");
 const { DESKTOP_MUTATION_HEADER, desktopServerHeaders } = require("./desktop-server-auth.cjs");
@@ -872,6 +873,9 @@ const ownerIdentitySync = createOwnerIdentitySync({
   environments: () => environmentsState,
   fetch: (url, init) => session.defaultSession.fetch(url, { ...init, bypassCustomProtocolHandlers: true }),
   post: (message) => {
+    if (message.type === "offline:connected" && message.origin === currentBundledOrigin) {
+      watchBriefs(message.origin, message.principalId);
+    }
     if (!serverProc) return false;
     try {
       serverProc.postMessage(message);
@@ -1084,7 +1088,7 @@ import {
 import { createRoutineWakeHold, rememberRoutineWake, routineWakeSettings } from "./routine-wake.mjs";
 import { readDesktopLanguage, writeDesktopLanguage } from "./desktop-language.mjs";
 import { readShellPreferences, writeShellPreferences } from "./desktop-shell-preferences.mjs";
-import { createQuickBar, macCardOptions } from "./quick-bar.mjs";
+import { createQuickBar, macCardOptions, workMark } from "./quick-bar.mjs";
 import { createPointing } from "./quick-bar-point.mjs";
 import { createUsageTray } from "./usage-tray.mjs";
 import { systemIdleSnapshot } from "./system-idle.mjs";
@@ -1117,9 +1121,8 @@ app.on("session-created", (created) => installSessionBlock(created, (line) => sl
  * const declared later would be in its temporal dead zone at module load.
  */
 const { desktopUiOnly, isDesktopUiSender, isLocalSender: senderIsLocal, localOnly, localOnlySync, setBundledOrigin, setLocalOrigin } = localOriginModule;
-// The updater changes THIS app: only this app's own UI reads and drives it,
-// the local page or the bundle drawn on an organization server (bundled-ui.cjs).
-const updaterPageAllowed = (event) => isDesktopUiSender(event);
+const personalUpdaterPage = event => localOriginModule.isPersonalServerPage(event, pageContexts, environmentsState.environments);
+const updaterPageAllowed = (event) => isDesktopUiSender(event) || personalUpdaterPage(event);
 const keepAwakeBlocker = createKeepAwakeBlocker({ electronBlocker: powerSaveBlocker });
 const syncCompanionKeepAwake = createCompanionKeepAwake(keepAwakeBlocker);
 
@@ -1673,7 +1676,7 @@ function publishCompanyBackupState(value) {
 }
 
 function localBackupRequest(proc, route, init = {}) {
-  if (!proc || proc !== serverProc || !serverReady || !/^\/api\/workspace-backup\/(?:status|export|upload|preview|restore|download\/[A-Za-z0-9_-]+)$/.test(route)) {
+  if (!proc || proc !== serverProc || !serverReady || !/^\/api\/workspace-backup\/(?:status|export|export-jobs\/[A-Za-z0-9_-]+|upload|preview|restore|download\/[A-Za-z0-9_-]+)$/.test(route)) {
     throw new Error("This installation changed. Start this backup operation again.");
   }
   return fetch(`http://127.0.0.1:${SERVER_PORT}${route}`, { ...init, redirect: "error", credentials: "omit",
@@ -2145,7 +2148,7 @@ function desktopViewerErrorPage(message, retryUrl) {
   return (
     "data:text/html;charset=utf-8," +
     encodeURIComponent(`<!doctype html><meta name="color-scheme" content="dark"><title>Desktop unavailable</title>
-      <body style="margin:0;display:grid;place-items:center;height:100vh;background:#070707;color:#f5f5f5;font:14px -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">
+      <body style="margin:0;display:grid;place-items:center;height:100vh;background:#1b1916;color:#f5f5f5;font:14px -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif">
         <main style="max-width:420px;padding:32px;text-align:center"><h2 style="margin:0 0 10px;font-size:18px">Couldn't open the live desktop</h2>
         <p style="margin:0 0 20px;color:#a1a1aa;line-height:1.5">${escape(message)}</p>
         <a href="${escape(retryUrl)}" target="_blank" rel="noreferrer" style="display:inline-block;border-radius:9px;background:#fff;color:#111;padding:9px 14px;text-decoration:none;font-weight:600">Open in browser</a></main>
@@ -2190,7 +2193,7 @@ function openDesktopViewer(owner, rawUrl, rawTitle, contextId, lease, ownerConte
     show: false,
     title,
     icon: currentWindowIcon(),
-    backgroundColor: "#070707",
+    backgroundColor: "#1b1916",
     autoHideMenuBar: true,
     webPreferences: {
       nodeIntegration: false,
@@ -2249,13 +2252,7 @@ function openDesktopViewer(owner, rawUrl, rawTitle, contextId, lease, ownerConte
     return { action: "deny" };
   });
   viewer.webContents.on("will-navigate", (event, target) => {
-    if (sameDesktopViewerOrigin(target, viewerOrigin)) return;
-    event.preventDefault();
-    try {
-      void shell.openExternal(desktopViewerUrl(target).toString());
-    } catch {
-      // Keep privileged or malformed navigation out of the viewer.
-    }
+    handleViewerNavigation(event, target, viewerOrigin, (url) => shell.openExternal(url));
   });
   viewer.webContents.on("did-fail-load", (_event, code, description, failedUrl, isMainFrame) => {
     if (!isMainFrame || code === -3 || viewer.isDestroyed() || failedUrl.startsWith("data:")) return;
@@ -2753,6 +2750,8 @@ function desktopBridge() {
     },
     macAppsOn: () => MAC_APP_IDS.filter((id) => macAppEnabled(app.getPath("userData"), id)),
     browse: bridgeBrowse,
+    cursorOverlay: () => agentCursorOverlay,
+    macDisplays: process.platform === "darwin" ? () => screen.getAllDisplays() : undefined,
     cuaConnection: async () => {
       const connection = await cuaReady.catch(() => null);
       return connection?.mcpCommand ? connection : null;
@@ -2928,6 +2927,13 @@ const bundledUiHandler = bundledUiModule.createBundledUiHandler({
   pageFrames: bundledPageFrames,
   log: (line) => slog(line),
 });
+const watchBriefs = createBriefWatcher({
+  dataDir: desktopDataDir,
+  fetch: (...args) => session.defaultSession.fetch(...args),
+  load: () => import(app.isPackaged
+    ? pathToFileURL(path.join(process.resourcesPath, "server", "offline-brief.js")).href
+    : "../server/offline-brief.ts"),
+});
 function syncBundledUi() {
   const onScreen = bundledOrigin(environmentsState);
   const origins = onScreen ? [onScreen] : [];
@@ -2950,6 +2956,7 @@ function syncBundledUi() {
   const active = bundledOrigin(environmentsState);
   currentBundledOrigin = active && bundledOriginsNow.includes(active) ? active : null;
   setBundledOrigin(currentBundledOrigin);
+  watchBriefs(currentBundledOrigin);
 }
 
 // The floating bots and the Hibou 98 assistant draw from the local server's
@@ -3888,7 +3895,7 @@ function createWindow({ deferNavigation = false } = {}) {
     // skin still flashes the Midnight-black block on every cold start.
     show: false,
     icon: currentWindowIcon(),
-    backgroundColor: "#070707",
+    backgroundColor: "#1b1916",
     autoHideMenuBar: process.platform !== "darwin",
     ...windowChromeOptions(process.platform),
     webPreferences: mainPageWebPreferences(),
@@ -3903,7 +3910,7 @@ function createWindow({ deferNavigation = false } = {}) {
     window: () => (mainWindow === win ? win : null),
     createView: () => {
       const view = new WebContentsView({ webPreferences: mainPageWebPreferences() });
-      view.setBackgroundColor("#070707");
+      view.setBackgroundColor("#1b1916");
       return view;
     },
     onCreated: (contents) => wireAccountPage(win, contents),
@@ -4417,20 +4424,6 @@ ipcMain.handle("desktop:open-pdf", desktopUiOnly("desktop:open-pdf", async (_eve
 // token goes from that answer to safeStorage, never to the page, a log or
 // an error. Nothing here reads or opens a path or an address the page names.
 let orgMemoryCacheInstance = null;
-async function orgMemoryServerCall(method) {
-  const origin = currentBundledOrigin;
-  if (!origin) return { status: 403, body: { code: "identity_perspicax" } };
-  // main's own calls never go through the bundled-UI handler (bundled-ui.cjs)
-  const response = await session.defaultSession.fetch(`${origin}/api/me/memory-sync-token`, {
-    method, credentials: "include", redirect: "error", cache: "no-store", bypassCustomProtocolHandlers: true,
-    headers: { origin, accept: "application/json", ...(method === "POST" ? { "content-type": "application/json" } : {}) },
-    ...(method === "POST" ? { body: "{}" } : {}),
-    signal: AbortSignal.timeout(15_000),
-  });
-  let body = null;
-  try { body = JSON.parse(await response.text()); } catch { body = null; }
-  return { status: response.status, body };
-}
 const orgMemoryCache = () => (orgMemoryCacheInstance ??= createOrgMemoryCache({
   userData: app.getPath("userData"),
   run: runQuiet,
@@ -4440,7 +4433,7 @@ const orgMemoryCache = () => (orgMemoryCacheInstance ??= createOrgMemoryCache({
     const decrypted = await safeStorage.decryptStringAsync(data);
     return typeof decrypted === "string" ? decrypted : decrypted?.result;
   },
-  orgServer: orgMemoryServerCall,
+  orgServer: method => orgMemoryServerCall(currentBundledOrigin, session, method),
   source: () => currentBundledOrigin,
 }));
 // Security keys (electron/security-key-browser.mjs): the ceremony runs in
@@ -4526,7 +4519,7 @@ ipcMain.handle("desktop-shell-preferences:set", desktopUiOnly("desktop-shell-pre
   if (saved) {
     try { session.defaultSession.setSpellCheckerEnabled(saved.spellcheck); } catch { /* no spell checker here */ }
     if (patch && ("botHotkeys" in patch || "botHotkeyModifier" in patch)) applyBotHotkeyConfig();
-    if (patch && "usageInMenuBar" in patch) applyUsageTray();
+    if (patch && ("usageInMenuBar" in patch || "menuBarIcon" in patch)) applyUsageTray();
   }
   return saved;
 }));
@@ -4538,7 +4531,9 @@ const usageTray = createUsageTray({
   nativeImage,
   platform: process.platform,
   appName: DISPLAY_NAME,
-  onClick: tray => quickBar.click(tray),
+  appIcon: () => nativeImage.createFromPath(savedAppIcon()?.png ?? APP_ICON),
+  menuBarMark: () => nativeImage.createFromPath(MENU_BAR_MARK),
+  onClick: (tray, figure) => quickBar.click(tray, figure),
   requestFigures: () => mainPage()?.send("usage-tray:refresh"),
   displayScale: () => screen.getPrimaryDisplay().scaleFactor,
   log: (line) => slog(line),
@@ -4546,13 +4541,8 @@ const usageTray = createUsageTray({
 function applyUsageTray() {
   // an automated launch (smoke test, bench) never puts an icon on the machine
   if (process.env.SAGAX_SMOKE_TEST === "1" || PERF_BENCH) return;
-  let on = true;
-  try {
-    on = readShellPreferences(app.getPath("userData")).usageInMenuBar !== false;
-  } catch {
-    on = true;
-  }
-  usageTray.setEnabled(on);
+  const prefs = readShellPreferences(app.getPath("userData"));
+  usageTray.setEnabled(prefs.usageInMenuBar, prefs.menuBarIcon);
   if (process.platform === "darwin") refreshApplicationMenu();
 }
 /** The icon's click: the window comes forward on the pill's accounts detail
@@ -4603,19 +4593,10 @@ ipcMain.handle("desktop:reveal-file", desktopUiOnly("desktop:reveal-file", async
   return revealInFolder(rawPath, { reveal: (target) => shell.showItemInFolder(target), openDirectory: (target) => shell.openPath(target), home: os.homedir() });
 }));
 
-// A file name in a bot message, clicked: open it with this computer's default
-// app. Same local-only rule as reveal.
-ipcMain.handle("desktop:open-file", localOnly("desktop:open-file", async (_event, rawPath) => {
-  if (desktopRemoteAccess) throw new Error("That file is on the computer this app is connected to");
-  return openLocalFile(rawPath, { open: (target) => shell.openPath(target), home: os.homedir() });
-}));
-
-// Which file names a bot message mentions exist on this computer, so the chat
-// links only real files.
-ipcMain.handle("desktop:files-exist", localOnly("desktop:files-exist", async (_event, rawPaths) => {
-  if (desktopRemoteAccess) return [];
-  return localFilesExist(rawPaths, { home: os.homedir() });
-}));
+registerChatFileIpc({
+  ipcMain, desktopUiOnly, localOnly, BrowserWindow, dialog, app, shell,
+  home: os.homedir(), isRemote: () => Boolean(desktopRemoteAccess),
+});
 
 // The renderer owns the skin, including the Windows caption buttons it draws
 // itself (titleBarStyle hidden, no native overlay). Keep syncing the window
@@ -4874,6 +4855,7 @@ const botHotkeys = createBotHotkeys({
 });
 function clearBotRoster() {
   botRoster = [];
+  usageTray.setBotIcon(null);
   quickBar.sync(null);
   botHotkeys.sync(0);
 }
@@ -4888,8 +4870,9 @@ function fromOwnUiPage(event) {
 }
 // Each account's page keeps its own bot list; the shortcuts follow the one on screen.
 const pageRosters = new WeakMap();
-function applyBotRoster(value, quick) {
+function applyBotRoster(value, quick, primaryIcon) {
   botRoster = normalizeRoster(value);
+  usageTray.setBotIcon(primaryIcon, workMark(quick?.bots));
   if (process.platform !== "darwin") return;
   const { enabled } = botHotkeyConfig();
   quickBar.sync(quick, enabled);
@@ -4897,16 +4880,16 @@ function applyBotRoster(value, quick) {
 }
 function showPageRoster(page) {
   const kept = page ? pageRosters.get(page) : null;
-  if (kept) applyBotRoster(kept.value, kept.quick);
+  if (kept) applyBotRoster(kept.value, kept.quick, kept.primaryIcon);
   else applyBotRoster([]);
 }
-ipcMain.on("desktop:bot-roster", (event, value, quick) => {
+ipcMain.on("desktop:bot-roster", (event, value, quick, primaryIcon) => {
   if (!isDesktopUiSender(event) && !fromOwnUiPage(event)) return;
   const sender = BrowserWindow.fromWebContents(event.sender);
   if (!sender || sender !== mainWindow || sender.isDestroyed()) return;
-  if (isMainWindowPage(event.sender)) pageRosters.set(event.sender, { value, quick });
+  if (isMainWindowPage(event.sender)) pageRosters.set(event.sender, { value, quick, primaryIcon });
   if (event.sender !== mainPage()) return;
-  applyBotRoster(value, quick);
+  applyBotRoster(value, quick, primaryIcon);
 });
 
 ipcMain.handle("floating-bots:hotkey", (event, config) => {
@@ -5563,7 +5546,7 @@ ipcMain.on("workspace:bundled-ui", (event) => {
   } catch {
     bundled = false;
   }
-  event.returnValue = bundled;
+  event.returnValue = bundled || (personalUpdaterPage(event) ? "updater" : false);
 });
 
 ipcMain.handle("environments:state", localWorkspaceOnly("environments:state", (event) => ({
@@ -5802,6 +5785,7 @@ app.whenReady().then(async () => {
   // An organization server saved as active is drawn from this app's bundle
   // from the first page on (bundled-ui.cjs).
   environmentsState = readEnvironments();
+  watchBriefSession(session.defaultSession.cookies, () => currentBundledOrigin, watchBriefs);
   syncBundledUi();
   // A named environment whose folder is gone (unmounted volume, deleted) is
   // NOT leased or created at boot — that would silently raise an empty setup
@@ -6070,10 +6054,10 @@ app.whenReady().then(async () => {
     activeRemoteOrigin: () => activeEnvironment(environmentsState)?.origin ?? null,
     activeRemoteMicrophone: () => activeEnvironment(environmentsState)?.microphone === true,
     askRemoteMicrophone,
+    askSystemMicrophone: nativeActions.appleMediaPermissions ? () => systemPreferences.askForMediaAccess("microphone") : undefined,
   });
   session.defaultSession.setPermissionRequestHandler(appPermissions.request);
   session.defaultSession.setPermissionCheckHandler(appPermissions.check);
-  // environmentsState was read before the lease (above), with the bundled UI.
   // Server mode: this app bridges the organization's bots to this computer
   // for the signed-in person (electron/desktop-bridge.mjs).
   desktopBridge().sync();
@@ -6137,6 +6121,7 @@ process.once("SIGINT", requestSignalQuit);
 process.once("SIGTERM", requestSignalQuit);
 
 app.on("before-quit", (e) => {
+  if (!desktopShutdownStarted) slog("before-quit origin: " + (new Error().stack?.match(/main\.mjs:\d+:\d+/g)?.slice(1).join(", ") || "native"));
   desktopShutdownStarted = true;
   const stoppingWorker = machineWorker.stop();
   retroAssistantWindow.close();
@@ -6212,6 +6197,5 @@ function releaseDesktopDataDirLease() {
 // helpers shut down. will-quit is the final Electron lifecycle boundary; the
 // process hook covers app.exit()/fatal exits that bypass it.
 app.on("will-quit", releaseDesktopDataDirLease);
-// the global key goes with the app, whatever path the quit took
 app.on("will-quit", () => { mascotHotkey.dispose(); botHotkeys.dispose(); captureHotkey.dispose(); quickBar.dispose(); usageTray.dispose(); });
 process.once("exit", releaseDesktopDataDirLease);

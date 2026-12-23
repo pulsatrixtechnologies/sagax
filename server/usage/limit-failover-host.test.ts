@@ -40,7 +40,7 @@ function world(options: {
     selection: { ...A } as ModelSelection,
     lines: [] as Array<{ threadId: string; line: LimitFailoverLine; replaced?: string }>,
     resent: [] as Array<{ messageId: string; on: ModelSelection }>,
-    reruns: [] as string[],
+    setOff: [] as Array<{ confined?: import("../../shared/confined-by.ts").ConfinedBy } | undefined>, reruns: [] as string[],
     superseded: [] as string[],
     cleared: [] as string[],
     request: { messageId: "m1", turnId: "turn-1", origin: { kind: "user" } } as LimitRequest | undefined,
@@ -89,8 +89,10 @@ function world(options: {
       state.resent.push({ messageId, on: { ...state.selection } });
       return true;
     },
-    rerunRoutine: (routineId, fromRunId) => {
+    setOffByRun: (runId) => (runId === "run-mail" ? { confined: true } : {}),
+    rerunRoutine: (routineId, fromRunId, setOff) => {
       state.reruns.push(routineId);
+      state.setOff.push(setOff);
       if (fromRunId) state.superseded.push(fromRunId);
       return true;
     },
@@ -732,6 +734,16 @@ describe("a turn its engine's limit refused", () => {
     alone.clock.now = alone.store.nextResumeAt()!;
     await alone.host.tick();
     expect(alone.state.reruns).toEqual(["routine"]);
+    expect(alone.state.setOff).toEqual([{}]);
+
+    // the run it takes the place of was confined (index-leaves/botmailConfined.ts)
+    const mail = world({ allowed: ["claude"] });
+    mail.dispatch();
+    mail.host.turnFailed({ threadId: "thread", turnId: "turn-1", cause: LIMIT, routineRun: { id: "run-mail", routineId: "routine" } });
+    await mail.host.idle();
+    mail.clock.now = mail.store.nextResumeAt()!;
+    await mail.host.tick();
+    expect(mail.state.setOff).toEqual([{ confined: true }]);
   });
 
   // R5 scorecard: before, non-exhausted routine failover skipped store.record

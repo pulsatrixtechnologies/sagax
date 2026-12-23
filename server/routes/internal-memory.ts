@@ -124,6 +124,7 @@ export interface InternalMemoryDeps {
   getPage(id: string): InternalMemoryPage | null | undefined;
   getPageByAddress?(address: string): InternalMemoryPage | null | undefined;
   pageOrigin?(req: IncomingMessage): string;
+  pagesCommonDomain?(): string | null;
   /** Records a page of this conversation's person keeps (#6437). */
   pageRecords(body: unknown, caller: PageRecordsCaller): { status: number; body: Record<string, unknown> };
   /** #3488: one version's stored source, whole or one slice
@@ -215,7 +216,7 @@ async function answerPageComments(deps: InternalMemoryDeps, ctx: InternalRouteCo
   const action = body?.action;
   const reference = typeof body?.page_id === "string" ? body.page_id.trim() : "";
   const page = deps.getPage(reference) ?? (action === "source" && deps.pageOrigin && deps.getPageByAddress
-    ? deps.getPageByAddress(pageAddressFromLink(reference, deps.pageOrigin(res.req))) : null);
+    ? deps.getPageByAddress(pageAddressFromLink(reference, deps.pageOrigin(res.req), deps.pagesCommonDomain?.())) : null);
   const owning = deps.botByThread(threadId) ?? sender;
   const person = deps.isPerspicax() ? pageOwnerFor(deps.taskByThread(owning.id, threadId), deps.botOwner(owning)) : undefined;
   const theirs = Boolean(page) && page!.botId === sender.id

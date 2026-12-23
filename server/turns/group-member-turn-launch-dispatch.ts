@@ -1,5 +1,6 @@
 // @ts-nocheck
 // #1383: room-member launch, dispatch. Never imports server/index.ts.
+import { confinementInput } from "./unproven-turn.ts";
 import type { GroupMemberTurnHost } from "./group-member-turn-types.ts";
 import { ATTACHMENTS_DIR } from "../attachments/attachments.ts";
 import { DATA_DIR } from "../config.ts";
@@ -122,7 +123,7 @@ export function createBeginRoomMemberOutcome(host: GroupMemberTurnHost) {
     const {
       threadId, bot, group, groupId, readyBot, readyGroup, instance, orchestration, isCancelled,
       cardContinuation, hop, operation, latestUser, resolvedLatestImages, roomConsumedId, roomSystem,
-      text, cwd, turnImages, roomPlace, roomPlan, integrations, roomToolScope, roomGuestConfined,
+      text, cwd, turnImages, roomPlace, roomPlan, integrations, roomToolScope, roomGuestConfined, roomEngineConfinement,
       roomPrincipal, roomSpeakerId, roomTurnSelection, internalGeneration, onProviderHandshakeStarted,
       onProviderHandshakeSettled, onDispatchError, userName, roomCompactPrompt, roomAgentsKnownUse,
       roomConnectorPlan,
@@ -223,7 +224,7 @@ export function createBeginRoomMemberOutcome(host: GroupMemberTurnHost) {
     ctx.providerDispatched = true;
     host.clearHeldReplay(group.id, bot.id, ctx.heldReplayIds ?? []);
     if (roomConsumedId) noteBotRead(readyBot.id, threadId, [roomConsumedId]);
-    turnPromptBytes.set(threadId, turnPromptMetadata(roomSystem, ctx.summaryFollowUpBotId));
+    turnPromptBytes.set(threadId, turnPromptMetadata(roomSystem, ctx.summaryFollowUpBotId, instance.adapter.capabilities.images));
     markWorkspaceUse(bot.id, promptSectionPaths(roomSystem.sections));
     runningTurnEngines.set(threadId, instance);
     idleEngines.noteBusy(threadId);
@@ -300,7 +301,7 @@ const sendRoomTurn = async (roomTurnAccess: TurnAccess | undefined) => {
         images: await fitTurnImagesForModel(turnImages, { language: languageOfPerson(roomSpeakerId) }),
         approvalMode: engineTurnLevel(readyBot, threadId, auditFullAccessTurn(readyBot, threadId, turnApprovalMode)),
         toolScope: roomToolScope,
-        ...(roomGuestConfined ? { guestConfined: true, confinedWhy: confinedWhy(threadId) } : {}),
+        ...confinementInput(roomEngineConfinement, () => confinedWhy(threadId)),
         system: roomSystem.text,
         antigravitySkills: ctx.antigravitySkills,
         systemStable: roomSystem.stable,

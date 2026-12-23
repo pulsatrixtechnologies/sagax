@@ -35,14 +35,14 @@ function setup() {
 type ToolAnswer = { content: Array<{ type: string; text?: string }>; isError?: boolean };
 
 describe("shell and file tools on a named computer", () => {
-  it("lists computer on shell and file tools only", async () => {
+  it("lists computer on shell, file and screen tools", async () => {
     const listed = await handleDesktopBridgeMcp("tools/list", {}, async () => null) as {
       tools: Array<{ name: string; inputSchema: { properties: Record<string, unknown> } }>;
     };
-    for (const name of ["run_command", "read_file", "write_file", "list_files", "search_files"]) {
+    for (const name of ["run_command", "read_file", "write_file", "list_files", "search_files", "computer_use", "computer_list_tools"]) {
       expect(listed.tools.find((tool) => tool.name === name)?.inputSchema.properties.computer).toBeTruthy();
     }
-    for (const name of ["fetch_url", "browse", "computer_use", "local_vm"]) {
+    for (const name of ["fetch_url", "browse", "local_vm"]) {
       expect(listed.tools.find((tool) => tool.name === name)?.inputSchema.properties.computer).toBeUndefined();
     }
   });

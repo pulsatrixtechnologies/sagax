@@ -261,11 +261,11 @@ requests (its referrer is the server's origin), never a widget's or another
 origin's; main's own calls to a server pass `bypassCustomProtocolHandlers`;
 the bundled page gets only `BUNDLED_EXTRA` in `electron/preload.cjs`, and
 main checks those channels with `desktopUiOnly` (`electron/local-origin.cjs`);
-anything touching this computer stays `localOnly`, except Show in folder
-(`revealInFolder`, `desktop:reveal-file`): the organization server's page in
-this app may ask the file manager to show one absolute path, and learns only
-shown, missing, invalid or failed. Opening a file, probing which paths exist
-and saving a copy stay on the local page. A paired remote client still has
+the bundled page can reveal a cited path (`desktop:reveal-file`) and
+ask whether a regular file can be copied (`desktop:cited-copy`). The latter
+opens a native save dialog on request. Only the person chooses a destination.
+The page receives a status, never file bytes or a destination path.
+Opening files, batch path lookup and the original `saveFile` stay local-only. A paired remote client still has
 no file-manager bridge. Tests:
 `electron/bundled-ui.node-test.mjs`; real Electron:
 `scripts/verify/dev/verify-server-mode.ts`.
@@ -421,9 +421,12 @@ rules, each covered by `shared/achievements-catalog.test.ts`,
 
 Every release has `docs/releases/<version>.md`: the French part first, then a
 `## English` section (`scripts/check-release-notes.mjs` refuses a release
-without it). The `pulsa-vX.Y.Z` tag itself must be an ancestor of `main`:
-squash-merge the release PR first, then tag that squash commit
-(`scripts/check-release-tag.mjs`, docs/releasing.md; issue #1709). Every pull
+without it). The `pulsa-vX.Y.Z` tag points at a commit on `main`, or at the
+pushed head of a short `release/<version>` or `release/<version>-<word>` branch
+(`scripts/check-release-tag.mjs`, docs/releasing.md; issue #1709). After a
+short branch is tagged, that branch is merged into `main` before the next
+cut, so the repair commits and the tag are ancestors of `main`. Copying only
+the version files and the notes does not. Every pull
 request merged since the previous tag also needs a line in both parts:
 `scripts/check-release-notes-coverage.mjs` refuses a note that forgot one
 (issue #5774, because 0.8.178 shipped the Watch pill #5630 with no line). A

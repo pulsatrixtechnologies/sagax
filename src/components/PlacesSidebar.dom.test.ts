@@ -4,18 +4,30 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Action, AppState, Bot, Group } from "@/state/store";
 
+const fixture = vi.hoisted(() => ({ waiting: 0, progress: false, strip: false }));
+vi.mock("@/lib/approvals-inbox", async (original) => ({
+  ...await original<typeof import("@/lib/approvals-inbox")>(),
+  useInboxCount: () => fixture.waiting,
+}));
+vi.mock("@/lib/updater", async (original) => ({
+  ...await original<typeof import("@/lib/updater")>(),
+  useUpdaterState: () => fixture.progress ? { status: "downloading", percent: 42 } : null,
+}));
 vi.mock("./DesktopCapabilities", async (importOriginal) => ({
   ...await importOriginal<typeof import("./DesktopCapabilities")>(),
-  useDesktopCapabilities: () => ({ capabilities: { dictation: { available: false }, host: { packaged: true, platform: "other", label: "Browser" }, localComputer: { available: false } }, ready: true }),
+  useDesktopCapabilities: () => ({ sidebarInStrip: fixture.strip, capabilities: { dictation: { available: false }, host: { packaged: true, platform: "other", label: "Browser" }, localComputer: { available: false } }, ready: true }),
   useCaptionChrome: () => ({}),
 }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+const { closeInboxTray, inboxTrayOpen } = await import("@/lib/inbox-tray");
+const { setShowRoutinesBadge } = await import("@/lib/routines-badge-preferences");
+const { CommandPalette } = await import("./CommandPalette");
 const { AppSidebar } = await import("./AppSidebar");
 const { BotEditorStore, initialState, reducer } = await import("@/state/store");
-const { setLocale } = await import("@/lib/i18n");
+const { setLocale, t } = await import("@/lib/i18n");
 const { setSidebarDensity } = await import("@/lib/sidebar-preferences");
 const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
 const { chooseThreadsView } = await import("@/lib/thread-preferences");
@@ -45,10 +57,16 @@ function dispatch(action: Action) {
   actions.push(action);
   try { state = reducer(state, action); } catch { /* an action the test store does not hold */ }
 }
-async function draw(layout: "sagax" | "claude" = "claude") {
+const { UiCustomizeProvider, useUiCustomize } = await import("./ui-customize");
+let customize: ReturnType<typeof useUiCustomize>;
+function Probe() {
+  customize = useUiCustomize();
+  return null;
+}
+async function draw(layout: import("@/lib/interface-layout").InterfaceLayoutId = "claude", palette = false) {
   await act(async () => { interfaceLayoutChoice.set(layout); });
   const sidebar = createElement(AppSidebar, { drawerOpen: false, onDrawerOpenChange: () => {}, composeOpen: false, onCompose: () => {} });
-  await act(async () => { root.render(createElement(BotEditorStore, { value: { state, dispatch, ...commands } as never, children: sidebar })); });
+  await act(async () => { root.render(createElement(BotEditorStore, { value: { state, dispatch, ...commands } as never, children: palette ? createElement("div", null, sidebar, createElement(CommandPalette)) : createElement(UiCustomizeProvider, null, sidebar, createElement(Probe)) })); });
 }
 
 const q = <T extends Element = HTMLElement>(selector: string) => host.querySelector<T & HTMLElement>(selector);
@@ -83,6 +101,12 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   host.remove();
+  fixture.waiting = 0;
+  fixture.progress = false;
+  fixture.strip = false;
+  closeInboxTray();
+  setShowRoutinesBadge(false);
+  setLocale("en");
   interfaceLayoutChoice.set("sagax");
   projectsSwitch.set("off");
   setWebPanels([]);
@@ -103,7 +127,9 @@ describe("the Claude layout's left column", () => {
     await act(async () => { q<HTMLButtonElement>("[data-places-collapse]")!.click(); });
     await draw();
     expect(q("aside[data-sidebar]")).toBeNull();
+    expect(document.activeElement).toBe(q("[data-places-expand]"));
     await act(async () => { q("[data-places-expand]")!.click(); });
+    expect(document.activeElement).toBe(q("[data-places-collapse]"));
     expect(q("[data-places-titlebar]")).not.toBeNull();
   });
 
@@ -134,8 +160,7 @@ describe("the Claude layout's left column", () => {
 
   // Lot D3a review (#8352): the recents are the column's only list of
   // conversations, so an unread room thread and a colleague's unread
-  // conversation show there, each ending with its owner's face as a bot's
-  // thread ends with its mascot, and each acted on by its own list's row
+  // conversation show there, each with its owner and its own row
   // actions (a room's: open, rename, delete, pin; a colleague's: those and
   // pause, archive, move). A paused thread that asks nothing stays out.
   it("lists an unread room thread and a colleague's unread conversation in the recents, with their own row actions", async () => {
@@ -174,12 +199,181 @@ describe("the Claude layout's left column", () => {
     expect(all("[data-places-pinned] [role='group'] [role='group']")).toHaveLength(0);
   });
 
-  it("places search above the account without the inbox bell", async () => {
+  it.each([0, 2])("opens the inbox from the foot with %i pending", async (waiting) => {
+    fixture.waiting = waiting;
     await draw();
     const foot = q("[data-places-foot]")!;
-    expect(foot.querySelector("[data-sidebar-inbox-bell]")).toBeNull();
+    const bell = q("[data-places-foot] [data-sidebar-inbox-bell]")!;
+    expect(bell.dataset.inboxCount).toBe(String(waiting));
+    await act(async () => bell.click());
+    expect(inboxTrayOpen()).not.toBeNull();
+    await act(async () => bell.click());
+    expect(inboxTrayOpen()).toBeNull();
+    if (waiting) {
+      await act(async () => q("[data-avatar-approvals='2']")!.click());
+      expect(inboxTrayOpen()).not.toBeNull();
+    }
     expect(q("[data-sidebar-place='search']")!.compareDocumentPosition(foot) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(q("[data-sidebar-connect-apps]")).toBeNull();
+  });
+
+  it.each(["sagax", "grok", "dots"] as const)("keeps the original folded %s sidebar", async layout => {
+    setSidebarDensity("icons");
+    await draw(layout);
+    expect(q("[data-places-expand]")).toBeNull();
+    expect(q('[data-ui-movable="placesInbox"]')).toBeNull();
+    const bells = all("[data-sidebar-inbox-bell]");
+    expect(bells).toHaveLength(1);
+    expect(bells[0]!.matches('[data-sidebar-rail-bare][data-inbox-count="0"]')).toBe(true);
+    expect(bells[0]!.querySelector("[data-inbox-badge]")).toBeNull();
+    const { SidebarThreadRow } = await import("./SidebarThreadRow");
+    await act(async () => root.render(createElement(SidebarThreadRow, {
+      task: { threadId: "weekly", title: "Weekly report" }, bubble: true, groupName: "Ops",
+      ownerId: "ops", current: false, onSelect: vi.fn(), onRename: vi.fn(), onDelete: vi.fn(), locale: "en",
+    })));
+    expect(q("[data-thread-owner]")?.className).toBe("sr-only");
+  });
+
+  it("moves and hides the folded Inbox in Customize", async () => {
+    setSidebarDensity("icons");
+    await draw();
+    act(() => customize.begin());
+    const bell = q('[data-ui-movable="placesInbox"]')!;
+    expect(bell).not.toBeNull();
+    expect(bell.parentElement!.classList.contains("bottom-4")).toBe(true);
+    act(() => { bell.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })); });
+    expect(q('[data-ui-movable="placesInbox"]')!.parentElement!.classList.contains("top-3")).toBe(true);
+    act(() => q('[data-ui-movable-hide="placesInbox"]')!.click());
+    expect(q("[data-sidebar-inbox-bell]")).toBeNull();
+    expect(q("[data-places-expand]")).not.toBeNull();
+  });
+
+  // ShellLayout puts the chat header in a wrapper beside the sidebar, not in a
+  // direct sibling: the folded column's clearance has to reach it there.
+  function shellHeader() {
+    host.insertAdjacentHTML("beforeend", '<div><div class="contents"><div class="app-content-frame"><div class="content-topbar"></div></div></div></div>');
+    const header = q(".content-topbar")!;
+    // the left padding, in px, that the floating controls give this header
+    return () => Math.max(0, ...all("[class*='content-topbar']").flatMap(control => [...control.classList].map(name => {
+      const rule = /^\[&(.+)\]:pl-(\d+)!$/.exec(name);
+      if (!rule) return 0;
+      control.setAttribute("data-probe", "");
+      const reaches = header.matches("[data-probe]" + rule[1]!.replaceAll("_", " "));
+      control.removeAttribute("data-probe");
+      return reaches ? Number(rule[2]) * 4 : 0;
+    })));
+  }
+
+  it("keeps the chat header clear of the folded Inbox and expand button", async () => {
+    setSidebarDensity("icons");
+    await draw();
+    const clearance = shellHeader();
+    // the expand button ends 41px from the edge, the bell 48px, and its Customize controls 84px
+    expect(clearance()).toBeGreaterThanOrEqual(48);
+    act(() => customize.begin());
+    act(() => { q('[data-ui-movable="placesInbox"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })); });
+    expect(clearance()).toBeGreaterThanOrEqual(92);
+    await act(async () => customize.save());
+    expect(clearance()).toBeGreaterThanOrEqual(56);
+    expect(clearance()).toBeLessThan(92);
+  });
+
+  // The Mac window draws its own sidebar button at left-20: 28px wide, 64px
+  // with its Customize controls. The bell must start past it.
+  it("places the top Inbox past the Mac window's sidebar button", async () => {
+    fixture.strip = true;
+    setSidebarDensity("icons");
+    await draw();
+    const clearance = shellHeader();
+    const bellStart = () => Number(/(?:^| )left-(\d+)(?: |$)/.exec(q('[data-ui-movable="placesInbox"]')!.parentElement!.className)![1]) * 4;
+    act(() => customize.begin());
+    act(() => { q('[data-ui-movable="placesInbox"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })); });
+    expect(bellStart()).toBeGreaterThanOrEqual(80 + 64);
+    expect(clearance()).toBeGreaterThanOrEqual(bellStart() + 72);
+    await act(async () => customize.save());
+    expect(bellStart()).toBeGreaterThanOrEqual(80 + 28);
+    expect(clearance()).toBeGreaterThanOrEqual(bellStart() + 36);
+  });
+
+  it("leaves the chat header alone when nothing floats over it", async () => {
+    fixture.strip = true;
+    setSidebarDensity("icons");
+    await draw();
+    expect(shellHeader()()).toBe(0);
+  });
+
+  it("hides and restores the conversation owner names in Customize", async () => {
+    await draw();
+    const owner = () => q("[data-recent-threads] [data-thread-owner]")!;
+    expect(q('[data-ui-movable="threadOwner"]')).toBeNull();
+    act(() => customize.begin());
+    act(() => q('[data-ui-movable-hide="threadOwner"]')!.click());
+    expect(owner().className).toBe("sr-only");
+    act(() => customize.restore("sidebar", "threadOwner"));
+    expect(owner().classList.contains("sr-only")).toBe(false);
+  });
+
+  it("opens the inbox from the folded column with nothing waiting", async () => {
+    setSidebarDensity("icons");
+    await draw();
+    const bell = q("[data-sidebar-inbox-bell]");
+    expect(bell).not.toBeNull();
+    expect(bell!.querySelector("[data-inbox-badge]")).toBeNull();
+    await act(async () => bell!.click());
+    expect(inboxTrayOpen()).not.toBeNull();
+  });
+
+  it("shows the owners of matching conversation titles without hover", async () => {
+    state.bots = state.bots.map(bot => ({ ...bot, tasks: bot.tasks?.map(task => ({ ...task, title: "Weekly report" })) }));
+    await draw();
+    const owners = all("[data-recent-threads] [data-thread-owner]");
+    expect(owners.map(owner => owner.textContent)).toEqual(["Atlas", "Nova", "Rune"]);
+    for (const owner of owners) expect(owner.classList.contains("sr-only")).toBe(false);
+  });
+
+  it("opens an older conversation from the full library in chat", async () => {
+    state.bots.push(bot("archive", "Archive", { tasks: Array.from({ length: 15 }, (_, i) => ({
+      threadId: "report-" + i, createdAt: at(14 - i), title: "Weekly report",
+    })) as Bot["tasks"] }));
+    state.activeView = "projects";
+    await draw();
+    await act(async () => q("[data-recent-view-all]")!.click());
+    expect(q("[data-sidebar-thread-row='report-14']")).toBeNull();
+    await act(async () => q("[data-show-library]")!.click());
+    await act(async () => q("[data-sidebar-thread-row='report-14']")!.click());
+    expect(state.activeView).toBe("chat");
+    expect(state.selectedId).toBe("archive");
+    const selected = state.bots.find(bot => bot.id === state.selectedId)!;
+    expect(selected.switchingTo).toBe("report-14");
+    state = reducer(state, { type: "taskSwitched", bot: { ...selected, threadId: selected.switchingTo! } });
+    await draw();
+    expect(q("[data-sidebar-thread-row='report-14']")?.getAttribute("aria-current")).toBe("page");
+  });
+
+  it("keeps waiting approvals clickable even with the column folded", async () => {
+    fixture.waiting = 1;
+    setSidebarDensity("icons");
+    await draw();
+    await act(async () => q("[data-sidebar-inbox-bell]")!.click());
+    expect(inboxTrayOpen()).not.toBeNull();
+  });
+
+  it("shows update progress and opens failed routines from the count and Explore", async () => {
+    fixture.progress = true;
+    setShowRoutinesBadge(true);
+    state.routines = [{ id: "r1", botId: "atlas", enabled: true, nextRunAt: 1 }] as AppState["routines"];
+    state.routineRuns = [{ status: "failed" }] as AppState["routineRuns"];
+    await draw();
+    expect(q("[data-places-foot] [data-percent='42']")).not.toBeNull();
+    expect(q("[data-routine-failure]")).not.toBeNull();
+    await act(async () => q("[data-active-routines='1'][data-attention]")!.click());
+    expect(actions.at(-1)).toEqual({ type: "showRoutines" });
+    await draw();
+    await act(async () => q("button[aria-label='Explore']")!.click());
+    const item = document.querySelector<HTMLElement>("[data-menu-key='routines']")!;
+    expect(item.getAttribute("aria-current")).toBe("true");
+    await act(async () => item.click());
+    expect(actions.at(-1)).toEqual({ type: "showRoutines" });
   });
 
   it("hides the whole column when collapsed", async () => {
@@ -196,8 +390,18 @@ describe("the Claude layout's left column", () => {
     await act(async () => { projectsSwitch.set("on"); });
     await act(async () => { q("[data-sidebar-place='projects']")!.click(); });
     expect(actions.at(-1)).toEqual({ type: "showProjects" });
-    await act(async () => { q("[data-sidebar-place='project']")!.click(); });
-    expect(document.querySelector("[data-project-name-field]")).not.toBeNull();
+    const create = q("[data-sidebar-place='create']")!;
+    await act(async () => create.click());
+    expect(create.getAttribute("aria-expanded")).toBe("false");
+    expect(q("[data-sidebar-place='project']")).toBeNull();
+    await act(async () => create.click());
+    const project = q("[data-sidebar-place='project']")!;
+    await act(async () => project.click());
+    const input = document.querySelector("[data-project-name-field]")!;
+    expect(document.activeElement).toBe(input);
+    await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(document.querySelector("[data-project-name-field]")).toBeNull();
+    expect(document.activeElement).toBe(project);
   });
 
   it("starts a new conversation from New with the bot on screen, its home greeting the person (lot D3d)", async () => {
@@ -212,13 +416,76 @@ describe("the Claude layout's left column", () => {
     expect(q("[data-recent-view-all]")!.textContent).toBe("More conversations");
     await act(async () => { q("[data-recent-view-all]")!.click(); });
     expect(q("[data-sidebar-thread-row='t-old']")).not.toBeNull();
-    expect(q("[data-recent-view-all]")!.textContent).toBe("Show all");
-    await act(async () => { q("[data-recent-view-all]")!.click(); });
+    expect(q("[data-show-library]")).toBeNull();
+    await act(async () => q("[data-recent-view-all]")!.click());
+    expect(q("[data-sidebar-thread-row='t-old']")).toBeNull();
+    await act(async () => q("[data-sidebar-place='library']")!.click());
+    expect(q("[data-sidebar-place='files']")!.textContent).toContain("Atlas");
     expect(q("[data-recent-threads]")!.getAttribute("aria-label")).toBe("Library");
     await act(async () => { q("[data-sidebar-place='files']")!.click(); });
     expect(actions.at(-1)).toEqual({ type: "pickBotPanelTab", botId: "atlas", tab: "library" });
     await act(async () => { q("[data-sidebar-place='pages']")!.click(); });
     expect(actions.at(-1)).toEqual({ type: "showPublishedPages" });
+  });
+
+  it.each([20, 500])("reaches old conversations and restores focus for a history of %i", async (count) => {
+    state.bots = [bot("atlas", "Atlas", { tasks: Array.from({ length: count }, (_, i) => ({
+      threadId: "item-" + i, createdAt: at(17 - i), title: i === 0 ? "  " : "**Report** " + i,
+    })) as Bot["tasks"] })];
+    state.groups = [];
+    await draw();
+    const rows = () => all("[data-recent-threads] [data-sidebar-thread-row]");
+    expect(rows()).toHaveLength(3);
+    expect(rows()[0]!.textContent).toContain(t("task.newShort"));
+    expect(rows()[1]!.querySelector("[dir=auto]")!.textContent).toBe("Report 1");
+    await act(async () => q("[data-recent-view-all]")!.click());
+    expect(rows()).toHaveLength(12);
+    await act(async () => q("[data-show-library]")!.click());
+    expect(document.activeElement).toBe(q("[data-sidebar-place='back']"));
+    expect(q("[data-places-pinned]")).toBeNull();
+    expect(all("[data-recent-threads] [data-virtual-row]")).toHaveLength(count);
+    expect(rows().length).toBeLessThanOrEqual(24);
+    await act(async () => q("[data-sidebar-place='back']")!.click());
+    expect(document.activeElement).toBe(q("[data-show-library]"));
+    await act(async () => q("[data-recent-threads] button[aria-haspopup]")!.click());
+    await act(async () => document.querySelector<HTMLElement>("[data-menu-key='all']")!.click());
+    expect(all("[data-recent-threads] [data-virtual-row]")).toHaveLength(count);
+    if (count === 20) {
+      expect(rows()).toHaveLength(20);
+      await act(async () => rows()[19]!.click());
+      expect(actions.at(-1)).toMatchObject({ threadId: "item-19" });
+    }
+  });
+
+  it("opens search and returns to the trigger on Escape", async () => {
+    await draw("claude", true);
+    const search = q("[data-sidebar-place='search']")!;
+    await act(async () => { search.focus(); search.click(); });
+    const input = q("[data-command-palette] input")!;
+    expect(document.activeElement).toBe(input);
+    await act(async () => { input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(q("[data-command-palette]")).toBeNull();
+    expect(document.activeElement).toBe(search);
+  });
+
+  it("reaches projects, the library and Explore from the medium rail", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: Number(/min-width:\s*(\d+)px/.exec(query)?.[1]) <= 700,
+      addEventListener() {}, removeEventListener() {},
+    }));
+    projectsSwitch.set("on");
+    await draw();
+    await act(async () => q("[data-places-rail] [data-sidebar-place='projects']")!.click());
+    expect(actions.at(-1)).toEqual({ type: "showProjects" });
+    const library = q("[data-places-rail] [data-sidebar-place='library']")!;
+    await act(async () => library.click());
+    const back = document.querySelector<HTMLElement>("[data-sidebar-place='back']")!;
+    expect(document.activeElement).toBe(back);
+    await act(async () => { back.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(document.activeElement).toBe(library);
+    await act(async () => q("[data-places-rail] button[aria-label='Explore']")!.click());
+    await act(async () => document.querySelector<HTMLElement>("[data-menu-key='team-map']")!.click());
+    expect(actions.at(-1)).toEqual({ type: "showTeamMap" });
   });
 
   it("filters rolling periods, including empty results and all time", async () => {
@@ -235,6 +502,9 @@ describe("the Claude layout's left column", () => {
     vi.setSystemTime(at(30));
     await choose("all");
     expect(q("[data-recent-threads]")!.getAttribute("aria-label")).toBe("All time");
+    expect(all("[data-recent-threads] [data-sidebar-thread-row]")).toHaveLength(4);
+    await choose("latest");
+    expect(all("[data-recent-threads] [data-sidebar-thread-row]")).toHaveLength(3);
   });
 
   it("leaves today's sidebar unchanged in the default layout", async () => {

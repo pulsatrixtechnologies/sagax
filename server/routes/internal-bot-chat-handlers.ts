@@ -21,127 +21,43 @@ import {
   peerInScope,
   reachablePeers,
   resolveTeammate,
-  type RosterMember,
 } from "../peers/peer-roster.ts";
 import { requiresDecisionCard } from "../runtime/done-when.ts";
 import { steersOwnReport } from "../threads/subagent-threads.ts";
-import type { HandedOver } from "../runtime/coordinator-types.ts";
 import { openWorkEcho, workRowsNamed } from "../team-work/team-work.ts";
 import { workEnd, workLabel } from "../team-work/work-label.ts";
-import { TEAM_WORK_WINDOW_MS, type TeamWorkEnded } from "../../shared/team-work.ts";
+import { TEAM_WORK_WINDOW_MS } from "../../shared/team-work.ts";
 import { COORDINATE_MESSAGE_MAX_CHARS } from "../../shared/turn-limits.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { coordinateTooLong } from "../too-long.ts";
 import type { InternalCapabilityView, InternalRouteContext } from "./internal-route.ts";
 import { PASS } from "./table.ts";
-import type { WireMessage as Message, TaskOpenedBy } from "../../shared/wire.ts";
+import type { TaskOpenedBy } from "../../shared/wire.ts";
+import type { ConfinedBy } from "../../shared/confined-by.ts";
 import { isSettledSend } from "../../shared/send-receipt.ts";
 import { peerRefusalError } from "../../shared/refused-call-notes.ts";
-import { sendStatusView, type SendNode } from "../team/send-receipts.ts";
+import type {
+  AssignmentRow,
+  InternalBotChatBot,
+  InternalBotChatCoordinator,
+  InternalBotChatGroup,
+  InternalBotChatStore,
+  InternalBotChatTask,
+} from "./internal-bot-chat-types.ts";
+export type {
+  AssignmentRow,
+  AssignmentStatusView,
+  InternalBotChatBot,
+  InternalBotChatCoordinator,
+  InternalBotChatGroup,
+  InternalBotChatMessage,
+  InternalBotChatStore,
+  InternalBotChatTask,
+} from "./internal-bot-chat-types.ts";
+import { createSendStatusView } from "./internal-send-status.ts";
 
 const MAX_COMMS_DEPTH = 1;
 const ASK_BOT_TIMEOUT_MS = Math.max(5_000, Number(process.env.SAGAX_ASK_BOT_TIMEOUT_MS) || 15_000);
-
-export interface InternalBotChatBot extends RosterMember {
-  color: string;
-  title?: string;
-  section?: string;
-  hidden?: boolean;
-  chiefOfStaff?: boolean;
-  busy?: boolean;
-  threadId?: string;
-  modelSelection?: { model?: string; instanceId?: string; account?: string; auto?: boolean };
-  visibility?: unknown;
-  [key: string]: unknown;
-}
-
-export interface InternalBotChatGroup {
-  id: string;
-  name: string;
-  memberIds: string[];
-  threadId: string;
-  dm?: boolean;
-  cwd?: string | null;
-  section?: string;
-}
-
-export interface InternalBotChatTask {
-  threadId: string;
-  title: string;
-  confidential?: boolean;
-  /** Who opened the thread: a send_to_bot names its sender (#3246). */
-  openedBy?: TaskOpenedBy;
-  ownerPrincipalId?: string;
-}
-
-export interface InternalBotChatMessage {
-  id?: string;
-  role?: string;
-  kind?: string;
-  text?: string;
-  turnSucceeded?: boolean;
-  at?: number;
-  [key: string]: unknown;
-}
-
-export interface InternalBotChatStore {
-  bot(id: string): InternalBotChatBot | null | undefined;
-  readonly bots: readonly InternalBotChatBot[];
-  group(id: string): InternalBotChatGroup | null | undefined;
-  groupByThread(threadId: string): InternalBotChatGroup | null | undefined;
-  readonly groups: readonly InternalBotChatGroup[];
-  taskByThread(botId: string, threadId: string): InternalBotChatTask | null | undefined;
-  /** A bot's threads (send_status lists this conversation's sends). */
-  tasks?(botId: string): readonly InternalBotChatTask[];
-  activePath(threadId: string): ReadonlyArray<{ turnSucceeded?: boolean; at?: number }>;
-  appendMessage(threadId: string, message: Record<string, unknown>): unknown;
-  messagesFor(threadId: string): readonly InternalBotChatMessage[];
-  isConfidentialThread?(threadId: string): boolean;
-  createTask(...args: unknown[]): { threadId: string; title: string } | null | undefined;
-  deleteTask(botId: string, threadId: string): void;
-  workThread(botId: string, fromBotId: string, fromThreadId: string): { threadId: string; title?: string } | null | undefined;
-}
-
-export interface InternalBotChatCoordinator {
-  node(taskId: string): { status: string; result: string; executions: number; id?: string; botId?: string; threadId?: string; [key: string]: unknown } | null | undefined;
-  has(taskId: string): boolean;
-  enqueue(...args: unknown[]): { node: { id: string; botId: string; threadId: string; status: string; [key: string]: unknown }; duplicate?: boolean; joined?: boolean };
-  tick(): void;
-  endTurn(id: string, result: { ok: boolean; text: string }): void;
-  status(id: string): AssignmentStatusView | undefined;
-  poll(owner: { botId?: string; threadId?: string; runId?: string }): unknown;
-  outstandingFor(threadId: string): Array<{ id: string }>;
-  /** Every assignment whose turns run in this thread, oldest first (upstream #7611: retry_thread reads the newest). */
-  inThread?(botId: string, threadId: string): Array<{ status: string; reply?: string; parentId?: string; mode?: string }>;
-  /** #3463: the work this bot's turns handed out (the open names echoed). */
-  handedOutBy?(botId: string, since: number): HandedOver[];
-  /** #4421: end a piece of work on these hand-overs (coordinate_bots end_work). */
-  endWork?(ids: readonly string[], ended: TeamWorkEnded): number;
-}
-
-/** One row of the runtime's status read (runtime/coordinator-types StatusView). */
-export interface AssignmentRow {
-  id: string;
-  rootId: string;
-  parentId?: string;
-  assignee: { botId: string };
-  status: string;
-  outcome?: string;
-  outcomeDetail?: string;
-  result: string;
-  question?: string;
-  mode: string;
-  reply: string;
-  createdAt: number;
-  startedAt?: number;
-  finishedAt?: number;
-}
-
-export interface AssignmentStatusView {
-  assignment: AssignmentRow;
-  children: AssignmentRow[];
-  inbox: Array<{ deliveredAt?: number; ownerBotId?: string; ownerThreadId?: string; ownerRunId?: string; [key: string]: unknown }>;
-}
 
 /** The generation of a standing external runtime's capability: it has no turn here. */
 export const EXTERNAL_RUNTIME_GENERATION = "external-runtime";
@@ -207,6 +123,8 @@ export interface InternalBotChatDeps {
     parent?: { groupId?: string; threadId: string; botId: string },
   ): string | undefined;
   turnOrigin(capability: InternalCapabilityView): unknown;
+  /** What confines the conversation work is handed on from, or undefined (botmailConfined.verdict): the work asks the same way. */
+  confinedVerdict?(threadId: string): ConfinedBy | undefined;
   joinPerson(threadId: string): string | undefined;
   applyDelegatedLevel(from: InternalBotChatBot, fromThreadId: string, target: InternalBotChatBot, threadId: string, fromNodeId?: string): void;
   adoptReservedWorkThread(botId: string, threadId: string): void;
@@ -275,7 +193,7 @@ export function openInternalBotChat(deps: InternalBotChatDeps, ctx: InternalRout
     connectorThread, pollOnlyCaller, delegateOnRuntime, peerThreadFor, threadBusy,
     runningTurnInstance, orgJoinsRunningTurn, peerSpeaker, isUnattended,
     peerReviewRequired, cloudGuestDriven, idempotencyKeyOf, runtimeDelegationStatus,
-    openPersonCard, roomHandoffProblem, turnOrigin, joinPerson, applyDelegatedLevel,
+    openPersonCard, roomHandoffProblem, turnOrigin, joinPerson, applyDelegatedLevel, confinedVerdict: deps.confinedVerdict,
     adoptReservedWorkThread, openerFrom, latestFailedTurnCause, internalSender, url,
     requireActiveInternalCapability, delegatedThisTurn, beginExternalRoot,
   };
@@ -475,7 +393,7 @@ export async function handleDelegationStatus(opened: OpenedBotChat, taskId: stri
       }
       const sender = store.bot(from.id);
       const target = store.bot(receipt.toBotId);
-      if (!sender || (target && !canReachPeer(sender, target))) {
+      if (!sender || (target && sender.id !== target.id && !canReachPeer(sender, target))) {
         return json(res, 403, { error: "Result withheld: team access changed while the teammate was working" });
       }
       return json(res, 200, {
@@ -492,7 +410,7 @@ export async function handleDelegationStatus(opened: OpenedBotChat, taskId: stri
     const toBotId = running?.toBotId ?? "";
     const sender = store.bot(from.id);
     const target = store.bot(toBotId);
-    if (!sender || (target && !canReachPeer(sender, target))) {
+    if (!sender || (target && sender.id !== target.id && !canReachPeer(sender, target))) {
       return json(res, 403, { error: "Result withheld: team access changed while the teammate was working" });
     }
     // Nothing moves while the teammate's card waits on the person, so
@@ -597,6 +515,7 @@ export async function handleRoomCoordination(opened: OpenedBotChat, pinned?: { t
     return json(res, 403, { error: "Coordination requires an active chat turn. Finish together already manages its own teammate turns." });
   }
   const address = { groupId: source?.id, threadId: internalCapability.threadId, botId: internalSender.id };
+  const confined = opened.confinedVerdict?.(address.threadId);
   const problem = roomHandoffProblem(address);
   if (problem) return json(res, 403, { error: ownPlaceRefusal(problem) });
   if (method === "GET" && path === "/api/internal/room-targets") {
@@ -688,7 +607,7 @@ export async function handleRoomCoordination(opened: OpenedBotChat, pinned?: { t
     // thread is checked again when the work is queued.
     const directThread = (botId: string): string => {
       if (pinned) return pinned.threadId;
-      const work = store.workThread(botId, internalSender.id, address.threadId);
+      const work = store.workThread(botId, internalSender.id, address.threadId, confined);
       if (work) return work.threadId;
       const bot = store.bot(botId);
       const tasks = (bot?.tasks ?? []) as ReadonlyArray<{ threadId: string; confidential?: boolean; archivedAt?: number }>;
@@ -774,10 +693,10 @@ export async function handleRoomCoordination(opened: OpenedBotChat, pinned?: { t
         // thread "new" opens one more, named by the call.
         const continued = destination || fresh ? undefined
           : pinned ? store.taskByThread(target.botId, pinned.threadId) ?? undefined
-          : store.workThread(target.botId, internalSender.id, address.threadId);
+          : store.workThread(target.botId, internalSender.id, address.threadId, confined);
         if (pinned && !continued) throw new Error("no such thread on that bot");
         if (!destination) {
-          const opened = { botId: internalSender.id, name: internalSender.name, threadId: address.threadId, at: Date.now() };
+          const opened = { botId: internalSender.id, name: internalSender.name, threadId: address.threadId, at: Date.now(), ...(confined ? { confined } : {}) };
           const task = continued ?? (fresh
             ? store.createTask(target.botId, parsed.data.title ?? (parsed.data.message.replace(/\s+/g, " ").trim().slice(0, 60) || `From ${internalSender.name}`), false, parsed.data.projectId, opened)
             : store.createTask(target.botId, `@${internalSender.name} · work`, false, undefined, { ...opened, kind: "work" }));
@@ -800,7 +719,7 @@ export async function handleRoomCoordination(opened: OpenedBotChat, pinned?: { t
           : parsed.data.message;
         // No mode: a question to the bot that sent this work (an
         // ancestor) is a consultation, anything else is work.
-        const { node, duplicate, joined } = coordinator.enqueue(address, generation, EXTERNAL ? undefined : internalCapability.roomHandoffId,
+        const { node, duplicate, joined, answered } = coordinator.enqueue(address, generation, EXTERNAL ? undefined : internalCapability.roomHandoffId,
           target, target.botId, handedMessage, approvalGranted, parsed.data.rework, [...store.messagesFor(address.threadId)].reverse().find(m => m.role === "user" && m.kind === "text")?.text ?? "",
           requestBatchKey, origin, mode ?? "auto", joinPerson(address.threadId),
           // One teammate, outside a room: several replies need combining.
@@ -808,7 +727,7 @@ export async function handleRoomCoordination(opened: OpenedBotChat, pinned?: { t
           parsed.data.doneWhen,
           // The request the root answers: one request, one root (I11).
           coordinationRequestId?.(address.threadId) ?? directRequestOwners.get(address.threadId)?.messageId,
-          { ...(parsed.data.defaultAnswer ? { defaultAnswer: parsed.data.defaultAnswer } : {}), ...(label ? { work: label } : {}), ...(fanOut ? { fanOut } : {}) });
+          { ...(parsed.data.defaultAnswer ? { defaultAnswer: parsed.data.defaultAnswer } : {}), ...(label ? { work: label } : {}), ...(fanOut ? { fanOut } : {}), answers: true });
         // A repeat lands on the request already made, possibly in a
         // thread the person archived meanwhile; a thread opened for it
         // is never used.
@@ -843,7 +762,7 @@ export async function handleRoomCoordination(opened: OpenedBotChat, pinned?: { t
           botId: node.botId,
           botName: shownFor(target),
           outcome: notSent ? "failed" : !duplicate || node.status === "queued" ? "queued" : "injected",
-          detail: notSent ?? (joined
+          detail: notSent ?? (answered ? "your answer reached its open question: it goes on and its result will resume you" : joined
             ? "the same request from another conversation is already with this teammate: joined it, its result will resume you"
             : duplicate
             ? `already sent: it is ${node.status === "queued" ? "queued" : "under way"} and ${oneWay ? "nothing comes back from it" : "its result will resume you"}`
@@ -1033,11 +952,7 @@ export async function handleSendStatus(opened: OpenedBotChat): Promise<typeof PA
     if (!by || by.botId !== sender.id || !by.delegationId || !by.threadId || by.kind === "work") return false;
     return by.threadId === fromThreadId || owner(by.threadId) === personOfCaller;
   };
-  const view = (bot: InternalBotChatBot, task: InternalBotChatTask & { openedBy: TaskOpenedBy }) => sendStatusView({
-    threadId: task.threadId, botId: bot.id, botName: bot.name, title: task.title, opener: task.openedBy,
-    node: (coordinator.node(task.openedBy.delegationId!) ?? undefined) as SendNode | undefined,
-    thread: store.messagesFor(task.threadId) as readonly Message[],
-  });
+  const view = createSendStatusView(opened);
   const threadId = url.searchParams.get("thread_id")?.trim() ?? "";
   if (!threadId) {
     const sends: Array<ReturnType<typeof view>> = [];

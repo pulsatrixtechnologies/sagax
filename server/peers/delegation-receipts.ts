@@ -9,6 +9,8 @@
 import { existsSync, readFileSync, renameSync } from "node:fs";
 import { join } from "node:path";
 
+import { z } from "zod";
+import type { DelegationWatchEntry } from "../index-leaves/delegationWatchEntry.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { DATA_DIR } from "../config.ts";
 import { workOriginSchema, type WorkOrigin } from "./peer-provenance.ts";
@@ -38,6 +40,47 @@ export interface DelegationReceipt {
 
 let receipts: DelegationReceipt[] = [];
 
+// A synchronous caller owns delivery until timeout. A restart loses that
+// caller, so even a part still inside its wait needs a return address.
+const PARTS_FILE = join(DATA_DIR, "pending-engine-parts.json");
+const partSchema = z.object({
+  taskId: z.string().min(1), sourceThreadId: z.string().min(1),
+  sourceBotId: z.string().min(1), toBotId: z.string().min(1), toBotName: z.string(),
+  startedAtMs: z.number(), routineRunId: z.string().optional(), completionOwner: z.literal("external").optional(),
+});
+const parts = new Map<string, z.infer<typeof partSchema>>();
+
+export function trackEnginePart(threadId: string, part?: z.infer<typeof partSchema>): void {
+  if (part) parts.set(threadId, part);
+  else if (!parts.delete(threadId)) return;
+  try {
+    writeFileAtomic(PARTS_FILE, JSON.stringify([...parts]), { mode: 0o600 });
+  } catch (error) {
+    console.error("delegations: could not persist pending engine parts", error);
+  }
+}
+
+function restoreEngineParts(watches: Map<string, DelegationWatchEntry>): void {
+  parts.clear();
+  if (!existsSync(PARTS_FILE)) return;
+  try {
+    const rows = JSON.parse(readFileSync(PARTS_FILE, "utf8"));
+    if (!Array.isArray(rows)) return;
+    const schema = z.tuple([z.string().min(1), partSchema]);
+    for (const row of rows) {
+      const parsed = schema.safeParse(row);
+      if (!parsed.success) continue;
+      const [threadId, part] = parsed.data;
+      // A crash between writing the receipt and removing the watch.
+      if (part.sourceBotId !== part.toBotId || findDelegationReceipt(part.taskId)) continue;
+      parts.set(threadId, part);
+      watches.set(threadId, part);
+    }
+  } catch (error) {
+    console.error("delegations: could not restore pending engine parts", error);
+  }
+}
+
 function saveReceipts(): void {
   try {
     writeFileAtomic(RECEIPTS_FILE, JSON.stringify(receipts, null, 2), { mode: 0o600 });
@@ -66,7 +109,7 @@ export function findDelegationReceipt(id: string): DelegationReceipt | null {
 }
 
 /** Load the receipt drawer at boot. Missing or corrupt: empty. */
-export function loadDelegationReceipts(): void {
+export function loadDelegationReceipts(watches?: Map<string, DelegationWatchEntry>): void {
   receipts = [];
   try {
     const raw = JSON.parse(readFileSync(RECEIPTS_FILE, "utf8"));
@@ -83,6 +126,8 @@ export function loadDelegationReceipts(): void {
     receipts = receipts.slice(0, MAX_RECEIPTS);
   } catch {
     /* no receipts yet */
+  } finally {
+    if (watches) restoreEngineParts(watches);
   }
 }
 

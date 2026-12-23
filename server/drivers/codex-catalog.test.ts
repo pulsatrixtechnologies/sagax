@@ -39,6 +39,7 @@ describe("decodeCodexSelection", () => {
     expect(decodeCodexSelection("gpt-5.6-sol")).toEqual({
       model: "gpt-5.6-sol",
       modelProvider: OFFICIAL_CODEX_PROVIDER,
+      serviceTier: "standard",
     });
   });
 
@@ -46,7 +47,22 @@ describe("decodeCodexSelection", () => {
     expect(decodeCodexSelection("gpt-future-codex")).toEqual({
       model: "gpt-future-codex",
       modelProvider: OFFICIAL_CODEX_PROVIDER,
+      serviceTier: "standard",
     });
+  });
+
+  // A thread keeps the last tier it was sent, so a plain official row that
+  // names no tier would inherit the previous turn's Fast or Ultrafast speed.
+  it("re-states Standard for a plain official row that names no tier", () => {
+    expect(decodeCodexSelection("gpt-5.6-sol")).toMatchObject({ serviceTier: "standard" });
+  });
+
+  it("keeps the catalog default tier of a plain official row", () => {
+    const catalog = {
+      default: "gpt-page-two",
+      options: [{ id: "gpt-page-two", label: "GPT Page Two", defaultServiceTier: "priority" }],
+    };
+    expect(decodeCodexSelection("gpt-page-two", catalog)).toMatchObject({ serviceTier: "priority" });
   });
 
   it("reads a Fast or Ultrafast row as its base model on that service tier", () => {
@@ -75,6 +91,7 @@ describe("decodeCodexSelection", () => {
     expect(decodeCodexSelection(stored)).toEqual({
       model: "gpt-unlisted-demo",
       modelProvider: OFFICIAL_CODEX_PROVIDER,
+      serviceTier: "standard",
     });
   });
 });
@@ -111,12 +128,14 @@ describe("readCodexModelCatalog", () => {
       FAKE_CLI,
     );
 
+    expect(decodeCodexSelection("gpt-page-two", catalog)).toMatchObject({ model: "gpt-page-two", serviceTier: "priority" });
+    expect(decodeCodexSelection("gpt-fake-default", catalog).serviceTier).toBe("standard");
     expect(catalog).toEqual({
       default: "gpt-fake-default",
       options: [
         { id: "gpt-fake-default", label: "GPT Fake Default" },
         { id: "gpt-fake-default+priority", label: "GPT Fake Default · Fast" },
-        { id: "gpt-page-two", label: "GPT Page Two" },
+        { id: "gpt-page-two", label: "GPT Page Two", defaultServiceTier: "priority" },
       ],
     });
   });
@@ -305,6 +324,7 @@ model = "demo-azure-chat"
     expect(decodeCodexSelection(catalog.default)).toEqual({
       model: "gpt-unlisted-demo",
       modelProvider: OFFICIAL_CODEX_PROVIDER,
+      serviceTier: "standard",
     });
     expect(decodeCodexSelection(azure!.id)).toEqual({
       model: "demo-azure-chat",

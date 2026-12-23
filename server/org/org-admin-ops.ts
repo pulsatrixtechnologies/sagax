@@ -62,7 +62,7 @@ export interface OpsDeps {
   /** One check; `null` when this kind of line cannot be tested here. An
    * MCP server started by command (stdio) is started, answers the MCP
    * handshake and lists its tools (server/mcp/mcp-stdio-test.ts). */
-  test(kind: TestKind, id: string, principalId: string | null): Promise<TestResult | null>;
+  test(kind: TestKind, id: string, principalId: string | null, viewer: string): Promise<TestResult | null>;
   logs(input: { level: LogLevel | null; limit: number; before: number | null; visible: (line: LogLine) => boolean }): { lines: LogLine[]; next: number | null };
   problems(from: number): ProblemRow[];
   roomReadable?(threadId: string, person: string, probing?: boolean): boolean | "private" | undefined;
@@ -371,7 +371,7 @@ export function opsRoutes(deps: OpsDeps): ConsoleRoute[] {
           return badRequest("Send { \"kind\": \"engine\", \"mcp\" or \"marketplace\", \"id\", \"principalId\"? }.");
         }
         const principalId = typeof body.principalId === "string" ? body.principalId : null;
-        const { result, latencyMs } = await timed(() => deps.test(kind, body.id as string, principalId));
+        const { result, latencyMs } = await timed(() => deps.test(kind, body.id as string, principalId, ctx.viewer.principalId));
         if (!result) return notImplemented("This line cannot be tested from the console yet.");
         ctx.record({ category: kind === "engine" ? "engine" : kind === "mcp" ? "mcp" : "config", action: "connections.test", target: { kind, id: body.id as string }, after: { ok: result.ok, latencyMs, ...(principalId ? { principalId } : {}) } });
         return ok({ ok: result.ok, latencyMs, reason: result.reason, label: result.label });

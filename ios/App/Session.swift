@@ -406,7 +406,7 @@ final class Session: ObservableObject {
     /// The captures: the pinned card opens on this item (`-waiting-cards-item`).
     var previewPinnedAt: Int?
     /// `GET /voice/status` per bot, kept a minute (voiceModeStatus).
-    private var voiceStatusCache: [String: (status: VoiceModeStatus, at: Date)] = [:]
+    private var voiceStatusCache: [String: (status: VoiceModeStatus, choice: String?, at: Date)] = [:]
     /// Why the last voice status could not be read (voiceModeStatus).
     private(set) var voiceStatusError: String?
     /// The live client, for the Settings sheet's own reads and writes
@@ -2314,15 +2314,17 @@ final class Session: ObservableObject {
         }
     }
 
-    func send(_ text: String, to chat: Chat) async {
+    /// `typed`: the person's own words (a call's line); a button's leave it out.
+    /// `pressedOn`: the message that button is on.
+    func send(_ text: String, to chat: Chat, typed: Bool = false, pressedOn: PressedMessage? = nil) async {
         let connectionID = client?.connection.id
         var receipt: SendReceipt?
         await perform {
             switch chat {
-            case let .bot(bot): receipt = try await $0.send(text: text, toBot: bot.id, threadId: bot.threadId)
+            case let .bot(bot): receipt = try await $0.send(text: text, toBot: bot.id, threadId: bot.threadId, typed: typed, pressedOn: pressedOn)
             case let .room(room):
                 // a person's conversation sends to the thread open here (#262)
-                receipt = try await $0.send(text: text, toRoom: room.id, threadId: room.peopleDm == true ? room.threadId : nil)
+                receipt = try await $0.send(text: text, toRoom: room.id, threadId: room.peopleDm == true ? room.threadId : nil, typed: typed, pressedOn: pressedOn)
             }
         }
         // The receipt describes a queue on the computer this request went
@@ -3847,10 +3849,14 @@ final class Session: ObservableObject {
     /// when the server could not be asked (`voiceStatusError` says why).
     func voiceModeStatus(botId: String) async -> VoiceModeStatus? {
         guard let client, !isDemo else { return nil }
-        if let cached = voiceStatusCache[botId], Date().timeIntervalSince(cached.at) < 60 { return cached.status }
+        // the answer is about the choice it was asked with: a new one asks again
+        let choice = { UserDefaults.standard.string(forKey: VoiceModeSettings.storageKey).flatMap { $0.isEmpty ? nil : $0 } }
+        if let cached = voiceStatusCache[botId], cached.choice == choice(), Date().timeIntervalSince(cached.at) < 60 { return cached.status }
+        await VoicePreferenceSync.reconcile(client)
+        let asked = choice()
         do {
-            let status = try await client.voiceModeStatus(botId: botId)
-            voiceStatusCache[botId] = (status, Date())
+            let status = try await client.voiceModeStatus(botId: botId, settings: asked.map { VoiceModeSettings.decode($0) })
+            voiceStatusCache[botId] = (status, asked, Date())
             voiceStatusError = nil
             return status
         } catch {
@@ -4364,9 +4370,12 @@ final class Session: ObservableObject {
     /// #2081 (one conversation): the person's answer to a bot's question goes
     /// into the thread the bot asked in, as their own message, which the
     /// runtime takes as the answer (desktop AttentionCard onReply).
-    func answerAttention(_ card: PersonAttentionCard, text: String, message: Message? = nil, in chat: Chat? = nil) async throws {
+    func answerAttention(_ card: PersonAttentionCard, text: String, message: Message? = nil, in chat: Chat? = nil,
+                         pressedOn: PressedMessage? = nil) async throws {
         guard let client else { throw APIError.transport("This computer is offline.") }
-        _ = try await client.send(text: text, to: .bot(id: card.botId, threadId: card.threadId), sendId: "card-reply-\(UUID().uuidString)")
+        let on = pressedOn ?? message.flatMap { row in chat.map { PressedMessage(threadId: $0.threadId, messageId: row.id) } }
+        _ = try await client.send(text: text, to: .bot(id: card.botId, threadId: card.threadId), sendId: "card-reply-\(UUID().uuidString)",
+                                  options: SendOptions(pressedOn: on))
         if let message, message.attention != nil, let chat {
             let botId = cardBotId(message, in: chat) ?? card.botId
             try await client.markFormAnswered(botId: botId, threadId: chat.threadId, messageId: message.id, answer: text)
@@ -4548,7 +4557,7 @@ final class Session: ObservableObject {
     /// the moment it is sent, hiding the old answer, and the computer's fork
     /// takes over as soon as either its response or its stream frames land.
     /// A failed edit simply drops the stand-in, so the old branch returns.
-    func edit(_ message: Message, for bot: Bot, text: String) async {
+    func edit(_ message: Message, for bot: Bot, text: String, typed: Bool = false) async {
         guard client != nil else { return }
         let threadId = bot.threadId
         let connectionId = connection?.id
@@ -4563,7 +4572,8 @@ final class Session: ObservableObject {
                 messageId: message.id,
                 text: text,
                 threadId: threadId,
-                sendId: pending.requestId
+                sendId: pending.requestId,
+                typed: typed
             )
             if let fork, self.connection?.id == connectionId {
                 self.state.adoptEdit(fork, inThread: threadId, expectedPending: pending)

@@ -1,8 +1,10 @@
 // Characterization of the I5b room / create routes moved out of
 // server/index.ts (#1388): post-to-room, run-with-engine, threads (POST),
 // create-bot, create-room, manage-room.
+import { mkdirSync } from "node:fs";
+import { DATA_DIR } from "../config.ts";
 import type { ServerResponse } from "node:http";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { InternalRouteContext } from "./internal-route.ts";
 import {
   createInternalRoomsRoutes,
@@ -10,7 +12,12 @@ import {
   type InternalRoomsDeps,
   type InternalRoomsGroup,
 } from "./internal-rooms.ts";
+import { markShuttingDown, resetShuttingDownForTests } from "../process/http-shutdown.ts";
+import { createStopDirectThreadByPerson } from "../index-leaves/stopDirectThreadByPerson.ts";
+import { createFinalizeDelegationWatch } from "../index-leaves/finalizeDelegationWatch.ts";
+import { findDelegationReceipt, loadDelegationReceipts } from "../peers/delegation-receipts.ts";
 import { PASS } from "./table.ts";
+import { anyWorkingFolder } from "../testing/any-working-folder.ts";
 
 const BOT: InternalRoomsBot = {
   id: "bot-1",
@@ -52,6 +59,8 @@ function baseDeps(over: Partial<InternalRoomsDeps> = {}): InternalRoomsDeps {
       patchGroup: () => ROOM,
       activeGroupTask: () => undefined,
       createGroupTask: () => null,
+      groupTaskByThread: () => undefined,
+      renameGroupTask: () => null,
       titleGroupTaskFromFirstMessage: () => null,
       patchBot: (id, patch) => ({ ...BOT, ...patch, id }),
       createBot: (input) => ({ ...BOT, id: "bot-new", name: String(input.name), title: String(input.title ?? ""), modelSelection: input.modelSelection as InternalRoomsBot["modelSelection"] }),
@@ -86,7 +95,7 @@ function baseDeps(over: Partial<InternalRoomsDeps> = {}): InternalRoomsDeps {
     pollOnlyCaller: () => false,
     peerSpeaker: () => ({ origin: "person" }),
     cloudGuestDriven: () => false,
-    botmailConfined: () => false,
+    botmailConfined: Object.assign(() => false, { setOff: () => ({}) }),
     relayEnginesFor: () => [],
     approvalModeForBot: () => "ask",
     effectiveBotOwner: () => "person-1",
@@ -122,7 +131,7 @@ function baseDeps(over: Partial<InternalRoomsDeps> = {}): InternalRoomsDeps {
     hostedModelsAllows: () => true,
     hostedModelsError: () => "no",
     memberOwnedInOrg: () => false,
-    memberFolderRefusal: () => null,
+    workingFolder: anyWorkingFolder,
     settleMemberAutoLevels: () => undefined,
     isPerspicax: () => false,
     internalCapabilityIsActive: () => true,
@@ -213,6 +222,55 @@ describe("createInternalRoomsRoutes", () => {
     expect(offerRoomPostToBots).toHaveBeenCalled();
   });
 
+  it("titles the post from stored text and directs notifications and bot replies to its thread", async () => {
+    const notifyRoomPost = vi.fn();
+    const offerRoomPostToBots = vi.fn();
+    const deps = baseDeps({ notifyRoomPost, offerRoomPostToBots });
+    deps.store.createGroupTask = () => ({ threadId: "post" });
+    deps.store.appendMessage = vi.fn(() => ({ id: "message", text: "stored" }));
+    deps.store.titleGroupTaskFromFirstMessage = vi.fn(() => null);
+    const { sent, run } = call(createInternalRoomsRoutes(deps), {
+      path: "/api/internal/post-to-room",
+      body: { groupId: ROOM.id, message: "original" },
+    });
+    await run();
+    expect(sent[0]?.status).toBe(201);
+    expect(deps.store.appendMessage).toHaveBeenCalledWith("post", expect.objectContaining({ text: "original" }));
+    expect(deps.store.titleGroupTaskFromFirstMessage).toHaveBeenCalledWith(ROOM.id, "stored", "post");
+    expect(notifyRoomPost.mock.calls[0]?.[0].threadId).toBe("post");
+    expect(offerRoomPostToBots.mock.calls[0]?.[0].threadId).toBe("post");
+  });
+
+  // Refs #9790: rename_thread names the room thread of the bot that opened it.
+  it("POST /thread-title renames the room thread of the bot that opened it", async () => {
+    const deps = baseDeps();
+    deps.store.groupTaskByThread = () => ({ threadId: ROOM.threadId, title: "Old name", openedByBotId: BOT.id });
+    deps.store.renameGroupTask = vi.fn(() => ({ threadId: ROOM.threadId, title: "New name" }));
+    const { sent, run } = call(createInternalRoomsRoutes(deps), {
+      path: "/api/internal/thread-title",
+      body: { title: "  New   name " },
+      capability: { botId: BOT.id, threadId: ROOM.threadId, generation: "g1", depth: 0, openedThreads: 0, createdBots: 0, createdRooms: 0, roomPosts: 0 },
+    });
+    await run();
+    expect(sent[0]?.status).toBe(200);
+    expect(sent[0]?.body).toEqual({ renamed: true, title: "New name" });
+    expect(deps.store.renameGroupTask).toHaveBeenCalledWith(ROOM.id, ROOM.threadId, "New name");
+  });
+
+  it("POST /thread-title refuses another bot and a thread outside a room", async () => {
+    const deps = baseDeps();
+    deps.store.groupTaskByThread = () => ({ threadId: ROOM.threadId, title: "Old name", openedByBotId: "bot-2" });
+    const capability = { botId: BOT.id, threadId: ROOM.threadId, generation: "g1", depth: 0, openedThreads: 0, createdBots: 0, createdRooms: 0, roomPosts: 0 };
+    const refused = call(createInternalRoomsRoutes(deps), { path: "/api/internal/thread-title", body: { title: "Mine" }, capability });
+    await refused.run();
+    expect(refused.sent[0]?.status).toBe(403);
+    const outside = baseDeps();
+    outside.store.groupByThread = () => undefined;
+    const noRoom = call(createInternalRoomsRoutes(outside), { path: "/api/internal/thread-title", body: { title: "Mine" }, capability: { ...capability, threadId: "t-1" } });
+    await noRoom.run();
+    expect(noRoom.sent[0]?.status).toBe(409);
+  });
+
   it("POST /create-bot refuses a foreign source (403)", async () => {
     const route = createInternalRoomsRoutes(baseDeps({
       connectorThread: () => null,
@@ -279,6 +337,74 @@ describe("POST /run-with-engine: who may run a part on another engine", () => {
   const GROK = { instanceId: "grok-1", driverKind: "grokAgent", displayName: "Grok", models: { default: "grok-4.7", options: [{ id: "grok-4.7" }] } };
   const capability = (depth: number): InternalRouteContext["capability"] => ({
     botId: BOT.id, threadId: "t-1", generation: "g1", depth, openedThreads: 0, createdBots: 0, createdRooms: 0, roomPosts: 0,
+  });
+
+  beforeEach(() => { mkdirSync(DATA_DIR, { recursive: true }); });
+
+  it("keeps the return address during the initial wait and clears it on a synchronous reply", async () => {
+    const deps = baseDeps({
+      relayEnginesFor: () => [GROK],
+      askBotAndWait: async () => {
+        const during = new Map();
+        loadDelegationReceipts(during);
+        expect(during.get("t-new")).toMatchObject({ sourceThreadId: "t-1", toBotId: BOT.id });
+        expect(deps.delegationWatch.size).toBe(0);
+        markShuttingDown();
+        return { status: "reply", text: "Done" };
+      },
+    });
+    const { run, sent } = call(createInternalRoomsRoutes(deps), {
+      path: "/api/internal/run-with-engine", body: { engine: "grok", message: "check the totals" }, capability: capability(0),
+    });
+    try {
+      await run();
+    } finally {
+      resetShuttingDownForTests();
+    }
+    expect(sent[0]).toMatchObject({ status: 200, body: { status: "reply" } });
+    const after = new Map();
+    loadDelegationReceipts(after);
+    expect(after.has("t-new")).toBe(false);
+  });
+
+  it.each([false, true])("recovers an engine part across restarts (stop early: %s)", async (stopEarly) => {
+    const deps = baseDeps({ relayEnginesFor: () => [GROK], askBotAndWait: async () => ({ status: "timeout" }) });
+    const { sent, run } = call(createInternalRoomsRoutes(deps), {
+      path: "/api/internal/run-with-engine", body: { engine: "grok", message: "check the totals" }, capability: capability(0),
+    });
+    await run();
+    expect(sent[0]).toMatchObject({ status: 200, body: { timeout: true } });
+    const { taskId } = sent[0]!.body as { taskId: string };
+    const delegationWatch = new Map();
+    loadDelegationReceipts(delegationWatch);
+    expect(delegationWatch.get("t-new")).toMatchObject({ taskId, sourceThreadId: "t-1" });
+    const appendMessage = vi.fn();
+    const wakeDelegationSource = vi.fn();
+    const finalize = createFinalizeDelegationWatch(() => ({
+      botmailConfined: { setOff: () => ({}), shownFor: (_from: string, write: () => unknown) => write() },
+      delegationWatch, store: { ...deps.store, appendMessage, taskByThread: () => ({}) },
+      recordMastery: vi.fn(), achievementThreadPerson: vi.fn(), masteryThreadModel: vi.fn(),
+      markTaskContextExternallyUpdated: vi.fn(), threadContinuationSpeaker: vi.fn(), wakeDelegationSource,
+    }));
+    if (stopEarly) {
+      const stop = createStopDirectThreadByPerson(() => ({
+        delegationWatch, finalizeDelegationWatch: finalize, videoGenerations: { cancelThread: vi.fn() },
+        threadBusy: () => true, idleThreads: { stopping: () => vi.fn() },
+        stopDirectThread: vi.fn(), stopOwnSubagents: vi.fn(),
+      }));
+      await stop(BOT.id, "t-1");
+      loadDelegationReceipts(delegationWatch);
+      expect(findDelegationReceipt(taskId)?.status).toBe("cancelled");
+      expect(finalize("t-new", true, "Late reply")).toBe(false);
+      expect(wakeDelegationSource).not.toHaveBeenCalled();
+      return;
+    }
+    expect(finalize("t-new", true, "Totals match")).toBe(true);
+    expect(appendMessage).toHaveBeenCalledWith("t-1", expect.objectContaining({ text: expect.stringContaining("Totals match") }));
+    expect(wakeDelegationSource).toHaveBeenCalledOnce();
+    loadDelegationReceipts(delegationWatch);
+    expect(finalize("t-new", true, "Duplicate")).toBe(false);
+    expect(findDelegationReceipt(taskId)).toMatchObject({ status: "done", result: "Totals match" });
   });
 
   // production 2026-11-03 00:09 UTC: Robin, given work by a teammate (depth 1) on an
@@ -385,6 +511,21 @@ describe("POST /compare-engines: one request on several models, side by side", (
     expect(second).toMatchObject({ state: "failed", reason: "Grok was not signed in" });
     expect(second).not.toHaveProperty("costUsd");
     expect(rows[0]!.text).toContain("Short answer.");
+  });
+
+  it("opens each run confined when the turn that asks is (index-leaves/botmailConfined.ts)", async () => {
+    for (const confined of [true, false]) {
+      const setOff = vi.fn(() => (confined ? { confined: true as const } : {}));
+      const deps = baseDeps({ relayEnginesFor: () => [CLAUDE, GROK], askBotAndWait: vi.fn(() => new Promise<never>(() => undefined)) as never, botmailConfined: Object.assign(() => confined, { setOff }) });
+      rowsStore(deps, {});
+      const opened: unknown[] = [];
+      const create = deps.store.createTask;
+      deps.store.createTask = ((...args: unknown[]) => { opened.push(args[4]); return (create as (...all: unknown[]) => unknown)(...args); }) as never;
+      const { run } = call(createInternalRoomsRoutes(deps), { path: "/api/internal/compare-engines", body: { engine: "claude", message: "x", also: [{ engine: "grok" }], depth: 0 }, capability: capability() });
+      await run();
+      expect(setOff).toHaveBeenCalledWith({ threadId: "t-1" });
+      expect(opened.map((by) => (by as { confined?: true }).confined)).toEqual(confined ? [true, true] : [undefined, undefined]);
+    }
   });
 
   it("refuses a comparison of one, and engines the person may not use", async () => {

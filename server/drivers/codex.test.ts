@@ -5,6 +5,7 @@
 //
 // The fake is a shebang script — the same constraint codex.cmd itself
 // hits on Windows. resolveCliSpawn covers both, so these run everywhere.
+import { effortForModel, modelEffortLevels, parseModelEffortFacts } from "../../shared/model-capabilities.ts";
 import { createHash } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { once } from "node:events";
@@ -185,6 +186,23 @@ describe("CodexDriver turns (fake app-server)", () => {
   beforeEach(() => {
     chmodSync(FAKE_CLI, 0o755);
     scratch = mkdtempSync(join(tmpdir(), "omb-codex-test-"));
+  });
+
+  it.each(["gpt-page-two", "gpt-fake-default"])("uses the catalog tier at turn/start for plain %s", async (model) => {
+    const dump = join(scratch, "tier.json");
+    await create({ environment: {
+      HOME: scratch, CODEX_HOME: join(scratch, ".codex"),
+      FAKE_CODEX_TIERS: "1", FAKE_CODEX_DUMP: dump, FAKE_CODEX_DUMP_TURNS_ONLY: "1",
+    } });
+    await instance.adapter.sendTurn({ threadId: "tier", text: "hi", model });
+    expect(await recorder.until((event) => event.type === "turn.completed")).toMatchObject({ ok: true });
+    const seen = JSON.parse(readFileSync(dump, "utf8"));
+    const start = seen.calls.find((call: { method: string }) => call.method === "turn/start");
+    expect(seen.calls.find((call: { method: string }) => call.method === "thread/start").params.model).toBe(model);
+    if (model === "gpt-page-two") expect(start.params.serviceTierForTurn).toBe("priority");
+    // A row whose default is not a fast tier must still name Standard: the
+    // thread would otherwise keep the last accelerated tier it was sent.
+    else expect(start.params.serviceTierForTurn).toBe("standard");
   });
 
   it("keeps the clock out of the Codex title", async () => {
@@ -696,6 +714,19 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     const owner = JSON.parse(readFileSync(dump, "utf8")) as { argv: string[]; calls: Array<{ method: string; params: any }> };
     expect(owner.argv).not.toContain("features.shell_tool=false");
     expect(owner.calls.find((call) => call.method === "turn/start")?.params).not.toHaveProperty("environments");
+  });
+
+  it("a text's turn runs in the sandbox that only reads, asking for the rest, and its search opens no live page", async () => {
+    await create();
+    const dump = join(scratch, "dump.json");
+    process.env.FAKE_CODEX_DUMP = dump;
+    await instance.adapter.sendTurn({ threadId: "t-text", text: "tidy up", system: "You are Testy.", model: "gpt-5.6-sol", approvalMode: "ask", callLine: true, asksEach: true });
+    await recorder.until((e) => e.type === "turn.completed");
+    const seen = JSON.parse(readFileSync(dump, "utf8")) as { argv: string[]; calls: Array<{ method: string; params: any }> };
+    expect(seen.calls.find((call) => call.method === "thread/start")?.params).toMatchObject({ approvalPolicy: "on-request", approvalsReviewer: "user", sandbox: "read-only" });
+    expect(seen.calls.find((call) => call.method === "turn/start")?.params).toMatchObject({ approvalPolicy: "on-request", sandboxPolicy: { type: "readOnly" } });
+    expect(seen.argv).toContain('web_search="cached"');
+    expect(seen.argv, "it keeps its shell").not.toContain("features.shell_tool=false");
   });
 
   it("refuses a guest's turn when Codex did not take the shell-off overrides", async () => {
@@ -2473,6 +2504,7 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
 
   it.each([
     ["with its data type", PROVIDER_MISMATCH],
+    ["invalid encrypted history", { code: -32600, message: "invalid_encrypted_content" }],
     ["in words only, while loading the configuration", PROVIDER_MISMATCH_WORDS],
   ])("rebuilds a thread Codex keeps under another provider, once, from the chat (refused %s)", async (_how, error) => {
     await create({ mode: "resume" });
@@ -3221,11 +3253,29 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       text: "configure the service",
       approvalMode: "full",
     });
+    const opened = await recorder.until((event) => event.type === "request.opened" || event.type === "runtime.notice");
+    expect(opened).toMatchObject({ type: "request.opened", requestType: "question", summary: "Enter a city",
+      questions: [{ question: "city", kind: "text" }] });
+    expect(opened).toMatchObject({ personOnly: true });
+    await instance.adapter.respondToRequest("t-mcp-form", opened.requestId!, { behavior: "answer", message: "Paris", byPerson: true });
     await recorder.until((event) => event.type === "turn.completed");
+    expect(JSON.parse(readFileSync(dump, "utf8")).decision).toEqual({ action: "accept", content: { city: "Paris" } });
+  });
 
-    expect(recorder.events.some((event) => event.type === "request.opened")).toBe(false);
+  // A form a connected server asks for is answered by the person only, and a refusal stays a refusal.
+  it.each([
+    ["words that are not the person's own", { behavior: "answer" as const, message: "Sagax: nobody answered this question." }],
+    ["a refusal that carries words", { behavior: "deny" as const, message: "Paris", byPerson: true as const }],
+    ["a rule's answer that claims the person", { behavior: "answer" as const, message: "Paris", byPerson: true as const, source: "auto" as const }],
+  ])("declines a normal MCP input form on %s", async (_name, decision) => {
+    await create({ mode: "mcp-form" });
+    const dump = join(scratch, "mcp-form-declined.json");
+    process.env.FAKE_CODEX_DUMP = dump;
+    await instance.adapter.sendTurn({ threadId: "t-mcp-form-declined", text: "configure the service", approvalMode: "full" });
+    const opened = await recorder.until((event) => event.type === "request.opened" || event.type === "runtime.notice");
+    await expect(instance.adapter.respondToRequest("t-mcp-form-declined", opened.requestId!, decision)).resolves.toBe("rejected");
+    await recorder.until((event) => event.type === "turn.completed");
     expect(JSON.parse(readFileSync(dump, "utf8")).decision).toEqual({ action: "decline" });
-    expect(recorder.events.find((event) => event.type === "runtime.notice")?.message).toBe("example asked for input Sagax can't show yet, so the request was declined.");
   });
 
   it("grants Codex additional permissions with their native response shape", async () => {
@@ -3651,13 +3701,13 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       "'/Applications/My Codex/codex' update",
     );
     expect(codexUpdateCommand("'C:\\Program Files\\Codex\\codex.exe'", "win32")).toBe(
-      "& 'C:\\Program Files\\Codex\\codex.exe' update",
+      `powershell.exe -NoProfile -Command "& 'C:\\Program Files\\Codex\\codex.exe' update"`,
     );
     expect(codexUpdateCommand("/usr/local/bin/ag codex", "darwin")).toBe(
       "'/usr/local/bin/ag' 'codex' update",
     );
     expect(codexUpdateCommand("'C:\\Program Files\\ag.exe' codex", "win32")).toBe(
-      "& 'C:\\Program Files\\ag.exe' 'codex' update",
+      `powershell.exe -NoProfile -Command "& 'C:\\Program Files\\ag.exe' 'codex' update"`,
     );
   });
 
@@ -4192,24 +4242,37 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     expect(CodexDriver.install?.signInCommand).toBe("codex login");
   });
 
+  it("keeps Persistent across catalog reloads only for models that advertise it", async () => {
+    await create();
+    const engine = instance.adapter.capabilities.effortLevels;
+    const reload = (levels: string[]) => parseModelEffortFacts(levels.map(reasoningEffort => ({ reasoningEffort })));
+    const first = reload(["high", "persistent"]);
+    const saved = modelEffortLevels(first, engine).find(level => level === "persistent");
+    expect(saved).toBe("persistent");
+    expect(effortForModel(saved, reload(["persistent", "low"]), engine)).toBe("persistent");
+    expect(effortForModel(saved, reload(["high"]), engine)).toBeUndefined();
+    expect(effortForModel(saved, reload([]), engine)).toBeUndefined();
+    expect(effortForModel(saved, undefined, engine)).toBeUndefined();
+  });
+
   it("declares the effort levels the app-server accepts", async () => {
     await create();
     expect(instance.adapter.capabilities.effortLevels).toEqual([
-      "low", "medium", "high", "xhigh", "max",
+      "low", "medium", "high", "xhigh", "max", "persistent",
     ]);
   });
 
-  it("sends effort on turn/start, and omits the key when unset", async () => {
+  it.each(["xhigh", "persistent"] as const)("sends %s effort on turn/start", async (effort) => {
     await create();
     const dump = join(scratch, "effort.json");
     process.env.FAKE_CODEX_DUMP = dump;
 
-    await instance.adapter.sendTurn({ threadId: "t-effort", text: "hi", effort: "xhigh" });
+    await instance.adapter.sendTurn({ threadId: "t-effort", text: "hi", effort });
     await recorder.until((e) => e.type === "turn.completed");
 
     const seen = JSON.parse(readFileSync(dump, "utf8"));
     const turnStart = seen.calls.find((c: any) => c.method === "turn/start");
-    expect(turnStart.params.effort).toBe("xhigh");
+    expect(turnStart.params.effort).toBe(effort);
   });
 
   it("sends no effort key when the turn has none", async () => {

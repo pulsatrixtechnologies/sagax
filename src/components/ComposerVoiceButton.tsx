@@ -23,7 +23,7 @@ import { useDraftFilled } from "@/lib/drafts";
 import { dictationLanguageOptions, setComposerVoiceMode, setDictationLanguage, shownVoiceMode, useComposerVoiceMode, useDictationLanguage, type ComposerVoiceMode } from "@/lib/composer-voice";
 import { t } from "@/lib/i18n";
 import { useInterfaceLayout } from "@/lib/interface-layout";
-import { LevelMeter } from "./ComposerControls";
+import { LevelMeter, SECONDARY_CIRCLE } from "./ComposerControls";
 import { MENU_FIT_ROW, MENU_SURFACE, MenuDivider, MenuGlyph, menuRow } from "./menu-look";
 import { openMicrophone } from "./useComposerDictation";
 
@@ -59,8 +59,9 @@ function WhileBoxEmpty({ draftId, children }: { draftId: string; children: React
   return useDraftFilled(draftId, false) ? null : children;
 }
 
-export function ComposerVoiceButton({ dictation, conversation: offered, engine, hidden = false, draftId }: {
+export function ComposerVoiceButton({ record, dictation, conversation: offered, engine, hidden = false, draftId }: {
   /** The mic: dictation into the field (ComposerMicButton). */
+  record?: () => void;
   dictation: ReactNode;
   /** The waves: the voice conversation with this bot (CallButton). Absent
    * where it cannot start (a group). */
@@ -74,12 +75,13 @@ export function ComposerVoiceButton({ dictation, conversation: offered, engine, 
   draftId?: string;
 }) {
   // a layout that calls from its top bar (Dots, lot D5b) keeps the mic here: the call is drawn once
-  const conversation = useInterfaceLayout().composer.voice === "bar" ? undefined : offered;
+  const { voice, voiceWithDraft } = useInterfaceLayout().composer;
+  const conversation = voice === "bar" ? undefined : offered;
   const kept = useComposerVoiceMode();
   const mode = shownVoiceMode(kept, { conversation: Boolean(conversation) });
   // both buttons only where a conversation can start
-  const split = useInterfaceLayout().composer.voice === "split" && Boolean(conversation);
-  const emptyOnly = useInterfaceLayout().composer.voiceWithDraft === "emptyOnly" && split && draftId !== undefined;
+  const split = voice === "split" && Boolean(conversation);
+  const emptyOnly = voiceWithDraft === "emptyOnly" && split && draftId !== undefined;
   const language = useDictationLanguage();
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLSpanElement>(null);
@@ -100,6 +102,17 @@ export function ComposerVoiceButton({ dictation, conversation: offered, engine, 
   useEffect(() => { if (hidden) setOpen(false); }, [hidden]);
 
   if (hidden) return null;
+  if (voice === "message") return (
+    <span data-composer-voice-button="" className="flex items-center gap-1.5">
+      {record && typeof navigator.mediaDevices?.getUserMedia === "function" && typeof AudioContext !== "undefined" && (
+        <button type="button" data-record-message="" className={cn(SECONDARY_CIRCLE, "size-11")}
+          aria-label={t("composer.plus.voiceNote")} title={t("composer.plus.voiceNote")} onClick={record}>
+          <Mic size={16} aria-hidden="true" />
+        </button>
+      )}
+      <span className="contents has-[[data-call-target][aria-expanded]]:hidden">{conversation}</span>
+    </span>
+  );
   const choose = (next: ComposerVoiceMode) => { setComposerVoiceMode(next); setOpen(false); };
   const modes: Array<[ComposerVoiceMode, string, ReactNode]> = [
     ["dictation", t("composer.voice.dictation"), <Mic key="mic" size={16} aria-hidden="true" />],

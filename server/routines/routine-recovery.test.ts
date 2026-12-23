@@ -91,6 +91,12 @@ function harness(extra: Partial<RoutineManagerOptions> = {}) {
 }
 
 describe("classifyRoutineFailure", () => {
+  it.each(["You have exhausted your weekly quota", "HTTP 429: You have exceeded your weekly limit"])("holds an account on a text refusal: %s", words => {
+    const resetsAt = Date.now() + 3_600_000;
+    const message = `${words}. Your plan resets at ${new Date(resetsAt).toISOString()}`;
+    expect(classifyRoutineFailure(message, {})).toEqual({ kind: "owner", cause: "usage_limit", resetsAt });
+  });
+
   it.each<[string, Parameters<typeof classifyRoutineFailure>[1], ReturnType<typeof classifyRoutineFailure>]>([
     [STALL, { cause: "stalled" }, { kind: "retry", cause: "stalled" }],
     ["OpenCode sent nothing for 10 minutes with no tool running, so the turn was stopped as stuck.", { stalled: true, stopReason: "rpc_error" }, { kind: "retry", cause: "stalled" }],

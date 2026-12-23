@@ -243,7 +243,19 @@ export function createBotMemoryRoutes(deps: BotMemoryRouteDeps): RouteHandler {
       const file = url.searchParams.get("path") ?? "";
       try {
         const botId = m[1];
-        const entry = write(botId, () => journalMemoryDelete(botId, file, { actor: "person", via: via("ui") }));
+        const expectedHash = url.searchParams.get("expectedHash");
+        const entry = write(botId, () => {
+          // A quick undo only has the version the person opened.
+          if (expectedHash !== null) {
+            const current = readMemoryDoc(botId, file);
+            if (!current.exists || current.hash !== expectedHash) {
+              throw new MemoryStoreError("conflict", 409, "The file changed since it was opened.", {
+                currentHash: current.hash, current: current.text,
+              });
+            }
+          }
+          return journalMemoryDelete(botId, file, { actor: "person", via: via("ui") });
+        });
         return json(res, 200, { ok: true, path: file, entry: entry ? journalEntryForClient(m[1], entry) : null, overview: memoryOverview(m[1]) });
       } catch (error) {
         return replyMemoryError(res, error);

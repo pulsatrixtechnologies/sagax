@@ -7,7 +7,7 @@ import { KeyCap } from "./KeyCap";
 // short label with a grey hint beside it, the keys at the right as small
 // separate caps. No search field and no footer: the list is generated from
 // the one registry (lib/keyboard-shortcuts.ts) and scrolls when it is longer
-// than the window. Up to 820px high: the longest list (the Dots layout's
+// than the window. Up to 852px high: the longest list (the Dots layout's
 // chords, #8717) shows whole in a 900px window; a shorter one keeps its height.
 import { Fragment, useLayoutEffect, useRef } from "react";
 
@@ -17,6 +17,7 @@ import {
   type ShortcutGroup,
   type ShortcutItem,
 } from "@/lib/keyboard-shortcuts";
+import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { shortcutGroupsForChords } from "@/lib/layout-chords";
@@ -36,6 +37,7 @@ export interface ShortcutRowModel {
   id: string;
   label: string;
   hint?: string;
+  wrapHint?: boolean;
   keys: string[];
   /** A second chord for the same row, after a grey slash. */
   altKeys?: string[];
@@ -53,6 +55,7 @@ export function shortcutSheetGroups(groups: readonly ShortcutGroup[], isMac: boo
     hint: item.id === "send-message" && newLine
       ? t("shortcuts.hint.sendNewLine", { keys: shortcutKeysForPlatform(newLine, isMac).join(" ") })
       : item.hint,
+    ...(item.wrapHint ? { wrapHint: true } : {}),
     keys: shortcutKeysForPlatform(item, isMac),
     ...(item.alt && shortcutKeysForPlatform(item.alt, isMac).length > 0 ? { altKeys: shortcutKeysForPlatform(item.alt, isMac) } : {}),
   });
@@ -108,9 +111,9 @@ function KeyCaps({ keys }: { keys: string[] }) {
 function ShortcutRow({ row }: { row: ShortcutRowModel }) {
   return (
     <li className="flex min-h-[34px] items-center justify-between gap-3 border-b-[0.5px] border-ink/[0.08] text-[14px] leading-5 text-ink last:border-transparent" data-shortcut={row.id}>
-      <span className="flex min-w-0 flex-wrap items-baseline gap-x-2 py-1.5 md:flex-nowrap md:overflow-hidden md:whitespace-nowrap md:py-0">
+      <span className={cn("flex min-w-0 flex-wrap items-baseline gap-x-2 py-1.5", !row.wrapHint && "md:flex-nowrap md:overflow-hidden md:whitespace-nowrap md:py-0")}>
         <span className="shrink-0">{row.label}</span>
-        {row.hint && <span className="min-w-0 text-[13px] leading-[18px] text-ink-tertiary md:truncate" data-shortcut-hint="">{row.hint}</span>}
+        {row.hint && <span className={cn("min-w-0 text-[13px] leading-[18px] text-ink-tertiary", !row.wrapHint && "md:truncate")} data-shortcut-hint="">{row.hint}</span>}
       </span>
       <span className="inline-flex shrink-0 items-center gap-1.5">
         <KeyCaps keys={row.keys} />
@@ -146,7 +149,7 @@ export function KeyboardShortcutsModal({ open, onClose }: KeyboardShortcutsModal
   const isMac = isMacPlatform();
   const sendKey = useSendKey();
   // the chords of the layout the person wears (#8697)
-  const chords = useInterfaceLayout().chords;
+  const { chords } = useInterfaceLayout();
   // #8718: the Dots theme adds its text size reset chord to the sheet
   const dots = useDotsWorn();
 
@@ -167,12 +170,12 @@ export function KeyboardShortcutsModal({ open, onClose }: KeyboardShortcutsModal
     <dialog
       ref={dialogRef}
       aria-labelledby="shortcuts-dialog-title"
-      className={`m-auto h-fit max-h-[min(820px,calc(100dvh-48px))] w-[calc(100%-32px)] ${DIALOG.width.xxl} overflow-hidden rounded-[14px] border border-border bg-app p-0 text-ink backdrop:bg-black/50`}
+      className={`m-auto h-fit max-h-[min(852px,calc(100dvh-48px))] w-[calc(100%-32px)] ${DIALOG.width.xxl} overflow-hidden rounded-[14px] border border-border bg-app p-0 text-ink backdrop:bg-black/50`}
       onCancel={(event) => { event.preventDefault(); onClose(); }}
       onKeyDown={(event) => event.stopPropagation()}
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
     >
-      <div className="relative flex max-h-[min(820px,calc(100dvh-48px))] flex-col">
+      <div className="relative flex max-h-[min(852px,calc(100dvh-48px))] flex-col">
         <DialogCloseButton label={t("shortcuts.close")} onClick={onClose} />
         <div className="flex shrink-0 items-center gap-2 pb-2 pl-5 pr-12 pt-4 md:pl-8">
           <h2 id="shortcuts-dialog-title" className="text-[15px] font-semibold leading-[22px] text-ink">

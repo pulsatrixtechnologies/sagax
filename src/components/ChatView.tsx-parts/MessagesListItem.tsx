@@ -1,3 +1,4 @@
+import { pressedOn, RowMessage } from "@/lib/pressed-message";
 import { StepBoundary, stepFallbackText, stepIdOf } from "../MessageBoundary";
 import { memo, useContext, use, type ReactNode } from "react";
 import { ChatBusyContext } from "@/components/MessageActions";
@@ -538,8 +539,11 @@ function MessagesListItem({
         return m.video && m.requested ? (
           <div className="flex justify-start">
             <VideoPlayerWidget
+              key={m.video.playbackUrl}
               video={m.video}
-              onRequestRefresh={(text) => dispatch({ type: "send", botId, threadId, text })}
+              // loads on Play, like a media link: its address may be the bot's own words
+              resolveSource={() => Promise.resolve(m.video ?? null)}
+              onRequestRefresh={(text) => dispatch({ type: "send", botId, threadId, text, ...pressedOn(threadId, m.id) })}
             />
           </div>
         ) : null;
@@ -619,7 +623,7 @@ function MessagesListItem({
       {dayAt !== undefined && <TranscriptDate at={dayAt} now={dateReference} />}
       {divider}
       <div className="contents" data-mid={m.id}>
-        {row}
+        <RowMessage value={m.id}>{row}</RowMessage>
         {m.followUpSuggestions?.length ? <WidgetSuggestions reply={m} /> : null}
         {m.memoryLean?.length ? <ReplyMemoryRefs entries={m.memoryLean} botId={botId} /> : null}
         {seenFaces && <SeenByRow faces={seenFaces} end time={formatTime} />}

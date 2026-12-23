@@ -252,6 +252,14 @@ const support: AcpSupport = {
   // its history, but its debug log does. Turn the log on (unless the person
   // turned it off) and read it while a prompt is quiet.
   transformEnv: (env) => {
+    // Node makes pipes nonblocking, but synchronous writes in the CLI
+    // cannot wait for drain. Restore blocking mode in this process only.
+    if (process.platform !== "win32") {
+      const setup = "for(const s of [process.stdout,process.stderr])s._handle?.setBlocking?.(true)";
+      const preload = "--import=data:text/javascript," + encodeURIComponent(setup);
+      const cleanup = "process.env.NODE_OPTIONS=process.env.NODE_OPTIONS.slice(0,-(import.meta.url.length+10))";
+      env.NODE_OPTIONS = (env.NODE_OPTIONS ?? "") + " " + preload + "%3B" + encodeURIComponent(cleanup);
+    }
     if (env.QWEN_DEBUG_LOG_FILE === undefined) env.QWEN_DEBUG_LOG_FILE = "1";
   },
   statusLog: { path: qwenDebugLogPath, parse: parseQwenLogLine },

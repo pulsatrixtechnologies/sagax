@@ -256,7 +256,13 @@ function ChartBlockComponent({ code, pending = false }: { code: string; pending?
         </ToolButton>
       </BlockHeader>
       {pending ? (
-        <p role="status" className="px-3 py-6 text-center text-[12px] text-ink-secondary">{t("rich.chart.pending")}</p>
+        // #10178: the plot's place is kept from the fence's first line. The
+        // pending block reserves the exact box the finished chart's SVG will
+        // take (the same 640x280 aspect at the same width), so the chart
+        // lands where the placeholder stood: no jump under the reader's eyes.
+        <div className="relative px-2 pt-2 pb-1" role="status" aria-label={t("rich.chart.pending")}>
+          <div aria-hidden="true" className="aspect-[640/280] w-full rounded bg-inset/40" />
+        </div>
       ) : !spec ? (
         <p role="alert" className="px-3 pt-2 text-[12px] text-danger">{t("rich.chart.invalid", { reason: parsed && "error" in parsed ? parsed.error : "" })}</p>
       ) : view === "table" ? (

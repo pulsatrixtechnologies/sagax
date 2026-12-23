@@ -164,7 +164,7 @@ export function inboxSkipAction(entry: InboxApproval): { type: "skipCard"; threa
 
 /** The store's own count of conversations waiting on the person: a change
  * there reloads the list at once instead of waiting for the next poll
- * (useInbox's `signal`; the tray and the duet layout's Tasks view). */
+ * (useInbox's `signal`). */
 export function inboxWaitingSignal(bots: readonly Bot[]): string {
   return bots
     .flatMap((bot) => (bot.tasks ?? []).filter((task) => task.activity === "waiting-on-you").map((task) => task.threadId))

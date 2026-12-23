@@ -14,6 +14,7 @@ import type { Action, Bot } from "@/state/store";
 vi.mock("./DesktopCapabilities", async (importOriginal) => ({
   ...await importOriginal<typeof import("./DesktopCapabilities")>(),
   useDesktopCapabilities: () => ({ capabilities: { dictation: { available: false }, host: { packaged: true, platform: "other" }, localComputer: { available: false } }, ready: true }),
+  useDesktopStrip: () => desktopStrip,
   useCaptionChrome: () => ({}),
 }));
 vi.mock("@/lib/analytics", () => ({ track: vi.fn() }));
@@ -36,6 +37,7 @@ const bot = {
   notifications: true, color: "orange", unread: false, messages: [], modelSelection: { instanceId: "test", model: "m" },
 } as unknown as Bot;
 
+let desktopStrip = false;
 let root: Root;
 let host: HTMLDivElement;
 const togglePanel = vi.fn();
@@ -57,6 +59,7 @@ function header() {
 }
 
 beforeEach(() => {
+  desktopStrip = false;
   localStorage.clear();
   vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
   togglePanel.mockReset();
@@ -72,6 +75,20 @@ afterEach(() => {
 });
 
 describe("the Dots layout's conversation", () => {
+  it.each(["button", "span"])("lets the name shrink inside the %s and reserves control space only once", (tag) => {
+    interfaceLayoutChoice.set("dots");
+    if (tag === "span") {
+      desktopStrip = true;
+      setUiLayout(hideInZone(getUiLayout(), "conversationHeader", "botPanel"));
+    }
+    header();
+    const head = $(`[data-ui-movable="title"] > ${tag}`)!;
+    expect(head.classList.contains("max-w-[200px]")).toBe(true);
+    expect(head.classList.contains("min-w-0")).toBe(true);
+    expect(head.lastElementChild?.classList.contains("max-w-full")).toBe(true);
+    expect(head.closest("[data-chat-header-center]")?.classList.contains("@max-[30rem]/chathead:[--header-controls-reserve:0px]")).toBe(true);
+  });
+
   // Lot D5b review (#8358): the profile and "…" are the header zone's
   // botPanel and exportMenu, so they come in the zone's order (its default:
   // the panel first) and wear the zone's ids, which the Customize mode moves
@@ -132,8 +149,54 @@ describe("the Dots layout's conversation", () => {
     const meet = $("[data-dots-meet]")!;
     expect(meet.querySelector('[data-testid="transcript-date"]')).not.toBeNull();
     expect(meet.querySelector("[data-chat-bubble]")?.textContent).toContain(bot.title);
+    expect(bot.messages).toEqual([]);
     expect(meet.textContent).toContain("Iris");
     expect(meet.textContent).toContain("I look after the servers.");
+  });
+
+  it("keeps the advanced welcome a named reply and refreshes its date", () => {
+    interfaceLayoutChoice.set("dots");
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date(2026, 5, 1, 23, 59));
+      draw(createElement(EmptyChat, { bot }));
+      const date = $('[data-testid="transcript-date"]')!;
+      const before = date.textContent;
+      expect($('[data-dots-meet] [role="article"]')?.getAttribute("aria-label")).toBe("Message from Iris");
+      expect($("[data-dots-meet] :is(button, [role=button], input)")).toBeNull();
+      act(() => vi.advanceTimersByTime(60_000));
+      expect(date.textContent).not.toBe(before);
+      expect(date.textContent).toContain("Today");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reads one short plain sentence and ignores stale projects and empty titles", () => {
+    interfaceLayoutChoice.set("dots");
+    const profile = { ...bot, title: "  ", projects: [], tasks: [{ threadId: bot.threadId, title: "", projectId: "gone", createdAt: 1, updatedAt: 1 }] };
+    const greet = (description: string) => {
+      draw(createElement(EmptyChat, { bot: { ...profile, description } }));
+      return $("[data-chat-bubble]")!.textContent!;
+    };
+    expect(greet("I manage **servers**. More.")).toContain("servers. Tell me");
+    expect(greet("Need help?")).not.toContain("?");
+    const long = greet("**Help** with [tickets](https://example.org) and `reports` ".repeat(40));
+    expect(long).toContain("Help with tickets and reports");
+    expect(long).not.toMatch(/[*`]|https/);
+    expect(long).toContain("… Tell me");
+    expect(long.length).toBeLessThan(280);
+  });
+
+  it("separates a French profile without punctuation from a free-form role", () => {
+    interfaceLayoutChoice.set("dots");
+    setLocale("fr");
+    try {
+      draw(createElement(EmptyChat, { bot: { ...bot, title: "**Dev Ops**", description: "Je m’occupe des serveurs" } }));
+      expect(host.textContent).toContain("Je m’occupe des serveurs. Mon rôle, c’est « Dev Ops ». Je peux t’aider");
+    } finally {
+      setLocale("en");
+    }
   });
 
   it("updates the suggestion with the current project only, without writing a message", () => {

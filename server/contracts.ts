@@ -11,7 +11,7 @@ import type { ToolScope } from "../shared/tool-scope.ts";
 import type { EffortLevel, WireBot } from "../shared/wire.ts";
 import type { HarnessCommand } from "../shared/harness-commands.ts";
 import type {
-  DriverKind, InstanceId, ModelVariantOption, RuntimeEventListener, ThreadId, TurnId,
+  DriverKind, InstanceId, RuntimeEventListener, ThreadId, TurnId,
 } from "../shared/runtime-events.ts";
 import type { ProviderIcon } from "../shared/provider-icon.ts";
 import type { ModelListIssue } from "../shared/azure-openai.ts";
@@ -233,6 +233,9 @@ export interface SendTurnInput extends Pick<WireBot, "maxReplyActions"> {
    * level for every engine. */
   approvalModeNow?: () => ApprovalMode;
   /** Works for a phone call whose line is asked before each operation (server/voice/call-line-check.ts): nothing that runs one is pre-allowed. */ callLine?: true;
+  /** Answers a line nothing proves the sender of (server/turns/unproven-turn.ts), beside `callLine`: nothing of another
+   * server is pre-allowed either, and a sandbox of the engine's own only reads, so each action is a card in the app. */
+  asksEach?: true;
   /** Fresh owner selection, independent of execution approval and resume state. */
   toolScope?: ToolScope;
   /** A guest drives this turn on an OMB Cloud home: it runs with no shell
@@ -612,6 +615,9 @@ export interface ProviderAdapter {
        * so it stops asking about this operation for the rest of the
        * session. The app keeps no grant of its own. source "auto": Sagax itself (an approval rule); absent: the person. */
       always?: boolean; source?: "auto";
+      /** The person gave this answer themselves, on the card (answerRequest). A connected server's form
+       * accepts no other: a mode's pick or a note of Sagax's is declined there. */
+      byPerson?: true;
     },
   ): Promise<RequestOutcome>;
   /** Deliver a user message into the RUNNING turn on this thread. Only
@@ -784,7 +790,7 @@ export interface ModelCatalog {
    * (`capabilities` on /v1/models), ids by use; only chat models are in
    * `options`. Absent: it announces none (an older client ignores it). */
   uses?: AnnouncedModels;
-  options: Array<{
+  options: Array<import("./model-selection-options.ts").ModelSelectionOptions & {
     id: string;
     label: string;
     custom?: boolean;
@@ -824,14 +830,6 @@ export interface ModelCatalog {
      * default among them), when it offers more than one; the person picks
      * one (shared/context-size.ts). Absent: the one size above. */
     contextWindows?: number[];
-    /** Discovery hints; the native session revalidates these before each turn. */
-    variants?: ModelVariantOption[];
-    /** Reasoning levels this model takes, as its engine reports them
-     * (shared/model-capabilities.ts). `[]`: no effort control. Absent:
-     * unknown, the driver's `capabilities.effortLevels` apply. */
-    effortLevels?: EffortLevel[];
-    /** The level the engine runs this model at when none is sent. */
-    defaultEffort?: EffortLevel;
   }>;
 }
 

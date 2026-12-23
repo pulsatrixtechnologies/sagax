@@ -1185,11 +1185,12 @@ class Session(
 
     // MARK: - Actions
 
-    suspend fun send(text: String, to: Chat) {
+    /** [typed]: the person wrote the words; a command's or a chip's own prompt leaves it out. */
+    suspend fun send(text: String, to: Chat, typed: Boolean = false) {
         perform {
             val receipt = when (to) {
-                is Chat.BotChat -> it.sendToBot(to.bot.id, text, to.threadId)
-                is Chat.RoomChat -> it.sendToRoom(to.room.id, text, to.threadId)
+                is Chat.BotChat -> it.sendToBot(to.bot.id, text, to.threadId, typed = typed)
+                is Chat.RoomChat -> it.sendToRoom(to.room.id, text, to.threadId, typed)
             }
             record(receipt, text, to.threadId)
         }
@@ -1272,7 +1273,7 @@ class Session(
      * delay can move the message elsewhere. Callers only clear their draft when
      * this returns true.
      */
-    suspend fun send(text: String, attachments: List<PendingMessageAttachment>, to: Chat): Boolean {
+    suspend fun send(text: String, attachments: List<PendingMessageAttachment>, to: Chat, typed: Boolean = false): Boolean {
         val activeClient = client ?: run {
             _actionError.value = "This computer is offline."
             return false
@@ -1327,7 +1328,7 @@ class Session(
                 urls = emptyList(),
                 attachments = uploaded,
             )
-            val receipt = activeClient.send(message, destination, sendId)
+            val receipt = activeClient.send(message, destination, sendId, typed = typed)
             // The row shows what was typed, not what was sent: `message`
             // carries the <attached-file …> tags the harness reads, and a
             // held message is a person's own words waiting, not transport.
@@ -1534,6 +1535,8 @@ class Session(
         card: OptionCard,
         choice: String,
         rememberingPermission: Boolean = true,
+        /** The whole request was on the screen that answers. */
+        read: Boolean = false,
     ) {
         val requestId = card.requestId ?: return
         if (
@@ -1548,7 +1551,7 @@ class Session(
             requestId = requestId,
             choice = choice,
             isPermission = card.isPermission,
-            reviewedSha256 = card.skillRequest?.reviewedSha256,
+            reviewedSha256 = card.skillRequest?.reviewedSha256 ?: card.reviewPrint.takeIf { read },
         )
     }
 
@@ -2441,6 +2444,7 @@ class Session(
                 text = words,
                 threadId = threadId,
                 busyMode = if (steer) "steer" else null,
+                typed = true,
             )
             currentCoroutineContext().ensureActive()
             _connection.value?.id == connectionId
@@ -2527,7 +2531,7 @@ class Session(
      * over as soon as either its response or its stream frames land. A failed
      * edit simply drops the stand-in, so the old branch returns.
      */
-    suspend fun edit(message: Message, forBot: Bot, text: String) {
+    suspend fun edit(message: Message, forBot: Bot, text: String, typed: Boolean = false) {
         if (client == null) return
         val threadId = forBot.threadId
         val connectionId = _connection.value?.id
@@ -2535,7 +2539,7 @@ class Session(
         _state.update { it.copy(pendingEdits = it.pendingEdits + (threadId to pending)) }
         try {
             perform { activeClient ->
-                val fork = activeClient.edit(forBot.id, message.id, text, threadId, pending.requestId)
+                val fork = activeClient.edit(forBot.id, message.id, text, threadId, pending.requestId, typed)
                 if (fork != null && _connection.value?.id == connectionId) {
                     _state.update { it.adoptEdit(fork, threadId, expectedPending = pending) }
                 }

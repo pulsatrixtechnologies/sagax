@@ -7,7 +7,11 @@ import { createElement, type Dispatch } from "react";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { initialState, StoreProvider, useStore, type Action, type AppState, type Bot, type Message } from "./store";
+import { initialState, openBot, StoreProvider, useStore, type Action, type AppState, type Bot, type Message } from "./store";
+import { openBotConversationActions } from "@/components/thread-home";
+import { landOnSearchHit } from "@/lib/focus-message";
+import { setShowThreads, useShowThreads } from "@/lib/thread-preferences";
+import { TopicDrawer } from "@/components/TopicDrawer";
 import { useThreadPrefetch } from "./thread-prefetch";
 import type { ThreadPrefetcher } from "@/lib/thread-page-cache";
 
@@ -60,7 +64,7 @@ beforeEach(() => {
   pending = new Map();
   requests = vi.fn<typeof fetch>((path) => {
     const key = String(path);
-    if (!key.startsWith("/api/bots/B/tasks/") && !key.startsWith("/api/threads/")) return new Promise(() => {});
+    if (!key.startsWith("/api/bots/B/tasks") && !key.startsWith("/api/threads/")) return new Promise(() => {});
     const waiting = deferred();
     pending.set(key.split("?")[0]!, waiting);
     return waiting.promise;
@@ -135,4 +139,67 @@ describe("thread switching from the page cache", () => {
     expect(bot().switchPreview).toBeUndefined();
     expect(bot().threadId).toBe("one");
   });
+});
+
+it("opens the chosen topic's transcript and then the empty server-created topic", async () => {
+  try {
+    await act(async () => {
+      setShowThreads(true);
+      root.render(createElement(StoreProvider, null, createElement(Probe), createElement(TopicDrawer, { close: vi.fn() })));
+    });
+    const buttons = () => host.querySelectorAll<HTMLButtonElement>("aside button");
+    expect(document.activeElement).toBe(buttons()[1]);
+    await act(async () => buttons()[2]!.click());
+    await answer("/api/bots/B/tasks/two", { bot: scout("two", [message("m2", "second thread")]) });
+    expect(bot().threadId).toBe("two");
+    expect(bot().messages.map(item => item.text)).toEqual(["second thread"]);
+    expect(buttons()[2]?.getAttribute("aria-current")).toBe("true");
+
+    await act(async () => buttons()[0]!.click());
+    const created = scout("three", []);
+    created.tasks!.push({ threadId: "three", title: "", createdAt: 3 });
+    await answer("/api/bots/B/tasks", { bot: created });
+    expect(bot().threadId).toBe("three");
+    expect(bot().messages).toEqual([]);
+    expect(buttons()[2]?.getAttribute("aria-current")).toBe("true");
+  } finally {
+    act(() => setShowThreads(false));
+  }
+});
+
+it("search lands on an older thread and Tasks and call setup keep it open", async () => {
+  let threads = false;
+  function Preference() {
+    threads = useShowThreads();
+    return null;
+  }
+  try {
+    await act(async () => {
+      setShowThreads(true);
+      root.render(createElement(StoreProvider, null, createElement(Probe), createElement(Preference)));
+      dispatch({ type: "taskSwitched", bot: scout("two", [message("m2", "newer")]) });
+    });
+    expect(threads).toBe(true);
+    expect(bot().threadId).toBe("two");
+    await act(async () => {
+      const landing = landOnSearchHit({
+        botId: "B", name: "Scout", threadId: "one", messageId: "m1", role: "user", kind: "text", at: 1,
+        snippet: "first thread", matchStart: 0, matchLength: 5, onActivePath: true,
+      }, seen, dispatch, threads);
+      await vi.waitFor(() => expect(pending.has("/api/bots/B/tasks/one")).toBe(true));
+      pending.get("/api/bots/B/tasks/one")!.resolve(response({ bot: scout("one", [message("m1", "first thread")]) }));
+      await landing;
+    });
+    expect(seen.focusMessage).toMatchObject({ threadId: "one", messageId: "m1" });
+    expect(bot().threadId).toBe("one");
+    await act(async () => {
+      for (const action of openBotConversationActions(bot(), threads)) dispatch(action);
+      openBot(dispatch, bot(), threads);
+    });
+    expect(bot().threadId).toBe("one");
+    expect(bot().switchingTo).toBeUndefined();
+    expect(calls().some(call => call.includes("/tasks/two"))).toBe(false);
+  } finally {
+    act(() => setShowThreads(false));
+  }
 });

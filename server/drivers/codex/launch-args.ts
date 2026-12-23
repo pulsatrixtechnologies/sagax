@@ -4,7 +4,7 @@ import { homedir } from "node:os";
 import { isAbsolute, join } from "node:path";
 import type { ProviderSnapshot, SendTurnInput, TurnAccessInput } from "../../contracts.ts";
 import { splitCliString } from "../../env-path.ts";
-import { enginesPrefix, isAppInstalledCli, npmEngineUpdateCommand } from "../../engines/engine-install.ts";
+import { enginesPrefix, isAppInstalledCli, npmEngineUpdateCommand, windowsUpdateCommand } from "../../engines/engine-install.ts";
 import { pinnedNpmVersion } from "../../engines/pinned-npm-version.ts";
 import { deniedNativeSkills } from "../../skills/native-skill-choices.ts";
 import { codexVersionBehind, readLatestCodexRelease } from "../codex-release.ts";
@@ -24,11 +24,9 @@ export function codexUpdateCommand(cli: string, platform: NodeJS.Platform = proc
   const tokens = trimmed.includes(" ") && existsSync(trimmed)
     ? [trimmed]
     : splitCliString(trimmed);
-  const quote = platform === "win32"
-    ? (token: string) => `'${token.replaceAll("'", "''")}'`
-    : (token: string) => `'${token.replaceAll("'", `'\\''`)}'`;
-  const command = (tokens.length > 0 ? tokens : [trimmed]).map(quote).join(" ");
-  return platform === "win32" ? `& ${command} update` : `${command} update`;
+  const argv = tokens.length > 0 ? tokens : [trimmed];
+  if (platform === "win32") return windowsUpdateCommand(argv, " update");
+  return argv.map(token => `'${token.replaceAll("'", "'\\''")}'`).join(" ") + " update";
 }
 
 /** Codex's npm package: the one CodexDriver's install descriptor names. */
@@ -193,11 +191,13 @@ export function codexDisabledNativeSkillArgs(botId: string | undefined, env: Rec
 
 /** Guest confinement and per-bot native skill disables for one Codex turn. */
 export function codexTurnConfigArgs(
-  turn: Pick<SendTurnInput, "guestConfined" | "botId">,
+  turn: Pick<SendTurnInput, "guestConfined" | "asksEach" | "botId">,
   env: Record<string, string | undefined>,
 ): string[] {
   return [
     ...(turn.guestConfined ? GUEST_CONFINED_CODEX_ARGS : []),
+    // its search opens no live page the words of a text could name (it runs unasked, beside a sandbox that reads)
+    ...(turn.asksEach && !turn.guestConfined ? ["-c", 'web_search="cached"'] : []),
     ...codexDisabledNativeSkillArgs(turn.botId, env),
   ];
 }

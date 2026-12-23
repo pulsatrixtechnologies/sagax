@@ -37,14 +37,18 @@ export function useMcpServerAuth(args: {
   /** The server whose sign-in this panel is waiting on, if any: other row
    * actions wait for it. */
   const signingIn = Object.keys(waiting).find((name) => waiting[name]) ?? null;
-  const whopServer = servers?.find((server) => isRemoteMcpListing(server) && isWhopServer(server));
-  const whopConnected = Boolean(whopServer?.enabled && isRemoteMcpListing(whopServer) && whopServer.auth === "connected");
+  const whopServers = servers?.filter((server) => isRemoteMcpListing(server) && isWhopServer(server));
+  const activeWhop = whopServers?.find((server) => server.enabled && isRemoteMcpListing(server) && server.auth === "connected");
+  const whopServer = activeWhop ?? whopServers?.[0];
+  const whopConnected = Boolean(activeWhop);
   /** Whop is switched on only once its sign-in landed and its tools listed:
    * the names whose sign-in should finish that way, and the running check. */
   const enableAfterSignIn = useRef(new Set<string>());
   const whopCheck = useRef<AbortController | null>(null);
   const [whopLoading, setWhopLoading] = useState(false);
   const afterSignIn = useRef<(name: string) => Promise<void>>(async () => {});
+  /** A test the sign-in interrupted runs again once it lands. */
+  const testAfterSignIn = useRef<(name: string) => Promise<void>>(async () => {});
 
   useEffect(() => {
     const pending = waiters.current;
@@ -101,10 +105,12 @@ export function useMcpServerAuth(args: {
             }
             setNotice({ key: "mcp.oauth.done", params: { name } });
             await reloadQuietly();
+            await testAfterSignIn.current(name);
           } else if (!status.pending) {
             stopWaiting(name);
             enableAfterSignIn.current.delete(name);
-            if (status.authError) setOauthError((current) => ({ ...current, [name]: String(status.authError) }));
+            // Still needed and no reason given: the waiting sign-in expired.
+            if (status.auth !== "none") setOauthError((current) => ({ ...current, [name]: status.authError ? String(status.authError) : { key: "mcp.oauth.timedOut" } }));
             await reloadQuietly();
           }
         } catch {
@@ -114,6 +120,11 @@ export function useMcpServerAuth(args: {
     }, SIGN_IN_POLL_MS);
     waiters.current.set(name, { timer, until });
   }, [reloadQuietly, stopWaiting]);
+
+  /** Watch a waiting sign-in this panel did not start (a reload, another window). */
+  const followSignIn = (name: string) => {
+    if (!waiters.current.has(name)) waitForSignIn(name, "default");
+  };
 
   // The callback page tells same-origin windows the outcome at once.
   useEffect(() => {
@@ -241,7 +252,7 @@ export function useMcpServerAuth(args: {
     if (!servers || busy !== null || signingIn !== null) return;
     setError(null);
     setNotice(null);
-    const existing = servers.find((server) => isRemoteMcpListing(server) && isWhopServer(server));
+    const existing = whopServer;
     if (existing) {
       setProbe((current) => {
         const next = { ...current };
@@ -288,7 +299,7 @@ export function useMcpServerAuth(args: {
 
   return {
     oauthError, waiting, signingIn, clientDraft, setClientDraft, forgetClientDraft,
-    stopWaiting, reloadQuietly, waitForSignIn, signIn, signOut,
+    stopWaiting, reloadQuietly, waitForSignIn, signIn, signOut, testAfterSignIn, followSignIn,
     whopServer, whopConnected, whopLoading, connectWhop, cancelWhop,
   };
 }

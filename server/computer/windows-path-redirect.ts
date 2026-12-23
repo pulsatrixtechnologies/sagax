@@ -52,7 +52,11 @@ export function moveAutoTurnToWindowsPath(
 ): { ok: boolean; text?: string } | null {
   if (!autoState) return null;
   const threadId = capability.threadId;
-  if (!windowsPathRedirect(autoState, Boolean(deps.ownerId && deps.desktopConnected(deps.ownerId)), argumentsValue)) return null;
+  // A path quoted in the file contents says nothing about where to write it.
+  const destination = toolName === "write_file"
+    ? (argumentsValue as { path?: unknown } | null)?.path
+    : argumentsValue;
+  if (!windowsPathRedirect(autoState, Boolean(deps.ownerId && deps.desktopConnected(deps.ownerId)), destination)) return null;
   // Which of their machines the work runs on: the one their words already
   // named, else the one that is connected. Never a second machine silently:
   // an offline row is said, as computer_select says it. A machine set to

@@ -78,7 +78,8 @@ function live(element: HTMLElement) {
   return element.isConnected && !element.closest(blocked);
 }
 
-function hit(element: HTMLElement) {
+/** `aside` reads past the strip the composer floats over the thread. */
+function hit(element: HTMLElement, aside = false) {
   const { left, top, width, height } = element.getBoundingClientRect();
   if (width <= 0 || height <= 0) return null;
   const document = element.ownerDocument;
@@ -86,23 +87,16 @@ function hit(element: HTMLElement) {
   const y = top + height / 2;
   if (element.closest(rescue)) return document.elementFromPoint?.(x, y) ?? null;
   // The confirm dialog's own layer is skipped: it covers the viewport by
-  // design and says nothing about what is behind it (#8497).
-  // The strip floats over the end of the transcript. It is no cover only
-  // while the reader rests, or where this control is really clear of the
-  // strip. The spacer's room is not a rest: a reader who scrolls up inside
-  // it, by less than the strip, leaves the rest and the card slides under
-  // the strip. Counted as no cover there, the strip held the card nowhere
-  // (#8533). A reader who scrolled away keeps the strip as a cover.
-  const viewport = element.closest<HTMLElement>(pane);
-  const yields = Boolean(viewport && (readerRests(viewport) || clearOfStrip(element)));
+  // design and says nothing about what is behind it (#8497). The strip is
+  // skipped where this control is clear of it.
+  const yields = aside || Boolean(element.closest(pane) && clearOfStrip(element));
   return document.elementsFromPoint?.(x, y).find((candidate) =>
     !candidate.closest(rescue) && !candidate.closest(modalOverlay) && !(yields && candidate.closest(strip)),
   ) ?? null;
 }
 
-/** The reader rests where a card under the strip stays answered in the thread.
- * The pane has not been scrolled, or the end of the log is flush with the pane.
- * The room kept after the log is not a rest. */
+/** The reader rests: the pane has not been scrolled, or the end of the log is
+ * flush with the pane. The room kept after the log is not a rest. */
 function readerRests(viewport: HTMLElement) {
   const log = viewport.querySelector<HTMLElement>('[role="log"]');
   if (!log) return false;
@@ -110,6 +104,39 @@ function readerRests(viewport: HTMLElement) {
   if (slack < -BOTTOM_FOLLOW_THRESHOLD) return false;
   if (slack <= BOTTOM_FOLLOW_THRESHOLD) return true;
   return viewport.scrollTop <= BOTTOM_FOLLOW_THRESHOLD;
+}
+
+/** The strip height each pane has already made room for. */
+const clearedStrips = new WeakMap<HTMLElement, number>();
+
+/** The pane moved, or had nothing to move, for the strip at this height. A
+ * card still under the strip goes to the strip from here on. */
+export function stripCleared(overlay: HTMLElement, height: number) {
+  clearedStrips.set(overlay, height);
+  if (stopWatching) requestSample();
+}
+
+/** Whether a card under the strip stays answered in the thread all the same.
+ * Only for a reader at rest, and only in two cases (#8393):
+ * - the strip just grew over a card answered in the thread, and the pane is
+ *   about to move that card clear of it;
+ * - the strip holds nothing but cards that are free without it, so it leaves
+ *   as soon as they are handed back.
+ * A reader can scroll back to a rest, where nothing moves. Any other card
+ * under the strip is then the strip's to hold: it is never held nowhere. */
+function stripYields(element: HTMLElement, id: string) {
+  const viewport = element.closest<HTMLElement>(pane);
+  const scope = element.closest(column);
+  const overlay = scope?.querySelector<HTMLElement>(strip);
+  if (!viewport || !scope || !overlay || !readerRests(viewport)) return false;
+  const cleared = clearedStrips.get(overlay);
+  const growing = cleared !== undefined && Math.ceil(overlay.getBoundingClientRect().height) > cleared;
+  if (growing && snapshot.locations.get(id)?.element === element) return true;
+  // a pinned question is a section of its own: the strip stays for it
+  if (Array.from(overlay.children).some((child) => child.tagName === "SECTION")) return false;
+  const held = [...snapshot.locations].filter(([, location]) => location.fallback && location.element.closest(column) === scope);
+  return held.length > 0 && held.every(([key]) => [...sources.values()].some((source) =>
+    !source.fallback && source.ids.includes(key) && source.element.closest(column) === scope && live(source.element) && onScreen(source.element, true)));
 }
 
 /** This control sits above the strip, so the strip is not over it. */
@@ -125,7 +152,7 @@ function clearOfStrip(element: HTMLElement) {
  * end, or anywhere in the room kept after the log for the strip. The nudge
  * that keeps a card clear of the strip reads this. Read from the layout, never
  * from the follow flag: a clamp can switch that flag off while the reader has
- * not moved. The probe does not use this wider reading: see `readerRests`. */
+ * not moved. The probe does not use this wider reading: see `stripYields`. */
 export function restsAtEnd(viewport: HTMLElement) {
   const log = viewport.querySelector<HTMLElement>('[role="log"]');
   return Boolean(log && log.getBoundingClientRect().bottom <= viewport.getBoundingClientRect().bottom + BOTTOM_FOLLOW_THRESHOLD);
@@ -133,20 +160,51 @@ export function restsAtEnd(viewport: HTMLElement) {
 
 /** Probe the real controls at their laid-out positions. The inactive set
  * keeps its geometry, but stays invisible and inert outside this sync read. */
-function onScreen(element: HTMLElement) {
+function onScreen(element: HTMLElement, aside = false) {
   const group = element.querySelector<HTMLElement>("[data-approval-buttons]");
   if (!group) return false;
   const buttons = group.querySelectorAll<HTMLElement>(
     'button:not(:disabled):not([data-x-draft] button), [data-x-discard]:not(:disabled), [data-x-post-button]:not(:disabled)',
   );
   if (!buttons.length) return false;
+  // a request read before it is confirmed, in a pane that leaves it two or
+  // three lines: the copy over the composer takes the pane instead. The box's
+  // height is the pane's, whichever copy has the card, so this never turns back
+  const request = element.querySelector<HTMLElement>("[data-request-text]");
+  if (request && request.clientHeight < 80 && request.scrollHeight > request.clientHeight) return false;
   const inert = group.hasAttribute("inert");
   if (inert) group.removeAttribute("inert");
   try {
-    return Array.from(buttons).every((button) => button.contains(hit(button)));
+    return Array.from(buttons).every((button) => button.contains(hit(button, aside)));
   } finally {
     if (inert) group.setAttribute("inert", "");
   }
+}
+
+/** The strip's room lets the pane sit lower than the end of the log. When the
+ * strip leaves, the pane falls back by what it uses of that room, and the card
+ * with it. A card the strip holds is handed back only when nothing covers the
+ * place it falls to; handed back on its raised place alone, a notice over the
+ * card made the strip come and go on every frame (#8393). */
+function freeWithoutStrip(element: HTMLElement) {
+  const viewport = element.closest<HTMLElement>(pane);
+  const overlay = element.closest(column)?.querySelector<HTMLElement>(strip);
+  if (!viewport || !overlay) return true;
+  const below = viewport.scrollHeight - viewport.clientHeight - viewport.scrollTop;
+  const fall = overlay.getBoundingClientRect().height - Math.max(0, below);
+  if (fall <= 0) return true;
+  return Array.from(element.querySelectorAll<HTMLElement>("[data-approval-buttons] button:not(:disabled)")).every((button) => {
+    const { left, top, width, height } = button.getBoundingClientRect();
+    const over = button.ownerDocument.elementsFromPoint?.(left + width / 2, top + height / 2 + fall)
+      .find((candidate) => !candidate.closest(rescue) && !candidate.closest(modalOverlay) && !candidate.closest(strip));
+    return !over || viewport.contains(over);
+  });
+}
+
+/** Whether the thread's own card takes the answer. */
+function answersInThread(element: HTMLElement, id: string) {
+  if (!onScreen(element) && !(stripYields(element, id) && onScreen(element, true))) return false;
+  return !snapshot.locations.get(id)?.fallback || freeWithoutStrip(element);
 }
 
 function frontLayers() {
@@ -211,7 +269,7 @@ function publish({ deferFallback = false } = {}) {
     for (const id of source.ids) {
       if (answered.has(id) || locations.get(id)?.fallback === false) continue;
       const choice = choices.get(id);
-      if (!choice || (choice.surface === surface && onScreen(element))) {
+      if (!choice || (choice.surface === surface && answersInThread(element, id))) {
         locations.set(id, source);
         jumps.delete(id);
       } else if (choice.surface === surface && !destinations.get(choice.source.element)?.floating) {

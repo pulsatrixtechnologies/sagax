@@ -1,6 +1,8 @@
 // @ts-nocheck
 // #1388 wave 4 step 3: runGroupMemberTurn phase. Never imports server/index.ts.
 import type { GroupMemberTurnHost } from "./group-member-turn-types.ts";
+import { UNPROVEN_ENGINE_REFUSAL } from "../mail/bot-inbound-mail.ts";
+import { confinedEngineTurn } from "./unproven-turn.ts";
 import { NO_ENGINE_PERSON } from "../bots/bot-engine.ts";
 import { followHostModel } from "../machine-turn-model.ts";
 import { noteGroupTurn } from "../room-round-turns.ts";
@@ -194,10 +196,14 @@ export function createPrepareGroupMemberTurn(host: GroupMemberTurnHost) {
   const roomModelRefusal = modelSwitchRefusal(roomSelection.instanceId, roomSelection.model, effectiveBotOwner(bot));
   // A room turn a guest drives on a Cloud home is confined like a guest's
   // own conversation, or refused on an engine that cannot be.
-  if (!groupSpeakers.has(threadId)) guestDrivenTurns.delete(threadId);
-  const roomGuestConfined = cloudGuestDriven(threadId) || cloudGuestDrivenHandoff(orchestration?.roomHandoffId) || botmailConfined(threadId);
-  const roomGuestRefusal = roomGuestConfined && instance?.adapter.capabilities.guestTurns !== "confined"
-    ? (cloudGuestDriven(threadId) || !botmailConfined(threadId) ? guestEngineRefusal(threadId) : BOTMAIL_ENGINE_REFUSAL) : undefined;
+  if (!groupSpeakers.has(threadId)) { guestDrivenTurns.delete(threadId); host.unprovenTurns?.delete(threadId); }
+  // work a text's turn handed to this room asks before each action, as that turn does (index-leaves/botmailConfined.ts)
+  const roomUnprovenBy: string | null = botmailConfined.handedOn?.(orchestration?.roomHandoffId) ?? botmailConfined.unprovenBy?.(threadId) ?? null;
+  const roomGuestConfined = cloudGuestDriven(threadId) || cloudGuestDrivenHandoff(orchestration?.roomHandoffId) || roomUnprovenBy !== null || botmailConfined(threadId);
+  const roomEngineConfinement = instance ? confinedEngineTurn(instance, roomGuestConfined, roomUnprovenBy !== null && !cloudGuestDriven(threadId) && (!botmailConfined(threadId) || botmailConfined.cards(threadId))) : "none";
+  const roomGuestRefusal = roomEngineConfinement !== "refused" ? undefined
+    : roomUnprovenBy !== null ? UNPROVEN_ENGINE_REFUSAL
+    : cloudGuestDriven(threadId) || !botmailConfined(threadId) ? guestEngineRefusal(threadId) : BOTMAIL_ENGINE_REFUSAL;
   if (!instance || roomPolicyRefusal || roomModelRefusal || roomGuestRefusal) {
     message = roomPolicyRefusal ?? roomModelRefusal ?? roomGuestRefusal ?? (namesEngine(roomSelection) ? `${bot.name}'s model is unavailable` : NO_ENGINE_PERSON);
     store.appendMessage(threadId, {
@@ -278,9 +284,11 @@ export function createPrepareGroupMemberTurn(host: GroupMemberTurnHost) {
     speakerPrincipalId: roomSpeakerId,
     roomCreatorPrincipalId: group.createdBy ?? group.humanIds?.[0]
   });
-  turnSpeakers.set(threadId, roomAccessSpeaker);
+  // work a routine without the saved secrets handed to this room (index-leaves/botmailConfined.ts)
+  turnSpeakers.set(threadId, !roomSpeakerId && botmailConfined.withheldHandoff?.(orchestration?.roomHandoffId) ? { ...roomAccessSpeaker, withoutSecrets: true } : roomAccessSpeaker);
   turnSpeakerPrincipals.set(threadId, roomPrincipal ?? "");
   if (roomGuestConfined) guestDrivenTurns.set(threadId, internalGeneration);
+  if (roomUnprovenBy) host.unprovenTurns?.set(threadId, { generation: internalGeneration, source: roomUnprovenBy });
   // A room turn is never provably the owner's alone (server/lending-memory.ts).
   const resourceOwner: TurnOwner = { threadId, generation: internalGeneration };
   turnResourceOwners.set(threadId, resourceOwner);
@@ -300,6 +308,7 @@ export function createPrepareGroupMemberTurn(host: GroupMemberTurnHost) {
     ctx.resourceOwner = resourceOwner;
     ctx.roomAccessSpeaker = roomAccessSpeaker;
     ctx.roomGuestConfined = roomGuestConfined;
+    ctx.roomEngineConfinement = roomEngineConfinement;
     ctx.roomPrincipal = roomPrincipal;
     ctx.roomRoutine = roomRoutine;
     ctx.roomSpeakerId = roomSpeakerId;

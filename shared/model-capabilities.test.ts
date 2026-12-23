@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  announcedImageInput, announcedModelEffortFacts, effectiveEffort, effortAcceptedByModel, effortForModel, fastBaseOf, fastTwinOf, modelDefaultEffort,
+  announcedAudioFacts, announcedImageInput, announcedModelEffortFacts, effectiveEffort, effortAcceptedByModel, effortForModel, fastBaseOf, fastTwinOf, modelDefaultEffort,
   modelEffortLevels, modelNativeEffortLevels, parseModelEffortFacts,
 } from "./model-capabilities.ts";
 import { STATIC_GROK_MODELS, GROK_EFFORT_LEVELS } from "../server/drivers/acp/grok.ts";
@@ -112,6 +112,28 @@ describe("what a server announces on its own model list", () => {
     expect(announcedImageInput({ id: "demo", architecture: { input_modalities: ["text", "image"] } })).toBe(true);
     for (const row of [undefined, null, "demo", {}, { architecture: "text" }, { architecture: {} }, { architecture: { input_modalities: "image" } }]) {
       expect(announcedImageInput(row)).toBeUndefined();
+    }
+  });
+
+  it("reads audio modalities from an OpenAI-compatible row, which names input only", () => {
+    expect(announcedAudioFacts({ id: "demo", architecture: { input_modalities: ["text", "audio"] } })).toEqual({ listens: true });
+    expect(announcedAudioFacts({ id: "demo", architecture: { input_modalities: ["text", "image"] } })).toEqual({ listens: false });
+  });
+
+  it("reads audio modalities from an xAI row, which names both directions", () => {
+    expect(announcedAudioFacts({ id: "demo", input_modalities: ["text", "image", "audio"], output_modalities: ["text", "audio"] })).toEqual({ listens: true, speaks: true });
+    expect(announcedAudioFacts({ id: "demo", input_modalities: ["text", "image"], output_modalities: ["text"] })).toEqual({ listens: false, speaks: false });
+    expect(announcedAudioFacts({ id: "demo", output_modalities: ["text", "audio"] })).toEqual({ speaks: true });
+  });
+
+  it("reads audio modalities from a models.dev catalog row", () => {
+    expect(announcedAudioFacts({ id: "demo", modalities: { input: ["text", "audio"], output: ["text", "audio"] } })).toEqual({ listens: true, speaks: true });
+    expect(announcedAudioFacts({ id: "demo", modalities: { input: ["text", "audio"], output: ["text"] } })).toEqual({ listens: true, speaks: false });
+  });
+
+  it("leaves a row that names no modalities unknown, in both directions", () => {
+    for (const row of [undefined, null, "demo", {}, { modalities: {} }, { modalities: { input: [] } }, { architecture: {} }, { input_modalities: "audio" }]) {
+      expect(announcedAudioFacts(row)).toEqual({});
     }
   });
 });

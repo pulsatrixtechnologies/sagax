@@ -569,7 +569,7 @@ and an Other field, whose answer arrives as the next message.
 Older conversations may still hold a question the removed Computer engine
 parsed out of model-authored output rather than a real tool call. Those
 cards keep their "Agent-composed question" badge, and their decision-log
-rows keep `origin: output`. Flat clients (notifications, older companion builds)
+rows keep `origin: output`. Flat clients (notifications, older Mobile app builds)
 see plain buttons only when a card asks a single choice question; a
 multi-question card renders its structured form on current apps instead.
 
@@ -597,7 +597,7 @@ silently substitute unrestricted access when a mode is rejected.
 
 Sagax's built-in agents MCP server describes its scoped reads with
 explicit read-only, non-destructive, idempotent, closed-world metadata:
-`list_bots`, `list_rooms`, `list_threads`, `assignment_status`,
+`list_bots`, `list_rooms`, `list_org_members`, `list_threads`, `assignment_status`,
 `session_search`, `session_read`, `list_routines`, and `skills_list`.
 Session recall still enforces own-bot access and records its existing room
 disclosure audit. These hints do not grant access to another bot's conversations.

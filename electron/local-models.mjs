@@ -17,7 +17,9 @@ export const SEED_ENDPOINTS = [
 ];
 
 const HOST_ID = /^desk[a-z0-9]{3,24}$/;
-const PATHS = new Set(["/models", "/chat/completions", "/messages"]);
+// GAP-5a (#9211): /api/pull is the one path that downloads a model onto the
+// computer (the server sends it only for an Ollama endpoint, local-model-transfers.ts).
+const PATHS = new Set(["/models", "/chat/completions", "/messages", "/api/pull"]);
 const METHODS = new Set(["GET", "POST"]);
 const MODEL_ID = /^[\w][\w./:+-]*$/;
 const RESPONSE_CAP = 1_500_000;
@@ -393,7 +395,10 @@ export async function executeLocalModel(operation, resolveBase, fetchImpl = glob
   if (typeof operation.endpoint !== "string" || !HOST_ID.test(operation.endpoint)) throw refused();
   const base = normalizeLoopbackBase(typeof resolveBase === "function" ? resolveBase(operation.endpoint) : null);
   if (!base) throw refused();
-  const target = new URL(`${base}${operation.http_path}`);
+  // Ollama serves /api/pull at the root of the server, not under the base's
+  // /v1; every other path is appended to the base.
+  const root = operation.http_path === "/api/pull" ? new URL(base).origin : base;
+  const target = new URL(`${root}${operation.http_path}`);
   if (target.protocol !== "http:" || (target.hostname !== "127.0.0.1" && target.hostname !== "localhost")) {
     throw refused();
   }

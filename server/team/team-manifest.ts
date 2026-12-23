@@ -6,7 +6,8 @@ import { MASCOT_COLOR_NAMES } from "../../shared/mascot-colors.ts";
 import { botMascotBody, type MascotBodyId } from "../../shared/mascot-bodies.ts";
 import { takeImportName } from "../../shared/import-name.ts";
 import { BOT_PROFILE_LIMITS } from "../../shared/bot-profile.ts";
-import { optionalText, requiredText } from "../../shared/package-format.ts";
+import { normalizeCronSchedule } from "../../shared/routine-schedule.ts";
+import { optionalText, packageRoutineScheduleSchema, requiredText } from "../../shared/package-format.ts";
 
 export const TEAM_MANIFEST_FORMAT = "openmaus.team" as const;
 export const TEAM_MANIFEST_VERSION = 2 as const;
@@ -31,6 +32,33 @@ const responderSchema = z.preprocess(
   ]),
 );
 
+const routineSchema = z.object({
+  name: requiredText(80),
+  prompt: requiredText(20_000),
+  // what holds a run back travels with it; a grant never does
+  access: z.literal("read-and-draft").optional(),
+  timeoutMinutes: z.number().int().positive().optional(),
+  onlyWhenPresent: z.literal(true).optional(),
+  requires: z.object({
+    computer: z.literal(true).optional(),
+    skills: z.array(requiredText(100)).max(20).optional(),
+    mcpServers: z.array(requiredText(100)).max(20).optional(),
+  }).strict().optional(),
+  schedule: z.unknown().transform((value, context) => {
+    const other = packageRoutineScheduleSchema.safeParse(value);
+    // cron keeps its own rule: it allows several joined expressions
+    if (other.success && other.data.type !== "cron") return other.data;
+    try {
+      return normalizeCronSchedule(value);
+    } catch (error) {
+      context.addIssue({ code: "custom", message: error instanceof Error ? error.message : "Invalid cron schedule" });
+      return z.NEVER;
+    }
+  }),
+});
+
+export type TeamManifestRoutine = z.infer<typeof routineSchema>;
+
 const memberSchema = z.object({
   key: requiredText(64).regex(/^[a-z0-9][a-z0-9_-]*$/, {
     message: "may only contain lowercase letters, numbers, - and _",
@@ -38,6 +66,7 @@ const memberSchema = z.object({
   name: requiredText(100),
   title: optionalText(200),
   description: optionalText(4_000),
+  routines: z.array(routineSchema).optional(),
   soul: z.string().refine((value) => Buffer.byteLength(value, "utf8") <= BOT_PROFILE_LIMITS.soul, {
     error: "standing instructions must be at most 24000 bytes",
   }).optional(),
@@ -85,6 +114,7 @@ export interface TeamManifestMember {
   title: string;
   description: string;
   soul?: string;
+  routines?: TeamManifestRoutine[];
   appearance: {
     color: MausColor;
     mascotExpression?: string;
@@ -134,6 +164,7 @@ interface ExportableBot {
   title: string;
   description: string;
   soul?: string;
+  routines?: TeamManifestRoutine[];
   color: MausColor;
   mascotExpression?: string | null;
   mascotBody?: string | null;
@@ -169,6 +200,7 @@ export function parseTeamManifest(value: TeamManifestInput): ParsedTeamManifest 
       name: member.name,
       title: member.title ?? "",
       description: member.description ?? "",
+      ...(member.routines !== undefined ? { routines: member.routines } : {}),
       ...(member.soul !== undefined ? { soul: member.soul } : {}),
       appearance,
     };
@@ -294,6 +326,7 @@ export function createTeamManifest(team: ExportableTeam, bots: ExportableBot[]):
       name: bot.name,
       title: bot.title,
       description: bot.description,
+      ...(bot.routines !== undefined ? { routines: bot.routines } : {}),
       ...(bot.soul !== undefined ? { soul: bot.soul } : {}),
       appearance,
     };

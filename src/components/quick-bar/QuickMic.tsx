@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { AudioLines } from "lucide-react";
 import { t } from "@/lib/i18n";
+import { CTA_CIRCLE } from "@/lib/voice-cta";
 import { isDictationHold } from "@/lib/composer-dictation";
 import { ComposerMicButton } from "../ComposerControls";
 import type { Choice, QuickVoice } from "./protocol";
@@ -60,7 +61,7 @@ export function QuickMic({ voice, bot, draft, input }: {
         pointer.current = false;
       }} />}
     {offer && !draft.trim() && <button type="button" aria-label={t("voiceMode.start", { name: bot.name })}
-      className="grid size-10 place-items-center rounded-full bg-ink text-panel hover:opacity-90"
+      className={`${CTA_CIRCLE} bg-ink text-panel hover:opacity-90`}
       onClick={() => input({ kind: "call", botId: bot.id, action: "start" })}><AudioLines size={19} /></button>}
   </>;
 }

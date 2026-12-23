@@ -5,7 +5,7 @@ import type { SendKey } from "@/lib/send-key";
 import { SHORTCUT_GROUPS } from "@/lib/keyboard-shortcuts";
 
 // `layout`: the layout the sheet is drawn in (#8697); static markup has no storage to read it from
-const fixture = vi.hoisted(() => ({ sendKey: "enter" as SendKey, layout: "sagax" as "sagax" | "claude" | "grok" | "duet" | "dots" }));
+const fixture = vi.hoisted(() => ({ sendKey: "enter" as SendKey, layout: "sagax" as "sagax" | "claude" | "grok" | "dots" }));
 vi.mock("@/lib/interface-layout", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/interface-layout")>();
   return { ...real, useInterfaceLayout: () => real.INTERFACE_LAYOUTS[fixture.layout] };
@@ -63,6 +63,16 @@ describe("KeyboardShortcutsModal", () => {
     expect(hint(html, "dictate")).toBe("Again to stop");
     // "[ / ]" draws two caps with a grey slash between them
     expect(keys(html, "switch-bot")).toEqual(["Ctrl", "Shift", "[", "]"]);
+  });
+
+  // #9858: "Conversations et pages" was cut at 768 wide
+  it("lets the back and forward hint wrap instead of cutting it", () => {
+    const hintClass = (html: string, id: string) =>
+      /class="([^"]*)" data-shortcut-hint=""/.exec(html.slice(html.indexOf(`data-shortcut="${id}"`)).split("</li>")[0]!)![1]!;
+    const html = render();
+    expect(hintClass(html, "visit-history")).not.toContain("truncate");
+    // the other rows stay on one line
+    expect(hintClass(html, "dictate")).toContain("md:truncate");
   });
 
   // D-20261214-002 (#7927): Tab in the empty message box sends the first
@@ -163,10 +173,10 @@ describe("KeyboardShortcutsModal", () => {
       expect(grok(false).slice(grok(false).indexOf('data-shortcut="conversation-details"')).split("</li>")[0]).not.toContain("data-shortcut-or");
     });
 
-    it("keeps Sagax's own sheet in every other layout: its keys, and no second chord", () => {
+    it("keeps Sagax's own sheet in the Claude layout: its keys, and no second chord", () => {
       const own = render();
       // #8717: dots shows its own list now (the block below), so it left this loop
-      for (const layout of ["claude", "duet"] as const) {
+      for (const layout of ["claude"] as const) {
         fixture.layout = layout;
         try {
           expect(render(), layout).toBe(own);
@@ -180,7 +190,10 @@ describe("KeyboardShortcutsModal", () => {
       expect(keys(own, "send-message")).toEqual(["Enter"]);
       expect(own).not.toContain('data-shortcut="settings"');
       expect(own).not.toContain("data-shortcut-or");
-      for (const id of ["cycle-bots", "visit-history", "conversation-details", "connect-apps"]) expect(own, id).not.toContain(`data-shortcut="${id}"`);
+      for (const id of ["cycle-bots", "conversation-details", "connect-apps"]) expect(own, id).not.toContain(`data-shortcut="${id}"`);
+      // back and forward through chats and pages (#9858)
+      expect(keys(own, "visit-history")).toEqual(["Ctrl", "[", "]"]);
+      expect(hint(own, "visit-history")).toBe("Chats and pages");
     });
   });
 
@@ -197,16 +210,18 @@ describe("KeyboardShortcutsModal", () => {
         vi.unstubAllGlobals();
       }
     };
-    const ADDED = ["find-next", "browser-address", "restore-prompt", "private-chat", "pin-chat", "archive-chat", "mark-unread"];
+    const ADDED = ["find-next", "go-to-line", "restore-prompt", "private-chat", "pin-chat", "rename-chat", "work-review", "archive-chat", "mark-unread"];
 
     it("shows the published chords on macOS, the voice conversation among them", () => {
       const html = dots(true);
       expect(keys(html, "find-next")).toEqual(["⌘", "G", "⌘", "⇧", "G"]);
-      expect(keys(html, "browser-address")).toEqual(["⌘", "L"]);
+      expect(keys(html, "go-to-line")).toEqual(["⌘", "L"]);
+      expect(keys(html, "work-review")).toEqual(["⌘", "⌥", "U"]);
       expect(keys(html, "restore-prompt")).toEqual(["↑"]);
       expect(hint(html, "restore-prompt")).toBe("Empty message field");
       expect(keys(html, "private-chat")).toEqual(["⌘", "⇧", "N"]);
       expect(keys(html, "pin-chat")).toEqual(["⌘", "⌥", "P"]);
+      expect(keys(html, "rename-chat")).toEqual(["⌘", "⌥", "R"]);
       expect(keys(html, "archive-chat")).toEqual(["⌘", "⇧", "A"]);
       expect(keys(html, "mark-unread")).toEqual(["⌘", "⇧", "U"]);
       expect(keys(html, "start-voice")).toEqual(["⌃", "⇧", "V"]);
@@ -217,6 +232,7 @@ describe("KeyboardShortcutsModal", () => {
       const html = dots(false);
       expect(keys(html, "find-next")).toEqual(["Ctrl", "G", "Ctrl", "Shift", "G"]);
       expect(keys(html, "pin-chat")).toEqual(["Ctrl", "Alt", "P"]);
+      expect(keys(html, "rename-chat")).toEqual(["Ctrl", "Alt", "R"]);
       expect(keys(html, "settings")).toEqual(["Ctrl", ","]);
       expect(html).not.toContain('data-shortcut="start-voice"');
       // the call's own chords stay
@@ -224,7 +240,7 @@ describe("KeyboardShortcutsModal", () => {
     });
 
     it("is in no other layout's sheet", () => {
-      for (const layout of ["sagax", "claude", "grok", "duet"] as const) {
+      for (const layout of ["sagax", "claude", "grok"] as const) {
         fixture.layout = layout;
         try {
           const html = render();

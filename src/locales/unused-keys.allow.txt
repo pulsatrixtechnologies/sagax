@@ -129,7 +129,6 @@ composer.dictation.hint
 composer.dictation.unavailable
 composer.goal.chip
 composer.plus.setup
-composer.plus.voiceNote
 composer.tray.folderSettings
 composer.tray.homeFolder
 composer.tray.privateWorkspace
@@ -176,7 +175,6 @@ engines.trialCreditPaused
 engines.trialCreditTooLow
 engines.trialCreditUsedUp
 folder.choose
-folder.creating
 folder.moveNamed
 folder.namedSettings
 folder.newIn
@@ -560,7 +558,6 @@ sidebar.newChat.noMatch
 sidebar.newChat.open
 sidebar.newChat.placeholder
 sidebar.newChat.start
-sidebar.newChat.title
 sidebar.newChat.to
 sidebar.newOrShare
 sidebar.section.deleteAria

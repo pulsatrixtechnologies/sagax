@@ -26,6 +26,7 @@ import {
   vpsSshAlias,
 } from "../config.ts";
 import { deciderIncludedHere, deciderSavePatch } from "../decider/index.ts";
+import { productInsightsActivationNotice } from "../insights/events-store.ts";
 import { parseSkillMd } from "../../shared/skill-md.ts";
 import type { ConfigWriteContext } from "./config-http.ts";
 
@@ -226,6 +227,10 @@ async function applyCommittedConfigEffects(host: ConfigHttpPatchHost, step: any)
       }
       const status = host.configStatus();
       host.broadcast({ kind: "config", ...status });
+      // Product insights just turned on: the notice reaches every connected
+      // session on the existing notify frame (C7); the permanent line sits
+      // in Settings > Notifications > Privacy (src/components/PrivacySettings.tsx).
+      if (step.insightsActivation) host.broadcast({ kind: "notify", notification: productInsightsActivationNotice() });
       if (patch.threads !== undefined) {
         host.drainQueuedSends();
         host.drainDelegationWakes();
@@ -267,6 +272,9 @@ export function createApplyConfigHttpPatch(getHost: () => ConfigHttpPatchHost): 
       }
     }
     const disablingBuiltInBrowser = patch.features?.browser === false && builtInBrowserEnabled(host.cfg);
+    // Product insights turning on for the first time with this write: the
+    // activation notice goes to every connected session (C7).
+    const insightsActivation = patch.features?.productInsights === true && host.cfg.features?.productInsights !== true;
     const removedBrowserProfileIds = patch.browserProfiles === undefined
       ? []
       : (host.cfg.browserProfiles ?? [])
@@ -633,7 +641,7 @@ export function createApplyConfigHttpPatch(getHost: () => ConfigHttpPatchHost): 
       throw error;
     }
     return await applyCommittedConfigEffects(host, {
-      patch, resetKeys, disablingBuiltInBrowser, browserCleanupRequests, enginesBefore, removedBrowserProfileIds, res, auth, json,
+      patch, resetKeys, disablingBuiltInBrowser, insightsActivation, browserCleanupRequests, enginesBefore, removedBrowserProfileIds, res, auth, json,
     });
     } finally {
       for (const provider of transitioningProviders) host.computerProviderConfigTransitions.delete(provider);

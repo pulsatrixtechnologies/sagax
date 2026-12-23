@@ -7,10 +7,20 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import * as layout from "@/lib/interface-layout";
+import * as store from "@/state/store-selector";
+import type { AppState } from "@/state/store";
 import { setLocale } from "@/lib/i18n";
 
 const mermaid = vi.hoisted(() => ({ initialize: vi.fn(), render: vi.fn() }));
 vi.mock("mermaid", () => ({ default: mermaid }));
+// the page Mermaid draws in needs a real browser: here it is called directly
+vi.mock("@/lib/diagram-frame", () => ({
+  renderDiagram: async (id: string, code: string, config: object) => {
+    mermaid.initialize(config);
+    return (await mermaid.render(id, code)).svg;
+  },
+}));
 
 const pdf = vi.hoisted(() => {
   const renderPage = vi.fn(() => ({ promise: Promise.resolve(), cancel: vi.fn() }));
@@ -28,6 +38,8 @@ const pdf = vi.hoisted(() => {
 vi.mock("pdfjs-dist", () => ({ getDocument: pdf.getDocument, GlobalWorkerOptions: pdf.GlobalWorkerOptions, version: "9.9.9" }));
 vi.mock("pdfjs-dist/build/pdf.worker.min.mjs?url", () => ({ default: "/assets/pdf.worker.js" }));
 
+import { interfaceLayoutChoice } from "@/lib/interface-layout";
+import { CodeBlock } from "./CodeBlock";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { RichTable, tableModelFromDelimited } from "./RichTable";
 import { FilePreviewButton, filePreviewKind } from "./TableFilePreview";
@@ -127,6 +139,88 @@ describe("diagram viewer", () => {
   });
 });
 
+it("moves and hides contextual table and code actions in Customize mode", async () => {
+  const { ConfirmProvider } = await import("./ConfirmProvider");
+  const { UiCustomizeProvider, useUiCustomize } = await import("./ui-customize/UiCustomizeMode");
+  let api!: ReturnType<typeof useUiCustomize>;
+  function Probe() {
+    api = useUiCustomize();
+    return null;
+  }
+  const previous = interfaceLayoutChoice.get();
+  try {
+    interfaceLayoutChoice.set("grok");
+    await act(async () => root.render(createElement(ConfirmProvider, null,
+      createElement(UiCustomizeProvider, null, createElement(Probe),
+        createElement(RichTable, { model: tableModelFromDelimited("Item,Count\n" + "Bolt,2\n".repeat(9))! }),
+        createElement(CodeBlock, { code: "42", lang: "text" }),
+      ))));
+    act(() => api.begin());
+    for (const [zone, id] of [["tableTools", "csv"], ["tableTools", "filter"], ["codeTools", "more"]] as const) {
+      const items = () => [...host.querySelectorAll(`[data-ui-zone="${zone}"][data-ui-movable]`)]
+        .map(node => node.getAttribute("data-ui-movable"));
+      expect(items()).toContain(id);
+      act(() => api.move(zone, id, 0));
+      expect(items()[0]).toBe(id);
+      act(() => api.hide(zone, id));
+      expect(items()).not.toContain(id);
+      act(() => api.restore(zone, id));
+      expect(items()).toContain(id);
+    }
+    act(() => api.cancel());
+  } finally {
+    act(() => interfaceLayoutChoice.set(previous));
+  }
+});
+
+it("reveals tools only for inline tables and untitled code when switching to a layout with contextual controls", async () => {
+  const model = tableModelFromDelimited("Item,Count\nBolt,2")!;
+  const previous = interfaceLayoutChoice.get();
+  try {
+    interfaceLayoutChoice.set("sagax");
+    await act(async () => root.render(createElement("div", null,
+      createElement(RichTable, { model }),
+      createElement(CodeBlock, { code: "42", lang: "text" }),
+      createElement(CodeBlock, { code: "42", lang: "text", title: "answer.txt" }),
+    )));
+    expect(host.querySelector("[data-reveal-tools]")).toBeNull();
+    act(() => interfaceLayoutChoice.set("grok"));
+    expect(host.querySelector('[data-reveal-tools="table"] [data-block-tools]')).not.toBeNull();
+    expect(host.querySelector('[data-reveal-tools="code"] [data-code-copy]')).not.toBeNull();
+    expect(host.querySelector("[data-code-file]")!.closest("[data-reveal-tools]")).toBeNull();
+    await act(async () => button("Open the table in full screen")!.click());
+    expect(document.querySelector("dialog [data-block-tools]")).not.toBeNull();
+    expect(document.querySelector("dialog [data-reveal-tools]")).toBeNull();
+  } finally {
+    act(() => interfaceLayoutChoice.set(previous));
+  }
+});
+
+it("marks contextual table tools while a filter is active, even after blur", async () => {
+  const model = tableModelFromDelimited("Region,Count\nNorth,1\n" + "South,2\n".repeat(8))!;
+  const previous = interfaceLayoutChoice.get();
+  try {
+    interfaceLayoutChoice.set("grok");
+    await act(async () => root.render(createElement(RichTable, { model })));
+    const table = host.querySelector('[data-reveal-tools="table"]')!;
+    const input = table.querySelector("input")!;
+    const change = (value: string) => act(() => {
+      input.focus();
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      input.blur();
+    });
+    change("North");
+    expect(table.querySelectorAll("tbody tr")).toHaveLength(1);
+    expect(table.hasAttribute("data-filtered")).toBe(true);
+    change("");
+    expect(table.querySelectorAll("tbody tr")).toHaveLength(9);
+    expect(table.hasAttribute("data-filtered")).toBe(false);
+  } finally {
+    act(() => interfaceLayoutChoice.set(previous));
+  }
+});
+
 describe("markdown tables", () => {
   const long = "x".repeat(200);
   it("clamps a long cell and opens it whole", async () => {
@@ -183,6 +277,42 @@ describe("file previews", () => {
     expect(filePreviewKind("guide.markdown")).toBe("markdown");
     expect(filePreviewKind("notes.txt")).toBeNull();
     expect(filePreviewKind("download", "/w/report.pdf")).toBe("pdf");
+  });
+
+  it("keeps page two and the draft when Escape dismisses only the Dots selection", async () => {
+    vi.spyOn(layout, "useInterfaceLayout").mockReturnValue(layout.INTERFACE_LAYOUTS.dots);
+    vi.spyOn(store, "useStoreSelector").mockImplementation(select => select({ bots: [{ id: "bot", threadId: "t" }] } as AppState));
+    vi.spyOn(store, "useStoreDispatch").mockReturnValue(vi.fn());
+    vi.stubGlobal("IntersectionObserver", undefined);
+    vi.stubGlobal("Worker", class { terminate() {} });
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(new TextEncoder().encode("%PDF-1.7 test"))));
+    vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/png;base64,AAAA");
+    await act(async () => root.render(createElement(FilePreviewButton, { path: "/w/Report.pdf", name: "Report.pdf", message })));
+    await act(async () => button("View PDF: Report.pdf")!.click());
+    await settle(() => !!button("Select area"));
+    await act(async () => button("Next page")!.click());
+    await settle(() => !!button("Select area"));
+    const trigger = button("Select area")!;
+    act(() => trigger.click());
+    expect(document.querySelector("dialog:last-of-type h2")?.textContent).toBe("Report.pdf · Page 2");
+    act(() => button("Whole page")!.click());
+    const field = document.querySelector("textarea")!;
+    act(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "Draft");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    act(() => { field.closest("dialog")!.dispatchEvent(new Event("cancel", { cancelable: true })); });
+    expect(document.querySelectorAll("dialog")).toHaveLength(1);
+    expect(document.querySelector<HTMLInputElement>('input[aria-label="Page number"]')?.value).toBe("2");
+    expect(document.activeElement).toBe(trigger);
+    act(() => trigger.click());
+    expect(document.querySelector("textarea")?.value).toBe("Draft");
+    act(() => { document.querySelector("textarea")!.closest("dialog")!.dispatchEvent(new Event("cancel")); });
+    await act(async () => button("Next page")!.click());
+    await settle(() => !!button("Select area"));
+    act(() => button("Select area")!.click());
+    act(() => button("Whole page")!.click());
+    expect(document.querySelector("textarea")?.value).toBe("");
   });
 
   it("opens a PDF in the in-app viewer: pages, zoom and search", async () => {
@@ -264,4 +394,14 @@ describe("file previews", () => {
     expect(host.querySelectorAll("button")).toHaveLength(1);
     expect(button("Preview table: Budget.xlsx")).toBeDefined();
   });
+});
+
+it("evicts older diagrams when their combined SVG exceeds eight MiB", async () => {
+  mermaid.render.mockClear().mockResolvedValue({ svg: `<svg><!--${"界".repeat(1500000)}--></svg>` });
+  for (const label of ["First", "Second", "First"]) {
+    await act(async () => root.render(createElement(ChatMarkdown, { text: "```mermaid\nflowchart LR\n  Budget-->" + label + "\n```" })));
+    await flush();
+    await act(async () => root.render(null));
+  }
+  expect(mermaid.render).toHaveBeenCalledTimes(3);
 });

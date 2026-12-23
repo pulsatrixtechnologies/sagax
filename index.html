@@ -2,9 +2,11 @@
 <html lang="en" translate="no">
   <head>
     <meta charset="UTF-8" />
+    <!-- shared/page-policy.ts: each exception and its reason -->
+    <meta http-equiv="Content-Security-Policy" content="img-src 'self' data: blob: https://*.giphy.com https://*.tenor.com https://i.imgflip.com https://*.twimg.com https://ton.twitter.com https://i.ytimg.com; media-src 'self' data: blob: https: http:; connect-src 'self' data: blob: https: http:; frame-src 'self' blob: https://www.youtube-nocookie.com; style-src 'self' 'unsafe-inline'; font-src 'self' data:; object-src 'self' blob:; base-uri 'none'" />
     <meta name="google" content="notranslate" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#070707" />
+    <meta name="theme-color" content="#1b1916" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="Sagax" />
@@ -14,33 +16,46 @@
     <title>Sagax</title>
     <script>
       (function () {
-        var SKINS = ["pulsatrix", "pulsatrix-light", "midnight", "atelier", "foundry", "lagoon", "graphite", "linen", "dusk", "daylight", "retro98", "meadow", "claude-light", "claude-dark", "reference-light", "reference-dark", "duet-light", "duet-dark", "dots-light", "dots-dark"];
+        var SKINS = ["pulsatrix", "pulsatrix-light", "midnight", "atelier", "foundry", "lagoon", "graphite", "linen", "dusk", "daylight", "retro98", "meadow", "claude-light", "claude-dark", "reference-light", "reference-dark", "dots-light", "dots-dark", "sagax-light", "sagax-dark"];
         // Auto (src/lib/skin-families.ts): a variant's light and dark skins.
-        var PAIRS = {"pulsatrix-light":["pulsatrix-light","pulsatrix"],"pulsatrix":["pulsatrix-light","pulsatrix"],"daylight":["daylight","midnight"],"midnight":["daylight","midnight"],"atelier":["atelier","foundry"],"foundry":["atelier","foundry"],"claude-light":["claude-light","claude-dark"],"claude-dark":["claude-light","claude-dark"],"reference-light":["reference-light","reference-dark"],"reference-dark":["reference-light","reference-dark"],"duet-light":["duet-light","duet-dark"],"duet-dark":["duet-light","duet-dark"],"dots-light":["dots-light","dots-dark"],"dots-dark":["dots-light","dots-dark"]};
-        // A skin no variant lists any more: its base skin and colour (LEGACY_SKINS).
-        var LEGACY = {"graphite":["midnight","blue"],"linen":["daylight","blue"],"dusk":["midnight","pink"],"meadow":["daylight","green"],"lagoon":["atelier","blue"]};
+        var PAIRS = {"sagax-light":["sagax-light","sagax-dark"],"sagax-dark":["sagax-light","sagax-dark"],"pulsatrix-light":["pulsatrix-light","pulsatrix"],"pulsatrix":["pulsatrix-light","pulsatrix"],"daylight":["daylight","midnight"],"midnight":["daylight","midnight"],"atelier":["atelier","foundry"],"foundry":["atelier","foundry"],"claude-light":["claude-light","claude-dark"],"claude-dark":["claude-light","claude-dark"],"reference-light":["reference-light","reference-dark"],"reference-dark":["reference-light","reference-dark"],"dots-light":["dots-light","dots-dark"],"dots-dark":["dots-light","dots-dark"]};
+        // A skin no variant lists any more: its base skin and colour (LEGACY_SKINS, PHONE_SKINS).
+        var LEGACY = {"graphite":["midnight","blue"],"linen":["daylight","blue"],"dusk":["midnight","pink"],"meadow":["daylight","green"],"lagoon":["atelier","blue"],"duet-light":["sagax-light",null],"duet-dark":["sagax-dark",null]};
         // The tints (colours, Windows editions) each base skin can wear.
-        var TINTS = {"pulsatrix-light":["red","pink","green","yellow","custom","aurore","ocean","neon","foret","custom-duo","sunset","nordic","candy","custom-mood"],"pulsatrix":["red","pink","green","yellow","custom","aurore","ocean","neon","foret","custom-duo","cyberpunk","sunset","nordic","custom-mood"],"daylight":["red","pink","blue","green","yellow","custom","aurore","ocean","neon","foret","custom-duo","sunset","nordic","candy","custom-mood"],"midnight":["red","pink","blue","green","yellow","custom","aurore","ocean","neon","foret","custom-duo","cyberpunk","sunset","nordic","custom-mood"],"atelier":["red","pink","blue","green","yellow","custom","aurore","ocean","neon","foret","custom-duo","sunset","nordic","candy","custom-mood"],"foundry":["red","pink","blue","green","yellow","custom","aurore","ocean","neon","foret","custom-duo","cyberpunk","sunset","nordic","custom-mood"],"retro98":["xp","vista","win7","win8","win81","win10","win11"],"dots-light":["red","pink","blue","green","yellow","custom"],"dots-dark":["red","pink","blue","green","yellow","custom"]};
-        var d = "pulsatrix";
+        var TINTS = {"sagax-light":["red","pink","blue","green","custom"],"sagax-dark":["red","pink","blue","green","custom"],"pulsatrix-light":["red","pink","green","yellow","custom","aurore","ocean","neon","foret","custom-duo","sunset","nordic","candy","custom-mood"],"pulsatrix":["red","pink","green","yellow","custom","aurore","ocean","neon","foret","custom-duo","cyberpunk","sunset","nordic","custom-mood"],"daylight":["red","pink","blue","green","yellow","custom","aurore","ocean","neon","foret","custom-duo","sunset","nordic","candy","custom-mood"],"midnight":["red","pink","blue","green","yellow","custom","aurore","ocean","neon","foret","custom-duo","cyberpunk","sunset","nordic","custom-mood"],"atelier":["red","pink","blue","green","yellow","custom","aurore","ocean","neon","foret","custom-duo","sunset","nordic","candy","custom-mood"],"foundry":["red","pink","blue","green","yellow","custom","aurore","ocean","neon","foret","custom-duo","cyberpunk","sunset","nordic","custom-mood"],"dots-light":["red","pink","blue","green","yellow","custom"],"dots-dark":["red","pink","blue","green","yellow","custom"],"retro98":["xp","vista","win7","win8","win81","win10","win11"]};
+        var d = "sagax-dark";
+        // The skins a first start writes by itself, and the family a pick remembers (DEFAULT_FAMILIES).
+        var DEFAULTS = {"pulsatrix":"pulsatrix","sagax-dark":"sagax","sagax-light":"sagax"};
         // The textures a ground can wear (src/lib/skin-families.ts SKIN_TEXTURES, "none" aside).
         var TEXTURES = ["grain","fine","paper","grid","mesh","dots","lines","frost"];
-        var s, m, t, p, x;
+        var s, m, t, p, x, v, c;
         try {
           s = localStorage.getItem("omb-skin");
           m = localStorage.getItem("omb-skin-mode");
           t = localStorage.getItem("omb-skin-tint");
           p = localStorage.getItem("omb-skin-depth");
           x = localStorage.getItem("omb-skin-texture");
+          v = JSON.parse(localStorage.getItem("omb-skin-variants") || "{}");
         } catch (e) {}
         if (LEGACY[s]) {
           t = LEGACY[s][1];
           s = LEGACY[s][0];
+          c = true;
         }
-        s = SKINS.indexOf(s) >= 0 ? s : d;
-        if (m === "auto" && PAIRS[s]) {
+        // A default nobody chose (skin-families.ts isUnchosenDefault) is worn as
+        // today's, in the system's scheme or the mode a bot named.
+        var n = SKINS.indexOf(s) < 0;
+        if (m !== "auto" && !t && !c && (n || (DEFAULTS[s] && !(v && v[DEFAULTS[s]])))) {
+          s = d;
+          m = m === "light" || m === "dark" ? m : "auto";
+        } else {
+          s = n ? d : s;
+          m = m === "auto" ? m : "";
+        }
+        if (m && PAIRS[s]) {
           var k = false;
           try {
-            k = matchMedia("(prefers-color-scheme: dark)").matches;
+            k = m === "auto" ? matchMedia("(prefers-color-scheme: dark)").matches : m === "dark";
           } catch (e) {}
           s = PAIRS[s][k ? 1 : 0];
         }

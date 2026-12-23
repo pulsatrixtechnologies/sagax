@@ -7,6 +7,7 @@
 // looking for the page you want); a click pins it. A trigger without
 // places opens on click only, because a menu that appears under the cursor
 // when you are aiming at nothing in particular is startling.
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Check, ChevronRight, Pencil, Star } from "lucide-react";
@@ -334,6 +335,7 @@ export function SidebarPopoverMenu({
   tourId,
   items,
   ariaLabel,
+  restoreOnSelect,
   openOnHover = false,
   menuClassName = "left-0 right-0",
   placement = "above",
@@ -359,6 +361,8 @@ export function SidebarPopoverMenu({
   tourId?: string;
   items: SidebarMenuItem[];
   ariaLabel: string;
+  /** Return focus before the selected command runs so a new dialog can take it. */
+  restoreOnSelect?: boolean;
   openOnHover?: boolean;
   /** horizontal placement of the menu; it spans the trigger by default, a
    * trigger narrower than its items (the avatar) gives it a width instead */
@@ -383,6 +387,7 @@ export function SidebarPopoverMenu({
     pinnedRef.current = value;
     setPinnedState(value);
   };
+  const places = useInterfaceLayout().left === "places";
   const rootRef = useRef<HTMLDivElement>(null);
   const menuId = useId();
   // the second level open, by its item's key; it opens on hover after a
@@ -542,6 +547,7 @@ export function SidebarPopoverMenu({
             type="button"
             role="menuitem"
             data-tour={item.tourId}
+            aria-current={(places || restoreOnSelect) && item.active ? "true" : undefined}
             data-menu-key={item.key}
             title={item.tooltip}
             aria-label={item.tooltip}
@@ -568,6 +574,7 @@ export function SidebarPopoverMenu({
                 if (next) focusSub(next);
                 return;
               }
+              if (restoreOnSelect && !item.keepOpen) rootRef.current?.querySelector("button")?.focus();
               item.onSelect();
               if (!item.keepOpen) close();
             }}

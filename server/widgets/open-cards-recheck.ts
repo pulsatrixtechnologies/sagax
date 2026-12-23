@@ -9,6 +9,7 @@
 // with one line the ones already done and asks again, with the same key,
 // the ones whose facts changed. Nothing is posted in the chat and nothing
 // rings: the card changes in place and the pinned count follows.
+import type { ConfinedBy } from "../../shared/confined-by.ts";
 import { openCardsNote, type OpenCardFacts } from "./ask-choice-keys.ts";
 
 /** A bot's keyed card waiting on a person, as the re-check reads it. */
@@ -18,6 +19,8 @@ export interface WaitingKeyedCard extends OpenCardFacts {
   person: string;
   /** Its row: conversation and message. */
   row: string;
+  /** A confined turn drew it: so is its check, apart from the other cards' (server/index-leaves/botmailConfined.ts). */
+  confined?: ConfinedBy;
 }
 
 /** Facts read this recently are fresh: opening the list again within this
@@ -36,8 +39,8 @@ export interface OpenCardsRecheckDeps {
   now(): number;
   /** Start the asking bot's quiet check of `person`'s cards with `prompt`.
    * False: it could not start now (the bot is busy, gone), and the next
-   * opening of the list tries again. */
-  start(botId: string, person: string, prompt: string): boolean;
+   * opening of the list tries again. `setOff`: these cards are a confined turn's. */
+  start(botId: string, person: string, prompt: string, setOff: { confined?: ConfinedBy }): boolean;
 }
 
 /** The quiet check's prompt: the bot's open cards with when their facts were
@@ -70,7 +73,7 @@ export class OpenCardsRecheck {
 
   /** The person opened their waiting cards: each bot whose cards' facts are
    * older than their last check re-checks them, one quiet turn per bot and
-   * person. `botId`: `cards` are only that bot's, so only its rows that are
+   * person (two when a confined turn drew some of them). `botId`: `cards` are only that bot's, so only its rows that are
    * gone are forgotten. Returns how many checks started. */
   pass(cards: readonly WaitingKeyedCard[], botId?: string): number {
     const now = this.deps.now();
@@ -81,15 +84,15 @@ export class OpenCardsRecheck {
     for (const card of scoped) {
       const read = Math.max(card.factsAt, this.checkedAt.get(card.row)?.at ?? 0);
       if (now - read < CARD_RECHECK_AFTER_MS) continue;
-      const id = `${card.botId}\u0000${card.person}`;
+      const id = `${card.botId}\u0000${card.person}\u0000${card.confined ?? ""}`;
       due.set(id, [...(due.get(id) ?? []), card]);
     }
     let started = 0;
     for (const group of due.values()) {
-      const { botId, person } = group[0]!;
+      const { botId, person, confined } = group[0]!;
       let ok = false;
       try {
-        ok = this.deps.start(botId, person, quietCheckPrompt(group));
+        ok = this.deps.start(botId, person, quietCheckPrompt(group), confined ? { confined } : {});
       } catch {
         ok = false;
       }

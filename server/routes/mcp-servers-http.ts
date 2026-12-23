@@ -18,6 +18,7 @@ import {
   personalHeaderRefusal,
   skipPersonalInSharedProbe,
 } from "../mcp/mcp-personal-shared-guard.ts";
+import { resolveMcpServerKeys, type VaultKeyReader } from "../mcp/mcp-vault-keys.ts";
 import { probeMcpServer } from "../mcp/mcp-probe.ts";
 import {
   isRemoteMcpServer,
@@ -70,11 +71,12 @@ function settledSoon(probe: Promise<void>): Promise<boolean> {
 }
 
 export interface McpServersHttpDeps {
+  vaultKeyRead(itemId: string, auth: RequestAuth): ReturnType<VaultKeyReader["read"]>;
   mcpServers(): Record<string, unknown> | undefined;
   mcpViewer(auth: RequestAuth): string | null;
   mcpServerResponse(viewer?: string | null): unknown;
   mcpServerNamesResponse(viewer?: string | null): unknown;
-  probeMcpOAuth(names?: string[], force?: boolean): Promise<void>;
+  probeMcpOAuth(names?: string[], force?: boolean, person?: string | null): Promise<void>;
   mcpOAuth: McpOAuthHttp;
   remoteMcpServers(names?: string[]): Record<string, StoredRemoteMcpServer>;
   managedPolicy: { mcpAllowed(name: string, url?: string): boolean };
@@ -121,7 +123,7 @@ export function createMcpServersHttpRoutes(deps: McpServersHttpDeps): RouteHandl
       if (auth.kind === "session" && !auth.scopes.includes("admin") && !deps.callerCan(auth, "host.shell")) {
         return json(res, 200, deps.mcpServerNamesResponse(viewer));
       }
-      const probe = deps.probeMcpOAuth(undefined, url.searchParams.get("reprobe") === "1");
+      const probe = deps.probeMcpOAuth(undefined, url.searchParams.get("reprobe") === "1", viewer);
       // ?probe=background (the panels, #2273): the list answers at once from
       // what is known; a server still being asked (a first look after a
       // start can take the probe's 4 s) is marked, and the panel reads again
@@ -143,8 +145,9 @@ export function createMcpServersHttpRoutes(deps: McpServersHttpDeps): RouteHandl
       if (method === "POST" && !String(req.headers["content-type"] ?? "").toLowerCase().startsWith("application/json")) {
         return json(res, 415, { error: "content-type must be application/json" });
       }
-      const server = deps.remoteMcpServers([name!])[name!];
-      if (!server) return json(res, 404, { error: "Remote MCP server not found." });
+      const stored = deps.remoteMcpServers([name!])[name!];
+      if (!stored) return json(res, 404, { error: "Remote MCP server not found." });
+      const server = resolveMcpServerKeys(name!, stored, (id) => deps.vaultKeyRead(id, auth));
       res.setHeader("cache-control", "no-store");
       if (action === "status") {
         const asked = url.searchParams.get("account");
@@ -205,8 +208,11 @@ export function createMcpServersHttpRoutes(deps: McpServersHttpDeps): RouteHandl
       res.once("close", disconnect);
       deps.beginMcpProbe();
       try {
-        const server = parsed.server;
+        const server = resolveMcpServerKeys(name, parsed.server, (id) => deps.vaultKeyRead(id, auth));
         if (!isRemoteMcpServer(server)) return json(res, 200, await probeMcpServer(server, undefined, controller.signal, name));
+        // A sign-in waiting as the test is asked: the panel follows it, even one it did not start (a reload forgot it).
+        const signInWaiting = (deps.mcpOAuth.status(name, server) as { auth?: string } | undefined)?.auth !== "connected"
+          && deps.mcpOAuth.pendingFor(name, DEFAULT_MCP_ACCOUNT);
         await deps.mcpOAuth.refresh(name, server, false, controller.signal).catch(() => false);
         const withSignIn = { ...server, ...deps.mcpOAuth.withAuthHeaders({ [name]: server })[name] };
         // a person pressed Test: a server that answers the unknown tool is asked once with a read-only tool of its own (port of upstream)
@@ -220,7 +226,7 @@ export function createMcpServersHttpRoutes(deps: McpServersHttpDeps): RouteHandl
         if (!result.ok && (result.auth === "required" || result.status === 401 || result.status === 403)) {
           await deps.mcpOAuth.probe(name, server, controller.signal).catch(() => undefined);
         }
-        return json(res, 200, result);
+        return json(res, 200, !result.ok && result.auth === "required" && signInWaiting ? { ...result, signInPending: true } : result);
       } finally {
         res.off("close", disconnect);
         deps.endMcpProbe();
@@ -252,7 +258,7 @@ export function createMcpServersHttpRoutes(deps: McpServersHttpDeps): RouteHandl
         deps.persistMcpServers({ ...current, [name]: parsed.server });
         deps.health?.changed(name);
         await deps.mcpOAuth.forget(name).catch(() => undefined);
-        await deps.probeMcpOAuth([name]);
+        await deps.probeMcpOAuth([name], false, deps.mcpViewer(auth));
         return json(res, 201, deps.mcpServerResponse(deps.mcpViewer(auth)));
       } finally {
         deps.releaseMcpConfig();
@@ -298,7 +304,7 @@ export function createMcpServersHttpRoutes(deps: McpServersHttpDeps): RouteHandl
         deps.persistMcpServers({ ...current, ...parsed.servers });
         for (const added of names) deps.health?.changed(added);
         for (const added of names) await deps.mcpOAuth.forget(added).catch(() => undefined);
-        await deps.probeMcpOAuth(names);
+        await deps.probeMcpOAuth(names, false, deps.mcpViewer(auth));
         return json(res, 201, { ...(deps.mcpServerResponse(deps.mcpViewer(auth)) as object), added: names });
       } finally {
         deps.releaseMcpConfig();
@@ -362,7 +368,7 @@ export function createMcpServersHttpRoutes(deps: McpServersHttpDeps): RouteHandl
         const previousUrl = isRemoteMcpServer(existing.server) ? existing.server.url : undefined;
         const nextUrl = isRemoteMcpServer(parsed.server) ? parsed.server.url : undefined;
         if (previousUrl !== nextUrl) await deps.mcpOAuth.forget(name).catch(() => undefined);
-        if (nextUrl) await deps.probeMcpOAuth([name]);
+        if (nextUrl) await deps.probeMcpOAuth([name], false, deps.mcpViewer(auth));
         return json(res, 200, deps.mcpServerResponse(deps.mcpViewer(auth)));
       } finally {
         deps.releaseMcpConfig();

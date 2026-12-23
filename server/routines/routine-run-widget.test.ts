@@ -67,6 +67,7 @@ describe("syncRoutineRunToSource names the run's widget on its row (#4234)", () 
     const { store, byThread } = threads();
     const noted: Array<{ runId: string; threadId: string; widgetId: string }> = [];
     const bot = { id: "bot-atlas", name: "Atlas" };
+    const shownFor: string[] = [];
     const host = {
       routineSourceOwner: () => ({ bot, group: undefined, threadId: "main" }),
       personAttention: () => undefined,
@@ -78,13 +79,15 @@ describe("syncRoutineRunToSource names the run's widget on its row (#4234)", () 
       routineRunCard: (r: { id: string; output?: string }) => ({ runId: r.id, routineId: "routine-1", routineName: "Evening drafts", status: "completed", summary: r.output }),
       routineRunFallbackText: () => "Evening drafts",
       attentionCard: () => undefined,
+      // what a confined run drew keeps its mark where it is moved (server/index-leaves/botmailConfined.ts)
+      botmailConfined: { shownFor: (one: { id: string }, write: () => unknown) => { shownFor.push(one.id); return write(); } },
       deliverableNotification: (kind: string) => kind,
       notify: () => {},
       routines: { noteRunForm: (runId: string, form: { threadId: string; widgetId: string }) => { noted.push({ runId, ...form }); } },
     };
     const sync = createSyncRoutineRunToSource(() => host);
     const theRun = { id: "run-1", botId: bot.id, routineName: "Evening drafts", status: "completed", target: "bot", threadId: "run", output: "I drafted 1 reply.", ...run };
-    return { store, byThread, noted, sync: () => sync(theRun) };
+    return { store, byThread, noted, shownFor, sync: () => sync(theRun) };
   }
 
   it("a completed run that drew a form: its row names the form, moved beside it in the conversation", () => {
@@ -96,11 +99,13 @@ describe("syncRoutineRunToSource names the run's widget on its row (#4234)", () 
     const widget = rows.find((message) => message.kind === "widget")!;
     expect(row.routineRun?.widgetId).toBe(widget.id);
     expect(w.byThread.get("run")!.some((message) => message.kind === "widget")).toBe(false);
+    expect(w.shownFor, "written in the conversation as this run's: its form, then its row").toEqual(["run-1", "run-1"]);
     // the run keeps where its form waits on the person (Today, the pinned row)
     expect(w.noted.at(-1)).toEqual({ runId: "run-1", threadId: "main", widgetId: widget.id });
     // synced again (marked seen, a late answer): the same row, the same widget
     w.sync();
     const again = w.byThread.get("main")!;
+    expect(w.shownFor, "and written again as this run's").toEqual(["run-1", "run-1", "run-1", "run-1"]);
     expect(again.filter((message) => message.kind === "widget")).toHaveLength(1);
     expect(again.find((message) => message.kind === "routine.run")!.routineRun?.widgetId).toBe(widget.id);
   });

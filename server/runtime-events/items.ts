@@ -75,6 +75,18 @@ export function handleItemEvents(event: any, ctx: any, host: any): void {
     bot, pushMessage, pushAssistantText, routineRun, staleAssistant, liveTurnId,
   } = ctx;
   switch (event.type) {
+    case "item.updated": {
+      if (staleAssistant || event.itemType !== "tool" || !event.itemId || typeof event.input !== "string") break;
+      const id = host.toolMessageByItem.get(`${event.threadId}:${event.itemId}`);
+      if (!id) break;
+      const tool = host.store.messagesFor(event.threadId).find((message) => message.id === id)?.tool;
+      if (!tool || tool.input === event.input) break;
+      const step = host.toolWorkingStep({ name: tool.name, input: event.input, product: tool.product }, event.threadId);
+      host.store.patchMessage(event.threadId, id, {
+        tool: { ...tool, input: event.input, ...(step?.detail ? { step } : {}) },
+      });
+      break;
+    }
     case "item.completed":
       if (dropCancelledVoiceEvent(staleAssistant, event)) break;
       if (event.itemType === "assistant_text") {

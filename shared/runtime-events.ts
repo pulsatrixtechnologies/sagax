@@ -152,7 +152,7 @@ export type RuntimeEvent = RuntimeEventBase &
          * that sub-agent (Claude's Agent tool), so its steps nest under it. */
         parentItemId?: string;
       }
-    | { type: "item.updated"; itemType: "tool" | "reasoning"; tokens?: number | null }
+    | { type: "item.updated"; itemType: "tool" | "reasoning"; tokens?: number | null; input?: string }
     | {
         type: "item.completed";
         itemType: "tool";
@@ -246,9 +246,17 @@ export type RuntimeEvent = RuntimeEventBase &
         /** #2048: publish-target choice payload carried onto the question card. */
         pageTargetChoice?: import("./page-targets.ts").PageTargetChoiceCardData;
         approvalScope?: "local-computer";
+        /** A form a connected server asks the person to fill in (MCP
+         * elicitation). Only the person answers it: no mode (not even Full)
+         * picks an option for them, and no note of Sagax's goes back in place
+         * of their answer. It always shows as a card. */
+        personOnly?: true;
         /** Provider asks to widen its configured sandbox. Only explicit Full
          * access may answer this automatically; Auto/remembered grants may not. */
         requiresExplicitApproval?: boolean;
+        /** Every argument of the call, as a digest the driver takes of them whole (server/approvals/unproven-rule.ts
+         * argumentsDigest): `input` is what a card may show of them, masked and cut. */
+        inputDigest?: string;
         /** Raised by Sagax's own MCP approval gate (grok-approval-gate). Only a
          * person's explicit allow runs the call, so no mode (not even Full)
          * may answer it for them: it always shows as a card. */

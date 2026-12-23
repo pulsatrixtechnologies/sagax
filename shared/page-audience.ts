@@ -5,8 +5,6 @@
 // here.
 
 export const PAGE_AUDIENCE_KINDS = ["person", "room", "group"] as const;
-export type PageAudienceKind = (typeof PAGE_AUDIENCE_KINDS)[number];
-
 export type PageAudience =
   | { kind: "person" }
   | { kind: "room"; id: string }

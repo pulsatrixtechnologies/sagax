@@ -1,6 +1,7 @@
 // @ts-nocheck
 /** mcpServerResponse (#1388). Pure move from server/index.ts. */
 import { readsGithubToken } from "../github/github-mcp-token.ts";
+import { resolveMcpServerKeys } from "../mcp/mcp-vault-keys.ts";
 import { DEFAULT_MCP_ACCOUNT } from "../mcp/mcp-oauth.ts";
 import { skipPersonalInSharedProbe } from "../mcp/mcp-personal-shared-guard.ts";
 import { listMcpServers, reservedMcpServers } from "../mcp/mcp-registry.ts";
@@ -28,11 +29,15 @@ function mcpServerResponse(viewer?: string | null) {
     return { github: viewerGithub };
   };
   const servers = listMcpServers(host.cfg.mcpServers).map(server => {
-    const auth = "url" in server && remote[server.name] ? host.mcpOAuth.status(server.name, remote[server.name]) : undefined;
-    const accounts = auth ? host.mcpOAuth.accounts(server.name, remote[server.name]!) : [];
+    // OAuth probes fingerprint resolved headers. Keep that copy out of the public row.
+    const spec = "url" in server && remote[server.name]
+      ? resolveMcpServerKeys(server.name, remote[server.name], id => host.vaultKeyRead(id, viewer))
+      : undefined;
+    const auth = spec ? host.mcpOAuth.status(server.name, spec) : undefined;
+    const accounts = auth ? host.mcpOAuth.accounts(server.name, spec) : [];
     const listed = auth ? {
       ...server, ...auth,
-      ...(auth.auth === "required" && host.mcpOAuth.pendingFor(server.name, DEFAULT_MCP_ACCOUNT) ? { authPending: true } : {}),
+      ...(auth.auth !== "connected" && host.mcpOAuth.pendingFor(server.name, DEFAULT_MCP_ACCOUNT) ? { authPending: true } : {}),
       // the default account first; the listing reads its state above
       ...(accounts.length ? { accounts: accounts.map((account) => ({
         ...account, ...(host.mcpOAuth.pendingFor(server.name, account.id) ? { authPending: true } : {})

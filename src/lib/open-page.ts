@@ -181,6 +181,8 @@ export interface SideArtifact {
   title: string;
   botId: string;
   threadId: string;
+  /** The message it was opened from, when it was. */
+  messageId?: string;
   openingId?: number;
   /** What opened it (a Library row): focus goes back there on Back. */
   opener?: HTMLElement | null;

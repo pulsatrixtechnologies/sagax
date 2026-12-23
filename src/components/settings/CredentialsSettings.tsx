@@ -393,6 +393,7 @@ function VaultItemDetail({ item, botName, bots, onEdit, onDone, onChanged }: {
   return (
     <div className="flex flex-col gap-3" data-credential-detail="">
       <p className="text-[12px] text-ink-secondary">{t(`vault.kind.${item.kind}`)}{item.source === "1password" ? " · 1Password" : ""}{saved ? ` · ${saved}` : ""}</p>
+      {item.hasApiKey && <code className="select-all break-all text-xs text-ink-secondary">vault:{item.id}</code>}
       {local && item.hasPassword && (
         <SecretField label={t("vault.field.password")} value={secretValue} busy={busy} reveal onToggle={() => void reveal("password", secretValue, setSecretValue)} showLabel={t("vault.settings.showPassword")} hideLabel={t("vault.settings.hideSecret")} />
       )}

@@ -1,3 +1,4 @@
+import { pressedOn } from "@/lib/pressed-message";
 import { useBotReplyBubbleClass } from "@/lib/bot-reply-bubbles";
 import { recordTextOf } from "../../../shared/record-cards";
 import type { OrgDirectoryPerson } from "@/lib/perspicax-org";
@@ -32,14 +33,16 @@ import { stripLeakedSystemHarnessMessages } from "../../../shared/system-message
 import { runCorners } from "@/lib/room-authors";
 import type { MentionPeer } from "@/lib/mentions";
 
-/** Pin for one room message, one pin per room, patchGroup path. */
+import { roomMessagePin } from "@/lib/room-threads";
+
 function roomPin(group: Group, message: Message, dispatch: ReturnType<typeof useStore>["dispatch"]): PinAction | undefined {
   if (window.ogb?.remoteClient?.active) return undefined;
-  const pinned = group.pinnedMessageId === message.id;
+  const pin = roomMessagePin(group);
+  const pinned = pin.id === message.id;
   return {
     pinned,
     hint: t("room.pinHint"),
-    onToggle: () => dispatch({ type: "patchGroup", groupId: group.id, patch: { pinnedMessageId: pinned ? "" : message.id } }),
+    onToggle: () => dispatch(pin.set(pinned ? null : message.id)),
   };
 }
 
@@ -345,7 +348,7 @@ export function RoomTextMessage({
                       mentionPeers={mentionPeers}
                       everyone={!group.dm}
                       message={{ threadId: group.threadId, messageId: m.id }}
-                      youtubeSendToBot={(body) => dispatch({ type: "sendGroup", groupId: group.id, threadId: group.threadId, text: body })}
+                      youtubeSendToBot={(body) => dispatch({ type: "sendGroup", groupId: group.id, threadId: group.threadId, text: body, ...pressedOn(group.threadId, m.id) })}
                       delivered={replyGroup?.delivered}
                       collapseCodeAfter={CODE_BUBBLE_COLLAPSE_LINES}
                     />

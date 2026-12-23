@@ -5,7 +5,7 @@ import { lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, w
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { deflateRawSync } from "node:zlib";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DATA_DIR } from "../config.ts";
 import { Store, type BotRecord } from "../store.ts";
@@ -219,6 +219,10 @@ describe("bot zip round trip", () => {
     const routine = fx.routines.listRoutines().find((entry) => entry.botId === copy.id)!;
     expect(routine).toMatchObject({ name: "Daily", enabled: false });
     expect(routine.prompt).not.toContain("abcdef1234567890");
+    // the importer runs it and is not recorded as its creator: a file wrote it (server/routines/routine-origin.ts)
+    expect(fx.routines.getRoutine(routine.id)).toMatchObject({ runAs: "pr_00000000-0000-4000-8000-000000000001" });
+    expect(fx.routines.getRoutine(routine.id)).not.toHaveProperty("createdBy");
+    expect(fx.routines.getRoutine(routine.id)).not.toHaveProperty("registered");
     expect(fx.webhooks.hooks.filter((hook) => hook.botId === copy.id)).toMatchObject([{ name: "CI", enabled: false, eventTypes: ["push"] }]);
     // sharing by email
     expect(copy.grants).toMatchObject([{ target: "user:pr_00000000-0000-4000-8000-000000000002", level: "use" }]);
@@ -409,6 +413,44 @@ describe("bot zip: team memory sharing", () => {
 });
 
 describe("bot zip import rules", () => {
+  it("checks an external working folder only once when access is denied", async () => {
+    const fx = fixture();
+    const source = richBot(fx);
+    const cwd = "/Volumes/Example/Workspace";
+    fx.store.patchBot(source.id, { cwd });
+    const cwdUsable = vi.fn(() => false);
+    const host = { ...fx.host, cwdUsable };
+    const inspected = inspectBotZip(await exportToFile(host, source.id));
+    try {
+      const result = await importBotZip(host, inspected, { ownerPrincipalId: undefined, asMember: false, conversations: false, sharing: false });
+      expect(cwdUsable.mock.calls).toEqual([[cwd, undefined]]);
+      expect(result.warnings.some(message => message.includes(cwd))).toBe(true);
+      expect(fx.store.bot(result.botId)?.cwd).toBeFalsy();
+    } finally {
+      if (inspected.kind === "zip") inspected.reader.close();
+    }
+  });
+
+  it("keeps a folder, the bot's or a conversation's, only when the bot's new person may name it", async () => {
+    const fx = fixture();
+    const source = richBot(fx);
+    const [mine, elsewhere] = ["/srv/ada", "/srv/elsewhere"];
+    fx.store.createTask(source.id, "Second", false, undefined, undefined, undefined, undefined, undefined, false, elsewhere);
+    fx.store.patchTask(source.id, source.threadId, { cwd: mine });
+    fx.store.patchBot(source.id, { cwd: elsewhere });
+    const cwdUsable = vi.fn((path: string, owner: string | undefined) => owner !== "ada" || path === mine);
+    const host = { ...fx.host, cwdUsable };
+    for (const [owner, kept] of [["ada", [mine]], ["admin", [elsewhere, mine]]] as const) {
+      const inspected = inspectBotZip(await exportToFile(host, source.id, { conversations: true, sharing: false }));
+      try {
+        const copy = fx.store.bot((await importBotZip(host, inspected, { ownerPrincipalId: owner, asMember: false, conversations: true, sharing: false })).botId)!;
+        expect([...new Set([copy.cwd, ...copy.tasks!.map((task) => task.cwd)].filter(Boolean))].sort(), owner).toEqual([...kept].sort());
+      } finally {
+        if (inspected.kind === "zip") inspected.reader.close();
+      }
+    }
+  });
+
   it("keeps computers, vm and cloud in a bot order and drops another person's computer", async () => {
     const fx = fixture();
     const source = fx.store.createBot({ name: "Nimbus" }, { seedMessages: false });

@@ -14,7 +14,7 @@ import { transcribeRecording } from "@/lib/voice-note-transcription";
 import { attachVoiceCapture, type CaptureContext, type CaptureSource, type VoiceCapture } from "@/lib/voice-mode/capture-worklet";
 import { voiceNoteFileName, waveformBars, VOICE_NOTE_MAX_SECONDS } from "@/lib/voice-note";
 
-export type VoiceNotePhase = "idle" | "recording" | "sending";
+export type VoiceNotePhase = "preview" | "idle" | "recording" | "sending";
 
 /** Shorter than this is a slip of the finger, not a message. */
 const MIN_SECONDS = 0.5;
@@ -59,11 +59,13 @@ export interface ReadyVoiceNote {
 export function useVoiceNoteRecorder({
   botId,
   threadId,
+  review = false,
   transcribe,
   onReady,
 }: {
   botId?: string;
   threadId?: string;
+  review?: boolean;
   /** This conversation has speech to text (the dictation engine is xAI's). */
   transcribe: boolean;
   onReady: (note: ReadyVoiceNote) => void;
@@ -73,6 +75,8 @@ export function useVoiceNoteRecorder({
   const [startedAt, setStartedAt] = useState(0);
   const [now, setNow] = useState(0);
   const [history, setHistory] = useState<number[]>([]);
+  const [preview, setPreview] = useState<{ file: File; samples: Int16Array; durationMs: number; bars: number[] } | null>(null);
+  const pending = useRef(false);
   const recording = useRef<Recording | null>(null);
   const levels = useRef<number[]>([]);
   const gone = useRef(false);
@@ -93,6 +97,40 @@ export function useVoiceNoteRecorder({
     };
   }, []);
 
+  const upload = useCallback(async (file: File, durationMs: number, samples: Int16Array) => {
+    if (pending.current) return;
+    pending.current = true;
+    setError(null);
+    setPhase("sending");
+    try {
+      const [attachment, result] = await Promise.all([
+        fileAttachmentFromFile(file),
+        transcribe && botId
+          ? transcribeRecording(samples, botId, threadId).catch(() => {
+            // the clip still goes; the bot gets the file without its words
+            setError(t("composer.voiceNote.noTranscript"));
+            return null;
+          })
+          : Promise.resolve(null),
+      ]);
+      if (!attachment) throw new Error(t("composer.voiceNote.failed"));
+      if (gone.current) return;
+      readyRef.current({
+        attachment: result?.words.length ? { ...attachment, words: result.words } : attachment,
+        transcript: result?.text ?? "",
+        durationMs,
+      });
+      setPreview(null);
+      setPhase("idle");
+    } catch (failure) {
+      if (gone.current) return;
+      setError(!review && failure instanceof Error && failure.message ? failure.message : t("composer.voiceNote.failed"));
+      setPhase(review ? "preview" : "idle");
+    } finally {
+      pending.current = false;
+    }
+  }, [review, transcribe, botId, threadId]);
+
   const finish = useCallback(async () => {
     const taken = recording.current;
     if (phase !== "recording" || !taken) return;
@@ -105,34 +143,24 @@ export function useVoiceNoteRecorder({
       setPhase("idle");
       return;
     }
-    setPhase("sending");
-    try {
-      const wav = encodeWav(samples);
-      const file = new File([wav.buffer as ArrayBuffer], voiceNoteFileName(), { type: "audio/wav" });
-      const [attachment, result] = await Promise.all([
-        fileAttachmentFromFile(file),
-        transcribe && botId
-          ? transcribeRecording(samples, botId, threadId).catch(() => {
-            // the clip still goes; the bot gets the file without its words
-            setError(t("composer.voiceNote.noTranscript"));
-            return null;
-          })
-          : Promise.resolve(null),
-      ]);
-      if (!attachment) throw new Error(t("composer.voiceNote.failed"));
-      if (!gone.current) readyRef.current({
-        attachment: result?.words.length ? { ...attachment, words: result.words } : attachment,
-        transcript: result?.text ?? "",
-        durationMs,
-      });
-    } catch (failure) {
-      if (!gone.current) setError(failure instanceof Error && failure.message ? failure.message : t("composer.voiceNote.failed"));
-    } finally {
-      if (!gone.current) setPhase("idle");
+    const wav = encodeWav(samples);
+    const file = new File([wav.buffer as ArrayBuffer], voiceNoteFileName(), { type: "audio/wav" });
+    if (review) {
+      const step = taken.frames.length / 32;
+      const bars = waveformBars(Array.from({ length: 32 }, (_, i) =>
+        taken.frames.slice(Math.floor(i * step), Math.ceil((i + 1) * step)).reduce((peak, frame) => Math.max(peak, frameLevel(frame)), 0)), 32);
+      setPreview({ file, samples, durationMs, bars });
+      setPhase("preview");
+      return;
     }
-  }, [phase, transcribe, botId, threadId]);
+    await upload(file, durationMs, samples);
+  }, [phase, review, upload]);
 
-  // the timer and the waveform repaint at most every 80 ms; the cap sends
+  const sendPreview = async () => {
+    if (preview) await upload(preview.file, preview.durationMs, preview.samples);
+  };
+
+  // the timer and the waveform repaint at most every 80 ms; the cap finishes recording
   useEffect(() => {
     if (phase !== "recording") return;
     const id = window.setInterval(() => {
@@ -145,7 +173,8 @@ export function useVoiceNoteRecorder({
   }, [phase, startedAt, finish]);
 
   const start = useCallback(async () => {
-    if (phase !== "idle") return;
+    if (phase !== "idle" || pending.current) return;
+    pending.current = true;
     setError(null);
     levels.current = [];
     setHistory([]);
@@ -160,6 +189,8 @@ export function useVoiceNoteRecorder({
     } catch {
       setError(t("composer.voiceNote.permission"));
       return;
+    } finally {
+      pending.current = false;
     }
     if (gone.current) {
       close();
@@ -173,13 +204,15 @@ export function useVoiceNoteRecorder({
 
   /** Stops and throws the recording away. */
   const cancel = useCallback(() => {
-    if (phase !== "recording") return;
+    if (phase !== "recording" && phase !== "preview") return;
+    setPreview(null);
+    setError(null);
     close();
     setPhase("idle");
   }, [phase]);
 
   return {
-    phase,
+    phase, review, preview, sendPreview,
     error,
     clearError: () => setError(null),
     seconds: phase === "recording" ? (now - startedAt) / 1000 : 0,

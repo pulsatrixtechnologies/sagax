@@ -17,6 +17,7 @@ export function SidebarSectionHeader({
   count,
   collapsed,
   attention,
+  attentionText,
   alert,
   onToggle,
   reorderable,
@@ -33,6 +34,7 @@ export function SidebarSectionHeader({
   /** how many rows the group holds: shown while it is folded (#4093) */
   count?: number;
   collapsed: boolean;
+  attentionText?: string;
   attention?: SidebarSectionAttention;
   alert?: boolean;
   onToggle?: () => void;
@@ -43,7 +45,7 @@ export function SidebarSectionHeader({
   onMove?: (direction: -1 | 1) => void;
   onContextMenu?: (event: MouseEvent<HTMLDivElement>) => void;
 }) {
-  const attentionLabel = attention ? sidebarAttentionLabel(attention) : "";
+  const attentionLabel = attention ? attentionText ?? sidebarAttentionLabel(attention) : "";
   // a click must not draw the focus frame on the header; Tab or an arrow
   // key does (2026-10-15): the app's one rule, src/lib/input-modality.ts
   trackInputModality();

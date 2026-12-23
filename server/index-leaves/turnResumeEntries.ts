@@ -26,4 +26,6 @@ export type SecretResumeEntry = {
   outcome: "provided" | "dismissed";
   /** A vault login card's own note to the bot (server/routes/credential-vault.ts). */
   prompt?: string;
+  /** A call or a purchase of a confined turn wakes the bot (botmailConfined.setOff). */
+  confined?: import("../../shared/confined-by.ts").ConfinedBy;
 };

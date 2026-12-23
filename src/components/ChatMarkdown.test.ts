@@ -33,6 +33,10 @@ vi.mock("react", async (importOriginal) => {
   return { ...react, useEffect: vi.fn(react.useEffect) };
 });
 
+// The page a diagram is laid out in needs a real browser.
+const diagram = vi.hoisted(() => ({ render: async (_id: string, _code: string, _config: object): Promise<string> => "<svg></svg>" }));
+vi.mock("@/lib/diagram-frame", () => ({ renderDiagram: (id: string, code: string, config: object) => diagram.render(id, code, config) }));
+
 // The highlighter is created once per page. Tests replace what that one
 // instance calls, instead of swapping the module out from under it.
 const shiki = vi.hoisted(() => ({
@@ -53,6 +57,15 @@ vi.mock("shiki/engine/javascript", () => ({
 // the live reader, revoked grant and desktop bridge are covered in ChatFileLink.dom.test.ts.
 beforeEach(() => { vi.spyOn(threadFiles, "useThreadCitationAccess").mockReturnValue(true); });
 afterEach(() => { vi.mocked(threadFiles.useThreadCitationAccess).mockRestore(); });
+
+it("separates reply sections without adding space above the first heading", () => {
+  const text = "## Status\n\nReady\n\n### Next steps\n\n- Review\n- Publish";
+  const html = renderToStaticMarkup(createElement(ChatMarkdown, { text }));
+  expect(html.match(/role="heading"/g)).toHaveLength(2);
+  const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+  expect(css).toMatch(/\.chat-md > \[role="heading"\] \{\s*margin-top: 1rem;/);
+  expect(css).toMatch(/\.chat-md > \[role="heading"\]:first-child \{\s*margin-top: 0;/);
+});
 
 describe("mention highlighting", () => {
   const mentionPeers = [{ name: "Atlas" }, { name: "調査担当" }];
@@ -1261,6 +1274,24 @@ describe("mermaid diagrams", () => {
     expect(html).toMatch(/<button\b(?=[^>]*data-diagram-save="")(?=[^>]*disabled="")[^>]*>/);
   });
 
+  it("never shows the diagram source raw while its fence is open (#10178)", () => {
+    // the live reply's mermaid fence, open mid-word: no raw source and no
+    // half-written parse error, so closing the fence does not swap code for
+    // image in one frame
+    const html = renderToStaticMarkup(createElement(ChatMarkdown, { text: "```mermaid\nflowchart LR\n  Ship--" }));
+    expect(html).toContain('title="Mermaid diagram"');
+    expect(html).not.toContain("Ship--");
+    expect(html).not.toContain("could not be rendered");
+    // the place is kept from the first line: the same band a chart reserves,
+    // not a one-line header that jumps when the picture draws
+    expect(html).toContain("data-diagram-pending");
+    expect(html).toContain("aspect-[640/280]");
+    const closed = renderToStaticMarkup(createElement(ChatMarkdown, {
+      text: "```mermaid\nflowchart LR\n  Ship-->Sea\n```",
+    }));
+    expect(closed).not.toContain("data-diagram-pending");
+  });
+
   it("keeps ordinary fenced code on the highlighter path", () => {
     const html = renderToStaticMarkup(createElement(ChatMarkdown, {
       text: "```ts\nconst sea = true;\n```",
@@ -1276,7 +1307,12 @@ it("renders mermaid strictly and serves repeat views from cache", async () => {
   const effect = vi.mocked(React.useEffect).mockImplementation((callback) => { effects.push(callback); });
   const initialize = vi.fn();
   const render = vi.fn().mockResolvedValue({ svg: "<svg>sea lanes</svg>" });
-  vi.doMock("mermaid", () => ({ default: { initialize, render } }));
+  diagram.render = async (id, code, config) => {
+    initialize(config);
+    return ((await render(id, code)) as { svg: string }).svg;
+  };
+  // this file has no DOM: a parser that finds nothing to take out
+  vi.stubGlobal("DOMParser", class { parseFromString() { return { querySelectorAll: () => [] }; } });
   const cleanup: ReturnType<React.EffectCallback>[] = [];
   const fence = "```mermaid\nflowchart LR\n  Ship-->Sea\n```";
   try {
@@ -1293,14 +1329,14 @@ it("renders mermaid strictly and serves repeat views from cache", async () => {
     // a settled remount (revisiting the thread, a skin flip) re-renders from
     // cache: the diagram is in its first frame, and still exactly one real
     // mermaid render for this source
-    expect(renderToStaticMarkup(createElement(ChatMarkdown, { text: fence }))).toContain("<svg>sea lanes</svg>");
+    await vi.waitFor(() => expect(renderToStaticMarkup(createElement(ChatMarkdown, { text: fence }))).toContain("<svg>sea lanes</svg>"));
     for (const callback of effects.splice(0)) cleanup.push(callback());
     await Promise.resolve();
     expect(render).toHaveBeenCalledTimes(1);
   } finally {
     for (const close of cleanup) if (typeof close === "function") close();
     effect.mockImplementation(originalUseEffect);
-    vi.doUnmock("mermaid");
+    vi.unstubAllGlobals();
   }
 });
 

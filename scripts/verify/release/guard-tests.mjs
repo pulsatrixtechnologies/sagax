@@ -321,6 +321,8 @@ export const GUARD_TESTS = [
   "src/components/bot-settings/panel-tabs.guard.test.ts",
   // #3292: AGENTS.md stays rules only (size ceiling, no dated journal section)
   "scripts/testing/agents-md.guard.test.ts",
+  // #9938: labels, milestones, the two product boards, one type label per template
+  "scripts/testing/issue-tracking.guard.test.ts",
   // #6259: nothing outside business/ imports it (LICENSING.md); every
   // business/ file names its license
   "scripts/testing/business-boundary.guard.test.ts",
@@ -346,8 +348,8 @@ export const GUARD_TESTS = [
   // onValueChange, no new conditional modifier, a few per file): each one
   // nested a stack, and the chat screen overflowed the phone's main thread.
   "scripts/testing/ios-modifier-chain.guard.test.ts",
-  // #6261, #7955: the root, business/ and ios/ carry the same license and
-  // permission, the Apache text stays in LICENSES/, and the inventory of
+  // #6261, #7955: the root, business/ and ios/ carry the same license,
+  // the Apache text stays in LICENSES/, and the inventory of
   // LICENSES/Apache-2.0-SCOPE.md names only real files
   "scripts/testing/license-scope.guard.test.ts",
   // Keep repository reads in Swift tests visible to desktop change selection.

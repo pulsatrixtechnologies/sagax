@@ -131,6 +131,8 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["POST"], path: /^\/api\/shared-computers\/(?:connect|[\w-]+\/(?:poll|lease|result|disconnect))$/, feature: "sharedComputers" },
   ...CLIENT_DESKTOP_BRIDGE_ROUTES,
   { methods: ["GET", "PUT"], path: /^\/api\/me\/local-models$/ },
+  // GAP-5a (#9211): the person's local model downloads: GET lists them, POST starts one.
+  { methods: ["GET", "POST"], path: /^\/api\/me\/local-models\/pull$/ },
   // Organization server (SAGAX_IDENTITY=perspicax): a member pairs their own
   // phone or computer. The handler binds the code to the member's person and
   // clamps its scopes to the session's own.
@@ -580,6 +582,12 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["POST"], path: /^\/api\/routines$/ },
   { methods: ["GET", "PATCH", "DELETE"], path: /^\/api\/routines\/[\w-]+$/ },
   { methods: ["POST"], path: /^\/api\/routines\/[\w-]+\/(?:run|check)$/ },
+  // Adopting a routine (server/routes/routine-adoption.ts): the bot's owner
+  // takes a routine as their own, on their own sign-in in the app. The
+  // handler answers only that owner (never an act-as session, a bot, or
+  // anyone else), so a person adopts a routine of their own bot without an
+  // administrator.
+  { methods: ["GET", "POST"], path: /^\/api\/routines\/[\w-]+\/adoption$/ },
   // #4558: the person's own "always" answers on a routine's cards
   // (routes/routine-always-choices.ts): the handler answers only the
   // routine's person, anyone else (an admin included) gets 404
@@ -875,7 +883,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // bot's browser; the handler checks the card was made for them.
   { methods: ["POST"], path: /^\/api\/bots\/[\w-]+\/vault-cards\/[\w-]+\/(?:self-start|self-status|signed-in)$/ },
   // Their own bot's offline brief (#8776: Settings reads the brief this computer
-  // keeps; the handler answers only botsOwnedBy), and their one-time answer to a
+  // keeps; the handler checks memory access), and their one-time answer to a
   // returned offline proposal (#8605: the handler checks they may answer in the
   // bot's conversation).
   { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/offline-brief$/, owner: "bot" },
@@ -906,7 +914,7 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/bots\/[\w-]{1,80}\/host-computer$/ },
   { methods: ["GET"], path: /^\/api\/remote-hosts\/h_[0-9a-f]{32}\/access$/ },
   { methods: ["GET", "POST"], path: /^\/api\/bots\/[\w-]{1,80}\/remote-sessions(?:\/[a-f0-9]{12}(?:\/(?:close|focus|shell|upload|download|screen|os|ls|control))?)?$/ },
-  { methods: ["POST"], path: /^\/api\/bots\/[\w-]{1,80}\/remote-sessions\/[a-f0-9]{12}\/latency$/ },
+  { methods: ["POST"], path: /^\/api\/bots\/[\w-]{1,80}\/remote-sessions\/[a-f0-9]{12}\/(?:latency|resume)$/ },
   // Their bot's computer: its state, who drives it, the viewer, typing into
   // it and teaching it (the handlers check the person may drive it).
   { methods: ["GET"], path: /^\/api\/bots\/[\w-]+\/computer$/, owner: "bot" },
@@ -994,4 +1002,5 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["GET"], path: /^\/api\/scheduled-sends$/ },
   { methods: ["GET"], path: /^\/api\/scheduled-sends\/journal$/ },
   { methods: ["POST"], path: /^\/api\/scheduled-sends\/[\w-]+\/cancel$/ },
+  { methods: ["POST"], path: /^\/api\/groups\/[\w-]+\/scheduled-messages$/ }, // posted later (#9810), under the send route's own posting rule
 ];

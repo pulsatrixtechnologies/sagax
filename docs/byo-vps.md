@@ -82,7 +82,7 @@ host is unknown simply fails until you have done this once.
   port open, so anything else open is pure attack surface.
 - **Nothing sensitive is stored.** The only thing Sagax persists is the alias name itself
   (`~/.sagax/config.json`); keys, passphrases, and agent state stay with SSH. The alias is also kept
-  off paired phones — the companion reports configured-or-not, never the name.
+  off paired phones — the Mobile app sidecar reports configured-or-not, never the name.
 - The container itself runs hardened: capabilities dropped, private network/IPC/cgroup namespaces, no host
   mounts or devices, and no automatic removal. Ownership, pinned-image and isolation checks still apply
   when reusing a container; a container that fails them is refused, not repaired.

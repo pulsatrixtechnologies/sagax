@@ -17,6 +17,7 @@ import { useShowThreads } from "@/lib/thread-preferences";
 import { buildUiSnapshot, createUiSnapshotWriter, launchUiSnapshot, UI_SNAPSHOT_PROVISIONAL_MS } from "@/lib/ui-snapshot";
 import { releaseWrites } from "@/lib/write-gate";
 import { noteBackAtBot, noteLeftBot, readNewChats, setOnScreenBot, writeNewChats } from "@/lib/fresh-topic";
+import { openThreadConfidential } from "@/lib/confidential-thread";
 import { isEarlierSegment } from "@/lib/single-stream";
 import { t, activeLocale } from "@/lib/i18n";
 import { createBotPatchQueue } from "./bot-patch-queue";
@@ -459,7 +460,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     const target = botOpensTo(bot, showThreads);
     if (first) {
       cancelFollow();
-      if (!bot.switchingTo && target !== bot.threadId) openBot(dispatch, bot, showThreads);
+      // A private (confidential) thread is the person's own, not a visit an
+      // activity row or a notification left the bot on: at launch the window
+      // keeps it open, even blank, instead of going back to the conversation.
+      if (!bot.switchingTo && target !== bot.threadId && !openThreadConfidential(bot)) openBot(dispatch, bot, showThreads);
       // Launching the app is a return too: after the threshold (since the
       // conversation went quiet, or since the app closed) a fresh topic.
       else if (!showThreads) landOnBot(dispatch, bot, bot.threadId, { force: true });

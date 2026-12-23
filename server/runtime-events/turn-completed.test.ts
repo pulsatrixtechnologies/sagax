@@ -13,6 +13,7 @@ import { shouldEmptyResponseRetry } from "../empty-response-retry.ts";
 import { createUnfinishedTurnGuard, decideUnfinishedTurn } from "../turns/unfinished-turn.ts";
 import { TurnStops, turnFailureCause } from "../turns/turn-outcome.ts";
 import { createScheduleUnfinishedTurn } from "../index-leaves/scheduleUnfinishedTurn.ts";
+import { bindUsageTurnFieldsEnabled, clearTurnSendFacts, noteTurnSendFacts } from "../usage/usage-turn-fields.ts";
 
 /** A host whose every member is a callable no-op returning undefined. */
 function stubHost(): any {
@@ -287,6 +288,16 @@ describe("handleTurnCompleted and a turn that ended silent", () => {
       vi.clearAllTimers();
       vi.useRealTimers();
     }
+  });
+
+  it("writes a teammate's outcome as what that turn shows elsewhere (index-leaves/botmailConfined.ts)", () => {
+    let from: string | undefined;
+    const outcomes: unknown[] = [];
+    settle({ ok: true }, [person, { role: "bot", kind: "text", turnId: "turn-1", text: "Done." }], {
+      botmailConfined: { shownFor: (source: string, write: () => unknown) => { from = source; try { return write(); } finally { from = undefined; } } },
+      relayPersonAttention: () => ({ posted: false }), peerOutcomeDeps: {}, settlePeerOutcome: () => { outcomes.push(from); },
+    });
+    expect(outcomes).toEqual(["t-silent"]);
   });
 
   it("a failed turn whose engine said nothing gets one failed-turn row with the cause", () => {
@@ -585,4 +596,92 @@ it("keeps a held renewal waiting without claiming a busy turn", async () => {
   await new Promise((resolve) => setImmediate(resolve));
   expect(setTaskActivity).toHaveBeenCalledWith(bot.id, threadId, "waiting-on-you", { settledQuestion: true });
   expect(notify).not.toHaveBeenCalled();
+});
+
+// Product insights, lot A2: the settled turn's fields on its ledger row.
+describe("handleTurnCompleted and the ledger turn fields", () => {
+  function hostBooking(into: (row: Record<string, unknown>) => void, extra: Record<string, unknown> = {}) {
+    const noop: any = new Proxy(function () {}, {
+      get: (_t, prop) => (prop === "then" || prop === Symbol.iterator ? undefined : noop),
+      apply: () => undefined,
+    });
+    const store = {
+      messagesFor: () => [], markTerminalAssistantMessage: () => undefined, patchMessage: () => undefined,
+      activePath: () => [], suggestTaskLink: () => undefined, taskByThread: () => undefined,
+      addTaskUsage: () => undefined, patchTask: () => undefined, bot: () => undefined, appendMessage: () => undefined,
+      group: () => undefined,
+    };
+    const overrides: Record<string, unknown> = {
+      store, bookTurnUsage: into, limitKindOf,
+      turnDuration: () => ({ durationMs: 1_200 }),
+      turnCounters: () => ({ queueMs: 10, firstResponseMs: 180 }),
+      billsEachUse: () => false, limitFailoverConfig: () => undefined,
+      ...extra,
+    };
+    return new Proxy({}, { get: (_t, prop) => (typeof prop === "string" && prop in overrides ? overrides[prop] : noop) });
+  }
+
+  const bot = { id: "bot-1", name: "Ada", modelSelection: { instanceId: "claude-1", model: "fast" } };
+
+  afterEach(() => {
+    bindUsageTurnFieldsEnabled(() => false);
+    clearTurnSendFacts();
+  });
+
+  it("books the settled turn with its product fields while the flag is on", () => {
+    bindUsageTurnFieldsEnabled(() => true);
+    const booked: Record<string, unknown>[] = [];
+    const host = hostBooking((row) => { booked.push(row); });
+    noteTurnSendFacts("t-fields", { via: "phone", text: 'hi <attached-image path="/tmp/a.png"/>', lang: "fr" });
+    const ctx = { bot, speaker: undefined, pushMessage: () => {}, completedTurnId: "turn-1" };
+    try {
+      handleTurnCompleted({ type: "turn.completed", threadId: "t-fields", turnId: "turn-1", ok: true }, ctx, host);
+    } catch {
+      // later steps of the handler are not under test
+    }
+    expect(booked[0]).toMatchObject({ via: "phone", attachments: 1, lang: "fr", ttfwMs: 180, outcome: { kind: "ok" } });
+  });
+
+  it("books a turn stopped before its first word as left before the first word", () => {
+    bindUsageTurnFieldsEnabled(() => true);
+    const booked: Record<string, unknown>[] = [];
+    const host = hostBooking((row) => { booked.push(row); }, { turnCounters: () => ({ queueMs: 10, firstResponseMs: null }) });
+    const ctx = { bot, speaker: undefined, pushMessage: () => {}, completedTurnId: "turn-2" };
+    try {
+      handleTurnCompleted({ type: "turn.completed", threadId: "t-left", turnId: "turn-2", ok: false, stopReason: "interrupted" }, ctx, host);
+    } catch {
+      // later steps of the handler are not under test
+    }
+    expect(booked[0]).toMatchObject({ outcome: { kind: "stopped" }, leftBeforeFirstWord: true });
+    expect(booked[0]).not.toHaveProperty("ttfwMs");
+  });
+
+  it("names a room turn's surface room", () => {
+    bindUsageTurnFieldsEnabled(() => true);
+    const booked: Record<string, unknown>[] = [];
+    const host = hostBooking((row) => { booked.push(row); });
+    const ctx = { bot: undefined, group: { id: "g" }, speaker: { botId: "bot-a", name: "A" }, pushMessage: () => {}, completedTurnId: "turn-3" };
+    try {
+      handleTurnCompleted({ type: "turn.completed", threadId: "t-room", turnId: "turn-3", ok: true }, ctx, host);
+    } catch {
+      // later steps of the handler are not under test
+    }
+    expect(booked[0]).toMatchObject({ via: "room", outcome: { kind: "ok" }, ttfwMs: 180 });
+  });
+
+  it("books no product field while the flag is off", () => {
+    bindUsageTurnFieldsEnabled(() => false);
+    const booked: Record<string, unknown>[] = [];
+    const host = hostBooking((row) => { booked.push(row); });
+    noteTurnSendFacts("t-off", { via: "phone", text: 'x <attached-image path="/tmp/a.png"/>', lang: "fr" });
+    const ctx = { bot, speaker: undefined, pushMessage: () => {}, completedTurnId: "turn-4" };
+    try {
+      handleTurnCompleted({ type: "turn.completed", threadId: "t-off", turnId: "turn-4", ok: true }, ctx, host);
+    } catch {
+      // later steps of the handler are not under test
+    }
+    for (const field of ["via", "ttfwMs", "leftBeforeFirstWord", "outcome", "attachments", "lang"]) {
+      expect(booked[0]).not.toHaveProperty(field);
+    }
+  });
 });

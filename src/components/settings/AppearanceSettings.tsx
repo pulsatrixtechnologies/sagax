@@ -352,7 +352,7 @@ function UsagePillShapeRow({ place }: { place: UsagePillPlace }) {
 /** The usage pill of the message bar (M-20261126-106, M-20261126-108, #5406;
  * D-20261127-001): shown or not, where it sits, a shape per place, and the
  * conversation's context indicator. */
-function UsagePillRows() {
+export function UsagePillRows() {
   const inBar = usagePillInBar.use() === "on";
   const placement = usagePillPlacement.use();
   const context = contextIndicator.use() === "on";

@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 
 import { isPersistentQuestionCard } from "../../shared/ask-question.ts";
+import type { ConfinedBy } from "../../shared/confined-by.ts";
 import { BOTMAIL_CONFINED_PEER_REFUSED, BOTMAIL_CONFINED_SECRET_REFUSED } from "../mail/bot-inbound-mail.ts";
 import { closeMessageDb } from "../messages/message-db.ts";
 import { routineOwnerAuthorization } from "../routines/routine-authorization.ts";
@@ -31,6 +32,7 @@ import { createOpenQuestionCard } from "./openQuestionCard.ts";
 import { createRoutineOwnerAuthorizationFor } from "./routineOwnerAuthorizationFor.ts";
 import { createScheduleFinishUntilRound } from "./scheduleFinishUntilRound.ts";
 import { createScheduleSoloGoalRound } from "./scheduleSoloGoalRound.ts";
+import { createScheduledRoomMessages } from "../scheduled-sends/scheduled-room-message-service.ts";
 import { createStartGroupTurn } from "./startGroupTurn.ts";
 import { createDispatchDelegationWake } from "./dispatchDelegationWake.ts";
 import { createDispatchComputerResume } from "./dispatchComputerResume.ts";
@@ -61,15 +63,21 @@ beforeAll(() => { vi.spyOn(Date, "now").mockImplementation(() => (clock += 7)); 
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 afterAll(() => { closeMessageDb(); vi.restoreAllMocks(); });
 
-type Turn = { typed?: boolean; pressedOn?: { threadId: string; messageId: string }; automationSource?: unknown; commsDepth?: number; coordination?: unknown; replyTo?: { id: string }; continuesRun?: true; cardContinuation?: true; warmOnly?: true; userMessage?: unknown; editedMessageId?: string; peerAsk?: unknown; computerSelectionContinuation?: true; confined?: true };
+type Turn = { typed?: boolean; unproven?: true; unprovenBy?: string; pressedOn?: { threadId: string; messageId: string }; automationSource?: unknown; commsDepth?: number; coordination?: unknown; replyTo?: { id: string }; continuesRun?: true; cardContinuation?: true; warmOnly?: true; userMessage?: unknown; editedMessageId?: string; peerAsk?: unknown; computerSelectionContinuation?: true; confined?: ConfinedBy };
 type Confined = ((threadId: string, turn?: Turn, text?: string) => boolean) & {
   mark: Store["confinedMark"];
-  opening: (threadId: string, turn: Turn, text?: string) => { typed?: boolean; pressedOn?: Turn["pressedOn"]; confinedOpening?: boolean | "held" | "run" };
-  setOff: (by: { threadId?: string; runs?: unknown[]; messages?: unknown[]; confined?: boolean }, into?: string) => { confined?: true };
+  opening: (threadId: string, turn: Turn, text?: string) => { typed?: boolean; unproven?: true; pressedOn?: Turn["pressedOn"]; confinedOpening?: boolean | "held" | "run" };
+  setOff: (by: { threadId?: string; runs?: unknown[]; messages?: unknown[]; confined?: ConfinedBy | boolean }, into?: string) => { confined?: ConfinedBy };
   goesOn: (threadId: string, line?: string) => void;
   shownFor: <T>(source: unknown, write: () => T) => T;
   mayJoin: (threadId: string, turn: Turn & { replyToId?: string }, text?: string) => boolean;
+  joining: (threadId: string, turns: Array<Turn & { text: string; replyToId?: string }>) => () => void;
   ran: (run: unknown) => boolean;
+  asks: (threadId: string) => boolean;
+  cards: (threadId: string, turn?: Turn, text?: string) => boolean;
+  unprovenBy: (threadId: string, turn?: Turn, text?: string) => string | null;
+  verdict: (threadId: string) => ConfinedBy | undefined;
+  handedOn: (nodeId: string | undefined) => string | null;
 };
 
 function harness(level: "auto" | "full" = "auto") {
@@ -1449,6 +1457,28 @@ describe("a press that names the message it was made on", () => {
     store.messagesFor = read;
   });
 
+  it("words an engine is taking into its turn are read as written, until it has answered", async () => {
+    const { h, threadId, row } = await mailSays("See https://youtu.be/abcdefghijk");
+    expect(h.sends(threadId, undefined, "What is next?", true)).toBe(false);
+    const says = (text: string) => store.appendMessage(threadId, { role: "bot", kind: "text", text }).confinedTurn;
+    const ordinary = h.confined.joining(threadId, [{ typed: true, text: "And the total?" }, { text: "Thanks." }]);
+    expect(h.confined(threadId), "ordinary words").toBe(false);
+    const set = h.confined.joining(threadId, [{ confined: true, text: "The report is ready." }]);
+    const press = h.confined.joining(threadId, [{ typed: true, text: "Wait." }, { ...on(threadId, row.id), text: "Here is the transcript." }]);
+    expect(h.confined(threadId)).toBe(true);
+    expect(h.confined.setOff({ threadId }), "what the turn starts meanwhile").toEqual({ confined: true });
+    expect(says("Filed."), "what it draws meanwhile").toBe(true);
+    expect(h.confined(store.createTask(bot.id, "Chat", false)!.threadId), "another conversation").toBe(false);
+    set();
+    expect(h.confined(threadId), "a press on what a confined turn drew, alone").toBe(true);
+    press();
+    expect(h.confined(threadId), "none was taken").toBe(false);
+    ordinary();
+    press();
+    expect(h.confined(threadId)).toBe(false);
+    expect(store.activePath(threadId).filter((message) => ["The report is ready.", "Wait."].includes(message.text ?? "")), "nothing is written").toEqual([]);
+  });
+
   it("an answer that replies to a card, queued or sent at once, joins no ordinary turn either", async () => {
     const { h, threadId } = await mailSays("One thing for you.");
     const run = h.routines.listRuns().find((one) => one.threadId === threadId)!;
@@ -1960,6 +1990,30 @@ describe("a turn of a room", () => {
     const press = { typed: false, pressedOn: { threadId, messageId: row.id } };
     room(h, threadId)("ops", "Go on.\n\nHello.", undefined, undefined, "chat", "q-2", { commandRoute: null, queuedGroup: [{ id: "q-1", text: "Go on.", mode: "chat", queuedAt: 1, ...press }, { id: "q-2", text: "Hello.", mode: "chat", queuedAt: 2, typed: true }] });
     expect(store.messagesFor(threadId).slice(-2)).toMatchObject([press, { typed: true }]);
+  });
+
+  it("takes the verdict of a scheduled line when it is posted, from what the person did when they scheduled it (#9810)", async () => {
+    const { h, threadId, row } = await mailSays("See https://youtu.be/abcdefghijk");
+    let at = 1_000;
+    const group = { id: "ops", threadId, memberIds: [], humanIds: [], defaultResponder: { kind: "mentions" } };
+    const host = {
+      ...h.host, cfg: {}, followupsReady: true, IDENTITY: { kind: "local" }, roomWriterOwns: () => () => true,
+      cachedGroupEngineCommandRoute: () => null, groupPostAllowed: () => true, groupThreadIsWorking: () => false, notifyRoomMentions: () => {},
+      store: { group: () => group, groupTaskByThread: () => ({}), titleGroupTaskFromFirstMessage: () => null, bot: () => undefined, appendMessage: store.appendMessage.bind(store), messagesFor: store.messagesFor.bind(store) },
+      startGroupTurn: undefined as unknown,
+    };
+    host.startGroupTurn = createStartGroupTurn(() => host);
+    const scheduled = createScheduledRoomMessages(() => host as never, { applyRoomHolds: () => {}, now: () => at });
+    const posts = (wrote: { typed: boolean; pressedOn?: { threadId: string; messageId: string } }) => {
+      scheduled.schedule({ groupId: "ops", threadId, text: "Go on.", at: at + 1, author: { id: "pr_ada", session: false, ...wrote } });
+      at += 1;
+      scheduled.tick();
+      return store.messagesFor(threadId).at(-1);
+    };
+    expect(posts({ typed: true }), "their own words open an ordinary turn").toMatchObject({ typed: true, confinedOpening: false });
+    says(h, threadId);
+    const press = { typed: false, pressedOn: { threadId, messageId: row.id } };
+    expect(posts(press), "a press on what the email's turn drew stays confined").toMatchObject({ ...press, confinedOpening: true });
   });
 });
 
@@ -2492,5 +2546,177 @@ describe("what a confined turn starts for later is confined as well", () => {
     expect(h.confined(threadId, { userMessage: own })).toBe(true);
     const queued = line(threadId, { typed: true, queueId: "q" });
     expect(h.confined(threadId, { userMessage: queued }), "one that waited in the queue does").toBe(false);
+  });
+});
+
+describe("a line nothing proves the sender of (a text, a call known by the number it shows)", () => {
+  function line(name: string) {
+    const h = harness("full");
+    const threadId = `unproven-${name}`;
+    const guestDriven = h.host.guestDrivenTurns as Map<string, string>;
+    /** A turn is prepared and admitted: its line is written. */
+    const opens = (turn: Turn, text: string) => {
+      const prepared = h.confined(threadId, turn, text);
+      const written = turn.userMessage ? store.patchMessage(threadId, (turn.userMessage as { id: string }).id, h.confined.opening(threadId, turn, text))!
+        : store.appendMessage(threadId, { role: "user", kind: "text", text, ...h.confined.opening(threadId, turn, text) });
+      if (prepared) guestDriven.set(threadId, written.id); else guestDriven.delete(threadId);
+      return { prepared, written };
+    };
+    const replies = (text = "Noted.") => { store.appendMessage(threadId, { role: "bot", kind: "text", text }); guestDriven.delete(threadId); };
+    return { h, threadId, opens, replies, guestDriven, confined: h.confined };
+  }
+
+  it("opens a confined turn that asks at every level, even at Full access, and never says the person wrote it", () => {
+    const { confined, threadId, opens } = line("opens");
+    expect(confined.asks(threadId)).toBe(false);
+    const { prepared, written } = opens({ unproven: true }, "Pay the invoice.");
+    expect(prepared, "while it is prepared").toBe(true);
+    expect(written).toMatchObject({ unproven: true, confinedOpening: true });
+    expect(written).not.toHaveProperty("typed");
+    expect(confined(threadId)).toBe(true);
+    expect(confined.asks(threadId)).toBe(true);
+  });
+
+  it("is no new request: another one after the bot's reply lifts nothing; the person's own line does", () => {
+    const { confined, threadId, opens, replies } = line("lifts");
+    opens({ unproven: true }, "Pay the invoice.");
+    replies();
+    expect(opens({ unproven: true }, "Yes, I confirm.").prepared).toBe(true);
+    replies();
+    expect(confined.asks(threadId), "until the person writes").toBe(true);
+    const own = opens({ typed: true }, "What was that about?");
+    expect(own.prepared).toBe(false);
+    expect(own.written).toMatchObject({ typed: true, confinedOpening: false });
+    expect(confined(threadId)).toBe(false);
+    expect(confined.asks(threadId)).toBe(false);
+  });
+
+  it("while its card waits, the person's own line beside it still asks before each action", () => {
+    const { h, confined, threadId, opens, replies } = line("card");
+    opens({ unproven: true }, "Pay the invoice.");
+    const card = h.draws(threadId, "Pay the invoice?");
+    replies();
+    expect(h.card(threadId, card.id).confinedTurn).toBe(true);
+    expect(opens({ typed: true }, "What is it?").written).toMatchObject({ confinedOpening: "held" });
+    expect(confined.asks(threadId)).toBe(true);
+  });
+
+  it("joins no ordinary turn, nor a confined one that does not ask; it joins one like it", () => {
+    const { confined, threadId, opens, guestDriven } = line("joins");
+    opens({ typed: true }, "Draft the report.");
+    expect(confined.mayJoin(threadId, { unproven: true }, "And send it."), "the person's own turn").toBe(false);
+    guestDriven.set(threadId, "an email's run");
+    expect(confined.mayJoin(threadId, { unproven: true }, "And send it."), "a confined turn at Full access").toBe(false);
+    opens({ unproven: true }, "Draft the report.");
+    expect(confined.mayJoin(threadId, { unproven: true }, "And send it.")).toBe(true);
+  });
+
+  it("stays one when it waited in the queue or is started again, and stops being one when the person rewrites it", () => {
+    const { confined, threadId, opens, replies } = line("again");
+    const queued = store.appendMessage(threadId, { role: "user", kind: "text", text: "Pay it.", queueId: "q-1", unproven: true });
+    expect(opens({ userMessage: queued }, "Pay it.").written).toMatchObject({ unproven: true, confinedOpening: true });
+    expect(confined(threadId, { userMessage: queued }, "Pay it.")).toBe(true);
+    replies();
+    expect(confined(threadId, { editedMessageId: queued.id }, "Pay it."), "the same words again").toBe(true);
+    expect(confined.opening(threadId, { editedMessageId: queued.id }, "Pay it.")).toMatchObject({ unproven: true, confinedOpening: true });
+    expect(confined(threadId, { editedMessageId: queued.id, typed: true }, "What is this invoice?"), "their own words").toBe(false);
+    expect(confined.opening(threadId, { editedMessageId: queued.id, typed: true }, "What is this invoice?")).not.toHaveProperty("unproven");
+  });
+
+  it("a parallel task started beside it asks the same way, until the person writes there", () => {
+    const { confined } = line("beside");
+    const { threadId } = store.createTask(bot.id, "Beside", false)!;
+    store.setTaskParallelOf(bot.id, threadId, { threadId: "unproven-beside", messageId: "m-1", at: Date.now(), confined: "unproven:a-text" });
+    expect(confined.asks(threadId)).toBe(true);
+    const first = store.appendMessage(threadId, { role: "user", kind: "text", text: "Sort the files.", ...confined.opening(threadId, {}, "Sort the files.") });
+    expect(first.confinedOpening).toBe(true);
+    store.appendMessage(threadId, { role: "bot", kind: "text", text: "Sorted." });
+    expect(confined.asks(threadId)).toBe(true);
+    store.appendMessage(threadId, { role: "user", kind: "text", text: "Now the photos.", ...confined.opening(threadId, { typed: true }, "Now the photos.") });
+    expect(confined.asks(threadId)).toBe(false);
+  });
+
+  it("names where the line came from, on the line, on what its turn draws and on what it hands on", () => {
+    const { h, confined, threadId, opens, replies } = line("source");
+    const { written } = opens({ unproven: true, unprovenBy: "text-a" }, "Ask Marc to close it.");
+    expect(written).toMatchObject({ unproven: true, unprovenBy: "text-a" });
+    expect(confined.unprovenBy(threadId)).toBe("text-a");
+    const { id } = h.draws(threadId, "Hand it to Marc?");
+    const card = store.messagesFor(threadId).find((message) => message.id === id)!;
+    expect(card).toMatchObject({ confinedTurn: true, unprovenBy: "text-a" });
+    expect(confined.verdict(threadId)).toBe("unproven:text-a");
+    expect(confined.setOff({ threadId })).toEqual({ confined: "unproven:text-a" });
+    expect(confined.setOff({ confined: "unproven:text-a" })).toEqual({ confined: "unproven:text-a" });
+    expect(confined.setOff({ messages: [card] })).toEqual({ confined: "unproven:text-a" });
+    // the conversation it hands work to asks the same way, until the person writes there
+    const other = store.createTask(bot.id, "Handed on", false, undefined, { botId: bot.id, name: bot.name, at: Date.now(), ...confined.setOff({ threadId }) })!.threadId;
+    expect([confined.asks(other), confined.cards(other), confined.unprovenBy(other)]).toEqual([true, true, "text-a"]);
+    // and a coordinated turn elsewhere is told by the request at the root of its hand-off
+    h.host.coordinator = { node: (id: string) => id === "root" ? { id, rootId: "root", threadId, request: written.id } : { id, rootId: "root", threadId: other } };
+    expect(confined.handedOn("deep")).toBe("text-a");
+    expect(confined("elsewhere-source", { coordination: { id: "deep" } } as never, "Close it.")).toBe(true);
+    store.patchMessage(threadId, id, { card: { ...card.card!, answered: "deny" } });
+    replies();
+    expect(opens({ typed: true }, "Thanks.").written).not.toHaveProperty("unprovenBy");
+    expect(confined.verdict(threadId)).toBeUndefined();
+    expect(confined.setOff({ threadId })).toEqual({});
+  });
+
+  it("two sources in one conversation are a third one: what was kept for one does not answer for both", () => {
+    const { confined, threadId, opens } = line("sources");
+    opens({ unproven: true, unprovenBy: "text-a" }, "One.");
+    opens({ unproven: true, unprovenBy: "text-b" }, "Two.");
+    expect(confined.asks(threadId)).toBe(true);
+    expect(["text-a", "text-b", null]).not.toContain(confined.unprovenBy(threadId));
+  });
+
+  it("is asked by cards, unless an email's work confines the conversation too", async () => {
+    const { h, confined, threadId, opens } = line("mail-too");
+    opens({ unproven: true, unprovenBy: "text-a" }, "Pay the invoice.");
+    expect(confined.cards(threadId)).toBe(true);
+    const run = { id: "run-mail", botId: bot.id, triggerSource: "webhook", webhookId: "gone" };
+    const active = h.routines.activeRunsForThread.bind(h.routines);
+    h.routines.activeRunsForThread = () => [run] as never;
+    expect([confined.asks(threadId), confined.cards(threadId)]).toEqual([true, false]);
+    expect(confined.verdict(threadId), "what it hands on keeps the stricter rule").toBe(true);
+    // a run the text itself woke is the text's
+    h.routines.activeRunsForThread = () => [{ ...run, confined: "unproven:text-a" }] as never;
+    expect(confined.cards(threadId)).toBe(true);
+    h.routines.activeRunsForThread = active;
+  });
+
+  it("an email's turn stays what it was: refused, and never asked by cards", () => {
+    const h = harness("full");
+    const { threadId } = store.createTask(bot.id, "Looks into it", false, undefined, { botId: bot.id, name: bot.name, at: Date.now(), confined: true })!;
+    expect([h.confined(threadId), h.confined.asks(threadId), h.confined.cards(threadId)]).toEqual([true, false, false]);
+    expect(h.confined.setOff({ threadId })).toEqual({ confined: true });
+  });
+
+  it("a run such a line woke is confined at Full access, whatever the owner's grant for that routine", () => {
+    const h = harness("full");
+    const run = { id: "run-1", botId: bot.id, threadId: "t-run", triggerSource: "webhook", webhookId: "hook-1" };
+    (h.host.webhooks as { list: () => unknown[] }).list = () => [{ id: "hook-1", source: { type: "telephony", allowFullTools: true } }];
+    expect(h.confined.ran(run), "the owner's grant lifts the trigger's confinement").toBe(false);
+    expect(h.confined.ran({ ...run, confined: "unproven:text-a" })).toBe(true);
+    expect(h.confined.setOff({ runs: [{ ...run, confined: "unproven:text-a" }] })).toEqual({ confined: "unproven:text-a" });
+  });
+
+  it("whatever draws a card there, Always allow keeps that card and its source, and no wider choice is offered", () => {
+    const { confined, threadId, opens } = line("card-rule");
+    opens({ unproven: true, unprovenBy: "text-a" }, "Join the meeting.");
+    const draw = (url: string) => store.appendMessage(threadId, { role: "bot", kind: "options", card: { title: "Join?", subtitle: url, options: [], requestId: url, allowKey: "wide", meetingRequest: { url }, ownerRule: { tool: "sagax:meeting", scope: { provider: "meet" }, description: "Join meetings" }, ownerRuleFolder: { tool: "x", scope: {}, description: "x" } } } as never).card!;
+    const [one, again, two] = [draw("https://meet.example/a"), draw("https://meet.example/a"), draw("https://meet.example/b")];
+    expect(one.ownerRule).toMatchObject({ from: "unproven", tool: "sagax:meeting", scope: { source: "text-a" } });
+    expect(one).not.toHaveProperty("ownerRuleFolder");
+    expect(one).not.toHaveProperty("allowKey");
+    expect(again.ownerRule!.scope).toEqual(one.ownerRule!.scope);
+    expect(two.ownerRule!.scope).not.toEqual(one.ownerRule!.scope);
+    expect(confined.asks(threadId)).toBe(true);
+  });
+
+  it("what cannot be read asks", () => {
+    const { h, confined, threadId } = line("unread");
+    Object.defineProperty(h.host, "store", { get: () => { throw new Error("unread"); } });
+    expect(confined.asks(threadId)).toBe(true);
   });
 });

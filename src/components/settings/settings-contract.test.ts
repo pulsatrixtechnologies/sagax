@@ -51,6 +51,9 @@ const NOT_MIGRATED: Record<Rule, string[]> = {
   roundedBorder: [
     "settings/OrgSharing.tsx",
     "settings/ProviderKeys.tsx",
+    // #10302: tiles moved verbatim out of SettingsPrimitives (unscanned) by
+    // #10281; the tile border migrates with the pages that draw ChoiceTiles.
+    "settings/ChoiceTiles.tsx",
     "ConnectedWorkspacesSettings.tsx",
     "LiveCallSettings.tsx",
   ],

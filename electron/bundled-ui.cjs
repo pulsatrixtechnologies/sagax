@@ -224,6 +224,13 @@ function passThroughHeaders(request, bundled, options = {}) {
 
 const BUNDLE_HEADERS = { "cache-control": "no-store", "x-content-type-options": "nosniff" };
 
+/** The page around a widget, and what it is sent with: no connection to
+ * anywhere (shared/page-policy.ts FRAMED_PAGES.widget and WIDGET_PAGE_HEADERS;
+ * bundled-ui.node-test.mjs checks they still match). */
+const WIDGET_PAGE = "/widget-frame.html";
+const WIDGET_PAGE_HEADERS = { "connection-allowlist": "()" };
+const uiHeaders = (pathname) => (pathname === WIDGET_PAGE ? { ...BUNDLE_HEADERS, ...WIDGET_PAGE_HEADERS } : BUNDLE_HEADERS);
+
 /** How long an attachment read passed through to the organization server
  * may wait for its response head (#4205). Electron's protocol.handle hands
  * the handler a Request with no abort signal: when the page drops an <img>
@@ -333,7 +340,7 @@ function createBundledUiHandler(deps) {
     if (dev) {
       // Development: the page comes from Vite, like the local window's.
       const upstream = await deps.fetch(`${dev}${route.pathname}${search}`, bypass);
-      const headers = new Headers(BUNDLE_HEADERS);
+      const headers = new Headers(uiHeaders(route.pathname));
       const type = upstream.headers.get("content-type");
       if (type) headers.set("content-type", type);
       return new Response(request.method === "HEAD" ? null : upstream.body, { status: upstream.status, headers });
@@ -342,7 +349,7 @@ function createBundledUiHandler(deps) {
     if (!target) return new Response("Not found", { status: 404, headers: BUNDLE_HEADERS });
     try {
       const data = await deps.readFile(target.file);
-      return new Response(request.method === "HEAD" ? null : data, { status: 200, headers: { ...BUNDLE_HEADERS, "content-type": target.type } });
+      return new Response(request.method === "HEAD" ? null : data, { status: 200, headers: { ...uiHeaders(route.pathname), "content-type": target.type } });
     } catch {
       if (!target.fallback) log(`bundled UI: no ${route.pathname} in this app's bundle`);
       return new Response("Not found", { status: 404, headers: BUNDLE_HEADERS });
@@ -367,6 +374,8 @@ function createDetachedUiHandler(deps) {
 }
 
 module.exports = {
+  WIDGET_PAGE,
+  WIDGET_PAGE_HEADERS,
   ATTACHMENT_HEAD_DEADLINE_MS,
   DETACHED_UI_ORIGIN,
   bundledOriginFor,

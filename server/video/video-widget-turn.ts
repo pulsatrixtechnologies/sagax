@@ -28,7 +28,8 @@ export function videoMessagesFromTool(
  * same {"sagaxVideos":[...]} envelope in a ```json fence or bare): taken out
  * of the text and turned into player rows, proxied like a tool's. A view the
  * bot writes itself follows the system prompt's "views only on request"
- * rule, like ```chart, so no ask is checked here. */
+ * rule, like ```chart, so no ask is checked here. The card's picture addresses
+ * are the reply's words, which no screen loads on its own: they are left out. */
 export function videoMessagesFromText(
   text: string,
   threadId: string,
@@ -38,7 +39,7 @@ export function videoMessagesFromText(
   if (!videos.length) return { text, messages: [] };
   return {
     text: rest,
-    messages: videos.map((emit) => ({
+    messages: videos.map(({ posterUrl: _posterUrl, avatarUrl: _avatarUrl, ...emit }) => ({
       role: "bot",
       kind: "video",
       requested: true,

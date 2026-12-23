@@ -644,3 +644,20 @@ it("R8 runs a chained @mention as a root of its own, with the hop recorded", () 
   expect(nothingLive(f)).toEqual([]);
   expect((await f.roomView(room.id))).toMatchObject({ working: false, busyBotId: null });
 }), hostTimeout(60_000));
+
+// #9789. A bot can pass the request along by @mention, six steps at most:
+// the seventh mention of a chain starts no turn.
+it("R9 passes a request along for six @mention steps and no seventh", () => scenario(async (f) => {
+  const chain = [f.clive];
+  for (const name of ["Mira", "Noor", "Omar", "Pia", "Quin", "Rosa", "Sven"]) chain.push(await f.bot(name, "Engineering"));
+  const room = await f.room("Engineering", chain.map((bot) => bot.id), { kind: "member", botId: f.clive.id });
+  chain.forEach((bot, step) => f.script(bot.id, { key: `S${step}`, match: ["R9-JOB"],
+    reply: `R9-STEP-${step}: ${chain[step + 1] ? `@${chain[step + 1]!.name} your turn.` : "done."}` }));
+  await f.post(room, "R9-JOB: pass this along.");
+  await expect.poll(() => f.turns().map((record: any) => record.planKey), { timeout: 45_000 }).toEqual(["S0", "S1", "S2", "S3", "S4", "S5", "S6"]);
+  await f.final(room.threadId, "R9-STEP-6");
+  await f.settle(1_500);
+  expect(f.turns().map((record: any) => record.planKey)).toEqual(["S0", "S1", "S2", "S3", "S4", "S5", "S6"]);
+  expect(nothingLive(f)).toEqual([]);
+  expect((await f.roomView(room.id))).toMatchObject({ working: false, busyBotId: null });
+}), hostTimeout(120_000));

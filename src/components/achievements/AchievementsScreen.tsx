@@ -13,6 +13,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Flame, Settings, Trophy } from "lucide-react";
 import { isBackShortcut } from "@/lib/back-shortcut";
+import { historyTakesBack } from "@/lib/place-history";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { unlocksFromSnapshot, useAchievements } from "@/lib/achievements";
@@ -195,7 +196,7 @@ export function AchievementsScreen({ initialCategory, profileView }: {
         // menu, then leaves the settings, then goes back; Cmd/Ctrl+[ goes back.
         if (event.defaultPrevented) return;
         if (event.key === "Escape" && (filtersRef.current?.open || menuRef.current?.open)) { event.preventDefault(); closeMenus(); return; }
-        if (event.key === "Escape" || isBackShortcut(event)) { event.preventDefault(); back(); }
+        if (event.key === "Escape" || isBackShortcut(event)) { event.preventDefault(); if (!historyTakesBack(event.nativeEvent)) back(); }
       }}
     >
       <PageTopStrip />

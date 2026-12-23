@@ -124,7 +124,10 @@ export type BotActDeps = {
   /** 2026-10-19: the person's saved Always allow that answers this act now
    * (their own rule for this bot, no security key of theirs protecting the
    * change's classes), or null. */
-  actRule?: (input: { person: string | null; botId: string; candidate: ActRuleCandidate; classes: readonly string[] }) => { id: string } | null;
+  actRule?: (input: { person: string | null; botId: string; threadId: string; candidate: ActRuleCandidate; classes: readonly string[] }) => { id: string } | null;
+  /** What Always allow keeps when the turn answers a line nothing proves the sender of: that very change, and nothing
+   * wider (approvals/unproven-rule.ts). The candidate itself on any other turn. */
+  narrowRule?: (threadId: string, candidate: ActRuleCandidate, target: ActTarget) => ActRuleCandidate;
   /** Save the person's Always allow from an act card. Null, or the refusal. */
   saveActRule?: (input: { person: string | null; botId: string; candidate: ActRuleCandidate }) => { status: number; error: string } | null;
   /** A route or screen command in plain words for a rule (names, never ids). */
@@ -257,8 +260,8 @@ export function createBotActService(deps: BotActDeps): BotActService {
       // its Always allow is offered too: the person's own rule for this bot,
       // bound to the exact value (actRuleCandidate, settings-actions.ts), so
       // the bot never replays a different change unasked.
-      const plannedRule = input.plan.noRule ? undefined : input.plan.rule ?? actRuleCandidate(input.target, input.plan.stepUpClasses, describeOf);
-      const allowedBy = plannedRule ? ruleFor(performActor, input.botId, plannedRule, input.plan.stepUpClasses) : null;
+      const plannedRule = input.plan.noRule ? undefined : narrowed(input.threadId, input.plan.rule ?? actRuleCandidate(input.target, input.plan.stepUpClasses, describeOf), input.target);
+      const allowedBy = plannedRule ? ruleFor(performActor, input.botId, input.threadId, plannedRule, input.plan.stepUpClasses) : null;
       if (allowedBy) {
         const planned = { personKey: performActor.kind === "person" ? performActor.personKey : null, classes: [] as string[] };
         const result = await run(performActor, input.target, undefined, planned, input.maxChars);
@@ -282,8 +285,8 @@ export function createBotActService(deps: BotActDeps): BotActService {
       if (!decision.ok) return refuse(decision.status, decision.error + (decision.status === 403 ? RETRY_NOTE : ""));
       if (decision.effect === "run") return run(performActor, decision.target, undefined, undefined, undefined, true);
       const classes = actClassesOf(decision.target);
-      const candidate = actRuleCandidate(decision.target, classes, describeOf);
-      const allowedBy = candidate ? ruleFor(performActor, input.botId, candidate, classes) : null;
+      const candidate = narrowed(input.threadId, actRuleCandidate(decision.target, classes, describeOf), decision.target);
+      const allowedBy = candidate ? ruleFor(performActor, input.botId, input.threadId, candidate, classes) : null;
       if (allowedBy) {
         const result = await run(performActor, decision.target, undefined, undefined, undefined, true);
         if (result.status < 400) deps.journalRule?.({ threadId: input.threadId, botId: input.botId, botName: input.botName, summary: decision.summary, rule: allowedBy.id });
@@ -351,9 +354,13 @@ export function createBotActService(deps: BotActDeps): BotActService {
     return deps.describeAct ? deps.describeAct(target) : summaryOf(target);
   }
 
-  function ruleFor(actor: PerformActor, botId: string, candidate: ActRuleCandidate, classes: readonly string[]): { id: string } | null {
+  function narrowed(threadId: string, candidate: ActRuleCandidate | undefined, target: ActTarget): ActRuleCandidate | undefined {
+    return candidate && deps.narrowRule ? deps.narrowRule(threadId, candidate, target) : candidate;
+  }
+
+  function ruleFor(actor: PerformActor, botId: string, threadId: string, candidate: ActRuleCandidate, classes: readonly string[]): { id: string } | null {
     if (!deps.actRule) return null;
-    return deps.actRule({ person: actor.kind === "person" ? actor.personKey : null, botId, candidate, classes });
+    return deps.actRule({ person: actor.kind === "person" ? actor.personKey : null, botId, threadId, candidate, classes });
   }
 
   function hold(

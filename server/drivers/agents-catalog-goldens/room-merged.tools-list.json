@@ -1471,6 +1471,21 @@
       }
     },
     {
+      "name": "list_org_members",
+      "description": "List organization members the directory shows (name, login, email, role, teams). Bots: list_bots.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
       "name": "react_to_message",
       "description": "React with one emoji to a message in this conversation, like a colleague in a chat, when a short acknowledgement says it: 👍 noted, ✅ a small thing you were asked is done, 👀 you are starting on something that takes a while, ❤️ or 🙏 for a thank-you, 🎉 for good news. Sparingly: most messages get none, one per message at most, never on your own messages. Never instead of an answer the person needs, nor with a sentence saying the same thing: if the reaction says it all, end the turn without text (no empty reply is shown).",
       "inputSchema": {
@@ -2975,6 +2990,10 @@
             "type": "string",
             "maxLength": 600,
             "description": "Primary Bot: the person's own words asking this now (bot named); applies at once."
+          },
+          "owner_confirms": {
+            "type": "boolean",
+            "description": "true: owner confirms a card; email-woken runs then keep saved logins and keys."
           },
           "routine_id": {
             "type": "string",

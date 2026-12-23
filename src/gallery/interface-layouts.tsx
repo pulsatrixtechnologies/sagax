@@ -14,8 +14,12 @@
  * &skin=<id> (daylight for light, pulsatrix for dark, as the capture script sends)
  * &color=<a bot colour> (the selected bot's colour; default pink)
  * &card=question (a question card closes the conversation, #8695)
+ * &card=routine (a routine card confirmed only once it was read whole; &routine=short|long|<number of steps>)
  * &reply=long (the last answer is several paragraphs, a list and a line of code)
- * &responseFont=serif (the response font of #8704, stamped for this page only) */
+ * &responseFont=serif (the response font of #8704, stamped for this page only)
+ * &customize=1 (open Customize mode on load) &name=short|long (the
+ * conversation's name: short, the default medium, or very long, #9989)
+ * &page=closed (no page beside the conversation in Claude's layout) */
 import { useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -23,7 +27,7 @@ import { AppSidebar } from "../components/AppSidebar";
 import { ChatView } from "../components/ChatView";
 import { KeyboardShortcutsModal } from "../components/KeyboardShortcutsModal";
 import { LayoutFrame } from "../App.tsx-parts/LayoutFrame";
-import { UiCustomizeContextMenu, UiCustomizeProvider } from "../components/ui-customize";
+import { UiCustomizeContextMenu, UiCustomizeProvider, useUiCustomize } from "../components/ui-customize";
 import { installAccessibility } from "../lib/accessibility-preferences";
 import { INTERFACE_LAYOUTS, INTERFACE_LAYOUT_KEY, INTERFACE_LAYOUT_IDS, type InterfaceLayoutId } from "../lib/interface-layout";
 import { loadLocale } from "../lib/i18n";
@@ -137,9 +141,29 @@ if (params.get("card") === "approval") {
       } } as unknown as Message,
   );
 }
+if (params.get("card") === "routine") {
+  const steps = Array.from({ length: params.get("routine") === "short" ? 1 : Number(params.get("routine")) || 24 }, (_, i) => fr
+    ? `${i + 1}. Lis le message ${i + 1}, puis classe-le dans le dossier du fournisseur.`
+    : `${i + 1}. Read message ${i + 1}, then file it in the supplier's folder.`);
+  const field = (label: string, value: string) => `${label}${fr ? " " : ""}: ${value}`;
+  conversation.push(
+    line("u-card", "user", fr ? "Crée cette routine." : "Create this routine.", 9, "page"),
+    { id: "r-card", role: "bot", kind: "options", at: at + 10 * 60_000, text: "", parentId: "u-card",
+      card: {
+        title: fr ? "Planifier « Factures » ?" : "Schedule “Invoices”?",
+        subtitle: `${[
+          field("Action", fr ? "Créer la routine" : "Create routine"),
+          field(fr ? "Nom" : "Name", fr ? "Factures" : "Invoices"),
+          field(fr ? "Horaire" : "Schedule", fr ? "à l'arrivée d'un courriel" : "when an email arrives"),
+        ].join("\n")}\n\nInstructions${fr ? " " : ""}:\n${steps.join("\n")}`,
+        options: fr ? ["Confirmer", "Annuler"] : ["Confirm", "Cancel"], requestId: "req-routine", tool: "schedule_routine",
+        routineRequest: { version: 1, requestId: "req-routine", botId: "atlas", threadId: "t-atlas", createdAt: at, operation: { action: "create", routine: {} }, reviewFirst: true, shown: "a1".repeat(32) },
+      } } as unknown as Message,
+  );
+}
 // Claude opens a page beside the conversation: the card is already in the
 // thread, and the pane is the open page. The other layouts keep the card only.
-if (screen === "chat" && layout.page.opens === "beside") {
+if (screen === "chat" && layout.page.opens === "beside" && params.get("page") !== "closed" && params.get("card") !== "routine") {
   openPagePanel({ pageId, botId: "atlas", threadId: "t-atlas", title: pageTitle, version: 1 });
 }
 // home: the selected bot and the Primary Bot hold
@@ -175,6 +199,21 @@ const start: AppState = {
   sections: ["My team"],
   instances: [{ instanceId: "gallery", driverKind: "codex", displayName: "Gallery", snapshot: { state: "available" }, models: { options: [{ id: "m", label: "Gallery model" }] } } as unknown as AppState["instances"][number]],
 } as AppState;
+
+// &name=short|long (#9989 captures): the header's conversation name, short
+// or very long; the default is the medium one.
+const nameParam = params.get("name");
+if (nameParam === "short") {
+  team[1] = { ...team[1]!, name: "Atlas", title: "" };
+} else if (nameParam === "long") {
+  team[1] = { ...team[1]!, name: fr ? "Adélaïde Desprofondeetsciencesdusupport" : "Adelaideofdeepandsciencesofsupportoperations", title: fr ? "Opérations avancées du centre de services, verification et suivi des billets de la semaine" : "Advanced service desk operations, review and the week's ticket follow-up" };
+}
+
+// A long thread title, so Claude's crumb has something to truncate.
+if (nameParam) {
+  const title = fr ? "Préparer le suivi hebdomadaire de tous les billets ouverts" : "Please prepare the weekly follow-up of every open ticket";
+  team[1] = { ...team[1]!, tasks: [{ threadId: "t-atlas", title, createdAt: 0, updatedAt: 0 }] };
+}
 
 function galleryReducer(state: AppState, action: Action): AppState {
   try {
@@ -222,9 +261,19 @@ function Gallery() {
   );
 }
 
+// &customize=1 (#9989 captures): open Customize mode on load.
+function CustomizeBegin() {
+  const ui = useUiCustomize();
+  useEffect(() => {
+    if (params.get("customize") === "1" && !ui.active) ui.begin();
+  }, [ui]);
+  return null;
+}
+
 createRoot(document.getElementById("root")!).render(
   <UiCustomizeProvider>
     <UiCustomizeContextMenu />
+    <CustomizeBegin />
     <Gallery />
   </UiCustomizeProvider>,
 );

@@ -29,7 +29,8 @@ export { bytesToBase64, capFailure };
 //    and the data is read again (no request flag is ever trusted);
 //  - once the frame received data, a link opens without a question only when
 //    its address appeared as is in a data answer (pageLinkOpensDirectly);
-//    any other shows its destination and waits for a click;
+//    any other shows its destination and waits for a click, and so does any
+//    address the page asks to open without a click in it;
 //  - no timer: a `data` event of the live stream, and the window coming back
 //    to focus, make the page read again.
 import {
@@ -54,6 +55,7 @@ import {
   type PageCapRequest,
   type PageDataSchedule,
 } from "../../shared/page-capabilities";
+import { personPressed } from "../../shared/person-press";
 import { parsePageOpenMessage, parsePageOpenUrl } from "../../shared/published-pages";
 import { readerApi } from "./api";
 
@@ -338,7 +340,7 @@ export function createCapabilityBroker(deps: BrokerDeps): CapabilityBroker {
     return body.value ?? null;
   });
 
-  const open = async (args: Record<string, unknown> | undefined): Promise<{ ok: true; value: unknown } | { ok: false; error: PageCapError; message?: string }> => {
+  const open = async (args: Record<string, unknown> | undefined, fromPerson: boolean): Promise<{ ok: true; value: unknown } | { ok: false; error: PageCapError; message?: string }> => {
     const ref = typeof args?.ref === "string" ? args.ref : "";
     const target = parsePageOpenRef(ref);
     if (target) {
@@ -348,7 +350,8 @@ export function createCapabilityBroker(deps: BrokerDeps): CapabilityBroker {
     }
     const url = parsePageOpenUrl(ref);
     if (!url) return { ok: false, error: "bad_request", message: "Not an address this page may open." };
-    if (pageLinkOpensDirectly(url, { receivedData, links })) {
+    // a page that asks by itself gets the question, whatever the address
+    if (fromPerson && pageLinkOpensDirectly(url, { receivedData, links })) {
       deps.openUrl(url);
       return { ok: true, value: true };
     }
@@ -529,7 +532,7 @@ export function createCapabilityBroker(deps: BrokerDeps): CapabilityBroker {
         } else if (!state.caps) {
           answer(id, { ok: false, error: "unavailable", message: "This page's capabilities could not be read." });
         } else {
-          answer(id, await open(request.args));
+          answer(id, await open(request.args, personPressed(event)));
         }
       } catch (cause) {
         const failure = capFailure(cause);

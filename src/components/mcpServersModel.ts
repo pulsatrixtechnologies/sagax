@@ -84,6 +84,10 @@ export interface McpDraft extends McpResultBudgetDraft {
 
 export interface ProbeResult {
   ok: boolean;
+  /** the server wants a sign-in before the test can finish */
+  auth?: "required";
+  /** with `auth`: a sign-in was waiting when the test was asked */
+  signInPending?: boolean;
   tools?: Array<{ name: string; description?: string }>;
   /** how many tools the server advertised, when `tools` shows only the first */
   total?: number;

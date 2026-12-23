@@ -7,6 +7,7 @@ import type { OrgDirectoryPerson } from "@/lib/perspicax-org";
 import { personAvatarSrc } from "@/lib/profile-management";
 import { otherAuthorName } from "@/lib/viewer";
 import type { ConfigStatus, Message } from "@/state/store";
+import { isOutsideLine } from "../../shared/outside-line.ts";
 
 /** Lines further apart than this start a new run (name and avatar again). */
 export const RUN_GAP_MS = 5 * 60_000;
@@ -50,20 +51,24 @@ export function isOwnMessage(message: Pick<Message, "role" | "sender">, config: 
 
 /** The author of one line, with the person's directory name and avatar. */
 export function roomAuthor(
-  message: Pick<Message, "role" | "sender" | "from">,
+  message: Pick<Message, "role" | "sender" | "from" | "via">,
   config: ConfigStatus | null | undefined,
   people: ReadonlyMap<string, OrgDirectoryPerson>,
 ): RoomAuthor {
   if (message.role === "user") {
     const other = otherAuthorName(message, config);
     if (other === null) return { kind: "self", key: "self" };
+    // written outside: the name as it is, and nobody of the directory
+    if (isOutsideLine(message)) {
+      return { kind: "person", key: `outside:${other.toLowerCase()}`, name: other, initials: personInitials(other) };
+    }
     const sender = message.sender;
     if (!sender) {
       return { kind: "person", key: "person:operator", name: other, initials: personInitials(other) };
     }
     const id = sender.id?.trim().toLowerCase() ?? "";
     const person = id ? people.get(id) : undefined;
-    const name = (person && personDisplayName(person)) || emailLocalPart(other) || other;
+    const name = (person && personDisplayName(person)) || (message.via === "api" ? other : emailLocalPart(other)) || other;
     const avatarUrl = personAvatarSrc(person?.avatarUrl);
     return {
       kind: "person",

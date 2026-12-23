@@ -8,7 +8,7 @@
 // admin of the group) for Telegram to hand it the ordinary messages.
 import { randomBytes } from "node:crypto";
 
-import { outsideText } from "../../shared/outside-line.ts";
+import { outsideName, outsideText } from "../../shared/outside-line.ts";
 import type { Message } from "../store.ts";
 import type { ReachMeStore, ReachTelegramLink } from "./store.ts";
 
@@ -19,6 +19,7 @@ export interface TelegramTeams {
   /** Whether that bot still exists: a deleted bot's groups are no longer heard. */
   has(botId: string): boolean;
   find(person: string, teamId: string): { name: string; threadId: string } | null;
+  /** `author` is the writer's name as Telegram gives it. */
   post(threadId: string, line: { author: string; text: string; sendId: string }): void;
 }
 
@@ -44,7 +45,8 @@ export function telegramTeamRooms<R extends Room>(deps: {
     post(threadId, line) {
       // Telegram hands an update again after a restart
       if (deps.store.messagesFor(threadId).some((message) => message.sendId === line.sendId)) return;
-      deps.store.appendMessage(threadId, { role: "user", kind: "text", text: outsideText(line.text), sender: { name: outsideText(line.author) }, via: "telegram", relayed: true, sendId: line.sendId });
+      const name = outsideName(line.author);
+      deps.store.appendMessage(threadId, { role: "user", kind: "text", text: outsideText(line.text), sender: { name: name ? `${name} (Telegram)` : "Telegram" }, via: "telegram", relayed: true, sendId: line.sendId });
     },
   };
 }
@@ -129,7 +131,7 @@ export class TelegramGroups {
     const linked = links.flatMap(({ link }) => link.groups ?? []).find((group) => group.chatId === chatId);
     const team = linked && this.deps.teams.find(person, linked.teamId);
     if (!team) return;
-    const name = [message.from?.first_name, message.from?.last_name].filter(Boolean).join(" ").replace(/\s+/g, " ").trim().slice(0, 80);
-    this.deps.teams.post(team.threadId, { author: name ? `${name} (Telegram)` : "Telegram", text, sendId: `telegram:${chatId}:${message.message_id}` });
+    const name = [message.from?.first_name, message.from?.last_name].filter(Boolean).join(" ");
+    this.deps.teams.post(team.threadId, { author: name, text, sendId: `telegram:${chatId}:${message.message_id}` });
   }
 }

@@ -45,8 +45,8 @@ extension ChatView {
     /// The person label row `index` opens with, or nil: another person's
     /// first line of a run in a room, on an organization server.
     func roomPersonLabel(at index: Int, in rows: [TranscriptRow]) -> RoomAuthor? {
-        guard case .room = current, session.surfaceGate.allows(.people),
-              case let .message(message) = rows[index] else { return nil }
+        guard case .room = current, case let .message(message) = rows[index],
+              session.surfaceGate.allows(.people) || message.isOutsideLine else { return nil }
         let viewer = session.roomViewer
         let directory = PeopleDirectory.shared.directory
         let author = RoomAuthor.of(message, viewer: viewer, directory: directory)

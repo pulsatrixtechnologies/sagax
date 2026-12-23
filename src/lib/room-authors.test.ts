@@ -47,6 +47,17 @@ describe("room authors", () => {
     expect(roomAuthor({ role: "user" }, member, people)).toMatchObject({ kind: "person", name: "Operator Jo", key: "person:operator" });
   });
 
+  it("keeps an outside writer's name as written, and never takes them for a person of the directory", () => {
+    const line = (name: string, id?: string) => ({ role: "user" as const, via: "telegram" as const, sender: { name, ...(id ? { id } : {}) } });
+    expect(roomAuthor(line("Sam Example@x (Telegram)"), member, people)).toEqual({
+      kind: "person", key: "outside:sam example@x (telegram)", name: "Sam Example@x (Telegram)", initials: "SE",
+    });
+    const claimed = roomAuthor(line("Eve (Telegram)", SAM), member, people);
+    expect(claimed).toMatchObject({ name: "Eve (Telegram)", key: "outside:eve (telegram)" });
+    expect(claimed).not.toHaveProperty("personId");
+    expect(roomAuthor({ role: "user", via: "api", sender: { name: "Sam Example@x", id: "g1" } }, member, people)).toMatchObject({ name: "Sam Example@x" });
+  });
+
   it("keys bots by member id", () => {
     expect(roomAuthor({ role: "bot", from: { botId: "maya", name: "Maya", color: "green" } }, member, people)).toEqual({ kind: "bot", key: "bot:maya" });
   });

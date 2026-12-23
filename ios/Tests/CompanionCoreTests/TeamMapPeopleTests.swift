@@ -67,9 +67,10 @@ final class TeamMapPeopleTests: XCTestCase {
         return room
     }
 
-    private func message(role: String, sender: [String: Any]? = nil, from: String? = nil, at: Double = 1_000) throws -> Message {
+    private func message(role: String, sender: [String: Any]? = nil, from: String? = nil, at: Double = 1_000, via: String? = nil) throws -> Message {
         var json: [String: Any] = ["id": UUID().uuidString, "role": role, "kind": "text", "text": "hi", "at": at]
         if let sender { json["sender"] = sender }
+        if let via { json["via"] = via }
         if let from { json["from"] = ["botId": from, "name": from, "color": "green"] }
         return try JSONDecoder().decode(Message.self, from: JSONSerialization.data(withJSONObject: json))
     }
@@ -165,6 +166,26 @@ final class TeamMapPeopleTests: XCTestCase {
         let stranger = RoomAuthor.of(try message(role: "user", sender: ["name": "lee@y.test", "id": "pr_x"]), viewer: viewer, directory: directory)
         XCTAssertEqual(stranger, .person(key: "person:pr_x", name: "lee", initials: "L", personId: nil))
         XCTAssertEqual(RoomAuthor.of(try message(role: "assistant", from: "ara"), viewer: viewer, directory: nil), .bot(id: "ara"))
+    }
+
+    func testAnOutsideWritersNameStaysAsWritten() throws {
+        let viewer = RoomViewer(principalId: "pr_me", email: "alex@x.test")
+        let eve = RoomAuthor.of(try message(role: "user", sender: ["name": "Sam Rivera@x (Telegram)"], via: "telegram"), viewer: viewer, directory: directory)
+        XCTAssertEqual(eve, .person(key: "outside:sam rivera@x (telegram)", name: "Sam Rivera@x (Telegram)", initials: "SR", personId: nil))
+        // neither the viewer nor a person of the directory, whatever it names
+        for sender in [["name": "alex@x.test"], ["name": "Eve", "id": "pr_me"], ["name": "Eve", "id": "pr_sam"]] {
+            let author = RoomAuthor.of(try message(role: "user", sender: sender, via: "telegram"), viewer: viewer, directory: directory)
+            XCTAssertEqual(author, .person(key: "outside:\(sender["name"]!.lowercased())", name: sender["name"]!, initials: People.authorInitials(sender["name"]!), personId: nil))
+        }
+        let unnamed = RoomAuthor.of(try message(role: "user", via: "telegram"), viewer: viewer, directory: directory)
+        XCTAssertEqual(unnamed, .person(key: "outside:telegram", name: "Telegram", initials: "T", personId: nil))
+        let api = RoomAuthor.of(try message(role: "user", sender: ["name": "Sam@x", "id": "pr_x"], via: "api"), viewer: viewer, directory: directory)
+        XCTAssertEqual(api, .person(key: "person:pr_x", name: "Sam@x", initials: "SX", personId: nil))
+    }
+
+    func testAQuoteOfAnOutsideLineNamesItsWriter() throws {
+        let line = try message(role: "user", sender: ["name": "Eve@x (Telegram)"], via: "telegram")
+        XCTAssertEqual(ReplyPreview.author(of: line, fallbackName: nil), .named("Eve@x (Telegram)"))
     }
 
     func testRunsBreakOnAuthorOrFiveMinutes() {

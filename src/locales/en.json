@@ -13629,6 +13629,7 @@
   "channelMembers.remove": "Remove {name}",
   "channelMembers.addMyBot": "Add my bot",
   "group.viaApi": "Sent through the API, not typed here",
+  "group.viaTelegram": "Sent from Telegram, not typed here",
   "templateTools.byoTeam": "Bring your own team",
   "templateTools.chooseFile": "Choose a backup or team file",
   "templateTools.dropHelp": "Drop a .mausbackup.json, BotMRR .md or legacy .mausteam.json here. You’ll preview it before anything is added.",

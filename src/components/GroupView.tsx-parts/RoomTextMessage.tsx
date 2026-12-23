@@ -310,8 +310,8 @@ export function RoomTextMessage({
                   return highlightCitationSource(citation);
                 }}
               />}
-              {m.via === "api" && (
-                <div className="mt-1 text-[11px] text-ink-secondary">{t("group.viaApi")}</div>
+              {(m.via === "api" || m.via === "telegram") && (
+                <div className="mt-1 text-[11px] text-ink-secondary">{t(m.via === "api" ? "group.viaApi" : "group.viaTelegram")}</div>
               )}
               {collapsible && (
                 <button type="button" onClick={() => setExpanded(true)} className="mt-1 text-[12.5px] text-ink-secondary hover:text-ink">

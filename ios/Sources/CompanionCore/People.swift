@@ -86,6 +86,19 @@ public extension OrgDirectory {
     }
 }
 
+// MARK: - A line written outside (shared/outside-line.ts)
+
+public extension Message {
+    /// A message of a linked Telegram group: nobody of this server wrote it.
+    var isOutsideLine: Bool { role == .user && via == "telegram" }
+
+    /// Its writer's name as the server stored it.
+    var outsideWriter: String {
+        let name = (sender?.name ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        return name.isEmpty ? "Telegram" : name
+    }
+}
+
 // MARK: - A room line's author (room-authors.ts)
 
 public enum RoomAuthor: Hashable, Sendable {
@@ -110,6 +123,12 @@ public enum RoomAuthor: Hashable, Sendable {
     /// operator's name for a member's session is not on the phone.
     public static func of(_ message: Message, viewer: RoomViewer, directory: OrgDirectory?) -> RoomAuthor {
         if message.role == .user {
+            // written outside: the name as it is, never the viewer nor a
+            // person of the directory
+            if message.isOutsideLine {
+                let name = message.outsideWriter
+                return .person(key: "outside:\(name.lowercased())", name: name, initials: People.authorInitials(name), personId: nil)
+            }
             guard let sender = message.sender else { return .me }
             let id = People.norm(sender.id)
             if !id.isEmpty, id == People.norm(viewer.principalId) { return .me }
@@ -117,7 +136,7 @@ public enum RoomAuthor: Hashable, Sendable {
             let other = sender.name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !other.isEmpty else { return .me }
             let person = id.isEmpty ? nil : directory?.person(id)
-            let local = People.emailLocalPart(other)
+            let local = message.via == "api" ? other : People.emailLocalPart(other)
             let name = person.map(People.displayName).flatMap { $0.isEmpty ? nil : $0 } ?? (local.isEmpty ? other : local)
             return .person(
                 key: "person:\(id.isEmpty ? other.lowercased() : id)",

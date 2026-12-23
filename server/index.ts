@@ -196,7 +196,6 @@ import { closeServerComposedCards } from "./turns/composed-card-cleanup.ts";
 import { createLostEngineAccess } from "./engines/lost-engine-access.ts";
 import { appendDecision, bindConfidentialDecisions, bindSurfaceDecisions, personsOwnDecision, bindDecisionRetention, decisionRetentionDays, flushDecisionLog, pruneDecisions, readDecisionRange, readSealedChain, scrubThreadDecisions, withDecisionActor } from "./decision-log.ts";
 import { appendStep, stepFromToolEvent } from "./step-journal.ts";
-import { validateBotCwd, validateBotCwdFor } from "./bots/bot-cwd.ts";
 import { AttachmentUploaders } from "./attachments/attachment-uploaders.ts";
 import { ATTACHMENTS_DIR, attachmentExists, cleanupStaleAttachmentPartials, cleanupResumableUploads, deleteAttachment, isArchiveAttachment, readAttachment, setAttachmentStillShown, saveAgentAttachment, saveAudio, saveFile } from "./attachments/attachments.ts";
 import { messageAttachmentTags, statMessageFile } from "./messages/message-file.ts";
@@ -206,7 +205,7 @@ import { activePath, listThreadFiles, threadFileId, threadFileRefs, visibleThrea
 import { avatarImageStatus } from "./media/avatar-image.ts";
 import { parseBotProfilePatch } from "./bots/bot-profile.ts";
 import { groupTurnCwd } from "./rooms/room-cwd.ts";
-import { insideFolderRoots, MEMBER_FOLDER_REFUSED } from "./people/member-folders.ts";
+import { createWorkingFolderRule } from "./people/working-folder.ts";
 import { RoomTurnDeadline, RoomTurnStallRegistry, effectiveRoomTurnTimeoutMinutes, roomTurnTimeoutMessage } from "./rooms/room-turn-timeout.ts";
 import { roomTurnEnd } from "./rooms/room-turn-end.ts";
 import { InvestigationTurns, investigationNeed, investigationPrompt } from "./routines/routine-investigation.ts";
@@ -874,7 +873,9 @@ import { createScreenFrameSource } from "./computer/screen-frame-source.ts";
 import { screenFrameHash } from "./computer/screen-frame-gate.ts";
 import { RoutineRequestService } from "./routines/routine-requests.ts";
 
-import { createRoutineTurnSubmit } from "./routines/routine-turn-submit.ts";
+import { createRoutineTurnRule, createRoutineTurnSubmit } from "./routines/routine-turn-submit.ts";
+import { createRoutineAsker } from "./routines/routine-asker.ts";
+import { createTurnPerson, createTurnPersonFacts } from "./people/turn-person.ts";
 import { directApply, learnedSkillRuleCandidate, reviewedSkillNeedsCard, UNDO_STALE } from "./direct-apply.ts";
 import { createAgentCard } from "./widgets/chat-widgets.ts";
 import { createCodeChangeHost } from "./index-leaves/codeChangeHost.ts";
@@ -3108,8 +3109,8 @@ bindLeafHost({
   get newBotGreetingLanguage() { return newBotGreetingLanguage; },
   get newBotApprovalMode() { return newBotApprovalMode; },
   get orgDeniesFull() { return orgDeniesFull; },
-  get memberFolderPrincipal() { return memberFolderPrincipal; },
-  get memberFolderRefusal() { return memberFolderRefusal; },
+  get workingFolder() { return workingFolder; },
+  get turnWorksForOther() { return turnWorksForOther; },
   get engineTurnLevel() { return engineTurnLevel; },
   get orgAdminCaller() { return orgAdminCaller; },
   get orgKeyConfigured() { return orgKeyConfigured; },
@@ -5948,8 +5949,6 @@ bindLeafHost({
   get usesCompactPrompt() { return usesCompactPrompt; },
   get usesStablePrompt() { return usesStablePrompt; },
   get vacuumAfterSealing() { return vacuumAfterSealing; },
-  get validateBotCwd() { return validateBotCwd; },
-  get validateBotCwdFor() { return validateBotCwdFor; },
   get validateVegaLite() { return validateVegaLite; },
   get vaultPrincipalFor() { return vaultPrincipalFor; },
   get verdictFromPresence() { return verdictFromPresence; },
@@ -8519,6 +8518,15 @@ const settleProposalByRule = createSettleProposalByRule(getLeafHost);
 const saveOwnerRuleFromCard = createSaveOwnerRuleFromCard(getLeafHost);
 const revokeLegacyKey = createRevokeLegacyKey(getLeafHost);
 const memberFolderRoots = createMemberFolderRoots(getLeafHost);
+const turnPersonDeps = {
+  organization: () => IDENTITY.kind === "perspicax", effectiveBotOwner,
+  bot: (id: string) => store.bot(id), botByThread: (threadId: string) => store.botByThread(threadId), taskByThread: (botId: string, threadId: string) => store.taskByThread(botId, threadId),
+  turnSpeaker: (threadId: string) => turnSpeakers.get(threadId)
+};
+const turnPerson = createTurnPerson(turnPersonDeps);
+const { turnPersonAt, turnWorksForOther } = createTurnPersonFacts(turnPerson, { ...turnPersonDeps, isOrgAdmin: principalIsOrgAdmin, soloPerson: (threadId) => safetyPrincipal(threadId).principalId });
+/** The one check of a working folder a person or their bot names. */
+const workingFolder = createWorkingFolderRule({ ...turnPersonDeps, sessionPrincipal, memberOwnedInOrg, isOrgAdmin: principalIsOrgAdmin, memberFolderRoots });
 const { threadFolderForSkills, codeChangeScopeForTurn, codeChangeScope, codeChangePrincipal } = createCodeChangeHost(getLeafHost);
 const orgFullAccessRefusalFor = createOrgFullAccessRefusalFor(getLeafHost);
 const auditApprovalModeChange = createAuditApprovalModeChange(getLeafHost);
@@ -20399,6 +20407,7 @@ const routineRequests = new RoutineRequestService({
   normalizeWatch: normalizeWatchForSave,
   store,
   routines,
+  asker: createRoutineAsker({ organization: turnPersonDeps.organization, mayRunRoutinesOf: principalMayRunRoutine, mayRunNow: speakerMayRunRoutineNow }),
   // The details panel reads in the language of the person who answers the
   // card: the bot owner's saved choice, else the language their app asks in (#2805).
   language: (botId) => {
@@ -20489,7 +20498,8 @@ const profileRequests = new ProfileRequestService({
   autoApply: appliesDirectly,
   canPersist: proposalPersistence,
   // A Primary Bot may change a section peer; anyone else only itself. Re-checked at confirm.
-  validateTarget: chiefPeerTargetRule("profile")
+  validateTarget: chiefPeerTargetRule("profile"),
+  checkFolder: workingFolder.forBot
 });
 const modelRequests = new ModelRequestService({
   store,
@@ -20557,7 +20567,7 @@ const teamSetupRequests = new TeamSetupRequestService({
     const targetId = sectionId ?? (name ? resolve(name) ?? undefined : undefined);
     return canAccessTeam(bot, name, targetId, resolve);
   },
-  covers: primaryCovers, sameOwner: primaryBotSameOwner, canPersist: proposalPersistence, maxBots: MAX_WORKSPACE_BOTS,
+  covers: primaryCovers, sameOwner: primaryBotSameOwner, canPersist: proposalPersistence, maxBots: MAX_WORKSPACE_BOTS, checkFolder: workingFolder.forBot,
   // create_bot from a bot that is not a Primary Bot (server/bots/bot-creation.ts)
   mayCreateBots: (bot) => botCreationOffered(bot, ownerBotsReadOnly(bot)),
   autoApply: (botId, threadId, request) => teamSetupDirectSource(botId, threadId, request) !== null,
@@ -22428,7 +22438,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
   createRoutineRunInternalRoutes<Routine, RoutineRun>({
     ownsThread: (botId, threadId) => Boolean(connectorThread(botId, threadId)),
     routines: () => routines?.listRoutines() ?? [],
-    speaker: (threadId) => safetyPrincipal(threadId).principalId,
+    speaker: turnPersonAt,
     mayRunNow: speakerMayRunRoutineNow,
     check: (routine) => routines!.checkReadiness(routine),
     // #1996, #7933: cited paths are looked for where the routine will run; a place it cannot read says why.
@@ -22449,12 +22459,13 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
   // event_subscriptions (#2700): the bot's own outbound event subscriptions
   createEventSubscriptionsInternalRoutes({
     ownsThread: (botId, threadId) => Boolean(connectorThread(botId, threadId)),
-    speaker: (threadId) => safetyPrincipal(threadId).principalId,
+    speaker: turnPersonAt,
     botOwner: (botId) => {
       const bot = store.bot(botId);
       return bot ? effectiveBotOwner(bot) || undefined : undefined;
     },
     routine: subscriptionRoutine,
+    mayRunNow: speakerMayRunRoutineNow,
     store: botEventSubscriptions,
     checkDestination: botEventDestinationCheck
   }),
@@ -23096,9 +23107,8 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
       settleProposalByRule(bot as unknown as BotRecord, threadId, proposed, resolve),
     safetyArm,
     appendDecision: (row) => appendDecision(DATA_DIR, row as Parameters<typeof appendDecision>[1]),
-    submitRoutine: createRoutineTurnSubmit(routineRequests, {
-      privateThreads, groupByThread: (id) => store.groupByThread(id), turnStartFor, speaker: (id) => turnSpeakers.get(id) }),
-    resolveRoutine: (args) => routineRequests.resolve(args),
+    submitRoutine: createRoutineTurnSubmit(routineRequests, { ...turnPersonDeps, turnPerson }),
+    resolveRoutine: createRoutineTurnRule(routineRequests, { ...turnPersonDeps, turnPerson }),
     submitProfile: (input) => profileRequests.submit(input as unknown as Parameters<typeof profileRequests.submit>[0]),
     soulSorted: (botId) => soulSorter.flush(botId),
     resolveProfile: (args) => profileRequests.resolve(args) as { claimed: boolean; state: string; targetBotId: string },
@@ -23282,7 +23292,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     hostedModelsAllows: (selection) => !hostedModels || hostedModels.allows(selection),
     hostedModelsError: () => hostedModels ? hostedModels.error() : "hosted models unavailable",
     memberOwnedInOrg: (bot) => memberOwnedInOrg(bot),
-    memberFolderRefusal: (ownerId, folder) => memberFolderRefusal(ownerId ?? null, folder),
+    workingFolder,
     settleMemberAutoLevels: (botIds) => { settleMemberAutoLevels(botIds); },
     isPerspicax: () => IDENTITY.kind === "perspicax",
     internalCapabilityIsActive: (capability) => internalCapabilityIsActive(capability as InternalCapability),
@@ -24011,7 +24021,7 @@ ROUTES.push(createBotVersionRoutes({
 ROUTES.push(createUndoRoutes({
   // Undo answers the card like "allow" does: owner-only first (approvalAnswerRefusal), then who may answer in this thread.
   refusal: (auth, threadId, requestId) => approvalAnswerRefusal(auth, threadId, requestId) ?? cardAnswerRefusal(auth, threadId, requestId, "allow"),
-  undo: (auth, res, threadId, requestId) => withDecisionActor(decisionActorFor(auth), () => undoAppliedChange(res, threadId, requestId))
+  undo: (auth, res, threadId, requestId) => withDecisionActor(decisionActorFor(auth), () => undoAppliedChange(res, threadId, requestId, routineActor(auth)?.actorPrincipalId))
 }));
 // The bot profile's Links, Media and Files tabs and Share as Template
 // (server/routes/bot-library.ts, iOS parity). When the bot is shared, the
@@ -27106,23 +27116,6 @@ function orgDeniesFull(bot: { ownerUserId?: unknown; fullAccessConsent?: unknown
     !orgFullAccessHolds({ policyAllowed: orgFullAccessPolicy(), ownerPrincipalId: effectiveBotOwner(bot), consent: bot.fullAccessConsent });
 }
 /** The signed-in person making a request; null for loopback or a service. */
-/** #1098 (isolation): the person whose own folder roots bound a working
- * folder this request names on the server's disk, or null when none do (a
- * solo server, the operator, an organization admin). "" is a caller with no
- * person, refused. */
-function memberFolderPrincipal(auth: RequestAuth): string | null {
-  if (IDENTITY.kind !== "perspicax" || auth.kind === "loopback" || auth.scopes.includes("admin")) return null;
-  return sessionPrincipal(auth) ?? "";
-}
-/** A member's own roots on the server's disk (server/people/member-folders.ts):
- * their person folder, the workspaces of their own bots, and the folders an
- * admin opened to them. */
-/** Null when `principal` may name `folder` as a working folder. */
-function memberFolderRefusal(principal: string | null, folder: string | null | undefined): typeof MEMBER_FOLDER_REFUSED | null {
-  if (principal === null || !folder) return null;
-  if (!principal) return MEMBER_FOLDER_REFUSED;
-  return insideFolderRoots(folder, memberFolderRoots(principal)) ? null : MEMBER_FOLDER_REFUSED;
-}
 /** Organization server: why this request may not turn Full on for a bot,
  * or null. The caller must be the bot's owner, signed in. */
 /** Audit: a bot's or thread's approval level changed (visible to admins in
@@ -28458,7 +28451,11 @@ ROUTES.push(createLimitResetRoutes({
   },
   routines: routines!,
   requests: routineRequests,
-  threadTitle: (botId, threadId) => store.taskByThread(botId, threadId)?.title ?? null,
+  threadTitle: (botId, threadId, auth) => {
+    const bot = store.bot(botId);
+    return bot && botThreadReadable(bot, threadId, channelFilterViewerId(auth)) ? store.taskByThread(botId, threadId)?.title ?? null : null;
+  },
+  person: (auth, _botId, threadId) => IDENTITY.kind === "perspicax" ? routineActor(auth)?.actorPrincipalId ?? turnPerson.conversation(threadId) : undefined,
   threadEngine: (botId, threadId) => {
     const live = runningTurnEngines.get(threadId)?.instanceId;
     if (live) return live;
@@ -31180,7 +31177,7 @@ const botZipHost: BotZipHost = {
       return null;
     }
   },
-  cwdUsable: (path) => validateBotCwd(path).ok,
+  cwdUsable: (path, owner) => workingFolder.forOwner({ ownerUserId: owner }, path).ok,
   ownedComputerKeys: (principalId) => new Set(desktopBridges.devices(principalId).map((device) => device.key)),
   importLegacy: async (document, owner, name) => {
     const { bots, warnings } = await importPackageFor(document, owner);
@@ -33616,6 +33613,7 @@ const teamExportImportDeps: TeamExportImportRouteDeps = {
   createBackup: (name) => createTeamBackup(store, routines!.listRoutines(), name),
   isPerspicax: () => IDENTITY.kind === "perspicax",
   creatingBotOwnerId,
+  workingFolder,
   botCreationAllowed,
   personBotsReadOnly,
   botsReadOnlyRefusal,
@@ -34231,8 +34229,7 @@ ROUTES.push(createGroupsHttpRoutes({
   roomSectionMoveRefusal,
   recordRoomMove,
   updateChannel,
-  memberFolderRefusal,
-  memberFolderPrincipal,
+  workingFolder,
   botGrants,
   principalById: (id) => principals.byId(id),
   channelTurnOpen,
@@ -34335,8 +34332,7 @@ ROUTES.push(createBotsCoreRoutes({
   storedAvatarExists,
   imageReach: serverImageReach(getLeafHost),
   personalProfileOf,
-  memberFolderRefusal,
-  memberFolderPrincipal,
+  workingFolder,
   checkedModelSelection,
   hostedModels,
   ownerChosenVisibility,
@@ -35166,8 +35162,7 @@ ROUTES.push(createBotsMutateRoutes({
   memberAutoRefused,
   memberBotFieldRefusal,
   memberBotFieldViolation,
-  memberFolderPrincipal,
-  memberFolderRefusal,
+  workingFolder,
   memberOwnedInOrg,
   memberOwnsBot,
   memoryUpkeep,
@@ -35233,7 +35228,6 @@ ROUTES.push(createBotsMutateRoutes({
   threadFollowsFullGrant,
   threadsShownTo,
   toolScopeWidens,
-  validateBotCwdFor,
   viewerBotLevel,
   viewerForApproval,
   wireBot,

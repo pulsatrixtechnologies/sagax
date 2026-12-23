@@ -265,7 +265,7 @@ export type StartTurnHost = {
   markUnattended: any,
   markWorkspaceUse: any,
   mcpCallTimeoutMinutes: any,
-  deliverMcpResult?: (botId: string, threadId: string, speaker: TurnSpeaker, text: string) => void,
+  deliverMcpResult?: (botId: string, threadId: string, speaker: TurnSpeaker, confined: boolean, text: string) => void,
   messageFileRootsForThread: any,
   routineApprovalWaitMs?: any,
   mcpServersAsPerson: any,

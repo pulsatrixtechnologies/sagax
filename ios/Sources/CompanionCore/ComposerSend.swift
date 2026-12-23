@@ -103,6 +103,8 @@ public struct FailedSend: Identifiable, Hashable, Sendable {
     public var replyToId: String?
     public var busyMode: BusySendMode?
     public var goal: Bool
+    /// Written in the field, not a quick reply (`SendOptions.typed`).
+    public var typed: Bool
     public var threadId: String
     public var error: String
 
@@ -114,6 +116,7 @@ public struct FailedSend: Identifiable, Hashable, Sendable {
         replyToId: String? = nil,
         busyMode: BusySendMode? = nil,
         goal: Bool = false,
+        typed: Bool = false,
         threadId: String,
         error: String
     ) {
@@ -124,6 +127,7 @@ public struct FailedSend: Identifiable, Hashable, Sendable {
         self.replyToId = replyToId
         self.busyMode = busyMode
         self.goal = goal
+        self.typed = typed
         self.threadId = threadId
         self.error = error
     }
@@ -135,7 +139,7 @@ public struct FailedSend: Identifiable, Hashable, Sendable {
     }
 
     public var options: SendOptions {
-        SendOptions(replyToId: replyToId, busyMode: busyMode, goal: goal)
+        SendOptions(replyToId: replyToId, busyMode: busyMode, goal: goal, typed: typed)
     }
 }
 

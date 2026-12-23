@@ -29,6 +29,7 @@ final class SkinFamiliesTests: XCTestCase {
         // the same model as src/lib/skin-families.ts
         let pulsatrix = SkinFamily.of(.pulsatrix)
         XCTAssertEqual(pulsatrix.variants.filter { $0.group == .color }.map(\.id), ["basic", "red", "pink", "green", "yellow"], "Pulsatrix has no Blue of its own")
+        XCTAssertEqual(SkinFamily.of(.sagax).variants.map(\.id), ["basic"], "its colours stay on the desktop")
         let studio = SkinFamily.of(.studio)
         XCTAssertEqual(studio.variants.filter { $0.group == .color }.map(\.id), ["basic", "red", "pink", "blue", "green", "yellow"])
         XCTAssertEqual(studio.variants.filter { $0.group == .duo }.map(\.id), ["aurore", "ocean", "neon", "foret"])
@@ -55,8 +56,12 @@ final class SkinFamiliesTests: XCTestCase {
     }
 
     func testSavedSelectionsReadBackUnchanged() {
-        // the default: Black twice, pinned dark
-        let base = ThemeSelection()
+        // the default pair follows the phone
+        let fresh = ThemeSelection()
+        XCTAssertEqual(fresh.skinChoice(deviceDark: false).place.family.id, .sagax)
+        XCTAssertEqual(fresh.skinChoice(deviceDark: false).mode, .auto)
+        // Black twice, the earlier default as saved: pinned dark
+        let base = ThemeSelection(mode: .system, lightSkin: .black, darkSkin: .black)
         XCTAssertEqual(base.skinChoice(deviceDark: false).place.variant.id, "black")
         XCTAssertEqual(base.skinChoice(deviceDark: false).mode, .dark)
         // a fixed legacy skin: worn as its base and colour

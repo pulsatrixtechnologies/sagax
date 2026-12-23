@@ -665,11 +665,13 @@ class CompanionClient(
         }
     }
 
+    /** [typed]: the person wrote the words; a button's own words leave it out. */
     suspend fun sendToBot(
         botId: String,
         text: String,
         threadId: String? = null,
         busyMode: String? = null,
+        typed: Boolean = false,
     ): SendReceipt =
         sendForReceipt(
             makeRequest(
@@ -677,6 +679,7 @@ class CompanionClient(
                 "/api/bots/${segment(botId)}/messages",
                 body = buildJsonObject {
                     put("text", text)
+                    put("typed", typed)
                     threadId?.let { put("threadId", it) }
                     when (busyMode) {
                         null -> Unit
@@ -687,9 +690,17 @@ class CompanionClient(
             ),
         )
 
-    suspend fun sendToRoom(groupId: String, text: String, threadId: String? = null): SendReceipt =
+    suspend fun sendToRoom(groupId: String, text: String, threadId: String? = null, typed: Boolean = false): SendReceipt =
         sendForReceipt(
-            makeRequest("POST", "/api/groups/${segment(groupId)}/messages", body = jsonBody("text" to text, "threadId" to threadId)),
+            makeRequest(
+                "POST",
+                "/api/groups/${segment(groupId)}/messages",
+                body = buildJsonObject {
+                    put("text", text)
+                    put("typed", typed)
+                    threadId?.let { put("threadId", it) }
+                },
+            ),
         )
 
     /**
@@ -732,6 +743,7 @@ class CompanionClient(
         to: MessageDestination,
         sendId: String,
         busyMode: String? = null,
+        typed: Boolean = false,
     ): SendReceipt {
         val route = when (to) {
             is MessageDestination.Bot -> "/api/bots/${safeRouteId(to.id)}/messages"
@@ -745,6 +757,7 @@ class CompanionClient(
                 put("text", text)
                 put("threadId", to.threadId)
                 put("sendId", sendId)
+                put("typed", typed)
                 if (to is MessageDestination.Bot) {
                     when (busyMode) {
                         null -> Unit
@@ -794,11 +807,17 @@ class CompanionClient(
         text: String,
         threadId: String? = null,
         sendId: String? = null,
+        typed: Boolean = false,
     ): Message? {
         val raw = perform(makeRequest(
             "POST",
             "/api/bots/${segment(botId)}/messages/${segment(messageId)}/edit",
-            body = jsonBody("text" to text, "threadId" to threadId, "sendId" to sendId),
+            body = buildJsonObject {
+                put("text", text)
+                put("typed", typed)
+                threadId?.let { put("threadId", it) }
+                sendId?.let { put("sendId", it) }
+            },
         ))
         check(raw)
         // The fork already happened; an unreadable body only costs the early

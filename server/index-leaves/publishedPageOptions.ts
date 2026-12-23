@@ -57,6 +57,8 @@ function publishedPageOptions() {
     // its reading link follows it live, on that page's own stream (D-20261211-002)
     linkLive: (pageId, res) => host.pageLive.joinLink(pageId, res),
     pagesHost: host.PAGES_ORIGIN?.host ?? null,
+    commonDomain: host.publishedPages.commonDomain(),
+    staticDir: host.STATIC_DIR,
     appOrigin: (() => {
       try {
         const known = (host.IDENTITY.kind === "perspicax" ? host.IDENTITY.publicOrigin : null) ?? host.publicUrl();

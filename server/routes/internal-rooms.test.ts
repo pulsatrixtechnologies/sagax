@@ -94,7 +94,7 @@ function baseDeps(over: Partial<InternalRoomsDeps> = {}): InternalRoomsDeps {
     pollOnlyCaller: () => false,
     peerSpeaker: () => ({ origin: "person" }),
     cloudGuestDriven: () => false,
-    botmailConfined: () => false,
+    botmailConfined: Object.assign(() => false, { setOff: () => ({}) }),
     relayEnginesFor: () => [],
     approvalModeForBot: () => "ask",
     effectiveBotOwner: () => "person-1",
@@ -380,6 +380,7 @@ describe("POST /run-with-engine: who may run a part on another engine", () => {
     const appendMessage = vi.fn();
     const wakeDelegationSource = vi.fn();
     const finalize = createFinalizeDelegationWatch(() => ({
+      botmailConfined: { setOff: () => ({}), shownFor: (_from: string, write: () => unknown) => write() },
       delegationWatch, store: { ...deps.store, appendMessage, taskByThread: () => ({}) },
       recordMastery: vi.fn(), achievementThreadPerson: vi.fn(), masteryThreadModel: vi.fn(),
       markTaskContextExternallyUpdated: vi.fn(), threadContinuationSpeaker: vi.fn(), wakeDelegationSource,
@@ -509,6 +510,21 @@ describe("POST /compare-engines: one request on several models, side by side", (
     expect(second).toMatchObject({ state: "failed", reason: "Grok was not signed in" });
     expect(second).not.toHaveProperty("costUsd");
     expect(rows[0]!.text).toContain("Short answer.");
+  });
+
+  it("opens each run confined when the turn that asks is (index-leaves/botmailConfined.ts)", async () => {
+    for (const confined of [true, false]) {
+      const setOff = vi.fn(() => (confined ? { confined: true as const } : {}));
+      const deps = baseDeps({ relayEnginesFor: () => [CLAUDE, GROK], askBotAndWait: vi.fn(() => new Promise<never>(() => undefined)) as never, botmailConfined: Object.assign(() => confined, { setOff }) });
+      rowsStore(deps, {});
+      const opened: unknown[] = [];
+      const create = deps.store.createTask;
+      deps.store.createTask = ((...args: unknown[]) => { opened.push(args[4]); return (create as (...all: unknown[]) => unknown)(...args); }) as never;
+      const { run } = call(createInternalRoomsRoutes(deps), { path: "/api/internal/compare-engines", body: { engine: "claude", message: "x", also: [{ engine: "grok" }], depth: 0 }, capability: capability() });
+      await run();
+      expect(setOff).toHaveBeenCalledWith({ threadId: "t-1" });
+      expect(opened.map((by) => (by as { confined?: true }).confined)).toEqual(confined ? [true, true] : [undefined, undefined]);
+    }
   });
 
   it("refuses a comparison of one, and engines the person may not use", async () => {

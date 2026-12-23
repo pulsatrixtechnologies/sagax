@@ -106,6 +106,7 @@
 //          (#6606): a person who can open the app reads it as { manifest }
 //   GET    /api/pages/:id/manifest        { manifest: AppWebManifest }
 import { openReading, parseSlugField, patchSlug } from "../pages/page-slug.ts";
+import { serveOnCommonDomain } from "../pages/page-common-domain.ts";
 import { readForm } from "./published-page-read-form.ts";
 import { pageAppSamples, SAMPLE_COPY } from "./page-app-samples.ts";
 import { servePageThumbnail } from "./published-page-thumbnail.ts";
@@ -666,7 +667,8 @@ function serveFrame(options: PublicPageOptions, req: IncomingMessage, res: Serve
     : ownerActive(options, target.page) && readableBy(options, target.page, reader);
   const content = !allowed ? null : sample ? sample.content : pages.content(target.page.id, target.version.n);
   if (content === null) return notFound(req, res, method);
-  const ancestors = options.separate ? options.separate.appOrigin.origin : "'self'";
+  // a reading link on the common domain is framed by that domain too (#6380)
+  const ancestors = !options.separate ? "'self'" : `${options.separate.appOrigin.origin}${!preview && options.commonDomain ? ` ${options.commonDomain}` : ""}`;
   // the app's own scripts (annotation, keeping the place) and its theme: the
   // preview only (its person), never a reading link
   const annotating = preview && (sample || pageOwnedBy(target.page, reader)) && query(req, "a") === "1";
@@ -722,11 +724,15 @@ const isFramePath = (path: string) => path.startsWith(PAGE_FRAME_PREFIX) || path
 /** On the pages origin (SAGAX_PAGES_ORIGIN), the server answers the page
  * frames and nothing else: no app, no API, no sign-in. When the app's own
  * origin is unknown the separation is off and that host answers nothing at
- * all. True when the request was for that host (it is then answered). */
+ * all. With SAGAX_PAGES_PUBLIC_LINKS it also opens link-shared pages
+ * (server/pages/page-common-domain.ts). True when the request was for that
+ * host (it is then answered). */
 export function handlePagesOriginRequest(options: PublicPageOptions, req: IncomingMessage, res: ServerResponse, path: string, method: string): boolean {
   const pagesHost = (options.separate?.pagesOrigin.host ?? options.pagesHost ?? "").toLowerCase();
   if (!pagesHost || hostOf(req) !== pagesHost) return false;
   common(res);
+  // #6380: with a common domain, link-shared pages are read here too
+  if (serveOnCommonDomain(options, res, path, method, (anonymous) => handlePublishedPagePublic(anonymous, req, res, path, method))) return true;
   if (method !== "GET" && method !== "HEAD") return refuseMethod(res);
   if (!options.separate || !isFramePath(path)) return notFound(req, res, method);
   return serveFrame(options, req, res, path, method);

@@ -141,6 +141,8 @@ export interface BotTasksFrame {
   botId: string;
   /** The person whose list changed. Absent on a one-person server. */
   audience?: string;
+  /** The conversation of the wait that started or ended (#9815). */
+  threadId?: string;
 }
 
 /** A task list frame reaches the streams of the person it is for. A stream

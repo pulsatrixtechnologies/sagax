@@ -74,7 +74,7 @@ public struct ChatUpdate: Identifiable, Hashable, Codable {
     /// The rule behind `answerOptions`, in the form a snapshot row can also
     /// reach: it sees the kind and the card, nothing else.
     public static func answerOptions(kind: Kind, card: OptionCard?) -> [String] {
-        guard kind == .needsYou, let card, card.isPending, card.skillRequest == nil else { return [] }
+        guard kind == .needsYou, let card, card.isPending, !card.readBeforeAnswer else { return [] }
         return card.options
     }
 }

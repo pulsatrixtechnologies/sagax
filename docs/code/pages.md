@@ -598,6 +598,15 @@ Keep these rules, covered by `server/pages/published-pages.test.ts`,
   checked on each request) and differs; the frames' `frame-ancestors` is
   then that app origin, and the app origin no longer serves frames. The
   wrappers stay on the app origin (they check the reader's session).
+- Common domain (#6380): `SAGAX_PAGES_PUBLIC_LINKS=1` with the separate
+  origin makes it the public address of pages shared with anyone who has the
+  link: their `url` is `<pages origin>/pages/view/<slug or token>`, and that
+  host also answers their wrapper, shared state, comments, live follow and
+  the reader bar's `/assets/` files, always as a reader who is not signed in
+  (org and private pages: 404, and they keep the app address). The app
+  address keeps answering, and it is where a signed-in reader has Share and
+  Annotate. Off by default (server/pages/page-common-domain.ts, test
+  page-common-domain.test.ts).
 - The app's preview is the reader's path, never a srcdoc: `GET
   /api/pages/:id/versions/:n` answers `previewPath`
   (`/pages/preview/<id>/<n>`, any version for the owner, or the live published

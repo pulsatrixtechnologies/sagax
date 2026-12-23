@@ -191,6 +191,11 @@ private struct UpdateRow: View {
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(Theme.parity(Color.secondary, Theme.textSecondary))
                                 .padding(.top, 6)
+                        } else if card.readBeforeAnswer {
+                            Label("Open chat to review", systemImage: "doc.text.magnifyingglass")
+                                .font(.system(size: 12, weight: .medium))
+                                .foregroundStyle(Theme.parity(Color.secondary, Theme.textSecondary))
+                                .padding(.top, 6)
                         } else {
                             // The answers, as pills, from the one rule every
                             // compact surface shares — never a choice

@@ -41,7 +41,10 @@ export interface GroupsHttpDeps {
   followUpPreference?: ReturnType<typeof import("../messages/follow-up-suggestions.ts").followUpPreferenceAccess>;
   store: GroupsHttpStore;
   /** Whether words may join the turn under way (server/index-leaves/botmailConfined.ts). */
-  botmailConfined: { mayJoin(threadId: string, turn: { replyToId?: string } & import("../messages/written-by.ts").WrittenBy, text: string): boolean };
+  botmailConfined: {
+    mayJoin(threadId: string, turn: { replyToId?: string } & import("../messages/written-by.ts").WrittenBy, text: string): boolean;
+    joining(threadId: string, turns: ReadonlyArray<{ text: string; replyToId?: string } & import("../messages/written-by.ts").WrittenBy>): () => void;
+  };
   visibleFor(auth: RequestAuth, path: string): GroupsHttpVisible;
   viewerId(auth: RequestAuth): string | undefined;
   groupVisible(group: { id?: unknown; humanIds?: string[]; section?: unknown; peopleDm?: boolean; archivedAt?: number }, viewerId: string | undefined): boolean;

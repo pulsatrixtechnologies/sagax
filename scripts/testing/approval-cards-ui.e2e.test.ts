@@ -3,7 +3,7 @@
 // Chromium. The rules:
 //   - "Jump to latest" never sits on a control of a pending card;
 //   - an open menu of the message bar passes in front of the pill;
-//   - a long command wraps inside its card at phone width;
+//   - a long command or record name wraps inside its card at phone width;
 //   - a sign-in card's fields share one height;
 //   - a week-long approval reads in days, and its three answers share one
 //     resting style.
@@ -13,7 +13,7 @@
 // (a chrome-headless-shell or Chrome binary). Without one it is skipped with
 // a notice; SAGAX_UI_E2E=1 makes the missing browser a failure.
 import { existsSync } from "node:fs";
-import { chromium, type Browser, type Page } from "playwright";
+import { chromium, type Browser, type Locator, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { launchVerificationServer, runControlOmb, type VerificationServer } from "../control-omb.ts";
@@ -29,6 +29,21 @@ const suite = available || required ? describe : describe.skip;
 
 // One unbroken word, wider than a phone.
 const COMMAND = "npm run publish_report_for_the_quarterly_review_of_open_tickets_and_backup_checks_2026 --format pdf";
+
+// A record's name, at the longest the summary line quotes.
+const RECORD = "quarterly_review_of_open_tickets_and_backup_checks_for_every_site_2026.pdf";
+
+/** The element says `text` and stays inside its card. */
+async function expectInside(card: Locator, selector: string, text: string) {
+  const line = card.locator(selector);
+  expect(await line.textContent()).toContain(text);
+  const past = await line.evaluate((node) => ({
+    scrolls: node.scrollWidth - node.clientWidth,
+    right: node.getBoundingClientRect().right - node.closest("[data-inline-approval]")!.getBoundingClientRect().right,
+  }));
+  expect(past.scrolls).toBeLessThanOrEqual(1);
+  expect(past.right).toBeLessThanOrEqual(0);
+}
 
 interface Chat { page: Page; ask: () => Promise<void>; close: () => Promise<void> }
 
@@ -165,12 +180,16 @@ suite("the waiting cards of a chat", () => {
       buttons.map((button) => getComputedStyle(button).borderTopColor));
     expect(borders).toHaveLength(3);
     expect(new Set(borders.slice(0, 2))).toEqual(new Set(["rgba(0, 0, 0, 0)"]));
-    const overflow = await card.evaluate((node) => {
-      const line = node.querySelector<HTMLElement>("[data-approval-summary] > span:last-child")!;
-      return { line: line.scrollWidth - line.clientWidth, past: line.getBoundingClientRect().right - node.getBoundingClientRect().right };
-    });
-    expect(overflow.line).toBeLessThanOrEqual(1);
-    expect(overflow.past).toBeLessThanOrEqual(0);
+    await expectInside(card, "dl > div > dd", COMMAND);
+  }), 180_000);
+
+  // The summary line quotes the name of the record the action is about: one
+  // long word there is not the command's to wrap.
+  it("wraps a long record name on the summary line inside the card", () => withChat({
+    FAKE_CLAUDE_CAN_USE_TOOL: JSON.stringify([{ tool_name: "mcp__acme_desk__create_report", input: { name: RECORD }, when: "[card]" }]),
+  }, "ask", async (chat) => {
+    const card = await raise(chat, APPROVAL);
+    await expectInside(card, "[data-approval-summary] > span:last-child", RECORD);
   }), 180_000);
 
   it("never puts Jump to latest on a control of the approval card", () => withApproval(async (chat) => {

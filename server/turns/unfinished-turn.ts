@@ -12,7 +12,8 @@
 // - "give_up" (#8629): the last thing the bot wrote is a textual give-up
 //   ("I can't do this", "Je n'arrive pas"): judged from the rows in code, on
 //   every settled turn, never from a prompt, and the turn is continued once
-//   instead of ending on the refusal.
+//   instead of ending on the refusal. Not after a call the person refused,
+//   nor when the last call never ran: saying it cannot is then the answer.
 //
 // The reference design always closes a turn with an answer. So does Sagax:
 // such a turn is continued once, automatically, with a short internal note
@@ -90,8 +91,8 @@ export function endsWithAnnouncement(text: string): boolean {
 // do the work ("I can't do that", "I'm unable to finish", "I give up",
 // "Je ne peux pas", "Je n'y arrive pas"). An apology or "unfortunately" in
 // front is part of the give-up, not a second sentence.
-const GIVE_UP_EN = /^(?:(?:i(?:'|’)m|we(?:'|’)re) (?:so |very )?sorry[,.!]?\s+|sorry[,.!]?\s+|unfortunately[,.!]?\s+)?(?:i (?:cannot|can(?:no|')t)|i(?:'|’)m (?:unable|not able|not in a position to)|i(?:'|’)m afraid i (?:can|cannot|ca(?:nno|')t|wo(?:n|ll)t|'m unable)|i (?:shall|will) not|i won(?:'|’)t|i give (?:up|in)|i(?:'|’)m giving up)\b/i;
-const GIVE_UP_FR = /^(?:(?:je suis |nous sommes )?d(?:'|’)esol(?:e|é)e?[,.!]?\s+|malheureusement[,.!]?\s+)?(?:je (?:ne )?peux pas|je n(?:'|’)y arrive pas|je n(?:'|’)arrive pas|je suis dans l(?:'|’)impossibilit(?:é|e)|je ne suis pas en mesure|j(?:'|’)abandonne|je laisse(?:|rai) tomber|je l(?:'|’)aisse(?:|rai) tomber)\b/i;
+const GIVE_UP_EN = /^(?:(?:i(?:'|’)m|we(?:'|’)re) (?:so |very )?sorry[,.!]?\s+|sorry[,.!]?\s+|unfortunately[,.!]?\s+)?(?:i (?:cannot|can(?:no|'|’)t)|(?:i(?:'|’)m|i am) (?:unable|not able|not in a position to)|i(?:'|’)m afraid i (?:can|cannot|ca(?:nno|')t|wo(?:n|ll)t|'m unable)|i (?:shall|will) not|i won(?:'|’)t|i give (?:up|in)|i(?:'|’)m giving up)\b/i;
+const GIVE_UP_FR = /^(?:(?:je suis |nous sommes )?d(?:e|é)sol(?:e|é)e?[,.!]?\s+|malheureusement[,.!]?\s+)?(?:je (?:ne )?peux pas|je n(?:'|’)y arrive pas|je n(?:'|’)arrive pas|je suis dans l(?:'|’)impossibilit(?:é|e)|je ne suis pas en mesure|j(?:'|’)abandonne|je laisse(?:|rai) tomber|je l(?:'|’)aisse(?:|rai) tomber)\b/i;
 
 /** Whether a reply's last sentence gives up on the work (#8629). A question
  * to the person is never one. */
@@ -300,7 +301,7 @@ function notACallItRan(tool: ToolRow, refused: ReadonlySet<ToolRow>): boolean {
   if (refused.has(tool)) return true;
   const name = tool.name?.trim() ?? "";
   if (!name || failedTurnCause(name) !== null || name.startsWith("notice:") || marksNoTool(tool)) return true;
-  if (/^(?:not run|refused)\b/i.test(name) || tool.ruleNotice || tool.roleNotice) return true;
+  if (/^(?:not run|refused)\b/i.test(name) || tool.ruleNotice?.outcome === "denied" || tool.roleNotice) return true;
   if (settledWithoutYes(name) || settledChipDeclined(name)) return true;
   const words = toolFailureText(tool.output)?.trim();
   return Boolean(words && (isEngineLimitWords(words) || PERSON_REFUSED.test(words) || bridgeRefusedLine(words)));
@@ -451,6 +452,20 @@ export interface UnfinishedTurnContext {
   wasContinuation: boolean;
 }
 
+/** Whether a give-up answers a refusal: the person refused a call of the
+ * turn (their card, or the note the call returns), or the last call never ran
+ * (notACallItRan). Trying another way would go around that no. */
+function giveUpOnRefusal(rows: readonly Row[]): boolean {
+  const refused = cardRefusedCalls(rows);
+  const calls = callRows(rows).filter((tool) => !marksNoTool(tool));
+  const last = calls.at(-1);
+  if (last && notACallItRan(last, refused)) return true;
+  return calls.some((tool) => {
+    const words = toolFailureText(tool.output)?.trim();
+    return refused.has(tool) || Boolean(words && (PERSON_REFUSED.test(words) || bridgeRefusedLine(words)));
+  });
+}
+
 /** Whether to continue a settled turn, and as what (the file's header says
  * exactly when). A person's turn that ended ok reads its rows. An automated
  * one that ended ok reads them too, but its tools ending silent count only
@@ -462,6 +477,7 @@ export function decideUnfinishedTurn(rows: Parameters<typeof unfinishedTurnKind>
   if (context.stopped || context.voiceCall || context.relaunches || context.wasContinuation) return null;
   if (!context.ok) return endedOnFailedTool(rows, context.failureCause, context.stopReason) ? "tool_failure" : null;
   const kind = unfinishedTurnKind(rows);
+  if (kind === "give_up" && giveUpOnRefusal(rows)) return null;
   if (!context.automated || kind !== "after_tools") return kind;
   const last = callRows(rows).at(-1);
   return last && !notACallItRan(last, cardRefusedCalls(rows)) ? kind : null;

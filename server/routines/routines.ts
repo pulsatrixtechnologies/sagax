@@ -2459,10 +2459,10 @@ export class RoutineManager {
     const id = randomUUID();
     const placed = clean.enabled ? this.placeInitial(id, clean.schedule, at, clean) : { start: null as number | null };
     if (clean.schedule.type === "cron" && clean.schedule.endDate && clean.enabled && placed.start === null) {
-      throw new Error("This schedule has no future runs. Choose a later end date or turn it off.");
+      throw new RoutineInputError("This schedule has no future runs. Choose a later end date or turn it off.");
     }
     if (clean.schedule.type === "interval" && clean.enabled && placed.start === null) {
-      throw new Error("This interval has no future runs. Choose a later end date or turn it off.");
+      throw new RoutineInputError("This interval has no future runs. Choose a later end date or turn it off.");
     }
     const routine: Routine = {
       id,
@@ -2600,10 +2600,10 @@ export class RoutineManager {
       nominalTouched = true;
     }
     if (clean.schedule.type === "cron" && clean.schedule.endDate && clean.enabled && nextRunAt === null) {
-      throw new Error("This schedule has no future runs. Choose a later end date or turn it off.");
+      throw new RoutineInputError("This schedule has no future runs. Choose a later end date or turn it off.");
     }
     if (clean.schedule.type === "interval" && clean.enabled && nextRunAt === null) {
-      throw new Error("This interval has no future runs. Choose a later end date or turn it off.");
+      throw new RoutineInputError("This interval has no future runs. Choose a later end date or turn it off.");
     }
     const destination = { ...routine, ...clean };
     if (destination.botId !== routine.botId) delete destination.resultsThreadId;

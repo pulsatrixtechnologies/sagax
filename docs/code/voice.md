@@ -242,9 +242,22 @@ waits for its mockups (D-20261212-122). Tests: `shared/voice-mode.test.ts`,
 `server/voice/voice-mode.test.ts`, `server/voice/phone-call-voice.test.ts`,
 `src/components/voice-mode/VoiceModeCallButton.test.ts`.
 
-Choosing a different provider for live calls is deferred to #5742 and #5992
-(D-20261130-012). The call surfaces on iPhone and iPad can read the same contract as the
-desktop. `GET /api/voice/status` reports the person's choices.
+A call runs on the provider the person chose, on every app (D-20261130-012).
+One rule decides, `voiceCallRoute` in `shared/voice-call-route.ts`: the web
+and the desktop apply it to their own settings (`callVoiceRoute`), and the
+bot's status answers it as `call` (with `chosen`, what was picked) for the
+iPhone, the iPad and the car, which keep no rule of their own (#10208). A
+native call on a source uploads each turn (`POST /voice/transcribe`) and
+speaks the bot's reply a sentence at a time (`POST /voice/stream`), both with
+`localCall`; the source going away moves the call to the realtime voice with
+a notice that names the source, and a `refused` frame with `backupTakes`
+moves it to the backup. The choice reaches the phone through
+`VoicePreferenceSync.swift`: the person's record on an organization server,
+`/api/me/appearance` on a personal computer (the desktop keeps
+`omb.voiceMode.v1` there beside its look). Tests:
+`CallVoiceRouteTests.swift`, `CallVoiceProviderUITests.swift` with
+`PARITY_VOICE=1` (`ios/parity/voice-lab.mjs`).
+`GET /api/voice/status` reports the person's choices.
 `GET /api/bots/<id>/voice/status` applies that person's bot override. The
 `providers.tts` and `providers.stt` lists contain the connections offered for
 each role. Named servers expose their display name through `providers.labels`.

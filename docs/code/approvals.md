@@ -693,6 +693,16 @@ relaxed for it, and the person's deny rules still apply. Bcc is refused in
 a room and never shown in a card's arguments. A partial send records who
 already received it, and Retry of the same draft skips them. Deny sends nothing. The
 draft shows the status and a send error inline; Retry asks again.
+A draft's From address (`server/mail/gmail-senders.ts`, tests in
+`gmail-senders.test.ts` and `gmail-sender.e2e.test.ts`): on a bot's mail
+server with a send-as list tool, only the account's primary address or an
+accepted alias gets a card, and the pass then requires that From. A From that
+cannot be checked is refused: that tool switched off or unreadable, a
+Gmail-named server, or a server whose tools could not all be seen unless it is
+named for another provider. Other mail, the server's own included, ignores it.
+The send's key never counts From; each send records the sender its draft asked
+for (empty for none) and its status is read with `?from=`, so a send from
+another sender, or from none, is not shown as this draft's.
 
 ## Settled approvals in the chat (2026-10-05)
 

@@ -2,7 +2,7 @@
   "extends": "../../tsconfig.json",
   "compilerOptions": {
     "noEmit": true,
-    "lib": ["ES2023", "DOM", "DOM.Iterable"]
+    "lib": ["ES2024", "DOM", "DOM.Iterable"]
   },
   "include": [".", "../novnc.d.ts", "../state/store/model-room-task.ts", "../state/store/model-memory-record.ts"],
   "exclude": []

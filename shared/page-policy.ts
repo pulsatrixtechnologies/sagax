@@ -10,12 +10,12 @@
 // shared/page-policy.test.ts holds the two texts together.
 //
 // Every exception below has its reason. An outside picture the person asked
-// for, or one the product names at an address of its own choosing (a plugin's
-// logo), is not an exception: it is drawn in a frame of its own
-// (src/components/OutsideImage.tsx), so the page never needs to allow it.
+// for, or one a registry names (a plugin's logo), is not an exception: it is drawn in a frame of its own
+// (src/components/OutsideImage.tsx), so the page never needs to allow it. A
+// Perspicax product's mark comes from the Sagax server (shared/product-icons.ts).
 
 /** Outside hosts whose pictures the page itself draws. All are fixed hosts of
- * one vendor, which hand nothing to whoever wrote a message. */
+ * one vendor, never one a message chose. */
 const PICTURE_HOSTS = [
   // the GIF picker's previews (server/memes/providers.ts) and a GIF host's own file in a message (isGifHostFile)
   "https://*.giphy.com", "https://*.tenor.com", "https://i.imgflip.com",
@@ -23,7 +23,9 @@ const PICTURE_HOSTS = [
   "https://*.twimg.com", "https://ton.twitter.com",
   // a YouTube player's still, named by an 11-character video id
   "https://i.ytimg.com",
-  // the mark of an app in Plugins: Google's icon service, which answers from gstatic.com
+  // the mark of an app in Plugins: Google's icon service, which answers from
+  // gstatic.com. It asks the site named for its icon, so this one source is
+  // weaker than the others: only the plugin catalogs may name a site to it
   "https://www.google.com/s2/favicons", "https://*.gstatic.com",
 ];
 

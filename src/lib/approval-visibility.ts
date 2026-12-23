@@ -140,6 +140,11 @@ function onScreen(element: HTMLElement) {
     'button:not(:disabled):not([data-x-draft] button), [data-x-discard]:not(:disabled), [data-x-post-button]:not(:disabled)',
   );
   if (!buttons.length) return false;
+  // a request read before it is confirmed, in a pane that leaves it two or
+  // three lines: the copy over the composer takes the pane instead. The box's
+  // height is the pane's, whichever copy has the card, so this never turns back
+  const request = element.querySelector<HTMLElement>("[data-request-text]");
+  if (request && request.clientHeight < 80 && request.scrollHeight > request.clientHeight) return false;
   const inert = group.hasAttribute("inert");
   if (inert) group.removeAttribute("inert");
   try {

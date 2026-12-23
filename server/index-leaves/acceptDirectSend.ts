@@ -170,9 +170,13 @@ async function acceptDirectSend(
         const steerId = host.randomUUID();
         if (busyAdmission.action === "steer" && instance?.adapter.steer) {
           const prompt = host.promptWithReply(host.promptWithDataContext(steerInput.text, dataContext), replyTo, host.cfg.profile?.name?.trim() || "User");
-          steered = await instance.adapter
-            .steer(threadId, prompt, { steerId, ...(steerInput.images.length > 0 ? { images: steerInput.images } : {}) })
-            .catch((): SteerOutcome => "indeterminate");
+          // its marks count while the engine takes the words; no await between the answer and the line written below
+          const joined = host.botmailConfined.joining(threadId, [{ text, replyTo, ...wrote }]);
+          try {
+            steered = await instance.adapter
+              .steer(threadId, prompt, { steerId, ...(steerInput.images.length > 0 ? { images: steerInput.images } : {}) })
+              .catch((): SteerOutcome => "indeterminate");
+          } finally { joined(); }
         }
         // steer() is awaited adapter work. The turn can settle, the task can
         // switch, or the whole bot can be deleted before its acknowledgement

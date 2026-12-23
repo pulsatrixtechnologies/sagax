@@ -8,10 +8,11 @@ Every shot is the sidebar gallery (`src/gallery/sidebar.html`,
 (the sidebar in the window) and 390 (the narrow window, the sidebar drawn
 whole), themes `light` (daylight) and `dark` (pulsatrix).
 
-- `before/` is `main`: the gallery draws the sidebar it always drew, with no
-  wait notice in any conversation. The rows are unchanged from what `main`
-  shows today.
-- `after/` is this branch: the gallery grew a `waitnotice=1` parameter (this
+- `docs/screenshots/sidebar-wait-notice/before/` is `main`: the gallery
+  draws the sidebar it always drew, with no wait notice in any conversation.
+  The rows are unchanged from what `main` shows today.
+- `docs/screenshots/sidebar-wait-notice/after/` is this branch: the gallery
+  grew a `waitnotice=1` parameter (this
   branch only) that ends the Atlas conversation and the Ops room
   conversation on a wait's notice exactly as the server stores it: the line
   the person sees is the server's English words ("the build: done. the

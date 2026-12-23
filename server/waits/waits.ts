@@ -139,13 +139,20 @@ function firedDetail(condition: WaitCondition): string {
 
 /** #9918: the notice's translation key and values, so the client draws the
  * line in the reader's language like the conversation itself; the text above
- * stays the English fallback. The values are the same the words hold: the
- * condition's detail without its trailing period, so the catalog owns it. */
+ * stays the English fallback. Every kind of wait carries its own key, with the
+ * condition's values as the catalog needs them, so no language falls back to
+ * an English detail mid-sentence. */
 function firedWords(condition: WaitCondition, label: string): WaitNoticeWords {
   switch (condition.kind) {
     case "file_exists": return { key: "chat.wait.exists", vars: { label, path: condition.path } };
     case "file_missing": return { key: "chat.wait.gone", vars: { label, path: condition.path } };
     case "file_changed": return { key: "chat.wait.changed", vars: { label, path: condition.path } };
+    case "url_contains": return { key: "chat.wait.pageSays", vars: { label, url: condition.url, text: condition.text } };
+    case "url_missing": return { key: "chat.wait.pageGone", vars: { label, url: condition.url, text: condition.text } };
+    case "process_running": return { key: "chat.wait.processRunning", vars: { label, process: condition.process } };
+    case "process_gone": return { key: "chat.wait.processGone", vars: { label, process: condition.process } };
+    case "bot_idle": return { key: "chat.wait.botIdle", vars: { label, bot: condition.botName } };
+    case "time_reached": return { key: "chat.wait.timeReached", vars: { label, time: iso(condition.at) } };
     default: return { key: "chat.wait.fired", vars: { label, detail: firedDetail(condition).replace(/\.$/, "") } };
   }
 }
@@ -487,7 +494,9 @@ export class WaitManager {
 
   private expiredNotice(wait: WaitRecord): WaitNotice {
     const n = Math.round((wait.expiresAt - wait.createdAt) / 3_600_000);
-    return { status: "expired", text: `Stopped waiting for ${wait.label} after ${n} hour${n === 1 ? "" : "s"}.`, words: { key: "chat.wait.expired", vars: { label: wait.label, hours: String(n), unit: n === 1 ? "hour" : "hours" } } };
+    // #9918: the catalog owns the plural, so the reader's language names the
+    // unit; the key picks singular or plural, the values carry only the count.
+    return { status: "expired", text: `Stopped waiting for ${wait.label} after ${n} hour${n === 1 ? "" : "s"}.`, words: { key: n === 1 ? "chat.wait.expired.one" : "chat.wait.expired", vars: { label: wait.label, hours: String(n) } } };
   }
 
   private runPage(url: string): Promise<PageResult> {

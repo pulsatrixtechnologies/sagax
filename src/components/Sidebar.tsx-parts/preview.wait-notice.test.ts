@@ -39,13 +39,33 @@ describe("a wait's notice in the sidebar previews (#9918)", () => {
     expect(groupPreview(group(messages), [], null, [])).toContain("/r.txt est là");
   });
 
-  it("reads an expired notice in the reader's language", () => {
+  it("reads an expired notice in the reader's language, the unit named in French", () => {
     const messages = [text("m1", "hello", 1), { ...text("m2", "Stopped waiting for the build after 24 hours.", 2),
       wait: { id: "w1", status: "expired" },
       tool: { name: "Stopped waiting for the build after 24 hours.", ok: true,
-        wait: { key: "chat.wait.expired", vars: { label: "the build", hours: "24", unit: "hours" } } } }] as Message[];
+        wait: { key: "chat.wait.expired", vars: { label: "the build", hours: "24" } } } }] as Message[];
     setLocale("fr");
-    expect(preview(bot(messages), messages, [])).toBe("J'ai arrêté d'attendre the build après 24 hours.");
+    expect(preview(bot(messages), messages, [])).toBe("J'ai arrêté d'attendre the build après 24 heures.");
+  });
+
+  it("names the unit in the singular when the wait ran one hour", () => {
+    const messages = [{ ...text("m2", "Stopped waiting for the build after 1 hour.", 2),
+      wait: { id: "w1", status: "expired" },
+      tool: { name: "Stopped waiting for the build after 1 hour.", ok: true,
+        wait: { key: "chat.wait.expired.one", vars: { label: "the build", hours: "1" } } } } as Message];
+    setLocale("fr");
+    expect(preview(bot(messages), messages, [])).toBe("J'ai arrêté d'attendre the build après 1 heure.");
+  });
+
+  it("reads a non-file fired notice in the reader's language, whole sentence", () => {
+    const messages = [{ ...text("m2", "Coder's review: done. Coder finished.", 2),
+      wait: { id: "w1", status: "fired" },
+      tool: { name: "Coder's review: done. Coder finished.", ok: true,
+        wait: { key: "chat.wait.botIdle", vars: { label: "Coder's review", bot: "Coder" } } } } as Message];
+    setLocale("fr");
+    expect(preview(bot(messages), messages, [])).toBe("Coder's review : c'est fait. Coder a terminé.");
+    setLocale("en");
+    expect(preview(bot(messages), messages, [])).toBe("Coder's review: done. Coder finished.");
   });
 
   it("leaves a plain message as written, whatever the language", () => {

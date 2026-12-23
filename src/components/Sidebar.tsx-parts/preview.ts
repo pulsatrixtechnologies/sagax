@@ -5,6 +5,7 @@ import { peerLine } from "@/lib/peer-message";
 import { activityPreview, botEngine } from "@/lib/failed-turn";
 import { handoffOutcomePreview } from "@/lib/handoff-outcome-words";
 import { t } from "@/lib/i18n";
+import { waitNoticeSentence } from "@/lib/wait-notice";
 import { questionCardTitle } from "@/lib/question-card-title";
 import { lastSpokenLine } from "@/lib/receipts";
 import { citationPreviewText } from "@/lib/citations";
@@ -21,7 +22,7 @@ import type { Bot, ConfigStatus, Group, InstanceInfo, Message } from "@/state/st
  * server stored with it; a row from an older server keeps its words. */
 function waitNoticeText(last: Message): string | null {
   const notice = last.kind === "text" ? last.tool?.wait : undefined;
-  return notice ? t(notice.key as never, notice.vars) : null;
+  return notice ? waitNoticeSentence(notice, last.text ?? "") : null;
 }
 
 function cardPreview(last: Message): string {

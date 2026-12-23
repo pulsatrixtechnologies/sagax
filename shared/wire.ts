@@ -84,7 +84,7 @@ import type { WireVideoWidget } from "./video-widget.ts";
 import type { ArtifactsFrame } from "./artifacts.ts";
 import type { BotTasksFrame } from "./bot-task-list.ts";
 import type { TeamNote, TeamWorkFrame } from "./team-work.ts";
-import type { WaitCardField, WaitLineField } from "./wait-request.ts";
+import type { WaitCardField, WaitLineField, WaitNoticeField } from "./wait-request.ts";
 import { EFFORT_LEVELS, isEffortLevel, type EffortLevel, type ModelSelection } from "./model-selection.ts";
 import type { CwPermission, ToolRole } from "./perspicax-roles.ts";
 import type { LiveCallState, LiveCallRecord } from "./wire-live.ts";
@@ -1126,7 +1126,7 @@ export interface WireMessage extends WaitLineField {
    * kind. */
   call?: LiveCallRecord;
   /** activity messages: tool name + outcome. */
-  tool?: {
+  tool?: ({
     name: string; ok?: boolean; spoken?: string; setup?: boolean; terminal?: boolean; summary?: string; input?: string; output?: string;
     /** how long the call ran, set when it settles (the step row's duration) */
     durationMs?: number;
@@ -1152,9 +1152,6 @@ export interface WireMessage extends WaitLineField {
     /** A failed step on one of the person's MCP servers: which server and
      * why, said in the reader's language (shared/mcp-failure.ts). */
     mcpProblem?: import("./mcp-failure.ts").McpStepProblem;
-    /** #9918: a wait's end notice (wait_until): its translation key and
-     * values, so the row reads in the reader's language (shared/wait-request.ts). */
-    wait?: import("./wait-request.ts").WaitNoticeWords;
     /** Provider item identity, scoped to the owning turn. */
     itemId?: string;
     /** A failed one-way send's row: the runtime id of the notice it reports. A "Sent to <teammate>" receipt:
@@ -1216,7 +1213,7 @@ export interface WireMessage extends WaitLineField {
     /** #4901: a Heavy run, the Team of Experts's agents and the Leader's
      * steps (shared/heavy-team.ts), patched in place while it runs. */
     team?: import("./heavy-team.ts").HeavyTeamLine;
-  };
+  } & WaitNoticeField);
   /** A bot line a "post" webhook wrote: whoever called the webhook chose
    * its words. On a Cloud home a conversation holding one is someone else's
    * for lending and memory (server/cloud-lending.ts reportsFromOthers). */

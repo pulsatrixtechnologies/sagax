@@ -528,7 +528,7 @@ import { createHeldRolesRoute } from "./routes/perspicax-held-roles.ts";
 import { routineRoleCoverageRoute } from "./routes/routine-role-coverage.ts";
 import { chainRoleRoutes, createRoleTabRoutes } from "./routes/perspicax-roles-tab.ts";
 import { createEmailDraftRoutes } from "./routes/email-drafts.ts";
-import { createScheduledSendRoutes } from "./index-leaves/scheduledSendRoutes.ts";
+import { createScheduledSendRoutes } from "./index-leaves/scheduledSendRoutes.ts"; import { createScheduledRoomMessageRoutes } from "./index-leaves/scheduledRoomMessageRoutes.ts";
 import { createThreadWarmRoutes, warmBotAccessRefusal } from "./routes/thread-warm.ts";
 import { createEmailSendPasses, sendWithMailer } from "./mail/email-draft-send.ts";
 import { mailConnectorsOf, type EmailConnector, type EmailSendRequestCard } from "../shared/email-draft-send.ts";
@@ -1715,7 +1715,7 @@ import { createRequestEmailDraftSend } from "./index-leaves/requestEmailDraftSen
 import { createCreateChannel } from "./index-leaves/createChannel.ts";
 import { createResolveAndSendEmailDraft } from "./index-leaves/resolveAndSendEmailDraft.ts";
 import { createPostInputRequest } from "./index-leaves/postInputRequest.ts";
-import { requestForRequester, requestInReply } from "./turns/teammate-request.ts";
+import { requestInReply, teammateQuestionHooks } from "./turns/teammate-request.ts";
 import { createIncomingHandoffReceipts } from "./index-leaves/incomingHandoffReceipts.ts";
 import { createBotCapabilitiesAs } from "./index-leaves/botCapabilitiesAs.ts";
 import { createAnswerRequest } from "./index-leaves/answerRequest.ts";
@@ -14663,7 +14663,7 @@ const coordinator: Coordinator = createCoordinator({
     // when the requester's conversation is itself a bot-to-bot one, the
     // conversation the person started the work in gets it too.
     park: (node, question, restored) => postInputRequest(node, question, false, restored),
-    forRequester: (node, parent, question) => requestForRequester(node, parent, question, teammateNames),
+    ...teammateQuestionHooks(teammateNames, settleInputRequests),
     // 0.8.46: closed without the person. #5037: a default_answer is never
     // their reply, so the cards say expired, not that a default was used.
     unparked: (node, _reason, defaulted) => settleInputRequests(node.threadId, defaulted ? "defaulted" : "expired"),
@@ -24279,7 +24279,7 @@ ROUTES.push(createSecurityKeyRoutes({
   })
 }));
 // 2026-10-16: an email draft's Send: an approval card, then the send on Allow (server/routes/email-drafts.ts, server/mail/email-draft-send.ts).
-ROUTES.push(createEmailDraftRoutes({ ask: requestEmailDraftSend, status: emailDraftStatus })); ROUTES.push(createScheduledSendRoutes(getLeafHost)); // D-20261213-034 lot 2
+ROUTES.push(createEmailDraftRoutes({ ask: requestEmailDraftSend, status: emailDraftStatus })); ROUTES.push(createScheduledSendRoutes(getLeafHost)); ROUTES.push(createScheduledRoomMessageRoutes(getLeafHost, { applyRoomHolds: applyRoomHoldsFromMessage, assertSpendCap: () => { assertWithinBudget(cfg, DATA_DIR); }, desktopManaged: DESKTOP_MANAGED })); // D-20261213-034 lot 2, #9810
 // #4638: the X draft card's Post, Discard and state
 ROUTES.push(createXPostRoutes({ post: (...args) => xPostCard().post(...args), discard: (...args) => xPostCard().discard(...args), status: (...args) => xPostCard().status(...args), account: (...args) => xPostCard().account(...args) }));
 ROUTES.push(createThreadWarmRoutes({ warm: threadWarmRequest }));
@@ -36335,7 +36335,7 @@ for (const row of chatFollowups()) {
   // The aside lane is gone: a peer's words reach a teammate through the
   // runtime now. A row it left behind is dropped, never run.
   if (row.kind === "aside") { settleChatFollowups([row.id], null); continue; }
-  if (row.status !== "dispatching" && row.status !== "interrupted") continue;
+  if (row.kind === "scheduled" || (row.status !== "dispatching" && row.status !== "interrupted")) continue; // #9810: what a restore paused keeps its words, unposted
   const owned = row.kind === "channel"
     ? Boolean(store.groupByThread(row.threadId)?.id === row.ownerId)
     : Boolean(store.taskByThread(row.ownerId, row.threadId));

@@ -12,7 +12,7 @@ import type { ProgressRecord } from "./progress-registry.ts";
 import type { TemporaryAgent } from "./temporary-agents.ts";
 
 /** WireTask fields computed by toWireTask and never stored on a TaskRecord. */
-export type TaskWireDerivedKeys = "surfaceAuto" | "followsBotModel" | "personWrote";
+export type TaskWireDerivedKeys = "lastAutoPlace" | "autoStartPreference" | "surfaceAuto" | "followsBotModel" | "personWrote";
 
 /** One task = one conversation with its own context. Extends the shared
  * wire shape, less the fields the wire projection (toWireTask) derives; the

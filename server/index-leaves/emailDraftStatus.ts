@@ -1,16 +1,24 @@
 // @ts-nocheck
 /** emailDraftStatus (#1388). Pure move from server/index.ts. */
+import { senderOfDraft } from "../../shared/email-draft-send.ts";
 export type Host = Record<string, any>;
 
 export function createEmailDraftStatus(getHost: () => Host): any {
-function emailDraftStatus(auth: RequestAuth, threadId: string, draftKey: string): { status: number; body: Record<string, unknown> } {
+function emailDraftStatus(auth: RequestAuth, threadId: string, draftKey: string, from?: string | null): { status: number; body: Record<string, unknown> } {
   const host = getHost();
   const { store } = host;
 
   const owner = host.store.botByThread(threadId);
   const group = host.store.groupByThread(threadId);
   if (!owner && !group) return { status: 404, body: { error: "no such conversation" } };
-  const message = [...store.messagesFor(threadId)].reverse().find((row) => row.card?.emailSendRequest?.draftKey === draftKey);
+  // the key never counts From, so a send asked from another sender, or from
+  // none, is another send; an older record with no sender kept (and a caller
+  // naming none) still matches
+  const sender = typeof from === "string" ? senderOfDraft(from).toLowerCase() : null;
+  const message = [...store.messagesFor(threadId)].reverse().find((row) => {
+    const request = row.card?.emailSendRequest;
+    return request?.draftKey === draftKey && (sender === null || request.sender === undefined || request.sender.toLowerCase() === sender);
+  });
   // the same check as asking to send: the conversation, then the bot's owner
   const target = host.emailDraftBot(auth, threadId, message?.from?.botId ?? owner?.id);
   if (!("bot" in target)) return target.status === 400 ? { status: 404, body: { error: "no such conversation" } } : target;

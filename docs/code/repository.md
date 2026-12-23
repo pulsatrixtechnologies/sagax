@@ -30,6 +30,9 @@ More specific `AGENTS.md` files override this note within their directories.
   the issue. A pull request without a labelled issue does not merge. An integration batch carries the issues of the
   pull requests it gathers.
 - Each workstream has one issue labelled `tracking` whose checklist lists its issues. No other list of work counts.
+- Two project boards are kept up to date, one per product: `Sagax` and `Perspicax`. The Sagax board lists every open
+  issue of this repository and every Perspicax issue labelled `product:sagax`. The Perspicax board lists the other
+  open Perspicax issues.
 - Security reports are handled privately (`SECURITY.md`): never describe an unfixed one in an issue, a pull request
   or a comment.
 

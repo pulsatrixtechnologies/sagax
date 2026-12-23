@@ -1,6 +1,6 @@
 // Each row pairs the short prompt with the extra guidance in study B.
 export const flows = [
-  ["Installation", "Installation", ["Préparer", "Autoriser", "Installer"]],
+  ["Installation", "Installation", ["Installer", "Autoriser", "Préparer"]],
   ["Premier réglage", "First setup", ["Ton nom", "Accès", "Choix", "Essai"]],
   ["Invitation", "Invitation", ["Créer", "Partager", "Accepter", "Appareils"]],
   ["Copie de secours", "Backup", ["Emplacement", "Fiche"]],
@@ -16,7 +16,7 @@ export const states = {
   busy: ["Préparation", "Preparing"],
   check: ["Attention", "Attention"],
   done: ["Réussi", "Success"],
-  expired: ["Expirée", "Expired"],
+  expired: ["Expiré", "Expired"],
   later: ["Reportée", "Postponed"],
   planned: ["Prévue", "Scheduled"],
   update: ["Installation", "Installing"],

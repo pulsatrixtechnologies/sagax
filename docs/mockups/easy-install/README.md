@@ -1,10 +1,12 @@
 # Easy installation studies
 
+Design A was chosen on 2026-12-20 as the reference for the setup screens; the A images below are the reference kept for the people who build them, and [the native installation plan](../../ROADMAP.md#4-a-server-that-installs-with-a-double-click) links to them. B and C stay in this gallery as the comparison behind the choice.
+
 Compare the same moment across three designs. Start with [A](attention-A-fr-light.png), [B](attention-B-fr-light.png) and [C](attention-C-fr-light.png) for a missed backup. Can a reader tell which copy is safe and what to do next?
 
 | Study | Design choice | Tradeoff and work for a future implementation |
 | --- | --- | --- |
-| A | Center one short prompt and one action. | Quick to scan. An unfamiliar action may need a separate explanation. Reuse the welcome controls with larger text. |
+| A (chosen) | Center one short prompt and one action. | Quick to scan. An unfamiliar action may need a separate explanation. Reuse the welcome controls with larger text. |
 | B | Put a short explanation beside a shield, above the action. | Explains consequences before a decision, especially for recovery and removal. Each state needs reviewed reassurance text. |
 | C | Show completed steps, the current step and what comes next. | Helps someone returning after an interruption. The guide needs to follow the actual path, including retries and skipped steps. |
 

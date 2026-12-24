@@ -9,7 +9,7 @@ function facts(patch: Partial<TurnFacts> = {}): TurnFacts {
   return { automation: false, guest: false, requestUsable: true, senderUnproven: false, provenPerson: person, sharedServer: false, ...patch };
 }
 
-function harness(options: { mode?: "ask" | "edits" | "auto" | "full" | "custom"; session?: { id: string; scopes: Array<"admin" | "client"> } | null; routeStatus?: (path: string) => number; writes?: () => WorkSource | undefined; markActSend?: (sendId: string) => void; onRoute?: (body: unknown) => void; ownerScopes?: (key: string) => Array<"admin" | "client"> | null; permits?: (key: string, method: string, path: string) => boolean } = {}) {
+function harness(options: { mode?: "ask" | "edits" | "auto" | "full" | "custom"; session?: { id: string; scopes: Array<"admin" | "client"> } | null; routeStatus?: (path: string) => number; writes?: () => WorkSource | undefined; markActSend?: (sendId: string) => void; onRoute?: (body: unknown) => void; ownerScopes?: (key: string) => Array<"admin" | "client"> | null; permits?: (key: string, method: string, path: string) => boolean; kept?: "unproven" | "ordinary" } = {}) {
   const performed: Array<{ actor: PerformActor; method?: string; path?: string }> = [];
   const writes: unknown[] = [];
   const broadcasts: Array<{ audience: string; command: string; input: Record<string, unknown> }> = [];
@@ -28,6 +28,8 @@ function harness(options: { mode?: "ask" | "edits" | "auto" | "full" | "custom";
     sessionForPerson: () => options.session === undefined ? { id: "wide", scopes: ["client"] } : options.session,
     ...(options.ownerScopes ? { ownerScopes: options.ownerScopes } : {}),
     ...(options.permits ? { permits: options.permits } : {}),
+    // a saved Always allow that answers at once; one kept from an unproven request's card is narrowed to that very one
+    ...(options.kept ? { actRule: () => ({ id: "rule-1" }), narrowRule: (_threadId, candidate) => options.kept === "unproven" ? { ...candidate, from: "unproven" as const } : candidate } : {}),
     async performRoute(actor, target, _confirmed, _maxChars, says) {
       writes.push(says);
       performed.push({ actor, method: target.method, path: target.path });
@@ -374,6 +376,12 @@ describe("a bot's act line is never the person's answer (0.8.46)", () => {
       expect(h.writes, "nothing before her yes").toEqual([]);
       await h.service.confirm({ threadId: base.threadId, requestId: h.cards[0]!.requestId, behavior: "allow", answerer: h.answerer(), sharedServer: false });
       expect([h.writes, h.broadcasts], JSON.stringify(raw)).toEqual([[says], []]);
+    }
+    // her "always" for that very request is that yes again; a rule kept on an ordinary turn read none of this one
+    for (const [kept, says] of [["unproven", "handed"], ["ordinary", TEXT]] as const) {
+      const h = harness({ writes: () => TEXT, kept });
+      await h.service.handle({ ...base, mode: "ask", raw: routine });
+      expect([h.writes, h.cards], kept).toEqual([[says], []]);
     }
     // with no card, nothing was allowed
     const free = harness({ writes: () => "unproven" });

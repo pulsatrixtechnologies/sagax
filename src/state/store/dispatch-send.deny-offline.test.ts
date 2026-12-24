@@ -12,7 +12,7 @@ import type { DispatchEnv } from "./dispatch-types";
 
 beforeEach(() => { api.mockReset(); });
 
-it("deny settles the card locally even when the service is down", async () => {
+it("deny settles the card at the click, then gives it back and says why when the service is down", async () => {
   // The service is down (API would fail), but deny should still settle locally
   api.mockRejectedValue(new Error("Service unavailable"));
   const rawDispatch = vi.fn();
@@ -42,11 +42,20 @@ it("deny settles the card locally even when the service is down", async () => {
     patch: { answered: "deny" },
   });
 
-  // The API call is fire-and-forget (best effort), and its failure is ignored
-  expect(api).toHaveBeenCalled();
-  // but showError is NOT called because the error is caught and ignored
-  await new Promise(resolve => setTimeout(resolve, 50)); // let the promise settle
+  // the server never took it: the bot still waits, so the card comes back
+  await expect.poll(() => showError).toHaveBeenCalled();
+  expect(rawDispatch).toHaveBeenCalledWith({ type: "decideFailed", threadId: "demo-thread", requestId: "demo-approval", settle: { answered: undefined }, resumes: true });
+});
+
+it("deny stays settled when the card was already answered elsewhere", async () => {
+  api.mockRejectedValue(Object.assign(new Error("already answered"), { status: 409 }));
+  const rawDispatch = vi.fn();
+  const showError = vi.fn();
+  const env = { rawDispatch, stateRef: { current: { bots: [] } }, waitForExecutionSettings: async () => {}, showError, executionBotsBeforeAction: [] } as unknown as DispatchEnv;
+  dispatchSendEffects({ type: "decideRequest", threadId: "demo-thread", requestId: "demo-approval", behavior: "deny", settle: { answered: "deny" } }, env);
+  await new Promise((resolve) => setTimeout(resolve, 20));
   expect(showError).not.toHaveBeenCalled();
+  expect(rawDispatch).toHaveBeenCalledTimes(1);
 });
 
 it("allow still requires the API and reports failure when it is down", async () => {

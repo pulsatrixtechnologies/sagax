@@ -215,6 +215,20 @@ describe("the device list a contact holds", () => {
     expect(existsSync(fileOf(ZARA))).toBe(false);
   });
 
+  it("signs every field: none can be changed, added or taken out afterwards", () => {
+    const person = newKeyPair();
+    const mac = newKeyPair();
+    const base = listBy(person, mac, clock, [mac]).list;
+    const signed = signDeviceList({ ...base, recovery: newKeyPair().id }, person, mac);
+    const refused = (list: object) => expect(acceptDeviceLists(person.id, undefined, [{ ...signed, list }])).toEqual({ ok: false, reason: "invalid" });
+    // a device's time, the recovery key replaced, and the recovery key taken out
+    refused({ ...signed.list, devices: signed.list.devices.map((device) => ({ ...device, expiresAt: device.expiresAt + 1 })) });
+    refused({ ...signed.list, recovery: newKeyPair().id });
+    const { recovery: _taken, ...without } = signed.list;
+    refused(without);
+    expect(acceptDeviceLists(person.id, undefined, [signed]).ok).toBe(true);
+  });
+
   it("refuses what was changed, unsigned, or somebody else's", () => {
     const person = newKeyPair();
     const mac = newKeyPair();

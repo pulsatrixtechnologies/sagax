@@ -34,7 +34,7 @@ const ASKS: Record<string, [starts: number, asks: number]> = {
   "routines/readiness-deps.ts": [6, 2],
   // ask: a run started again after a limit, the card check, the look into a failed routine, the comments of a published page.
   // The others: queues drained (the line says it), work handed out by an ordinary turn, the person's own sends and routines, and wrappers.
-  "index.ts": [35, 6],
+  "index.ts": [29, 6],
 };
 /** The same line starts again: the verdict saved on it is taken back. */
 const SAME_LINE: Record<string, number> = {
@@ -56,6 +56,9 @@ const PERSON: Record<string, number> = {
 const HANDED_OUT: Record<string, number> = {
   "index-leaves/askBotAndWait.ts": 1, "index-leaves/startOrQueueOpenedThread.ts": 2, "index-leaves/wakeFromCloudAgentCompletion.ts": 1,
   "routes/internal-retry-thread.ts": 1, "routes/internal-rooms-threads.ts": 4, "index-leaves/delegateOnRuntime.ts": 1, "index-leaves/importLegacyDelegations.ts": 1, "routes/routine-run-internal.ts": 2,
+  // moved out of index.ts (#9953, lots L7 and L8): coordinate_bots, the bot chat route, the routine run route and the
+  // agent API send_prompt hand the work to another bot or to the agent; a confined turn is refused it upstream
+  "agent-api/host.ts": 1, "internal-routes/host.ts": 5,
 };
 /** A routine the server makes: from the person's own choice in their settings, a package, a copy or a new bot; or one whose
  * check says of each run whose work it found (`confined`, routines/routine-precheck.ts). */

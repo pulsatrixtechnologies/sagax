@@ -7,6 +7,7 @@ import { useState } from "react";
 import { t } from "@/lib/i18n";
 import { readableError } from "@/lib/plain-error";
 import { api } from "@/state/store";
+import type { CustomRule } from "../../../shared/custom-rules";
 import type { OwnerRuleRow } from "../bot-settings/OwnerPermissionsCard";
 import { SwitchRow } from "../SettingsPrimitives";
 
@@ -20,19 +21,27 @@ export function OutsideRuleSwitch({ rule, onSaved, onError }: {
   onSaved: (rule: OwnerRuleRow) => unknown;
   onError: (message: string) => void;
 }) {
+  return saysOutside(rule) ? <OutsideSwitch on={rule.outside === true} path={`/api/approval-rules/${encodeURIComponent(rule.id)}`} onSaved={onSaved} onError={onError} /> : null;
+}
+
+/** The same setting on a rule the person wrote in their own words: an allow of theirs only. */
+export function OutsideWordRuleSwitch({ rule, onSaved, onError }: { rule: CustomRule; onSaved: () => unknown; onError: (message: string) => void }) {
+  return rule.behavior === "allow" && !rule.org ? <OutsideSwitch on={rule.outside === true} path={`/api/custom-rules/${encodeURIComponent(rule.id)}`} onSaved={onSaved} onError={onError} /> : null;
+}
+
+function OutsideSwitch<Row>({ on, path, onSaved, onError }: { on: boolean; path: string; onSaved: (rule: Row) => unknown; onError: (message: string) => void }) {
   const [busy, setBusy] = useState(false);
-  if (!saysOutside(rule)) return null;
   const save = (outside: boolean) => {
     setBusy(true);
-    void api<{ rule: OwnerRuleRow }>(`/api/approval-rules/${encodeURIComponent(rule.id)}`, { method: "PATCH", body: JSON.stringify({ outside }) })
+    void api<{ rule: Row }>(path, { method: "PATCH", body: JSON.stringify({ outside }) })
       .then((body) => onSaved(body.rule))
       .catch((failure: unknown) => onError(t("botPanel.rules.error", { error: readableError(failure) })))
       .finally(() => setBusy(false));
   };
   return (
-    <div data-rule-outside={rule.outside ? "on" : "off"}>
+    <div data-rule-outside={on ? "on" : "off"}>
       <SwitchRow label={<span className="text-[12px] text-ink-secondary">{t("approvalRules.outside")}</span>}
-        checked={rule.outside === true} disabled={busy} onChange={save} className="mt-1 min-h-[44px] md:min-h-7" />
+        checked={on} disabled={busy} onChange={save} className="mt-1 min-h-[44px] md:min-h-7" />
     </div>
   );
 }

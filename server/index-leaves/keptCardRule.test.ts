@@ -6,6 +6,7 @@ import type { OwnerRule } from "../approvals/owner-approval.ts";
 import { MAIL_SOURCE, mailToolRule } from "../approvals/mail-rule.ts";
 import { exactCandidate } from "../approvals/unproven-rule.ts";
 import { skillBatchRule, skillRuleCandidate } from "../skills/skill-batch.ts";
+import { createBotActs } from "./botActs.ts";
 import { createKeptCardRule } from "./keptCardRule.ts";
 
 const bot = { id: "bot-1" } as never;
@@ -72,4 +73,25 @@ it("a text's card is settled by the rule kept for that card, never by one kept e
 it("what a card offers is itself on an ordinary turn, and that very card on a text's", () => {
   expect(harness([], null).exactRule("t-1", MEETING, { url: "a" })).toBe(MEETING);
   expect(harness([], "text-a").exactRule("t-1", MEETING, { url: "a" })).toMatchObject({ from: "unproven", scope: { source: "text-a" } });
+});
+
+it("a setting an email or a text asks for is settled by a rule kept in the app only when that rule says so; an ordinary turn's by any [M-20261224-016]", () => {
+  const SETTING = { tool: "sagax_settings", scope: { setting: "bot.title" }, description: "Its title" };
+  const settles = (rules: OwnerRule[], from: string | null, candidate: Record<string, unknown> = SETTING) => {
+    let acts: any;
+    const host = {
+      ownerApprovals: { rulesOf: () => rules }, securityKeys: { required: () => [] }, STEP_UP_CLASSES: [], localPrincipalId: () => "pr_ada", botmailConfined: { asks: () => from !== null },
+      // the service is not built: what it is given to decide with is read
+      get botActService() { return undefined; }, set botActService(_service: unknown) { /* kept by the test */ },
+    };
+    createBotActs(() => new Proxy(host, { get: (target, key) => (key in target ? (target as any)[key] : () => undefined) }), (deps: unknown) => { acts = deps; return {}; })();
+    return acts.actRule({ person: "pr_ada", botId: "bot-1", threadId: "t-1", candidate, classes: [] })?.id;
+  };
+  const exact = exactCandidate(SETTING, { value: "Planner" }, "text-a");
+  for (const candidate of [SETTING, exact]) {
+    expect(settles([kept(SETTING)], "text-a", candidate)).toBeUndefined();
+    expect(settles([kept({ ...SETTING, outside: true })], "text-a", candidate)).toBe("rule-1");
+  }
+  expect(settles([kept(exact)], "text-a", exact)).toBe("rule-1");
+  expect(settles([kept(SETTING)], null)).toBe("rule-1");
 });

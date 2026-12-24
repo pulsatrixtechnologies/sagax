@@ -8,7 +8,8 @@ import { afterAll, describe, expect, it } from "vitest";
 import { APPROVAL_EN } from "../../shared/approval-describe.ts";
 import { createStrictCardRule } from "../index-leaves/strictCardRule.ts";
 import { unprovenSourceOf } from "../messages/written-by.ts";
-import { MAIL_SOURCE, mailToolRule, withMailTool } from "./mail-rule.ts";
+import type { CustomRule } from "../../shared/custom-rules.ts";
+import { MAIL_SOURCE, mailToolRule, withMailTool, wordRulesOutside } from "./mail-rule.ts";
 import { cardRuleCandidate, matchOwnerRule, normalizeRuleTool, ownerDecision, unprovenRuleCandidate, type OwnerRule, type RuleCall } from "./owner-approval.ts";
 import { OwnerApprovalStore, type NewRule } from "./owner-approval-store.ts";
 import { argumentsDigest } from "./unproven-rule.ts";
@@ -145,4 +146,15 @@ it("the second choice is on an email's open card only", () => {
   const card = (source: string, more = {}) => ({ kind: "options", card: { tool: "update_profile", ownerRule: { tool: "sagax:profile", scope: { call: "x", source }, from: "unproven" }, ...more } });
   expect(withMailTool(card(MAIL_SOURCE), () => undefined).card).toMatchObject({ ownerRuleTool: { tool: "sagax:profile", scope: { call: "*", source: MAIL_SOURCE }, from: "unproven" } });
   for (const other of [card(TEXT), card(MAIL_SOURCE, { answered: "allow" }), { kind: "text" }]) expect(withMailTool(other, () => undefined)).toBe(other);
+});
+
+it("a rule in the person's words: an allow is read there only when it says so, whoever it names as starting the turn; what refuses or asks first, as ever", () => {
+  const rule = (id: string, more: Partial<CustomRule>): CustomRule => ({ id, ownerId: ADA, botId: null, when: "x", behavior: "allow", riskScope: [], enabled: true, createdAt: 1, updatedAt: 1, ...more });
+  const rules = [
+    rule("allow", {}), rule("allow by a routine", { startedBy: "routine" }), rule("says so", { outside: true }), rule("says so, for the person", { outside: true, startedBy: "person" }),
+    rule("deny", { behavior: "deny" }), rule("ask", { behavior: "ask" }), rule("deny a routine", { behavior: "deny", startedBy: "routine" }), rule("deny the person", { behavior: "deny", startedBy: "person" }),
+  ];
+  const read = wordRulesOutside(rules, "routine");
+  expect(read.map(({ id }) => id)).toEqual(["says so", "says so, for the person", "deny", "ask", "deny a routine"]);
+  expect(read.filter((one) => one.startedBy)).toEqual([]);
 });

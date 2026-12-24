@@ -7,6 +7,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { setLocale } from "@/lib/i18n";
 import { api } from "@/state/store";
 import { OwnerPermissionsCard, type OwnerRuleRow } from "../bot-settings/OwnerPermissionsCard";
+import { CustomRulesCard } from "../bot-settings/CustomRulesCard";
 import { ApprovalRulesSections } from "./ApprovalRulesSections";
 import { MyApprovalRules } from "./MyApprovalRules";
 
@@ -24,6 +25,7 @@ vi.mock("@/state/store", async (importOriginal) => ({
     return { rule: rows.rules.find((rule: any) => rule.id === id) };
   }),
 }));
+vi.mock("@/state/store-selector", async (importOriginal) => ({ ...await importOriginal<typeof import("@/state/store-selector")>(), useStoreFields: () => ({ bots: [] }) }));
 
 let host: HTMLDivElement;
 let root: Root;
@@ -68,4 +70,28 @@ it.each(LISTS)("%s: not on a rule that has nothing to say of it", async (_name, 
   ];
   await shows();
   expect(switches()).toHaveLength(2);
+});
+
+const WORDS = { id: "crule_1", ownerId: "me", botId: "bot-1", when: "read the parcel list", behavior: "allow", riskScope: [], enabled: true, createdAt: 1, updatedAt: 1 };
+
+it("the rules in the person's words: the same switch, off, on, then off again", async () => {
+  rows.rules = [WORDS];
+  await act(async () => root.render(createElement(CustomRulesCard, { bot: { id: "bot-1", name: "Cora" } })));
+  expect(host.textContent).toContain("Also for requests by email or text");
+  expect(switches().map((one) => one.getAttribute("aria-checked"))).toEqual(["false"]);
+  for (const outside of [true, false]) {
+    await act(async () => switches()[0]!.click());
+    expect(vi.mocked(api).mock.calls.filter(([, init]) => init?.method === "PATCH").at(-1)).toEqual(["/api/custom-rules/crule_1", { method: "PATCH", body: JSON.stringify({ outside }) }]);
+    expect(switches()[0]!.getAttribute("aria-checked")).toBe(String(outside));
+  }
+  rows.refuse = true;
+  await act(async () => switches()[0]!.click());
+  expect(host.querySelector("[role=alert]")?.textContent).toContain("Could not save the rule");
+});
+
+it("the rules in the person's words: not on one that refuses or asks first, nor on the organization's", async () => {
+  rows.rules = [{ ...WORDS, id: "a", behavior: "deny" }, { ...WORDS, id: "b", behavior: "ask" }, { ...WORDS, id: "c", behavior: "ask", org: true }];
+  await act(async () => root.render(createElement(CustomRulesCard, { bot: { id: "bot-1", name: "Cora" } })));
+  expect(host.querySelectorAll("[data-custom-rule-row]")).toHaveLength(3);
+  expect(switches()).toHaveLength(0);
 });

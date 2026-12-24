@@ -90,6 +90,16 @@ describe("whether a rule also answers what comes by email or by text [M-20261224
     expect((await patch(id, { outside: false })).status).toBe(200);
   });
 
+  it("a caller that is no person changes nothing, on or off", async () => {
+    const { store, patch } = await serve({ manager: () => null });
+    const { id } = store.add(WRITE);
+    expect((await patch(id, { outside: true })).status).toBe(403);
+    expect(store.rulesOf(BOB)[0]).not.toHaveProperty("outside");
+    store.update(BOB, id, { outside: true });
+    expect((await patch(id, { outside: false })).status).toBe(403);
+    expect(store.rulesOf(BOB)[0]).toMatchObject({ outside: true });
+  });
+
   it("said on an earlier per-bot grant, makes it a rule of the person's own that says so", async () => {
     const revoked: string[] = [];
     const { store, get, patch } = await serve({ ownedBots: () => [{ id: "bot-fern", name: "Fern", threadId: "t-fern", alwaysAllow: ["mcp:parcels__write_file"] }], revokeLegacy: (_bot, key) => { revoked.push(key); } });

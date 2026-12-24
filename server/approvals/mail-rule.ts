@@ -6,6 +6,7 @@
 // does (`OwnerRule.outside`, off until they turn it on where their rules are listed). It then answers what it answers in
 // their own turn, and no more.
 import { approvalAction, ENGLISH_WORDS, parseToolId, type ApprovalWords } from "../../shared/approval-describe.ts";
+import { ruleMatchesStart, type CustomRule, type TurnStart } from "../../shared/custom-rules.ts";
 import type { OwnerRule } from "./owner-approval.ts";
 
 /** Where an email's request comes from, as a rule kept there says it. A text's source is a digest, so never this word. */
@@ -38,3 +39,9 @@ export function withMailTool<T extends Record<string, any>>(message: T, words: (
 
 /** Whether a rule kept in the app answers what comes from outside: only when it says so. */
 export const answersOutside = (rule: Pick<OwnerRule, "outside">): boolean => rule.outside === true;
+
+/** The person's rules in their own words, as they are read for what comes from outside: an allow only when it says so,
+ * whoever it names as starting the turn, since that says it too. What refuses or asks first is read as in any turn. */
+export const wordRulesOutside = (rules: readonly CustomRule[], startedBy: TurnStart): CustomRule[] => rules
+  .filter((rule) => (rule.behavior === "allow" ? answersOutside(rule) : ruleMatchesStart(rule, startedBy)))
+  .map(({ startedBy: _start, ...rule }) => rule);

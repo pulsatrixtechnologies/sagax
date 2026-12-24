@@ -30,6 +30,7 @@ import { OrgRuleBadge, RISK_LABEL, RuleTextDiff, riskList } from "../CustomRuleN
 import { PaneEmpty, PaneSection } from "./PaneSection";
 import { PILL, PillSelect, PLAIN_CARD, PLAIN_FIELD, useSettingsSurface } from "../SettingsPrimitives";
 import { RuleTestButton } from "../approvals/RuleTest";
+import { OutsideWordRuleSwitch } from "../settings/OutsideRuleSwitch";
 import { readableError } from "@/lib/plain-error";
 
 export type CustomRuleRow = CustomRule & { compiled?: { recognized: boolean } };
@@ -427,6 +428,7 @@ export function CustomRulesCard({ bot }: { bot?: Pick<Bot, "id" | "name"> & Part
               {rule.riskScope.length > 0 && <span className="text-warning">{t("customRules.mayCover", { kinds: riskList(rule.riskScope) })}</span>}
               {rule.compiled && !rule.compiled.recognized && <span className="text-ink-secondary" data-custom-rule-model="">{t("customRules.unrecognizedShort")}</span>}
             </div>
+            <OutsideWordRuleSwitch rule={rule} onSaved={load} onError={setError} />
           </div>
           <span className={cn(behaviorText, rule.behavior === "deny" ? "text-danger" : rule.behavior === "allow" ? "text-success" : "text-ink-secondary")}>
             {t(CUSTOM_BEHAVIOR_LABEL[rule.behavior])}

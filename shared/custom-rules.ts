@@ -94,6 +94,9 @@ export interface CustomRule {
    * "routine": a routine must not send as if the person had just asked.
    * An organization rule never carries it. */
   startedBy?: TurnStart;
+  /** It also answers what is asked by email or by text: said by the person
+   * on the rule itself, absent until then. An allow rule only (M-20261224-016). */
+  outside?: true;
   enabled: boolean;
   /** An exact command allow rule is bound to the card it was made from:
    * that command line, that tool and server, that working folder and that

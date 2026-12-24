@@ -448,6 +448,9 @@ function focusTeamSetupDismiss(button: HTMLButtonElement | null) {
   button?.focus();
 }
 
+/** An answer whose words may take a second line, on a narrow screen with large text. */
+const WRAPS = "h-auto min-h-7 shrink whitespace-normal py-1 text-center";
+
 export function PendingApprovalActions({
   pending,
   threadId,
@@ -619,7 +622,7 @@ export function PendingApprovalActions({
           onClick={() => decide("allow", false, false, "allow")}
           disabled={isSkillRequest && !reviewedSha256}
           title={ruleHint(ownerRule.description)}
-          className={cn(secondary, "disabled:cursor-not-allowed disabled:opacity-40")}
+          className={cn(secondary, WRAPS, "disabled:cursor-not-allowed disabled:opacity-40")}
           data-always-allow=""
           data-owner-rule="allow"
         >
@@ -631,7 +634,7 @@ export function PendingApprovalActions({
         onClick={() => decide("allow", false, false, "allow", "tool")}
         disabled={isSkillRequest && !reviewedSha256}
         title={ruleHint(mailTool.description)}
-        className={cn(secondary, "disabled:cursor-not-allowed disabled:opacity-40")}
+        className={cn(secondary, WRAPS, "disabled:cursor-not-allowed disabled:opacity-40")}
         data-always-allow-tool=""
         data-owner-rule="allow"
       >
@@ -720,6 +723,12 @@ export function PendingApprovalActions({
       {t("approval.whyRisk", { kinds: riskList(candidate.risks) })}
     </span>
   ) : null;
+  // M-20261224-016: what the widest of the three answers covers, in words, before it is chosen
+  const mailToolCovers = widening && mailTool && orgPolicy.alwaysAllow ? (
+    <span className="basis-full min-w-0 text-[12.5px] leading-5 text-ink-secondary" data-mail-tool-covers="">
+      {t("approval.action.alwaysAllowMailToolCovers")}
+    </span>
+  ) : null;
   const ruleSaveError = pending.message.card?.ruleSaveError;
   const ruleError = ruleSaveError && (
     <div role="alert" className="basis-full text-[12px] text-danger">{t("botPanel.rules.error", { error: ruleSaveError })}</div>
@@ -728,6 +737,7 @@ export function PendingApprovalActions({
     <div className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2.5" data-approval-actions={active ? variant : undefined}>
       {appLine}
       {riskHint}
+      {mailToolCovers}
       {/* #10228: a phone-width floating card lists the answers one per row,
       Allow once on top; the DOM order never changes, only the column does. */}
       <div {...(allowFirst ? { "data-allow-first": "" } : {})} className={allowFirst

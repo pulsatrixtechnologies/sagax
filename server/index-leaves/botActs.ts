@@ -6,11 +6,11 @@ import { requiredScope, routePermissions } from "../auth/request-auth.ts";
 import { keptRuleFor } from "./keptCardRule.ts";
 export type Host = Record<string, any>;
 
-export function createBotActs(getHost: () => Host): any {
+export function createBotActs(getHost: () => Host, createService: typeof createBotActService = createBotActService): any {
 function botActs() {
   const host = getHost();
   const { DATA_DIR, STEP_UP_CLASSES, appendDecision, randomUUID, sharedComputersEnabled } = host;
-  host.botActService ??= createBotActService({
+  host.botActService ??= createService({
     now: () => Date.now(),
     // 0.8.46: a line a bot's act writes as the person is never taken as the
     // person's own answer to a parked question (start-turn-prepare-admit.ts).

@@ -21,6 +21,7 @@ import { withRequiredComputer, type RoutineRequirements } from "../shared/routin
 import { STEP_UP_CLASSES, botActClasses, type StepUpClass } from "../shared/step-up.ts";
 import { valueDigest, type ActRuleCandidate, type BotActResult, type BotActService } from "./bots/bot-act.ts";
 import { personWord, readerLanguage } from "./people/person-words.ts";
+import { saysOutside } from "./rules/outside-words.ts";
 
 export type SettingsActionDeps = {
   organization: () => boolean;
@@ -136,25 +137,6 @@ function namesRule(message: string, ruleText: string): boolean {
   return named >= Math.min(2, own.length) && named > 0;
 }
 
-/** The person speaks of what comes by email or by text: the rule's own setting for it (M-20261224-016). */
-const FROM_OUTSIDE = /(?:^| )(?:courriels?|e ?mails?|mails?|textos?|sms|text(?:s|ed)?|text messages?|messages? textes?)(?: |$)/;
-const OUTSIDE_OFF = /(?:^| )(?:n'|ne |pas |plus |jamais |sans |sauf |seulement |don't |dont |do not |not |never |no longer |except |only |off |desactiv|ferme|eteins|disable|stop|turn off)/;
-const OUTSIDE_ON = /(?:^| )(?:aussi|vaut|valent|valable|repond|appliqu|activ|allum|permet|permettre|autoris|also|appl(?:y|ies)|answer|allow|enable|turn on|even|meme)/;
-
-/** Whether the person's words ask for that setting, on or off. The words of the rule itself say nothing of it: a rule
- * about sending emails is named by "email" too. */
-function saysOutside(quote: string, message: string, ruleText: string, on: boolean): boolean {
-  const without = (text: string): string => {
-    const left = normalizeWords(text).trim().split(" ");
-    for (const word of normalizeWords(ruleText).trim().split(" ")) { const at = left.indexOf(word); if (at >= 0) left.splice(at, 1); }
-    return ` ${left.join(" ")} `;
-  };
-  const said = without(quote);
-  if (!FROM_OUTSIDE.test(said)) return false;
-  // a refusal beside the quote counts too: nothing is turned on by words cut out of it
-  return on ? OUTSIDE_ON.test(said) && !OUTSIDE_OFF.test(without(message)) : OUTSIDE_OFF.test(said);
-}
-
 /** The behavior a new rule takes, said in the person's words. */
 const BEHAVIOR_INTENT: Readonly<Record<string, "allow" | "deny" | "setting">> = { allow: "allow", deny: "deny", ask: "setting" };
 const ASK_WORDS = /(?:^| )(?:demande|demander|ask|confirm)/;
@@ -188,7 +170,7 @@ export function askedChange(message: string, key: string, value: unknown, botNam
     if (!said) return `the person's message does not say ${record.behavior}`;
   }
   // only their own words turn it on or off, never a rule named for another reason
-  if ("outside" in record && !saysOutside(quote, message, ruleText ?? "", record.outside === true)) return "the person's words (quote) do not say whether this rule also answers requests by email or text";
+  if ("outside" in record && !saysOutside(quote, message, ruleText ?? "", record.outside === true, (words) => namesRule(words, ruleText ?? ""))) return "the person's words (quote) do not say whether this rule also answers requests by email or text";
   if ((key === "rules.customUpdate" || key === "rules.owner") && record.botId === null && !ALL_BOTS.test(text)) return "a rule for every bot needs the person to say every bot";
   if ((key === "rules.customUpdate" || key === "rules.customDelete" || key === "rules.owner" || key === "rules.ownerDelete") && !(ruleText && namesRule(message, ruleText))) {
     return "the person's message does not name that rule";

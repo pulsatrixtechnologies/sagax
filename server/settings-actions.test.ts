@@ -442,10 +442,16 @@ describe("askedChange (a Primary Bot's change on the person's words, security re
     for (const message of ["Change la règle parcel desk", "Active la règle send an email to the parcel desk", "Toujours permettre la règle parcel desk", "Mets la règle parcel desk, mais jamais pour les demandes par courriel", "Résume les courriels de la parcel desk"]) expect(asks(message, true), message).toMatch(/do not say/);
     expect(asks("Ne mets surtout pas la règle parcel desk aussi par courriel", true, "mets surtout pas la règle parcel desk aussi par courriel")).not.toBe(true);
     expect(asks("La règle parcel desk ? Active autre chose, pas les demandes par courriel aussi", true, "les demandes par courriel aussi")).not.toBe(true);
+    // a question asks for nothing, and a channel said of something else says nothing of the rule
+    for (const message of ["Est-ce que la règle parcel desk répond aussi aux courriels ?", "Est-ce que la règle parcel desk répond aussi aux courriels", "La règle parcel desk vaut-elle aussi par courriel?", "Does the parcel desk rule also answer emails?", "Can you make the parcel desk rule answer emails too?", "Dis-moi si la règle parcel desk s'applique aussi aux demandes par courriel", "Active la règle parcel desk aussi par courriel, non ?",
+      "Allow the parcel desk rule and text me when done.", "Email me the parcel list, and allow the parcel desk rule", "Permets la règle parcel desk, puis envoie la liste aussi par courriel", "Permets la règle parcel desk et réponds aux demandes par courriel", "Allow the parcel desk rule and send it by email too", "Allow the parcel desk rule with results by email", "Active la règle parcel desk et avise-moi aussi par texto",
+      "La règle parcel desk vaut aussi par courriel", "Allow the parcel desk rule before you answer texts", "Allow the parcel desk rule because requests by text are slow", "Montre la règle parcel desk. Active la règle des factures aussi par courriel"]) expect(asks(message, true), message).toMatch(/do not say/);
+    for (const message of ["Je veux que la règle parcel desk vaille aussi par texto", "Make the parcel desk rule work by text as well", "Regarde la règle parcel desk. Active la règle aussi par courriel", "Allow the parcel desk rule, also by text", "Active la règle parcel desk pour les demandes envoyées par courriel, puis dis-moi quand c'est fait", "Turn on the parcel desk rule for email requests and text requests"]) expect(asks(message, true), message).toBe(true);
+    expect(asks("Est-ce que la règle parcel desk ne répond pas aux courriels ?", false)).toMatch(/do not say/);
     // off is said too, and another rule than the one named is not theirs to have
     expect(asks("Enlève à la règle parcel desk les demandes par courriel, désactive ça", false)).toBe(true);
     expect(asks("Change la règle parcel desk", false)).toMatch(/do not say/);
-    expect(askedChange("Active aussi les demandes par courriel", key, { outside: true }, undefined, true, RULE)).toMatch(/does not name that rule/);
+    expect(askedChange("Active aussi les demandes par courriel", key, { outside: true }, undefined, true, RULE)).not.toBe(true);
     // the same with another change beside it
     expect(askedChange("Toujours permettre la règle parcel desk", key, { behavior: "allow", outside: true }, undefined, true, RULE)).toMatch(/do not say/);
     expect(askedChange("Toujours permettre la règle parcel desk", key, { behavior: "allow" }, undefined, true, RULE)).toBe(true);

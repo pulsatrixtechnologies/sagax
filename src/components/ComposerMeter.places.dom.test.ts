@@ -21,7 +21,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ZoneLayout } from "@/lib/ui-layout/types";
 import type { Bot } from "@/state/store";
 
-import type { Gesture, Layout } from "./composer-meter/meter-places-bench";
+import type { Gesture, Layout, State } from "./composer-meter/meter-places-bench";
 
 const NOW = Date.parse("2026-10-19T15:00:00Z");
 // a plan with room left: the plan's ring has something to say
@@ -119,7 +119,7 @@ function steps(start: ZoneLayout, moves: string[]) {
     return { made, gestures };
   });
   box.run(start, sequence, tally);
-  let state: bench.State = { zone: start, limits: "on" };
+  let state: State = { zone: start, limits: "on" };
   const shown = () => Object.fromEntries(bench.LAYOUTS.map((layout) => [layout, bench.without(box.view(state.zone, state.limits, layout), "")]));
   const seen = [shown()];
   for (const move of sequence) {
@@ -161,7 +161,7 @@ describe("the sequences reported on the pull request", () => {
 describe("the follow-ups of #10518", () => {
   // A: with the plan limits switched off, a placed context ring can move
   it("A: a switched-off plan neither takes the context out of the bar nor draws a seat", () => {
-    const [, moved, off, down] = steps(bench.barOf(), [
+    const [, , off, down] = steps(bench.barOf(), [
       "sagax: settings down context",
       "sagax: settings switch",
       "sagax: customize down usage",

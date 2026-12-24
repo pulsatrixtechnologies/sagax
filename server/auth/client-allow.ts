@@ -117,10 +117,10 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // "Connect Microsoft Teams" card (server/routes/connector-setup.ts): the
   // handler answers the person the card is for only.
   { methods: ["POST"], path: /^\/api\/connector-setup\/cs_[a-f0-9]{18}\/check$/ },
-  // Plugin catalog (reads: names, descriptions, icons; no secrets). Installing
-  // one changes the server's MCP servers: the handler lets through an admin
-  // or this computer's own person (clientSessionIsComputerOwner), nobody else.
-  { methods: ["GET"], path: /^\/api\/plugins\/(?:search|installed)$/ },
+  // Plugin catalog (reads: names, descriptions, icons; no secrets), incl. a
+  // domain's own site mark (#10462). Installing one changes the server's MCP
+  // servers: an admin or this computer's own person only (clientSessionIsComputerOwner).
+  { methods: ["GET"], path: /^\/api\/plugins\/(?:search|installed|icon)$/ },
   { methods: ["POST"], path: /^\/api\/plugins\/install$/ },
   { methods: ["POST"], path: /^\/api\/auth\/stream-ticket$/ },
   { methods: ["POST"], path: /^\/api\/auth\/logout$/ },

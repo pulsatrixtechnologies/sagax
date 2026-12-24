@@ -222,12 +222,33 @@ describe("⌘K goes on into older messages (grok layout)", () => {
       expect(spoken!.textContent).toBe(prefix + match + suffix);
       expect(drawn!.getAttribute("aria-hidden")).toBe("true");
       // the start is cut from its far end; its last space must not go there
-      expect([...drawn!.children].map((part) => part.textContent)).toEqual([prefix.replace(/ $/, "\u00a0"), match, suffix]);
+      expect([...drawn!.children].map((part) => part.textContent)).toEqual([prefix.replace(/ $/, "\u00a0") + "\u200E", match, suffix]);
       expect([...drawn!.children].map((part) => part.getAttribute("dir"))).toEqual(["rtl", null, null]);
-      // the start side paints its own ellipsis; the end side keeps the browser one
-      expect(drawn!.children[0]!.className).toContain("search-preview-lead");
-      expect(drawn!.children[0]!.className).not.toContain("text-ellipsis");
+      // both sides keep the browser ellipsis; plain latin start text is not
+      // isolated (WebKit moves an isolate's last space to the cut edge) and
+      // its left-to-right mark pins that space beside the last letter
+      expect(drawn!.children[0]!.className).toContain("text-ellipsis");
       expect(drawn!.children[2]!.className).toContain("text-ellipsis");
+      expect(drawn!.children[0]!.querySelector("bdi")).toBeNull();
+      expect(drawn!.children[0]!.textContent!.endsWith("\u200E")).toBe(true);
+    } finally {
+      HITS[0] = original;
+    }
+  });
+
+  it("keeps the isolate on a start side written in RTL letters, so its cut stays at the start", async () => {
+    const original = HITS[0]!;
+    const prefix = "نص عربي طويل جدا يقص من بدايته ";
+    HITS[0] = { ...original, snippet: prefix + "zephyr and after it a long trail of notes", matchStart: prefix.length, matchLength: 6 };
+    try {
+      await mount("grok");
+      await act(async () => { openCommandPalette(); });
+      await settle();
+      await type("zephyr");
+      const drawn = host.querySelector("[data-search-preview]")!.children[1]!;
+      expect(drawn.children[0]!.getAttribute("dir")).toBe("rtl");
+      expect(drawn.children[0]!.querySelector("bdi")!.getAttribute("dir")).toBe("ltr");
+      expect(drawn.children[0]!.textContent).toBe(prefix.replace(/ $/, "\u00a0"));
     } finally {
       HITS[0] = original;
     }

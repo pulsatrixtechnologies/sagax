@@ -1,0 +1,262 @@
+[
+  {
+    "file": "touch390-sagax-light.png",
+    "name": "touch390-sagax-light",
+    "width": 390,
+    "height": 760,
+    "query": "layout=sagax&screen=chat&lang=fr&skin=daylight&blocks=1",
+    "dom": {
+      "revealed": 0,
+      "rows": [],
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "touch390-sagax-dark.png",
+    "name": "touch390-sagax-dark",
+    "width": 390,
+    "height": 760,
+    "query": "layout=sagax&screen=chat&lang=fr&skin=pulsatrix&blocks=1",
+    "dom": {
+      "revealed": 0,
+      "rows": [],
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "touch390-claude-light.png",
+    "name": "touch390-claude-light",
+    "width": 390,
+    "height": 760,
+    "query": "layout=claude&screen=chat&lang=fr&skin=daylight&blocks=1",
+    "dom": {
+      "revealed": 0,
+      "rows": [],
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "touch390-claude-dark.png",
+    "name": "touch390-claude-dark",
+    "width": 390,
+    "height": 760,
+    "query": "layout=claude&screen=chat&lang=fr&skin=pulsatrix&blocks=1",
+    "dom": {
+      "revealed": 0,
+      "rows": [],
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "touch390-grok-light.png",
+    "name": "touch390-grok-light",
+    "width": 390,
+    "height": 760,
+    "query": "layout=grok&screen=chat&lang=fr&skin=daylight&blocks=1",
+    "dom": {
+      "revealed": 2,
+      "rows": [
+        {
+          "kind": "code",
+          "toolsOpacity": "0",
+          "toolsPointer": "none",
+          "inRow": true
+        },
+        {
+          "kind": "table",
+          "toolsOpacity": "0",
+          "toolsPointer": "none",
+          "inRow": true
+        }
+      ],
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "touch390-grok-dark.png",
+    "name": "touch390-grok-dark",
+    "width": 390,
+    "height": 760,
+    "query": "layout=grok&screen=chat&lang=fr&skin=pulsatrix&blocks=1",
+    "dom": {
+      "revealed": 2,
+      "rows": [
+        {
+          "kind": "code",
+          "toolsOpacity": "0",
+          "toolsPointer": "none",
+          "inRow": true
+        },
+        {
+          "kind": "table",
+          "toolsOpacity": "0",
+          "toolsPointer": "none",
+          "inRow": true
+        }
+      ],
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "touch390-dots-light.png",
+    "name": "touch390-dots-light",
+    "width": 390,
+    "height": 760,
+    "query": "layout=dots&screen=chat&lang=fr&skin=daylight&blocks=1",
+    "dom": {
+      "revealed": 0,
+      "rows": [],
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "touch390-dots-dark.png",
+    "name": "touch390-dots-dark",
+    "width": 390,
+    "height": 760,
+    "query": "layout=dots&screen=chat&lang=fr&skin=pulsatrix&blocks=1",
+    "dom": {
+      "revealed": 0,
+      "rows": [],
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "touch1440-sagax-light.png",
+    "name": "touch1440-sagax-light",
+    "width": 1440,
+    "height": 900,
+    "query": "layout=sagax&screen=chat&lang=fr&skin=daylight&blocks=1",
+    "dom": {
+      "revealed": 0,
+      "rows": [],
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "touch1440-sagax-dark.png",
+    "name": "touch1440-sagax-dark",
+    "width": 1440,
+    "height": 900,
+    "query": "layout=sagax&screen=chat&lang=fr&skin=pulsatrix&blocks=1",
+    "dom": {
+      "revealed": 0,
+      "rows": [],
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "touch1440-claude-light.png",
+    "name": "touch1440-claude-light",
+    "width": 1440,
+    "height": 900,
+    "query": "layout=claude&screen=chat&lang=fr&skin=daylight&blocks=1",
+    "dom": {
+      "revealed": 0,
+      "rows": [],
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "touch1440-claude-dark.png",
+    "name": "touch1440-claude-dark",
+    "width": 1440,
+    "height": 900,
+    "query": "layout=claude&screen=chat&lang=fr&skin=pulsatrix&blocks=1",
+    "dom": {
+      "revealed": 0,
+      "rows": [],
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "touch1440-grok-light.png",
+    "name": "touch1440-grok-light",
+    "width": 1440,
+    "height": 900,
+    "query": "layout=grok&screen=chat&lang=fr&skin=daylight&blocks=1",
+    "dom": {
+      "revealed": 2,
+      "rows": [
+        {
+          "kind": "code",
+          "toolsOpacity": "0",
+          "toolsPointer": "none",
+          "inRow": true
+        },
+        {
+          "kind": "table",
+          "toolsOpacity": "0",
+          "toolsPointer": "none",
+          "inRow": true
+        }
+      ],
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "touch1440-grok-dark.png",
+    "name": "touch1440-grok-dark",
+    "width": 1440,
+    "height": 900,
+    "query": "layout=grok&screen=chat&lang=fr&skin=pulsatrix&blocks=1",
+    "dom": {
+      "revealed": 2,
+      "rows": [
+        {
+          "kind": "code",
+          "toolsOpacity": "0",
+          "toolsPointer": "none",
+          "inRow": true
+        },
+        {
+          "kind": "table",
+          "toolsOpacity": "0",
+          "toolsPointer": "none",
+          "inRow": true
+        }
+      ],
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "touch1440-dots-light.png",
+    "name": "touch1440-dots-light",
+    "width": 1440,
+    "height": 900,
+    "query": "layout=dots&screen=chat&lang=fr&skin=daylight&blocks=1",
+    "dom": {
+      "revealed": 0,
+      "rows": [],
+      "horizontalOverflow": false
+    },
+    "errors": []
+  },
+  {
+    "file": "touch1440-dots-dark.png",
+    "name": "touch1440-dots-dark",
+    "width": 1440,
+    "height": 900,
+    "query": "layout=dots&screen=chat&lang=fr&skin=pulsatrix&blocks=1",
+    "dom": {
+      "revealed": 0,
+      "rows": [],
+      "horizontalOverflow": false
+    },
+    "errors": []
+  }
+]

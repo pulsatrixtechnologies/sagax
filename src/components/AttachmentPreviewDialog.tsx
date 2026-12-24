@@ -15,11 +15,15 @@ export function AttachmentPreviewDialog({
   images,
   initialIndex = 0,
   onClose,
+  workPreview,
 }: {
   image: PreviewImage;
   images?: PreviewImage[];
   initialIndex?: number;
   onClose: () => void;
+  /** Set only for the finished-work preview, whose touch-target rule reads
+      the state off the dialog (#10180). */
+  workPreview?: "image";
 }) {
   const items = images?.length ? images : [image];
   const [index, setIndex] = useState(() => Math.min(Math.max(initialIndex, 0), items.length - 1));
@@ -115,6 +119,7 @@ export function AttachmentPreviewDialog({
       <div
         ref={dialogRef}
         role="dialog"
+        data-work-preview={workPreview}
         aria-modal="true"
         aria-label={t("attach.previewAria", { name: current.name })}
         tabIndex={-1}

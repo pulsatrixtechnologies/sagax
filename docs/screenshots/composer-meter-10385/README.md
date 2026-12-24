@@ -177,3 +177,32 @@ draws the same states without a server.
 | [`dots-unread.webp`](dots-unread.webp) | panel open, three accounts, two with no figure | 900 x 720 | light | French |
 | [`dots-reading.webp`](dots-reading.webp) | panel open, the plan report still being read | 900 x 720 | light | French |
 | [`dots-failed.webp`](dots-failed.webp) | panel open, the plan report could not be read | 900 x 720 | light | French |
+
+## #10552: the plan's row out of the bar, before and after
+
+The gallery page `src/gallery/composer-meter-redesign.html` draws these states without a
+server, and `scripts/capture/composer-meter-places.mjs` serves it in headless Chrome at
+phone and desktop widths. Each shot records the rows it holds in `notes.json`
+(`before-notes.json` for the pair), so the empty band is a number as well as a picture.
+`before-*` is the head of the PR before the fix, the unprefixed shots after it. The
+settings the gallery writes are the ones Settings > Appearance and the customize mode
+write: the plan's saved place, its limits switch, and a hidden bar item.
+
+The review's defect: with the switch off and the plan saved above the box, the row over
+it was drawn empty, a 28 px band; saved below, the row under it was the same. After the
+fix neither row is drawn where nothing stands in it.
+
+| Image | What it shows | Window | Theme | Language |
+| --- | --- | --- | --- | --- |
+| [`before-switch-off-above-390.webp`](before-switch-off-above-390.webp) | the plan saved above the box, limits switched off: an empty 28 px band over the box | 390 x 780 | light | French |
+| [`switch-off-above-390.webp`](switch-off-above-390.webp) | the same after the fix: no row over the box | 390 x 780 | light | French |
+| [`before-switch-off-above-1440.webp`](before-switch-off-above-1440.webp) | the plan saved above the box, limits switched off: an empty 28 px band over the box | 1440 x 780 | light | French |
+| [`switch-off-above-1440.webp`](switch-off-above-1440.webp) | the same after the fix: no row over the box | 1440 x 780 | light | French |
+| [`before-plan-hidden-above-390.webp`](before-plan-hidden-above-390.webp) | the plan saved above the box and hidden from the bar: nothing drawn, before and after alike | 390 x 780 | light | French |
+| [`plan-hidden-above-390.webp`](plan-hidden-above-390.webp) | the same after the fix | 390 x 780 | light | French |
+| [`before-plan-hidden-above-1440.webp`](before-plan-hidden-above-1440.webp) | the plan saved above the box and hidden from the bar: nothing drawn, before and after alike | 1440 x 780 | light | French |
+| [`plan-hidden-above-1440.webp`](plan-hidden-above-1440.webp) | the same after the fix | 1440 x 780 | light | French |
+| [`before-switch-off-below-390.webp`](before-switch-off-below-390.webp) | the plan saved under the box, limits switched off: an empty 28 px band under the box | 390 x 780 | light | French |
+| [`switch-off-below-390.webp`](switch-off-below-390.webp) | the same after the fix: no row under the box | 390 x 780 | light | French |
+| [`before-switch-off-below-1440.webp`](before-switch-off-below-1440.webp) | the plan saved under the box, limits switched off: an empty 28 px band under the box | 1440 x 780 | light | French |
+| [`switch-off-below-1440.webp`](switch-off-below-1440.webp) | the same after the fix: no row under the box | 1440 x 780 | light | French |

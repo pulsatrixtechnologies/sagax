@@ -36,6 +36,15 @@ function openFrame(): Promise<HTMLIFrameElement> {
   });
 }
 
+/** Open the drawing page ahead of the first diagram: Mermaid loads with it,
+ * so a reply's diagram draws as soon as its source is whole (#10178). */
+export function warmDiagramRenderer(): void {
+  opening ??= openFrame();
+  opening.catch(() => {
+    opening = null; // the next diagram tries again
+  });
+}
+
 export async function renderDiagram(id: string, code: string, config: object): Promise<string> {
   opening ??= openFrame();
   const frame = await opening.catch((error: unknown) => {

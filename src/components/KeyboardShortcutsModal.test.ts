@@ -75,6 +75,14 @@ describe("KeyboardShortcutsModal", () => {
     expect(hintClass(html, "dictate")).toContain("md:truncate");
   });
 
+  // #8717: a long label ran under its keys in a narrow window
+  it("keeps a label from wrapping only where the sheet has two columns", () => {
+    const html = render();
+    const row = html.slice(html.indexOf('data-shortcut="find-conversation"')).split("</li>")[0]!;
+    expect(row).toContain('<span class="md:shrink-0">');
+    expect(row).not.toContain('<span class="shrink-0">');
+  });
+
   // D-20261214-002 (#7927): Tab in the empty message box sends the first
   // follow-up suggestion; the sheet says so with the other chat keys.
   it("lists Tab for the first suggestion in the Chat group", () => {

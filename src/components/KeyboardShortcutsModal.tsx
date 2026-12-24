@@ -107,12 +107,13 @@ function KeyCaps({ keys }: { keys: string[] }) {
 }
 
 /** A row: borderless, 34px high, a hairline under it but the last; on a
- * narrow window the hint wraps under the label instead of being cut. */
+ * narrow window the hint wraps under the label instead of being cut, and a
+ * long label wraps instead of running under the keys (#8717). */
 function ShortcutRow({ row }: { row: ShortcutRowModel }) {
   return (
     <li className="flex min-h-[34px] items-center justify-between gap-3 border-b-[0.5px] border-ink/[0.08] text-[14px] leading-5 text-ink last:border-transparent" data-shortcut={row.id}>
       <span className={cn("flex min-w-0 flex-wrap items-baseline gap-x-2 py-1.5", !row.wrapHint && "md:flex-nowrap md:overflow-hidden md:whitespace-nowrap md:py-0")}>
-        <span className="shrink-0">{row.label}</span>
+        <span className="md:shrink-0">{row.label}</span>
         {row.hint && <span className={cn("min-w-0 text-[13px] leading-[18px] text-ink-tertiary", !row.wrapHint && "md:truncate")} data-shortcut-hint="">{row.hint}</span>}
       </span>
       <span className="inline-flex shrink-0 items-center gap-1.5">

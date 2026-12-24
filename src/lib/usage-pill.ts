@@ -1,9 +1,9 @@
-// The usage pill (owner 2026-11-26, M-20261126-096, M-20261126-099, #5406):
-// what it reads and what it says. Pure rules; the pill is
-// src/components/UsagePill.tsx and its detail
-// src/components/UsageAccountsDetail.tsx.
+// The accounts that can serve a bot and what they add up to (owner 2026-11-26,
+// M-20261126-096, M-20261126-099, #5406). Pure rules, read by the message
+// bar's plan ring (src/lib/composer-meter.ts, #10385), the account menu's
+// Usage, the tray and their detail (src/components/UsageAccountsDetail.tsx).
 //
-// The pill never reads the serving account alone: it sums every account that
+// The sum never reads the serving account alone: it takes every account that
 // can serve the bot, so one full account says nothing alarming while others
 // take the turns over. It renders no verdict of its own (#5421 review): who
 // can serve is the server's usage-limit takeover (`serves` of GET
@@ -31,7 +31,12 @@ import { accountRowName, accountRowParts, oneRowPerAccount, type PlanRow, type P
 import { resetClockText } from "../../shared/limit-failover";
 import { nearLimit, type EngineLimit } from "../../shared/limit-reset";
 
-/** One account (or engine) that can serve the bot. */
+/** A reading that has no answer to show: still under way, or failed. Neither
+ * says anything of a limit, and no figure stands in for it. */
+export type ReadState = "pending" | "failed";
+
+/** One account (or engine) that can serve the bot: listed whatever is known
+ * of it. A figure that was not read is absent (null), never a zero. */
 export interface UsageAccount {
   id: string;
   /** "Claude · ada@acme.example": the provider, then the account's own name. */
@@ -63,6 +68,8 @@ export interface UsageAccount {
   driver: string;
   /** An engine with no window the plan report reads as such (an API key): it has no limit. */
   unlimited?: boolean;
+  /** Its figures are absent because their reading has not answered, or failed. */
+  reading?: ReadState;
   /** The plan row behind it (its star, its note), when it has one. */
   row?: PlanRow;
 }
@@ -112,37 +119,50 @@ function accountOfRow(row: PlanRow, engine: string | undefined, limits: readonly
     driver: row.driver,
     row,
     ...(row.state === "no-windows" && row.access === "api-key" ? { unlimited: true } : {}),
+    ...(row.state === "error" ? { reading: "failed" as const } : {}),
   };
 }
 
-/** An engine the plan report has no window for (a local model, a key the
- * person chose as a backup): it can serve, with no figure. Near its limit or
- * at it, the limit report's own share is its figure, as the limit dot showed
- * it (#5372 review); a refusal with no share reported stays without one. */
-function accountOfEngine(engine: string, name: string, serving: boolean, limit: EngineLimit | undefined, now: number, unlimited: boolean): UsageAccount {
-  const blocked = Boolean(limit?.blocked);
+const hasFigure = (account: Pick<UsageAccount, "fiveHour" | "weekly">) => account.fiveHour !== null || account.weekly !== null;
+
+/** What the limit report itself says of an engine, for an account the plan
+ * report gives no figure of: near its limit or at it, its own share, as the
+ * limit dot showed it (#5372 review); a refusal with no share reported stays
+ * without one. */
+function figuresOfLimit(limit: EngineLimit | undefined, now: number): Pick<UsageAccount, "fiveHour" | "weekly" | "fiveHourResetsAt" | "weeklyResetsAt" | "otherWindow"> {
   // On a blocked engine the clock reports when work can resume, which a
   // refusal can override even when it still names a plan window.
-  const windowReset = blocked ? undefined : upcomingReset(limit?.resetsAt, now);
+  const windowReset = limit?.blocked ? undefined : upcomingReset(limit?.resetsAt, now);
   const used = limit && nearLimit(limit) && limit.usedPercent !== null && Number.isFinite(limit.usedPercent) ? clamp(limit.usedPercent) : null;
   return {
-    id: `engine:${engine}`,
-    name,
-    ...accountRowParts({ driver: limit?.driver ?? "", name }),
-    plan: null,
     // a hold that names no window (a key's refusal) is no week's figure (#5421 round 2)
     fiveHour: limit?.window === "5-hour" ? used : null,
     weekly: limit?.window === "weekly" || limit?.window === "other" ? used : null,
     fiveHourResetsAt: limit?.window === "5-hour" ? windowReset : undefined,
     ...(used !== null && limit?.window === "other" ? { otherWindow: true } : {}),
     weeklyResetsAt: limit?.window === "weekly" || limit?.window === "other" ? windowReset : undefined,
+  };
+}
+
+/** An engine the plan report has no row for (a local model, a key the person
+ * chose as a backup), or was not read for: it can serve, and is listed. */
+function accountOfEngine(engine: string, name: string, serving: boolean, limit: EngineLimit | undefined, now: number, over: Pick<UsageAccount, "unlimited" | "reading">): UsageAccount {
+  const blocked = Boolean(limit?.blocked);
+  const figures = figuresOfLimit(limit, now);
+  return {
+    id: `engine:${engine}`,
+    name,
+    ...accountRowParts({ driver: limit?.driver ?? "", name }),
+    plan: null,
+    ...figures,
     hours: 5,
     serving,
     blocked,
     held: limit?.held,
     backAt: blocked && limit?.resetsAt != null && limit.resetsAt > now ? limit.resetsAt : null,
     driver: limit?.driver ?? "",
-    ...(unlimited ? { unlimited: true } : {}),
+    ...(over.unlimited ? { unlimited: true } : {}),
+    ...(over.reading && !hasFigure(figures) ? { reading: over.reading } : {}),
   };
 }
 
@@ -162,44 +182,64 @@ export function servingAccounts(input: {
   now?: number;
   /** What the person's sign-ins say, so two of one address are one line [M-20261209-024]. */
   identity?: RowIdentity;
+  /** The plan report has not answered yet, or could not be read. */
+  reading?: ReadState;
 }): UsageAccount[] {
   const now = input.now ?? Date.now();
   const limits = input.limits ?? [];
-  // one line per account, as the account menu's table: the merged row keeps every instance id
-  const metered = oneRowPerAccount(input.rows.filter((row) => row.state === "windows"), input.identity);
-  const own = metered.filter((row) => {
+  // one line per account, as the account menu's table: the merged row keeps every instance id.
+  // A subscription whose figures are not there (its read failed, its provider gave none) is an account all the same.
+  const listed = oneRowPerAccount(input.rows.filter((row) => row.state === "windows" || (row.access === "subscription" && row.state !== "signed-out")), input.identity);
+  const own = listed.filter((row) => {
     const ids = idsOf(row);
     return ids.length ? Boolean(input.engine) && ids.includes(input.engine!) : Boolean(input.driver) && row.driver === input.driver;
   });
-  const unavailable = input.rows.some((row) => row.state === "no-windows" && row.access === "subscription" && idsOf(row).includes(input.engine ?? ""));
+  const unavailable = own.some((row) => row.state === "no-windows");
   const pool = input.serves?.length ? [...new Set([...(input.engine ? [input.engine] : []), ...input.serves])] : null;
   let rows: PlanRow[];
-  if (pool) rows = metered.filter((row) => own.includes(row) || idsOf(row).some((id) => pool.includes(id)));
-  else if (unavailable) rows = [];
+  if (pool) rows = listed.filter((row) => own.includes(row) || idsOf(row).some((id) => pool.includes(id)));
+  else if (unavailable) rows = own;
   else {
     const drivers = new Set([...own.map((row) => row.driver), ...(input.driver ? [input.driver] : [])]);
-    rows = metered.filter((row) => own.includes(row) || drivers.has(row.driver));
+    rows = listed.filter((row) => own.includes(row) || drivers.has(row.driver));
   }
   // an older server names no instance on its rows: the serving provider's one
   // row answers to the serving engine's own limit, as the meter read it before
   const lone = input.engine && own.length === 1 && !idsOf(own[0]!).length ? own[0] : undefined;
-  const accounts = rows.map((row) => accountOfRow(row, input.engine, limits, now, row === lone ? [input.engine!] : []));
+  const accounts = rows.map((row): UsageAccount => {
+    const ids = idsOf(row).length || row !== lone ? idsOf(row) : [input.engine!];
+    const account = accountOfRow(row, input.engine, limits, now, ids);
+    if (hasFigure(account)) return account;
+    const figures = figuresOfLimit(limits.find((limit) => ids.includes(limit.engine)), now);
+    return hasFigure(figures) ? { ...account, ...figures, reading: undefined } : account;
+  });
   const covered = new Set(rows.flatMap(idsOf));
   // a key's row: the plan report says it has no window, so it has no limit
   const keys = new Set(input.rows.filter((row) => row.state === "no-windows" && row.access === "api-key").flatMap(idsOf));
   const unmetered = (engine: string) => {
     const limit = limits.find((candidate) => candidate.engine === engine);
-    return accountOfEngine(engine, limit?.name ?? input.engineName?.(engine) ?? engine, engine === input.engine, limit, now, keys.has(engine));
+    return accountOfEngine(engine, limit?.name ?? input.engineName?.(engine) ?? engine, engine === input.engine, limit, now, { unlimited: keys.has(engine), reading: input.reading });
   };
   if (pool) {
     for (const engine of pool) if (!covered.has(engine)) accounts.push(unmetered(engine));
   } else if (input.engine && !own.length) {
-    // the pool is not known and the plan report has no window for the serving
+    // the pool is not known and the plan report has no row for the serving
     // engine: its own limit answers once it is near (no data, no account)
     const account = unmetered(input.engine);
-    if (unavailable || account.blocked || account.fiveHour !== null || account.weekly !== null) accounts.push(account);
+    if (account.reading || account.blocked || hasFigure(account)) accounts.push(account);
   }
   return accounts;
+}
+
+/** The listed account behind the engine the server says takes over, by its
+ * name; the engine's own when no line is its. Undefined when the server sends
+ * none, or when that line serves now or refuses work: nothing is guessed. */
+export function takingOver(accounts: readonly UsageAccount[], takeover: { instanceId: string; engineLabel?: string } | undefined): string | undefined {
+  if (!takeover) return undefined;
+  const id = takeover.instanceId;
+  const account = accounts.find((entry) => entry.id === `engine:${id}` || (entry.row && idsOf(entry.row).includes(id)));
+  if (!account) return takeover.engineLabel;
+  return account.serving || account.blocked ? undefined : account.name;
 }
 
 /** Every signed-in account with a window, for a place that names no bot (the
@@ -255,27 +295,23 @@ export function measureTone(percent: number | null, blocked = false): MeasureTon
   return percent >= WARNING_FROM ? "warning" : "quiet";
 }
 
-/** The context measure's colour: warning from 75%, danger once the window is full. */
-export function contextTone(percent: number | null): MeasureTone {
-  if (percent === null) return "quiet";
-  return percent >= 100 ? "danger" : percent >= WARNING_FROM ? "warning" : "quiet";
-}
-
-/** What the pill shows: its three measures and its text. Everything a place
- * outside the chat bar needs to draw it (the menu bar draws it as an image). */
+/** The sum's measures, its verdict and its text: what a place that names no
+ * bot draws (the menu bar draws it as an image), and what the message bar's
+ * plan ring takes as the verdict on the whole list. */
 export interface UsagePillValues {
   /** The week, every account together, 0 to 100; null: not read. */
   week: number | null;
   /** The short session, every account together. */
   fiveHour: number | null;
-  /** The share of the model's window this conversation uses. */
-  context: number | null;
   /** The named figure: the fuller of the windows a free account still has. */
   named: { window: UsageWindowName; percent: number; hours: number } | null;
   /** Every account that can serve refuses work now, as the server says. */
   blocked: boolean;
   /** When the first account serves again; null when not blocked or not known. */
   backAt: number | null;
+  /** The serving account refuses work and another that can serve is free.
+   * Which one takes over is the server's pick (`takingOver`, #10414). */
+  relay: boolean;
   /** Accounts free to serve, of all that can. */
   free: number;
   total: number;
@@ -318,11 +354,9 @@ export function windowFigure(window: UsageWindowName, percent: number, hours = 5
  * sum under 100 never says 100. */
 const shown = (sum: UsageWindowSum | null) => (sum === null ? null : sum.used >= 100 ? 100 : Math.min(99, Math.round(sum.used)));
 
-/** The pure function of the pill: the three values and the text. `context`:
- * the conversation's share of its model's window, null when not shown or not
- * measured. `poolKnown` false: the server has not said yet who can serve the
+/** The pure function of the sum: the two values and the text. `poolKnown` false: the server has not said yet who can serve the
  * bot, so nothing is called blocked (#5421 review H2). */
-export function usagePill(input: { accounts: readonly UsageAccount[]; context?: number | null; now?: number; locale?: string; timeZone?: string; poolKnown?: boolean }): UsagePillValues {
+export function usagePill(input: { accounts: readonly UsageAccount[]; now?: number; locale?: string; timeZone?: string; poolKnown?: boolean }): UsagePillValues {
   const { accounts } = input;
   const cumul = usageCumul(accounts);
   const total = accounts.length;
@@ -349,16 +383,28 @@ export function usagePill(input: { accounts: readonly UsageAccount[]; context?: 
   const freeEngine = freeAccount?.name ?? null;
   const backs = accounts.map((account) => account.backAt).filter((at): at is number => at !== null);
   const backAt = blocked && backs.length ? Math.min(...backs) : null;
-  const context = input.context === null || input.context === undefined || !Number.isFinite(input.context) ? null : Math.max(0, Math.round(input.context));
   const back = backAt !== null ? t("usagePill.back", { time: backText(backAt, input.locale, input.timeZone) }) : "";
   const figure = named ? windowFigure(named.window, named.percent, named.hours) : "";
   const freeText = freeEngine ? t("usagePill.freeEngine", { name: freeEngine }) : "";
   return {
-    week, fiveHour, context, named, blocked, backAt, free, total, freeEngine,
+    week, fiveHour, named, blocked, backAt, free, total, freeEngine,
+    relay: input.poolKnown !== false && free > 0 && accounts.some((account) => account.serving && account.blocked),
     tone: blocked ? "danger" : freeEngine ? "warning" : measureTone(named?.percent ?? null),
     back,
     text: [figure, back || freeText].filter(Boolean).join(" · "),
   };
+}
+
+/** An account's state in words, for every list that draws it (the message
+ * bar's panel, the account menu's table): what stops it or what its read
+ * said, and, with no figure, why there is none. */
+export function accountWords(account: UsageAccount): { alert: string | null; none: string | null } {
+  const said = account.row?.note ?? account.row?.message ?? null;
+  const none = hasFigure(account) ? null
+    : account.unlimited ? t("usageDetail.noLimit")
+      : account.reading === "pending" ? t("usageDetail.reading")
+        : account.reading === "failed" && !said ? t("usageDetail.unread") : t("usageDetail.noFigure");
+  return { alert: said ?? (account.blocked ? t(account.held ? "usageDetail.limiting" : "usageDetail.limitReached") : null), none };
 }
 
 /** Every signed-in account together, for a place that names no bot: the

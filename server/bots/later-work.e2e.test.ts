@@ -283,7 +283,7 @@ unix("what the person writes, her routines, her webhooks and her goals keep the 
 
 unix.each(["organization", "personal"] as const)("on a server of kind %s, her yes makes hers what its card showed, and nothing more", async (kind) => {
   const h = await lineWriters(kind);
-  const { main, ledger, turn, text, say, open, answer, ok } = h;
+  const { main, ledger, turn, text, say, open, answer } = h;
   const { held, routine, runs, setLevel, back } = steps(h);
   const long = (team: string) => `${`Read the reports of the ${team} team and list what changed in each. `.repeat(10)}${LEVEL}`;
   /** A text asks for that routine; how she answers its card; then its run: the level its words say, and the cards it takes. */
@@ -315,13 +315,14 @@ unix.each(["organization", "personal"] as const)("on a server of kind %s, her ye
     const said = await answer(threadId, card, { behavior: "allow", ...(reviewFirst ? { reviewedSha256: shown } : {}) })();
     expect(said.status, JSON.stringify(said.body)).toBeLessThan(300);
   };
-  /** From a small place of an app (the mascot's tray, a widget), then in the chat. Which of the two makes anything. */
+  /** From a small place of an app (the mascot's tray, a widget), or from an app that does not say what it showed: taken
+   * once, as before the answer said anything, and no "always" is kept from it. */
   const small = (says: Record<string, unknown>, rule?: "allow") => async (threadId: string, card: any) => {
-    const early = await answer(threadId, card, { behavior: "allow", shown: undefined, ...says, ...(rule ? { rule } : {}) })();
-    expect.soft([early.status, early.body.error], JSON.stringify(says)).toEqual([409, expect.stringContaining("read it whole")]);
-    expect((await open(threadId)).map((row) => row.card.requestId), "it waits for her, in the chat").toContain(card.requestId);
-    expect((await ok("GET", "/api/routines")).routines.map((one: any) => one.name)).not.toContain(card.routineRequest ? card.routineRequest.operation.routine.name : JSON.parse(card.toolInput).name);
-    await inTheApp(threadId, card);
+    const said = await answer(threadId, card, { behavior: "allow", shown: undefined, ...says, ...(rule ? { rule } : {}) })();
+    // one that gives its routine the bot's saved logins is read whole first, as ever: such an answer never confirmed it
+    if (card.routineRequest?.reviewFirst) { expect.soft(said.status, JSON.stringify(said.body)).toBe(409); return inTheApp(threadId, card); }
+    expect.soft(said.status, JSON.stringify(said.body)).toBeLessThan(300);
+    expect.soft((await h.rows(threadId)).find((row) => row.card?.requestId === card.requestId)?.card.ruleSaved, "no always is kept from it").toBeUndefined();
   };
   /** Her own typed words, to her bot in another conversation. It lists that card in one short line. */
   const byHerBot = async () => {
@@ -344,9 +345,9 @@ unix.each(["organization", "personal"] as const)("on a server of kind %s, her ye
     expect.soft(await made("Proposed", long("night"), inTheApp, { proposed: true }), "a proposed one, read whole in the app").toEqual(["full", 0]);
     expect.soft(await made("Proposed, told short", long("morning"), byHerBot, { proposed: true }), "her bot's list cuts it").toEqual(["ask", 1]);
     expect.soft(await made("Long", long("evening"), inTheApp), "read whole in the app").toEqual(["full", 0]);
-    // the answer of a small place, or of an app that does not say what it showed, is not her yes to the rest
-    expect.soft(await made("From the tray", long("noon"), small({})), "refused, then read whole").toEqual(["full", 0]);
-    expect.soft(await made("From a widget", long("dawn"), small({ shown: 140 }, "allow"), { proposed: true }), "refused, then read whole").toEqual(["full", 0]);
+    // the answer of a small place, or of an app that does not say what it showed, is taken and is not her yes to the words
+    expect.soft(await made("From the tray", long("noon"), small({})), "taken, and not her word").toEqual(["ask", 1]);
+    expect.soft(await made("From a widget", long("dawn"), small({ shown: 140 }, "allow"), { proposed: true }), "taken, and not her word").toEqual(kind === "organization" ? ["full", 0] : ["ask", 1]);
     expect.soft(await made("Told whole", `Read the reports. ${LEVEL}`, async (threadId, card) => { expect((await answer(threadId, card, { behavior: "allow", shown: card.subtitle.length })()).status).toBeLessThan(300); }), "a short one, shown whole there").toEqual(["full", 0]);
     for (const [name, hidden] of [["Turned", `Read the reports.\u202e ${LEVEL}`], ["Unseen", `Read\u200b the reports. ${LEVEL}`]] as const) {
       expect.soft(await made(name, hidden, inTheApp, { shown: false }), `${name}: a character nobody sees`).toEqual(["ask", 1]);

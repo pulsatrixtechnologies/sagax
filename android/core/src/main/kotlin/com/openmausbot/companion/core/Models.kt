@@ -110,7 +110,7 @@ data class OptionCard(
     val expired: Boolean? = null,
     /**
      * On a card whose words become the person's with their yes: how many characters of its text that
-     * yes covers. The answer says it showed them (`shown`), else the computer does not take it.
+     * yes covers. The answer says it showed them (`shown`), else the computer takes it for none of them.
      */
     val wholeText: Int? = null,
 ) {

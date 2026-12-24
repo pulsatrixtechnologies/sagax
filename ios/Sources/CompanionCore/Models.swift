@@ -277,7 +277,7 @@ public struct OptionCard: Codable, Hashable, Sendable {
     public var routineRequest: ProposalRequestMarker? = nil
     /// On a card whose words become the person's with their yes: how many
     /// characters of its text that yes covers. The answer says it showed
-    /// them (`ApprovalDecision.shown`), else the server does not take it.
+    /// them (`ApprovalDecision.shown`), else the server takes it for none of them.
     public var wholeText: Int? = nil
     public var profileRequest: ProposalRequestMarker? = nil
     public var modelRequest: ProposalRequestMarker? = nil

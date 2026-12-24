@@ -17,7 +17,7 @@ import { unprovenActionRefusal } from "../request-pipeline/unproven-action.ts";
 import { settleSafetyHold } from "../safety/safety-review.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { createSaveOwnerRuleFromCard } from "../index-leaves/saveOwnerRuleFromCard.ts";
-import { actCard, cardNotRead, READ_WHOLE_CODE, SHOWN_ELSEWHERE, shownOfCard, wholeTextOf, yesMakesItTheirs } from "./aimed-answer.ts";
+import { actCard, cardNotRead, SHOWN_ELSEWHERE, shownOfCard, wholeTextOf, yesMakesItTheirs } from "./aimed-answer.ts";
 import { serverApprovalWords } from "./approval-words.ts";
 import { OwnerApprovalStore } from "./owner-approval-store.ts";
 import { wholeCallDigest } from "./owner-approval.ts";
@@ -341,13 +341,13 @@ describe("the card of what a bot would do in the person's name", () => {
     }
   });
 
-  it("takes a yes given in an app only when it says that all the card covers was shown", async () => {
+  it("takes a yes given in an app as her word only when it says that all the card covers was shown", async () => {
     const long = "Read the reports and say what changed. ".repeat(20).trim();
     expect([wholeTextOf(long), wholeTextOf("Tidy up."), wholeTextOf("x".repeat(24)), wholeTextOf("x".repeat(25)), wholeTextOf("整理報告")]).toEqual([{ wholeText: long.length }, {}, {}, { wholeText: 25 }, { wholeText: 4 }]);
     const at = (more: Record<string, unknown> = {}, from: unknown = null) => ({
       actConfirmed: () => from, store: { isConfidentialThread: () => false, messagesFor: () => [{ card: { requestId: "r", subtitle: long, ...wholeTextOf(long), ...more } }] },
     });
-    const unread = (answer: Record<string, unknown>, more?: Record<string, unknown>, from?: unknown) => cardNotRead(at(more, from), "t", "r", { behavior: "allow", ...answer }) !== null;
+    const unread = (answer: Record<string, unknown>, more?: Record<string, unknown>, from?: unknown) => cardNotRead(at(more, from), "t", "r", { behavior: "allow", ...answer });
     // an app that says nothing of it, a place that showed less, a value that is no number
     expect([unread({}), unread({ shown: 140 }), unread({ shown: long.length - 1 }), unread({ shown: "9999" }), unread({ shown: NaN }), unread({ shown: true })]).toEqual(Array(6).fill(true));
     expect([unread({ shown: long.length }), unread({ behavior: "deny" })]).toEqual([false, false]);
@@ -356,10 +356,12 @@ describe("the card of what a bot would do in the person's name", () => {
     // the print of a routine's card, sent back by a screen that had it whole
     const print = "a1".repeat(32);
     expect([unread({ reviewed: print }, { routineRequest: { shown: print } }), unread({ reviewed: "b2" }, { routineRequest: { shown: print } }), unread({ reviewed: undefined }, { routineRequest: {} })]).toEqual([false, true, true]);
-    // both cards ask it before anything happens, and so does "always"; a spoken answer is told apart
+    // such a yes is taken on both cards, as it was before an answer said anything: once, for none of the words, and no
+    // "always" is kept from it; a spoken answer is told apart
     const done: string[] = [];
     const host = (more: Record<string, unknown> = {}) => ({ ...at(more), answeringCardAs: async (_auth: unknown, _thread: string, _request: string, work: () => Promise<void>) => { await work(); },
-      finishBotAct: async () => { done.push("act"); return { status: 200, body: {} }; }, routineRequests: { resolve: () => { done.push("routine"); return { claimed: false }; } },
+      finishBotAct: async (_thread: string, _request: string, _behavior: string, _auth: unknown, rule?: string, shown?: number) => { done.push(`act ${rule ?? "once"} ${shown}`); return { status: 200, body: {} }; },
+      routineRequests: { resolve: (args: { shown?: number }) => { done.push(`routine ${args.shown}`); return { claimed: false }; } },
       sendRoutineResolution: (_res: unknown, result: { status?: number }) => result.status ?? true,
       botForApproval: () => ({ id: "b" }), ruleManager: () => "pr_ada", cardAnswererId: () => "pr_ada", alwaysDenyOffered: () => false,
       ownerApprovals: { add: (rule: object) => { done.push("rule"); return { id: "rule-1", description: "", ...rule }; } }, orgAudit: () => {}, auditBotTarget: () => ({}), orgAuditActor: () => ({}) });
@@ -369,10 +371,11 @@ describe("the card of what a bot would do in the person's name", () => {
       const h = host({ ownerRule: { tool: "sagax:routine", scope: {}, description: "" } });
       return createSaveOwnerRuleFromCard(() => ({ ...h, store: { ...h.store, patchMessage: () => {} } }))({}, "t", "r", "allow", "allow", undefined, undefined, shown);
     };
-    expect([await act(), await act(140), routine(), always()]).toEqual([expect.objectContaining({ status: 409, body: expect.objectContaining({ code: READ_WHOLE_CODE }) }), expect.objectContaining({ status: 409 }), 409, expect.objectContaining({ status: 409 })]);
-    expect(done, "nothing was done").toEqual([]);
+    expect([await act(), await act(140), routine(), always(), always(140)]).toEqual([expect.objectContaining({ status: 200 }), expect.objectContaining({ status: 200 }), true, null, null]);
+    expect(done, "taken once, for none of its words, and no rule").toEqual(["act once 0", "act once 0", "routine 0"]);
+    done.length = 0;
     await act(long.length); await act(undefined, "call"); routine({ shown: long.length }); routine({ spoken: true }); always(long.length);
-    expect(done).toEqual(["act", "act", "routine", "routine", "rule"]);
+    expect(done).toEqual(["act allow Infinity", `act allow ${SHOWN_ELSEWHERE}`, "routine Infinity", `routine ${SHOWN_ELSEWHERE}`, "rule"]);
   });
 
   it("knows how much of a card she had in front of her", async () => {
@@ -380,6 +383,8 @@ describe("the card of what a bot would do in the person's name", () => {
     expect([shownOfCard(at(null), "t"), shownOfCard(at(null, true), "t"), shownOfCard(at({ personKey: "ada", classes: [] }), "t")]).toEqual([Infinity, Infinity, Infinity]);
     expect([shownOfCard(at(null), "t", true), shownOfCard(at({ reachMe: { channel: "sms" } }), "t"), shownOfCard(at({ primary: { botId: "b" } }), "t")]).toEqual(Array(3).fill(SHOWN_ELSEWHERE));
     expect([shownOfCard(at(null, true), "t", true), shownOfCard(at({ reachMe: { channel: "sms" } }, true), "t")]).toEqual([0, 0]);
+    // an app's answer that does not say what it showed: nothing sure
+    expect([shownOfCard(at(null), "t", false, true), shownOfCard(at({ personKey: "ada", classes: [] }), "t", false, true)]).toEqual([0, 0]);
     // both cards take it with the answer, on a call too
     const answers = async (from: unknown, spoken: boolean) => {
       const seen: unknown[] = [];

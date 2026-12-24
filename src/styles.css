@@ -7342,16 +7342,21 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
     overflow-x: auto;
     & [data-code-copy] { position: static; }
   }
-  &:not(:has(.ui-movable)):not([data-filtered]):not(:hover, :has(:focus-visible), :has([aria-expanded="true"])) > [data-block-tools] {
-    pointer-events: none;
-    background: transparent;
-    border-color: transparent;
-    /* Every tool but Copy wears data-block-part. The parts are named for the
-       same reason as the pinned card's: nothing unnamed after :has(). */
-    & > [data-block-part],
-    & > [data-ui-movable],
-    & [data-ui-movable] > [data-block-part] {
-      opacity: 0;
+  /* Only a mouse can reveal them: on a touch screen the tools stay in their
+     row, or nothing says they exist and a tap on their place does nothing
+     (#10175). */
+  @media (hover: hover) and (pointer: fine) {
+    &:not(:has(.ui-movable)):not([data-filtered]):not(:hover, :has(:focus-visible), :has([aria-expanded="true"])) > [data-block-tools] {
+      pointer-events: none;
+      background: transparent;
+      border-color: transparent;
+      /* Every tool but Copy wears data-block-part. The parts are named for the
+         same reason as the pinned card's: nothing unnamed after :has(). */
+      & > [data-block-part],
+      & > [data-ui-movable],
+      & [data-ui-movable] > [data-block-part] {
+        opacity: 0;
+      }
     }
   }
 }

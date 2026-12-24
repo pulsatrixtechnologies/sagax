@@ -96,7 +96,7 @@ export function StepRow({
       <span
         data-step-label
         className={cn(
-          keepLabel ? "shrink-0 whitespace-nowrap" : "min-w-0 truncate",
+          keepLabel ? "shrink-0 whitespace-nowrap" : "min-w-0 whitespace-normal break-words",
           shimmer && "thinking-shimmer",
           phase === "failed" && "text-danger/90",
         )}
@@ -110,7 +110,7 @@ export function StepRow({
       )}
       {source && <span data-step-source className="truncate rounded bg-hover px-1.5 text-[11px] leading-4 text-ink-secondary" title={source}>{source}</span>}
       {tone !== "tool-call" && extra}
-      {duration && <span id={durationId} role={tone && phase === "running" ? "timer" : undefined} data-step-duration className="shrink-0 tabular-nums whitespace-nowrap text-ink-tertiary opacity-80">{duration}</span>}
+      {duration && <span id={durationId} role={tone && phase === "running" ? "timer" : undefined} data-step-duration className="shrink-0 tabular-nums whitespace-nowrap text-ink-tertiary">{duration}</span>}
       {expandable && (
         <ChevronDown
           size={13}
@@ -128,14 +128,14 @@ export function StepRow({
     </>
   );
   const rowClass = cn(
-    "group/step inline-flex w-fit max-w-full min-w-0 items-center gap-1.5 rounded-md py-0.5 text-start text-[13px] leading-5 text-ink-secondary",
+    "group/step flex w-full max-w-full min-w-0 items-start gap-1.5 rounded-md py-0.5 text-start text-[13px] leading-5 text-ink-secondary",
     tone && "w-full gap-2 px-3 focus-visible:-outline-offset-2",
     tone === "tool-call" && "tool-call-line hover:bg-hover",
     tone === "tool-group" && "min-h-9 [&_[data-step-label]]:font-medium [&>svg]:ms-auto",
     interactive && "cursor-pointer hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
   );
   return (
-    <div className="flex min-w-0 max-w-full flex-col items-start" data-testid={testId} data-step-row data-step-tone={tone} data-phase={phase} {...data}>
+    <div className="flex w-full min-w-0 max-w-full flex-col items-start" data-testid={testId} data-step-row data-step-tone={tone} data-phase={phase} {...data}>
       {interactive ? (
         <button
           type="button"

@@ -42,8 +42,8 @@ describe("createComputerFilesHost", () => {
 
   it("asks an operation on that computer, always active, for the person", async () => {
     const { host, calls } = makeHost();
-    await expect(host.request("pr_ada", "read_file", "d1")).resolves.toBe("asked");
-    expect(calls).toEqual([["pr_ada", "read_file", expect.any(Function), undefined, "d1"]]);
+    await expect(host.request("pr_ada", { action: "read_file" } as never, "d1")).resolves.toBe("asked");
+    expect(calls).toEqual([["pr_ada", expect.objectContaining({ action: "read_file" }), expect.any(Function), undefined, "d1"]]);
     const active = calls[0]?.[2] as () => boolean;
     expect(active()).toBe(true);
   });

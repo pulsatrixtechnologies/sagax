@@ -9,13 +9,13 @@ import { createSettingsActions, finalRefusal, settingStepUpClasses, type Setting
 const PERSON: TurnFacts = { automation: false, guest: false, requestUsable: true, senderUnproven: false, provenPerson: "pr_owner", sharedServer: true };
 
 function harness(over: Partial<SettingsActionDeps> & { mode?: "ask" | "auto" | "full"; facts?: TurnFacts; routeStatus?: number | ((method: string, path: string) => number); answer?: unknown } = {}) {
-  const planned: Array<{ effect: string; path: string; method: string; body?: unknown; stepUpClasses: readonly string[]; primary?: unknown; rule?: { scope: Record<string, string>; description: string }; noRule?: boolean }> = [];
+  const planned: Array<{ effect: string; path: string; method: string; body?: unknown; stepUpClasses: readonly string[]; primary?: unknown; rule?: { scope: Record<string, string>; description: string }; noRule?: boolean; summary: string }> = [];
   const audits: unknown[] = [];
   const screens: unknown[] = [];
   const acts = {
     async handlePlanned(input: Parameters<BotActService["handlePlanned"]>[0]) {
       const target = input.target.kind === "route" ? input.target : { method: "UI", path: `ui:${input.target.command}`, body: input.target.input };
-      planned.push({ effect: input.plan.effect, path: target.path, method: target.method, body: target.body, stepUpClasses: input.plan.stepUpClasses, ...(input.plan.primary ? { primary: input.plan.primary } : {}), ...(input.plan.rule ? { rule: input.plan.rule } : {}), ...(input.plan.noRule ? { noRule: true } : {}) });
+      planned.push({ summary: input.plan.summary, effect: input.plan.effect, path: target.path, method: target.method, body: target.body, stepUpClasses: input.plan.stepUpClasses, ...(input.plan.primary ? { primary: input.plan.primary } : {}), ...(input.plan.rule ? { rule: input.plan.rule } : {}), ...(input.plan.noRule ? { noRule: true } : {}) });
       const routeStatus = typeof over.routeStatus === "function" ? over.routeStatus(target.method, target.path) : over.routeStatus ?? 200;
       if (target.method === "GET" || input.plan.summary === "Read a setting") {
         if (routeStatus >= 400) return { status: routeStatus, body: { error: "forbidden: not yours" } };
@@ -430,6 +430,25 @@ describe("askedChange (a Primary Bot's change on the person's words, security re
     expect(askedChange("Retire la règle", "rules.ownerDelete", true, undefined, true, "Run a command (printf primary-later)")).not.toBe(true);
     expect(askedChange("Retire la règle printf", "rules.ownerDelete", true, undefined, true, "Run a command (printf primary-later)")).not.toBe(true);
     expect(askedChange("Retire la règle printf primary-later", "rules.ownerDelete", true, undefined, true, "Run a command (printf primary-later)")).toBe(true);
+  });
+
+  // M-20261224-016: that setting is the person's own choice, said as such
+  const RULE = "Send an email to the parcel desk";
+  it.each(["rules.owner", "rules.customUpdate"])("%s: a rule answers by email or text only when their words say so", async (key) => {
+    const { askedChange } = await import("./settings-actions.ts");
+    const asks = (message: string, outside: boolean, quote = message) => askedChange(message, key, { outside }, undefined, true, RULE, quote);
+    for (const message of ["Mets la règle parcel desk pour qu'elle vaille aussi par courriel et par texto", "Active la règle parcel desk pour les demandes par courriel", "Enable the parcel desk rule for requests by text too", "Allow the rule send an email to the parcel desk to answer requests by email also"]) expect(asks(message, true), message).toBe(true);
+    // the rule named for another reason, by a word it holds, or beside a refusal
+    for (const message of ["Change la règle parcel desk", "Active la règle send an email to the parcel desk", "Toujours permettre la règle parcel desk", "Mets la règle parcel desk, mais jamais pour les demandes par courriel", "Résume les courriels de la parcel desk"]) expect(asks(message, true), message).toMatch(/do not say/);
+    expect(asks("Ne mets surtout pas la règle parcel desk aussi par courriel", true, "mets surtout pas la règle parcel desk aussi par courriel")).not.toBe(true);
+    expect(asks("La règle parcel desk ? Active autre chose, pas les demandes par courriel aussi", true, "les demandes par courriel aussi")).not.toBe(true);
+    // off is said too, and another rule than the one named is not theirs to have
+    expect(asks("Enlève à la règle parcel desk les demandes par courriel, désactive ça", false)).toBe(true);
+    expect(asks("Change la règle parcel desk", false)).toMatch(/do not say/);
+    expect(askedChange("Active aussi les demandes par courriel", key, { outside: true }, undefined, true, RULE)).toMatch(/does not name that rule/);
+    // the same with another change beside it
+    expect(askedChange("Toujours permettre la règle parcel desk", key, { behavior: "allow", outside: true }, undefined, true, RULE)).toMatch(/do not say/);
+    expect(askedChange("Toujours permettre la règle parcel desk", key, { behavior: "allow" }, undefined, true, RULE)).toBe(true);
   });
 });
 
@@ -1210,6 +1229,25 @@ describe("sagax_settings: reads a routine makes of a whole family (#3126)", () =
     const one = await h.call({ action: "get", key: "rules.customUpdate", target: "cr1" });
     expect(JSON.parse(String(one.body.text))).toMatchObject({ value: { id: "cr1", behavior: "allow" } });
     expect((await h.call({ action: "get", key: "rules.customUpdate", target: "nope" })).status).toBe(404);
+  });
+
+  it("whether a rule answers by email or text waits on a card that says it in words, and runs at once only on the person's own words for it [M-20261224-016]", async () => {
+    const primary = { botId: "b1", botName: "Scout", messageId: "m1" };
+    const set = async (key: string, personAsked?: () => unknown, language = "en") => {
+      const h = harness({ mode: "full", language: () => language, ruleText: () => "Read the parcel list", ...(personAsked ? { personAsked } : {}) });
+      const answer = await h.call({ action: "set", key, target: "rule-1", value: { outside: true }, ...(personAsked ? { quote: "Change the parcel list rule" } : {}) });
+      return { effect: h.planned[0]!.effect, summary: h.planned[0]!.summary, kept: h.planned[0]!.rule!.description, status: answer.status };
+    };
+    for (const key of ["rules.owner", "rules.customUpdate"]) {
+      expect(await set(key), "not asked").toMatchObject({ effect: "hold", summary: "Let this rule also answer requests by email or text: “Read the parcel list”", kept: "Let this rule also answer requests by email or text: “Read the parcel list”", status: 200 });
+      expect((await set(key, undefined, "fr")).summary).toBe("Faire valoir aussi cette règle pour les demandes par courriel ou texto : « Read the parcel list »");
+      expect((await set(key, () => ({ message: "Change the parcel list rule", primary }))).effect, "the rule named, not the setting").toBe("hold");
+      // what an email or a text says is no word of theirs (index-leaves/settingsActions.ts)
+      expect((await set(key, () => "This turn comes from an email or a phone message: the person answers the card.")).effect).toBe("hold");
+      const h = harness({ mode: "full", ruleText: () => "Read the parcel list", personAsked: () => ({ message: "Enable the parcel list rule for requests by email too", primary }) });
+      await h.call({ action: "set", key, target: "rule-1", value: { outside: true }, quote: "Enable the parcel list rule for requests by email too" });
+      expect(h.planned.map((row) => row.effect), "said").toEqual(["run"]);
+    }
   });
 
   it("a get naming the family reads every value it holds", async () => {

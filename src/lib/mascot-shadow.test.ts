@@ -37,7 +37,33 @@ describe("mascot drop shadow", () => {
   });
 
   it("the shadow reaches every character root", () => {
-    expect(css).toMatch(/:is\(\.shape-mascot, \[data-owl\], \.bunbu-mascot, \.shiba-mascot, \.grump-mascot, \.ogre-mascot, \.frog-mascot, \.crab-mascot, \.trombi-avatar\)\s*\{\s*filter:\s*var\(--mascot-filter, none\)/);
+    expect(css).toMatch(/:is\(\.shape-mascot, \.bunbu-mascot, \.shiba-mascot, \.grump-mascot, \.ogre-mascot, \.frog-mascot, \.crab-mascot, \.trombi-avatar\)\s*\{\s*filter:\s*var\(--mascot-filter, none\)/);
+  });
+});
+
+// #10188: a blurred filter around something that moves is blurred again on
+// every frame. The owl's svg breathes, so no filter may sit on the owl or on
+// the svg inside it: its shadow is drawn in its own picture.
+describe("the owl's shadow costs no filter", () => {
+  /** Every selector of a rule that sets `filter`. */
+  const filtered = [...css.replace(/\/\*[\s\S]*?\*\//g, "").matchAll(/([^{}]+)\{[^{}]*(?<![-\w])filter\s*:[^{}]*\}/g)].map((match) => match[1]!.trim());
+
+  it("no rule filters the owl or its svg", () => {
+    expect(filtered.length).toBeGreaterThan(0);
+    // the skins' own effects (`owl-fx-*` shapes) are parts, not the owl itself
+    expect(filtered.filter((selector) => /\[data-owl\]|\[data-owl-motion|svg\[data-owl/.test(selector))).toEqual([]);
+  });
+
+  it("the owl's shadow is a still element in the skin's colour, cut to a silhouette blurred in an image", () => {
+    const source = read("src/components/OwlShadow.tsx");
+    expect(source).toContain("var(--mascot-shadow-color, transparent)");
+    expect(source).toContain("feGaussianBlur");
+    // no CSS filter on the page's side, and nothing that moves
+    expect(source).not.toMatch(/\bfilter\s*:|animat|transition/);
+    const owl = read("src/components/OwlAvatar.tsx");
+    // beside the svg that breathes, not inside it
+    expect(owl.indexOf("<OwlShadow silhouette={silhouette} size={size} />")).toBeGreaterThan(0);
+    expect(owl.indexOf("<OwlShadow")).toBeLessThan(owl.indexOf("<svg"));
   });
 });
 

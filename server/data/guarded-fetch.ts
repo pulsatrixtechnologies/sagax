@@ -14,6 +14,7 @@
 // token.
 import type { IncomingHttpHeaders } from "node:http";
 import { request as httpsRequest } from "node:https";
+import type { BlockList } from "node:net";
 import type { Readable } from "node:stream";
 
 import { addressClass, ownAddresses } from "../browser/egress/policy.ts";
@@ -104,6 +105,8 @@ export interface GuardedFetchOptions {
   transport?: DownloadTransport;
   /** DNS of the guard (tests pass a fake one). */
   resolver?: MediaProxyResolver;
+  /** The addresses this machine's interfaces hold (tests pass a fake list). */
+  own?: BlockList;
   /** The destination policy. Default: nothing private is allowed. */
   policy?: MediaProxyPolicy;
   /** Headers the request carries (a page view for a site mark, #10466). */
@@ -159,7 +162,7 @@ export async function guardedFetch(source: string | URL, options: GuardedFetchOp
   } catch {
     throw new Error("That is not a valid address.");
   }
-  const own = ownAddresses();
+  const own = options.own ?? ownAddresses();
   const resolved: ResolvedAddress[] = [];
   const tracked: MediaProxyResolver = async (hostname) => {
     const found = await (resolver ?? defaultMediaProxyResolver)(hostname);

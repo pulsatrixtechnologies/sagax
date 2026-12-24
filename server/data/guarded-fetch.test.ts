@@ -6,22 +6,19 @@
 import { Readable } from "node:stream";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+import type { NetworkInterfaceInfo } from "node:os";
+import { ownAddresses } from "../browser/egress/policy.ts";
 import type { MediaProxyResolver, ResolvedAddress } from "../media/media-proxy-guard.ts";
 import { type DownloadResponse, type DownloadTransport, GuardedOwnAddressError, guardedFetch } from "./guarded-fetch.ts";
 
 const mocks = vi.hoisted(() => ({ requests: [] as Array<Record<string, unknown>> }));
 
-// The machine's interfaces: two PUBLIC addresses Sagax itself may answer on.
-vi.mock("node:os", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("node:os")>();
-  return {
-    ...actual,
-    networkInterfaces: () => ({
-      en0: [{ address: "8.8.8.8", netmask: "255.255.255.0", family: "IPv4", mac: "00:00:00:00:00:00", internal: false, cidr: null, scopeid: 0 }],
-      en1: [{ address: "2606:2800:220:1:248:1893:25c8:1946", netmask: "", family: "IPv6", mac: "00:00:00:00:00:00", internal: false, cidr: null, scopeid: 0 }],
-    }),
-  };
-});
+// The machine's interfaces: two PUBLIC addresses the server itself holds.
+const ownInterfaces: NodeJS.Dict<NetworkInterfaceInfo[]> = {
+  en0: [{ address: "8.8.8.8", netmask: "255.255.255.0", family: "IPv4", mac: "00:00:00:00:00:00", internal: false, cidr: "8.8.8.8/24" }],
+  en1: [{ address: "2606:2800:220:1:248:1893:25c8:1946", netmask: "", family: "IPv6", mac: "00:00:00:00:00:00", internal: false, cidr: null, scopeid: 0 }],
+};
+const own = ownAddresses(ownInterfaces);
 
 // The real transport, observed: every request's options are captured and
 // answered with an empty 200, so the pinning hook can be exercised.
@@ -68,7 +65,7 @@ describe("the addresses of this machine (#10498 rework)", () => {
     const { calls, open } = transport();
     const dns = countingResolver({ "own4.example.test": ["8.8.8.8"], "own6.example.test": ["2606:2800:220:1:248:1893:25c8:1946"], "mixed.example.test": ["93.184.216.34", "8.8.8.8"] });
     for (const host of ["own4.example.test", "own6.example.test", "mixed.example.test"]) {
-      await expect(guardedFetch(`https://${host}/i.png`, { transport: open, resolver: dns, maxBytes: 1024 })).rejects.toMatchObject({ name: "GuardedOwnAddressError", host });
+      await expect(guardedFetch(`https://${host}/i.png`, { transport: open, resolver: dns, own, maxBytes: 1024 })).rejects.toMatchObject({ name: "GuardedOwnAddressError", host });
     }
     expect(calls).toEqual([]);
   });
@@ -76,7 +73,7 @@ describe("the addresses of this machine (#10498 rework)", () => {
   it("passes a public address no interface of the machine holds", async () => {
     const { calls, open } = transport();
     const dns = countingResolver({ "elsewhere.example.test": ["93.184.216.34"] });
-    const result = await guardedFetch("https://elsewhere.example.test/i.png", { transport: open, resolver: dns, maxBytes: 1024 });
+    const result = await guardedFetch("https://elsewhere.example.test/i.png", { transport: open, resolver: dns, own, maxBytes: 1024 });
     expect(result.status).toBe(200);
     expect(calls).toEqual(["https://elsewhere.example.test/i.png"]);
   });
@@ -86,7 +83,7 @@ describe("the addresses of this machine (#10498 rework)", () => {
     const dns = countingResolver({ "notes.example.test": ["93.184.216.34"], "own4.example.test": ["8.8.8.8"] });
     const redirect = Object.assign(Readable.from([Buffer.alloc(0)]), { statusCode: 302, headers: { location: "https://own4.example.test/i.png" } }) as DownloadResponse;
     const hopping: DownloadTransport = async (url, address, signal) => (url.hostname === "notes.example.test" ? redirect : open(url, address, signal));
-    await expect(guardedFetch("https://notes.example.test/i.png", { transport: hopping, resolver: dns, maxBytes: 1024 })).rejects.toBeInstanceOf(GuardedOwnAddressError);
+    await expect(guardedFetch("https://notes.example.test/i.png", { transport: hopping, resolver: dns, own, maxBytes: 1024 })).rejects.toBeInstanceOf(GuardedOwnAddressError);
     expect(calls).toEqual([]);
   });
 });

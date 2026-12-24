@@ -472,7 +472,7 @@ describe("RoutineRunCard problem row (#4161)", () => {
     expect(state).not.toBe("");
     expect(words(markup)).not.toContain(state);
     // the row is as wide as its words, never the whole column
-    expect(row).toMatch(/class="[^"]*w-fit/);
+    expect(row).toMatch(/class="[^"]*w-max/);
   });
 
   it("red for a failure, orange for problems and for what waits on the person: the routine rows' tokens", () => {

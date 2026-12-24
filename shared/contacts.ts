@@ -84,6 +84,18 @@ export interface ContactAccess {
   relay: boolean;
 }
 
+/** The provisional rules of the lots of #10073, until the member and admin
+ * screens arrive: pure checks a later path calls, never a record. */
+export const CONTACT_RULES = {
+  /** D-20261222-065 (#10252): a bot that lives on an organization server is
+   * closed to contacts outside the organization, until an organization admin
+   * opens the organization's flag once, for the whole org; a member can then
+   * share it without asking again. Personal bots are not affected and need no
+   * admin. True when the share may go on. */
+  mayShareBot: (input: { onOrganizationServer: boolean; orgFlagOpen: boolean }): boolean =>
+    !input.onOrganizationServer || input.orgFlagOpen,
+};
+
 /** Each level before the owner changes anything: no bot and no model is open. */
 export const LEVEL_DEFAULTS: Record<ContactLevel, Required<Omit<ContactChoices, "bots" | "models">>> = {
   acquaintance: { modelHours: "always", botToBot: "ask", relay: false },

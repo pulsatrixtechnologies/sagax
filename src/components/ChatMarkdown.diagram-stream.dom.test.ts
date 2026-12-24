@@ -113,6 +113,12 @@ describe("a diagram in a reply being written (#10178)", () => {
     await frames();
     // (600 - 24) x 280/640 + 24, then the drawing's 120 + 24
     expect(animate).toHaveBeenCalledWith([{ height: "276px" }, { height: "144px" }], expect.objectContaining({ duration: 320 }));
+    // a reply that settles in the middle of the glide carries it on
+    animate.mockClear();
+    await act(async () => root.render(null));
+    await draw(fence("Glide"));
+    expect(animate).toHaveBeenCalledWith([{ height: "276px" }, { height: "144px" }], expect.objectContaining({ delay: expect.any(Number) }));
+    expect((animate.mock.calls.at(-1)![1] as KeyframeAnimationOptions).delay).toBeLessThan(0);
     animate.mockClear();
     await new Promise((resolve) => setTimeout(resolve, 340));
     await act(async () => root.render(null));

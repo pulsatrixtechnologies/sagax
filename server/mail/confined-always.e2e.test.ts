@@ -187,6 +187,30 @@ async function keptInTheApp(p: Place, from: Array<"mail" | "text">): Promise<voi
   await passes("app");
 }
 
+/** The same for a rule in the person's own words. */
+async function keptInWords(p: Place, from: Array<"mail" | "text">): Promise<void> {
+  const made = await p.api("POST", "/api/custom-rules", { when: "write files", behavior: "allow", botId: p.bot });
+  expect(made.status, JSON.stringify(made.body)).toBe(201);
+  const { id } = made.body.rule;
+  /** Whether that request asked; it ran if not. */
+  const asks = async (way: "mail" | "text" | "app") => {
+    const before = p.ran().length;
+    const asked = JSON.stringify((await p.sends(way, "Order one.")).asked).includes(JSON.stringify(A1));
+    expect(p.ran().slice(before).includes("write_file a 1"), way).toBe(!asked);
+    return asked;
+  };
+  expect(await asks("app"), "their own turn").toBe(false);
+  for (const way of from) expect(await asks(way), "off").toBe(true);
+  expect((await p.api("PATCH", `/api/custom-rules/${id}`, { outside: true })).body.rule).toMatchObject({ outside: true });
+  await p.restarts();
+  for (const way of from) {
+    expect(await asks(way), "on").toBe(false);
+    expect((await p.sends(way, "Order three.")).asked, "what it does not cover").toContainEqual({ path: "a" });
+  }
+  expect((await p.api("PATCH", `/api/custom-rules/${id}`, { outside: false })).status).toBe(200);
+  for (const way of from) expect(await asks(way), "off again").toBe(true);
+}
+
 describe.skipIf(process.platform === "win32")("Always allow and what comes from outside", () => {
   it("a person's own server: an email's card keeps that request, or its whole tool by email, and nothing else", async () => { await threeAnswers(await personal(), false); }, 600_000);
   it("an organization's server: the same, beside a text", async () => {
@@ -207,6 +231,11 @@ describe.skipIf(process.platform === "win32")("Always allow and what comes from 
     } finally { await p.close(); }
   }, 600_000);
   it("a person's own server: a rule kept in the app answers an email only while it says so", async () => { await keptInTheApp(await personal(), ["mail"]); }, 600_000);
+  it("a person's own server: so does a rule in their own words", async () => { await keptInWords(await personal(), ["mail"]); }, 600_000);
+  it("an organization's server: a rule in their own words, by email and by text", async () => {
+    const p = await organization();
+    try { await keptInWords(p, ["mail", "text"]); } finally { await p.close(); }
+  }, 600_000);
   it("an organization's server: the same, by email and by text", async () => {
     const p = await organization();
     try { await keptInTheApp(p, ["mail", "text"]); } finally { await p.close(); }

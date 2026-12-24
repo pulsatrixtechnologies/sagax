@@ -213,13 +213,18 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   allowed there (D-20261222-102). What a confined turn says is kept neither in the
   daily log line of the turn, nor by the memory capture, nor as a procedure note
   (D-20261222-017, D-20261222-022).
-- A request of a confined turn that plainly names a file an engine reads to know what
-  to start (`.mcp.json`, `.claude/settings.json`, `.codex/config.toml`, the skills, the
-  plugins..., this server's own `config.json`) is refused at once, with no card and
-  whatever rule was kept (D-20261222-025). The list is
-  `server/workspace/engine-settings-files.ts`; `engine-settings-reach.ts` reads the request
-  against it: the paths as the disk resolves them, every argument of the call, the command
-  as a shell reads it (`shell-words.ts`). It is asked by an engine's own ask
+- A request of a confined turn that plainly writes, moves, replaces or deletes a file an
+  engine reads to know what to start is refused at once, with no card and whatever rule
+  was kept (D-20261222-025). The whole list is at the head of
+  `server/workspace/engine-settings-files.ts`: `.mcp.json`, `.claude.json`,
+  `opencode.json(c)`; in an engine's own folder, its settings files and its `skills`,
+  `plugins`, `extensions`, `commands`, `agents` and `hooks`; the bot's `skills`; the data
+  folder's `config.json` and, there, the `SKILL.md` of the skills kept for others. A
+  folder of another name (`.github`) is not on it. `engine-settings-reach.ts` reads what
+  the request writes: the paths as the disk resolves them, the arguments that say where
+  the call acts, the command as a shell reads it (`shell-words.ts`), each program by what
+  it does with its names (`command-targets.ts`, `code-targets.ts`). What only reads, runs
+  or names what is there asks on a card (D-20261222-102). It is asked by an engine's own ask
   (`request-opened.ts`; each driver tells the whole arguments beside the event,
   `server/harness/call-arguments.ts`) and by a call that passes by this server's routes
   (`request-pipeline/engine-settings-door.ts`). What it cannot read to its end is not

@@ -182,12 +182,21 @@ Settings > Security (`MyApprovalRules`, also `rules.owner` and
     it answers in their own turn, and no more. This makes D-20261222-067 precise.
   - A rule kept on an email's card before this says neither: it asks once again.
   - A Refuse or Ask first rule, a security key and the organization's switch come first,
-    as everywhere. The rules in the person's own words (`customRules`) have no such
-    setting: an Allow of theirs does not answer there.
-- A request of a confined turn that plainly names an engine's settings file (its
-  settings, its tool servers, its skills, its plugins) is refused with no card and
-  whatever rule was kept (D-20261222-025, `docs/code/reach.md`). Any other request
-  asks, a command that is hard to read included. **Known limit:** until an operating
+    as everywhere.
+  - An Allow in the person's own words has the same setting, off until they turn it
+    on in the same list (`CustomRule.outside`, `PATCH /api/custom-rules/:id
+    { outside }`, `OutsideWordRuleSwitch`; read by `wordRulesOutside`). On, it answers
+    there whoever it names as starting the turn, within its risk scope as ever.
+  - A bot turns either setting on or off at once only on the person's own words for it
+    (`askedChange`): a rule named for another reason waits on a card, which says the
+    setting and the rule in words. In an email's or a text's turn nothing is changed by
+    what that turn says.
+- A request of a confined turn that plainly writes, moves, replaces or deletes an
+  engine's settings file (the list is at the head of
+  `server/workspace/engine-settings-files.ts`) is refused with no card and whatever rule
+  was kept (D-20261222-025, `docs/code/reach.md`). Any other request asks
+  (D-20261222-102): one that only reads, runs or names what is in these folders, and a
+  command that is hard to read. **Known limit:** until an operating
   system barrier holds what such a turn starts (#10463), a command the person allowed on
   a card can still change one of these files in a way the server does not read. Nothing
   is put back: what the person changes, in the app or by hand, stays.

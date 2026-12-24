@@ -114,7 +114,7 @@ See [what has merged since then](ROADMAP.md#shipping-now) and the
 | 5 | [Nine additions from comparable apps](ROADMAP.md#5-nine-additions-from-comparable-apps) | Next |
 | 6 | [Engines and private data](ROADMAP.md#6-engines-and-private-data) | Next |
 | 7 | [MCP connections](ROADMAP.md#7-mcp-connections) | Next |
-| 8 | [Approvals and the vault](ROADMAP.md#8-approvals-and-the-vault) | Next |
+| 8 | [Approvals and the vault](ROADMAP.md#8-approvals-and-the-vault) | Being built |
 | 9 | [Identities and administration](ROADMAP.md#9-identities-and-administration) | Next |
 | 10 | [Quotas and spending](ROADMAP.md#10-quotas-and-spending) | Next |
 | 11 | [Activity and logs](ROADMAP.md#11-activity-and-logs) | Next |
@@ -127,7 +127,7 @@ See [what has merged since then](ROADMAP.md#shipping-now) and the
 | 18 | [Team channels and rooms](ROADMAP.md#18-team-channels-and-rooms) | Next |
 | 19 | [One Memory for all your bots](ROADMAP.md#19-one-memory-for-all-your-bots) | Being built |
 | 20 | [Documents, pages and publishing](ROADMAP.md#20-documents-pages-and-publishing) | Being built |
-| 21 | [Conversation and navigation](ROADMAP.md#21-conversation-and-navigation) | Next |
+| 21 | [Conversation and navigation](ROADMAP.md#21-conversation-and-navigation) | Being built |
 | 22 | [Accessibility and preferences](ROADMAP.md#22-accessibility-and-preferences) | Next |
 | 23 | [Calls, meetings and voice](ROADMAP.md#23-calls-meetings-and-voice) | Next |
 | 24 | [Creation and media](ROADMAP.md#24-creation-and-media) | Later |

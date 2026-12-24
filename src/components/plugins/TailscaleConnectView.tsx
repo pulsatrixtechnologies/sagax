@@ -23,6 +23,7 @@ import {
 import { FIELD } from "../SettingsPrimitives";
 import type { Crumb } from "../Breadcrumb";
 import { PluginCard, PluginIcon, PluginPageHeader } from "./PluginParts";
+import { TAILSCALE_DOMAIN } from "../../../shared/plugin-icon.ts";
 import { SEGMENT_GROUP, segmentOptionClass } from "./ScopeToggle";
 
 // Sentences wrap inside the column at any width, a long token included.
@@ -31,7 +32,7 @@ const hint = "text-[12px] leading-relaxed text-ink-secondary [overflow-wrap:anyw
 const label = "text-[12px] font-medium text-ink";
 const primaryButton = "ui-button ui-button-primary font-medium";
 const secondaryButton = "ui-button";
-const TAILSCALE_ICON = { kind: "featured", name: "Tailscale", logo: null, domain: "tailscale.com" } as const;
+const TAILSCALE_ICON = { kind: "featured", name: "Tailscale", logo: null, domain: TAILSCALE_DOMAIN } as const;
 
 export function TailscaleConnectView({ onBack, trail }: { onBack: () => void; trail?: Crumb[] }) {
   const [view, setView] = useState<BotTailscaleView | null>(null);

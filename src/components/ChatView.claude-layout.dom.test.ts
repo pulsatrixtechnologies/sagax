@@ -194,10 +194,15 @@ describe("the Claude layout's conversation", () => {
     expect(name.className).toContain("truncate");
     expect(name.getAttribute("aria-expanded")).toBe("false");
     expect(name.getAttribute("aria-label")).toContain(long);
-    // The thread title stays, and it yields before the name.
+    // The thread title stays, and it yields before the name (#10513): it
+    // shrinks first, down to its ellipsis, and only then does the name.
     const title = header.querySelector<HTMLElement>("[data-crumb-title]")!;
     expect(title.textContent).toBe("This week's tickets");
     expect(title.className).toContain("truncate");
+    expect(title.className).toContain("shrink-[9999]");
+    expect(title.className).toContain("min-w-[3ch]");
+    expect(name.className).toContain("min-w-0");
+    expect(name.className).not.toContain("shrink-");
     await act(async () => { name.click(); });
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "restoreBotPanel" });
   });

@@ -133,13 +133,13 @@ export function AskSettledLine({
       role="group"
       aria-label={ariaLabel}
       data-ask-card="settled"
-      className="w-full max-w-[600px] text-start text-[12.5px] text-ink-tertiary"
+      className="w-full max-w-full text-start text-[12.5px] text-ink-tertiary"
     >
-      <div className="flex min-w-0 items-center gap-1.5">
-        <span aria-hidden="true" className="flex shrink-0">
+      <div className="flex min-w-0 items-start gap-1.5">
+        <span aria-hidden="true" className="mt-0.5 flex shrink-0">
           {icon ?? <Check size={13} className="text-success/80" />}
         </span>
-        <span dir="auto" aria-live="polite" className="min-w-0 truncate">{children}</span>
+        <span dir="auto" aria-live="polite" className="min-w-0 flex-1 whitespace-normal break-words">{children}</span>
         {action}
       </div>
       {detail}

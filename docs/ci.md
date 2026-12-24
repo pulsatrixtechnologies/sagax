@@ -113,6 +113,14 @@ half hours. Now:
   multiple attempts", #3672). A shard that has not started now waits in the
   workflow, not in GitHub's runner queue. No paid runner is used.
 
+GitHub also drops a queued hosted job it cannot place after about fifteen
+minutes, whatever the job's own cap is: five main runs had their `Swift package
+tests` job cancelled between 15m02s and 15m25s with no step started (#10431),
+which reported every run red although every job that ran was green. That job
+carries `continue-on-error: true`, so a wait GitHub ends does not red the run.
+Its own result is still read from its steps, by `scripts/release-ci.mjs` and by
+the `regression` issue `known-failures` opens.
+
 ## Main and releases
 
 Main keeps one CI run going and one waiting. Each merge replaces the waiting

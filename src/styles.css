@@ -233,6 +233,13 @@
     min-height: 36px;
   }
 }
+/* The form wizard's keyboard hint (#10167) is for a keyboard: on a touch
+   screen there are no keys to press, so the line is noise. */
+@media (pointer: coarse) {
+  [data-wizard-hint] {
+    display: none;
+  }
+}
 /* The compact bar's one row (#10143, composer-one-row.ts): the model chip as
    its icon alone, its name kept for a screen reader, and what a clipped usage
    pill needs to give way. */

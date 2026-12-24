@@ -15,7 +15,7 @@ final class DuetGate: ObservableObject {
         /// Settings > Appearance > Primary Bot, Duet on.
         case change
         /// The Primary Bot went away while Duet was on.
-        case replace(DuetDeparture?)
+        case replace
     }
 
     struct Request: Identifiable {
@@ -66,12 +66,12 @@ final class DuetGate: ObservableObject {
 
     /// Duet is worn and its bot is gone: the page takes the screen.
     func follow(_ session: Session, worn: Bool) {
-        guard worn, case let .missing(departure) = primary(session) else {
-            if case .replace? = request?.purpose, !travelling { request = nil }
+        guard worn, case .missing = primary(session) else {
+            if request?.purpose == .replace, !travelling { request = nil }
             return
         }
         guard request == nil else { return }
-        request = Request(purpose: .replace(departure), wear: {})
+        request = Request(purpose: .replace, wear: {})
     }
 
     func close() {

@@ -774,7 +774,8 @@ struct ChatView: View {
                 }
                 .onValueChange(of: session.state.hasLoadedPage(forThread: threadId)) { loaded in
                     let requestedThread = threadId
-                    if !loaded { Task { await session.loadThreadIfNeeded(requestedThread) } }
+                    // a deleted bot takes its thread along: nothing to load again
+                    if !loaded, !selectedThreadWasRemoved { Task { await session.loadThreadIfNeeded(requestedThread) } }
                 }
                 .onValueChange(of: current.unread) { unread in
                     // A message can arrive while this chat is already on screen. The

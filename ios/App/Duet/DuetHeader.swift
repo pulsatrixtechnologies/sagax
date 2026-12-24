@@ -181,6 +181,15 @@ extension ChatView {
     var barHeight: CGFloat { duetHome == nil ? Self.topBarHeight : Duet.headerHeight }
 
     private var duetMood: DuetMood {
+        #if DEBUG
+        // `-duetMood <name>`: one of the five lines, for a screen pass
+        if let index = ProcessInfo.processInfo.arguments.firstIndex(of: "-duetMood"), index + 1 < ProcessInfo.processInfo.arguments.count,
+           let mood = DuetMood(rawValue: ProcessInfo.processInfo.arguments[index + 1]) { return mood }
+        #endif
+        return measuredMood
+    }
+
+    private var measuredMood: DuetMood {
         DuetMood.of(call: call.active && call.isOnCall(current) ? call.state : nil, busy: current.busy,
                     tool: current.busy && WorkingStepLine.current(messages) != nil)
     }

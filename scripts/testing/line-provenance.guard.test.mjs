@@ -77,7 +77,7 @@ const SAVED = {
 /** What a bot writes in one run and reads again in a later one, whoever asked for the work: never the person's word, so out
  * of the part of a run's words that is (`own`). All of it goes through runPrompt; a new part shows below. */
 const WRITTEN_BY_THE_BOT = {
-  "its report of the run before": ["server/routines/routine-pass-commit.ts", "composeExecutionPrompt(prompt, run.attachments, null, "],
+  "its report of the run before": ["server/routines/routine-pass-commit.ts", "return own ? composeExecutionPrompt(prompt, run.attachments, null, run.retried, undefined, reads.goal(true), reads.problems(true))\n"],
   "its note on the goal": ["server/routines/routines.ts", "own ? { ...goal, progress: undefined } : goal"],
   "its problems": ["server/routines/routines.ts", "earlier.length && !ruleOnly"],
   "what it said it would do after a wait": ["server/waits/wait-host.ts", 'prompt, own: "", '],

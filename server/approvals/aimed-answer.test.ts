@@ -11,6 +11,8 @@ import { containsUuid } from "../../shared/human-id.ts";
 import { AGENT_TOOL_CALL_HEADER, AGENT_TOOL_HEADER } from "../../shared/agent-tool-headers.ts";
 import { createConfirmHeldCard } from "../index-leaves/confirmHeldCard.ts";
 import { createKeptCardRule } from "../index-leaves/keptCardRule.ts";
+import { createResolveAndSendRoutine } from "../index-leaves/resolveAndSendRoutine.ts";
+import { createSettleBotActCard } from "../index-leaves/settleBotActCard.ts";
 import { unprovenActionRefusal } from "../request-pipeline/unproven-action.ts";
 import { settleSafetyHold } from "../safety/safety-review.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
@@ -329,11 +331,22 @@ describe("the card of what a bot would do in the person's name", () => {
     expect(yesMakesItTheirs(raw, card(raw).line, Infinity)).toBe(false);
   });
 
-  it("knows how much of a card she had in front of her", () => {
+  it("knows how much of a card she had in front of her", async () => {
     const at = (from: unknown, confidential = false) => ({ actConfirmed: () => from, store: { isConfidentialThread: () => confidential } });
     expect([shownOfCard(at(null), "t"), shownOfCard(at(null, true), "t"), shownOfCard(at({ personKey: "ada", classes: [] }), "t")]).toEqual([Infinity, Infinity, Infinity]);
     expect([shownOfCard(at(null), "t", true), shownOfCard(at({ reachMe: { channel: "sms" } }), "t"), shownOfCard(at({ primary: { botId: "b" } }), "t")]).toEqual(Array(3).fill(SHOWN_ELSEWHERE));
     expect([shownOfCard(at(null, true), "t", true), shownOfCard(at({ reachMe: { channel: "sms" } }, true), "t")]).toEqual([0, 0]);
+    // both cards take it with the answer, on a call too
+    const answers = async (from: unknown, spoken: boolean) => {
+      const seen: unknown[] = [];
+      const host = { ...at(from), store: { ...at(from).store, messagesFor: () => [] }, answeringCardAs: async (_auth: unknown, _thread: string, _request: string, work: () => Promise<void>) => { await work(); },
+        finishBotAct: async (...args: unknown[]) => { seen.push(args.at(-1)); return { status: 200, body: {} }; }, routineRequests: { resolve: ({ shown }: { shown: number }) => { seen.push(shown); return { claimed: false }; } }, sendRoutineResolution: () => true };
+      await createSettleBotActCard(() => host)({}, "t", "r", "allow", spoken ? "call" : undefined);
+      createResolveAndSendRoutine(() => host)({}, { botId: "b", threadId: "t", requestId: "r", behavior: "allow", ...(spoken ? { spoken: true } : {}) });
+      return seen;
+    };
+    expect([await answers(null, false), await answers(null, true), await answers({ reachMe: { channel: "sms" } }, false)]).toEqual([[Infinity, Infinity], [SHOWN_ELSEWHERE, SHOWN_ELSEWHERE], [SHOWN_ELSEWHERE, SHOWN_ELSEWHERE]]);
+    expect(readFileSync(new URL("../index-leaves/resolveLiveProposal.ts", import.meta.url), "utf8")).toContain("resolveAndSendRoutine(res, { ...args, spoken: true,");
     // no place that lists a card for her says less of it
     const said = (path: string) => [...readFileSync(new URL(path, import.meta.url), "utf8").matchAll(/line: String\(card\.plain\?\.line[^\n]*\.slice\(0, (\w+)\)/g)].map(([, limit]) => limit);
     expect([said("../index-leaves/primaryApprovals.ts"), said("../index-leaves/reachMeCard.ts"), SHOWN_ELSEWHERE]).toEqual([["SHOWN_ELSEWHERE"], ["400"], 240]);

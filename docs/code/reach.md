@@ -179,19 +179,25 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   from the turn that asks (`botmailConfined.writes`, carried by the
   `x-sagax-bot-act` header). A line written before this is read by its marks.
 - What a turn makes that acts later (a routine it makes or rewrites, a wait, a
-  webhook, a subscription, a queued line, a scheduled message, a parallel task,
-  a room's goal) keeps where it comes from the same way, and gives it to what it
+  webhook, a subscription, a queued line, a scheduled message, a calendar entry,
+  a parallel task, a room's goal) keeps where it comes from the same way, and gives it to what it
   starts (`server/messages/work-source.ts`; `SAVED` in the guard above lists
   them). A routine is the person's again once they save its instructions.
 - Their yes to a card that says it whole makes it their word, for that content:
   the card of a routine (proposed, or made or rewritten by `act`), of a room's
   goal or of a message posted in a room later (`yesMakesItTheirs`). Another
   rewrite by an unproven turn asks again. A card that only lists what is sent,
-  or that masks a secret, does not; what an event carries into a run never does.
+  that masks a secret or that holds a character nobody sees does not; what an
+  event carries into a run never does. Nor does a yes given where only the start
+  of the card is shown (a text, a call, their bot's list of cards) when it says
+  more than that (`shownOfCard`).
 - A line that also carries what came in from outside keeps the person's part
   apart (`message.own`): a routine's instructions, beside what the event that
   started it says. `personsText` is what a quote is looked for in. An event that
-  does not say which part is theirs has none (`enqueueWebhook`).
+  does not say which part is theirs has none (`enqueueWebhook`). What a bot wrote
+  in one run and reads again later (its report, its note on a goal, its problems,
+  what it does after a wait) is never theirs (`runPrompt`; `WRITTEN_BY_THE_BOT`
+  in the guard above).
 - The card of `act` says what will happen, for every route and screen command
   (`actCard` in `server/approvals/aimed-answer.ts`).
 - A turn no gesture of the person started follows what set it off, and

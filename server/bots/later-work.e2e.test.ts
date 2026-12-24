@@ -278,9 +278,14 @@ unix.each(["organization", "personal"] as const)("on a server of kind %s, her ye
   const { held, routine, runs, setLevel, back } = steps(h);
   const LONG = `${"Read the weekly reports and list what changed in each. ".repeat(12)}${LEVEL}`;
   /** A text asks for that routine; how she answers its card; then its run: the level its words say, and the cards it takes. */
-  const made = async (name: string, prompt: string, yes: (threadId: string, card: any) => Promise<unknown>, shown = true) => {
+  const made = async (name: string, prompt: string, yes: (threadId: string, card: any) => Promise<unknown>, { proposed = false, shown = true } = {}) => {
     const from = await turn("a text", text("Set up my reports."));
-    const { card } = await held(from, { method: "POST", path: "/api/routines", body: { name, botId: main.id, prompt, enabled: true, schedule: HOURLY } });
+    let card: any;
+    if (proposed) {
+      const asked = await from.tool("propose_routine", "routine-requests", { fromBotId: main.id, fromThreadId: from.threadId, action: "create", routine: { name, instructions: prompt, schedule: { type: "cron", expression: "15 3 * * *", timeZone: "America/Toronto" } } });
+      expect(asked.status, JSON.stringify(asked.body)).toBeLessThan(300);
+      card = (await open(from.threadId)).at(-1)!.card;
+    } else card = (await held(from, { method: "POST", path: "/api/routines", body: { name, botId: main.id, prompt, enabled: true, schedule: HOURLY } })).card;
     if (shown) expect.soft(card.subtitle, `${name}: its card shows it whole`).toContain(prompt);
     await from.ends();
     await yes(from.threadId, card);
@@ -294,7 +299,10 @@ unix.each(["organization", "personal"] as const)("on a server of kind %s, her ye
     await back();
     return [reached, await h.cards() - before];
   };
-  const inTheApp = async (threadId: string, card: any) => { expect((await answer(threadId, card, { behavior: "allow" })()).status).toBeLessThan(300); };
+  const inTheApp = async (threadId: string, card: any) => {
+    const { shown } = card.routineRequest ?? {};
+    expect((await answer(threadId, card, { behavior: "allow", ...(shown ? { reviewedSha256: shown } : {}) })()).status).toBeLessThan(300);
+  };
   /** Her own typed words, to her bot in another conversation. It lists that card in one short line. */
   const byHerBot = async () => {
     await new Promise((resolve) => setTimeout(resolve, 3_500));
@@ -312,13 +320,18 @@ unix.each(["organization", "personal"] as const)("on a server of kind %s, her ye
     expect((await text("KM3X yes")()).body).toMatchObject({ reachMe: "allowed" });
   };
   try {
-    if (kind === "organization") expect.soft(await made("Texted back", LONG, byText), "a text shows its start").toEqual(["ask", 1]);
+    if (kind === "organization") expect.soft(await made("Texted back", LONG, byText, { proposed: true }), "a text shows its start").toEqual(["ask", 1]);
+    expect.soft(await made("Proposed", LONG, inTheApp, { proposed: true }), "a proposed one, read whole in the app").toEqual(["full", 0]);
+    expect.soft(await made("Proposed, told short", LONG, byHerBot, { proposed: true }), "her bot's list cuts it").toEqual(["ask", 1]);
     expect.soft(await made("Long", LONG, inTheApp), "read whole in the app").toEqual(["full", 0]);
     for (const [name, hidden] of [["Turned", `Read the reports.\u202e ${LEVEL}`], ["Unseen", `Read\u200b the reports. ${LEVEL}`]] as const) {
-      expect.soft(await made(name, hidden, inTheApp, false), `${name}: a character nobody sees`).toEqual(["ask", 1]);
+      expect.soft(await made(name, hidden, inTheApp, { shown: false }), `${name}: a character nobody sees`).toEqual(["ask", 1]);
     }
-    expect.soft(await made("Told short", LONG, byHerBot), "her bot's list cuts it").toEqual(["ask", 1]);
-    expect.soft(await made("Short", LEVEL, byHerBot), "her bot's list says it whole").toEqual(["full", 0]);
+    // on an organization server, what her bot answers for her cannot make an act go through
+    if (kind === "personal") {
+      expect.soft(await made("Told short", LONG, byHerBot), "her bot's list cuts it").toEqual(["ask", 1]);
+      expect.soft(await made("Short", LEVEL, byHerBot), "her bot's list says it whole").toEqual(["full", 0]);
+    }
   } finally {
     await h.close();
   }

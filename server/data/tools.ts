@@ -9,7 +9,6 @@
 import { existsSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
 import type { ValidateFunction } from "ajv";
 
@@ -26,7 +25,7 @@ import {
 } from "../../shared/data-surface.ts";
 import { compileToolSchema, schemaProblems } from "../mcp/mcp-schema-validator.ts";
 import { downloadGuarded } from "./download.ts";
-import { holdsSecret } from "./secret-source.ts";
+import { localPath, refuseSecretSelection, refuseSecretSource, REMOTE_SOURCE } from "./secret-source.ts";
 import type { DataSheetStore } from "./sheet.ts";
 import { materialiseTableCard } from "./table-card.ts";
 import { atExportPath } from "./export-path.ts";
@@ -550,15 +549,6 @@ export function stripCredentials(source: string): string {
   }
 }
 
-/** The addresses a remote reader serves. Anything else that is not a database
- * is read as a local path, whatever `kind` says. */
-const REMOTE_SOURCE = /^(?:https?|s3|gs|az|azure|r2|hf):\/\//i;
-
-/** The local path a source names, `~` expanded. */
-const localPath = (source: string): string => source.startsWith("~/") || source === "~" ? join(homedir(), source.slice(1)) : source;
-
-const secretSource = (what: string) => fail("source_unsupported", `${what} a secret (a key, a login or a private file), so Data does not read it.`, { hint: "Load a file without the secret, or narrow the folder or the pattern to leave it out." });
-
 /** Where `source` leads and how DuckDB reads it. Local paths are checked
  * here so a missing file is `source_not_found` before any SQL runs. */
 export function planLoad(input: LoadInput, confinedRoots: readonly string[] | null = null): LoadPlan[] {
@@ -566,7 +556,7 @@ export function planLoad(input: LoadInput, confinedRoots: readonly string[] | nu
   if (confinedRoots) confinedSourceCheck(source, input.kind ?? "auto", confinedRoots);
   const kind = input.kind ?? "auto";
   const database = kind === "postgres" || kind === "mysql" || (kind === "auto" && /^(postgres(ql)?|mysql):\/\//i.test(source));
-  if (!database && !REMOTE_SOURCE.test(source) && holdsSecret(localPath(source))) throw secretSource("That file holds");
+  if (!database) refuseSecretSource(source);
   const warnings: string[] = [];
   const gsheet = /^https?:\/\/docs\.google\.com\/spreadsheets\/d\/([A-Za-z0-9_-]+)/.exec(source);
   if (kind === "gsheet" || (kind === "auto" && gsheet)) {
@@ -669,22 +659,11 @@ const DATABASE_TABLES_MAX = 25;
 export interface LoadedTable { name: string; rowCount: number; columns: DataColumn[]; source: string }
 export interface LoadOutput { tables: LoadedTable[]; warnings: string[]; elapsedMs: number }
 
-/** A folder or a glob decides which files it covers: DuckDB lists them, for
- * every family of the load, before the first table is made. One secret among
- * them refuses the load, and nothing was created or replaced. */
-async function refuseSecretSelection(ctx: DataContext, plans: readonly LoadPlan[]): Promise<void> {
-  for (const pattern of new Set(plans.flatMap((plan) => plan.patterns ?? []))) {
-    const listed = await ctx.database.run(`SELECT file FROM glob(${quoteLiteral(pattern)})`, runOptions(ctx));
-    const secret = listed.rows.map((row) => String(row[0])).find(holdsSecret);
-    if (secret !== undefined) throw secretSource(`That selection includes ${basename(secret)}, a file that holds`);
-  }
-}
-
 /** Loads every table the plan names, describes each, records each source. */
 export async function loadData(ctx: DataContext, input: LoadInput): Promise<LoadOutput> {
   const started = Date.now();
   const plans = planLoad(input, ctx.confinedRoots?.() ?? null);
-  await refuseSecretSelection(ctx, plans);
+  await refuseSecretSelection(plans.flatMap((plan) => plan.patterns ?? []), (sql) => ctx.database.run(sql, runOptions(ctx)));
   const replace = input.replace !== false;
   const existing = new Set((await ctx.database.listTables()).map((table) => table.name.toLowerCase()));
   const tables: LoadedTable[] = [];

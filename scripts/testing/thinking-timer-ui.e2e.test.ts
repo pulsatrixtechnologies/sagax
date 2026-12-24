@@ -104,14 +104,24 @@ function launch(args: string[]): Promise<Launched> {
 const ui = (verb: string, handle: string, ...args: string[]) =>
   runControlOmb(["ui", verb, "--ui", handle, ...args]) as Promise<Record<string, any>>;
 
-/** "42s" / "1m 05s" → seconds, so the readout can be compared to the stamp. */
-function elapsedSeconds(text: string): number {
-  const minutes = /^(\d+)m (\d{2})s$/.exec(text);
-  if (minutes) return Number(minutes[1]) * 60 + Number(minutes[2]);
-  const seconds = /^(\d+)s$/.exec(text);
-  if (seconds) return Number(seconds[1]);
+/** "42 s" / "1 m 05 s" / "1 min 05 s" (the localized formatElapsed words) →
+ * seconds, so the readout can be compared to the stamp in either page language. */
+export function elapsedSeconds(text: string): number {
+  const nums = (text.match(/\d+/g) ?? []).map(Number);
+  if (nums.length === 1) return nums[0]!;
+  if (nums.length === 2) return nums[0]! * 60 + nums[1]!;
   return -1;
 }
+
+describe("elapsedSeconds reads the localized readout", () => {
+  it("parses both languages' second and minute forms", () => {
+    expect(elapsedSeconds("42 s")).toBe(42);
+    expect(elapsedSeconds("1 m 05 s")).toBe(65);
+    expect(elapsedSeconds("1 min 05 s")).toBe(65);
+    expect(elapsedSeconds("")).toBe(-1);
+    expect(elapsedSeconds("no digits")).toBe(-1);
+  });
+});
 
 /** Poll a probe until it returns a truthy value; fail with the last result. */
 async function waitUntil<T>(probe: () => Promise<T>, timeoutMs: number, what: string): Promise<T> {

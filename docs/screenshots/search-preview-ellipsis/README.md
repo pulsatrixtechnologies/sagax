@@ -15,3 +15,14 @@ isolate. Headless captures of the preview row, light and dark, at 390 and 1440.
 - `after-*`: Chrome unchanged, WebKit flush.
 - `zoom-*`: the same rows cropped to 520 x 120 around the start of the line,
   at 2x, to judge the ellipsis and the first letter.
+
+Files, by engine, theme and width:
+
+- Chrome light 390: before-chrome-light-390.png, after-chrome-light-390.png, zoom-before-chrome-light-390.png, zoom-after-chrome-light-390.png
+- Chrome dark 390: before-chrome-dark-390.png, after-chrome-dark-390.png, zoom-before-chrome-dark-390.png, zoom-after-chrome-dark-390.png
+- Chrome light 1440: before-chrome-light-1440.png, after-chrome-light-1440.png, zoom-before-chrome-light-1440.png, zoom-after-chrome-light-1440.png
+- Chrome dark 1440: before-chrome-dark-1440.png, after-chrome-dark-1440.png, zoom-before-chrome-dark-1440.png, zoom-after-chrome-dark-1440.png
+- WebKit light 390: before-webkit-light-390.png, after-webkit-light-390.png, zoom-before-webkit-light-390.png, zoom-after-webkit-light-390.png
+- WebKit dark 390: before-webkit-dark-390.png, after-webkit-dark-390.png, zoom-before-webkit-dark-390.png, zoom-after-webkit-dark-390.png
+- WebKit light 1440: before-webkit-light-1440.png, after-webkit-light-1440.png, zoom-before-webkit-light-1440.png, zoom-after-webkit-light-1440.png
+- WebKit dark 1440: before-webkit-dark-1440.png, after-webkit-dark-1440.png, zoom-before-webkit-dark-1440.png, zoom-after-webkit-dark-1440.png

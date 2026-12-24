@@ -4248,7 +4248,7 @@
    "mac": [
     "ComposerMeter.tsx",
     "Composer.tsx-parts/ComposerUnderRow.tsx",
-    "UsagePill.tsx",
+    "composer-meter/panels.tsx",
     "ContextWarning.tsx",
     "ContextSize.tsx"
    ],
@@ -12317,7 +12317,7 @@
    "surface": "Usage pill and context meter under the message box",
    "mac": [
     "M/ComposerMeter.tsx",
-    "UsagePill.tsx"
+    "composer-meter/panels.tsx"
    ],
    "swift": [
     "UILayoutEditor.swift"

@@ -217,7 +217,7 @@ posixOnly("organization server: a shared bot's rules change waits on the owner's
   it("#3 a use-only member's change waits on the owner's card; only the owner answers; the request hears the outcome", async () => {
     const turn = await heldTurn(carl, "add a rule");
     const before = await rulesText();
-    const call = turn.rules({ action: "append", text: "Member rule three." }).catch((error) => ({ status: 0, body: { error: String(error) } }));
+    const call = turn.rules({ action: "append", text: "Member rule three." }).catch((error) => ({ status: 0, body: { error: String(error) } as Record<string, unknown> }));
     const card = await waitFor(async () => (await ownerRulesCards()).find((m: any) => !m.card.answered) ?? null);
     expect(card.card.rulesChangeRequest).toMatchObject({ botId, action: "append", text: "Member rule three." });
     expect(card.card.options).toEqual(["Confirm", "Cancel"]);
@@ -227,7 +227,7 @@ posixOnly("organization server: a shared bot's rules change waits on the owner's
     // member-rules-change.test.ts).
     const stranger = await api("POST", `/api/threads/${ownerChat}/respond`, vera, { requestId: card.card.requestId, behavior: "allow" });
     expect([403, 404]).toContain(stranger.status);
-    expect((await ownerRulesCards()).find((m: any) => m.card.requestId === card.card.requestId).card.answered).toBeUndefined();
+    expect((await ownerRulesCards()).find((m: any) => m.card.requestId === card.card.requestId)?.card.answered).toBeUndefined();
     // The owner confirms: the waiting request answers the result, the rule is written.
     const allowed = await api("POST", `/api/threads/${ownerChat}/respond`, owen, { requestId: card.card.requestId, behavior: "allow" });
     expect(allowed.status, allowed.text).toBe(200);
@@ -236,7 +236,7 @@ posixOnly("organization server: a shared bot's rules change waits on the owner's
     expect(result.body.ok).toBe(true);
     expect(await rulesText()).toContain("Member rule three.");
     // Cancel drops another request, and the waiting request hears the decline.
-    const dropped = turn.rules({ action: "append", text: "Member rule four." }).catch((error) => ({ status: 0, body: { error: String(error) } }));
+    const dropped = turn.rules({ action: "append", text: "Member rule four." }).catch((error) => ({ status: 0, body: { error: String(error) } as Record<string, unknown> }));
     const second = await waitFor(async () => (await ownerRulesCards()).find((m: any) => !m.card.answered && m.card.rulesChangeRequest.text === "Member rule four.") ?? null);
     const denied = await api("POST", `/api/threads/${ownerChat}/respond`, owen, { requestId: second.card.requestId, behavior: "deny" });
     expect(denied.status, denied.text).toBe(200);

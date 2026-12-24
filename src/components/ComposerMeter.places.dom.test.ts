@@ -104,19 +104,26 @@ async function drawn(seed: number, sequences: number) {
 }
 
 /** A sequence written as the bench says it, run from `start`; what each layout
- * shows after each step. */
+ * shows after each step. The whole sequence runs once, judged (the switch
+ * carries through it), then is replayed for the readings. */
 function steps(start: ZoneLayout, moves: string[]) {
   const tally = bench.emptyTally();
-  let zone = start;
-  const shown = () => Object.fromEntries(bench.LAYOUTS.map((layout) => [layout, bench.without(box.view(zone, layout), "")]));
-  const seen = [shown()];
-  for (const text of moves) {
+  const sequence = moves.map((text) => {
     const [made, rest] = text.split(": ") as [Layout, string];
     const gestures = rest.split(", then ").map((each) => {
       const [via, kind, id, , on] = each.split(" ");
+      if (kind === "switch") return { via, kind } as Gesture;
+      if (kind === "place") return { via, kind, to: id } as Gesture;
       return { via, kind, id, on } as Gesture;
     });
-    zone = box.run(zone, [{ made, gestures }], tally);
+    return { made, gestures };
+  });
+  box.run(start, sequence, tally);
+  let state: bench.State = { zone: start, limits: "on" };
+  const shown = () => Object.fromEntries(bench.LAYOUTS.map((layout) => [layout, bench.without(box.view(state.zone, state.limits, layout), "")]));
+  const seen = [shown()];
+  for (const move of sequence) {
+    state = box.after(state, move);
     seen.push(shown());
   }
   expectHeld(tally);
@@ -148,6 +155,32 @@ describe("the sequences reported on the pull request", () => {
     const [before, after] = steps(bench.barOf({ usagePlacement: "below" }), ["grok: settings down usage"]);
     expect(before!.grok).toBe("left: plus | right: voice | under: context+usage");
     expect(after!.grok).toBe(before!.grok);
+  });
+});
+
+describe("the follow-ups of #10518", () => {
+  // A: with the plan limits switched off, a placed context ring can move
+  it("A: a switched-off plan neither takes the context out of the bar nor draws a seat", () => {
+    const [, moved, off, down] = steps(bench.barOf(), [
+      "sagax: settings down context",
+      "sagax: switch",
+      "sagax: customize down usage",
+    ]);
+    // the context ring stays in the bar, where the step left it
+    expect(down!.sagax).toBe(moved!.sagax);
+  });
+
+  // B: a context ring that was never placed follows moves of the plan that
+  // leave no visible trace
+  it("B: a context never placed comes back by the model when the plan above the box is hidden", () => {
+    const [before, moved, hidden] = steps(bench.barOf({ usagePlacement: "above" }), [
+      "sagax: customize right usage",
+      "sagax: customize hide usage",
+    ]);
+    // the right arrow on the plan above the box leaves no visible trace
+    expect(moved!.sagax).toBe(before!.sagax);
+    // hidden, the context comes back next to the model, not after the voice button
+    expect(hidden!.sagax).toBe("left: plus | right: model context voice");
   });
 });
 

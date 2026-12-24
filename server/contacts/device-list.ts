@@ -36,7 +36,7 @@ export const signedDeviceListSchema = z.strictObject({
 });
 
 const out = z.object({ at, rank: z.union([z.literal(1), z.literal(2)]), by: z.array(keyId) });
-export const deviceDisputeSchema = z.object({ rank: z.union([z.literal(1), z.literal(2)]), sides: z.array(keyId), sheet: keyId.optional() });
+export const deviceDisputeSchema = z.object({ rank: z.union([z.literal(1), z.literal(2)]), sides: z.array(keyId), by: z.array(keyId), sheet: keyId.optional() });
 // No ceiling here: device-rules.ts bounds what is kept, and a file never stops
 // opening because a ceiling changed.
 export const knownDevicesSchema = z.object({

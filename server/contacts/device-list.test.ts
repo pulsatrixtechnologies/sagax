@@ -542,7 +542,7 @@ describe("what the answer and the card can say", () => {
   it("a dispute opened by a new sheet, whose device was put out, names that sheet", () => {
     const named = take(start(), by(stolen, NOW + 1, [mac, phone, stolen], { recovery: other }), by(mac, NOW + 2, [mac, phone], { removed: [stolen], recovery: sheet }));
     const answer = read(named, bySheet(other, NOW + 3, [tablet]));
-    const disputed = { rank: 1, sides: [stolen.id, mac.id], sheet: other.id };
+    const disputed = { rank: 1, sides: [stolen.id, mac.id], by: [mac.id], sheet: other.id };
     expect(receiptOf(answer)).toMatchObject({ refused: "disputed", sides: disputed.sides, disputed });
     expect([mac, phone, tablet].map((device) => verdict(answer.known!, device))).toEqual(["disputed", "disputed", "disputed"]);
     expect(devicesStanding(answer.known!, clock, rules).disputed).toEqual(disputed);
@@ -550,7 +550,7 @@ describe("what the answer and the card can say", () => {
     expect(receiptOf(read(answer.known, by(mac, clock + 2 * DAY, [mac])))).toMatchObject({ refused: "clock_ahead", disputed });
     // opened by a device's list, no sheet is named
     const byDevice = read(named, by(stolen, NOW + 3, [stolen], { removed: [mac] }));
-    expect(devicesStanding(byDevice.known!, clock, rules).disputed).toEqual({ rank: 1, sides: [stolen.id, mac.id] });
+    expect(devicesStanding(byDevice.known!, clock, rules).disputed).toEqual({ rank: 1, sides: [stolen.id, mac.id], by: [mac.id] });
   });
 
   it("a computer can renew itself alone: the default, and said; not once two are asked for", () => {
@@ -567,6 +567,22 @@ describe("what two devices, and a new sheet, may bring back or keep", () => {
     const back = read(start, signAsSecond(by(mac, NOW + 3, [mac, phone, tablet], { removed: [stolen] }), phone));
     expect([mac, phone, tablet, stolen].map((device) => verdict(back.known!, device))).toEqual(["ok", "ok", "not_listed", "not_listed"]);
     expect(receiptOf(back).without).toEqual([tablet.id]);
+  });
+
+  it("two devices end a dispute by removing the whole of one side, never one of their own", () => {
+    const [friend, friend2] = [tablet, other];
+    const added = take(undefined, by(mac, NOW, [mac, phone, stolen], { recovery: sheet }), by(stolen, NOW + 1, [mac, phone, stolen, friend, friend2]));
+    clock = NOW + ANSWER_WINDOW_MS + DAY;
+    // two of them name a sheet, and use it to leave the person out
+    const strange = newKeyPair();
+    const held = take(added, signAsSecond(by(stolen, clock, [mac, phone, stolen, friend, friend2], { recovery: strange }), friend2), bySheet(strange, clock + 1, [stolen]));
+    const answer = read(held, by(mac, clock + 2, [mac, phone], { removed: [stolen, friend, friend2], recovery: sheet }));
+    expect(receiptOf(answer)).toMatchObject({ refused: "disputed", disputed: { sides: [mac.id, stolen.id, friend2.id], by: [stolen.id, friend2.id] } });
+    for (const devices of [[stolen, friend], [mac, stolen, friend]]) expect(refused(read(answer.known, signAsSecond(by(stolen, clock + 3, devices, { removed: [friend2] }), friend)))).toBe("disputed");
+    // the person's two, against part of the side, then all of it
+    const two = (removed: KeyPair[]) => read(answer.known, signAsSecond(by(mac, clock + 3, [mac, phone], { removed, recovery: sheet }), phone));
+    expect(refused(two([stolen]))).toBe("disputed");
+    expect([mac, phone, stolen, friend, friend2].map((device) => verdict(two([stolen, friend2]).known!, device))).toEqual(["ok", "ok", "not_listed", "not_listed", "not_listed"]);
   });
 
   it("a new sheet in use goes with the device it brought in, not with the one that named it", () => {

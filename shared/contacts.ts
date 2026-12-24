@@ -228,7 +228,11 @@ export interface KnownDevices {
 
 export interface DeviceDispute {
   rank: 1 | 2;
+  /** Everyone in it. */
   sides: string[];
+  /** Those of `sides` that had put the others out. Two older devices end the
+   * dispute with a list that removes all of these, or all of the others. */
+  by: string[];
   /** Opened by the use of this new recovery sheet, named by a device that had
    * been put out. Absent: by a device's list. */
   sheet?: string;

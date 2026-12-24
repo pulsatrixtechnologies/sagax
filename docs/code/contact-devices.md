@@ -79,7 +79,9 @@ by, near or far, and has neither it nor any device in between. A device that was
 only with a list that removes one of those that put it out. Any other list it
 made, before or since, late or for the second time, changes nothing: it is
 refused (`removed`) with the devices to name (`sides`). A list by two devices has
-to name one of them to count for two.
+to name all of them to count for two. A dispute has two sides, those that put the
+others out (`by`) and the others: two older devices end it with a list that names
+the whole of one.
 
 The person can remove a device that was never on their own list
 (`ContactKeyStore.removeDevice`): that is how `sides` is acted on. It is theirs

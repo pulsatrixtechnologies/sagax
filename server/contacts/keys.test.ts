@@ -847,7 +847,7 @@ describe("what a contact names, and what the owner reads", () => {
   it("a dispute is told to the owner whatever else the answer says", () => {
     const { list } = keys.identity(ADA).devices;
     const [one, two, sheet] = [newKeyPair().id, newKeyPair().id, newKeyPair().id];
-    const disputed = { rank: 1 as const, sides: [one, two], sheet };
+    const disputed = { rank: 1 as const, sides: [one, two], by: [two], sheet };
     const held = { version: list.version, id: listId(list), disputed };
     expect(keys.listsFor(ADA, held)).toMatchObject({ state: "refused", reason: "disputed", sides: [one, two], disputed });
     expect(keys.listsFor(ADA, { ...held, version: list.version - 1 })).toMatchObject({ state: "refused", reason: "disputed", sides: [one, two] });

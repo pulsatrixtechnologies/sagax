@@ -34,7 +34,6 @@ export const listId = (list: DeviceList): string => createHash("sha256").update(
 const ahead = (time: number, now: number) => time > now + CLOCK_SKEW_MS;
 const idsOf = (list: DeviceList) => list.devices.map((device) => device.id);
 const union = (a: readonly string[], b: readonly string[]) => [...new Set([...a, ...b])];
-const meet = (a: readonly string[], b: readonly string[]) => a.some((id) => b.includes(id));
 
 /** The devices this one came in by, nearest first (KnownDevice.from). */
 function lineOf(known: KnownDevices, device: string): string[] {
@@ -203,7 +202,7 @@ function enforce(known: KnownDevices, signed: SignedDeviceList, makers: Makers, 
 
 function dispute(known: KnownDevices, rank: 1 | 2, by: readonly string[], devices: readonly { id: string }[], sheet?: string): Applied {
   const sides = union(devices.map((device) => device.id), by);
-  return { known: { ...known, disputed: { rank, sides, ...(sheet ? { sheet } : {}) } }, reason: "disputed", sides };
+  return { known: { ...known, disputed: { rank, sides, by: [...by], ...(sheet ? { sheet } : {}) } }, reason: "disputed", sides };
 }
 
 /** A recovery sheet's list. */
@@ -239,7 +238,8 @@ function applyDevice(known: KnownDevices, signed: SignedDeviceList, now: number,
   }
   const other = second && second.device !== list.signer && idsOf(list).includes(second.device) ? find(second.device) : undefined;
   const pair: Makers | undefined = other && !other.fresh && !signer.fresh ? { ids: [signer.id, other.id], from: signer.id, pairOrder: Math.max(signer.order, other.order) } : undefined;
-  const says = (ids: readonly string[]) => meet(ids, list.removed);
+  // against several that did a thing together, naming one of them is not enough
+  const says = (ids: readonly string[]) => ids.length > 0 && ids.every((id) => list.removed.includes(id));
   const targets = known.devices.filter((device) => list.removed.includes(device.id));
 
   // Two devices, against the ones that put one of them out or that disagree.
@@ -248,7 +248,9 @@ function applyDevice(known: KnownDevices, signed: SignedDeviceList, now: number,
     const against = [...(known.disputed?.sides ?? []), ...outs.flatMap((device) => device.out!.by)];
     const settles = known.disputed?.rank !== 2 && outs.every((device) => device.out!.rank === 1 && says(device.out!.by))
       && targets.every((device) => outranks(pair, device) || (known.removed.includes(device.id) && !against.includes(device.id)));
-    if (known.disputed ? settles && says(known.disputed.sides) : outs.length && settles) {
+    // a dispute has two sides: the list puts out the whole of one
+    const { by = [], sides = [] } = known.disputed ?? {};
+    if (settles && (known.disputed ? says(by) || says(sides.filter((id) => !by.includes(id))) : outs.length)) {
       const lifted = known.devices.filter((device) => device.out?.rank === 1 && idsOf(list).includes(device.id) && says(device.out.by)).map((device) => device.id);
       return { known: enforce(known, signed, pair, now, rules, lifted) };
     }

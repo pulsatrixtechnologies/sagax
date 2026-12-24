@@ -2889,5 +2889,16 @@
   "citation.citeSelected": "Citar o texto selecionado",
   "citation.shorten": "Encurte a seleção",
   "citation.selectionTooLong": "A seleção é longa demais para citar",
-  "citation.open": "Abrir citação: {quote}"
+  "citation.open": "Abrir citação: {quote}",
+  "approval.ruleCard.titleAdd": "Adicionar esta regra de aprovação?",
+  "approval.ruleCard.titleChange": "Alterar esta regra de aprovação?",
+  "approval.ruleCard.titleRemove": "Remover esta regra de aprovação?",
+  "approval.ruleCard.everyBot": "cada um dos seus bots",
+  "approval.ruleCard.why": "Por quê: {reason}",
+  "approval.ruleCard.was": "Antes: Quando {scope} quiser: {sentence}",
+  "approval.ruleCard.when": "Quando {scope} quiser: {sentence}",
+  "approval.ruleCard.itShould": "Deve: {behavior}",
+  "approval.ruleCard.confirmSave": "Confirmar salva esta regra para você. As regras da organização «Perguntar primeiro» e «Recusar» continuam tendo prioridade.",
+  "approval.ruleCard.confirmRemove": "Confirmar remove esta regra. As regras da organização «Perguntar primeiro» e «Recusar» continuam se aplicando.",
+  "approval.ruleCard.now": "Agora: quando {scope} quiser: {sentence}"
 }

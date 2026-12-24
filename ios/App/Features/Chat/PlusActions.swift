@@ -30,7 +30,8 @@ extension ChatView {
                             duetPlusList
                             ScrollView(showsIndicators: false) { duetPlusList }
                         }
-                        .frame(width: 252)
+                        // the second step holds longer names
+                        .frame(width: duetPlusMore ? 300 : 252)
                         .duetGlass(RoundedRectangle(cornerRadius: 28, style: .continuous))
                         .padding(.top, 70)
                     } else {

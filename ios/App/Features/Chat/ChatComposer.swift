@@ -316,7 +316,7 @@ extension ChatView {
     private var composerRow: CGFloat { Theme.isDuet ? DuetBarMetrics.field : Theme.Metric.glassLarge }
 
     /// Duet's round is the Stop while the bot works and nothing is typed.
-    private var duetStop: (() -> Void)? {
+    var duetStop: (() -> Void)? {
         guard Theme.isDuet, canStopComposerTurn, !canSend, !call.isOnCall(current) else { return nil }
         return { stopComposerTurn() }
     }
@@ -533,6 +533,7 @@ extension ChatView {
         if dictation.isListening { return String(localized: "Listening…") }
         if dictation.isProcessing { return String(localized: "Transcribing with xAI…") }
         if duetFold == 1 { return String(localized: "Message") }
+        if Theme.isDuet { return String(localized: "Write to \(current.name)") }
         return String(localized: "Message \(current.name)")
     }
 }

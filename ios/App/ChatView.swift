@@ -1088,7 +1088,7 @@ struct ChatView: View {
                         DuetJumpButton { jumpToEnd += 1 }
                             .padding(.trailing, Duet.edge - 3)
                             // over the message bar, which has come down
-                            .offset(y: duetFold == 1 ? DuetBarMetrics.descent - DuetBarMetrics.gap : 0)
+                            .offset(y: duetFold == 1 ? DuetBarMetrics.descent + 1 : 0)
                             .padding(.bottom, 6)
                     }
                 }
@@ -1338,6 +1338,8 @@ struct ChatView: View {
     /// interrupts).
     func workingLineStop(_ chat: Chat) -> WorkingLineStop? {
         guard session.account?.canWrite(in: threadId) != false else { return nil }
+        // Duet: the message bar's round is this Stop, until something is typed
+        guard duetStop == nil else { return nil }
         let thread = threadId
         switch chat {
         case let .bot(bot):

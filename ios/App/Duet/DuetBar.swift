@@ -247,7 +247,7 @@ extension ChatView {
                     panelTab = .library
                     showingPanel = true
                 },
-                computer: { openPanel(.computerButton) }
+                computer: { showingComputer = true }
             )
             .padding(.bottom, DuetBarMetrics.bottom)
             .transition(.opacity)
@@ -323,7 +323,7 @@ extension ChatView {
         } label: {
             HStack(spacing: 0) {
                 Image(systemName: symbol).font(.system(size: 18)).frame(width: 26).padding(.leading, 23)
-                Text(title).font(Theme.font(16.5)).lineLimit(1).minimumScaleFactor(0.85).padding(.leading, 15)
+                Text(title).font(Theme.font(16.5)).lineLimit(1).minimumScaleFactor(0.85).padding(.leading, 15).padding(.trailing, value == nil ? 18 : 0)
                 Spacer(minLength: 6)
                 if let value { Text(verbatim: value).font(Theme.font(14)).foregroundStyle(Theme.textSecondary).lineLimit(1).padding(.trailing, 20) }
                 if chevron { Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).padding(.trailing, 20) }

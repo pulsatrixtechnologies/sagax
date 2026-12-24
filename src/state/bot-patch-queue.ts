@@ -72,6 +72,8 @@ type BotPatchBody = {
   harness: string;
   /** #4417: the bot's context size, or null for the default. */
   contextWindow: number | null;
+  /** When this bot's conversations compact (a share of the window or tokens), or null to follow the server. */
+  compactAt: number | null;
   /** Prompt-cache keep-warm override: true/false, or null to follow the workspace. */
   cacheKeepWarm: boolean | null;
 };

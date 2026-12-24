@@ -241,8 +241,7 @@
   }
 }
 /* The compact bar's one row (#10143, composer-one-row.ts): the model chip as
-   its icon alone, its name kept for a screen reader, and what a clipped usage
-   pill needs to give way. */
+   its icon alone, its name kept for a screen reader. */
 [data-chip-fit="icon"] button > .truncate {
   position: absolute;
   width: 1px;
@@ -256,13 +255,6 @@
 }
 [data-chip-fit="icon"] [data-composer-model-icon] {
   display: block;
-}
-[data-one-row-capped] :is([data-composer-meter-slot], [data-composer-meter], [data-composer-meter] > span, [data-composer-meter-half], [data-usage-pill], [data-usage-pill-text]) {
-  min-width: 0;
-  max-width: 100%;
-}
-[data-one-row-capped] [data-usage-pill-text] {
-  overflow: hidden;
 }
 /* The visible input's intrinsic size stays inside the editor. */
 .mention-editor {
@@ -3808,13 +3800,16 @@ body {
    does a modal of the bot page when it opens (#4470), and the mascot picker
    under the mascot (#5369), and the side panel of an open page's mode.
    The Inbox tray takes focus as a whole on a keyboard open: its open
-   request wears the ring instead (D-20261212-052). */
+   request wears the ring instead (D-20261212-052). The work review sheet
+   takes it so Escape answers there, and fills the column: its ring showed as
+   one line on its edge. */
 [data-page-side]:focus-visible,
 [data-bot-profile-page]:focus-visible,
 [data-bot-page-modal]:focus-visible,
 [data-mascot-picker-popover]:focus-visible,
 [data-inbox-tray]:focus-visible,
-[data-shortcut-columns]:focus-visible {
+[data-shortcut-columns]:focus-visible,
+[data-work-review]:focus-visible {
   outline: none;
 }
 
@@ -3882,6 +3877,10 @@ body {
 .profile-mascot-shadow {
   --mascot-filter: none;
   filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.3));
+}
+/* one shadow: the profile's own, not also the owl's drawn one */
+.profile-mascot-shadow [data-owl-shadow] {
+  display: none;
 }
 /* The account button's own pill carries the keyboard ring, so the square
    outline around the button is always off. */
@@ -4263,10 +4262,6 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   margin-left: auto;
   flex-wrap: wrap;
   justify-content: flex-end;
-}
-/* A truncated name never leaves a lone dot: the title keeps a letter. */
-[data-ui-customize="1"] [data-chat-header-center] [data-bot-header-label] {
-  min-width: 2.5em;
 }
 /* In the mode the crumb's thread title gives way first, then the name. */
 [data-ui-customize="1"] [data-chat-breadcrumb] > [data-crumb-name] {
@@ -5707,6 +5702,8 @@ select optgroup {
      shoulder (104.8, 131.7) on the near wing and its rim.
    Still off screen; the hidden window pauses every animation (above). */
 svg[data-owl-motion="breath"] {
+  /* the breath stays continuous: the cost that mattered was the blurred filter
+     around it (#10188), and that is gone with the still shadow element */
   animation: owl-breathe 3.4s linear var(--owl-motion-delay, 0s) infinite;
 }
 svg[data-owl-motion="working"] {
@@ -5994,8 +5991,11 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 /* ── Mascot shadow ───────────────────────────────────────────────────────
    Every character root (shape, owl, Bunbu, Shiba, Grump, Ogre, Frog, Trombi) takes the skin's drop
    shadow, which is "none" on dark skins. It follows the silhouette, so a white
-   character reads on a light surface without any disc or tile behind it. */
-:is(.shape-mascot, [data-owl], .bunbu-mascot, .shiba-mascot, .grump-mascot, .ogre-mascot, .frog-mascot, .crab-mascot, .trombi-avatar) {
+   character reads on a light surface without any disc or tile behind it.
+   The owl is not in this list (#10188): its svg breathes, and a blurred filter
+   around a moving child is blurred again on every frame. Its shadow is a still
+   element under it (src/components/OwlShadow.tsx). */
+:is(.shape-mascot, .bunbu-mascot, .shiba-mascot, .grump-mascot, .ogre-mascot, .frog-mascot, .crab-mascot, .trombi-avatar) {
   filter: var(--mascot-filter, none);
 }
 
@@ -7342,16 +7342,21 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
     overflow-x: auto;
     & [data-code-copy] { position: static; }
   }
-  &:not(:has(.ui-movable)):not([data-filtered]):not(:hover, :has(:focus-visible), :has([aria-expanded="true"])) > [data-block-tools] {
-    pointer-events: none;
-    background: transparent;
-    border-color: transparent;
-    /* Every tool but Copy wears data-block-part. The parts are named for the
-       same reason as the pinned card's: nothing unnamed after :has(). */
-    & > [data-block-part],
-    & > [data-ui-movable],
-    & [data-ui-movable] > [data-block-part] {
-      opacity: 0;
+  /* Only a mouse can reveal them: on a touch screen the tools stay in their
+     row, or nothing says they exist and a tap on their place does nothing
+     (#10175). */
+  @media (hover: hover) and (pointer: fine) {
+    &:not(:has(.ui-movable)):not([data-filtered]):not(:hover, :has(:focus-visible), :has([aria-expanded="true"])) > [data-block-tools] {
+      pointer-events: none;
+      background: transparent;
+      border-color: transparent;
+      /* Every tool but Copy wears data-block-part. The parts are named for the
+         same reason as the pinned card's: nothing unnamed after :has(). */
+      & > [data-block-part],
+      & > [data-ui-movable],
+      & [data-ui-movable] > [data-block-part] {
+        opacity: 0;
+      }
     }
   }
 }

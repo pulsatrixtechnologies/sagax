@@ -35,6 +35,7 @@ const REVIEWED: Record<string, string> = {
   "server/bots/bot-zip.ts: routineManager.create({ name, prompt, botId, enabled, schedule, ...(routine.target ? { target: routine.target } : {}), ...(routine.runOn ? { runOn: routine.runOn } : {}), ...(routine.durationMinutes !== undefined ? { durationMinutes: routine.durationMinutes } : {}), ...(routine.timeoutMinutes !== undefined ? { timeoutMinutes: routine.timeoutMinutes } : {}), ...(routine.continuity !== undefined ? { continuity: routine.continuity } : {}), ...(routine.overlap ? { overlap: routine.overlap } : {}), ...(routine.resultsThreadId && threadIds.get(routine.resultsThreadId) ? { resultsThreadId: threadIds.get(routine.resultsThreadId) } : {}), ...(routine.sourceThreadId && threadIds.get(routine.sourceThreadId) ? { sourceThreadId: threadIds.get(routine.sourceThreadId) } : {}) }, undefined, options.ownerPrincipalId ? { actorPrincipalId: options.ownerPrincipalId, fromFile: true } : undefined)": NEW_BOT,
   "server/heartbeat/heartbeat.ts: manager.create({ name, prompt, botId, enabled, schedule, precheck, overlap }, this.deps.runAs?.(botId))": "the bot's checklist, as its owner: only the lines written for the owner (writtenForOther)",
   "server/heartbeat/heartbeat.ts: manager.update(current.id, { schedule })": SWITCH,
+  "server/heartbeat/heartbeat.ts: routines.update(routine.id, { enabled }) x2": "the person's own switches: muteToPause (their mute) and setOn (Settings' one switch) turn the routine off or on",
   "server/index-leaves/attachInterimPerson.ts: routines.setRunAs(routine.id, routine.runAs)": "the same person, under the account they signed in with",
   "server/index-leaves/claudeArtifactCommentsCheck.ts: routines.update(routine.id, { schedule })": SWITCH,
   "server/index-leaves/ensureClaudeArtifactCommentsRoutine.ts: routines.create({ name, prompt, botId, schedule, precheck, overlap }, undefined, { runAs })": "the person whose artifacts it watches; words the server writes",
@@ -48,12 +49,11 @@ const REVIEWED: Record<string, string> = {
   "server/index.ts: routines.create(input)": NEW_BOT,
   "server/index.ts: routines.create(input, undefined, runAs ? { runAs } : undefined) x3": PROACTIVE,
   "server/index.ts: routines.enqueueWebhook(input)": TRIGGER,
-  "server/index.ts: routines.enqueueWebhook({ webhookId, webhookName, prompt, botId, runOn, deliveryId, receivedAt })": "the person's own bot answers their message (runBot: own)",
   "server/index.ts: routines.runNow(id, request, startedBy)": "the routine routes, after mayRunRoutineNow",
   'server/index.ts: routines.runNow(routine.id, undefined, "person")': "the fix card, after mayRunRoutineNow",
   'server/index.ts: routines.runNow(routineId, undefined, "person")': "the organization console, an admin",
   "server/index.ts: routines.runNow(routineId, undefined, routineRerunStartedBy(…), undefined, prior ? botmailConfined.setOff({ runs: [prior] }) : setOff)": "the same run again, on another engine",
-  "server/index.ts: routines.runNow(routineId, undefined, startedBy, investigation?.routineId === routineId ? investigation.id : undefined)": "run_routine, after speakerMayRunRoutineNow",
+  "server/internal-routes/host.ts: routines.runNow(routineId, undefined, startedBy, investigation?.routineId === routineId ? investigation.id : undefined)": "run_routine, after speakerMayRunRoutineNow",
   "server/index.ts: routines.update(id, patch) x4": "the three proactive routines (server/proactive), and the routines of a bot being made",
   "server/index.ts: routines.update(id, { prompt })": "the \"always\" lines leave the instructions; nothing is added",
   "server/index.ts: routines.update(routineId, { enabled }) x2": SWITCH,
@@ -71,6 +71,7 @@ const REVIEWED: Record<string, string> = {
   "server/proactive/flow-watches.ts: manager.update(routine.id, { enabled }) x2": PROACTIVE,
   "server/proactive/review-routines.ts: manager.create({ name, prompt, botId, enabled, schedule, precheck, overlap, postResults }, this.deps.runAs(…))": PROACTIVE,
   "server/proactive/review-routines.ts: manager.update(existing.id, { enabled })": PROACTIVE,
+  "server/reach-me/host.ts: manager.enqueueWebhook({ webhookId, webhookName, prompt, botId, runOn, deliveryId, receivedAt })": "the person's own bot answers their message (runBot: own)",
   "server/routes/bots-core-create.ts: routines.create({ ...routine, botId, enabled })": NEW_BOT,
   "server/routes/bots-core-create.ts: routines.update(routine.id, { enabled })": NEW_BOT,
   "server/routes/limit-resets.ts: requests.submit({ botId, threadId, actorPrincipalId, proposal })": ASKED,
@@ -117,7 +118,7 @@ function routineWrites(source: string): string[] {
     if (!/^(?:Optional)?MemberExpression$/.test(callee.type) || !isNode(callee.property) || !isNode(callee.object)) return;
     const method = String((callee.property as Node).name ?? (callee.property as Node).value ?? "");
     // the object it is called on: `routines!`, `this.deps.routines`, `host().routines?`
-    const on = text(callee.object).replace(/[!?)\s]+$/g, "").split(/[.(]/).pop() ?? "";
+    const on = text(callee.object).replace(/[!()?\s]+$/g, "").split(/[.(]/).pop() ?? "";
     const writes = MANAGER.test(method) && /routines?$|^manager$|routineManager$/i.test(on);
     const asks = SERVICE.test(method) && (on.endsWith("routineRequests") || (/^(?:requests|service)$/.test(on) && /RoutineRequestService/.test(source)));
     if (writes || asks) found.push(`${on}.${method}(${(node.arguments as Node[]).map(shape).join(", ")})`);
@@ -145,9 +146,10 @@ describe("every path that writes or starts a routine says for whom", () => {
 
   it("the server hands the request service the app's own rules, and every turn its person", () => {
     const index = read("server/index.ts");
+    const internalRoutes = read("server/internal-routes/host.ts");
     expect(index).toContain("asker: createRoutineAsker({ organization: turnPersonDeps.organization, mayRunRoutinesOf: principalMayRunRoutine, mayRunNow: speakerMayRunRoutineNow })");
-    expect(index).toContain("submitRoutine: createRoutineTurnSubmit(routineRequests, { ...turnPersonDeps, turnPerson })");
-    expect(index).toContain("resolveRoutine: createRoutineTurnRule(routineRequests, { ...turnPersonDeps, turnPerson })");
+    expect(internalRoutes).toContain("submitRoutine: createRoutineTurnSubmit(routineRequests, { ...turnPersonDeps, turnPerson })");
+    expect(internalRoutes).toContain("resolveRoutine: createRoutineTurnRule(routineRequests, { ...turnPersonDeps, turnPerson })");
     // one reading of whose turn it is, for folders and routines
     const readers = sources.filter((file) => /\bspeakerPrincipal\(/.test(read(file)) && /\bthreadOwner\(/.test(read(file)));
     expect(readers.filter((file) => file.startsWith("server/people/") || file.startsWith("server/routines/"))).toEqual(["server/people/turn-person.ts"]);

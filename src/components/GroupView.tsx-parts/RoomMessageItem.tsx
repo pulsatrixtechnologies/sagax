@@ -110,7 +110,7 @@ export function RoomMessageItem({
   state: Pick<ReturnType<typeof useStore>["state"], "config" | "bots" | "routines" | "instances">;
   dispatch: ReturnType<typeof useStore>["dispatch"];
 }): ReactNode {
-  const user = m.role === "user";
+  const user = m.role !== "bot";
   const { author, joinsAbove, joinsBelow } = run;
   const newCluster = !joinsAbove;
   const mine = author.kind === "self";
@@ -219,7 +219,10 @@ export function RoomMessageItem({
       m.requested ? (
         <div className="flex justify-start">
           <VideoPlayerWidget
+            key={m.video.playbackUrl}
             video={m.video}
+            // loads on Play, like a media link: its address may be the bot's own words
+            resolveSource={() => Promise.resolve(m.video ?? null)}
             onRequestRefresh={(text) => dispatch({ type: "sendGroup", groupId: group.id, threadId: group.threadId, text, ...pressedOn(group.threadId, m.id) })}
           />
         </div>

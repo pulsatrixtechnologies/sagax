@@ -37,6 +37,7 @@ import {
 import { createOwlController, type OwlController } from "@/lib/owl/owl-loop";
 import { owlSkinId, owlSkinLook, owlSkinPalette } from "@/lib/owl/owl-skins";
 import type { MascotSkinId } from "../../shared/mascot-skins";
+import { OwlShadow } from "./OwlShadow";
 import { owlFxPalette, OwlSkinBack, OwlSkinDefs, OwlSkinEyeGlow, OwlSkinFront, OwlSkinPlumage, OwlSkinWing } from "./OwlSkinFx";
 import { EquipFx, MoveFx } from "./skin-fx/SkinFx";
 import { FX_FULL_MIN, useEquipBurst, useFxVisibility, useMoveBurst, useReducedMotion, type FxMoveRequest } from "./skin-fx/skin-fx";
@@ -125,6 +126,7 @@ function OwlAvatarComponent(
   );
   const look = owlSkinLook(skinId, hex);
   const rim = skinId === "none" ? owlRim(hex) : look.rim;
+  const silhouette = useMemo(() => [...parts.body, ...parts.feet], [parts]);
   const rimW = rimWidth(size);
   const uid = `owl-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const hop = hopForSize(size);
@@ -221,12 +223,14 @@ function OwlAvatarComponent(
       onPointerMove={follow ? onPointerMove : undefined}
       onPointerLeave={follow ? onPointerLeave : undefined}
     >
+      <OwlShadow silhouette={silhouette} size={size} />
       <svg
         xmlns="http://www.w3.org/2000/svg"
         viewBox="0 0 256 256"
         width={size}
         height={size}
-        style={{ overflow: "visible", display: "block" }}
+        // above the shadow, which is positioned
+        style={{ overflow: "visible", display: "block", position: "relative" }}
         role={label ? "img" : undefined}
         aria-label={label || undefined}
         aria-hidden={label ? undefined : true}

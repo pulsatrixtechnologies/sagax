@@ -121,6 +121,7 @@ export function ChatViewShell(m: Record<string, any>) {
     <Root
       ref={pageHostRef}
       data-approval-column=""
+      {...(!side && { "data-frame-main": "" })}
       aria-label={side?.label}
       data-side-chat={side ? "" : undefined}
       data-page-beside={pageBeside ? "" : undefined}

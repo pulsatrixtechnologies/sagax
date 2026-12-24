@@ -377,7 +377,8 @@ describe("marks of products and vendors (#4453, 2026-11-16: not one grey icon fo
   it("a product that carries its own icon shows it, not a tile", async () => {
     const view = await marks([px({ id: "a", name: "Service Desk", icon: { domain: "desk.example.com" } })]);
     expect(view.querySelector("[data-neutral-tile]")).toBeNull();
-    expect(view.querySelector("img")?.getAttribute("src")).toContain("desk.example.com");
+    // the site's mark is the server's own same-origin copy now (#10462), drawn from that domain
+    expect(view.querySelector("[data-plugin-site-icon]")?.getAttribute("data-plugin-site-icon")).toBe("desk.example.com");
     // an image address the console serves is used as is: crisp at any size
     const served = await marks([px({ id: "b", name: "Quoting", icon: { url: "https://cdn.example.test/quoting.svg" } })]);
     expect(served.querySelector("[data-remote-image]")?.getAttribute("src")).toBe("https://cdn.example.test/quoting.svg");
@@ -386,7 +387,7 @@ describe("marks of products and vendors (#4453, 2026-11-16: not one grey icon fo
 
   it("a vendor takes the icon of one of its products when one has it, else the neutral vendor tile", async () => {
     const withIcon = await marks([{ ...px({ id: "a", name: "Service Desk", icon: { domain: "desk.example.com" } }), group: suite }, { ...px({ id: "b", name: "Monitoring" }), group: suite }], true);
-    expect(withIcon.querySelector("[data-vendor-bundle] img")?.getAttribute("src")).toContain("desk.example.com");
+    expect(withIcon.querySelector("[data-vendor-bundle] [data-plugin-site-icon]")?.getAttribute("data-plugin-site-icon")).toBe("desk.example.com");
     // the vendor's own icon, when the console serves one, wins
     const served = await marks([{ ...px({ id: "a", name: "Service Desk" }), group: { ...suite, icon: { url: "https://cdn.example.test/harbor.svg" } } }, { ...px({ id: "b", name: "Monitoring" }), group: { ...suite, icon: { url: "https://cdn.example.test/harbor.svg" } } }], true);
     expect(served.querySelector("[data-vendor-bundle] [data-remote-image]")?.getAttribute("src")).toBe("https://cdn.example.test/harbor.svg");

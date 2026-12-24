@@ -5,7 +5,7 @@ This page is the detail behind the
 [roadmap overview in the README](README.md#what-is-on-the-roadmap): the same
 themes, in the same order, with the same states.
 
-Last updated: 2026-12-21, after pre-release 0.8.214.
+Last updated: 2026-12-24.
 
 - [How to read this page](#how-to-read-this-page)
 - [Where the product stands](#where-the-product-stands)
@@ -59,7 +59,7 @@ on main](#shipping-now) below have not reached a release yet.
 | 5 | [Nine additions from comparable apps](#5-nine-additions-from-comparable-apps) | Next | Project work, shared drawing and sheets, dictation at the cursor, and more. | [#9211](https://github.com/pulsatrixtechnologies/sagax/issues/9211) |
 | 6 | [Engines and private data](#6-engines-and-private-data) | Next | The right engine from the first message, and a clear view of the files it receives. | [#9212](https://github.com/pulsatrixtechnologies/sagax/issues/9212) |
 | 7 | [MCP connections](#7-mcp-connections) | Next | Tools come back after a cut, and files travel through a connection. | [#9213](https://github.com/pulsatrixtechnologies/sagax/issues/9213) |
-| 8 | [Approvals and the vault](#8-approvals-and-the-vault) | Next | See exactly what leaves, and allow only the request in front of you. | [#9214](https://github.com/pulsatrixtechnologies/sagax/issues/9214) |
+| 8 | [Approvals and the vault](#8-approvals-and-the-vault) | Being built | See exactly what leaves, and allow only the request in front of you. | [#9214](https://github.com/pulsatrixtechnologies/sagax/issues/9214) |
 | 9 | [Identities and administration](#9-identities-and-administration) | Next | Several accounts in one window, composed roles, session rules. | [#9215](https://github.com/pulsatrixtechnologies/sagax/issues/9215) |
 | 10 | [Quotas and spending](#10-quotas-and-spending) | Next | See a limit coming and check what a team spends. | [#9216](https://github.com/pulsatrixtechnologies/sagax/issues/9216) |
 | 11 | [Activity and logs](#11-activity-and-logs) | Next | Understand why a run stopped without losing your place. | [#9217](https://github.com/pulsatrixtechnologies/sagax/issues/9217) |
@@ -72,7 +72,7 @@ on main](#shipping-now) below have not reached a release yet.
 | 18 | [Team channels and rooms](#18-team-channels-and-rooms) | Next | Send a file to the right channel and limit who can reach a bot. | [#9224](https://github.com/pulsatrixtechnologies/sagax/issues/9224) |
 | 19 | [One Memory for all your bots](#19-one-memory-for-all-your-bots) | Being built | What your bots know, kept as readable records with their sources. | [#9225](https://github.com/pulsatrixtechnologies/sagax/issues/9225) |
 | 20 | [Documents, pages and publishing](#20-documents-pages-and-publishing) | Being built | Deep research, several people in one page, control over what is public. | [#9226](https://github.com/pulsatrixtechnologies/sagax/issues/9226) |
-| 21 | [Conversation and navigation](#21-conversation-and-navigation) | Next | Pick a conversation back up and write without losing a draft. | [#9227](https://github.com/pulsatrixtechnologies/sagax/issues/9227) |
+| 21 | [Conversation and navigation](#21-conversation-and-navigation) | Being built | Pick a conversation back up and write without losing a draft. | [#9227](https://github.com/pulsatrixtechnologies/sagax/issues/9227) |
 | 22 | [Accessibility and preferences](#22-accessibility-and-preferences) | Next | Keyboard, screen reader and small screens. | [#9228](https://github.com/pulsatrixtechnologies/sagax/issues/9228) |
 | 23 | [Calls, meetings and voice](#23-calls-meetings-and-voice) | Next | Talk, point and review a decision without leaving the call. | [#9229](https://github.com/pulsatrixtechnologies/sagax/issues/9229) |
 | 24 | [Creation and media](#24-creation-and-media) | Later | Annotate an image and prepare a presentation from a conversation. | [#9230](https://github.com/pulsatrixtechnologies/sagax/issues/9230) |
@@ -95,12 +95,16 @@ Separate trackers cover [opening projects](https://github.com/pulsatrixtechnolog
 
 ## Shipping now
 
-Merged on `main` since 0.8.214. Apple Watch changes appear in the next watch build.
+Merged on `main` since 0.8.214. The 0.8.216 release branch is back on `main` ([#10468](https://github.com/pulsatrixtechnologies/sagax/pull/10468)), and behind the scenes the server entry file was split into smaller modules ([#10485](https://github.com/pulsatrixtechnologies/sagax/pull/10485), [#10507](https://github.com/pulsatrixtechnologies/sagax/pull/10507)). Apple Watch changes appear in the next watch build.
 
 | Line | Theme |
 |---|---|
 | Inspired by Dots. Read the bot's full role and change its portrait from the profile ([#9505](https://github.com/pulsatrixtechnologies/sagax/pull/9505)). | 1 |
 | Apple Watch: read conversations, dictate a reply, answer question and approval cards, and a complication that counts what waits for you. | 25 |
+| Message bar: the context and the plan limits as rings, with a panel ([#10417](https://github.com/pulsatrixtechnologies/sagax/pull/10417), tracked in [#10385](https://github.com/pulsatrixtechnologies/sagax/issues/10385)). | 21 |
+| Inspired by Dots. The rail's places are reachable and movable on narrow windows ([#10517](https://github.com/pulsatrixtechnologies/sagax/pull/10517)), a long shortcut label wraps instead of running under its keys ([#10515](https://github.com/pulsatrixtechnologies/sagax/pull/10515)), and the work review sheet no longer shows one focus ring around the whole sheet ([#10520](https://github.com/pulsatrixtechnologies/sagax/pull/10520)). | 1 |
+| Remote control: the whole path is exercised end to end with generated screen images ([#10523](https://github.com/pulsatrixtechnologies/sagax/pull/10523)). | 3 |
+| Plugin site marks come from the plugin's own domain instead of a favicon service ([#10466](https://github.com/pulsatrixtechnologies/sagax/pull/10466)). | 16 |
 
 ## Being built
 
@@ -116,7 +120,8 @@ and settings together.
 | Line | State |
 |---|---|
 | Inspired by Claude Duet. The phone layout is leaving web and desktop ([#9794](https://github.com/pulsatrixtechnologies/sagax/pull/9794)). Work on the native iPhone layout starts with mockups ([#9616](https://github.com/pulsatrixtechnologies/sagax/issues/9616)). | Being built |
-| Inspired by Grok Bot. The web layout is being updated in batches, one part of the interface at a time ([#9671](https://github.com/pulsatrixtechnologies/sagax/issues/9671)). | Being built |
+| Inspired by Grok Bot. The web layout is being updated in batches, one part of the interface at a time ([#9671](https://github.com/pulsatrixtechnologies/sagax/issues/9671)). The floating approval shows as a compact line ([#10525](https://github.com/pulsatrixtechnologies/sagax/pull/10525)), and a neutral round button jumps to the latest message ([#10534](https://github.com/pulsatrixtechnologies/sagax/pull/10534)). | Being built |
+| Inspired by Claude. The bot name stays whole in the header ([#10527](https://github.com/pulsatrixtechnologies/sagax/pull/10527)), short code blocks keep their label and tools and the table full screen button is wider ([#10529](https://github.com/pulsatrixtechnologies/sagax/pull/10529)), and the two folder rows of the icon rail are told apart with the library window named once ([#10531](https://github.com/pulsatrixtechnologies/sagax/pull/10531)). | Being built |
 | The website's light and dark Sagax themes become the defaults. Existing theme choices stay in place ([#9694](https://github.com/pulsatrixtechnologies/sagax/pull/9694)). | Being built |
 | Inspired by Dots. The work review lists files the bot delivered instead of showing an empty sheet ([#9794](https://github.com/pulsatrixtechnologies/sagax/pull/9794)). | Being built |
 | The top of the window: drag the window without triggering a control, in every desktop layout. | Being built |
@@ -156,6 +161,11 @@ State: Being built.
 
 State: Being built. One system service installs, updates, backs up and
 repairs the server, on macOS, Windows and Linux. No container, no terminal.
+The screen designs are settled on study A: the [easy-install study
+index](docs/mockups/easy-install/README.md) keeps the chosen images as the
+reference for these screens ([install](docs/mockups/easy-install/install-A-fr-light.png),
+[share](docs/mockups/easy-install/share-A-fr-light.png),
+[print](docs/mockups/easy-install/print-A-fr-light.png) and the rest of the index).
 
 | Line | State |
 |---|---|
@@ -169,6 +179,19 @@ repairs the server, on macOS, Windows and Linux. No container, no terminal.
 | Every bot works in an isolated environment, never directly on the machine. | Next |
 | An existing container or package install moves over with nothing lost. | Next |
 | Choose when an update installs. | Later |
+
+### 8. Approvals and the vault
+
+State: Being built.
+
+| Line | State |
+|---|---|
+| Question and approval cards: a question card never loses an answer already chosen ([#10528](https://github.com/pulsatrixtechnologies/sagax/pull/10528)), approval cards fit, read in the app's language and keep the focus ([#10532](https://github.com/pulsatrixtechnologies/sagax/pull/10532)), and saying no works or says why, with refusals in the app language ([#10537](https://github.com/pulsatrixtechnologies/sagax/pull/10537)). | Being built |
+| A plain "yes" approves only when a single request waits. | Next |
+| Read the whole message and every attachment before allowing it. | Next |
+| A verification code is read only after you agree. | Next |
+| An agent asks for the access it needs, and no other. | Next |
+| Type a PIN or a key in a form outside the conversation; allow execution per shared device; generate a value for a published app. | Later |
 
 ### 12. Machines and places
 
@@ -232,6 +255,19 @@ State: Being built.
 | Human-readable public addresses and an owned domain for published pages. | Later |
 | Equations and callouts; certified queries with live data. | Later |
 
+### 21. Conversation and navigation
+
+State: Being built.
+
+| Line | State |
+|---|---|
+| Contacts between two Sagax without an organization ([#10073](https://github.com/pulsatrixtechnologies/sagax/issues/10073)): contacts, levels and per-contact exceptions ([#10522](https://github.com/pulsatrixtechnologies/sagax/pull/10522)) and a person key with a signed device list ([#10524](https://github.com/pulsatrixtechnologies/sagax/pull/10524)). | Being built |
+| Recents follow you between browsers; keyboard navigation in lists and pins. | Next |
+| Quote a selection as a chip; import a conversation by drag and drop. | Next |
+| A chat that is not saved, and a plain chat with a model without a bot. | Next |
+| Search reaches formulas, and a truncated answer says so. | Next |
+| A side question on the phone that does not interrupt the work. | Later |
+
 ### 25. iPhone, iPad and Apple Watch
 
 State: Being built.
@@ -239,6 +275,7 @@ State: Being built.
 | Line | State |
 |---|---|
 | iPad like the desktop: the message box, the notices, the transcript, the cards and Settings. | Being built |
+| iPhone and iPad: the missing conversation content ([#10261](https://github.com/pulsatrixtechnologies/sagax/pull/10261)) and the conversation screen with keyboard, rich text, message menu and list previews ([#10179](https://github.com/pulsatrixtechnologies/sagax/pull/10179)), each in review with seven more open iOS pull requests. | Being built |
 | The remaining iPad screens, measured pair by pair against the desktop. | Next |
 | On the phone: grouped approvals, actions on what a message contains, scan a document, pick among your latest photos, a banner for a new reply. | Next |
 | Pair a phone to a computer with the 12-character code. | Next |
@@ -299,18 +336,6 @@ State: Next.
 | Files travel to and from a connected app. | Next |
 | Personal MCP servers over http, locally or through an enrolled host. | Next |
 | Answer an MCP form in the conversation. | Later |
-
-### 8. Approvals and the vault
-
-State: Next.
-
-| Line | State |
-|---|---|
-| A plain "yes" approves only when a single request waits. | Next |
-| Read the whole message and every attachment before allowing it. | Next |
-| A verification code is read only after you agree. | Next |
-| An agent asks for the access it needs, and no other. | Next |
-| Type a PIN or a key in a form outside the conversation; allow execution per shared device; generate a value for a published app. | Later |
 
 ### 10. Quotas and spending
 
@@ -377,18 +402,6 @@ State: Next.
 | Send a file link to a channel; notify a team channel, with its address checked. | Next |
 | Rooms: mention everyone or a department, close and reopen a finished thread. | Next |
 | Open a bot to members outside the team, guests excluded. | Next |
-
-### 21. Conversation and navigation
-
-State: Next.
-
-| Line | State |
-|---|---|
-| Recents follow you between browsers; keyboard navigation in lists and pins. | Next |
-| Quote a selection as a chip; import a conversation by drag and drop. | Next |
-| A chat that is not saved, and a plain chat with a model without a bot. | Next |
-| Search reaches formulas, and a truncated answer says so. | Next |
-| A side question on the phone that does not interrupt the work. | Later |
 
 ### 22. Accessibility and preferences
 

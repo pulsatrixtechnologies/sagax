@@ -148,8 +148,11 @@ describe("a plugin's page in its tab", () => {
     expect(visibleNames).toHaveLength(1);
     expect(host.querySelector("[data-breadcrumb-current]")).toBeNull();
     expect(host.querySelector("[data-plugins-back]")?.getAttribute("aria-label")).toBe("Back to Installed");
-    // the real mark, not the generic plugin piece
-    expect(host.querySelector("[data-plugins-detail-head] img")).not.toBeNull();
+    // the real mark, not the generic plugin piece: since #10462 the domain's
+    // mark comes from this server (data-plugin-site-icon), not an outside
+    // picture service; a mark this server cannot give stays the server's ask,
+    // then falls back to the tile (PluginParts.dom.test.ts)
+    expect(host.querySelector("[data-plugins-detail-head] img[data-plugin-site-icon]")).not.toBeNull();
     // the technical name and source as small metadata
     expect(host.querySelector("[data-plugins-detail-meta]")?.textContent).toBe("example/marketplace");
     const states = [...document.querySelectorAll("[data-install-state]")].map((node) => [node.getAttribute("data-install-state"), node.getAttribute("data-install-on")]);

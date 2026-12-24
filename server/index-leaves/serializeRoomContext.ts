@@ -3,6 +3,7 @@
 import { transcriptText } from "../messages/replies.ts";
 import { digestPromptLine } from "../digest.ts";
 import { escapeNotes, peerProvenanceNote, webhookPostText } from "../peers/peer-provenance.ts";
+import { isOutsideLine, lineAuthorName, outsideQuote } from "../../shared/outside-line.ts";
 export type Host = Record<string, any>;
 
 export function createSerializeRoomContext(getHost: () => Host): any {
@@ -29,6 +30,8 @@ function serializeRoomContext(   threadId: string,   userName: string,   textOve
       // user line that came through the API says so, since the reader would
       // otherwise take it for the person typing
       const person = m.sender?.name ?? userName;
+      // outside words and their writer's name stay quoted: they cannot open a speaker line or a note
+      if (isOutsideLine(m)) return outsideQuote(lineAuthorName(m), m.text ?? "");
       const speaker = m.role === "user"
         ? m.via === "api" ? `${person} (sent through the local API, not typed)` : person
         : m.from ? peerName(m.from.name) : "Bot";

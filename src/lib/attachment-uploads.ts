@@ -1,5 +1,6 @@
 // Uploads belong to their keyed draft, so navigating to another bot does
 // not discard progress, cancel controls or the File needed for a retry.
+import { t } from "./i18n";
 import {
   fileAttachmentFromFile, imageAttachmentFromFile, optimisticFileAttachment,
   optimisticImageAttachment, handoffAttachmentImagePreview, releaseAttachmentImagePreview,
@@ -86,7 +87,7 @@ async function run(task: UploadTask): Promise<void> {
     if (!task.controller.signal.aborted && tasks.has(attachment.id)) {
       task.interrupted = uploadInterrupted(error);
       if (task.interrupted) listenForUploadResume();
-      task.attachment = { ...task.attachment, uploading: false, uploadError: error instanceof Error ? error.message : "Upload failed" };
+      task.attachment = { ...task.attachment, uploading: false, uploadError: error instanceof Error ? error.message : t("composer.upload.failed") };
       replaceDraftAttachment(draftId, attachment.id, task.attachment);
     }
   } finally {

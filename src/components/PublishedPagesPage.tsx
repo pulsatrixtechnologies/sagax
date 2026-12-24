@@ -308,6 +308,7 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
       ref={mainRef}
       tabIndex={-1}
       data-published-pages-page=""
+      data-frame-main=""
       className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-app text-ink outline-none"
       onKeyDown={(event) => {
         // Escape closes what is open on the page first (an app, a sample, a

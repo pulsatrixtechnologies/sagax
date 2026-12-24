@@ -7,7 +7,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ConfirmProvider } from "@/components/ConfirmProvider";
 import { SettingsSurfaceProvider } from "@/components/SettingsPrimitives";
-import { deleteMemoryDoc, fetchMemoryDoc, saveMemoryDoc } from "@/lib/memory";
+import { deleteMemoryDoc, fetchMemoryDoc, fetchMemoryOverview, saveMemoryDoc, type MemoryCapacity, type MemoryOverview } from "@/lib/memory";
+import * as layout from "@/lib/ui-layout/preference";
 import { EMPTY_HASH } from "../../bot-settings/WorkspaceFilesSection.tsx-parts/helpers";
 import { setLocale } from "@/lib/i18n";
 import type { WorkspaceEntry, WorkspaceListing } from "@/lib/workspace-files";
@@ -304,6 +305,103 @@ describe("Instructions pills page [D-20261128-026]", () => {
     await press(q('[data-instructions-pill="memory"]'), "Memory");
     expect(q('[data-instructions-pill="memory"]')!.getAttribute("aria-selected")).toBe("true");
     expect(q("[data-instructions-file-header]")!.textContent).toMatch(/MEMORY\.md/);
+  });
+});
+
+describe("memory pressure on the Memory pill (#9838)", () => {
+  const capacity = (over: Partial<MemoryCapacity> = {}): MemoryCapacity => ({
+    lines: 40, bytes: 900, maxLines: 200, maxBytes: 24_000, loadedLines: 40, loadedBytes: 900, truncated: false, hash: "h", ...over,
+  });
+  const overview = (over: Partial<MemoryCapacity> = {}) => ({ index: capacity(over) }) as MemoryOverview;
+  const state = () => q("[data-instructions-memory] [data-memory-gauge]")?.getAttribute("data-memory-gauge");
+  const header = () => q("[data-instructions-memory] [data-instructions-file-header]")!.textContent;
+  async function open(over: Partial<MemoryCapacity> = {}, props: Record<string, unknown> = {}) {
+    vi.mocked(fetchMemoryOverview).mockResolvedValue(overview(over));
+    render({ initialPill: "memory", ...props });
+    await flush();
+  }
+  afterEach(() => {
+    vi.mocked(fetchMemoryOverview).mockReset().mockResolvedValue({} as MemoryOverview);
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    [{}, "ok", "Normal"],
+    [{ lines: 170 }, "near", "Nearly full"],
+    [{ lines: 200 }, "over", "Full"],
+    [{ lines: 260, truncated: true, loadedLines: 200 }, "over", "Full"],
+  ])("names the pressure of %o and draws the meters", async (over, level, label) => {
+    await open(over);
+    expect(state()).toBe(level);
+    expect(q("[data-memory-gauge] [role=status]")!.textContent).toBe(`Memory pressure${label}`);
+    expect(container.querySelectorAll("[data-memory-gauge] [role=meter]")).toHaveLength(2);
+  });
+
+  it("keeps the editor while the memory overview has not answered", async () => {
+    vi.mocked(fetchMemoryOverview).mockReturnValue(new Promise(() => {}));
+    render({ initialPill: "memory" });
+    await flush();
+    expect(await markdownEditorIn(container, "memory:MEMORY.md")).not.toBeNull();
+    expect(q("[data-rules-save]")).not.toBeNull();
+  });
+
+  it("says Unavailable with no meters when the reading fails", async () => {
+    vi.mocked(fetchMemoryOverview).mockRejectedValue(new Error("offline"));
+    render({ initialPill: "memory" });
+    await flush();
+    expect(state()).toBe("unavailable");
+    expect(q("[data-memory-gauge] [role=status]")!.textContent).toContain("Unavailable");
+    expect(q("[data-memory-gauge] [role=meter]")).toBeNull();
+    expect(header()).toContain("lines");
+  });
+
+  it("states the count once, and again while an edit is unsaved", async () => {
+    await open();
+    expect(header()).not.toContain("lines");
+    typeMarkdown(await markdownEditorIn(container, "memory:MEMORY.md"), "changed");
+    await flush();
+    expect(header()).toContain("lines");
+  });
+
+  it("reads again after a save", async () => {
+    await open();
+    typeMarkdown(await markdownEditorIn(container, "memory:MEMORY.md"), "changed");
+    vi.mocked(fetchMemoryOverview).mockResolvedValue(overview({ lines: 200 }));
+    fixture.fetchWorkspace.mockResolvedValue({ ...listing });
+    vi.mocked(saveMemoryDoc).mockResolvedValueOnce({
+      ok: true, doc: { path: "MEMORY.md", text: "changed", hash: "n", exists: true }, overview: overview({ lines: 200 }),
+    });
+    await press(q("[data-rules-save]"), "Save");
+    expect(state()).toBe("over");
+  });
+
+  it("reads again when the bot finishes a turn", async () => {
+    await open({}, { bot: { ...bot, busy: true } });
+    vi.mocked(fetchMemoryOverview).mockResolvedValue(overview({ lines: 200 }));
+    render({ initialPill: "memory", bot: { ...bot, busy: false } });
+    await flush();
+    expect(state()).toBe("over");
+  });
+
+  it("belongs to MEMORY.md, not to a topic", async () => {
+    await open();
+    await press(q('[data-instructions-doc="memory/vendors.md"]'), "topic");
+    expect(state()).toBeUndefined();
+  });
+
+  it("is not read for a person who may not change the memory", async () => {
+    await open({}, { memoryEditable: false });
+    expect(fetchMemoryOverview).not.toHaveBeenCalled();
+    expect(state()).toBeUndefined();
+  });
+
+  it("keeps the count in the header when the meters are hidden in Customize", async () => {
+    const saved = layout.defaultUiLayout();
+    saved.zones.botPage.hidden = ["memory:meters"];
+    vi.spyOn(layout, "useUiLayout").mockReturnValue(saved);
+    await open();
+    expect(q("[data-memory-gauge] [role=meter]")).toBeNull();
+    expect(header()).toContain("lines");
   });
 });
 

@@ -84,7 +84,10 @@ export function createWaitHost(deps: WaitHostDeps): Pick<WaitManagerOptions, "so
       if (wait.condition.kind !== "time_reached" && deps.threadBusy(wait.botId, wait.threadId)) return false;
       const posted = store.messagesFor(wait.threadId).some((m) => m.wait?.id === wait.id && m.wait.status === notice.status);
       if (posted) return true;
-      store.appendMessage(wait.threadId, { role: "bot", kind: "text", text: notice.text, wait: { id: wait.id, status: notice.status } });
+      // #9918: the notice's key and values ride the row (tool.wait) so the
+      // client draws it in the reader's language; text stays the fallback
+      store.appendMessage(wait.threadId, { role: "bot", kind: "text", text: notice.text, wait: { id: wait.id, status: notice.status },
+        ...(notice.words ? { tool: { name: notice.text, ok: true, wait: notice.words } } : {}) });
       store.patchTask(wait.botId, wait.threadId, { unread: true });
       deps.wrote(bot, wait.threadId);
       if (notice.status === "fired") deps.notify(buildNotification("wait", bot, wait.threadId, notice.text, { avatarUrl: bot.avatarUrl }));

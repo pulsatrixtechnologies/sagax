@@ -93,7 +93,11 @@ export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onComp
       {listShown && <Sidebar
         open={drawerOpen}
         composeOpen={composeOpen}
-        onCompose={onCompose}
+        // the picker opens in the conversation's column: the phone drawer gets out of its way (#10220)
+        onCompose={() => {
+          if (drawerOpen) onDrawerOpenChange(false);
+          onCompose();
+        }}
         onClose={() => {
           onDrawerOpenChange(false);
           menuButtonRef.current?.focus();

@@ -456,7 +456,7 @@ describe("P8 and P9: a project's page", () => {
     await render(undefined, open);
     const card = host.querySelector('[data-project-card-section="instructions"]')!;
     expect(card.querySelector("[data-project-instructions-preview]")!.textContent).toContain("Answer in French");
-    expect(card.querySelector("[data-project-instructions-size]")!.textContent).toBe("28 B / 11.7 KB");
+    expect(card.querySelector("[data-project-instructions-size]")!.textContent).toBe("28 B / 12 KB");
     await click(card.querySelector("[data-project-instructions-edit]"));
     await type(card.querySelector("[data-project-instructions-editor]"), "x".repeat(12_001));
     expect(card.querySelector("[data-project-instructions-over]")).toBeTruthy();

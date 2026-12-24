@@ -101,12 +101,12 @@ describe("a Heavy run while the experts work", () => {
   it("without a bot to duplicate it draws no avatar at all: never an owl or a generic shape", () => {
     render(createElement(Row, { message: message(critique()), busy: true }));
     expect($("[data-heavy-open] [data-avatar-bot]")).toBeNull();
-    expect($("[data-heavy-header]")!.textContent).toBe("Experts critiquing · round 2 of 5 · 6s");
+    expect($("[data-heavy-header]")!.textContent).toBe("Experts critiquing · round 2 of 5 · 6 s");
   });
 
   it("says what the experts do in the round, the round and the seconds, and a live preview of the exchange", () => {
     render(createElement(HeavyTeamRow, { message: message(critique()), busy: true }));
-    expect($("[data-heavy-header]")!.textContent).toBe("Experts critiquing · round 2 of 5 · 6s");
+    expect($("[data-heavy-header]")!.textContent).toBe("Experts critiquing · round 2 of 5 · 6 s");
     expect($$("[data-heavy-agent]").map((row) => row.textContent)).toEqual([
       "Expert 1 · SkepticWeighing the cutover window against the backup",
       "Expert 2 · SecurityThe rollback plan is the real risk.",
@@ -117,23 +117,23 @@ describe("a Heavy run while the experts work", () => {
 
   it("while the leader picks the team, says so", () => {
     render(createElement(HeavyTeamRow, { message: message(line({ phase: "planning", agents: [], rounds: [], leader: { engineLabel: "x", modelLabel: "y", steps: [] } })), busy: true }));
-    expect($("[data-heavy-header]")!.textContent).toBe("Leader picking the team · 6s");
+    expect($("[data-heavy-header]")!.textContent).toBe("Leader picking the team · 6 s");
   });
 
   it("counts on, a second at a time", () => {
     render(createElement(HeavyTeamRow, { message: message(line()), busy: true }));
     act(() => { vi.advanceTimersByTime(3_000); });
-    expect($("[data-heavy-header]")!.textContent).toBe("Experts proposing · round 1 of 5 · 9s");
+    expect($("[data-heavy-header]")!.textContent).toBe("Experts proposing · round 1 of 5 · 9 s");
   });
 
   it("between two rounds says they think, with the round that just ended", () => {
     render(createElement(HeavyTeamRow, { message: message(line({ rounds: [{ n: 1, kind: "propose", startedAt: T0 + 1_000, endedAt: T0 + 5_000 }] })), busy: true }));
-    expect($("[data-heavy-header]")!.textContent).toBe("Experts thinking · round 1 of 5 · 6s");
+    expect($("[data-heavy-header]")!.textContent).toBe("Experts thinking · round 1 of 5 · 6 s");
   });
 
   it("a run nobody patches any more, in a chat that no longer works, reads as stopped", () => {
     render(createElement(HeavyTeamRow, { message: message(line()), busy: false }));
-    expect($("[data-heavy-header]")!.textContent).toBe("Stopped after 6s");
+    expect($("[data-heavy-header]")!.textContent).toBe("Stopped after 6 s");
     expect($("[data-heavy-preview]")).toBeNull();
   });
 
@@ -150,14 +150,14 @@ describe("agreement and after", () => {
     agents: line().agents.map((agent) => ({ ...agent, status: "done" as const, live: undefined, speaking: undefined, agrees: true, messages: ["Plan.", "Agreed."] })),
   });
 
-  it("is then one quiet line: Thought for 8s and how it ended, no preview", () => {
+  it("is then one quiet line: Thought for 8 s and how it ended, no preview", () => {
     render(createElement(HeavyTeamRow, { message: message(agreed("done")), busy: false }));
-    expect($("[data-heavy-header]")!.textContent).toBe("Thought for 8s");
+    expect($("[data-heavy-header]")!.textContent).toBe("Thought for 8 s");
     expect($("[data-heavy-outcome]")!.textContent).toBe("· agreed in round 2");
     expect($("[data-heavy-preview]")).toBeNull();
     expect($$("[data-avatar-bot]").map((avatar) => avatar.dataset.avatarBot)).toEqual(["Ada/brown", "Ada/brown", "Ada/brown"]);
     act(() => { vi.advanceTimersByTime(60_000); });
-    expect($("[data-heavy-header]")!.textContent).toBe("Thought for 8s");
+    expect($("[data-heavy-header]")!.textContent).toBe("Thought for 8 s");
   });
 
   it("without agreement says the leader decided", () => {
@@ -173,7 +173,7 @@ describe("agreement and after", () => {
     render(createElement("div", null, createElement(HeavyTeamRow, { message: message(agreed("done"), "run-7"), busy: false }), createElement(Probe)));
     const open = $("[data-heavy-open]")!;
     expect(open.getAttribute("aria-expanded")).toBe("false");
-    expect(open.getAttribute("aria-label")).toBe("Thought for 8s. Open the Thoughts panel");
+    expect(open.getAttribute("aria-label")).toBe("Thought for 8 s. Open the Thoughts panel");
     click(open);
     expect($("[data-open-id]")!.dataset.openId).toBe("run-7");
     click($("[data-heavy-open]")!);
@@ -199,7 +199,7 @@ describe("the Thoughts panel", () => {
     });
     render(createElement(ThoughtsPanel, { line: decided, running: false, onClose: () => {} }));
     expect($("[data-thoughts-panel]")!.getAttribute("aria-label")).toBe("Thoughts");
-    expect($$("[data-thoughts-step]").map((step) => step.textContent)).toEqual(["0sPicked the team", "0sSent to the experts", "1sExperts working…", "8sNo agreement after round 5: deciding", "8sWriting the plan and acting"]);
+    expect($$("[data-thoughts-step]").map((step) => step.textContent)).toEqual(["0 sPicked the team", "0 sSent to the experts", "1 sExperts working…", "8 sNo agreement after round 5: deciding", "8 sWriting the plan and acting"]);
     expect($("[data-thoughts-outcome]")!.textContent).toBe("no agreement after 5 rounds, the leader decided");
     expect($$("[data-thoughts-disputes] li").map((li) => li.textContent)).toEqual(["who owns the cutover", "export first"]);
     expect($("[data-thoughts-agent='1'] button")!.textContent).toContain("Expert 1 · Skeptic");

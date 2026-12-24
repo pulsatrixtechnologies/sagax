@@ -369,7 +369,7 @@ export function TeamMapPage() {
   ].join(" · ");
   const moveDestination = sections.find((team) => team.key === pendingMove?.destination)?.name;
   return (
-    <Root className={profile ? "flex min-w-0 flex-col gap-3" : "flex min-w-0 flex-1 flex-col overflow-hidden bg-app text-ink"}>
+    <Root {...(!profile && { "data-frame-main": "" })} className={profile ? "flex min-w-0 flex-col gap-3" : "flex min-w-0 flex-1 flex-col overflow-hidden bg-app text-ink"}>
       {!profile && (macInset || browser) && <div className="content-topbar-strip" />}
       <PageHeader
         name="team-map"

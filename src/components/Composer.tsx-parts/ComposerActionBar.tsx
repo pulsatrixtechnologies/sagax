@@ -13,6 +13,7 @@ import { NudgeButton } from "../NudgeButton";
 import { ComposerVoiceButton } from "../ComposerVoiceButton";
 import { noteVoiceModeUsed } from "@/lib/composer-voice";
 import {
+  COMPOSER_FOLDED_SLOT,
   COMPOSER_WIDE_ONLY,
   ComposerCtaSeat,
   ComposerMicButton,
@@ -86,7 +87,7 @@ function ComposerLiveSend({
     />
   );
   if (voice) return <ComposerCtaSeat typed={filled} send={button} voice={voice} />;
-  return !filled && composer.row === "inline" && composer.model === "plus" ? null : button;
+  return !filled && composer.hideEmptySend ? null : button;
 }
 
 export function ComposerActionBar({
@@ -122,8 +123,9 @@ export function ComposerActionBar({
   sendTitleFor,
   nudgePeer,
   nudgeGroup,
-  meter,
-  trailingOrder = ["model", "usage", "voice"],
+  context,
+  plan,
+  trailingOrder = ["model", "context", "usage", "voice"],
   plusSlot,
   research,
   customize,
@@ -174,8 +176,9 @@ export function ComposerActionBar({
   sendTitleFor: () => string;
   nudgePeer?: { id: string; name: string; threadId?: string } | null;
   nudgeGroup?: { id: string; name: string } | null;
-  /** Usage pill when placement is inBar (D-20261127-001). */
-  meter?: ReactNode;
+  /** The context's ring, and the plan's, where the bar draws them (#10385). */
+  context?: ReactNode;
+  plan?: ReactNode;
   /** Right-of-field movable items in order (D-20261126-014). */
   trailingOrder?: readonly ComposerBarItem[];
   /** The + cluster when the layout puts it right of the field. */
@@ -188,7 +191,7 @@ export function ComposerActionBar({
     if (!node) return null;
     if (!customize) return node;
     return (
-      <ComposerMovable id={id} customizing={customizing} api={customize}>
+      <ComposerMovable id={id} customizing={customizing} api={customize} className={id === "model" && !customizing ? COMPOSER_FOLDED_SLOT : undefined}>
         {node}
       </ComposerMovable>
     );
@@ -205,8 +208,6 @@ export function ComposerActionBar({
         fallbackAnchor={() => composerRowRef.current?.querySelector<HTMLElement>("[data-composer-plus]") ?? null} />
     </span>
   ) : null;
-
-  const usage = meter ? <span data-composer-meter-slot="">{meter}</span> : null;
 
   const liveSend = (voice?: ReactNode, retro = false) => (
     <ComposerLiveSend
@@ -244,7 +245,8 @@ export function ComposerActionBar({
       case "research": return research && (research.checked || customize?.customizing)
         ? wrap("research", <ComposerResearchChip research={research} customizing={Boolean(customize?.customizing)} />) : null;
       case "model": return wrap("model", modelChip);
-      case "usage": return wrap("usage", usage);
+      case "context": return wrap("context", context);
+      case "usage": return wrap("usage", plan);
       case "voice":
         if (!voiceControl) return null;
         if (voiceIsLast) {

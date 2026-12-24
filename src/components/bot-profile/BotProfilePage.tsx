@@ -777,6 +777,7 @@ export function BotProfilePage({ bot: propBot, section, onClose }: BotProfilePag
       ref={rootRef}
       tabIndex={-1}
       aria-label={`${t("persona.title")}: ${bot.name}`}
+      data-frame-main=""
       data-bot-profile-page=""
       {...pageZoneProps}
       data-bot-profile-placement="main"

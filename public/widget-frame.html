@@ -1,0 +1,64 @@
+<!doctype html>
+<!-- The page around a widget (src/components/WidgetHost.tsx): the widget runs in
+     a frame inside this one. A page cannot stop its own navigation, only the
+     page around it can: here a widget's frame may show its srcdoc and nothing
+     else, not even a page it wrote itself (blob:). The Sagax server and the
+     desktop app send this page with `Connection-Allowlist: ()`
+     (shared/page-policy.ts), which the widget inherits: the browser then opens
+     no connection at all, one it would open before refusing a navigation
+     included. The policy below is WIDGET_CSP with that one frame source; a
+     srcdoc inherits it, and the widget's own document narrows it again.
+
+     The script passes messages between the app and the widget. It hands over a
+     link to open only after a real click or key in the widget: this page is of
+     an opaque origin, so a click elsewhere in the app does not count here. -->
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; connect-src 'none'; frame-src about:; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'" />
+    <meta http-equiv="x-dns-prefetch-control" content="off" />
+    <title>Widget</title>
+    <style>
+      html, body { margin: 0; height: 100%; overflow: hidden; background: transparent; }
+      iframe { display: block; width: 100%; height: 100%; border: 0; background: transparent; }
+    </style>
+    <script>
+      (function () {
+        "use strict";
+        var frame = null, scheme = "";
+        // a frame of another scheme than its element paints an opaque ground
+        function paint(next) {
+          if (next === "light" || next === "dark") scheme = next;
+          document.documentElement.style.colorScheme = scheme;
+          if (frame) frame.style.colorScheme = scheme;
+        }
+        function up(message) { parent.postMessage(message, { targetOrigin: "*", includeUserActivation: true }); }
+        function draw(message) {
+          var loads = 0, next = document.createElement("iframe");
+          next.setAttribute("sandbox", "allow-scripts");
+          next.setAttribute("referrerpolicy", "no-referrer");
+          next.setAttribute("allow", "");
+          next.title = message.title;
+          next.onload = function () { if (next === frame) up({ type: "sagax-widget-loaded", again: loads++ > 0 }); };
+          next.srcdoc = message.html;
+          frame = next;
+          paint(message.scheme);
+          document.body.replaceChildren(next);
+        }
+        paint(location.hash.slice(1));
+        addEventListener("message", function (event) {
+          var data = event.data, type = data && data.type;
+          if (event.source === parent) {
+            if (type === "sagax-widget-document") return draw(data);
+            if (type === "sagax-widget-theme") paint(data.scheme);
+            if (frame) frame.contentWindow.postMessage(data, "*");
+          } else if (frame && event.source === frame.contentWindow && type !== "sagax-widget-loaded") {
+            if ((type === "omb-widget-open" || type === "sagax-page-open") && !(navigator.userActivation && navigator.userActivation.isActive)) return;
+            up(data);
+          }
+        });
+      })();
+    </script>
+  </head>
+  <body></body>
+</html>

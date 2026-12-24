@@ -152,7 +152,7 @@ import { PulsatrixMark } from "./PulsatrixMark";
 
 import { SidebarFoot, SidebarFootExtras, SidebarRailFoot } from "./SidebarFoot";
 import { DotsWorkList } from "./DotsWorkList";
-import { DOTS_LIST_DRESS, DotsListFolds, DotsListHead, useRailLayout } from "./DotsList";
+import { DOTS_LIST_DRESS, DotsDrawerPlaces, DotsListFolds, DotsListHead, useRailLayout } from "./DotsList";
 import { useShowThreads, useThreadsMode } from "@/lib/thread-preferences";
 import { usePersonWorkThreads } from "@/lib/person-work-threads";
 import { hideSettledThreads, useHideSettledThreads } from "@/lib/hide-settled-threads";
@@ -2211,7 +2211,8 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
   const width = useSidebarWidth({ sidebarRef });
   const { density: ownDensity, viewport, autoRail, sidebarWidth, quietRows, setSidebarCollapsed } = width;
   // the Dots layout's list beside its rail (lot D5a, DotsList.tsx): one line per bot, its own head and folds, its account row in the rail
-  const railList = useRailLayout() && viewport !== "phone";
+  const railLayout = useRailLayout();
+  const railList = railLayout && viewport !== "phone";
   const workBot = railList && viewport === "wide" ? state.bots.find((bot) => bot.id === state.selectedId && !bot.hidden) : undefined;
   const density = railList ? "tight" : ownDensity;
   const multi = useSidebarMultiSelect({ state, density });
@@ -2440,7 +2441,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
           <div className="h-2" aria-hidden="true" />
         ) : (
           <>
-            <div className={titleBarHead ? SIDEBAR_TITLE_ROW : SIDEBAR_HEAD_ROW} data-sidebar-title-row={titleBarHead ? "" : undefined}>
+            <div className={titleBarHead ? SIDEBAR_TITLE_ROW : SIDEBAR_HEAD_ROW} data-sidebar-head-row="" data-sidebar-title-row={titleBarHead ? "" : undefined}>
               {titleBarHead && browser && (
                 <span className="flex items-center gap-2 max-drawer:hidden" aria-hidden="true" data-sidebar-window-dots="">
                   <span className="size-3 rounded-full bg-[#ff5f57]" />
@@ -2469,6 +2470,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
         data-sidebar-rail={density === "icons" ? "" : undefined}
         onKeyDown={density === "icons" ? moveRailFocus : undefined}
         onContextMenu={sections.orgMode ? (event) => { if (event.target === event.currentTarget || (event.target as HTMLElement).dataset?.sidebarEmpty !== undefined) sections.openOrgMenu(event, null, null); } : undefined}>
+        {railLayout && viewport === "phone" && <DotsDrawerPlaces onCompose={() => onCompose?.()} onNavigate={onClose} />}
         {!workBot && primaryRowNode}
         <ProjectRosterViewer.Provider value={presentation && sectionIdsForList.includes("projects") ? viewerActorId(state.config) : null}>
         <SidebarSectionList

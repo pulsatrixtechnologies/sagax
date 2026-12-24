@@ -17,6 +17,9 @@ const fixture = vi.hoisted(() => {
 vi.mock("react", async (original) => ({
   ...await original<typeof import("react")>(),
   useEffect: (effect: EffectCallback, deps?: DependencyList) => { fixture.effects.push({ effect, deps }); },
+  // The bottom pin runs as a layout effect since #10289; collected the same
+  // way so this fixture sees it in both frames.
+  useLayoutEffect: (effect: EffectCallback, deps?: DependencyList) => { fixture.effects.push({ effect, deps }); },
   useRef: (initial: unknown) => initial === null ? (fixture.refs[fixture.ref++] ??= { current: null }) : { current: initial },
 }));
 vi.mock("@/state/store", async (importOriginal) => {

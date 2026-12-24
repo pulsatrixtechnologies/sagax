@@ -56,4 +56,8 @@ export async function closeImportedStores(): Promise<void> {
   messageDb.closeMessageDb();
   const atomic = await import("../atomic.ts");
   atomic.flushOwnedFilesSync();
+  // Last: a flush can hand a deferred write to the registry, which reopens
+  // its connection; nothing writes after this point.
+  const registry = await import("../bots/bot-registry.ts");
+  registry.closeBotRegistry();
 }

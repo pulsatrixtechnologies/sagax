@@ -1,5 +1,9 @@
 # One browser engine: agent-browser
 
+**Status.** See [current platform pins](../../server/browser/browser-engine-release.ts)
+for the Windows exception and [takeover tests](../../src/components/BrowserTakeover.test.ts)
+for the implemented controls. Versions in the comparison below describe the original trials.
+
 **Decision (Sep 6, 2026):** the bots' browser is [agent-browser](https://github.com/vercel-labs/agent-browser)
 (Vercel Labs, Apache-2.0), pinned, on every platform: macOS, Windows and Linux
 desktop, and headless servers. It replaces the Electron browser surface. The

@@ -6,11 +6,17 @@
 //
 //   node --experimental-strip-types scripts/perf/fluidity-bench.ts --out DIR \
 //     [--build prod|dev] [--rounds 3] [--turns 30] [--scenarios switch,scroll,...] [--explore]
+//     [--layout sagax|claude|grok|dots] [--scheme dark|light]
 //
 // Per interaction, over the time it takes plus its settle:
 //   frames     requestAnimationFrame deltas: mean, p95, max, frames dropped
 //              against the page's own frame budget;
 //   long tasks PerformanceObserver "longtask" (over 50 ms): count, max;
+//   frame work the main thread's CPU time per frame it produced: p50, p95, max
+//              and how many are over the 8.3 ms of a 120 Hz screen (see
+//              frame-meter.ts: this browser ticks at 60 Hz whatever the screen);
+//   processes  CPU of the renderer and of the graphics process, and the share
+//              of the time the graphics chip worked for them (Apple graphics);
 //   main CPU   the renderer main thread's CPU time (trace RunTask tdur): a
 //              measure that holds on a busy machine, where wall times do not;
 //   layouts    Layout and style recalculations, and the forced ones (run
@@ -20,17 +26,17 @@
 // --build prod measures a production bundle (frames, tasks, CPU); --build
 // dev the development bundle, for React's render times.
 import { mkdirSync, writeFileSync } from "node:fs";
+import { loadavg } from "node:os";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import type { AddressInfo } from "node:net";
 import { chromium, type Browser, type Page } from "playwright";
 import { build, createServer, preview } from "vite";
 
-import { SHOW_THREADS_KEY } from "../../src/lib/thread-preferences.ts";
-import { LANGUAGE_KEY } from "../../src/lib/language-preference.ts";
-import { INTERFACE_MODE_KEY } from "../../src/lib/interface-mode.ts";
 import { launchVerificationServer } from "../verification-server.ts";
 import { fixtureApi, fixtureProxy, REPO_ROOT } from "../testing/preview-fixture.ts";
+import { BENCH_KEYS, LAYOUT_SKINS } from "./bench-keys.ts";
+import { frameWork, processMeter, type ProcessCost } from "./frame-meter.ts";
 
 const { values: opts } = parseArgs({
   options: {
@@ -41,8 +47,13 @@ const { values: opts } = parseArgs({
     scenarios: { type: "string" },
     explore: { type: "boolean", default: false },
     "token-ms": { type: "string", default: "6" },
+    layout: { type: "string", default: "sagax" },
+    scheme: { type: "string", default: "dark" },
   },
 });
+const LAYOUT = opts.layout as keyof typeof LAYOUT_SKINS;
+const SCHEME = opts.scheme === "light" ? "light" : "dark";
+if (!(LAYOUT in LAYOUT_SKINS)) throw new Error(`--layout must be one of ${Object.keys(LAYOUT_SKINS).join(", ")}`);
 if (!opts.out) throw new Error("usage: fluidity-bench.ts --out DIR [--build prod|dev] [--rounds N]");
 const OUT = resolve(opts.out);
 mkdirSync(OUT, { recursive: true });
@@ -232,10 +243,10 @@ function inPageHelper(walk: boolean) {
     requestAnimationFrame(tick);
   };
   (window as unknown as { __fl: unknown }).__fl = {
-    start() {
+    start(still: boolean) {
       names.clear();
       Object.assign(state, { frames: [], commits: 0, rendered: 0, maxRendered: 0, renderMs: 0, maxRenderMs: 0, running: true, startedAt: performance.now() });
-      requestAnimationFrame(tick);
+      if (!still) requestAnimationFrame(tick);
     },
     stop() {
       state.running = false;
@@ -268,7 +279,7 @@ function inPageHelper(walk: boolean) {
 const CATEGORIES = ["toplevel", "devtools.timeline", "disabled-by-default-devtools.timeline", "v8.execute", "blink.user_timing"];
 const SCRIPT_EVENTS = new Set(["FunctionCall", "EventDispatch", "TimerFire", "FireAnimationFrame", "EvaluateScript", "v8.callFunction", "RunMicrotasks", "FireIdleCallback", "v8.run"]);
 type CallFrame = { functionName?: string; url?: string; lineNumber?: number };
-type TraceEvent = { name: string; ph: string; pid: number; tid: number; ts: number; dur?: number; tdur?: number; args?: { name?: string; data?: CallFrame & { type?: string; stackTrace?: CallFrame[] }; beginData?: { stackTrace?: CallFrame[]; dirtyObjects?: number; totalObjects?: number }; endData?: { layoutRoots?: Array<{ depth?: number }> } } };
+type TraceEvent = { name: string; ph: string; pid: number; tid: number; ts: number; dur?: number; tdur?: number; args?: { name?: string; elementCount?: number; data?: CallFrame & { type?: string; stackTrace?: CallFrame[] }; beginData?: { stackTrace?: CallFrame[]; dirtyObjects?: number; totalObjects?: number }; endData?: { layoutRoots?: Array<{ depth?: number }> } } };
 const frameName = (frame: CallFrame | undefined) => frame ? `${frame.functionName || "(anonymous)"}@${(frame.url ?? "").split("/").pop()?.split("?")[0]}:${(frame.lineNumber ?? 0) + 1}` : "?";
 
 function analyzeTrace(buffer: Buffer) {
@@ -312,6 +323,7 @@ function analyzeTrace(buffer: Buffer) {
   const forcedLayouts = layouts.filter(inScript);
   const forcedStyles = styles.filter(inScript);
   return {
+    frameWork: frameWork(on),
     mainCpuMs: ms(sum(tasks, "tdur")),
     mainWallMs: ms(sum(tasks, "dur")),
     longestTaskMs: ms(Math.max(0, ...tasks.map((t) => t.dur ?? 0))),
@@ -322,6 +334,8 @@ function analyzeTrace(buffer: Buffer) {
     forcedLayouts: forcedLayouts.length,
     forcedLayoutCpuMs: ms(sum(forcedLayouts, "tdur")),
     styleRecalcs: styles.length,
+    // how many elements were restyled: a count the load of the machine does not move
+    styleElements: styles.reduce((total, e) => total + (e.args?.elementCount ?? 0), 0),
     styleCpuMs: ms(sum(styles, "tdur")),
     forcedStyles: forcedStyles.length,
     paints: paints.length,
@@ -347,13 +361,19 @@ function analyzeTrace(buffer: Buffer) {
 
 // ----------------------------------------------------------- scenarios ----
 type Context = { page: Page; recordPage: Page; ui: { shell: string; record: string }; fixture: Awaited<ReturnType<typeof seedFixture>> };
-type Scenario = { name: string; label: string; page?: "record"; prepare?: (c: Context) => Promise<void>; run: (c: Context) => Promise<void>; reset?: (c: Context) => Promise<void> };
+type Scenario = { name: string; label: string; page?: "record"; /** Nothing should move: the frame recorder would itself draw every frame. */ still?: boolean; prepare?: (c: Context) => Promise<void>; run: (c: Context) => Promise<void>; reset?: (c: Context) => Promise<void> };
 
 const settle = (page: Page, ms = 400) => page.waitForTimeout(ms);
 const transcript = (page: Page) => page.locator('[role="log"]').first();
 const row = (page: Page, name: string) => page.getByRole("button", { name: `Rename ${name}`, exact: true }).first();
 async function openBot(page: Page, name: string) {
-  await row(page, name).click();
+  // the layouts without the bots sidebar list conversations by their first words
+  if (await row(page, name).count()) await row(page, name).click();
+  else {
+    const recents = page.getByRole("button", { name: /^Recents/ }).first();
+    if (await recents.count() && await recents.getAttribute("aria-expanded") !== "true") { await recents.click(); await settle(page, 800); }
+    await page.getByRole("button", { name: name === "Ada" ? /^(?!Actions).*check lot 1 / : new RegExp(`^(?!Actions).*Hello ${name}`) }).first().click();
+  }
   await page.waitForFunction((bot) => {
     const log = document.querySelector(`[role="log"][aria-label="Conversation with ${bot}"]`);
     return Boolean(log && (log.textContent ?? "").length > 200);
@@ -367,7 +387,57 @@ async function openAccountMenu(page: Page) {
   await page.getByRole("menu").first().waitFor({ state: "visible", timeout: 10_000 });
 }
 
+/** Point away from everything that follows the pointer. */
+const pointAway = (page: Page) => page.mouse.move(1000, 420);
+const field = (page: Page) => page.locator("textarea:not([aria-hidden])").first();
+
 const SCENARIOS: Scenario[] = [
+  {
+    name: "idle", label: "Nobody touches the app (long conversation open)", still: true,
+    prepare: async ({ page }) => { await openBot(page, "Ada"); await pointAway(page); await settle(page, 2_500); },
+    run: async ({ page }) => settle(page, 10_000),
+  },
+  {
+    name: "hover", label: "Move the pointer down the sidebar",
+    prepare: async ({ page }) => { await openBot(page, "Ada"); await settle(page); },
+    run: async ({ page }) => { for (let i = 0; i < 90; i++) { await page.mouse.move(60 + (i % 20) * 8, 80 + i * 6); await page.waitForTimeout(16); } },
+    reset: async ({ page }) => pointAway(page),
+  },
+  {
+    name: "draft", label: "Type in a message box of two lines (long conversation)",
+    prepare: async ({ page }) => {
+      await openBot(page, "Ada");
+      await field(page).fill("Can you also check the patch window for the two sites that were late last week, then write to the client and tell me what is left to do before noon? And");
+      await field(page).click();
+      await page.keyboard.press("End");
+      await settle(page, 600);
+    },
+    run: async ({ page }) => { await page.keyboard.type(" one more thing before you go, please, thank you", { delay: 40 }); await settle(page, 300); },
+    reset: async ({ page }) => field(page).fill(""),
+  },
+  {
+    name: "palette", label: "Open and close the search",
+    prepare: async ({ page }) => { await openBot(page, "Ada"); await settle(page); },
+    run: async ({ page }) => { for (let i = 0; i < 2; i++) { await page.keyboard.press("Meta+k"); await settle(page, 500); await page.keyboard.press("Escape"); await settle(page, 500); } },
+    reset: async ({ page }) => escapeAll(page),
+  },
+  {
+    name: "panel", label: "Open and close the bot panel",
+    prepare: async ({ page }) => { await openBot(page, "Ada"); await settle(page); },
+    run: async ({ page }) => {
+      await page.getByRole("button", { name: "Open the bot panel" }).first().click();
+      await settle(page, 700);
+      await page.getByRole("button", { name: /^Close the bot panel|^Close$/ }).first().click();
+      await settle(page, 700);
+    },
+    reset: async ({ page }) => escapeAll(page),
+  },
+  {
+    name: "plus", label: "Open and close the + menu",
+    prepare: async ({ page }) => { await openBot(page, "Ada"); await settle(page); },
+    run: async ({ page }) => { for (let i = 0; i < 2; i++) { await page.getByRole("button", { name: "Composer actions" }).first().click(); await settle(page, 400); await page.keyboard.press("Escape"); await settle(page, 400); } },
+    reset: async ({ page }) => escapeAll(page),
+  },
   {
     name: "switch", label: "Open and switch conversations",
     prepare: async ({ page }) => openBot(page, "Nimbus"),
@@ -472,12 +542,13 @@ async function dismissToasts(page: Page) {
 }
 
 async function newPage(browser: Browser, url: string, walk: boolean) {
-  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: "dark", reducedMotion: "no-preference" });
-  await context.addInitScript((keys: { showThreads: string; language: string; interfaceMode: string }) => {
-    localStorage.setItem(keys.showThreads, "0");
-    localStorage.setItem(keys.language, "en");
-    localStorage.setItem(keys.interfaceMode, "advanced");
-  }, { showThreads: SHOW_THREADS_KEY, language: LANGUAGE_KEY, interfaceMode: INTERFACE_MODE_KEY });
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2, colorScheme: SCHEME, reducedMotion: "no-preference" });
+  await context.addInitScript((entries: Array<[string, string]>) => {
+    for (const [key, value] of entries) localStorage.setItem(key, value);
+  }, [
+    [BENCH_KEYS.showThreads, "0"], [BENCH_KEYS.language, "en"], [BENCH_KEYS.interfaceMode, "advanced"],
+    [BENCH_KEYS.interfaceLayout, LAYOUT], [BENCH_KEYS.skin, LAYOUT_SKINS[LAYOUT][SCHEME === "light" ? 1 : 0]],
+  ] as Array<[string, string]>);
   await context.addInitScript(inPageHelper, walk);
   const page = await context.newPage();
   await page.goto(url, { waitUntil: "load", timeout: 300_000 });
@@ -528,6 +599,11 @@ async function main() {
     const recordPage = await newPage(browser, ui.record, DEV);
     await recordPage.waitForTimeout(1_500);
     const context: Context = { page, recordPage, ui, fixture };
+    const processes = await browser.newBrowserCDPSession();
+    const meters = new Map<Page, Awaited<ReturnType<typeof processMeter>>>();
+    for (const measured of [page, recordPage]) {
+      meters.set(measured, await processMeter(processes, () => measured.evaluate(() => { const from = performance.now(); while (performance.now() - from < 250); })));
+    }
     const wanted = opts.scenarios ? new Set(opts.scenarios.split(",")) : null;
     const results: Record<string, unknown[]> = {};
     let failed = false;
@@ -541,14 +617,14 @@ async function main() {
           await scenario.prepare?.(context);
           await target.waitForTimeout(300);
           await browser.startTracing(target, { categories: CATEGORIES });
-          await target.evaluate(() => (window as unknown as { __fl: { start(): void } }).__fl.start());
+          await target.evaluate((still) => (window as unknown as { __fl: { start(still: boolean): void } }).__fl.start(still), scenario.still === true);
           const started = Date.now();
-          await scenario.run(context);
+          const cost: ProcessCost = await meters.get(target)!(() => scenario.run(context));
           const wallMs = Date.now() - started;
           const frames = await target.evaluate(() => (window as unknown as { __fl: { stop(): unknown } }).__fl.stop());
           const trace = analyzeTrace(await browser.stopTracing());
-          results[scenario.name]!.push({ wallMs, ...(frames as object), ...trace });
-          log(scenario.name, round, JSON.stringify({ wallMs, ...(frames as object), ...trace }));
+          results[scenario.name]!.push({ wallMs, load: Math.round(loadavg()[0]! * 10) / 10, ...cost, ...(frames as object), ...trace });
+          log(scenario.name, round, JSON.stringify({ wallMs, load: Math.round(loadavg()[0]! * 10) / 10, ...cost, ...(frames as object), ...trace }));
         } catch (error) {
           failed = true;
           log(scenario.name, round, "failed", (error as Error).message.split("\n")[0]);
@@ -559,7 +635,7 @@ async function main() {
         await scenario.reset?.(context);
       }
     }
-    writeFileSync(join(OUT, `results-${opts.build}.json`), JSON.stringify({ build: opts.build, rounds: ROUNDS, turns: Number(opts.turns), at: new Date().toISOString(), results }, null, 2));
+    writeFileSync(join(OUT, `results-${opts.build}.json`), JSON.stringify({ build: opts.build, layout: LAYOUT, scheme: SCHEME, rounds: ROUNDS, turns: Number(opts.turns), at: new Date().toISOString(), results }, null, 2));
     log("written", join(OUT, `results-${opts.build}.json`));
     if (failed) process.exitCode = 1;
   } catch (error) {

@@ -130,6 +130,19 @@ describe("PhoneSecretBridge", () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
+  it("hands a secret the bot named to its card's keeper, never to the desktop's key store", async () => {
+    const send = vi.fn(() => true);
+    const bridge = new PhoneSecretBridge(send);
+    const keys = await keyMaterial();
+    bridge.receive(keys.message);
+    const context = await seal({ ...baseContext(keys.keyId), target: "customSecret" }, keys.publicKey, "fake-named-secret");
+    await expect(bridge.provideCustom(context, async (value) => `kept ${value.length}`)).resolves.toBe("kept 17");
+    expect(send).not.toHaveBeenCalled();
+    const keep = vi.fn(async () => {});
+    await expect(bridge.provideCustom({ ...context, botId: "bot-2" }, keep)).rejects.toMatchObject({ status: 400 });
+    expect(keep).not.toHaveBeenCalled();
+  });
+
   it("refuses metadata tampering before plaintext reaches the private parent", async () => {
     const material = await keyMaterial();
     const send = vi.fn(() => true);

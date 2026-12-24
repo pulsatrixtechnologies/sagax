@@ -25,7 +25,8 @@
  * case=problem-rows (#4161): every kind of a routine's problem row in one
  * chat, beside the bot's bubbles and a result that ran fine.
  * case=row-kinds (#4275): every kind of a routine's row, see ROW_KINDS.
- * ?lang=fr|en&skin=<id>&case=chat|streak|streak-again|streak-failed|daily-first|proactive|watch-wake|form|problem-rows|row-kinds&state=before|after */
+ * ?lang=fr|en&skin=<id>&case=chat|streak|streak-again|streak-failed|daily-first|proactive|watch-wake|form|problem-rows|row-kinds|missed-count&state=before|after
+ * case=missed-count: a card with three missed runs and the destination choice. */
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { loadLocale } from "../lib/i18n";
@@ -219,7 +220,17 @@ const ROW_KINDS: Message[] = [
   run("k-waiting", 50, { routineName: say("Supplier follow-up", "Suivi des fournisseurs"), status: "waiting", attention: say("Waits for your answer", "Attend ta réponse") }),
   run("k-running", 80, { routineName: LONG_NAME, status: "running", startedAt: at + 79 * M }),
 ];
-const messages = which === "form" ? FORM : which === "problem-rows" ? PROBLEM_ROWS : which === "row-kinds" ? ROW_KINDS : which === "chat" ? CHAT : which === "streak-failed" ? STREAK_FAILED : which === "daily-first" ? DAILY_FIRST : which === "proactive" ? PROACTIVE : which === "watch-wake" ? WATCH_WAKE : STREAK;
+/** A card with three missed runs, written a few seconds ago: the count and
+ * the destination choice. Invented names only. */
+const INBOX = say("Inbox watch", "Veille de la boîte");
+const missedFresh = Date.now() - 2_000;
+const MISSED_COUNT: Message[] = [
+  person("u1", 0, say("Watch the inbox while I am away.", "Surveille la boîte pendant que je suis absent.")),
+  reply("b1", 1, say("I will, and I will tell you what was missed when you are back.", "Je m'en occupe, et je te dirai ce qui a été manqué à ton retour.")),
+  { ...run("missed-3", 0, { routineName: INBOX, routineId: "routine-inbox", status: "missed", missedCount: 3,
+    error: say("This computer was offline after the scheduled time.", "Cet ordinateur était hors ligne après l'heure prévue.") }), at: missedFresh } as Message,
+];
+const messages = which === "missed-count" ? MISSED_COUNT : which === "form" ? FORM : which === "problem-rows" ? PROBLEM_ROWS : which === "row-kinds" ? ROW_KINDS : which === "chat" ? CHAT : which === "streak-failed" ? STREAK_FAILED : which === "daily-first" ? DAILY_FIRST : which === "proactive" ? PROACTIVE : which === "watch-wake" ? WATCH_WAKE : STREAK;
 
 const realFetch = window.fetch.bind(window);
 window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -227,11 +238,12 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const parsed = new URL(url, location.href);
   if (!parsed.pathname.startsWith("/api/")) return realFetch(input, init);
   const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-  if (parsed.pathname === "/api/bots") return json({ bots: [{ ...atlas, messages }, iris], groups: [], sections: [], computerControl: {} });
+  if (parsed.pathname === "/api/bots") return json({ bots: [{ ...atlas, messages, ...(which === "missed-count" ? { modelSelection: { instanceId: "engine", model: "test" } } : {}) }, iris], groups: [], sections: [], computerControl: {} });
   if (parsed.pathname === "/api/approvals") return json({ waiting: [] });
+  if (parsed.pathname === "/api/instances" && which === "missed-count") return json({ instances: [{ instanceId: "engine", driverKind: "claudeAgent", displayName: "Engine", capabilities: { computerMcp: true }, snapshot: { state: "available", authenticated: true }, models: { options: [{ id: "test", label: "Test" }] } }] });
   // the routine the failed streak paused (case=streak-failed: Resume on its row)
-  if (parsed.pathname === "/api/routines") return json({ routines: which === "streak-failed" || which === "problem-rows" ? [{ id: "routine-mail", botId: "atlas", name: MAIL, enabled: false, prompt: "", schedule: { type: "interval", everyMinutes: 10 } }] : [], runs: [] });
-  if (parsed.pathname === "/api/config") return json({ profile: { name: "Alex", email: "alex@example.test" }, viewer: { principalId: "pr_me", role: "member" } });
+  if (parsed.pathname === "/api/routines") return json({ routines: which === "missed-count" ? [{ id: "routine-inbox", botId: "atlas", name: INBOX, enabled: true, canEdit: true, runOn: "maus", prompt: "Check the inbox", schedule: { type: "interval", everyMinutes: 60 } }] : which === "streak-failed" || which === "problem-rows" ? [{ id: "routine-mail", botId: "atlas", name: MAIL, enabled: false, prompt: "", schedule: { type: "interval", everyMinutes: 10 } }] : [], runs: [] });
+  if (parsed.pathname === "/api/config") return json({ profile: { name: "Alex", email: "alex@example.test" }, viewer: { principalId: "pr_me", role: "member" }, ...(which === "missed-count" ? { features: { boatComputer: true }, box: { configured: true } } : {}) });
   return json({ error: "gallery" }, 404);
 }) as typeof window.fetch;
 class SilentEventSource {

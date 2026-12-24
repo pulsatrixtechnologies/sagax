@@ -264,7 +264,7 @@ func previewText(of message: Message) -> String {
     case .text:
         let text = message.webhookContent?.task ?? message.text ?? ""
         // a saved page's line is the server's, worded in English
-        return PlainText.from(markdown: message.artifactCard != nil ? ServerText.localized(text) : text)
+        return message.withOutsideWriter(PlainText.from(markdown: message.artifactCard != nil ? ServerText.localized(text) : text))
     // a pending card's question is the preview; the roster row already
     // says "waiting on you" beside it
     case .options:

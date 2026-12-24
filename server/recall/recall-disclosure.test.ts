@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { claimRecallCrossings, forgetRecallCrossings, recallCrossingLabel } from "./recall-disclosure.ts";
+import { briefCrossingLabel, claimRecallCrossings, forgetRecallCrossings, recallCrossingLabel } from "./recall-disclosure.ts";
 
 beforeEach(() => forgetRecallCrossings());
 
@@ -42,5 +42,17 @@ describe("recallCrossingLabel", () => {
   it("says what crossed, and counts in plain words", () => {
     expect(recallCrossingLabel("Cia", 1)).toBe("Cia recalled 1 message from its private chat with you");
     expect(recallCrossingLabel("Cia", 3)).toBe("Cia recalled 3 messages from its private chat with you");
+  });
+  it("reads in French when the person reads the app in French (#10231)", () => {
+    expect(recallCrossingLabel("Cia", 1, "fr")).toBe("Cia a rappelé 1 message de sa discussion privée avec toi");
+    expect(recallCrossingLabel("Cia", 3, "fr-CA")).toBe("Cia a rappelé 3 messages de sa discussion privée avec toi");
+  });
+});
+
+describe("briefCrossingLabel", () => {
+  it("reads in French when the person reads the app in French (#10231)", () => {
+    expect(briefCrossingLabel("Cia", 1, "fr")).toBe("Le bilan récent de travail de Cia couvre 1 discussion privée avec toi");
+    expect(briefCrossingLabel("Cia", 2, "fr")).toBe("Le bilan récent de travail de Cia couvre 2 discussions privées avec toi");
+    expect(briefCrossingLabel("Cia", 2)).toBe("Cia's recent-work brief covers 2 private chats with you");
   });
 });

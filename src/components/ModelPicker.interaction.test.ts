@@ -603,10 +603,13 @@ describe("the composer's model menu (2026-10-12)", () => {
     expect(local.html).not.toContain("data-model-settings-effort");
   });
 
-  it("resets the effort to the new model's default when it does not take the old one, and keeps it when it does", () => {
+  // D-20261222-004: a level the new model does not take is remembered, not
+  // dropped: the model's own default runs meanwhile, and a model that takes it
+  // again finds the level active.
+  it("remembers the effort across a model change even when the new model does not take it", () => {
     fixture.instances = [grokEngine()];
     row(open(withEffort(bot("grok", "grok-4.7"), "xhigh"), composer), "grok-4.5")!.props.onPick();
-    expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ selection: { instanceId: "grok", model: "grok-4.5" } }));
+    expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ selection: { instanceId: "grok", model: "grok-4.5", effort: "xhigh" } }));
     fixture.values = [];
     row(open(withEffort(bot("grok", "grok-4.7"), "medium"), composer), "grok-4.5")!.props.onPick();
     expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ selection: { instanceId: "grok", model: "grok-4.5", effort: "medium" } }));

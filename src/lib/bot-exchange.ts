@@ -8,6 +8,7 @@ import { isStatusActivity } from "@/lib/activity-runs";
 import { activityRowShown } from "@/lib/tool-activity-rows";
 import { peerLine } from "@/lib/peer-message";
 import { t } from "@/lib/i18n";
+import { isOutsideLine } from "../../shared/outside-line";
 import { localDay } from "@/lib/transcript-derivations";
 import { firstSentence } from "@/lib/soul";
 
@@ -77,7 +78,7 @@ function blocksExchange(message: Message): boolean {
   if (message.threadRef || message.comm) return true;
   if (isStatusActivity(message)) return true;
   if (message.kind === "activity" && message.tool?.name.startsWith("error:")) return true;
-  if (message.role === "user" && !peerLine(message)) return true;
+  if (isOutsideLine(message) || (message.role === "user" && !peerLine(message))) return true;
   return false;
 }
 

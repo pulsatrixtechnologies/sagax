@@ -58,7 +58,7 @@ object TranscriptCards {
      * show, not one to fold away behind a disclosure.
      */
     fun of(message: Message): TranscriptCard? {
-        if (message.role == Message.Role.USER) return null
+        if (message.role != Message.Role.BOT) return null
         val text = message.text ?: return null
         return diff(text) ?: table(text)
     }

@@ -54,6 +54,7 @@ import { openArtifact } from "@/lib/artifact-events";
 import { viewerActorId, viewerCanCreateBots } from "@/lib/viewer";
 import { requestBotHistory } from "@/lib/panel-visibility";
 import { readableError } from "@/lib/plain-error";
+import { hitPlace, type SearchHit } from "@/lib/search-hit";
 import { peopleDmPeer, personInitials } from "@/lib/people-dm";
 import { useOrgPeople } from "@/lib/perspicax-org";
 import {
@@ -162,11 +163,11 @@ function RoomLeading({
   return <InitialsAvatar initials={personInitials(group.name)} size={size} />;
 }
 
-function MessageResult({ hit }: { hit: import("@/lib/search-hit").SearchHit }) {
+function MessageResult({ hit }: { hit: SearchHit }) {
   return <>
     <span className="flex items-center gap-2 truncate text-[13px] font-medium text-ink">
       <IconChip icon={MessageSquare} />
-      {hit.name}
+      {hitPlace(hit)}
       {hit.task ? <span className="font-normal text-ink-secondary"> · {hit.task}</span> : null}
     </span>
     <span className="line-clamp-2 pl-10 text-[12.5px] text-ink-secondary">

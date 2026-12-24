@@ -367,6 +367,20 @@ describe("createBotsMessagesRoutes", () => {
     });
     expect(result.sent?.status).toBe(404);
   });
+  it.each(["/goal Ship it.", "/feedback It broke.", "stop"])("a line nothing proves the sender of is only words: %s", async (text) => {
+    const acceptDirectSend = vi.fn(async () => ({ ok: true }));
+    const start = vi.fn();
+    const deps = baseDeps({
+      acceptDirectSend, threadBusy: () => true, soloGoals: { ...baseDeps().soloGoals, start, stop: start }, feedback: { handleMessage: start },
+      store: { ...baseDeps().store, messagesFor: () => [], taskByThread: () => ({ threadId: "t1", title: "Chat" }) },
+      routeThreadId: () => "t1", delegatedRequest: () => false,
+    } as never);
+    const result = await call(deps, { path: "/api/bots/b1/messages", body: { text, threadId: "t1", unproven: "sms", typed: true } });
+    expect(result.sent?.status, JSON.stringify(result.sent?.body)).toBe(202);
+    expect(start).not.toHaveBeenCalled();
+    expect(acceptDirectSend).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text, via: "sms", personPresent: false, unproven: true, provenance: "unproven" }));
+    expect(acceptDirectSend).toHaveBeenCalledExactlyOnceWith(expect.not.objectContaining({ typed: true }));
+  });
   describe("a correction on a document form (D-20261209-003)", () => {
     /** Two threads with one form each: t1 is this bot's, t-other is a thread of someone else's bot. */
     function formDeps() {

@@ -786,6 +786,48 @@ describe("what a contact names, and what the owner reads", () => {
     }
   });
 
+  it("a device that removed by name the computer that added it stops with that computer, and for good", () => {
+    const { contacts, person, device, stolen, friend, link, publish, on, ok } = lost();
+    publish(stolen, { devices: on(device, stolen.id, friend.id) });
+    publish(friend, { devices: on(device, friend.id), removed: [stolen.id] });
+    expect([device, friend.id, stolen.id].map(ok)).toEqual([true, true, false]);
+    clock += 1;
+    // the person names the one computer they know of
+    keys.removeDevice(ADA, stolen.id);
+    expect(link()).toMatchObject({ state: "refused", reason: "incomplete", sides: [friend.id] });
+    expect([device, friend.id, stolen.id].map(ok)).toEqual([true, false, false]);
+    keys.removeDevice(ADA, friend.id);
+    expect(link()).toEqual({ state: "up_to_date", lists: [] });
+    for (let day = 0; day < 120; day += 3) {
+      clock += 3 * DAY;
+      publish(friend, { devices: on(device, friend.id), removed: [stolen.id] });
+      expect(link()).toEqual({ state: "up_to_date", lists: [] });
+      expect([device, friend.id, stolen.id].map(ok)).toEqual([true, false, false]);
+      expect(contacts.devicesStanding(ZARA, person.id)).not.toHaveProperty("disputed");
+    }
+  });
+
+  it("a list a computer made before it was replaced, delivered again at any time, closes nobody", () => {
+    const { contacts, person, device, stolen: old, link, on, ok } = lost();
+    const tablet = newKeyPair().id;
+    keys.admitDevice(ADA, tablet);
+    link();
+    const { list } = keys.identity(ADA).devices;
+    const earlier = signDeviceList({ ...list, version: ++clock, signer: old.id, devices: on(device, old.id), removed: [tablet] }, person, old);
+    expect(contacts.noteDeviceLists(ZARA, person.id, [earlier])).toMatchObject({ ok: true });
+    clock += 5 * DAY;
+    keys.removeDevice(ADA, tablet);
+    keys.removeDevice(ADA, old.id);
+    expect(link()).toEqual({ state: "up_to_date", lists: [] });
+    for (let day = 0; day < 60; day += 3) {
+      expect(contacts.noteDeviceLists(ZARA, person.id, [earlier])).toMatchObject({ ok: false, reason: "removed" });
+      expect(link()).toEqual({ state: "up_to_date", lists: [] });
+      expect([device, old.id, tablet].map(ok)).toEqual([true, false, false]);
+      expect(contacts.devicesStanding(ZARA, person.id)).not.toHaveProperty("disputed");
+      clock += 3 * DAY;
+    }
+  });
+
   it("removing one that was never listed keeps room for the ones that are", () => {
     keys = new ContactKeyStore(dir, () => ({ kind: "key", key: VAULT }), () => clock, { limits: { listed: 3, total: 4 } });
     const phone = newKeyPair().id;

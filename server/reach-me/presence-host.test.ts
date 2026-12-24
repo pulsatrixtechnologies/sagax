@@ -37,7 +37,7 @@ describe("createPresenceHost", () => {
   it("pushes a view through the given broadcaster", () => {
     const seen: PresenceView[] = [];
     const host = createPresenceHost({ userPreferenceStore: makeStore(), broadcastPresence: (view) => seen.push(view) });
-    host.presence.heartbeat("pr_11111111-1111-4111-8111-111111111111", "s1", Date.now());
+    host.presence.heartbeat("pr_11111111-1111-4111-8111-111111111111", "s1", { pageId: "p1", kind: "web", idleMs: 0, systemIdle: "active" });
     expect(seen.length).toBeGreaterThan(0);
   });
 });

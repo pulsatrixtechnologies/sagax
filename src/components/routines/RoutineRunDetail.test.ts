@@ -55,7 +55,7 @@ describe("a run's detail", () => {
   it("leads with its state and time, then renders the result as Markdown: a table is a table, not pipes", () => {
     const markup = html({ run: run("completed", { output: table, cost: 0.042 }), detail: detail(3) });
     expect(markup).toContain('data-task-header="finished"');
-    expect(markup).toContain("in 4m");
+    expect(markup).toContain("in 4 m");
     expect(markup).toContain("$0.04");
     expect(markup.indexOf("data-task-header")).toBeLessThan(markup.indexOf("data-run-result"));
     expect(markup).toContain("<table");

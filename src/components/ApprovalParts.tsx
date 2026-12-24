@@ -95,7 +95,8 @@ export function ApprovalLineHead({ title, who, summary, risk, command, facts, no
   risk?: ApprovalRisk;
   /** what runs, whole */
   command?: string;
-  facts?: string;
+  /** the arguments, each with its name */
+  facts?: ReadonlyArray<readonly [{ text: string; known: boolean }, string]>;
   /** why it waits (a held note, the person's rule) */
   notes?: ReactNode;
   aside?: ReactNode;
@@ -114,7 +115,9 @@ export function ApprovalLineHead({ title, who, summary, risk, command, facts, no
           {who && <span>{who} · </span>}
           <span dir="auto" className="font-semibold text-ink" data-approval-title="">{title}</span>
           {line && <span data-approval-summary=""> · {line}</span>}
-          {facts && <span> · {facts}</span>}
+          {facts?.map(([name, value]) => (
+            <span key={name.text} data-approval-fact=""> · <span className="text-ink-tertiary">{t("approval.line.factName", { name: name.known ? name.text : name.text.charAt(0).toLocaleUpperCase() + name.text.slice(1) })}</span> {value}</span>
+          ))}
           <span className="sr-only">. {t("approval.card.reviewPending")}</span>
         </button>
         {command && <code className="block max-h-24 min-w-0 overflow-auto whitespace-pre-wrap break-all font-mono text-[12px]" data-approval-command="">{command}</code>}

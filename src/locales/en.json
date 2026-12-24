@@ -334,6 +334,7 @@
   "approval.action.allowAllReadOnlyHint": "Allows only the waiting requests that just read data",
   "approval.card.expiresIn": "Expires in {time}",
   "approval.card.reviewPending": "Review pending approval",
+  "approval.line.factName": "{name}:",
   "approval.line.fold": "Show as one line",
   "approval.line.open": "Show the whole request",
   "approval.action.allowOnce": "Allow once",

@@ -1194,8 +1194,11 @@ compositeur quand la carte du fil est sortie de l'écran est une seule ligne
 compacte, pas plus large qu'une bulle, par-dessus le fil : qui demande, quoi, sur
 quoi, avec les trois réponses. Un chevron l'ouvre en carte complète, ses mots
 ramènent à la carte du fil, et le mode Personnaliser la place à gauche, à droite
-ou la masque. Une proposition, une demande à lire en entier ou un brouillon X ne
-se répondent qu'une fois la carte ouverte.
+ou la masque : masquée, la carte entière reprend sa place, on peut toujours
+répondre. Les réponses restent sur la ligne pour les outils, les compétences, les
+routines, les profils et les configurations d'équipe. Une demande à lire en entier
+s'ouvre en carte, demande affichée, au premier appui. Une règle d'approbation, un
+lot de compétences et un brouillon X gardent la carte entière.
 
 ### 2.11 Utilisation
 

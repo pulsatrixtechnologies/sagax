@@ -302,22 +302,46 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
     : inline ? [commandLine, ...approvalFacts(view, commandLine).map(([, value]) => value)]
     : detailsOpen ? [visibleText] : [];
   const summary = written.some((whole) => saysAgain(view!.summary!, whole)) ? undefined : view?.summary;
+  const skillName = inline && card?.skillRequest && !batch?.length && <div className="break-words text-[13px] font-medium">{card.skillRequest.name}</div>;
+  // #2946: a short summary in the interface font; the complete text and a
+  // skill's SKILL.md behind one disclosure. The line draws the same one.
+  const proposalBody = proposal && (
+    <ProposalBody
+      key={stepperKey(pending)}
+      text={visibleText}
+      skillRequest={card?.skillRequest}
+      reviewPrint={reviewPrintOf(card)}
+      ariaLabel={
+        isSkillApproval(pending)
+          ? t("approval.aria.reviewSkill")
+          : isRoutineApproval(pending)
+            ? t("approval.aria.reviewRoutine")
+            : isProfileApproval(pending)
+              ? t("approval.aria.reviewProfile")
+              : isRuleApproval(pending)
+                ? t("approval.aria.reviewRule")
+              : t("approval.aria.reviewDetails")
+      }
+    />
+  );
   if (line) {
-    const facts = view ? approvalFacts(view, commandLine).map(([, value]) => value).join(" · ") : "";
     return (
       <CardRecordWords copies={card?.recordTexts}>
         <div role="region" aria-label={t("approval.aria.pending")}>
           <ApprovalLineHead
             title={<span aria-live="polite"><CardRecordText text={title} /></span>}
-            who={identity}
+            who={identity && !title.includes(identity) ? identity : undefined}
             summary={summary}
             risk={view?.risk}
             command={commandLine}
-            facts={facts}
+            facts={view ? approvalFacts(view, commandLine) : []}
             aside={controls}
             onJump={line.onJump}
             notes={<>
+              {skillName}
+              {proposalBody}
               {whoLine && <div>{whoLine}</div>}
+              {pending.parallelTitle && <div data-approval-parallel={pending.threadId}>{t("approval.parallelTask", { title: pending.parallelTitle })}</div>}
               {heldRule && <div data-held-by-rule="">{heldRule.label} {heldRule.target}</div>}
               {heldNote && <div data-approval-held>{heldNote}</div>}
               {card?.customRule && <CustomRuleNoticeLine notice={card.customRule} botId={bot?.id} />}
@@ -426,28 +450,8 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
           )}
         </div>
       )}
-      {inline && card?.skillRequest && !batch?.length && <div className="ms-[23px] mt-1 break-words text-[13px] font-medium">{card.skillRequest.name}</div>}
-      {proposal && (
-        // #2946: a short summary in the interface font; the
-        // complete text and a skill's SKILL.md behind one disclosure
-        <ProposalBody
-          key={stepperKey(pending)}
-          text={visibleText}
-          skillRequest={card?.skillRequest}
-          reviewPrint={reviewPrintOf(card)}
-          ariaLabel={
-            isSkillApproval(pending)
-              ? t("approval.aria.reviewSkill")
-              : isRoutineApproval(pending)
-                ? t("approval.aria.reviewRoutine")
-                : isProfileApproval(pending)
-                  ? t("approval.aria.reviewProfile")
-                  : isRuleApproval(pending)
-                    ? t("approval.aria.reviewRule")
-                  : t("approval.aria.reviewDetails")
-          }
-        />
-      )}
+      {skillName && <div className="ms-[23px] mt-1">{skillName}</div>}
+      {proposalBody}
       {heldRule && <div data-held-by-rule="" className="mt-2 text-[12px] text-ink-secondary">{heldRule.label} {heldRule.target}</div>}
       {heldNote && <div className="mt-2 text-[12px] text-ink-secondary" data-approval-held>{heldNote}</div>}
       {card?.reviewing && !card.answered && (

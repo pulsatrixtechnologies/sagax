@@ -11,7 +11,7 @@ import { useInterfaceLayout } from "@/lib/interface-layout";
 import { usePiecePosition } from "../ui-customize/UiCustomizeMode";
 import type { Bot } from "@/state/store";
 import { groupWaitingCards } from "../../../shared/waiting-items";
-import { InlineApproval } from "../InlineApproval";
+import { fitsApprovalLine, InlineApproval } from "../InlineApproval";
 import { WaitingCardFold } from "../WaitingCardFold";
 import type { PinnedWaiting } from "./PinnedWaitingCard";
 
@@ -133,11 +133,12 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set());
   const [openLines, setOpenLines] = useState<ReadonlySet<string>>(() => new Set());
   // Grok Bot (#9889): the floating copy is one line under the person's own
-  // placement; hidden from Customize, the card stays in the conversation only.
-  const compact = useInterfaceLayout().floatingApproval === "line";
+  // placement. Hidden from Customize, the line gives its place back to the
+  // whole card: hiding never takes away the way to answer (M-20261220-058).
   const place = usePiecePosition("approvalLine");
+  const compact = useInterfaceLayout().floatingApproval === "line" && place !== "hidden";
   const items = new Map(pinned.approvalItems.map((item) => [approvalSurfaceKey(item.pending.message, item.pending.threadId ?? item.item.threadId), item]));
-  useApprovalSurface(ref, compact && place === "hidden" ? [] : [...items.keys()], true);
+  useApprovalSurface(ref, [...items.keys()], true);
   const { locations, destinations, jumps } = useApprovalLocations();
   const dispatch = useStoreDispatch();
   const source = ref.current;
@@ -150,7 +151,7 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
   // the strip above the dock. A sheet that took the copy keeps the pill.
   // The chip exists only when there is a card to jump to.
   const oneSurface = Boolean(source && fallback.length > 0 && (!destination || destination.floating));
-  const lines = compact && !fallback.some(([key]) => openLines.has(key));
+  const lines = compact && !fallback.some(([key, item]) => openLines.has(key) || !fitsApprovalLine(item.pending));
   // a line is as tall as what it says: it never grows down to the field
   const { surfaceRef, bodyRef, drop, covers } = useSurfaceLift(oneSurface && !lines);
   const target = fallback.map(([key]) => jumps.get(key)).find(Boolean);
@@ -198,6 +199,7 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
               const key = approvalSurfaceKey(item.pending.message, item.pending.threadId ?? item.item.threadId);
               const open = openLines.has(key);
               const { pending } = item;
+              const folds = compact && oneSurface && fitsApprovalLine(pending);
               const botId = pending.message.from?.botId ?? item.item.botId;
               const bot = storeBots.find((candidate) => candidate.id === botId);
               const askedIn = pending.threadId ?? item.item.threadId;
@@ -209,8 +211,8 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
               return (
                 <InlineApproval key={item.key} pending={pending} threadId={askedIn} bot={bot} askerName={nameFor(item)}
                   fallback={{ cancel, source }} embedded={oneSurface}
-                  line={compact && oneSurface && !open ? { onJump: () => jumpTo(jumps.get(key)) } : undefined}
-                  fold={compact && oneSurface ? { open, onToggle: () => setOpenLines((was) => toggled(was, key)) } : undefined} />
+                  line={folds && !open ? { onJump: () => jumpTo(jumps.get(key)) } : undefined}
+                  fold={folds ? { open, onToggle: () => setOpenLines((was) => toggled(was, key)) } : undefined} />
               );
             };
             const head = group.visible.key;

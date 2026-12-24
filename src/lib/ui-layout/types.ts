@@ -135,6 +135,9 @@ export type RingPins = {
   contextUnder?: boolean;
   /** The two are drawn as one ring in a layout that has one. */
   joined?: boolean;
+  /** The order holds the context where a layout with one ring left it; the
+   * person never placed it, so a layout with two rings seats it by the model. */
+  contextByModel?: boolean;
 };
 
 export type ZoneLayout = {

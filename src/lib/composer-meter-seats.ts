@@ -15,6 +15,10 @@
 // new order would read differently for one of the two (the plan no longer at
 // a default place, the context no longer beside the model, the two no longer
 // side by side), what was seen is noted beside the order (`ringPins`).
+// The context has two places of its own until the person gives it one: before
+// the plan with one ring, by the model with two. So a move of the plan that
+// must keep the first writes it in the order and notes that the second still
+// holds (`ringPins.contextByModel`).
 import type { InterfaceLayout } from "./interface-layout";
 import type { RingPins, UiLayoutV1, ZoneLayout } from "./ui-layout/types";
 
@@ -57,21 +61,26 @@ function contextByModel(zone: ZoneLayout): ZoneLayout {
 
 const sidesOf = ({ order, left = 0 }: ZoneLayout) => [order.slice(0, left), order.slice(left)];
 
-/** The saved order has the context's own place, or its hiding. */
+/** The saved order holds the context, or its hiding. */
 const written = (zone: ZoneLayout) => zone.order.includes("context") || zone.hidden.includes("context");
+
+/** The person gave the context its place, or hid it: true in every layout. */
+const placed = (zone: ZoneLayout) => written(zone) && (!zone.ringPins?.contextByModel || zone.hidden.includes("context"));
+
+type Seen = Required<Omit<RingPins, "contextByModel">>;
 
 /** What the saved order alone says of the two, beyond their places in it.
  * `start`: the plan is drawn against the field, which decides what stands by
  * the model in a layout with two rings. */
-function read(zone: ZoneLayout, start?: boolean): Required<RingPins> {
+function read(zone: ZoneLayout, start?: boolean, byModel = zone.ringPins?.contextByModel): Seen {
   const planStart = !written(zone) && zone.order.includes("usage") && planAtDefault(zone);
   if (!written(zone)) return { planStart, contextUnder: true, joined: true };
   const drawn = (start ?? planStart) && zone.order.includes("usage") ? planToStart(zone) : zone;
-  return { planStart, contextUnder: meterSeats(sidesOf(drawn)).byModel !== null, joined: meterSeats(sidesOf(zone)).paired };
+  return { planStart, contextUnder: Boolean(byModel) || meterSeats(sidesOf(drawn)).byModel !== null, joined: meterSeats(sidesOf(zone)).paired };
 }
 
 /** The same, with what a past edit noted: what the person sees. */
-const seenAs = (zone: ZoneLayout): Required<RingPins> => ({ ...read(zone, zone.ringPins?.planStart), ...zone.ringPins });
+const seenAs = (zone: ZoneLayout): Seen & RingPins => ({ ...read(zone, zone.ringPins?.planStart), ...zone.ringPins });
 
 /** The plan is drawn against the field, away from its place in the order. */
 const startsPlan = (zone: ZoneLayout) => zone.order.includes("usage") && seenAs(zone).planStart;
@@ -80,8 +89,10 @@ const startsPlan = (zone: ZoneLayout) => zone.order.includes("usage") && seenAs(
  * A note that goes is cleared, not left out: a zone merged over the stored one
  * keeps every field it omits (shared/ui-layout.ts). */
 function pinned(zone: ZoneLayout, keep: RingPins): ZoneLayout {
-  const now = read(zone, keep.planStart);
-  const notes = Object.fromEntries(Object.entries(keep).filter(([key, value]) => now[key as keyof RingPins] !== value)) as RingPins;
+  const { contextByModel, ...views } = keep;
+  const now = read(zone, keep.planStart, Boolean(contextByModel));
+  const notes = Object.fromEntries(Object.entries(views).filter(([key, value]) => now[key as keyof Seen] !== value)) as RingPins;
+  if (contextByModel && zone.order.includes("context")) notes.contextByModel = true;
   if (Object.keys(notes).length) return { ...zone, ringPins: notes };
   return zone.ringPins ? { ...zone, ringPins: null } : zone;
 }
@@ -89,7 +100,10 @@ function pinned(zone: ZoneLayout, keep: RingPins): ZoneLayout {
 /** The zone with the context at its place, and the plan at the start where it shows there. */
 export function seatedZone(zone: ZoneLayout, meter: Meter): ZoneLayout {
   const start = meter === "two" && startsPlan(zone);
-  if (written(zone)) return start ? planToStart(zone) : zone;
+  if (written(zone)) {
+    const drawn = start ? planToStart(zone) : zone;
+    return meter === "two" && !placed(zone) ? contextByModel(take(drawn, "context")) : drawn;
+  }
   if (zone.hidden.includes("usage")) return { ...zone, hidden: [...zone.hidden, "context"] };
   if (meter === "one") {
     const at = zone.order.indexOf("usage");
@@ -108,26 +122,77 @@ const withBar = (layout: UiLayoutV1, bar: ZoneLayout): UiLayoutV1 =>
 export const seated = (layout: UiLayoutV1, meter: Meter): UiLayoutV1 => withBar(layout, seatedZone(layout.zones.composerBar, meter));
 
 /** The one answer to "did the person move or hide the context or the plan?". */
-const touchesMeter = (id: string) => id === "context" || id === "usage";
+const isRing = (id: string) => id === "context" || id === "usage";
 
 const withoutContext = (zone: ZoneLayout): ZoneLayout => ({ ...take(zone, "context"), hidden: zone.hidden.filter((id) => id !== "context") });
 
-/** `next`, edited from a view that drew the plan at the start, with the plan
- * back at its place in the saved order: on its side of the field and between
- * the same buttons, the one edited (`id`) aside. Among the places that answer,
- * the one that still reads as a default place, else the first. */
-function planBack(next: ZoneLayout, saved: ZoneLayout, id: string): ZoneLayout {
-  const without = take(next, "usage");
+/** `next` with `ring` where `like` has it: on its side of the field and
+ * between the same buttons, those in `aside` left out. Among the places that
+ * answer, the one that still reads as a default place of the plan, else the
+ * first. */
+function putBack(next: ZoneLayout, like: ZoneLayout, ring: string, aside: readonly string[]): ZoneLayout {
+  if (!like.order.includes(ring)) return next;
+  const without = take(next, ring);
   const left = without.left ?? 0;
-  const at = saved.order.indexOf("usage");
-  const onLeft = at < (saved.left ?? 0);
-  const before = new Set(saved.order.slice(0, at));
-  const kept = (entry: string) => entry !== id && saved.order.includes(entry);
-  const first = without.order.reduce((from, entry, index) => (kept(entry) && before.has(entry) ? index + 1 : from), onLeft ? 0 : left);
+  const at = like.order.indexOf(ring);
+  const onLeft = at < (like.left ?? 0);
+  const before = new Set(like.order.slice(0, at));
+  const kept = (entry: string) => !aside.includes(entry) && like.order.includes(entry);
+  // the side of the field comes first: a neighbour that crossed it never takes this one along
+  const [low, high] = onLeft ? [0, left] : [left, without.order.length];
+  const past = without.order.reduce((from, entry, index) => (kept(entry) && before.has(entry) ? index + 1 : from), low);
+  const first = Math.min(high, Math.max(low, past));
   const after = without.order.findIndex((entry) => kept(entry) && !before.has(entry));
-  const last = Math.max(first, Math.min(after < 0 ? without.order.length : after, onLeft ? left : without.order.length));
-  const places = Array.from({ length: last - first + 1 }, (_, step) => insert(without, "usage", first + step, onLeft ? "left" : "right"));
+  const last = Math.max(first, Math.min(after < 0 ? high : after, high));
+  const places = Array.from({ length: last - first + 1 }, (_, step) => insert(without, ring, first + step, onLeft ? "left" : "right"));
   return places.find(planAtDefault) ?? places[0]!;
+}
+
+/** The plan of `view` (moved, hidden or shown there), in an order that keeps
+ * the context where `zone` has it. */
+function planFrom(zone: ZoneLayout, view: ZoneLayout): ZoneLayout {
+  const moved = { ...zone, usagePlacement: view.usagePlacement };
+  const hidden = zone.hidden.filter((id) => id !== "usage");
+  if (view.hidden.includes("usage")) return { ...take(moved, "usage"), hidden: [...hidden, "usage"] };
+  return putBack({ ...moved, hidden }, view, "usage", ["context"]);
+}
+
+/** The plan shows above or under the box: one ring for both takes the context there. */
+const outOfBar = (zone: ZoneLayout) => (zone.usagePlacement ?? "inBar") !== "inBar" && !zone.hidden.includes("usage");
+
+/** The bar after a gesture on the context or the plan (`bar`, as the layout
+ * of the gesture draws it). The one the person did not touch stays where each
+ * layout showed it. */
+function ringEdit(saved: ZoneLayout, meter: Meter, id: string, bar: ZoneLayout): ZoneLayout {
+  // `bar` keeps the stored notes' field, so that a note that goes is cleared
+  const seen = seenAs(saved);
+  // the person places the context: its place is now the same everywhere. A
+  // plan drawn at the start goes back to its place in the saved order.
+  if (id === "context") {
+    return pinned(meter === "two" && startsPlan(saved) ? putBack(bar, saved, "usage", ["context"]) : bar, { planStart: seen.planStart, contextByModel: false });
+  }
+  // the context by the model is not where a layout with one ring has it
+  const byModel = !placed(saved);
+  const next = byModel && meter === "two" ? planFrom(seatedZone(saved, "one"), bar) : bar;
+  // what seating added goes again while the order reads the same without it,
+  // and while the two stand together out of the bar: never placed, the
+  // context goes on with the plan there
+  const bare = withoutContext(next);
+  const unnoted = { ...bare, ringPins: null };
+  const along = seen.joined && outOfBar(saved) && outOfBar(next);
+  if (byModel && (along || (same(seatedZone(unnoted, "one"), next) && (meter === "one" || same(seatedZone(unnoted, meter), bar))))) {
+    return pinned(bare, { contextUnder: seen.contextUnder, contextByModel: false });
+  }
+  return pinned(next, { contextUnder: seen.contextUnder, contextByModel: byModel });
+}
+
+/** The bar is drawn as `from` drew it (`drawn`: after the gesture, in its
+ * layout), and `from` shows the one not touched where it is seen now. */
+function undoes(from: ZoneLayout, saved: ZoneLayout, meter: Meter, id: string, drawn: ZoneLayout): boolean {
+  const other = (zone: ZoneLayout, view: Meter) => take(seatedZone(zone, view), id);
+  return same(seatedZone(from, meter), drawn)
+    && (["one", "two"] as const).every((view) => same(other(from, view), other(saved, view)))
+    && (id === "context" || seenAs(from).contextUnder === seenAs(saved).contextUnder);
 }
 
 /** One change of the message bar in the SAVED layout, as the person makes it
@@ -145,17 +210,24 @@ export function editMessageBar(layout: UiLayoutV1, meter: Meter, id: string, cha
   if (same(bar, shown)) return layout;
   const seen = seenAs(saved);
   const start = meter === "two" && startsPlan(saved);
-  if (touchesMeter(id)) {
+  // one step further, past what this view does not draw at its place
+  const further = () => {
+    const next = change(withBar(layout, bar)).zones.composerBar;
+    if (same(next, bar)) return false;
+    bar = next;
+    return true;
+  };
+  if (isRing(id)) {
+    // the context under the box is no landmark for a move of the plan
+    const under = id === "usage" && meter === "two" && seen.contextUnder;
+    while (under && same(take(bar, "context"), take(shown, "context"))) if (!further()) return layout;
+    const next = ringEdit(saved, meter, id, bar);
     const from = origin?.zones.composerBar;
-    if (from && same(seatedZone(from, meter), bar)) {
+    if (from && undoes(from, saved, meter, id, seatedZone(next, meter))) {
       const { ringPins: _noted, ...rest } = bar;
       return withBar(layout, { ...rest, ...from, usagePlacement: bar.usagePlacement });
     }
-    // side by side in a layout with one ring: the plan's place says it all
-    const bare = withoutContext(bar);
-    const next = meter === "one" && same(seatedZone(bare, meter), bar) ? bare : bar;
-    if (id === "usage") return withBar(layout, pinned(next, { contextUnder: seen.contextUnder }));
-    return withBar(layout, pinned(start ? planBack(next, saved, id) : next, { planStart: seen.planStart }));
+    return withBar(layout, next);
   }
   // what stands elsewhere than in the bar's order: a press must not spend itself on it
   const drawn = (zone: ZoneLayout) => {
@@ -164,13 +236,15 @@ export function editMessageBar(layout: UiLayoutV1, meter: Meter, id: string, cha
     if (start || (meter === "one" && written(saved) && seen.joined)) view = take(view, "usage");
     return view;
   };
-  while (same(drawn(bar), drawn(shown))) {
-    const further = change(withBar(layout, bar)).zones.composerBar;
-    if (same(further, bar)) return layout;
-    bar = further;
+  while (same(drawn(bar), drawn(shown))) if (!further()) return layout;
+  let next = written(saved) ? bar : withoutContext(bar);
+  // drawn by the model, the context goes back to where the order had it
+  if (meter === "two" && written(saved) && !placed(saved)) {
+    next = putBack(putBack(take(next, "usage"), saved, "context", [id, "usage"]), saved, "usage", [id]);
+  } else if (start) {
+    next = putBack(next, saved, "usage", [id]);
   }
-  const next = written(saved) ? bar : withoutContext(bar);
-  return withBar(layout, pinned(start ? planBack(next, saved, id) : next, seen));
+  return withBar(layout, pinned(next, seen));
 }
 
 export interface MeterSeats {

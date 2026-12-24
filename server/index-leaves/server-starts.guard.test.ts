@@ -34,7 +34,7 @@ const ASKS: Record<string, [starts: number, asks: number]> = {
   "routines/readiness-deps.ts": [6, 2],
   // ask: a run started again after a limit, the card check, the look into a failed routine, the comments of a published page.
   // The others: queues drained (the line says it), work handed out by an ordinary turn, the person's own sends and routines, and wrappers.
-  "index.ts": [28, 6],
+  "index.ts": [29, 6],
 };
 /** The same line starts again: the verdict saved on it is taken back. */
 const SAME_LINE: Record<string, number> = {

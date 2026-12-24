@@ -73,8 +73,17 @@ extension OptionCard {
     }
 
     /// A surface that cannot show the whole request (a banner, a widget, the
-    /// watch, the car) opens the chat instead of answering this card.
-    public var readBeforeAnswer: Bool { skillRequest != nil || reviewPrint != nil }
+    /// island, the car, a call) opens the chat instead of answering this card.
+    public var readBeforeAnswer: Bool { skillRequest != nil || reviewPrint != nil || wholeText != nil }
+
+    /// The same for a surface sure to show `room` characters: what it `draws`
+    /// may hold all that a yes covers, and then it answers.
+    public func readBeforeAnswer(draws: String, room: Int) -> Bool {
+        guard skillRequest == nil, reviewPrint == nil else { return true }
+        guard wholeText != nil else { return false }
+        let flat = { (text: String) in text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+        return draws.count > room || !flat(draws).contains(flat(subtitle))
+    }
 }
 
 // MARK: - Risk (lib/approval-describe.ts)
@@ -301,6 +310,9 @@ public struct ApprovalDecision: Hashable, Sendable {
     public var rule: String? = nil
     /// "folder" with `rule`: keep the card's folder rule, not the exact path.
     public var ruleScope: String? = nil
+    /// How much of the card's text was shown where it is answered
+    /// (`OptionCard.wholeText`).
+    public var shown: Int? = nil
 
     public init(
         requestId: String, behavior: String, message: String? = nil, reviewedSha256: String? = nil,
@@ -450,6 +462,8 @@ public enum ApprovalDockRules {
             rememberCommand: choice == .alwaysAllowCommand,
             alwaysAllowKey: choice == .alwaysAllowTool ? card.allowKey : nil
         )
+        // the dock and the watch have the card's text whole, in a block that scrolls
+        if allow { decision.shown = card.wholeText }
         if choice == .alwaysAllowRule, card.ownerRule != nil { decision.rule = "allow" }
         if choice == .alwaysAllowFolder, card.ownerRule != nil, card.ownerRuleFolder != nil {
             decision.rule = "allow"

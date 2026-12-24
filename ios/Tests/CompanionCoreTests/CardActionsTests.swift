@@ -232,6 +232,33 @@ final class CardActionsTests: XCTestCase {
         XCTAssertFalse(plain.readBeforeAnswer)
     }
 
+    /// A card whose words become the person's with their yes: the dock and the
+    /// watch have it whole and say so; a small place that does not opens the
+    /// chat, and one that has room for all of it answers.
+    func testAnAnswerSaysHowMuchOfTheCardWasShown() throws {
+        let message = try ask("w", tool: "agents__sagax_act", subtitle: "Nimbus · Tidy up", extra: #","wholeText":15"#)
+        let card = try XCTUnwrap(message.card)
+        XCTAssertEqual(card.wholeText, 15)
+        let pending = try XCTUnwrap(ApprovalDockRules.pendingApprovals([message]).first)
+        XCTAssertEqual(ApprovalDockRules.decision(.allowOnce, for: pending).shown, 15)
+        XCTAssertEqual(ApprovalDockRules.decision(.alwaysAllowRule, for: pending).shown, 15)
+        XCTAssertNil(ApprovalDockRules.decision(.deny, for: pending).shown)
+        XCTAssertFalse(ApprovalDockRules.answers(ApprovalDockRules.actions(for: pending, ownerOrAdmin: true, hasBot: true)).contains(.review), "no press more in the chat")
+        // widgets, the lock screen, the car and a call
+        XCTAssertTrue(card.readBeforeAnswer)
+        XCTAssertEqual(ChatUpdate.answerOptions(kind: .needsYou, card: card), [])
+        // the updates sheet and the island, by what they draw
+        let text = card.subtitle
+        XCTAssertFalse(card.readBeforeAnswer(draws: "Allow it?\n" + text.replacingOccurrences(of: " ", with: "\n"), room: 200))
+        XCTAssertTrue(card.readBeforeAnswer(draws: text, room: text.count - 1))
+        XCTAssertTrue(card.readBeforeAnswer(draws: String(text.dropLast()), room: 200))
+        // any other card as before, however long
+        let plain = try XCTUnwrap(try ask("p", tool: "Bash", extra: "").card)
+        XCTAssertFalse(plain.readBeforeAnswer)
+        XCTAssertFalse(plain.readBeforeAnswer(draws: "", room: 0))
+        XCTAssertNil(ApprovalDockRules.decision(.allowOnce, for: try XCTUnwrap(ApprovalDockRules.pendingApprovals([try ask("p", tool: "Bash", extra: "")]).first)).shown)
+    }
+
     func testARoutineRequestReadsBackIntoItsFields() {
         let text = RoutineRequestText("Action: Create routine\nName: \"Mail\\nSchedule: never\"\nRuns when email arrives.\n\nInstructions:\nFile it.\n\nInstructions:\nStill the instructions.")
         XCTAssertEqual(text.fields, [

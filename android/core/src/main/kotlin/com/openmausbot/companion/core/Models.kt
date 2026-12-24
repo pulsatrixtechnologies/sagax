@@ -108,6 +108,11 @@ data class OptionCard(
      * options and nothing can answer it; a fresh proposal is needed.
      */
     val expired: Boolean? = null,
+    /**
+     * On a card whose words become the person's with their yes: how many characters of its text that
+     * yes covers. The answer says it showed them (`shown`), else the computer does not take it.
+     */
+    val wholeText: Int? = null,
 ) {
     val isPending: Boolean get() =
         requestId != null && answered == null && dismissed != true && expired != true
@@ -121,7 +126,14 @@ data class OptionCard(
         get() = routineRequest?.takeIf { it.reviewFirst == true }?.let { it.shown.orEmpty() }
 
     /** A surface that cannot show the whole request opens the chat instead of answering. */
-    val readBeforeAnswer: Boolean get() = skillRequest != null || reviewPrint != null
+    val readBeforeAnswer: Boolean get() = readBeforeAnswer(draws = null)
+
+    /** The same for a surface that [draws] some text whole: it answers when that holds all that a yes covers. */
+    fun readBeforeAnswer(draws: String?): Boolean =
+        skillRequest != null || reviewPrint != null ||
+            (wholeText != null && (draws == null || !draws.onOneLine().contains(subtitle.onOneLine())))
+
+    private fun String.onOneLine(): String = trim().replace(Regex("\\s+"), " ")
 
     /**
      * A structured ask draws its own card: the model posed real questions with

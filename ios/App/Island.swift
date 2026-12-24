@@ -79,6 +79,8 @@ struct NeedsYouIsland: View {
     @State private var shown: ChatUpdate?
     @State private var dismissedCardIds = Set<String>()
     @State private var answering = false
+    /// Characters its lines surely hold, wide ones too.
+    private static let room = 60
     // The comet face is the costliest draw in the app. It earns a beat of
     // motion when the island appears; an approval left unattended overnight
     // must not keep a 30fps orbit running until morning.
@@ -135,7 +137,7 @@ struct NeedsYouIsland: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
 
                         if let card = shown.card, card.isPending {
-                            answers(card: card, chat: shown.chat)
+                            answers(card: card, chat: shown.chat, draws: [text.question, text.detail ?? ""].joined(separator: " "))
                         }
                     }
                     .padding(.horizontal, 20)
@@ -152,8 +154,8 @@ struct NeedsYouIsland: View {
     /// The answers, always on screen: two side by side, more stacked, up to
     /// the banner's own limit; past it, Open.
     @ViewBuilder
-    private func answers(card: OptionCard, chat: Chat) -> some View {
-        if card.readBeforeAnswer {
+    private func answers(card: OptionCard, chat: Chat, draws: String) -> some View {
+        if card.readBeforeAnswer(draws: draws, room: Self.room) {
             pill(String(localized: "Open chat to review"), refusal: false, color: chat.color) {
                 open(chat)
                 dismiss()
@@ -169,7 +171,7 @@ struct NeedsYouIsland: View {
                     Haptics.selection()
                     answering = true
                     Task {
-                        await session.answer(chat: chat, card: card, choice: option)
+                        await session.answer(chat: chat, card: card, choice: option, shown: card.wholeText)
                         answering = false
                         dismiss()
                     }

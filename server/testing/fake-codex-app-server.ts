@@ -55,8 +55,6 @@
 //                     unless set (an object fills in its fields, `filters` table
 //                     included); a non-object (null, false, []) is reported as-is.
 //   FAKE_CODEX_APPROVAL_REQUEST JSON {method, params} override in approval mode
-//   FAKE_CODEX_RUN_COMMANDS JSON array of commands: in approval mode, each is asked for in turn, as an item of its own,
-//                     and really runs, with sh in this process's folder, when it is approved
 //   FAKE_CODEX_ACCOUNT_EMAIL  synthetic ChatGPT identity (default ada@example.test)
 //   FAKE_CODEX_ACCOUNT_MODE   chatgpt (default) | api-key | none | unsupported | error | hang
 //   FAKE_CODEX_RESUME_ERROR   JSON-RPC error object to reject thread/resume
@@ -111,7 +109,7 @@
 //   FAKE_CODEX_USER_AGENT  initialize reply's userAgent (default codex_cli_rs/0.166.0)
 //
 // Keep this file dependency-free — it runs as a bare `node` subprocess.
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -548,15 +546,6 @@ const dump = () => {
   }
 };
 
-/** FAKE_CODEX_RUN_COMMANDS: what is still to be asked for. */
-let runsLeft: Array<{ id: string; command: string }> | undefined;
-function askNextRun(): void {
-  const next = runsLeft?.[0];
-  if (!next) { runsLeft = undefined; finishTurn(); return; }
-  const item = { id: next.id, type: "commandExecution", command: next.command, cwd: process.cwd(), status: "inProgress" };
-  notify("item/started", { item });
-  out({ jsonrpc: "2.0", id: 100, method: "item/commandExecution/requestApproval", params: { itemId: next.id, command: next.command, cwd: process.cwd() } });
-}
 const finishTurn = () => {
   notify("item/completed", { item: { id: "i1", type: "commandExecution", status: "completed", aggregatedOutput: "README.md\nAPI_KEY=codex-output-secret", exitCode: 0 } });
   notify("item/completed", { item: { id: "w1", type: "webSearch", status: "completed" } });
@@ -652,14 +641,6 @@ process.stdin.on("data", (chunk) => {
     // response to our own server->client request (approval decision)
     if ((msg.id === 100 || msg.id === 101) && (msg.result !== undefined || msg.error !== undefined)) {
       decision = msg.result ?? { error: msg.error };
-      if (runsLeft) {
-        const { id, command } = runsLeft.shift()!;
-        const approved = /^(?:accept|approved)/.test(String((decision as { decision?: unknown }).decision));
-        if (approved) spawnSync("/bin/sh", ["-c", command], { stdio: "ignore", timeout: 60_000 });
-        notify("item/completed", { item: { id, type: "commandExecution", command, cwd: process.cwd(), status: approved ? "completed" : "declined", aggregatedOutput: "", exitCode: approved ? 0 : 1 } });
-        askNextRun();
-        continue;
-      }
       if ((mode === "question" || mode === "multi-question" || mode === "empty-question") && process.env.FAKE_CODEX_ASK_HOLD === "1") {
         // Hold: completing the turn would start the driver's child-reap
         // timers, which freeze on a test's fake clock.
@@ -1370,9 +1351,6 @@ process.stdin.on("data", (chunk) => {
             dump();
             finishTurn();
           });
-        } else if (mode === "approval" && process.env.FAKE_CODEX_RUN_COMMANDS) {
-          runsLeft = (JSON.parse(process.env.FAKE_CODEX_RUN_COMMANDS) as string[]).map((one, index) => ({ id: `run-${index}`, command: one }));
-          askNextRun();
         } else if (mode === "approval" || mode === "windows-command") {
           const approvalCommand = mode === "windows-command" ? command : "rm -rf scratch";
           const approval = process.env.FAKE_CODEX_APPROVAL_REQUEST

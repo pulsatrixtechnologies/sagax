@@ -29,7 +29,7 @@ import { toolKeepSteps } from "../tools/tool-keep.ts";
 import { redactSecrets } from "../redact.ts";
 import { batchSaves } from "../save-batch.ts";
 import { capThreadLog, currentThreadLogCap } from "../threads/thread-log-rotation.ts";
-import { newId, type ProviderInstance, type RuntimeEvent, type RuntimeEventListener, type SendTurnInput } from "../contracts.ts";
+import { newId, type ProviderInstance, type RuntimeEvent, type RuntimeEventListener } from "../contracts.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { StreamLogMasks } from "./stream-log-mask.ts";
 import { SpecialTokenFilter } from "./special-token-filter.ts";
@@ -124,17 +124,6 @@ export const GATE_MAX_MS = 3_000;
 export type PublishHold = Promise<RuntimeEvent> & { maxMs?: number };
 export type PublishGate = (event: RuntimeEvent) => PublishHold | null;
 
-/** What stands around every turn of every engine: its start, each answer to what it asks, each event before anyone hears
- * it (server/index-leaves/settingsWatch.ts). */
-export interface TurnGuard {
-  /** The turn as it is to be sent, and what to do once its engine has it. */
-  starts(instance: ProviderInstance, input: SendTurnInput): { input: SendTurnInput; sent(): void };
-  /** A running call waits for the person on a card of the server's own. */
-  asks(threadId: string, requestId: string, item?: string): void;
-  answers(threadId: string, requestId: string, allowed: boolean): void;
-  passes(event: RuntimeEvent): RuntimeEvent;
-}
-
 export class EventBus {
   private listeners = new Set<RuntimeEventListener>();
   private unsubscribes = new Map<string, () => void>();
@@ -167,20 +156,6 @@ export class EventBus {
 
   setHeldRequests(held: HeldRequests | null): void {
     this.heldRequests = held;
-  }
-
-  private turnGuard: TurnGuard | null = null;
-
-  setTurnGuard(guard: TurnGuard | null): void {
-    this.turnGuard = guard;
-  }
-
-  /** The answer of a card the server holds a running call on, with no engine to ask (index-leaves/confirmHeldCard.ts). */
-  async heldCard<T>(threadId: string, requestId: string, answer: Promise<T>, allowed: (answer: T) => boolean): Promise<T> {
-    this.turnGuard?.asks(threadId, requestId);
-    const given = await answer;
-    this.turnGuard?.answers(threadId, requestId, allowed(given));
-    return given;
   }
 
   /** #3349 (L6): whether the turn on a thread mounted the speaker's own
@@ -235,22 +210,14 @@ export class EventBus {
    * approval expiry). A held id is the server's own request: it is answered
    * here and never reaches the engine; a held id nobody holds (an answer
    * after a restart) is "unavailable". Wrapped once per adapter, in place,
-   * so every caller that already holds the adapter goes through it. The start
-   * of a turn is wrapped with it, for the same reason. */
+   * so every caller that already holds the adapter goes through it. */
   private wrapRespond(instance: ProviderInstance) {
     const adapter = instance.adapter as ProviderInstance["adapter"] & { [HELD_WRAPPED]?: true };
     if (adapter[HELD_WRAPPED]) return;
     const original = adapter.respondToRequest.bind(adapter);
     adapter.respondToRequest = async (threadId, requestId, decision) => {
-      this.turnGuard?.answers(threadId, requestId, decision.behavior === "allow");
       if (!isHeldRequestId(requestId)) return original(threadId, requestId, decision);
       return this.heldRequests?.respond(threadId, requestId, decision) ?? "unavailable";
-    };
-    const send = adapter.sendTurn.bind(adapter);
-    adapter.sendTurn = async (input) => {
-      const turn = this.turnGuard?.starts(instance, input);
-      if (!turn) return send(input);
-      try { return await send(turn.input); } finally { turn.sent(); }
     };
     adapter[HELD_WRAPPED] = true;
   }
@@ -270,7 +237,7 @@ export class EventBus {
   private readonly specialTokens: SpecialTokenFilter;
 
   publish(event: RuntimeEvent) {
-    for (const clean of this.specialTokens.filter(this.turnGuard?.passes(event) ?? event)) this.publishClean(clean);
+    for (const clean of this.specialTokens.filter(event)) this.publishClean(clean);
   }
 
   private publishClean(event: RuntimeEvent) {

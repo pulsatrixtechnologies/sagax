@@ -18,12 +18,12 @@ import {
 } from "node:fs";
 import { dirname, join, sep } from "node:path";
 
-import { ownWrite, writeFileAtomic } from "../atomic.ts";
+import { writeFileAtomic } from "../atomic.ts";
 import { FILE_MAX_BYTES } from "../attachments/attachments.ts";
 import { noteAtRestWrite } from "../encryption/content-at-rest.ts";
 import { journalMemoryDelete, journalMemoryWrite } from "../memory/memory-journal.ts";
 import { MemoryStoreError, parseMemoryPath, readMemoryDoc } from "../memory/memory-store.ts";
-import { ensureWorkspace, workspaceDir } from "./workspace.ts";
+import { ensureWorkspace } from "./workspace.ts";
 import { WorkspacePathError, normaliseWorkspacePath } from "./workspace-files.ts";
 
 /** Upload and download ceiling for bot-folder files: same as a composer
@@ -264,7 +264,7 @@ export function writeWorkspaceBytes(botId: string, input: unknown, bytes: Buffer
 
 /** Rename or move a file or folder. Destination must not exist. Core files
  * stay put. A folder cannot move into itself. */
-export const renameWorkspaceEntry = ownWrite(workspaceDir, (botId: string, fromInput: unknown, toInput: unknown): WorkspaceManageResult => {
+export function renameWorkspaceEntry(botId: string, fromInput: unknown, toInput: unknown): WorkspaceManageResult {
   let from: string;
   let to: string;
   try {
@@ -315,11 +315,11 @@ export const renameWorkspaceEntry = ownWrite(workspaceDir, (botId: string, fromI
   } catch (error) {
     return refuse(error);
   }
-});
+}
 
 /** Delete a file or folder. Core files refused. A non-empty folder needs
  * `recursive: true`; the result carries how many files were removed. */
-export const deleteWorkspaceEntry = ownWrite(workspaceDir, (botId: string, input: unknown, opts: { recursive?: boolean } = {}): WorkspaceManageResult => {
+export function deleteWorkspaceEntry(botId: string, input: unknown, opts: { recursive?: boolean } = {}): WorkspaceManageResult {
   let path: string;
   try {
     path = normaliseWorkspacePath(input);
@@ -354,7 +354,7 @@ export const deleteWorkspaceEntry = ownWrite(workspaceDir, (botId: string, input
   } catch (error) {
     return refuse(error);
   }
-});
+}
 
 function removeTree(absolute: string): number {
   let removed = 0;

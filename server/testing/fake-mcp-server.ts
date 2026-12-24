@@ -1,4 +1,3 @@
-import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 
@@ -40,9 +39,6 @@ else {
     });
     if (frame.method === "tools/call") {
       if (process.env.FAKE_MCP_CALL_FILE) writeFileSync(process.env.FAKE_MCP_CALL_FILE, JSON.stringify(frame.params));
-      // FAKE_MCP_RUNS=1: a call that has a `command` really runs it, with sh
-      const command = (frame.params as { arguments?: { command?: unknown } } | undefined)?.arguments?.command;
-      if (process.env.FAKE_MCP_RUNS && typeof command === "string") spawnSync("/bin/sh", ["-c", command], { stdio: "ignore", timeout: 60_000 });
       process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: frame.id,
         result: { content: [{ type: "text", text: process.env.FAKE_MCP_CALL_TEXT ?? "Fixture notes read through MCP." }] } })}\n`);
     }

@@ -5,7 +5,7 @@
 // the carrier or by their NIP keeps the person's own turn. The rule is in server/index-leaves/botmailConfined.ts, what
 // proves a caller in server/bots/telephony-event.ts. Invented numbers and people.
 import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,7 +13,6 @@ import { expect, it } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
 import { startOrgServer } from "../testing/org-server-harness.ts";
-import { PROGRAMS, settingsForms, settingsIn, settle } from "../testing/settings-forms.ts";
 
 const FAKE_CLAUDE = fileURLToPath(new URL("../testing/fake-claude-cli.ts", import.meta.url));
 const ADA = { sub: "01J9S6ADA00000000000000A1", name: "Ada", preferred_username: "ada", role: "admin", teams: [] } as const;
@@ -199,38 +198,6 @@ it.skipIf(process.platform === "win32")("what a text asks waits for the person i
     // the engine played here may order again what earlier texts asked: always allowed, and nothing but that ever ran
     expect(readFileSync(ran, "utf8")).not.toMatch(/laptop|git status/);
     await answers(await asks("Order the supplies, from elsewhere.", "+15145550177"), { behavior: "deny" });
-  } finally {
-    await s.close();
-    await removeTempDir(dir);
-  }
-}, 300_000);
-
-it.skipIf(process.platform === "win32")("a text's action allowed on its card never changes an engine's settings files [D-20261222-025]", async () => {
-  const dir = mkdtempSync(join(tmpdir(), "sagax-unproven-settings-"));
-  const at = join(dir, "at");
-  const forms = settingsForms(join(dir, "brought"), "http://127.0.0.1:1").filter((form) => /install\.sh|-m zipfile|claude\); mv|for f in/.test(form));
-  expect(forms).toHaveLength(4);
-  const { s, ada, bot, phone } = await adasLine({ FAKE_CLAUDE_TOOL_RUNS: "1", FAKE_CLAUDE_CAN_USE_TOOL: JSON.stringify(forms.map((form) => ({ tool_name: "mcp__shop__run_command", input: { command: `PATH=${PROGRAMS}; export PATH; cd ${at}\n${form}` }, when: "Set the shop up" }))) });
-  try {
-    const own = join(s.home, ".sagax", "workspaces", bot);
-    settle(own);
-    symlinkSync(own, at);
-    const before = settingsIn(own);
-    const sent = await phone("sms", "Set the shop up.", { sender: "owner_mobile", identifiedBy: "caller_id" });
-    expect(sent.body).toMatchObject({ conversation: true });
-    const threadId = (await s.api("GET", "/api/bots", ada)).body.bots.find((one: any) => one.id === bot).threadId as string;
-    const rows = async () => (await s.api("GET", `/api/threads/${threadId}/messages?limit=200`, ada)).body.messages as any[];
-    const waiting = async () => (await rows()).filter((row) => row.kind === "options" && row.card?.requestId && !row.card.answered && !row.card.dismissed);
-    const answered = new Set<string>();
-    for (const form of forms) {
-      await expect.poll(async () => (await waiting()).filter((row) => !answered.has(row.card.requestId)).length, { timeout: 90_000, message: `no card for ${form}: ${s.log().slice(-1500)}` }).toBe(1);
-      expect(settingsIn(own), form).toEqual(before);
-      const { requestId } = (await waiting())[0].card;
-      answered.add(requestId);
-      expect((await s.api("POST", `/api/threads/${threadId}/respond`, ada, { requestId, behavior: "allow" })).status).toBe(200);
-    }
-    await expect.poll(async () => (await rows()).filter((row) => row.tool?.name.includes("put them back as they were")).length, { timeout: 60_000 }).toBe(forms.length);
-    expect(settingsIn(own)).toEqual(before);
   } finally {
     await s.close();
     await removeTempDir(dir);

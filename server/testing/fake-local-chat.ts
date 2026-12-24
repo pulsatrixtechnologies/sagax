@@ -15,8 +15,6 @@ export interface FakeLocalChatOptions {
   /** Request a tool instead of answering with text. */
   toolCall?: string;
   toolArguments?: Record<string, unknown>;
-  /** Several, one after the other as each is answered, then the reply. */
-  toolCalls?: Array<{ name: string; arguments: Record<string, unknown> }>;
   /** wait before the first piece (ms) */
   firstPieceMs?: number;
   /** thinking streamed before the answer */
@@ -103,18 +101,16 @@ export async function startFakeLocalChat(options: FakeLocalChatOptions = {}): Pr
     await wait(options.firstPieceMs ?? 0);
     if (closed) return;
     if (options.thinking) send({ reasoning_content: options.thinking });
-    const answered = (body.messages ?? []).filter(({ role }) => role === "tool").length;
-    const call = options.toolCall ? { name: options.toolCall, arguments: options.toolArguments ?? {} } : options.toolCalls?.[answered];
-    if (call) {
-      send({ tool_calls: [{ index: 0, id: `call_${answered + 1}`, type: "function", function: { name: call.name, arguments: JSON.stringify(call.arguments) } }] });
+    if (options.toolCall) {
+      send({ tool_calls: [{ index: 0, id: "call_1", type: "function", function: { name: options.toolCall, arguments: JSON.stringify(options.toolArguments ?? {}) } }] });
     }
-    const words = call ? [] : (options.reply?.(body) ?? DEFAULT_REPLY).split(/(?<= )/);
+    const words = options.toolCall ? [] : (options.reply?.(body) ?? DEFAULT_REPLY).split(/(?<= )/);
     for (const word of words) {
       if (closed) return;
       send({ content: word });
       if (options.pieceMs) await wait(options.pieceMs);
     }
-    send({}, call ? "tool_calls" : "stop");
+    send({}, options.toolCall ? "tool_calls" : "stop");
     res.write(`data: ${JSON.stringify({ model, choices: [], usage: { prompt_tokens: 120, completion_tokens: words.length } })}\n\n`);
     res.end("data: [DONE]\n\n");
   });

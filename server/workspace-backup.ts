@@ -65,8 +65,8 @@ const EXCLUDED = new Set([
   // (server/engines/engine-transcripts.ts): this machine's bookkeeping
   ENGINE_PURGE_FILE, ENGINE_PURGE_DONE,
   ".openmausbot-server-child", "environment-id", "sessions.json", "tunnel-account.json",
-  // what a confined turn asked and nobody answered yet, and what it had put in place of an engine's settings
-  "team-computers.json", "confined-writes.json", "set-aside",
+  // what a confined turn asked and nobody answered yet
+  "team-computers.json", "confined-writes.json",
   // Identity provider grants (server/auth/idp-session.ts): bound to this server's
   // sessions, which are never carried over either.
   "idp-grants.enc", "idp-grants.key",

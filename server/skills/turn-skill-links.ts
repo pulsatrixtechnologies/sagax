@@ -3,7 +3,7 @@
 import { createHash } from "node:crypto";
 import { lstatSync, mkdirSync, readFileSync, readlinkSync, symlinkSync, unlinkSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
-import { ownWrite, writeFileAtomicIfChanged } from "../atomic.ts";
+import { writeFileAtomicIfChanged } from "../atomic.ts";
 import { isSkillName } from "../../shared/skill-md.ts";
 import { engineWorksInFiles } from "../../shared/capabilities.ts";
 import type { DiscoveredSkill } from "./skill-discovery.ts";
@@ -52,7 +52,7 @@ function linkTarget(path: string): string | undefined {
 /** Called before dispatch on the actual engine, including a backup. Only
  * app-owned task folders receive links; an explicit project cwd is untouched.
  * Other cwd choices still use the same inventory's file paths in the prompt. */
-export const syncTurnSkillLinks = ownWrite((workspace: string) => workspace, (workspace, stateRoot: string, skills: readonly TurnSkillLink[]): void => {
+export function syncTurnSkillLinks(workspace: string, stateRoot: string, skills: readonly TurnSkillLink[]): void {
   if (!directory(workspace)) return;
   const record = join(stateRoot, createHash("sha256").update(resolve(workspace)).digest("hex") + ".json");
   let previous: Record<string, string> = {};
@@ -98,4 +98,4 @@ export const syncTurnSkillLinks = ownWrite((workspace: string) => workspace, (wo
   }
   mkdirSync(stateRoot, { recursive: true, mode: 0o700 });
   writeFileAtomicIfChanged(record, JSON.stringify(managed), { mode: 0o600 });
-});
+}

@@ -1,6 +1,5 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { beforeOwnWrite } from "../atomic.ts";
 import { forgetStoredConfig } from "../config.ts";
 import { mountSettingsReload } from "../config-reload.ts";
 import { parseStoredConfigPath } from "../config-stored-path.ts";
@@ -12,7 +11,7 @@ export function mountHostSettingsReload(dataDir: string, host: SettingsReloadHos
     ...host,
     file: join(dataDir, "config.json"),
     exists: existsSync,
-    read: (file) => readFileSync(beforeOwnWrite(file), "utf8"),
+    read: (file) => readFileSync(file, "utf8"),
     parse(value) {
       const parsed = parseStoredConfigPath(value);
       return parsed.ok ? { ok: true, config: { ...parsed.config } } : parsed;

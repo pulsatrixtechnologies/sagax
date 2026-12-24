@@ -52,7 +52,7 @@ import {
 import { dirname, join, relative, resolve } from "node:path";
 import { z } from "zod";
 
-import { ownWrite, writeFileAtomic, writeFileAtomicIfChanged } from "../atomic.ts";
+import { writeFileAtomic, writeFileAtomicIfChanged } from "../atomic.ts";
 import type { MigratableSkillCopy } from "./migratable-skill.ts";
 import { unshadowedNativeSkills } from "./skill-visibility.ts";
 import { recordUses } from "./skill-usage.ts";
@@ -489,10 +489,10 @@ function removeNativeLinksForUnsafeSkillsRoot(
 /** Recreate the native-discovery links from the manifest. Links, not copies,
  * so disable/remove has exactly one source of truth; junctions on Windows
  * because directory symlinks there need privileges junctions do not. */
-export const syncSkillLinks = ownWrite(workspaceDir, (
+export function syncSkillLinks(
   botId: string,
   options: { beforeRemove?: (link: string) => void; excludeNames?: ReadonlySet<string> } = {},
-): void => {
+): void {
   const root = workspaceDir(botId);
   const previouslyManaged = readManagedLinks(botId);
   // A bot can edit its workspace. Never follow a replaced skills root while
@@ -561,7 +561,7 @@ export const syncSkillLinks = ownWrite(workspaceDir, (
   } catch {
     // Native discovery is a repairable projection of the protected manifest.
   }
-});
+}
 
 export interface SkillListing {
   disableModelInvocation?: true;
@@ -655,13 +655,13 @@ export function readSkillFile(botId: string, name: string): string | null {
 }
 
 /** The whole folder comes in, within the limits; what is left out is reported in `skippedFiles`. */
-export const installSkill = ownWrite(workspaceDir, (
+export function installSkill(
   botId: string,
   source: string,
   files: readonly SkillFolderFile[],
-  github?: GitHubSkillOrigin, enabled: boolean = false,
+  github?: GitHubSkillOrigin, enabled = false,
   addition?: { authorName?: string; template?: boolean },
-): SkillListing | { error: string } => {
+): SkillListing | { error: string } {
   const folder = prepareSkillFolder(files);
   if ("error" in folder) return folder;
   const { skillMd: content, parsed, warnings, skipped } = folder;
@@ -677,24 +677,24 @@ export const installSkill = ownWrite(workspaceDir, (
     by: "person", authorName: addition.authorName, before: null, after: content,
   });
   return added;
-});
+}
 
 /** The organization library's path: a skill the organization's Admin
  * published arrives switched ON (the Admin is the review), with the install
  * stamp that lets the library find it again. `source` is chosen by the
  * caller (`org:<ref>@<release>`), never read from the package. */
-export const installOrgSkill = ownWrite(workspaceDir, (
+export function installOrgSkill(
   botId: string,
   source: string,
   skillMd: string,
   stamp: SkillPackageStamp,
-): SkillListing | { error: string } => {
+): SkillListing | { error: string } {
   if (!source.startsWith("org:")) return { error: "organization skills need an org: source" };
   const prepared = preparedSkillFiles(skillMd);
   if ("error" in prepared) return prepared;
   if (prepared.parsed.name !== stamp.key) return { error: `the skill is named "${prepared.parsed.name}", not "${stamp.key}"` };
   return installPreparedSkill(botId, source, prepared, { enabled: true, package: { ...stamp } });
-});
+}
 
 /** A bot's skills that an organization install added, with their stamps. */
 export function skillPackageStamps(botId: string): Array<{ name: string; enabled: boolean; stamp: SkillPackageStamp }> {
@@ -703,7 +703,7 @@ export function skillPackageStamps(botId: string): Array<{ name: string; enabled
     : []);
 }
 
-export const setSkillEnabled = ownWrite(workspaceDir, (botId: string, name: string, enabled: boolean): SkillListing | { error: string } => {
+export function setSkillEnabled(botId: string, name: string, enabled: boolean): SkillListing | { error: string } {
   if (!isSkillName(name)) return { error: "invalid skill name" };
   const manifest = readManifest(botId);
   const entry = manifest[name];
@@ -715,16 +715,16 @@ export const setSkillEnabled = ownWrite(workspaceDir, (botId: string, name: stri
   writeManifest(botId, manifest);
   syncSkillLinks(botId);
   return skillListing(botId, name, entry);
-});
+}
 
 /** Person-UI Accept: re-sign the stored SKILL.md hash to the given bytes
  * (already on disk). Enablement stays as it was; a blocked skill can be
  * turned on after this without a second review. */
-export const resignBotSkill = ownWrite(workspaceDir, (
+export function resignBotSkill(
   botId: string,
   name: string,
   text: string,
-): SkillListing | { error: string; status: number } => {
+): SkillListing | { error: string; status: number } {
   if (!isSkillName(name)) return { error: "invalid skill name", status: 400 };
   if (Buffer.byteLength(text, "utf8") > SKILL_FILE_MAX_BYTES) {
     return { error: `SKILL.md is larger than ${SKILL_FILE_MAX_BYTES / 1024}KB`, status: 413 };
@@ -741,16 +741,16 @@ export const resignBotSkill = ownWrite(workspaceDir, (
   writeManifest(botId, manifest);
   syncSkillLinks(botId);
   return skillListing(botId, name, entry);
-});
+}
 
 /** Person-UI Save of a private bot skill: write SKILL.md, update the
  * reviewed hash (the save is the review), optionally rename. Organization
  * package skills stay read-only here. */
-export const updateBotSkillByPerson = ownWrite(workspaceDir, (
+export function updateBotSkillByPerson(
   botId: string,
   name: string,
   input: { text: string; authorName?: string; by?: SkillChangeAuthor; gist?: string },
-): { skill: SkillListing; renamedFrom?: string } | { error: string; status: number } => {
+): { skill: SkillListing; renamedFrom?: string } | { error: string; status: number } {
   if (!isSkillName(name)) return { error: "invalid skill name", status: 400 };
   if (Buffer.byteLength(input.text, "utf8") > SKILL_FILE_MAX_BYTES) {
     return { error: `SKILL.md is larger than ${SKILL_FILE_MAX_BYTES / 1024}KB`, status: 413 };
@@ -830,7 +830,7 @@ export const updateBotSkillByPerson = ownWrite(workspaceDir, (
   syncSkillLinks(botId);
   remember(name);
   return { skill: skillListing(botId, name, next) };
-});
+}
 
 function removeReviewedRevision(botId: string, revision: string, sha256: string): void {
   const root = existingSkillsRoot(botId);
@@ -892,7 +892,7 @@ function removeReviewedRevisionsNamed(botId: string, name: string): void {
 /** #4504: update a skill imported from GitHub with the folder read again
  * from its source. Its switch stays; the installed copy is set aside first
  * and put back, with its manifest entry, when the new one cannot be stored. */
-export const replaceImportedSkill = ownWrite(workspaceDir, (
+export function replaceImportedSkill(
   botId: string,
   name: string,
   source: string,
@@ -900,7 +900,7 @@ export const replaceImportedSkill = ownWrite(workspaceDir, (
   github: GitHubSkillOrigin | undefined,
   /** the store step (a test makes it fail to see the restore) */
   install: typeof installPreparedSkill = installPreparedSkill,
-): SkillListing | { error: string } => {
+): SkillListing | { error: string } {
   if (!isSkillName(name)) return { error: "invalid skill name" };
   const manifest = readManifest(botId);
   const entry = manifest[name];
@@ -937,9 +937,9 @@ export const replaceImportedSkill = ownWrite(workspaceDir, (
   if (hadFolder) rmSync(aside, { recursive: true, force: true });
   syncSkillLinks(botId);
   return installed;
-});
+}
 
-export const removeSkill = ownWrite(workspaceDir, (botId: string, name: string): { removed: true } | { error: string } => {
+export function removeSkill(botId: string, name: string): { removed: true } | { error: string } {
   if (!isSkillName(name)) return { error: "invalid skill name" };
   const manifest = readManifest(botId);
   const entry = manifest[name];
@@ -964,7 +964,7 @@ export const removeSkill = ownWrite(workspaceDir, (botId: string, name: string):
   }
   removeReviewedRevisionsNamed(botId, name);
   return { removed: true };
-});
+}
 
 export type StagedSkillAction = "create" | "update";
 
@@ -1495,11 +1495,11 @@ export function rejectStagedSkillWrite(
  * the user's latest enabled/disabled choice. `onApplied` settles the durable
  * approval card before the stage is deleted, making a restart between those
  * operations safe to replay through appliedStageId. */
-export const applyStagedSkillWrite = ownWrite(workspaceDir, (
+export function applyStagedSkillWrite(
   botId: string,
   id: string,
   options: { expectedSha256?: string; onApplied?: (skill: SkillListing) => void; historyBy?: SkillChangeAuthor } = {},
-): SkillListing | { error: string } => {
+): SkillListing | { error: string } {
   const store = readStaged(botId);
   const staged = store.writes[id];
   if (!staged) {
@@ -1545,7 +1545,7 @@ export const applyStagedSkillWrite = ownWrite(workspaceDir, (
   delete store.writes[id];
   writeStaged(botId, store);
   return installed;
-});
+}
 
 /** Full Access uses the same exact-content apply path. Once installed, a
  * receipt or staging-cleanup failure must not tell the caller to apply again. */
@@ -1575,10 +1575,10 @@ export function applySkillWriteWithReceipt(
  * is removed; an update gets the SKILL.md it replaced back, as a fresh
  * revision through the same stage and apply path. Only while the skill is
  * exactly as that write left it; otherwise `stale`, and nothing changes. */
-export const undoSkillWrite = ownWrite(workspaceDir, (
+export function undoSkillWrite(
   botId: string,
   write: { stagedId: string; name: string; action: StagedSkillAction; previous?: { skillMd: string; source: string } },
-): { undone: true } | { stale: true } | { error: string } => {
+): { undone: true } | { stale: true } | { error: string } {
   const entry = readManifest(botId)[write.name];
   if (!entry || entry.appliedStageId !== write.stagedId || !installedLearnedSkillMatches(botId, write.name, entry)) {
     return { stale: true };
@@ -1602,19 +1602,19 @@ export const undoSkillWrite = ownWrite(workspaceDir, (
     return applied;
   }
   return { undone: true };
-});
+}
 
 /** Put back one version of a skill from its history (#2610): the text the
  * skill had right after that change (`side: "after"`) or right before it
  * (`side: "before"`). A learned skill goes through the same stage and apply
  * path as the bot's own writes; another private skill is saved as the person
  * would. Either way the restore is itself a new version, so it can be undone. */
-export const restoreSkillVersion = ownWrite(workspaceDir, (
+export function restoreSkillVersion(
   botId: string,
   name: string,
   versionId: string,
   side: "before" | "after" = "after",
-): { skill: SkillListing } | { error: string; status: number } => {
+): { skill: SkillListing } | { error: string; status: number } {
   const version = listSkillHistory(botId, name).find((item) => item.id === versionId);
   if (!version) return { error: "no such version of this skill", status: 404 };
   const text = side === "before" ? version.before : version.after;
@@ -1643,7 +1643,7 @@ export const restoreSkillVersion = ownWrite(workspaceDir, (
   if ("error" in saved) return saved;
   if (saved.renamedFrom) return { error: "that version has a different name: rename the skill back first", status: 409 };
   return { skill: saved.skill };
-});
+}
 
 /** The skills block appended to a bot's system prompt: enabled skills only,
  * index lines only — the same progressive-disclosure shape the spec asks
@@ -1986,7 +1986,7 @@ export function listMigratableSkills(botId: string): MigratableSkillCopy[] {
 /** Drop manifest entries the migration has archived. The caller archives
  * the bytes first and passes the sha256 it read, so a skill that changed
  * between read and removal is left untouched. */
-export const removeManifestEntry = ownWrite(workspaceDir, (botId: string, name: string, expectSha256: string): { removed: true } | { error: string } => {
+export function removeManifestEntry(botId: string, name: string, expectSha256: string): { removed: true } | { error: string } {
   if (!isSkillName(name)) return { error: "invalid skill name" };
   const manifest = readManifest(botId);
   const entry = manifest[name];
@@ -1998,7 +1998,7 @@ export const removeManifestEntry = ownWrite(workspaceDir, (botId: string, name: 
   writeManifest(botId, manifest);
   syncSkillLinks(botId);
   return { removed: true };
-});
+}
 
 /** A bot's skills manifest as stored (enablement, provenance, hashes), for
  * the bot package (server/bots/bot-zip.ts). The SKILL.md files themselves live
@@ -2010,7 +2010,7 @@ export function skillManifestForExport(botId: string): Record<string, unknown> {
 /** Restore a manifest from a bot package: every valid entry lands switched
  * off; the caller turns on what was on with setSkillEnabled, which checks
  * each SKILL.md against its recorded hash first. Answers the names kept. */
-export const restoreSkillManifest = ownWrite(workspaceDir, (botId: string, value: unknown): string[] => {
+export function restoreSkillManifest(botId: string, value: unknown): string[] {
   const parsed = skillManifestSchema.safeParse(value);
   if (!parsed.success) return [];
   const manifest: SkillManifest = {};
@@ -2019,10 +2019,10 @@ export const restoreSkillManifest = ownWrite(workspaceDir, (botId: string, value
   }
   writeManifest(botId, manifest);
   return Object.keys(manifest).sort();
-});
+}
 
 /** Migration archives contain only SKILL.md. Use the private install transaction and keep any newer copy. */
-export const restoreArchivedSkill = ownWrite(workspaceDir, (botId: string, name: string, content: string, entry: SkillManifestEntry): void => {
+export function restoreArchivedSkill(botId: string, name: string, content: string, entry: SkillManifestEntry): void {
   const manifest = readManifest(botId);
   const current = manifest[name];
   const parsed = skillManifestEntrySchema.parse(current ?? entry);
@@ -2036,4 +2036,4 @@ export const restoreArchivedSkill = ownWrite(workspaceDir, (botId: string, name:
     writeManifest(botId, manifest);
   });
   syncSkillLinks(botId);
-});
+}

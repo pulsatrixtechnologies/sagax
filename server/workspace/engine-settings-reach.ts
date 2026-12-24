@@ -1,9 +1,11 @@
-/** The first guard of the engines' settings files (engine-settings-files.ts): whether what a confined turn asks to do
- * PLAINLY changes one, whatever the engine and whatever the way: a file tool, a tool of another server, a command. It is
+/** Whether what a confined turn asks to do
+ * PLAINLY changes an engine's settings file (engine-settings-files.ts), whatever the engine and whatever the way: a file
+ * tool, a tool of another server, a command. It is
  * decided on what is really written or run: the paths as the disk resolves them, every argument of the call whole, the
  * command as the shell reads it. Such a request is refused at once, with no card. What it cannot read to its end (a value
- * only the shell knows, an archive, a program, a call with no argument told) is no reason to refuse: it asks as any other,
- * and what it did is looked at once it is done (engine-settings-watch.ts). */
+ * only the shell knows, an archive, a program, a call with no argument told) is no reason to refuse: it asks as any other.
+ * KNOWN LIMIT: allowed on that card, such a request can still change one of these files. Holding every form takes a barrier
+ * of the operating system around what the turn starts (#10463); until then this reader is all there is. */
 import { readFileSync, statSync } from "node:fs";
 import { basename, resolve } from "node:path";
 

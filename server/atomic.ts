@@ -27,24 +27,6 @@ import {
 } from "node:fs";
 import { ensureOwnerOnlyAcl, modeRequestsOwnerOnly } from "./owner-only-acl.ts";
 
-/** Told of what this process writes itself, so that who watches a file against everyone else (server/workspace/
- * engine-settings-watch.ts) knows it for Sagax's own. */
-export interface OwnWrites {
-  /** A file is about to be read, to be written again from what it holds. */
-  looks(path: string): void;
-  /** A file, or a folder, was written. */
-  wrote(path: string): void;
-  /** Several writes that make one, at or below a path. */
-  writes<T>(path: string, write: () => T): T;
-}
-let ownWrites: OwnWrites | undefined;
-export const tellOwnWrites = (to: OwnWrites | undefined): void => { ownWrites = to; };
-export const beforeOwnWrite = (path: string): string => { ownWrites?.looks(path); return path; };
-export const afterOwnWrite = (path: string): void => ownWrites?.wrote(path);
-/** A function whose first argument says whose folder it writes in, as one write of Sagax's own. */
-export const ownWrite = <Id, A extends unknown[], R>(folder: (id: Id) => string, write: (id: Id, ...rest: A) => R) => (id: Id, ...rest: A): R =>
-  ownWrites ? ownWrites.writes(folder(id), () => write(id, ...rest)) : write(id, ...rest);
-
 export type AtomicWriteOptions = {
   mode?: number;
   /** false skips the fsync. Default true. */
@@ -111,7 +93,6 @@ export function writeFileAtomic(path: string, data: string | NodeJS.ArrayBufferV
     // the final path after the rename so the private file is never left with
     // an inherited Everyone grant from a shared parent folder.
     if (modeRequestsOwnerOnly(options.mode)) ensureOwnerOnlyAcl(path);
-    ownWrites?.wrote(path);
   } catch (e) {
     if (fd !== null) {
       try {

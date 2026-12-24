@@ -134,7 +134,8 @@ enum Theme {
     /// track is the bot's colour, with the setting off as well as on.
     private static var switches: SwitchColors {
         // read while SwiftUI draws, on the main actor (as BubbleColor.botReply)
-        let name = MainActor.assumeIsolated { ThemeStore.shared.openBotColor }
+        // (Duet's first screen always is a bot's chat: its switches keep its one accent)
+        let name = isDuet ? nil : MainActor.assumeIsolated { ThemeStore.shared.openBotColor }
         let bot = name.flatMap { MausColors.hex(for: $0) }.flatMap { SkinColor(css: $0) }
         return palette.switchColors(bot: bot)
     }

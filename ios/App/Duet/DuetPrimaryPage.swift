@@ -189,7 +189,8 @@ struct DuetPrimaryPage: View {
     }
 
     private var title: Text {
-        if replaces, let name = departure?.bot.name, !bots.isEmpty { return Text("Who replaces \(name)?") }
+        // a bot that only lost the role may take it again: nobody to replace
+        if let departure, departure.reason != .unassigned, !bots.isEmpty { return Text("Who replaces \(departure.bot.name)?") }
         if bots.isEmpty { return Text("Duet starts with a bot") }
         if bots.count == 1, let only = bots.first, only.chiefOfStaff != true { return Text("\(only.name) will be your Primary Bot") }
         return Text("Choose your Primary Bot")

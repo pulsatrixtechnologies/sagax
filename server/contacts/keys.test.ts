@@ -183,7 +183,9 @@ describe("the device list a contact holds", () => {
     const phone = newKeyPair();
     keys.admitDevice(ADA, phone.id);
     expect(codeOf(() => keys.removeDevice(ADA, device))).toBe("own_device");
-    for (const value of ["192.168.1.20", keys.identity(ADA).person]) expect(codeOf(() => keys.removeDevice(ADA, value))).toBe("invalid_device");
+    // nor a key that is no device: the person's, or a sheet's, the last one or one before
+    const sheets = [1, 2].map(() => (keys.recoverySheet(ADA), keys.identity(ADA).devices.list.recovery!));
+    for (const value of ["192.168.1.20", keys.identity(ADA).person, ...sheets]) expect(codeOf(() => keys.removeDevice(ADA, value))).toBe("invalid_device");
     expect(codeOf(() => keys.admitDevice(ADA, "192.168.1.20"))).toBe("invalid_device");
     expect(keys.removeDevice(ADA, phone.id).devices.list.devices.map((entry) => entry.id)).toEqual([device]);
   });
@@ -848,6 +850,7 @@ describe("what a contact names, and what the owner reads", () => {
     const disputed = { rank: 1 as const, sides: [one, two], sheet };
     const held = { version: list.version, id: listId(list), disputed };
     expect(keys.listsFor(ADA, held)).toMatchObject({ state: "refused", reason: "disputed", sides: [one, two], disputed });
+    expect(keys.listsFor(ADA, { ...held, version: list.version - 1 })).toMatchObject({ state: "refused", reason: "disputed", sides: [one, two] });
     expect(keys.listsFor(ADA, { ...held, refused: "clock_ahead" })).toMatchObject({ state: "refused", reason: "clock_ahead", disputed });
   });
 });

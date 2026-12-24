@@ -273,20 +273,18 @@ function applyDevice(known: KnownDevices, signed: SignedDeviceList, now: number,
   // whatever the versions, and what it leaves out is out with it.
   if (targets.some((device) => !device.out)) return { known: enforce(known, signed, makers, now, rules) };
   const missing = known.devices.filter((device) => !device.out && !idsOf(list).includes(device.id) && (idsOf(current).includes(device.id) || strikes(known, list, device.id)));
-  if (!missing.length && newer) return { known: enforce(known, signed, makers, now, rules) };
-  // What a removed device had brought in goes with it, even when that device was
-  // put out first. The author had not heard of them: the answer names them.
-  const brought = missing.filter((device) => strikes(known, list, device.id)).map((device) => device.id);
-  if (brought.length || newer) {
-    const whole = newer && brought.length === missing.length;
-    return { known: whole ? enforce(known, signed, makers, now, rules) : noteRemovals(known, list, makers, now, brought), reason: "incomplete", sides: missing.map((device) => device.id) };
-  }
-  return { known: noteRemovals(known, list, makers, now), reason: list.version === current.version ? "conflict" : "older" };
+  const sides = missing.map((device) => device.id);
+  // The same when all it removes was put out before, but not what that one had
+  // brought in. The author had not heard of those: the answer names them, once.
+  if (missing.some((device) => strikes(known, list, device.id))) return { known: enforce(known, signed, makers, now, rules), reason: "incomplete", sides };
+  if (!newer) return { known: noteRemovals(known, list, makers, now), reason: list.version === current.version ? "conflict" : "older" };
+  if (missing.length) return { known: noteRemovals(known, list, makers, now), reason: "incomplete", sides };
+  return { known: enforce(known, signed, makers, now, rules) };
 }
 
 /** The removals of a list that is not taken: they count all the same. */
-function noteRemovals(known: KnownDevices, list: DeviceList, makers: Makers, now: number, brought: readonly string[] = []): KnownDevices {
-  const devices = putOut(known.devices, (device) => list.removed.includes(device.id) || brought.includes(device.id), makers, now);
+function noteRemovals(known: KnownDevices, list: DeviceList, makers: Makers, now: number): KnownDevices {
+  const devices = putOut(known.devices, (device) => list.removed.includes(device.id), makers, now);
   const next = { ...known, devices, removed: union(known.removed, list.removed) };
   return { ...next, sheets: sheetsAfter(next, undefined, makers, 0, now) };
 }

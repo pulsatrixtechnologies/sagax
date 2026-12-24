@@ -62,12 +62,13 @@ longer than either of them. Against an older one they count as one.
    the one this contact has known longer; for one sheet, its highest version.
 2. A list that removes a device still accepted comes after the one in force,
    whatever the versions. What it leaves out is out with it, until a device in
-   force lists it again.
+   force lists it again. When the devices it names were all out already, and what
+   is still accepted came in by them, the answer is `incomplete` that one time,
+   with those devices (`sides`): the list is in force, and its author learns of
+   them.
 3. Otherwise the higher version, then the higher digest. A list that leaves out a
    device in force and removes none is refused (`incomplete`): its author has not
-   heard of that device, and the answer names it (`sides`). The devices left out
-   that came in by one the list removes are out at once. If there is no other,
-   the list is in force, and the answer still names them, once.
+   heard of that device, and the answer names it (`sides`), to add or to remove.
 
 A removal counts even in a list that is not the one in force. A list that names
 a removed device is taken without that device, and the answer says which

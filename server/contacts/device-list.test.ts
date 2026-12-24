@@ -492,12 +492,30 @@ describe("third verification", () => {
     expect([mac, phone, other, tablet].map((device) => verdict(answer.known!, device))).toEqual(["ok", "ok", "not_listed", "not_listed"]);
     // sent again, it is the list in force
     expect(read(answer.known, by(mac, NOW + 3, [mac, phone], { removed: [stolen] }))).toMatchObject({ ok: true, change: "up_to_date" });
+    // a lower version changes nothing to that, nor the time gone by
+    clock = NOW + ANSWER_WINDOW_MS + DAY;
+    const settled = take(chain, by(other, clock, [mac, phone, other, tablet], { removed: [stolen] }));
+    const old = read(settled, by(mac, NOW + 3, [mac, phone], { removed: [stolen] }));
+    expect([refused(old), ...[other, tablet].map((device) => verdict(old.known!, device))]).toEqual(["incomplete", "not_listed", "not_listed"]);
+    expect(verdict(take(old.known, by(mac, clock, [mac, phone], { removed: [stolen] })), mac)).toBe("ok");
+    clock = NOW;
     // the phone listed the tablet knowingly: the first computer has to name it
     const kept = take(chain, by(phone, NOW + 3, [mac, phone, other, tablet], { removed: [stolen] }));
     const later = read(kept, by(mac, NOW + 4, [mac, phone], { removed: [stolen] }));
     expect(receiptOf(later)).toMatchObject({ refused: "incomplete", sides: [other.id, tablet.id] });
     expect(verdict(later.known!, tablet)).toBe("ok");
     expect(verdict(take(kept, by(mac, NOW + 5, [mac, phone], { removed: [stolen, other, tablet] })), tablet)).toBe("not_listed");
+  });
+
+  it("a list that keeps a device does not remove it, nor what that one brought in, by naming the one before them", () => {
+    // tablet brought in other, which removes tablet and phone; phone, before it knew, had removed tablet too
+    const start = take(undefined, by(mac, NOW, [mac, phone, tablet]), by(tablet, NOW + 1, [mac, phone, tablet, other]), by(other, NOW + 3, [mac, other], { removed: [tablet, phone] }));
+    const late = read(start, by(phone, NOW + 2, [mac, phone, other], { removed: [tablet] }));
+    expect([refused(late), verdict(late.known!, mac), verdict(late.known!, other)]).toEqual(["removed", "ok", "ok"]);
+    // other brings in one more, then its earlier list comes again
+    const added = take(start, by(other, NOW + 4, [mac, other, stolen], { removed: [tablet, phone] }));
+    const again = read(added, by(other, NOW + 3, [mac, other], { removed: [tablet, phone] }));
+    expect([refused(again), verdict(again.known!, stolen)]).toEqual(["older", "ok"]);
   });
 });
 

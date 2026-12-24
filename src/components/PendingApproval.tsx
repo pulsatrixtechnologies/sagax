@@ -41,7 +41,7 @@ import { recipientKeysForSendCard } from "../../shared/send-card-recipients";
 import { parseRecipientEntry } from "../../shared/allowed-recipients";
 import { DENIED_BY_THE_USER } from "../../shared/refused-call-notes";
 import { readableError } from "@/lib/plain-error";
-import { ASK_CHIP, ASK_CHIP_IDLE, ASK_PRIMARY_BUTTON, CardCloseButton } from "./AskCard";
+import { ASK_CHIP, ASK_CHIP_IDLE, ASK_CHIP_WRAP, ASK_PRIMARY_BUTTON, CardCloseButton, returnFocusToComposer } from "./AskCard";
 import { CardRecordRefs, CardRecordText, CardRecordWords } from "./CardRecordText";
 import type { Pending } from "./pending-approvals";
 
@@ -407,6 +407,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
           text={visibleText}
           skillRequest={card?.skillRequest}
           reviewPrint={reviewPrintOf(card)}
+          ruleRequest={card?.ruleRequest}
           ariaLabel={
             isSkillApproval(pending)
               ? t("approval.aria.reviewSkill")
@@ -544,6 +545,10 @@ export function PendingApprovalActions({
       ...(durableRequest ? {} : { resumes: true }),
       ...(onDecideFailed ? { onError: () => onDecideFailed() } : {}),
     });
+    // #10168: the card leaves with the button that answered it, which would
+    // drop keyboard focus on the page: the composer takes it, as on every
+    // other ask of the chat (a rule saved first answers through here too)
+    returnFocusToComposer();
   };
 
   const decide: typeof sendDecision = (...args) => {
@@ -558,6 +563,9 @@ export function PendingApprovalActions({
   // #3414: the answers are the chat's ask controls (AskCard), the same
   // height, type and fills as every other card of the chat
   const secondary = cn(ASK_CHIP, ASK_CHIP_IDLE);
+  // #10168: the folder-wide grant names what it covers in one long sentence;
+  // it folds inside the card instead of running out of it at every width.
+  const wideningChip = cn(ASK_CHIP_WRAP, ASK_CHIP_IDLE);
   // "Cancel turn" stops the whole reply: a quiet link, away from the answers
   const quiet = "rounded-md px-1 py-1 text-[12.5px] text-ink-secondary underline-offset-2 hover:text-ink hover:underline";
   // Organization server: a command on the server asked by a member's bot
@@ -620,7 +628,7 @@ export function PendingApprovalActions({
         type="button"
         onClick={alwaysAllow.run}
         title={alwaysAllow.hint}
-        className={secondary}
+        className={wideningChip}
         data-always-allow=""
         data-owner-rule="allow"
       >
@@ -630,7 +638,7 @@ export function PendingApprovalActions({
         type="button"
         onClick={() => decide("allow", false, false, "allow", "folder")}
         title={t("approval.action.alwaysAllowRuleHint", { name: bot?.name ?? t("approval.someone"), rule: ownerRuleFolder.description })}
-        className={secondary}
+        className={wideningChip}
         data-always-allow-folder=""
         data-owner-rule="allow"
       >

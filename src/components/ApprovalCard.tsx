@@ -322,11 +322,17 @@ function AppliedChangeLine({
   return (
     <div className="w-full max-w-[840px] text-[13px] text-ink-secondary" data-applied-change={name}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        {!compact && (undone ? <Undo2 size={14} className="shrink-0" /> : <Check size={14} className="shrink-0 text-success" />)}
-        {!compact && <span className="min-w-0 break-words">
-          {summary.line}
-          {undone && <span> · {t("approval.applied.undone")}</span>}
-        </span>}
+        {/* #10168: the mark and its line are one group. On a phone the words
+        fold under themselves; the mark never sits alone on a row. */}
+        {!compact && (
+          <span className="flex min-w-0 items-start gap-2">
+            {undone ? <Undo2 size={14} className="shrink-0" /> : <Check size={14} className="shrink-0 text-success" />}
+            <span className="min-w-0 break-words">
+              {summary.line}
+              {undone && <span> · {t("approval.applied.undone")}</span>}
+            </span>
+          </span>
+        )}
         {!undone && summary.canUndo && threadId && (
           <button
             type="button"
@@ -369,6 +375,9 @@ function proposalTarget(card: OptionCardData): string | undefined {
   const routine = card.routineRequest?.operation;
   if (routine?.action === "create" && routine.routine.name) return routine.routine.name;
   if (card.profileRequest?.targetName) return card.profileRequest.targetName;
+  // #10168: a rule's settled row names what the rule covers, in the words
+  // the payload carries; the server's English paragraph is not it.
+  if (card.ruleRequest) return card.ruleRequest.sentence;
   return proposalSummary(card.subtitle) || undefined;
 }
 
@@ -437,8 +446,16 @@ export function ApprovalCard({
   if (view && quietApprovalReceipt(card)) {
     const pill = approvalPill(card);
     const step = readStep({ name: card.mcpTool ?? card.tool ?? "tool", ok: true, ...(card.toolInput ? { input: card.toolInput } : {}), ...productOf(card.toolHints) });
+    // #10168: after Always allow the command may still be running, so the line
+    // names what was allowed and never says it ran; a command reads whole under
+    // it (the step's own target is only its program and first argument).
+    const granted = card.ruleSaved?.behavior === "allow" || Boolean(card.alwaysAllowed);
+    const action = toolLabel(card.mcpTool ?? card.tool, card.toolInput ?? card.subtitle, card.toolHints);
     return (
-      <StepRow testId="approval-receipt-quiet" data={{ "data-approval-receipt": "quiet" }} label={step.label} target={step.target}>
+      <StepRow testId="approval-receipt-quiet" data={{ "data-approval-receipt": "quiet" }}
+        label={granted ? action.charAt(0).toLocaleUpperCase() + action.slice(1) : step.label}
+        target={granted && step.title ? undefined : step.target}
+        below={granted && step.title ? <div data-approval-command="" title={step.title} className="line-clamp-4 w-full min-w-0 break-all font-mono text-[12px] leading-[18px] text-ink-tertiary">{step.title}</div> : undefined}>
         {() => (
           <div className="flex flex-col gap-1 text-[12.5px] text-ink-secondary" data-testid="approval-receipt-detail">
             <div className="flex items-center gap-1.5 text-ink">
@@ -509,7 +526,7 @@ export function ApprovalCard({
           ? t("approval.aria.ruleChange")
           : t("approval.aria.details");
   const request = card.skillRequest;
-  const body = <ProposalBody text={card.subtitle} settled={Boolean(settled)} skillRequest={request && batch && !batchMany ? { ...request, batch: undefined } : request} ariaLabel={detailsLabel} />;
+  const body = <ProposalBody text={card.subtitle} settled={Boolean(settled)} skillRequest={request && batch && !batchMany ? { ...request, batch: undefined } : request} ruleRequest={card.ruleRequest} ariaLabel={detailsLabel} />;
   const insets = (
     <>
       {heldNote && <div className="mt-2 text-[12.5px] text-ink-secondary">{heldNote}</div>}

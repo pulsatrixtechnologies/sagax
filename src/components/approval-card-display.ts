@@ -4,6 +4,8 @@ import { outboundSummary } from "@/lib/approval-summary";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import type { OptionCardData } from "@/state/store";
+import type { CustomRuleBehavior } from "../../shared/custom-rules.ts";
+import { ruleRequestParts, type RuleRequestCardData } from "../../shared/rule-request";
 import { humanizeToolIds } from "../../shared/tool-display-name";
 
 interface ToolLabels {
@@ -145,8 +147,40 @@ export function toolApprovalView(card: OptionCardData, botName?: string): ToolAp
   };
 }
 
+/** The rule a card offers, named in the app's language (#10168). The server
+ * writes its copy in English on the wire, for the other clients and the
+ * decision log; the card reads the catalog, piece by piece. */
+const RULE_BEHAVIOR_KEY: Record<CustomRuleBehavior, LocaleKey> = {
+  allow: "customRules.behavior.allow",
+  ask: "customRules.behavior.ask",
+  deny: "customRules.behavior.deny",
+};
+
+export function ruleRequestTitle(rule: RuleRequestCardData): string {
+  return t(rule.operation.action === "add"
+    ? "approval.ruleCard.titleAdd"
+    : rule.operation.action === "change" ? "approval.ruleCard.titleChange" : "approval.ruleCard.titleRemove");
+}
+
+/** One line per piece of the rule, each whole: nothing is cut before the
+ * person confirms what the rule covers (#10168). */
+export function ruleRequestLines(rule: RuleRequestCardData): string[] {
+  const parts = ruleRequestParts(rule);
+  const scope = parts.allBots ? t("approval.ruleCard.everyBot") : parts.scopeBotName;
+  const lines = [t("approval.ruleCard.why", { reason: parts.reason })];
+  if (parts.action === "change" && parts.beforeWhen && parts.beforeWhen !== parts.sentence) {
+    lines.push(t("approval.ruleCard.was", { scope, sentence: parts.beforeWhen }));
+  }
+  const changed = parts.action === "change" && parts.beforeWhen && parts.beforeWhen !== parts.sentence;
+  lines.push(t(changed ? "approval.ruleCard.now" : "approval.ruleCard.when", { scope, sentence: parts.sentence }));
+  lines.push(t("approval.ruleCard.itShould", { behavior: t(RULE_BEHAVIOR_KEY[parts.behavior]) }));
+  lines.push(parts.action === "remove" ? t("approval.ruleCard.confirmRemove") : t("approval.ruleCard.confirmSave"));
+  return lines;
+}
+
 export function approvalProposalTitle(card: OptionCardData, name?: string) {
-  if (card.teamSetupRequest || (card.ruleRequest && card.title)) return card.title;
+  if (card.teamSetupRequest) return card.title;
+  if (card.ruleRequest) return ruleRequestTitle(card.ruleRequest);
   const profile = card.profileRequest;
   if (profile) return profile.targetBotId === profile.botId
     ? t("approval.card.profileWantsToOwn", { name: name ?? t("approval.someone") })

@@ -18026,5 +18026,16 @@
   "knowledge.document.bytes": "{bytes} sur {maxBytes}",
   "knowledge.document.lines": "{lines} lignes sur {maxLines}",
   "needsYou.failed": "Le bot indique que le travail a échoué.",
-  "needsYou.partial": "Le bot indique que le travail est fait en partie."
+  "needsYou.partial": "Le bot indique que le travail est fait en partie.",
+  "approval.ruleCard.titleAdd": "Ajouter cette règle d'approbation ?",
+  "approval.ruleCard.titleChange": "Modifier cette règle d'approbation ?",
+  "approval.ruleCard.titleRemove": "Retirer cette règle d'approbation ?",
+  "approval.ruleCard.everyBot": "chacun de tes bots",
+  "approval.ruleCard.why": "Pourquoi : {reason}",
+  "approval.ruleCard.was": "Avant : quand {scope} veut : {sentence}",
+  "approval.ruleCard.when": "Quand {scope} veut : {sentence}",
+  "approval.ruleCard.itShould": "Elle doit : {behavior}",
+  "approval.ruleCard.confirmSave": "Confirmer enregistre cette règle pour toi. Les règles « Demander d'abord » et « Refuser » de ton organisation passent avant.",
+  "approval.ruleCard.confirmRemove": "Confirmer retire cette règle. Les règles « Demander d'abord » et « Refuser » de ton organisation s'appliquent toujours.",
+  "approval.ruleCard.now": "Maintenant : quand {scope} veut : {sentence}"
 }

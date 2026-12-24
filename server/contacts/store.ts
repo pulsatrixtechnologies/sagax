@@ -37,6 +37,7 @@ import { writeFileAtomic } from "../atomic.ts";
 import { AVATAR_VERSION_REGEX, isPrincipalId } from "../auth/principals.ts";
 import { readAtRestTextSync } from "../encryption/content-at-rest.ts";
 import { principalDir } from "../people/principal-dir.ts";
+import { acceptDeviceLists, checkDevice, signedDeviceListSchema, type DeviceListAnswer, type DeviceVerdict } from "./device-list.ts";
 
 export const CONTACTS_FILE = "contacts.json";
 
@@ -123,6 +124,8 @@ const contact = z.object({
   verifiedAt: at.optional(),
   lastSeenAt: at.optional(),
   offers: offers.optional(),
+  devices: signedDeviceListSchema.optional(),
+  sawListVersion: at.optional(),
   removedAt: at.optional(),
   blockedAt: at.optional(),
 });
@@ -250,6 +253,32 @@ export class ContactStore {
       if (said.offers) entry.offers = said.offers;
       entry.lastSeenAt = this.now();
     });
+  }
+
+  /** Keeps the newest list of this contact's devices, when it holds against
+   * the one already known (acceptDeviceLists). Refused: nothing changes. */
+  noteDeviceLists(ownerId: string, contactId: string, offered: readonly unknown[]): DeviceListAnswer {
+    const known = this.get(ownerId, contactId);
+    if (!known || !isActiveContact(known)) throw notFound();
+    const answer = acceptDeviceLists(contactId, known.devices, offered);
+    if (answer.ok && answer.devices !== known.devices) this.edit(ownerId, contactId, (entry) => { entry.devices = answer.devices; });
+    return answer;
+  }
+
+  /** This contact confirmed the owner's own device list at this version. */
+  noteListSeen(ownerId: string, contactId: string, version: number): Contact {
+    const seen = checked(at, version);
+    return this.edit(ownerId, contactId, (entry) => {
+      if (isActiveContact(entry)) entry.sawListVersion = Math.max(entry.sawListVersion ?? 0, seen);
+    });
+  }
+
+  /** Whether a device may open the link as this contact: the contact has an
+   * access at all, and the device is on their list and not expired. */
+  checkDevice(ownerId: string, contactId: string, deviceId: string): DeviceVerdict {
+    const known = this.get(ownerId, contactId);
+    if (!known?.devices || !isActiveContact(known)) return "not_listed";
+    return checkDevice(known.devices, deviceId, this.now());
   }
 
   /** Closes every access at once and keeps the record. */

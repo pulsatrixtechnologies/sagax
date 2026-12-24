@@ -73,7 +73,27 @@ file per owner. Nothing uses the store yet: no route, no screen.
 - Not to confuse with the people of a phone line
   (`shared/phone-line-contacts.ts`) or an organization's directory.
 
-Tests: `server/contacts/store.test.ts`.
+### The keys (#10243)
+
+`server/contacts/keys.ts` keeps, sealed with the vault key like the other
+stores (`principals/<owner>/contact-keys.enc`, out of backups), the person key,
+this installation's device key and the signed device lists. No call returns a
+private key. `server/contacts/device-list.ts` is what a contact checks:
+
+- A list is signed by the person key and by a device that was on the list the
+  contact already has, so a removed device cannot write itself back.
+- A device is accepted 30 days. `renewIfDue` renews every device of the list
+  halfway through; a removed one stops by itself for a contact who missed the
+  newer list.
+- `listsSince` gives a contact what they missed. Empty: they are up to date.
+- The recovery sheet is text the person may ask for. Its key is not kept; its
+  public half is on the list, so it works with contacts who received that list.
+- Limits: a contact who has not received the newer list accepts a lost device
+  until it expires, and a thief who can open its credential store can sign for
+  that contact. A phone without the person key is renewed by a computer of the
+  person, and needs one awake once in 30 days.
+
+Tests: `server/contacts/store.test.ts`, `server/contacts/keys.test.ts`.
 
 ## Leave a group chat (#1480, #2119, 2026-10-28 / 2026-11-06)
 

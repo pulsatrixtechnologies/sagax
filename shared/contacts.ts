@@ -91,6 +91,34 @@ export const LEVEL_DEFAULTS: Record<ContactLevel, Required<Omit<ContactChoices, 
   friend: { modelHours: "always", botToBot: "allow", relay: true },
 };
 
+/** One device of a person: its id is its public key, in the form of a contact
+ * id. Nothing else about it leaves that person's Sagax, its name included. */
+export interface ListedDevice {
+  id: string;
+  addedAt: number;
+  /** The device is refused from then on, until its person renews it. */
+  expiresAt: number;
+}
+
+/** The devices a person speaks from. Signed twice (server/contacts/device-list.ts). */
+export interface DeviceList {
+  /** the person's key id */
+  person: string;
+  /** Always higher in a newer list. */
+  version: number;
+  devices: ListedDevice[];
+  /** Public half of the key printed on the person's recovery sheet. */
+  recovery?: string;
+  /** The device, or the recovery key, that made this list. */
+  signer: string;
+}
+
+export interface SignedDeviceList {
+  list: DeviceList;
+  personSignature: string;
+  signerSignature: string;
+}
+
 /** How the two people came to be contacts. */
 export type ContactOrigin =
   /** face to face: a scanned code, or a code compared by hand */
@@ -132,6 +160,10 @@ export interface Contact {
   /** Last time the two apps reached each other. */
   lastSeenAt?: number;
   offers?: ContactOffers;
+  /** The last list of their devices this side accepted. */
+  devices?: SignedDeviceList;
+  /** Version of the owner's own device list this contact has confirmed. */
+  sawListVersion?: number;
   /** The owner removed them: no access, the record stays. */
   removedAt?: number;
   /** The owner blocked them: no access, whatever else is set. */

@@ -12,8 +12,11 @@ import { StreamingPreview } from "@/state/store";
 import { ChatMarkdown } from "./ChatMarkdown";
 import { LiveReply } from "./LiveReply";
 
-const mermaid = vi.hoisted(() => ({ render: vi.fn() }));
-vi.mock("@/lib/diagram-frame", () => ({ renderDiagram: async (id: string, code: string) => (await mermaid.render(id, code)).svg }));
+const mermaid = vi.hoisted(() => ({ render: vi.fn(), warm: vi.fn() }));
+vi.mock("@/lib/diagram-frame", () => ({
+  renderDiagram: async (id: string, code: string) => (await mermaid.render(id, code)).svg,
+  warmDiagramRenderer: mermaid.warm,
+}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -50,6 +53,8 @@ describe("a diagram in a reply being written (#10178)", () => {
       createElement(LiveReply, { threadId: "t1", botId: "b1" }))));
     await frames();
     expect(mermaid.render).not.toHaveBeenCalled();
+    // the renderer loads meanwhile, so the whole source draws at once
+    expect(mermaid.warm).toHaveBeenCalled();
     expect(band()).not.toBeNull();
     expect(host.querySelector("pre")).toBeNull();
   });

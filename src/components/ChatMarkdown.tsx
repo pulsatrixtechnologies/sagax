@@ -109,7 +109,7 @@ import { TechnicalDetails } from "./ApprovalParts";
 // thread re-mounts straight from cache, same idea as the code highlight cache,
 // with a smaller cap because SVGs are bigger than highlighted code
 import { mermaidCache } from "@/lib/mermaid-cache";
-import { renderDiagram } from "@/lib/diagram-frame";
+import { renderDiagram, warmDiagramRenderer } from "@/lib/diagram-frame";
 import { quietSvg } from "@/lib/quiet-svg";
 import { OutsideDrawing } from "./OutsideImage";
 // every mermaid.render() call needs an id no earlier call used, including the
@@ -446,7 +446,8 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
   }, [code, skinEpoch, held]);
 
   useEffect(() => {
-    if (held) return;
+    // while the fence is still written, only the renderer is made ready
+    if (held) return warmDiagramRenderer();
     const scheme = mermaidScheme(frame.current);
     const fontSize = mermaidFontPx(frame.current);
     const key = mermaidKey(scheme, code, fontSize);

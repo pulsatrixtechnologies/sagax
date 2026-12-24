@@ -22006,7 +22006,8 @@
       "composer.meter.reading": "584b22c6794c5697fe896373ea8ce38f0e7be995045cd7c80956e7d126d72355",
       "composer.meter.readFailed": "73b74c477062c4e403bb878596e6bb0c03f4aca3d5764bf55e125712572eded5",
       "usageDetail.reading": "48555cbea3755c7586eb4f5ab2934f33f6a98f348beca595ac41588a1c2f6425",
-      "usageDetail.unread": "ab1c208b8fd9dc6d130e03f86810ad1283e73c6d4eebfbc915a9d6b01af8a7be"
+      "usageDetail.unread": "ab1c208b8fd9dc6d130e03f86810ad1283e73c6d4eebfbc915a9d6b01af8a7be",
+      "composer.meter.poolFailed": "8254ee49b9128ecb4565250aebbec548f836a8fd87308e7744581479d643bdde"
     },
     "hi": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",

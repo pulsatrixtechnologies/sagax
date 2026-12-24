@@ -46,10 +46,10 @@ draws the same states without a server.
 | [`claude-plan-held.webp`](claude-plan-held.webp) | plan open, refused by the provider, room left | 900 x 720 | light | French |
 | [`claude-accounts.webp`](claude-accounts.webp) | plan open, three accounts, one at its limit, one with no session limit | 900 x 720 | dark | English |
 | [`claude-none.webp`](claude-none.webp) | panel open, no data | 900 x 720 | light | French |
-| [`claude-relay.webp`](claude-relay.webp) | plan open, the serving account at its limit, another takes over | 900 x 720 | light | French |
+| [`claude-relay.webp`](claude-relay.webp) | plan open, the serving account at its limit, another takes over (not named) | 900 x 720 | light | French |
 | [`claude-phone-accounts.webp`](claude-phone-accounts.webp) | plan open, three accounts, one at its limit, one with no session limit | 390 x 780 | dark | French |
 | [`words-claude-390.webp`](words-claude-390.webp) | at rest, context at 100% | 390 x 780 | dark | French |
-| [`relay-hover-claude.webp`](relay-hover-claude.webp) | hover, the serving account at its limit, another takes over | 900 x 720 | dark | French |
+| [`relay-hover-claude.webp`](relay-hover-claude.webp) | hover, the serving account at its limit, another takes over (not named) | 900 x 720 | dark | French |
 | [`short-claude.webp`](short-claude.webp) | panel open, context at 58%, plan at 44% | 900 x 600 | dark | French |
 | [`servers-claude.webp`](servers-claude.webp) | MCP servers open, context at 58%, plan at 44% | 900 x 720 | light | French |
 | [`select-claude.webp`](select-claude.webp) | auto-compact point, context at 58%, plan at 44% | 900 x 720 | dark | French |
@@ -60,6 +60,16 @@ draws the same states without a server.
 | [`saved-above-claude.webp`](saved-above-claude.webp) | a layout saved with the pill above the box | 900 x 600 | light | French |
 | [`motion-claude-50ms.webp`](motion-claude-50ms.webp) | opening at 50 ms | 900 x 720 | dark | French |
 | [`motion-claude-120ms.webp`](motion-claude-120ms.webp) | opening at 120 ms | 900 x 720 | dark | French |
+| [`claude-unread.webp`](claude-unread.webp) | plan open, three accounts, two with no figure | 900 x 720 | dark | French |
+| [`claude-reading.webp`](claude-reading.webp) | plan open, the plan report still being read | 900 x 720 | dark | French |
+| [`claude-failed.webp`](claude-failed.webp) | plan open, the plan report could not be read | 900 x 720 | dark | French |
+| [`claude-failed-again.webp`](claude-failed-again.webp) | the same, after Try again | 900 x 720 | dark | French |
+| [`claude-phone-unread.webp`](claude-phone-unread.webp) | plan open, three accounts, two with no figure | 390 x 780 | light | English |
+| [`plan-hidden-stopped-claude.webp`](plan-hidden-stopped-claude.webp) | context open, plan hidden in the Customize mode, every account stopped: the actions | 900 x 720 | dark | French |
+| [`plan-off-stopped-claude.webp`](plan-off-stopped-claude.webp) | plan open, off in Settings, every account stopped | 900 x 720 | light | French |
+| [`saved-left-claude-customize.webp`](saved-left-claude-customize.webp) | Customize mode, a layout saved with the pill left of the field | 900 x 600 | dark | French |
+| [`saved-left-claude.webp`](saved-left-claude.webp) | the same, saved with nothing moved | 900 x 600 | dark | French |
+| [`saved-left-claude-voice-moved.webp`](saved-left-claude-voice-moved.webp) | the same, voice moved, saved | 900 x 600 | dark | French |
 
 ## After: Sagax
 
@@ -82,12 +92,12 @@ draws the same states without a server.
 | [`sagax-plan-held.webp`](sagax-plan-held.webp) | panel open, refused by the provider, room left | 900 x 720 | light | French |
 | [`sagax-accounts.webp`](sagax-accounts.webp) | panel open, three accounts, one at its limit, one with no session limit | 900 x 720 | dark | English |
 | [`sagax-none.webp`](sagax-none.webp) | panel open, no data | 900 x 720 | light | French |
-| [`sagax-relay.webp`](sagax-relay.webp) | panel open, the serving account at its limit, another takes over | 900 x 720 | light | French |
+| [`sagax-relay.webp`](sagax-relay.webp) | panel open, the serving account at its limit, another takes over (not named) | 900 x 720 | light | French |
 | [`sagax-phone-accounts.webp`](sagax-phone-accounts.webp) | panel open, three accounts, one at its limit, one with no session limit | 390 x 780 | light | French |
 | [`words-sagax-1440.webp`](words-sagax-1440.webp) | at rest, context at 92% | 1440 x 780 | dark | French |
 | [`words-sagax-1100.webp`](words-sagax-1100.webp) | at rest, context at 100% | 1100 x 780 | light | French |
 | [`words-sagax-390.webp`](words-sagax-390.webp) | at rest, context at 100% | 390 x 780 | dark | French |
-| [`relay-hover-sagax.webp`](relay-hover-sagax.webp) | hover, the serving account at its limit, another takes over | 900 x 720 | light | French |
+| [`relay-hover-sagax.webp`](relay-hover-sagax.webp) | hover, the serving account at its limit, another takes over (not named) | 900 x 720 | light | French |
 | [`short-sagax-details.webp`](short-sagax-details.webp) | details open, three accounts, one at its limit, one with no session limit | 900 x 600 | dark | French |
 | [`customize-sagax.webp`](customize-sagax.webp) | Customize mode | 900 x 600 | light | French |
 | [`customize-sagax-plan-hidden.webp`](customize-sagax-plan-hidden.webp) | plan hidden, saved, panel open | 900 x 600 | light | French |
@@ -99,6 +109,11 @@ draws the same states without a server.
 | [`motion-open-120ms.webp`](motion-open-120ms.webp) | opening at 120 ms | 900 x 720 | dark | French |
 | [`motion-details-40ms.webp`](motion-details-40ms.webp) | Show details at 40 ms | 900 x 720 | dark | French |
 | [`motion-details-110ms.webp`](motion-details-110ms.webp) | Show details at 110 ms | 900 x 720 | dark | French |
+| [`sagax-phone-failed.webp`](sagax-phone-failed.webp) | panel open, the plan report could not be read | 390 x 780 | dark | English |
+| [`plan-hidden-stopped-sagax.webp`](plan-hidden-stopped-sagax.webp) | panel open, plan hidden in the Customize mode, every account stopped: the actions | 900 x 720 | light | French |
+| [`sagax-unread.webp`](sagax-unread.webp) | panel open, three accounts, two with no figure | 900 x 720 | light | French |
+| [`sagax-reading.webp`](sagax-reading.webp) | panel open, the plan report still being read | 900 x 720 | light | French |
+| [`sagax-failed.webp`](sagax-failed.webp) | panel open, the plan report could not be read | 900 x 720 | light | French |
 
 ## After: Inspired by Grok Bot
 
@@ -121,13 +136,16 @@ draws the same states without a server.
 | [`grok-plan-held.webp`](grok-plan-held.webp) | panel open, refused by the provider, room left | 900 x 720 | light | French |
 | [`grok-accounts.webp`](grok-accounts.webp) | panel open, three accounts, one at its limit, one with no session limit | 900 x 720 | dark | English |
 | [`grok-none.webp`](grok-none.webp) | panel open, no data | 900 x 720 | light | French |
-| [`grok-relay.webp`](grok-relay.webp) | panel open, the serving account at its limit, another takes over | 900 x 720 | light | French |
+| [`grok-relay.webp`](grok-relay.webp) | panel open, the serving account at its limit, another takes over (not named) | 900 x 720 | light | French |
 | [`grok-phone-accounts.webp`](grok-phone-accounts.webp) | panel open, three accounts, one at its limit, one with no session limit | 390 x 780 | dark | French |
 | [`words-grok-900.webp`](words-grok-900.webp) | at rest, plan at 100%, with its return | 900 x 780 | dark | French |
 | [`words-grok-390.webp`](words-grok-390.webp) | at rest, context at 92% | 390 x 780 | light | French |
 | [`short-grok-accounts.webp`](short-grok-accounts.webp) | panel open, three accounts, one at its limit, one with no session limit | 900 x 600 | light | French |
 | [`saved-below-grok.webp`](saved-below-grok.webp) | a layout saved with the pill under the box | 900 x 600 | dark | French |
 | [`settings-context-off-grok.webp`](settings-context-off-grok.webp) | context off in Settings | 900 x 600 | light | French |
+| [`grok-unread.webp`](grok-unread.webp) | panel open, three accounts, two with no figure | 900 x 720 | dark | French |
+| [`grok-reading.webp`](grok-reading.webp) | panel open, the plan report still being read | 900 x 720 | dark | French |
+| [`grok-failed.webp`](grok-failed.webp) | panel open, the plan report could not be read | 900 x 720 | dark | French |
 
 ## After: Inspired by Dots
 
@@ -150,9 +168,12 @@ draws the same states without a server.
 | [`dots-plan-held.webp`](dots-plan-held.webp) | panel open, refused by the provider, room left | 900 x 720 | light | French |
 | [`dots-accounts.webp`](dots-accounts.webp) | panel open, three accounts, one at its limit, one with no session limit | 900 x 720 | dark | English |
 | [`dots-none.webp`](dots-none.webp) | panel open, no data | 900 x 720 | light | French |
-| [`dots-relay.webp`](dots-relay.webp) | panel open, the serving account at its limit, another takes over | 900 x 720 | light | French |
+| [`dots-relay.webp`](dots-relay.webp) | panel open, the serving account at its limit, another takes over (not named) | 900 x 720 | light | French |
 | [`dots-phone-accounts.webp`](dots-phone-accounts.webp) | panel open, three accounts, one at its limit, one with no session limit | 390 x 780 | light | French |
 | [`words-dots-900.webp`](words-dots-900.webp) | at rest, plan at 91% | 900 x 780 | light | French |
 | [`words-dots-390.webp`](words-dots-390.webp) | at rest, context at 92% | 390 x 780 | light | English |
 | [`short-dots-details.webp`](short-dots-details.webp) | details open, context at 92% | 900 x 600 | light | English |
 | [`saved-hidden-dots.webp`](saved-hidden-dots.webp) | a layout saved with the pill hidden | 900 x 600 | light | French |
+| [`dots-unread.webp`](dots-unread.webp) | panel open, three accounts, two with no figure | 900 x 720 | light | French |
+| [`dots-reading.webp`](dots-reading.webp) | panel open, the plan report still being read | 900 x 720 | light | French |
+| [`dots-failed.webp`](dots-failed.webp) | panel open, the plan report could not be read | 900 x 720 | light | French |

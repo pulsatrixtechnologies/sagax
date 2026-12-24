@@ -10136,6 +10136,7 @@
   "composer.meter.noPlan": "This engine reports no limit.",
   "composer.meter.reading": "Reading the limits…",
   "composer.meter.readFailed": "The limits could not be read.",
+  "composer.meter.poolFailed": "The other accounts could not be read.",
   "composer.meter.available": "{free} of {total} accounts available",
   "composer.meter.available.one": "{free} of {total} accounts available",
   "composer.meter.seeAll": "See all",

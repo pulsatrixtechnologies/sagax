@@ -71,19 +71,22 @@ function ReadLine({ facts }: { facts: MeterFacts }) {
   const [busy, setBusy] = useState(false);
   const { accounts, read } = facts;
   const failed = read?.state === "failed";
-  const line = cn("mt-1.5", accounts.length ? CAPTION : "text-[13px] leading-[18px] text-ink");
-  if (busy || (read?.state === "pending" && !accounts.length)) return <p data-meter-read="pending" role="status" className={line}>{t("composer.meter.reading")}</p>;
+  const space = accounts.length ? "mt-3" : "mt-1.5";
+  const line = accounts.length ? CAPTION : "text-[13px] leading-[18px] text-ink";
+  if (busy || (read?.state === "pending" && !accounts.length)) return <p data-meter-read="pending" role="status" className={cn(space, line)}>{t("composer.meter.reading")}</p>;
   if (failed || accounts.some((account) => account.reading === "failed")) {
     const again = read?.again;
+    // figures are there: it is who else can serve that is not known
+    const what = accounts.some((account) => account.fiveHour !== null || account.weekly !== null) ? "composer.meter.poolFailed" : "composer.meter.readFailed";
     return (
-      <div data-meter-read="failed" className="mt-1.5 flex items-center justify-between gap-3">
-        <p className={cn(line, "mt-0")}>{failed ? t("composer.meter.readFailed") : ""}</p>
+      <div data-meter-read="failed" className={cn(space, "flex items-center justify-between gap-3")}>
+        <p className={line}>{failed ? t(what) : ""}</p>
         {again && <button type="button" data-meter-read-again="" className={cn(LINK, "shrink-0 whitespace-nowrap")}
           onClick={() => { setBusy(true); void again().finally(() => setBusy(false)); }}>{t("planUsage.tryAgain")}</button>}
       </div>
     );
   }
-  return accounts.length ? null : <p data-meter-read="none" className={line}>{t("composer.meter.noPlan")}</p>;
+  return accounts.length ? null : <p data-meter-read="none" className={cn(space, line)}>{t("composer.meter.noPlan")}</p>;
 }
 
 const RelayLine = ({ facts }: { facts: MeterFacts }) => facts.values?.relay ? <p data-usage-relay="" className={cn("mt-0.5", CAPTION)}>{t("composer.meter.relay")}</p> : null;

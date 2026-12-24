@@ -61,10 +61,12 @@ Auto without an error (`RETIRED_MODEL_MODE`, `shared/model-mode.ts`).
   in their place (`reading` of `UsageAccount`, `accountWords`,
   `src/lib/usage-pill.ts`). An empty list says which of three things it is:
   the limits are being read, they could not be read (with "Try again"), or
-  this engine reports none. The ring stands for the account that serves the
+  this engine reports none. When only who else can serve could not be read, the
+  list says that. The ring stands for the account that serves the
   conversation, never a mean of several nor another account; while that one
-  refuses work and another is free, the ring is full and amber and says
-  "Another account takes over", without a name: which one is the server's pick
+  refuses work and another is free, the plan's ring is full and amber (one ring
+  keeps showing the conversation, which nothing stops), and its tip and the
+  panel say "Another account takes over", without a name: which one is the server's pick
   (`pickLimitBackup`: the person's account strategy, the bot's backups, the
   organization's default), which it does not send yet (#10414). Who can serve is
   the usage-limit takeover's pool (`serves` of GET `/api/bots/<id>/auto-model`,

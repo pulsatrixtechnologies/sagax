@@ -117,6 +117,8 @@ describe("the sum of every account that can serve the bot (M-20261126-096)", () 
     const now = Date.parse("2026-11-26T15:00:00Z");
     expect(resetClock(Date.parse("2026-11-26T19:20:00Z"), now, "en-US", "America/Toronto")).toBe("2:20 PM");
     expect(resetClock(Date.parse("2026-11-28T21:00:00Z"), now, "en-US", "America/Toronto")).toBe("Sat 4 PM");
+    // midnight keeps its hour: only the zero minutes go
+    expect(resetClock(Date.parse("2026-11-28T05:00:00Z"), now, "fr-CA", "America/Toronto").replace(/\s/g, " ")).toBe("sam. 00 h");
   });
 
   it("every signed-in account together, for the account menu and the menu bar", () => {

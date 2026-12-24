@@ -551,7 +551,7 @@ describe("figures that are not there: still being read, not read, none", () => {
       await mount();
       await openPlan();
       expect(accountIds()).toEqual(["claude"]);
-      expect(read()?.dataset.meterRead).toBe("failed");
+      expect([read()?.dataset.meterRead, text(read())]).toEqual(["failed", "The other accounts could not be read.Try again"]);
       fixture.plan = [provider({ weekly: window(44) }), second()];
       fixture.serves = ["claude", "work"];
       engineLimits([]);

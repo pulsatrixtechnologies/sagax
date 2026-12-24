@@ -10089,6 +10089,7 @@
   "composer.meter.noPlan": "Ce moteur ne donne aucune limite.",
   "composer.meter.reading": "Lecture des limites…",
   "composer.meter.readFailed": "Les limites n’ont pas pu être lues.",
+  "composer.meter.poolFailed": "Les autres comptes n’ont pas pu être lus.",
   "composer.meter.available": "{free} comptes sur {total} disponibles",
   "composer.meter.available.one": "{free} compte sur {total} disponible",
   "composer.meter.seeAll": "Tout voir",

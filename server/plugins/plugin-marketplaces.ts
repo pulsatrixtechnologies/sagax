@@ -34,6 +34,7 @@
 import type { PluginActionDeclaration } from "../../shared/plugin-action.ts";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { copyPlain, copyPlainSync } from "./plugin-plain-copy.ts";
+import { forgetPersonMarketplaces } from "./forget-person-marketplaces.ts";
 import { join } from "node:path";
 import { z } from "zod";
 
@@ -804,26 +805,7 @@ export class PluginMarketplaces {
     });
   }
 
-  /** Account deletion: their private ones go, copy included. A shared or used one stays without their id. */
-  forgetPerson(principalId: string): Promise<void> {
-    return this.serial(async () => {
-      const state = this.read();
-      let changed = false;
-      for (const [name, market] of Object.entries(state.marketplaces)) {
-        if (market.addedBy?.toLowerCase() !== principalId.trim().toLowerCase()) continue;
-        changed = true;
-        const used = Object.values(state.installed).some((plugin) => plugin.marketplace === name) || (this.options.inUse?.(name) ?? []).length > 0;
-        if (marketplaceVisibility(market) === "org" || used) {
-          const { addedBy: _addedBy, ...kept } = market;
-          state.marketplaces[name] = kept;
-          continue;
-        }
-        delete state.marketplaces[name];
-        rmSync(this.repoDir(name), { recursive: true, force: true }); notePluginFolderChanged(this.repoDir(name));
-      }
-      if (changed) this.write(state);
-    });
-  }
+  forgetPerson(principalId: string): Promise<void> { return this.serial(async () => { const state = this.read(); if (forgetPersonMarketplaces(state, principalId, (name) => this.options.inUse?.(name) ?? [], (name) => this.repoDir(name))) this.write(state); }); }
 
   private get dismissedFile(): string {
     return join(this.root, "official-dismissed.json");

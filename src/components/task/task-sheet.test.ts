@@ -56,21 +56,21 @@ const question: Message = { id: "m-q", role: "bot", kind: "options", at: NOW - M
 describe("task status words", () => {
   it("says the state in plain words with the step in flight and the time", () => {
     expect(taskStatusWords({ status: "running", startedAt: NOW - 4 * MIN, now: NOW, step: { key: "readFile", detail: "clients.csv" }, parallel: true }))
-      .toEqual(["Parallel task", "Working", "Reading clients.csv", "4m so far"]);
-    expect(taskStatusWords({ status: "running", startedAt: NOW - 4 * MIN, now: NOW, step: null, stepLabel: "Run the routine action" })).toEqual(["Working", "Run the routine action", "4m so far"]);
-    expect(taskStatusWords({ status: "waiting", startedAt: NOW - 4 * MIN, now: NOW, waitingFor: "approval" })).toEqual(["Waiting for your approval", "4m so far"]);
-    expect(taskStatusWords({ status: "waiting", startedAt: NOW - 4 * MIN, now: NOW, waitingFor: "question" })).toEqual(["Waiting for your answer", "4m so far"]);
-    expect(taskStatusWords({ status: "finished", startedAt: NOW - 12 * MIN, endedAt: NOW, now: NOW + 9e6 })).toEqual(["Finished", "in 12m"]);
-    expect(taskStatusWords({ status: "failed", startedAt: NOW - 3 * MIN, endedAt: NOW, now: NOW, handedBy: "Echo" })).toEqual(["Failed", "from Echo", "in 3m"]);
+      .toEqual(["Parallel task", "Working", "Reading clients.csv", "4 m so far"]);
+    expect(taskStatusWords({ status: "running", startedAt: NOW - 4 * MIN, now: NOW, step: null, stepLabel: "Run the routine action" })).toEqual(["Working", "Run the routine action", "4 m so far"]);
+    expect(taskStatusWords({ status: "waiting", startedAt: NOW - 4 * MIN, now: NOW, waitingFor: "approval" })).toEqual(["Waiting for your approval", "4 m so far"]);
+    expect(taskStatusWords({ status: "waiting", startedAt: NOW - 4 * MIN, now: NOW, waitingFor: "question" })).toEqual(["Waiting for your answer", "4 m so far"]);
+    expect(taskStatusWords({ status: "finished", startedAt: NOW - 12 * MIN, endedAt: NOW, now: NOW + 9e6 })).toEqual(["Finished", "in 12 m"]);
+    expect(taskStatusWords({ status: "failed", startedAt: NOW - 3 * MIN, endedAt: NOW, now: NOW, handedBy: "Echo" })).toEqual(["Failed", "from Echo", "in 3 m"]);
   });
 
   it("names who is waited on when a derived job stage is set", () => {
     expect(taskStatusWords({ status: "waiting", startedAt: NOW - 4 * MIN, now: NOW, stage: "awaiting_reply" }))
-      .toEqual(["Waiting for your reply", "4m so far"]);
+      .toEqual(["Waiting for your reply", "4 m so far"]);
     expect(taskStatusWords({ status: "failed", startedAt: NOW - 3 * MIN, endedAt: NOW, now: NOW, stage: "held", handedBy: "Echo" }))
-      .toEqual(["Blocked: needs you", "from Echo", "in 3m"]);
+      .toEqual(["Blocked: needs you", "from Echo", "in 3 m"]);
     expect(taskStatusWords({ status: "finished", startedAt: NOW - 12 * MIN, endedAt: NOW, now: NOW, stage: "to_review" }))
-      .toEqual(["Ready for your review", "in 12m"]);
+      .toEqual(["Ready for your review", "in 12 m"]);
   });
 
   it("draws the bot's pill with its mascot, the title and the actions", () => {
@@ -216,7 +216,7 @@ describe("sub-agents", () => {
     const waiting = html.slice(html.indexOf('data-subagent="thread:c2"'), html.indexOf('data-subagent="thread:c3"'));
     expect(waiting).toContain("Waiting on you");
     expect(waiting).toContain("Send an email");
-    expect(waiting).toContain("8m");
+    expect(waiting).toContain("8 m");
     expect(html).toContain("Sol");
   });
 });

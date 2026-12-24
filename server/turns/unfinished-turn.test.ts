@@ -54,6 +54,12 @@ describe("unfinishedTurnKind", () => {
     expect(unfinishedTurnKind([text("The board is open; you can find it in the sidebar.")])).toBeNull();
   });
 
+  it("reads a give-up with a typographic apostrophe, an accented apology or \"I am\"", () => {
+    for (const said of ["I can’t open that page from here.", "I am unable to finish this.", "Désolé, je ne peux pas faire ça.", "Je suis désolée, je n’y arrive pas."]) {
+      expect(unfinishedTurnKind([text(said)]), said).toBe("give_up");
+    }
+  });
+
   it("continues a settled turn after failures, including failures separated by a success", () => {
     expect(unfinishedTurnKind([text("Let me run it."), tool("search_tool", false), tool("list_routines"), tool("read_file", false), tool("use_tool", false)])).toBe("after_tools");
   });
@@ -590,6 +596,32 @@ describe("decideUnfinishedTurn", () => {
     for (const patch of [{ stopped: true }, { voiceCall: true }, { relaunches: true }, { wasContinuation: true }]) {
       expect(decideUnfinishedTurn(givenUp, { ...person, ...patch }), JSON.stringify(patch)).toBeNull();
     }
+  });
+
+  it("a give-up after a call the person refused, or one that never ran, is left alone", () => {
+    const denied = { role: "bot", kind: "options", card: { requestType: "permission", requestId: "r1", tool: "Bash", answered: "deny" } } as Row;
+    const said = text("I can't run that because you denied it.");
+    const turns: Row[][] = [
+      [tool("Bash", false), denied, said],
+      [tool("Bash", false), denied, tool("read_file"), said],
+      [{ role: "bot", kind: "activity", tool: { name: "agents__ask_bot", ok: false, output: DENIED_BY_THE_USER } } as Row, tool("read_file"), said],
+      [tool("read_file"), tool("refused: Bash", false), said],
+    ];
+    for (const turn of turns) {
+      expect(decideUnfinishedTurn(turn, person), JSON.stringify(turn)).toBeNull();
+      expect(decideUnfinishedTurn(turn, { ...person, automated: true }), JSON.stringify(turn)).toBeNull();
+    }
+    // a call that ran and failed is still the engine's to work around
+    expect(decideUnfinishedTurn([tool("read_file", false), text("I can't read it.")], person)).toBe("give_up");
+  });
+
+  it("a call a rule allowed ran: its failure is still continued, a rule's refusal is not", () => {
+    const ruled = (outcome: "approved" | "denied") => ({ role: "bot", kind: "activity", tool: { name: "read_file", ok: false, ruleNotice: { id: "r1", when: "reading a file", behavior: outcome === "denied" ? "deny" : "allow", botId: null, outcome } } } as Row);
+    const said = text("I can't read it.");
+    expect(decideUnfinishedTurn([ruled("approved"), said], person)).toBe("give_up");
+    expect(decideUnfinishedTurn([ruled("approved")], { ...person, automated: true })).toBe("after_tools");
+    expect(decideUnfinishedTurn([ruled("approved")], { ...person, ok: false })).toBe("tool_failure");
+    expect(decideUnfinishedTurn([ruled("denied"), said], person)).toBeNull();
   });
 
   it("once per person's message: the continued turn is never continued again", () => {

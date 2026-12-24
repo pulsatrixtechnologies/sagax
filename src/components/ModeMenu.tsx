@@ -81,7 +81,9 @@ export interface ModeMenuProps {
   /** Custom: opens the model list. `label` is the model picked by hand (the
    * one a turn off the modes runs), `title` its whole name (provider,
    * account); `open`: the list is on screen. */
-  custom?: { label?: string; title?: string; heldReason?: string; onOpen: () => void; open?: boolean; onRest?: (event: PointerEvent) => void };
+  custom?: { label?: string; title?: string; heldReason?: string;
+    /** The model picked by hand is turned off: nothing is checked. */
+    unchecked?: boolean; onOpen: () => void; open?: boolean; onRest?: (event: PointerEvent) => void };
   /** The pointer came on a mode: what is open beside the menu closes. */
   onModeRest?: (event: PointerEvent) => void;
 }
@@ -95,9 +97,10 @@ export function ModeMenu({ current, resolutions, disabled = false, onPick, effor
   const rootRef = useRef<HTMLDivElement>(null);
   const tipId = useId();
 
-  // the focus lands on the row in use
+  // the focus lands on the row in use, else on the first row
   useEffect(() => {
-    rootRef.current?.querySelector<HTMLElement>('[data-mode-row][aria-checked="true"]')?.focus({ preventScroll: true });
+    const root = rootRef.current;
+    (root?.querySelector<HTMLElement>('[data-mode-row][aria-checked="true"]') ?? root?.querySelector<HTMLElement>("[data-mode-row]"))?.focus({ preventScroll: true });
   }, []);
 
   // the tooltip hangs off the menu's side, level with its row; the left side when the window has no room on the right
@@ -124,7 +127,7 @@ export function ModeMenu({ current, resolutions, disabled = false, onPick, effor
       <Glyph size={15} strokeWidth={1.75} />
     </span>
   );
-  const pinned = current === null;
+  const pinned = current === null && !custom?.unchecked;
   // the value at a row's right takes all the room its name leaves
   const value = "min-w-0 flex-1 text-right text-[12px] text-popover-ink-secondary";
   return (
@@ -144,7 +147,7 @@ export function ModeMenu({ current, resolutions, disabled = false, onPick, effor
               aria-describedby={tipFor === mode ? tipId : undefined}
               aria-label={`${modeName(mode)}. ${modeTooltip(mode, resolutions?.[mode])}`}
               title={heldReason}
-              tabIndex={on || (current === null && !custom && mode === modes[0]) ? 0 : -1}
+              tabIndex={on || (current === null && (!custom || custom.unchecked) && mode === modes[0]) ? 0 : -1}
               onMouseDown={(event) => event.preventDefault()}
               onPointerEnter={(event) => { setTipFor(mode); onModeRest?.(event); }}
               onPointerLeave={() => setTipFor((open) => (open === mode ? null : open))}

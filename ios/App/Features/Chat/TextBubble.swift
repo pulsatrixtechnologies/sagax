@@ -49,7 +49,7 @@ struct TextBubble: View {
     }
 
     private var parsedDiff: (filename: String, diff: String)? {
-        guard message.role != .user, let source = message.text else { return nil }
+        guard message.role == .bot, let source = message.text else { return nil }
         let text = source.trimmingCharacters(in: .whitespacesAndNewlines)
         let diff: String
         if text.hasPrefix("```diff"), text.hasSuffix("```") {
@@ -204,6 +204,15 @@ struct TextBubble: View {
                         jump(citation.source.messageId)
                         return true
                     }
+                } else if message.isOutsideLine {
+                    // somebody outside's words as they typed them, never Markdown
+                    Text(findHighlighted(AttributedString(message.text ?? "")))
+                        .font(desktop?.font(DesktopChatMetrics.textSize) ?? Theme.Font.body)
+                        .lineSpacing(desktop.map(DesktopChatMetrics.lineSpacing) ?? Theme.bodyLineSpacing)
+                        .modifier(DesktopLineBox(theme: desktop))
+                        .foregroundStyle(desktop?.ink ?? BubbleColor.theirsText)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
                 } else if showingSource, let source = message.text, !source.isEmpty {
                     RawMarkdownView(text: source)
                         .background { latencyProbe(.settled(message.id)) }

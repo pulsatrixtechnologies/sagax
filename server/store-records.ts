@@ -12,7 +12,7 @@ import type { ProgressRecord } from "./progress-registry.ts";
 import type { TemporaryAgent } from "./temporary-agents.ts";
 
 /** WireTask fields computed by toWireTask and never stored on a TaskRecord. */
-export type TaskWireDerivedKeys = "surfaceAuto" | "followsBotModel" | "personWrote";
+export type TaskWireDerivedKeys = "lastAutoPlace" | "autoStartPreference" | "surfaceAuto" | "followsBotModel" | "personWrote";
 
 /** One task = one conversation with its own context. Extends the shared
  * wire shape, less the fields the wire projection (toWireTask) derives; the
@@ -20,6 +20,10 @@ export type TaskWireDerivedKeys = "surfaceAuto" | "followsBotModel" | "personWro
 export interface TaskRecord extends Omit<WireTask, TaskWireDerivedKeys> {
   /** provider-native continuation per instance, for THIS task only */
   resumeCursors: Record<string, unknown>;
+  /** The folder of the bot's connected computer this conversation works in
+   * (server/bots/bot-cwd.ts remoteFolderOf). Never a path of this server:
+   * `cwd` is what the server reads. Clients see it as `cwd` (toWireTask). */
+  remoteCwd?: string;
   /** which instance dispatched the most recent turn. A cursor alone can't
    * say whether an engine's session is current, so this is what decides an
    * inline replay. Absent on tasks from before the field existed. */
@@ -120,6 +124,11 @@ export interface BotRecord extends Omit<WireBot, "avatarUrl" | "tasks">, StoredA
   avatarUrl?: string;
   /** provider-native continuation per instance (e.g. claude session id) */
   resumeCursors: Record<string, unknown>;
+  /** The working folder when it is on the bot's connected computer, which
+   * alone answered for it. Never a path of this server, and never set with
+   * `cwd`: a write of one clears the other (bot-cwd.ts oneFolder). Clients see
+   * it as `cwd` (botWireViews.ts). */
+  remoteCwd?: string;
   /** Receipt committed with a confirmed profile, for retrying card settlement. */
   lastProfileRequestId?: string;
   /** Receipt committed with a reviewed team batch; prevents replay after a lost response. */

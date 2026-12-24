@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { RuntimeEvent } from "../../shared/runtime-events.ts";
-import { MEMBER_LIVE_TEXT_MAX, MemberLiveText } from "./member-live-text.ts";
+import { MEMBER_LIVE_TEXT_MAX, MemberLiveText, REPLY_TEXT_MAX } from "./member-live-text.ts";
 
 const base = { eventId: "e", provider: "claudeAgent", createdAt: "2026-10-09T00:00:00Z" } as const;
 const delta = (threadId: string, text: string, streamKind: "assistant_text" | "reasoning_text" = "assistant_text") =>
@@ -34,5 +34,24 @@ describe("MemberLiveText", () => {
     const text = live.partial("t1")!;
     expect(text.length).toBe(MEMBER_LIVE_TEXT_MAX);
     expect(text.endsWith("END")).toBe(true);
+  });
+
+  it("keeps a stopped reply's words in this one buffer, past what the member API reads (#10178)", () => {
+    const live = new MemberLiveText();
+    live.observe(delta("t1", "a".repeat(MEMBER_LIVE_TEXT_MAX)));
+    live.observe(delta("t1", "END"));
+    const shown = live.partial("t1")!;
+    expect(shown.length).toBe(MEMBER_LIVE_TEXT_MAX);
+    expect(shown.endsWith("END")).toBe(true);
+    const kept = live.take("t1")!;
+    expect(kept.length).toBe(MEMBER_LIVE_TEXT_MAX + 3);
+    expect(kept.endsWith("END")).toBe(true);
+    expect(live.take("t1")).toBeNull();
+    expect(live.partial("t1")).toBeNull();
+    live.observe(delta("t2", "b".repeat(REPLY_TEXT_MAX)));
+    live.observe(delta("t2", "END"));
+    const full = live.take("t2")!;
+    expect(full.length).toBe(REPLY_TEXT_MAX);
+    expect(full.endsWith("END")).toBe(true);
   });
 });

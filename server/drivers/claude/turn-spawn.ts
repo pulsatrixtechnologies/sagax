@@ -11,6 +11,7 @@ import { turnFiles } from "../spawn-contract.ts";
 import { UNDELIVERED_VOLATILE } from "./messages.ts";
 import { PERM_PROXY_PATH, removePrivateTempDir } from "./helpers.ts";
 import { resolveClaudeConfigDir } from "./config.ts";
+import { argumentsDigest } from "../../approvals/unproven-rule.ts";
 import { launchFolderRead, readToolPaths } from "../../own-file-reads.ts";
 import { claudeElicitations } from "./elicitation.ts";
 import { claudeCanUseTool } from "./can-use-tool.ts";
@@ -97,6 +98,7 @@ try {
           tool: ask.tool,
           summary: askSummary(ask),
           input: ask.kind === "permission" ? askInputDetail(withAbsolutePaths(ask.tool, ask.input, cwd) as typeof ask.input, ask.tool === "mcp__agents__remote_session_exec" ? 50_000 : undefined) : undefined,
+          ...(ask.kind === "permission" && ask.input && typeof ask.input === "object" ? { inputDigest: argumentsDigest(ask.tool, ask.input as Record<string, unknown>) } : {}),
           command: ask.kind === "permission" && ask.tool === "Bash"
             ? permissionCommand(ask.input.command, commandCwd) : undefined,
           paths: ask.kind === "permission" ? permissionPaths(ask.tool, ask.input, cwd) : undefined,

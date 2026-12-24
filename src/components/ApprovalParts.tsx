@@ -75,7 +75,7 @@ export function ApprovalHeading({
             {risk && <RiskChip risk={risk} />}
             {risk && line && <span aria-hidden="true">·</span>}
             {/* M-20261210-001: the line may quote what runs: its words whole, a record beside them */}
-            {line && <span className="min-w-0">{line}<CardRecordRefs text={line} /></span>}
+            {line && <span className="min-w-0 break-words">{line}<CardRecordRefs text={line} /></span>}
           </div>
         )}
         {context}

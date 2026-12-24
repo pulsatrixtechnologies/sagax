@@ -1,5 +1,7 @@
+import type { ConfinedBy } from "../shared/confined-by.ts";
 import type { StoredMessage } from "./stored-message.ts";
 export type { StoredMessage } from "./stored-message.ts";
+import { byRole } from "../shared/outside-line.ts";
 import { ENGINE_EXITED_SENTENCE, isEngineExitedBeforeReply } from "../shared/engine-exit-words.ts";
 import type { ModelHealth } from "./agent-model-health.ts";
 import { FILES_NOTE, PRIVATE_FILES_NOTE } from "./messages/staged-file-refs.ts";
@@ -291,7 +293,7 @@ export interface AgentCaller {
    * transport fills it; the core only carries it to notify). */
   speakerPrincipalId?: string;
   /** A bot caller whose turn is confined as it calls (server/index-leaves/botmailConfined.ts, setOff): so is what it asks for. */
-  confined?: true;
+  confined?: ConfinedBy;
 }
 
 /** The agent's default model as list_agents / get_agent show it (#1944). */
@@ -455,7 +457,8 @@ export interface TranscriptEntry {
   cursor: string;
   id: string;
   thread_id: string;
-  role: "user" | "agent";
+  /** "outside": a linked group's line (shared/outside-line.ts), not the person's words */
+  role: "user" | "agent" | "outside";
   kind: "text" | "tool" | "note";
   text: string;
   at: number;
@@ -916,8 +919,7 @@ export class AgentRateLimiter {
  * never its input or a successful output. */
 export function toEntry(threadId: string, message: StoredMessage, language?: string, timeZone?: string): TranscriptEntry | null {
   if (!message || typeof message.id !== "string" || typeof message.at !== "number") return null;
-  const role = message.role === "user" ? "user" : message.role === "bot" ? "agent" : null;
-  if (!role) return null;
+  const role = byRole<TranscriptEntry["role"]>(message, { user: () => "user", bot: () => "agent", outside: () => "outside" });
   const kind = message.kind ?? "text";
   const files = (message.attachments ?? []).filter((file) => !file?.inline).map((file) => file?.name ?? file?.path?.split(/[\\/]/).at(-1) ?? "").filter(Boolean);
   const images = imageRefs(message);

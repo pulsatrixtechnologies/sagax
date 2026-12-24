@@ -11,9 +11,11 @@ import com.openmausbot.companion.core.OptionCard
 import com.openmausbot.companion.core.PendingApproval
 import com.openmausbot.companion.core.Reaction
 import com.openmausbot.companion.core.Room
+import com.openmausbot.companion.core.SearchHit
 import com.openmausbot.companion.core.Session
 import com.openmausbot.companion.core.chat
 import com.openmausbot.companion.core.TranscriptRow
+import com.openmausbot.companion.core.title
 import com.openmausbot.companion.core.webhookContent
 
 /**
@@ -490,6 +492,9 @@ object SearchHitRole {
     /** The glyph carries meaning, so it carries a description too. */
     fun contentDescription(role: Message.Role, name: String): String =
         if (isFromUser(role)) "Your message" else "Message from $name"
+
+    fun contentDescription(hit: SearchHit): String =
+        if (hit.role == Message.Role.OUTSIDE) "Message from ${hit.title}" else contentDescription(hit.role, hit.name)
 }
 
 /**

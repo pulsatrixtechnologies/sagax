@@ -27,6 +27,7 @@ import { isProvidersLink, normalizeConnectAppsTab, type ConnectAppsTab } from ".
 import { useBotCatalogSources } from "../bot-catalog/use-bot-catalog-sources";
 import type { SearchGroupId } from "@/lib/connect-apps-search";
 import { isBackShortcut, pageKeyAction } from "@/lib/back-shortcut";
+import { historyTakesBack } from "@/lib/place-history";
 import { BotCatalogPane } from "../lazy-bot-catalog";
 import { loadMacApps } from "@/lib/mac-apps-setup";
 import { macAppsSectionVisible, type MacAppsSetupStatus } from "../../../shared/mac-apps-setup.ts";
@@ -389,6 +390,8 @@ export function usePluginsPanelState() {
           return true;
         };
         const action = pageKeyAction(event, { depth: depthRef.current, innerBack });
+        // nothing of its own to step back from: the window's history (#9858)
+        if (!action && historyTakesBack(event)) return;
         if (action === "back") back();
         else if (action === "close") close();
         return;

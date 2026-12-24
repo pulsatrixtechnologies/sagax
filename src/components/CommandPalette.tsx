@@ -22,7 +22,6 @@ import {
   Puzzle,
   ScrollText,
   Search,
-  SearchX,
   Settings,
   SlidersHorizontal,
   SquarePen,
@@ -39,8 +38,10 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { isPaletteToggle } from "@/lib/layout-chords";
 import { useInterfaceLayout } from "@/lib/interface-layout";
+import { useModalDialog } from "@/hooks/use-modal-dialog";
 import { usePiecePosition } from "./ui-customize/UiCustomizeMode";
 import { filteredSections, messageTitle, SearchFilters, SearchDate, SearchPreview, type Filter } from "./CommandPalette.tsx-parts/SearchFilters";
+import { PaletteEmpty } from "./CommandPalette.tsx-parts/PaletteEmpty";
 import { usePaletteTranscriptSearch } from "@/components/CommandPalette.tsx-parts/usePaletteTranscriptSearch";
 import { landOnSearchHit } from "@/lib/focus-message";
 import { navigate } from "@/lib/view-transitions";
@@ -53,6 +54,7 @@ import { openArtifact } from "@/lib/artifact-events";
 import { viewerActorId, viewerCanCreateBots } from "@/lib/viewer";
 import { requestBotHistory } from "@/lib/panel-visibility";
 import { readableError } from "@/lib/plain-error";
+import { hitPlace, type SearchHit } from "@/lib/search-hit";
 import { peopleDmPeer, personInitials } from "@/lib/people-dm";
 import { useOrgPeople } from "@/lib/perspicax-org";
 import {
@@ -98,6 +100,7 @@ const ICONS: Record<PaletteAction["kind"], LucideIcon> = {
 };
 
 const AVATAR = 28;
+const NO_DIALOG: { current: HTMLElement | null } = { current: null };
 
 function focusComposer(): void {
   requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-tour="composer"] textarea')?.focus());
@@ -160,11 +163,11 @@ function RoomLeading({
   return <InitialsAvatar initials={personInitials(group.name)} size={size} />;
 }
 
-function MessageResult({ hit }: { hit: import("@/lib/search-hit").SearchHit }) {
+function MessageResult({ hit }: { hit: SearchHit }) {
   return <>
     <span className="flex items-center gap-2 truncate text-[13px] font-medium text-ink">
       <IconChip icon={MessageSquare} />
-      {hit.name}
+      {hitPlace(hit)}
       {hit.task ? <span className="font-normal text-ink-secondary"> · {hit.task}</span> : null}
     </span>
     <span className="line-clamp-2 pl-10 text-[12.5px] text-ink-secondary">
@@ -224,6 +227,8 @@ export function CommandPalette({
   const tiles = usePiecePosition("searchTiles");
   const dates = usePiecePosition("searchDates");
   const [filter, setFilter] = useState<Filter>("all");
+  // hidden filters narrow nothing; they never change what the search finds
+  const category = filters ? filter : "all";
   const input = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [scope, setScope] = useState<PaletteScope>("all");
@@ -234,6 +239,10 @@ export function CommandPalette({
   const [cursor, setCursor] = useState(0);
   const selectedRef = useRef<HTMLButtonElement>(null);
   const searchOrigin = useRef<HTMLElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  // the split search keeps Tab inside and hears Escape from anywhere in it;
+  // the other layouts hand the hook nothing and keep their keyboard
+  useModalDialog(open && split ? dialogRef : NO_DIALOG, () => setOpen(false));
 
   // The chord fires from anywhere: Shell's app-wide shortcuts (⌘N, ⌘1 to ⌘9)
   // set the precedent of not guarding against focused inputs, and a
@@ -290,7 +299,7 @@ export function CommandPalette({
   const q = query.trim().toLowerCase();
 
   // transcript hits, older-messages cursor and searchOlder live in the part hook
-  const { messageHits, older, searching, searchOlder } = usePaletteTranscriptSearch(open && (!filters || filter === "all" || filter === "messages"), q, scope);
+  const { messageHits, older, searching, searchOlder } = usePaletteTranscriptSearch(open && (category === "all" || category === "messages"), q, scope);
 
   useEffect(() => setCursor(0), [q]);
 
@@ -333,9 +342,9 @@ export function CommandPalette({
     [open, state.bots, state.groups, artifacts, query, q, messageHits, recents, isMac, advanced, selectedBot, goalGroup, scope, split, older, searching],
   );
 
-  const sections = useMemo(() => filters && open && scope === "all"
-    ? filteredSections(baseSections, filter, q, state.bots, state.groups, state.routines)
-    : baseSections, [baseSections, filters, filter, open, scope, q, state.bots, state.groups, state.routines]);
+  const sections = useMemo(() => split && open && scope === "all"
+    ? filteredSections(baseSections, category, q, state.bots, state.groups, state.routines)
+    : baseSections, [baseSections, split, category, open, scope, q, state.bots, state.groups, state.routines]);
 
   if (!open) return null;
 
@@ -423,6 +432,8 @@ export function CommandPalette({
   const activate = (item: PaletteItem) => {
     // going on into older messages keeps the palette open, on the same rows
     if (item.action.kind === "olderMessages") {
+      // its row leaves the list while it searches: keep the focus in the dialog
+      input.current?.focus();
       void run(item.action);
       return;
     }
@@ -536,12 +547,14 @@ export function CommandPalette({
       onKeyDown={onKeyDown}
     >
       <div
+        ref={dialogRef}
+        tabIndex={split ? -1 : undefined}
         role="dialog"
         aria-modal="true"
         aria-label={t(scope === "bots" ? "palette.bots.aria" : "palette.aria")}
         data-command-palette=""
         data-palette-scope={scope}
-        className={cn("flex max-h-[min(560px,78vh)] w-full max-w-[640px] flex-col overflow-hidden rounded-2xl border border-hairline/50 bg-card shadow-2xl shadow-black/60", split && "max-sm:max-h-full")}
+        className={cn("flex max-h-[min(560px,78vh)] w-full max-w-[640px] flex-col overflow-hidden rounded-2xl border border-hairline/50 bg-card shadow-2xl shadow-black/60", split && "outline-none max-sm:max-h-full")}
       >
         <div className={cn("flex items-center gap-3 border-hairline/40 px-5 py-4", split ? "order-last border-t" : "border-b")}>
           <Search size={20} className="shrink-0 text-ink-secondary" aria-hidden="true" />
@@ -564,19 +577,7 @@ export function CommandPalette({
         }} />}
         <div id="command-palette-list" role="listbox" aria-label={t(scope === "bots" ? "palette.bots.aria" : "palette.aria")} className="min-h-0 flex-1 overflow-y-auto p-2 pb-3">
           {entries.length === 0 && (
-            <div className="flex flex-col items-center gap-1.5 px-3 py-8 text-center">
-              {q && searching ? (
-                <span className="text-[13px] text-ink-secondary">{t("palette.searching")}</span>
-              ) : (
-                <>
-                  <SearchX size={20} className="text-ink-secondary" aria-hidden="true" />
-                  <span className="text-[13px] text-ink">
-                    {q ? t("palette.empty.query", { query: query.trim() }) : t("palette.empty.none")}
-                  </span>
-                  {q && scope !== "bots" && (!filters || filter === "all") && <span className="text-[12px] text-ink-secondary">{t("palette.empty.hint")}</span>}
-                </>
-              )}
-            </div>
+            <PaletteEmpty query={query} searching={searching} hint={scope !== "bots" && category === "all"} />
           )}
           {sections.map((section, sectionIndex) => (
             <div key={`${section.group}:${section.label}`} role="group" aria-label={section.label}>

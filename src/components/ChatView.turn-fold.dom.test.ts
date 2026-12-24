@@ -683,3 +683,11 @@ describe("memoized transcript rows", () => {
     }
   });
 });
+
+it("loads a video card of the conversation on Play, not when it is drawn", () => {
+  const url = "https://media.example.test/clip.mp4";
+  const card = { id: "card", role: "bot", kind: "video", at: 2_000, requested: true, video: { kind: "vod", format: "mp4", playbackUrl: url, title: "Clip" } } as Message;
+  render({ ...bot, messages: [ask, card] });
+  expect(host.querySelector(".vpc-card")).not.toBeNull();
+  expect(host.querySelector("video")!.getAttribute("src")).toBeNull();
+});

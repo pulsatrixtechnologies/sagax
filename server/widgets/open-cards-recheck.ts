@@ -9,6 +9,7 @@
 // with one line the ones already done and asks again, with the same key,
 // the ones whose facts changed. Nothing is posted in the chat and nothing
 // rings: the card changes in place and the pinned count follows.
+import type { ConfinedBy } from "../../shared/confined-by.ts";
 import { openCardsNote, type OpenCardFacts } from "./ask-choice-keys.ts";
 
 /** A bot's keyed card waiting on a person, as the re-check reads it. */
@@ -19,7 +20,7 @@ export interface WaitingKeyedCard extends OpenCardFacts {
   /** Its row: conversation and message. */
   row: string;
   /** A confined turn drew it: so is its check, apart from the other cards' (server/index-leaves/botmailConfined.ts). */
-  confined?: true;
+  confined?: ConfinedBy;
 }
 
 /** Facts read this recently are fresh: opening the list again within this
@@ -39,7 +40,7 @@ export interface OpenCardsRecheckDeps {
   /** Start the asking bot's quiet check of `person`'s cards with `prompt`.
    * False: it could not start now (the bot is busy, gone), and the next
    * opening of the list tries again. `setOff`: these cards are a confined turn's. */
-  start(botId: string, person: string, prompt: string, setOff: { confined?: true }): boolean;
+  start(botId: string, person: string, prompt: string, setOff: { confined?: ConfinedBy }): boolean;
 }
 
 /** The quiet check's prompt: the bot's open cards with when their facts were

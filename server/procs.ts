@@ -393,9 +393,22 @@ export function isEngineCli(cli: string): boolean {
  * two apart. */
 type SpawnFailure = { message: string; setup: boolean };
 
+/** A path-like Windows command that is not on disk. Node reports spawn of a
+ * missing `.cmd` as EINVAL, not ENOENT, because it rejects the extension
+ * before it looks for the file. A bare name is left to PATH. Only the first
+ * token of a multi-token command decides what is on disk, read as the spawn
+ * resolver reads it: one existing path is that path, quoting is honoured. */
+export function windowsLauncherMissing(cli: string): boolean {
+  if (process.platform !== "win32") return false;
+  const trimmed = cli.trim();
+  const head = (trimmed.includes(" ") && existsSync(trimmed) ? trimmed : splitCliString(trimmed)[0]) ?? "";
+  if (!head || (!/[\\/]/.test(head) && !/^[A-Za-z]:/.test(head))) return false;
+  return !existsSync(head);
+}
+
 export function describeSpawnFailure(err: NodeJS.ErrnoException, cli: string, cwd?: string): SpawnFailure {
-  if (err.code === "ENOENT") {
-    if (cwd && !existsSync(cwd))
+  if (err.code === "ENOENT" || (err.code === "EINVAL" && windowsLauncherMissing(cli))) {
+    if (err.code === "ENOENT" && cwd && !existsSync(cwd))
       return { message: `This chat's working folder no longer exists${sagaxFolder(cwd) ? "" : `: ${cwd}`}. Choose another folder in the bot's settings, or create it again.`, setup: false };
     return { message: `\`${cli}\` isn't installed, or isn't on this app's PATH`, setup: true };
   }

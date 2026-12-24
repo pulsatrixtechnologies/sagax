@@ -113,7 +113,7 @@ const briefOffer = {
     : { title: "Keep today's brief?", subtitle: "Today's brief was on by default, without you choosing it: I stopped it. If you say yes, I send it to you every day at 08:00, as one of my routines, which you can pause, edit or delete.", options: ["Yes", "Not now"], proactiveProposal: { id: "proposal-brief" } },
 } as unknown as Message;
 
-const current = which === "offer" || which === "form" || which.startsWith("q") ? [] : which === "asked" ? [inputRequest] : [handoff, inputRequest];
+const current = which === "offer" || which === "form" || which === "consent" || which.startsWith("q") ? [] : which === "asked" ? [inputRequest] : [handoff, inputRequest];
 const earlier = which === "two" ? [oldChoice] : which === "approval" ? [oldApproval] : which === "offer" ? [briefOffer] : [];
 const hidden = pending.inputRequestsDrawnElsewhere(current);
 
@@ -158,6 +158,15 @@ const formItem: ServedWaitingItem = {
   message: { id: "m-form", role: "bot", kind: "widget", at: now - 11 * 3_600_000, text: fr ? "Brouillons de ce soir" : "Tonight's drafts", widget: { v: 1, root: checklistTree.value } },
 };
 
+// #10167: a meeting's consent request, as the server lists it (an approval
+// kind, answered on its own card): the pinned card draws it with its buttons
+const consentMessage = which === "consent" ? ({
+  id: "m-consent", role: "bot", kind: "options", at: now - 600_000, text: "", from: { botId: bot.id, name: bot.name, color: "violet" },
+  card: fr
+    ? { title: "Rejoindre la réunion", subtitle: "Standup d'équipe", options: ["Rejoindre et prendre des notes", "Pas cette fois"], requestId: "req-consent", tool: "join_meeting", meetingRequest: { requestId: "req-consent", botId: bot.id, threadId: "thread-main", provider: "google-meet", url: "https://meet.example/abc-def-ghi", code: "abc-def-ghi", displayName: "Orla", reason: "Pour prendre des notes du standup.", supported: true, status: "pending" } }
+    : { title: "Join the meeting", subtitle: "Team standup", options: ["Join and take notes", "Not this time"], requestId: "req-consent", tool: "join_meeting", meetingRequest: { requestId: "req-consent", botId: bot.id, threadId: "thread-main", provider: "google-meet", url: "https://meet.example/abc-def-ghi", code: "abc-def-ghi", displayName: "Orla", reason: "To take notes at the standup.", supported: true, status: "pending" } },
+} as unknown as Message) : undefined;
+
 // a question card of a given kind, pinned
 const askKinds: Record<string, unknown> = {
   qchoice: { question: fr ? "Je mets en pause les deux webhooks ?" : "Do I pause the two webhooks?", options: [{ label: "Pause" }, { label: fr ? "Garder" : "Keep" }] },
@@ -180,6 +189,7 @@ const servedItems: ServedWaitingItem[] = [
   ...current.filter((message) => !hidden.has(message.id)).map((message) => served(message, "thread-main")),
   ...(which === "unknown" ? [unknownItem] : []),
   ...(which === "form" ? [formItem] : []),
+  ...(consentMessage ? [served(consentMessage, "thread-main")] : []),
   ...(askMessage ? [served(askMessage, "thread-main")] : []),
 ].sort((x, y) => x.at - y.at);
 
@@ -204,7 +214,9 @@ function Gallery() {
             <TopicDivider task={{ threadId: "thread-main", title: fr ? "Migration" : "Migration", createdAt: now - DAY }} />
           </>
         )}
-        {which === "form" || which.startsWith("q") ? (
+        {which === "consent" ? (
+          <Bubble>{fr ? "Orla : je veux prendre des notes au standup." : "Orla: I would like to take notes at the standup."}</Bubble>
+        ) : which === "form" || which.startsWith("q") ? (
           <Bubble>{fr ? "Orla : la routine du soir a préparé tes brouillons." : "Orla: the evening routine prepared your drafts."}</Bubble>
         ) : which === "offer" ? (
           <Bubble>{fr ? "Orla : la migration du siège est terminée." : "Orla: the head office migration is done."}</Bubble>

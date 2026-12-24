@@ -290,7 +290,6 @@ const REDRAWN = ["card", "signIn", "widget", "text", "followUpSuggestions", "too
 /** What the person may press, drawn by a turn that works from what came in from outside: no one's word, once and for good. */
 function outsideMark<T extends Record<string, any>>(message: T, before: any, outside: () => boolean): T {
   if (message.fromOutside) return message;
-  if (before?.fromOutside) return { ...message, fromOutside: true };
   if (!drawn(message) || (before && !REDRAWN.some((field) => before[field] !== message[field]))) return message;
   return outside() ? { ...message, fromOutside: true } : message;
 }

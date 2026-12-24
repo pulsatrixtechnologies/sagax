@@ -2689,7 +2689,12 @@ describe("a line nothing proves the sender of (a text, a call known by the numbe
     // her own turn, then those buttons again
     expect(says({ provenance: "person", typed: true })).toBe("person");
     replies();
-    for (const [what, turn] of [["the message", on(drew)], ["the widget", on(widget)], ["a row with no mark", on(row)], ["a widget's button", { provenance: "person" as const, typed: false, replyTo: { id: widget.id } }]] as const) expect(says(turn as Turn), what).toBe("unproven");
+    for (const [what, turn] of [["the message", on(drew)], ["the widget", on(widget)], ["a row with no mark", on(row)], ["a widget's button", { provenance: "person" as const, typed: false, replyTo: { id: widget.id } }]] as const) {
+      expect(says(turn as Turn), what).toBe("unproven");
+      // her own turn between two of them: each is read by what it names, not by what came last
+      expect(says({ provenance: "person", typed: true })).toBe("person");
+      replies();
+    }
     expect(says({ provenance: "person", typed: true, replyTo: { id: widget.id } } as never), "she typed it, in reply").toBe("person");
     expect(says({ provenance: "handed" }), "what a bot hands on is its turn's").toBe("handed");
     expect(says(on(hers))).toBe("person");

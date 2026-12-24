@@ -32,7 +32,7 @@ export function clearSiteIcons(): void {
 
 // A plain page view: sites that turn away a script's default agent still
 // show their own home page to a browser's.
-const PAGE_HEADERS = { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", accept: "text/html,image/avif,image/webp,image/*,*/*;q=0.8" };
+const PAGE_HEADERS = { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36", accept: "text/html,image/avif,image/webp,image/*,*/*;q=0.8" };
 
 async function readIcon(address: string, fetcher: typeof fetch): Promise<SiteIcon | null> {
   try {

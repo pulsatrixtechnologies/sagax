@@ -57,6 +57,7 @@ const HANDED_OUT: Record<string, number> = {
   "agent-api/host.ts": 1, // moved out of index.ts (#10507): one bot prompts another
   "index-leaves/askBotAndWait.ts": 1, "index-leaves/startOrQueueOpenedThread.ts": 2, "index-leaves/wakeFromCloudAgentCompletion.ts": 1,
   "routes/internal-retry-thread.ts": 1, "routes/internal-rooms-threads.ts": 4, "index-leaves/delegateOnRuntime.ts": 1, "index-leaves/importLegacyDelegations.ts": 1, "routes/routine-run-internal.ts": 2,
+  "agent-api/host.ts": 1, // moved out of index.ts (#10507): send_prompt from one bot to another, its own leaf asks (index-leaves/startAgentPrompt.ts)
 };
 /** A routine the server makes: from the person's own choice in their settings, a package, a copy or a new bot; or one whose
  * check says of each run whose work it found (`confined`, routines/routine-precheck.ts). */

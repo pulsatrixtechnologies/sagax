@@ -241,8 +241,7 @@
   }
 }
 /* The compact bar's one row (#10143, composer-one-row.ts): the model chip as
-   its icon alone, its name kept for a screen reader, and what a clipped usage
-   pill needs to give way. */
+   its icon alone, its name kept for a screen reader. */
 [data-chip-fit="icon"] button > .truncate {
   position: absolute;
   width: 1px;
@@ -256,13 +255,6 @@
 }
 [data-chip-fit="icon"] [data-composer-model-icon] {
   display: block;
-}
-[data-one-row-capped] :is([data-composer-meter-slot], [data-composer-meter], [data-composer-meter] > span, [data-composer-meter-half], [data-usage-pill], [data-usage-pill-text]) {
-  min-width: 0;
-  max-width: 100%;
-}
-[data-one-row-capped] [data-usage-pill-text] {
-  overflow: hidden;
 }
 /* The visible input's intrinsic size stays inside the editor. */
 .mention-editor {
@@ -3808,13 +3800,16 @@ body {
    does a modal of the bot page when it opens (#4470), and the mascot picker
    under the mascot (#5369), and the side panel of an open page's mode.
    The Inbox tray takes focus as a whole on a keyboard open: its open
-   request wears the ring instead (D-20261212-052). */
+   request wears the ring instead (D-20261212-052). The work review sheet
+   takes it so Escape answers there, and fills the column: its ring showed as
+   one line on its edge. */
 [data-page-side]:focus-visible,
 [data-bot-profile-page]:focus-visible,
 [data-bot-page-modal]:focus-visible,
 [data-mascot-picker-popover]:focus-visible,
 [data-inbox-tray]:focus-visible,
-[data-shortcut-columns]:focus-visible {
+[data-shortcut-columns]:focus-visible,
+[data-work-review]:focus-visible {
   outline: none;
 }
 

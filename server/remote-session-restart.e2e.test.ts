@@ -18,7 +18,14 @@ import { waitForExit } from "./testing/cleanup.ts";
 const SERVER_DIR = dirname(fileURLToPath(import.meta.url));
 const HARNESS = join(SERVER_DIR, "testing", "remote-restart-harness.ts");
 const dirs: string[] = [];
-afterAll(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
+// A test that fails mid-way never reaches its own kill: the child of the
+// last start always ends here, so a red run leaves no process behind.
+let current: ChildProcess | null = null;
+afterAll(async () => {
+  current?.kill("SIGKILL");
+  if (current) await waitForExit(current);
+  for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -28,6 +35,7 @@ async function startHarness(env: Record<string, string>): Promise<{ child: Child
     env: { PATH: process.env.PATH ?? "", ...env },
     stdio: ["ignore", "pipe", "pipe"],
   });
+  current = child;
   let log = "";
   child.stdout!.on("data", (chunk) => { log += chunk; });
   child.stderr!.on("data", (chunk) => { log += chunk; });

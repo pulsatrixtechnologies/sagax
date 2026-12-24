@@ -78,6 +78,8 @@ describe("always for this tool, by email", () => {
     expect(outside(rules, WRITE, NOTE, "unknown")).toBe("card");
     expect(own(rules, WRITE, NOTE)).toBe("card");
     expect(own(rules, WRITE, NOTE, { autonomyRefused: true })).toBe("card");
+    expect(outside([{ ...rules[0]!, scope: { call: "*", source: TEXT } }], WRITE, NOTE, TEXT), "no such rule for a text").toBe("card");
+    expect(outside([{ ...rules[0]!, scope: { call: "*", source: TEXT } }], WRITE, NOTE)).toBe("card");
   });
   it("a Refuse or Ask first rule of the person's, and a security key, still come first", () => {
     const no = { tool: WRITE, scope: {}, description: "No" };

@@ -36,5 +36,5 @@ export function withMailTool<T extends Record<string, any>>(message: T, words: (
   return { ...message, card: { ...card, ownerRuleTool: mailToolRule(card.ownerRule.tool, card.mcpTool ?? card.tool, words()) } };
 }
 
-/** Whether a rule kept for no such request answers one: only when it says so. */
-export const answersOutside = (rule: Pick<OwnerRule, "from" | "outside">): boolean => rule.outside === true && rule.from !== "unproven";
+/** Whether a rule kept in the app answers what comes from outside: only when it says so. */
+export const answersOutside = (rule: Pick<OwnerRule, "outside">): boolean => rule.outside === true;

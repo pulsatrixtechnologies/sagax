@@ -47,6 +47,9 @@ describe("what the card offers", () => {
     const of = (stagedId: string, content = "a") => mark("t", drawn(stagedId, { tool: "sagax:skill", scope: { ...scope, content }, description: "x" })).card.ownerRule.scope;
     expect(of("one")).toEqual(of("two"));
     expect(of("one", "b")).not.toEqual(of("one"));
+    // what the bot learned by itself says no content in its rule: the card's is read
+    const learned = (title: string) => mark("t", drawn(title, { tool: "sagax:skill", scope: { action: "create", source: "review" }, description: "x" })).card.ownerRule.scope;
+    expect(learned("Parcels")).not.toEqual(learned("Letters"));
   });
 });
 

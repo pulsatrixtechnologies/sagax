@@ -9,7 +9,7 @@ export type Host = Record<string, any>;
 export function createBotActs(getHost: () => Host): any {
 function botActs() {
   const host = getHost();
-  const { DATA_DIR, STEP_UP_CLASSES, appendDecision, randomUUID, ruleCoversExactScope, sharedComputersEnabled } = host;
+  const { DATA_DIR, STEP_UP_CLASSES, appendDecision, randomUUID, sharedComputersEnabled } = host;
   host.botActService ??= createBotActService({
     now: () => Date.now(),
     // 0.8.46: a line a bot's act writes as the person is never taken as the

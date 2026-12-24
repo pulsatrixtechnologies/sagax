@@ -137,7 +137,7 @@ describe("the group's one line", () => {
     expect(summarizeSteps(turn)).toEqual({ tools: 12, failed: 5, running: undefined });
     expect(stepGroupWords(summarizeSteps(turn), 173_000)).toEqual({
       label: "Worked 2 m 53 s", tools: "12 tools", failed: "5 failed", target: undefined, phase: "done",
-      ariaLabel: "Worked 2m 53s, 12 tools, 5 failed, press to see the detail",
+      ariaLabel: "Worked 2 m 53 s, 12 tools, 5 failed, press to see the detail",
     });
     expect(stepGroupWords(summarizeSteps([step("Read", true), step("Bash", true)]), 400)).toMatchObject({ label: "Worked", tools: "2 tools", failed: undefined });
     expect(stepGroupWords(summarizeSteps([said("…")]), 12_000)).toMatchObject({ label: "Worked 12 s", tools: undefined });

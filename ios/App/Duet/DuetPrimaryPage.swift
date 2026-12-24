@@ -509,11 +509,12 @@ struct DuetPrimaryPage: View {
         request.wear()
         entered()
         let motion: Animation = reduceMotion ? .easeInOut(duration: 0.25) : .spring(response: 0.62, dampingFraction: 0.88)
-        // the conversation is drawn once under the page before the way up starts
-        DispatchQueue.main.async {
+        // the conversation is drawn under the page before the way up starts:
+        // its first drawing can last longer than the whole passage
+        DuetCalm.wait {
             withAnimation(motion) { going = 1 }
+            DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 0.3 : 0.72)) { gate.close() }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 0.3 : 0.72)) { gate.close() }
     }
 
     private func cancel() {

@@ -371,7 +371,7 @@ export function CustomRulesCard({ bot }: { bot?: Pick<Bot, "id" | "name"> & Part
   const note = plain ? "px-4 py-2.5 text-[12px] leading-[18px] text-ink-secondary" : "mb-2 rounded-lg bg-inset px-3 py-2 text-[12px] text-ink-secondary";
   const ruleText = plain ? "break-words text-[14px] leading-5 text-ink" : "break-words text-[13px] text-ink";
   const ruleMeta = plain ? "mt-0.5 flex flex-wrap gap-1.5 text-[12px] leading-4" : "mt-0.5 flex flex-wrap gap-1.5 text-[12px]";
-  const behaviorText = plain ? "whitespace-nowrap text-[13px]" : "whitespace-nowrap text-[12px]";
+  const behaviorText = plain ? "sm:whitespace-nowrap text-[13px]" : "sm:whitespace-nowrap text-[12px]";
   const iconButton = plain ? "rounded-full p-1.5 text-ink-secondary hover:bg-hover hover:text-ink" : "rounded-md p-1 text-ink-secondary hover:bg-control hover:text-ink";
 
   const notes = (
@@ -419,7 +419,8 @@ export function CustomRulesCard({ bot }: { bot?: Pick<Bot, "id" | "name"> & Part
         />
       ) : (
         <div className={cn("grid grid-cols-[minmax(0,1fr)_auto_auto] items-start gap-3", (!rule.enabled || (!alwaysAllow && rule.behavior === "allow")) && "opacity-60")}>
-          <div className="min-w-0">
+          {/* on a phone the rule's words take the whole row */}
+          <div className="min-w-0 max-sm:col-span-3">
             <span className={ruleText}>{rule.when}</span>
             <div className={cn(ruleMeta, plain ? "text-ink-secondary" : "text-ink-tertiary")}>
               {rule.botId === null && <span>{t("customRules.form.allBots")}</span>}
@@ -428,7 +429,6 @@ export function CustomRulesCard({ bot }: { bot?: Pick<Bot, "id" | "name"> & Part
               {rule.riskScope.length > 0 && <span className="text-warning">{t("customRules.mayCover", { kinds: riskList(rule.riskScope) })}</span>}
               {rule.compiled && !rule.compiled.recognized && <span className="text-ink-secondary" data-custom-rule-model="">{t("customRules.unrecognizedShort")}</span>}
             </div>
-            <OutsideWordRuleSwitch rule={rule} onSaved={load} onError={setError} />
           </div>
           <span className={cn(behaviorText, rule.behavior === "deny" ? "text-danger" : rule.behavior === "allow" ? "text-success" : "text-ink-secondary")}>
             {t(CUSTOM_BEHAVIOR_LABEL[rule.behavior])}
@@ -461,6 +461,7 @@ export function CustomRulesCard({ bot }: { bot?: Pick<Bot, "id" | "name"> & Part
               <Trash2 size={14} />
             </button>
           </div>
+          <div className="col-span-3 -mt-2 empty:hidden"><OutsideWordRuleSwitch rule={rule} onSaved={load} onError={setError} /></div>
         </div>
       )}
     </div>

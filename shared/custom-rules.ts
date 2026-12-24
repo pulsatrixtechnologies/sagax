@@ -89,13 +89,9 @@ export interface CustomRule {
   /** Risk classes this allow rule may cover, ticked by the person. Empty by
    * default: an allow rule never covers a risky call implicitly. */
   riskScope: RiskClass[];
-  /** Who started the turn this rule applies to. Absent: every start.
-   * An allow of a send still does not cover a routine unless this is
-   * "routine": a routine must not send as if the person had just asked.
-   * An organization rule never carries it. */
+  /** Who started the turn this rule applies to. Absent: every start. An organization rule never carries it. */
   startedBy?: TurnStart;
-  /** It also answers what is asked by email or by text: said by the person
-   * on the rule itself, absent until then. An allow rule only (M-20261224-016). */
+  /** An allow the person said also answers what is asked by email or by text (M-20261224-016). */
   outside?: true;
   enabled: boolean;
   /** An exact command allow rule is bound to the card it was made from:

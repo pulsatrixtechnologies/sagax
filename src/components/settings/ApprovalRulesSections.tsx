@@ -110,6 +110,8 @@ function DefaultApprovalMode() {
             {mode && <p className="text-[13px] text-ink-secondary">{t(MODE_HINTS[mode])}</p>}
           </div>
           <PillSelect value={mode ?? undefined} ariaLabel={t("approvalRules.mode.title")} disabled={mode === undefined || busy}
+            // #10232: the closed pill must say no default is chosen, not sit empty; the same text is the empty-list line.
+            placeholder={t(mode === undefined ? error ? "approvalRules.mode.unavailable" : "common.checking" : "approvalRules.mode.unset")}
             emptyLabel={t(mode === undefined ? error ? "approvalRules.mode.unavailable" : "common.checking" : "approvalRules.mode.unset")}
             onChange={(next) => void save(next)}
             options={PERSON_APPROVAL_MODES.map((value) => ({ value, label: t(MODE_LABELS[value]) }))} />

@@ -3,12 +3,13 @@
 // comportement voulu"): the bot computer's own screen card and window, with
 // a remote session as their source. Take control never opens the Computer
 // tab; the window drives #950's live control WebSocket.
-import { act, createElement } from "react";
+import { Fragment, act, createElement, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { RemoteSessionView } from "../../../shared/remote-session";
 import { setLocale, t } from "@/lib/i18n";
+import { useFocusedRemoteSession } from "@/lib/remote-session-focus";
 import { StoreProvider } from "@/state/store";
 import { RemoteSessionCard } from "./RemoteSessionCard";
 import {
@@ -339,5 +340,55 @@ describe("the chat card for a remote session", () => {
     await click("[data-remote-os=macos]");
     await flush();
     expect(requests).toContainEqual({ url: `/api/bots/wren/remote-sessions/${view.id}/os`, method: "POST" });
+  });
+});
+
+describe("the replacement session (review of #9131)", () => {
+  const REPLACEMENT = "111111111111";
+  it("Stop, the shared choice and the reopened window all follow the replacement", async () => {
+    const focused: (string | null)[] = [];
+    function Probe() {
+      const id = useFocusedRemoteSession("wren");
+      useEffect(() => { focused.push(id); }, [id]);
+      return null;
+    }
+    const statuses: unknown[] = [
+      { renewable: true },
+      { session: null },
+      { session: { id: REPLACEMENT, state: "connected" } },
+    ];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      requests.push({ url, method: init?.method ?? "GET" });
+      if (url.endsWith("/screen")) return new Response(new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], { type: "image/png" }), { status: 200 });
+      if (url.endsWith("/resume")) return new Response(JSON.stringify({ session: REPLACEMENT, botId: "wren" }), { status: 200 });
+      if (url.endsWith("/close")) return new Response(JSON.stringify({ session: { ...view, state: "ended" } }), { status: 200 });
+      if (init?.method === undefined && /remote-sessions\/[a-f0-9]{12}$/.test(url)) {
+        const next = statuses.shift();
+        return new Response(JSON.stringify(next ?? { session: null }), { status: 200 });
+      }
+      return new Response("{}", { status: 200 });
+    }));
+    act(() => root.render(createElement(Fragment, null, createElement(Probe), createElement(RemoteScreenCard, { botId: "wren", view }))));
+    await flush();
+    await click("[data-take-control]");
+    const socket = FakeSocket.last!;
+    await act(async () => { socket.open(); socket.onmessage?.({ data: new Uint8Array([255, 216]).buffer }); });
+    // the link drops: recovery renews into the replacement session
+    await act(async () => { socket.onclose?.(); await new Promise((resolve) => setTimeout(resolve, 2600)); });
+    expect(FakeSocket.last!.url).toContain(`/${REPLACEMENT}/control`);
+    await act(async () => { FakeSocket.last!.open(); FakeSocket.last!.onmessage?.({ data: new Uint8Array([255, 216]).buffer }); });
+    // the shared choice followed the replacement
+    expect(focused.at(-1)).toBe(REPLACEMENT);
+    // Stop closes the replacement, never the original
+    await click("[data-takeover-close]");
+    await act(async () => { button(t("computerScreen.stop"))!.click(); });
+    await act(async () => { button(t("computerScreen.stop"))!.click(); });
+    await flush();
+    expect(requests.some((request) => request.url.endsWith(`/remote-sessions/${REPLACEMENT}/close`) && request.method === "POST")).toBe(true);
+    expect(requests.some((request) => request.url.endsWith(`/remote-sessions/${view.id}/close`))).toBe(false);
+    // a window reopened on the card streams the replacement
+    await click("[data-take-control]");
+    expect(FakeSocket.last!.url).toContain(`/${REPLACEMENT}/control`);
   });
 });

@@ -2,7 +2,7 @@
 // seats, the places saved before the two were apart, and what an edit of the
 // bar SAVES. The rule the table at the end holds: what the person sees of a
 // ring they did not touch never changes, in any layout.
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { barSlotsFor, meterRows } from "@/components/Composer.tsx-parts/composer-layout";
 import { mergeUiLayout } from "../../shared/ui-layout";
@@ -10,7 +10,7 @@ import { composerBarLayoutOfZone, withResearchSlot } from "./composer-bar-layout
 import { editMessageBar, meterSeats, seated, seatedZone } from "./composer-meter-seats";
 import { hideInZone, moveInZone, placeComposerResearch, restoreInZone, setComposerSide } from "./ui-layout/draft";
 import { resetZone, stepComposerItem } from "./ui-layout/bot-panel-order";
-import { defaultUiLayout, parseUiLayout, resetLayoutDraft, serializeUiLayout } from "./ui-layout/preference";
+import { defaultUiLayout, getUiLayout, parseUiLayout, resetLayoutDraft, resetUiLayoutStoreForTests, resetUiLayoutToDefaults, serializeUiLayout, setUiLayout } from "./ui-layout/preference";
 import { composerBarIds, type UiLayoutV1, type ZoneLayout } from "./ui-layout/types";
 import { INTERFACE_LAYOUTS, type InterfaceLayoutId } from "./interface-layout";
 
@@ -317,6 +317,24 @@ describe("a button that is not one of the two never changes what is seen of them
       expect(bar(parseUiLayout(mergeUiLayout(stored, JSON.stringify(reset)))).ringPins).toBeNull();
     }
     expect(resetZone(end, "composerBar").zones.composerBar).not.toHaveProperty("ringPins");
+  });
+});
+
+describe("what this app writes says it knows the context (shared/ui-layout.ts)", () => {
+  afterEach(() => resetUiLayoutStoreForTests());
+
+  it("marks a bar that holds it, says when it removes it, and adds nothing to a bar that never did", () => {
+    resetUiLayoutStoreForTests();
+    setUiLayout(withBar(zone()));
+    expect(bar(getUiLayout())).not.toHaveProperty("contextKept");
+    setUiLayout(editMessageBar(getUiLayout(), "one", "context", (view) => hideInZone(view, "composerBar", "context")));
+    expect([bar(getUiLayout()).hidden, bar(getUiLayout()).contextKept]).toEqual([["context"], true]);
+    resetUiLayoutToDefaults();
+    expect([bar(getUiLayout()).hidden, bar(getUiLayout()).contextKept]).toEqual([[], null]);
+    // a whole layout built without the mark removes it too
+    setUiLayout(withBar(zone({ order: ["context", "plus", "model", "usage", "voice"], left: 2 })));
+    setUiLayout(withBar(zone()));
+    expect([line(bar(getUiLayout())), bar(getUiLayout()).contextKept]).toEqual(["plus | model usage voice", null]);
   });
 });
 

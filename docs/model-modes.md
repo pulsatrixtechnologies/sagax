@@ -105,12 +105,22 @@ Auto without an error (`RETIRED_MODEL_MODE`, `shared/model-mode.ts`).
   one with two, so where the new order would read differently, the zone notes
   what was seen beside it (`ringPins`): the plan at the start of the box
   (`planStart`), the context with the model (`contextUnder`), the two drawn as
-  one ring (`joined`). A note goes once the order says it again, with a reset,
-  or with a move of that ring. Moving one of the two writes where they then
-  stand, and keeps what was seen of the other's place at the start of the box
-  or with the model; in a layout with one ring, moving the plan away from the
-  context still parts the two. A layout saved for the pill, which held both,
-  keeps its meaning: hidden, both are; moved, the ring is where the pill was;
+  one ring (`joined`). Until the person moves or hides it, the context has a
+  seat of its own in each kind of layout, before the plan with one ring and
+  beside the model with two: when a move of the plan must keep the first, it is
+  written in the order and `contextByModel` notes that the second still holds.
+  A note goes once the order says it again, with a reset, or with a move of
+  that ring. Moving one of the two writes where they then stand and leaves the
+  other where each layout showed it. Only in a layout with one ring, where the
+  two share a place, can the gesture reach the other: it may part them or join
+  them into one ring, the other keeping its seat; and with the plan above or
+  under the box, the context goes there with it while they are one ring, and
+  comes back once they are not. A bench holds this on the real message box,
+  sequence after sequence (`src/components/ComposerMeter.places.dom.test.ts`;
+  `METER_DRAW=1/1` runs its long draw). An app from before the context had a
+  place drops it from the bar as it saves: the bar it kept is marked
+  (`contextKept`), so the merge puts it back (`shared/ui-layout.ts`). A layout
+  saved for the pill, which held both, keeps its meaning: hidden, both are; moved, the ring is where the pill was;
   above or under the box, it stays there. Settings > Appearance > Conversation
   keeps its two switches (`src/lib/usage-pill-preferences.ts`): the plan's
   limits (`sagax.usagePillInBar.v1`, on) and the context

@@ -148,6 +148,8 @@ export type ZoneLayout = {
   /** composerBar: how many of the first order items sit left of the text field. */
   left?: number;
   ringPins?: RingPins | null;
+  /** composerBar: the writer knows the context (shared/ui-layout.ts, `markContext`). */
+  contextKept?: boolean | null;
   /** composerBar: where the plan's limits sit when shown. */
   usagePlacement?: UsagePlacement;
 };

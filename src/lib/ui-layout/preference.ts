@@ -3,7 +3,7 @@
 // read; mirrors them on every save so Appearance rows and old readers keep working.
 import { useSyncExternalStore } from "react";
 
-import { mergeUiLayout } from "../../../shared/ui-layout";
+import { markContext, mergeUiLayout } from "../../../shared/ui-layout";
 import { localIds, withElementIds, type LoadedLayout } from "../ui-schema/pages";
 import { fillMissingAtDefault } from "./ordered-of";
 import { defaultZoneOrder } from "./registry";
@@ -322,7 +322,8 @@ export function getUiLayout(): LoadedLayout {
 
 export function setUiLayout(next: UiLayoutV1): void {
   // A draft may predate a field added by another window or device.
-  const normalized = parseUiLayout(mergeUiLayout(JSON.stringify(read()), JSON.stringify(next)));
+  const current = read();
+  const normalized = parseUiLayout(mergeUiLayout(JSON.stringify(current), JSON.stringify(markContext(next, current))));
   session = normalized;
   const raw = JSON.stringify(normalized);
   try {

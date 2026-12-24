@@ -81,8 +81,7 @@ const SEEDS = [1, 2, 3, 4];
 const [part, parts] = (process.env.METER_DRAW ?? "0/1").split("/").map(Number) as [number, number?];
 
 function expectHeld(tally: ReturnType<typeof bench.emptyTally>): void {
-  expect(tally.failures.slice(0, 5)).toEqual([]);
-  expect(tally.failures).toHaveLength(0);
+  expect(tally.failures.slice(0, 5), `${tally.failures.length} exceptions in ${tally.sequences} sequences, ${tally.comparisons} comparisons`).toEqual([]);
 }
 
 function drawn(seed: number, sequences: number) {

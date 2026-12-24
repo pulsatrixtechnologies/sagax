@@ -111,6 +111,15 @@ struct DesktopComposerPill: View {
                         fixedActions
                     }
                     .zIndex(1)
+                    // the draft on one line, only measured: the field answers
+                    // its present height whatever width it is offered. The
+                    // start of a long draft is enough to know it wraps.
+                    Text(verbatim: String(draft.prefix(400)))
+                        .font(theme.font(DesktopChatMetrics.composerTextSize))
+                        .lineLimit(1)
+                        .hidden()
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
                 }
             }
         }
@@ -595,9 +604,10 @@ private struct DesktopComposerArrangement: Layout {
         let after = subviews[2].sizeThatFits(.unspecified)
         // always tried at the one-row width, so the arrangement cannot flip forever
         let inline = max(0, width - before.width - after.width - spacing * 2)
+        // the field's own insets (5 and 4) and the cursor
+        let draft = subviews[3].sizeThatFits(.unspecified).width + 12
+        let stacked = hardBreak || width < narrow || draft > inline
         var field = subviews[1].sizeThatFits(ProposedViewSize(width: inline, height: nil))
-        let oneLine = subviews[1].sizeThatFits(ProposedViewSize(width: 10_000, height: nil)).height
-        let stacked = hardBreak || width < narrow || field.height > oneLine + 1
         if stacked { field = subviews[1].sizeThatFits(ProposedViewSize(width: width, height: nil)) }
         return (stacked, before, CGSize(width: stacked ? width : inline, height: field.height), after)
     }
@@ -617,6 +627,7 @@ private struct DesktopComposerArrangement: Layout {
             ? CGPoint(x: bounds.minX, y: bounds.minY)
             : CGPoint(x: bounds.minX + parts.before.width + spacing, y: bounds.maxY - parts.field.height)
         subviews[1].place(at: fieldAt, proposal: ProposedViewSize(width: parts.field.width, height: parts.field.height))
+        subviews[3].place(at: bounds.origin, proposal: .zero)
     }
 }
 

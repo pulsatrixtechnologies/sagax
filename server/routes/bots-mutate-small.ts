@@ -162,6 +162,14 @@ async function handleBotAutoModel(env: BotsMutateEnv): Promise<boolean> {
     // conversation when a usage limit moves it, the takeover's own pool; the
     // chat bar's usage pill sums the accounts behind them.
     const serves: string[] = env.limitFailover.servingPool?.(bot.id, bot.threadId, speaker) ?? [];
+    // #10414: while the serving account is at its limit, the engine the
+    // takeover would pick now (the same pick a refused turn makes,
+    // backupFor), so the panel can mark that account in the list.
+    const takeoverPick = limited.has(bot.modelSelection.instanceId)
+      ? await env.limitFailover.backupFor(bot.id, bot.threadId, speaker, bot.modelSelection.instanceId)
+      : null;
+    const takeoverEngine = takeoverPick ? env.registry.get(takeoverPick.instanceId) : undefined;
+    const takeover = takeoverPick ? { ...takeoverPick, ...(takeoverEngine ? { engineLabel: env.engineDisplayName(takeoverEngine) } : {}) } : null;
     const holdIds = new Set<string>([bot.modelSelection.instanceId]);
     for (const engine of engines) holdIds.add(engine.instanceId);
     for (const row of excluded) holdIds.add(row.instanceId);
@@ -186,7 +194,7 @@ async function handleBotAutoModel(env: BotsMutateEnv): Promise<boolean> {
     });
     const modes = turn?.modes ? markHeldModes(turn.modes, holds) : undefined;
     env.json(env.res, 200, { auto: bot.modelSelection.auto === true, pick: usablePick ? env.autoModelRecord(turn.pick, Date.now()) : null,
-      chain, excluded, backups, serves, explanation: usablePick ? env.explainPick(turn.pick) : "", ...(modes ? { modes } : {}), ...(holds.length ? { holds } : {}) });
+      chain, excluded, backups, serves, ...(takeover ? { takeover } : {}), explanation: usablePick ? env.explainPick(turn.pick) : "", ...(modes ? { modes } : {}), ...(holds.length ? { holds } : {}) });
     return true;
   }
   return false;

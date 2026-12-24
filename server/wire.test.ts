@@ -69,6 +69,16 @@ describe("shared wire model", () => {
     }
   });
 
+  it("sends when the conversation was last compacted without a chat row (#10414)", () => {
+    const summary = { id: "ctx-1", at: 5, summary: "s", firstKeptId: "m", foldedThroughId: "m", anchorId: "a", tokensBefore: 10 };
+    expect(toWireTask({ ...fullTask, contextSummaries: [summary] }, botModel)).toMatchObject({ lastAutoCompactedAt: 5 });
+    expect(toWireTask({ ...fullTask, contextSummaries: [summary], engineCompactAt: 9 }, botModel)).toMatchObject({ lastAutoCompactedAt: 9 });
+    expect(toWireTask({ ...fullTask, engineCompactAt: 4 }, botModel)).toMatchObject({ lastAutoCompactedAt: 4 });
+    expect(toWireTask(fullTask, botModel)).not.toHaveProperty("lastAutoCompactedAt");
+    // The stored times themselves stay server-private.
+    expect(toWireTask({ ...fullTask, contextSummaries: [summary], engineCompactAt: 9 }, botModel)).not.toHaveProperty("engineCompactAt");
+  });
+
   it("sends the model a thread runs on, and whether it follows its bot's", () => {
     const { modelSelection: _own, ...follower } = fullTask;
     expect(toWireTask(follower, botModel)).toMatchObject({ modelSelection: botModel, followsBotModel: true });

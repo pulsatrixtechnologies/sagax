@@ -55,6 +55,21 @@ export function compactAtFor(botCompactAt: number | undefined, serverCompactAt: 
   return defaultCompactAt(driverKind);
 }
 
+/** #10414: the point this conversation folds at ("Auto"'s value): the
+ * compactBudget of the compactAtFor reading (bot, then server, then engine
+ * default), in tokens and as a share of the window (0-100). Undefined only
+ * when the window itself is unknown. */
+export function effectiveCompactPoint(input: {
+  botCompactAt?: number; serverCompactAt?: number; driverKind: string; window: number;
+}): { tokens: number; percent: number; source: "bot" | "server" | "engine" | "default" } | undefined {
+  if (!positive(input.window)) return undefined;
+  const configured = compactAtFor(input.botCompactAt, input.serverCompactAt, input.driverKind);
+  const source = positive(input.botCompactAt) ? "bot" : positive(input.serverCompactAt) ? "server"
+    : configured !== undefined ? "engine" : "default";
+  const tokens = compactBudget(input.window, configured);
+  return { tokens, percent: Math.min(100, Math.round((100 * tokens) / input.window)), source };
+}
+
 /** Where an engine starts compacting its own session, in tokens, when Sagax
  * can know it. Sagax folds the thread itself below this point (compactBudget
  * keeps 10% under it), so the engine's own summarizer, which drops what it

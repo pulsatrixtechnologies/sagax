@@ -70,6 +70,9 @@ function ingestEngineHook(capability: InternalCapability, body: unknown): HookAn
   if (name === "PreCompact") {
     const trigger = payload.trigger === "manual" ? "manual" : "auto";
     console.info(`[context] ${capability.botId} ${threadId}: engine compaction started (${trigger})`);
+    // #10414: the engine's own compaction leaves no chat row; note when it
+    // happened so the client can read it (WireTask.lastAutoCompactedAt).
+    if (trigger === "auto") host.store.patchTask(capability.botId, threadId, { engineCompactAt: Date.now() });
     return { ok: true };
   }
   if (name === "SessionStart") {

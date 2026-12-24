@@ -552,3 +552,33 @@ seat that can still serve this person; no seat left reads the error once),
 Perspicax: the console's own mode menu (#4936, Perspicax #2206) stays where it
 is; it should call this engine (one implementation) rather than its own team
 (`crates/px-chat/src/turn/heavy.rs`).
+
+## Server fields for the context and plan panels (#10414)
+
+The message bar's context and plan panels (#10385) show only what the app
+receives. Three figures the server did not send are now in the answers the
+client already reads; a field a server does not send keeps today's display.
+
+- `usage.context.compactAt` (`{ tokens, percent, source }`, on the settled
+  turn's reading, `server/context/context-budget.ts`
+  `effectiveCompactPoint`): where this conversation folds, the "Auto"
+  setting's value: the bot's `compactAt`, then the server's, then the
+  engine's default, else Sagax's 80% floor, as tokens and as a share of the
+  window (0-100).
+- `WireTask.lastAutoCompactedAt` (epoch ms, derived in `toWireTask`): when
+  the conversation was last compacted without a chat row: Sagax's own fold
+  (the newest `contextSummaries` entry) or the engine's own auto-compaction
+  (the `PreCompact` hook, `server/index-leaves/ingestEngineHook.ts`), the
+  later of the two. Absent when neither happened yet.
+- `takeover` beside `serves` in `GET /api/bots/<id>/auto-model`
+  (`server/routes/bots-mutate-small.ts`): while the serving account is at
+  its limit, the engine the takeover would pick now (the same pick a
+  refused turn makes, `limitFailover.backupFor`), so a list can mark it.
+  Absent while every serving account is free, or when no engine can take
+  over.
+
+Two figures of the issue stay absent because the engines and providers
+report nothing to send: an exact per-part token breakdown (the parts remain
+byte-size estimates, `usage.context.buckets`) and a temporary limit
+multiplier or bonus on a plan. A field stays absent until the engine that
+would report it exists; nothing is guessed in its place.

@@ -50,7 +50,10 @@ describe("ChatView screenshot", () => {
       message: { id: "shot", role: "bot", kind: "screen", requested: true, hasImage: true, mime: "image/jpeg", at: 2, parentId: "hi" } as Message });
     const markup = render(next.bots[0]);
     expect(markup).toContain(IMAGE);
-    expect(markup).not.toContain("data:image");
+    // No picture of the view carries its pixels inline. A drawn mask elsewhere
+    // in the view (the mascot's shadow is an inline SVG) is not a screenshot.
+    expect(markup).not.toMatch(/<img[^>]+src="data:/);
+    expect(markup).not.toMatch(/data:image\/(?:png|jpe?g|webp|gif)/);
   });
 
   it("loads inline pixels through the image route too, so there is one way to show a screenshot", () => {

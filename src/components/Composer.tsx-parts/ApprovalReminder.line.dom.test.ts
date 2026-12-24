@@ -99,7 +99,9 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
     if (this.closest("[data-inline-approval]") && !this.closest("[data-approval-fallback]")) return new DOMRect(0, -500, 200, 80);
     if (this.closest("[data-approval-fallback]") || this.matches("[data-approval-fallback]")) return new DOMRect(16, 180, 560, 90);
-    if (this.querySelector(":scope > [data-approval-fallback]")) return new DOMRect(0, 0, room, 600);
+    // the reminder's own wrapper is `contents`: it measures nothing
+    if (this.querySelector(":scope > [data-approval-fallback]")) return new DOMRect();
+    if (this.matches("[data-approval-column]")) return new DOMRect(0, 0, room, 600);
     return original.call(this);
   });
   Object.defineProperty(document, "elementsFromPoint", { configurable: true, value: () => [] });

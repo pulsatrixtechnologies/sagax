@@ -23,8 +23,11 @@ function useFloatingPhoneWidth(active: boolean, ref: RefObject<HTMLDivElement | 
       setNarrow(false);
       return;
     }
-    // a line is only as wide as its words: what says "phone" is the room it has
-    const node = (line ? ref.current?.closest("[data-approval-fallback]")?.parentElement : null) ?? ref.current;
+    // a line is only as wide as its words: what says "phone" is the room it
+    // has, the first box around it (a `contents` wrapper measures nothing)
+    let room = line ? ref.current?.closest("[data-approval-fallback]")?.parentElement : null;
+    while (room && room.getBoundingClientRect().width === 0) room = room.parentElement;
+    const node = room ?? ref.current;
     if (!node) return;
     const measure = () => {
       const width = node.getBoundingClientRect().width;

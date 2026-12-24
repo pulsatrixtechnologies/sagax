@@ -913,6 +913,13 @@ struct ChatView: View {
                             .padding(.vertical, 8)
                         }
 
+                        // Duet: with nothing said yet, the bot speaks first
+                        if Theme.isDuet, desktopChat == nil, transcript.isEmpty, topicsAbove.isEmpty, !current.busy, case let .bot(bot) = current,
+                           session.state.hasLoadedPage(forThread: threadId), session.state.hasMore[threadId] != true,
+                           session.account?.canWrite(in: threadId) != false {
+                            DuetGreeting(bot: bot) { submit($0) }
+                        }
+
                         if !fresh, !conversationSplit.leading.isEmpty {
                             EarlierConversationsFold(
                                 rows: BotConversations.deduped(conversationSplit.leading),
@@ -957,7 +964,8 @@ struct ChatView: View {
 
                         // Duet closes a finished answer with one quiet line;
                         // never under something that waits
-                        if Theme.isDuet, desktopChat == nil, current.isBot, !current.busy, !hasPendingApproval, transcript.last?.role == .bot {
+                        if Theme.isDuet, desktopChat == nil, current.isBot, !current.busy, !hasPendingApproval, transcript.last?.role == .bot,
+                           transcript.last?.head.card?.isPending != true {
                             DuetNote(name: current.name)
                         }
 

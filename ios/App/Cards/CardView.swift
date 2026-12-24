@@ -87,6 +87,8 @@ struct CardView: View {
             }
         } else if let desktop, let card = message.card, !hidden, answeredInDock {
             DesktopPermissionCard(chat: chat, message: message, card: card, theme: desktop, waiting: waitingLine(card))
+        } else if let card = message.card, !hidden, desktop == nil, DuetChoiceCard.draws(message) {
+            DuetChoiceCard(chat: chat, message: message, card: card)
         } else if let card = message.card, !hidden {
             VStack(alignment: .leading, spacing: 10) {
                 if waits(card) && !answeredInDock {

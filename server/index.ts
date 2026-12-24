@@ -103,6 +103,7 @@ import { provenRequestPerson, SharedComputers, sharedComputerOperation, singleCo
 import { publishPersonalCopy, readPersonalCopy } from "./personal-copy.ts";
 import { createUserComputerRouter } from "./computer/user-computers.ts";
 import { SharedComputerControl } from "./computer/shared-computer-control.ts";
+import { createComputerFilesHost } from "./computer/files-host.ts";
 import {
   createCoordinator,
   type ComposedTurn,
@@ -34079,12 +34080,11 @@ ROUTES.push(createBotsMessagesRoutes({
   widgetPressesInFlight,
   get workspaceAccess() { return workspaceAccess; }
 }));
-// M-20261210-026: a bot's file link on the reader's own computer (server/messages/computer-files.ts).
-const computerFilesHost: ComputerFilesHost = {
+// M-20261210-026: a bot's file link on the reader's own computer (server/computer/files-host.ts).
+const computerFilesHost: ComputerFilesHost = createComputerFilesHost({
   organization: IDENTITY.kind === "perspicax", home: homedir, computerPerson: localPrincipalId, threadPerson: achievementThreadPerson,
-  desktop: (person) => desktopBridges.current(person),
-  request: (person, operation, desktopId) => desktopBridges.request(person, operation, () => true, undefined, desktopId),
-};
+  desktopBridges,
+});
 ROUTES.push(createThreadsHttpRoutes({
   store,
   identityKind: IDENTITY.kind,

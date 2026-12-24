@@ -745,7 +745,7 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
         }
         if (stat.isSymbolicLink()) {
           let target: string;
-          // In a bot's folder or a desktop's home, a link to nothing (a browser's
+          // In a local desktop's home, a link to nothing (a browser's
           // SingletonLock) or to outside the data folder is left out and named in
           // the backup's note; anywhere else it still stops the backup.
           try { target = realpathSync(source); } catch {
@@ -886,8 +886,8 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
     if (skippedEngineSettings) warnings.push(`${skippedEngineSettings} engine settings file(s) could not be copied without their sign-in and were omitted.`);
     if (copiedLinks) warnings.push(`${copiedLinks} symbolic link(s) inside a workspace were saved as copies of what they point to; restoring creates regular files and folders there.`);
     if (skippedWorkLinks) warnings.push(`${skippedWorkLinks} symbolic link(s) in conversation work folders were omitted; what they point to is outside this backup.`);
-    if (leftLinks.length) warnings.push(`${leftLinks.length} symbolic link(s) in bot folders or desktop homes point to nothing or outside this backup and were left out: ${examplePaths(leftLinks)}.`);
-    if (leftSpecialFiles.length) warnings.push(`${leftSpecialFiles.length} live socket or FIFO file(s) in bot folders or desktop homes were left out: ${examplePaths(leftSpecialFiles)}.`);
+    if (leftLinks.length) warnings.push(`${leftLinks.length} symbolic link(s) in a local desktop home point to nothing or outside this backup and were left out: ${examplePaths(leftLinks)}.`);
+    if (leftSpecialFiles.length) warnings.push(`${leftSpecialFiles.length} live socket or FIFO file(s) in a local desktop home were left out: ${examplePaths(leftSpecialFiles)}.`);
     // Export the library index separately from its sealed installation store.
     const library = options.skillsLibraryIndex ?? skillsLibraryIndexForBackup(dataDir);
     let parts: Manifest["parts"];

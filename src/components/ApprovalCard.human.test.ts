@@ -41,6 +41,14 @@ function ask(id: string, tool: string, input: string, extra: Record<string, unkn
 }
 
 describe("human approval card", () => {
+  it("a line a bot would write in the person's name: who reads it in the title, the words under it, the whole of it in the details", () => {
+    const words = "Tidy up the reports, then tell me.";
+    const card = { ...ask("s", "agents__sagax_act", JSON.stringify({ text: words, target: { bot: "Quill" } })).card!, subtitle: words };
+    expect(toolApprovalView(card as never, "Nimbus")).toMatchObject({ title: "Nimbus wants to say this to Quill in your name", summary: words, args: expect.stringContaining(words) });
+    setLocale("fr");
+    expect(toolApprovalView(card as never, "Nimbus").title).toContain("dire ceci au bot Quill en ton nom");
+  });
+
   it("never names Sagax's own server as a product: no 'Computer select dans Sagax Computer' (prod 0.5.27)", () => {
     setLocale("fr");
     expect(toolLabel("sagax-computer__computer_select")).not.toMatch(/Sagax Computer/);

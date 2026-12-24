@@ -467,6 +467,27 @@ export class DesktopLocalModels {
     return { ok: true, value: this.read(key) };
   }
 
+  /** Account deletion: their settings, endpoints and keys, and their entry in
+   * every list another person shares a model with. */
+  forgetPerson(person: string): void {
+    const who = person.trim().toLowerCase();
+    let changed = this.people.delete(who);
+    for (const [owner, settings] of this.people) {
+      const people = settings.shareWith.people.filter((entry) => entry.trim().toLowerCase() !== who);
+      if (people.length === settings.shareWith.people.length) continue;
+      this.people.set(owner, { ...settings, shareWith: { ...settings.shareWith, people } });
+      changed = true;
+    }
+    if (changed) this.save();
+    this.published.delete(who);
+    this.probes.delete(who);
+    this.keys?.forgetPerson(who);
+    this.solo?.invalidate(who);
+    this.syncPerson(who);
+    this.people.delete(who);
+    this.solo?.sync(this.people);
+  }
+
   /** The provider lock protects its instance. Keep concurrent local edits
    * out until the provider write or its rollback has finished too. */
   async takeOver(person: string, url: string, label: string, secret: string | undefined, persist: (host: string) => Promise<void>) {

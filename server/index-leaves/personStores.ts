@@ -1,0 +1,83 @@
+// What account deletion asks of the running server: its own store instances for
+// the inventory (server/people/account-erasure.ts), what is read before a
+// person's settings go, and the pass over the accounts already erased.
+import { botTailscaleScope } from "../bots/bot-tailscale.ts";
+import { forgetPersonRefusals } from "../engines/engine-refusals.ts";
+import { forgetMirrorMap } from "../memory/console-memory-mirror.ts";
+import { offlineReturnStore } from "../offline-return-store.ts";
+import type { PersonStores } from "../people/account-erasure.ts";
+import { personalProfilePartition, personSettingsPrincipal } from "../people/person-settings.ts";
+import { forgetPersonSectionContexts } from "../rooms/section-context.ts";
+import { forgetToolKeepPerson } from "../tools/tool-keep.ts";
+import { browserSessionId } from "../browser/browser-engine.ts";
+
+export type Host = Record<string, any>;
+
+/** The stores the server built itself; the rest of PersonStores comes from here. */
+type ServerStores = Omit<PersonStores,
+  "closeBrowserSession" | "leaveTailnet" | "offlineReturns" | "sectionContexts" | "toolKeep" | "consoleMirror"
+  | "engineRefusals" | "marketplaces" | "attachmentReferenced" | "signIns">;
+
+export function createPersonStores(getHost: () => Host, serverStores: () => ServerStores) {
+  /** A browser session whose profile is removed: closed, its saved state with it. */
+  function forgetBrowserSession(session: string): Promise<unknown> {
+    const cleanup = getHost().browserProfileCleanup;
+    cleanup.usedBrowserSessions.delete(session);
+    cleanup.browserSessionBots.delete(session);
+    cleanup.browserLive.closeForSession(session);
+    cleanup.browserNetworkDebug.clearSession(session);
+    const engine = cleanup.browserEngineStatus();
+    if (engine.kind !== "ready") return Promise.resolve();
+    return cleanup.clearBrowserSessionState(engine.binaryPath, session, { env: { PATH: cleanup.augmentedPath() }, encryptionKey: cleanup.browserEngineEncryptionKey() })
+      .then((closed: boolean) => (closed ? cleanup.browserRuntime.close(session) : undefined))
+      .catch(() => undefined);
+  }
+
+  /** A removed profile of a person's own settings. */
+  function forgetBrowserProfile(principalId: string, profileId: string): Promise<unknown> {
+    return forgetBrowserSession(browserSessionId("", personalProfilePartition(principalId, profileId)));
+  }
+
+  function personalBrowserProfileIds(principalId: string): string[] {
+    const owner = personSettingsPrincipal(principalId);
+    return owner ? getHost().personSettings.get(owner).browserProfiles.map((profile: { id: string }) => profile.id) : [];
+  }
+
+  function personToolServers(): string[] {
+    return [...Object.keys(getHost().cfg.mcpServers ?? {}), "perspicax"];
+  }
+
+  function personStores(): PersonStores {
+    const host = getHost();
+    return {
+      ...serverStores(),
+      closeBrowserSession: forgetBrowserSession,
+      // leaving is best effort: the sealed credentials go with their folder
+      leaveTailnet: (person) => {
+        const scope = botTailscaleScope(true, person);
+        return scope ? host.botTailscaleService.clear(scope).catch(() => console.warn("account deletion: the tailnet was not left")) : undefined;
+      },
+      offlineReturns: offlineReturnStore(host.DATA_DIR),
+      sectionContexts: { forgetPerson: forgetPersonSectionContexts },
+      toolKeep: { forgetPerson: forgetToolKeepPerson },
+      consoleMirror: { forgetPerson: forgetMirrorMap },
+      engineRefusals: { forgetPerson: forgetPersonRefusals },
+      marketplaces: { forgetPerson: async (person) => { await host.pluginMarketplaces.forgetPerson(person); await host.orgCapabilityMarkets.forgetPerson(person); } },
+      attachmentReferenced: (name) => host.threadsReferencing(name).length > 0,
+      signIns: { forgetPerson: (person) => { host.engineLogins?.clearAll(person); host.personOAuthManagers.delete(person); } },
+    };
+  }
+
+  /** Once per start: an account erased by an earlier release loses what that
+   * release left behind (the same deletion again; it finds nothing else). */
+  async function eraseAccountsAlreadyErased(): Promise<void> {
+    const host = getHost();
+    for (const person of host.principals.list()) {
+      // a sign-in since the list was read means the account is in use again
+      if (host.principals.byId(person.id)?.erasedAt === undefined) continue;
+      await host.deletePersonData(person.id).catch(host.reportBackgroundError);
+    }
+  }
+
+  return { forgetBrowserSession, forgetBrowserProfile, personalBrowserProfileIds, personToolServers, personStores, eraseAccountsAlreadyErased };
+}

@@ -51,6 +51,7 @@ export function registerOutboundFeatures(hooks: OutboundLayerHooks): OutboundFea
     purchaseCard: (listing) => wiring.purchaseCard(listing),
     purchaseAnswered: (listing, note) => wiring.purchaseAnswered(listing, note),
     orderFollowUp: (listing, note) => wiring.orderFollowUp(listing, note),
+    forgetPerson: (principalId) => wiring.calls.forgetPerson(principalId),
     sweepTranscripts: () => wiring.sweepTranscripts(),
     resolveConsent: (input) => wiring.resolveConsent(input),
     callSettings: () => wiring.calls.settings(),

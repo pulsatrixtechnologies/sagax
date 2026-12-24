@@ -88,6 +88,7 @@ export interface ReachMeHost {
   reachMeService: ReachMe | null;
   reachMeTeams: ReachTeams | null;
   grokBridgeStore: GrokBridgeStore;
+  grokBridgeSecrets: GrokBridgeSecrets;
   grokBridgeService: GrokBridgeService;
 }
 
@@ -268,5 +269,5 @@ export function createReachMeHost(deps: ReachMeHostDeps): ReachMeHost {
   }, 60_000).unref();
   // Telegram links still waiting after a restart: look again
   if (reachMeSettings.telegramLinks().length) reachMeTelegram.ensurePolling();
-  return { reachMeAnswerer, reachMeSettings, reachMeCodes, reachMeSecrets, reachMeTelegram, reachMeTeamsChannel, reachMeWhatsApp, reachMeService, reachMeTeams, grokBridgeStore, grokBridgeService };
+  return { reachMeAnswerer, reachMeSettings, reachMeCodes, reachMeSecrets, reachMeTelegram, reachMeTeamsChannel, reachMeWhatsApp, reachMeService, reachMeTeams, grokBridgeStore, grokBridgeSecrets, grokBridgeService };
 }

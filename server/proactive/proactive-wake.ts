@@ -935,6 +935,15 @@ export class ProactiveProposals {
     return this.items.filter((item) => !item.answered);
   }
 
+  /** Account deletion: the choice cards that name this person. */
+  forgetPerson(person: string): void {
+    const who = person.trim().toLowerCase();
+    const kept = this.items.filter((item) => item.choice?.person.trim().toLowerCase() !== who);
+    if (kept.length === this.items.length) return;
+    this.items = kept;
+    this.save();
+  }
+
   forgetBot(botId: string): void {
     const before = this.items.length;
     this.items = this.items.filter((item) => item.botId !== botId);
@@ -1054,6 +1063,17 @@ export class ProactivePendingFile {
       if (next.some((kept) => kept.ref.kind === "sealed" && kept.ref.id === sealedId)) continue;
       this.forgetSealed(sealedId);
     }
+  }
+
+  /** A bot deleted with its owner's account: its waiting events, sealed ones
+   * included. */
+  forgetBot(botId: string): void {
+    const rows = [...(this.items[botId] ?? []), ...(this.carried[botId] ?? [])];
+    if (!rows.length) return;
+    delete this.items[botId];
+    delete this.carried[botId];
+    this.save();
+    for (const row of rows) if (row.ref.kind === "sealed") this.forgetSealed(row.ref.id);
   }
 
   /** Pending rows, then forgotten from this file. Running rows stay, and

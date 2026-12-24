@@ -117,6 +117,16 @@ export const SUPPORT_KEY_FILE = "technician.private.json";
 export const SUPPORT_PUB_FILE = "technician.nodekey";
 /** A key being created for an open that Perspicax has not answered yet. */
 export const SUPPORT_PENDING = "pending";
+/** Account deletion: every support folder that names this person as its opener. */
+export function removeSupportSessionsOf(dir: string, principalId: string): void {
+  const who = principalId.trim().toLowerCase();
+  const sessions = path.join(path.resolve(dir), "sessions");
+  for (const owner of scanSupportOwners(dir)) {
+    if (owner.principalId?.trim().toLowerCase() === who) rmSync(path.join(sessions, owner.code), { recursive: true, force: true });
+  }
+  scanCache.delete(path.resolve(dir));
+}
+
 /** A pending folder older than this is left over from a crashed open. */
 export const SUPPORT_PENDING_MAX_MS = 60 * 60 * 1000;
 

@@ -3054,6 +3054,15 @@ export class RoutineManager {
     return [...ids];
   }
 
+  /** Account deletion: the routines of their bots and the ones that run as
+   * them, with their runs. Another person's routine stays. */
+  forgetPerson(principalId: string, botIds: ReadonlySet<string>): void {
+    const who = principalId.trim().toLowerCase();
+    const theirs = (row: { botId?: string; runAs?: string }) => (row.botId !== undefined && botIds.has(row.botId)) || row.runAs?.trim().toLowerCase() === who;
+    for (const routine of this.routines.filter(theirs)) this.remove(routine.id);
+    this.clearRuns(theirs);
+  }
+
   get isTicking(): boolean { return this.ticking; }
 
   /** The runs a restart cut that resume now, each once: the host starts

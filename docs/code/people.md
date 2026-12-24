@@ -410,3 +410,21 @@ section, and never a bot of another person. The exception is work members
 hand each other inside a group they made together: that work and its result
 stay in the group, on the recipient's own turn. The paths a person reaches a
 bot by include the app and each AI client. Those paths read one run state.
+
+## Account deletion and the inventory of a person's data
+
+`server/index-leaves/erasePersonDataNow.ts` deletes the person's bots and
+conversations, then walks `PERSON_PLACES` of
+`server/people/account-erasure.ts`, every place the server keeps something of
+one person. `KEPT_PLACES` there says what stays and why.
+
+- Data under `principals/<person id>/` needs nothing: the folder goes whole.
+- Anywhere else: a place in the inventory, a seed in
+  `server/testing/person-data-seed.ts`, and for a new module its line in
+  `server/people/account-erasure.guard.test.ts`, which fails for a module
+  that writes to disk, names a person and says nothing about deletion.
+- A store that keeps its file in memory is asked through its own
+  `forgetPerson`, never by editing the file behind it.
+- `server/people/account-erasure.e2e.test.ts` seeds every place on a real
+  organization server, deletes one member and finds nothing of them, with the
+  other member untouched.

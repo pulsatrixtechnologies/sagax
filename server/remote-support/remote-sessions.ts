@@ -50,6 +50,7 @@ import {
   snapshotCommand,
   stopCommand,
   supportOwnersOfId,
+  removeSupportSessionsOf,
   tailcatCopyArgv,
   tailcatSshArgv,
   TRANSPORT_FAILED,
@@ -679,6 +680,25 @@ function createRemoteSessionLifecycle(env: RemoteSessionEnv) {
         return viewWithStats(session);
       });
     },
+    /** Account deletion: their sessions end (tunnel and live control cut),
+     * their rows go and so does the support folder each one named them in. */
+    async forgetPerson(principalId: string): Promise<void> {
+      const who = principalId.trim().toLowerCase();
+      const theirs = rows.filter((row) => row.principalId.trim().toLowerCase() === who);
+      for (const row of theirs) {
+        if (row.state !== "connected") continue;
+        row.state = "ended";
+        controls.closeSession(row.id);
+        await endTunnel(row).catch(reportBackgroundError);
+      }
+      await exclusive(() => {
+        for (let index = rows.length - 1; index >= 0; index--) if (rows[index]!.principalId.trim().toLowerCase() === who) rows.splice(index, 1);
+        persist();
+      });
+      const dir = supportDir?.();
+      if (dir) removeSupportSessionsOf(dir, who);
+    },
+
     /** Every session this server knows, for the admin Remote Sessions page
      * (server/remote-support/remote-sessions-admin.ts). The page, not this store, decides who
      * may see each row. No address or key leaves here. */

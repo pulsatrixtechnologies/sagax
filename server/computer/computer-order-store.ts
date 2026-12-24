@@ -80,6 +80,14 @@ export class ComputerOrderStore {
     this.save();
   }
 
+  /** Account deletion: this person's order of computers. */
+  forgetPerson(person: string): void {
+    const who = person.trim().toLowerCase();
+    let changed = false;
+    for (const key of this.people.keys()) if (key.trim().toLowerCase() === who) changed = this.people.delete(key);
+    if (changed) this.save();
+  }
+
   private save(): void {
     if (!this.file) return;
     mkdirSync(dirname(this.file), { recursive: true });

@@ -127,6 +127,15 @@ export function createFeedbackService(deps: FeedbackDeps) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     writeFileAtomic(reportsFile, JSON.stringify(records.slice(-2000), null, 1), { mode: 0o600 });
   };
+  /** Account deletion: the reports this person sent from here (an issue
+   * already filed lives in GitHub, not on this server). */
+  const forgetPerson = (principalId: string) => {
+    const who = principalId.trim().toLowerCase();
+    const kept = records.filter((record) => record.owner?.trim().toLowerCase() !== who);
+    if (kept.length === records.length) return;
+    records = kept;
+    save();
+  };
   const byId = (id: string) => records.find((record) => record.id === id);
   /** No words to guess from (text null): French, as before. */
   const languageFor = (principalId: string | null, text: string | null): FeedbackLanguage => {
@@ -438,6 +447,7 @@ export function createFeedbackService(deps: FeedbackDeps) {
     tick: queue.tick,
     list,
     flush: async () => { await Promise.all(pending); },
+    forgetPerson,
   };
 }
 

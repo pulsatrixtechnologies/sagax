@@ -3879,6 +3879,20 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       expect(spawn).not.toHaveBeenCalled();
     });
 
+    it("ends the turn when the CLI is signed out, even with a stale auth.json on disk (#9041)", async () => {
+      // A sign-out that leaves the file behind (a half-removed login, a
+      // restored backup) must not override the CLI's explicit sign-out.
+      const codexHome = join(scratch, ".codex");
+      mkdirSync(codexHome, { recursive: true });
+      writeFileSync(join(codexHome, "auth.json"), JSON.stringify({ tokens: { access_token: "access-fixture", refresh_token: "refresh-fixture" } }));
+      await create({ mode: "logged-out", environment: { HOME: scratch, USERPROFILE: scratch, CODEX_HOME: codexHome } });
+      const spawn = vi.spyOn(procs, "spawnCli");
+      const { done, errors } = await runTurn("t-stale-login");
+      expect(errors).toEqual([expect.objectContaining({ message: codexNotSignedIn(), setup: true })]);
+      expect(done).toMatchObject({ ok: false, stopReason: "auth_required" });
+      expect(spawn).not.toHaveBeenCalled();
+    });
+
     it("says Codex isn't signed in when Codex ran a turn holding no login", async () => {
       const codexHome = join(scratch, ".codex");
       mkdirSync(codexHome, { recursive: true });

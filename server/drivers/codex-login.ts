@@ -13,11 +13,6 @@ export function storedCodexLogin(env: Env): string | null {
   try { return readFileSync(join(home, "auth.json"), "utf8"); } catch { return null; }
 }
 
-const readable = (stored: string | null): boolean => {
-  if (stored === null) return false;
-  try { JSON.parse(stored); return true; } catch { return false; }
-};
-
 /** codex-cli 0.160.1 says "Logged in using …" / "API key configured …", "Not logged in", or "Error checking login status: …". */
 export function codexReportsLogin(said: string): boolean {
   return /^(?:logged in|api key configured)\b/im.test(said);
@@ -44,16 +39,21 @@ export async function codexLoginStatus(cli: string, env: Env): Promise<CodexLogi
   return (await readCodexLogin(cli, env)).status;
 }
 
-/** Without a login Codex still runs a turn and fails only after a minute of reconnects. Only Codex's own "not
- * logged in" counts, and a login it reads from elsewhere is remembered so later turns skip the check. */
+/** Without a login Codex still runs a turn and fails only after a minute of reconnects. Codex's own
+ * "not logged in" is the sign-out that stops a turn, and it outranks any stored file: a half-removed
+ * login, a restored backup or a v1 file a keyring sign-in no longer reads must not answer signed in
+ * (#9041). Only a CLI that cannot answer (missing, timed out) falls back to the file, and a sign-in
+ * the CLI reads from elsewhere (a keyring, SAGAX_CHATGPT_TOKEN) is remembered by the stored file's
+ * content so later turns skip the check while that file stands. */
 export function codexLoginCheck(cli: string): (env: Env) => Promise<"missing" | "present"> {
-  let confirmedWithout: string | null | undefined;
+  let remembered: string | null | undefined;
   return async (env) => {
     const stored = storedCodexLogin(env);
-    if (readable(stored) || stored === confirmedWithout) return "present";
-    const status = await codexLoginStatus(cli, env);
-    if (status === "signed-in") confirmedWithout = stored;
-    // Another Codex may be rewriting auth.json: a half-written file is not a missing login.
-    return status === "signed-out" && !readable(storedCodexLogin(env)) ? "missing" : "present";
+    if (stored !== null && stored === remembered) return "present";
+    const login = await readCodexLogin(cli, env);
+    if (login.status === "signed-in") { remembered = stored; return "present"; }
+    // Only a CLI that cannot answer (missing, timed out) falls back to the
+    // file; a "Not logged in" is the explicit sign-out that wins either way.
+    return login.status === "unknown" ? "present" : "missing";
   };
 }

@@ -32,6 +32,7 @@ const PIECE_LABELS: Record<Piece, LocaleKey> = {
   routineSwitches: "settings.routineSwitches",
   routineStatistics: "settings.routineStatistics",
   approvalLine: "settings.approvalLine",
+  jumpLatest: "settings.jumpLatest",
 };
 
 function PiecePosition({ id }: { id: Piece }) {
@@ -43,6 +44,7 @@ function PiecePosition({ id }: { id: Piece }) {
     <select className="rounded-md bg-card p-1 focus-visible:ring-2 focus-visible:ring-focus" data-piece-position={id} value={value}
       onChange={event => position(id, event.target.value as Position)}>
       <option value="start">{t(vertical ? "ui.position.top" : "ui.position.left")}</option>
+      {id === "jumpLatest" && <option value="center">{t("ui.position.center")}</option>}
       <option value="end">{t(vertical ? "ui.position.bottom" : "ui.position.right")}</option>
       <option value="hidden">{t("ui.customize.hidden")}</option>
     </select>

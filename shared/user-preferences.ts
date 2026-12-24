@@ -154,6 +154,9 @@ export const USER_PREFERENCE_KEYS = [
   // the pending approval's line over the composer (#9889)
   "sagax.approvalLine.v1",
   "sagax.approvalLine.position.v1",
+  // the round "jump to latest" button (#9901)
+  "sagax.jumpLatest.v1",
+  "sagax.jumpLatest.position.v1",
   "sagax.composerBottomSpace.v1",
   // Settings > Appearance > Conversation: the bot's name at the top of its
   // conversation, a centred pill (absent) or a plain title at the top left

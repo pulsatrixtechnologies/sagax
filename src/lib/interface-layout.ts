@@ -30,6 +30,8 @@ export interface InterfaceLayout {
   confirmActions?: "equal";
   /** The approval that floats over the composer once its card left the screen: the whole card, or one compact line no wider than a bubble that opens into it (Grok Bot, #9889). */
   floatingApproval?: "line";
+  /** The way back to the latest message: the labelled pill in the bot's colour, or a neutral round button (Grok Bot, #9901). */
+  jumpToLatest?: "round";
   /** The bots sidebar's pinned bots: tiles in a grid, or the primary bot's tile and the others as rows (Grok Bot). */
   pinnedAs: "grid" | "rows";
   /** Over the conversation: the centred pill, "bot / thread" at the top left (Claude), the bot at the head of its thread (Dots). */
@@ -138,6 +140,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     settingsChoices: "tiles",
     confirmActions: "equal",
     floatingApproval: "line",
+    jumpToLatest: "round",
     panelIcon: "gear",
     composer: { ...SAGAX.composer, row: "inline", voice: "split", voiceWithDraft: "emptyOnly", model: "none", hideZeroContext: true },
     richBlockTools: "reveal",

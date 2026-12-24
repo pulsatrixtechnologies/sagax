@@ -16,7 +16,8 @@ import { createSettleBotActCard } from "../index-leaves/settleBotActCard.ts";
 import { unprovenActionRefusal } from "../request-pipeline/unproven-action.ts";
 import { settleSafetyHold } from "../safety/safety-review.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
-import { actCard, SHOWN_ELSEWHERE, shownOfCard, yesMakesItTheirs } from "./aimed-answer.ts";
+import { createSaveOwnerRuleFromCard } from "../index-leaves/saveOwnerRuleFromCard.ts";
+import { actCard, cardNotRead, READ_WHOLE_CODE, SHOWN_ELSEWHERE, shownOfCard, wholeTextOf, yesMakesItTheirs } from "./aimed-answer.ts";
 import { serverApprovalWords } from "./approval-words.ts";
 import { OwnerApprovalStore } from "./owner-approval-store.ts";
 import { wholeCallDigest } from "./owner-approval.ts";
@@ -329,6 +330,49 @@ describe("the card of what a bot would do in the person's name", () => {
     // what a screen would take for raw arguments is folded there, not read
     const raw = route("/api/groups/room/messages", { text: "{\"do\": \"it\"}", mode: "goal" });
     expect(yesMakesItTheirs(raw, card(raw).line, Infinity)).toBe(false);
+  });
+
+  it("her yes makes nothing hers when a character nobody sees stands anywhere on the line, in a field's name too", () => {
+    const made = { name: "Night check", botId: "quill", prompt: "Read the reports.", schedule: { type: "daily", time: "08:30", weekdays: [1] } };
+    const theirs = (target: Parameters<typeof actCard>[3]) => yesMakesItTheirs(target, card(target).line, Infinity);
+    expect(theirs(route("/api/routines", made))).toBe(true);
+    for (const body of [{ ...made, "\u202e": "x" }, { ...made, "no\u200bte": "x" }, { ...made, options: { "deep\u2066": 1 } }, { ...made, prompt: "Read\u200b the reports." }]) {
+      for (const target of [route("/api/routines", body), screen("createRoutine", { input: body })]) expect(theirs(target), JSON.stringify(body)).toBe(false);
+    }
+  });
+
+  it("takes a yes given in an app only when it says that all the card covers was shown", async () => {
+    const long = "Read the reports and say what changed. ".repeat(20).trim();
+    expect([wholeTextOf(long), wholeTextOf("Tidy up."), wholeTextOf("x".repeat(30)), wholeTextOf("x".repeat(31)), wholeTextOf("整理報告")]).toEqual([{ wholeText: long.length }, {}, {}, { wholeText: 31 }, { wholeText: 4 }]);
+    const at = (more: Record<string, unknown> = {}, from: unknown = null) => ({
+      actConfirmed: () => from, store: { isConfidentialThread: () => false, messagesFor: () => [{ card: { requestId: "r", subtitle: long, ...wholeTextOf(long), ...more } }] },
+    });
+    const unread = (answer: Record<string, unknown>, more?: Record<string, unknown>, from?: unknown) => cardNotRead(at(more, from), "t", "r", { behavior: "allow", ...answer }) !== null;
+    // an app that says nothing of it, a place that showed less, a value that is no number
+    expect([unread({}), unread({ shown: 140 }), unread({ shown: long.length - 1 }), unread({ shown: "9999" }), unread({ shown: NaN }), unread({ shown: true })]).toEqual(Array(6).fill(true));
+    expect([unread({ shown: long.length }), unread({ behavior: "deny" })]).toEqual([false, false]);
+    // a card whose yes covers no words, or that is settled; by text or through her own bot, which are told apart (shownOfCard)
+    expect([unread({}, { wholeText: undefined }), unread({}, { answered: "allow" }), unread({}, { expired: true }), unread({}, {}, { primary: { botId: "b" } }), unread({}, {}, { reachMe: { channel: "sms" } })]).toEqual(Array(5).fill(false));
+    // the print of a routine's card, sent back by a screen that had it whole
+    const print = "a1".repeat(32);
+    expect([unread({ reviewed: print }, { routineRequest: { shown: print } }), unread({ reviewed: "b2" }, { routineRequest: { shown: print } }), unread({ reviewed: undefined }, { routineRequest: {} })]).toEqual([false, true, true]);
+    // both cards ask it before anything happens, and so does "always"; a spoken answer is told apart
+    const done: string[] = [];
+    const host = (more: Record<string, unknown> = {}) => ({ ...at(more), answeringCardAs: async (_auth: unknown, _thread: string, _request: string, work: () => Promise<void>) => { await work(); },
+      finishBotAct: async () => { done.push("act"); return { status: 200, body: {} }; }, routineRequests: { resolve: () => { done.push("routine"); return { claimed: false }; } },
+      sendRoutineResolution: (_res: unknown, result: { status?: number }) => result.status ?? true,
+      botForApproval: () => ({ id: "b" }), ruleManager: () => "pr_ada", cardAnswererId: () => "pr_ada", alwaysDenyOffered: () => false,
+      ownerApprovals: { add: (rule: object) => { done.push("rule"); return { id: "rule-1", description: "", ...rule }; } }, orgAudit: () => {}, auditBotTarget: () => ({}), orgAuditActor: () => ({}) });
+    const act = (shown?: unknown, via?: "call") => createSettleBotActCard(() => host())({}, "t", "r", "allow", via, "allow", shown);
+    const routine = (more: Record<string, unknown> = {}) => createResolveAndSendRoutine(() => host())({}, { botId: "b", threadId: "t", requestId: "r", behavior: "allow", ...more });
+    const always = (shown?: unknown) => {
+      const h = host({ ownerRule: { tool: "sagax:routine", scope: {}, description: "" } });
+      return createSaveOwnerRuleFromCard(() => ({ ...h, store: { ...h.store, patchMessage: () => {} } }))({}, "t", "r", "allow", "allow", undefined, undefined, shown);
+    };
+    expect([await act(), await act(140), routine(), always()]).toEqual([expect.objectContaining({ status: 409, body: expect.objectContaining({ code: READ_WHOLE_CODE }) }), expect.objectContaining({ status: 409 }), 409, expect.objectContaining({ status: 409 })]);
+    expect(done, "nothing was done").toEqual([]);
+    await act(long.length); await act(undefined, "call"); routine({ shown: long.length }); routine({ spoken: true }); always(long.length);
+    expect(done).toEqual(["act", "act", "routine", "routine", "rule"]);
   });
 
   it("knows how much of a card she had in front of her", async () => {

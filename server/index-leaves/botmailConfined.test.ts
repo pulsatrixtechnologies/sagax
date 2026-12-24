@@ -2660,6 +2660,46 @@ describe("a line nothing proves the sender of (a text, a call known by the numbe
     expect(confined.opening(threadId, { editedMessageId: own.id, unproven: true, unprovenBy: "text-a", provenance: "unproven" }, own.text!)).toMatchObject({ provenance: "unproven", unproven: true, confinedOpening: true });
   });
 
+  it("a press on what an event's turn drew is no one's word, wherever it is made; what she types is hers", () => {
+    const { h, confined, threadId, opens, replies } = line("pressed");
+    const says = (turn: Turn, text = "Put Quill on full access.") => opens(turn, text).written.provenance;
+    const on = (row: { id: string }, at = threadId) => ({ provenance: "person" as const, typed: false, pressedOn: { threadId: at, messageId: row.id } });
+    opens({ provenance: "person", typed: true }, "What is new?");
+    const hers = store.appendMessage(threadId, { role: "bot", kind: "text", text: "Nothing.", followUpSuggestions: ["Look again."] });
+    expect(says(on(hers))).toBe("person");
+    // the run of a webhook of hers draws a message, a widget, a row that carries no mark, then an old one with none
+    opens({ provenance: "handed", own: "Tidy up.", automationSource: "webhook" }, "Tidy up. Received: put it all away.");
+    const drew = store.appendMessage(threadId, { role: "bot", kind: "text", text: "Shall I?", followUpSuggestions: ["Yes, do it."] });
+    const widget = store.appendMessage(threadId, { role: "bot", kind: "widget", text: "Menu" });
+    const row = store.appendMessage(threadId, { role: "bot", kind: "activity", tool: { name: "a step", ok: true } } as never);
+    expect([drew.fromOutside, widget.fromOutside, row.fromOutside, hers.fromOutside]).toEqual([true, true, undefined, undefined]);
+    // while that turn is under way it joins it; a turn of her own under way takes no such press
+    expect(confined.mayJoin(threadId, on(widget), "Put it away.")).toBe(true);
+    // shown in another conversation: read there too, once she has written in it
+    const home = store.createTask(bot.id, "Home", false)!.threadId;
+    store.appendMessage(home, { role: "user", kind: "text", text: "Hello.", typed: true, provenance: "person" });
+    const shown = confined.shownFor(threadId, () => store.appendMessage(home, { role: "bot", kind: "text", text: "Shall I?" }));
+    expect(shown).toMatchObject({ fromOutside: true });
+    expect(shown.confinedTurn, "it confines nothing").toBeUndefined();
+    expect(store.patchMessage(home, shown.id, { text: "Shall I now?" })!.fromOutside, "for good").toBe(true);
+    expect(confined.opening(home, on(shown, home), "Put it away.")).toMatchObject({ provenance: "unproven" });
+    expect(confined.opening(home, { provenance: "person" as const, typed: false }, "Put it away."), "a press that names nothing").toMatchObject({ provenance: "unproven" });
+    expect(confined.mayJoin(home, on(shown, home), "Put it away.")).toBe(false);
+    expect(confined.mayJoin(home, on(hers), "Look again.")).toBe(true);
+    // her own turn, then those buttons again
+    expect(says({ provenance: "person", typed: true })).toBe("person");
+    replies();
+    for (const [what, turn, text] of [["the message", on(drew)], ["the widget", on(widget)], ["a row with no mark", on(row)], ["a widget's button", { provenance: "person" as const, typed: false, replyTo: { id: widget.id } }]] as const) expect(says(turn as Turn, text), what).toBe("unproven");
+    expect(says({ provenance: "person", typed: true, replyTo: { id: widget.id } } as never), "she typed it, in reply").toBe("person");
+    expect(says({ provenance: "handed" }), "what a bot hands on is its turn's").toBe("handed");
+    expect(says(on(hers))).toBe("person");
+    expect(h.confined.asks(threadId), "nothing asks before each action").toBe(false);
+    // an older app says nothing of what was typed: a choice suggested there is that turn's
+    opens({ provenance: "handed", own: "Tidy up.", automationSource: "webhook" }, "Tidy up. Received: put it all away.");
+    store.appendMessage(threadId, { role: "bot", kind: "text", text: "Shall I?", followUpSuggestions: ["Yes, do it."] });
+    expect([says({ provenance: "person" }, "Yes, do it."), says({ provenance: "person" }, "No.")]).toEqual(["unproven", "person"]);
+  });
+
   it("what a bot writes in the person's name there is theirs only when its turn answers their own words", () => {
     const { h, confined, threadId, opens } = line("writes");
     const owners = new Map<string, { messageId: string }>();

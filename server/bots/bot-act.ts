@@ -131,7 +131,7 @@ export type BotActDeps = {
    * change's card (the card's step-up covered `classes`). */
   performRoute: (actor: PerformActor, target: Extract<ActTarget, { kind: "route" }>, confirmed?: { personKey: string | null; classes: readonly string[]; primary?: { botId: string; botName: string; messageId: string } }, maxChars?: number, writes?: Writes) => Promise<{ status: number; text: string }>;
   broadcastUi: (audience: string, command: string, input: Record<string, unknown>) => void;
-  postCard: (input: { threadId: string; botId: string; botName: string; botColor: string; requestId: string; summary: string; target: ActTarget; /** its summary says it whole: a setting's change */ planned?: true; rule?: ActRuleCandidate }) => { messageId: string };
+  postCard: (input: { threadId: string; botId: string; botName: string; botColor: string; requestId: string; summary: string; target: ActTarget; /** its summary says it whole: a setting's change */ planned?: true; rule?: ActRuleCandidate; /** her yes to all that the card says makes it her word */ makesTheirs?: true }) => { messageId: string };
   /** 2026-10-19: the person's saved Always allow that answers this act now
    * (their own rule for this bot, no security key of theirs protecting the
    * change's classes), or null. */
@@ -422,6 +422,7 @@ export function createBotActService(deps: BotActDeps): BotActService {
       target,
       ...(planned ? { planned: true as const } : {}),
       ...(rule ? { rule } : {}),
+      ...(!planned && writes !== BOT_ACT_HANDED && asAllowed(target, writes, where.threadId, Infinity)[1] === BOT_ACT_HANDED ? { makesTheirs: true as const } : {}),
     });
     pending.set(requestId, {
       writes,

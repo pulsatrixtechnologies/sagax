@@ -1,7 +1,7 @@
 // @ts-nocheck
 /** botActs (#1388). Pure move from server/index.ts. */
 import { alwaysAllowHolds } from "../approvals/always-allow-holds.ts";
-import { actCard } from "../approvals/aimed-answer.ts";
+import { actCard, wholeTextOf } from "../approvals/aimed-answer.ts";
 import { createBotActService } from "../bots/bot-act.ts";
 import { requiredScope, routePermissions } from "../auth/request-auth.ts";
 export type Host = Record<string, any>;
@@ -56,7 +56,7 @@ function botActs() {
       if (host.namesConfidentialThread(JSON.stringify(input))) return;
       host.broadcast({ kind: "bot-act", audience, action: command, ...(Object.keys(input).length ? { input } : {}) });
     },
-    postCard: ({ threadId, botId, botName, botColor, requestId, summary, target, planned, rule }) => {
+    postCard: ({ threadId, botId, botName, botColor, requestId, summary, target, planned, rule, makesTheirs }) => {
       // what it would do, in words; a setting's own card already says it (settings-actions.ts)
       const line = planned ? null : actCard(host, threadId, botName, target);
       // a bot act's card, applied at Full by its route (selfApplyBlocked,
@@ -70,7 +70,7 @@ function botActs() {
           subtitle: line?.line ?? summary,
           options: ["Allow", "Deny"],
           requestId,
-          ...(line ? { tool: line.tool, toolInput: line.toolInput, plain: line.plain } : { tool: "act" }),
+          ...(line ? { tool: line.tool, toolInput: line.toolInput, plain: line.plain, ...(makesTheirs ? wholeTextOf(line.line) : {}) } : { tool: "act" }),
           botActRequest: { id: requestId },
           // 2026-10-19: what Always allow keeps on this card
           ...(rule && alwaysAllowHolds({}) ? { ownerRule: { tool: rule.tool, scope: rule.scope, description: rule.description, ...(rule.from ? { from: rule.from } : {}) } } : {})

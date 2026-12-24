@@ -407,6 +407,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
           text={visibleText}
           skillRequest={card?.skillRequest}
           reviewPrint={reviewPrintOf(card)}
+          startsOpen={card?.wholeText !== undefined}
           ariaLabel={
             isSkillApproval(pending)
               ? t("approval.aria.reviewSkill")
@@ -526,6 +527,8 @@ export function PendingApprovalActions({
       behavior,
       message: behavior === "deny" ? DENIED_BY_THE_USER : undefined,
       reviewedSha256: behavior === "allow" ? reviewedSha256 : undefined,
+      // this card has its whole text in view (PendingApprovalPanel)
+      ...(behavior === "allow" && pending.message.card?.wholeText !== undefined ? { shown: pending.message.card.wholeText } : {}),
       // a harness-native card (peer comms) remembers a grant on the bot; a
       // provider's card hands the allow to the provider for its session
       alwaysAllow: always && bot && pending.allowKey ? { botId: bot.id, key: pending.allowKey } : undefined,

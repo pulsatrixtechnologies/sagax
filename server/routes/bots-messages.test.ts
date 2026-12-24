@@ -182,11 +182,20 @@ describe("createBotsMessagesRoutes", () => {
       const body = { threadId: "work", requestId: "request-1", behavior: "allow", rule: "allow" };
       await call(deps, { path, body: { ...body, reviewedSha256: print } });
       await call(deps, { path, body });
+      await call(deps, { path, body: { ...body, shown: 702 } });
       expect(resolveAndSendRoutine.mock.calls.map(([, answer]) => answer)).toEqual([
         expect.objectContaining({ botId: "worker", requestId: "request-1", behavior: "allow", actorPrincipalId: "pr_owner", reviewedSha256: print }),
-        expect.objectContaining({ requestId: "request-1", reviewedSha256: undefined }),
+        expect.objectContaining({ requestId: "request-1", reviewedSha256: undefined, shown: undefined }),
+        expect.objectContaining({ requestId: "request-1", shown: 702 }),
       ]);
-      expect(vi.mocked(deps.saveOwnerRuleFromCard).mock.calls.map((args: unknown[]) => args.slice(6))).toEqual([[print], []]);
+      expect(vi.mocked(deps.saveOwnerRuleFromCard).mock.calls.map((args: unknown[]) => args.slice(6))).toEqual([[print], [], [undefined, 702]]);
+    });
+
+    it.each(["/api/threads/work/respond", "/api/bots/worker/respond"])("%s hands what the answer says was shown to the card of an act", async path => {
+      const settleBotActCard = vi.fn(async (..._args: unknown[]) => ({ status: 200, body: { ok: true } }));
+      const deps = approvalDeps({ requestedTaskBot: () => ({ ...bot, id: "worker", threadId: "work" }), isBotActCard: () => true, settleBotActCard });
+      for (const shown of [702, undefined]) await call(deps, { path, body: { threadId: "work", requestId: "request-1", behavior: "allow", shown } });
+      expect(settleBotActCard.mock.calls.map((args) => args.at(6))).toEqual([702, undefined]);
     });
 
     it("a card in another chat never bypasses the source answerer or security key", async () => {

@@ -1,11 +1,12 @@
 // @ts-nocheck
 /** saveOwnerRuleFromCard (#1388). Pure move from server/index.ts. */
+import { cardNotRead } from "../approvals/aimed-answer.ts";
 import { routineReviewRefusal } from "../routines/routine-origin.ts";
 import { skillBatchReviewError, skillRuleCandidate } from "../skills/skill-batch.ts";
 export type Host = Record<string, any>;
 
 export function createSaveOwnerRuleFromCard(getHost: () => Host): any {
-function saveOwnerRuleFromCard(auth: RequestAuth, threadId: string, requestId: string, rule: unknown, behavior: string, ruleScope?: unknown, reviewedSha256?: string): { status: 400 | 403 | 404 | 409 | 500 | 503; error: string } | null {
+function saveOwnerRuleFromCard(auth: RequestAuth, threadId: string, requestId: string, rule: unknown, behavior: string, ruleScope?: unknown, reviewedSha256?: string, shown?: unknown): { status: 400 | 403 | 404 | 409 | 500 | 503; error: string } | null {
   const host = getHost();
 
   if (rule === undefined || rule === null) return null;
@@ -57,6 +58,8 @@ function saveOwnerRuleFromCard(auth: RequestAuth, threadId: string, requestId: s
   const savedBotId = candidate.tool === "sagax_settings" && !candidate.scope?.target && candidate.from !== "unproven" ? null : bot.id;
   // a routine card confirmed only once it was read whole keeps no rule before
   // that either: the answer this rule comes with would be refused
+  const unread = cardNotRead(host, threadId, requestId, { behavior, shown, reviewed: reviewedSha256 });
+  if (unread) return { status: unread.status, error: unread.body.error };
   const review = card.routineRequest?.reviewFirst ? routineReviewRefusal(card.routineRequest, { ...host.routineActor(auth), reviewedSha256 }) : null;
   if (review) return { status: 409, error: review };
   const batch = card.skillRequest?.batch;

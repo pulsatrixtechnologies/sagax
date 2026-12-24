@@ -63,7 +63,8 @@ export async function lineWriters(kind: "organization" | "personal") {
       const threads = (await bots()).flatMap((bot) => (bot.tasks as any[]).map((task) => task.threadId as string));
       return (await Promise.all([...new Set(threads)].map(async (threadId) => ((await api("GET", `/api/threads/${threadId}/messages`)).body.messages ?? []).filter(isCard).length))).reduce((sum, count) => sum + count, 0);
     };
-    const answer = (threadId: string, card: any, body: Record<string, unknown>): Start => () => api("POST", `/api/threads/${threadId}/respond`, { requestId: card.requestId, ...body });
+    /** Her answer to a card in the chat, which shows it whole and says so. */
+    const answer = (threadId: string, card: any, body: Record<string, unknown>): Start => () => api("POST", `/api/threads/${threadId}/respond`, { requestId: card.requestId, ...(body.behavior === "allow" && card.wholeText !== undefined ? { shown: card.wholeText } : {}), ...body });
     const conversation = async (one: Bot) => (await ok("POST", `/api/bots/${one.id}/tasks`, { confidential: false })).task.threadId as string;
     const say = (one: Bot, text: string, extra: Record<string, unknown> = {}): Start => () => api("POST", `/api/bots/${one.id}/messages`, { text, threadId: one.threadId, ...extra });
     /** A text on her line, as the organization's phone service signs it; on her own computer, as its phone area sends it. */

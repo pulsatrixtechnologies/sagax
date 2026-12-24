@@ -41,7 +41,7 @@ function harness(options: { mode?: "ask" | "edits" | "auto" | "full" | "custom";
     },
     broadcastUi: (audience, command, input) => { broadcasts.push({ audience, command, input }); },
     postCard: (input) => {
-      cards.push({ requestId: input.requestId, summary: input.summary, ...(input.planned ? { planned: true } : {}), ...(input.rule ? { rule: input.rule } : {}) });
+      cards.push({ requestId: input.requestId, summary: input.summary, ...(input.planned ? { planned: true } : {}), ...(input.rule ? { rule: input.rule } : {}), ...(input.makesTheirs ? { makesTheirs: true } : {}) });
       return { messageId: `m-${input.requestId}` };
     },
     cardLine: (_threadId, target) => JSON.stringify(target.kind === "ui" ? target.input : target.body ?? null).replace(/^[[{]/, "Says "),
@@ -389,6 +389,17 @@ describe("a bot's act line is never the person's answer (0.8.46)", () => {
     const free = harness({ writes: () => "unproven" });
     await free.service.handle({ ...base, mode: "full", raw: routine });
     expect(free.writes).toEqual(["unproven"]);
+  });
+
+  it("a card says that her yes makes its words hers only when they are not hers yet, and when it can", async () => {
+    const drawn = async (writes: "unproven:text-a" | "unproven" | undefined, raw: Record<string, unknown>) => {
+      const h = harness({ writes: () => writes });
+      await h.service.handle({ ...base, mode: "ask", raw });
+      return "makesTheirs" in h.cards[0]!;
+    };
+    const routine = { method: "POST", path: "/api/routines", body: { name: "Night work", prompt: "Tidy up." } };
+    expect([await drawn("unproven:text-a", routine), await drawn("unproven", routine), await drawn(undefined, routine)]).toEqual([true, true, false]);
+    expect([await drawn("unproven:text-a", { method: "POST", path: "/api/bots", body: { name: "Bea" } }), await drawn("unproven:text-a", { ...routine, body: { ...routine.body, prompt: "Tidy\u202e up." } })]).toEqual([false, false]);
   });
 
   it("her yes makes hers only what the card showed her, where she answered", async () => {

@@ -89,22 +89,46 @@ const postedLater = (sent: ActTarget): boolean => sent.kind === "route" && (sent
 
 /** Whether the person's yes to the card of that act makes what it says their word: only what she had in front of her. Not
  * a line longer than the way she answered shows (`shown`, shownOfCard), nor one a screen takes for raw arguments; never
- * with a secret masked or a character nobody sees, as on a routine's own card (routines/routine-card-goal.ts). */
+ * with a secret masked or a character nobody sees, in what is sent or anywhere on the line (a field's name, a record's),
+ * as on a routine's own card (routines/routine-card-goal.ts). */
 export function yesMakesItTheirs(sent: ActTarget, line: string, shown: number): boolean {
   if (!actsLater(sent) || line.length > shown || isTechnicalText(line)) return false;
   const fields = actRoutine(sent)?.fields ?? sentBy(sent);
-  let hidden = false;
+  let hidden = hidesCharacters(line);
   mapStrings(fields, (text) => { hidden ||= hidesCharacters(text); return text; });
   return !hidden && JSON.stringify(redactSecrets(fields)) === JSON.stringify(fields);
 }
 
 /** How much of a card's line, in characters, was in front of the person as they answered it: all of it in the app or in
- * their AI client; its start in a "Reach me" message, in their own bot's list and on a call (`spoken`); nothing of a
+ * their AI client, which say so (cardNotRead); its start in a "Reach me" message, in their own bot's list and on a call (`spoken`); nothing of a
  * confidential conversation outside the app. */
 export function shownOfCard(host: Record<string, any>, threadId: string, spoken = false): number {
   const from = host.actConfirmed?.();
   if (!spoken && !from?.primary && !from?.reachMe) return Infinity;
   return host.store.isConfidentialThread?.(threadId) ? 0 : SHOWN_ELSEWHERE;
+}
+
+/** What every place of an app that offers Allow is sure to show of a card's text: one line of the mascot's activity tray,
+ * the smallest of them, in letters no wider than ours. */
+const SURELY_SHOWN = /^[ -\u024f]{0,30}$/;
+/** On a card whose words become the person's with her yes: how many characters of its text an answer has to say it showed
+ * her (`shown` in its body). Nothing on a text that every place shows whole. */
+export const wholeTextOf = (text: string): { wholeText?: number } => (SURELY_SHOWN.test(text) ? {} : { wholeText: text.length });
+export const READ_WHOLE = "This request is longer than what was shown there, so nothing was allowed. Open it in the chat to read it whole; if it says this there too, update the app first.";
+export const READ_WHOLE_CODE = "read_whole";
+
+/** Why a yes given in an app is not taken yet, or null: the place she answered in does not say that it showed her all that
+ * the yes covers (a small place, or an app from before the answer said it). The card stays open, for the chat to show it
+ * whole. A yes by "Reach me", through her own bot or on a call is taken, and covers what was said there (shownOfCard).
+ * `reviewed`: the print sent back by a screen that had a whole routine card in view. */
+export function cardNotRead(host: Record<string, any>, threadId: string, requestId: string, answer: { behavior?: string; shown?: unknown; reviewed?: unknown }): { status: 409; body: { error: string; code: string } } | null {
+  if (answer.behavior !== "allow") return null;
+  const card = host.store.messagesFor(threadId).find((row: any) => row.card?.requestId === requestId)?.card;
+  if (!card?.wholeText || card.answered || card.dismissed || card.expired) return null;
+  const from = host.actConfirmed?.();
+  if (from?.primary || from?.reachMe) return null;
+  if (card.routineRequest?.shown && answer.reviewed === card.routineRequest.shown) return null;
+  return typeof answer.shown === "number" && answer.shown >= card.wholeText ? null : { status: 409, body: { error: READ_WHOLE, code: READ_WHOLE_CODE } };
 }
 const flat = (text: string) => text.replace(/\s+/g, " ").trim();
 /** What the card says of an act: what it is about, in the fields its title is made from (shared/approval-describe.ts); its

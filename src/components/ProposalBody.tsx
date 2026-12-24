@@ -104,6 +104,7 @@ export function ProposalBody({
   settled = false,
   ariaLabel,
   reviewPrint,
+  startsOpen = false,
 }: {
   /** the card's complete text (its subtitle, or the pending detail) */
   text?: string;
@@ -113,8 +114,10 @@ export function ProposalBody({
   ariaLabel: string;
   /** the card is confirmed only once this text was read whole (lib/request-review.ts) */
   reviewPrint?: string;
+  /** its yes covers the whole text (`wholeText`): in view from the start, with no press */
+  startsOpen?: boolean;
 }) {
-  const [ownOpen, setOwnOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(startsOpen);
   const review = useRequestReview(reviewPrint);
   const open = review ? review.open : ownOpen;
   const toggle = () => review ? review.setOpen(!open) : setOwnOpen((value) => !value);

@@ -2697,6 +2697,15 @@ describe("a bot's own routine changes", () => {
       expect(card.service.resolve({ botId: "bot-a", threadId: "ask-thread", requestId: asked.requestId, behavior: "allow" })).toMatchObject({ state: "applied" });
       expect(card.routines.originOf(card.routines.listRoutines()[0]!.id)?.madeFrom, instructions).toBe(kept);
     }
+    // such a card says how much of its text her yes covers; her own words' card, a pause of one, do not
+    const covers = async (source: typeof TEXT | undefined, act?: "pause") => {
+      const card = harness();
+      const id = act ? (await workingFor(undefined, () => card.routines.create({ name: "Mine", botId: "bot-a", prompt: "Tidy up.", enabled: true, schedule: { type: "daily", time: "09:00", weekdays: [1, 3] } } as never))).id : "";
+      await workingFor(source, () => card.service.submit({ botId: "bot-a", threadId: "ask-thread", proposal: act ? { action: act, routineId: id } as RoutineProposalInput : createProposal() }));
+      const drawn = card.store.messagesFor("ask-thread").at(-1)!.card!;
+      return drawn.wholeText === undefined ? undefined : drawn.wholeText === drawn.subtitle.length;
+    };
+    expect([await covers(TEXT), await covers(undefined), await covers(TEXT, "pause")]).toEqual([true, undefined, undefined]);
     // nor does her yes where only the start of that card was shown, nor the bot's own answer to it
     const long = "Read the reports and say what changed. ".repeat(20).trim();
     for (const [instructions, answer, kept] of [[long, { shown: 400 }, TEXT], [long, { shown: Infinity }, undefined], [long, {}, undefined], [long, { through: "bot" }, TEXT], ["Put it all away.", { through: "bot" }, TEXT], ["Put it all away.", { shown: 0 }, TEXT]] as const) {

@@ -28,6 +28,7 @@ import { parseRoutineGoal, readRoutineGoalLines, ROUTINE_GOAL_MAX_CHARS, writeRo
 import { goalOf, goalView, instructionsShown, saysGoal } from "./routine-card-goal.ts";
 import type { ReadinessRoutine } from "./routine-readiness.ts";
 import { ROUTINE_NOBODY, type RoutineAskerRule } from "./routine-asker.ts";
+import { wholeTextOf } from "../approvals/aimed-answer.ts";
 import { storedWorkSource, workingFor, workSource } from "../messages/work-source.ts";
 import { putBackAs, restoredRoutine, restorePatch } from "./routine-undo.ts";
 import { missingRoutineConnection, withRequiredComputer, type RoutineReadinessResult, type RoutineRequirements } from "../../shared/routine-readiness.ts";
@@ -482,6 +483,8 @@ export interface RoutineRequestOptionCard {
   held?: string;
   autoApplied?: boolean;
   undone?: boolean;
+  /** wire.ts OptionCardData.wholeText */
+  wholeText?: number;
   routineRequest?: RoutineRequestCardData;
 }
 
@@ -1953,6 +1956,7 @@ export class RoutineRequestService {
       // The card a person answers is bound to what it shows (routine-origin.ts).
       if (givesSavedLogins && !this.resumesAsApproved(operation, owner)) payload.reviewFirst = true;
       payload.shown = routineCardPrint({ requestId, text: copy.detail, operation, base: this.baseOf(operation), reviewFirst: payload.reviewFirst });
+      if (payload.madeFrom && (operation.action === "create" || operation.action === "update")) Object.assign(messageInput.card, wholeTextOf(copy.detail));
     }
     const message = this.store.appendMessage(threadId, messageInput);
     const proposal = {

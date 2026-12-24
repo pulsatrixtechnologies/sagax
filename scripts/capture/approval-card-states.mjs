@@ -17,8 +17,9 @@ const outDir = resolve(arg("--out") ?? join(root, "output", "approval-card-state
 const tag = arg("--tag") ?? "after";
 const port = Number(arg("--port") ?? 5421);
 if (port === 5173) throw new Error("port 5173 is never used");
-const cases = ["folder", "quiet", "applied", "summary", "rule", "rule-change", "rule-done"];
+const cases = ["folder", "quiet", "applied", "summary", "panel", "rule", "rule-change", "rule-done"];
 const skins = [{ id: "daylight", label: "light" }, { id: "pulsatrix", label: "dark" }];
+const only = arg("--only")?.split(",");
 const widths = [{ width: 390, height: 640 }, { width: 1440, height: 640 }];
 
 const vite = spawn(process.execPath, [join(root, "node_modules", "vite", "bin", "vite.js"), "--config", "vite.gallery.config.ts", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], {
@@ -46,7 +47,7 @@ try {
   for (const { width, height } of widths) {
     for (const skin of skins) {
       for (const lang of ["fr", "en"]) {
-        for (const which of cases) {
+        for (const which of cases.filter((entry) => !only || only.includes(entry))) {
           const page = await open(which, width, height, skin.id, lang);
           await page.screenshot({ path: join(outDir, `${tag}-${which}-${width}-${skin.label}-${lang}.png`) });
           // what runs past the card, or past the window, is a defect
@@ -59,7 +60,7 @@ try {
       }
     }
   }
-  for (const which of ["summary", "rule"]) {
+  for (const which of only ? [] : ["summary", "rule"]) {
     const page = await open(which, 1440, 640, "daylight", "en");
     const answer = page.locator("[data-decision='allow'], [data-approval-actions] button:last-child").first();
     if (await answer.count()) {

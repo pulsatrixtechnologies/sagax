@@ -1,11 +1,12 @@
 /** Isolated gallery for headless captures of the approval card states of
  * #10168, on the real components with synthetic data. Not shipped in the app.
- * ?lang=fr|en&skin=<id>&case=folder|quiet|applied|summary|rule|rule-change|rule-done&width=390|1440
+ * ?lang=fr|en&skin=<id>&case=folder|quiet|applied|summary|panel|rule|rule-change|rule-done&width=390|1440
  * A composer field stands under the card, so a keyboard answer can be seen
  * to hand the focus back to it. */
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { ApprovalCard } from "../components/ApprovalCard";
+import { PendingApprovalBox, pendingApprovals } from "../components/PendingApproval";
 import { DesktopCapabilitiesProvider } from "../components/DesktopCapabilities";
 import { loadLocale, t } from "../lib/i18n";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
@@ -71,6 +72,11 @@ function initial(): Message {
       modelRequest: { version: 1, requestId: "req-card", botId: bot.id, threadId: "thread-main", targetBotId: bot.id, targetName: bot.name, selection: { instanceId: "claude", model: "claude-opus-4-8" }, createdAt: 1 },
     });
   }
+  if (which === "panel") {
+    // the card over the composer, its line under the title kept: it folds on a
+    // phone, where the separator dot used to end the first row alone
+    return row(bash("rm -rf build && npm run release -- --channel latest --publish"));
+  }
   if (which === "summary") {
     const input = { command: "rm -rf build && npm run deploy", description: fr ? "Publier le site" : "Publish the site" };
     return row({ tool: "Bash", subtitle: input.command, toolInput: JSON.stringify(input), allowSession: true });
@@ -96,7 +102,9 @@ function Gallery() {
     <BotEditorStore value={store}>
       <div data-shot="chat" className="flex flex-col gap-3 bg-canvas text-ink" style={{ width, minHeight: narrow ? 520 : 440 }}>
         <div className={`mx-auto flex w-full flex-1 flex-col justify-end gap-3 ${narrow ? "px-3 pt-4" : "max-w-[760px] px-6 pt-6"}`}>
-          <ApprovalCard bot={bot} message={message} threadId="thread-main" inline={{ bot, conversationBotId: bot.id }} />
+          {which === "panel"
+            ? <PendingApprovalBox approvals={pendingApprovals([message])} threadId="thread-main" botFor={() => bot} onCancelTurn={() => {}} />
+            : <ApprovalCard bot={bot} message={message} threadId="thread-main" inline={{ bot, conversationBotId: bot.id }} />}
         </div>
         <div data-tour="composer" className={`mx-auto w-full ${narrow ? "px-3 pb-3" : "max-w-[760px] px-6 pb-6"}`}>
           <textarea rows={1} placeholder={t("composer.placeholder.bot", { name: bot.name })} className="block w-full resize-none rounded-2xl border border-hairline bg-card px-4 py-3 text-[14px] text-ink" />

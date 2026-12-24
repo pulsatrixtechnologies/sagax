@@ -1175,7 +1175,7 @@ import { MyChromeService } from "./browser/my-chrome/service.ts";
 import { hasShellOnThisComputer, MY_CHROME_SHELL_PROMPT } from "./browser/my-chrome/shell.ts";
 import { MY_CHROME_PROFILE, MY_CHROME_SYSTEM_PROMPT, myChromeToolRefusal, runMyChromeTool } from "./browser/my-chrome/pilot.ts";
 import { MaintenanceScheduler, MaintenanceStore } from "./computer/computer-care.ts";
-import { createPluginRoutes, pluginServerName, type InstalledPlugin } from "./routes/plugins.ts";
+import { createPluginRoutes, knownPluginIconDomains, pluginServerName, type InstalledPlugin } from "./routes/plugins.ts";
 import { createMarketplaceRoutes } from "./routes/marketplaces.ts";
 import { createInstallationCapabilityRoutes } from "./routes/installation-capabilities.ts";
 import { startOfficialCatalogsAuto, type OfficialCatalogsAuto } from "./plugins/official-catalogs-auto.ts";
@@ -25361,8 +25361,8 @@ ROUTES.push(createPluginRoutes({
     });
     return plugins;
   },
-  // an admin, or this computer's own person (a client session bound to the
-  // operator on a personal server: iOS parity S2)
+  // an admin, or this computer's own person (iOS parity S2)
+  knownDomain: (domain) => knownPluginIconDomains({ servers: listMcpServers(cfg.mcpServers), marketplaces: pluginMarketplaces.pluginEntries() }).has(domain),
   mayInstall: (auth) => computerOwner(auth) || (IDENTITY.kind === "perspicax" && callerCan(auth, "apps.serverPlugins")),
   install: async (listing, { req, auth, returnTo, callbackOrigin }) => {
     const current = cfg.mcpServers ?? {};

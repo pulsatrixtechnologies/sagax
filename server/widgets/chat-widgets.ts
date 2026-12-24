@@ -775,7 +775,10 @@ export function prepareWidgetPress(
   const retry = sendId !== undefined && payload.settled?.sendId === sendId;
   // An answered widget says so (below) whichever tree the press was made on.
   if (!retry && !payload.settled && (rev ?? 0) !== (payload.rev ?? 0)) return { ok: false, status: 409, error: STALE_PRESS };
-  const resolved = resolveWidgetAction(retry ? { v: 1, root: payload.root } : payload, ref, values ?? undefined);
+  // #10170: the message written in the person's name follows their language,
+  // the way the conversation's cards do (turn-language.ts).
+  const french = turnLanguage(lastPersonText(store.messagesFor(threadId)), null) === "fr";
+  const resolved = resolveWidgetAction(retry ? { v: 1, root: payload.root } : payload, ref, values ?? undefined, french);
   if (!resolved.ok) return resolved;
   const { label, action, tone, device } = resolved;
   // What the person had in the fields, kept for the read-only Details view.

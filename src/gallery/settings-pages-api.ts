@@ -283,7 +283,8 @@ export function settingsPagesApi(params: URLSearchParams): Record<string, unknow
       : { keys: [{ id: "key-1", name: "Desk key", createdAt: NOW - 40 * DAY, lastUsedAt: NOW - 2 * DAY, rpId: "localhost", deviceType: "singleDevice" }], classes: ["money"], rpId: "localhost" },
     "/api/me/tool-grants": { grants: [
       { id: "tg-1", subject: { kind: "bot", id: "bot-0" }, scope: "agents:write", grantedBy: "p-1", grantedAt: NOW - 5 * DAY, state: "active" },
-      { id: "tg-2", subject: { kind: "bot", id: "bot-1" }, scope: "files:read", grantedBy: "p-1", grantedAt: NOW - 9 * DAY, expiresAt: NOW + 20 * DAY, state: "active" },
+      // &expSoon=1 (#10407): tg-2 expires tomorrow, the singular "Expires in 1 day"
+      { id: "tg-2", subject: { kind: "bot", id: "bot-1" }, scope: "files:read", grantedBy: "p-1", grantedAt: NOW - 9 * DAY, expiresAt: NOW + (params.get("expSoon") ? 1 : 20) * DAY, state: "active" },
     ], adminOnlyAreas: [] },
     // &vault=empty: nothing saved; &vault=full: an item of each kind, a
     // pending purchase and the history (#4094's captures)

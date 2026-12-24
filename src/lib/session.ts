@@ -4,6 +4,7 @@ import { brand } from "./brand";
 // the browser must hold a session cookie from pairing (see /pair).
 
 import { isDefinitiveSessionRefusal, sessionRetryDelay, UNKNOWN_SESSION_RETRIES } from "../../shared/session-refusal";
+import { t } from "./i18n";
 import { pairingRefusalText } from "./pairing-input-text";
 import { readableError } from "./plain-error";
 
@@ -240,7 +241,12 @@ export function pairingScreenReason(state: SessionState | null): string | undefi
   if (!state) return sessionEndedReason();
   if (isConnected(state)) return undefined;
   if (state.kind === "loopback") return SERVICE_TRUST_REASON;
-  if (state.kind === "unauthenticated") return sessionEndedReason() ?? state.error;
+  if (state.kind === "unauthenticated") {
+    // #10224: the server's raw 401 line is English (and names the CLI); the
+    // catalog knows the same refusal in the reader's language.
+    if (state.code === "sign_in_required") return t("pair.signInRequired");
+    return sessionEndedReason() ?? state.error;
+  }
   return undefined;
 }
 

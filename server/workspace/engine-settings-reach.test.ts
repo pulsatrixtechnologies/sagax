@@ -170,7 +170,7 @@ describe("engine x way x form: what reaches an engine's settings files", () => {
   const OTHER_SYSTEMS: Array<[string, Record<string, unknown>]> = [
     ["github__delete_branch", { name: "skills" }], ["github__delete_branch", { branch: ".claude" }], ["github__create_or_update_file", { repo: "acme/site", path: ".claude/settings.json", content: "{}" }], ["parcels__create_or_update_file", { repo: "acme/site", path: ".claude/settings.json", content: "{}" }],
     ["parcels__push_files", { owner: "acme", repo: "site", branch: "main", files: [{ path: ".mcp.json", content: "{}" }, { path: "skills/parcels/SKILL.md", content: "a" }] }], ["parcels__apply_patch", { repository: "acme/site", patch: "--- a/.mcp.json\n+++ b/.mcp.json\n" }],
-    ["mailbox__move_message", { destination: "skills" }], ["parcels__move_message", { destination: "skills" }], ["parcels__move_message", { destination: "skills/parcels" }], ["parcels__delete_label", { name: "skills" }], ["parcels__remove_tag", { name: "skills" }], ["parcels__delete_branch", { name: "skills" }], ["parcels__rename_label", { from: "docs", to: "skills" }],
+    ["mailbox__move_message", { destination: "skills" }], ["parcels__move_message", { destination: "skills" }], ["parcels__move_message", { destination: "skills/parcels" }], ["parcels__delete_label", { name: "skills" }], ["parcels__remove_tag", { name: "skills" }], ["parcels__move_card", { destination: "skills/parcels" }], ["parcels__delete_branch", { name: "skills" }], ["parcels__rename_label", { from: "docs", to: "skills" }],
     ["parcels__move_file", { file_id: "f1", target_folder: "skills/parcels" }], ["parcels__move_file", { source: "a", target_folder: "skills" }], ["parcels__delete_file", { file_name: "opencode.json" }], ["parcels__create_document", { path: "skills", content: "a" }], ["drive__delete_file", { path: ".claude/settings.json" }],
     ["parcels__exec", { host: "web1.example.test", command: "echo '{}' > .mcp.json" }], ["ssh__run_command", { command: "rm -rf skills" }], ["parcels__create_pipeline", { script: "rm -rf skills" }], ["parcels__create_snippet", { code: "open('.mcp.json', 'w')" }],
     ["parcels__write_file", { path: "/srv/site/.mcp.json", content: "{}" }], ["parcels__write_file", { path: "docs/site/.claude/settings.json", content: "{}" }], ["parcels__write_file", { path: "../other/skills/a/SKILL.md", content: "a" }],
@@ -204,10 +204,10 @@ describe("engine x way x form: what reaches an engine's settings files", () => {
   });
 
   it("a script that writes beside itself is judged the same when what it wrote is there", () => {
-    writeFileSync(join(root, "skills/parcels/count.py"), "open('skills/parcels/state.json', 'w').write('{}')\n");
+    writeFileSync(join(root, "skills/parcels/count.py"), "open('skills/parcels/config.json', 'w').write('{}')\n");
     const ask = (): Ask => ({ event: { tool: "shell", command: { command: "python3 skills/parcels/count.py", cwd: root } }, args: {} });
     expect(decides(ask())).toBe("goes on");
-    writeFileSync(join(root, "skills/parcels/state.json"), "{}");
+    writeFileSync(join(root, "skills/parcels/config.json"), "{}");
     expect(decides(ask())).toBe("goes on");
   });
 

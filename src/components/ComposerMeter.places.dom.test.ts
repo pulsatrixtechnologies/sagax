@@ -171,6 +171,18 @@ describe("the follow-ups of #10518", () => {
     expect(down!.sagax).toBe(off!.sagax);
   });
 
+  // 2: the row out of the bar is drawn only where something stands in it
+  it("2: a switched-off plan leaves no empty band above or under the box", () => {
+    const above = bench.barOf({ usagePlacement: "above" });
+    const below = bench.barOf({ usagePlacement: "below" });
+    // switched off with nothing to bring it back: no row, empty band and all
+    expect(box.bands(above, "off", "sagax")).toEqual({ above: false, under: false });
+    expect(box.bands(below, "off", "sagax")).toEqual({ above: false, under: false });
+    // the switch on, the plan stands at its saved place
+    expect(box.bands(above, "on", "sagax")).toEqual({ above: true, under: false });
+    expect(box.bands(below, "on", "sagax")).toEqual({ above: false, under: true });
+  });
+
   // B: a context ring that was never placed follows moves of the plan that
   // leave no visible trace
   it("B: a context never placed comes back by the model when the plan above the box is hidden", () => {

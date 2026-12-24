@@ -237,6 +237,10 @@ export const emptyTally = (): Tally => ({ sequences: 0, gestures: 0, comparisons
 export interface Bench {
   run(start: ZoneLayout, moves: Move[], tally: Tally): ZoneLayout;
   view(zone: ZoneLayout, limits: Limits, layout: Layout): View;
+  /** The rows out of the bar, as drawn: the plan's row above the box, and a
+   * seat in the row under it. An empty band above or under the box is a
+   * defect the seats cannot see (#10552 review 2). */
+  bands(zone: ZoneLayout, limits: Limits, layout: Layout): { above: boolean; under: boolean };
   after(state: State, move: Move): State;
   unmount(): void;
 }
@@ -262,6 +266,16 @@ export function mountBench(bot: Bot): Bench {
       views.set(key, out = read(host));
     }
     return out;
+  };
+
+  const bands = (zone: ZoneLayout, limits: Limits, layout: Layout) => {
+    // drawn anew, not from the view cache: a cached view leaves the last
+    // drawn rows in the DOM, and the bands asked of belong to this zone
+    flushSync(() => { usagePillInBar.set(limits); interfaceLayoutChoice.set(layout); store(zone); });
+    return {
+      above: Boolean(host.querySelector(ROWS.above)),
+      under: Boolean(host.querySelector(`${ROWS.under} [data-ui-movable]`)),
+    };
   };
 
   const after = (state: State, move: Move): State => {
@@ -346,7 +360,7 @@ export function mountBench(bot: Bot): Bench {
   };
 
   return {
-    run, view, after,
+    run, view, bands, after,
     unmount() {
       flushSync(() => { box.unmount(); probe.unmount(); });
       host.remove();

@@ -457,6 +457,36 @@ function PlanSeat({ node, api }: { node: ReactNode; api: ComposerCustomizeApi })
   return <ComposerMovable id="usage" customizing={api.customizing} api={api}>{node}</ComposerMovable>;
 }
 
+/** The plan's row out of the bar (#10385), at its saved place: over the box's
+ * backdrop, or the meter's part of the row under it. The plan takes the
+ * context along where one ring stands for both. The row is drawn only where
+ * something stands in it (#10552 review): a switched-off plan with nothing to
+ * bring it back leaves no empty band above or under the box. */
+function ComposerOutMeterRow({ side, paired, context, plan, api, note, model }: {
+  side: "above" | "below";
+  paired: boolean;
+  context: ReactNode;
+  plan: ReactNode;
+  api: ComposerCustomizeApi;
+  note?: ReactNode;
+  model?: ReactNode;
+}) {
+  const seat = usePlanSeat();
+  const filled = paired || seat;
+  const meter = (
+    <>
+      {paired && context ? <ComposerMovable id="context" customizing={api.customizing} api={api}>{context}</ComposerMovable> : null}
+      <PlanSeat node={plan} api={api} />
+    </>
+  );
+  if (side === "above") {
+    return filled
+      ? <div data-composer-above-row="" className="@container/composer relative z-[1] flex min-h-7 items-center justify-end px-2 pb-1">{meter}</div>
+      : null;
+  }
+  return underRow(filled ? meter : null, { note: note ?? null, model: model ?? null });
+}
+
 /** Builds the bar slot nodes (plus cluster, leading items, meter rows) from shell state. */
 function composerSlotNodes(p: AnyProps) {
   const { research, config, draftIdValue, editText, setAttachmentNotice, locked, bot, group, composerRowRef,
@@ -543,15 +573,16 @@ function composerSlotNodes(p: AnyProps) {
   const leading = hiddenModelChip ? [...slots.left.map(renderLeadingItem), hiddenModelChip] : slots.left.map(renderLeadingItem);
   const movable = (id: ComposerBarItem, node: ReactNode) => node && <ComposerMovable id={id} customizing={customize.customizing} api={customize}>{node}</ComposerMovable>;
   // out of the bar, the plan takes the context along where one ring stands for both
-  const apart = planRing && placement !== "inBar" ? <>{meters.paired && movable("context", contextRing)}<PlanSeat node={planRing} api={customize} /></> : null;
-  // over the box's backdrop, which starts in this row
-  const aboveMeter = apart && placement === "above" ? (
-    <div data-composer-above-row="" className="@container/composer relative z-[1] flex min-h-7 items-center justify-end px-2 pb-1">{apart}</div>
+  const outMeter = (side: "above" | "below", note: ReactNode, model: ReactNode) => planRing && placement === side ? (
+    <ComposerOutMeterRow side={side} paired={meters.paired} context={contextRing} plan={planRing} api={customize} note={note} model={model} />
   ) : null;
+  // over the box's backdrop, which starts in this row
+  const aboveMeter = outMeter("above", null, null);
   const beside = meters.byModel ? movable("context", contextRing) : null;
-  const belowRow = underRow(placement === "below" ? apart : null, {
-    note: under.note && bot && !group ? t("composer.note", { name: bot.name }) : null,
-    model: modelUnder && bot ? <>{meters.byModel === "before" && beside}{underModel(layout, customize, <ModelPicker inComposer key={`under-${bot.threadId}`} bot={pickerBot} threadId={threadId} viewerLocal={viewerLocal} menuControl={modelMenu} fallbackAnchor={() => (composerRowRef.current?.querySelector("[data-composer-plus]") as HTMLElement | null) ?? null} />)}{meters.byModel === "after" && beside}</> : null,
-  });
+  const underNote = under.note && bot && !group ? t("composer.note", { name: bot.name }) : null;
+  const underModelChip = modelUnder && bot ? <>{meters.byModel === "before" && beside}{underModel(layout, customize, <ModelPicker inComposer key={`under-${bot.threadId}`} bot={pickerBot} threadId={threadId} viewerLocal={viewerLocal} menuControl={modelMenu} fallbackAnchor={() => (composerRowRef.current?.querySelector("[data-composer-plus]") as HTMLElement | null) ?? null} />)}{meters.byModel === "after" && beside}</> : null;
+  const belowRow = planRing && placement === "below"
+    ? outMeter("below", underNote, underModelChip)
+    : underRow(null, { note: underNote, model: underModelChip });
   return { plusCluster, leading, aboveMeter, belowRow };
 }

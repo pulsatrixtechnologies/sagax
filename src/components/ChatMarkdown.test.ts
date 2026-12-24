@@ -27,6 +27,7 @@ import { StoreProvider } from "@/state/store";
 import { setLocale } from "@/lib/i18n";
 import { ThreadRefsContext } from "./ThreadRefs";
 import * as AttachmentPreview from "./AttachmentPreview";
+import { ReadAloudText } from "./ReadAloudText";
 
 vi.mock("react", async (importOriginal) => {
   const react = await importOriginal<typeof React>();
@@ -1168,7 +1169,7 @@ describe("bidi: message content carries its own direction", () => {
     }));
 
     expect(html).toContain("list-disc space-y-1 ps-5");
-    expect(html).toContain("list-decimal space-y-1 ps-5");
+    expect(html).toContain("list-decimal space-y-1 ps-[2.75em]");
     expect(html).toContain("border-s-2 border-hairline ps-3");
     expect(html).toMatch(/<th scope="col" class="[^"]*\btext-start\b/);
     expect(html).not.toMatch(/class="[^"]*\bpl-5\b/);
@@ -1274,6 +1275,24 @@ describe("mermaid diagrams", () => {
     expect(html).toMatch(/<button\b(?=[^>]*data-diagram-save="")(?=[^>]*disabled="")[^>]*>/);
   });
 
+  it("never shows the diagram source raw while its fence is open (#10178)", () => {
+    // the live reply's mermaid fence, open mid-word: no raw source and no
+    // half-written parse error, so closing the fence does not swap code for
+    // image in one frame
+    const html = renderToStaticMarkup(createElement(ChatMarkdown, { text: "```mermaid\nflowchart LR\n  Ship--" }));
+    expect(html).toContain('title="Mermaid diagram"');
+    expect(html).not.toContain("Ship--");
+    expect(html).not.toContain("could not be rendered");
+    // the place is kept from the first line: the same band a chart reserves,
+    // not a one-line header that jumps when the picture draws
+    expect(html).toContain("data-diagram-pending");
+    expect(html).toContain("aspect-[640/280]");
+    const closed = renderToStaticMarkup(createElement(ChatMarkdown, {
+      text: "```mermaid\nflowchart LR\n  Ship-->Sea\n```",
+    }));
+    expect(closed).not.toContain("data-diagram-pending");
+  });
+
   it("keeps ordinary fenced code on the highlighter path", () => {
     const html = renderToStaticMarkup(createElement(ChatMarkdown, {
       text: "```ts\nconst sea = true;\n```",
@@ -1340,4 +1359,58 @@ it.each(["\\[\n   z^3\n   \\]", "$$z^3$$"])("keeps display math inside its numbe
   expect(normalizeMathDelimiters(text)).toBe("1. Cube\n   $$\n   z^3\n   $$\n2. Finish");
   const html = renderToStaticMarkup(createElement(ChatMarkdown, { text }));
   expect(html.split("</li>")[0]).toContain("katex-display");
+});
+
+describe("reply text that the transcript was clipping", () => {
+  const longWord = "Anticonstitutionnellement".repeat(3);
+
+  it("breaks a word longer than the bubble inside the prose", () => {
+    const html = renderToStaticMarkup(createElement(ChatMarkdown, { text: `Un mot tres long : ${longWord}` }));
+    expect(html).toContain(longWord);
+    expect(html).toMatch(/class="chat-md[^"]*\bwrap-anywhere\b/);
+    const css = readFileSync(new URL("../styles.css", import.meta.url), "utf8");
+    expect(css).toMatch(/\.chat-text,\s*\.chat-md\s*\{[^}]*overflow-wrap:\s*anywhere/);
+    expect(css).toMatch(/\.read-aloud-text \[data-read-aloud-word\]\s*\{[^}]*overflow-wrap:\s*anywhere/);
+  });
+
+  it("breaks that word when the reply is wrapped for reading aloud", () => {
+    const html = renderToStaticMarkup(createElement(ReadAloudText, {
+      enabled: true,
+      children: createElement(ChatMarkdown, { text: longWord }),
+    }));
+    expect(html).toContain(`data-read-aloud-word`);
+    expect(html).toContain(longWord);
+    expect(html).toContain("wrap-anywhere");
+  });
+
+  it("keeps the first digit of an ordered list inside the line", () => {
+    const html = renderToStaticMarkup(createElement(ChatMarkdown, { text: "1. Premier\n2. Deuxieme" }));
+    expect(html).toMatch(/<ol\b[^>]*class="list-decimal space-y-1 ps-\[2\.75em\]"/);
+    expect(html).not.toMatch(/<ol\b[^>]*\bps-5\b/);
+  });
+
+  it("shows that a hidden word can be revealed", () => {
+    const html = renderToStaticMarkup(createElement(ChatMarkdown, { text: "La reponse est ~~quarante-deux~~." }));
+    expect(html).toContain("quarante-deux");
+    expect(html).toContain('aria-label="Reveal spoiler"');
+    expect(html).toContain("data-spoiler-cover");
+    expect(html).toContain("bg-ink/");
+    expect(html).toContain("border-ink/");
+    expect(html).not.toContain("bg-raised");
+  });
+
+  it("draws Note and Important titles in the surface ink", () => {
+    const html = renderToStaticMarkup(createElement(ChatMarkdown, {
+      text: "> [!NOTE]\n> Une note.\n\n> [!IMPORTANT]\n> Tres important.\n\n> [!WARNING]\n> Back up first.",
+    }));
+    const titles = [...html.matchAll(/<span data-callout-title="" class="([^"]*)">([^<]*)<\/span>/g)];
+    expect(titles.map((match) => match[2])).toEqual(["Note", "Important"]);
+    for (const match of titles) {
+      expect(match[1]).toBe("text-ink");
+      expect(match[1]).not.toContain("#2a78d6");
+      expect(match[1]).not.toContain("#8a63d2");
+    }
+    expect(html).toContain(">Warning</span>");
+    expect(html).not.toMatch(/data-callout-title="" class="[^"]*#2a78d6/);
+  });
 });

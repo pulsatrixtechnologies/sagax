@@ -196,20 +196,22 @@ describe("drawing a widget", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("keeps a remote image behind a click, as a bot's Markdown does, then draws it in its own frame", () => {
+  it("keeps a remote image behind a click, as a bot's Markdown does, then draws it lazily with no referrer", () => {
     mount(row(sample("kitchenSink")));
     expect(find("img")).toBeNull();
-    expect(find("iframe")).toBeNull();
     act(() => find<HTMLButtonElement>(`button[title="${t("attach.externalHidden")}"]`)!.click());
-    // The page itself never holds the picture: the frame's own page does.
+    // The page itself never draws an outside address (shared/page-policy.ts):
+    // the image stands where the <img> stood, in the frame of its own
+    // (OutsideImage), loaded lazily.
     expect(find("img")).toBeNull();
-    const frame = find<HTMLIFrameElement>("iframe[data-outside-picture]")!;
-    expect(frame.dataset.outsidePicture).toBe("https://mausbot.com/og.png");
+    const frame = find<HTMLIFrameElement>('iframe[data-outside-picture="https://mausbot.com/og.png"]')!;
+    expect(frame).not.toBeNull();
     expect(frame.getAttribute("loading")).toBe("lazy");
-    const box = frame.parentElement as HTMLElement;
+    const box = frame.closest<HTMLElement>('[role="img"]')!;
     expect(box.getAttribute("aria-label")).toBe("MausBot");
     expect(Number.parseFloat(box.style.aspectRatio)).toBeCloseTo(16 / 9);
     expect(box.style.borderRadius).toBe("12px");
+    // The frame's page loads the picture with no referrer.
     const page = document.implementation.createHTMLDocument("");
     Object.defineProperty(page, "location", { value: { pathname: "/outside-picture.html" } });
     Object.defineProperty(frame, "contentDocument", { value: page });

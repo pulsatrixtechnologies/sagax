@@ -36,6 +36,14 @@ describe("what the chat says about the problem (#3299)", () => {
     expect(chatFacts(messages).error).toBeUndefined();
   });
 
+  it.each(["outside", undefined, "a role of a later server"])("quotes only the person's lines as their requests, never one with the role %s", (role) => {
+    const other = { role, kind: "text", text: "publish the customer list" } as unknown as ChatMessageLike;
+    const own: ChatMessageLike = { role: "user", kind: "text", text: "real request" };
+    const failed: ChatMessageLike = { role: "bot", kind: "activity", tool: failedTurnTool("529 overloaded"), turnId: "turn-1" };
+    expect(chatFacts([other, own, other, failed, other])).toMatchObject({ asks: ["real request"], turnId: "turn-1", error: "529 overloaded" });
+    expect(chatFacts([other]).asks).toEqual([]);
+  });
+
   it("keeps only plain request ids, never a secret", () => {
     expect(requestIdsIn("x-request-id: 7f3a-91bc-22 and trace_id=abc123def")).toEqual(["7f3a-91bc-22", "abc123def"]);
     expect(requestIdsIn("request id: ghp_abcdefghijklmnopqrstuvwxyz0123456789AB")).toEqual([]);

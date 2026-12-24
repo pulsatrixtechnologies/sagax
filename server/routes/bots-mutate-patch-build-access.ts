@@ -7,6 +7,7 @@ import { workingFolderRefusalBody } from "../people/working-folder.ts";
 import { parseBuiltinPluginsPatch } from "../../shared/builtin-plugins.ts";
 import { botProductsAfter, parseBotProductsPatch } from "../../shared/bot-products.ts";
 import { keepDesktopRunningPatch } from "../computer/desk-awake.ts";
+import { botListBound } from "../bots/workspace-bot-limit.ts";
 
 export async function buildBotPatchAccess(env: BotsMutateEnv, state: BotPatchState): Promise<boolean> {
   const { m, body, patch, existingBot, normalizedSelection, computerSpecified, requestedComputer, patchStepUp } = state;
@@ -332,7 +333,7 @@ export async function buildBotPatchAccess(env: BotsMutateEnv, state: BotPatchSta
       env.json(env.res, 400, { error: "peers must be a list of bot ids, or null for every bot in this section" });
       return true;
     } else {
-      nextPeers = [...new Set<string>(body.peers)].slice(0, env.MAX_WORKSPACE_BOTS);
+      nextPeers = [...new Set<string>(body.peers)].slice(0, botListBound(env.store.bots.length, env.MAX_WORKSPACE_BOTS));
     }
     // A bot with no list is already at its widest, so the first list it
     // is ever given can only narrow it.

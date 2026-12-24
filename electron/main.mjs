@@ -1676,7 +1676,7 @@ function publishCompanyBackupState(value) {
 }
 
 function localBackupRequest(proc, route, init = {}) {
-  if (!proc || proc !== serverProc || !serverReady || !/^\/api\/workspace-backup\/(?:status|export|upload|preview|restore|download\/[A-Za-z0-9_-]+)$/.test(route)) {
+  if (!proc || proc !== serverProc || !serverReady || !/^\/api\/workspace-backup\/(?:status|export|export-jobs\/[A-Za-z0-9_-]+|upload|preview|restore|download\/[A-Za-z0-9_-]+)$/.test(route)) {
     throw new Error("This installation changed. Start this backup operation again.");
   }
   return fetch(`http://127.0.0.1:${SERVER_PORT}${route}`, { ...init, redirect: "error", credentials: "omit",

@@ -12,7 +12,20 @@ import type { ProgressRecord } from "./progress-registry.ts";
 import type { TemporaryAgent } from "./temporary-agents.ts";
 
 /** WireTask fields computed by toWireTask and never stored on a TaskRecord. */
-export type TaskWireDerivedKeys = "surfaceAuto" | "followsBotModel" | "personWrote";
+export type TaskWireDerivedKeys = "lastAutoPlace" | "autoStartPreference" | "surfaceAuto" | "followsBotModel" | "personWrote" | "lastAutoCompactedAt";
+
+/** #10414: when this conversation was last compacted without a chat row:
+ * Sagax's own fold (the newest contextSummaries entry) or the engine's own
+ * auto-compaction (PreCompact hook), the later of the two. Empty when
+ * neither happened yet, so an older client sees no field. */
+export function lastAutoCompactMark(task: {
+  contextSummaries?: Array<{ at: number }>;
+  engineCompactAt?: number;
+}): { lastAutoCompactedAt?: number } {
+  const folded = task.contextSummaries?.length ? task.contextSummaries[task.contextSummaries.length - 1]!.at : 0;
+  const latest = Math.max(folded, task.engineCompactAt ?? 0);
+  return latest > 0 ? { lastAutoCompactedAt: latest } : {};
+}
 
 /** One task = one conversation with its own context. Extends the shared
  * wire shape, less the fields the wire projection (toWireTask) derives; the
@@ -56,6 +69,10 @@ export interface TaskRecord extends Omit<WireTask, TaskWireDerivedKeys> {
    * (server/auth/stale-session.ts): the new session reads it as a pause. */
   contextSummaries?: Array<{ id: string; at: number; summary: string; firstKeptId: string; foldedThroughId: string; anchorId: string; tokensBefore: number; stale?: true }>;
   contextFloor?: number;
+  /** #10414: when the engine last compacted its own session (PreCompact,
+   * auto trigger). Server-private; clients read the derived
+   * WireTask.lastAutoCompactedAt, never this. */
+  engineCompactAt?: number;
   lastContextModel?: string;
   /** Who pinned this conversation's surface: "user" when a person chose it
    * (composer chip or thread setting), "auto" when a turn recorded where

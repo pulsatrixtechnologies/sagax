@@ -179,7 +179,8 @@ describe("P6: the sidebar's Projects section and the grey place line", () => {
     await render([owner], undefined, density);
     const rows = () => host.querySelectorAll("[data-sidebar-project-row]");
     expect(rows()).toHaveLength(3);
-    expect(rows()[0]!.querySelector('[title="Needs you"]')).toBeTruthy();
+    // a hollow ring: in the folded rail its shape is all that says "waiting"
+    expect(rows()[0]!.querySelector('[title="Needs you"] [data-dot-hole]')).toBeTruthy();
     if (density === "icons") {
       expect(rows()[0]!.getAttribute("aria-label")).toContain("Nimbus");
       expect(host.querySelector("[data-sidebar-projects-new]")).toBeNull();
@@ -216,6 +217,7 @@ describe("P6: the sidebar's Projects section and the grey place line", () => {
     const rows = () => [...host.querySelectorAll("[data-sidebar-project-row]")].map(row => row.getAttribute("data-sidebar-project-row"));
     expect(rows()).toEqual(["c", "b", "a"]);
     const indicator = host.querySelector('[data-sidebar-projects] [title="Needs you"]')!;
+    expect(indicator.querySelector("[data-dot-hole]")).toBeTruthy();
     if (density === "icons") {
       const all = indicator.closest("button");
       expect(all?.getAttribute("aria-label")).toContain("Needs you");
@@ -454,7 +456,7 @@ describe("P8 and P9: a project's page", () => {
     await render(undefined, open);
     const card = host.querySelector('[data-project-card-section="instructions"]')!;
     expect(card.querySelector("[data-project-instructions-preview]")!.textContent).toContain("Answer in French");
-    expect(card.querySelector("[data-project-instructions-size]")!.textContent).toBe("28 B / 11.7 KB");
+    expect(card.querySelector("[data-project-instructions-size]")!.textContent).toBe("28 B / 12 KB");
     await click(card.querySelector("[data-project-instructions-edit]"));
     await type(card.querySelector("[data-project-instructions-editor]"), "x".repeat(12_001));
     expect(card.querySelector("[data-project-instructions-over]")).toBeTruthy();

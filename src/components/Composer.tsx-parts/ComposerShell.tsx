@@ -38,7 +38,7 @@ import { ComposerPlusCluster, ComposerResearchChip } from "./ComposerPlusCluster
 import { useUiCustomize } from "@/components/ui-customize";
 import { ModelPicker } from "../ModelPicker";
 import { botWithViewerSettings, useViewerBotOverride, viewerLocalBotSettings } from "@/lib/viewer-bot-overrides";
-import { COMPOSER_WIDE_ONLY } from "../ComposerControls";
+import { COMPOSER_FOLDED_SLOT, COMPOSER_WIDE_ONLY } from "../ComposerControls";
 import { CallButton } from "../CallView";
 import { VoiceMessagePreview } from "./VoiceMessagePreview";
 import { sendBlockStops } from "@/lib/send-state";
@@ -190,12 +190,21 @@ export function ComposerShell({
     wasRecordingMessage.current = voiceNote.review && voiceNoting;
   }, [composerRowRef, voiceNote.review, voiceNoting]);
 
+  // #10180: the chat column carries the voice review's state as an attribute,
+  // so the column's touch-target rules read it directly instead of asking the
+  // page with :has() at every change.
+  const shellRootRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const column = shellRootRef.current?.closest("[data-chat-column]");
+    if (!column) return;
+    column.toggleAttribute("data-voice-review-state", voiceNote.review);
+    return () => column.removeAttribute("data-voice-review-state");
+  }, [voiceNote.review]);
+
   const [memesOpen, setMemesOpen] = useState(false);
   const showMeter = Boolean(bot && !group && !remoteClient && layout.order.includes("usage"));
   const meter = showMeter ? <ComposerMeter bot={bot} threadId={threadId} /> : null;
-  // Fold into the existing + menu without overwriting the saved button order.
-  const foldModel = under.row === "inline" && under.model === "plus" && layout.order.includes("plus") && !customize.customizing;
-  const slots = withResearchSlot(barSlotsFor(composerBarSlots(layout, placement), modelOffBar || foldModel), Boolean(sendApi.research));
+  const slots = withResearchSlot(barSlotsFor(composerBarSlots(layout, placement), modelOffBar), Boolean(sendApi.research));
   const plusOnTrailing = slots.right.includes("plus");
   // #8501: the layout keeps the model chip out of the bar (the Dots
   // preset, or a chip the person hid): the + menu's Model row is then the
@@ -213,7 +222,7 @@ export function ComposerShell({
     viewerLocal, threadId, layout, placement, customize, meter, showMeter, under, modelUnder, slots,
   });
   return (
-    <div data-composer-shell="" data-voice-review={voiceNote.review ? "" : undefined} className={composerShellClass} style={composerBottomSpaceStyle}>
+    <div ref={shellRootRef} data-composer-shell="" data-voice-review={voiceNote.review ? "" : undefined} className={composerShellClass} style={composerBottomSpaceStyle}>
       {/* No fill or hairline on this wrapper. The dock overlays the transcript. */}
       <ComposerNotices
         dictationError={dictation.error}
@@ -503,7 +512,7 @@ function composerSlotNodes(p: AnyProps) {
       : null;
     if (!node) return null;
     return (
-      <ComposerMovable key={id} id={id} customizing={customize.customizing} api={customize}>
+      <ComposerMovable key={id} id={id} customizing={customize.customizing} api={customize} className={id === "model" && !customize.customizing ? COMPOSER_FOLDED_SLOT : undefined}>
         {node}
       </ComposerMovable>
     );

@@ -61,7 +61,7 @@ export function isCancelledTranscriptRow(message: {
   attachments?: readonly unknown[] | null;
   tool?: { name: string } | null;
 }): boolean {
-  if (message.role === "user") return false;
+  if (message.role !== "bot") return false;
   if (message.kind === "text") {
     return !message.attachments?.length && isClientCancellation(message.text ?? "");
   }

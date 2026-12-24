@@ -48,6 +48,13 @@ const ENGINES: [string, string, number, number][] = [
   ["codex", "Codex", 7.4, 119],
   ["grok", "Grok", 4.0, 81],
 ];
+// #10407: the server's project groups, "unassigned" carrying its raw key as
+// the label (UsageSection labels it in the reader's language)
+const PROJECTS: [string, string, number, number][] = [
+  ["p-nimbus", "Nimbus", 24.6, 341],
+  ["p-desk", "Desk", 13.8, 187],
+  ["unassigned", "unassigned", 8.2, 124],
+];
 
 function usageSummary(url: URL) {
   const from = url.searchParams.get("from") ?? "";
@@ -61,6 +68,7 @@ function usageSummary(url: URL) {
   if (groupBy === "bot") groups = rows(BOTS);
   else if (groupBy === "model") groups = rows(MODELS);
   else if (groupBy === "engine") groups = rows(ENGINES);
+  else if (groupBy === "project") groups = rows(PROJECTS);
   else {
     groups = [];
     const start = Date.parse(`${from}T00:00:00Z`);

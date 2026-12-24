@@ -13,6 +13,9 @@ import { setAdvancedMode } from "@/lib/interface-mode";
 import { openBotSearch, openCommandPalette } from "@/lib/command-palette-open";
 import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUT_KEY, interfaceLayoutChoice, type InterfaceLayoutId } from "@/lib/interface-layout";
 import { PALETTE_RECENTS_KEY } from "@/lib/palette-commands";
+import { savePositions } from "@/lib/compact-positions";
+import type { Routine } from "@/lib/routines";
+import { searchFilters } from "@/lib/search-appearance";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -42,6 +45,15 @@ const HITS = Array.from({ length: 30 }, (_, index) => ({
 const searches: URL[] = [];
 const room = { id: "room", name: "Studio", threadId: "t-room", memberIds: [scout.id, moss.id], messages: [] };
 let includeRoom = false;
+// one of each kind of result for "hello", beside the hits and favorites
+let everyKind = false;
+const helper = {
+  ...bot("helper", "Hello helper"),
+  messages: [{ id: "m-file", role: "user", kind: "text", text: "", at: 42,
+    attachments: [{ kind: "file", name: "hello.pdf", path: "/files/hello.pdf", mime: "application/pdf" }] }],
+} as unknown as Bot;
+const hall = { id: "hall", name: "Hello hall", threadId: "t-hall", memberIds: [scout.id, moss.id], messages: [] };
+const weekly = { id: "weekly", name: "Hello weekly", schedule: { type: "webhook" }, prompt: "Send it", botId: scout.id } as Routine;
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -55,7 +67,8 @@ function Shell() {
   const { dispatch } = useStore();
   useEffect(() => {
     const send = dispatch as (action: Action) => void;
-    send({ type: "hydrate", bots: [scout, moss], groups: includeRoom ? [room] : [], sections: [], computerControl: {} } as never);
+    send({ type: "hydrate", bots: everyKind ? [scout, moss, helper] : [scout, moss], groups: includeRoom ? [room] : everyKind ? [hall] : [], sections: [], computerControl: {} } as never);
+    if (everyKind) send({ type: "routinePatched", routine: weekly } as never);
     send({ type: "configStatus", config: { language: includeRoom ? "fr" : "en", viewer: { canCreateBots: true, actorId: "pr_demo" } } } as never);
   }, [dispatch]);
   return createElement(CommandPalette, null);
@@ -209,8 +222,33 @@ describe("⌘K goes on into older messages (grok layout)", () => {
       expect(spoken!.textContent).toBe(prefix + match + suffix);
       expect(drawn!.getAttribute("aria-hidden")).toBe("true");
       // the start is cut from its far end; its last space must not go there
-      expect([...drawn!.children].map((part) => part.textContent)).toEqual([prefix.replace(/ $/, "\u00a0"), match, suffix]);
+      expect([...drawn!.children].map((part) => part.textContent)).toEqual([prefix.replace(/ $/, "\u00a0") + "\u200E", match, suffix]);
       expect([...drawn!.children].map((part) => part.getAttribute("dir"))).toEqual(["rtl", null, null]);
+      // both sides keep the browser ellipsis; plain latin start text is not
+      // isolated (WebKit moves an isolate's last space to the cut edge) and
+      // its left-to-right mark pins that space beside the last letter
+      expect(drawn!.children[0]!.className).toContain("text-ellipsis");
+      expect(drawn!.children[2]!.className).toContain("text-ellipsis");
+      expect(drawn!.children[0]!.querySelector("bdi")).toBeNull();
+      expect(drawn!.children[0]!.textContent!.endsWith("\u200E")).toBe(true);
+    } finally {
+      HITS[0] = original;
+    }
+  });
+
+  it("keeps the isolate on a start side written in RTL letters, so its cut stays at the start", async () => {
+    const original = HITS[0]!;
+    const prefix = "نص عربي طويل جدا يقص من بدايته ";
+    HITS[0] = { ...original, snippet: prefix + "zephyr and after it a long trail of notes", matchStart: prefix.length, matchLength: 6 };
+    try {
+      await mount("grok");
+      await act(async () => { openCommandPalette(); });
+      await settle();
+      await type("zephyr");
+      const drawn = host.querySelector("[data-search-preview]")!.children[1]!;
+      expect(drawn.children[0]!.getAttribute("dir")).toBe("rtl");
+      expect(drawn.children[0]!.querySelector("bdi")!.getAttribute("dir")).toBe("ltr");
+      expect(drawn.children[0]!.textContent).toBe(prefix.replace(/ $/, "\u00a0"));
     } finally {
       HITS[0] = original;
     }
@@ -254,6 +292,101 @@ describe("⌘K goes on into older messages (grok layout)", () => {
     await settle();
     await type("hello");
     expect(rows("artifact:")).toEqual(["artifact:art_fav0001", "artifact:art_any0001"]);
+  });
+});
+
+describe("hiding the search filters keeps what the search finds (grok layout, #10065)", () => {
+  const KINDS = ["bot:", "room:", "msg:", "artifact:", "file:", "routine:"];
+  const everything = async () => {
+    await act(async () => { openCommandPalette(); });
+    await settle();
+    await type("hello");
+    for (const kind of KINDS) expect(rows(kind), kind).not.toEqual([]);
+    return rows("");
+  };
+  beforeEach(() => { everyKind = true; });
+  afterEach(() => {
+    everyKind = false;
+    localStorage.removeItem(searchFilters.key);
+    localStorage.removeItem("sagax.searchFilters.position.v1");
+  });
+
+  it.each([
+    ["Appearance", () => searchFilters.set("off")],
+    ["Customize", () => savePositions({ searchFilters: "hidden" })],
+  ])("finds the same rows with the filters hidden in %s", async (_where, hide) => {
+    await mount("grok");
+    const shown = await everything();
+    expect(host.querySelector("[data-search-filter]")).not.toBeNull();
+    await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })); });
+    await act(async () => { hide(); });
+    expect(await everything()).toEqual(shown);
+    expect(host.querySelector("[data-search-filter]")).toBeNull();
+  });
+
+  it("drops the chosen category with its hidden control", async () => {
+    await mount("grok");
+    const shown = await everything();
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-search-filter="files"]')!.click());
+    expect(rows("routine:")).toEqual([]);
+    await act(async () => { searchFilters.set("off"); });
+    await settle(25);
+    expect(rows("")).toEqual(shown);
+  });
+});
+
+describe("keyboard focus stays in the search (grok layout, #10096)", () => {
+  const field = () => host.querySelector<HTMLInputElement>('[role="dialog"] input')!;
+  const press = async (key: string, shiftKey = false) => {
+    const event = new KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true });
+    await act(async () => { (document.activeElement ?? document.body).dispatchEvent(event); });
+    return event;
+  };
+  const open = async () => {
+    await mount("grok");
+    await act(async () => { openCommandPalette(); });
+    await settle();
+    await type("hello");
+  };
+
+  it("wraps Tab and Shift+Tab inside the dialog", async () => {
+    await open();
+    expect(document.activeElement).toBe(field());
+    const last = [...dialog()!.querySelectorAll("button")].at(-1)!;
+    expect((await press("Tab", true)).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(last);
+    expect((await press("Tab")).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(field());
+  });
+
+  it.each([
+    ["a filter chip", "[data-search-filter]"],
+    ["a result row", "[data-palette-row]"],
+    ["the dialog itself, after a click on a heading", '[role="dialog"]'],
+  ])("closes on Escape from %s", async (_where, selector) => {
+    await open();
+    await act(async () => { host.querySelector<HTMLElement>(selector)!.focus(); });
+    expect(document.activeElement).toBe(host.querySelector(selector));
+    await press("Escape");
+    expect(dialog()).toBeNull();
+  });
+
+  it("goes back to the field after Search older messages, whose row leaves the list", async () => {
+    await open();
+    for (let page = 0; page < 2; page += 1) {
+      await act(async () => { olderRow()!.focus(); olderRow()!.click(); });
+      await settle(5);
+    }
+    expect(olderRow()).toBeNull();
+    expect(document.activeElement).toBe(field());
+  });
+
+  it.each(INTERFACE_LAYOUT_IDS.filter((id) => id !== "grok"))("leaves Tab to the browser in the %s layout", async (layout) => {
+    await mount(layout);
+    await act(async () => { openCommandPalette(); });
+    await settle();
+    expect((await press("Tab", true)).defaultPrevented).toBe(false);
+    expect(dialog()!.hasAttribute("tabindex")).toBe(false);
   });
 });
 

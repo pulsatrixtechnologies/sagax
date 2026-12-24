@@ -304,8 +304,8 @@ integrity and shadow winner. Engine switch and failover keep the same
 selected skill bytes and per-person dependencies when the backup engine can
 use the same retrieval tools.
 Contract, preserved strengths and subsequent lots:
-[`docs/plans/2026-10-31-grok-convergence.md`](docs/plans/2026-10-31-grok-convergence.md).
-Lot 2 evidence: [`docs/plans/grok-convergence-engines-evidence.md`](docs/plans/grok-convergence-engines-evidence.md).
+[`docs/plans/2026-10-31-grok-convergence.md`](../plans/2026-10-31-grok-convergence.md).
+Lot 2 evidence: [`docs/plans/grok-convergence-engines-evidence.md`](../plans/grok-convergence-engines-evidence.md).
 
 ## Capabilities: one word for what a bot receives (2026-10-30)
 
@@ -816,7 +816,8 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   references (`connections.enc` migrates at first read); OAuth sign-ins live in
   their own `principals/<pid>/mcp-oauth.enc` (one `McpOAuthManager` per
   person, `ownsState` routes `/api/mcp-oauth/callback` to it). No answer
-  carries a token.
+  carries a token. An app that registers no client but reads client identities
+  gets this server's public one (`server/mcp/mcp-client-identity.ts`, #9766).
 - A personal server mounts for the turn's person only (`mountPersonalMcp`:
   the speaker, the owner for a routine; the workplace decision's person),
   never under a name already taken, never while it needs a sign-in, a token

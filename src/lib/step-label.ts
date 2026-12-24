@@ -101,7 +101,7 @@ const BARE: Record<string, Kind> = {
   delegate_bot: "delegate",
   send_to_bot: "sendTo", send_prompt: "sendTo",
   check_delegation: "checkDelegation", wait_delegation: "checkDelegation", await_turn: "checkDelegation", send_status: "checkDelegation",
-  list_bots: "whosAround", list_room_targets: "whosAround", list_agents: "whosAround", find_agents: "whosAround", list_team_setup: "whosAround",
+  list_bots: "whosAround", list_room_targets: "whosAround", list_agents: "whosAround", find_agents: "whosAround", list_team_setup: "whosAround", list_org_members: "whosAround",
   list_rooms: "rooms",
   post_to_room: "postRoom",
   // #2118: a message to a person lands in their group with the owner
@@ -623,7 +623,7 @@ export function stepLabel(tool: StepTool, nameOf?: StepNameOf, live?: boolean): 
   return readStep(tool, nameOf, live).label;
 }
 
-/** A quiet duration: "2s", "1m 05s"; under a second reads "<1s". */
+/** A quiet duration: "2 s", "1 m 05 s"; under a second reads "<1 s". */
 export function stepDuration(ms: number | undefined): string | undefined {
   if (ms === undefined || !Number.isFinite(ms) || ms < 0) return undefined;
   if (ms < 1_000) return t("step.duration.underSecond");

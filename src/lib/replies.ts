@@ -1,4 +1,5 @@
 import type { Message } from "@/state/store";
+import { isOutsideLine, lineAuthorName } from "../../shared/outside-line.ts";
 import { t } from "./i18n";
 import { peerLine } from "./peer-message";
 import { citationPreviewText } from "./citations";
@@ -22,6 +23,11 @@ export function replySnippet(text: string, limit = 160): string {
     // read as text, not markup: the excerpt is one muted line
     .replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, "$1")
     .replace(/(\*\*|__)(?=\S)([^\n]*?\S)\1/g, "$2")
+    .replace(/(\*{1,3})(?=\S)([^\n]*?\S)\1/g, "$2")
+    .replace(/(_{1,3})(?=\S)([^\n]*?\S)\1(?![\p{L}\p{N}])/gu, (match, _marks: string, inner: string, offset: number, whole: string) => {
+      if (/[\p{L}\p{N}]$/u.test(whole.slice(0, offset))) return match;
+      return inner;
+    })
     .replace(/`([^`\n]+)`/g, "$1")
     .replace(/^\s{0,3}(?:#{1,6}|>)\s+/gm, "")
     .replace(/\s+/g, " ")
@@ -33,6 +39,7 @@ export function replySnippet(text: string, limit = 160): string {
   return `${clean.slice(0, Math.max(0, limit - 1)).trimEnd()}…`;
 }
 export function replyAuthor(message: Message, fallback?: string): string {
+  if (isOutsideLine(message)) return lineAuthorName(message)!;
   if (message.role === "user") return peerLine(message)?.name ?? t("chat.you");
   return message.from?.name ?? fallback ?? t("chat.assistant");
 }

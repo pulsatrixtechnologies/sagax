@@ -316,7 +316,16 @@ suite("a request read over the composer", () => {
           await page.evaluate(() => { document.documentElement.dataset.textSize = "xlarge"; });
           await page.waitForTimeout(1_000);
           await page.locator(`${THREAD} [data-decision=review]`).click();
-          await page.waitForTimeout(400);
+          // a busy machine settles the copies later than any fixed wait: rest
+          // until the copy is the same for a while, then count (#10160)
+          let same = 0;
+          let held = -1;
+          for (let poll = 0; poll < 300 && same < 25; poll += 1) {
+            const now = await page.locator(CARD).count();
+            same = now === held ? same + 1 : 0;
+            held = now;
+            await page.waitForTimeout(20);
+          }
           const changes = await page.evaluate((card) => new Promise<number>((done) => {
             let left = 120;
             let changed = 0;
@@ -343,13 +352,23 @@ suite("a request read over the composer", () => {
 
   it("in the thread of a pane that leaves two lines to a request, the copy over the composer takes it: a few presses, not one for each line", async () => {
     for (const layout of ["sagax", "grok"]) {
-      const page = await browser!.newPage({ viewport: { width: 500, height: 400 } });
+      const page = await browser!.newPage({ viewport: { width: 600, height: 455 } });
       try {
-        await page.goto(`${base}?layout=${layout}&lang=en&skin=daylight&card=routine&routine=24&reply=long`, { timeout: 120_000 });
-        await page.locator("[data-proposal-body]").first().waitFor({ timeout: 90_000 });
-        await page.evaluate(() => { document.documentElement.dataset.textSize = "xlarge"; });
-        await page.waitForTimeout(1_000);
-        await page.locator("[data-inline-approval] [data-decision=review]:visible").first().click();
+        // the window must be one where the thread's own copy still has the card,
+        // so the request opens there and the rule below 80 px is what hands it over:
+        // a load settles the card one way or the other, and only some loads leave it
+        // in the thread, so a load is taken again until it does
+        let inThread = false;
+        for (let load = 0; load < 6 && !inThread; load += 1) {
+          await page.goto(`${base}?layout=${layout}&lang=en&skin=daylight&card=routine&routine=24&reply=long`, { timeout: 120_000 });
+          await page.locator("[data-proposal-body]").first().waitFor({ timeout: 90_000 });
+          await page.evaluate(() => document.fonts.ready);
+          await page.evaluate(() => { document.documentElement.dataset.textSize = "xlarge"; });
+          await page.waitForTimeout(1_500);
+          inThread = await page.locator(CARD).count() === 0;
+        }
+        expect(inThread, "no load left the card in the thread").toBe(true);
+        await page.locator(`${THREAD} [data-decision=review]:visible`).first().click();
         await page.locator(`${CARD} [data-request-text]`).waitFor();
         await page.waitForTimeout(300);
         await readThrough(page, () => page.locator(`${CARD} [data-decision=review]`).click(), 8);

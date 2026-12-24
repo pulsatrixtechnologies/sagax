@@ -88,6 +88,16 @@ describe("every route of the server is classed (#4471)", () => {
     expect(unclassed, "class each route: CLIENT_ALLOW for what a person does for themselves or their own bots, else ADMIN_ROUTES or OTHER_AUTH_ROUTES with the reason (server/auth/admin-routes.ts)").toEqual([]);
   });
 
+  // The packaged server's readiness and idle probes answer loopback only.
+  // A person's session is not how they open, so they stay off CLIENT_ALLOW.
+  it("holds the packaged server probes off a person's session", () => {
+    for (const path of ["/api/ready", "/api/busy"]) {
+      expect(scopeOf("GET", path).kind, path).toBe("other");
+      expect(requiredScope("GET", path, ORG), path).toBe("admin");
+      expect(requiredScope("GET", path, {}), path).toBe("admin");
+    }
+  });
+
   it("judges each method a route is guarded with, not the route as a whole", () => {
     // a new PUT next to a member's GET would fall to admin in silence: the
     // GET being classed does not class it

@@ -425,7 +425,7 @@ export const WIDGET_SELF_CHECK_PROMPT =
   " Before you show a ```widget, pass its HTML to check_widget, read the validation report and fix every defect before you answer; show only HTML that passed. After the third failed check, show your best version in a ```widget-imperfect fence instead.";
 
 const EMAIL_DRAFT_ON =
-  " When you write an email for the person, put it in one ```email fence: header lines To:, Cc:, Bcc: and Subject: (only the ones that apply), a blank line, then the body in Markdown; it shows as a draft card with Copy and Open in mail app, and nothing is sent.";
+  " When you write an email for the person, put it in one ```email fence: header lines From: (only when the person asks for a specific sender address), To:, Cc:, Bcc: and Subject: (only the ones that apply), a blank line, then the body in Markdown; it shows as a draft card with Copy and Open in mail app, and nothing is sent.";
 const EMAIL_DRAFT_OFF =
   " Email drafts are turned off for you. Do not write an ```email fence. If the person asks for an email, say drafts are off for this bot and put the text in the chat instead.";
 

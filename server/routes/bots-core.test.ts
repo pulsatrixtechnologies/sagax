@@ -411,3 +411,31 @@ describe("a new bot's chosen MCP list (server/mcp/mcp-server-cap.ts)", () => {
     expect(deleteBot).not.toHaveBeenCalled();
   });
 });
+
+describe("the configured bot limit (SAGAX_MAX_BOTS)", () => {
+  async function createWith(limit: string, bots: number) {
+    vi.stubEnv("SAGAX_MAX_BOTS", limit);
+    vi.resetModules();
+    const { createBotsCoreRoutes: routes } = await import("./bots-core.ts");
+    const createBot = vi.fn(() => bot);
+    const handler = routes(baseDeps({ store: storeStub({ bots: Array.from({ length: bots }, () => bot), createBot }) }));
+    const { ctx, json } = context("/api/bots", "POST", sessionOwner, { name: "Iris" });
+    await handler(ctx);
+    vi.unstubAllEnvs();
+    vi.resetModules();
+    return { createBot, json };
+  }
+
+  it("accepts the 101st bot with a limit of 101 and refuses the next", async () => {
+    expect((await createWith("101", 100)).createBot).toHaveBeenCalled();
+    const next = await createWith("101", 101);
+    expect(next.createBot).not.toHaveBeenCalled();
+    expect(next.json).toHaveBeenCalledWith(expect.anything(), 409, { error: "this workspace is limited to 101 bots" });
+  });
+
+  it("keeps 100 for an invalid value", async () => {
+    const refused = await createWith("lots", 100);
+    expect(refused.createBot).not.toHaveBeenCalled();
+    expect(refused.json).toHaveBeenCalledWith(expect.anything(), 409, { error: "this workspace is limited to 100 bots" });
+  });
+});

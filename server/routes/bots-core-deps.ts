@@ -29,7 +29,7 @@ export const MEMBER_BOT_FULL_ACCESS = {
   error: "Turn Full access on from the bot's Permissions, where you confirm it once for this bot. Custom needs the desktop app on your own computer.",
   code: "member_bot_full_access",
 } as const;
-export const MAX_WORKSPACE_BOTS = 100;
+export { MAX_WORKSPACE_BOTS } from "../bots/workspace-bot-limit.ts";
 
 export interface BotsCoreVisible {
   everything: boolean;

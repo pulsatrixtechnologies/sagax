@@ -236,7 +236,7 @@ function localBrowserTrust(env: NodeJS.ProcessEnv, fromSource: boolean, trust: L
   return { trusted: true, warning: `${LOCAL_BROWSER_TRUST}=1: browsers on this machine act as the owner (development only)` };
 }
 
-export const BROWSER_SIGN_IN = "unauthorized: this browser is not signed in. Open the sign-in link that openmausbot serve or openmausbot pair prints on this computer, or pair it with a code from Settings → Remote access";
+export const BROWSER_SIGN_IN = "unauthorized: this browser is not signed in. Open the sign-in link that sagax serve or sagax pair prints on this computer, or pair it with a code from Settings → Remote access";
 
 export function isAllowedOrigin(origin: string | undefined | null): boolean {
   if (!origin) return true; // non-browser clients (CLIs, curl, tests) send none
@@ -421,6 +421,7 @@ export const PERMISSION_ROUTES: ReadonlyArray<{ methods: readonly string[]; path
   { methods: ["POST"], path: /^\/api\/browser-engine\/install$/, permission: "host.shell" },
   // backup.workspace: the export, never the restore
   { methods: ["GET", "POST"], path: /^\/api\/workspace-backup\/(?:status|client-state|export|download\/[\w.-]{1,200})$/, permission: "backup.workspace" },
+  { methods: ["GET", "POST", "DELETE"], path: /^\/api\/workspace-backup\/export-jobs\/[\w-]+$/, permission: "backup.workspace" },
   // server.settings
   // 2026-10-22 the config write opens to EITHER server.settings (the
   // whole installation) OR server.experimental (the switches of Settings >
@@ -682,6 +683,7 @@ function mutatingPublicRoute(method: string, path: string): boolean {
   return !path.startsWith("/api/internal/") &&
     path !== "/api/testing/internal-capability" &&
     path !== "/api/testing/held-request" &&
+    path !== "/api/testing/close-stores" &&
     path !== "/api/auth/pair" &&
     // The same exchange under the shape the companion apps send.
     path !== "/api/pair";

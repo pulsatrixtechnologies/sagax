@@ -2440,7 +2440,7 @@ export function Sidebar({ open, onClose, onCompose, composeOpen = false }: {
           <div className="h-2" aria-hidden="true" />
         ) : (
           <>
-            <div className={titleBarHead ? SIDEBAR_TITLE_ROW : SIDEBAR_HEAD_ROW} data-sidebar-title-row={titleBarHead ? "" : undefined}>
+            <div className={titleBarHead ? SIDEBAR_TITLE_ROW : SIDEBAR_HEAD_ROW} data-sidebar-head-row="" data-sidebar-title-row={titleBarHead ? "" : undefined}>
               {titleBarHead && browser && (
                 <span className="flex items-center gap-2 max-drawer:hidden" aria-hidden="true" data-sidebar-window-dots="">
                   <span className="size-3 rounded-full bg-[#ff5f57]" />

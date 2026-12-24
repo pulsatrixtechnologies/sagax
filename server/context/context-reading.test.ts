@@ -21,4 +21,15 @@ describe("context reading", () => {
     expect(nextContext(prev, { tokens: 0, buckets: { messages: 4, tools: 0 } })).toEqual({ ...prev, buckets: { messages: 4 } });
     expect(nextContext({ ...prev, buckets: { messages: 2 } }, { tokens: 50 })).toEqual({ tokens: 50, promptBytes: 10, buckets: { messages: 2 } });
   });
+
+  it("banks the fold point with the reading and keeps it across turns that measured none (#10414)", () => {
+    const fold = { tokens: 75_000, percent: 75, source: "bot" as const };
+    expect(nextContext(undefined, { tokens: 100, window: 100_000, compactAt: fold })).toEqual({ tokens: 100, window: 100_000, compactAt: fold });
+    const prev = { tokens: 100, window: 100_000, compactAt: fold };
+    expect(nextContext(prev, { tokens: 0 })).toEqual(prev);
+    // A later reading replaces it; an unusable one keeps the previous.
+    const later = { tokens: 60_000, percent: 60, source: "server" as const };
+    expect(nextContext(prev, { tokens: 120, window: 100_000, compactAt: later })).toEqual({ tokens: 120, window: 100_000, compactAt: later });
+    expect(nextContext(prev, { tokens: 0, compactAt: { ...fold, tokens: 0 } })).toEqual(prev);
+  });
 });

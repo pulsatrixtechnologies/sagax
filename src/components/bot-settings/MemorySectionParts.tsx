@@ -3,6 +3,10 @@
 import { ChevronDown, FileText, RotateCcw, Trash2 } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 
+import { UiMovableBlock, useUiCustomize, useUiZoneProps } from "@/components/ui-customize";
+import { orderedOf } from "@/lib/ui-layout/ordered-of";
+import { useUiLayout } from "@/lib/ui-layout/preference";
+import { MEMORY_GAUGE_IDS } from "@/lib/ui-layout/types";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import {
@@ -199,17 +203,54 @@ export function SemanticRecallCard({
   );
 }
 
+/** The gauge's two elements the person shows, in their order (the Customize
+ * draft while the mode is open). */
+export function useMemoryGaugeIds() {
+  const ui = useUiCustomize();
+  const saved = useUiLayout();
+  return orderedOf((ui.active ? ui.draft : saved).zones.botPage, MEMORY_GAUGE_IDS);
+}
+
 /** Two small meters with their numbers. The rule they measure (only the
  * first lines load) is the section's info button; a cut that is happening
  * is one line under them. */
-export function MemoryGauge({ index }: { index: MemoryCapacity }) {
-  const status = capacityStatus(index);
-  const fill = status.level === "over" ? "bg-danger" : status.level === "near" ? "bg-warning" : "bg-accent";
+export function MemoryGauge({ index }: { index: MemoryCapacity | null }) {
+  const ui = useUiCustomize();
+  const zoneProps = useUiZoneProps("botPage");
+  const ids = useMemoryGaugeIds().filter((id) => index || id === "memory:pressure");
+  const status = index && capacityStatus(index);
+  const full = status && (status.level === "over" || Math.max(status.lineShare, status.byteShare) >= 1);
+  const level = !status ? "unavailable" : full ? "over" : status.level;
+  const label = {
+    unavailable: t("memoryText.capacity.unavailable"),
+    ok: t("memoryText.capacity.normal"),
+    near: t("memoryText.capacity.near"),
+    over: t("memoryText.capacity.full"),
+  }[level];
+  const fill = level === "over" ? "bg-danger" : level === "near" ? "bg-warning" : "bg-accent";
+  const pressure = t("ui.customize.item.memory.pressure");
+  if (!ids.length && !status?.warning) return null;
   return (
-    <div data-memory-gauge={status.level} title={status.sentence}>
-      <GaugeBar label={t("botPanel.memory.linesLabel")} value={`${index.lines} / ${index.maxLines}`} share={status.lineShare} fill={fill} />
-      <GaugeBar label={t("botPanel.memory.sizeLabel")} value={`${formatMemoryBytes(index.bytes)} / ${formatMemoryBytes(index.maxBytes)}`} share={status.byteShare} fill={fill} />
-      {status.warning && <p role="alert" className="mt-2 text-[12.5px] leading-relaxed text-danger">{status.warning}</p>}
+    <div {...zoneProps} data-memory-gauge={level} title={status?.sentence} className="flex flex-col gap-2">
+      {ids.map((id) => (
+        <UiMovableBlock key={id} zoneId="botPage" id={id} list={ids}
+          label={id === "memory:pressure" ? pressure : t("ui.customize.item.memory.meters")}>
+          {id === "memory:pressure" ? (
+            // Both words stay on the left: Customize lays its buttons over the right.
+            <div role="status" className="flex items-center gap-2 text-[12px] text-ink-secondary">
+              {pressure}
+              <span key={level} className="animate-card-fade-in font-medium text-ink motion-reduce:animate-none">{label}</span>
+            </div>
+          ) : index && status && (
+            // In Customize the bars start under its buttons, not behind them.
+            <div className={ui.active ? "pt-7" : undefined}>
+              <GaugeBar label={t("botPanel.memory.linesLabel")} value={`${index.lines} / ${index.maxLines}`} share={status.lineShare} fill={fill} />
+              <GaugeBar label={t("botPanel.memory.sizeLabel")} value={`${formatMemoryBytes(index.bytes)} / ${formatMemoryBytes(index.maxBytes)}`} share={status.byteShare} fill={fill} />
+            </div>
+          )}
+        </UiMovableBlock>
+      ))}
+      {status?.warning && <p role="alert" className="text-[12.5px] leading-relaxed text-danger">{status.warning}</p>}
     </div>
   );
 }
@@ -228,9 +269,11 @@ function GaugeBar({ label, value, share, fill }: { label: string; value: string;
         aria-valuenow={Math.min(100, Math.round(share * 100))}
         aria-valuetext={value}
       >
-        <div className={cn("h-full rounded-full", fill)} style={{ width }} />
+        <div className={cn("h-full rounded-full transition-[width,background-color] duration-micro motion-reduce:transition-none", fill)} style={{ width }} />
       </div>
-      <span className="w-[120px] shrink-0 text-right tabular-nums">{value}</span>
+      {/* No tabular-nums: in the Claude skin the feature pads the decimal
+       * mark to a digit's width, so "5.5 KB" reads "5 . 5 KB". */}
+      <span className="w-[120px] shrink-0 text-right">{value}</span>
     </div>
   );
 }
@@ -275,7 +318,7 @@ export function MemoryFileRows({
   /** The one line shown when there are no files. */
   empty: string;
   selected?: string;
-  onOpen: (file: MemoryFileInfo) => void;
+  onOpen: (file: MemoryFileInfo, opener?: HTMLElement) => void;
   onDelete: (file: MemoryFileInfo) => void;
 }) {
   return (
@@ -292,7 +335,7 @@ export function MemoryFileRows({
                 selected === file.path ? "bg-control/60" : "hover:bg-control/40",
               )}
             >
-              <button type="button" onClick={() => onOpen(file)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+              <button type="button" onClick={(event) => onOpen(file, event.currentTarget)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
                 <FileText size={14} className="shrink-0 text-ink-secondary" />
                 <span className="truncate font-mono text-[12.5px] text-ink">{file.name}</span>
                 <span className="shrink-0 text-[11.5px] text-ink-secondary">

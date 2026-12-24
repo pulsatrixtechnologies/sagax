@@ -116,6 +116,18 @@ describe("chart", () => {
     expect(html).toContain("{oops");
   });
 
+  it("keeps the plot's place while its fence is still being written (#10178)", () => {
+    // the live reply's chart fence, open: the block reserves the exact box
+    // the finished SVG takes (640x280 aspect, full width), so the chart
+    // lands with no jump under the reader's eyes
+    const live = render('```chart\n{"type":"bar","labels":["Mon"],');
+    expect(live).toContain("aspect-[640/280]");
+    // and the finished chart is that same box: same aspect, no one-line flash
+    const done = render('```chart\n{"type":"bar","labels":["Mon","Tue"],"series":[{"name":"A","data":[1,2]}]}\n```');
+    expect(done).toContain('viewBox="0 0 640 280"');
+    expect(done).not.toContain("aspect-[640/280]");
+  });
+
   it("offers the same numbers as a table", () => {
     const spec = parseChartSpec("x,a\nq1,1\nq2,2");
     if ("error" in spec) throw new Error(spec.error);

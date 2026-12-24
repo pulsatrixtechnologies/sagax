@@ -1,5 +1,11 @@
 # A person's MCP servers on their own tailnet
 
+**Status.** The [address rules](../../server/people/personal-mcp-path.ts)
+cover personal tailnets and local connections. See [#6062](https://github.com/pulsatrixtechnologies/sagax/pull/6062),
+[#6081](https://github.com/pulsatrixtechnologies/sagax/pull/6081) and
+[#6095](https://github.com/pulsatrixtechnologies/sagax/pull/6095).
+The gaps below describe the starting point.
+
 Date: 2026-12-01. One PR per lot. Every lot stands on its own and keeps one
 rule: the private network of a person serves that person's turns only.
 

@@ -147,7 +147,7 @@ async function openReply(replies: string[]): Promise<Page> {
   const terms = await api("GET", "/api/me/terms");
   if (terms?.current) await api("POST", "/api/me/terms", { version: terms.current });
   const page = await browser!.newPage();
-  await page.addInitScript(() => {
+  await page.addInitScript(() => { 
     localStorage.setItem("omb-language", "en");
     // a link the app opens: counted, never opened
     if (window === window.top) window.open = (url) => { ((window as unknown as { opened?: string[] }).opened ??= []).push(String(url)); return null; };

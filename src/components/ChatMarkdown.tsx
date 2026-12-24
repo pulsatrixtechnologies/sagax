@@ -102,6 +102,7 @@ import { ChatMediaLink } from "./video/ChatMediaLink";
 import { bareMediaKind, isGifHostFile } from "../../shared/bare-image-urls.ts";
 import { YouTubeMiniPlayer } from "./video/YouTubeMiniPlayer";
 import { readableError } from "@/lib/plain-error";
+import { TechnicalDetails } from "./ApprovalParts";
 
 // rendered mermaid SVGs, keyed by skin scheme + content hash so revisiting a
 // thread re-mounts straight from cache, same idea as the code highlight cache,
@@ -289,6 +290,11 @@ function mermaidScheme(element: HTMLElement | null): "dark" | "light" {
 export interface MermaidDiagramProps {
   /** Mermaid diagram source from a fenced code block. */
   code: string;
+  /** The fence is still being written (#10178): the source is never shown
+   * raw and a half-written parse error never flashes — the diagram is drawn
+   * from what the source parses to, so the block grows with the diagram
+   * instead of jumping from code to image when the fence closes. */
+  pending?: boolean;
 }
 
 const MERMAID_FONT = '"Geist Variable", -apple-system, BlinkMacSystemFont, "SF UI Text", "Segoe UI", system-ui, sans-serif';
@@ -377,7 +383,7 @@ function cachedDiagram(code: string): string | null {
   return mermaidCache.get(mermaidKey(mermaidScheme(root), code, mermaidFontPx(root))) ?? null;
 }
 
-export function MermaidDiagram({ code }: MermaidDiagramProps) {
+export function MermaidDiagram({ code, pending = false }: MermaidDiagramProps) {
   const frame = useRef<HTMLDivElement | null>(null);
   const [canvas, setCanvas] = useState<HTMLDivElement | null>(null);
   const [skinEpoch, setSkinEpoch] = useState(0);
@@ -460,11 +466,12 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
   // frame pins its own direction rather than inheriting the message's.
   return (
     <div ref={frame} dir="ltr" className="my-2 min-w-0 max-w-full overflow-hidden rounded-lg border border-hairline/40 bg-inset">
-      <div className="flex items-center justify-between gap-2 border-b border-hairline/30 bg-raised/30 px-3 py-1.5 text-xs">
-        <span title={t("chatMarkdown.mermaid")} className="min-w-0 truncate rounded border border-hairline/40 bg-raised px-1.5 py-0.5 text-[11px] font-medium tracking-wide text-ink select-none">
+      {/* a narrow column puts the actions under the title instead of cutting it */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline/30 bg-raised/30 px-3 py-1.5 text-xs">
+        <span title={t("chatMarkdown.mermaid")} className="shrink-0 rounded border border-hairline/40 bg-raised px-1.5 py-0.5 text-[11px] font-medium tracking-wide text-ink select-none">
           {t("chatMarkdown.mermaid")}
         </span>
-        <div className="flex shrink-0 items-center gap-1 whitespace-nowrap">
+        <div className="ms-auto flex shrink-0 items-center gap-1 whitespace-nowrap">
           {svg && !error && (
             <button
               type="button"
@@ -530,10 +537,20 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
           </button>
         </div>
       </div>
-      {error && (
-        <p role="alert" className="px-3 pt-2 text-[12px] text-danger">
-          Diagram could not be rendered: {error}
-        </p>
+      {error && !pending && (
+        <div className="px-3 pt-2">
+          <p role="alert" className="text-[12px] text-danger">{t("rich.diagram.failed")}</p>
+          <TechnicalDetails text={error} />
+        </div>
+      )}
+      {/* #10178: an open fence keeps a band from its first line, the same
+          640x280 box a chart reserves, until a diagram has drawn. The raw
+          source stays hidden, so the block is not a one-line header that
+          jumps to the picture when the fence closes. */}
+      {pending && !markup && (
+        <div className="px-3 py-3" role="status" aria-label={t("diagram.title")}>
+          <div aria-hidden="true" data-diagram-pending="" className="aspect-[640/280] w-full rounded bg-inset/40" />
+        </div>
       )}
       {markup && (
         <div ref={setCanvas} className="min-w-0 p-3">
@@ -568,7 +585,9 @@ export function MermaidDiagram({ code }: MermaidDiagramProps) {
           <button type="button" className="rounded-md border border-hairline/50 bg-panel px-2.5 py-1 text-ink hover:bg-raised" onClick={() => setAllowed(drawn)}>{t("attach.loadImage")}</button>
         </p>
       )}
-      {(showSource || !svg || error) && (
+      {/* #10178: while the fence is still being written the raw source is
+          never shown. The band above holds the place until a diagram draws. */}
+      {(showSource || (!svg && !pending) || (error && !pending)) && (
         <pre className="overflow-x-auto p-3 text-[12px] leading-[18px] text-ink">{code}</pre>
       )}
       {viewer && svg && (
@@ -659,19 +678,20 @@ function Spoiler({ children }: { children?: ReactNode }) {
   const [revealed, setRevealed] = useState(false);
   if (!revealed) {
     return (
-      <span className="relative mx-px inline-block rounded px-1 py-px">
+      <span data-spoiler="" className="relative mx-px inline-block max-w-full rounded px-1 py-px align-baseline [overflow-wrap:anywhere]">
         <span
           aria-hidden="true"
-          className="pointer-events-none select-none bg-raised text-transparent [&_*]:!text-transparent [&_a]:!no-underline"
+          className="pointer-events-none select-none text-transparent [overflow-wrap:anywhere] [&_*]:!text-transparent [&_a]:!no-underline"
         >
           {children}
         </span>
         <button
           type="button"
+          data-spoiler-cover=""
           aria-label={t("chatMarkdown.revealSpoiler")}
           title={t("chatMarkdown.revealSpoiler")}
           onClick={() => setRevealed(true)}
-          className="absolute inset-0 rounded bg-raised/90"
+          className="absolute inset-0 rounded border border-ink/45 bg-ink/20"
         />
       </span>
     );
@@ -966,11 +986,16 @@ export function Callout({ kind, title, dir, children }: { kind: CalloutKind; tit
   "use memo";
   const style = CALLOUT_STYLE[kind];
   const Icon = style.icon;
+  const label = title || t(style.label);
+  // Note and Important paint their border in a fixed blue or purple. That
+  // color on the title sits under 4.5:1 on both schemes. The ink token is
+  // already checked against the text surface; the icon keeps the accent.
+  const inkTitle = kind === "note" || kind === "important";
   return (
     <div dir={dir} role="note" data-callout={kind} className={`my-2 rounded-lg border-s-[3px] bg-[var(--callout-bg)] px-3 py-2 ${style.tone}`}>
       <div className="mb-1 flex items-center gap-1.5 text-[13px] font-semibold">
         <Icon size={14} aria-hidden="true" className="shrink-0" />
-        <span>{title || t(style.label)}</span>
+        {inkTitle ? <span data-callout-title="" className="text-ink">{label}</span> : <span>{label}</span>}
       </div>
       <div className="text-ink [&>:where(:not(:first-child))]:mt-2">{children}</div>
     </div>
@@ -1119,7 +1144,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
         // a mermaid fence is a picture, not a program: hand it to the
         // diagram renderer instead of the highlighter
         if (lang.trim().toLowerCase() === "mermaid") {
-          return <MermaidDiagram code={code} />;
+          return <MermaidDiagram code={code} pending={pending} />;
         }
         // a video card the bot wrote: ```video, or the envelope as ```json
         const videoFence = pending || inert ? null : parseSagaxVideoFence(code, lang);
@@ -1347,11 +1372,18 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
       },
       ol({ node, children, className, start }: BlockProps & { className?: string; start?: number }) {
         const tasks = className?.includes("contains-task-list");
-        return <ol start={start} dir={blockDirection(node)} className={tasks ? "space-y-1 ps-1" : "list-decimal space-y-1 ps-5"}>{children}</ol>;
+        // em, not rem: some layouts draw replies at 16px with a wide face and
+        // no bubble padding, so a rem gutter (ps-5) lets the first digit hang
+        // out of the transcript and get clipped. 2.75em keeps "10." inside.
+        return <ol start={start} dir={blockDirection(node)} className={tasks ? "space-y-1 ps-1" : "list-decimal space-y-1 ps-[2.75em]"}>{children}</ol>;
       },
-      li({ children, className, id }: BlockProps & { className?: string; id?: string }) {
+      li({ node, children, className, id }: BlockProps & { className?: string; id?: string }) {
         if (className?.includes("task-list-item")) {
-          return <li id={id} className="flex list-none items-start gap-2 [&>p]:inline">{children}</li>;
+          // the box hangs in the margin: a flex row would make a column of
+          // every word, bold run and link of the task (#10152). The item
+          // takes the direction of its own text, so the margin and the box
+          // stay on the same side when a neighbour runs the other way.
+          return <li id={id} className="relative list-none ps-[23px]" dir={blockDirection(node)}>{children}</li>;
         }
         return <li id={id} className={id ? "scroll-mt-4" : undefined}>{children}</li>;
       },
@@ -1362,7 +1394,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
             role="checkbox"
             aria-checked={Boolean(checked)}
             aria-disabled="true"
-            className={`mt-[3px] inline-flex size-[15px] shrink-0 items-center justify-center rounded-[4px] border ${checked ? "border-accent bg-accent text-accent-ink" : "border-hairline bg-panel"}`}
+            className={`absolute start-0 top-[3px] inline-flex size-[15px] items-center justify-center rounded-[4px] border ${checked ? "border-accent bg-accent text-accent-ink" : "border-hairline bg-panel"}`}
           >
             {checked && <Check size={11} strokeWidth={3} aria-hidden="true" />}
           </span>
@@ -1372,7 +1404,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
         // GFM footnotes arrive as <section data-footnotes>
         if ((rest as Record<string, unknown>)["data-footnotes"] !== undefined || className?.includes("footnotes")) {
           return (
-            <section aria-label={t("rich.footnotes")} className="mt-3 border-t border-hairline/30 pt-2 text-[12px] text-ink-secondary [&_ol]:ps-5 [&_p]:inline">
+            <section aria-label={t("rich.footnotes")} className="mt-3 border-t border-hairline/30 pt-2 text-[12px] text-ink-secondary [&_ol]:ps-[2.75em] [&_p]:inline">
               {children}
             </section>
           );
@@ -1436,7 +1468,7 @@ function ChatMarkdownComponent({ text, message, botId, mentionPeers = NO_MENTION
   const wideTable = /(^|\n)\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*(\n|$)/.test(source);
   return (
     <div className={wideTable ? "chat-wide min-w-0" : "min-w-0"}>
-    <div className="chat-md min-w-0 [&>:where(:not(:first-child))]:mt-2">
+    <div className="chat-md wrap-anywhere min-w-0 [&>:where(:not(:first-child))]:mt-2">
       <Markdown
         remarkPlugins={[remarkGfm, remarkMath, remarkWindowsPathDestinations,
           // A plain path is a file link only on a surface that can open it: the

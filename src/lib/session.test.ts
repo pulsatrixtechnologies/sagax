@@ -24,7 +24,9 @@ describe("the line under the pairing screen (2026-11-20: never a raw fetch line)
   });
 
   it("keeps the server's refusal and the service-trust line", () => {
-    expect(pairingScreenReason({ kind: "unauthenticated", error: "unauthorized: pair this device to use the server remotely", code: "sign_in_required" })).toMatch(/pair this device/);
+    // #10224: the raw English 401 line is replaced by the catalog's own wording
+    expect(pairingScreenReason({ kind: "unauthenticated", error: "unauthorized: pair this device to use the server remotely", code: "sign_in_required" })).toMatch(/not signed in/);
+    expect(pairingScreenReason({ kind: "unauthenticated", error: "unauthorized: pair this device to use the server remotely", code: "session_expired" })).toMatch(/pair this device/);
     expect(pairingScreenReason({ kind: "loopback", trust: "service" })).toBe(SERVICE_TRUST_REASON);
   });
 

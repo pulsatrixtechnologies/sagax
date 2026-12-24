@@ -86,6 +86,14 @@ describe("a form card is answered one question at a time (#4910)", () => {
     expect(wizard("next")!.disabled).toBe(true);
   });
 
+  it("#10167: a form whose rows name no chip label names its steps by their question", () => {
+    mount([
+      { question: "Which room?", kind: "choice", options: [{ label: "North" }, { label: "South" }] } as AskQuestion,
+      { question: "At what time?", kind: "time", options: [] } as AskQuestion,
+    ]);
+    expect(chips().map((chip) => chip.textContent)).toEqual(["Which room?", "At what time?", "Review"]);
+  });
+
   it("draws a numbered vertical list with Other, specify as its last row", () => {
     mount(TIME);
     const rows = Array.from(host.querySelectorAll<HTMLButtonElement>("[data-ask-choice]"));

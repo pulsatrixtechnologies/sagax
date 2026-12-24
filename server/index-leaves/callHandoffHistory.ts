@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** callHandoffHistory (#1388). Pure move from server/index.ts. */
+import { historyLine } from "../../shared/outside-line.ts";
 export type Host = Record<string, any>;
 
 export function createCallHandoffHistory(getHost: () => Host): any {
@@ -12,7 +13,7 @@ function callHandoffHistory(bot: BotRecord, threadId: string, anchorId: string) 
   const selection = selectReplay(host.directContext(bot, threadId, messages), {
     budgetBytes: host.cfg.context?.rebuildBytes ?? DEFAULT_REBUILD_BYTES, excludedIds: new Set([anchorId]), ...(record ? { compaction: record } : {})
   });
-  return selection.transcript.map((m) => `${m.role === "user" ? "User" : "You"}: ${m.text}`).join("\n");
+  return selection.transcript.map((m) => historyLine(m, "User", "You")).join("\n");
 
 }
   return callHandoffHistory;

@@ -9,6 +9,7 @@ import { interBotWaiting } from "../approvals/inter-bot-approvals.ts";
 import { teammateWaits, waitingOnCard } from "../approvals/waiting-on.ts";
 import type { KeepWarmStatus } from "../cache-keepwarm.ts";
 import type { Coordinator } from "../coordinator.ts";
+import { readLastAutoPlace } from "../messages/message-db.ts";
 import { interBotConversations } from "../peers/inter-bot-conversations.ts";
 import { toWireTask, type BotRecord, type Store, type TaskRecord } from "../store.ts";
 
@@ -74,7 +75,11 @@ export function createBotWireViews({
     const { snoozedUntil, ...base } = toWireTask(task, botModel);
     const keepWarm = cacheKeepWarmStatus(task.threadId);
     const closed = Boolean(task.closedBy);
-    const wired = { ...base, ...pictures(task.modelSelection ?? botModel, owner, task), ...(closed ? { activity: "idle" as const, busy: false } : {}), waitingForTeammates: !closed && coordinated.has(task.threadId) && !task.busy, ...(keepWarm ? { cacheKeepWarm: keepWarm } : {}),
+    const lastAutoPlace = readLastAutoPlace(task.threadId);
+    const autoStartPreference = task.autoWorkspace ?? owner?.temporary?.workspace;
+    const wired = { ...base,
+      ...(lastAutoPlace ? { lastAutoPlace } : autoStartPreference ? { autoStartPreference } : {}),
+      ...pictures(task.modelSelection ?? botModel, owner, task), ...(closed ? { activity: "idle" as const, busy: false } : {}), waitingForTeammates: !closed && coordinated.has(task.threadId) && !task.busy, ...(keepWarm ? { cacheKeepWarm: keepWarm } : {}),
       ...(!closed && !task.busy && turnContinuationPending(task.threadId) ? HELD_ACTIVITY : {}) };
     const asleep = snoozedUntil === 0 || (snoozedUntil !== undefined && snoozedUntil > Date.now());
     return asleep ? { ...wired, snoozedUntil } : wired;

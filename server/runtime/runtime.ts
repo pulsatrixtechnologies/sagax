@@ -750,7 +750,7 @@ if (!result.ok && !result.needsInput && !result.continue && this.closing) return
       return false;
     }
     n.status = "running"; n.startedAt = now; n.executions += 1; n.lastActivityAt = now;
-if (carrying.length) n.carrying = carrying; else delete n.carrying;
+if (carrying.length) { n.carrying = carrying; n.carryingTurns = carrying.map(id => this.store.get(id)?.executions ?? 0); } else delete n.carrying;
     // What the turn continues from rides RunInput; the row carries it no further.
     delete n.continuation; delete n.cards;
     if (root.id !== n.id) root.lastActivityAt = now;
@@ -922,14 +922,14 @@ result => this.turnEnded(n.id, result, live),
   }
 
   /** The person answered a parked question; the next turn carries it. */
-  answer(id: string, text: string): boolean {
+  answer(id: string, text: string, fromRequester = false): boolean {
     const n = this.store.get(id);
     if (!n || n.status !== "needs_input") return false;
     const now = this.clock.now();
     this.reminded.delete(id);
     // Mask secrets before an over-long answer is clipped, so the cut can
     // never leave part of one that redaction no longer matches.
-    n.answer = clip(text.length > BRIEF_MAX ? redactSecretsInText(text) : text, BRIEF_MAX); delete n.question; n.lastActivityAt = now;
+    n.answer = clip(text.length > BRIEF_MAX ? redactSecretsInText(text) : text, BRIEF_MAX); delete n.question; n.lastActivityAt = now; n.answerFromRequester = fromRequester || undefined;
     // Teammates it waited on settled while it waited on the person: the
     // answer and their results ride one resume, not an answer turn first.
     n.status = this.resultsOwed(n) ? "resume" : "queued";
@@ -937,7 +937,7 @@ result => this.turnEnded(n.id, result, live),
     // restarts with the answer, not with the question.
     const root = n.parentId ? this.store.get(n.rootId) : undefined;
     this.store.transaction(() => {
-      this.store.update(n, { kind: "answered", at: now, detail: `${n.status}: answered` });
+      this.store.update(n, { kind: "answered", at: now, detail: fromRequester ? "requester_answer" : `${n.status}: answered` });
       if (root && !isTerminal(root)) { root.lastActivityAt = now; this.store.update(root); }
     });
     this.touch(n, ...root ? [root] : []);

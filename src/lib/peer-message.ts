@@ -12,8 +12,9 @@
 // still open with the note, so the note is read as the fallback.
 // The wire shape, so server code and tests can read peer lines too.
 import type { WireMessage as Message } from "../../shared/wire.ts";
+import { isOutsideLine, lineAuthorName } from "../../shared/outside-line.ts";
 
-export type PeerDelivery = "ask_bot" | "delegate_bot" | "start_thread" | "coordinate_bots" | "ai_client" | "relayed_reply";
+export type PeerDelivery = "ask_bot" | "delegate_bot" | "start_thread" | "coordinate_bots" | "ai_client" | "relayed_reply" | "outside";
 
 export interface PeerLine {
   /** The bot that wrote it; absent on rows older than Message.peerAsk. */
@@ -40,10 +41,11 @@ const DELIVERY: Record<string, PeerDelivery> = {
   "Thread opened by": "start_thread",
 };
 
-/** Who wrote a user-role line, when it was not the person; null when it was. */
-export function peerLine(message: Pick<Message, "role" | "text" | "peerAsk" | "aiClient">): PeerLine | null {
-  if (message.role !== "user") return null;
+/** Who wrote a line that is neither the person's nor this bot's; null when it is. */
+export function peerLine(message: Pick<Message, "role" | "text" | "peerAsk" | "aiClient" | "sender">): PeerLine | null {
   const text = message.text ?? "";
+  if (isOutsideLine(message)) return { name: lineAuthorName(message)!, delivery: "outside", body: text };
+  if (message.role !== "user") return null;
   // #291: a person's AI client (send_prompt) wrote it, not the person typing
   if (message.aiClient === true && !message.peerAsk) return { name: AI_CLIENT_PARTY, delivery: "ai_client", body: text };
   const note = PROVENANCE_NOTE.exec(text);

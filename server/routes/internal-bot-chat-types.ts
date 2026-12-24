@@ -70,7 +70,7 @@ export interface InternalBotChatStore {
 export interface InternalBotChatCoordinator {
   node(taskId: string): { status: string; result: string; executions: number; id?: string; botId?: string; threadId?: string; [key: string]: unknown } | null | undefined;
   has(taskId: string): boolean;
-  enqueue(...args: unknown[]): { node: { id: string; botId: string; threadId: string; status: string; [key: string]: unknown }; duplicate?: boolean; joined?: boolean };
+  enqueue(...args: unknown[]): { node: { id: string; botId: string; threadId: string; status: string; [key: string]: unknown }; duplicate?: boolean; joined?: boolean; answered?: boolean };
   tick(): void;
   endTurn(id: string, result: { ok: boolean; text: string }): void;
   status(id: string): AssignmentStatusView | undefined;

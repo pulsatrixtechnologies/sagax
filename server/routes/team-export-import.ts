@@ -564,7 +564,8 @@ export function createTeamExportImportRoutes(deps: TeamExportImportRouteDeps): R
             groups: groups.map((group) => deps.projectGroupTranscript(group, approvalViewer)),
           });
         } catch (error) {
-          return json(res, 400, { error: error instanceof Error ? error.message : "Backup could not be imported" });
+          const status = typeof (error as { status?: unknown })?.status === "number" ? (error as { status: number }).status : 400;
+          return json(res, status, { error: error instanceof Error ? error.message : "Backup could not be imported" });
         }
       }
       // Every package (v1 JSON, BotMRR Markdown, v2) is read by the one shared

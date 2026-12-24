@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { createThreadFollowUps } from "./proactive/thread-follow-up.ts";
 import { drainSteeredMessages } from "./turns/steer-queue.ts";
 import { channelItemLine, drainChannelMessages, restoreChannelMessages } from "./rooms/channel-queue.ts";
 import { applyRoomHoldsFromMessage as holdsApplyFromMessage, clearHeldReplay as holdsClearReplay, heldReplayFor as holdsReplayFor, noteHeldSkip as holdsNoteSkip, roomHeld as holdsRoomHeld, setRoomHold as holdsSetRoomHold } from "./rooms/room-member-holds.ts";
@@ -350,7 +351,7 @@ import { checkWidgetForTurn, WidgetCheckAttempts, WidgetRenderer } from "./widge
 import { bundledKnowledgeIndex } from "./self-knowledge/self-knowledge.ts";
 import { createSelfKnowledgeInternalRoutes } from "./routes/self-knowledge-internal.ts"; import { createProgressInternalRoutesFromStore as createProgressInternalRoutes } from "./routes/progress-internal.ts"; // progress_update
 import { createWebSearchInternalRoutes } from "./routes/web-search-internal.ts";
-import { createPersonSearchRoutes } from "./index-leaves/personSearchRoutes.ts";
+import { createPersonSearchRoutes } from "./index-leaves/personSearchRoutes.ts"; import { createOrgMembersRoutes } from "./index-leaves/orgMembersRoutes.ts";
 import { createImageProviders } from "./index-leaves/imageProviders.ts";
 import { personImageCredentials } from "./media/chat-image.ts";
 import { personGrokAccountToken, soloGrokVoiceToken } from "./voice/grok-account-voice.ts";
@@ -528,7 +529,7 @@ import { createHeldRolesRoute } from "./routes/perspicax-held-roles.ts";
 import { routineRoleCoverageRoute } from "./routes/routine-role-coverage.ts";
 import { chainRoleRoutes, createRoleTabRoutes } from "./routes/perspicax-roles-tab.ts";
 import { createEmailDraftRoutes } from "./routes/email-drafts.ts";
-import { createScheduledSendRoutes } from "./index-leaves/scheduledSendRoutes.ts";
+import { createScheduledSendRoutes } from "./index-leaves/scheduledSendRoutes.ts"; import { createScheduledRoomMessageRoutes } from "./index-leaves/scheduledRoomMessageRoutes.ts";
 import { createThreadWarmRoutes, warmBotAccessRefusal } from "./routes/thread-warm.ts";
 import { createEmailSendPasses, sendWithMailer } from "./mail/email-draft-send.ts";
 import { mailConnectorsOf, type EmailConnector, type EmailSendRequestCard } from "../shared/email-draft-send.ts";
@@ -580,7 +581,7 @@ import { BUILT_IN_DRIVERS } from "./drivers/builtIn.ts";
 import { orgWithholdHostTools } from "./org/org-engine-admission.ts";
 import { openCodeProviderKeysAllowed, setOpenCodeProviderKeyPolicy } from "./drivers/acp/opencode-go.ts";
 import { getOrCreateChannel, mirrorActivity, mirrorReply } from "./comms-visibility.ts";
-import { accessCardMessages, onMessageChange, openApprovalCardMessages, openPendingInboxCards, openWaitingRowCandidates, openRequestCardRows, askRowsBetween, personWroteAfter, readOneMessage, hasUnprojectedSealedRows, reprojectSealedRows, searchMessagesAsync, closeMessageSearch, closeMessageDb, chatFollowups, cancelledChatFollowup, settleChatFollowups, threadsReferencing, threadsReferencingAsync, configureContentEncryption, contentEncryptionOn, unlockContentKeys, eraseContentOwner, contentOwnerChanged, vacuumAfterSealing } from "./messages/message-db.ts";
+import { probeMessageDb, accessCardMessages, onMessageChange, openApprovalCardMessages, openPendingInboxCards, openWaitingRowCandidates, openRequestCardRows, askRowsBetween, personWroteAfter, readOneMessage, hasUnprojectedSealedRows, reprojectSealedRows, searchMessagesAsync, closeMessageSearch, closeMessageDb, chatFollowups, cancelledChatFollowup, settleChatFollowups, threadsReferencing, threadsReferencingAsync, configureContentEncryption, contentEncryptionOn, unlockContentKeys, eraseContentOwner, contentOwnerChanged, vacuumAfterSealing } from "./messages/message-db.ts";
 import { WORKSPACE_OWNER } from "./encryption/content-keys.ts";
 import { contentEncryptionFromEnv } from "./encryption/content-encryption-env.ts";
 import { briefCrossingLabel, claimRecallCrossings } from "./recall/recall-disclosure.ts";
@@ -950,7 +951,7 @@ import { acquireDataDirLeaseForProcess } from "./data-dir-lease.ts";
 import { publicEnvironmentDescriptor, environmentDescriptor, environmentLabel, linkVersion, loadEnvironmentId, releaseVersion, serverVersion } from "./environment.ts";
 import { deployFacts, hostFacts, overviewRoutes, readBackupStatus, selfCheckEngines } from "./org/org-admin-overview.ts";
 import { appendProblem, pruneProblemLog, readProblems } from "./org/org-problem-log.ts";
-import { WorkspaceBackupMaintenance } from "./backup/workspace-backup-maintenance.ts";
+import { WorkspaceBackupMaintenance, type MaintenanceQueue } from "./backup/workspace-backup-maintenance.ts";
 import { createWorkspaceBackupRoutes, isWorkspaceRestoreRoute, isWorkspaceBackupRoute, isWorkspaceBackupSessionControl } from "./backup/workspace-backup-http.ts";
 import { applyPendingWorkspaceRestore, readLastWorkspaceRestore, type WorkspaceRestoreResult } from "./workspace-backup.ts";
 import { forgetThreadLogs } from "./threads/forgotten-threads.ts";
@@ -1130,7 +1131,7 @@ import { PASS, PRE_AUTH_AFTER_RESOLVE, PRE_AUTH_ROUTES, ROUTES } from "./routes/
 import { createAuthPublicRoutes, createAuthSessionRoutes } from "./routes/auth-http.ts";
 import { createCompanionPairRoutes, createPairingAdminRoutes } from "./routes/pairing.ts";
 import { createMcpOAuthCallbackRoutes } from "./routes/mcp-oauth-callback.ts";
-import { createHealthPublicRoutes, createUnauthHealthBrandRoutes } from "./routes/health-public.ts";
+import { createHealthPublicRoutes, createUnauthHealthBrandRoutes, supervisorProbeDeps } from "./routes/health-public.ts";
 import { createCustomDomainPublicRoutes, createCustomDomainSettingsRoutes } from "./routes/custom-domain-http.ts";
 import { createSharedComputersRoutes } from "./routes/shared-computers-http.ts";
 import { createHostedSlackRoutes } from "./routes/hosted-slack.ts";
@@ -1434,7 +1435,7 @@ import { ReachMe } from "./reach-me/service.ts";
 import { createReachCodeStore, createReachMeStore } from "./reach-me/store.ts";
 import { ReachMeSecrets } from "./reach-me/secrets.ts";
 import { createSmsChannel } from "./reach-me/sms.ts";
-import { ReachTelegram } from "./reach-me/telegram.ts";
+import { ReachTelegram, telegramTeamRooms } from "./reach-me/telegram.ts";
 import { ReachWhatsApp } from "./reach-me/whatsapp.ts";
 import { ReachTeams, REACH_TEAMS_RUN_NAME, REACH_TEAMS_WEBHOOK } from "./reach-me/teams.ts";
 import { setReachMeSmsHandler } from "./reach-me/inbound.ts";
@@ -1605,6 +1606,7 @@ import { createTeamMemoryHttpRoutes } from "./routes/team-memory-http.ts";
 import { createSectionContextRoutes } from "./routes/section-context.ts";
 import { createTeamDefaultsRoutes } from "./routes/team-defaults.ts";
 import { createSidebarSectionsRoutes } from "./routes/sidebar-sections.ts";
+import { MAX_WORKSPACE_BOTS } from "./bots/workspace-bot-limit.ts";
 import { createTeamComputersRoutes } from "./routes/team-computers.ts";
 // IMPORT-ANCHOR:routines-http
 import { routineShares } from "./routines/routine-shares.ts";
@@ -1717,7 +1719,7 @@ import { createRequestEmailDraftSend } from "./index-leaves/requestEmailDraftSen
 import { createCreateChannel } from "./index-leaves/createChannel.ts";
 import { createResolveAndSendEmailDraft } from "./index-leaves/resolveAndSendEmailDraft.ts";
 import { createPostInputRequest } from "./index-leaves/postInputRequest.ts";
-import { requestForRequester, requestInReply } from "./turns/teammate-request.ts";
+import { requestInReply, teammateQuestionHooks } from "./turns/teammate-request.ts";
 import { createIncomingHandoffReceipts } from "./index-leaves/incomingHandoffReceipts.ts";
 import { createBotCapabilitiesAs } from "./index-leaves/botCapabilitiesAs.ts";
 import { createAnswerRequest } from "./index-leaves/answerRequest.ts";
@@ -1987,7 +1989,7 @@ import { createWorkplaceTurnText } from "./index-leaves/workplaceTurnText.ts";
 import { createWriteWorkerTurn } from "./index-leaves/writeWorkerTurn.ts";
 import { createInstancesForViewer, summaryWritersForViewer } from "./index-leaves/instancesForViewer.ts";
 import { createViewerAccountModels } from "./index-leaves/viewerAccountModels.ts";
-import { createBookTurnUsage } from "./index-leaves/bookTurnUsage.ts";
+import { createBookTurnUsage, withProjectCode } from "./index-leaves/bookTurnUsage.ts";
 import { createBackgroundUsage, createBookedOneShot } from "./index-leaves/backgroundUsage.ts";
 import { createResendUserMessage } from "./index-leaves/resendUserMessage.ts";
 import { createPiKitIdentityFor } from "./index-leaves/piKitIdentityFor.ts";
@@ -2498,7 +2500,7 @@ import { createAgentModelSummary } from "./index-leaves/agentModelSummary.ts";
 import { createUserComputerSpeaking } from "./index-leaves/userComputerSpeaking.ts";
 import { createUsableCredential } from "./index-leaves/usableCredential.ts";
 import { createSettingsStepUpGate } from "./index-leaves/settingsStepUpGate.ts";
-import { createPagesSeparation } from "./index-leaves/pagesSeparation.ts";
+import { createPagesSeparation, withCommonDomain } from "./index-leaves/pagesSeparation.ts";
 import { createOpenPersonCard } from "./index-leaves/openPersonCard.ts";
 import { createAgentPendingApproval, createAgentPendingForCaller } from "./index-leaves/agentPendingApproval.ts";
 import { agentApiMessages } from "./index-leaves/agentApiMessages.ts";
@@ -3361,7 +3363,6 @@ bindLeafHost({
   get MANAGED_PROFILE_REFUSAL() { return MANAGED_PROFILE_REFUSAL; },
   get MAX_MCP_SERVERS() { return MAX_MCP_SERVERS; },
   get MEMBER_AUTO_NOT_ALLOWED() { return MEMBER_AUTO_NOT_ALLOWED; },
-  get MEMBER_FOLDER_REFUSED() { return MEMBER_FOLDER_REFUSED; },
   get MEMORY_INDEX() { return MEMORY_INDEX; },
   get MODEL_ACCESS_DISABLED_MESSAGE() { return MODEL_ACCESS_DISABLED_MESSAGE; },
   get MY_CHROME_PROFILE() { return MY_CHROME_PROFILE; },
@@ -5157,7 +5158,6 @@ bindLeafHost({
   get inboxSpecialCard() { return inboxSpecialCard; },
   get incidentRequest() { return incidentRequest; },
   get initMediaProxy() { return initMediaProxy; },
-  get insideFolderRoots() { return insideFolderRoots; },
   get inspectBotZip() { return inspectBotZip; },
   get installLibrarySkill() { return installLibrarySkill; },
   get installLibrarySkills() { return installLibrarySkills; },
@@ -10366,7 +10366,7 @@ const mcpOAuth = new McpOAuthManager({
     if (mcpOAuthKey?.kind === "key") return mcpOAuthKey;
     mcpOAuthKey = resolveVaultKey(DATA_DIR);
     return mcpOAuthKey;
-  })
+  }), publicUrl
 });
 /** Why the organisation refuses this instance for bots, or undefined. */
 function policyModelRefusal(instance: { instanceId: string; driverKind: string }): string | undefined {
@@ -10560,7 +10560,6 @@ const MAX_COMMS_DEPTH = 1;
 function peerHopTurn(depth: number, coordinated: boolean): boolean {
   return depth >= MAX_COMMS_DEPTH && !coordinated;
 }
-const MAX_WORKSPACE_BOTS = 100;
 
 // Resolved from the server root — see server/proxy-paths.ts. This descending
 // path happened to survive bundling, but it goes through the same anchor so
@@ -11800,6 +11799,7 @@ const store = new Store(
   true,
 );
 storeReady = true;
+const sweepThreadFollowUps = createThreadFollowUps(store, newBotGreetingLanguage);
 // #3609: a stop written by an older release kept the cut turns' speakers in
 // its own file; they move into their threads once, before the runtime's
 // first tick, so those turns resume as the person they spoke for.
@@ -13103,7 +13103,7 @@ function pageReaderBot(viewer: { principalId?: string; computerOwner?: boolean }
 const publishedPageOrigin = (req: IncomingMessage) =>
   (IDENTITY.kind === "perspicax" ? IDENTITY.publicOrigin : null) ?? publicUrl() ?? requestOrigin(req) ?? "http://127.0.0.1";
 const publishedPageRouteDeps: PublishedPageRouteDeps = {
-  pages: publishedPages,
+  pages: withCommonDomain(publishedPages, () => pagesSeparation()),
   owner: (auth) => IDENTITY.kind === "perspicax" && auth.kind === "session" ? auth.session.principalId?.trim() || undefined : undefined,
   isPerson: (auth) => IDENTITY.kind === "perspicax"
     ? auth.kind === "session" && Boolean(auth.session.principalId?.trim())
@@ -14677,7 +14677,7 @@ const coordinator: Coordinator = createCoordinator({
     // when the requester's conversation is itself a bot-to-bot one, the
     // conversation the person started the work in gets it too.
     park: (node, question, restored) => postInputRequest(node, question, false, restored),
-    forRequester: (node, parent, question) => requestForRequester(node, parent, question, teammateNames),
+    ...teammateQuestionHooks(teammateNames, settleInputRequests),
     // 0.8.46: closed without the person. #5037: a default_answer is never
     // their reply, so the cards say expired, not that a default was used.
     unparked: (node, _reason, defaulted) => settleInputRequests(node.threadId, defaulted ? "defaulted" : "expired"),
@@ -20853,7 +20853,7 @@ triggerPollers.start();
 // explicitly @mentions members. Responders run SEQUENTIALLY (one speaker at
 // a time — the transcript and streaming bubble stay coherent), each on a
 // fresh session with recent room context. A member's reply may @mention
-// teammates; those get one chained turn (hop 1), never deeper.
+// teammates, who may mention others in turn: MAX_GROUP_HOPS steps at most.
 /** Terminal trees older than this leave runtime.db (decision 13). */
 const RUNTIME_KEEP_MS = 30 * 24 * 60 * 60_000;
 let runtimePrunedAt = 0;
@@ -20894,7 +20894,7 @@ function reconcileParkedRoots(): void {
 // than the window would append transcript lines the responder never reads,
 // so both bounds come from one constant (admission.ts).
 const GROUP_CONTEXT_MESSAGES = DRAIN_COALESCE_MAX_ITEMS;
-const MAX_GROUP_HOPS = 3;
+const MAX_GROUP_HOPS = 6;
 
 
 
@@ -21985,6 +21985,13 @@ function streamOpenedHttpFile(...args: any[]) {
 // onto it. Reject non-loopback Hosts outright (defeats rebinding) and
 // origins outside loopback (blocks remote-web CSRF).
 
+const workspaceIdle = () => !providerFleetReloading && !providerAuthSessions.active && !browserEngineInstall
+  && !routines?.isTicking && !calendarCalls?.isTicking
+  && !localVmImageBusy && !localVmProvisionBusy && !localVmModeChangeBusy
+  && !localVmLifecycleBusy.size && !boatLifecycleBusyBots.size && !vpsPreviewRequests.size && !orphanBoatLifecycleBusyIds.size
+  && !computerProviderConfigTransitions.size
+  && teamComputers.list().every(computer => !teamComputerInUse(computer))
+  && store.bots.every((bot) => !botHasActiveTurn(bot.id) && !routines?.activeRunForBot(bot.id) && !botComputerControlSnapshot(bot.id).held) && store.groups.every((group) => !groupIsWorking(group));
 const workspaceBackupAccess = {
   authorized: (req: IncomingMessage, original: RequestAuth) => {
     const current = resolveRequestAuth(req, {
@@ -22004,7 +22011,7 @@ const workspaceBackupAccess = {
     return Boolean(current && (current.scopes.includes("admin") || delegate) && current.kind === original.kind &&
       (current.kind !== "session" || (original.kind === "session" && current.session.id === original.session.id)));
   },
-  exclusive: <T>(work: () => Promise<T>, keepLocked?: boolean) => workspaceMaintenance.run(async () => {
+  exclusive: <T>(work: () => Promise<T>, keepLocked?: boolean, queue?: MaintenanceQueue) => workspaceMaintenance.runWhenQuiet(async () => {
     // Recheck inside the exclusive gate: the restore body can arrive slowly
     // while another client assigns a computer after the initial route check.
     if (keepLocked && teamComputers.list().some(computer => computer.section !== null)) {
@@ -22012,14 +22019,7 @@ const workspaceBackupAccess = {
     }
     return work();
   }, {
-    idle: () => !providerFleetReloading && !providerAuthSessions.active && !browserEngineInstall &&
-      !routines?.isTicking && !calendarCalls?.isTicking &&
-      !localVmImageBusy && !localVmProvisionBusy && !localVmModeChangeBusy &&
-      !localVmLifecycleBusy.size && !boatLifecycleBusyBots.size && !vpsPreviewRequests.size && !orphanBoatLifecycleBusyIds.size &&
-      !computerProviderConfigTransitions.size &&
-      teamComputers.list().every(computer => !teamComputerInUse(computer)) &&
-      store.bots.every((bot) => !botHasActiveTurn(bot.id) && !routines?.activeRunForBot(bot.id) && !botComputerControlSnapshot(bot.id).held) &&
-      store.groups.every((group) => !groupIsWorking(group)),
+    idle: workspaceIdle,
     pause: () => { botWaits.stop(); routines?.stop(); calendarCalls?.stop(); watchdog.stop(); memoryUpkeep.pause(); headlessTasks.pause(); },
     resume: () => { routines?.start(); botWaits.start(); calendarCalls?.start(); watchdog.start(); memoryUpkeep.resume(); headlessTasks.resume(); },
     flush: async () => {
@@ -22029,7 +22029,7 @@ const workspaceBackupAccess = {
       await closeMessageSearch();
       closeMessageDb();
     }
-  }, keepLocked),
+  }, keepLocked, queue),
   status: () => ({ busy: workspaceMaintenance.active, pendingRestore: workspaceMaintenance.pendingRestore })
 };
 const workspaceBackupRoutes = createWorkspaceBackupRoutes({
@@ -22267,7 +22267,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     page: (capability, topicId, before) => {
       const bot = store.bot(capability.botId)!;
       const userName = botUserName(bot);
-      const page = recallTopicPage(segmentHistory(bot, topicId).entries, (entry) => (entry.role === "user" ? userName : bot.name), before);
+      const page = recallTopicPage(segmentHistory(bot, topicId).entries, { person: userName, bot: bot.name }, before);
       return { ...page, text: redactSecretsInText(page.text) };
     },
     noteCarried: (capability, topicIds) => store.noteCarriedThreads(capability.botId, capability.threadId, topicIds)
@@ -22354,7 +22354,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
   createPrimaryApprovalsInternalRoutes({ handle: (input) => primaryApprovals().handle(input) }),
   // sagax_web_search and start_research: one search step, the person's own
   // key behind one address refusal (server/index-leaves/personSearchRoutes.ts)
-  ...personSearchRoutes.internal,
+  ...personSearchRoutes.internal, createOrgMembersRoutes(getLeafHost, connectorsTurnPrincipal), // #9743: list_org_members
   createSendMemeInternalRoutes({
     config: (capability) => {
       const scope = memeScopeForThread(capability.threadId);
@@ -22765,7 +22765,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     validatePageActions: validatePageActions(() => perspicaxMcp),
     getPage: (id) => publishedPages.get(id),
     getPageByAddress: (address) => publishedPages.open(address)?.page,
-    pageOrigin: publishedPageOrigin,
+    pageOrigin: publishedPageOrigin, pagesCommonDomain: () => publishedPages.commonDomain(),
     pageRecords: (body, caller) => pageRecordHost(publishedPages, pageStore, pageLive)(body, caller),
     pageSource: (pageId, n, range) => publishedPages.source(pageId, n, range),
     replyPage: (pageId, threadId, input) => publishedPages.reply(pageId, threadId, input),
@@ -23037,7 +23037,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     threadBusy,
     awaitingAnswer: (threadId) => coordinator.awaitingAnswer(threadId),
     activeDirect: (threadId) => coordinator.activeDirect(threadId),
-    appendMessage: (threadId, message) => store.appendMessage(threadId, message as never),
+    appendMessage: (threadId, message) => store.appendMessage(threadId, message as never), languageOfThread: (threadId) => languageOfPerson(joinPerson(threadId)) || undefined,
     patchAttachment: (threadId, messageId, patch) => Boolean((store.botByThread(threadId) || store.groupByThread(threadId)) && store.patchMessage(threadId, messageId, patch)),
     attachmentWords: (principal, state) => attachmentDeliveryWords(languageOfPerson(principal || undefined), state),
     patchTask: (botId, threadId, patch) => store.patchTask(botId, threadId, patch),
@@ -24299,7 +24299,7 @@ ROUTES.push(createSecurityKeyRoutes({
   })
 }));
 // 2026-10-16: an email draft's Send: an approval card, then the send on Allow (server/routes/email-drafts.ts, server/mail/email-draft-send.ts).
-ROUTES.push(createEmailDraftRoutes({ ask: requestEmailDraftSend, status: emailDraftStatus })); ROUTES.push(createScheduledSendRoutes(getLeafHost)); // D-20261213-034 lot 2
+ROUTES.push(createEmailDraftRoutes({ ask: requestEmailDraftSend, status: emailDraftStatus })); ROUTES.push(createScheduledSendRoutes(getLeafHost)); ROUTES.push(createScheduledRoomMessageRoutes(getLeafHost, { applyRoomHolds: applyRoomHoldsFromMessage, assertSpendCap: () => { assertWithinBudget(cfg, DATA_DIR); }, desktopManaged: DESKTOP_MANAGED })); // D-20261213-034 lot 2, #9810
 // #4638: the X draft card's Post, Discard and state
 ROUTES.push(createXPostRoutes({ post: (...args) => xPostCard().post(...args), discard: (...args) => xPostCard().discard(...args), status: (...args) => xPostCard().status(...args), account: (...args) => xPostCard().account(...args) }));
 ROUTES.push(createThreadWarmRoutes({ warm: threadWarmRequest }));
@@ -28336,7 +28336,7 @@ const reachMeTelegram = new ReachTelegram({
   secrets: reachMeSecrets,
   waiting: (person, botId) => reachMeCodes.list().some((code) => code.person === person && code.botId === botId && code.channels.includes("telegram")),
   onReply: (person, text) => reachMeService!.handleReply({ channel: "telegram", person, text }),
-  language: reachMeLanguage
+  language: reachMeLanguage, teams: telegramTeamRooms({ store, bot: (id) => Boolean(store.bot(id)), mayPost: (room, person) => { const viewer = IDENTITY.kind === "perspicax" ? person : undefined; return groupVisible(room, viewer) && groupPostAllowed(room, viewer); } })
 });
 const reachMeTeamsChannel = new ReachTeams({
   codes: reachMeCodes,
@@ -29599,7 +29599,7 @@ const voiceModeDeps: VoiceModeDeps = {
       ...(usage.payerPrincipalId ? { payerPrincipalId: usage.payerPrincipalId } : {}),
       ...(usage.purpose ? { purpose: usage.purpose } : {}),
     };
-    noteSpend(DATA_DIR, row, appendUsage(DATA_DIR, row));
+    noteSpend(DATA_DIR, row, appendUsage(DATA_DIR, withProjectCode(store, row)));
   }
 };
 const voiceModeRoutes = createVoiceModeRoutes(voiceModeDeps);
@@ -33609,7 +33609,7 @@ const teamExportImportDeps: TeamExportImportRouteDeps = {
   starterNotes,
   checkedExportSkillNames,
   collectExportSkills,
-  createBackup: (name) => createTeamBackup(store, routines!.listRoutines(), name),
+  createBackup: (name) => createTeamBackup(store, routines!.listRoutines(), name, IDENTITY.kind !== "perspicax" && cfg.profile?.name?.trim() ? { solePersonAuthor: cfg.profile.name.trim() } : {}), // #10400: a single-person server records the owner on authorless room lines
   isPerspicax: () => IDENTITY.kind === "perspicax",
   creatingBotOwnerId,
   workingFolder,
@@ -33658,7 +33658,7 @@ ROUTES.push(createSidebarSectionsRoutes({
     const owner = auth.kind === "session" ? auth.session.principalId?.trim() || localPrincipalId() : localPrincipalId();
     return sectionChannels.byNameForOwner(section, owner)?.id;
   },
-  bot: (id) => store.bot(id) ?? undefined,
+  bot: (id) => store.bot(id) ?? undefined, botCount: () => store.bots.length,
   assertTeamComputerChangeIdle,
   teamComputerForSection: (section, auth) => {
     if (!sectionChannels || !auth) return teamComputers.forSection(section);
@@ -34956,7 +34956,7 @@ PRE_AUTH_ROUTES.push(createCompanionPairRoutes({
   sessions,
   serverName: () => environmentDescriptor({ environmentId: ENVIRONMENT_ID, desktopManaged: DESKTOP_MANAGED }).label,
 }));
-PRE_AUTH_AFTER_RESOLVE.push(createUnauthHealthBrandRoutes({
+PRE_AUTH_AFTER_RESOLVE.push(createUnauthHealthBrandRoutes({ ...supervisorProbeDeps(() => workspaceMaintenance.active, workspaceIdle, probeMessageDb),
   isShuttingDown,
   healthzUnreadyBody,
   // #1996: stranger /api/health carries the Sagax release (forkVersion).
@@ -35265,7 +35265,7 @@ const runGroupMemberTurnRunner = createRunGroupMemberTurn({
   roomMemberContexts,
   broadcast,
   publicGroupState,
-  briefCrossingLabel,
+  briefCrossingLabel: (botName: string, count: number, threadId: string) => briefCrossingLabel(botName, count, languageOfPerson(joinPerson(threadId)) || undefined), // #10231: the chip reads in the room thread's person's language.
   claimRecallCrossings,
   roomTurnEnd,
   destinationForBot,
@@ -36294,10 +36294,8 @@ try {
 } catch (error) {
   console.warn(`attachments: startup partial cleanup failed: ${error instanceof Error ? error.message : String(error)}`);
 }
-// The minute timer: the short sweeps that run every 60 s share one timer, so
-// the server keeps to the #4250 timer budget (server/routines/probe-engine-wiring.test.ts,
-// #4608). Each sweep fails on its own and never stops the others.
 setInterval(() => {
+  try { sweepThreadFollowUps(); } catch (error) { reportBackgroundError(error); }
   try { cleanupResumableUploads(Date.now(), recoverArchiveUpload); } catch { /* Retry the next sweep. */ }
   try { bookingOutcome.sweep(); } catch (error) { reportBackgroundError(error); }
   void hostComputers.sweep().catch(reportBackgroundError);
@@ -36328,7 +36326,7 @@ for (const row of chatFollowups()) {
   // The aside lane is gone: a peer's words reach a teammate through the
   // runtime now. A row it left behind is dropped, never run.
   if (row.kind === "aside") { settleChatFollowups([row.id], null); continue; }
-  if (row.status !== "dispatching" && row.status !== "interrupted") continue;
+  if (row.kind === "scheduled" || (row.status !== "dispatching" && row.status !== "interrupted")) continue; // #9810: what a restore paused keeps its words, unposted
   const owned = row.kind === "channel"
     ? Boolean(store.groupByThread(row.threadId)?.id === row.ownerId)
     : Boolean(store.taskByThread(row.ownerId, row.threadId));

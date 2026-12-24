@@ -55,11 +55,10 @@ private enum GroupPanelTab: String, CaseIterable, Identifiable {
 
 struct DesktopGroupPanel: View {
     let room: Room
-    let docked: Bool
 
     var body: some View {
         // one panel per room: its drafts and loads start over
-        AnyView(DesktopGroupPanelContent(roomId: room.id, fallback: room, docked: docked)).id(room.id)
+        AnyView(DesktopGroupPanelContent(roomId: room.id, fallback: room)).id(room.id)
     }
 }
 
@@ -70,7 +69,6 @@ private struct DesktopGroupPanelContent: View {
     @EnvironmentObject private var model: DesktopShellModel
     let roomId: String
     let fallback: Room
-    let docked: Bool
 
     @State private var tab: GroupPanelTab = .details
     @State private var editingName = false
@@ -119,7 +117,7 @@ private struct DesktopGroupPanelContent: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(theme.app)
-        .overlay(alignment: docked ? .leading : .trailing) {
+        .overlay(alignment: .leading) {
             Rectangle().fill(theme.hairlineWeak).frame(width: 1)
         }
         .themedSheet(item: $sharedFile) { file in ActivityShareSheet(items: [file.url]) }
@@ -298,11 +296,11 @@ private struct DesktopGroupPanelContent: View {
         switch tab {
         case .details:
             GroupPanelDetails(part: .activity, room: room, access: access, directory: directory, profile: profile, roster: $roster, leave: { actions.leaving = room },
-                              docked: docked, openMembers: { self.tab = .members }, newGoal: { source in withAnimation(.easeOut(duration: 0.2)) { goalDraft = GroupPanelGoalDraft(copyOf: source) } })
+                              openMembers: { self.tab = .members }, newGoal: { source in withAnimation(.easeOut(duration: 0.2)) { goalDraft = GroupPanelGoalDraft(copyOf: source) } })
         case .members:
             VStack(alignment: .leading, spacing: 0) {
                 GroupPanelDetails(part: .members, room: room, access: access, directory: directory, profile: profile, roster: $roster, leave: { actions.leaving = room },
-                                  docked: docked, openMembers: { self.tab = .members }, newGoal: { source in withAnimation(.easeOut(duration: 0.2)) { goalDraft = GroupPanelGoalDraft(copyOf: source) } })
+                                  openMembers: { self.tab = .members }, newGoal: { source in withAnimation(.easeOut(duration: 0.2)) { goalDraft = GroupPanelGoalDraft(copyOf: source) } })
                 if Self.showsAdvanced(access: access, gate: session.surfaceGate) {
                     GroupAdvancedDisclosure {
                         GroupPanelAdvanced(room: room, members: members, access: access, jevOn: jevOn)
@@ -310,7 +308,7 @@ private struct DesktopGroupPanelContent: View {
                 }
             }
         case .library:
-            GroupPanelLibrary(room: room, docked: docked)
+            GroupPanelLibrary(room: room)
         case .instructions:
             GroupPanelInstructions(room: room, editable: access.editable)
         case .memory:
@@ -521,7 +519,6 @@ private struct GroupPanelDetails: View {
     let profile: Profile?
     @Binding var roster: RoomRosterFocus?
     let leave: () -> Void
-    let docked: Bool
     /// Members tab (the Add a second bot suggestion).
     let openMembers: () -> Void
     /// The inline team goal editor: a new one (nil) or a copy (Duplicate).
@@ -562,11 +559,11 @@ private struct GroupPanelDetails: View {
             // Desktop GroupDetailsTab: the bot's Upcoming, then its Computer
             if part == .activity {
                 // desktop GroupDetailsTab: Upcoming, Suggested, Computer, Tasks
-                GroupPanelUpcoming(room: room, docked: docked, newGoal: newGoal)
+                GroupPanelUpcoming(room: room, newGoal: newGoal)
                 GroupPanelSuggestions(room: room, access: access, ownBots: ownBots, openMembers: openMembers, newGoal: { newGoal(nil) })
                 GroupPanelComputer(bots: ownBots.filter { $0.computer != "off" }, leadBotId: room.defaultResponder.botId)
                 if !ownBots.isEmpty {
-                    GroupPanelTasks(room: room, ownBots: ownBots, docked: docked)
+                    GroupPanelTasks(room: room, ownBots: ownBots)
                 }
             } else {
                 memberSections
@@ -1189,7 +1186,6 @@ private struct GroupPanelUpcoming: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var model: DesktopShellModel
     let room: Room
-    let docked: Bool
     /// The inline team goal editor: a new one (nil) or a copy (Duplicate).
     let newGoal: (Routine?) -> Void
 

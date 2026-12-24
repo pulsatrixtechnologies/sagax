@@ -48,6 +48,7 @@ struct OnboardingPage<Content: View, Footer: View>: View {
             }
             .frame(height: 52)
             .padding(.horizontal, Theme.Metric.screenEdge)
+            .clearsWindowControls()
 
             ScrollView {
                 VStack(spacing: 0, content: content)

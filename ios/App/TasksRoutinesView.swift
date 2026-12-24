@@ -43,7 +43,13 @@ struct TasksRoutinesView: View {
     /// The page column's width: the header folds as the desktop's does
     /// (the side panel, 476 pt, takes its share).
     @Environment(\.automationsPageWidth) private var columnWidth
-    private var pageWidth: CGFloat { columnWidth - (desktop && (pausedOpen || panelRoutine != nil) ? 476.5 : 0) }
+    private var pageWidth: CGFloat { columnWidth - (sidePaneDocked ? Self.sidePaneWidth + 0.5 : 0) }
+    private static let sidePaneWidth: CGFloat = 476
+    @Environment(\.desktopShell) private var shell
+    private var sidePaneOpen: Bool { desktop && (pausedOpen || panelRoutine != nil) }
+    /// Beside the page where both fit; in a narrower window the pane takes
+    /// the page's place until it is closed.
+    private var sidePaneDocked: Bool { sidePaneOpen && shell?.docksPane(Self.sidePaneWidth) != false }
     /// The run logs' bot (RoutineLogs.tsx keeps it in the logs).
     @State private var logBotId: String?
     @State private var confirmClearLogs = false
@@ -361,9 +367,11 @@ struct TasksRoutinesView: View {
                 section = .routines
                 quickSlot = AutomationsSlot(at: RoutineScheduleForm.nextHour())
             } label: {
-                DesktopHeaderButtonLabel(labelled: true, accent: true) {
+                // a narrow page keeps the room for "› Run logs"
+                let labelled = !(fit.stacked && section == .logs)
+                DesktopHeaderButtonLabel(labelled: labelled, accent: true) {
                     DesktopIconView(icon: .plus, size: 15)
-                    Text("New")
+                    if labelled { Text("New") }
                 }
             }
             .buttonStyle(.plain)
@@ -477,6 +485,62 @@ struct TasksRoutinesView: View {
         .accessibilityIdentifier(id)
     }
 
+    private var desktopLogSearch: some View {
+        HStack(spacing: 8) {
+            DesktopIconView(icon: .search, size: 14).foregroundStyle(Theme.textSecondary)
+            TextField(String(localized: "Search run logs"), text: $query)
+                .font(Theme.font(12))
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .accessibilityIdentifier("routines-logs-search")
+        }
+        .padding(.horizontal, 12)
+        .frame(minWidth: 180, idealWidth: 180, maxWidth: .infinity, minHeight: 34)
+        .background(RoundedRectangle(cornerRadius: 8).fill(dtheme.panel))
+        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(dtheme.hairline.opacity(0.5), lineWidth: 1))
+    }
+
+    @ViewBuilder
+    private func desktopLogFilters(_ routineChoices: [(id: String, name: String)]) -> some View {
+        desktopSelect(RoutineRunWording.status(statusFilter), selection: Binding(get: { statusFilter }, set: { statusFilter = $0; logLimit = 50 }), id: "routines-status-filter") {
+            ForEach(RoutineRunStatusFilter.allCases, id: \.self) { filter in
+                Text(verbatim: RoutineRunWording.status(filter)).tag(filter)
+            }
+        }
+        if routineChoices.count > 1 {
+            desktopSelect(routineChoices.first { $0.id == routineFilter }?.name ?? String(localized: "All routines"),
+                          selection: Binding(get: { routineFilter }, set: { routineFilter = $0; logLimit = 50 }), id: "routines-routine-filter") {
+                Text("All routines").tag(String?.none)
+                ForEach(routineChoices, id: \.id) { choice in Text(verbatim: choice.name).tag(String?.some(choice.id)) }
+            }
+        }
+        if desktopLogBots.count > 1 {
+            desktopSelect(desktopLogBots.first { $0.id == logBotId }?.name ?? String(localized: "All bots"),
+                          selection: $logBotId, id: "routines-bot-filter") {
+                Text("All bots").tag(String?.none)
+                ForEach(desktopLogBots, id: \.id) { bot in Text(verbatim: bot.name).tag(String?.some(bot.id)) }
+            }
+        }
+        desktopSelect(periodLabel(logPeriod), selection: Binding(get: { logPeriod }, set: { logPeriod = $0; logLimit = 50 }), id: "routines-period-filter") {
+            ForEach([RoutineRunLog.Period.all, .day, .week, .month], id: \.self) { period in
+                Text(verbatim: periodLabel(period)).tag(period)
+            }
+        }
+        Button { confirmClearLogs = true } label: {
+            Text("Clear logs")
+                .font(Theme.font(12))
+                .foregroundStyle(Theme.textPrimary)
+                .padding(.horizontal, 12)
+                .frame(height: 34)
+                .background(RoundedRectangle(cornerRadius: 8).fill(dtheme.panel))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(dtheme.hairline.opacity(0.5), lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .disabled(runs.isEmpty)
+        .opacity(runs.isEmpty ? 0.4 : 1)
+        .accessibilityIdentifier("routines-clear-logs")
+    }
+
     private var desktopLogs: some View {
         let shown = filteredRuns.filter { logBotId == nil || $0.botId == logBotId }
         let routineChoices = RoutineRunLog.routineChoices(botFilter.runs(runs))
@@ -487,56 +551,15 @@ struct TasksRoutinesView: View {
                     Text("Recent saved runs across your bots. Open a run for its result, error, and execution thread.")
                         .font(Theme.font(12)).foregroundStyle(Theme.textSecondary)
                 }
-                HStack(spacing: 8) {
+                ViewThatFits(in: .horizontal) {
                     HStack(spacing: 8) {
-                        DesktopIconView(icon: .search, size: 14).foregroundStyle(Theme.textSecondary)
-                        TextField(String(localized: "Search run logs"), text: $query)
-                            .font(Theme.font(12))
-                            .textInputAutocapitalization(.never)
-                            .autocorrectionDisabled()
-                            .accessibilityIdentifier("routines-logs-search")
+                        desktopLogSearch
+                        desktopLogFilters(routineChoices)
                     }
-                    .padding(.horizontal, 12)
-                    .frame(minWidth: 180, maxWidth: .infinity, minHeight: 34)
-                    .background(RoundedRectangle(cornerRadius: 8).fill(dtheme.panel))
-                    .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(dtheme.hairline.opacity(0.5), lineWidth: 1))
-                    desktopSelect(RoutineRunWording.status(statusFilter), selection: Binding(get: { statusFilter }, set: { statusFilter = $0; logLimit = 50 }), id: "routines-status-filter") {
-                        ForEach(RoutineRunStatusFilter.allCases, id: \.self) { filter in
-                            Text(verbatim: RoutineRunWording.status(filter)).tag(filter)
-                        }
+                    VStack(alignment: .leading, spacing: 8) {
+                        desktopLogSearch
+                        PanelFlow(spacing: 8, lineSpacing: 8) { desktopLogFilters(routineChoices) }
                     }
-                    if routineChoices.count > 1 {
-                        desktopSelect(routineChoices.first { $0.id == routineFilter }?.name ?? String(localized: "All routines"),
-                                      selection: Binding(get: { routineFilter }, set: { routineFilter = $0; logLimit = 50 }), id: "routines-routine-filter") {
-                            Text("All routines").tag(String?.none)
-                            ForEach(routineChoices, id: \.id) { choice in Text(verbatim: choice.name).tag(String?.some(choice.id)) }
-                        }
-                    }
-                    if desktopLogBots.count > 1 {
-                        desktopSelect(desktopLogBots.first { $0.id == logBotId }?.name ?? String(localized: "All bots"),
-                                      selection: $logBotId, id: "routines-bot-filter") {
-                            Text("All bots").tag(String?.none)
-                            ForEach(desktopLogBots, id: \.id) { bot in Text(verbatim: bot.name).tag(String?.some(bot.id)) }
-                        }
-                    }
-                    desktopSelect(periodLabel(logPeriod), selection: Binding(get: { logPeriod }, set: { logPeriod = $0; logLimit = 50 }), id: "routines-period-filter") {
-                        ForEach([RoutineRunLog.Period.all, .day, .week, .month], id: \.self) { period in
-                            Text(verbatim: periodLabel(period)).tag(period)
-                        }
-                    }
-                    Button { confirmClearLogs = true } label: {
-                        Text("Clear logs")
-                            .font(Theme.font(12))
-                            .foregroundStyle(Theme.textPrimary)
-                            .padding(.horizontal, 12)
-                            .frame(height: 34)
-                            .background(RoundedRectangle(cornerRadius: 8).fill(dtheme.panel))
-                            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(dtheme.hairline.opacity(0.5), lineWidth: 1))
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(runs.isEmpty)
-                    .opacity(runs.isEmpty ? 0.4 : 1)
-                    .accessibilityIdentifier("routines-clear-logs")
                 }
                 if routineFilter != nil {
                     HStack(spacing: 8) {
@@ -595,6 +618,23 @@ struct TasksRoutinesView: View {
         }
     }
 
+    /// The paused list or the open routine, at the right of the page.
+    @ViewBuilder
+    private var sidePane: some View {
+        if pausedOpen {
+            desktopPausedPanel
+        } else if let routine = panelRoutine.flatMap({ open in routines.first { $0.id == open.id } ?? open }) {
+            DesktopRoutinePanel(
+                routine: routine, runs: runs,
+                close: { panelRoutine = nil },
+                changed: { await reload() },
+                openRun: { open($0) },
+                openEditor: { editor = .edit($0) },
+                duplicate: { duplicating = $0 }
+            )
+        }
+    }
+
     private func periodLabel(_ period: RoutineRunLog.Period) -> String {
         switch period {
         case .all: String(localized: "Any time")
@@ -619,24 +659,23 @@ struct TasksRoutinesView: View {
                 if desktop { desktopHeader }
                 pageContent
             }
-            if desktop, pausedOpen {
+            if sidePaneDocked {
                 Rectangle().fill(Theme.hairline).frame(width: 0.5)
-                desktopPausedPanel
-                    .frame(width: 476)
+                AnyView(sidePane)
+                    .frame(width: Self.sidePaneWidth)
                     .transition(.move(edge: .trailing))
-            } else if desktop, let routine = panelRoutine.flatMap({ open in routines.first { $0.id == open.id } ?? open }) {
-                Rectangle().fill(Theme.hairline).frame(width: 0.5)
-                DesktopRoutinePanel(
-                    routine: routine, runs: runs,
-                    close: { panelRoutine = nil },
-                    changed: { await reload() },
-                    openRun: { open($0) },
-                    openEditor: { editor = .edit($0) },
-                    duplicate: { duplicating = $0 }
-                )
-                .frame(width: 476)
-                .transition(.move(edge: .trailing))
             }
+        }
+        .overlay {
+            if sidePaneOpen, !sidePaneDocked {
+                AnyView(sidePane)
+                    .background(dtheme.app)
+                    .transition(.move(edge: .trailing))
+            }
+        }
+        .desktopSidePane(width: sidePaneDocked ? Self.sidePaneWidth : nil) {
+            pausedOpen = false
+            panelRoutine = nil
         }
         .navigationTitle(automations ? "Routines" : "Threads & Routines")
         .toolbar(desktop ? .hidden : .automatic, for: .navigationBar)

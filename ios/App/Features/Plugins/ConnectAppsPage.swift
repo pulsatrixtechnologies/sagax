@@ -1048,6 +1048,7 @@ struct ConnectAppsMain: View {
         }
         // the window's close button sits at the top right (`pr-9`)
         .padding(.trailing, desktop ? 20 : 0)
+        .clearsWindowControls()
     }
 
     /// The one search with the sort inside it, then Bot templates and

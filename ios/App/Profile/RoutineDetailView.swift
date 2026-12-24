@@ -30,6 +30,7 @@ struct RoutineTitleBar<Trailing: View>: View {
         }
         .padding(.horizontal, Theme.Metric.screenEdge)
         .padding(.top, 6)
+        .clearsWindowControls()
     }
 }
 

@@ -147,6 +147,7 @@ struct SettingsPage<Trailing: View, Content: View>: View {
         .padding(.leading, SettingsMetrics.headerInset)
         .padding(.trailing, SettingsMetrics.headerInset)
         .padding(.top, SettingsMetrics.headerInset)
+        .clearsWindowControls()
     }
 }
 

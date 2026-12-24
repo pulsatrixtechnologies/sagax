@@ -470,6 +470,7 @@ struct ComputerView: View {
         }
         // the shell puts the bar on the page margin (#4101): no inner edge
         .frame(height: Theme.Metric.glassLarge)
+        .clearsWindowControls()
     }
 
     private var moreMenu: some View {

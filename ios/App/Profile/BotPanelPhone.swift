@@ -331,6 +331,7 @@ private struct PhoneBotPanelContent: View {
         }
         .padding(.horizontal, Theme.PhonePanel.margin)
         .padding(.top, Theme.PhonePanel.barCentre - Theme.Metric.glassLarge / 2)
+        .clearsWindowControls()
         .contentShape(Rectangle())
         .contextMenu { panelLayoutActions }
         .background {

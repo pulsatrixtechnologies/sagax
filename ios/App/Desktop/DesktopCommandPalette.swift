@@ -20,6 +20,7 @@ enum DesktopPaletteAction: Sendable {
 
 struct DesktopCommandPalette: View {
     @Environment(\.desktopTheme) private var theme
+    @ObservedObject private var keyboard = DesktopKeyboard.shared
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var model: DesktopShellModel
     @State private var query = DesktopCommandPalette.parityQuery
@@ -124,14 +125,22 @@ struct DesktopCommandPalette: View {
                 if entries.indices.contains(cursor) { activate(entries[cursor]) }
             }
             .accessibilityIdentifier("desktop-palette-field")
-            // Visible close on iPad (no keyboard footer): esc chip closes.
+            // Visible close on iPad (no keyboard footer): the esc chip with a
+            // keyboard, an x without one.
             Button(action: close) {
-                Text(verbatim: "esc")
-                    .font(theme.font(11))
-                    .foregroundStyle(theme.inkSecondary)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
-                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(theme.hairline.opacity(0.4), lineWidth: 1))
+                if keyboard.present {
+                    Text(verbatim: "esc")
+                        .font(theme.font(11))
+                        .foregroundStyle(theme.inkSecondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(theme.hairline.opacity(0.4), lineWidth: 1))
+                } else {
+                    DesktopIconView(icon: .x, size: 16)
+                        .foregroundStyle(theme.inkSecondary)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Close"))
@@ -222,7 +231,7 @@ struct DesktopCommandPalette: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .frame(height: 21)
                         }
-                        if !item.shortcut.isEmpty {
+                        if !item.shortcut.isEmpty, keyboard.present {
                             HStack(spacing: 4) { ForEach(item.shortcut, id: \.self) { keycap($0) } }
                                 .padding(.leading, 12)
                         }

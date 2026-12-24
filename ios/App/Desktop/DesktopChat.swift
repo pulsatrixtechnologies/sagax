@@ -14,8 +14,6 @@ import CompanionCore
 struct DesktopChatChrome {
     /// The bot panel is open (its own top bar then holds Export and Close).
     var panelOpen: Bool
-    /// The panel is docked beside the chat (1024 pt and wider).
-    var panelDocked: Bool
     /// The Inspector is open beside the chat.
     var inspectorOpen = false
     var togglePanel: () -> Void
@@ -69,11 +67,10 @@ struct DesktopChatColumn: View {
 
     var body: some View {
         GeometryReader { geometry in
-            // The window is this column plus the sidebar (and a docked panel):
-            // the Inspector docks from 1024, as the bot panel does.
-            let window = geometry.size.width + DesktopShellRules.sidebarWidth + (model.panelOpen && model.panelDocked ? model.panelWidth : 0)
-            let docksInspector = inspectorOpen && window >= DesktopShellRules.dockMinWidth
-            let chatWidth = geometry.size.width - (docksInspector ? Self.inspectorWidth : 0)
+            // beside the chat where both fit (the sidebar on its rail if it
+            // must), else in the chat's place, always right of the sidebar
+            let docksInspector = inspectorOpen && model.docksPane(Self.inspectorWidth)
+            let chatWidth = max(0, geometry.size.width - (docksInspector ? Self.inspectorWidth : 0))
             HStack(spacing: 0) {
                 chatStack(width: chatWidth, totalWidth: geometry.size.width)
                     .frame(width: chatWidth)
@@ -85,13 +82,12 @@ struct DesktopChatColumn: View {
             }
             .overlay(alignment: .trailing) {
                 if inspectorOpen && !docksInspector {
-                    // below 1024 the Inspector covers the whole window row
-                    // (InspectorPanel.tsx `max-lg:absolute inset-0`)
                     AnyView(DesktopInspectorPanel(threadId: chat.threadId) { toggleInspector() })
-                        .frame(width: window)
+                        .frame(width: geometry.size.width)
                         .transition(.move(edge: .trailing))
                 }
             }
+            .desktopSidePane(width: docksInspector ? Self.inspectorWidth : nil) { toggleInspector() }
         }
         .onValueChange(of: model.panelOpen) { open in
             if open { inspectorOpen = false }
@@ -123,9 +119,6 @@ struct DesktopChatColumn: View {
         .environment(\.desktopWideCap, DesktopChatMetrics.wideCap(column: column))
         .environment(\.desktopChat, DesktopChatChrome(
             panelOpen: model.panelOpen && (chat.isBot || chat.opensGroupPanel),
-            // the shell docks the panel at 1024: this column is then
-            // the window less the sidebar and the panel
-            panelDocked: model.panelOpen && model.panelDocked,
             inspectorOpen: inspectorOpen,
             togglePanel: { model.togglePanel() },
             showPanel: { tab in model.showPanel(tab) },
@@ -401,29 +394,21 @@ struct DesktopChatHeader: View {
     }
 
     var body: some View {
-        ZStack(alignment: .top) {
-            HStack {
-                Spacer(minLength: 0)
-                Group {
-                    if let bot {
-                        botChatHeader(bot: bot)
-                    } else {
-                        groupOrPersonPill
-                    }
+        DesktopChatHeaderRow {
+            Group {
+                if let bot {
+                    botChatHeader(bot: bot)
+                } else {
+                    groupOrPersonPill
                 }
-                Spacer(minLength: 0)
             }
             // the 40 pt pill centred in the 56 pt bar
             .padding(.top, 8)
-            // Desktop centres the header in at most 60% of the top bar (#2141).
-            .frame(maxWidth: .infinity)
-            .padding(.horizontal, 80)
 
             // The desktop keeps More options in the chat bar with the panel
             // docked too (1376x1032 panel-details reference: x 1012).
             Group {
                 HStack(spacing: 8) {
-                    Spacer(minLength: 0)
                     if bot != nil {
                         // `data-chat-bot-panel`: PanelRight on the round button, lit while the panel is open
                         DesktopRoundButton(systemImage: "sidebar.right", label: panelOpen ? "Close the bot panel" : "Open the bot panel",
@@ -471,8 +456,22 @@ struct DesktopChatHeader: View {
     /// the title gives way first, then the name. [M-20261209-044]
     private func nameAndLabel(bot: Bot) -> some View {
         let tag = bot.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text(verbatim: bot.name)
+        // whole when both fit; else the title keeps the room of a few letters
+        // and its ellipsis: beside a long name it was cut in its first letter
+        return ViewThatFits(in: .horizontal) {
+            pillWords(bot.name, tag, cut: false)
+            pillWords(bot.name, tag, cut: true)
+        }
+        .font(theme.font(14, .medium))
+        .foregroundColor(theme.ink)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("desktop-bot-header-text")
+    }
+
+    private func pillWords(_ name: String, _ tag: String, cut: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(verbatim: name)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .layoutPriority(1)
@@ -481,13 +480,9 @@ struct DesktopChatHeader: View {
                 Text(verbatim: tag)
                     .lineLimit(1)
                     .truncationMode(.tail)
+                    .frame(minWidth: cut ? min(56, CGFloat(tag.count) * 9) : nil, alignment: .leading)
             }
         }
-        .font(theme.font(14, .medium))
-        .foregroundColor(theme.ink)
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("desktop-bot-header-text")
     }
 
     /// Group / person pill: mascot stack, name, chevron (pre-#2141 layout).
@@ -531,6 +526,31 @@ struct DesktopChatHeader: View {
     private var inspectorAllowed: Bool {
         guard showInspector, case let .bot(bot) = chat else { return false }
         return session.surfaceGate.allows(.inspector, bot: session.state.bot(bot.id) ?? bot)
+    }
+}
+
+/// The name pill and the round buttons of the chat header: the pill centred
+/// in the column, moved toward the start then shortened when a long name or
+/// a narrow column would put it under the buttons.
+private struct DesktopChatHeaderRow: Layout {
+    private static let edge: CGFloat = 16
+    private static let gap: CGFloat = 8
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(.unspecified) }
+        return CGSize(width: proposal.width ?? sizes.map(\.width).reduce(0, +), height: sizes.map(\.height).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard subviews.count == 2 else { return }
+        let buttons = subviews[1].sizeThatFits(.unspecified)
+        let end = bounds.maxX - buttons.width
+        subviews[1].place(at: CGPoint(x: end, y: bounds.minY), proposal: ProposedViewSize(buttons))
+        let room = max(0, end - Self.gap - bounds.minX - Self.edge)
+        let ideal = subviews[0].sizeThatFits(.unspecified)
+        let pill = CGSize(width: min(ideal.width, room), height: ideal.height)
+        let x = min(bounds.midX - pill.width / 2, end - Self.gap - pill.width)
+        subviews[0].place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(pill))
     }
 }
 

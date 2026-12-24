@@ -167,7 +167,8 @@ private struct DesktopTeamCanvas: View {
         GeometryReader { geometry in
             let sections = self.sections
             let tiles = TeamCanvasLayout.layout(sections)
-            let fitted = TeamCanvasLayout.fit(tiles, width: geometry.size.width, height: geometry.size.height)
+            // the teams end above the hint and the zoom buttons
+            let fitted = TeamCanvasLayout.fit(tiles, width: geometry.size.width, height: max(1, geometry.size.height - 56))
             let current = view ?? fitted
             ZStack(alignment: .topLeading) {
                 AnyView(dotGrid(current))

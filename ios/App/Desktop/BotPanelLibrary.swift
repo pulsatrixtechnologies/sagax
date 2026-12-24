@@ -32,7 +32,6 @@ struct BotPanelLibrary: View {
     @Environment(\.desktopTheme) private var theme
     @EnvironmentObject private var session: Session
     let bot: Bot
-    let docked: Bool
 
     @State private var view: BotPanelLibraryView = .files
 
@@ -95,7 +94,7 @@ struct BotPanelLibrary: View {
     private var content: some View {
         switch view {
         case .files:
-            AnyView(BotPanelFiles(bot: bot, docked: docked))
+            AnyView(BotPanelFiles(bot: bot))
         case .skills:
             AnyView(BotPanelSkills(bot: bot))
                 .padding(.top, 8)

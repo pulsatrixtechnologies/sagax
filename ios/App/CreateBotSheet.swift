@@ -386,6 +386,7 @@ struct CreateBotSheet: View {
         .padding(.trailing, 17.33)
         .padding(.top, 17.33)
         .frame(height: 59.6, alignment: .top)
+        .clearsWindowControls()
     }
 
     private var nameField: some View {

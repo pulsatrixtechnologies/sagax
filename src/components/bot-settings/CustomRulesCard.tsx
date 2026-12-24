@@ -430,36 +430,39 @@ export function CustomRulesCard({ bot }: { bot?: Pick<Bot, "id" | "name"> & Part
               {rule.compiled && !rule.compiled.recognized && <span className="text-ink-secondary" data-custom-rule-model="">{t("customRules.unrecognizedShort")}</span>}
             </div>
           </div>
-          <span className={cn(behaviorText, rule.behavior === "deny" ? "text-danger" : rule.behavior === "allow" ? "text-success" : "text-ink-secondary")}>
-            {t(CUSTOM_BEHAVIOR_LABEL[rule.behavior])}
-          </span>
-          <div className="flex items-center gap-0.5">
-            <label className="flex items-center gap-1 px-1 text-[12px] text-ink-secondary" title={t("customRules.toggle")}>
-              <input
-                type="checkbox"
-                aria-label={t("customRules.toggle")}
-                checked={rule.enabled}
-                onChange={(event) => update(rule, { enabled: event.target.checked })}
-              />
-            </label>
-            <button
-              type="button"
-              aria-label={t("customRules.edit")}
-              title={t("customRules.edit")}
-              onClick={() => setEditing(rule.id)}
-              className={iconButton}
-            >
-              <Pencil size={14} />
-            </button>
-            <button
-              type="button"
-              aria-label={t("customRules.remove")}
-              title={t("customRules.remove")}
-              onClick={() => remove(rule)}
-              className={cn(iconButton, "hover:bg-danger/10 hover:text-danger")}
-            >
-              <Trash2 size={14} />
-            </button>
+          {/* there, the controls go under the choice when the two do not fit side by side */}
+          <div className="flex flex-wrap items-start gap-x-3 max-sm:col-span-3 sm:contents">
+            <span className={cn(behaviorText, rule.behavior === "deny" ? "text-danger" : rule.behavior === "allow" ? "text-success" : "text-ink-secondary")}>
+              {t(CUSTOM_BEHAVIOR_LABEL[rule.behavior])}
+            </span>
+            <div className="flex items-center gap-0.5 max-sm:ml-auto">
+              <label className="flex items-center gap-1 px-1 text-[12px] text-ink-secondary" title={t("customRules.toggle")}>
+                <input
+                  type="checkbox"
+                  aria-label={t("customRules.toggle")}
+                  checked={rule.enabled}
+                  onChange={(event) => update(rule, { enabled: event.target.checked })}
+                />
+              </label>
+              <button
+                type="button"
+                aria-label={t("customRules.edit")}
+                title={t("customRules.edit")}
+                onClick={() => setEditing(rule.id)}
+                className={iconButton}
+              >
+                <Pencil size={14} />
+              </button>
+              <button
+                type="button"
+                aria-label={t("customRules.remove")}
+                title={t("customRules.remove")}
+                onClick={() => remove(rule)}
+                className={cn(iconButton, "hover:bg-danger/10 hover:text-danger")}
+              >
+                <Trash2 size={14} />
+              </button>
+            </div>
           </div>
           <div className="col-span-3 -mt-2 empty:hidden"><OutsideWordRuleSwitch rule={rule} onSaved={load} onError={setError} /></div>
         </div>

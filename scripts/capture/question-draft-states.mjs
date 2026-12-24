@@ -44,7 +44,14 @@ try {
         const open = async (which, extra = {}) => {
           const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2 });
           page.on("pageerror", (error) => console.error(`page error ${which}: ${error.message}`));
-          await page.goto(`${base}?${new URLSearchParams({ case: which, lang, skin: skin.id, width: String(width), ...extra })}`, { waitUntil: "load" });
+          const url = `${base}?${new URLSearchParams({ case: which, lang, skin: skin.id, width: String(width), ...extra })}`;
+          // a busy machine can drop the first answer while it still bundles
+          for (let tries = 1; ; tries += 1) {
+            try { await page.goto(url, { waitUntil: "load" }); break; } catch (error) {
+              if (tries === 4) throw error;
+              await page.waitForTimeout(2_000);
+            }
+          }
           await page.waitForSelector("[data-pinned-body]", { timeout: 60_000 });
           await page.evaluate(() => document.fonts.ready);
           return page;

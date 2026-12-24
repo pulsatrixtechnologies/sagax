@@ -70,6 +70,7 @@ struct DuetPrimaryPage: View {
                 .transition(.move(edge: .bottom))
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .accessibilityIdentifier("duet-primary-page")
         .duetReport("page")
@@ -145,13 +146,16 @@ struct DuetPrimaryPage: View {
     /// gaps give or take it, never the parts.
     private func content(room: CGFloat) -> some View {
         let k = max(0.12, 1 + room / 274)
-        func gap(_ height: CGFloat) -> some View { Color.clear.frame(minHeight: 6, maxHeight: height * k) }
+        // the last space gives way first: the bot does not move when a line comes under it
+        func gap(_ height: CGFloat) -> some View { Color.clear.frame(minHeight: 6, maxHeight: height * k).layoutPriority(1) }
         return VStack(spacing: 0) {
             gap(74)
             VStack(spacing: 8) {
                 title
                     .font(palette.duetFont(25, .semibold))
                     .lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.center)
+                    // the gaps give way on a short screen, never the words
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                     .duetProbe("title")
                 why
@@ -175,7 +179,7 @@ struct DuetPrimaryPage: View {
                 if bots.count > 1 {
                     gap(49)
                     strip
-                    gap(76)
+                    Spacer(minLength: 12)
                 } else {
                     Spacer(minLength: 20)
                 }
@@ -185,7 +189,8 @@ struct DuetPrimaryPage: View {
     }
 
     private var title: Text {
-        if replaces, let name = departure?.bot.name, !bots.isEmpty { return Text("Who replaces \(name)?") }
+        // a bot that only lost the role may take it again: nobody to replace
+        if let departure, departure.reason != .unassigned, !bots.isEmpty { return Text("Who replaces \(departure.bot.name)?") }
         if bots.isEmpty { return Text("Duet starts with a bot") }
         if bots.count == 1, let only = bots.first, only.chiefOfStaff != true { return Text("\(only.name) will be your Primary Bot") }
         return Text("Choose your Primary Bot")
@@ -241,7 +246,13 @@ struct DuetPrimaryPage: View {
             let next = index + (drag.translation.width < 0 ? 1 : -1)
             if bots.indices.contains(next) { pick(bots[next]) }
         })
-        .accessibilityHidden(true)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: picked?.name ?? ""))
+        .accessibilityValue(Text("\(index + 1) of \(bots.count)"))
+        .accessibilityAdjustableAction { direction in
+            let next = index + (direction == .increment ? 1 : -1)
+            if bots.indices.contains(next) { pick(bots[next]) }
+        }
     }
 
     @ViewBuilder private var words: some View {
@@ -250,11 +261,13 @@ struct DuetPrimaryPage: View {
                 Text(verbatim: picked.name)
                     .font(palette.duetFont(23, .semibold))
                     .lineLimit(1).minimumScaleFactor(0.7)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(verbatim: DuetRules.duty(picked))
                     .font(palette.duetFont(15)).lineSpacing(1.5)
                     .foregroundStyle(palette.textSecondary.color)
                     .multilineTextAlignment(.center)
                     .lineLimit(2, reservesSpace: true)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: 300)
             }
             .padding(.horizontal, 24)

@@ -273,6 +273,7 @@ struct ChatListView: View {
                 searchHits = hits
             }
         }
+        .accessibilityHidden(duet.request != nil)
         // the page that asks for a Primary Bot covers everything, Settings and
         // the conversations pushed over the home included
         .overlay {

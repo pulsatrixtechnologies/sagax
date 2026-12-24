@@ -5711,9 +5711,9 @@ select optgroup {
      shoulder (104.8, 131.7) on the near wing and its rim.
    Still off screen; the hidden window pauses every animation (above). */
 svg[data-owl-motion="breath"] {
-  /* two steps between keyframes, about 14 a second (#10188): a breath moves the
-     drawing by under 2 %, and the window is not composed again on every frame */
-  animation: owl-breathe 3.4s steps(2, end) var(--owl-motion-delay, 0s) infinite;
+  /* the breath stays continuous: the cost that mattered was the blurred filter
+     around it (#10188), and that is gone with the still shadow element */
+  animation: owl-breathe 3.4s linear var(--owl-motion-delay, 0s) infinite;
 }
 svg[data-owl-motion="working"] {
   animation: owl-working-bounce calc(1s / 6) linear var(--owl-motion-delay, 0s) infinite;

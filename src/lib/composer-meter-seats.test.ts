@@ -1,10 +1,10 @@
 // Where the context's ring and the plan's stand (#10385): the layout's own
-// seats, the places saved before the two were apart, and the round trip that
-// writes nothing while neither was moved.
+// seats, the places saved before the two were apart, and what an edit of the
+// bar SAVES: nothing about the two while neither was moved or hidden.
 import { describe, expect, it } from "vitest";
 
-import { meterSeats, seatedZone, unseatedZone } from "./composer-meter-seats";
-import { hideInZone, moveInZone, setComposerSide } from "./ui-layout/draft";
+import { editMessageBar, meterSeats, seated, seatedZone } from "./composer-meter-seats";
+import { hideInZone, moveInZone, restoreInZone, setComposerSide } from "./ui-layout/draft";
 import { stepComposerItem } from "./ui-layout/bot-panel-order";
 import { defaultUiLayout, parseUiLayout } from "./ui-layout/preference";
 import { composerBarIds, type UiLayoutV1, type ZoneLayout } from "./ui-layout/types";
@@ -61,35 +61,151 @@ describe("what was saved for the pill that held both", () => {
   });
 });
 
-describe("a save", () => {
-  const saved = [
-    zone(), zone({ order: ["plus", "research", "model", "usage", "voice"], left: 2 }), zone({ order: ["usage", "plus", "model", "voice"], left: 2 }),
-    zone({ order: ["plus", "model", "voice", "usage"] }), zone({ usagePlacement: "above" }), zone({ order: ["plus", "model", "voice"], hidden: ["usage"] }),
-    zone({ order: ["plus", "usage", "voice"], hidden: ["model"] }), zone({ order: ["voice", "model", "usage", "plus"], left: 0 }), zone({ order: ["model", "plus", "usage", "voice"], left: 3 }),
-  ];
-  it.each(["one", "two"] as const)("writes back what was there while neither was moved or hidden (%s)", (meter) => {
-    for (const before of saved) {
-      const after = unseatedZone(seatedZone(before, meter), meter);
-      expect([line(seatedZone(after, meter)), [...after.hidden]]).toEqual([line(seatedZone(before, meter)), before.hidden]);
-      expect(after.order).not.toContain("context");
-    }
+/** Every order of `ids`. */
+const orders = (ids: readonly string[]): string[][] => (ids.length < 2 ? [[...ids]] : ids.flatMap((id) => orders(ids.filter((other) => other !== id)).map((rest) => [id, ...rest])));
+
+/** Every bar a person could have saved with the pill: each order, each split,
+ * each place of the pill (in the bar, above, under), one button hidden or none. */
+const EVERY_SAVED: ZoneLayout[] = [[], ["plus"], ["model"], ["usage"], ["voice"]].flatMap((hidden) =>
+  orders(["plus", "model", "usage", "voice"].filter((id) => !hidden.includes(id))).flatMap((order) =>
+    Array.from({ length: order.length + 1 }, (_, left) => left).flatMap((left) =>
+      (["inBar", "above", "below"] as const).map((usagePlacement) => ({ order, hidden, left, usagePlacement })))));
+/** The bars with the pill at each place of its own, the other buttons as the app has them. */
+const PILL_PLACES: ZoneLayout[] = EVERY_SAVED.filter(({ order, hidden, left }) => {
+  const others = order.filter((id) => id !== "usage");
+  return !hidden.some((id) => id !== "usage") && others.join() === "plus,model,voice" && order.slice(0, left).filter((id) => id !== "usage").join() === "plus";
+});
+
+const LAYOUTS = Object.values(INTERFACE_LAYOUTS).filter((layout) => ["sagax", "claude", "grok", "dots"].includes(layout.id));
+
+describe("what an edit of the bar saves", () => {
+  it("the table covers every place of the pill, in the four layouts", () => {
+    expect(LAYOUTS.map((layout) => layout.composer.meter).sort()).toEqual(["one", "one", "one", "two"]);
+    expect(PILL_PLACES.filter((place) => place.usagePlacement === "inBar").map(line)).toEqual(expect.arrayContaining([
+      "usage plus | model voice", "plus usage | model voice", "plus | usage model voice", "plus | model usage voice", "plus | model voice usage",
+    ]));
+    expect(EVERY_SAVED.length).toBeGreaterThan(600);
   });
 
-  it("Claude's untouched bar leaves the shared order as it was, so the other layouts keep theirs", () => {
-    expect(unseatedZone(seatedZone(zone(), "two"), "two")).toEqual(zone());
+  describe.each(LAYOUTS.map((layout) => [layout.id, layout.composer] as const))("%s", (_id, composer) => {
+    const { meter } = composer;
+    const ids = composerBarIds(composer);
+    const places = (at: UiLayoutV1) => { const view = seated(at, meter).zones.composerBar; return [line(view), [...view.hidden].sort(), view.usagePlacement]; };
+
+    it("an edit that changes nothing gives back the very same layout", () => {
+      for (const before of EVERY_SAVED) {
+        const layout = withBar(before);
+        for (const id of ["plus", "model", "usage", "voice", "context"]) {
+          expect(editMessageBar(layout, meter, id, (view) => view)).toBe(layout);
+          expect(editMessageBar(layout, meter, id, (view) => moveInZone(view, "composerBar", id, bar(view).order.indexOf(id)))).toBe(layout);
+        }
+      }
+    });
+
+    it("the context or the plan moved away and back is saved as it was", () => {
+      for (const before of EVERY_SAVED) {
+        const layout = withBar(before);
+        for (const id of ["context", "usage"]) for (const delta of [-1, 1] as const) {
+          const away = editMessageBar(layout, meter, id, (view) => stepComposerItem(view, id, delta, ids), layout);
+          if (away === layout) continue;
+          const back = editMessageBar(away, meter, id, (view) => stepComposerItem(view, id, -delta as -1 | 1, ids), layout);
+          if (places(back)[0] === places(layout)[0]) expect(bar(back)).toEqual(before);
+        }
+      }
+    });
+
+    it("moving or hiding another button leaves the two unwritten, and the plan on its side of the field", () => {
+      let moves = 0;
+      let written = 0;
+      for (const before of EVERY_SAVED) {
+        const layout = withBar(before);
+        for (const id of ["plus", "model", "voice"]) {
+          const edits = [
+            (view: UiLayoutV1) => stepComposerItem(view, id, -1, ids), (view: UiLayoutV1) => stepComposerItem(view, id, 1, ids),
+            (view: UiLayoutV1) => hideInZone(view, "composerBar", id), (view: UiLayoutV1) => restoreInZone(view, "composerBar", id),
+          ];
+          for (const edit of edits) {
+            const saved = editMessageBar(layout, meter, id, edit);
+            if (saved === layout) continue;
+            const after = bar(saved);
+            const side = ({ order, left = 0 }: ZoneLayout) => (order.includes("usage") ? order.indexOf("usage") < left : "hidden");
+            moves++;
+            if ([...after.order, ...after.hidden].includes("context")) {
+              // Only a plan the person HAD placed, where the order left would now read as unplaced:
+              // written, it stays put here, and a layout with one ring draws what it would have drawn.
+              written++;
+              expect([meter, side(bar(seated(saved, meter)))]).toEqual(["two", side(bar(seated(layout, meter)))]);
+              expect(meterSeats([after.order.slice(0, after.left), after.order.slice(after.left)]).paired).toBe(true);
+            }
+            expect([line(before), id, side(after)]).toEqual([line(before), id, side(before)]);
+            // the buttons nobody touched keep their order
+            const rest = (order: readonly string[]) => order.filter((entry) => entry !== id && entry !== "usage" && entry !== "context");
+            expect(rest(after.order)).toEqual(rest(before.order));
+          }
+        }
+      }
+      expect(moves).toBeGreaterThan(1_000);
+      expect(written / moves).toBeLessThan(meter === "two" ? 0.02 : 1e-9);
+    });
+
+    it("every press of an arrow moves the other button on screen, or it is at the end", () => {
+      for (const before of EVERY_SAVED) for (const id of ["plus", "model", "voice"].filter((entry) => ids.includes(entry) && before.order.includes(entry))) {
+        const layout = withBar(before);
+        const after = editMessageBar(layout, meter, id, (view) => stepComposerItem(view, id, 1, ids));
+        const view = bar(seated(layout, meter));
+        const others = view.order.slice(view.order.indexOf(id) + 1).filter((entry) => ids.includes(entry) && entry !== "context");
+        if (after === layout) expect(others.filter((entry) => entry !== "usage")).toEqual([]);
+        else expect(line(bar(seated(after, meter)))).not.toBe(line(view));
+      }
+    });
+  });
+
+  // the reviewer's case: "Done" with nothing moved brought the plan back to the right
+  it("Claude: a pill saved left of the field stays there when another button moves", () => {
+    const left = withBar(zone({ order: ["plus", "usage", "model", "voice"], left: 2 }));
+    const moved = editMessageBar(left, "two", "voice", (view) => stepComposerItem(view, "voice", -1));
+    expect(line(bar(moved))).toBe("plus usage | voice model");
+    expect(line(bar(seated(moved, "one")))).toBe("plus context usage | voice model");
+  });
+
+  it("Claude: a pill saved at the end stays at the end when the voice button passes it", () => {
+    const end = withBar(zone({ order: ["plus", "model", "voice", "usage"] }));
+    const moved = editMessageBar(end, "two", "voice", (view) => stepComposerItem(view, "voice", 1));
+    expect(line(bar(seated(moved, "two")))).toBe("plus | model context usage voice");
+    expect(line(bar(seated(moved, "one")))).toBe("plus | model context usage voice");
+  });
+
+  it("Claude: moving voice, the model or + leaves the plan unplaced, and the other layouts with one ring", () => {
+    const step = (id: string, delta: -1 | 1) => editMessageBar(withBar(zone()), "two", id, (view) => stepComposerItem(view, id, delta));
+    const seen = ([["voice", -1], ["model", 1], ["model", -1], ["plus", 1]] as const).map(([id, delta]) => {
+      const after = step(id, delta);
+      const one = bar(seated(after, "one"));
+      expect(meterSeats([one.order.slice(0, one.left), one.order.slice(one.left)]).paired).toBe(true);
+      return [line(bar(after)), line(bar(seated(after, "two"))), line(one)];
+    });
+    expect(seen).toEqual([
+      ["plus | voice model usage", "plus usage | voice model context", "plus | voice model context usage"],
+      ["plus | voice model usage", "plus usage | voice model context", "plus | voice model context usage"],
+      ["plus model | usage voice", "plus usage model context | voice", "plus model | context usage voice"],
+      [" | plus model usage voice", "usage | plus model context voice", " | plus model context usage voice"],
+    ]);
   });
 
   it("keeps each one's own place and its own hiding once the person chose", () => {
-    const seated = withBar(seatedZone(zone(), "one"));
-    const hidden = unseatedZone(bar(hideInZone(seated, "composerBar", "context")), "one");
+    const edit = (id: string, change: (view: UiLayoutV1) => UiLayoutV1, from = withBar(zone())) => editMessageBar(from, "one", id, change);
+    const hidden = bar(edit("context", (view) => hideInZone(view, "composerBar", "context")));
     expect([line(hidden), hidden.hidden]).toEqual(["plus | model usage voice", ["context"]]);
-    const planHidden = unseatedZone(bar(hideInZone(seated, "composerBar", "usage")), "one");
+    const planHidden = bar(edit("usage", (view) => hideInZone(view, "composerBar", "usage")));
     expect([line(planHidden), planHidden.hidden]).toEqual(["plus | model context voice", ["usage"]]);
-    const moved = unseatedZone(bar(moveInZone(seated, "composerBar", "context", 0)), "one");
+    const moved = bar(edit("context", (view) => moveInZone(view, "composerBar", "context", 0)));
     expect(line(moved)).toBe("context plus | model usage voice");
     // read back from storage, they are where they were left
     const read = parseUiLayout(JSON.stringify(withBar(moved)));
     expect(line(seatedZone(bar(read), "one"))).toBe("context plus | model usage voice");
+    // shown again after the hidden pill, one of the two alone
+    const pillHidden = withBar(zone({ order: ["plus", "model", "voice"], hidden: ["usage"] }));
+    const shown = bar(edit("usage", (view) => restoreInZone(view, "composerBar", "usage"), pillHidden));
+    expect([line(shown), shown.hidden]).toEqual(["plus | model voice usage", ["context"]]);
   });
 });
 

@@ -182,10 +182,12 @@ it("lists Research beside the + where the layout offers it, and nowhere else by 
   expect(ids(sagax)).toEqual(["plus", "field", "model", "context", "usage", "voice"]);
   // the plan at the start of the box, the context beside the model (#10385)
   expect(ids(claude)).toEqual(["plus", "research", "usage", "field", "model", "context", "voice"]);
+  // the plan keeps its seat while Research passes it, and nothing of it is saved
   flushSync(() => messageBarItems(getUiLayout(), claude.composer)[1]!.down!());
-  expect(ids(claude)).toEqual(["plus", "usage", "research", "field", "model", "context", "voice"]);
-  flushSync(() => messageBarItems(getUiLayout(), claude.composer)[2]!.down!());
   expect(ids(claude)).toEqual(["plus", "usage", "field", "research", "model", "context", "voice"]);
+  expect(getUiLayout().zones.composerBar).toMatchObject({ order: ["plus", "research", "model", "usage", "voice"], left: 1 });
+  flushSync(() => messageBarItems(getUiLayout(), claude.composer)[3]!.up!());
+  expect(ids(claude)).toEqual(["plus", "research", "usage", "field", "model", "context", "voice"]);
 });
 
 it.each([
@@ -231,4 +233,17 @@ it("shows, hides and moves the context and the plan apart, and writes nothing of
   flushSync(() => item(claude.composer, "context").toggle());
   flushSync(() => item(claude.composer, "usage").toggle());
   expect([item(claude.composer, "context").hidden, item(claude.composer, "usage").hidden]).toEqual([false, true]);
+});
+
+it("Claude: moving voice, the model or + saves that button alone, and the layouts with one ring keep the plan where it was (#10385)", () => {
+  for (const [id, move, order, left] of [["voice", "up", ["plus", "research", "voice", "model", "usage"], 2], ["model", "down", ["plus", "research", "voice", "model", "usage"], 2], ["plus", "up", null, 0]] as const) {
+    flushSync(() => setUiLayout(defaultUiLayout()));
+    const item = messageBarItems(getUiLayout(), claude.composer).find((entry) => entry.id === id)!;
+    if (!order) { expect(item[move]).toBeUndefined(); continue; }
+    flushSync(() => item[move]!());
+    expect(getUiLayout().zones.composerBar).toMatchObject({ order, left, hidden: [] });
+    expect(messageBarItems(getUiLayout(), sagax.composer).map((entry) => entry.id)).toEqual(["plus", "field", "voice", "model", "context", "usage"]);
+  }
+  // the model last, only the context it carries is past it: no arrow that does nothing
+  expect(messageBarItems(getUiLayout(), claude.composer).find((entry) => entry.id === "voice")!.down).toBeUndefined();
 });

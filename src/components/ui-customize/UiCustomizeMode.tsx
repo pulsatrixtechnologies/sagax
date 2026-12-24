@@ -31,7 +31,7 @@ import {
   subscribeUiLayout,
 } from "@/lib/ui-layout/preference";
 import { mergeSidebarSections } from "@/lib/ui-layout/sidebar-order";
-import { seated, unseated } from "@/lib/composer-meter-seats";
+import { editMessageBar, seated } from "@/lib/composer-meter-seats";
 import { stepComposerItem, stepInList } from "@/lib/ui-layout/bot-panel-order";
 import { defaultPositions, pieces, positions, savePositions, type Piece, type Position, type PositionDraft } from "@/lib/compact-positions";
 import { composerBarIds, type UiLayoutV1, type UsagePlacement, type ZoneId } from "@/lib/ui-layout/types";
@@ -91,7 +91,11 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
     setChanges(current => ({ ...current, [id]: value }));
   }, []);
   const [active, setActive] = useState(false);
-  const [draft, setDraft] = useState<UiLayoutV1>(() => cloneLayout(getUiLayout()));
+  // The draft keeps the saved layout's own form; `draft` below shows the
+  // context and the plan where this layout seats them (composer-meter-seats.ts).
+  const [saved, setDraft] = useState<UiLayoutV1>(() => cloneLayout(getUiLayout()));
+  const draft = useMemo(() => (active ? seated(saved, meter) : saved), [active, saved, meter]);
+  const [origin, setOrigin] = useState(saved);
   const [dragging, setDragging] = useState<{ zoneId: ZoneId; id: string } | null>(null);
   const [selected, setSelected] = useState<UiSelection | null>(null);
 
@@ -109,22 +113,23 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
     if (selected !== undefined) setSelected(selected);
     if (!active) {
       setChanges({});
-      // the context and the plan take their place in the draft, so both can move
-      setDraft(seated(cloneLayout(getUiLayout()), meter));
+      const from = cloneLayout(getUiLayout());
+      setOrigin(from);
+      setDraft(from);
       setDragging(null);
     }
     setActive(true);
-  }, [active, meter]);
+  }, [active]);
 
   const select = useCallback((next: UiSelection | null) => setSelected(next), []);
 
   const save = useCallback(() => {
     savePositions(changes);
-    setUiLayout(unseated(draft, meter));
+    setUiLayout(saved);
     setDragging(null);
     setSelected(null);
     setActive(false);
-  }, [draft, changes, meter]);
+  }, [saved, changes]);
 
   const cancel = useCallback(() => {
     setDraft(cloneLayout(getUiLayout()));
@@ -152,10 +157,12 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
       if (!ok) return;
       // Reset draft to defaults while staying in mode so the person can Save or keep editing.
       if (compact) setChanges(defaultPositions());
-      setDraft((current) => seated(resetLayoutDraft(current), meter));
+      const from = resetLayoutDraft(saved);
+      setOrigin(from);
+      setDraft(from);
       setDragging(null);
     });
-  }, [confirm, compact, meter]);
+  }, [confirm, compact, saved]);
 
   useEffect(() => {
     if (typeof document === "undefined") return;
@@ -184,26 +191,18 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey, true);
   }, [active]);
 
-  const hide = useCallback((zoneId: ZoneId, id: string) => {
-    setDraft((current) => hideInZone(current, zoneId, id));
-  }, []);
-  const restore = useCallback((zoneId: ZoneId, id: string) => {
-    setDraft((current) => restoreInZone(current, zoneId, id));
-  }, []);
-  const move = useCallback((zoneId: ZoneId, id: string, toIndex: number) => {
-    setDraft((current) => moveInZone(current, zoneId, id, toIndex));
-  }, []);
-  const nudge = useCallback((zoneId: ZoneId, id: string, delta: -1 | 1) => {
-    setDraft((current) => zoneId === "composerBar"
-      ? stepComposerItem(current, id, delta, composerBarIds(composer))
-      : nudgeInZone(current, zoneId, id, delta));
-  }, [composer]);
-  const step = useCallback((zoneId: ZoneId, id: string, delta: -1 | 1, list: readonly string[]) => {
-    setDraft((current) => stepInList(current, zoneId, id, delta, list));
-  }, []);
-  const setSide = useCallback((id: string, side: "left" | "right") => {
-    setDraft((current) => setComposerSide(current, id, side));
-  }, []);
+  /** One change of a zone; the message bar's goes through its one rule. */
+  const edit = useCallback((zoneId: ZoneId, id: string, change: (layout: UiLayoutV1) => UiLayoutV1) => {
+    setDraft((current) => (zoneId === "composerBar" ? editMessageBar(current, meter, id, change, origin) : change(current)));
+  }, [meter, origin]);
+  const hide = useCallback((zoneId: ZoneId, id: string) => edit(zoneId, id, (current) => hideInZone(current, zoneId, id)), [edit]);
+  const restore = useCallback((zoneId: ZoneId, id: string) => edit(zoneId, id, (current) => restoreInZone(current, zoneId, id)), [edit]);
+  const move = useCallback((zoneId: ZoneId, id: string, toIndex: number) => edit(zoneId, id, (current) => moveInZone(current, zoneId, id, toIndex)), [edit]);
+  const nudge = useCallback((zoneId: ZoneId, id: string, delta: -1 | 1) => edit(zoneId, id, (current) => zoneId === "composerBar"
+    ? stepComposerItem(current, id, delta, composerBarIds(composer))
+    : nudgeInZone(current, zoneId, id, delta)), [edit, composer]);
+  const step = useCallback((zoneId: ZoneId, id: string, delta: -1 | 1, list: readonly string[]) => edit(zoneId, id, (current) => stepInList(current, zoneId, id, delta, list)), [edit]);
+  const setSide = useCallback((id: string, side: "left" | "right") => edit("composerBar", id, (current) => setComposerSide(current, id, side)), [edit]);
   const setPlacement = useCallback((placement: UsagePlacement) => {
     setDraft((current) => setUsagePlacement(current, placement));
   }, []);

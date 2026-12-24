@@ -7,11 +7,12 @@
 //    ring for both); a layout with two rings keeps its context beside the model.
 //  - Pill never moved: the layout's own seats. One ring after the model, or,
 //    with two, the plan at the start of the box and the context by the model.
-// A layout with one saved order serves every interface layout, so the two
-// seats are written to it only once the person moved or hid one of them:
-// `seated` gives them their place in what a surface draws or edits, and
-// `unseated` takes them out again before a save while they stand at their
-// default place.
+// One saved order serves every interface layout, so the seats are a way to
+// READ it (`seatedZone`), never something to save. The Customize mode and
+// Settings keep the saved order itself and change it through `editMessageBar`
+// alone: the context and the plan are written only by an edit of one of the
+// two (`touchesMeter`); an edit of another button moves that button, and
+// leaves the plan where the saved order had it and the context unwritten.
 import type { InterfaceLayout } from "./interface-layout";
 import type { UiLayoutV1, ZoneLayout } from "./ui-layout/types";
 
@@ -33,12 +34,12 @@ function take(zone: ZoneLayout, id: string): ZoneLayout {
 
 const sideOf = (zone: ZoneLayout, at: number) => (at < (zone.left ?? 0) ? "left" : "right");
 
-/** The plan where every saved order starts with it: the first of the right
- * side, the model aside. */
+/** The plan where no person put it, by the saved order alone: beside the
+ * model on the right side, as every order starts, or first there. */
 function planAtDefault(zone: ZoneLayout): boolean {
   const at = zone.order.indexOf("usage");
   const left = zone.left ?? 0;
-  return at >= left && (zone.usagePlacement ?? "inBar") === "inBar" && zone.order.slice(left, at).every((id) => id === "model");
+  return at >= left && (zone.usagePlacement ?? "inBar") === "inBar" && (at === left || zone.order[at - 1] === "model");
 }
 
 function planToStart(zone: ZoneLayout): ZoneLayout {
@@ -49,10 +50,9 @@ function planToStart(zone: ZoneLayout): ZoneLayout {
   return insert(without, "usage", without.order[at] === "research" && at < left ? at + 1 : at, "left");
 }
 
-function planToDefault(zone: ZoneLayout): ZoneLayout {
-  const without = take(zone, "usage");
-  const left = without.left ?? 0;
-  return insert(without, "usage", without.order[left] === "model" ? left + 1 : left, "right");
+function contextByModel(zone: ZoneLayout): ZoneLayout {
+  const model = zone.order.indexOf("model");
+  return insert(zone, "context", model < 0 ? zone.left ?? 0 : model + 1, model < 0 ? "right" : sideOf(zone, model));
 }
 
 /** The zone with the context at its place. */
@@ -63,29 +63,66 @@ export function seatedZone(zone: ZoneLayout, meter: Meter): ZoneLayout {
     const at = zone.order.indexOf("usage");
     return insert(zone, "context", at, sideOf(zone, at));
   }
-  const placed = planAtDefault(zone) ? planToStart(zone) : zone;
-  const model = placed.order.indexOf("model");
-  return model < 0
-    ? insert(placed, "context", placed.left ?? 0, "right")
-    : insert(placed, "context", model + 1, sideOf(placed, model));
+  return contextByModel(planAtDefault(zone) ? planToStart(zone) : zone);
 }
+
+const sidesOf = ({ order, left = 0 }: ZoneLayout) => [order.slice(0, left), order.slice(left)];
 
 const same = (a: ZoneLayout, b: ZoneLayout) =>
   (a.left ?? 0) === (b.left ?? 0) && a.order.join() === b.order.join() && [...a.hidden].sort().join() === [...b.hidden].sort().join();
 
-/** The zone without what `seatedZone` would add back as it stands. */
-export function unseatedZone(zone: ZoneLayout, meter: Meter): ZoneLayout {
-  if (!zone.order.includes("context") && !zone.hidden.includes("context")) return zone;
-  const bare = { ...take(zone, "context"), hidden: zone.hidden.filter((id) => id !== "context") };
-  const plain = meter === "two" && bare.order.includes("usage") ? [planToDefault(bare), bare] : [bare];
-  return plain.find((candidate) => same(seatedZone(candidate, meter), zone)) ?? zone;
-}
-
 const withBar = (layout: UiLayoutV1, bar: ZoneLayout): UiLayoutV1 =>
   bar === layout.zones.composerBar ? layout : { ...layout, zones: { ...layout.zones, composerBar: bar } };
 
+/** The layout as a surface draws and lists it: both at their place. */
 export const seated = (layout: UiLayoutV1, meter: Meter): UiLayoutV1 => withBar(layout, seatedZone(layout.zones.composerBar, meter));
-export const unseated = (layout: UiLayoutV1, meter: Meter): UiLayoutV1 => withBar(layout, unseatedZone(layout.zones.composerBar, meter));
+
+/** The one answer to "did the person move or hide the context or the plan?". */
+const touchesMeter = (id: string) => id === "context" || id === "usage";
+
+const withoutContext = (zone: ZoneLayout): ZoneLayout => ({ ...take(zone, "context"), hidden: zone.hidden.filter((id) => id !== "context") });
+
+/** The other buttons as they now stand, with the plan the layout seats back
+ * after the button the saved order had it after, still read as unplaced. */
+function withPlanKept(others: ZoneLayout, saved: ZoneLayout): ZoneLayout {
+  const left = others.left ?? 0;
+  const after = (id: string | undefined) => insert(others, "usage", Math.max(left, id === undefined ? left : others.order.indexOf(id) + 1), "right");
+  const kept = after(saved.order.slice(saved.left ?? 0, saved.order.indexOf("usage")).findLast((id) => others.order.indexOf(id) >= left));
+  return planAtDefault(kept) ? kept : after("model");
+}
+
+/** One change of the message bar in the SAVED layout, as the person makes it
+ * on the seated one (`change`: a step, a drop, a side, hide or show of `id`).
+ * An edit of the context or the plan writes both where they then stand. Any
+ * other edit steps over the seats and saves only the button it moved; once
+ * alone, a plan the person HAD placed can stand where an unplaced one would:
+ * there too both are written, so it stays put.
+ * `origin`: the layout this run of edits began with; back where it had them,
+ * the two are not moved. */
+export function editMessageBar(layout: UiLayoutV1, meter: Meter, id: string, change: (seated: UiLayoutV1) => UiLayoutV1, origin?: UiLayoutV1): UiLayoutV1 {
+  const saved = layout.zones.composerBar;
+  const view = seated(layout, meter);
+  let bar = change(view).zones.composerBar;
+  if (same(bar, view.zones.composerBar)) return layout;
+  if (touchesMeter(id)) {
+    if (origin && same(seatedZone(origin.zones.composerBar, meter), bar)) return withBar(layout, { ...bar, ...origin.zones.composerBar, usagePlacement: bar.usagePlacement });
+    // side by side in a layout with one ring: the plan's place says it all
+    const bare = withoutContext(bar);
+    return withBar(layout, meter === "one" && same(seatedZone(bare, meter), bar) ? bare : bar);
+  }
+  if (view === layout) return withBar(layout, bar);
+  const free = meter === "two" && planAtDefault(saved);
+  const others = (zone: ZoneLayout) => (free ? take(withoutContext(zone), "usage") : withoutContext(zone));
+  while (same(others(bar), others(view.zones.composerBar))) {
+    const further = change(withBar(layout, bar)).zones.composerBar;
+    if (same(further, bar)) return layout;
+    bar = further;
+  }
+  const kept = others(bar);
+  if (free) return withBar(layout, withPlanKept(kept, saved));
+  const placed = contextByModel(kept);
+  return withBar(layout, meter === "two" && planAtDefault(kept) && meterSeats(sidesOf(placed)).paired ? placed : kept);
+}
 
 export interface MeterSeats {
   /** The plan and the context stand side by side: a layout with one ring draws them as one. */

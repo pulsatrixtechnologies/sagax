@@ -14,7 +14,7 @@ enum DuetFont {
     private static let available = UIFont(name: "SchibstedGrotesk-Regular", size: 12) != nil
 
     static func font(_ size: CGFloat, _ weight: Font.Weight = .regular, scale: Double = 1) -> Font {
-        let points = (size * scale * 2).rounded() / 2
+        let points = (size * CGFloat(scale) * 2).rounded() / 2
         guard available else { return .system(size: points, weight: weight) }
         let value: Double = switch weight {
         case .medium: 500
@@ -38,7 +38,7 @@ enum DuetFont {
     /// largest ordinary sizes the layout's one-line rows would stop holding a name.
     static func scale(_ size: DynamicTypeSize) -> Double {
         let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
-        let value = UIFontMetrics(forTextStyle: .body).scaledValue(for: 100, compatibleWith: traits) / 100
+        let value = Double(UIFontMetrics(forTextStyle: .body).scaledValue(for: 100, compatibleWith: traits)) / 100
         return min(1.6, max(0.85, value))
     }
 }
@@ -151,8 +151,8 @@ struct DuetButton: View {
 struct DuetMenuGlyph: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 5.2) {
-            ForEach([18.5, 18.5, 11.0].indices, id: \.self) { index in
-                Capsule().frame(width: [18.5, 18.5, 11.0][index], height: 1.7)
+            ForEach(0..<3, id: \.self) { line in
+                Capsule().frame(width: line == 2 ? 11 : 18.5, height: 1.7)
             }
         }
         .frame(width: 19, alignment: .leading)

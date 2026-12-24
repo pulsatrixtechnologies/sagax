@@ -360,8 +360,7 @@ struct ThemeRoot: ViewModifier {
     @Environment(\.dynamicTypeSize) private var typeSize
 
     func body(content: Content) -> some View {
-        var palette = store.palette(deviceDark: scheme == .dark, botAccent: prefs.botAccent)
-        if palette.id.isDuet { palette.textScale = DuetFont.scale(typeSize) }
+        let palette = sized(store.palette(deviceDark: scheme == .dark, botAccent: prefs.botAccent))
         let typeface = store.typeface(deviceDark: scheme == .dark)
         ThemeRuntime.palette = palette
         ThemeRuntime.typeface = typeface
@@ -382,6 +381,14 @@ struct ThemeRoot: ViewModifier {
             .preferredColorScheme(store.pinnedScheme)
             .onAppear { ThemeUIKit.apply(palette) }
             .onValueChange(of: palette) { ThemeUIKit.apply($0) }
+    }
+
+    /// Duet's face follows the person's text size.
+    private func sized(_ palette: SkinPalette) -> SkinPalette {
+        guard palette.id.isDuet else { return palette }
+        var next = palette
+        next.textScale = DuetFont.scale(typeSize)
+        return next
     }
 }
 

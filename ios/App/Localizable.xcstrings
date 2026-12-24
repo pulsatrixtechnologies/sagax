@@ -126225,6 +126225,16 @@
         }
       }
     },
+    "No bot has that name.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun bot ne porte ce nom."
+          }
+        }
+      }
+    },
     "Turn on Duet with %@": {
       "localizations": {
         "fr": {

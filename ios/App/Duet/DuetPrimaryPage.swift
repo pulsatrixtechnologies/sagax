@@ -356,7 +356,7 @@ struct DuetPrimaryPage: View {
             ScrollView {
                 LazyVStack(spacing: 0) {
                     if found.isEmpty {
-                        Text("No bot matches this search.").font(palette.duetFont(15)).foregroundStyle(palette.textSecondary.color).padding(.top, 40)
+                        Text("No bot has that name.").font(palette.duetFont(15)).foregroundStyle(palette.textSecondary.color).padding(.top, 40)
                     }
                     ForEach(found) { bot in
                         Button {

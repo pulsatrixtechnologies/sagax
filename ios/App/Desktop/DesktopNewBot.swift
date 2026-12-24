@@ -53,7 +53,6 @@ struct DesktopNewBotModal: View {
                     }
                 }
                 .frame(width: min(760, geometry.size.width - 48))
-                .frame(maxHeight: geometry.size.height - 48)
                 .background(theme.panel)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(theme.hairline.opacity(0.4), lineWidth: 1))
@@ -61,6 +60,9 @@ struct DesktopNewBotModal: View {
                 // focus ring means something to a keyboard only
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(keyboard.present ? theme.focus : .clear, lineWidth: 1.5))
                 .shadow(color: .black.opacity(0.45), radius: 40, y: 30)
+                // around the window, not a maximum height on it: a frame with
+                // a maximum takes all the height it is offered
+                .padding(.vertical, 24)
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
         }

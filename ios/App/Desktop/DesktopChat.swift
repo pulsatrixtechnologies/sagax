@@ -470,8 +470,22 @@ struct DesktopChatHeader: View {
     /// the title gives way first, then the name. [M-20261209-044]
     private func nameAndLabel(bot: Bot) -> some View {
         let tag = bot.title.trimmingCharacters(in: .whitespacesAndNewlines)
-        return HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text(verbatim: bot.name)
+        // whole when both fit; else the title keeps the room of a few letters
+        // and its ellipsis: beside a long name it was cut in its first letter
+        return ViewThatFits(in: .horizontal) {
+            pillWords(bot.name, tag, cut: false)
+            pillWords(bot.name, tag, cut: true)
+        }
+        .font(theme.font(14, .medium))
+        .foregroundColor(theme.ink)
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("desktop-bot-header-text")
+    }
+
+    private func pillWords(_ name: String, _ tag: String, cut: Bool) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(verbatim: name)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .layoutPriority(1)
@@ -480,13 +494,9 @@ struct DesktopChatHeader: View {
                 Text(verbatim: tag)
                     .lineLimit(1)
                     .truncationMode(.tail)
+                    .frame(minWidth: cut ? min(56, CGFloat(tag.count) * 9) : nil, alignment: .leading)
             }
         }
-        .font(theme.font(14, .medium))
-        .foregroundColor(theme.ink)
-        .fixedSize(horizontal: false, vertical: true)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("desktop-bot-header-text")
     }
 
     /// Group / person pill: mascot stack, name, chevron (pre-#2141 layout).

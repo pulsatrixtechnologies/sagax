@@ -33,7 +33,10 @@ describe("ToolActivity", () => {
       nameOf: (id: string) => (id === "b1" ? "Wren" : undefined),
       defaultOpen: true,
     }));
-    expect(html).toContain(">Coordinated Wren<");
+    // #10445: the last word carries the chevron, so the label is two text
+    // runs in the markup; both words must still render.
+    expect(html).toContain(">Coordinated ");
+    expect(html).toContain(">Wren<");
     expect(html).toContain('aria-expanded="true"');
     expect(html).toContain("tool-step-detail");
     // 2026-11-02: the detail names the tool in words; the raw id is only in
@@ -89,7 +92,9 @@ describe("ToolActivity", () => {
     const render = (ok?: boolean, live = false) => renderToStaticMarkup(createElement(ToolActivity, { tool: { name: "Read", ok }, live, defaultOpen: true }));
     expect(render(undefined, true)).toContain('data-phase="running"');
     expect(render(undefined, true)).toContain("thinking-shimmer");
-    expect(render(undefined, true)).toContain(">Reading a file<");
+    // #10445: two text runs, last word with the chevron.
+    expect(render(undefined, true)).toContain(">Reading a ");
+    expect(render(undefined, true)).toContain(">file<");
     expect(render(undefined, true)).toContain("Waiting for the tool to finish");
     // historical incomplete receipt after a restart: no shimmer, "No result"
     expect(render()).toContain('data-phase="unverified"');
@@ -99,7 +104,9 @@ describe("ToolActivity", () => {
     expect(render()).not.toContain("thinking-shimmer");
     expect(render(false)).toContain('data-phase="failed"');
     expect(render(false)).toContain("text-danger");
-    expect(render(false)).toContain(">Could not read a file<");
+    // #10445: two text runs, last word with the chevron.
+    expect(render(false)).toContain(">Could not read a ");
+    expect(render(false)).toContain(">file<");
     // a failed call with no text says so, never "nothing was recorded" (#1189)
     expect(render(false)).toContain("The tool failed and returned no error message.");
     expect(render(false)).not.toContain("No output was recorded");

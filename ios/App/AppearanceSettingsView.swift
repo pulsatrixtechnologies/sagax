@@ -70,6 +70,9 @@ struct AppearanceSettingsView: View {
             }
             SettingsFooter(text: "Black is the phone's own look. The other skins are the computer's, with the same colours.")
 
+            // the desktop's App icon row
+            AppIconSettingsCard()
+
             // the thread switch and what is hidden from the home (WP6)
             SidebarAppearanceSettings()
 

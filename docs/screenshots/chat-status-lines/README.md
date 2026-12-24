@@ -30,3 +30,19 @@ stays readable.
 - `before-sagax-light.png` / `after-sagax-light.png`
 - `before-reference-light.png` / `after-reference-light.png`
 - `before-dots-light.png` / `after-dots-light.png`
+
+## Chevron alone under a full label (#10445)
+
+At 390 px a plain status row whose label filled the line left the chevron
+alone on the next line. `zoom-<before|after>-<fr|en>-390.png` crop the
+coordination band of the step-rows gallery (light skin, device scale 2):
+before, the chevron sits alone under « révision en cours »; after, the last
+word carries the chevron and the two drop together (« cours » and the
+chevron on the second line). English at 390 px keeps its single line with the
+chevron after the last word, before and after alike.
+
+`zoom-<before|after>-1440.png` are the same crop at 1440 px: the row stays on
+one line with the chevron after the label, unchanged. The full 1440 px
+captures differ only by text antialiasing where the label became two text
+runs; the measured boxes are the same (label x/y and chevron x identical
+within 0.1 px).

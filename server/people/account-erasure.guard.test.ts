@@ -75,6 +75,7 @@ const LEDGER: Record<string, string> = {
   "server/connectors/hosts/claude-host.ts": "folder",
   "server/connectors/hosts/test-host.ts": "nothing",
   "server/connectors/registry.ts": "connectors",
+  "server/contacts/store.ts": "folder",
   "server/data/sheet.ts": "deletion bot",
   "server/data/tools.ts": "deletion bot",
   "server/decision-log.ts": "kept:decisions",

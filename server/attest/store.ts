@@ -35,8 +35,6 @@ const deviceSchema = z.object({
 const fileSchema = z.object({ version: z.literal(1), devices: z.array(deviceSchema) });
 
 export interface AppAttestStore {
-  /** Account deletion: every attested device of this person. */
-  forgetPerson(person: string): void;
   list(person: string): AttestedDevice[];
   find(person: string, keyId: string): AttestedDevice | undefined;
   add(person: string, device: Omit<AttestedDevice, "counter" | "registeredAt" | "lastAssertedAt">): AttestedDevice;
@@ -98,10 +96,6 @@ export function createAppAttestStore(dataDir: string, now: () => number = Date.n
       while (next.length > MAX_ATTESTED_KEYS_PER_PERSON) next.shift();
       save(who, next);
       return { ...device };
-    },
-    forgetPerson(person) {
-      const who = key(person);
-      if (PERSON.test(who)) save(who, []);
     },
     accept(person, keyId, counter) {
       const who = needPerson(person);

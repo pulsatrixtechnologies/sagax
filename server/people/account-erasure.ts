@@ -91,7 +91,7 @@ export interface PersonStores {
   customRules: Forgets;
   botEvents: Forgets;
   botWizard: Forgets & { remove(botId: string): void };
-  appAttest: Forgets;
+  appAttest: { removePerson(person: string): void };
   securityKeys: Forgets;
   claudeArtifacts: Forgets;
   cloudAgents: Forgets;
@@ -297,7 +297,7 @@ export const PERSON_PLACES: readonly PersonPlace[] = [
   { id: "owner-approvals", path: "owner-approvals.json", erase: (person, stores) => stores.ownerApprovals.forgetPerson(person.id) },
   { id: "custom-rules", path: "custom-approval-rules.json", erase: (person, stores) => stores.customRules.forgetPerson(person.id) },
   { id: "bot-events", path: "bot-event-subscriptions.json", erase: (person, stores) => stores.botEvents.forgetPerson(person.id) },
-  { id: "app-attest", path: "app-attest/<id>.json", erase: (person, stores) => stores.appAttest.forgetPerson(person.id) },
+  { id: "app-attest", path: "app-attest/<id>.json", erase: (person, stores) => stores.appAttest.removePerson(person.id) },
   { id: "security-keys", path: "security-keys.json", erase: (person, stores) => stores.securityKeys.forgetPerson(person.id) },
   { id: "github-credentials", path: "github-credentials.enc", erase: (person, stores) => stores.githubCredentials.forgetPerson(person.id) },
   { id: "grok-bridge", path: "grok-bridge.json", erase: (person, stores) => stores.grokBridge.forgetPerson(person.id) },

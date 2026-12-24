@@ -87,6 +87,8 @@ function PillHarness() {
 }
 
 let headerBottom = 0;
+/** Width of the floating copy. 0 uses a wide card, so phone layout stays off. */
+let phoneWidth = 0;
 /** The card's scrollport: how much it holds and how much of it shows. */
 let scrollport: { holds: number; shows: number } | undefined;
 
@@ -102,6 +104,7 @@ beforeEach(() => {
   reopenApproval(key);
   setLocale("en");
   headerBottom = 0;
+  phoneWidth = 0;
   scrollport = undefined;
   vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
   container = document.createElement("div");
@@ -115,6 +118,7 @@ beforeEach(() => {
     if (this.matches("[data-chat-header-bar]")) return box({ top: 0, right: 720, bottom: headerBottom, left: 0 });
     if (this.matches("[data-approval-surface-body]")) return box(CONTENT);
     if (this.matches("[data-approval-fallback]")) return box(CONTENT, 360);
+    if (this.matches("[data-inline-approval]") && this.closest("[data-approval-fallback]")) return new DOMRect(16, 200, phoneWidth || 704, 240);
     if (this.closest("[data-inline-approval]") && !this.closest("[data-approval-fallback]")) return new DOMRect(0, -500, 200, 80);
     return original.call(this);
   });
@@ -208,5 +212,32 @@ describe("the floating approval surface clears message text", () => {
     mount(createElement(Harness));
     await act(async () => {});
     expect(container.querySelector("[data-approval-fallback]")!.classList.contains("transition-none")).toBe(true);
+  });
+
+  // #10228: at phone width the floating card lists the three answers one per
+  // row with Allow once on top (a reversed column: the DOM order never
+  // changes), and the row stays pinned over the card's scrollport.
+  it("keeps the three answers on the floating card at phone width, Allow once first", async () => {
+    phoneWidth = 360;
+    mount(createElement(Harness));
+    await act(async () => {});
+    const surface = container.querySelector<HTMLElement>("[data-approval-fallback]")!;
+    const buttons = surface.querySelector<HTMLElement>("[data-approval-buttons]")!;
+    expect(buttons.className).toContain("sticky");
+    const answers = buttons.querySelector<HTMLElement>("[data-allow-first]")!;
+    expect(answers.className).toContain("flex-col-reverse");
+    expect(Array.from(answers.querySelectorAll("button"), (node) => node.textContent)).toEqual(["Deny", "Always allow", "Allow once"]);
+    const thread = [...container.querySelectorAll<HTMLElement>("[data-approval-buttons]")].find((node) => !node.closest("[data-approval-fallback]"));
+    expect(thread?.querySelector("[data-allow-first]")).toBeNull();
+    expect(Array.from(thread?.querySelectorAll("button") ?? [], (node) => node.textContent)).toEqual(["Deny", "Always allow", "Allow once"]);
+  });
+
+  it("keeps Deny, Always allow, Allow once on a wide floating card", async () => {
+    phoneWidth = 704;
+    mount(createElement(Harness));
+    await act(async () => {});
+    const surface = container.querySelector<HTMLElement>("[data-approval-fallback]")!;
+    expect(surface.querySelector("[data-allow-first]")).toBeNull();
+    expect(Array.from(surface.querySelectorAll("[data-approval-buttons] button"), (node) => node.textContent)).toEqual(["Deny", "Always allow", "Allow once"]);
   });
 });

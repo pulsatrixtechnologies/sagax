@@ -88,8 +88,12 @@ export function WindowHeaderPill({ children, label }: { children: ReactNode; lab
  * The pill's text, as the reference app draws it (#4093, the owner's side
  * by side of 2026-11-12; #4163, 2026-11-13): "Name · Title" on ONE line,
  * 14/20 medium, the name, the dot and the title in the same primary ink.
- * The title gives way first: it ends in its own ellipsis, then the name
- * does. The whole name and title show on hover, one per line.
+ * The name is kept whole and the title gives way (#10218): the title takes
+ * what the name leaves and ends in its ellipsis; with no room for a few of
+ * its letters, the dot and the title leave together (they wrap to a second
+ * line the box does not show), so no dot is ever left alone. A name longer
+ * than the line ends in its own ellipsis. The whole name and title show on
+ * hover, one per line.
  */
 export function PillName({ name, label, className = cn("text-left", CHAT_PILL_TEXT_CLASS), nameSlot, labelSlot }: {
   name: string;
@@ -104,10 +108,16 @@ export function PillName({ name, label, className = cn("text-left", CHAT_PILL_TE
 }) {
   const tag = label?.trim();
   return (
-    <span data-bot-header-text="" title={pillNameTooltip(name, tag)} className={cn("flex min-w-0 items-baseline gap-1 whitespace-nowrap", className)}>
-      <span data-bot-header-name="" className="block min-w-0 max-w-full shrink truncate">{nameSlot ?? name}</span>
-      {tag && <span aria-hidden="true" className="shrink-0">·</span>}
-      {tag && <span data-bot-header-label="" className="block min-w-0 shrink-[2] truncate">{labelSlot ?? tag}</span>}
+    <span data-bot-header-text="" title={pillNameTooltip(name, tag)} className={cn("flex h-[1lh] min-w-0 flex-wrap items-baseline gap-x-1 overflow-hidden whitespace-nowrap", className)}>
+      <span data-bot-header-name="" className="block min-w-0 max-w-full truncate">{nameSlot ?? name}</span>
+      {tag && (
+        // The basis is what the title needs to stay on the line: three ems, or
+        // less than its own width for a title shorter than that.
+        <span data-bot-header-tag="" className="flex min-w-0 max-w-max grow items-baseline gap-1" style={{ flexBasis: `min(3em, ${tag.length / 4}em)` }}>
+          <span aria-hidden="true" className="shrink-0">·</span>
+          <span data-bot-header-label="" className="block min-w-0 truncate">{labelSlot ?? tag}</span>
+        </span>
+      )}
     </span>
   );
 }

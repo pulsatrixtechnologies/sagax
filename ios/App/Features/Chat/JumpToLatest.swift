@@ -68,7 +68,7 @@ final class BottomFollow: ObservableObject {
         observations.append(view.observe(\.contentOffset, options: [.new]) { [weak self] scroll, _ in
             MainActor.assumeIsolated {
                 self?.check(scroll)
-                Self.rescueBlank(scroll)
+                self?.rescueBlank(scroll)
             }
         })
         // LazyVStack grows contentSize as rows appear. While following, pin
@@ -80,7 +80,7 @@ final class BottomFollow: ObservableObject {
                 self?.restoreAfterSizeChange(scroll)
                 // drawn rows shorter than their estimates can leave the
                 // offset past the content without the offset moving
-                Self.rescueBlank(scroll)
+                self?.rescueBlank(scroll)
             }
         })
         watchTextSize(view)
@@ -148,11 +148,31 @@ final class BottomFollow: ObservableObject {
     /// A scroll to the bottom computed on a lazy stack's estimated row
     /// heights can leave the offset past the content: nothing of the
     /// transcript on screen (#3992). Bring it back to the nearest resting
-    /// offset, following or not.
-    private static func rescueBlank(_ scroll: UIScrollView) {
-        if let y = TranscriptScrollPin.blankRescueOffset(geometry(scroll), userScrolling: userScrolling(scroll)) {
-            scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: false)
+    /// offset, following or not. Where SwiftUI anchors the end, only once its
+    /// layout pass is over, and if it left the screen blank: moved inside the
+    /// pass, the offset would be one more answer in it (`endAnchored`).
+    private func rescueBlank(_ scroll: UIScrollView) {
+        guard Self.blankRescue(scroll) != nil else { return }
+        guard endAnchored else { Self.bringBack(scroll); return }
+        guard !rescueWaits else { return }
+        rescueWaits = true
+        DispatchQueue.main.async { [weak self, weak scroll] in
+            MainActor.assumeIsolated {
+                self?.rescueWaits = false
+                if let scroll { Self.bringBack(scroll) }
+            }
         }
+    }
+
+    private var rescueWaits = false
+
+    private static func blankRescue(_ scroll: UIScrollView) -> CGFloat? {
+        TranscriptScrollPin.blankRescueOffset(geometry(scroll), userScrolling: userScrolling(scroll))
+    }
+
+    private static func bringBack(_ scroll: UIScrollView) {
+        guard let y = blankRescue(scroll) else { return }
+        scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: false)
     }
 
     private static func geometry(_ scroll: UIScrollView) -> TranscriptScrollGeometry {

@@ -38,12 +38,14 @@ final class BottomFollowTests: XCTestCase {
         XCTAssertEqual(scroll.contentOffset.y, 1938, "iOS 16 and a group on iPad: the model keeps the end")
     }
 
-    func testAnAnchoredTranscriptLeftBlankIsBroughtBack() {
+    func testAnAnchoredTranscriptLeftBlankIsBroughtBackOnceTheLayoutPassIsOver() async throws {
         let follow = BottomFollow()
         follow.endAnchored = true
         let scroll = transcript()
         follow.attach(scroll)
         scroll.contentOffset.y = 4000
+        XCTAssertEqual(scroll.contentOffset.y, 4000, "not from inside the pass that set it")
+        try await Task.sleep(nanoseconds: 50_000_000)
         XCTAssertEqual(scroll.contentOffset.y, 1200, "never past the content (#3992)")
     }
 }

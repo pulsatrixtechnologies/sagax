@@ -341,6 +341,12 @@ extension View {
     }
 }
 
+enum ScrollAnchorSupport {
+    /// Whether `scrollAnchorCompat` keeps the scroll view on its edge while
+    /// its content changes size.
+    static let keepsEdge: Bool = if #available(iOS 17.0, *) { true } else { false }
+}
+
 extension View {
     /// `defaultScrollAnchor(_:)` is iOS 17. Below that the scroll view starts
     /// at the top and the screens that need the bottom scroll there

@@ -967,7 +967,7 @@ struct ChatView: View {
                     .environment(\.conversationGallery, conversationGallery)
                     .environment(\.openPagePanel, openPagePanelAction)
                     .environment(\.desktopFindHit, desktopFindHit)
-                    .background(BottomFollowProbe(model: follow))
+                    .background(BottomFollowProbe(model: follow, endAnchored: desktopRoom == nil && ScrollAnchorSupport.keepsEdge))
 #if DEBUG && !STACK_MEASURE
                     // A Debug-only probe is one more layout level between the
                     // window and every transcript row, and a phone (Release)
@@ -1235,6 +1235,9 @@ struct ChatView: View {
                 ConfidentialBannerView(edge: .bottom)
             }
             composerSlot
+                // Before the transcript: a card or the "/" menu above the field
+                // keeps its own height instead of sharing the screen in halves.
+                .layoutPriority(1)
                 .background {
                     if sendingMessage, let sample = session.chatLatency, sample.matches(.busy, thread: threadId) {
                         ChatLatencyProbe(trace: sample, render: .busy, thread: threadId)

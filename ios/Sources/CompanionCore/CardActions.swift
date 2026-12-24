@@ -525,6 +525,14 @@ public enum OptionCardRules {
             && message.card?.roleTransition == nil && message.card?.requestType != "question"
     }
 
+    /// A first-run quiz still open: its choices are offered, as the desktop's
+    /// question sheet does (`OptionCard.tsx`).
+    public static func offersQuizChoices(_ message: Message) -> Bool {
+        guard isOnboardingCard(message), let card = message.card else { return false }
+        return !card.options.isEmpty && card.mascotProposal == nil && card.answered == nil
+            && card.dismissed != true && card.expired != true && card.skipped != true
+    }
+
     /// Hidden once picked, dismissed, or talked past (a later user text).
     public static func hidesOnboardingCard(_ message: Message, in transcript: [Message]) -> Bool {
         guard isOnboardingCard(message), let card = message.card else { return false }

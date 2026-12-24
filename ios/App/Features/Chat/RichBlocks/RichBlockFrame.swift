@@ -106,6 +106,7 @@ struct DesktopBlockTool: View {
                 } else {
                     Image(systemName: icon).font(.system(size: 10, weight: .medium))
                 }
+                // never broken inside a word
                 if let title { Text(title).font(theme.font(11)).lineLimit(1).fixedSize() }
             }
             .foregroundStyle(pressed ? theme.ink : theme.inkSecondary)

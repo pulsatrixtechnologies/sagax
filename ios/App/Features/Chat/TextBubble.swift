@@ -243,6 +243,17 @@ struct TextBubble: View {
                         // line within 1.5 pt of the edge wraps there, not here
                         .padding(.trailing, desktop != nil && desktopFills(mine: false) ? 1.5 : 0)
                 }
+                // The files a bot attached, under its words (the iPad's
+                // gallery below holds them with the pictures).
+                if desktop == nil, !mine {
+                    ForEach(message.fileAttachments, id: \.path) { file in
+                        TranscriptAttachmentView(
+                            attachment: file, threadId: chat.threadId,
+                            messageId: message.id, foreground: BubbleColor.theirsText
+                        )
+                        .padding(.top, 6)
+                    }
+                }
                 if desktop != nil, !mine, !message.generatedImages.isEmpty || !message.fileAttachments.isEmpty {
                     DesktopAttachmentGallery(images: message.generatedImages, files: message.fileAttachments,
                                              threadId: chat.threadId, messageId: message.id)

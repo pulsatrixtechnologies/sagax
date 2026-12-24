@@ -280,6 +280,9 @@ public struct OptionCard: Codable, Hashable, Sendable {
     public var ruleRequest: ProposalRequestMarker? = nil
     public var tighteningRequest: ProposalRequestMarker? = nil
     public var teamSetupRequest: ProposalRequestMarker? = nil
+    /// A mascot idea card: it has its own answer route, so it is never read
+    /// as a first-run quiz.
+    public var mascotProposal: ProposalRequestMarker? = nil
     /// One-time acceptable-use consent before a bot may place phone calls
     /// (`shared/phone-call-consent.ts`). Drawn as its own card, never the dock.
     public var phoneCallConsent: PhoneCallConsentCardData? = nil

@@ -243,6 +243,7 @@ final class CardActionsTests: XCTestCase {
         XCTAssertEqual(ApprovalDockRules.decision(.allowOnce, for: pending).shown, 15)
         XCTAssertEqual(ApprovalDockRules.decision(.alwaysAllowRule, for: pending).shown, 15)
         XCTAssertNil(ApprovalDockRules.decision(.deny, for: pending).shown)
+        XCTAssertNil(ApprovalDockRules.decision(.alwaysAllowRule, for: pending, whole: false).shown, "the watch, under a notification")
         XCTAssertFalse(ApprovalDockRules.answers(ApprovalDockRules.actions(for: pending, ownerOrAdmin: true, hasBot: true)).contains(.review), "no press more in the chat")
         // widgets, the lock screen, the car and a call
         XCTAssertTrue(card.readBeforeAnswer)

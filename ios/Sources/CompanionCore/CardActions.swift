@@ -450,7 +450,9 @@ public enum ApprovalDockRules {
 
     /// The respond body for one dock button (`decideRequest` in the store).
     /// `read`: the whole request was on this screen, so its print goes back.
-    public static func decision(_ choice: Choice, for pending: PendingApproval, read: Bool = false) -> ApprovalDecision {
+    /// `whole`: so was the card's text, in a block that scrolls (the dock, the
+    /// watch's card); false under a notification, which draws its start.
+    public static func decision(_ choice: Choice, for pending: PendingApproval, read: Bool = false, whole: Bool = true) -> ApprovalDecision {
         let card = pending.card
         let allow = choice != .deny
         var decision = ApprovalDecision(
@@ -462,8 +464,7 @@ public enum ApprovalDockRules {
             rememberCommand: choice == .alwaysAllowCommand,
             alwaysAllowKey: choice == .alwaysAllowTool ? card.allowKey : nil
         )
-        // the dock and the watch have the card's text whole, in a block that scrolls
-        if allow { decision.shown = card.wholeText }
+        if allow, whole { decision.shown = card.wholeText }
         if choice == .alwaysAllowRule, card.ownerRule != nil { decision.rule = "allow" }
         if choice == .alwaysAllowFolder, card.ownerRule != nil, card.ownerRuleFolder != nil {
             decision.rule = "allow"

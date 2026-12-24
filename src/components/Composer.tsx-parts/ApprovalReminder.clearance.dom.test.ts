@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
-// The floating approval copy is one opaque surface. A message it meets is
-// fully behind that surface, or fully clear of it: the chip is the header,
-// and the band grows upward by the measured gap. The transcript is not moved.
+// The floating approval copy is one opaque surface, only as tall as what it
+// shows (#10344): no band grows above it, and the paint under a line that
+// continues past the bottom edge extends down over the gap above the field.
+// The transcript is not moved.
 import { act, createElement, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
@@ -143,22 +144,16 @@ afterEach(() => {
 });
 
 describe("the floating approval surface clears message text", () => {
-  it("grows one opaque band over a cut line and keeps Always allow", async () => {
+  it("stays only as tall as its content over a cut line and keeps Always allow", async () => {
     mount(createElement(Harness));
-    await vi.waitFor(() => {
-      expect(container.querySelector("[data-approval-clearance]")).not.toBeNull();
-    });
+    await act(async () => {});
+    // #10344: no empty band grows above the request, even over a cut line.
+    expect(container.querySelector("[data-approval-clearance]")).toBeNull();
     const surface = container.querySelector<HTMLElement>("[data-approval-fallback]")!;
+    expect(surface.style.marginTop).toBe("");
+    expect(surface.style.paddingBottom).toBe("");
+    expect(textCutBySurface(CUT, CONTENT)).toBe(true);
     const reminder = container.querySelector<HTMLElement>("[data-approval-reminder]")!;
-    const clearance = container.querySelector<HTMLElement>("[data-approval-clearance]")!;
-    const lift = Number.parseFloat(clearance.style.height);
-    const painted: SurfaceBox = { ...CONTENT, top: CONTENT.top - lift };
-    expect(lift).toBeGreaterThan(0);
-    expect(surface.style.marginTop).toBe(`${-lift}px`);
-    expect(textCutBySurface(CUT, painted)).toBe(false);
-    expect(textCutBySurface(ABOVE, painted)).toBe(false);
-    expect(CUT.top).toBeGreaterThanOrEqual(painted.top);
-    expect(ABOVE.bottom).toBeLessThanOrEqual(painted.top);
     expect(reminder.closest("[data-approval-fallback]")).toBe(surface);
     expect(container.querySelectorAll("[data-approval-reminder]")).toHaveLength(1);
     expect(reminder.className).toContain("w-full");
@@ -185,8 +180,6 @@ describe("the floating approval surface clears message text", () => {
     expect(surface.firstElementChild?.querySelector("[data-approval-reminder]")).not.toBeNull();
   });
 
-  const band = () => Number.parseFloat(container.querySelector<HTMLElement>("[data-approval-clearance]")?.style.height ?? "0");
-
   it("extends the paint under the content without moving it", async () => {
     // a second line that starts inside the card and runs past its bottom
     const below = document.createElement("div");
@@ -202,43 +195,18 @@ describe("the floating approval surface clears message text", () => {
     expect(surface.style.marginBottom).toBe(`calc(0.5rem - ${drop}px)`);
   });
 
-  it("stops the band under the conversation header", async () => {
+  it("grows no band above the card, even under the conversation header", async () => {
     headerBottom = 164;
     mount(createElement(Harness, { header: true }));
     await act(async () => {});
-    // The cut line asks for 24; only 8 are left under the header and its gap.
-    expect(band()).toBe(CONTENT.top - headerBottom - 8);
-    expect(CONTENT.top - band()).toBeGreaterThanOrEqual(headerBottom);
-  });
-
-  it("keeps the whole band when there is room under the header", async () => {
-    headerBottom = 60;
-    mount(createElement(Harness, { header: true }));
-    await act(async () => {});
-    expect(band()).toBe(CONTENT.top - CUT.top + 8);
-  });
-
-  it("gives the band up when the pane squeezes the card, which shrinks and scrolls", async () => {
-    headerBottom = 60;
-    scrollport = { holds: 340, shows: 300 };
-    mount(createElement(Harness, { header: true }));
-    await act(async () => {});
-    expect(band()).toBe(0);
+    expect(container.querySelector("[data-approval-clearance]")).toBeNull();
     const surface = container.querySelector<HTMLElement>("[data-approval-fallback]")!;
     expect(surface.style.marginTop).toBe("");
-    // Nothing from the strip down to the scrollport refuses to shrink, so
-    // the answers never end up under the message field.
-    const body = surface.querySelector<HTMLElement>("[data-approval-surface-body]")!;
-    for (const node of [surface, body, body.lastElementChild as HTMLElement]) {
-      expect(node.classList.contains("min-h-0")).toBe(true);
-      expect(node.classList.contains("shrink-0")).toBe(false);
-    }
   });
 
   it("never eases the card or its band into place, so a measure reads where they are", async () => {
     mount(createElement(Harness));
     await act(async () => {});
     expect(container.querySelector("[data-approval-fallback]")!.classList.contains("transition-none")).toBe(true);
-    expect(container.querySelector("[data-approval-clearance]")!.classList.contains("transition-none")).toBe(true);
   });
 });

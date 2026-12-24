@@ -97,7 +97,9 @@ import com.openmausbot.companion.core.Message
 import com.openmausbot.companion.core.OptionCard
 import com.openmausbot.companion.core.ThreadRef
 import com.openmausbot.companion.core.ToolActivity
+import com.openmausbot.companion.core.authorName
 import com.openmausbot.companion.core.forTask
+import com.openmausbot.companion.core.isOutsideLine
 import com.openmausbot.companion.core.routineExecutionRef
 import com.openmausbot.companion.core.TranscriptCard
 import com.openmausbot.companion.core.TranscriptCards
@@ -541,6 +543,15 @@ private fun TextBubble(
                     )
                 }
             }
+            // Nor the bot's: a line of a linked group says who wrote it, and from where.
+            if (message.isOutsideLine) {
+                Text(
+                    text = message.authorName.orEmpty(),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
             // Voice notes sit above the attachment gallery, as they do on the
             // desktop transcript: the note is the message, not an appendix to it.
             message.voiceNotes.forEach { note ->
@@ -579,6 +590,11 @@ private fun TextBubble(
                                 )
                             }
                         }
+                    }
+                } else if (message.isOutsideLine) {
+                    // their words as they typed them, never Markdown
+                    SelectionContainer {
+                        Text(text = message.text.orEmpty(), fontSize = 17.sp, color = MaterialTheme.colorScheme.onSurface)
                     }
                 } else {
                     SelectionContainer {

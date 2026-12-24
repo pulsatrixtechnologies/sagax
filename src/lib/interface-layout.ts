@@ -42,6 +42,10 @@ export interface InterfaceLayout {
     voice: "menu" | "split" | "bar" | "message";
     /** The voice conversation's button once the box holds a draft: kept beside Send, or drawn only while the box is empty, dictation staying (Grok Bot, #8694). */
     voiceWithDraft: "kept" | "emptyOnly";
+    /** Send leaves the bar while the box is empty, where no voice control shares its seat (the compact bar). */
+    hideEmptySend?: boolean;
+    /** The one-line box never wraps: the model chip gives way first (the compact bar, #10143). */
+    keepOneRow?: boolean;
     /** The model chip: in the bar, under the box on the right (Claude, D-20261217-024), only in the + menu, or nowhere in the box (`none`, #8693, #8710: no chip, no Model row in the + menu; the bot's model stays in its settings and in Settings > Models). */
     model: "bar" | "under" | "plus" | "none";
     /** What the box's model control opens on: the modes, then the models, or
@@ -152,11 +156,13 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
 };
 
 // Keep the preset table independent of this preference. Other layouts
-// inherit the stacked composer.
+// inherit the stacked composer. The compact bar keeps the model chip in its
+// row: the model is always visible there, and folds into + only in a narrow
+// box, as in the expanded bar (#10143).
 export const messageBar = localChoice("sagax.messageBar.v1", ["compact", "expanded"] as const, "compact");
 const COMPACT: InterfaceLayout = {
   ...SAGAX,
-  composer: { ...SAGAX.composer, row: "inline", voice: "split", voiceWithDraft: "emptyOnly", model: "plus" },
+  composer: { ...SAGAX.composer, row: "inline", voice: "split", voiceWithDraft: "emptyOnly", hideEmptySend: true, keepOneRow: true },
 };
 
 export const interfaceLayoutChoice = localChoice<InterfaceLayoutId>(INTERFACE_LAYOUT_KEY, INTERFACE_LAYOUT_IDS, "sagax");

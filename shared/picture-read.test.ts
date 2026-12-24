@@ -317,7 +317,8 @@ describe("picture gates", () => {
     const hits = ["src", "server", "shared", "ios", "android"]
       .flatMap((dir) => sourceFiles(join(root, dir)))
       .filter((file) => reads.test(readFileSync(file, "utf8")))
-      .map((file) => file.slice(root.length + 1))
+      // the list is written with "/"; Windows joins with "\\"
+      .map((file) => file.slice(root.length + 1).replaceAll("\\", "/"))
       .toSorted();
     expect(hits).toEqual(Object.keys(FLAG_READERS).toSorted());
   });

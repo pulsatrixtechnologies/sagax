@@ -87,6 +87,7 @@ import com.openmausbot.companion.core.Session
 import com.openmausbot.companion.core.chat
 import com.openmausbot.companion.core.chatSummaries
 import com.openmausbot.companion.core.forTask
+import com.openmausbot.companion.core.title
 import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -1149,7 +1150,7 @@ private fun SearchHitRow(hit: SearchHit, onClick: () -> Unit) {
             } else {
                 painterResource(R.drawable.ic_maus_mark)
             },
-            contentDescription = SearchHitRole.contentDescription(hit.role, hit.name),
+            contentDescription = SearchHitRole.contentDescription(hit),
             tint = secondaryTint,
             modifier = Modifier
                 .size(26.dp)
@@ -1163,7 +1164,13 @@ private fun SearchHitRow(hit: SearchHit, onClick: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(hit.name, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                    hit.title,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 hit.task?.takeIf { it.isNotEmpty() }?.let {
                     Text(it, fontSize = 12.sp, color = secondaryTint)
                 }

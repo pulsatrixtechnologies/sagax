@@ -251,9 +251,9 @@ describe("composer controls (the reference app's prompt bar)", () => {
     ]);
     const labels = items.map((item) => item.querySelector(".truncate")?.textContent);
     expect(labels).toEqual(["Attach files", "GIF", "Teach a task", "Listen to a conversation"]);
-    // Compact keeps Model in + at every width.
+    // The Model row is drawn only in a narrow box, where the chip leaves the bar (#4093, #10143).
     const folded = menu.querySelector<HTMLElement>("[data-composer-plus-rows]")!;
-    expect(folded.className).toBe("contents");
+    expect(folded.className).toBe("hidden @max-[35rem]/composer:contents");
     expect([...menu.querySelectorAll("[data-composer-plus-row]")].map((row) => row.getAttribute("data-composer-plus-row"))).toEqual(["model"]);
     expect(folded.contains(menu.querySelector("[data-composer-plus-row]"))).toBe(true);
     expect([...menu.querySelectorAll('[role="separator"]')].every((line) => folded.contains(line))).toBe(true);

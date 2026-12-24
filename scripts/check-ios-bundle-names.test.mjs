@@ -20,7 +20,9 @@ function bundle(fileName, text) {
 }
 
 function run(app) {
-  return spawnSync("/bin/sh", [script, app], { encoding: "utf8" });
+  // `/bin/sh` is absent on Windows, so the spawn fails before the script
+  // runs and the status is null. `sh` is the interpreter the hook tests use.
+  return spawnSync("sh", [script, app], { encoding: "utf8" });
 }
 
 afterEach(() => {

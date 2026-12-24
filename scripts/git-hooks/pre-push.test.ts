@@ -73,10 +73,47 @@ const ticketDir = () => join(queueDir(), "queue.tickets");
 
 // Processes a test starts: stopped by exact pid after each test.
 let started: ChildProcess[] = [];
+// A live holder's reported pid (`$$`, the one a shell can `kill -0`) back to
+// the process Node spawned: on Windows the MSYS `$$` is not signalable from
+// Node, so the ChildProcess is the fallback when the shell kill misses.
+const liveHolders = new Map<number, ChildProcess>();
 function live(): number {
-  const p = spawn("sleep", ["120"], { stdio: "ignore" });
-  started.push(p);
-  return p.pid as number;
+  // The hook decides a holder is alive with `kill -0` inside the shell. A
+  // Win32 `sleep` pid is not a shell pid, so that check says the holder is
+  // already dead and the hook removes the lock. The pid written here is the
+  // shell's own `$$`, the same pid a hook writes for itself.
+  const name = `.live-pid-${process.pid}-${Math.random().toString(16).slice(2)}`;
+  const child = spawn("sh", ["-c", 'echo $$ > "$1"; exec sleep 120', "live", name], { cwd: repo, stdio: "ignore" });
+  started.push(child);
+  const file = join(repo, name);
+  const end = Date.now() + 5_000;
+  while (Date.now() < end) {
+    try {
+      const pid = Number(readFileSync(file, "utf8").trim());
+      if (Number.isInteger(pid) && pid > 0) {
+        liveHolders.set(pid, child);
+        return pid;
+      }
+    } catch { /* the shell has not written it yet */ }
+  }
+  throw new Error("live holder did not report its pid");
+}
+async function stopLive(pid: number) {
+  const child = liveHolders.get(pid);
+  liveHolders.delete(pid);
+  if (!child) throw new Error("unknown live holder");
+  // Let MSYS finish handling TERM. Node cannot report the exit until we
+  // yield, so checking exitCode immediately would always race it with KILL.
+  if (stopHook(pid) !== 0 && child.exitCode === null && child.signalCode === null) {
+    child.kill("SIGKILL");
+  }
+  await until(() => child.exitCode !== null || child.signalCode !== null);
+}
+// Node's kill on Windows is TerminateProcess: the hook's trap never runs and
+// its ticket stays. `kill` from another git shell delivers the real signal
+// on every platform. A hook's own pid is the last field of its ticket name.
+function stopHook(pid: number) {
+  return spawnSync("sh", ["-c", 'kill -TERM "$1"', "kill", String(pid)], { encoding: "utf8" }).status;
 }
 function deadPid(): number {
   const r = spawnSync("sh", ["-c", "echo $$"], { encoding: "utf8" });
@@ -154,6 +191,7 @@ beforeEach(() => {
 afterEach(() => {
   for (const p of started) if (p.exitCode === null && p.signalCode === null) p.kill("SIGKILL");
   started = [];
+  liveHolders.clear();
   rmSync(repo, { recursive: true, force: true });
 });
 
@@ -360,6 +398,14 @@ describe("pre-push stamp before the queue (#4392)", () => {
 });
 
 describe("pre-push queue (#4377)", () => {
+  it("stops a holder in the same shell PID space the queue checks", async () => {
+    const pid = live();
+    const alive = () => spawnSync("sh", ["-c", 'kill -0 "$1"', "kill", String(pid)]).status;
+    expect(alive()).toBe(0);
+    await stopLive(pid);
+    expect(alive()).toBe(1);
+  });
+
   it("serves the oldest live waiter first, even once the lock is free", async () => {
     const holder = live();
     holdLock(holder);
@@ -374,7 +420,7 @@ describe("pre-push queue (#4377)", () => {
     expect(readCalls()).toBe("");
     expect(existsSync(lockDir())).toBe(false);
     // the older waiter leaves: we are first and take the lock
-    process.kill(older, "SIGKILL");
+    await stopLive(older);
     expect(await hook.done, hook.out()).toBe(0);
     expect(readCalls()).toBe(LIGHT);
     expect(readdirSync(ticketDir()).filter((t) => t.endsWith(`-${hook.child.pid}`))).toEqual([]);
@@ -404,7 +450,11 @@ describe("pre-push queue (#4377)", () => {
     const hook = pushAsync();
     await until(() => hook.out().includes("queue position 1"));
     expect(readdirSync(ticketDir())).toHaveLength(1);
-    hook.child.kill("SIGTERM");
+    // Stop it with a real signal: Node's kill is TerminateProcess on Windows,
+    // where the trap that removes the ticket would never run. The hook's pid
+    // is the last field of its own ticket name.
+    const name = readdirSync(ticketDir())[0];
+    stopHook(Number(name.slice(name.lastIndexOf("-") + 1)));
     expect(await hook.done).not.toBe(0);
     expect(readdirSync(ticketDir())).toEqual([]);
     expect(existsSync(join(lockDir(), "pid"))).toBe(true);
@@ -451,7 +501,7 @@ describe("pre-push: what already passed, and a release (#4480)", () => {
     rmSync(lockDir(), { recursive: true, force: true });
     expect(await hook.done, hook.out()).toBe(0);
     expect(readCalls()).toContain("pnpm verify:merge");
-    process.kill(earlier, "SIGKILL");
+    await stopLive(earlier);
   }, 30000);
 });
 
@@ -591,7 +641,7 @@ describe("pre-push lanes on the machine that pushes (#5908, D-20261130-004)", ()
     rmSync(lockDir(), { recursive: true, force: true });
     expect(await hook.done, hook.out()).toBe(0);
     expect(readCalls()).toBe(LIGHT);
-    process.kill(older, "SIGKILL");
+    await stopLive(older);
   }, 30000);
 
   it("never opens more than four lanes, and reads a value that is not a count as two", async () => {

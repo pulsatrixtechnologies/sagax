@@ -34,6 +34,9 @@ export interface ReachTelegramLink {
   /** The /start code waiting for the person, until linked. */
   linkCode?: string;
   linkExpiresAt?: number;
+  /** Telegram groups linked to a team, and the one-time link waiting (./telegram-groups.ts). */
+  groups?: Array<{ chatId: number; teamId: string; title: string }>;
+  groupLink?: { code: string; teamId: string; expiresAt: number };
 }
 
 /** WhatsApp's link to the person's own number (no token: that is sealed). */

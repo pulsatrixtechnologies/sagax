@@ -164,8 +164,10 @@ final class BottomFollow: ObservableObject {
 
     /// The at-end check of `onScroll`: reaching the end re-arms the follow.
     private func check(_ scroll: UIScrollView) {
-        if !following, !held, distance(scroll) <= Self.threshold { following = true }
+        if arrival.reachesEnd(Self.geometry(scroll), within: Self.threshold), !following, !held { following = true }
     }
+
+    private var arrival = TranscriptEndArrival()
 
     /// A short transcript is pinned too: SwiftUI bottom aligns it with a top
     /// inset, and its resting offset is `-inset.top` (#3992).

@@ -87,4 +87,22 @@ final class TranscriptScrollPinTests: XCTestCase {
         XCTAssertNil(TranscriptScrollPin.resizeOffset(opened, previousHeight: 1148, sameWidth: true, following: false, userScrolling: true))
         XCTAssertNil(TranscriptScrollPin.resizeOffset(opened, previousHeight: 1148, sameWidth: true, following: true, userScrolling: true))
     }
+
+    /// The steps read on a phone while a reader scrolled up: the estimated
+    /// height fell from 4823 to 3364 and SwiftUI moved the offset right after.
+    func testAFallingHeightEstimateIsNotAnArrivalAtTheEnd() {
+        var arrival = TranscriptEndArrival()
+        func at(_ y: CGFloat, _ height: CGFloat) -> Bool {
+            arrival.reachesEnd(TranscriptScrollGeometry(offsetY: y, contentHeight: height, boundsHeight: 793, insetTop: 0, insetBottom: 0), within: 8)
+        }
+        XCTAssertFalse(at(2644.3, 4823))
+        XCTAssertFalse(at(2640.7, 4823))
+        XCTAssertFalse(at(2640.7, 3364), "the end came up, the reader did not go down")
+        XCTAssertFalse(at(1152.3, 3364))
+        XCTAssertFalse(at(1120.7, 3364))
+        // scrolling down to the end is one, also when its last rows take their real height
+        XCTAssertFalse(at(2400, 3364))
+        XCTAssertTrue(at(2566, 3360))
+        XCTAssertTrue(at(2567, 3360))
+    }
 }

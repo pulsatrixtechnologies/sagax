@@ -971,7 +971,7 @@ struct ChatView: View {
                     .environment(\.conversationGallery, conversationGallery)
                     .environment(\.openPagePanel, openPagePanelAction)
                     .environment(\.desktopFindHit, desktopFindHit)
-                    .background(BottomFollowProbe(model: follow))
+                    .background(BottomFollowProbe(model: follow, endAnchored: desktopRoom == nil && ScrollAnchorSupport.keepsEdge))
 #if DEBUG && !STACK_MEASURE
                     // A Debug-only probe is one more layout level between the
                     // window and every transcript row, and a phone (Release)

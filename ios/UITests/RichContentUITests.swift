@@ -50,7 +50,7 @@ final class RichContentUITests: XCTestCase {
     }
 
     @MainActor
-    private func launch(_ extra: [String] = []) throws -> XCUIApplication {
+    private func launch(_ extra: [String] = [], chat: String = "Rich Lab") throws -> XCUIApplication {
         continueAfterFailure = false
         let fixture = try fixtureSession()
         try requireRichLab(fixture)
@@ -60,7 +60,7 @@ final class RichContentUITests: XCTestCase {
             "-parityEndpoint", fixture.endpoint,
             "-parityToken", fixture.token,
             "-parityScreen", "02-chat",
-            "-parityChat", "Rich Lab",
+            "-parityChat", chat,
             "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
             "-companion.onboarding.welcomeSeen", "YES",
             "-companion.onboarding.notificationsSeen", "YES",
@@ -84,6 +84,21 @@ final class RichContentUITests: XCTestCase {
             XCTAssertTrue(app.buttons["chat-name"].waitForExistence(timeout: 30))
         }
         return app
+    }
+
+    /// Pictures and files several screens above the newest message: the height
+    /// of what is not drawn yet is an estimate, and the app could freeze while
+    /// it settled on the end, most of the times the chat was opened.
+    @MainActor
+    func testAConversationWithAttachedFilesOpensEveryTime() throws {
+        for opening in 1...5 {
+            let app = try launch(chat: "Ara")
+            // past the settles that bring the newest message on screen
+            RunLoop.current.run(until: Date().addingTimeInterval(3))
+            let plus = element(app, UIDevice.current.userInterfaceIdiom == .pad ? "desktop-composer-plus" : "composer-plus")
+            XCTAssertTrue(plus.waitForExistence(timeout: 15), "opening \(opening): the message bar answers")
+            XCTAssertTrue(plus.isHittable, "opening \(opening)")
+        }
     }
 
     private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {

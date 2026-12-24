@@ -20,6 +20,15 @@ final class BottomFollow: ObservableObject {
     /// more on a touch screen, where the end bounces).
     static let threshold: CGFloat = 8
 
+    /// SwiftUI keeps the transcript on its end when its height changes
+    /// (`scrollAnchorCompat(.bottom)`, iOS 17 and later). This model must not
+    /// move it as well: the height is made of estimates for the rows not drawn
+    /// yet, and it changes inside a layout pass. An offset set there draws
+    /// other rows, whose heights change the estimates, which changes the height
+    /// again; SwiftUI answers with its own offset and the pass never ends. The
+    /// app froze on opening a conversation under a tall earlier topic (#10147).
+    var endAnchored = false
+
     private weak var scrollView: UIScrollView?
     private var observations: [NSKeyValueObservation] = []
 
@@ -63,10 +72,11 @@ final class BottomFollow: ObservableObject {
             }
         })
         // LazyVStack grows contentSize as rows appear. While following, pin
-        // to the end so open/stream/settle still land on the newest message.
+        // to the end so open/stream/settle still land on the newest message,
+        // unless SwiftUI already keeps the end there (`endAnchored`).
         observations.append(view.observe(\.contentSize, options: [.new]) { [weak self] scroll, _ in
             MainActor.assumeIsolated {
-                self?.pinToBottomIfFollowing(scroll)
+                if self?.endAnchored == false { self?.pinToBottomIfFollowing(scroll) }
                 self?.restoreAfterSizeChange(scroll)
                 // drawn rows shorter than their estimates can leave the
                 // offset past the content without the offset moving
@@ -172,16 +182,20 @@ final class BottomFollow: ObservableObject {
 /// Finds the scroll view the transcript sits in and hands it to the model.
 struct BottomFollowProbe: UIViewRepresentable {
     let model: BottomFollow
+    /// The scroll view is anchored to its bottom edge by SwiftUI.
+    let endAnchored: Bool
 
     func makeUIView(context: Context) -> ProbeView {
         let view = ProbeView()
         view.model = model
+        model.endAnchored = endAnchored
         view.isUserInteractionEnabled = false
         return view
     }
 
     func updateUIView(_ view: ProbeView, context: Context) {
         view.model = model
+        model.endAnchored = endAnchored
         view.attachIfPossible()
     }
 

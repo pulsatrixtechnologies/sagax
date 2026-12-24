@@ -4264,10 +4264,6 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   flex-wrap: wrap;
   justify-content: flex-end;
 }
-/* A truncated name never leaves a lone dot: the title keeps a letter. */
-[data-ui-customize="1"] [data-chat-header-center] [data-bot-header-label] {
-  min-width: 2.5em;
-}
 /* In the mode the crumb's thread title gives way first, then the name. */
 [data-ui-customize="1"] [data-chat-breadcrumb] > [data-crumb-name] {
   flex-shrink: 1;

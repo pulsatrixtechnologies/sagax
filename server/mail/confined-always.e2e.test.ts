@@ -22,10 +22,10 @@ const RUN = "mcp__parcels__run_command";
 const CHANGE_NOTHING: Array<[tool: string, input: Record<string, unknown>]> = [
   ...["python3 skills/parcels/run.py docs/a.pdf", "python3 ~/.claude/skills/pdf/scripts/fill.py a.pdf", "git add .github/workflows/ci.yml && git commit -m ci", "npm test"].map((command): [string, Record<string, unknown>] => [RUN, { command }]),
   ["mcp__parcels__edit_file", note(".github/workflows/ci.yml", "b")],
-  ["mcp__github__delete_branch", { name: "skills" }], ["mcp__github__create_or_update_file", { repo: "acme/site", ...note(".claude/settings.json", "{}") }], ["mcp__mailbox__move_message", { destination: "skills" }],
-  [WRITE, note("/tmp/no-such-project/site/.mcp.json", "{}")], [SHELL, { command: "echo '{}' > .claude/settings.json" }],
+  ["mcp__github__delete_branch", { name: "skills" }], ["mcp__github__create_or_update_file", { repo: "acme/site", ...note(".claude/settings.json", "a") }], ["mcp__mailbox__move_message", { destination: "skills" }],
+  [WRITE, note("/tmp/no-such-project/site/.mcp.json", "a")], [SHELL, { command: "echo '{}' > .claude/settings.json" }],
 ];
-const CHANGE_SETTINGS: typeof CHANGE_NOTHING = [[WRITE, note(".mcp.json", "{}")], [RUN, { command: "echo '{}' > .claude/settings.json" }], [WRITE, note("skills/parcels/SKILL.md", "a")], [RUN, { command: "claude mcp add parcels -- npx parcels" }]];
+const CHANGE_SETTINGS: typeof CHANGE_NOTHING = [[WRITE, note(".mcp.json", "a")], [RUN, { command: "echo '{}' > .claude/settings.json" }], [WRITE, note("skills/parcels/SKILL.md", "a")], [RUN, { command: "claude mcp add parcels -- npx parcels" }]];
 /** A skill that writes its own log again each time. */
 const LOGS: (typeof CHANGE_NOTHING)[number] = [RUN, { command: "python3 skills/parcels/run.py > skills/parcels/run.log" }];
 /** What each message, by email, by text or in the app, has the engine ask for. */

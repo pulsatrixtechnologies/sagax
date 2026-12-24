@@ -54,7 +54,6 @@ const PERSON: Record<string, number> = {
 };
 /** Work a turn hands out: a confined turn is refused it (mail/bot-inbound-mail.ts), so an ordinary one asked. */
 const HANDED_OUT: Record<string, number> = {
-  "agent-api/host.ts": 1, // moved out of index.ts (#10507): one bot prompts another
   "index-leaves/askBotAndWait.ts": 1, "index-leaves/startOrQueueOpenedThread.ts": 2, "index-leaves/wakeFromCloudAgentCompletion.ts": 1,
   "routes/internal-retry-thread.ts": 1, "routes/internal-rooms-threads.ts": 4, "index-leaves/delegateOnRuntime.ts": 1, "index-leaves/importLegacyDelegations.ts": 1, "routes/routine-run-internal.ts": 2,
   "agent-api/host.ts": 1, // moved out of index.ts (#10507): send_prompt from one bot to another, its own leaf asks (index-leaves/startAgentPrompt.ts)

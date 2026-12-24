@@ -8,9 +8,9 @@ function answerProactiveProposal(botId: string, proposalId: string, accept: bool
 
   const bot = host.store.bot(botId);
   const open = bot ? host.proactiveProposals.get(proposalId) : null;
-  if (!bot || !open || open.botId !== bot.id) return { status: 404, body: { error: "no such proposal" } };
+  if (!bot || !open || open.botId !== bot.id) return { status: 404, body: { error: "no such proposal", code: "proposal_gone" } };
   // the caller must be able to write in that conversation
-  if (!host.connectorThread(bot.id, open.threadId)) return { status: 404, body: { error: "no such proposal" } };
+  if (!host.connectorThread(bot.id, open.threadId)) return { status: 404, body: { error: "no such proposal", code: "proposal_gone" } };
   // #3431: a choice card starts no wake: its yes writes the person's choice
   // of that domain with this bot; "Pas maintenant" is kept in the ledger
   if (open.choice) {
@@ -53,8 +53,8 @@ export function createSkipProactiveProposal(getHost: () => Host): any {
     const host = getHost();
     const bot = host.store.bot(botId);
     const open = bot ? host.proactiveProposals.get(proposalId) : null;
-    if (!bot || !open || open.botId !== bot.id) return { status: 404, body: { error: "no such proposal" } };
-    if (!host.connectorThread(bot.id, open.threadId)) return { status: 404, body: { error: "no such proposal" } };
+    if (!bot || !open || open.botId !== bot.id) return { status: 404, body: { error: "no such proposal", code: "proposal_gone" } };
+    if (!host.connectorThread(bot.id, open.threadId)) return { status: 404, body: { error: "no such proposal", code: "proposal_gone" } };
     const skipped = host.proactiveProposals.answer(proposalId, "skipped");
     if (!skipped) return { status: 409, body: { error: "this proposal was already answered" } };
     const card = host.store.messagesFor(skipped.threadId).find((row) => row.id === skipped.messageId)?.card;

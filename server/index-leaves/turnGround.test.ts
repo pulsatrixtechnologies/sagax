@@ -37,5 +37,5 @@ it("the conversation's project is its folder and those above it in the same repo
   expect(at({}, app).projects).toEqual([app, join(repo, "apps"), repo]);
   expect(at({}, undefined, app).projects, "the bot's, when the conversation has none").toEqual([app, join(repo, "apps"), repo]);
   for (const none of [undefined, join(DATA_DIR, "task-workspaces/b/t")]) expect(at({}, none).projects).toEqual([]);
-  expect(at({}, homedir()).projects[0]).toBe(homedir());
+  expect(at({}, homedir()).projects?.[0]).toBe(homedir());
 });

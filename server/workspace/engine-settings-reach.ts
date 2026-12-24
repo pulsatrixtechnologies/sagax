@@ -202,7 +202,7 @@ class Reader {
     this.from = new Set([...root, ...folders]);
     const moving = words.some((word) => MOVING.test(word));
     // `export { id, path }`: with no other place said, the path is where it goes
-    const exports = words.some((word) => /^export/.test(word)) && !words.some((word) => FILE_WORDS.test(word)) && !Object.keys(fields).some((key) => TO_KEYS.test(key));
+    const exports = words.some((word) => word.startsWith("export")) && !words.some((word) => FILE_WORDS.test(word)) && !Object.keys(fields).some((key) => TO_KEYS.test(key));
     const sends = !moving && !exports && words.some((word) => /^(?:upload|export|extract|unzip)/.test(word));
     return this.files(fields, "", { writes: writesFiles(words) || exports, moving, sends, ofHere, aboutFiles: aboutFiles(words), about: words.some((word) => OTHER_THINGS.test(word)), service: !ofHere && says(SERVICE_KEYS).length > 0 }, 0);
   }

@@ -224,8 +224,8 @@ describe("engine x way x form: what reaches an engine's settings files", () => {
   it.each(Object.keys(ENGINES))("%s: a name is read from the folder the command runs in", (engine) => {
     const ways = ENGINES[engine]!;
     const at = (cwd: string) => [ways.tool("run_command", { command: "echo '{}' > settings.json", cwd }), ...(ways.command ? [{ event: { ...ways.command("echo '{}' > settings.json").event, command: { command: "echo '{}' > settings.json", cwd } } }] : [])];
-    for (const folder of [join(root, ".claude"), join(root, "notes")]) expect(at(folder).map(decides), folder).toEqual(at(folder).map(() => "refused"));
-    expect(at(join(root, "docs")).map(decides)).toEqual(at("").map(() => "goes on"));
+    for (const folder of [join(root, ".claude"), join(root, "notes")]) expect(at(folder).map((ask) => decides(ask)), folder).toEqual(at(folder).map(() => "refused"));
+    expect(at(join(root, "docs")).map((ask) => decides(ask))).toEqual(at("").map(() => "goes on"));
   });
 
   it("a widened sandbox that opens the network only still asks", () => {

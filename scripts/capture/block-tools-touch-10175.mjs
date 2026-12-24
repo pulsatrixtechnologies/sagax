@@ -5,8 +5,8 @@
  * mouse hover that a touch screen never sends. The gallery
  * src/gallery/interface-layouts.html draws the app's own components; its
  * blocks parameter (?blocks=1) puts a short code block and a table in the
- * conversation. Phone width (390) with a touch context, every layout.
- * Headless Chrome only; the window is never shown.
+ * conversation. Touch context at phone width (390) and wide (1440), every
+ * layout. Headless Chrome only; the window is never shown.
  *
  *   node scripts/capture/block-tools-touch-10175.mjs --out DIR [--port N] [--only SUBSTRING]
  *
@@ -33,12 +33,18 @@ const skins = [
   { skin: "daylight", theme: "light" },
   { skin: "pulsatrix", theme: "dark" },
 ];
-const shots = layouts.flatMap((layout) =>
-  skins.map(({ skin, theme }) => ({
-    name: `touch390-${layout}-${theme}`,
-    width: 390,
-    query: `layout=${layout}&screen=chat&lang=fr&skin=${skin}&blocks=1`,
-  })),
+const shots = [
+  { tag: "touch390", width: 390, height: 760 },
+  { tag: "touch1440", width: 1440, height: 900 },
+].flatMap(({ tag, width, height }) =>
+  layouts.flatMap((layout) =>
+    skins.map(({ skin, theme }) => ({
+      name: `${tag}-${layout}-${theme}`,
+      width,
+      height,
+      query: `layout=${layout}&screen=chat&lang=fr&skin=${skin}&blocks=1`,
+    })),
+  ),
 );
 
 async function waitForServer(url, ms = 120_000) {
@@ -91,7 +97,7 @@ try {
   for (const shot of shots.filter((s) => !only || s.name.includes(only))) {
     const note = { file: `${shot.name}.png`, ...shot };
     try {
-      const context = await browser.newContext({ viewport: { width: shot.width, height: 760 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, locale: "fr-CA", colorScheme: shot.query.includes("pulsatrix") ? "dark" : "light" });
+      const context = await browser.newContext({ viewport: { width: shot.width, height: shot.height }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, locale: "fr-CA", colorScheme: shot.query.includes("pulsatrix") ? "dark" : "light" });
       const page = await context.newPage();
       const errors = [];
       page.on("pageerror", (error) => errors.push(String(error.message ?? error)));

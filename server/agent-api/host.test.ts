@@ -29,7 +29,7 @@ function makeHost(overrides: Record<string, unknown> = {}) {
       if (prop in target) return Reflect.get(target, prop, receiver);
       return () => undefined;
     },
-  }) as Parameters<typeof createAgentApiHost>[0];
+  }) as unknown as Parameters<typeof createAgentApiHost>[0];
   return { host: createAgentApiHost(deps), patched };
 }
 

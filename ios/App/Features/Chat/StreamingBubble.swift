@@ -44,6 +44,7 @@ struct StreamingBubble: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             if let text, !text.isEmpty {
+                let duet = desktop == nil ? DuetBubble.of(mine: false, text: text) : nil
                 HStack(alignment: .bottom, spacing: 0) {
                     // Same renderer as the settled bubble, for the same
                     // reason as the padding: a live reply showing `**bold**`
@@ -57,15 +58,15 @@ struct StreamingBubble: View {
                         .fixedSize(horizontal: false, vertical: true)
                         // a growing answer wraps: on the iPad desktop shell
                         // it takes the bubble's cap, as a settled one that wraps
-                        .frame(maxWidth: desktop != nil ? .infinity : nil, alignment: .leading)
+                        .frame(maxWidth: desktop != nil || duet?.fills == true ? .infinity : nil, alignment: .leading)
                         .padding(.horizontal, !bubblePrefs.botReplyBubbles ? 0 : (desktop != nil ? DesktopChatMetrics.bubblePadding.leading : Theme.Chat.bubblePaddingH))
-                        .padding(.vertical, desktop != nil ? DesktopChatMetrics.bubblePadding.top : Theme.Chat.bubblePaddingV)
+                        .padding(.vertical, desktop != nil ? DesktopChatMetrics.bubblePadding.top : duet?.vertical ?? Theme.Chat.bubblePaddingV)
                         .background(
-                            RoundedRectangle(cornerRadius: desktop != nil ? DesktopChatMetrics.bubbleRadius : Theme.Metric.bubbleRadius, style: .continuous)
+                            RoundedRectangle(cornerRadius: desktop != nil ? DesktopChatMetrics.bubbleRadius : duet?.radius ?? Theme.Metric.bubbleRadius, style: .continuous)
                                 .fill(BubbleColor.botReply(desktop: desktop))
                         )
                         .frame(maxWidth: desktop != nil ? (bubbleCap ?? .infinity) : nil, alignment: .leading)
-                    Spacer(minLength: desktop == nil ? Theme.Chat.bubbleTrailingGap : 0)
+                    Spacer(minLength: desktop == nil && duet?.fills != true ? Theme.Chat.bubbleTrailingGap : 0)
                 }
             }
         }

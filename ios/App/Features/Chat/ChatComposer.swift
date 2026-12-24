@@ -196,11 +196,11 @@ extension ChatView {
                         axis: .vertical
                     )
                         .lineLimit(1...5)
-                        .font(Theme.Font.body)
+                        .font(Theme.isDuet ? Theme.font(16.5) : Theme.Font.body)
                         .foregroundStyle(Theme.textPrimary)
-                        .padding(.leading, 4)
-                        .padding(.top, 12.35)
-                        .padding(.bottom, 13.65)
+                        .padding(.leading, Theme.isDuet ? 0 : 4)
+                        .padding(.top, Theme.isDuet ? 14.5 : 12.35)
+                        .padding(.bottom, Theme.isDuet ? 15 : 13.65)
                         .focused($composerFocused)
                         // an engine at its limit or out of credit: nothing to type (SendState.swift)
                         .disabled(activeSendBlock?.locksComposer == true)
@@ -232,16 +232,22 @@ extension ChatView {
                     // while recording so the press that started it can end it.
                     if !(voiceNote.isActive && voiceNote.mode == .toggle) {
                         let recording = voiceNote.isActive
-                        MicGlyph()
-                            .fill(dictation.isListening || recording ? Theme.danger : Theme.composerMic)
-                            .frame(width: MicGlyph.size.width, height: MicGlyph.size.height)
+                        Group {
+                            if Theme.isDuet {
+                                Image(systemName: "mic").font(.system(size: 19)).foregroundStyle(dictation.isListening || recording ? Theme.danger : Theme.composerMic)
+                            } else {
+                                MicGlyph()
+                                    .fill(dictation.isListening || recording ? Theme.danger : Theme.composerMic)
+                                    .frame(width: MicGlyph.size.width, height: MicGlyph.size.height)
+                            }
+                        }
                             .scaleEffect(recording ? 1.25 : 1)
-                            .frame(width: 32, height: Theme.Metric.glassLarge)
+                            .frame(width: Theme.isDuet ? 40 : 32, height: composerRow)
                             .contentShape(Rectangle())
                             .pulseCompat(isActive: dictation.isListening || recording)
                             .gesture(micPress, including: micDisabled ? .subviews : .all)
                             .opacity(micDisabled ? 0.45 : 1)
-                            .padding(.trailing, 6.3)
+                            .padding(.trailing, Theme.isDuet ? 0 : 6.3)
                             .accessibilityElement()
                             .accessibilityAddTraits(.isButton)
                             .accessibilityLabel(dictation.isListening ? "Stop dictation" : dictation.appleReason != nil ? "Start dictation (Apple on this iPhone, no xAI key)" : "Start dictation")
@@ -258,19 +264,22 @@ extension ChatView {
                     }
                 }
             }
-            .frame(minHeight: Theme.Metric.glassLarge)
+            .frame(minHeight: composerRow)
             // 22 pt corners: a capsule at one line that keeps its
             // corners as the draft grows, the way Messages does.
-            .themeGlass(RoundedRectangle(cornerRadius: 22, style: .continuous), interactive: false)
-            .chatGlassRim(RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .modifier(ComposerGlass())
+            .duetProbe("composer", kind: .float)
+            .modifier(DuetFieldFold(progress: duetFold))
         }
         // One margin on both sides, inside the safe area (the container
         // already keeps a landscape bar clear of the sensor housing, so
         // nothing is added for it here). The scrolling strips above bleed
         // back out to the edges (`composerStripBleed`).
-        .padding(.horizontal, Theme.Chat.composerMargin)
+        .padding(.horizontal, composerSide)
         .padding(.top, Self.composerTopPadding)
-        .padding(.bottom, composerFocused ? 8 : Theme.Chat.composerBottom)
+        .padding(.bottom, composerBottomSpace)
+        .overlay(alignment: .bottom) { duetPlaces }
+        .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.38, dampingFraction: 0.86), value: duetFold)
         .frame(maxWidth: CompanionLayout.composerMaxWidth)
         .frame(maxWidth: .infinity)
         // the "/" menu reads the engine's commands once it opens
@@ -294,11 +303,22 @@ extension ChatView {
             busy: preparingAttachments || sendingMessage,
             onCall: call.isOnCall(current),
             blocked: activeSendBlock?.blocksSend == true,
+            stop: duetStop,
             send: { submit() },
             voice: startVoiceMode
         )
-        .padding(.trailing, 9.3)
-        .padding(.bottom, (Theme.Metric.glassLarge - Theme.Chat.voiceCapsule.height) / 2)
+        .padding(.leading, Theme.isDuet ? 7 : 0)
+        .padding(.trailing, Theme.isDuet ? 7 : 9.3)
+        .padding(.bottom, Theme.isDuet ? 7 : (Theme.Metric.glassLarge - Theme.Chat.voiceCapsule.height) / 2)
+    }
+
+    /// The message row's height at one line.
+    private var composerRow: CGFloat { Theme.isDuet ? DuetBarMetrics.field : Theme.Metric.glassLarge }
+
+    /// Duet's round is the Stop while the bot works and nothing is typed.
+    private var duetStop: (() -> Void)? {
+        guard Theme.isDuet, canStopComposerTurn, !canSend, !call.isOnCall(current) else { return nil }
+        return { stopComposerTurn() }
     }
 
     private func composerButtons(beforeField: Bool) -> some View {
@@ -306,7 +326,7 @@ extension ChatView {
             switch id {
             case "plus":
                 composerPlusButton
-                    .padding(.leading, 6)
+                    .padding(.leading, Theme.isDuet ? 4 : 6)
                     .contextMenu { customizeComposerButton }
             case "voice":
                 if !canSend, !call.isOnCall(current), !voiceNote.isActive, !trailingVoice {
@@ -379,15 +399,16 @@ extension ChatView {
         Button {
             dictation.stop()
             composerFocused = false
+            if !showingPlus { duetPlusMore = false }
             withAnimation(.snappy(duration: 0.28)) { showingPlus.toggle() }
         } label: {
             Image(systemName: "plus")
-                .font(.system(size: 18, weight: .medium))
-                .foregroundStyle(showingPlus ? Theme.primaryInk : Theme.textPrimary)
+                .font(.system(size: Theme.isDuet ? 20 : 18, weight: Theme.isDuet ? .regular : .medium))
+                .foregroundStyle(showingPlus && !Theme.isDuet ? Theme.primaryInk : Theme.textPrimary)
                 .rotationEffect(.degrees(showingPlus ? 45 : 0))
                 .frame(width: 32, height: 32)
-                .background(Circle().fill(showingPlus ? Theme.primaryFill : Color.clear))
-                .frame(width: 36, height: Theme.Metric.glassLarge)
+                .background(Circle().fill(showingPlus && !Theme.isDuet ? Theme.primaryFill : Color.clear))
+                .frame(width: Theme.isDuet ? 44 : 36, height: composerRow)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -511,6 +532,22 @@ extension ChatView {
         if sendingMessage { return String(localized: "Sending…") }
         if dictation.isListening { return String(localized: "Listening…") }
         if dictation.isProcessing { return String(localized: "Transcribing with xAI…") }
+        if duetFold == 1 { return String(localized: "Message") }
         return String(localized: "Message \(current.name)")
+    }
+}
+
+/// The message bar's own glass, in the look worn.
+private struct ComposerGlass: ViewModifier {
+    @Environment(\.themePalette) private var themePalette
+
+    func body(content: Content) -> some View {
+        if themePalette.id.isDuet {
+            content.duetGlass(RoundedRectangle(cornerRadius: DuetBarMetrics.field / 2, style: .continuous))
+        } else {
+            content
+                .themeGlass(RoundedRectangle(cornerRadius: 22, style: .continuous), interactive: false)
+                .chatGlassRim(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        }
     }
 }

@@ -335,6 +335,8 @@ struct ChatListView: View {
             openApps: { withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { showingAppsMenu = true } },
             account: selectAccount,
             openProfile: openMyProfile,
+            openUpdates: { showingUpdates = true },
+            openConnections: { openHomeApp(.connectApps) },
             covered: { !path.isEmpty }
         )
         return DuetShell(

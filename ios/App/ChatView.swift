@@ -54,6 +54,9 @@ struct ChatView: View {
     /// Duet's first screen (App/Duet): this chat is the Primary Bot's, with
     /// the layout's own header; nil everywhere else.
     @Environment(\.duetHome) var duetHome
+    /// Duet: the Conversation place brings the newest message back.
+    @State var jumpToEnd = 0
+    @State var duetPlusMore = false
     /// The composer's text. Held in a model this screen does not observe:
     /// a keystroke re-renders the composer (`composerSlot` observes it), not
     /// the transcript above it.
@@ -951,6 +954,12 @@ struct ChatView: View {
                             presenceSlot: desktopChat != nil && current.isBot && !transcript.isEmpty ? DesktopChatMetrics.presenceSlot : 0
                         )
 
+                        // Duet closes a finished answer with one quiet line;
+                        // never under something that waits
+                        if Theme.isDuet, desktopChat == nil, current.isBot, !current.busy, !hasPendingApproval, transcript.last?.role == .bot {
+                            DuetNote(name: current.name)
+                        }
+
                         // The bottom of the conversation: 26.3 pt from the
                         // last bubble to the composer's top, less the
                         // composer's own top padding. Scrolling targets this,
@@ -1072,8 +1081,18 @@ struct ChatView: View {
                     }
                     .padding(.top, barHeight + 6)
                 }
+                .overlay(alignment: .bottom) { if Theme.isDuet, desktopChat == nil { DuetBottomFade() } }
+                .overlay(alignment: .bottomTrailing) {
+                    if Theme.isDuet, desktopChat == nil, !follow.following, !follow.held, !transcript.isEmpty {
+                        DuetJumpButton { jumpToEnd += 1 }
+                            .padding(.trailing, Duet.edge - 3)
+                            // over the message bar, which has come down
+                            .offset(y: duetFold == 1 ? DuetBarMetrics.descent - DuetBarMetrics.gap : 0)
+                            .padding(.bottom, 6)
+                    }
+                }
                 .overlay(alignment: .bottom) {
-                    if !follow.following, !follow.held, !transcript.isEmpty {
+                    if !Theme.isDuet || desktopChat != nil, !follow.following, !follow.held, !transcript.isEmpty {
                         let paint = BubbleColors.user(botColor: current.isBot ? current.color : nil)
                         if desktopChat != nil {
                             // JumpToLatestPill.tsx: 16 above the composer
@@ -1139,6 +1158,12 @@ struct ChatView: View {
                 // The call bar sits over the thread, outside the tap above,
                 // so a tap in its card never folds the card it lands in.
                 .overlay(alignment: .top) { callBar }
+                .observeBeside {
+                    Color.clear.onValueChange(of: jumpToEnd) { _ in
+                        follow.resume()
+                        withAnimation(Motion.animation(.snappy, reduce: reduceMotion)) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
+                    }
+                }
                 // `initial: true` is what opens the chat on the newest
                 // message where `scrollAnchorCompat` cannot (iOS 16). On 17 the
                 // anchor has already put us there and this is a no-op.
@@ -1371,6 +1396,12 @@ struct ChatView: View {
                         } else if index > 0 {
                             Color.clear.frame(height: DesktopChatMetrics.rowGap)
                         }
+                    } else if Theme.isDuet {
+                        if startsANewStretch(at: index, in: transcript) {
+                            DuetDateLine(date: row.head.date, first: index == 0)
+                        } else if index > 0 {
+                            Color.clear.frame(height: DuetThread.gap(after: transcript[index - 1], before: row))
+                        }
                     } else if startsANewStretch(at: index, in: transcript) {
                         // 11 pt #555557, centred: about 22.6 pt
                         // under the previous bubble and 17.6 pt
@@ -1391,6 +1422,8 @@ struct ChatView: View {
                             // bar's height, which made up the rest)
                             DesktopNewMessagesDivider()
                                 .padding(.bottom, DesktopChatMetrics.rowGap)
+                        } else if Theme.isDuet {
+                            DuetNewLine()
                         } else {
                             NewMessagesLine()
                         }
@@ -1611,11 +1644,11 @@ struct ChatLiveTail: View {
     /// beside them (D-20261204-015).
     private var workingLine: some View {
         HStack(spacing: 10) {
-            workingWords
+            if Theme.isDuet, presenceSlot == 0 { duetWorkingWords } else { workingWords }
             if let stop { stopButton(stop) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.top, ChatView.rowGap)
+        .padding(.top, Theme.isDuet ? 15 : ChatView.rowGap)
         .id(ChatView.liveBubbleId)
     }
 
@@ -1644,6 +1677,16 @@ struct ChatLiveTail: View {
         .buttonStyle(.plain)
         .accessibilityLabel(Text("Stop this turn"))
         .accessibilityIdentifier("chat-working-stop")
+    }
+
+    /// Duet: the pill; the bot itself stands at the top, its line running.
+    private var duetWorkingWords: some View {
+        let label = step.flatMap { WorkingStepText.label($0.step) }
+        return DuetWorkingPill(words: label.map { Text(verbatim: $0) } ?? Text("Thinking…"), symbol: label == nil ? nil : DuetWorkingPill.symbol(step?.step))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(name) is working")
+            .accessibilityValue(label ?? "")
+            .accessibilityIdentifier("chat-thinking")
     }
 
     private var workingWords: some View {

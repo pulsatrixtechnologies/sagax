@@ -24,17 +24,31 @@ extension ChatView {
                 // The reference app's composer menu (2026-11-01): a compact glass
                 // popover over the +, one line per action; what each does is
                 // its VoiceOver hint.
-                ViewThatFits(in: .vertical) {
-                    plusActionList
-                    ScrollView(showsIndicators: false) { plusActionList }
+                Group {
+                    if Theme.isDuet {
+                        ViewThatFits(in: .vertical) {
+                            duetPlusList
+                            ScrollView(showsIndicators: false) { duetPlusList }
+                        }
+                        .frame(width: 252)
+                        .duetGlass(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                        .padding(.top, 70)
+                    } else {
+                        ViewThatFits(in: .vertical) {
+                            plusActionList
+                            ScrollView(showsIndicators: false) { plusActionList }
+                        }
+                        .padding(.vertical, 6)
+                        .frame(width: PlusMenuMetrics.width)
+                        .glassSheet(cornerRadius: PlusMenuMetrics.radius)
+                    }
                 }
-                .padding(.vertical, 6)
-                .frame(width: PlusMenuMetrics.width)
-                .glassSheet(cornerRadius: PlusMenuMetrics.radius)
                 .frame(maxWidth: CompanionLayout.chatWidth, alignment: .leading)
-                .padding(.horizontal, Theme.Chat.composerMargin)
+                .padding(.horizontal, composerSide)
                 // above the composer row (30 pt bottom inset, 44 pt tall)
-                .padding(.bottom, Theme.Chat.composerBottom + Theme.Metric.glassLarge + 8)
+                .padding(.bottom, Theme.isDuet
+                    ? composerBottomSpace + DuetBarMetrics.field + 10 - DuetBarMetrics.descent * duetFold
+                    : Theme.Chat.composerBottom + Theme.Metric.glassLarge + 8)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .transition(.scale(scale: 0.6, anchor: .bottomLeading).combined(with: .opacity))
             }

@@ -25,7 +25,7 @@ import type { Gesture, Layout } from "./composer-meter/meter-places-bench";
 
 const NOW = Date.parse("2026-10-19T15:00:00Z");
 // a plan with room left: the plan's ring has something to say
-const LIMITS = vi.hoisted(() => [{ engine: "claude", name: "Claude", driver: "claude", window: "weekly" as const, usedPercent: 44, resetsAt: Date.parse("2026-10-21T19:40:00Z"), blocked: false }]);
+const LIMITS = vi.hoisted(() => [{ engine: "claude", name: "Claude", driver: "claude" as const, window: "weekly" as const, usedPercent: 44, resetsAt: Date.parse("2026-10-21T19:40:00Z"), blocked: false }]);
 
 const PLAN = vi.hoisted(() => {
   const window = (used: number) => ({ available: true, usedPercent: used, remainingPercent: 100 - used, resetsAt: "2026-10-21T19:40:00Z" });

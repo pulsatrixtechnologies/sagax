@@ -156,7 +156,9 @@ describe("the Claude layout's conversation", () => {
   it("leaves the model out under the box when Customize hides it in the message box, and nowhere else either (D-20261127-004)", async () => {
     setUiLayout(hideInZone(getUiLayout(), "composerBar", "model"));
     await render("claude");
-    expect(q("[data-composer-under-model]")).toBeNull();
+    // the context's ring keeps its seat there (#10385); the model has none
+    expect(q('[data-composer-under-model] [data-composer-meter="context"]')).not.toBeNull();
+    expect(q('[data-composer-under-model] [data-ui-movable="model"]')).toBeNull();
     expect(host.querySelectorAll("[data-test-model-picker]")).toHaveLength(0);
     // the note keeps its line
     expect(q("[data-composer-note]")).not.toBeNull();
@@ -192,10 +194,15 @@ describe("the Claude layout's conversation", () => {
     expect(name.className).toContain("truncate");
     expect(name.getAttribute("aria-expanded")).toBe("false");
     expect(name.getAttribute("aria-label")).toContain(long);
-    // The thread title stays, and it yields before the name.
+    // The thread title stays, and it yields before the name (#10513): it
+    // shrinks first, down to its ellipsis, and only then does the name.
     const title = header.querySelector<HTMLElement>("[data-crumb-title]")!;
     expect(title.textContent).toBe("This week's tickets");
     expect(title.className).toContain("truncate");
+    expect(title.className).toContain("shrink-[9999]");
+    expect(title.className).toContain("min-w-[3ch]");
+    expect(name.className).toContain("min-w-0");
+    expect(name.className).not.toContain("shrink-");
     await act(async () => { name.click(); });
     expect(fixture.dispatch).toHaveBeenCalledWith({ type: "restoreBotPanel" });
   });

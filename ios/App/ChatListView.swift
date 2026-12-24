@@ -278,6 +278,10 @@ struct ChatListView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         if query.isEmpty {
+                            if rosterIsEmpty && session.computerUnanswered {
+                                // in the scroll, so a pull still retries
+                                ComputerUnreachableState().padding(.top, 80)
+                            }
                             rosterSections
                         } else {
                             if !searchHits.isEmpty {
@@ -325,7 +329,7 @@ struct ChatListView: View {
                 }
                 .accessibilityIdentifier("roster-list")
                 .overlay {
-                    if rosterIsEmpty {
+                    if rosterIsEmpty, !query.isEmpty || session.status == .live {
                         EmptyStateView(
                             query.isEmpty ? "No bots yet" : "Nothing matches",
                             systemImage: query.isEmpty ? "bubble.left.and.bubble.right" : "magnifyingglass",
@@ -1220,6 +1224,36 @@ struct StatusBanner: View {
 
     var body: some View {
         Group {
+            if session.computerUnanswered {
+                // with no list to show, the empty state says it (#10205)
+                if session.hasKeptRoster {
+                    unansweredBanner
+                }
+            } else {
+                statusLine
+            }
+        }
+        .animation(.default, value: session.status)
+        .animation(.default, value: session.computerUnanswered)
+    }
+
+    private var unansweredBanner: some View {
+        HStack(spacing: 10) {
+            Label(ComputerUnreachableState.title, systemImage: "wifi.slash")
+                .foregroundStyle(Theme.parity(Color.orange, Theme.warning))
+            RetryConnectionButton()
+                .fontWeight(.semibold)
+        }
+        .font(.footnote)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .glassCapsule(interactive: false)
+        .padding(.bottom, 8)
+        .accessibilityIdentifier("computer-unreachable-banner")
+    }
+
+    private var statusLine: some View {
+        Group {
             switch session.status {
             case .live, .unpaired:
                 EmptyView()
@@ -1238,7 +1272,6 @@ struct StatusBanner: View {
                 banner(String(localized: "This device was unpaired on the computer."), systemImage: "lock.slash", tint: Theme.parity(Color.red, Theme.danger))
             }
         }
-        .animation(.default, value: session.status)
     }
 
     private static func isCalmReconnect(_ reason: String) -> Bool {
@@ -1254,6 +1287,56 @@ struct StatusBanner: View {
             .padding(.vertical, 6)
             .glassCapsule(interactive: false)
             .padding(.bottom, 8)
+    }
+}
+
+extension Session {
+    /// There is a list to keep on screen while the computer does not answer.
+    var hasKeptRoster: Bool { state.bots.contains { $0.hidden != true } || !state.rooms.isEmpty }
+}
+
+/// Retry now instead of at the end of the stream's backoff.
+struct RetryConnectionButton: View {
+    @EnvironmentObject private var session: Session
+    @State private var retrying = false
+
+    var body: some View {
+        Button {
+            retrying = true
+            Task {
+                await session.refresh()
+                retrying = false
+            }
+        } label: {
+            // the label keeps its width under the spinner
+            Text("Retry")
+                .opacity(retrying ? 0 : 1)
+                .overlay { if retrying { ProgressView().controlSize(.small) } }
+                .frame(minWidth: 44, minHeight: 30)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .disabled(retrying)
+        .accessibilityIdentifier("connection-retry")
+    }
+}
+
+/// The home with no list to show because the computer does not answer:
+/// never "No bots yet", which reads as the bots being gone (#10205).
+struct ComputerUnreachableState: View {
+    static var title: String { String(localized: "This computer is offline.") }
+    @EnvironmentObject private var session: Session
+
+    var body: some View {
+        EmptyStateView(
+            title: Self.title,
+            systemImage: "wifi.slash",
+            description: session.unansweredReason.flatMap { $0.isEmpty ? nil : Text(verbatim: $0) }
+        ) {
+            RetryConnectionButton()
+                .font(.body.weight(.semibold))
+        }
+        .accessibilityIdentifier("computer-unreachable")
     }
 }
 
@@ -1447,6 +1530,10 @@ extension ChatListView {
                     StatusBanner()
                         .frame(maxWidth: .infinity)
                     if session.isDemo { DemoBanner() }
+                    if rosterIsEmpty && session.computerUnanswered {
+                        // in the scroll, so a pull still retries
+                        ComputerUnreachableState().padding(.top, 80)
+                    }
                     if pinnedChats.isEmpty {
                         Color.clear.frame(height: 12)
                     } else {
@@ -1507,7 +1594,8 @@ extension ChatListView {
             // solid down to the round controls' lower edge, then the fade
             .topScrollEdgeFade(height: headerClearance + 12)
             .overlay {
-                if rosterIsEmpty {
+                // "none" only once the computer has answered
+                if rosterIsEmpty, session.status == .live {
                     EmptyStateView(
                         "No bots yet",
                         systemImage: "bubble.left.and.bubble.right",
@@ -1576,6 +1664,11 @@ extension ChatListView {
         }
     }
 
+    private static var hasHomeIndicator: Bool {
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first }.first
+        return (window?.safeAreaInsets.bottom ?? 0) > 0
+    }
+
     /// The bottom bar, as in the reference app: the apps button, then the Search
     /// pill within thumb's reach. With the "Updates button" switch on, the
     /// large Updates pill takes the middle and search shrinks to its circle;
@@ -1610,8 +1703,9 @@ extension ChatListView {
             .padding(.trailing, HomeMetrics.bottomInset)
             // The reference app sits the row 28 pt off the screen's bottom edge, a
             // little into the home indicator's band
-            .padding(.bottom, avatarAtTrailingCorner ? 8 : 1)
-            .offset(y: avatarAtTrailingCorner ? 0 : 6)
+            // a phone with a Home button has no band to sit into
+            .padding(.bottom, avatarAtTrailingCorner ? 8 : Self.hasHomeIndicator ? 1 : 12)
+            .offset(y: avatarAtTrailingCorner || !Self.hasHomeIndicator ? 0 : 6)
             .bottomBarScrim()
         }
     }

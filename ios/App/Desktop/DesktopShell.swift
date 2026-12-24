@@ -834,10 +834,21 @@ struct DesktopContent: View {
         } else {
             ZStack {
                 DesktopAppGlow()
-                if session.state.bots.isEmpty { DesktopEmptyMain() } else {
-                    Text("Pick a conversation in the sidebar.")
-                        .font(theme.font(13))
-                        .foregroundStyle(theme.inkSecondary)
+                if session.computerUnanswered, !session.hasKeptRoster {
+                    ComputerUnreachableState()
+                } else if session.state.bots.isEmpty {
+                    if session.status == .live {
+                        DesktopEmptyMain()
+                    } else {
+                        StatusBanner()
+                    }
+                } else {
+                    VStack(spacing: 10) {
+                        StatusBanner()
+                        Text("Pick a conversation in the sidebar.")
+                            .font(theme.font(13))
+                            .foregroundStyle(theme.inkSecondary)
+                    }
                 }
             }
         }

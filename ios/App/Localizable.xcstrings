@@ -2,6 +2,94 @@
   "sourceLanguage": "en",
   "version": "1.0",
   "strings": {
+    "Dictation hears with Apple on this iPhone.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dictation hears with Apple on this iPhone."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La dictée entend avec Apple sur cet iPhone."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O ditado ouve com a Apple neste iPhone."
+          }
+        }
+      }
+    },
+    "A call runs on the realtime voice, never text to speech. Add or fix the xAI key in Settings > Providers on your computer.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A call runs on the realtime voice, never text to speech. Add or fix the xAI key in Settings > Providers on your computer."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un appel passe par la voix en temps réel, jamais par la synthèse vocale. Ajoute ou corrige la clé xAI dans Réglages > Fournisseurs sur ton ordinateur."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Uma chamada usa a voz em tempo real, nunca a síntese de voz. Adicione ou corrija a chave xAI em Ajustes > Provedores no seu computador."
+          }
+        }
+      }
+    },
+    "No email app on this device": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No email app on this device"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune application de courriel sur cet appareil"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhum app de e-mail neste dispositivo"
+          }
+        }
+      }
+    },
+    "Write to %@ from any email account.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Write to %@ from any email account."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Écris à %@ depuis n'importe quel compte de courriel."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Escreva para %@ de qualquer conta de e-mail."
+          }
+        }
+      }
+    },
     "Show quick replies": {
       "localizations": {
         "en": {
@@ -582,22 +670,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ o"
-          }
-        }
-      }
-    },
-    "%@ Dictation hears with Apple on this iPhone.": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ Dictation hears with Apple on this iPhone."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ La dictée entend avec Apple sur cet iPhone."
           }
         }
       }

@@ -9,7 +9,7 @@ import { createRoot } from "react-dom/client";
 import { ArrowUp, AudioLines, Paperclip } from "lucide-react";
 import { COMPOSER_PILL } from "../components/Composer.tsx-parts/ComposerEditor";
 import { COMPOSER_WIDE_ONLY, ComposerMicButton, SECONDARY_CIRCLE } from "../components/ComposerControls";
-import { ComposerMeterView } from "../components/ComposerMeter";
+import { DemoMeter } from "./meter-demo";
 import { ModelPickerTrigger } from "../components/ModelPicker.tsx-parts/ModelPickerTrigger";
 import { MODE_GLYPHS } from "../components/ModeMenu";
 import { ComposerVoiceButton } from "../components/ComposerVoiceButton";
@@ -40,7 +40,6 @@ const customize = params.get("customize") === "1";
 const draggingParam = params.get("dragging") === "usage" ? "usage" as const : null;
 const jiggleFrame = params.get("jiggleFrame") === "1" || customize;
 
-const NOW = Date.UTC(2026, 10, 26, 18, 0, 0);
 const accounts: UsageAccount[] = [
   {
     id: "claude",
@@ -83,14 +82,7 @@ function buildApi(dragging: ComposerBarItem | null): ComposerCustomizeApi {
 }
 
 function Meter() {
-  return (
-    <ComposerMeterView
-      now={NOW}
-      shape="circles"
-      context={{ percent: 42, tokens: 84_000, window: 200_000, detail: "42%" }}
-      usage={{ accounts, favorite: { id: null, onToggle: () => undefined }, poolKnown: true }}
-    />
-  );
+  return <DemoMeter accounts={accounts} />;
 }
 
 /** Real chat-bar chip: Heavy mode glyph + "Heavy · High" (ModelPickerTrigger). */

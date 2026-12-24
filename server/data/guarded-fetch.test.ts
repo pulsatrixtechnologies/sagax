@@ -15,8 +15,8 @@ const mocks = vi.hoisted(() => ({ requests: [] as Array<Record<string, unknown>>
 
 // The machine's interfaces: two PUBLIC addresses the server itself holds.
 const ownInterfaces: NodeJS.Dict<NetworkInterfaceInfo[]> = {
-  en0: [{ address: "8.8.8.8", netmask: "255.255.255.0", family: "IPv4", mac: "00:00:00:00:00:00", internal: false, cidr: "8.8.8.8/24" }],
-  en1: [{ address: "2606:2800:220:1:248:1893:25c8:1946", netmask: "", family: "IPv6", mac: "00:00:00:00:00:00", internal: false, cidr: null, scopeid: 0 }],
+  en0: [{ address: "8.8.8.8", netmask: "255.255.255.0", family: "IPv4", mac: "", internal: false, cidr: "8.8.8.8/24" }],
+  en1: [{ address: "2606:2800:220:1:248:1893:25c8:1946", netmask: "", family: "IPv6", mac: "", internal: false, cidr: null, scopeid: 0 }],
 };
 const own = ownAddresses(ownInterfaces);
 

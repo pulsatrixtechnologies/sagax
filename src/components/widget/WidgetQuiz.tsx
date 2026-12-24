@@ -38,7 +38,7 @@ export function WidgetQuiz({ botId, threadId, messageId, payload, fallback }: {
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
-  // #10168: the button that answered (or moved on) leaves the card, which
+  // issue 10168: the button that answered (or moved on) leaves the card, which
   // would drop keyboard focus on the page: the next control of the quiz
   // takes it. Only for a person who was on the quiz when they pressed.
   const box = useRef<HTMLElement | null>(null);

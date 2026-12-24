@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { ArrowRightLeft, CalendarClock, RotateCw, type LucideIcon } from "lucide-react";
+import { useState, type ReactNode } from "react";
 
-import { MENU_FIT_ROW, MENU_ROW, MENU_SURFACE } from "@/components/menu-look";
+import { MENU_FIT_ROW, MENU_ROW, MENU_SURFACE, MenuGlyph } from "@/components/menu-look";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { limitLine, nearLimit, releaseLimit, resetTime, useEngineLimits, type EngineLimit } from "@/lib/limit-resets";
@@ -19,6 +20,7 @@ export function useLimitResetContinue(botId: string | undefined, threadId: strin
   const [state, setState] = useState<"idle" | "working" | "set">("idle");
   if (!botId || !threadId || !resetsAt || resetsAt <= Date.now() || state === "set") return undefined;
   return {
+    at: resetsAt,
     label: t("chat.limit.continueAt", { time: resetTime(resetsAt) }),
     onClick: () => {
       if (state === "working") return;
@@ -40,7 +42,7 @@ export function useLimitResetContinue(botId: string | undefined, threadId: strin
 /** What a limit detail says and offers for one engine and one conversation:
  * the usage line, the weekly notice, whether the limit is near or reached,
  * and "Continue at ..." (only at the limit with nothing held, #3552). Read by
- * the chat bar's usage meter and by the limit dot. */
+ * the chat bar's plan ring and by the limit dot. */
 export function useEngineLimitDetail({ limit, weekly, botId, threadId, messages }: {
   limit: EngineLimit | undefined;
   weekly: WeeklyNotice | null;
@@ -61,69 +63,59 @@ export function useEngineLimitDetail({ limit, weekly, botId, threadId, messages 
   return { limit, weekly, near, line, weeklyLine, hard, continueAt };
 }
 
+function LimitAction({ id, icon: Icon, onClick, children }: { id: string; icon: LucideIcon | false; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" role="menuitem" data-testid={`engine-limit-${id}`} onClick={onClick}
+      className={cn(MENU_ROW, Icon && "outline-none focus-visible:ring-2 focus-visible:ring-focus")}>
+      {Icon && <MenuGlyph><Icon size={16} strokeWidth={1.5} /></MenuGlyph>}{children}
+    </button>
+  );
+}
+
 /** The actions of a limit detail: "Continue at ...", "Try again now",
  * "Switch engine" and "See usage", each as it always behaved. `only`
  * "release": "Try again now" alone, for a detail that shows the other
- * actions only when every account is blocked (the usage pill, #5421). */
-export function EngineLimitActions({ detail, botId, onDone, only }: {
+ * actions only when every account is blocked (the message bar's plan, #5421).
+ * `resume`: the message bar's panel, which has its own way to the usage page,
+ * a glyph on each row, and its own words for "Continue at ..."; the limit
+ * dot's menu keeps its plain rows. */
+export function EngineLimitActions({ detail, botId, onDone, only, resume }: {
   detail: ReturnType<typeof useEngineLimitDetail>;
   botId?: string;
   /** An action was taken: the detail closes. */
   onDone: () => void;
   only?: "release";
+  resume?: (at: number) => string;
 }) {
   const dispatch = useStoreDispatch();
   const { limit, near, continueAt } = detail;
   const all = only === undefined;
+  const glyph = (icon: LucideIcon) => resume !== undefined && icon;
   return (
     <>
       {all && near && continueAt && (
-        <button
-          type="button"
-          role="menuitem"
-          data-testid="engine-limit-continue"
-          onClick={() => { continueAt.onClick(); onDone(); }}
-          className={MENU_ROW}
-        >
-          {continueAt.label}
-        </button>
+        <LimitAction id="continue" icon={glyph(CalendarClock)} onClick={() => { continueAt.onClick(); onDone(); }}>
+          {resume?.(continueAt.at) ?? continueAt.label}
+        </LimitAction>
       )}
       {limit?.held && (
-        <button
-          type="button"
-          role="menuitem"
-          data-testid="engine-limit-release"
-          onClick={() => {
-            onDone();
-            void releaseLimit(limit.engine)
-              .catch((cause) => dispatch({ type: "error", message: cause instanceof Error ? cause.message : String(cause) }));
-          }}
-          className={MENU_ROW}
-        >
+        <LimitAction id="release" icon={glyph(RotateCw)} onClick={() => {
+          onDone();
+          void releaseLimit(limit.engine)
+            .catch((cause) => dispatch({ type: "error", message: cause instanceof Error ? cause.message : String(cause) }));
+        }}>
           {t("chat.limit.tryAgainNow")}
-        </button>
+        </LimitAction>
       )}
       {all && botId && (
-        <button
-          type="button"
-          role="menuitem"
-          data-testid="engine-limit-switch"
-          onClick={() => { onDone(); openModelWindow(botId); }}
-          className={MENU_ROW}
-        >
+        <LimitAction id="switch" icon={glyph(ArrowRightLeft)} onClick={() => { onDone(); openModelWindow(botId); }}>
           {t("sendBlock.switchEngine")}
-        </button>
+        </LimitAction>
       )}
-      {all && (
-        <button
-          type="button"
-          role="menuitem"
-          data-testid="engine-limit-usage"
-          onClick={() => { onDone(); dispatch({ type: "toggleAppSettings", open: true, section: "usage" }); }}
-          className={MENU_ROW}
-        >
+      {all && !resume && (
+        <LimitAction id="usage" icon={false} onClick={() => { onDone(); dispatch({ type: "toggleAppSettings", open: true, section: "usage" }); }}>
           {t("chat.notice.weekly.more")}
-        </button>
+        </LimitAction>
       )}
     </>
   );
@@ -131,8 +123,8 @@ export function EngineLimitActions({ detail, botId, onDone, only }: {
 
 /** The quiet limit indicator beside a model picker outside the chat bar (JC
  * 2026-11-08: no banner above the chat, ever; M-20261125-070: the chat bar
- * itself shows the usage meter under the message box, ComposerMeter.tsx, and
- * no dot, even with that pill hidden, #5421). A small dot, warning near the limit and danger at it, with the
+ * itself shows the context and plan rings, ComposerMeter.tsx, and no dot, even
+ * with them hidden, #5421). A small dot, warning near the limit and danger at it, with the
  * usage line as its tooltip; a click opens a small menu holding the line,
  * the weekly window and the actions. Nothing renders when the engine is
  * nowhere near its limit. */

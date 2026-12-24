@@ -67,6 +67,9 @@ export interface AutoModelPreview {
    * when a usage limit moves it (the takeover's own pool, holds not read).
    * Absent from an older server. */
   serves?: string[];
+  /** #10414: while the serving account is at its limit, the engine the
+   * takeover would pick now. Absent when none, and from an older server. */
+  takeover?: { instanceId: string; model?: string; engineLabel?: string };
   /** #4900: what each composer mode would run for this person now. */
   modes?: Record<ModelMode, ModeResolution>;
   /** [M-20261207-077] Accounts refused for this person, remembered until

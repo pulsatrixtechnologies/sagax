@@ -73,9 +73,9 @@ const SAVED = {
   "work handed to a teammate": { keeps: ["server/index-leaves/botmailConfined.ts", "notOnlyTheirs(root)"], gives: ["server/index-leaves/botmailConfined.ts", "madeOfOutside(turn))"] },
 };
 /** Events that carry nothing of the person's: what they say of `own` is nothing. */
-const NOTHING_OF_THEIRS = { "server/index.ts": "a check of the person's own Teams messages, by this server" };
+const NOTHING_OF_THEIRS = { "server/reach-me/host.ts": "a check of the person's own Teams messages, by this server" };
 /** Whose own words started it, or the routine's record says it: no other source to give. */
-const NO_SOURCE = ["server/index.ts", "server/mail/inbound-area.ts"];
+const NO_SOURCE = ["server/mail/inbound-area.ts", "server/reach-me/host.ts"];
 
 const files = readdirSync(join(root, "server"), { recursive: true, withFileTypes: true })
   .filter((entry) => entry.isFile() && entry.name.endsWith(".ts") && !/\.(?:test|d)\.ts$/.test(entry.name))
@@ -104,8 +104,8 @@ it("a run that an event starts says which of its words are the person's, and whe
   const starters = files.filter((path) => /\bdeliveryId\b/.test(read(path)) && /\bwebhookId\b/.test(read(path)));
   const say = (says) => starters.filter((path) => events(read(path), says).length).sort();
   const known = starters.filter((path) => events(read(path), () => false).length);
-  expect(known.sort(), "a new event that starts a run: read whose words it carries, then name it here").toEqual(["server/bot-events/bot-event-subscriptions.ts", "server/index.ts",
-    "server/mail/inbound-area.ts", "server/routines/routines.ts", "server/triggers/webhooks.ts", "server/waits/wait-host.ts"]);
+  expect(known.sort(), "a new event that starts a run: read whose words it carries, then name it here").toEqual(["server/bot-events/bot-event-subscriptions.ts", "server/mail/inbound-area.ts", "server/reach-me/host.ts",
+    "server/routines/routines.ts", "server/triggers/webhooks.ts", "server/waits/wait-host.ts"]);
   expect(say((named) => named.has("own"))).toEqual(Object.keys(NOTHING_OF_THEIRS));
   expect(say((_named, spreads) => spreads.some((one) => one.startsWith("startsFrom(")))).toEqual(NO_SOURCE);
 });

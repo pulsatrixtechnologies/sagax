@@ -35,7 +35,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un appel passe par la voix en temps réel, jamais par la synthèse vocale. Ajoutez ou corrigez la clé xAI dans Réglages > Fournisseurs sur votre ordinateur."
+            "value": "Un appel passe par la voix en temps réel, jamais par la synthèse vocale. Ajoute ou corrige la clé xAI dans Réglages > Fournisseurs sur ton ordinateur."
           }
         },
         "pt-BR": {
@@ -79,7 +79,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Écrivez à %@ depuis n'importe quel compte de courriel."
+            "value": "Écris à %@ depuis n'importe quel compte de courriel."
           }
         },
         "pt-BR": {
@@ -6656,6 +6656,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Un calendrier. Dépose un bot sur une heure et il s'exécute tout seul ; le résultat arrive dans sa conversation. Suivant te ramène à la conversation."
+          }
+        }
+      }
+    },
+    "A call runs on the realtime voice, never text to speech. Add or fix the xAI key in Settings > Providers.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un appel passe par la voix en temps réel, jamais par la synthèse vocale. Ajoute ou corrige la clé xAI dans Réglages > Fournisseurs."
           }
         }
       }

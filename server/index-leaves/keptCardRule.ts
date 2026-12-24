@@ -2,7 +2,8 @@
  * server/index.ts with the rule of a text's card (approvals/unproven-rule.ts). */
 import type { StepUpClass } from "../../shared/step-up.ts";
 import { ruleCoversExactScope, type OwnerRule } from "../approvals/owner-approval.ts";
-import { exactCandidate } from "../approvals/unproven-rule.ts";
+import { answersOutside } from "../approvals/mail-rule.ts";
+import { beforeNarrowed, exactCandidate, saysAll } from "../approvals/unproven-rule.ts";
 import type { BotRecord } from "../store.ts";
 export type Host = Record<string, any>;
 
@@ -13,28 +14,31 @@ export function createKeptCardRule(getHost: () => Host) {
    * card that is not an engine's own tool call (a held action, a send, a proposal), the very same scope key for key; none
    * while a security key of theirs protects one of the classes. #2091 (decided 2026-11-05): a guest's turn is answered by
    * the rule like any other.
-   * D-20261222-102: what a text asked for is answered by a rule kept for that very card from that source, and such a rule
-   * answers nothing else. A card already drawn there carries it (botmailConfined.mark). */
+   * D-20261222-102, M-20261224-016: what a text or an email asked for is answered by a rule kept for that very card from
+   * that source (or for its whole tool, by email), and such a rule answers nothing else. A card already drawn there carries
+   * it (botmailConfined.mark). Any other rule answers there only when it says it does (OwnerRule.outside). */
   function keptCardRule(bot: BotRecord, threadId: string, candidate: Candidate, classes: readonly StepUpClass[] = []): OwnerRule | undefined {
     const host = getHost();
     const answerer = host.approvalOwnerId(bot, threadId);
     if (!answerer) return undefined;
     if (classes.length && host.securityKeys.required(answerer, [...classes], answerer).length) return undefined;
-    const asks = host.botmailConfined.asks(threadId);
-    const asked: Candidate | undefined = !asks || candidate.from === "unproven" ? candidate : openCard(host, threadId, candidate.tool);
-    if (!asked) return undefined;
-    return host.ownerApprovals.rulesOf(answerer, bot.id).find((rule: OwnerRule) =>
-      rule.botId === bot.id && (rule.from === "unproven") === asks && ruleCoversExactScope(rule, asked.tool, asked.scope));
+    const source: string | null = host.botmailConfined.askedBy(threadId);
+    const rules: OwnerRule[] = host.ownerApprovals.rulesOf(answerer, bot.id).filter((rule: OwnerRule) => rule.botId === bot.id);
+    const own = beforeNarrowed(candidate);
+    const ofTheirTurns = rules.find((rule) => rule.from !== "unproven" && (source === null || answersOutside(rule)) && ruleCoversExactScope(rule, own.tool, own.scope));
+    if (source === null) return ofTheirTurns;
+    const asked: Candidate | undefined = candidate.from === "unproven" ? candidate : saysAll(candidate) ? exactCandidate({ description: "", ...candidate }, null, source) : openCard(host, threadId, candidate.tool);
+    return (asked && rules.find((rule) => rule.from === "unproven" && ruleCoversExactScope(rule, asked.tool, asked.scope))) ?? ofTheirTurns;
   }
 
   /** What the card of that kind still open there offers to keep. */
   const openCard = (host: Host, threadId: string, tool: string): Candidate | undefined => host.store.messagesFor(threadId)
     .findLast(({ card }: any) => card?.ownerRule?.from === "unproven" && card.ownerRule.tool === tool && !card.answered && !card.dismissed && !card.expired)?.card.ownerRule;
 
-  /** What a card offers to keep: the candidate itself, or, on a turn nothing proves the sender of, all that the card
-   * proposes and where it was asked from. */
+  /** What a card offers to keep: the candidate itself, or, on a text's turn or an email's, all that the card proposes and
+   * where it was asked from. */
   function exactRule<T extends { tool: string; scope: Record<string, string>; description: string }>(threadId: string, candidate: T, proposed: unknown): T & { from?: "unproven" } {
-    const source: string | null = getHost().botmailConfined.unprovenBy(threadId);
+    const source: string | null = getHost().botmailConfined.askedBy(threadId);
     return source === null ? candidate : exactCandidate(candidate, proposed, source, ruleWordsFor(threadId));
   }
 

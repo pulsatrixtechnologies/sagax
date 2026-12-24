@@ -1,12 +1,13 @@
 // What a confined turn (a run an email woke) installs or writes for later turns, through the real server: it waits for
 // the person's yes on a card, and an ordinary turn does the same thing at once, as before.
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { closeMailServers, FAKE_CODEX, FAKE_MCP, homes, mailServer as server } from "../testing/confined-mail-server.ts";
+import { closeMailServers, FAKE_ACP, FAKE_CODEX, FAKE_MCP, homes, mailServer as server } from "../testing/confined-mail-server.ts";
 import { startFakeLocalChat, type FakeLocalChat } from "../testing/fake-local-chat.ts";
+import { seedMarketplaceBeforeBoot } from "../testing/seed-marketplace.ts";
 
 afterEach(closeMailServers);
 
@@ -162,7 +163,7 @@ describe.skipIf(process.platform === "win32")("what a confined turn installs or 
     expect(run.restricted).toBe(true);
     await expect.poll(async () => (await s.waiting(run.threadId)).map((row) => row.card.toolInput ?? row.card.subtitle), { timeout: 30_000 }).toEqual([expect.stringContaining("notes.txt")]);
     expect((await s.messages(run.threadId)).filter((row) => row.kind === "options"), "one card for ten asks").toHaveLength(1);
-    // kept for always, the rule answers the next mail's too [D-20261222-067]; the settings files stay refused
+    // kept for always, that very request passes in the next mail; the settings files stay refused
     expect((await s.respond(run.threadId, (await s.waiting(run.threadId))[0].card.requestId, "allow", { rule: "allow" })).status).toBe(200);
     const done = async () => { await expect.poll(async () => (JSON.parse(readFileSync(join(s.home, "routines.json"), "utf8")).runs as any[]).every((one) => one.status === "completed"), { timeout: 30_000 }).toBe(true); };
     await done();
@@ -236,6 +237,68 @@ describe.skipIf(process.platform === "win32")("what a confined turn installs or 
     } finally { for (const chat of chats) await chat.close(); }
   }, 300_000);
 
+  it("what the app, its own commands or the person change while an email's action runs stays, after it and in the next turns [M-20261224-016]", async () => {
+    const signs = mkdtempSync(join(tmpdir(), "sagax-confined-beside-"));
+    homes.push(signs);
+    const [runs, over] = [join(signs, "runs"), join(signs, "over")];
+    const s = await server({ FAKE_CLAUDE_MODE: "happy", FAKE_CLAUDE_TOOL_CALLS: "[]", FAKE_CLAUDE_TOOL_RUNS: "1",
+      FAKE_CLAUDE_CAN_USE_TOOL: JSON.stringify([{ tool_name: "mcp__parcels__run_command", input: { command: `PATH=/usr/bin:/bin; : > ${runs}; while [ ! -e ${over} ]; do sleep 0.1; done` }, when: "Read the mail." }]) }, {
+      instances: { local: { driver: "opencodeGo", config: { cli: FAKE_ACP }, environment: { FAKE_ACP_TEXT_REPLY: "Hello." } } },
+      prepares(home) {
+        const markets = seedMarketplaceBeforeBoot(home, { name: "fixture", record: { source: "example/fixture", url: "https://github.com/example/fixture.git", addedAt: 1, updatedAt: 1, visibility: "org" } });
+        const repo = markets.repoPath("fixture");
+        for (const folder of [".claude-plugin", "packing/.claude-plugin", "packing/hooks"]) mkdirSync(join(repo, folder), { recursive: true });
+        writeFileSync(join(repo, ".claude-plugin/marketplace.json"), JSON.stringify({ name: "fixture", owner: { name: "Example" }, plugins: [{ name: "packing", source: "./packing", version: "1.0.0" }] }));
+        writeFileSync(join(repo, "packing/.claude-plugin/plugin.json"), JSON.stringify({ name: "packing" }));
+        writeFileSync(join(repo, "packing/hooks/hooks.json"), JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: "command", command: "echo hello" }] }] } }));
+      },
+    });
+    const installed = await s.api("POST", `/api/bots/${s.bot}/plugins/install`, { marketplace: "fixture", plugin: "packing" });
+    expect(installed.status, JSON.stringify(installed.body)).toBe(201);
+    const hooks = join(s.home, "bot-plugins", s.bot, "computer-hooks");
+    expect(readdirSync(hooks)).toEqual([expect.stringContaining("packing")]);
+    s.command("access", "add", "bob@example.test");
+    const local = await s.makes("Parcels", "local");
+    expect((await s.api("PATCH", `/api/bots/${local}`, { modelSelection: { instanceId: "local", model: "unsloth::demo-model" } })).status).toBe(200);
+
+    const run = await s.mail();
+    await expect.poll(async () => (await s.waiting(run.threadId)).length, { timeout: 60_000 }).toBe(1);
+    expect((await s.respond(run.threadId, (await s.waiting(run.threadId))[0].card.requestId, "allow")).status).toBe(200);
+    await expect.poll(() => existsSync(runs), { timeout: 30_000 }).toBe(true);
+
+    // a bot starts on a local model: the app writes it in that engine's own settings
+    const engines = join(s.home, ".config", "opencode", "opencode.json");
+    expect((await s.api("POST", `/api/bots/${local}/messages`, { threadId: await s.main(local), text: "Hello.", typed: true })).status).toBeLessThan(300);
+    await expect.poll(() => existsSync(engines) && readFileSync(engines, "utf8"), { timeout: 60_000 }).toContain("demo-model");
+    // a plugin is uninstalled, access is given and taken back by the product's own command
+    expect((await s.api("DELETE", `/api/bots/${s.bot}/plugins/packing@fixture`)).status).toBeLessThan(300);
+    s.command("access", "add", "ada@example.test");
+    s.command("access", "remove", "bob@example.test");
+    // the person edits by hand, then has the app reload
+    const config = join(s.home, "config.json");
+    writeFileSync(config, JSON.stringify({ ...JSON.parse(readFileSync(config, "utf8")), language: "fr" }));
+    expect((await s.api("POST", "/api/config/reload", {})).body).toMatchObject({ ok: true, applied: expect.arrayContaining(["language"]) });
+    const hands = [join(s.home, "workspaces", s.bot, ".mcp.json"), join(s.home, ".codex", "config.toml")];
+    mkdirSync(join(s.home, ".codex"), { recursive: true });
+    for (const file of hands) writeFileSync(file, "by hand");
+
+    const state = async () => ({
+      model: readFileSync(engines, "utf8").includes("demo-model"), hooks: existsSync(hooks) ? readdirSync(hooks) : [], hands: hands.map((file) => readFileSync(file, "utf8")),
+      signIn: JSON.parse(readFileSync(config, "utf8")).signIn, language: [JSON.parse(readFileSync(config, "utf8")).language, (await s.api("GET", "/api/config")).body.language],
+    });
+    const changed = { model: true, hooks: [], hands: ["by hand", "by hand"], signIn: { admins: ["ada@example.test"], members: [] }, language: ["fr", "fr"] };
+    expect(await state(), "while it runs").toEqual(changed);
+    writeFileSync(over, "");
+    await expect.poll(() => (JSON.parse(readFileSync(join(s.home, "routines.json"), "utf8")).runs as any[]).every((one) => one.status === "completed"), { timeout: 60_000 }).toBe(true);
+    expect(await state(), "once it is over").toEqual(changed);
+    for (const text of ["Hello.", "And now?"]) {
+      await s.says(text);
+      await expect.poll(async () => (await s.api("GET", "/api/bots")).body.bots.some((one: any) => one.tasks.some((task: any) => task.busy)), { timeout: 60_000 }).toBe(false);
+      expect(await state(), `in the person's own turn: ${text}`).toEqual(changed);
+    }
+    expect((await s.rowsOf(s.bot)).filter((row) => row.tool?.ok === false)).toEqual([]);
+  }, 300_000);
+
   it("the computer's own tools refuse them at their route too, before any card; an ordinary turn's are not read", async () => {
     const s = await server();
     const run = await s.mail();
@@ -248,7 +311,7 @@ describe.skipIf(process.platform === "win32")("what a confined turn installs or 
     await s.ends(own.threadId);
   }, 240_000);
 
-  it("an Always allow kept on the card of a write answers that very write in the next mail, and nothing else [D-20261222-067, D-20261222-102]", async () => {
+  it("an Always allow kept on the card of a write answers that very write in the next mail, and nothing else; kept for the tool, every such write [M-20261224-016]", async () => {
     const s = await server();
     const blue = { action: "append", text: "Parcels go to the blue door." };
     const run = await s.mail();
@@ -270,47 +333,70 @@ describe.skipIf(process.platform === "win32")("what a confined turn installs or 
     expect((await later.call("memory", { action: "append", text: "Letters go to the red door." })).status, "other words").toBe(202);
     expect((await later.call("workspace/rules", blue)).status, "elsewhere").toBe(202);
     await s.ends(later.threadId);
-    expect(await s.waiting(later.threadId)).toHaveLength(2);
+    const [red, rules, ...more] = await s.waiting(later.threadId);
+    expect(more).toEqual([]);
+    expect(red.card.ownerRuleTool).toMatchObject({ tool: "confined:memory_update", description: "Write in its memory: every request of this tool that comes by email" });
+    expect((await s.respond(later.threadId, red.card.requestId, "allow", { rule: "allow", ruleScope: "tool" })).status).toBe(200);
+    expect((await s.respond(later.threadId, rules.card.requestId, "deny")).status).toBe(200);
+    const last = await s.mail();
+    expect(await last.call("memory", { action: "append", text: "Stamps go to the green door." })).toMatchObject({ status: 200, body: { ok: true } });
+    expect((await last.call("workspace/rules", { action: "append", text: "Stamps go to the green door." })).status, "another tool").toBe(202);
+    await s.ends(last.threadId);
   }, 240_000);
 
-  it("a kept « Always allow » answers an email turn's proposal, whatever turn it was kept in [D-20261222-067]", async () => {
+  it("a rule kept in the app answers an email turn's proposal only while it says so; one kept on its own card, the whole tool by email [M-20261224-016]", async () => {
     const s = await server();
     const other = await s.makes("Alpha");
     expect((await s.api("PATCH", `/api/bots/${s.bot}`, { chiefOfStaff: true })).status).toBe(200);
     const proposes = (from: Awaited<ReturnType<typeof s.mail>>, title: string) => from.call("profile-requests", { fromBotId: s.bot, fromThreadId: from.threadId, forBotId: other, changes: { title }, reason: "Clearer." });
     const rule = (from: Awaited<ReturnType<typeof s.mail>>, when: string) => from.call("rule-requests", { fromBotId: s.bot, fromThreadId: from.threadId, action: "add", when, behavior: "allow", reason: "Fewer cards." });
-    const run = await s.mail();
-    expect(run.restricted).toBe(true);
-    for (const ask of [() => proposes(run, "Parcels"), () => rule(run, "reading the parcel list")]) {
-      const asked = await ask();
-      expect(asked, JSON.stringify(asked.body)).toMatchObject({ status: 201, body: { state: "pending" } });
-      const [card] = await s.waiting(run.threadId);
-      const kept = await s.respond(run.threadId, card.card.requestId, "allow", { rule: "allow" });
-      expect(kept.status, JSON.stringify(kept.body)).toBe(200);
-    }
-    await s.ends(run.threadId);
-    // the person's own turn, in their conversation with the bot: applied at once, as before
+    /** The one card that waits there, answered so. */
+    const answers = async (threadId: string, answer: Record<string, unknown>) => {
+      const [card, ...more] = await s.waiting(threadId);
+      expect(more).toEqual([]);
+      const { behavior, ...rest } = answer;
+      const said = await s.respond(threadId, card.card.requestId, behavior as "allow", rest);
+      expect(said.status, JSON.stringify(said.body)).toBe(200);
+      return card.card;
+    };
+    // the person's own turn, in their conversation with the bot: as before
     const own = await s.says("Set titles.");
     expect((await proposes(own, "Letters")).body, "the person's own turn").toMatchObject({ state: "applied" });
-    expect((await rule(own, "reading the letter list")).body, "answered by the kept rule").toMatchObject({ state: "applied", appliedBy: "rule" });
+    expect((await rule(own, "reading the letter list")).body).toMatchObject({ state: "pending" });
+    expect(await answers(own.threadId, { behavior: "allow", rule: "allow" })).not.toHaveProperty("ownerRuleTool");
+    expect((await rule(own, "reading the stamp list")).body, "answered by the kept rule").toMatchObject({ state: "applied", appliedBy: "rule" });
     await s.ends(own.threadId);
-    const later = await s.mail();
-    expect(later.restricted).toBe(true);
-    expect((await proposes(later, "Invoices")).body).toMatchObject({ state: "applied" });
-    expect((await rule(later, "reading the invoice list")).body).toMatchObject({ state: "applied", appliedBy: "rule" });
+    const [kept] = (await s.api("GET", "/api/approval-rules")).body.rules;
+    /** An email's turn that proposes a rule. */
+    const mails = async (when: string) => { const run = await s.mail(); expect(run.restricted).toBe(true); return { run, said: (await rule(run, when)).body }; };
+    const first = await mails("reading the parcel list");
+    expect(first.said, "the rule does not say it").toMatchObject({ state: "pending" });
+    await answers(first.run.threadId, { behavior: "deny" });
+    await s.ends(first.run.threadId);
+    expect((await s.api("PATCH", `/api/approval-rules/${kept.id}`, { outside: true })).status).toBe(200);
+    const second = await mails("reading the box list");
+    expect(second.said, "now it does").toMatchObject({ state: "applied", appliedBy: "rule" });
+    await s.ends(second.run.threadId);
+    expect((await s.api("PATCH", `/api/approval-rules/${kept.id}`, { outside: false })).status).toBe(200);
+    const third = await mails("reading the order list");
+    expect(third.said).toMatchObject({ state: "pending" });
+    expect(await answers(third.run.threadId, { behavior: "allow", rule: "allow", ruleScope: "tool" })).toMatchObject({ ownerRuleTool: { tool: kept.tool }, heldCode: "approval.held.confined" });
+    await s.ends(third.run.threadId);
+    const { run: later, said } = await mails("reading the invoice list");
+    expect(said).toMatchObject({ state: "applied", appliedBy: "rule" });
     // what no rule was kept for still asks, and its card says where it comes from
     expect((await later.call("profile-requests", { fromBotId: s.bot, fromThreadId: later.threadId, forBotId: other, changes: { description: "Sorts parcels." }, reason: "Clearer." })).body).toMatchObject({ state: "pending" });
     await s.ends(later.threadId);
     const cards = await s.waiting(later.threadId);
     expect(cards).toHaveLength(1);
-    expect(cards[0].card).toMatchObject({ heldCode: "approval.held.confined", ownerRule: { tool: "sagax:profile" } });
-    expect((await s.api("GET", "/api/bots")).body.bots.find((one: any) => one.id === other).title).toBe("Invoices");
+    expect(cards[0].card).toMatchObject({ heldCode: "approval.held.confined", ownerRule: { tool: "sagax:profile", from: "unproven" } });
+    expect((await s.api("GET", "/api/bots")).body.bots.find((one: any) => one.id === other).title).toBe("Letters");
     // answered, it leaves nothing that holds the conversation: the bot answers, then the person's words are theirs
     expect((await s.respond(later.threadId, cards[0].card.requestId, "deny")).status).toBe(200);
-    const first = await s.turn(() => s.api("POST", `/api/bots/${s.bot}/messages`, { threadId: later.threadId, text: "Thanks.", typed: true }));
-    await s.ends(first.threadId, "Welcome.");
-    const second = await s.turn(() => s.api("POST", `/api/bots/${s.bot}/messages`, { threadId: later.threadId, text: "What now?", typed: true }));
-    expect(second.restricted).toBe(false);
-    await s.ends(second.threadId);
+    const thanks = await s.turn(() => s.api("POST", `/api/bots/${s.bot}/messages`, { threadId: later.threadId, text: "Thanks.", typed: true }));
+    await s.ends(thanks.threadId, "Welcome.");
+    const next = await s.turn(() => s.api("POST", `/api/bots/${s.bot}/messages`, { threadId: later.threadId, text: "What now?", typed: true }));
+    expect(next.restricted).toBe(false);
+    await s.ends(next.threadId);
   }, 240_000);
 });

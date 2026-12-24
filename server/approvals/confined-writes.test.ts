@@ -132,7 +132,7 @@ describe("what a confined turn wants to write", () => {
     expect(s.rows[0].card.subtitle).toBe("Pendant le traitement d'un courriel ou d'un message téléphonique reçu, Nimbus demande d'écrire ceci dans sa mémoire : « La porte bleue »");
   });
 
-  it("goes on with no card once the person said Always allow to that very request, and to no other [D-20261222-067, D-20261222-102]", () => {
+  it("goes on with no card once the person said Always allow to that very request, and to no other [D-20261222-102, M-20261224-016]", () => {
     const own = rules();
     const s = setup({ always: own.always });
     expect(s.writes.ask(from, request("The blue door"))).toMatchObject({ status: 202 });

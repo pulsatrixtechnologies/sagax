@@ -3,30 +3,55 @@
 import { expect, it } from "vitest";
 
 import type { OwnerRule } from "../approvals/owner-approval.ts";
+import { MAIL_SOURCE, mailToolRule } from "../approvals/mail-rule.ts";
 import { exactCandidate } from "../approvals/unproven-rule.ts";
+import { skillBatchRule, skillRuleCandidate } from "../skills/skill-batch.ts";
 import { createKeptCardRule } from "./keptCardRule.ts";
 
 const bot = { id: "bot-1" } as never;
 const MEETING = { tool: "sagax:meeting", scope: { provider: "meet" }, description: "Join meetings" };
-const kept = (rule: Partial<OwnerRule> & typeof MEETING): OwnerRule => ({ id: "rule-1", ownerId: "pr_ada", botId: "bot-1", behavior: "allow", createdAt: 1, updatedAt: 1, ...rule });
+const kept = (rule: Partial<OwnerRule> & Pick<OwnerRule, "tool" | "scope" | "description">): OwnerRule => ({ id: "rule-1", ownerId: "pr_ada", botId: "bot-1", behavior: "allow", createdAt: 1, updatedAt: 1, ...rule });
 
 function harness(rules: OwnerRule[], source: string | null, card?: Record<string, unknown>) {
   const { keptCardRule, exactRule } = createKeptCardRule(() => ({
     approvalOwnerId: () => "pr_ada", securityKeys: { required: () => [] }, ownerApprovals: { rulesOf: () => rules },
-    botmailConfined: { asks: () => source !== null, unprovenBy: () => source },
+    botmailConfined: { askedBy: () => source },
     store: { messagesFor: () => (card ? [{ card }] : []), botByThread: () => undefined },
   }));
   return { settles: (candidate: Parameters<typeof keptCardRule>[2] = MEETING) => keptCardRule(bot, "t-1", candidate)?.id, exactRule };
 }
 
-it("an email's proposal is settled by the person's own rule; a text's rule never answers it [D-20261222-067]", () => {
-  const settles = (rule: OwnerRule) => createKeptCardRule(() => ({
-    approvalOwnerId: () => "pr_ada", securityKeys: { required: () => [] }, ownerApprovals: { rulesOf: () => [rule] },
-    botmailConfined: Object.assign(() => true, { asks: () => false, unprovenBy: () => null }),
-    store: { messagesFor: () => [], botByThread: () => undefined },
-  })).keptCardRule(bot, "t-1", MEETING)?.id;
-  expect(settles(kept(MEETING))).toBe("rule-1");
-  expect(settles(kept(exactCandidate(MEETING, { url: "a" }, "text-a")))).toBeUndefined();
+it.each([["an email", MAIL_SOURCE], ["a text", "text-a"]])("%s's proposal is settled by a rule kept in the app only when that rule says so [M-20261224-016]", (_what, source) => {
+  const exact = exactCandidate(MEETING, { url: "a" }, source);
+  for (const card of [undefined, { ownerRule: exact }]) {
+    expect(harness([kept(MEETING)], source, card).settles()).toBeUndefined();
+    expect(harness([kept({ ...MEETING, outside: true })], source, card).settles()).toBe("rule-1");
+    expect(harness([kept({ ...MEETING, scope: { provider: "teams" }, outside: true })], source, card).settles(), "one for something else").toBeUndefined();
+  }
+  // asked with the card's own candidate, already narrowed to that request
+  const { exactRule, settles } = harness([kept({ ...MEETING, outside: true })], source);
+  expect(settles(exactRule("t-1", MEETING, { url: "a" }))).toBe("rule-1");
+  expect(harness([kept(MEETING)], source).settles(exactRule("t-1", MEETING, { url: "a" }))).toBeUndefined();
+});
+
+it("an email's card is settled by the rule kept for its whole tool too, whatever it proposes, and no text's nor ordinary one", () => {
+  const whole = kept(mailToolRule(MEETING.tool));
+  const card = (source: string) => ({ ownerRule: exactCandidate(MEETING, { url: "b" }, source) });
+  expect(harness([whole], MAIL_SOURCE, card(MAIL_SOURCE)).settles()).toBe("rule-1");
+  expect(harness([whole], "text-a", card("text-a")).settles()).toBeUndefined();
+  expect(harness([whole], null).settles()).toBeUndefined();
+  expect(harness([{ ...whole, tool: "sagax:profile" }], MAIL_SOURCE, card(MAIL_SOURCE)).settles()).toBeUndefined();
+  expect(harness([{ ...whole, botId: "bot-2" }], MAIL_SOURCE, card(MAIL_SOURCE)).settles()).toBeUndefined();
+});
+
+it.each([MAIL_SOURCE, "text-a"])("a skill is settled before any card, by its exact content (%s)", (source) => {
+  const parcels = { name: "parcels", action: "create" as const, sha256: "a".repeat(64) };
+  const [skill, changed] = [skillRuleCandidate(parcels), skillRuleCandidate({ ...parcels, sha256: "b".repeat(64) })];
+  const rules = [kept(exactCandidate(skill, null, source))];
+  expect(harness(rules, source).settles(skill)).toBe("rule-1");
+  expect(harness(rules, source).settles(changed)).toBeUndefined();
+  expect(harness(rules, source).settles(skillBatchRule([parcels])), "several at once").toBeUndefined();
+  expect(harness(rules, null).settles(skill)).toBeUndefined();
 });
 
 it("an ordinary turn's card is settled by its own rule as ever, never by a text's", () => {

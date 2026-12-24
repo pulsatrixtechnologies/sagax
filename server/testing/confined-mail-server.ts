@@ -1,6 +1,6 @@
 /** A server of its own whose bot is woken by an email (a confined turn), for the tests of what such a turn may do
  * (server/mail/confined-*.e2e.test.ts). A person's own turns run on it beside. */
-import { spawn, type ChildProcess } from "node:child_process";
+import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -13,6 +13,7 @@ import { freePortBlock } from "./ports.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const FAKE_CLAUDE = join(ROOT, "server/testing/fake-claude-cli.ts");
+export const FAKE_ACP = join(ROOT, "server/testing/fake-acp-cli.ts");
 export const FAKE_CODEX = join(ROOT, "server/testing/fake-codex-app-server.ts");
 export const FAKE_MCP = join(ROOT, "server/testing/fake-mcp-server.ts");
 
@@ -24,8 +25,9 @@ export async function closeMailServers(): Promise<void> {
   for (const home of homes.splice(0)) await removeTempDir(home);
 }
 
-/** `more`: what the server is set with beside its Claude engine (other engines, tool servers). */
-export async function mailServer(engine: Record<string, string> = {}, more: { instances?: Record<string, unknown>; mcpServers?: Record<string, unknown> } = {}) {
+/** `more`: what the server is set with beside its Claude engine (other engines, tool servers); `prepares`: what its data
+ * folder holds before it starts. */
+export async function mailServer(engine: Record<string, string> = {}, more: { instances?: Record<string, unknown>; mcpServers?: Record<string, unknown>; prepares?: (home: string) => void } = {}) {
   const port = await freePortBlock([0, 1]);
   const base = `http://127.0.0.1:${port}`;
   const home = mkdtempSync(join(tmpdir(), "sagax-confined-writes-"));
@@ -36,10 +38,12 @@ export async function mailServer(engine: Record<string, string> = {}, more: { in
     mail: { driver: "claudeAgent", config: { cli: FAKE_CLAUDE }, environment: { FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release, FAKE_CLAUDE_DUMP: dumpFile, FAKE_CLAUDE_VERSION: "2.1.290", ...engine } },
     ...more.instances,
   }, ...(more.mcpServers ? { mcpServers: more.mcpServers } : {}) }));
+  more.prepares?.(home);
+  const environment = () => ({ SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1", ...verificationServerEnvironment(process.env, home, port) });
   const boot = async () => {
     const child = spawn(process.execPath, ["--experimental-strip-types", join(ROOT, "server/index.ts")], {
       cwd: ROOT, stdio: ["ignore", "pipe", "pipe"],
-      env: { SAGAX_TEST_FIXED_WORKSPACE: "1", SAGAX_TEST_SEAMS: "1", ...verificationServerEnvironment(process.env, home, port) },
+      env: environment(),
     });
     children.push(child);
     let output = "";
@@ -101,9 +105,9 @@ export async function mailServer(engine: Record<string, string> = {}, more: { in
     await expect.poll(async () => (await api("GET", "/api/bots")).body.bots.find((one: any) => one.id === id).tasks.find((task: any) => task.threadId === threadId)?.busy ?? false, { timeout: 30_000 }).toBe(false);
   };
   const hook = await api("POST", "/api/webhooks", { name: "Mail", prompt: "Read the mail.", botId: bot, enabled: true, sameConversation: true, source: { type: "botmail", events: [], filters: { subject: ["invoice"] } } });
-  /** The same mail to another bot: only that it was received. */
-  const mailTo = async (id: string) => {
-    const made = await api("POST", "/api/webhooks", { name: "Mail", prompt: "Read the mail.", botId: id, enabled: true, sameConversation: true, source: { type: "botmail", events: [], filters: { subject: ["invoice"] } } });
+  /** The same mail to another bot, or one that asks something else: only that it was received. */
+  const mailTo = async (id: string, prompt = "Read the mail.") => {
+    const made = await api("POST", "/api/webhooks", { name: "Mail", prompt, botId: id, enabled: true, sameConversation: true, source: { type: "botmail", events: [], filters: { subject: ["invoice"] } } });
     expect((await api("POST", `/api/webhooks/${made.body.webhook.id}/test`, {})).status).toBeLessThan(300);
   };
   const mail = () => turn(() => api("POST", `/api/webhooks/${hook.body.webhook.id}/test`, {}));
@@ -111,5 +115,7 @@ export async function mailServer(engine: Record<string, string> = {}, more: { in
   const says = async (text: string, id = bot) => { const threadId = await main(id); return turn(() => api("POST", `/api/bots/${id}/messages`, { threadId, text, typed: true })); };
   const waiting = async (threadId: string) => (await messages(threadId)).filter((row) => row.kind === "options" && !row.card.answered && !row.card.dismissed && !row.card.expired);
   const respond = (threadId: string, requestId: string, behavior: "allow" | "deny", more = {}) => api("POST", `/api/threads/${threadId}/respond`, { requestId, behavior, ...more });
-  return { home, api, bot, makes, turn, messages, ends, mail, mailTo, rowsOf, cardsOf, main, says, waiting, respond, restarts };
+  /** A command of the product's own, run beside the server on the same data. */
+  const command = (...args: string[]) => execFileSync(process.execPath, ["--experimental-strip-types", join(ROOT, "server/cli.ts"), ...args], { cwd: ROOT, env: environment(), encoding: "utf8" });
+  return { home, api, command, bot, makes, turn, messages, ends, mail, mailTo, rowsOf, cardsOf, main, says, waiting, respond, restarts };
 }

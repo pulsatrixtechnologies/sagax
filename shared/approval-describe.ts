@@ -150,6 +150,7 @@ export const APPROVAL_EN: Readonly<Record<string, string>> = Object.freeze({
   "approval.confined.settingsBack": "A turn started by an email or a phone message changed files that tell your bots' engines what to start: {files}. Sagax refused that action and put them back as they were.",
   "approval.confined.settingsLost": "A turn started by an email or a phone message changed files that tell your bots' engines what to start: {files}. Sagax refused that action, but could not put all of them back: check them before you use them.",
   "approval.rule.confined": "{action}: this exact request only, asked while the bot handles an email",
+  "approval.rule.mailTool": "{action}: every request of this tool that comes by email",
   "approval.tool.writeMemory": "write in its memory",
   "approval.tool.changeRules": "change its rules",
   "approval.tool.changeDocs": "change its documents",

@@ -42,6 +42,7 @@ const ruleSchema = z.object({
   description: z.string().max(MAX_DESCRIPTION),
   from: z.enum(RULE_SITUATIONS).optional(),
   manual: z.literal(true).optional(),
+  outside: z.literal(true).optional(),
   createdAt: z.number(),
   updatedAt: z.number(),
 });
@@ -73,6 +74,8 @@ export interface NewRule {
   /** owner-approval.ts OwnerRule.from */
   from?: RuleSituation;
   manual?: true;
+  /** owner-approval.ts OwnerRule.outside; an existing rule keeps its own. */
+  outside?: true;
 }
 
 export interface RulePatch {
@@ -81,6 +84,8 @@ export interface RulePatch {
   botId?: string | null;
   /** true clears the scope: any target. */
   anyTarget?: boolean;
+  /** Whether it also answers requests that come by email or by text. */
+  outside?: boolean;
 }
 
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
@@ -204,6 +209,8 @@ export class OwnerApprovalStore {
       description: input.description.slice(0, MAX_DESCRIPTION),
       ...(input.from ? { from: input.from } : {}),
       ...(input.manual ? { manual: true as const } : {}),
+      // said on the rule, so saving it again from a card does not take it back
+      ...(input.behavior === "allow" && (input.outside || existing?.outside) ? { outside: true as const } : {}),
       createdAt: existing?.createdAt ?? at,
       updatedAt: at,
     };
@@ -221,6 +228,9 @@ export class OwnerApprovalStore {
     if (patch.description !== undefined) rule.description = patch.description.trim().slice(0, MAX_DESCRIPTION) || rule.description;
     if (patch.botId !== undefined) rule.botId = patch.botId;
     if (patch.anyTarget) rule.scope = {};
+    if (patch.outside !== undefined) rule.outside = patch.outside || undefined;
+    // only an Always allow says it; another behavior answers everywhere already
+    if (rule.behavior !== "allow" || !rule.outside) delete rule.outside;
     const data = { ...this.data, rules: this.data.rules.map(row => row === current ? rule : row) };
     this.save(data);
     this.data = data;

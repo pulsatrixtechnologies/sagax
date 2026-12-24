@@ -54,7 +54,7 @@ import {
 /** The answer half of request.opened: an automatic answer, a hold, or the card the person sees. */
 export function presentRequestOpened(event: any, ctx: any, host: any, s: any): void {
   const { bot, pushMessage, routineRun } = ctx;
-  const { adminApproval, adminReason, asker, cardAnswerer, command, customCall, customDecision, customNotice, customReview, destinationAnswerer, effectiveApprovalMode, emailDraftRequest, foreignDestination, gateAllowKey, gateGrantBlocked, grantsOffered, guestDriven, ownSandboxCall, owner, ownerCall, ownerOriginRefused, alwaysHolds, ownerRuleCandidate, ownerRuleFolderCandidate, ownerStepUp, permission, safetyEffect, safetyWho, serverCommandHolder, strictCard, toolAllowKey, unattended, verdict } = s;
+  const { adminApproval, adminReason, asker, cardAnswerer, command, customCall, customDecision, customNotice, customReview, destinationAnswerer, effectiveApprovalMode, emailDraftRequest, foreignDestination, gateAllowKey, gateGrantBlocked, grantsOffered, guestDriven, ownSandboxCall, owner, ownerCall, ownerOriginRefused, alwaysHolds, ownerRuleCandidate, ownerRuleFolderCandidate, ownerRuleToolCandidate, ownerStepUp, permission, safetyEffect, safetyWho, serverCommandHolder, strictCard, toolAllowKey, unattended, verdict } = s;
       if (verdict?.approve && asker && event.requestId) {
         const instance = event.providerInstanceId
           ? host.registry.get(event.providerInstanceId)
@@ -310,6 +310,7 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
           ...(permission && event.mcpTool ? { mcpTool: event.mcpTool } : {}),
           ...(ownerRuleCandidate ? { ownerRule: ownerRuleCandidate } : {}),
           ...(ownerRuleFolderCandidate ? { ownerRuleFolder: ownerRuleFolderCandidate } : {}),
+          ...(ownerRuleToolCandidate ? { ownerRuleTool: ownerRuleToolCandidate } : {}),
           // the person's own "Ask first" rule held it: the line names it
           ...(permission && owner?.kind === "card" && owner.reason === "ask-rule" && owner.rule ? { heldRule: { description: owner.rule.description.slice(0, 200) } } : {}),
           // the rule notice: an ask rule held this card, or an allow rule

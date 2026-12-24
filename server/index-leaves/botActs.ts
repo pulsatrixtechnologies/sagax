@@ -1,6 +1,8 @@
 // @ts-nocheck
 /** botActs (#1388). Pure move from server/index.ts. */
 import { alwaysAllowHolds } from "../approvals/always-allow-holds.ts";
+import { answersOutside } from "../approvals/mail-rule.ts";
+import { beforeNarrowed } from "../approvals/unproven-rule.ts";
 import { createBotActService } from "../bots/bot-act.ts";
 import { requiredScope, routePermissions } from "../auth/request-auth.ts";
 export type Host = Record<string, any>;
@@ -84,8 +86,12 @@ function botActs() {
       if (protectedBy.length && host.securityKeys.required(owner, protectedBy, owner).length) return null;
       // #5364: rulesOf already returns person-wide (botId null) rules; do not
       // require row.botId === botId or those never match.
-      const rule = host.ownerApprovals.rulesOf(owner, botId).find((row) => (row.from === "unproven") === (candidate.from === "unproven") && ruleCoversExactScope(row, candidate.tool, candidate.scope));
-      if (candidate.from !== "unproven" && host.botmailConfined?.asks?.(threadId)) return null;
+      const rules = host.ownerApprovals.rulesOf(owner, botId);
+      const outside = candidate.from === "unproven" || host.botmailConfined?.asks?.(threadId);
+      const exact = candidate.from === "unproven" ? rules.find((row) => row.from === "unproven" && ruleCoversExactScope(row, candidate.tool, candidate.scope)) : undefined;
+      // one kept in the person's own turns answers there only when it says so (M-20261224-016)
+      const own = beforeNarrowed(candidate);
+      const rule = exact ?? rules.find((row) => row.from !== "unproven" && (!outside || answersOutside(row)) && ruleCoversExactScope(row, own.tool, own.scope));
       return rule ? { id: rule.id } : null;
     },
     saveActRule: ({ person, botId, candidate }) => {

@@ -164,29 +164,33 @@ Settings > Security (`MyApprovalRules`, also `rules.owner` and
   question. A meeting join card offers Always allow for that provider
   (`sagax:meeting`, #3367); the consent announcement in the meeting chat
   still runs for other participants.
-- In a confined turn (one an email or a phone message woke), a kept Always allow
-  answers this much today (D-20261222-067, D-20261222-102):
-  - an email's turn, a proposal (a profile, a model, a rule, what it writes or
-    installs): yes, whatever turn the rule was kept in;
-  - an email's turn, a request of the engine's own tools or of a tool server: only
-    a rule kept on the card of a turn that is not the person's own words (an
-    email's, a routine's...). One kept in the app, in their own turn, does not
-    answer there: the card opens again;
-  - a text's turn: only the rule kept for that very request from that source.
-  The card of what a confined turn writes or installs (`confined-writes.ts`) keeps
-  that very request: its rule (`confined:<tool>`) holds a digest of all it says,
-  its address and its keys included.
-- No card and no rule lets a confined turn change an engine's settings files (its
-  settings, its tool servers, its skills, its plugins; D-20261222-025). A request
-  that plainly names one is refused with no card. Any other asks as usual, a
-  command that is hard to read included, and is judged by what it did: the files
-  are compared before and after each action and at the end of the turn, put back
-  as they were when they changed, and the person and the bot are told
-  (`docs/code/reach.md`). Known limit: a program the person allowed that is still at
-  work once its action is over, and writes later, is not fully covered. In the
-  bot's own folder and this server's `config.json` it is seen until the bot's next
-  ordinary turn starts; in a home or a project, only until the next action or the
-  end of the turn, since a change there may be the person's own.
+- What comes from outside (a confined turn: an email or a phone message woke it)
+  keeps and is answered by its own rules (D-20261222-102, M-20261224-016):
+  - "Always allow" on its card keeps that very request (the same tool, every
+    argument, the same folder) from that source: the number for a text
+    (`unproven-rule.ts`), the email channel for an email. It answers no other
+    request and no other turn, the person's own included.
+  - An email's card has one more answer, said apart: this whole tool, by email
+    (`ownerRuleTool`, `server/approvals/mail-rule.ts`; `ruleScope: "tool"` on the
+    answer). It answers every request of that tool of that bot that comes by email, and
+    nothing else. When the engine does not tell a request whole, it is the only
+    Always allow offered.
+  - A rule kept anywhere else answers there only when it says so: "Also for
+    requests by email or text" on the rule (`OwnerRule.outside`, `PATCH
+    /api/approval-rules/:id { outside }`), off on every rule until the person turns
+    it on where their rules are listed (`OutsideRuleSwitch`). It then answers what
+    it answers in their own turn, and no more. This makes D-20261222-067 precise.
+  - A rule kept on an email's card before this says neither: it asks once again.
+  - A Refuse or Ask first rule, a security key and the organization's switch come first,
+    as everywhere. The rules in the person's own words (`customRules`) have no such
+    setting: an Allow of theirs does not answer there.
+- A request of a confined turn that plainly names an engine's settings file (its
+  settings, its tool servers, its skills, its plugins) is refused with no card and
+  whatever rule was kept (D-20261222-025, `docs/code/reach.md`). Any other request
+  asks, a command that is hard to read included. **Known limit:** until an operating
+  system barrier holds what such a turn starts (#10463), a command the person allowed on
+  a card can still change one of these files in a way the server does not read. Nothing
+  is put back: what the person changes, in the app or by hand, stays.
 - A security key the person chose for one of the call's classes is still
   asked each time; the rule never answers it (step-up wins). Saving the
   rule itself is always-grant.

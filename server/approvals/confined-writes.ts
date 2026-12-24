@@ -3,7 +3,7 @@
  * is decided in one place, server/index-leaves/botmailConfined.ts; an ordinary turn writes at once and never reaches a
  * card here. An email's turn and a text's go through the same function: what the person already said yes to, on the card
  * a text's request draws before it is served (answered-in-app.ts) or with an Always allow kept for that very request
- * [D-20261222-067, D-20261222-102], goes on with no other card.
+ * [D-20261222-102, M-20261224-016], goes on with no other card.
  *
  * What was asked is kept on the server, in a private file, until the card is answered: the yes carries out exactly
  * that, after a restart too. Nothing is saved anywhere else before the yes, so a card closed any other way (a refusal, a
@@ -168,7 +168,7 @@ export function createConfinedWrites(deps: ConfinedWritesDeps): ConfinedWrites {
       // the very request, in any conversation of the bot's: never its conversation, its date or where it is filed
       const very = { kind: request.kind, exact: exact ?? request.input, ...print };
       const { offered, kept: rule } = deps.always({ botId, threadId }, {
-        tool: `confined:${tool}`, scope: { call: wholeCallDigest(JSON.stringify(very)) }, description: words.t("approval.rule.confined", { action: subtitleOfRule(words, tool, said) }),
+        tool: `confined:${tool}`, scope: { call: wholeCallDigest(JSON.stringify(very)) }, description: subtitleOfRule(words, tool, said),
       }, very);
       if (rule) {
         deps.journal({ threadId, requestId, botId, botName: bot?.name, tool, summary: subtitle, decision: "auto-approved", source: "owner-rule", rule: rule.id });

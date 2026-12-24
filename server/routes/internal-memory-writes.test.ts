@@ -51,7 +51,7 @@ describe("what the memory tools write", () => {
     expect(writer(mail.deps)).toHaveBeenCalledTimes(1);
   });
 
-  it.each(CASES)("%s: at once in a confined turn too when an Always allow of the person's answers [D-20261222-067]", (kind, payload, writer) => {
+  it.each(CASES)("%s: at once in a confined turn too when an Always allow of the person's answers [M-20261224-016]", (kind, payload, writer) => {
     vi.mocked(handleMemoryRecord).mockClear();
     const s = setup(true);
     s.deps.confinedWrites.ask = (() => null) as never;

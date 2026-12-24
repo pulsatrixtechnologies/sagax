@@ -498,9 +498,13 @@ export function PendingApprovalActions({
   // 2026-10-19 ("Toujours permettre" on every card): an admin's card
   // offers it too, to the admin who answers it (Always allow only).
   const ownerRule = pending.message.card?.ownerRule;
+  // M-20261224-016: a request that came by email has three answers: once, always
+  // for this very request (ownerRule), always for this tool by email
+  const mailTool = pending.message.card?.ownerRuleTool;
+  const savedRule = (ruleScope?: "folder" | "tool") => (ruleScope === "tool" ? mailTool : ownerRule);
   // 2026-10-20 : the card offers Deny, Always allow and Allow once
   // only; Always deny and the detailed editor live in Settings > Security.
-  const canRememberCommand = ownerOrAdmin === true && !durableRequest && !ownerRule && !pending.allowKey && Boolean(pending.commandAllowlist);
+  const canRememberCommand = ownerOrAdmin === true && !durableRequest && !ownerRule && !mailTool && !pending.allowKey && Boolean(pending.commandAllowlist);
   // [D-20261221-130] a routine that will use the bot's saved logins is
   // confirmed only once its whole request was on screen
   const reviewPrint = reviewPrintOf(pending.message.card);
@@ -512,7 +516,7 @@ export function PendingApprovalActions({
   // "Toujours permettre ceci": a custom rule in the person's words, saved
   // from this card, then this request allowed (2026-10-16)
   const candidate = !durableRequest && !pending.message.card?.adminApproval ? pending.message.card?.customRuleCandidate : undefined;
-  const sendDecision = (behavior: "allow" | "deny", always = false, rememberCommand = false, rule?: "allow" | "deny", ruleScope?: "folder") => {
+  const sendDecision = (behavior: "allow" | "deny", always = false, rememberCommand = false, rule?: "allow" | "deny", ruleScope?: "folder" | "tool") => {
     const where = answerAddress?.threadId ?? pending.threadId ?? threadId;
     const requestId = answerAddress?.requestId ?? pending.message.card?.approvalOrigin?.requestId ?? pending.requestId;
     // #4489: one dispatch. The existing receipt (Allowed once, Routine
@@ -539,7 +543,7 @@ export function PendingApprovalActions({
         answered: behavior,
         ...(pending.message.card?.ruleSaveError ? { ruleSaveError: undefined } : {}),
         ...(always && pending.allowKey ? { alwaysAllowed: pending.allowKey } : {}),
-        ...(rule && ownerRule ? { ruleSaved: { id: "saved", behavior: rule, description: ownerRule.description } } : {}),
+        ...(rule && savedRule(ruleScope) ? { ruleSaved: { id: "saved", behavior: rule, description: savedRule(ruleScope)!.description } } : {}),
       },
       ...(durableRequest ? {} : { resumes: true }),
       ...(onDecideFailed ? { onError: () => onDecideFailed() } : {}),
@@ -591,9 +595,11 @@ export function PendingApprovalActions({
   // card. The detailed rule editor lives in Settings > Security only.
   // A send card's Always allow adds the recipient to this bot's list
   // (shared/allowed-recipients.ts), instead of a wider rule.
-  const recipientKeys = !durableRequest && orgPolicy.alwaysAllow && bot
+  // Not on what a text or an email asked: that list answers no such turn.
+  const recipientKeys = !durableRequest && orgPolicy.alwaysAllow && bot && ownerRule?.from !== "unproven" && !mailTool
     ? recipientKeysForSendCard(pending.message.card)
     : null;
+  const ruleHint = (rule: string) => t("approval.action.alwaysAllowRuleHint", { name: bot?.name ?? t("approval.someone"), rule });
   const alwaysAllow: { run: () => void; hint?: string } | undefined = ownerRule
     ? { run: () => decide("allow", false, false, "allow"), hint: t("approval.action.alwaysAllowRuleHint", { name: bot?.name ?? t("approval.someone"), rule: ownerRule.description }) }
     : durableRequest ? undefined
@@ -605,6 +611,33 @@ export function PendingApprovalActions({
   const ownerRuleFolder = ownerRule && !durableRequest ? pending.message.card?.ownerRuleFolder : undefined;
   const widening = !canRemember || unread ? null : !orgPolicy.alwaysAllow && !durableRequest ? (
     <OrgAlwaysAllowOff />
+  ) : mailTool ? (
+    <>
+      {ownerRule && (
+        <button
+          type="button"
+          onClick={() => decide("allow", false, false, "allow")}
+          disabled={isSkillRequest && !reviewedSha256}
+          title={ruleHint(ownerRule.description)}
+          className={cn(secondary, "disabled:cursor-not-allowed disabled:opacity-40")}
+          data-always-allow=""
+          data-owner-rule="allow"
+        >
+          {t("approval.action.alwaysAllowRequest")}
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => decide("allow", false, false, "allow", "tool")}
+        disabled={isSkillRequest && !reviewedSha256}
+        title={ruleHint(mailTool.description)}
+        className={cn(secondary, "disabled:cursor-not-allowed disabled:opacity-40")}
+        data-always-allow-tool=""
+        data-owner-rule="allow"
+      >
+        {t("approval.action.alwaysAllowMailTool")}
+      </button>
+    </>
   ) : recipientKeys && bot ? (
     <AlwaysAllowRecipients
       bot={bot}

@@ -51,7 +51,8 @@ export interface PendingApprovalOptions {
  * mirror whose hold is no longer open: the turn that raised it ended, timed
  * out or the server restarted; nothing waits on its answer. */
 export function deadHoldCard(card: any, holdOpen: (requestId: string) => boolean = safetyHoldOpen): boolean {
-  if (card?.ownerRule?.from !== "hold") return false;
+  // on an email's or a text's turn its rule is kept for that very request (from "unproven"): the same hold
+  if (card?.ownerRule?.from !== "hold" && !(card?.ownerRule?.from === "unproven" && card.ownerRule.tool.startsWith("safety:"))) return false;
   const requestId = card.approvalOrigin?.requestId ?? card.requestId;
   return typeof requestId === "string" && !holdOpen(requestId);
 }

@@ -47,6 +47,7 @@ import { ownerRoutineKeepsSecrets, routineRunDefinitions, routineTurnOrigins } f
 import { listedRun } from "../routines/routine-lookup.ts";
 import { createHash } from "node:crypto";
 import { confinedByUnproven, queuedLineMarks, unprovenSource, writtenOf, type WrittenBy } from "../messages/written-by.ts";
+import { MAIL_SOURCE, withMailTool } from "../approvals/mail-rule.ts";
 import { exactCard, offersWider } from "../approvals/unproven-rule.ts";
 import type { ConfinedBy } from "../../shared/confined-by.ts";
 export type Host = Record<string, any>;
@@ -352,6 +353,10 @@ botmailConfined.asks = (threadId: string, turn?: any, text?: string): boolean =>
 botmailConfined.unprovenBy = unprovenBy;
 botmailConfined.handedOn = handedOn;
 
+/** Where what is asked here comes from, as "Always allow" keeps it: that source, or the email channel; null in a turn of
+ * the person's own (M-20261224-016). */
+botmailConfined.askedBy = (threadId: string): string | null => unprovenBy(threadId) ?? (confined(threadId) ? MAIL_SOURCE : null);
+
 /** Whether what an email's turn is refused is a card in the app here: such a line confines the conversation, and no
  * email's work does. What cannot be read answers no. */
 botmailConfined.cards = (threadId: string, turn?: any, text?: string): boolean => {
@@ -484,9 +489,19 @@ botmailConfined.shownFor = <T>(source: any, write: () => T): T => {
  * on, drawn or redrawn (`before`: the row it replaces) while its conversation is confined, is a confined turn's, and
  * the store keeps it one whatever rewrites it. The moment it takes an answer is written beside the mark, once, for the
  * turn that answers it; an answer taken back (its turn could not start) drops it. */
-botmailConfined.mark = <T extends Record<string, any>>(threadId: string, message: T, before?: any): T => marked(threadId,
+botmailConfined.mark = <T extends Record<string, any>>(threadId: string, message: T, before?: any): T => {
+  const words = () => getHost().ruleWordsFor?.(threadId);
   // what "Always allow" keeps there, whatever wrote the card and however wide its rule is on any other turn (D-20261222-102)
-  offersWider(message) ? exactCard(message, showing && showing.from !== threadId ? showing.unprovenBy : unprovenBy(threadId), () => getHost().ruleWordsFor?.(threadId)) : message, before);
+  const narrowed = offersWider(message) ? exactCard(message, keptBy(threadId, before), words) : message;
+  // an email's card offers its whole tool too, said apart (M-20261224-016)
+  return marked(threadId, withMailTool(narrowed, words), before);
+};
+/** The source of the card written there. An ordinary turn's card already drawn stays as it was offered while an email's
+ * work goes on beside it. */
+function keptBy(threadId: string, before?: any): string | null | undefined {
+  const source = showing && showing.from !== threadId ? showing.unprovenBy ?? MAIL_SOURCE : botmailConfined.askedBy(threadId);
+  return source === MAIL_SOURCE && before && !before.confinedTurn ? null : source;
+}
 function marked<T extends Record<string, any>>(threadId: string, message: T, before?: any): T {
   const redrawn = !before || ["card", "signIn", "widget", "text", "followUpSuggestions", "tool", "attention", "inputRequest"].some((field) => before[field] !== message[field]);
   const kept = before?.confinedTurn ?? message.confinedTurn;

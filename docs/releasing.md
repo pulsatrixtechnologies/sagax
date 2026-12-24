@@ -55,6 +55,17 @@ vitest jobs on that SHA have succeeded. A green push or merge-group run
 only ran Ubuntu, and the release job's CI gate does not check those
 platforms. `ship_without_ci` does not replace that dispatch.
 
+Then dispatch **Desktop install smoke** (Actions → Desktop install smoke → Run
+workflow) from `main`, or from the `pulsa-vX.Y.Z` tag once cut, with the
+candidate's `version`, `sha512` and `publisher_hash`. It installs the published
+reference first, then the candidate, on both Windows runners, and both must
+pass before the tag. The job runs in the `desktop-install-smoke` environment,
+and `CANDIDATE_READ_URL` stays an environment secret there. If a dispatch from
+a `pulsa-vX.Y.Z` tag is skipped, the environment's deployment rule must allow
+that tag: repository settings, Environments, `desktop-install-smoke`,
+Deployment rules, which refs may deploy to it. Only the repository owner can
+change that setting.
+
 The workflow refuses to overwrite an already-published version. Manual Release
 runs still require `package.json`'s version to be bumped on the selected ref.
 A release is rejected if any installer, stable download

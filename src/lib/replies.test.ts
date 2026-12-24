@@ -66,4 +66,8 @@ describe("replySnippet markup", () => {
   it("leaves a lone asterisk or underscore alone", () => {
     expect(replySnippet("2 * 3 = 6 and snake_case")).toBe("2 * 3 = 6 and snake_case");
   });
+  it("reads italics as words, the marks stay out of a quote", () => {
+    expect(replySnippet("de l'*italique* et un _souligné_")).toBe("de l'italique et un souligné");
+    expect(replySnippet("**texte simple** et [lien](https://example.com/note)")).toBe("texte simple et lien");
+  });
 });

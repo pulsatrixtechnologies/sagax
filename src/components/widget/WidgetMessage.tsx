@@ -174,7 +174,8 @@ function WidgetCard({ botId, threadId, messageId, payload, fallback }: { botId: 
       const scope = widgetFields(widgetScope(root, ref), root);
       const empty = entry.tone ? scope.find((field) => field.node.required === true && isEmpty(field, values)) : undefined;
       if (empty) {
-        setProblem({ text: t("widget.required", { label: empty.label }), field: empty.name });
+        // 10170: a checkbox is ticked, not "required": the sentence says so
+        setProblem({ text: empty.type === "Checkbox" ? t("widget.requiredCheck", { label: empty.label }) : t("widget.required", { label: empty.label }), field: empty.name });
         frame.current?.querySelector<HTMLElement>(`[data-widget-field="${empty.name}"]`)?.focus();
         return;
       }

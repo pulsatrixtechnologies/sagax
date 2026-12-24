@@ -1226,7 +1226,7 @@ final class CallController: ObservableObject {
         case .still:
             return words("Still on it.", "Still on it.") { String(localized: "Still on it.", bundle: $0, locale: locale) }
         case let .steps(count):
-            return words("%lld steps done, I'm still going.", count == 1 ? "1 step done, I'm still going." : "\(count) steps done, I'm still going.") {
+            return words("%lld steps done, I'm still going.", count == 1 ? String(localized: "1 step done, I'm still going.") : String(localized: "\(count) steps done, I'm still going.")) {
                 String(localized: "\(count) steps done, I'm still going.", bundle: $0, locale: locale)
             }
         }

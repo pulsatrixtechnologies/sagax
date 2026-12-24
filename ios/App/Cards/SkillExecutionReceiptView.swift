@@ -135,13 +135,22 @@ public struct SkillExecutionReceiptView: View {
         }
     }
 
+    private var statusWord: String {
+        switch status {
+        case "success": String(localized: "Success")
+        case "running": String(localized: "Running")
+        case "error": String(localized: "Error")
+        default: status.capitalized
+        }
+    }
+
     @ViewBuilder
     private var statusBadge: some View {
         HStack(spacing: 3) {
             Circle()
                 .fill(status == "success" ? Theme.success : (status == "running" ? Theme.warning : Theme.danger))
                 .frame(width: 5, height: 5)
-            Text(status.capitalized)
+            Text(verbatim: statusWord)
                 .font(.system(size: 9, weight: .bold))
                 .foregroundColor(status == "success" ? Theme.success : (status == "running" ? Theme.warning : Theme.danger))
         }

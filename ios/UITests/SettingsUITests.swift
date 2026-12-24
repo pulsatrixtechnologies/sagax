@@ -122,7 +122,7 @@ final class SettingsUITests: XCTestCase {
         XCTAssertTrue(tokyo.waitForExistence(timeout: 5))
         tokyo.tap()
         XCTAssertTrue(eventually { (self.botSettings()["timeZone"] as? String) == "Asia/Tokyo" })
-        XCTAssertTrue(eventually { app.element("settings-time-zone").label.contains("Asia/Tokyo") })
+        XCTAssertTrue(eventually { app.element("settings-time-zone").label.contains("Japan") })
 
         // Automatic again: the phone sends its own zone.
         rootRow("settings-time-zone-auto.toggle", in: app).tap()

@@ -128,8 +128,9 @@ struct BotReviewCard: View {
                         icon: ProfileRowIcon(systemImage: "checkmark.circle", size: 16),
                         title: Text("You're all caught up"),
                         subtitle: Text("What the bot learns from use shows up here before it applies it."),
-                        height: Theme.Profile.routineRow
-                    )
+                        height: Theme.Profile.routineRow,
+                        subtitleLines: 3
+                    ) { EmptyView() }
                     .accessibilityElement(children: .combine)
                     .accessibilityIdentifier("bot-profile-review.empty")
                 }
@@ -244,7 +245,8 @@ struct BotSkillsCard: View {
                         title: Text("No skills yet"),
                         subtitle: Text("A skill shows the bot how to do one task your way; it uses it when the task comes up."),
                         height: Theme.Profile.routineRow,
-                        subtitleLines: 2
+                        subtitleLines: 5,
+                        titleLines: 2
                     ) {
                         addMenu.padding(.trailing, 12)
                     }

@@ -417,7 +417,7 @@ struct SkinPreviewCard: View {
                 Text(LocalizedStringKey(tagline ?? skin.tagline))
                     .font(Theme.Font.label)
                     .foregroundStyle(Theme.textSecondary)
-                    .lineLimit(3)
+                    .lineLimit(6)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 2)
                 Spacer(minLength: 0)

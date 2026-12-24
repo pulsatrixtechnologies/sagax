@@ -15,7 +15,7 @@ struct BotThreadRow: View {
         // Ordered as the desktop orders its row: the person first, then a
         // teammate wait as a quiet clock (never a spinner), then work.
         if task.activity == "waiting-on-you" { return ("Waiting on you", "hand.raised.fill", Theme.parity(Color.orange, Theme.warning)) }
-        if task.isWaitingOnTeammate { return ("Waiting on teammate", "clock", Theme.parity(Color.secondary, Theme.textSecondary)) }
+        if task.isWaitingOnTeammate { return (String(localized: "Waiting on teammate"), "clock", Theme.parity(Color.secondary, Theme.textSecondary)) }
         if task.isWorking { return ("Working", "arrow.triangle.2.circlepath", Theme.parity(Color.accentColor, Theme.accentText)) }
         // The queued flag is client state the harness reports out-of-band.
         if task.activity == "queued" || queued { return ("Queued", "clock", Theme.parity(Color.secondary, Theme.textSecondary)) }

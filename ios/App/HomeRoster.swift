@@ -191,7 +191,7 @@ struct HomeAccountButton: View {
     }
 
     private var displayName: String {
-        session.account?.name ?? session.account?.email ?? session.connection?.name ?? "You"
+        session.account?.name ?? session.account?.email ?? session.connection?.name ?? String(localized: "You")
     }
 }
 
@@ -668,7 +668,7 @@ struct HomeAppsMenuItems: View {
             row(String(localized: "Templates"), symbol: "square.on.square", id: "home-apps.templates") { openApp(.templates) }
             row(String(localized: "Connections"), symbol: "puzzlepiece.extension", id: "home-apps.connectApps") { openApp(.connectApps) }
             let count = session.state.updates.count
-            row(count > 0 ? String(localized: "Updates (\(count))") : String(localized: "Updates"), symbol: "tray", id: "home-apps.updates") {
+            row(count > 0 ? String(localized: "Updates (\(count))") : String(localized: "updates.inbox", defaultValue: "Updates"), symbol: "tray", id: "home-apps.updates") {
                 openApp(.updates)
             }
         }

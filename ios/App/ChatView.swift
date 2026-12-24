@@ -361,7 +361,7 @@ struct ChatView: View {
     /// The composer's chip row, as edited in Settings; empty while it is off.
     var storedChips: [ActionChipItem] {
         guard QuickReply.rowShown(choice: quickRepliesShown, stored: quickReplies) else { return [] }
-        return QuickReply.decode(quickReplies).map {
+        return QuickReply.decode(quickReplies).map(\.localized).map {
             ActionChipItem(id: $0.id, title: $0.title, icon: $0.icon, prompt: $0.prompt)
         }
     }

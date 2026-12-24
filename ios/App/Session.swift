@@ -962,7 +962,7 @@ final class Session: ObservableObject {
             restorePending = true
             status = .offline(
                 (error as? KeychainError)?.isLocked == true
-                    ? "Unlock this device to reach your computer."
+                    ? String(localized: "Unlock this device to reach your computer.")
                     : error.localizedDescription
             )
             return
@@ -1284,7 +1284,7 @@ final class Session: ObservableObject {
         // sign-in sheet that started it, not to pairing.
         if url.scheme?.lowercased() == PluginSignIn.callbackScheme { return }
         guard let link = CompanionDeepLink.parse(url) else {
-            actionError = "That pairing invitation is not valid. Start pairing again on your computer."
+            actionError = String(localized: "That pairing invitation is not valid. Start pairing again on your computer.")
             return
         }
         switch link {
@@ -1579,12 +1579,12 @@ final class Session: ObservableObject {
             stored = try Keychain.token(for: id)
         } catch {
             actionError = (error as? KeychainError)?.isLocked == true
-                ? "Unlock this device, then try switching computers again."
+                ? String(localized: "Unlock this device, then try switching computers again.")
                 : error.localizedDescription
             return
         }
         guard let stored else {
-            actionError = "This saved connection is no longer available on this device. Remove it and pair again."
+            actionError = String(localized: "This saved connection is no longer available on this device. Remove it and pair again.")
             return
         }
 
@@ -1603,7 +1603,7 @@ final class Session: ObservableObject {
             sendBadge(state.unreadCount)
         }
         connect()
-        log.info("switched accounts in \(Int(Date().timeIntervalSince(started) * 1000), privacy: .public) ms (\(parked == nil ? "first visit" : "its last state shown", privacy: .public))")
+        log.info("switched accounts in \(Int(Date().timeIntervalSince(started) * 1000), privacy: .public) ms (\(parked == nil ? String(localized: "first visit") : String(localized: "its last state shown"), privacy: .public))")
     }
 
     // MARK: - Each account's last state
@@ -2090,7 +2090,7 @@ final class Session: ObservableObject {
                 }
                 // the stream ended without an error — the harness went away
                 log.notice("stream ended without an error")
-                status = .offline("Lost the connection.")
+                status = .offline(String(localized: "Lost the connection."))
                 ConnectionNoticeCenter.shared.streamDisconnected()
             } catch let error as APIError where error.isUnauthorized {
                 // A 401 is not a sign-out by itself (a server restart, a
@@ -2407,7 +2407,7 @@ final class Session: ObservableObject {
             try AttachmentPolicy.validate(attachments, sharedHost: surfaceGate.organization)
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty || !attachments.isEmpty else {
-                actionError = "Write a message or attach a file first."
+                actionError = String(localized: "Write a message or attach a file first.")
                 return false
             }
 
@@ -2416,7 +2416,7 @@ final class Session: ObservableObject {
                 do {
                     capable = try await client.imageCapableInstanceIDs()
                 } catch APIError.status(code: 404, message: _) {
-                    actionError = "Update Sagax on this computer before sending images."
+                    actionError = String(localized: "Update Sagax on this computer before sending images.")
                     return false
                 }
                 guard imageSupported(by: chat, capableInstances: capable) else {
@@ -2630,9 +2630,9 @@ final class Session: ObservableObject {
     private func imageCompatibilityMessage(for chat: Chat) -> String {
         switch chat {
         case let .bot(bot):
-            return "\(bot.name)'s current model doesn't support images. Choose another model or remove the image."
+            return String(localized: "\(bot.name)'s current model doesn't support images. Choose another model or remove the image.")
         case .room:
-            return "Every bot that may answer in this channel must use a model that supports images."
+            return String(localized: "Every bot that may answer in this channel must use a model that supports images.")
         }
     }
 
@@ -3056,7 +3056,7 @@ final class Session: ObservableObject {
         // is restored: restore it rather than drop the answer silently.
         if client == nil, restorePending { restore() }
         guard client != nil else {
-            actionError = "Unlock iPhone, then answer again."
+            actionError = String(localized: "Unlock iPhone, then answer again.")
             return false
         }
         var accepted = false
@@ -4013,7 +4013,7 @@ final class Session: ObservableObject {
 
     func previewVoice(_ voiceId: String, for bot: Bot) async -> Data? {
         guard let client else { return nil }
-        do { return try await client.previewVoice(text: "Hello, I'm \(bot.name).", voiceId: voiceId) }
+        do { return try await client.previewVoice(text: String(localized: "Hello, I'm \(bot.name)."), voiceId: voiceId) }
         catch { actionError = error.localizedDescription; return nil }
     }
 
@@ -4476,7 +4476,7 @@ final class Session: ObservableObject {
                 pendingNotification = target
                 connect()
             } else {
-                actionError = "Pair this device with your computer to open that task."
+                actionError = String(localized: "Pair this device with your computer to open that task.")
             }
             return
         }
@@ -4570,7 +4570,7 @@ final class Session: ObservableObject {
     func openThread(_ ref: ThreadRef, shownBotId: String?) async -> String? {
         guard !Task.isCancelled else { return nil }
         guard let client else {
-            actionError = "Pair this device with your computer to open that thread."
+            actionError = String(localized: "Pair this device with your computer to open that thread.")
             return nil
         }
         let generation = streamGeneration
@@ -4605,7 +4605,7 @@ final class Session: ObservableObject {
                     // The thread may be gone (deleted since the chip was
                     // written). The bot's current thread, and a word about
                     // it, beats a dead tap.
-                    actionError = "That thread is no longer on your computer."
+                    actionError = String(localized: "That thread is no longer on your computer.")
                 }
             }
             guard requestIsCurrent() else { return nil }
@@ -4786,12 +4786,12 @@ final class Session: ObservableObject {
 
     var notificationStatusText: String {
         switch notificationAuthorization {
-        case .authorized: return "On"
-        case .provisional: return "Quietly on"
-        case .ephemeral: return "Temporarily on"
-        case .denied: return "Off in Settings"
-        case .notDetermined: return "Not enabled"
-        @unknown default: return "Unknown"
+        case .authorized: return String(localized: "On")
+        case .provisional: return String(localized: "Quietly on")
+        case .ephemeral: return String(localized: "Temporarily on")
+        case .denied: return String(localized: "Off in Settings")
+        case .notDetermined: return String(localized: "Not enabled")
+        @unknown default: return String(localized: "Unknown")
         }
     }
 

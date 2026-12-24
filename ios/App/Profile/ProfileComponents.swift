@@ -166,6 +166,7 @@ struct ProfileRow<Trailing: View>: View {
     var height: CGFloat = Theme.Profile.row
     var textInset: CGFloat = Theme.Profile.textInset
     var subtitleLines = 1
+    var titleLines = 1
     /// Sub-point optical offset of the text against the measured rows.
     var textOffset: CGFloat?
     @ViewBuilder var trailing: () -> Trailing
@@ -181,12 +182,13 @@ struct ProfileRow<Trailing: View>: View {
                 title
                     .font(Theme.Font.body)
                     .foregroundStyle(titleColor)
-                    .lineLimit(1)
+                    .lineLimit(titleLines)
                 if let subtitle {
                     subtitle
                         .font(Theme.Profile.labelFont)
                         .foregroundStyle(Theme.textSecondary)
                         .lineLimit(subtitleLines)
+                        .fixedSize(horizontal: false, vertical: subtitleLines > 1)
                         .lineSpacing(0.4)
                 }
             }
@@ -194,7 +196,8 @@ struct ProfileRow<Trailing: View>: View {
             Spacer(minLength: 12)
             trailing()
         }
-        .frame(height: height)
+        .padding(.vertical, subtitleLines > 1 ? 8 : 0)
+        .frame(minHeight: height, maxHeight: subtitleLines > 1 || titleLines > 1 ? nil : height)
         .contentShape(Rectangle())
     }
 }

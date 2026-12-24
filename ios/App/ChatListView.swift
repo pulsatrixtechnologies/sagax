@@ -430,10 +430,10 @@ struct ChatListView: View {
     private var headerSubtitle: String {
         let name = session.connection?.name ?? "Not paired"
         switch session.status {
-        case .live: return "\(name) · connected"
-        case .connecting: return "\(name) · connecting…"
-        case .offline: return "\(name) · offline"
-        case .unauthorized: return "\(name) · unpaired"
+        case .live: return String(localized: "\(name) · connected")
+        case .connecting: return String(localized: "\(name) · connecting…")
+        case .offline: return String(localized: "\(name) · offline")
+        case .unauthorized: return String(localized: "\(name) · unpaired")
         case .unpaired: return "Not paired"
         }
     }
@@ -845,7 +845,7 @@ struct ChatListView: View {
         case .archivedBots: accountSheet = .archivedBots
         case .releaseNotes: accountSheet = .releaseNotes
         case .about: accountSheet = .about
-        case .help: UIApplication.shared.open(SettingsLinks.helpCenter(french: false))
+        case .help: UIApplication.shared.open(SettingsLinks.helpCenter(french: CronDescribe.currentLanguage == .fr))
         }
     }
 
@@ -1183,7 +1183,7 @@ struct UpdatesPill: View {
         }
         .buttonStyle(.plain)
         .glassCapsule()
-        .accessibilityLabel("Updates")
+        .accessibilityLabel(String(localized: "updates.inbox", defaultValue: "Updates"))
         .accessibilityIdentifier("updates-button")
     }
 
@@ -1191,7 +1191,7 @@ struct UpdatesPill: View {
         guard let first = updates.first else { return "Nothing needs you" }
         let rest = updates.count - 1
         if rest == 0 { return first.line.isEmpty ? " " : first.line }
-        return rest == 1 ? "1 more update" : "\(rest) more updates"
+        return rest == 1 ? String(localized: "1 more update") : String(localized: "\(rest) more updates")
     }
 }
 
@@ -1235,7 +1235,7 @@ struct StatusBanner: View {
             case let .offline(reason):
                 banner(reason, systemImage: "wifi.slash", tint: Theme.parity(Color.orange, Theme.warning))
             case .unauthorized:
-                banner("This device was unpaired on the computer.", systemImage: "lock.slash", tint: Theme.parity(Color.red, Theme.danger))
+                banner(String(localized: "This device was unpaired on the computer."), systemImage: "lock.slash", tint: Theme.parity(Color.red, Theme.danger))
             }
         }
         .animation(.default, value: session.status)

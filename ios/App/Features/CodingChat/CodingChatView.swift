@@ -647,7 +647,7 @@ struct CodingToolLineView: View {
             }
             if more > 0 {
                 Button { open.toggle() } label: {
-                    Text(verbatim: "\u{2026} +\(more) lines").font(Theme.Font.code).foregroundStyle(Theme.textTertiary)
+                    Text(verbatim: String(localized: "\u{2026} +\(more) lines")).font(Theme.Font.code).foregroundStyle(Theme.textTertiary)
                 }
                 .buttonStyle(.plain)
                 .padding(.leading, 34)

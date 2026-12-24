@@ -17,17 +17,17 @@ public enum ActivityDetail: String, CaseIterable, Codable, Sendable {
 
     public var label: String {
         switch self {
-        case .full: "Full"
-        case .reduced: "Reduced"
-        case .hidden: "Hidden"
+        case .full: String(localized: "Full")
+        case .reduced: String(localized: "Reduced")
+        case .hidden: String(localized: "Hidden")
         }
     }
 
     public var caption: String {
         switch self {
-        case .full: "Every step a bot takes."
-        case .reduced: "Steps fold into one line. Failures always show."
-        case .hidden: "No activity, only messages."
+        case .full: String(localized: "Every step a bot takes.")
+        case .reduced: String(localized: "Steps fold into one line. Failures always show.")
+        case .hidden: String(localized: "No activity, only messages.")
         }
     }
 
@@ -61,6 +61,16 @@ public struct QuickReply: Codable, Hashable, Identifiable, Sendable {
         QuickReply(id: "default.explain", title: "Explain steps", prompt: "Explain the changes in detail", icon: "text.bubble"),
         QuickReply(id: "default.next", title: "What's next?", prompt: "What should we do next?", icon: "sparkles"),
     ]
+
+    /// The untouched shipped four read (and send) in the app's language; a
+    /// person's own words stay as typed.
+    public var localized: QuickReply {
+        guard Self.defaults.contains(where: { $0.id == id && $0.title == title && $0.prompt == prompt }) else { return self }
+        var copy = self
+        copy.title = ServerText.localized(title)
+        copy.prompt = ServerText.localized(prompt)
+        return copy
+    }
 
     /// Icons offered by the editor. Small on purpose: a full symbol browser
     /// is a different feature, and twelve covers what a chip is ever for.
@@ -258,24 +268,30 @@ public func isReceivedComm(_ comm: CommChip, toolName: String?) -> Bool {
 func previewText(of message: Message) -> String {
     switch message.kind {
     // a reply's Markdown reads as its words in a row (PlainText)
-    case .text: return message.withOutsideWriter(PlainText.from(markdown: message.webhookContent?.task ?? message.text ?? ""))
+    case .text:
+        let text = message.webhookContent?.task ?? message.text ?? ""
+        // a saved page's line is the server's, worded in English
+        return message.withOutsideWriter(PlainText.from(markdown: message.artifactCard != nil ? ServerText.localized(text) : text))
     // a pending card's question is the preview; the roster row already
     // says "waiting on you" beside it
     case .options:
         guard let card = message.card else { return "" }
         return PlainText.from(markdown: card.isPending && !card.subtitle.isEmpty ? card.subtitle : card.title)
     case .secret:
-        return message.secret?.label ?? message.text ?? "Credential required"
+        return message.secret?.label ?? message.text ?? String(localized: "Credential required")
     case .activity:
         let name = message.tool?.name ?? ""
+        // a failed turn reads as its chat row says it, never "error: …"
+        // (the desktop's activityPreview)
+        if FailureDedup.failedTurnCause(name) != nil { return FailedTurnWords.shown(name) }
         // "Messaged @X: text" on the sender's note (parity 1C)
         if let comm = message.comm, !isReceivedComm(comm, toolName: name),
            let sent = comm.text?.trimmingCharacters(in: .whitespacesAndNewlines), !sent.isEmpty {
             return name.isEmpty ? sent : "\(name): \(sent)"
         }
         return name
-    case .screen: return "Screenshot"
-    case .video: return message.video?.title ?? "Video"
+    case .screen: return String(localized: "Screenshot")
+    case .video: return message.video?.title ?? String(localized: "Video")
     case .digest: return ""
     case .compaction: return message.compaction?.chipText ?? message.text ?? ""
     case .routineRun: return message.routineRun?.previewLine ?? message.text ?? ""

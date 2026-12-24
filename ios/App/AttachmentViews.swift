@@ -41,12 +41,12 @@ enum AttachmentImportError: LocalizedError {
     var errorDescription: String? {
         switch self {
         case let .unreadable(name):
-            return "Sagax couldn't read \(name). Try exporting it to Files first."
+            return String(localized: "Sagax couldn't read \(name). Try exporting it to Files first.")
         case let .unsupported(name):
             return String(localized: "\(name) isn't a supported attachment. Try an image, document, archive, audio, or video file.")
         case let .tooLarge(name, bytes):
             let limit = ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
-            return "\(name) is larger than the \(limit) remaining attachment limit."
+            return String(localized: "\(name) is larger than the \(limit) remaining attachment limit.")
         }
     }
 }
@@ -578,7 +578,7 @@ struct FilePreviewItem: Identifiable {
         let visible = available.prefix(limit)
         var decoded = String(decoding: visible, as: UTF8.self)
         if available.count > limit {
-            decoded += "\n\n(Preview truncated. Share or open the file to read the rest.)"
+            decoded += String(localized: "\n\n(Preview truncated. Share or open the file to read the rest.)")
         }
         return decoded
     }

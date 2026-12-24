@@ -155,15 +155,15 @@ public struct LocalVmInstall: Equatable, Sendable, Identifiable {
     public static func choices(platform: String?) -> [LocalVmInstall] {
         let rows: [(String, String)]
         if platform == "win32" {
-            rows = [("docker-windows", "Get Docker Desktop (WSL 2)"), ("podman-download", "Get Podman Desktop")]
+            rows = [("docker-windows", String(localized: "Get Docker Desktop (WSL 2)")), ("podman-download", String(localized: "Get Podman Desktop"))]
         } else if platform == "darwin" {
             rows = [
-                ("orbstack-download", "Get OrbStack"),
-                ("docker-download", "Get Docker Desktop"),
-                ("orbstack-brew", "Install OrbStack with Homebrew"),
+                ("orbstack-download", String(localized: "Get OrbStack")),
+                ("docker-download", String(localized: "Get Docker Desktop")),
+                ("orbstack-brew", String(localized: "Install OrbStack with Homebrew")),
             ]
         } else {
-            rows = [("docker-download", "Get Docker Desktop"), ("podman-download", "Get Podman Desktop")]
+            rows = [("docker-download", String(localized: "Get Docker Desktop")), ("podman-download", String(localized: "Get Podman Desktop"))]
         }
         return rows.map { LocalVmInstall(raw: $0.0, title: $0.1) }
     }
@@ -234,10 +234,10 @@ public struct LocalVmView: Equatable, Sendable {
 
     public var stateLabel: String {
         switch state {
-        case .off: "Off"
+        case .off: String(localized: "Off")
         case .starting: "Starting"
-        case .running: "Running"
-        case .paused: "Paused"
+        case .running: String(localized: "Running")
+        case .paused: String(localized: "Paused")
         case .error: "Error"
         }
     }
@@ -246,14 +246,14 @@ public struct LocalVmView: Equatable, Sendable {
     /// when there is no container engine. Start is also the play control.
     public var setupTitle: String? {
         if problem == .noRuntime { return nil }
-        if repair { return "Repair" }
+        if repair { return String(localized: "Repair") }
         if canPlay && state != .running {
-            return problem == .missing ? "Set up in one click" : "Start"
+            return problem == .missing ? String(localized: "Set up in one click") : String(localized: "Start")
         }
         return nil
     }
 
-    public var playLabel: String { state == .paused ? "Resume" : "Start" }
+    public var playLabel: String { state == .paused ? String(localized: "Resume") : String(localized: "Start") }
 
     /// What the screen says. Nil while a live picture already says it.
     public func words(status: LocalVmStatus?) -> String? {
@@ -262,7 +262,7 @@ public struct LocalVmView: Equatable, Sendable {
             let found = steps.firstIndex { $0.state == "running" } ?? 0
             let index = max(0, found)
             let id = steps.indices.contains(index) ? steps[index].id : "runtime"
-            return "Step \(index + 1) of \(max(steps.count, 1)): \(Self.stepLabel(id))"
+            return String(localized: "Step \(index + 1) of \(max(steps.count, 1)): \(Self.stepLabel(id))")
         }
         if let problem {
             let product = status?.runtime.product ?? status?.runtime.runtime ?? "Docker"
@@ -271,7 +271,7 @@ public struct LocalVmView: Equatable, Sendable {
             if problem == .setupFailed, let extra = status?.setup?.error, !extra.isEmpty { text += " \(extra)" }
             return text
         }
-        if state == .off { return "The Local VM is off. Press Start to turn it on." }
+        if state == .off { return String(localized: "The Local VM is off. Press Start to turn it on.") }
         return nil
     }
 
@@ -280,17 +280,17 @@ public struct LocalVmView: Equatable, Sendable {
         guard playNeedsConsent else { return nil }
         let folder = (workspace?.isEmpty == false) ? workspace! : "the Sagax folder"
         return repair
-            ? .repair("Sagax will remove the broken Local VM container and create a new one on \(folder). Files in that folder are kept. Continue?")
-            : .create("Sagax will prepare the Local VM on this computer: download the desktop image if needed, then create and start the VM. Its files go to \(folder). Continue?")
+            ? .repair(String(localized: "Sagax will remove the broken Local VM container and create a new one on \(folder). Files in that folder are kept. Continue?"))
+            : .create(String(localized: "Sagax will prepare the Local VM on this computer: download the desktop image if needed, then create and start the VM. Its files go to \(folder). Continue?"))
     }
 
     private static func stepLabel(_ id: String) -> String {
         switch id {
-        case "runtime": "Container engine"
-        case "image": "Desktop image"
-        case "container": "Local VM"
-        case "start": "Start"
-        default: "Container engine"
+        case "runtime": String(localized: "Container engine")
+        case "image": String(localized: "Desktop image")
+        case "container": String(localized: "Local VM")
+        case "start": String(localized: "Start")
+        default: String(localized: "Container engine")
         }
     }
 }
@@ -310,19 +310,19 @@ extension LocalVmView.Problem {
     fileprivate func sentence(product: String, folder: String) -> String {
         switch self {
         case .notConnected:
-            return "Your computer is not connected. Open the Sagax app on it to use its Local VM."
+            return String(localized: "Your computer is not connected. Open the Sagax app on it to use its Local VM.")
         case .noRuntime:
-            return "No container engine on this computer. Install one (OrbStack or Docker Desktop), then set up in one click."
+            return String(localized: "No container engine on this computer. Install one (OrbStack or Docker Desktop), then set up in one click.")
         case .runtimeStopped:
-            return "\(product) is installed but not running. Start sets it running."
+            return String(localized: "\(product) is installed but not running. Start sets it running.")
         case .missing:
-            return "There is no Local VM on this computer yet. Set it up in one click."
+            return String(localized: "There is no Local VM on this computer yet. Set it up in one click.")
         case .stale:
-            return "This Local VM was made for another folder that is gone (\(folder)), so it cannot start. Repair recreates it on your Sagax folder; your files there are kept."
+            return String(localized: "This Local VM was made for another folder that is gone (\(folder)), so it cannot start. Repair recreates it on your Sagax folder; your files there are kept.")
         case .foreign:
-            return "A container with the Local VM's name exists but was not created by Sagax. Remove it in your container app, then try again."
+            return String(localized: "A container with the Local VM's name exists but was not created by Sagax. Remove it in your container app, then try again.")
         case .setupFailed:
-            return "The setup did not finish."
+            return String(localized: "The setup did not finish.")
         }
     }
 }

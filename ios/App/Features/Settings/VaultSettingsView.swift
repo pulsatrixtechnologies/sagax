@@ -294,17 +294,17 @@ struct VaultSettingsView: View {
                     if allowance.mayPay {
                         VaultField(
                             text: limitBinding(bot.id, draft, \.perPurchase),
-                            prompt: String(localized: "Per purchase"),
+                            prompt: "Per purchase",
                             identifier: "vault-bot-purchase-\(bot.id)"
                         )
                         VaultField(
                             text: limitBinding(bot.id, draft, \.perMonth),
-                            prompt: String(localized: "Per month"),
+                            prompt: "Per month",
                             identifier: "vault-bot-month-\(bot.id)"
                         )
                         VaultField(
                             text: limitBinding(bot.id, draft, \.merchants),
-                            prompt: String(localized: "Merchants"),
+                            prompt: "Merchants",
                             identifier: "vault-bot-merchants-\(bot.id)"
                         )
                         SettingsRow(title: "Save limits", accessory: .none, style: .action, identifier: "vault-bot-save-\(bot.id)") {
@@ -603,7 +603,7 @@ struct VaultSettingsView: View {
 
     private func reveal(_ item: VaultItemPublic, field: String = "pan") async {
         guard !busy, let client = session.settingsClient else { return }
-        guard await VaultRevealGate.confirm(reason: field == "pan" ? "Show the card number saved in Sagax" : "Show the secret saved in Sagax") else { return }
+        guard await VaultRevealGate.confirm(reason: field == "pan" ? String(localized: "Show the card number saved in Sagax") : String(localized: "Show the secret saved in Sagax")) else { return }
         busy = true
         defer { busy = false }
         do {
@@ -615,7 +615,7 @@ struct VaultSettingsView: View {
 
     private func addCard() async {
         guard let client = session.settingsClient else { return }
-        guard let month = Int(expMonth), let year = Int(expYear) else { error = "The expiry is a month and a year."; return }
+        guard let month = Int(expMonth), let year = Int(expYear) else { error = String(localized: "The expiry is a month and a year."); return }
         do {
             try await client.addVaultCard(name: cardName, holder: holder, pan: pan, cvv: cvv, expMonth: month, expYear: year)
             cardName = ""; holder = ""; pan = ""; cvv = ""; expMonth = ""; expYear = ""
@@ -692,7 +692,7 @@ struct VaultSettingsView: View {
 
 private struct VaultField: View {
     @Binding var text: String
-    var prompt: String
+    var prompt: LocalizedStringKey
     var identifier: String
     var secure = false
 
@@ -760,7 +760,7 @@ struct SecurityKeysSettingsView: View {
         do {
             let start = try await client.beginSecurityKey(name: "iPhone")
             guard let page = client.stepUpPageURL(start) else {
-                error = "A security key needs this server on https."
+                error = String(localized: "A security key needs this server on https.")
                 return
             }
             _ = try await SecurityKeyStepUp.shared.open(page: page, ceremonyId: start.ceremonyId)

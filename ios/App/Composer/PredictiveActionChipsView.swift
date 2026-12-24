@@ -1,4 +1,5 @@
 import SwiftUI
+import CompanionCore
 
 public struct ActionChipItem: Identifiable {
     /// A stable id, not a fresh UUID per instance: the row is rebuilt from
@@ -29,12 +30,11 @@ public struct PredictiveActionChipsView: View {
     public var edgeInset: CGFloat = 14
 
     
-    public static let defaultChips: [ActionChipItem] = [
-        ActionChipItem(title: "Show diff", icon: "arrow.triangle.pull", prompt: "Show latest git diff"),
-        ActionChipItem(title: "Run tests", icon: "checkmark.seal", prompt: "Run all automated tests"),
-        ActionChipItem(title: "Explain steps", icon: "text.bubble", prompt: "Explain the changes in detail"),
-        ActionChipItem(title: "What's next?", icon: "sparkles", prompt: "What should we do next?")
-    ]
+    public static var defaultChips: [ActionChipItem] {
+        QuickReply.defaults.map(\.localized).map {
+            ActionChipItem(id: $0.id, title: $0.title, icon: $0.icon, prompt: $0.prompt)
+        }
+    }
     
     public init(
         chips: [ActionChipItem] = PredictiveActionChipsView.defaultChips,

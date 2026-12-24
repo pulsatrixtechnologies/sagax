@@ -56,6 +56,11 @@ struct AutomationsWeekView: View {
 
     static func rangeLabel(_ weekStart: Date, desktop: Bool) -> String {
         let end = RoutineCalendar.addDays(weekStart, 6)
+        // other languages order the range their own way ("21–27 décembre 2026")
+        if Locale.current.language.languageCode?.identifier != "en" {
+            let style = Date.IntervalFormatStyle().day().year()
+            return (weekStart..<end).formatted(desktop ? style.month(.wide) : style.month(.abbreviated))
+        }
         if desktop {
             // the desktop's `rangeLabel`: "November 2 - 8, 2026"
             let sameMonth = Calendar.current.isDate(weekStart, equalTo: end, toGranularity: .month)
@@ -514,6 +519,12 @@ struct DesktopMiniMonth: View {
 
     private var monthStart: Date { calendar.date(from: calendar.dateComponents([.year, .month], from: month)) ?? month }
 
+    private static var weekdayLetters: [String] {
+        // Sunday comes first in the calendar's list
+        let symbols = Calendar.current.veryShortStandaloneWeekdaySymbols
+        return Array(symbols.dropFirst()) + Array(symbols.prefix(1))
+    }
+
     private var cells: [Date] {
         let first = monthStart
         let lead = (calendar.component(.weekday, from: first) + 5) % 7
@@ -543,9 +554,9 @@ struct DesktopMiniMonth: View {
             .foregroundStyle(Theme.textSecondary)
             .padding(.horizontal, 4)
             .padding(.bottom, 8)
-            // MiniMonth.tsx's WEEKDAY_LABELS, Monday first
+            // MiniMonth.tsx's WEEKDAY_LABELS, Monday first, in the reader's language
             HStack(spacing: 0) {
-                ForEach(Array(["M", "T", "W", "T", "F", "S", "S"].enumerated()), id: \.offset) { _, letter in
+                ForEach(Array(Self.weekdayLetters.enumerated()), id: \.offset) { _, letter in
                     Text(verbatim: letter)
                         .font(Theme.font(11, .medium)).foregroundStyle(Theme.textTertiary)
                         .frame(maxWidth: .infinity, minHeight: 24)

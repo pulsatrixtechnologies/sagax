@@ -109,6 +109,8 @@ struct EmailCardView: View {
                 button(feedback.copied == "rich" ? "Copied" : "Copy as rich text", icon: feedback.copied == "rich" ? "checkmark" : "doc.richtext", id: "copy-rich") {
                     feedback.copy("rich", RichBlocks.emailPlainBody(draft.body), html: richHTML())
                 }
+            }
+            HStack(spacing: 6) {
                 Button {
                     if !mailto.bodyIncluded && !draft.body.isEmpty {
                         feedback.copy("rich-body", RichBlocks.emailPlainBody(draft.body))

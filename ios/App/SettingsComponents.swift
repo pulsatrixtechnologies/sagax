@@ -307,7 +307,7 @@ struct SettingsRow: View {
                 titleText
                     .font(SettingsMetrics.rowFont)
                     .foregroundStyle(titleColor)
-                    .lineLimit(subtitle == nil ? 1 : 2)
+                    .lineLimit(subtitle == nil ? 3 : 2)
                 if let subtitle {
                     Text(verbatim: AppStrings.localized(subtitle))
                         .font(SettingsMetrics.subtitleFont)
@@ -361,9 +361,12 @@ struct SettingsRow: View {
             Text(verbatim: text).font(SettingsMetrics.rowFont).foregroundStyle(Theme.textSecondary).lineLimit(1)
         case let .valueChevron(text):
             HStack(spacing: SettingsMetrics.valueGap) {
-                Text(verbatim: text).font(SettingsMetrics.rowFont).foregroundStyle(Theme.textSecondary).lineLimit(1)
+                Text(verbatim: text).font(SettingsMetrics.rowFont).foregroundStyle(Theme.textSecondary).lineLimit(2)
+                    .multilineTextAlignment(.trailing)
                 SettingsChevron()
             }
+            // the value is offered its width first, so it is not cut for a short title
+            .layoutPriority(1)
         case let .toggle(binding):
             Toggle("", isOn: binding)
                 .labelsHidden()

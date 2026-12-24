@@ -23,7 +23,7 @@ struct UpdatesSheet: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline) {
-                    Text("Updates")
+                    Text(String(localized: "updates.inbox", defaultValue: "Updates"))
                         .font(.system(size: 22, weight: .bold))
                     Spacer()
                     Text(updates.isEmpty ? "All quiet" : "\(updates.count) active")
@@ -133,7 +133,7 @@ private struct TodayRow: View {
                     Text(item.botName)
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(Theme.textPrimary)
-                    Text([what, item.routineName ?? item.threadTitle].compactMap { $0 }.joined(separator: " · "))
+                    Text([what, item.routineName ?? item.threadTitle.map(ThreadTitle.shown)].compactMap { $0 }.joined(separator: " · "))
                         .font(.system(size: 14))
                         .foregroundStyle(Theme.parity(Color.secondary, Theme.textSecondary))
                         .lineLimit(1)

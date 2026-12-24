@@ -5,6 +5,9 @@
  * marks come from the plugin's own domain. Copied from plugins-grid.mjs.
  * Usage: node scripts/capture/plugins-icons.mjs [--root DIR] [--out DIR]
  *   [--port N] [--prefix before|after]
+ *
+ * Reference set: docs/screenshots/plugins-icons (cited here so the #1386
+ * docs-media guard keeps the PNGs on the product branch).
  */
 import { spawn } from "node:child_process";
 import { mkdir } from "node:fs/promises";

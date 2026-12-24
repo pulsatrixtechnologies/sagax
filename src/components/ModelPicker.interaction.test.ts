@@ -603,10 +603,13 @@ describe("the composer's model menu (2026-10-12)", () => {
     expect(local.html).not.toContain("data-model-settings-effort");
   });
 
-  it("resets the effort to the new model's default when it does not take the old one, and keeps it when it does", () => {
+  // D-20261222-004: a level the new model does not take is remembered, not
+  // dropped: the model's own default runs meanwhile, and a model that takes it
+  // again finds the level active.
+  it("remembers the effort across a model change even when the new model does not take it", () => {
     fixture.instances = [grokEngine()];
     row(open(withEffort(bot("grok", "grok-4.7"), "xhigh"), composer), "grok-4.5")!.props.onPick();
-    expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ selection: { instanceId: "grok", model: "grok-4.5" } }));
+    expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ selection: { instanceId: "grok", model: "grok-4.5", effort: "xhigh" } }));
     fixture.values = [];
     row(open(withEffort(bot("grok", "grok-4.7"), "medium"), composer), "grok-4.5")!.props.onPick();
     expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ selection: { instanceId: "grok", model: "grok-4.5", effort: "medium" } }));
@@ -992,13 +995,14 @@ describe("the flat model picker", () => {
     expect(row(open(forBot), "gpt-5.6")).toBeDefined();
   });
 
-  it("keeps a disabled model that is still selected, and hides other disabled favorites", () => {
+  // the move itself, on opening, is ModelPicker.turnedOff.dom.test.ts
+  it("offers no disabled model when the current model and favorite are both disabled", () => {
     ready();fixture.config = { myDisabledModels: ["claude/claude-opus-5-5", "claude/claude-sonnet-5"] };
     fixture.storage["sagax.modelFavorites.v1"] = JSON.stringify([["claude", "claude-sonnet-5"]]);
     try {
       const opened = open(bot("claude", "claude-opus-5-5"));
-      // Current selection stays visible; a disabled favorite that is not selected does not.
-      expect(row(opened, "claude-opus-5-5")?.props.current).toBe(true);
+      expect(row(opened, "claude-opus-5-5")).toBeUndefined();
+      expect(row(opened, "gpt-5.6")?.props.current).toBe(false);
       expect(row(opened, "claude-sonnet-5")).toBeUndefined();
     } finally { delete fixture.storage["sagax.modelFavorites.v1"]; }
   });

@@ -1,7 +1,9 @@
+import type { MessageRole } from "../../shared/outside-line.js";
+
 export interface LiveToolRun { busy?: boolean; turnStartedAt?: number | null }
 export interface ToolRunMessage {
   id: string; at: number; turnId?: string; turnTerminal?: boolean; turnCompletedAt?: number;
-  role: "bot" | "user"; kind: string;
+  role: MessageRole; kind: string;
 }
 
 const EMPTY_IDS: ReadonlySet<string> = new Set();

@@ -39,6 +39,7 @@ import { MAX_SKILL_REVIEW_STEPS, skillReviewEnabled, type AppConfig } from "../c
 import { subscriptionSignInRefused } from "../engines/engine-access.ts";
 import { oneShotSkipped } from "../engines/one-shot-skipped.ts";
 import { AUTHORING_STANDARDS } from "./skill-learn.ts";
+import { isOutsideLine } from "../../shared/outside-line.ts";
 
 export const SKILL_REVIEW_MARKER = "You are the SKILL REVIEW step";
 /** One review may change at most this many skills. */
@@ -203,6 +204,7 @@ interface Entry {
 function entriesFor(messages: readonly ReviewMessage[], bot: { id: string; name: string }, room: boolean): Entry[] {
   const entries: Entry[] = [];
   for (const message of messages) {
+    if (isOutsideLine(message)) continue;
     const mine = room ? message.from?.botId === bot.id : !message.from || message.from.botId === bot.id;
     if (message.kind === "text" && message.text?.trim()) {
       if (message.role === "user") entries.push({ role: "person", speaker: "Person", text: message.text });

@@ -39,8 +39,8 @@ struct DesktopShortcutGroup: Identifiable {
         let row = { (id: String, name: String, keys: [String], hint: String?) in
             DesktopShortcut(id: id, description: text("shortcuts.item.\(name)"), hint: hint, keys: keys)
         }
-        let hinted = { (id: String, name: String, keys: [String]) in
-            row(id, name, keys, text("shortcuts.hint.\(name)"))
+        let hinted = { (id: String, name: String, keys: [String], hintName: String) in
+            row(id, name, keys, text("shortcuts.hint.\(hintName)"))
         }
         let group = { (name: String, items: [DesktopShortcut]) in
             DesktopShortcutGroup(category: text("shortcuts.group.\(name)"), items: items)
@@ -49,36 +49,38 @@ struct DesktopShortcutGroup: Identifiable {
         let sendHint = String(format: text("shortcuts.hint.sendNewLine"), "⇧ Return")
         return [
             group("essentials", [
-                hinted("command-palette", "commandPalette", ["⌘", "K"]),
+                hinted("command-palette", "commandPalette", ["⌘", "K"], "commandPalette"),
                 row("search-everything", "searchEverything", ["⌘", "⇧", "F"], nil),
-                hinted("new-bot", "newBot", ["⌘", "N"]),
+                hinted("new-bot", "newBot", ["⌘", "N"], "newBot"),
                 row("send-message", "sendMessage", ["Return"], sendHint),
                 row("jump-bot", "jumpBot", ["⌘", "1–9"], nil),
-                hinted("toggle-sidebar", "toggleSidebar", ["⌘", "B"]),
-                hinted("shortcuts-cheat-sheet", "cheatSheet", ["⌘", "/"]),
+                hinted("toggle-sidebar", "toggleSidebar", ["⌘", "B"], "toggleSidebar"),
+                hinted("shortcuts-cheat-sheet", "cheatSheet", ["⌘", "/"], "cheatSheet"),
             ]),
             group("chat", [
                 row("focus-composer", "focusComposer", ["⌘", "I"], nil),
                 row("find-conversation", "findConversation", ["⌘", "F"], nil),
-                hinted("dictate", "dictate", ["⌘", "D"]),
+                hinted("dictate", "dictate", ["⌘", "D"], "dictate"),
                 row("quote-selection", "quoteSelection", ["⌘", "L"], nil),
-                hinted("edit-last-message", "editLastMessage", ["↑"]),
+                hinted("edit-last-message", "editLastMessage", ["↑"], "editLastMessage"),
             ]),
             group("navigation", [
                 row("switch-bot", "switchBot", ["⌘", "⇧", "[ / ]"], nil),
+                // the desktop's hint is its own key ("Chats and pages"), not shortcuts.hint.visitHistory
+                hinted("visit-history", "visitHistory", ["⌘", "[ / ]"], "visitPlaces"),
                 row("new-group", "newGroup", ["⌘", "⇧", "N"], nil),
             ]),
             group("panels", [
-                hinted("toggle-screen-panel", "toggleScreenPanel", ["⌘", "⇧", "B"]),
-                hinted("close-panel", "closePanel", ["Esc"]),
+                hinted("toggle-screen-panel", "toggleScreenPanel", ["⌘", "⇧", "B"], "toggleScreenPanel"),
+                hinted("close-panel", "closePanel", ["Esc"], "closePanel"),
             ]),
             group("calls", [
                 row("live-call-mute", "liveCallMute", ["⌘", "⇧", "M"], nil),
                 row("live-call-hang-up", "liveCallHangUp", ["⌘", "⇧", "H"], nil),
             ]),
             group("management", [
-                hinted("save-bulletin", "saveBulletin", ["⌘", "Return"]),
-                hinted("reorder-section", "reorderSection", ["⌥", "↑ / ↓"]),
+                hinted("save-bulletin", "saveBulletin", ["⌘", "Return"], "saveBulletin"),
+                hinted("reorder-section", "reorderSection", ["⌥", "↑ / ↓"], "reorderSection"),
             ]),
         ]
     }

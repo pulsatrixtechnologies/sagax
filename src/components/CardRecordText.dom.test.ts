@@ -270,8 +270,7 @@ describe("what an approval sends or runs is never hidden", () => {
   it("the reviewer's shell command is shown whole, and no chip stands for it", async () => {
     await mount(createElement(InlineApproval, { pending: pendingApprovals([shell(PROBE)])[0]!, threadId: "main", bot }));
     const card = host.querySelector<HTMLElement>("[data-inline-approval]")!;
-    // the line under the title and the argument's value: the command, whole
-    expect(card.querySelector<HTMLElement>("[data-approval-summary]")!.textContent).toContain(PROBE);
+    // the argument's value: the command, whole (the line under the title no longer repeats it)
     expect([...card.querySelectorAll<HTMLElement>("dd")].map((dd) => dd.textContent)).toContain(PROBE);
     expect(chips(card)).toEqual([]);
     expect(card.textContent).not.toContain('command echo "ok"');
@@ -284,16 +283,13 @@ describe("what an approval sends or runs is never hidden", () => {
     const line = `notes add --ticket ${LINK} 'Called back'`;
     await mount(createElement(InlineApproval, { pending: pendingApprovals([shell(line)])[0]!, threadId: "main", bot }));
     const card = host.querySelector<HTMLElement>("[data-inline-approval]")!;
-    const summary = card.querySelector<HTMLElement>("[data-approval-summary]")!;
-    const beside = summary.querySelector<HTMLElement>("[data-card-record-refs]")!;
-    // the words first, whole, then the chip
-    expect(summary.textContent).toContain(`${line}#48151`);
-    expect(chips(beside).map((chip) => chip.textContent)).toEqual(["#48151"]);
+    // written once, on the argument's row: the words first, whole, then the chip
+    expect(card.querySelector("[data-approval-summary]")!.textContent).not.toContain("notes add");
     const value = [...card.querySelectorAll<HTMLElement>("dd")].find((dd) => dd.textContent?.startsWith(line))!;
     expect(value.firstChild?.textContent).toBe(line);
     expect(chips(value).map((chip) => chip.textContent)).toEqual(["#48151"]);
     expect(reads).toEqual([]);
-    await click(chips(beside)[0]!);
+    await click(chips(value)[0]!);
     expect(recordWindow()).not.toBeNull();
     expect(answers()).toEqual([]);
   });

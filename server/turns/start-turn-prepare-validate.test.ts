@@ -30,7 +30,7 @@ it("keeps the selected spare when the prompt names a plugin on the refused accou
     computerSelectionMoves: new Map(),
     hostedModels: undefined,
     namesEngine: () => true,
-    guestDrivenTurns: new Map(),
+    guestDrivenTurns: new Map(), unprovenTurns: new Map(),
     registry: {
       get: (id: string) => instances.find(({ instanceId }) => instanceId === id),
       instances: () => instances,
@@ -76,7 +76,7 @@ function signedOutHost(failover: "on" | "off") {
     computerSelectionMoves: new Map(),
     hostedModels: undefined,
     namesEngine: () => true,
-    guestDrivenTurns: new Map(),
+    guestDrivenTurns: new Map(), unprovenTurns: new Map(),
     registry: {
       get: (id: string) => instances.find(({ instanceId }) => instanceId === id),
       instances: () => instances,
@@ -135,7 +135,7 @@ function fallbackHost(selectModel: { instanceId: string; model: string }, extra:
     computerSelectionMoves: new Map(),
     hostedModels: undefined,
     namesEngine: () => true,
-    guestDrivenTurns: new Map(),
+    guestDrivenTurns: new Map(), unprovenTurns: new Map(),
     registry: {
       get: (id: string) => instances.find(({ instanceId }) => instanceId === id),
       instances: () => instances,
@@ -255,7 +255,7 @@ it("skips a signed-out account onto another sign-in, never the provider's api-ke
       computerSelectionMoves: new Map(),
       hostedModels: undefined,
       namesEngine: () => true,
-      guestDrivenTurns: new Map(),
+      guestDrivenTurns: new Map(), unprovenTurns: new Map(),
       registry: {
         get: (id: string) => instances.find(({ instanceId }) => instanceId === id),
         instances: () => instances,
@@ -306,7 +306,7 @@ it("starts a call's first turn within 2 s when the call's warm is still waiting 
       computerSelectionMoves: new Map(),
       hostedModels: undefined,
       namesEngine: () => true,
-      guestDrivenTurns: new Map(),
+      guestDrivenTurns: new Map(), unprovenTurns: new Map(),
       registry: { get: () => instances[0], instances: () => instances, access: () => "subscription" },
       accountManagedPlugins: () => [],
     };

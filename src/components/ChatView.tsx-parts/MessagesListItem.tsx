@@ -539,7 +539,10 @@ function MessagesListItem({
         return m.video && m.requested ? (
           <div className="flex justify-start">
             <VideoPlayerWidget
+              key={m.video.playbackUrl}
               video={m.video}
+              // loads on Play, like a media link: its address may be the bot's own words
+              resolveSource={() => Promise.resolve(m.video ?? null)}
               onRequestRefresh={(text) => dispatch({ type: "send", botId, threadId, text, ...pressedOn(threadId, m.id) })}
             />
           </div>

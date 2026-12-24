@@ -2,6 +2,7 @@
 // Injected from index.ts. Loose field types keep the phase split mechanical.
 import type { TurnSpeaker } from "../engines/engine-access.ts";
 import type { AccountPick } from "../../shared/account-switch.ts";
+import type { ConfinedBy } from "../../shared/confined-by.ts";
 
 export type StartTurnHost = {
   AUTO_COMPUTER_RULES: any,
@@ -205,6 +206,7 @@ export type StartTurnHost = {
   isRelayPart: any,
   guardTurnDispatch: any,
   guestDrivenTurns: any,
+  unprovenTurns?: Map<string, { generation: string; source: string }>,
   guestEngineRefusal: any,
   handedStateUsable: any,
   handoffs: any,
@@ -265,7 +267,7 @@ export type StartTurnHost = {
   markUnattended: any,
   markWorkspaceUse: any,
   mcpCallTimeoutMinutes: any,
-  deliverMcpResult?: (botId: string, threadId: string, speaker: TurnSpeaker, confined: boolean, text: string) => void,
+  deliverMcpResult?: (botId: string, threadId: string, speaker: TurnSpeaker, confined: ConfinedBy | boolean | undefined, text: string) => void,
   messageFileRootsForThread: any,
   routineApprovalWaitMs?: any,
   mcpServersAsPerson: any,

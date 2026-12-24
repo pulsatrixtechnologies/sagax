@@ -75,7 +75,14 @@ it("rebuilds a large stdio object intact, and an over-limit one fails alone with
   }
 });
 
-it.each([[64], [100_000]])("on a shared event stream, fails only the over-limit request (reads of %i bytes)", async (size) => {
+const oneLine = (fields: string) => `data: {${fields},"jsonrpc":"2.0","id":1}`;
+// JSON laid out over several data lines, the id last.
+const manyLines = (fields: string) => `data: {\ndata:   ${fields},\ndata:   "jsonrpc": "2.0",\ndata:   "id": 1\ndata: }`;
+
+it.each([
+  [64, "one line", oneLine], [100_000, "one line", oneLine],
+  [7, "several lines", manyLines], [100_000, "several lines", manyLines],
+])("on a shared event stream, fails only the over-limit request (reads of %i bytes, %s)", async (size, _layout, event) => {
   let stream!: ReadableStreamDefaultController<Uint8Array>;
   let opened = 0;
   const send = (text: string) => {
@@ -102,7 +109,7 @@ it.each([[64], [100_000]])("on a shared event stream, fails only the over-limit 
     const other = client.request("tools/call", { name: "other" }, signal);
     const refused = expect(big).rejects.toThrow("too large: over the 4096 byte limit");
     await vi.waitFor(() => expect(asked).toHaveLength(2));
-    send(`event: message\ndata: {"result":"${"x".repeat(9000)}","jsonrpc":"2.0","id":1}\n\n`);
+    send(`event: message\n${event(`"result":"${"x".repeat(9000)}"`)}\n\n`);
     send(`event: message\ndata: {"jsonrpc":"2.0","id":2,"result":{"text":"${"y".repeat(3000)}"}}\n\n`);
     await refused;
     await expect(other).resolves.toEqual({ text: "y".repeat(3000) });

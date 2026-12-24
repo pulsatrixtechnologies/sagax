@@ -4,14 +4,15 @@
 // on the window attaches by path.
 import { MAIN_LEAF_ID } from "@/lib/split-view";
 import { t } from "@/lib/i18n";
+import { intakeWords, pasteWords } from "@/lib/intake-words";
 import { useEffect, useRef, useState } from "react";
 import { ClipboardPaste, File as FileIcon, FileArchive, Image as ImageIcon, LoaderCircle, MessageSquareText, X } from "lucide-react";
 import { cn } from "@/lib/cn";
 import {
   attachmentImageUrl,
   intakeFiles,
-  formatSize,
   pasteSummary,
+  formatSize,
   type Attachment,
   type PasteAttachment,
   type FileAttachment,
@@ -135,6 +136,7 @@ export function ComposerAttachments({
       callbacks.current.onPendingChange?.(true);
       try {
         const { attachments, notice: message } = await intakeFiles(files, {
+          words: intakeWords(),
           allowImages: callbacks.current.allowImages,
           getPath: pathForFile,
           uploadImage: callbacks.current.uploadImage,
@@ -196,7 +198,7 @@ export function ComposerAttachments({
             ) : a.kind === "paste" ? (
               <Chip
                 key={a.id}
-                label="PASTED"
+                label="pasted"
                 title={a.text.slice(0, 4000)}
                 onRemove={() => onRemove(a.id)}
               >
@@ -206,7 +208,7 @@ export function ComposerAttachments({
                   </pre>
                   <div className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-gradient-to-b from-transparent to-raised" />
                 </div>
-                <div className="mt-1 text-[10.5px] text-ink-tertiary">{pasteSummary(a)}</div>
+                <div className="mt-1 text-[10.5px] text-ink-tertiary">{pasteSummary(a, pasteWords)}</div>
                 <button
                   type="button"
                   onClick={() => onDisplayInChatBox(a)}
@@ -219,7 +221,7 @@ export function ComposerAttachments({
                 </button>
               </Chip>
             ) : a.kind === "image" ? (
-              <Chip key={a.id} label="IMAGE" title={a.name} onRemove={() => onRemove(a.id)}>
+              <Chip key={a.id} label="image" title={a.name} onRemove={() => onRemove(a.id)}>
                 <button
                   type="button"
                   onClick={() => {
@@ -228,7 +230,7 @@ export function ComposerAttachments({
                   disabled={!attachmentImageUrl(a.path) && !a.previewUrl}
                   aria-busy={a.uploading || undefined}
                   className="relative flex h-[76px] w-full items-center justify-center overflow-hidden rounded-lg bg-inset focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 disabled:cursor-default"
-                  aria-label={`Preview ${a.name}`}
+                  aria-label={t("attach.previewAria", { name: a.name })}
                 >
                   <img
                     src={attachmentImageUrl(a.path) ?? a.previewUrl}
@@ -249,7 +251,7 @@ export function ComposerAttachments({
                 <UploadState attachment={a} onRetry={onRetry} />
               </Chip>
             ) : a.archive ? (
-              <Chip key={a.id} label="ARCHIVE" title={a.name} onRemove={() => onRemove(a.id)}>
+              <Chip key={a.id} label="archive" title={a.name} onRemove={() => onRemove(a.id)}>
                 <div className="flex min-h-[76px] flex-col justify-center gap-1">
                   <div className="flex items-center gap-2">
                     <FileArchive size={16} className="shrink-0 text-ink-secondary" />
@@ -262,8 +264,8 @@ export function ComposerAttachments({
                 </div>
               </Chip>
             ) : (
-              <Chip key={a.id} label="FILE" title={a.path} onRemove={() => onRemove(a.id)}>
-                <div className="flex h-[76px] items-center gap-2">
+              <Chip key={a.id} label="file" title={a.path} onRemove={() => onRemove(a.id)}>
+                <div className="flex min-h-[76px] items-center gap-2">
                   <FileIcon size={16} className="shrink-0 text-ink-secondary" />
                   <div className="min-w-0">
                     <div className="truncate text-[12px] text-ink">{a.name}</div>
@@ -298,6 +300,13 @@ function UploadState({ attachment, onRetry }: { attachment: FileAttachment | Ext
   </div>;
 }
 
+const CHIP_WORDS = {
+  pasted: "composer.chip.pasted",
+  image: "composer.chip.image",
+  archive: "composer.chip.archive",
+  file: "composer.chip.file",
+} as const;
+
 function Chip({
   children,
   label,
@@ -305,11 +314,11 @@ function Chip({
   onRemove,
 }: {
   children: React.ReactNode;
-  label: "PASTED" | "FILE" | "IMAGE" | "ARCHIVE";
+  label: keyof typeof CHIP_WORDS;
   title: string;
   onRemove: () => void;
 }) {
-  const Icon = label === "PASTED" ? ClipboardPaste : label === "IMAGE" ? ImageIcon : label === "ARCHIVE" ? FileArchive : FileIcon;
+  const Icon = label === "pasted" ? ClipboardPaste : label === "image" ? ImageIcon : label === "archive" ? FileArchive : FileIcon;
   return (
     <div
       title={title}
@@ -322,14 +331,14 @@ function Chip({
       <div className="mt-1 flex items-center gap-1">
         <Icon size={11} className="text-ink-tertiary" />
         <span className="rounded border border-hairline/60 px-1 py-px text-[9.5px] font-medium tracking-wide text-ink-secondary">
-          {label}
+          {t(CHIP_WORDS[label])}
         </span>
       </div>
       {/* hover reveals it, but so must focus: `hidden` would take the only
           way to drop a chip out of reach of the keyboard */}
       <button
         onClick={onRemove}
-        aria-label={`Remove ${label === "PASTED" ? "pasted text" : "file"}`}
+        aria-label={t(label === "pasted" ? "composer.chip.removePaste" : "composer.chip.removeFile")}
         className="absolute -right-1.5 -top-1.5 flex size-5 items-center justify-center rounded-full border border-hairline/60 bg-panel text-ink-secondary opacity-0 transition-opacity hover:text-ink focus-visible:opacity-100 group-hover:opacity-100 touch:opacity-100"
       >
         <X size={11} />

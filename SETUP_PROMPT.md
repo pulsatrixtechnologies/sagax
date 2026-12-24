@@ -25,7 +25,7 @@ Rules:
 - Never print, copy, summarize or commit the contents of ~/sagax/.env: it
   holds the vault key. Do not open it to "check" it.
 - Never overwrite or delete an existing ~/sagax/.env or the `sagax_data`
-  Docker volume. Running install.sh again is safe: it keeps both.
+  Docker volume. A rerun keeps the key and data but updates the version and supplied options.
 - Do not edit compose.yaml or the Caddyfile; put any change in
   ~/sagax/compose.override.yaml.
 - Do not expose port 8799 or 8800 of the container, and do not change the
@@ -50,8 +50,8 @@ the one-time sign-in link it printed.
 ## Update later
 
 ```text
-Update my Sagax server: run `sagax update --dry-run`, show me the versions,
-then `sagax update`. If the server does not answer after the restart, show me
-`sagax logs` and the command it printed to go back, and stop. Never print
+Update my Sagax server: from the install directory run `./sagax update --dry-run`,
+show me the versions, then run `./sagax update X.Y.Z` with the target shown. If the server does not answer after the restart, show me
+`./sagax logs` and the command it printed to go back, and stop. Never print
 ~/sagax/.env.
 ```

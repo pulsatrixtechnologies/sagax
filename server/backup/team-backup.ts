@@ -1,8 +1,10 @@
+import { botLimitRefusal } from "../bots/workspace-bot-limit.ts";
 import { newId, type ModelSelection } from "../contracts.ts";
 import { botMascotBody } from "../../shared/mascot-bodies.ts";
 import { botMascotSkin } from "../../shared/mascot-skins.ts";
 import { takeImportName } from "../../shared/import-name.ts";
 import { isAgentConversation } from "../../shared/agent-conversation.ts";
+import { isOutsideLine, lineAuthorName } from "../../shared/outside-line.ts";
 import { MAX_TEAM_BACKUP_BYTES, parseTeamBackup, type BackupTask, type TeamBackup } from "../../shared/team-backup.ts";
 import type { BotVisibility } from "../../shared/wire.ts";
 import type { BotRecord, GroupRecord, Message, Store, TaskRecord } from "../store.ts";
@@ -55,6 +57,10 @@ function messageText(message: Message): string {
   return parts.filter(Boolean).join("\n");
 }
 
+/** The author a restored room line is shown under when its backup said
+ * nothing about who wrote it: a label, never a person's name. */
+export const RESTORED_AUTHOR_UNKNOWN = "Author unknown";
+
 /** What a backup of a subset carries (slice 8 organization copy). Without
  * options: every bot, room and routine, message text as written. */
 export interface TeamBackupOptions {
@@ -69,6 +75,11 @@ export interface TeamBackupOptions {
   threads?: (botId: string) => boolean;
   /** False: the bot travels without its memory. */
   memory?: (botId: string) => boolean;
+  /** Single-person server (#10400): the owner's display name. A room line
+   * saved without an author is the owner's, so the backup records it as
+   * theirs and a restore shows it under them. Absent on a server with
+   * several people, where an authorless line stays "Author unknown". */
+  solePersonAuthor?: string;
 }
 
 export function createTeamBackup(store: Store, routines: Routine[], name: string, options: TeamBackupOptions = {}): TeamBackup {
@@ -83,7 +94,8 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
   const typed = <T extends string | undefined>(value: T): T =>
     (options.scrub && typeof value === "string" ? text(value) : value) as T;
   const warnings: string[] = [];
-  const history = (record: BotRecord | GroupRecord): BackupTask[] => {
+  const soleAuthor = options.solePersonAuthor?.trim() || undefined;
+  const history = (record: BotRecord | GroupRecord, room: boolean): BackupTask[] => {
     if (options.threads && store.bot(record.id) && !options.threads(record.id)) {
       return [{ key: record.threadId, title: "Conversation", createdAt: record.createdAt, activeLeafId: null, messages: [] }];
     }
@@ -119,6 +131,10 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
         id: message.id, role: message.role, text: text(messageText(message)), at: message.at,
         parentId: message.parentId ?? null, replyToId: message.replyToId,
         from: message.from, peerPost: message.peerPost,
+        // a line from outside keeps its writer's name behind its origin, and no person's id;
+        // on a single-person server, a room line saved without an author is the owner's
+        sender: isOutsideLine(message) ? { name: lineAuthorName(message)! }
+          : message.sender ?? (room && soleAuthor && message.role === "user" ? { name: soleAuthor } : undefined),
       })),
     }));
   };
@@ -133,7 +149,7 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
         : group.defaultResponder.kind === "auto" && group.defaultResponder.fallbackBotId && !memberIds.includes(group.defaultResponder.fallbackBotId)
           ? { kind: "auto" as const } : group.defaultResponder,
       activeTask: group.threadId,
-      tasks: history(group).map((task, index) =>
+      tasks: history(group, true).map((task, index) =>
         group.dm && index === 0 && typeof group.turnTimeoutMinutes === "number"
           ? { ...task, turnTimeoutMinutes: group.turnTimeoutMinutes }
           : task,
@@ -160,7 +176,7 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
       ...(bot.toolScope !== undefined ? { toolScope: structuredClone(bot.toolScope) } : {}),
       memory: options.memory && !options.memory(bot.id) ? undefined : memoryFor(bot.id, options.scrub),
       ...(() => {
-        const tasks = history(bot);
+        const tasks = history(bot, false);
         return { activeTask: tasks.some((task) => task.key === bot.threadId) ? bot.threadId : tasks[0]!.key, tasks };
       })(),
     })),
@@ -205,6 +221,8 @@ export interface TeamBackupImportOptions {
 
 export function importTeamBackup(store: Store, routines: RoutineManager, input: unknown, selection: ModelSelection, options: TeamBackupImportOptions = {}) {
   const backup = parseTeamBackup(input);
+  const overLimit = botLimitRefusal(store.bots.length, backup.bots.length);
+  if (overLimit) throw Object.assign(new Error(overLimit), { status: 409 });
   const channels = options.ownerUserId ? options.sectionChannels : undefined;
   const createdChannels: string[] = [];
   const channelFor = (name: string) => {
@@ -232,7 +250,7 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
     if (!sections.has(key)) sections.set(key, takeImportName(section?.trim() || "Imported bots", takenSections, 60));
     return sections.get(key)!;
   };
-  const restore = (task: BackupTask, threadId: string) => {
+  const restore = (task: BackupTask, threadId: string, room: boolean) => {
     const ids = new Map(task.messages.map((message) => [message.id, newId()]));
     const messages: Message[] = task.messages.map((message) => ({
       id: ids.get(message.id)!, kind: "text", role: message.role, text: message.text, at: message.at,
@@ -243,6 +261,13 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
       ...(message.from && botIds.has(message.from.botId)
         ? { from: { ...message.from, botId: botIds.get(message.from.botId)! } }
         : message.from ? { text: `${message.from.name}:\n${message.text}` } : {}),
+      // A room line keeps its author; a room line whose backup said nothing
+      // about who wrote it restores under the neutral label, never under a
+      // person's name (a bot conversation keeps its own reading: its user
+      // lines are the owner's).
+      // A line from outside keeps its writer's name alone, behind its origin.
+      ...(isOutsideLine(message) ? { sender: { name: lineAuthorName(message)! } }
+        : message.sender ? { sender: message.sender } : room && message.role === "user" ? { sender: { name: RESTORED_AUTHOR_UNKNOWN } } : {}),
       peerPost: message.peerPost,
     }));
     store.importTranscript(threadId, messages, task.activeLeafId ? ids.get(task.activeLeafId)! : null);
@@ -305,7 +330,7 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
       // Own the task IDs before writing their transcripts, so rollback also
       // removes partially imported history if persistence fails midway.
       store.patchBot(bot.id, { tasks, threadId: tasks[source.tasks.findIndex((task) => task.key === source.activeTask)].threadId });
-      source.tasks.forEach((task, i) => restore(task, tasks[i].threadId));
+      source.tasks.forEach((task, i) => restore(task, tasks[i].threadId, false));
     }
     for (const source of backup.groups) {
       const group = store.createGroup(takeImportName(source.name, takenGroups), source.memberIds.map((id) => botIds.get(id)!), source.dm, sectionFor(source.section));
@@ -339,7 +364,7 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
         }
         return store.createGroupTask(group.id, task.title, false)!.threadId;
       });
-      source.tasks.forEach((task, i) => restore(task, threads[i]));
+      source.tasks.forEach((task, i) => restore(task, threads[i], true));
       if (!source.dm) {
         store.patchGroup(group.id, { tasks: source.tasks.map((task, i) => ({
           threadId: threads[i], title: task.title, createdAt: task.createdAt,

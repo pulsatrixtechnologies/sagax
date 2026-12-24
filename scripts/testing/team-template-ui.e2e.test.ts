@@ -16,15 +16,30 @@ const enabled = forced || Boolean(binary);
 const launchTimeout = forced && !binary ? 600_000 : 180_000;
 if (!enabled) console.log("skipping template UI e2e: set SAGAX_UI_E2E=1 to install the pinned browser");
 
-type ReadMarked = { unread?: unknown; lastReadMessageId?: unknown; threads?: ReadMarked[] };
-/** A bot as /api/bots lists it, without its read marks. The open renderer
- * marks the reply read on its own time, before or after the first listing is
- * taken: that is the person reading, not an import changing a chat. Every
- * other field, and the transcript, must come back exactly as they were. */
+type ReadMarked = {
+  unread?: unknown;
+  lastReadMessageId?: unknown;
+  threads?: ReadMarked[];
+  tasks?: Array<ReadMarked & { connectors?: { at?: unknown } }>;
+};
+/** A bot as /api/bots lists it, without its read marks and connector poll
+ * timestamps. The open renderer marks the reply read on its own time, on the
+ * bot, its threads or the active task, before or after the first listing is
+ * taken, and the connector poll stamps its own time on every tick: all of it
+ * is the person reading and the machine reporting, not an import changing a
+ * chat. Every other field, and the transcript, must come back exactly as
+ * they were. */
 function withoutReadMarks<T extends ReadMarked | undefined>(bot: T): T {
   if (!bot) return bot;
   const { unread: _unread, lastReadMessageId: _lastRead, ...rest } = bot;
-  return { ...rest, ...(bot.threads ? { threads: bot.threads.map(withoutReadMarks) } : {}) } as T;
+  const cleaned: Record<string, unknown> = { ...rest };
+  if (bot.threads) cleaned.threads = bot.threads.map(withoutReadMarks);
+  if (bot.tasks) cleaned.tasks = bot.tasks.map((task) => {
+    const { unread: _unread, lastReadMessageId: _lastRead, connectors, ...taskRest } = task;
+    const { at: _at, ...heartbeat } = connectors ?? {};
+    return { ...taskRest, ...(connectors ? { connectors: heartbeat } : {}) };
+  });
+  return cleaned as T;
 }
 
 describe("additive template imports in the real renderer", () => {

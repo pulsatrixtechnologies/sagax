@@ -326,6 +326,11 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
           ...(hiddenApproval
             ? { expiresAt: Date.now() + hiddenApprovalTtl }
             : (() => {
+              // #10228: an engine that arms its own wait (the Claude broker's
+              // 15 minutes) says so; the card counts down to the deadline
+              // that really applies, not the inbox policy's days.
+              const armed = typeof event.approvalTimeoutMs === "number" && Number.isFinite(event.approvalTimeoutMs) && event.approvalTimeoutMs > 0 ? event.approvalTimeoutMs : null;
+              if (armed !== null) return { expiresAt: Date.now() + armed };
               // #1940: every inbox card carries expiresAt so clients see when it leaves.
               const days = host.pendingExpireDaysForThread(event.threadId);
               const at = host.pendingApprovalExpiresAt(Date.now(), days);

@@ -2,7 +2,7 @@ import type { FleetInput } from "../fleet/fleet-cli.ts";
 export interface CliOptions {
   /** No --data-dir and no SAGAX_DATA_DIR (or OMB_DATA_DIR): ~/.sagax (or an old ~/.openmausbot). */
   dataDirIsDefault?: boolean;
-  command: "setup" | "start" | "serve" | "pair" | "sessions" | "status" | "login" | "logout" | "access" | "service" | "browser" | "fleet" | "backup" | "restore" | "team" | "task" | "help";
+  command: "setup" | "start" | "serve" | "pair" | "sessions" | "status" | "login" | "logout" | "access" | "service" | "browser" | "fleet" | "backup" | "restore" | "team" | "task" | "schedules" | "help";
   port: number;
   dataDir: string;
   label?: string;
@@ -63,4 +63,8 @@ export interface CliOptions {
   taskText?: string;
   taskId?: string;
   timeoutSec?: number;
+  /** `schedules export --team NAME --output FILE` or `schedules apply FILE --team NAME` */
+  scheduleAction?: "export" | "apply";
+  scheduleTeam?: string;
+  scheduleFile?: string;
 }

@@ -1,6 +1,6 @@
 // The head of a task's sheet (2026-10-29): the bot in its pill (mascot and
 // name), the task's title, then one line in plain words that says where it
-// is: "Working · Reading your email · 4m so far", "Waiting for your
+// is: "Working · Reading your email · 4 m so far", "Waiting for your
 // approval", "Finished in 12m", "Failed after 3m". The step is worded like
 // the working line under a conversation (shared/working-step.ts), so the
 // sheet and the chat name the same thing the same way. The actions

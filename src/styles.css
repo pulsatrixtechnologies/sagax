@@ -7152,7 +7152,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   :is([data-transcript-viewport], [data-exchange-chrome]) .justify-end:has(> [data-chat-bubble]) {
     align-items: flex-end;
   }
-  [data-exchange-chrome] [data-side] > :has(> [data-chat-bubble]) > span,
+  [data-exchange-chrome] [data-side] [data-exchange-time],
   [data-transcript-viewport] :is([data-message-bar], [data-room-message-bar]) {
     order: 1;
     align-self: auto;

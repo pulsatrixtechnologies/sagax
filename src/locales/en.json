@@ -18072,6 +18072,8 @@
   "serverError.proposalGone": "This suggestion is no longer available.",
   "serverError.remoteSessionNotOpen": "This remote session is not open for you.",
   "serverError.vaultUnavailable": "Your vault cannot be read right now. Try again in a moment.",
+  "serverError.vaultAnswered": "This login request was already answered.",
+  "serverError.vaultGone": "This login request is no longer available.",
   "serverError.widgetGone": "This widget is not in this conversation.",
   "chat.error.providerOverloaded": "{provider} is overloaded right now. Try again in a few minutes.",
   "chat.error.providerRateLimit": "{provider} hit a rate limit. Wait a minute, then try again.",

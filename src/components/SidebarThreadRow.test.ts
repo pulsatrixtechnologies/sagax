@@ -350,6 +350,20 @@ describe("thread title direction", () => {
   });
 });
 
+describe("untitled thread label (#10231)", () => {
+  const now = Date.UTC(2026, 8, 25, 12, 0, 0);
+  const row = (title: string) => renderToStaticMarkup(createElement(SidebarThreadRow, {
+    task: { threadId: "t", title, updatedAt: now - 2 * 3_600_000 },
+    ownerId: "b", current: false, now, onSelect: vi.fn(), onRename: vi.fn(), onDelete: vi.fn(), locale: "en",
+  }));
+  it("reads the untitled sentinel in the app language", () => {
+    setLocale("fr");
+    expect(row("New thread")).toContain("Nouveau fil");
+    setLocale("en");
+    expect(row("New thread")).toContain(">New thread<");
+  });
+});
+
 describe("orderedThreadList", () => {
   const task = (threadId: string, over: Record<string, unknown> = {}) => ({
     threadId,

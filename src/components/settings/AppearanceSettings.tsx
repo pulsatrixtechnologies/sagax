@@ -780,7 +780,7 @@ function SidebarHiddenFold() {
   return (
     <DescribedRow
       label={t("settings.sidebarHidden.title")}
-      description={t("settings.sidebar.hiddenSummary", { count })}
+      description={t(count <= 1 ? "settings.sidebar.hiddenSummaryOne" : "settings.sidebar.hiddenSummary", { count })}
       rowId="sidebarHiddenFold"
       below={open ? <div className="mt-2"><SidebarHiddenSettings /></div> : null}
     >
@@ -800,7 +800,7 @@ function BotPanelLayoutFold() {
   return (
     <DescribedRow
       label={t("settings.botPanelLayout.title")}
-      description={t("settings.sidebar.hiddenSummary", { count: layout.hiddenCount })}
+      description={t(layout.hiddenCount <= 1 ? "settings.sidebar.hiddenSummaryOne" : "settings.sidebar.hiddenSummary", { count: layout.hiddenCount })}
       rowId="botPanelLayout"
       below={open ? <div className="mt-2"><BotPanelLayoutSettings layout={layout} /></div> : null}
     >
@@ -819,7 +819,7 @@ function MessageBarLayoutFold() {
   return (
     <DescribedRow
       label={t("settings.messageBarLayout.title")}
-      description={t("settings.sidebar.hiddenSummary", { count: items.filter((item) => item.hidden).length })}
+      description={t(items.filter((item) => item.hidden).length <= 1 ? "settings.sidebar.hiddenSummaryOne" : "settings.sidebar.hiddenSummary", { count: items.filter((item) => item.hidden).length })}
       rowId="messageBarLayout"
       below={open ? <div className="mt-2"><MessageBarLayoutSettings items={items} /></div> : null}
     >

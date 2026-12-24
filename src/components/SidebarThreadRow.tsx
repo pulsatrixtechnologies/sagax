@@ -4,6 +4,7 @@ import { useUiCustomize } from "./ui-customize";
 import { useSharedClock } from "@/lib/shared-clock";
 import { memo, useEffect, useRef, useState, type ReactNode } from "react";
 import { plainPreviewText } from "@/lib/plain-preview";
+import { threadTitleForDisplay } from "@/lib/untitled-thread-title";
 import { MessageSquare, Clock3, Loader2, MoreHorizontal, Pin } from "lucide-react";
 import type { Bot, BotProject, Task } from "@/state/store";
 import { cn } from "@/lib/cn";
@@ -322,7 +323,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow({ task, ownerId, 
   const onOpenAside = current ? undefined : openAside;
   const [menu, setMenu] = useState<{ left: number; top: number } | null>(null);
   const [renaming, setRenaming] = useState(false);
-  const label = bubble ? plainPreviewText(task.title ?? "").trim() || t("task.newShort") : task.title;
+  const shownTitle = threadTitleForDisplay(task.title);
+  const label = bubble ? plainPreviewText(shownTitle).trim() || t("task.newShort") : shownTitle;
   const [draft, setDraft] = useState(task.title);
   const [deleting, setDeleting] = useState(false);
   const finishing = useRef(false);

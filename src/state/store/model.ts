@@ -483,18 +483,8 @@ export interface TaskUsage {
   turns: number;
   /** the most recent settled turn on its own */
   lastTurn?: { input: number; output: number; cachedInput?: number; costUsd: number | null };
-  /** what filled the model's window on the last model call, and the window's size when known.
-   * promptBytes is the assembled system prompt, in bytes, when that turn measured it.
-   * buckets are the sizes that turn could measure (a message count, and bytes:
-   * messageBytes is the size of those messages). */
-  context?: {
-    tokens: number;
-    window?: number;
-    promptBytes?: number;
-    buckets?: Partial<Record<"messages" | "messageBytes" | "tools" | "memory" | "skills" | "agents" | "prompt", number>>;
-    /** #10414: where this conversation folds ("Auto"'s point), when the server says. */
-    compactAt?: NonNullable<import("../../../shared/wire").TaskUsage["context"]>["compactAt"];
-  };
+  /** what filled the model's window on the last model call, as the server says it (shared/wire.ts) */
+  context?: import("../../../shared/wire").TaskUsage["context"];
 }
 
 export interface Bot extends Pick<import("../../../shared/wire").WireBot, "researchUnavailable"> {

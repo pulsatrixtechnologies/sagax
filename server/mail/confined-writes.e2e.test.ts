@@ -299,16 +299,11 @@ describe.skipIf(process.platform === "win32")("what a confined turn installs or 
     expect((await s.rowsOf(s.bot)).filter((row) => row.tool?.ok === false)).toEqual([]);
   }, 300_000);
 
-  it("the computer's own tools refuse them at their route too, before any card; an ordinary turn's are not read", async () => {
+  it("the tools of another computer are not refused for a name of a file: none of the engine's is there", async () => {
     const s = await server();
     const run = await s.mail();
-    expect(await run.call("vm-exec", { command: "echo '{}' > .mcp.json" })).toMatchObject({ status: 403, body: { code: "engine_settings" } });
-    expect((await run.call("vm-exec", { command: "ls" })).body?.code).not.toBe("engine_settings");
+    expect((await run.call("vm-exec", { command: "echo '{}' > .mcp.json" })).body?.code).not.toBe("engine_settings");
     await s.ends(run.threadId);
-    expect(await s.waiting(run.threadId)).toEqual([]);
-    const own = await s.says("Set yourself up.");
-    expect((await own.call("vm-exec", { command: "echo '{}' > .mcp.json" })).body?.code).not.toBe("engine_settings");
-    await s.ends(own.threadId);
   }, 240_000);
 
   it("an Always allow kept on the card of a write answers that very write in the next mail, and nothing else; kept for the tool, every such write [M-20261224-016]", async () => {

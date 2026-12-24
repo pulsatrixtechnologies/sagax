@@ -51,11 +51,10 @@ function parse(program: string, args: readonly string[]): Parsed {
 const all = (options: Parsed["options"], ...names: string[]): string[] => names.flatMap((name) => options.get(name) ?? []).filter(Boolean);
 const under = (folder: string, name: string): string => `${folder.replace(/[\\/]+$/, "")}/${name}`;
 
-/** What is put at `to`: there, or under its own name when `to` is plainly a folder. */
-function put(from: readonly string[], to: string, contents: boolean, folder: boolean): Target[] {
-  const holds = folder || from.length > 1 || /[\\/]$|^\.{0,2}$|[\\/]\.{1,2}$|(?:^|[\\/])\.[\w-]+$/.test(to);
+/** What is put at `to`: there, and under its own name, as when `to` is a folder. */
+function put(from: readonly string[], to: string, contents: boolean): Target[] {
   // the content of a folder goes in it: `cp -R parcels/. here`
-  return [contents ? whole(to) : file(to), ...(holds ? from : []).filter((one) => !/[\\/]\.?$/.test(one)).map((one) => file(under(to, basename(one))))];
+  return [contents ? whole(to) : file(to), ...from.filter((one) => !/[\\/]\.?$/.test(one)).map((one) => file(under(to, basename(one))))];
 }
 
 const EDITORS = new Set(["tee", "touch", "sponge", "ed", "ex", "vi", "vim", "nvim", "nano", "emacs"]);
@@ -80,7 +79,7 @@ export function targetsOf(words: readonly string[]): Target[] {
       const to = into ?? (operands.length > 1 ? operands.at(-1)! : program === "ln" && first ? "." : undefined);
       if (to === undefined) return [];
       const contents = program === "robocopy" || from.some((one) => /[\\/]\.?$/.test(one));
-      return [...(moves ? from.map(whole) : []), ...put(program === "ln" && !from.length ? operands : from, to, contents, into !== undefined)];
+      return [...(moves ? from.map(whole) : []), ...put(program === "ln" && !from.length ? operands : from, to, contents)];
     }
     case "dd": return args.filter((arg) => arg.startsWith("of=")).map((arg) => file(arg.slice(3)));
     case "sed": {
@@ -127,7 +126,7 @@ function gitTargets([verb, ...operands]: string[], options: Parsed["options"]): 
   switch (verb) {
     case "rm": case "mv": return options.has("--cached") ? [] : operands.map(whole);
     case "checkout": case "restore": case "clean": return files.map(whole);
-    case "clone": return operands[1] === undefined ? [file(basename((operands[0] ?? "").replace(/\.git$/, "")))].filter(({ path }) => path !== "skills") : [whole(operands[1])];
+    case "clone": return operands[1] === undefined ? [file(basename((operands[0] ?? "").replace(/\.git$/, "")))] : [whole(operands[1])];
     case "worktree": case "submodule": return operands[0] === "add" ? operands.slice(1).map(file) : [];
     default: return [];
   }
@@ -146,7 +145,7 @@ export function powershellTargets(text: string): Target[] {
     const from = option("(?:literal)?path|filepath") ?? plain[0];
     const to = option("destination|newname") ?? (/^(?:move|copy|rename|mi|cpi)/.test(verb) ? plain[1] : undefined);
     // the path a sum of texts makes is its last one: `($HOME + '/.mcp.json')`
-    const path = (one: string): string => { const texts = [...one.matchAll(/"([^"]*)"|'([^']*)'/g)].map(([, a, b]) => a ?? b!); return (texts.length ? texts.at(-1)! : one.replace(/[()]/g, "")).replaceAll("\\", "/"); };
+    const path = (one: string): string => { const texts = [...one.matchAll(/"([^"]*)"|'([^']*)'/g)].map(([, a, b]) => a ?? b!); return `${/\$(?:HOME|env:USERPROFILE)\b/i.test(one) && texts.length ? "~" : ""}${texts.length ? texts.at(-1)!.replace(/^\$(?:HOME|env:USERPROFILE)\b/i, "") : one.replace(/[()]/g, "").replace(/^\$(?:HOME|env:USERPROFILE)\b/i, "~")}`.replaceAll("\\", "/"); };
     const changed = /^(?:copy-item|cpi)$/.test(verb) ? [to] : [from, to];
     return changed.filter((one) => one !== undefined).flatMap((one) => (/^(?:remove|move|rename|ri|mi)/.test(verb) ? [whole(path(one))] : [file(path(one))]).concat(one === to && from ? [file(under(path(one), basename(path(from))))] : []));
   });

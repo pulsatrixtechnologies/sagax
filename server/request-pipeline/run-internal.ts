@@ -371,7 +371,7 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
       }
       return body;
     };
-    const reaches = confined.confined && passesSettingsDoor(path, method) ? engineSettingsRefusal({ path, botId: internalSender.id, body: await readInternalBody(), headers: req.headers, readsOnly: host.isReadOnlyCommand }) : null;
+    const reaches = confined.confined && !confined.asksInApp && passesSettingsDoor(path, method) ? engineSettingsRefusal({ botId: internalSender.id, body: await readInternalBody(), readsOnly: host.isReadOnlyCommand }) : null;
     if (reaches) { json(res, reaches.status, reaches.body); return true; }
     if (confined.readsBody) {
       const answer = await confinedInternalAction(host, { ...confined, capability: internalCapability, headers: req.headers, path, method, body: await readInternalBody() ?? {} });

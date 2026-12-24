@@ -59,6 +59,7 @@ import { shellCredentialPaths } from "../safety/sensitive-path.ts";
 import { confidentialCardAnswerable } from "../threads/confidential-threads.ts";
 import { workspaceDir } from "../workspace/workspace.ts";
 import { ENGINE_SETTINGS_REFUSED } from "../workspace/engine-settings-files.ts";
+import { turnGround } from "../index-leaves/turnGround.ts";
 import { reachesEngineSettings } from "../workspace/engine-settings-reach.ts";
 import { takeCallArguments } from "../harness/call-arguments.ts";
 import { presentRequestOpened } from "./request-opened-present.ts";
@@ -80,16 +81,16 @@ export function customRuleCallOf(event: any, defaultInstanceId: string): CustomR
   };
 }
 
-/** A confined turn plainly asks to change an engine's settings file: refused, with no card, whatever rule was kept
- * [D-20261222-025]. This server's own tools are asked at their routes, which read them the
- * same way (request-pipeline/engine-settings-door.ts). */
+/** An email's turn plainly asks to change a settings file of the bot's own engine on this machine: refused, with no card,
+ * whatever rule was kept [D-20261222-025]. A text's turn asks on a card, as for anything else (`cards`, D-20261222-102).
+ * This server's own data tools are asked at their route, read the same way (request-pipeline/engine-settings-door.ts). */
 function refusesEngineSettings(event: any, asker: any, host: any): boolean {
   const args = takeCallArguments(event.threadId, event.requestId);
-  if (!host.botmailConfined(event.threadId)) return false;
+  if (!host.botmailConfined(event.threadId) || host.botmailConfined.cards?.(event.threadId) === true) return false;
   const name = event.mcpTool ?? event.tool;
   const own = host.foreignToolSpelling(name, host.foreignMcpServerNames(asker, event.threadId)) ? null : host.builtinAgentToolName(name);
   if (own && host.knownAgentToolName(own)) return false;
-  if (!reachesEngineSettings({ ...event, args }, asker.id, host.isReadOnlyCommand)) return false;
+  if (!reachesEngineSettings({ ...event, args }, asker.id, host.isReadOnlyCommand, turnGround(host, asker, event))) return false;
   const instance = host.registry.get(event.providerInstanceId ?? asker.modelSelection.instanceId);
   void instance?.adapter.respondToRequest(event.threadId, event.requestId, { behavior: "deny", message: ENGINE_SETTINGS_REFUSED }).catch(host.reportBackgroundError);
   appendDecision(host.DATA_DIR, {

@@ -1,5 +1,7 @@
 // @ts-nocheck
 /** foreignMcpServerNames (#1388). Pure move from server/index.ts. */
+import { isLoopbackMediaHost } from "../media/media-proxy-guard.ts";
+import { urlHost } from "../people/personal-mcp-path.ts";
 export type Host = Record<string, any>;
 
 export function createForeignMcpServerNames(getHost: () => Host): any {
@@ -26,5 +28,13 @@ function foreignMcpServerNames(bot: BotRecord, threadId: string) {
   return [...out];
 
 }
+/** Whether that server does its work on another machine: reached at an address that is not this one, or one of the
+ * person's own, which their own environment or computer answers for. */
+foreignMcpServerNames.elsewhere = (bot: BotRecord, threadId: string, server: string): boolean => {
+  const host = getHost();
+  const spec = host.engineMcpServers(bot)[server];
+  if (spec) return typeof spec.url === "string" && !isLoopbackMediaHost(urlHost(spec.url));
+  return [host.effectiveBotOwner(bot), host.turnSpeakerPrincipals.get(threadId)].some((person) => person && host.isPrincipalId(person) && Object.hasOwn(host.personConnections.servers(person), server));
+};
   return foreignMcpServerNames;
 }

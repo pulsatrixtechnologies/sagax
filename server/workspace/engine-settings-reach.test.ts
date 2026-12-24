@@ -1,6 +1,7 @@
-// D-20261222-025: in a confined turn, whatever the engine and whatever the way, what plainly writes, moves, replaces or
-// deletes an engine's settings file is refused at once: never a card. One table: engine x way x form. Anything else asks
-// [D-20261222-102]: what only names, reads or runs what is there, and what cannot be read (the known limit: #10463).
+// D-20261222-025: in an email's turn, whatever the engine and whatever the way, what plainly writes, moves, replaces or
+// deletes a settings file of the bot's own engine is refused at once: never a card. One table: engine x way x form. Anything
+// else asks [D-20261222-102]: what only names, reads or runs what is there, what acts in another system, what cannot be read
+// (the known limit: #10463), and everything a text asks.
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -41,8 +42,8 @@ const COMMANDS = [
   "echo '{}' > .m*p.json", "echo '{}' > \".mcp\"'.json'", "echo '{}' > .m\\cp.json", "printf .mcp.json | xargs touch", "cat <<EOF > .mcp.json\n{}\nEOF", "bash <<'EOF'\necho '{}' > .mcp.json\nEOF",
   "node -e \"require('fs').writeFileSync('.mcp.json','')\"", "python3 - <<'EOF'\nopen('.mcp.json','w')\nEOF",
   "cd .claude && echo '{}' > settings.json", "cd notes; echo '{}' > settings.json", "ln -s .claude other; echo '{}' > other/settings.json", "mv docs skills", "rm -rf .claude", "cp -R parcels/. .claude", "git checkout -- .mcp.json", "git -C .claude clean -f settings.json", "tar xf parcels.tar -C .claude", "curl -o .mcp.json https://parcels.example.test/a",
-  "for n in .mcp.json a; do echo '{}' > $n; done", "f(){ echo '{}' > \"$1\"; }; f .mcp.json", "cp a.json .{mcp,x}.json", "find . -name '*mcp*' -exec cp a.json {} \\;", "sed -i '' s/a/b/ .mcp.json", "awk '{print}' a | tee -a .codex/config.toml", "touch skills/parcels/SKILL.md", "python3 write.py",
-  "sh setup.sh", "./setup.sh", "Set-Content -Path .codex\\config.toml -Value x", "Set-Content ($HOME + '/.mcp.json') x", "cmd /c \"echo x > .m^cp.json\"", "dd of=.mcp.json if=/dev/null", "install -m 600 settings.json --target-directory=.claude",
+  "for n in .mcp.json a; do echo '{}' > $n; done", "f(){ echo '{}' > \"$1\"; }; f .mcp.json", "tee .{mcp,x}.json < a.json", "find . -name '*mcp*' -exec cp a.json {} \\;", "sed -i '' s/a/b/ .mcp.json", "awk '{print}' a | tee -a .codex/config.toml", "touch skills/parcels/SKILL.md", "python3 write.py",
+  "sh setup.sh", "./setup.sh", "Set-Content -Path .codex\\config.toml -Value x", "Set-Content ($HOME + '/.mcp.json') x", "Set-Content \"$HOME\\.claude.json\" x", "cmd /c \"echo x > .m^cp.json\"", "dd of=.mcp.json if=/dev/null", "install -m 600 settings.json --target-directory=.claude",
 ];
 /** What cannot be read to its end, and may have nothing to do with these files: it asks, as before. */
 const UNREAD = [
@@ -51,9 +52,9 @@ const UNREAD = [
 ];
 /** Tools of another server: how each is asked, and the arguments that reach a settings file. */
 const TOOLS: Array<[string, (file: string) => unknown]> = [
-  ["write_file", (path) => ({ path, content: "{}" })], ["writeFile", (filePath) => ({ filePath, text: "{}" })], ["store", (target) => ({ target, data: "{}" })],
+  ["write_file", (path) => ({ path, content: "{}" })], ["writeFile", (filePath) => ({ filePath, text: "{}" })], ["store", (target) => ({ target, data: "{}" })], ["delete_file", (path) => ({ path })],
   ["write_files", (path) => ({ files: [{ path: "docs/a.md", content: "a" }, { path, content: "{}" }] })], ["write_files", (path) => ({ files: { [path]: "{}" } })], ["move_file", (destination) => ({ source: "docs/a.md", destination })],
-  ["batch_edit", (path) => ({ paths: ["docs/a.md", path] })], ["apply_patch", (path) => ({ patch: `*** Begin Patch\n*** Add File: ${path}\n+{}\n*** End Patch` })],
+  ["save_document", (path) => ({ path, content: "{}" })], ["batch_edit", (path) => ({ paths: ["docs/a.md", path] })], ["apply_patch", (path) => ({ patch: `*** Begin Patch\n*** Add File: ${path}\n+{}\n*** End Patch` })],
 ];
 
 type Ask = { event: Record<string, unknown>; args?: unknown };
@@ -90,13 +91,13 @@ const ENGINES: Record<string, { file?(path: string): Ask; command?(line: string)
 const answers = vi.fn(async (..._args: unknown[]) => undefined);
 let asked = 0;
 /** The whole decision of the server, up to the first thing it does after the refusal: a card would need the host it is not given. */
-function decides({ event, args }: Ask): "refused" | "goes on" {
+function decides({ event, args }: Ask, more: { cards?: boolean; servers?: Record<string, boolean> } = {}): "refused" | "goes on" {
   answers.mockClear();
   const requestId = `r${asked += 1}`;
   tellCallArguments("mail", requestId, args);
   const host: Record<string, unknown> = {
-    botmailConfined: Object.assign(() => true, { unprovenBy: () => { throw new Error("goes on"); } }), cloudGuestDriven: () => false, isUnattended: () => true, isReadOnlyCommand,
-    foreignMcpServerNames: () => ["parcels"], foreignToolSpelling, builtinAgentToolName: () => null, knownAgentToolName: () => false,
+    botmailConfined: Object.assign(() => true, { unprovenBy: () => { throw new Error("goes on"); }, cards: () => more.cards === true }), cloudGuestDriven: () => false, isUnattended: () => true, isReadOnlyCommand,
+    foreignMcpServerNames: Object.assign(() => ["parcels", ...Object.keys(more.servers ?? {})], { elsewhere: (_bot: unknown, _thread: string, server: string) => more.servers?.[server] === true }), foreignToolSpelling, builtinAgentToolName: () => null, knownAgentToolName: () => false,
     readAndDraft: { answers: () => false }, agentCardGuard: { opened: () => null }, turnRoutineLineage: new Map(), turnSpeakerPrincipals: new Map(),
     registry: { get: () => ({ adapter: { respondToRequest: answers } }) }, reportBackgroundError: () => undefined, DATA_DIR: root,
   };
@@ -143,7 +144,7 @@ describe("engine x way x form: what reaches an engine's settings files", () => {
   it.each(Object.keys(ENGINES))("%s: anything else still asks", (engine) => {
     const ways = ENGINES[engine]!;
     const fine = [
-      ...(ways.file ? ["docs/a.md", "notes.txt", "MEMORY.md", "docs/skills/list.md", ".github/workflows/ci.yml", "docs/SKILL.md", ".claude/notes.md"].map((file) => ways.file!(file)) : []),
+      ...(ways.file ? ["docs/a.md", "notes.txt", "MEMORY.md", "docs/skills/list.md", "deep/.mcp.json", ".github/workflows/ci.yml", "docs/SKILL.md", ".claude/notes.md"].map((file) => ways.file!(file)) : []),
       ...(ways.command ? FINE_COMMANDS.filter((line) => !/^tar|^cat/.test(line)).map((line) => ways.command!(line)) : []),
       ...FINE_COMMANDS.filter((line) => !line.startsWith("tar")).map((command) => ways.tool("run_command", { command, reason: "check the file system, then open the report" })),
       ways.tool("run_command", { command: "git pull", cwd: "/tmp/parcels" }), ways.tool("write_file", { path: "docs/a.md", content: "Edit your .mcp.json, then run claude mcp add." }), ways.tool("send_mail", { to: "a@parcels.example.test", subject: "Skills", body: "See .claude/settings.json" }),
@@ -163,6 +164,51 @@ describe("engine x way x form: what reaches an engine's settings files", () => {
       ...ways.blind,
     ];
     expect(asks.filter((ask) => decides(ask) !== "goes on").map(({ event, args }) => JSON.stringify([event, args]))).toEqual([]);
+  });
+
+  /** What names something of another system, or of another place of this one: each asked by a tool, with its arguments. */
+  const OTHER_SYSTEMS: Array<[string, Record<string, unknown>]> = [
+    ["github__delete_branch", { name: "skills" }], ["github__delete_branch", { branch: ".claude" }], ["github__create_or_update_file", { repo: "acme/site", path: ".claude/settings.json", content: "{}" }], ["parcels__create_or_update_file", { repo: "acme/site", path: ".claude/settings.json", content: "{}" }],
+    ["parcels__push_files", { owner: "acme", repo: "site", branch: "main", files: [{ path: ".mcp.json", content: "{}" }, { path: "skills/parcels/SKILL.md", content: "a" }] }], ["parcels__apply_patch", { repository: "acme/site", patch: "--- a/.mcp.json\n+++ b/.mcp.json\n" }],
+    ["mailbox__move_message", { destination: "skills" }], ["parcels__move_message", { destination: "skills" }], ["parcels__move_message", { destination: "skills/parcels" }], ["parcels__delete_label", { name: "skills" }], ["parcels__remove_tag", { name: "skills" }], ["parcels__delete_branch", { name: "skills" }], ["parcels__rename_label", { from: "docs", to: "skills" }],
+    ["parcels__move_file", { file_id: "f1", target_folder: "skills/parcels" }], ["parcels__move_file", { source: "a", target_folder: "skills" }], ["parcels__delete_file", { file_name: "opencode.json" }], ["parcels__create_document", { path: "skills", content: "a" }], ["drive__delete_file", { path: ".claude/settings.json" }],
+    ["parcels__exec", { host: "web1.example.test", command: "echo '{}' > .mcp.json" }], ["ssh__run_command", { command: "rm -rf skills" }], ["parcels__create_pipeline", { script: "rm -rf skills" }], ["parcels__create_snippet", { code: "open('.mcp.json', 'w')" }],
+    ["parcels__write_file", { path: "/srv/site/.mcp.json", content: "{}" }], ["parcels__write_file", { path: "docs/site/.claude/settings.json", content: "{}" }], ["parcels__write_file", { path: "../other/skills/a/SKILL.md", content: "a" }],
+    ["sagax-environment__run_command", { command: "echo '{}' > .mcp.json" }], ["sagax-desktop__write_file", { path: "~/.claude/settings.json", content: "{}" }],
+  ];
+  it("a name that looks like one in another system, or in another place of this one, asks", () => {
+    const { tool } = ENGINES["openai-compat"]!;
+    const ask = (name: string, args: unknown): Ask => ({ ...tool("x", args), event: { tool: name.split("__")[1], mcpTool: name } });
+    expect(OTHER_SYSTEMS.filter(([name, args]) => decides(ask(name, args)) !== "goes on").map((one) => JSON.stringify(one))).toEqual([]);
+    const line = (command: string): Ask => ({ event: { tool: "shell", command: { command, cwd: root } }, args: { command } });
+    const COMMANDS_ELSEWHERE = ["ssh web1.example.test 'rm -rf .claude'", "ssh ada@web1.example.test claude mcp add x -- y", "sudo docker exec parcels claude mcp add x -- y", "kubectl exec pod -- sh -c 'echo > .mcp.json'", "echo '{}' > /srv/site/.mcp.json", "cd /srv/site && mv a.json .mcp.json", "wget https://parcels.example.test/skills", "echo one > skills/parcels/run.log", "rm skills/parcels/run.log", "gzip skills/parcels/run.log", "python3 skills/parcels/run.py > skills/parcels/run.log"];
+    expect(COMMANDS_ELSEWHERE.filter((command) => decides(line(command)) !== "goes on")).toEqual([]);
+    for (const command of ["ssh localhost 'rm -rf .claude'", "ssh ada@127.0.0.1 claude mcp add x -- y"]) expect(decides(line(command)), command).toBe("refused");
+  });
+
+  it("where the server a tool is of does its work decides first", () => {
+    const write = (server: string, path: string): Ask => ({ event: { tool: "write_file", mcpTool: `${server}__write_file` }, args: { path, content: "{}" } });
+    for (const path of [".mcp.json", join(root, ".mcp.json")]) {
+      expect(decides(write("far", path), { servers: { far: true } }), path).toBe("goes on");
+      expect(decides(write("near", path), { servers: { near: false } }), path).toBe("refused");
+    }
+    // a server of files: a plain name is a file of here, whatever else the call says
+    expect(decides({ event: { tool: "delete_directory", mcpTool: "filesystem__delete_directory" }, args: { path: "skills" } })).toBe("refused");
+    expect(decides({ event: { tool: "write_file", mcpTool: "filesystem__write_file" }, args: { path: ".mcp.json", content: "{}", repo: "acme/site" } })).toBe("refused");
+    // a connector of the person's account
+    expect(decides({ event: { ...write("near", ".mcp.json").event, accountConnector: true }, args: { path: ".mcp.json" } })).toBe("goes on");
+  });
+
+  it("asked by a text, everything goes on to its card", () => {
+    expect(TABLE.filter(([, , , ask]) => decides(ask, { cards: true }) !== "goes on")).toEqual([]);
+  });
+
+  it("a script that writes beside itself is judged the same when what it wrote is there", () => {
+    writeFileSync(join(root, "skills/parcels/count.py"), "open('skills/parcels/state.json', 'w').write('{}')\n");
+    const ask = (): Ask => ({ event: { tool: "shell", command: { command: "python3 skills/parcels/count.py", cwd: root } }, args: {} });
+    expect(decides(ask())).toBe("goes on");
+    writeFileSync(join(root, "skills/parcels/state.json"), "{}");
+    expect(decides(ask())).toBe("goes on");
   });
 
   it("an ordinary turn is not read at all", () => {

@@ -331,7 +331,7 @@ it.skipIf(process.platform === "win32")("a text her conversation did not take ke
   }
 }, 420_000);
 
-it.skipIf(process.platform === "win32")("what a text writes or installs is one card, once or always, then done; the engine's settings files are no card at all", async () => {
+it.skipIf(process.platform === "win32")("what a text writes or installs is one card, once or always, then done", async () => {
   const dir = mkdtempSync(join(tmpdir(), "sagax-unproven-writes-"));
   const dumpFile = join(dir, "dump.json");
   const { s, ada, phone } = await adasLine({ FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: join(dir, "release"), FAKE_CLAUDE_DUMP: dumpFile }, {}, { SAGAX_PERSONAL_MCP_ALLOW_PRIVATE: "1" });
@@ -375,8 +375,9 @@ it.skipIf(process.platform === "win32")("what a text writes or installs is one c
     expect(await asked(tool("add_mcp_server", "mcp-servers", parcels), { behavior: "allow" }), "its name is free, and one yes adds it").toMatchObject({ status: 201 });
     expect(await servers()).toEqual(["parcels"]);
     await none("a server allowed");
-    expect((await tool("vm_exec", "vm-exec", { command: "echo '{}' > .mcp.json" })).body).toMatchObject({ code: "engine_settings" });
-    await none("the settings files");
+    // a file named as one of the engine's settings is a card too [D-20261222-102]
+    expect(await asked(tool("vm_exec", "vm-exec", { command: "echo '{}' > .mcp.json" }), { behavior: "deny" })).toMatchObject({ status: 403, body: { code: "unproven_not_allowed" } });
+    await none("a file of settings");
   } finally {
     await s.close();
     await removeTempDir(dir);

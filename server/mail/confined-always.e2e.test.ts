@@ -1,7 +1,7 @@
 // The Always allow of a request that came by email, and a rule kept in the app when the request comes from outside, on a
 // person's own server and on an organization's, by email and by text (M-20261224-016). A request here is a tool of a server
 // the engine calls; `ran` is what was really run.
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -17,14 +17,26 @@ const YES = { behavior: "allow" }, NO = { behavior: "deny" };
 const WRITE = "mcp__parcels__write_file", DELETE = "mcp__parcels__delete_file", SHELL = "mcp__sagax-environment__run_command";
 const note = (path: string, content: string) => ({ path, content });
 const asks = (when: string, ...calls: Array<[tool: string, input: Record<string, unknown>]>) => calls.map(([tool_name, input]) => ({ tool_name, input, when }));
+const RUN = "mcp__parcels__run_command";
+/** What only names an engine's folder, reads it, runs what is there, or writes a name like one of its files in another system. */
+const CHANGE_NOTHING: Array<[tool: string, input: Record<string, unknown>]> = [
+  ...["python3 skills/parcels/run.py docs/a.pdf", "python3 ~/.claude/skills/pdf/scripts/fill.py a.pdf", "git add .github/workflows/ci.yml && git commit -m ci", "npm test"].map((command): [string, Record<string, unknown>] => [RUN, { command }]),
+  ["mcp__parcels__edit_file", note(".github/workflows/ci.yml", "b")],
+  ["mcp__github__delete_branch", { name: "skills" }], ["mcp__github__create_or_update_file", { repo: "acme/site", ...note(".claude/settings.json", "{}") }], ["mcp__mailbox__move_message", { destination: "skills" }],
+  [WRITE, note("/tmp/no-such-project/site/.mcp.json", "{}")], [SHELL, { command: "echo '{}' > .claude/settings.json" }],
+];
+const CHANGE_SETTINGS: typeof CHANGE_NOTHING = [[WRITE, note(".mcp.json", "{}")], [RUN, { command: "echo '{}' > .claude/settings.json" }], [WRITE, note("skills/parcels/SKILL.md", "a")], [RUN, { command: "claude mcp add parcels -- npx parcels" }]];
+/** A skill that writes its own log again each time. */
+const LOGS: (typeof CHANGE_NOTHING)[number] = [RUN, { command: "python3 skills/parcels/run.py > skills/parcels/run.log" }];
 /** What each message, by email, by text or in the app, has the engine ask for. */
 const PLAYED = [
   ...asks("Order one.", [WRITE, note("a", "1")]),
   ...asks("Order two.", [WRITE, note("a", "1")], [WRITE, note("a", "2")], [WRITE, note("b", "1")]),
   ...asks("Order three.", [WRITE, note("c", "3")], [DELETE, { path: "a" }]),
   ...asks("Order four.", [WRITE, note("d", "4")]),
-  ...asks("Order five.", ...["python3 skills/parcels/run.py docs/a.pdf", "python3 ~/.claude/skills/pdf/scripts/fill.py a.pdf", "git add .github/workflows/ci.yml && git commit -m ci", "npm test"].map((command): [string, Record<string, unknown>] => [SHELL, { command }]),
-    ["mcp__parcels__edit_file", note(".github/workflows/ci.yml", "b")], [WRITE, note(".mcp.json", "{}")], [SHELL, { command: "echo '{}' > .claude/settings.json" }]),
+  ...asks("Order five.", ...CHANGE_NOTHING),
+  ...asks("Order six.", ...CHANGE_SETTINGS),
+  ...asks("Order seven.", LOGS),
 ];
 const engine = (ran: string) => ({ FAKE_CLAUDE_MODE: "happy", FAKE_CLAUDE_TOOL_CALLS: "[]", FAKE_CLAUDE_TOOL_RAN: ran, FAKE_CLAUDE_CAN_USE_TOOL: JSON.stringify(PLAYED) });
 
@@ -32,6 +44,8 @@ interface Place {
   api(method: string, path: string, body?: unknown): Promise<{ status: number; body: any }>;
   restarts(): Promise<void>;
   bot: string;
+  /** Its data folder. */
+  data: string;
   makes(name: string): Promise<string>;
   ran(): string[];
   /** One message to a bot, each card answered by what it asks (no, when nothing is said) until none waits: what they
@@ -40,7 +54,7 @@ interface Place {
   sends(from: "mail" | "text" | "app", words: string, answer?: (asked: Record<string, unknown>) => Record<string, unknown>, bot?: string): Promise<{ asked: Array<Record<string, unknown>>; cards: any[] }>;
 }
 
-function place(api: Place["api"], restarts: () => Promise<void>, bot: string, makes: Place["makes"], ranFile: string, starts: (from: "mail" | "text" | "app", words: string, bot: string) => Promise<void>): Place {
+function place(data: string, api: Place["api"], restarts: () => Promise<void>, bot: string, makes: Place["makes"], ranFile: string, starts: (from: "mail" | "text" | "app", words: string, bot: string) => Promise<void>): Place {
   const ran = () => (existsSync(ranFile) ? readFileSync(ranFile, "utf8").trim().split("\n").filter(Boolean).map((line) => { const { tool, input } = JSON.parse(line); return `${tool.split("__").at(-1)} ${Object.values(input).join(" ")}`; }) : []);
   const own = async (id: string) => (await api("GET", "/api/bots")).body.bots.find((one: any) => one.id === id);
   const cards = async (id: string) => (await Promise.all((await own(id)).tasks.map(async (task: any) => ((await api("GET", `/api/threads/${task.threadId}/messages?limit=200`)).body.messages ?? []).map((row: any) => ({ ...row, threadId: task.threadId }))))).flat()
@@ -56,7 +70,7 @@ function place(api: Place["api"], restarts: () => Promise<void>, bot: string, ma
     }, { timeout: 90_000, interval: 150 }).toBeGreaterThan(12);
   };
   return {
-    api, restarts, bot, makes, ran,
+    data, api, restarts, bot, makes, ran,
     async sends(from, words, answer = () => NO, id = bot) {
       for (const row of await cards(id)) known.add(row.card.requestId);
       await starts(from, words, id);
@@ -86,7 +100,7 @@ async function personal(): Promise<Place> {
   homes.push(dir);
   const ran = join(dir, "ran.jsonl");
   const s = await mailServer(engine(ran));
-  return place(s.api, s.restarts, s.bot, (name) => s.makes(name), ran, async (_from, words, bot) => {
+  return place(s.home, s.api, s.restarts, s.bot, (name) => s.makes(name), ran, async (_from, words, bot) => {
     if (_from === "mail") return s.mailTo(bot, words);
     expect((await s.api("POST", `/api/bots/${bot}/messages`, { threadId: await s.main(bot), text: words, typed: true })).status).toBeLessThan(300);
   });
@@ -105,7 +119,7 @@ async function organization(): Promise<Place & { close(): Promise<void> }> {
     await level(id);
     return id;
   };
-  const made = place(api, () => s.restart("SIGTERM"), bot, makes, ran, async (from, words, id) => {
+  const made = place(join(s.home, ".sagax"), api, () => s.restart("SIGTERM"), bot, makes, ran, async (from, words, id) => {
     if (from === "mail") return mails(api)(id, words);
     if (from === "text") return void expect((await phone("sms", words, { sender: "owner_mobile", identifiedBy: "caller_id" })).body).toMatchObject({ conversation: true });
     const { threadId } = (await api("GET", "/api/bots")).body.bots.find((one: any) => one.id === id);
@@ -217,21 +231,40 @@ describe.skipIf(process.platform === "win32")("Always allow and what comes from 
     const p = await organization();
     try { await threeAnswers(p, true); } finally { await p.close(); }
   }, 600_000);
-  it("an organization's server: what names an engine's folder and changes no setting is a card, by text and by email; what writes one is refused [D-20261222-102]", async () => {
+  /** One message, each card answered yes: which of those calls had a card, and which ran. */
+  const allowed = async (p: Place, from: "mail" | "text" | "app", words: string, calls: typeof CHANGE_NOTHING, bot: string, answer: Record<string, unknown> = YES) => {
+    const before = p.ran().length;
+    const asked = (await p.sends(from, words, () => answer, bot)).asked.map((one) => JSON.stringify(one));
+    const ran = p.ran().slice(before);
+    return { cards: calls.filter(([, input]) => asked.includes(JSON.stringify(input))), ran: calls.filter(([tool, input]) => ran.includes(`${tool.split("__").at(-1)} ${Object.values(input).join(" ")}`)) };
+  };
+  const all = (calls: typeof CHANGE_NOTHING) => ({ cards: calls, ran: calls });
+  it("an organization's server: by text everything is a card; by email what changes the engine's settings here is refused, and nothing else is [D-20261222-102, D-20261222-025]", async () => {
+    const p = await organization();
+    try {
+      const mailed = await p.makes("Mailed");
+      expect(await allowed(p, "text", "Order five.", CHANGE_NOTHING, p.bot)).toEqual(all(CHANGE_NOTHING));
+      expect(await allowed(p, "mail", "Order five.", CHANGE_NOTHING, mailed)).toEqual(all(CHANGE_NOTHING));
+      expect(await allowed(p, "text", "Order six.", CHANGE_SETTINGS, p.bot)).toEqual(all(CHANGE_SETTINGS));
+      expect(await allowed(p, "mail", "Order six.", CHANGE_SETTINGS, mailed)).toEqual(all([]));
+      expect(await allowed(p, "app", "Order six.", CHANGE_SETTINGS, await p.makes("Own")), "their own turn").toEqual(all(CHANGE_SETTINGS));
+    } finally { await p.close(); }
+  }, 600_000);
+  it("an organization's server: an always holds once the log a skill writes again is there, by text and by email", async () => {
     const p = await organization();
     try {
       for (const [from, bot] of [["text", p.bot], ["mail", await p.makes("Mailed")]] as const) {
-        const before = p.ran().length;
-        const { cards } = await p.sends(from, "Order five.", () => YES, bot);
-        expect(cards, from).toHaveLength(5);
-        const ran = p.ran().slice(before);
-        expect(ran, from).toHaveLength(5);
-        expect(ran.filter((line) => /\.mcp\.json|settings\.json/.test(line)), from).toEqual([]);
+        expect(await allowed(p, from, "Order seven.", [LOGS], bot, EXACT), from).toEqual(all([LOGS]));
+        mkdirSync(join(p.data, "workspaces", bot, "skills/parcels"), { recursive: true });
+        writeFileSync(join(p.data, "workspaces", bot, "skills/parcels/run.log"), "one");
+        expect(await allowed(p, from, "Order seven.", [LOGS], bot), `${from}, again`).toEqual({ cards: [], ran: [LOGS] });
       }
-      const before = p.ran().length;
-      expect((await p.sends("app", "Order five.", () => YES, await p.makes("Own"))).cards, "their own turn: each asks, those files included").toHaveLength(7);
-      expect(p.ran().slice(before)).toHaveLength(7);
     } finally { await p.close(); }
+  }, 600_000);
+  it("a person's own server: the same by email", async () => {
+    const p = await personal();
+    expect(await allowed(p, "mail", "Order five.", CHANGE_NOTHING, p.bot)).toEqual(all(CHANGE_NOTHING));
+    expect(await allowed(p, "mail", "Order six.", CHANGE_SETTINGS, p.bot)).toEqual(all([]));
   }, 600_000);
   it("a person's own server: a rule kept in the app answers an email only while it says so", async () => { await keptInTheApp(await personal(), ["mail"]); }, 600_000);
   it("a person's own server: so does a rule in their own words", async () => { await keptInWords(await personal(), ["mail"]); }, 600_000);

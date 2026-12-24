@@ -69,16 +69,31 @@ public enum PlainText {
             // "on [the supplier's page](https://exam…" and "on [the supp…"
             text = replace(text, #"!?\[([^\[\]\n]*)\]\([^()\s]*…$"#) { $0[1] + "…" }
             text = replace(text, #"!?\[([^\[\]\n]*…)$"#) { $0[1] }
+            text = cutUnderHeader(text)
             // "the budget: | Item | Plan…", cut before the line that says it is
             // a table (with that line, `from` reads it as one); a pipe inside
             // a sentence or a command stays
             text = replace(text, #"(^|[.:!?*_\n])([ \t]*)\|[ \t]*([^|\n]+(?:\|[^|\n]*)+)…$"#) { groups in
                 let row = cells(groups[3]).filter { !$0.isEmpty }
-                let isTable = row.contains { $0.range(of: #"^:?-+:?$"#, options: .regularExpression) != nil }
+                let isTable = row.contains { $0.range(of: #"^(?::?-{3,}:?|:-{1,2}:?|-{1,2}:)$"#, options: .regularExpression) != nil }
                 return isTable ? groups[0] : groups[1] + " " + row.joined(separator: ", ") + "…"
             }
         }
         return from(markdown: text)
+    }
+
+    /// "the budget: | Item | Plan | | --- | --…", cut in the line of dashes
+    /// under the header or right after it: no row follows, so the header's own
+    /// words are all the table there is to read.
+    private static func cutUnderHeader(_ text: String) -> String {
+        let body = String(text.dropLast())
+        guard let dashes = body.range(of: #"\|[ \t]*\n?[ \t]*\|[ \t]*(?::|:?-+:?)[ \t]*(?:\|[ \t]*:?-*:?[ \t]*)*$"#, options: .regularExpression) else { return text }
+        let above = body[..<dashes.lowerBound]
+        let line = above.lastIndex(of: "\n").map { above.index(after: $0) } ?? above.startIndex
+        guard let bar = above[line...].firstIndex(of: "|") else { return text }
+        let header = cells(String(above[bar...])).filter { !$0.isEmpty }
+        let before = above[..<bar].replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression)
+        return (before.isEmpty ? "" : before + " ") + header.joined(separator: ", ") + "…"
     }
 
     /// A banner body as plain words, line by line: the server joins the

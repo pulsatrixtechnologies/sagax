@@ -146,6 +146,14 @@ final class SearchCatalogTests: XCTestCase {
         // cut after the line that makes it a table: read as one, never its dashes
         XCTAssertEqual(hit("Le budget : | Poste | Montant | Note | | --- | ---: | :-: | | Loyer | 1200 | a | | Logiciels | 340…", start: 3, length: 6).plainSnippet,
                        "Le budget : Loyer : 1200, a; Logiciels : 340…")
+        // cut inside that line, wherever it falls, or before the first row: the header's words
+        for cut in ["| -", "| --", "| ---", "| --- |", "| --- | --", "| --- | ---", "| --- | --- |", "| --- | --- | ", "| :", "| :-: | -", "| :--- | ---:"] {
+            XCTAssertEqual(hit("Le budget : | Poste | Montant | \(cut)…", start: 3, length: 6).plainSnippet, "Le budget : Poste, Montant…", cut)
+            XCTAssertEqual(hit("## Le budget\n\n| Poste | Montant |\n\(cut)…", start: 6, length: 6).plainSnippet, "Le budget Poste, Montant…", "on its lines, \(cut)")
+        }
+        XCTAssertEqual(hit("Voici le budget | Poste | --…", start: 9, length: 6).plainSnippet, "Voici le budget | Poste | --…", "one bar before the dashes is a cell")
+        // a row whose value is a dash is not the line of dashes
+        XCTAssertEqual(hit("Le budget : | Loyer | - | 12…", start: 3, length: 6).plainSnippet, "Le budget : Loyer, -, 12…")
         // a bracket, a pipe or a whole link that nothing cut stays as written
         XCTAssertEqual(hit("…le budget [1] et cat a | grep b | wc…", start: 3, length: 6).plainSnippet, "…le budget [1] et cat a | grep b | wc…")
         XCTAssertEqual(hit("…voir [la page](https://example.com/a) du budget", start: 41, length: 6).plainSnippet, "…voir la page du budget")

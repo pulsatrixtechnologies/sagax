@@ -11,7 +11,7 @@
 // composer or, outside chat, in the card itself. A set of questions
 // gets one tab each and a single send. Once
 // answered the card stays, showing what was chosen.
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Check } from "lucide-react";
 import { api, type Bot, type Message, type OptionCardData } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
@@ -35,6 +35,7 @@ import { ROUTINE_PROBLEM_KEY_PREFIX, serverCardKind } from "../../shared/fix-car
 import { ASK_SMALL_PILL, returnFocusToComposer } from "./AskCard";
 import { composerForCard, focusDraftEnd } from "@/lib/composer-focus";
 import { setQuestionOtherTaker } from "@/lib/question-other-take";
+import { forgetQuestionDraft, keepQuestionDraft, readQuestionDraft } from "@/lib/question-drafts";
 import { TechnicalDetails } from "./ApprovalParts";
 import { AskFactsTable } from "./AskFactsTable";
 import { CardMarkdown, cardDraftId } from "./CardMarkdown";
@@ -235,15 +236,22 @@ function QuestionBody({
     () => localizedPageTargetQuestions(card?.questionRequest?.questions ?? [], card ?? { title: "", subtitle: "", options: [] }),
     [card],
   );
-  const [drafts, setDrafts] = useState<Record<number, Draft>>({});
-  const [active, setActive] = useState(0);
+  // #10167: what was already chosen on this request comes back with its card
+  const draftKey = card?.requestId ? `${threadId}:${card.requestId}` : undefined;
+  const [kept] = useState(() => readQuestionDraft<Draft>(draftKey));
+  const form = isFormCard(questions);
+  const [drafts, setDrafts] = useState<Record<number, Draft>>(() => (form ? {} : kept?.drafts ?? {}));
+  const [active, setActive] = useState(() => (form ? 0 : kept?.at ?? 0));
+  useEffect(() => {
+    if (!form && Object.keys(drafts).length) keepQuestionDraft(draftKey, { drafts, at: active });
+  }, [form, draftKey, drafts, active]);
   const [opened, setOpened] = useState<Record<number, "field" | "composer" | false>>({});
   const [hasComposer, setHasComposer] = useState(false);
   // The server settles the card, but only after a round trip. Holding the
   // sent answer here closes the window where the buttons are still live.
   const [sent, setSent] = useState<string | null>(null);
   // the last answer did not reach the bot: said on the card until the next try
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState(() => kept?.failed === true);
   /** #3471: skipped here, before the server's patch lands */
   const [skippedHere, setSkippedHere] = useState(false);
   /** #2048: remember this publish target as the bot's default. */
@@ -296,6 +304,7 @@ function QuestionBody({
         draftId={draftId}
         facts={card.facts}
         questions={questions}
+        draftKey={draftKey}
         settled={settled}
         answer={answer}
         closed={closed}
@@ -429,6 +438,7 @@ function QuestionBody({
     const answer = card.pageTargetChoice
       ? (answers[0]?.[0] ?? "").trim()
       : formatQuestionAnswers(questions, answers);
+    draftsRef.current = final;
     deliver(answer);
   }
   sendRef.current = send;
@@ -443,6 +453,11 @@ function QuestionBody({
     // The composer reads the card, not this component: settle it now so its
     // placeholder goes back to normal without waiting for the server.
     const requestId = card.requestId;
+    // #10167: the draft has gone to the bot; a send that does not get there
+    // puts it back, for the card that returns (the pinned card drew no card
+    // meanwhile, so nothing of the person's is left on screen to keep)
+    const sending = form ? readQuestionDraft<unknown>(draftKey) : { drafts: draftsRef.current, at: active };
+    forgetQuestionDraft(draftKey);
     dispatch({ type: "cardSettled", threadId, requestId, patch: { answered: "answer", answeredText: answer } });
     returnFocus();
     onAnswered?.(answer);
@@ -463,6 +478,7 @@ function QuestionBody({
       onError: (_message, settledElsewhere) => {
         setSent(null);
         if (settledElsewhere) return;
+        if (sending) keepQuestionDraft(draftKey, { ...sending, failed: true });
         dispatch({ type: "cardSettled", threadId, requestId, patch: { answered: undefined, answeredText: undefined } });
         setFailed(true); onAnswerFailed?.();
       },
@@ -510,6 +526,7 @@ function QuestionBody({
     const requestId = card?.requestId;
     if (!requestId) return;
     setSkippedHere(true);
+    forgetQuestionDraft(draftKey);
     dispatch({ type: "skipCard", threadId, requestId });
     returnFocus();
   }

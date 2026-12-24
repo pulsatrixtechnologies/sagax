@@ -30,9 +30,13 @@ export function clearSiteIcons(): void {
   kept.clear();
 }
 
+// A plain page view: sites that turn away a script's default agent still
+// show their own home page to a browser's.
+const PAGE_HEADERS = { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36", accept: "text/html,image/avif,image/webp,image/*,*/*;q=0.8" };
+
 async function readIcon(address: string, fetcher: typeof fetch): Promise<SiteIcon | null> {
   try {
-    const response = await fetcher(address, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), redirect: "follow" });
+    const response = await fetcher(address, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), redirect: "follow", headers: PAGE_HEADERS });
     if (!response.ok) return null;
     const type = response.headers.get("content-type")?.split(";")[0]!.trim().toLowerCase() ?? "";
     if (!KEEPABLE_TYPES.has(type)) return null;
@@ -49,7 +53,7 @@ async function readIcon(address: string, fetcher: typeof fetch): Promise<SiteIco
 async function namedIcon(domain: string, fetcher: typeof fetch): Promise<SiteIcon | null> {
   let html: string;
   try {
-    const response = await fetcher(`https://${domain}/`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), redirect: "follow" });
+    const response = await fetcher(`https://${domain}/`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), redirect: "follow", headers: PAGE_HEADERS });
     if (!response.ok) return null;
     const type = response.headers.get("content-type")?.split(";")[0]!.trim().toLowerCase() ?? "";
     if (type && type !== "text/html" && type !== "application/xhtml+xml") return null;
@@ -61,8 +65,9 @@ async function namedIcon(domain: string, fetcher: typeof fetch): Promise<SiteIco
   for (const rel of [/rel=["']?(?:shortcut )?icon/i, /rel=["']?apple-touch-icon/i]) {
     for (const link of links) {
       if (!rel.test(link)) continue;
-      const href = /\bhref=["']([^"']+)["']/i.exec(link)?.[1];
-      if (!href) continue;
+      // the href may carry no quotes at all (outlook.com does)
+      const href = /\bhref=(?:"([^"]+)"|'([^']+)'|([^\s>]+))/i.exec(link)?.slice(1).find((part) => part !== undefined);
+      if (!href || href.startsWith("data:")) continue;
       let address: URL;
       try {
         address = new URL(href, `https://${domain}/`);

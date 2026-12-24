@@ -50,6 +50,31 @@ carries no id and no console link. A server without an organization answers
 `server/routes/internal-org-members.test.ts`,
 `server/org/org-members-tool.e2e.test.ts`.
 
+## Contacts between two Sagax (#10242)
+
+A contact is a person outside any organization, named by the key id of their
+own Sagax, never by an address or a name. Rules: `shared/contacts.ts` (pure).
+Record: `server/contacts/store.ts`, `principals/<owner>/contacts.json`, one
+file per owner. Nothing uses the store yet: no route, no screen.
+
+- Three levels (acquaintance, colleague, friend) are starting points
+  (D-20261222-061). What the owner opens to a level reaches every contact of
+  that level. A contact's own exceptions win over the level, survive a change
+  of level and change nobody else. `contactAccess` is the one place that
+  resolves them.
+- A bot is shared by talking to it or by giving a copy (D-20261222-056). The
+  record has no field for the answering model (D-20261222-063) and none to
+  hide a conversation from the bot's owner (D-20261222-062).
+- Removed or blocked means no access, and the key is refused until the owner
+  restores or unblocks it. What the other side announces (name, picture, what
+  it opens) is text to show and never changes an access.
+- `access` says what the owner chose. The caller still checks that the bot
+  exists, is theirs, and that its organization lets it out (D-20261222-065).
+- Not to confuse with the people of a phone line
+  (`shared/phone-line-contacts.ts`) or an organization's directory.
+
+Tests: `server/contacts/store.test.ts`.
+
 ## Leave a group chat (#1480, #2119, 2026-10-28 / 2026-11-06)
 
 On an organization server a person listed in a group in their own name

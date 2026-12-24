@@ -7208,7 +7208,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
     &[data-layout-left="places"] { --mac-header-inset: 128px; }
     /* Customize widens the window's sidebar button. */
     [data-ui-customize="1"] &[data-layout-left="places"] { --mac-header-inset: 152px; }
-    & .app-content-frame :is(.content-topbar, [data-page-header], [data-code-run] > header, [data-window-drag]:not([data-window-drag-strip])) {
+    & .app-content-frame :is(.content-topbar, [data-page-header], [data-code-run] > [data-code-run-head], [data-window-drag]:not([data-window-drag-strip])) {
       padding-left: var(--mac-header-inset, 44px);
     }
   }

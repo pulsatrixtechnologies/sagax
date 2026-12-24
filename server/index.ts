@@ -23037,7 +23037,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     threadBusy,
     awaitingAnswer: (threadId) => coordinator.awaitingAnswer(threadId),
     activeDirect: (threadId) => coordinator.activeDirect(threadId),
-    appendMessage: (threadId, message) => store.appendMessage(threadId, message as never),
+    appendMessage: (threadId, message) => store.appendMessage(threadId, message as never), languageOfThread: (threadId) => languageOfPerson(joinPerson(threadId)) || undefined,
     patchAttachment: (threadId, messageId, patch) => Boolean((store.botByThread(threadId) || store.groupByThread(threadId)) && store.patchMessage(threadId, messageId, patch)),
     attachmentWords: (principal, state) => attachmentDeliveryWords(languageOfPerson(principal || undefined), state),
     patchTask: (botId, threadId, patch) => store.patchTask(botId, threadId, patch),
@@ -35265,7 +35265,7 @@ const runGroupMemberTurnRunner = createRunGroupMemberTurn({
   roomMemberContexts,
   broadcast,
   publicGroupState,
-  briefCrossingLabel,
+  briefCrossingLabel: (botName: string, count: number, threadId: string) => briefCrossingLabel(botName, count, languageOfPerson(joinPerson(threadId)) || undefined), // #10231: the chip reads in the room thread's person's language.
   claimRecallCrossings,
   roomTurnEnd,
   destinationForBot,

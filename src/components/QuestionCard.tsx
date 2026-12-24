@@ -551,6 +551,8 @@ function QuestionBody({
   // #3471: skipped without an answer, never denied; on the pinned card the
   // control sits on the pinned card's own top row
   const skip = !embedded && card.requestId ? skipCard : undefined;
+  // words in the field stay in view too, where one tap would answer otherwise
+  const pinnedFoot = embedded && !forOther && (showSend || (freeText && fieldOpen && typed));
 
   /** #3471: skipped without an answer, never denied. */
   function skipCard() {
@@ -627,23 +629,25 @@ function QuestionBody({
 
       {card.pageTargetChoice && !settled && <RememberTarget checked={rememberTarget} onChange={setRememberTarget} />}
 
-      {!forOther && freeText && fieldOpen && (
-        <SheetField
-          value={draft.custom}
-          maxLength={MAX_CUSTOM_ANSWER}
-          ariaLabel={current.options.length ? t("question.otherPlaceholder") : current.question}
-          placeholder={current.options.length ? t("question.otherPlaceholder") : t("question.answerPlaceholder")}
-          canSend={typed}
-          sendLabel={single ? t("question.submit") : complete ? t("question.submitAll") : t("question.next")}
-          onChange={type}
-          onSend={fieldSend}
-          className={cn(current.options.length > 0 && "mt-2")}
-          fieldId={message.id}
-        />
-      )}
-      {/* #10167: a field that came back makes the pinned card scroll: the
-          failure and the send stay at its lower edge, as a form's actions do */}
-      <div className={cn(embedded && showSend && !forOther && "sticky bottom-0 z-10 -mb-1 bg-composer pb-1")}>
+      {/* #10167: what will be sent stays on screen. The pinned card scrolls, so
+          the field stays with the failure and the send at its lower edge, as a
+          form's actions do; long words scroll in the field. The box is always
+          there: a field being typed in is never drawn anew. */}
+      <div data-question-foot="" className={cn(pinnedFoot && "sticky bottom-0 z-10 -mb-1 flow-root bg-composer pb-1 [&_textarea]:max-h-[min(10rem,18dvh)]")}>
+        {!forOther && freeText && fieldOpen && (
+          <SheetField
+            value={draft.custom}
+            maxLength={MAX_CUSTOM_ANSWER}
+            ariaLabel={current.options.length ? t("question.otherPlaceholder") : current.question}
+            placeholder={current.options.length ? t("question.otherPlaceholder") : t("question.answerPlaceholder")}
+            canSend={typed}
+            sendLabel={single ? t("question.submit") : complete ? t("question.submitAll") : t("question.next")}
+            onChange={type}
+            onSend={fieldSend}
+            className={cn(current.options.length > 0 && "mt-2")}
+            fieldId={message.id}
+          />
+        )}
         {failed && (
           <div role="alert" className="mt-2 text-[12.5px] leading-snug text-danger">{t("question.answerFailed")}</div>
         )}

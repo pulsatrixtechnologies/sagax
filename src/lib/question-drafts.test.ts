@@ -3,6 +3,7 @@
 // step, and a kept value of another shape is never taken for one.
 import { beforeEach, expect, it } from "vitest";
 
+import { answerDeviceRequest, type DeviceEnv } from "./device-settings";
 import { forgetQuestionDraft, keepQuestionDraft, readQuestionDraft } from "./question-drafts";
 
 beforeEach(() => sessionStorage.clear());
@@ -22,4 +23,11 @@ it("ignores what it cannot read, and keeps nothing for a card without a request"
   expect(readQuestionDraft("main:req-1")).toBeUndefined();
   keepQuestionDraft(undefined, { drafts: {}, at: 0 });
   expect(sessionStorage.length).toBe(1);
+});
+
+it("keeps none once the device setting leaves the organization server", async () => {
+  keepQuestionDraft("main:req-1", { drafts: {}, at: 0 });
+  const env = { ogb: { serverMode: { leave: async () => ({ left: true }) } }, isPreferenceKey: () => false } as unknown as DeviceEnv;
+  expect(await answerDeviceRequest({ op: "set", key: "device.serverMode", value: "leave" }, env)).toMatchObject({ value: '{"left":true}' });
+  expect(readQuestionDraft("main:req-1")).toBeUndefined();
 });

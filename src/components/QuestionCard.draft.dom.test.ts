@@ -24,19 +24,19 @@ let composer: HTMLTextAreaElement | undefined;
 const dispatch = vi.fn();
 const decides = () => dispatch.mock.calls.map((call) => call[0]).filter((action) => action.type === "decideRequest");
 
-function mount(questions: AskQuestion[], over: Record<string, unknown> = {}) {
+function mount(questions: AskQuestion[], over: Record<string, unknown> = {}, embedded = false) {
   const message = {
     id: "m1", role: "bot", kind: "options", at: 1,
     card: { title: "Your bot has a question", subtitle: questions[0]!.question, options: [], requestId: "req-1", questionRequest: { version: 1, questions }, ...over },
   } as unknown as Message;
   const store = { state: {}, dispatch } as unknown as ReturnType<typeof useStore>;
-  act(() => root.render(createElement(BotEditorStore, { value: store, children: createElement(QuestionCard, { threadId: "t1", bot: { name: "Dev" }, message }) })));
+  act(() => root.render(createElement(BotEditorStore, { value: store, children: createElement(QuestionCard, { threadId: "t1", bot: { name: "Dev" }, message, embedded }) })));
 }
 /** The page read again: a fresh tree over the same tab storage. */
-function reload(questions: AskQuestion[], over: Record<string, unknown> = {}) {
+function reload(questions: AskQuestion[], over: Record<string, unknown> = {}, embedded = false) {
   act(() => root.unmount());
   root = createRoot(host);
-  mount(questions, over);
+  mount(questions, over, embedded);
 }
 
 const row = (label: string) => Array.from(host.querySelectorAll<HTMLButtonElement>("[data-ask-choice]")).find((element) => element.textContent?.includes(label))!;
@@ -117,6 +117,60 @@ describe("a kept answer of their own", () => {
     act(() => Array.from(host.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find((tab) => tab.textContent?.includes("Checks"))!.click());
     expect(field()?.value).toBe(WORDS);
     expect(row("Something else").getAttribute("aria-checked")).toBe("true");
+  });
+});
+
+// The pinned card scrolls inside itself: on a short phone the words ride with
+// Submit at its lower edge, or Submit would send words that are off screen.
+// (The layout itself is measured by scripts/capture/question-draft-states.mjs.)
+describe("words on the pinned card", () => {
+  const foot = () => host.querySelector<HTMLElement>("[data-question-foot]")!;
+  function expectWordsAtTheFoot() {
+    expect(field()?.value).toBe(WORDS);
+    expect(foot().className).toContain("sticky");
+    expect(foot().contains(field())).toBe(true);
+    expect(foot().contains(send())).toBe(true);
+  }
+
+  it("stay with Submit while typed, after a reload and after a refused send, the field never drawn anew", () => {
+    mount([checks], {}, true);
+    act(() => row("Lint").click());
+    act(() => row("Something else").click());
+    const typedIn = field();
+    type(WORDS);
+    expect(field()).toBe(typedIn);
+    expectWordsAtTheFoot();
+    reload([checks], {}, true);
+    expectWordsAtTheFoot();
+    act(() => send().click());
+    act(() => { (decides()[0] as { onError: (why: string) => void }).onError("offline"); });
+    expectWordsAtTheFoot();
+    expect(foot().querySelector('[role="alert"]')).not.toBeNull();
+  });
+
+  it("stay with Submit after a send from the composer is refused", () => {
+    addComposer();
+    mount([checks], {}, true);
+    act(() => row("Something else").click());
+    act(() => { takeQuestionOtherText(composer!, "t1", undefined, WORDS); });
+    act(() => { (decides()[0] as { onError: (why: string) => void }).onError("offline"); });
+    expectWordsAtTheFoot();
+  });
+
+  it("are pinned on a one-tap card too once it holds some", () => {
+    mount([region], {}, true);
+    act(() => row("Something else").click());
+    expect(foot().className).not.toContain("sticky");
+    type(WORDS);
+    expect(foot().className).toContain("sticky");
+    expect(foot().contains(field())).toBe(true);
+  });
+
+  it("leave the card in the conversation as it was: nothing sticks there", () => {
+    mount([checks]);
+    act(() => row("Something else").click());
+    type(WORDS);
+    expect(foot().className).toBe("");
   });
 });
 

@@ -1,9 +1,12 @@
 #!/usr/bin/env node
 /**
  * Captures of the question card states of #10167 (the gallery
- * src/gallery/question-draft-states.html), at 390 and 1440 px, light and
- * dark, French and English: the open card (its header), a multiple choice
- * whose send is refused, a long form reloaded half way and its review step.
+ * src/gallery/question-draft-states.html), on short and tall phones (390 x
+ * 568, 667, 844 and 320 x 568) and at 1440 px, light and dark, French and
+ * English: the open card (its header), a multiple choice whose send is
+ * refused, words of their own after a reload, a refused send and a send from
+ * the composer, a long form reloaded half way and its review step. Words that
+ * will be sent must be in view without a scroll: the run fails otherwise.
  * Headless Chromium only: no window opens.
  * Usage: node scripts/capture/question-draft-states.mjs --out DIR --tag before|after [--port N]
  */
@@ -19,7 +22,8 @@ const tag = arg("--tag") ?? "after";
 const port = Number(arg("--port") ?? 5422);
 if (port === 5173) throw new Error("port 5173 is never used");
 const skins = [{ id: "daylight", label: "light" }, { id: "midnight", label: "dark" }];
-const widths = [{ width: 390, height: 780 }, { width: 1440, height: 900 }];
+const widths = [{ width: 390, height: 568 }, { width: 390, height: 667 }, { width: 390, height: 844 }, { width: 320, height: 568 }, { width: 1440, height: 900 }];
+let hidden = 0;
 
 const vite = spawn(process.execPath, [join(root, "node_modules", "vite", "bin", "vite.js"), "--config", "vite.gallery.config.ts", "--host", "127.0.0.1", "--port", String(port), "--strictPort"], {
   cwd: root, stdio: ["ignore", "ignore", "ignore"], env: { ...process.env, NODE_ENV: "development" },
@@ -36,48 +40,93 @@ try {
   for (const { width, height } of widths) {
     for (const skin of skins) {
       for (const lang of ["fr", "en"]) {
-        const open = async (which) => {
+        const size = `${width}x${height}`;
+        const open = async (which, extra = {}) => {
           const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: 2 });
           page.on("pageerror", (error) => console.error(`page error ${which}: ${error.message}`));
-          await page.goto(`${base}?${new URLSearchParams({ case: which, lang, skin: skin.id, width: String(width) })}`, { waitUntil: "load" });
+          await page.goto(`${base}?${new URLSearchParams({ case: which, lang, skin: skin.id, width: String(width), ...extra })}`, { waitUntil: "load" });
           await page.waitForSelector("[data-pinned-body]", { timeout: 60_000 });
           await page.evaluate(() => document.fonts.ready);
           return page;
         };
         const shot = async (page, state) => {
           await page.waitForTimeout(500);
-          await page.screenshot({ path: join(outDir, `${tag}-${state}-${width}-${skin.label}-${lang}.png`) });
+          await page.screenshot({ path: join(outDir, `${tag}-${state}-${size}-${skin.label}-${lang}.png`) });
         };
-        const multi = await open("multi");
+        const reload = async (page) => {
+          await page.reload({ waitUntil: "load" });
+          await page.waitForSelector("[role='checkbox']", { timeout: 60_000 });
+          await page.evaluate(() => document.fonts.ready);
+        };
+        /** A fresh card: nothing kept from the run before. */
+        const fresh = async (which, extra) => {
+          const page = await open(which, extra);
+          await page.evaluate(() => sessionStorage.clear());
+          await reload(page);
+          return page;
+        };
+        /** Painted on top at its top, middle and bottom, with no scroll. */
+        const inView = (locator) => locator.evaluate((node) => {
+          const box = node.getBoundingClientRect();
+          return [box.top + 3, box.top + box.height / 2, box.bottom - 3]
+            .every((y) => y > 0 && y < window.innerHeight && node.contains(document.elementFromPoint(box.left + box.width / 2, y)));
+        });
+        const multi = await fresh("multi");
         await shot(multi, "header");
         const boxes = multi.locator("[role='checkbox']");
         await boxes.nth(0).click();
         await boxes.nth(2).click();
         await multi.locator("[data-sheet-send]").first().click();
         await multi.waitForTimeout(900);
-        console.log(`checked after a refused send (${width} ${skin.label} ${lang}):`, await multi.locator("[role='checkbox'][aria-checked='true']").count(), "failure line:", await multi.locator("[role='alert']").count());
+        console.log(`checked after a refused send (${size} ${skin.label} ${lang}):`, await multi.locator("[role='checkbox'][aria-checked='true']").count(), "failure line:", await multi.locator("[role='alert']").count());
         await shot(multi, "refused");
         await multi.close();
 
-        // words of their own under "Something else": after a reload and after
-        // a refused send, what will be sent is what the card shows
-        const words = lang === "fr" ? "aussi les tests lents" : "the slow tests too";
-        for (const [state, after] of [
-          ["words-reload", async (page) => { await page.reload({ waitUntil: "load" }); await page.waitForSelector("[role='checkbox']", { timeout: 60_000 }); }],
-          ["words-refused", async (page) => { await page.locator("[data-sheet-send]").first().click(); await page.waitForTimeout(900); }],
-        ]) {
-          const page = await open("multi");
-          await page.evaluate(() => sessionStorage.clear());
-          await page.reload({ waitUntil: "load" });
-          await page.waitForSelector("[role='checkbox']", { timeout: 60_000 });
-          const rows = page.locator("[role='checkbox']");
+        // words of their own under "Something else": after a reload, a refused
+        // send and a send from the composer, what will be sent is in view
+        const words = lang === "fr" ? "aussi les tests lents avant de fusionner" : "the slow tests too, before merging";
+        const long = Array.from({ length: 6 }, () => words).join(". ");
+        const send = (page) => page.locator("[data-sheet-send]").first();
+        const refuse = async (page) => { await send(page).click(); await page.waitForTimeout(900); };
+        const typed = (text) => async (page) => {
+          const rows = page.locator("[data-pinned-body] [role='checkbox']");
           await rows.nth(0).click();
-          await rows.nth(4).click();
-          await page.locator("textarea").first().fill(words);
-          await after(page);
-          const field = page.locator("textarea");
-          console.log(`${state} (${width} ${skin.label} ${lang}): field`, await field.count() ? await field.first().inputValue() : "absent",
-            "row marked:", await rows.nth(4).getAttribute("aria-checked"));
+          await rows.last().click();
+          await page.locator("[data-pinned-body] textarea").fill(text);
+        };
+        const fromComposer = async (page) => {
+          const rows = page.locator("[data-pinned-body] [role='checkbox']");
+          await rows.nth(0).click();
+          await rows.last().click();
+          const composer = page.locator("[data-tour='composer'] textarea");
+          await composer.fill(words);
+          await composer.press("Enter");
+          await page.waitForTimeout(900);
+        };
+        /** Both questions of the set answered, then back on the one with words. */
+        const fromComposerSet = async (page) => {
+          await fromComposer(page);
+          await page.locator("[data-pinned-body] [role='checkbox']").first().click();
+          await page.locator("[data-pinned-body] [role='tab']").first().click();
+        };
+        for (const [state, which, extra, act] of [
+          ["words-typed", "multi", {}, typed(words)],
+          ["words-long", "multi", {}, typed(long)],
+          ["words-reload", "multi", {}, async (page) => { await typed(words)(page); await reload(page); }],
+          ["words-refused", "multi", {}, async (page) => { await typed(words)(page); await refuse(page); }],
+          ["composer-refused", "multi", { composer: "1" }, fromComposer],
+          ["composer-set-reload", "set", { composer: "1" }, async (page) => { await fromComposerSet(page); await reload(page); }],
+          ["set-refused", "set", { composer: "1" }, async (page) => { await fromComposerSet(page); await refuse(page); }],
+        ]) {
+          const page = await fresh(which, extra);
+          await act(page);
+          await page.waitForTimeout(500);
+          const field = page.locator("[data-pinned-body] textarea");
+          const value = await field.count() ? await field.inputValue() : "absent";
+          const fieldSeen = value !== "absent" && await inView(field);
+          const sendSeen = await send(page).count() ? await inView(send(page)) : false;
+          if (!fieldSeen || !sendSeen) hidden += 1;
+          console.log(`${tag} ${state} (${size} ${skin.label} ${lang}): words ${value === "absent" ? "absent" : "kept"}, field in view ${fieldSeen}, send in view ${sendSeen}`);
           await shot(page, state);
           await page.close();
         }
@@ -89,26 +138,28 @@ try {
         }
         await form.reload({ waitUntil: "load" });
         await form.waitForSelector("[data-wizard-body]", { timeout: 60_000 });
-        console.log(`step after a reload (${width} ${skin.label} ${lang}):`, await form.locator("[data-wizard-body]").getAttribute("data-wizard-step"));
+        console.log(`step after a reload (${size} ${skin.label} ${lang}):`, await form.locator("[data-wizard-body]").getAttribute("data-wizard-step"));
         await shot(form, "reload");
         for (let step = 0; step < 10; step += 1) {
           if (await form.locator("[data-wizard-body='review']").count()) break;
           await form.locator("[data-wizard-body='step'] [data-ask-choice]").first().click();
           await form.waitForTimeout(150);
         }
-        const send = form.locator("[data-wizard-action='submit']");
-        const seen = await send.evaluate((node) => {
+        const submit = form.locator("[data-wizard-action='submit']");
+        const seen = await submit.evaluate((node) => {
           const box = node.getBoundingClientRect();
           const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
           return node.contains(hit);
         });
-        console.log(`Send button in view on the review (${width} ${skin.label} ${lang}):`, seen);
+        console.log(`Send button in view on the review (${size} ${skin.label} ${lang}):`, seen);
         await shot(form, "review");
         await form.close();
       }
     }
   }
   await browser.close();
+  console.log(`${tag}: ${hidden} state(s) with the words or the send out of view`);
+  if (hidden) process.exitCode = 1;
 } finally {
   vite.kill("SIGTERM");
 }

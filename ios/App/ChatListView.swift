@@ -64,9 +64,6 @@ struct ChatListView: View {
     /// The bot row menu's prompts (rename, archive, delete, Primary Bot).
     @StateObject private var botActions = BotRowActions()
     @ObservedObject private var people = PeopleDirectory.shared
-    @State private var showingPlusMenu = false
-    /// The apps button's menu (#4041), an opaque card over a dimmed home.
-    @State private var showingAppsMenu = false
     @State private var showingSearch = false
     /// The "+": the search sheet as New chat (bots and members).
     @State private var showingNewChat = false
@@ -889,26 +886,6 @@ struct ChatListView: View {
         }
     }
 
-    /// New's entries: create, or open a bot's or a person's conversation.
-    private func selectNew(_ item: NewMenuItem) {
-        showingPlusMenu = false
-        switch item {
-        case .createBot:
-            // Lot 7 (2026-11-01): Create New Bot (quick create) first;
-            // Guided / Manual / imports / drafts under Other ways to start.
-            createBotSection = nil
-            showingCreateBot = true
-        case .createGroup:
-            showingNewGroup = true
-        case let .bot(id):
-            if let bot = session.state.bot(id) { openChat(.bot(bot)) }
-        case let .person(id):
-            Task {
-                if let chat = await PeopleDirectory.shared.openConversation(with: id, session: session) { path.append(chat) }
-            }
-        }
-    }
-
     #if DEBUG
     /// Screenshot routes. `-open-first` used to read `chats` once: an empty
     /// roster at that instant left the capture on the home (#5608).
@@ -1382,12 +1359,9 @@ extension ChatListView {
             if ProcessInfo.processInfo.arguments.contains("-parity-bulk-edit") { selection.editing = true }
         }
         .task {
-            // capture only (#4066): the "+" card without the parity server
-            if ProcessInfo.processInfo.arguments.contains("-home-plus-menu-preview") { showingPlusMenu = true }
-            if ProcessInfo.processInfo.arguments.contains("-home-apps-menu-preview") { showingAppsMenu = true }
             if ParityLaunch.current?.iPadScreen == .myProfileBlocks { showingMyProfile = true }
             switch ParityLaunch.current?.screen {
-            case .homePlusMenu?: showingPlusMenu = true
+            case .homePlusMenu?: showingNewChat = true
             case .search?: showingSearch = true
             case .searchTyped?: showingSearch = true
             case .newChat?: showingNewChat = true
@@ -1423,10 +1397,10 @@ extension ChatListView {
     // The home's sub-trees are type-erased: since the parity packages, their
     // concrete SwiftUI type nests deep enough that resolving it at launch
     // overflowed the main thread's stack on iPad (TestFlight build 6).
-    /// A home overlay (Settings, Search, New bot, New group, the + menu)
+    /// A home overlay (Settings, Search, New bot, New group)
     /// covers the home: the bottom chrome steps aside under it.
     private var homeOverlayOpen: Bool {
-        showingSettings || showingSearch || showingNewChat || showingCreateBot || showingNewGroup || showingPlusMenu
+        showingSettings || showingSearch || showingNewChat || showingCreateBot || showingNewGroup
     }
 
     private var standardHome: some View {
@@ -1611,7 +1585,7 @@ extension ChatListView {
             HomeSelectionBar(model: selection)
         } else {
             HStack(spacing: HomeMetrics.bottomGap) {
-                HomeAppsButton { withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { showingAppsMenu = true } }
+                HomeAppsButton(openProfile: openMyProfile, select: selectAccount, openApp: openHomeApp)
                 if avatarAtTrailingCorner {
                     if showUpdatesButton { updatesButton.frame(maxWidth: .infinity) } else { Spacer(minLength: 0) }
                     standardChromeTrailing
@@ -1978,23 +1952,6 @@ extension ChatListView {
                 }
                 .transition(.move(edge: .bottom))
                 .zIndex(4)
-            }
-            if showingAppsMenu {
-                HomeAppsMenu(openProfile: openMyProfile, select: selectAccount, openApp: openHomeApp) {
-                    withAnimation(.easeOut(duration: 0.18)) { showingAppsMenu = false }
-                }
-                .zIndex(5)
-            }
-            if showingPlusMenu {
-                HomePlusMenu(
-                    groups: NewMenuLabels.groups(session),
-                    title: { NewMenuLabels.title($0, session: session) },
-                    select: selectNew,
-                    topInset: HomeMetrics.headerTop - 6
-                ) {
-                    withAnimation(.easeOut(duration: 0.18)) { showingPlusMenu = false }
-                }
-                .zIndex(5)
             }
         }
         // one spring for the overlay sheets, keyed on which one is open

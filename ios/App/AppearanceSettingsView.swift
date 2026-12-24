@@ -303,11 +303,11 @@ struct AppearanceSettingsView: View {
             Spacer(minLength: 8)
             Menu {
                 ForEach(options, id: \.self) { option in
-                    Button {
+                    MenuChoice(option == value, choose: {
                         Haptics.selection()
                         choose(option)
-                    } label: {
-                        if option == value { Label(LocalizedStringKey(option[keyPath: name]), systemImage: "checkmark") } else { Text(LocalizedStringKey(option[keyPath: name])) }
+                    }) {
+                        Text(LocalizedStringKey(option[keyPath: name]))
                     }
                     .accessibilityIdentifier("\(identifier).\(option.rawValue)")
                 }
@@ -339,10 +339,8 @@ struct AppearanceSettingsView: View {
             Menu {
                 ForEach(modes) { mode in
                     let available = mode == .auto ? variant.followsSystem : variant.schemes.contains(mode == .light ? .light : .dark)
-                    Button {
-                        wear(variant, mode: mode)
-                    } label: {
-                        if mode == state.mode { Label(modeTitle(mode), systemImage: "checkmark") } else { Text(modeTitle(mode)) }
+                    MenuChoice(mode == state.mode, choose: { wear(variant, mode: mode) }) {
+                        Text(modeTitle(mode))
                     }
                     .disabled(!available)
                     .accessibilityIdentifier("theme.mode.\(mode.rawValue)")

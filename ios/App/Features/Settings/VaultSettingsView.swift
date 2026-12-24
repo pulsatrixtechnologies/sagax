@@ -143,13 +143,8 @@ struct VaultSettingsView: View {
                 }
                 Menu {
                     ForEach(Filter.more) { tab in
-                        Button {
-                            filter = tab
-                        } label: {
-                            HStack {
-                                Text(verbatim: "\(tab.title) \(count(for: tab))")
-                                if filter == tab { Image(systemName: "checkmark") }
-                            }
+                        MenuChoice(filter == tab, choose: { filter = tab }) {
+                            Text(verbatim: "\(tab.title) \(count(for: tab))")
                         }
                         .accessibilityIdentifier("vault-filter-\(tab.rawValue)")
                     }

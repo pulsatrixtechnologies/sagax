@@ -737,8 +737,8 @@ struct BulkGrantEditor: View {
                     if let chosen, current.mode != .remove {
                         Menu {
                             ForEach(GrantLevel.allCases, id: \.self) { level in
-                                Button { setLevel(candidate.target, level) } label: {
-                                    if level == chosen.level { Label(level.label, systemImage: "checkmark") } else { Text(level.label) }
+                                MenuChoice(level == chosen.level, choose: { setLevel(candidate.target, level) }) {
+                                    Text(level.label)
                                 }
                             }
                         } label: {

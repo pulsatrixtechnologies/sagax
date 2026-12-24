@@ -185,14 +185,8 @@ struct RoomSectionMenu: View {
         let current = room.section?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         Menu {
             ForEach(RoomSections.names(session.state), id: \.self) { name in
-                Button {
-                    if name != current { actions.move(room, to: name, session) }
-                } label: {
-                    if name == current {
-                        Label(name, systemImage: "checkmark")
-                    } else {
-                        Text(verbatim: name)
-                    }
+                MenuChoice(name == current, choose: { if name != current { actions.move(room, to: name, session) } }) {
+                    Text(verbatim: name)
                 }
             }
             Button {

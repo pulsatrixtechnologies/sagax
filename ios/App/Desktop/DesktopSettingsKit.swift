@@ -900,14 +900,8 @@ struct DesktopSelect<Value: Hashable>: View {
         Menu {
             ForEach(options.indices, id: \.self) { index in
                 let option = options[index]
-                Button {
-                    choose(option.0)
-                } label: {
-                    if option.0 == selection {
-                        Label(option.1, systemImage: "checkmark")
-                    } else {
-                        Text(verbatim: option.1)
-                    }
+                MenuChoice(option.0 == selection, choose: { choose(option.0) }) {
+                    Text(verbatim: option.1)
                     if let detail = details[option.0], !detail.isEmpty { Text(verbatim: detail) }
                 }
             }
@@ -956,14 +950,8 @@ struct DesktopPillSelect<Value: Hashable>: View {
         Menu {
             ForEach(options.indices, id: \.self) { index in
                 let option = options[index]
-                Button {
-                    if option.0 != selection { choose(option.0) }
-                } label: {
-                    if option.0 == selection {
-                        Label(option.1, systemImage: "checkmark")
-                    } else {
-                        Text(verbatim: option.1)
-                    }
+                MenuChoice(option.0 == selection, choose: { if option.0 != selection { choose(option.0) } }) {
+                    Text(verbatim: option.1)
                 }
             }
         } label: {

@@ -62,7 +62,6 @@ private struct PhoneBotPanelContent: View {
     /// B21 / CO5 (2026-10-21): the bot's own address from the Perspicax relay.
     @State private var mailRow: BotInboundMailRow?
     @State private var viewerId = "local-owner"
-    @State private var menuOpen = false
     @State private var customizing = UILayoutEditor.parityOpen
     @State private var toast: String?
     @State private var editingAvatar = false
@@ -276,20 +275,6 @@ private struct PhoneBotPanelContent: View {
             if customizing {
                 panelLayoutEditor
             }
-            if menuOpen {
-                Color.black.opacity(0.001)
-                    .ignoresSafeArea()
-                    .onTapGesture { withAnimation(.snappy(duration: 0.2)) { menuOpen = false } }
-                    .accessibilityHidden(true)
-                // under the more control, in the trailing corner
-                HStack {
-                    Spacer()
-                    GlassMenuPanel(items: menuItems) { withAnimation(.snappy(duration: 0.2)) { menuOpen = false } }
-                        .padding(.trailing, Theme.PhonePanel.margin - 8.7)
-                }
-                .padding(.top, Theme.PhonePanel.barCentre - Theme.Metric.glassLarge / 2)
-                .transition(.scale(scale: 0.6, anchor: .topTrailing).combined(with: .opacity))
-            }
             if let toast {
                 Text(verbatim: toast)
                     .font(Theme.Font.body)
@@ -327,10 +312,21 @@ private struct PhoneBotPanelContent: View {
             ForEach(standardHeadOrder ? headButtons.filter { $0 == "share" } : headButtons, id: \.self) { id in
                 panelHeadButton(id)
             }
-            GlassCircleButton(systemImage: "ellipsis", accessibilityLabel: "More", glyphSize: 17) {
-                withAnimation(.snappy(duration: 0.22)) { menuOpen.toggle() }
+            Menu {
+                botMenu
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(Theme.textPrimary)
+                    .frame(width: Theme.Metric.glassLarge, height: Theme.Metric.glassLarge)
+                    .contentShape(Circle())
             }
+            .menuOrder(.fixed)
+            .buttonStyle(.plain)
+            .themeGlass(Circle())
             .chatGlassRim(Circle())
+            .simultaneousGesture(TapGesture().onEnded { Haptics.selection() })
+            .accessibilityLabel(Text("More"))
             .accessibilityIdentifier("panel-more")
         }
         .padding(.horizontal, Theme.PhonePanel.margin)
@@ -376,100 +372,104 @@ private struct PhoneBotPanelContent: View {
     /// Copy ID, Share as Template, Redo the wizard, Share (org), Export,
     /// Archive, Delete. Edit bot and Rename stay off (the Edit button and
     /// the Name field cover them).
-    private var menuItems: [GlassMenuItem] {
+    /// The system's menu, one section a group, Delete last and alone in red.
+    @ViewBuilder
+    private var botMenu: some View {
         let plan = BotActionsMenuPlan(
             gate: gate, bot: current, viewerId: viewerId, editable: !sections.isEmpty,
             zipExport: gate.scope != .sidecar && (session.canAdminister || PrimaryBotRules.viewerOwns(current, viewerId: session.roomViewer.actorId)),
             activeBotCount: session.state.bots.filter { $0.hidden != true }.count,
             wizard: true
         )
-        var out: [GlassMenuItem] = []
-        func add(_ item: BotActionsMenuItem, divider: Bool = false, heading: Text? = nil) {
-            guard plan.items.contains(item) else { return }
-            out.append(menuItem(item, plan: plan, divider: divider, heading: heading))
-        }
         // Identity group: primary, Copy ID, Share as Template, Redo, Share
-        add(.makePrimary)
-        add(.replacePrimary)
-        out.append(GlassMenuItem(id: "copy-id", title: Text("Copy ID"), systemImage: "doc.on.clipboard") {
-            UIPasteboard.general.string = current.id
-            Haptics.selection()
-            show(String(localized: "Copied"))
-        })
-        out.append(GlassMenuItem(id: "share-template", title: Text("Share as Template"), systemImage: "link") {
-            sharingTemplate = true
-        })
-        add(.redoWizard)
-        add(.share)
-        // Export
-        var firstExport = true
-        for item: BotActionsMenuItem in [.copyConversation, .downloadConversation, .exportZip] {
-            guard plan.items.contains(item) else { continue }
-            add(item, divider: firstExport, heading: firstExport ? Text("Export conversation") : nil)
-            firstExport = false
+        Section {
+            menuEntry(.makePrimary, plan)
+            menuEntry(.replacePrimary, plan)
+            Button {
+                UIPasteboard.general.string = current.id
+                Haptics.selection()
+                show(String(localized: "Copied"))
+            } label: {
+                Label("Copy ID", systemImage: "doc.on.clipboard")
+            }
+            .accessibilityIdentifier("profile-menu.copy-id")
+            Button { sharingTemplate = true } label: {
+                Label("Share as Template", systemImage: "link")
+            }
+            .accessibilityIdentifier("profile-menu.share-template")
+            menuEntry(.redoWizard, plan)
+            menuEntry(.share, plan)
         }
-        // Archive, Delete, Inspector
-        var firstLast = true
-        for item: BotActionsMenuItem in [.archive, .delete, .inspector] {
-            guard plan.items.contains(item) else { continue }
-            add(item, divider: firstLast)
-            firstLast = false
+        Section("Export conversation") {
+            menuEntry(.copyConversation, plan)
+            menuEntry(.downloadConversation, plan)
+            menuEntry(.exportZip, plan)
         }
-        return out
+        // Inspector before the destructive entries, which end the menu
+        Section {
+            menuEntry(.inspector, plan)
+            menuEntry(.archive, plan)
+            menuEntry(.delete, plan)
+        }
     }
 
-    private func menuItem(_ item: BotActionsMenuItem, plan: BotActionsMenuPlan, divider: Bool, heading: Text?) -> GlassMenuItem {
-        switch item {
-        case .editBot:
-            // Kept for exhaustiveness; Lot 6 removed it from the plan.
-            return GlassMenuItem(id: "edit-bot", title: Text("Edit bot"), systemImage: "person.crop.circle.badge.pencil", dividerBefore: divider, heading: heading) { openPersona() }
-        case .redoWizard:
-            return GlassMenuItem(id: "redo-wizard", title: Text("Redo the wizard"), systemImage: "wand.and.stars", dividerBefore: divider, heading: heading) {
-                // The panel is a fullScreenCover; the wizard is too. Close
-                // the panel first so the wizard can present (lot 6).
-                let botId = current.id
-                menuOpen = false
-                dismiss()
-                Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 400_000_000)
-                    BotWizardPresenter.shared.open(botId: botId, redo: true)
+    @ViewBuilder
+    private func menuEntry(_ item: BotActionsMenuItem, _ plan: BotActionsMenuPlan) -> some View {
+        if plan.items.contains(item) {
+            switch item {
+            case .editBot:
+                // Kept for exhaustiveness; Lot 6 removed it from the plan.
+                entry("Edit bot", "person.crop.circle.badge.pencil", id: "edit-bot") { openPersona() }
+            case .redoWizard:
+                entry("Redo the wizard", "wand.and.stars", id: "redo-wizard") {
+                    // The panel is a fullScreenCover; the wizard is too. Close
+                    // the panel first so the wizard can present (lot 6).
+                    let botId = current.id
+                    dismiss()
+                    Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: 400_000_000)
+                        BotWizardPresenter.shared.open(botId: botId, redo: true)
+                    }
                 }
+            case .rename:
+                entry("Rename the bot", "pencil", id: "rename") {
+                    renameDraft = current.name
+                    renaming = true
+                }
+            case .share:
+                entry("Share", "person.badge.plus", id: "share-people") {
+                    Haptics.selection()
+                    openEditor(at: .sharing)
+                }
+            case .makePrimary:
+                entry("Make primary bot", "star", id: "make-primary", disabled: primaryWorking) {
+                    Task { await PrimaryBotActions.make(current.id, session: session, done: { show($0) }, working: $primaryWorking) }
+                }
+            case .replacePrimary:
+                entry("Replace with different Bot", "arrow.left.arrow.right", id: "replace-primary") { pickingPrimary = true }
+            case .copyConversation:
+                entry("Copy as Markdown", "doc.on.doc", id: "copy-markdown") { exportConversation(copy: true) }
+            case .downloadConversation:
+                entry("Download as .md", "arrow.down.to.line", id: "download-markdown") { exportConversation(copy: false) }
+            case .exportZip:
+                entry("Export the bot (.zip)", "doc.zipper", id: "export-zip") { exportingZip = true }
+            case .archive:
+                entry("Archive…", "archivebox", id: "archive", disabled: !plan.enables(.archive)) { confirmingArchive = true }
+            case .delete:
+                entry("Delete bot…", "trash", id: "delete-bot", destructive: true) { confirmingDelete = true }
+            case .inspector:
+                entry("Inspector", "ladybug", id: "inspector") {}
             }
-        case .rename:
-            return GlassMenuItem(id: "rename", title: Text("Rename the bot"), systemImage: "pencil", dividerBefore: divider, heading: heading) {
-                renameDraft = current.name
-                renaming = true
-            }
-        case .share:
-            return GlassMenuItem(id: "share-people", title: Text("Share"), systemImage: "person.badge.plus", dividerBefore: divider, heading: heading) {
-                Haptics.selection()
-                openEditor(at: .sharing)
-            }
-        case .makePrimary:
-            return GlassMenuItem(id: "make-primary", title: Text("Make primary bot"), systemImage: "star", disabled: primaryWorking, dividerBefore: divider, heading: heading) {
-                Task { await PrimaryBotActions.make(current.id, session: session, done: { show($0) }, working: $primaryWorking) }
-            }
-        case .replacePrimary:
-            return GlassMenuItem(id: "replace-primary", title: Text("Replace with different Bot"), systemImage: "arrow.left.arrow.right", dividerBefore: divider, heading: heading) {
-                pickingPrimary = true
-            }
-        case .copyConversation:
-            return GlassMenuItem(id: "copy-markdown", title: Text("Copy as Markdown"), systemImage: "doc.on.doc", dividerBefore: divider, heading: heading) { exportConversation(copy: true) }
-        case .downloadConversation:
-            return GlassMenuItem(id: "download-markdown", title: Text("Download as .md"), systemImage: "arrow.down.to.line", dividerBefore: divider, heading: heading) { exportConversation(copy: false) }
-        case .exportZip:
-            return GlassMenuItem(id: "export-zip", title: Text("Export the bot (.zip)"), systemImage: "doc.zipper", dividerBefore: divider, heading: heading) { exportingZip = true }
-        case .archive:
-            return GlassMenuItem(id: "archive", title: Text("Archive…"), systemImage: "archivebox", disabled: !plan.enables(.archive), dividerBefore: divider, heading: heading) {
-                confirmingArchive = true
-            }
-        case .delete:
-            return GlassMenuItem(id: "delete-bot", title: Text("Delete bot…"), systemImage: "trash", destructive: true, dividerBefore: divider, heading: heading) {
-                confirmingDelete = true
-            }
-        case .inspector:
-            return GlassMenuItem(id: "inspector", title: Text("Inspector"), systemImage: "ladybug", dividerBefore: divider, heading: heading) {}
         }
+    }
+
+    private func entry(_ title: LocalizedStringKey, _ symbol: String, id: String, destructive: Bool = false,
+                       disabled: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(role: destructive ? .destructive : nil, action: action) {
+            Label(title, systemImage: symbol)
+        }
+        .disabled(disabled)
+        .accessibilityIdentifier("profile-menu.\(id)")
     }
 
     // MARK: Identity
@@ -1094,9 +1094,8 @@ private struct PhoneBotPanelContent: View {
         case .profileInfoScrolled:
             try? await Task.sleep(nanoseconds: 600_000_000)
             path.append(PanelOverviewPage.routines)
-        case .profileMoreMenu:
-            try? await Task.sleep(nanoseconds: 1_000_000_000)
-            menuOpen = true
+        // the system's menu cannot be opened by the app: the panel alone
+        case .profileMoreMenu: break
         case .profileInfo:
             // `-parityBotEditRoute root` (or a section) opens the profile page
             guard let route = UserDefaults.standard.string(forKey: "parityBotEditRoute") else { break }

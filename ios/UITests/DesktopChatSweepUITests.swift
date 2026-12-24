@@ -106,6 +106,9 @@ final class DesktopChatSweepUITests: XCTestCase {
     @MainActor
     func testExportMenuSplits() throws {
         let app = launch("chat-export-menu")
+        let more = element(app, "desktop-chat-more")
+        XCTAssertTrue(more.waitForExistence(timeout: 20), "More options")
+        more.tap()
         XCTAssertTrue(element(app, "desktop-split-right").waitForExistence(timeout: 20), "Split right")
         XCTAssertTrue(element(app, "desktop-split-down").exists, "Split down")
     }

@@ -373,7 +373,7 @@ struct PersonaPermissionsPage: View {
                 ) {
                     Menu {
                         ForEach(PageTargetDefaultChoice.all, id: \.id) { choice in
-                            Button {
+                            MenuChoice((bot.pageTargetDefault ?? "") == choice.id, choose: {
                                 let current = bot.pageTargetDefault ?? ""
                                 guard choice.id != current else { return }
                                 Task {
@@ -382,12 +382,8 @@ struct PersonaPermissionsPage: View {
                                         bot: bot, session: session
                                     )
                                 }
-                            } label: {
-                                if (bot.pageTargetDefault ?? "") == choice.id {
-                                    Label(choice.label, systemImage: "checkmark")
-                                } else {
-                                    Text(choice.label)
-                                }
+                            }) {
+                                Text(choice.label)
                             }
                         }
                     } label: {
@@ -452,12 +448,12 @@ struct PersonaPermissionsPage: View {
                                 identifier: "parallelThreads") {
                 Menu {
                     ForEach(1...16, id: \.self) { value in
-                        Button {
+                        MenuChoice(value == threads, choose: {
                             guard value != threads, let client = session.settingsClient else { return }
                             let botId = bot.id
                             Task { if (try? await client.setBotMaxConcurrentThreads(botId: botId, value)) != nil { maxThreads = value } }
-                        } label: {
-                            if value == threads { Label(String(value), systemImage: "checkmark") } else { Text(verbatim: String(value)) }
+                        }) {
+                            Text(verbatim: String(value))
                         }
                     }
                 } label: {

@@ -327,17 +327,15 @@ struct TasksRoutinesView: View {
             }
             .accessibilityIdentifier("automations-filters")
             Menu {
-                Button {
-                    section = .routines
-                } label: {
-                    Label { Text("Schedule") } icon: { Image(systemName: section == .routines ? "checkmark" : "calendar") }
+                MenuChoice(section == .routines, choose: { section = .routines }) {
+                    Label("Schedule", systemImage: "calendar")
                 }
                 .accessibilityIdentifier("automations-menu-schedule")
-                Button {
+                MenuChoice(section == .logs, choose: {
                     section = .logs
                     routineFilter = nil
-                } label: {
-                    Label { Text("Run logs") } icon: { Image(systemName: section == .logs ? "checkmark" : "doc.text") }
+                }) {
+                    Label("Run logs", systemImage: "doc.text")
                 }
                 .accessibilityIdentifier("automations-logs")
                 Divider()
@@ -358,21 +356,18 @@ struct TasksRoutinesView: View {
             }
             .accessibilityLabel(Text("Routines menu"))
             .accessibilityIdentifier("automations-menu")
-            Menu {
-                Button {
-                    section = .routines
-                    quickSlot = AutomationsSlot(at: RoutineScheduleForm.nextHour())
-                } label: {
-                    Label { Text("Scheduled task") } icon: { Image(systemName: "clock") }
-                    Text("Ask a bot to do something later.")
-                }
-                .accessibilityIdentifier("automations-new-task")
+            // one choice: a button, never a menu of one entry
+            Button {
+                section = .routines
+                quickSlot = AutomationsSlot(at: RoutineScheduleForm.nextHour())
             } label: {
                 DesktopHeaderButtonLabel(labelled: true, accent: true) {
                     DesktopIconView(icon: .plus, size: 15)
                     Text("New")
                 }
             }
+            .buttonStyle(.plain)
+            .accessibilityHint(Text("Ask a bot to do something later."))
             .accessibilityLabel(Text("Create a routine"))
             .accessibilityIdentifier("automations-new")
     }

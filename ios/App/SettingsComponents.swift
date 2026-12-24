@@ -663,3 +663,21 @@ struct ThemedList<Content: View>: View {
         .themedListChrome()
     }
 }
+
+/// One choice of several in a menu: the system draws its checkmark and
+/// VoiceOver says it is selected. Choosing it again calls `choose` again.
+struct MenuChoice<Title: View>: View {
+    private let chosen: Bool
+    private let choose: () -> Void
+    private let title: Title
+
+    init(_ chosen: Bool, choose: @escaping () -> Void, @ViewBuilder title: () -> Title) {
+        self.chosen = chosen
+        self.choose = choose
+        self.title = title()
+    }
+
+    var body: some View {
+        Toggle(isOn: Binding(get: { chosen }, set: { _ in choose() })) { title }
+    }
+}

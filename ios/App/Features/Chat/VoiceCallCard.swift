@@ -90,15 +90,13 @@ struct VoiceCallCard: View {
 
     private func expandedBar(_ heading: String) -> some View {
         HStack(spacing: 8) {
-            Menu {
-                Button(copied ? String(localized: "voiceCall.copied") : String(localized: "voiceCall.copy")) {
-                    copyTranscript()
-                }
-            } label: {
-                Image(systemName: "ellipsis")
+            // one action: a button, never a menu of one entry
+            Button { copyTranscript() } label: {
+                Image(systemName: copied ? "checkmark" : "doc.on.doc")
                     .frame(width: 28, height: 28)
             }
-            .accessibilityLabel(String(localized: "voiceCall.menu"))
+            .buttonStyle(.plain)
+            .accessibilityLabel(copied ? String(localized: "voiceCall.copied") : String(localized: "voiceCall.copy"))
             Text(heading)
                 .font(.system(size: 13))
                 .lineLimit(1)

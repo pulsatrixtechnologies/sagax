@@ -15,15 +15,6 @@ import SwiftUI
 import UIKit
 import CompanionCore
 
-/// Which popover of the pill is open.
-enum DesktopComposerMenu: Equatable {
-    case approval
-    /// The + menu (`ComposerPlusMenu`).
-    case plus
-    /// Voice options (`ComposerVoiceButton`'s arrow).
-    case voice
-}
-
 /// The chat bar's one voice button (composer-voice.ts): what its click does,
 /// the mode the person used last; dictation until they use or choose the
 /// voice conversation. Kept on this device.
@@ -61,7 +52,6 @@ struct DesktopComposerPill: View {
     let popup: AnyView?
     let attachPhotos: () -> Void
     let attachFiles: () -> Void
-    let more: () -> Void
     let openModel: (CGRect) -> Void
     let openAllowlist: () -> Void
     let toggleDictation: () -> Void
@@ -88,15 +78,8 @@ struct DesktopComposerPill: View {
     @State private var roomSpeechConfigured = false
     /// Teach a task is offered on this server (`features.teachTask`, #4209).
     @State private var teachTask = false
-    @State private var menu: DesktopComposerMenu? = DesktopComposerPill.parityMenu
     /// `sagax.composerVoiceMode.v1` on the desktop: dictation or conversation.
     @AppStorage(DesktopComposerVoiceMode.key) private var voiceMode = DesktopComposerVoiceMode.dictation
-
-    #if DEBUG
-    static var parityMenu: DesktopComposerMenu? { DesktopChatParity.openMenu }
-    #else
-    static let parityMenu: DesktopComposerMenu? = nil
-    #endif
 
     private var hasText: Bool { !draft.isEmpty }
 
@@ -148,7 +131,7 @@ struct DesktopComposerPill: View {
         // the guided tour's first step (`data-tour="composer"`)
         .desktopTourAnchor("composer")
         .overlay(alignment: .topLeading) {
-            if let popup, menu == nil {
+            if let popup {
                 // `absolute bottom-full left-2 mb-2 w-[26rem]`: a zero-high
                 // frame on the pill's top edge, the popup hanging up from it
                 popup
@@ -165,14 +148,7 @@ struct DesktopComposerPill: View {
                 .onValueChange(of: proxy.size.width) { pillWidth = $0 }
         })
         .task(id: bot?.currentTaskModelSelection) { await loadModelLabel() }
-        .task {
-            teachTask = await session.teachTaskOffered()
-            #if DEBUG
-            // `-open-plus`: the + menu open, for the captures (the phone's argument)
-            if ProcessInfo.processInfo.arguments.contains("-open-plus"), bot != nil { menu = .plus }
-            #endif
-        }
-        .onValueChange(of: hasText) { _ in menu = nil }
+        .task { teachTask = await session.teachTaskOffered() }
     }
 
     private var trailingVoice: Bool { prefs.uiLayout.composerItems(beforeField: false).last == "voice" }
@@ -181,7 +157,7 @@ struct DesktopComposerPill: View {
         ForEach(prefs.uiLayout.composerItems(beforeField: beforeField), id: \.self) { id in
             switch id {
             case "plus":
-                plusButton.contextMenu { Button("Customize", systemImage: "slider.horizontal.3", action: customize) }
+                plusButton
             case "model":
                 if modelLabel != nil { modelChip }
             case "usage":
@@ -224,13 +200,24 @@ struct DesktopComposerPill: View {
     private var voiceControl: some View {
         HStack(spacing: 0) {
             if shownVoiceMode == DesktopComposerVoiceMode.conversation { voiceButton } else { dictationButton }
-            Button { menu = menu == .voice ? nil : .voice } label: {
+            // Voice options: the system's menu, the current mode checked.
+            // The Mac's menu also lists the microphones and, under xAI's
+            // ears, the dictation's language; iPadOS picks the microphone and
+            // dictates with the system's own language, so neither row exists
+            // here.
+            Menu {
+                Picker("Voice options", selection: Binding(get: { shownVoiceMode }, set: { voiceMode = $0 })) {
+                    Label("Dictation", systemImage: "mic").tag(DesktopComposerVoiceMode.dictation)
+                    Label("Voice conversation", systemImage: "waveform").tag(DesktopComposerVoiceMode.conversation)
+                }
+            } label: {
                 DesktopLucideGlyph(paths: DesktopLucide.chevronDown, size: 12, strokeWidth: 2.25)
-                    .foregroundStyle(menu == .voice ? theme.ink : controlInk)
+                    .foregroundStyle(controlInk)
                     .frame(width: 16, height: 28)
                     .padding(.trailing, 4)
                     .contentShape(Rectangle())
             }
+            .menuStyle(.button)
             .buttonStyle(.plain)
             .hoverEffect(.highlight)
             .accessibilityLabel(Text("Voice options"))
@@ -240,51 +227,6 @@ struct DesktopComposerPill: View {
         .background(controlFill, in: Capsule())
         // the 28 pt capsule centred in the 32 pt band
         .padding(.vertical, 2)
-        .overlay(alignment: .topTrailing) {
-            if menu == .voice { voiceMenu }
-        }
-    }
-
-    /// Voice options: the two modes, the current one checked. The Mac's
-    /// menu also lists the microphones and, under xAI's ears, the
-    /// dictation's language; iPadOS picks the microphone and dictates with
-    /// the system's own language, so neither row exists here.
-    private var voiceMenu: some View {
-        DesktopComposerMenuPanel(label: "Voice options", width: 228) {
-            voiceModeRow(DesktopComposerVoiceMode.dictation, Text("Dictation"), DesktopLucide.mic)
-            voiceModeRow(DesktopComposerVoiceMode.conversation, Text("Voice conversation"), DesktopLucide.audioLines)
-        }
-        .fixedSize()
-        .frame(height: 0, alignment: .bottom)
-        .offset(x: 0, y: -14)
-        .accessibilityIdentifier("desktop-composer-voice-options")
-    }
-
-    private func voiceModeRow(_ mode: String, _ title: Text, _ glyph: [String]) -> some View {
-        Button {
-            voiceMode = mode
-            menu = nil
-        } label: {
-            HStack(spacing: 6) {
-                DesktopLucideGlyph(paths: glyph, size: 16, strokeWidth: 1.5)
-                    .foregroundStyle(theme.ink.opacity(theme.dark ? 0.64 : 0.66))
-                    .frame(width: 18, height: 18)
-                title.font(theme.font(14)).lineLimit(1)
-                Spacer(minLength: 4)
-                if shownVoiceMode == mode {
-                    DesktopLucideGlyph(paths: DesktopLucide.check, size: 14)
-                        .foregroundStyle(theme.inkSecondary)
-                }
-            }
-            .foregroundStyle(theme.ink)
-            .padding(.horizontal, 8)
-            .frame(width: 214, height: 32)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .hoverEffect(.highlight)
-        .accessibilityAddTraits(shownVoiceMode == mode ? .isSelected : [])
-        .accessibilityIdentifier("desktop-composer-voice-mode.\(mode)")
     }
 
     /// `--composer-control-fill` / `-ring` / `-ink` (src/styles.css, #4152):
@@ -293,10 +235,6 @@ struct DesktopComposerPill: View {
     private var controlFill: Color { theme.ink.opacity(theme.dark ? 0.04 : 0.06) }
     private var controlRing: Color { theme.ink.opacity(theme.dark ? 0.06 : 0.08) }
     private var controlInk: Color { theme.ink.opacity(theme.dark ? 0.54 : 0.56) }
-
-    private func menuBinding(_ which: DesktopComposerMenu) -> Binding<Bool> {
-        Binding(get: { menu == which }, set: { menu = $0 ? which : nil })
-    }
 
     /// `SECONDARY_CIRCLE`: 28, the control fill, a 0.5 pt inset ring, the
     /// glyph in the control ink (the ink on hover). Its 32 pt touch frame
@@ -312,19 +250,46 @@ struct DesktopComposerPill: View {
             .padding(.horizontal, -2)
     }
 
+    /// `ComposerPlusMenu` (useComposerVoice.ts plusItems): Attach files and
+    /// Teach a task (while the server offers it, #4209), then Customize; the
+    /// model and the approval level live in the bot's settings, Loop and Goal
+    /// in the "/" menu. The desktop's Attach files opens the file picker; the
+    /// iPad offers its two sources under that heading.
     private var plusButton: some View {
-        Button { menu = menu == .plus ? nil : .plus } label: {
-            secondaryCircle(DesktopIconView(icon: .plus, size: 16, strokeWidth: 2), tint: menu == .plus ? theme.ink : nil)
+        Menu {
+            Section("Attach files") {
+                Button(action: attachPhotos) { Label("Photo library", systemImage: "photo.on.rectangle") }
+                Button(action: attachFiles) { Label("Files", systemImage: "folder") }
+            }
+            if bot != nil && teachTask {
+                // Teach a task: the same as picking /learn in the "/" menu
+                Section {
+                    Button {
+                        draft = "/learn "
+                        focused.wrappedValue = true
+                    } label: {
+                        Image(systemName: "record.circle")
+                        Text("Teach a task")
+                        Text(verbatim: "/learn")
+                    }
+                    .accessibilityIdentifier("desktop-composer-teach")
+                }
+            }
+            // "Customize" was a long press on the +, a menu of one action
+            Section {
+                Button("Customize", systemImage: "slider.horizontal.3", action: customize)
+            }
+        } label: {
+            secondaryCircle(DesktopIconView(icon: .plus, size: 16, strokeWidth: 2), tint: nil)
         }
+        .menuStyle(.button)
+        .menuOrder(.fixed)
         .buttonStyle(.plain)
         .disabled(busy)
         .hoverEffect(.highlight)
         .accessibilityLabel(Text("Composer actions"))
         .accessibilityIdentifier("desktop-composer-plus")
         .desktopTourAnchor("composer-plus")
-        .overlay(alignment: .topLeading) {
-            if menu == .plus { plusMenu }
-        }
     }
 
     /// #2106 / #5529: compact mode chip in the chat bar (web `data-tour="model"`).
@@ -332,7 +297,6 @@ struct DesktopComposerPill: View {
     /// default for every thread.
     private var modelChip: some View {
         Button {
-            menu = nil
             openModel(modelChipFrame)
         } label: {
             // ModelPickerTrigger `inComposer`: `gap-1.5 px-1.5 py-1 text-[13px]
@@ -375,75 +339,6 @@ struct DesktopComposerPill: View {
         case .heavy?: return .layers
         case nil: return .slidersHorizontal
         }
-    }
-
-    /// `ComposerPlusMenu` (useComposerVoice.ts plusItems): min 220 wide,
-    /// 6 in, rows 30 tall; Attach files and Teach a task (while the server
-    /// offers it, #4209), nothing else (the
-    /// model and the approval level live in the bot's settings, Loop and
-    /// Goal in the "/" menu). The desktop's Attach files opens the file
-    /// picker; on the iPad it offers its two sources, the photo library and
-    /// Files, as a submenu of that one row.
-    private var plusMenu: some View {
-        DesktopComposerMenuPanel(label: "Composer actions", width: 220) {
-            Menu {
-                Button {
-                    menu = nil
-                    attachPhotos()
-                } label: { Label("Photo library", systemImage: "photo.on.rectangle") }
-                Button {
-                    menu = nil
-                    attachFiles()
-                } label: { Label("Files", systemImage: "folder") }
-            } label: {
-                HStack(spacing: 8) {
-                    DesktopLucideGlyph(paths: DesktopLucide.paperclip, size: 16)
-                        .frame(width: 16, height: 16)
-                    Text("Attach files").font(theme.font(13)).lineLimit(1)
-                    Spacer(minLength: 4)
-                }
-                .foregroundStyle(theme.ink)
-                .padding(.horizontal, 8)
-                .frame(width: 208, height: 30)
-                .contentShape(Rectangle())
-            }
-            .menuStyle(.button)
-            .buttonStyle(.plain)
-            .hoverEffect(.highlight)
-            .accessibilityIdentifier("desktop-composer-attach")
-            if bot != nil && teachTask {
-                // Teach a task: the same as picking /learn in the "/" menu
-                Button {
-                    menu = nil
-                    draft = "/learn "
-                    focused.wrappedValue = true
-                } label: {
-                    HStack(spacing: 8) {
-                        // RecordMark: a 5.6 ring (1.25) and a 2.9 dot in a 16 box
-                        Circle().strokeBorder(theme.danger, lineWidth: 1.25)
-                            .frame(width: 12.45, height: 12.45)
-                            .overlay(Circle().fill(theme.danger).frame(width: 5.8, height: 5.8))
-                            .frame(width: 16, height: 16)
-                        Text("Teach a task").font(theme.font(13)).lineLimit(1)
-                        Spacer(minLength: 4)
-                        Text(verbatim: "/learn")
-                            .font(.system(size: 11, design: .monospaced))
-                            .foregroundStyle(theme.inkTertiary)
-                    }
-                    .foregroundStyle(theme.ink)
-                    .padding(.horizontal, 8)
-                    .frame(width: 208, height: 30)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .hoverEffect(.highlight)
-                .accessibilityIdentifier("desktop-composer-teach")
-            }
-        }
-        .fixedSize()
-        .frame(height: 0, alignment: .bottom)
-        .offset(x: 0, y: -10)
-        .accessibilityIdentifier("desktop-composer-plus-menu")
     }
 
     private var field: some View {
@@ -645,150 +540,12 @@ struct DesktopComposerPill: View {
     }
 }
 
-// MARK: - Policy menus
+// MARK: - Approval levels
 
-/// The desktop's menu panel (`bg-elevated`, 0.5 pt border at 15 % ink,
-/// radius 12, 6 pt in), floated 8 pt above its trigger's leading edge.
-struct DesktopComposerMenuPanel<Content: View>: View {
-    @Environment(\.desktopTheme) private var theme
-    let label: LocalizedStringKey
-    /// The + menu is `min-w-[220px]` and fits its two rows.
-    var width: CGFloat = 260
-    @ViewBuilder let content: Content
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) { content }
-            .padding(6)
-            .frame(width: width, alignment: .leading)
-            .background(theme.elevated, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(theme.border, lineWidth: 1))
-            .shadow(color: .black.opacity(0.18), radius: 12, y: 6)
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel(Text(label))
-    }
-}
-
-/// One menu row: a 16 pt glyph, the label 13/18 ink, the detail 12/16
-/// tertiary, a check on the current choice.
-struct DesktopMenuRow: View {
-    @Environment(\.desktopTheme) private var theme
-    let systemImage: String
-    let title: Text
-    var detail: Text? = nil
-    var selected = false
-    let action: () -> Void
-    @State private var hovered = false
-
-    var body: some View {
-        Button(action: action) {
-            HStack(alignment: .top, spacing: 8) {
-                Group {
-                    if let lucide = DesktopLucide.forSymbol(systemImage) {
-                        DesktopLucideGlyph(paths: lucide, size: 16)
-                    } else {
-                        Image(systemName: systemImage)
-                            .font(.system(size: 13, weight: .regular))
-                            .frame(width: 16, height: 16)
-                    }
-                }
-                .padding(.top, 1)
-                VStack(alignment: .leading, spacing: 0) {
-                    title
-                        .font(theme.font(13))
-                        .frame(minHeight: 18)
-                    if let detail {
-                        detail
-                            .font(theme.font(12))
-                            .foregroundStyle(theme.inkTertiary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }
-                Spacer(minLength: 4)
-                if selected {
-                    DesktopLucideGlyph(paths: DesktopLucide.check, size: 14)
-                        .padding(.top, 2)
-                }
-            }
-            .foregroundStyle(theme.ink)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(hovered ? theme.hover : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .onHover { hovered = $0 }
-    }
-}
-
-/// A 32 pt round trigger with a 16 pt glyph at 80 %.
-private struct DesktopPillTrigger: View {
-    @Environment(\.desktopTheme) private var theme
-    let systemImage: String
-    var lucide: [String]? = nil
-    let active: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            glyph
-                .opacity(0.8)
-                .foregroundStyle(active ? theme.ink : theme.inkSecondary)
-                .frame(width: 32, height: 32)
-                .background(active ? theme.control : .clear, in: Circle())
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .hoverEffect(.highlight)
-    }
-
-    @ViewBuilder
-    private var glyph: some View {
-        if let lucide {
-            DesktopLucideGlyph(paths: lucide, size: 16)
-        } else {
-            Image(systemName: systemImage).font(.system(size: 14, weight: .regular))
-        }
-    }
-}
-
-/// ApprovalModeSelector: Ask for approval, Auto-accept edits, Approve for
-/// me, then Command allowlist.
-struct DesktopApprovalButton: View {
-    @EnvironmentObject private var session: Session
-    let bot: Bot
-    @Binding var open: Bool
-    let openAllowlist: () -> Void
-
-    var body: some View {
-        let level = ApprovalLevel.of(approvalMode: bot.approvalMode, autoApprove: bot.autoApprove)
-        DesktopPillTrigger(systemImage: Self.icon(level), lucide: DesktopLucide.forSymbol(Self.icon(level)), active: open) { open.toggle() }
-            .accessibilityLabel(Text("\(String(localized: Self.labelResource(level))) for \(bot.name)"))
-            .accessibilityIdentifier("desktop-composer-approval")
-            .overlay(alignment: .topLeading) {
-                if open {
-                    DesktopComposerMenuPanel(label: "Approval mode") {
-                        ForEach(ApprovalLevel.offered, id: \.self) { option in
-                            DesktopMenuRow(systemImage: Self.icon(option), title: Text(Self.label(option)),
-                                           detail: Text(Self.detail(option)), selected: option == level) {
-                                open = false
-                                guard option != level else { return }
-                                Task { await session.updateApprovalMode(option, for: bot) }
-                            }
-                        }
-                        DesktopMenuRow(systemImage: "checklist", title: Text("Command allowlist")) {
-                            open = false
-                            openAllowlist()
-                        }
-                    }
-                    .fixedSize()
-                    .frame(height: 0, alignment: .bottom)
-                    .offset(x: 1, y: -8)
-                    .accessibilityIdentifier("desktop-approval-menu")
-                }
-            }
-    }
-
+/// ApprovalModeSelector's words and glyphs: Ask for approval, Auto-accept
+/// edits, Approve for me, Full access, Custom. The pages that set a bot's
+/// level draw them in their own system menus.
+enum DesktopApprovalButton {
     static func icon(_ level: ApprovalLevel) -> String {
         switch level {
         case .ask: "hand.raised"

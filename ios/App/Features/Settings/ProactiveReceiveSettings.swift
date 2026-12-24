@@ -129,11 +129,11 @@ struct ProactiveDomainRows: View {
             CardHairline(leadingInset: SettingsMetrics.rowInset)
             Menu {
                 ForEach(carriers, id: \.self) { id in
-                    Button {
+                    MenuChoice(id == row.botId, choose: {
                         guard id != row.botId else { return }
                         onDomain(true, id)
-                    } label: {
-                        if id == row.botId { Label(names[id] ?? "", systemImage: "checkmark") } else { Text(verbatim: names[id] ?? "") }
+                    }) {
+                        Text(verbatim: names[id] ?? "")
                     }
                 }
             } label: {

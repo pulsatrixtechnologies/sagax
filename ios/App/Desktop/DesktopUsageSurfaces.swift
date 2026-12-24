@@ -313,6 +313,56 @@ struct DesktopUsageMenuGate<Fallback: View>: View {
     }
 }
 
+/// The account menu's Usage submenu: the flyout's accounts, windows and cost
+/// as the system's menu rows.
+struct DesktopUsageMenuItems: View {
+    @EnvironmentObject private var shell: DesktopShellModel
+    var viewUsage: () -> Void
+
+    private var accounts: [PlanUsageReport.Provider] {
+        (shell.planReport?.providers ?? []).filter { $0.rowState == "windows" }
+    }
+
+    var body: some View {
+        ForEach(accounts) { account in
+            Button(action: viewUsage) {
+                Text(verbatim: title(account))
+                Text(verbatim: detail(account))
+            }
+        }
+        Section {
+            if let cost = shell.accountMonthCost {
+                Button(action: viewUsage) {
+                    Text(verbatim: AppStrings.localized("Cost this month"))
+                    Text(verbatim: cost)
+                }
+            }
+            Button(AppStrings.localized("View usage"), systemImage: "gauge", action: viewUsage)
+                .accessibilityIdentifier("desktop-menu.view-usage")
+        }
+    }
+
+    private func title(_ account: PlanUsageReport.Provider) -> String {
+        let parts = DesktopUsageAccount.parts(account)
+        return [parts.title, account.plan ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    private func detail(_ account: PlanUsageReport.Provider) -> String {
+        let parts = DesktopUsageAccount.parts(account)
+        var out = [parts.account.isEmpty ? AppStrings.localized("This engine") : parts.account]
+        if let used = account.fiveHour.usedPercent {
+            out.append(DesktopUsageCopy.fill("%@h", [5]) + " " + DesktopUsageCopy.fill("%@%", [Int(min(100, max(0, used)).rounded())]))
+        }
+        if let used = account.weekly.usedPercent {
+            out.append(String(localized: "Week") + " " + DesktopUsageCopy.fill("%@%", [Int(min(100, max(0, used)).rounded())]))
+        }
+        if let clock = PlanUsageRules.rowReset(account) {
+            out.append(DesktopUsageCopy.fill("Resets %@", [clock]))
+        }
+        return out.joined(separator: " · ")
+    }
+}
+
 struct DesktopUsageMenuFlyout: View {
     @Environment(\.desktopTheme) private var theme
     @EnvironmentObject private var shell: DesktopShellModel

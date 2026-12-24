@@ -550,13 +550,18 @@ struct DesktopSidebarRow: View {
                     }
                 }
                 if !menu.isEmpty {
-                    GeometryReader { geometry in
-                        hoverButton(.ellipsis, label: "Actions for \(name)", id: "actions", size: 15) {
-                            let frame = geometry.frame(in: .named(desktopShellSpace))
-                            model.menu = DesktopMenuRequest(kind: menuKind, anchor: CGPoint(x: frame.minX, y: frame.maxY))
-                        }
+                    Menu {
+                        DesktopMenuItems(entries: menu)
+                    } label: {
+                        DesktopIconView(icon: .ellipsis, size: 15)
+                            .foregroundStyle(theme.inkSecondary)
+                            .frame(width: 28, height: 28)
+                            .contentShape(Rectangle())
                     }
-                    .frame(width: 28, height: 28)
+                    .menuStyle(.button)
+                    .menuOrder(.fixed)
+                    .buttonStyle(DesktopHoverSquareStyle())
+                    .accessibilityLabel(Text("Actions for \(name)"))
                 }
             }
             .padding(.trailing, 4)

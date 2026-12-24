@@ -127,13 +127,32 @@ private struct DuetSlide: ViewModifier, Animatable {
         content
             .blur(radius: 14 * away)
             .opacity(1 - 0.2 * Double(away))
-            .background(palette.bg.color.ignoresSafeArea().opacity(progress > 0 ? 1 : 0))
             .overlay { Color.black.opacity((palette.isDark ? 0.2 : 0.05) * Double(progress)).ignoresSafeArea().allowsHitTesting(false) }
             .clipShape(slab)
             .overlay { slab.stroke(palette.textPrimary.color.opacity(0.12 * Double(min(1, progress * 3))), lineWidth: 0.7).allowsHitTesting(false) }
-            .shadow(color: .black.opacity(0.28 * Double(progress)), radius: 26, x: -8)
-            .scaleEffect(1 - 0.05 * progress)
-            .offset(x: Duet.drawerWidth * progress)
+            // the ground and its shadow are one plain shape: the conversation itself casts none
+            .background {
+                slab.fill(palette.bg.color)
+                    .shadow(color: .black.opacity(0.28 * Double(progress)), radius: 26, x: -8)
+                    .opacity(progress > 0 ? 1 : 0)
+            }
+            // a move the layout does not see: the message bar keeps its place at the bottom
+            .modifier(DuetAside(progress: progress).ignoredByLayout())
+    }
+}
+
+private struct DuetAside: GeometryEffect {
+    var progress: CGFloat
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        let scale = 1 - 0.05 * progress
+        return ProjectionTransform(CGAffineTransform(
+            a: scale, b: 0, c: 0, d: scale,
+            tx: size.width * (1 - scale) / 2 + Duet.drawerWidth * progress, ty: size.height * (1 - scale) / 2))
     }
 }
 

@@ -86,8 +86,9 @@ do: [contact-devices.md](contact-devices.md).
 
 - `noteDeviceLists` answers what became of the last list sent, and why it was
   not taken. `receiptOf(answer)` goes back to the owner, whose `listsFor` says
-  `up_to_date` only when the contact holds the very list in force. It is as
-  fresh as the last answer: the lot that carries the lists sends one at each link.
+  `up_to_date` only when the contact holds the very list in force, and `partial`
+  when it holds that list without some of its keys. It is as fresh as the last
+  answer: the lot that carries the lists sends one at each link.
 - `renewIfDue` renews every device halfway through, and replaces a list made
   while this clock was ahead. A computer told it was removed (`noteRemoval`)
   renews nothing.

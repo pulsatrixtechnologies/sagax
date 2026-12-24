@@ -1,0 +1,298 @@
+// The rules a contact follows to know which devices speak for a person
+// (#10243). The model and its invariants: docs/code/contact-devices.md; change
+// that page first. Pure: no disk, no network, no key, no signature. The caller
+// (device-list.ts) has already checked the form and every signature.
+//
+// `order` is the order in which this contact came to know a device or a sheet,
+// `since` the reader's own time of it. No date in a list decides anything but
+// how long its devices are accepted.
+import { createHash } from "node:crypto";
+
+import { canonicalJson } from "../../shared/canonical-json.ts";
+import type { ContactRules, DeviceList, DeviceListRefusal, DeviceOut, KnownDevice, KnownDevices, KnownSheet, SignedDeviceList } from "../../shared/contacts.ts";
+
+/** How far two honest clocks may be apart. */
+export const CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
+/** What a contact keeps of one person, at most (docs/code/contact-devices.md, Limits). */
+export const KEPT = { removed: 5000, devices: 1000, sheets: 100 } as const;
+
+export type DeviceRules = Pick<ContactRules, "deviceLifeMs" | "renewalNeedsSecondDevice">;
+export interface Applied {
+  known?: KnownDevices;
+  /** Absent: the list offered is the one in force. */
+  reason?: DeviceListRefusal;
+  /** With `removed` and `disputed`: the devices an answer has to name. */
+  sides?: string[];
+}
+
+const DOMAIN = "sagax contact device list v1\n";
+export const bytesOf = (list: DeviceList) => Buffer.from(DOMAIN + canonicalJson(list), "utf8");
+/** Names one list exactly: two lists with the same version differ here. */
+export const listId = (list: DeviceList): string => createHash("sha256").update(bytesOf(list)).digest("base64url");
+
+const ahead = (time: number, now: number) => time > now + CLOCK_SKEW_MS;
+const idsOf = (list: DeviceList) => list.devices.map((device) => device.id);
+const union = (a: readonly string[], b: readonly string[]) => [...new Set([...a, ...b])];
+const meet = (a: readonly string[], b: readonly string[]) => a.some((id) => b.includes(id));
+
+/** A list has one of two forms: a device's, which lists its author, or a
+ * recovery sheet's, which names itself as the sheet and dates its own use. */
+export const madeBySheet = (list: DeviceList) => list.recovery === list.signer && list.recoveredAt === list.version && !idsOf(list).includes(list.signer);
+
+/** A person with several settled devices needs two of them, when the rule says so. */
+const needsSecond = (known: KnownDevices, rules: DeviceRules) => rules.renewalNeedsSecondDevice && known.devices.filter((device) => !device.fresh).length > 1;
+
+const nextOrder = (known: KnownDevices) => 1 + Math.max(0, ...known.devices.map((device) => device.order), ...known.sheets.map((sheet) => sheet.order));
+
+/** The first list a contact sees vouches for itself; a settled sheet starts
+ * over in the same way, and only the sheets known before it stay. */
+function start(signed: SignedDeviceList, now: number, before?: { known: KnownDevices; sheet: KnownSheet }): KnownDevices {
+  const { list } = signed;
+  const listed = idsOf(list);
+  const order = before ? nextOrder(before.known) : 1;
+  const older = (before?.known.sheets ?? []).filter((sheet) => !sheet.by && sheet.order < before!.sheet.order).map(({ id, order: known, since, usedAt }): KnownSheet => ({ id, order: known, since, ...(usedAt === undefined ? {} : { usedAt }) }));
+  const own: KnownSheet[] = before
+    ? [{ id: before.sheet.id, order: before.sheet.order, since: before.sheet.since, usedAt: list.version }]
+    : list.recovery && !listed.includes(list.recovery) ? [{ id: list.recovery, order, since: now, ...(list.recoveredAt === undefined ? {} : { usedAt: list.recoveredAt }) }] : [];
+  const sheets = [...older, ...own];
+  const gone = before ? [...before.known.removed, ...before.known.devices.map((device) => device.id), ...before.known.sheets.map((sheet) => sheet.id)] : [];
+  const stays = new Set([...listed, ...sheets.map((sheet) => sheet.id)]);
+  return {
+    signed,
+    devices: listed.map((id) => ({ id, order, since: now })),
+    sheets,
+    removed: union(gone, list.removed).filter((id) => !stays.has(id)),
+    confirmedAt: list.version,
+  };
+}
+
+/** Time does three things, in the order it happens: what is new settles, what
+ * was put out is gone, a replaced sheet ends. Nothing moves during a dispute. */
+export function settle(saved: KnownDevices, now: number, rules: DeviceRules): KnownDevices {
+  const life = rules.deviceLifeMs;
+  // This clock went back: a time it has not reached is now.
+  const past = (time: number) => Math.min(time, now);
+  let known: KnownDevices = {
+    ...saved,
+    devices: saved.devices.map((device) => ({ ...device, since: past(device.since), ...(device.out ? { out: { ...device.out, at: past(device.out.at) } } : {}) })),
+    sheets: saved.sheets.map((sheet) => ({ ...sheet, since: past(sheet.since), ...(sheet.replacedAt === undefined ? {} : { replacedAt: past(sheet.replacedAt) }), ...(sheet.out ? { out: { ...sheet.out, at: past(sheet.out.at) } } : {}) })),
+  };
+  while (!known.disputed) {
+    const alone = needsSecond(known, rules);
+    const deviceDue = ({ out, fresh, since }: KnownDevice) => (out ? (alone && out.rank === 1 ? Infinity : out.at + life) : fresh && !alone ? since + life : Infinity);
+    const sheetDue = ({ out, by, backed, since, replacedAt }: KnownSheet) => {
+      if (out) return alone && out.rank === 1 ? Infinity : out.at + life;
+      return Math.min(by && (backed || !alone) ? since + life : Infinity, replacedAt === undefined ? Infinity : replacedAt + life);
+    };
+    const due = Math.min(...known.devices.map(deviceDue), ...known.sheets.map(sheetDue));
+    if (due > now) break;
+    const ended = known.sheets.filter((sheet) => sheetDue(sheet) === due && (sheet.out || (sheet.replacedAt !== undefined && sheet.replacedAt + life === due)));
+    known = {
+      ...known,
+      devices: known.devices.filter((device) => !device.out || deviceDue(device) !== due).map((device) => (deviceDue(device) === due ? { id: device.id, order: device.order, since: device.since } : device)),
+      sheets: known.sheets.filter((sheet) => !ended.includes(sheet)).map((sheet) => {
+        if (sheetDue(sheet) !== due) return sheet;
+        const { by: _by, backed: _backed, ...settled } = sheet;
+        return settled;
+      }),
+      removed: union(known.removed, ended.map((sheet) => sheet.id)),
+    };
+    // From here on two devices are needed: the time for that starts now.
+    if (!alone && needsSecond(known, rules)) known = { ...known, confirmedAt: Math.max(known.confirmedAt, due) };
+  }
+  return known;
+}
+
+/** Who makes a list: one device, or two settled ones that both signed it. */
+interface Makers {
+  ids: string[];
+  /** Two of them: they outrank what this contact knows since the same time or later. */
+  pairOrder?: number;
+}
+const outranks = (makers: Makers, target: { order: number }) => makers.pairOrder !== undefined && target.order >= makers.pairOrder;
+
+/** `devices` with these put out. The time of the first one stays. */
+function putOut(devices: readonly KnownDevice[], which: (device: KnownDevice) => boolean, makers: Makers, now: number): KnownDevice[] {
+  return devices.map((device) => {
+    if (!which(device)) return device;
+    const rank = outranks(makers, device) ? 2 : 1;
+    if (device.out && device.out.rank >= rank) return device;
+    return { ...device, out: { at: device.out?.at ?? now, rank, by: makers.ids } };
+  });
+}
+
+/** A new sheet falls with the devices that named it, unless the list in force
+ * names it again: then it is new again, from that list's makers. */
+function sheetsAfter(known: KnownDevices, next: DeviceList | undefined, makers: Makers, order: number, now: number): KnownSheet[] {
+  // a device is never a sheet, whatever a list says: it keeps its own part
+  const named = next?.recovery !== undefined && !known.removed.includes(next.recovery) && !known.devices.some((device) => device.id === next.recovery) ? next.recovery : undefined;
+  const outOf = (id: string): DeviceOut | undefined => {
+    const device = known.devices.find((entry) => entry.id === id);
+    return device ? device.out : { at: now, rank: 1, by: makers.ids };
+  };
+  const backed = makers.pairOrder === undefined ? {} : { backed: true as const };
+  let sheets = known.sheets.map((sheet): KnownSheet => {
+    const outs = sheet.out || !sheet.by ? [] : sheet.by.map(outOf);
+    const fell = sheet.out ?? (outs.length && outs.every((out) => out !== undefined) ? { at: now, rank: Math.max(...outs.map((out) => out!.rank)) as 1 | 2, by: makers.ids } : undefined);
+    if (sheet.id !== named) {
+      const replaced = named !== undefined && sheet.replacedAt === undefined && outranks(makers, sheet);
+      return { ...sheet, ...(fell ? { out: fell } : {}), ...(replaced ? { replacedAt: now } : {}) };
+    }
+    if (fell) return { id: sheet.id, order, since: now, by: makers.ids, ...backed, ...(sheet.usedAt === undefined ? {} : { usedAt: sheet.usedAt }) };
+    if (makers.pairOrder === undefined) return sheet;
+    const { replacedAt: _replacedAt, ...kept } = sheet;
+    return sheet.by ? { ...kept, by: makers.ids, ...backed } : kept;
+  });
+  if (named !== undefined && !sheets.some((sheet) => sheet.id === named)) {
+    // one new sheet per device: the one it printed before goes
+    if (makers.pairOrder === undefined) sheets = sheets.filter((sheet) => !(sheet.by?.length === 1 && sheet.by[0] === makers.ids[0] && !sheet.out));
+    sheets.push({ id: named, order, since: now, by: makers.ids, ...backed });
+  }
+  return sheets;
+}
+
+/** Puts this list in force. `lifted`: removed devices its makers may bring back. */
+function enforce(known: KnownDevices, signed: SignedDeviceList, makers: Makers, now: number, rules: DeviceRules, lifted: readonly string[] = []): KnownDevices {
+  const { list } = signed;
+  const listed = idsOf(list);
+  const order = nextOrder(known);
+  const removed = union(known.removed.filter((id) => !lifted.includes(id)), list.removed);
+  const stays = (id: string) => listed.includes(id) && !removed.includes(id);
+  const devices = putOut(known.devices, (device) => !stays(device.id), makers, now).map((device): KnownDevice => {
+    if (!stays(device.id)) return device;
+    if (device.fresh && makers.pairOrder === undefined) return device.out ? { id: device.id, order, since: now, fresh: true } : device;
+    return { id: device.id, order: device.order, since: device.since };
+  });
+  for (const id of listed) {
+    if (stays(id) && !devices.some((device) => device.id === id)) devices.push({ id, order, since: now, ...(makers.pairOrder === undefined ? { fresh: true as const } : {}) });
+  }
+  const next = { ...known, devices, removed };
+  const confirmed = makers.pairOrder !== undefined || !needsSecond(known, rules);
+  return { signed, devices, sheets: sheetsAfter(next, list, makers, order, now), removed, confirmedAt: confirmed ? list.version : known.confirmedAt };
+}
+
+function dispute(known: KnownDevices, rank: 1 | 2, by: readonly string[], devices: readonly { id: string }[]): Applied {
+  const sides = union(devices.map((device) => device.id), by);
+  return { known: { ...known, disputed: { rank, sides } }, reason: "disputed", sides };
+}
+
+/** A recovery sheet's list. */
+function applySheet(known: KnownDevices, signed: SignedDeviceList, now: number, rules: DeviceRules): Applied {
+  const { list } = signed;
+  const sheet = known.sheets.find((entry) => entry.id === list.signer);
+  if (!sheet) return { known, reason: "unknown_signer" };
+  if (sheet.usedAt !== undefined && list.version <= sheet.usedAt && !ahead(sheet.usedAt, now)) return { known, reason: "older" };
+  if (!sheet.by) return { known: start(signed, now, { known, sheet }) };
+  // A new sheet says no more than the device that named it.
+  if (known.disputed) return { known, reason: "disputed", sides: known.disputed.sides };
+  if (sheet.out) return sheet.out.rank === 1 ? dispute(known, 1, sheet.out.by, sheet.by.map((id) => ({ id }))) : { known, reason: "removed", sides: sheet.out.by };
+  // From then on it answers with the devices it brought in. Without any, it
+  // stays with those that named it: a list cannot hand it to somebody else.
+  const brought = idsOf(list).filter((id) => !known.removed.includes(id) && !known.devices.some((device) => device.id === id));
+  const next = enforce(known, signed, { ids: union(brought, sheet.by) }, now, rules);
+  return { known: { ...next, sheets: next.sheets.map((entry) => {
+    if (entry.id !== sheet.id) return entry;
+    return { ...sheet, ...(brought.length ? { by: brought } : {}), usedAt: list.version };
+  }) } };
+}
+
+/** A list by one device, or by two. */
+function applyDevice(known: KnownDevices, signed: SignedDeviceList, now: number, rules: DeviceRules): Applied {
+  const { list, second } = signed;
+  const current = known.signed.list;
+  const find = (id: string) => known.devices.find((device) => device.id === id);
+  const signer = find(list.signer);
+  if (!signer) {
+    const lastSheet = Math.max(-1, ...known.sheets.map((sheet) => sheet.usedAt ?? -1));
+    if ((list.recoveredAt ?? -1) < lastSheet) return { known, reason: "older" };
+    return { known, reason: known.removed.includes(list.signer) ? "removed" : "unknown_signer" };
+  }
+  const other = second && second.device !== list.signer && idsOf(list).includes(second.device) ? find(second.device) : undefined;
+  const pair: Makers | undefined = other && !other.fresh && !signer.fresh ? { ids: [signer.id, other.id], pairOrder: Math.max(signer.order, other.order) } : undefined;
+  const says = (ids: readonly string[]) => meet(ids, list.removed);
+  const targets = known.devices.filter((device) => list.removed.includes(device.id));
+
+  // Two devices, against the ones that put one of them out or that disagree.
+  if (pair) {
+    const outs = [signer, other!].filter((device) => device.out);
+    const against = [...(known.disputed?.sides ?? []), ...outs.flatMap((device) => device.out!.by)];
+    const settles = known.disputed?.rank !== 2 && outs.every((device) => device.out!.rank === 1 && says(device.out!.by))
+      && targets.every((device) => outranks(pair, device) || (known.removed.includes(device.id) && !against.includes(device.id)));
+    if (known.disputed ? settles && says(known.disputed.sides) : outs.length && settles) {
+      const lifted = known.devices.filter((device) => device.out?.rank === 1 && idsOf(list).includes(device.id) && says(device.out.by)).map((device) => device.id);
+      return { known: enforce(known, signed, pair, now, rules, lifted) };
+    }
+    if (!known.disputed && outs.some((device) => device.out!.rank === 2) && targets.some((device) => outranks(pair, device))) return dispute(known, 2, against, outs);
+  }
+  if (known.disputed) return { known, reason: "disputed", sides: known.disputed.sides };
+
+  // One device that was put out: renewing is no answer to that, removing a
+  // device this contact still knows is.
+  if (signer.out) {
+    if (signer.out.rank === 1 && targets.length) return dispute(known, 1, signer.out.by, [signer]);
+    return { known, reason: "removed", sides: signer.out.by };
+  }
+
+  // a second device that was only left out is back with this list
+  const makers: Makers = pair && !(other!.out && known.removed.includes(other!.id)) ? pair : { ids: [signer.id] };
+  const same = listId(list) === listId(current);
+  if (same && makers.pairOrder === undefined) return { known };
+  const versions = ahead(current.version, now) ? 1 : list.version - current.version || (listId(list) > listId(current) ? 1 : -1);
+  // A list that removes a device still accepted comes after the one in force,
+  // whatever the versions, and what it leaves out is out with it.
+  const removes = targets.some((device) => !device.out);
+  if (same || removes || versions > 0) {
+    const inForce = known.devices.filter((device) => !device.out && idsOf(current).includes(device.id));
+    if (removes || inForce.every((device) => idsOf(list).includes(device.id))) return { known: enforce(known, signed, makers, now, rules) };
+    return { known: noteRemovals(known, list, makers, now), reason: "incomplete" };
+  }
+  return { known: noteRemovals(known, list, makers, now), reason: list.version === current.version ? "conflict" : "older" };
+}
+
+/** The removals of a list that is not taken: they count all the same. */
+function noteRemovals(known: KnownDevices, list: DeviceList, makers: Makers, now: number): KnownDevices {
+  const devices = putOut(known.devices, (device) => list.removed.includes(device.id), makers, now);
+  const next = { ...known, devices, removed: union(known.removed, list.removed) };
+  return { ...next, sheets: sheetsAfter(next, undefined, makers, 0, now) };
+}
+
+/** Bounded, and the devices known for longest are the last to be forgotten. */
+function bounded(known: KnownDevices): KnownDevices {
+  let { devices, sheets, removed } = known;
+  if (devices.length > KEPT.devices) {
+    const excess = new Set(devices.filter((device) => device.out).sort((a, b) => b.order - a.order).slice(0, devices.length - KEPT.devices));
+    devices = devices.filter((device) => !excess.has(device));
+  }
+  if (sheets.length > KEPT.sheets) {
+    const spare = sheets.filter((sheet) => sheet.id !== known.signed.list.recovery).sort((a, b) => Number(!!b.by) - Number(!!a.by) || b.order - a.order);
+    const excess = new Set(spare.slice(0, sheets.length - KEPT.sheets));
+    sheets = sheets.filter((sheet) => !excess.has(sheet));
+  }
+  if (removed.length > KEPT.removed) removed = removed.slice(-KEPT.removed);
+  return { ...known, devices, sheets, removed };
+}
+
+/** One list over what is known. The same `known` back: nothing changed. */
+export function applyList(saved: KnownDevices | undefined, signed: SignedDeviceList, now: number, rules: DeviceRules): Applied {
+  const { list } = signed;
+  if (ahead(list.version, now)) return { ...(saved ? { known: saved } : {}), reason: "clock_ahead" };
+  if (!saved) return { known: start(signed, now) };
+  const known = settle(saved, now, rules);
+  const same = listId(list) === listId(known.signed.list) && !signed.second;
+  const applied: Applied = same && !known.disputed ? { known } : madeBySheet(list) ? applySheet(known, signed, now, rules) : applyDevice(known, signed, now, rules);
+  const kept = bounded(settle(applied.known ?? known, now, rules));
+  return { ...applied, known: canonicalJson(kept) === canonicalJson(saved) ? saved : kept };
+}
+
+export type DeviceVerdict = "ok" | "not_listed" | "expired" | "disputed";
+
+/** Whether this device speaks for the person at this moment. */
+export function deviceVerdict(saved: KnownDevices, deviceId: string, now: number, rules: DeviceRules): DeviceVerdict {
+  const known = settle(saved, now, rules);
+  if (known.disputed) return "disputed";
+  const { list } = known.signed;
+  const listed = list.devices.find((device) => device.id === deviceId);
+  if (!listed || !known.devices.some((device) => device.id === deviceId && !device.out)) return "not_listed";
+  const from = needsSecond(known, rules) ? Math.min(known.confirmedAt, list.version) : list.version;
+  return !ahead(from, now) && now < Math.min(listed.expiresAt, from + rules.deviceLifeMs) ? "ok" : "expired";
+}

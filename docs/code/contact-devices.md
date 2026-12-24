@@ -46,13 +46,15 @@ longer than either of them. Against an older one they count as one.
 
 1. A settled sheet's list comes after every device's list. Between two sheets,
    the one this contact has known longer; for one sheet, its highest version.
-2. A list whose author was removed by name gives way to the list that says so,
-   whatever the versions.
+2. A list that removes a device still accepted comes after the one in force,
+   whatever the versions. What it leaves out is out with it, until a device in
+   force lists it again.
 3. Otherwise the higher version, then the higher digest.
 
 A removal counts even in a list that is not the one in force. A list that names
 a removed device is taken without that device, and the answer says which
-(`without`).
+(`without`). An answer to a device that was put out names who did it (`sides`):
+its own removal must name one of them.
 
 ## Invariants
 
@@ -63,8 +65,9 @@ Tested on random sequences in `server/contacts/device-rules.property.test.ts`.
    settled devices together (against the one that removed it) or a settled sheet
    bring it back.
 2. **The right to answer.** A device this contact knew, not out or out for less
-   than a window, can always end the access of any device that is not backed by
-   two older ones: its removal list is never refused without effect.
+   than a window, can always end the access of the devices it names, unless two
+   devices at least as old as it put it out: its removal list is never refused
+   without effect. Two devices together can, against any two.
 3. **The window does not slide.** It starts when the device is first put out.
    No later change by anyone starts it again or shortens it.
 4. **A sheet is never replaced by one device,** nor by devices this contact has
@@ -85,15 +88,19 @@ Tested on random sequences in `server/contacts/device-rules.property.test.ts`.
   comparison of the codes (#10244, which must start the device list over).
 - Learn a removal that never arrives. With `renewalNeedsSecondDevice` off, a
   computer that holds the person key renews itself until then.
-- Go back past the window. A device put out for a whole window without an answer,
-  or a sheet printed by a device nobody removed for a whole window, is settled.
-  An older sheet still comes first.
+- Go back past the window. Once a device was put out for a whole window without
+  an answer, or a sheet was named for a whole window by a device nobody removed,
+  that change stands. An older sheet still comes first.
+- Give one device the last word against two as old as it. It takes the sheet, or
+  another two.
+- Name for its owner a device they never heard of. The answer does (`sides`).
 - Replace a lost sheet with one device. A new sheet works beside the old one,
   which stays good until two devices as old as it replace it, or the codes are
   compared again. Using a sheet cancels the ones this contact learned after it.
-- Give the same dispute in every order. The devices removed are the same in any
-  order; whether a late answer opens a dispute depends on what came before. The
-  difference is only between closed and more closed for the device removed.
+- Open the same dispute in every order. A device the person removed is out in
+  any order; whether a late answer closes the person's other devices too depends
+  on what came before it. And a late removal puts its own, older list in force
+  until the current one is sent again.
 
 ## Limits
 

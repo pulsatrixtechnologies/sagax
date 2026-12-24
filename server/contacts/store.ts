@@ -20,7 +20,9 @@ import {
   BOT_TO_BOT,
   CONTACT_LEVELS,
   DEVICE_LIST_REFUSALS,
+  CONTACT_RULES,
   contactAccess,
+  hasAccess,
   isActiveContact,
   isContactId,
   MODEL_HOURS,
@@ -33,13 +35,15 @@ import {
   type ContactChoicesPatch,
   type ContactLevel,
   type ContactLevelChoices,
+  type ContactRules,
   type DeviceListReceipt,
 } from "../../shared/contacts.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { AVATAR_VERSION_REGEX, isPrincipalId } from "../auth/principals.ts";
 import { readAtRestTextSync } from "../encryption/content-at-rest.ts";
 import { principalDir } from "../people/principal-dir.ts";
-import { acceptDeviceLists, checkDevice, knownDevicesSchema, type DeviceListAnswer, type DeviceVerdict } from "./device-list.ts";
+import { acceptDeviceLists, checkDevice, knownDevicesSchema, type DeviceListAnswer } from "./device-list.ts";
+import type { DeviceVerdict } from "./device-rules.ts";
 
 export const CONTACTS_FILE = "contacts.json";
 
@@ -120,6 +124,8 @@ const receipt = z.object({
   version: at.optional(),
   id: z.string().regex(/^[A-Za-z0-9_-]{43}$/).optional(),
   refused: z.enum(DEVICE_LIST_REFUSALS).optional(),
+  without: z.array(keyId).max(1000).optional(),
+  sides: z.array(keyId).max(1000).optional(),
 });
 const contact = z.object({
   id: keyId,
@@ -169,10 +175,12 @@ const notFound = () => new ContactError("not_found", "This contact does not exis
 export class ContactStore {
   private readonly dataDir: string;
   private readonly now: () => number;
+  private readonly rules: ContactRules;
 
-  constructor(dataDir: string, now: () => number = Date.now) {
+  constructor(dataDir: string, now: () => number = Date.now, rules: ContactRules = CONTACT_RULES) {
     this.dataDir = dataDir;
     this.now = now;
+    this.rules = rules;
   }
 
   /** Every contact of this owner, removed and blocked ones included
@@ -199,7 +207,7 @@ export class ContactStore {
   access(ownerId: string, contactId: string): ContactAccess | null {
     const data = this.read(ownerId);
     const found = data.contacts.find((entry) => entry.id === contactId);
-    return found ? contactAccess(found, data.levels) : null;
+    return found ? contactAccess(found, data.levels, this.rules) : null;
   }
 
   /** Keeps a new contact. Meeting in person is the comparison itself; a link
@@ -269,7 +277,7 @@ export class ContactStore {
   noteDeviceLists(ownerId: string, contactId: string, offered: readonly unknown[]): DeviceListAnswer {
     const known = this.get(ownerId, contactId);
     if (!known || !isActiveContact(known)) throw notFound();
-    const answer = acceptDeviceLists(contactId, known.devices, offered, this.now());
+    const answer = acceptDeviceLists(contactId, known.devices, offered, this.now(), this.rules);
     const kept = answer.known;
     if (kept && kept !== known.devices) this.edit(ownerId, contactId, (entry) => { entry.devices = kept; });
     return answer;
@@ -286,11 +294,12 @@ export class ContactStore {
   }
 
   /** Whether a device may open the link as this contact: the contact has an
-   * access at all, and the device is on their list, not expired, not disputed. */
+   * access at all (hasAccess), and the device is on their list, not expired,
+   * not disputed. */
   checkDevice(ownerId: string, contactId: string, deviceId: string): DeviceVerdict {
     const known = this.get(ownerId, contactId);
-    if (!known?.devices || !isActiveContact(known)) return "not_listed";
-    return checkDevice(known.devices, deviceId, this.now());
+    if (!known?.devices || !hasAccess(known, this.rules)) return "not_listed";
+    return checkDevice(known.devices, deviceId, this.now(), this.rules);
   }
 
   /** Closes every access at once and keeps the record. */

@@ -91,11 +91,16 @@ export const LEVEL_DEFAULTS: Record<ContactLevel, Required<Omit<ContactChoices, 
   friend: { modelHours: "always", botToBot: "allow", relay: true },
 };
 
+/** How many devices a person has, at most: listed at one time, and listed and
+ * removed together. Past that a new one is refused with a sentence; removing
+ * one always works (server/contacts/keys.ts). */
+export const DEVICE_LIMITS = { listed: 200, total: 1000 } as const;
+
 /** Three choices still open to the owner's answer. Each is read in one place,
  * so that an answer changes one line here. */
 export interface ContactRules {
-  /** How long a device is accepted without being renewed (DEVICE_LIFE_MS in
-   * server/contacts/device-list.ts). */
+  /** How long a device is accepted without being renewed. Also the window in
+   * which a device that was put out may answer (docs/code/contact-devices.md). */
   deviceLifeMs: number;
   /** For a person who has several devices, a contact also wants a second one
    * to sign within that time: a computer alone cannot renew itself for ever. */
@@ -126,8 +131,8 @@ export interface DeviceList {
   /** Always higher in a newer list. */
   version: number;
   devices: ListedDevice[];
-  /** Every device ever taken off the list. Said, not only left out: a removal
-   * that arrives late still counts. */
+  /** Every device taken off since the first list, or since the last recovery
+   * sheet. Said, not only left out: a removal that arrives late still counts. */
   removed: string[];
   /** Public half of the key printed on the person's recovery sheet. */
   recovery?: string;
@@ -146,18 +151,58 @@ export interface SignedDeviceList {
   second?: { device: string; signature: string };
 }
 
+/** A device put out: removed by name, or left off a list that removes another. */
+export interface DeviceOut {
+  /** The first time it was put out. It may answer for one window from then. */
+  at: number;
+  /** 1: by one device. 2: by two devices this contact knew at least as long. */
+  rank: 1 | 2;
+  /** Who did it: an answer names one of them. */
+  by: string[];
+}
+
+/** A device a contact knows (docs/code/contact-devices.md, States). */
+export interface KnownDevice {
+  id: string;
+  /** In what order this contact came to know its keys: lower is longer. */
+  order: number;
+  /** The reader's own clock then. */
+  since: number;
+  /** Put on the list by one device alone, less than a window ago. */
+  fresh?: true;
+  out?: DeviceOut;
+}
+
+/** The public half of a recovery sheet a contact knows. */
+export interface KnownSheet {
+  id: string;
+  order: number;
+  since: number;
+  /** New: the devices that named it. Absent once it is settled. */
+  by?: string[];
+  /** New, and named by two devices. */
+  backed?: true;
+  /** Version of the last list it made: an older one is a copy. */
+  usedAt?: number;
+  /** Two devices named another sheet in its place: it ends one window later. */
+  replacedAt?: number;
+  out?: DeviceOut;
+}
+
 /** What a contact keeps about a person's devices. */
 export interface KnownDevices {
   /** The list in force. */
   signed: SignedDeviceList;
-  /** Who could make a list before the last changes. For the life of a device,
-   * they can still contradict a change that one device made alone. */
-  before?: { devices: string[]; recovery?: string; recoveredAt?: number; since: number };
-  /** Last time two devices, or the sheet, stood behind the list. */
+  /** The devices on it that count, and those put out less than a window ago. */
+  devices: KnownDevice[];
+  sheets: KnownSheet[];
+  /** Every device removed by name, whichever list said so. */
+  removed: string[];
+  /** Last time two devices, or a sheet, stood behind the list. */
   confirmedAt: number;
-  /** Two devices removed each other: none is accepted until the sheet, or two
-   * devices together, say which. */
-  disputed?: true;
+  /** Equals removed each other: no device is accepted until something above
+   * them says which stays. */
+  disputed?: { rank: 1 | 2; sides: string[] };
 }
 
 /** Why a list was not taken. */
@@ -176,7 +221,7 @@ export const DEVICE_LIST_REFUSALS = [
   "clock_ahead",
   /** leaves a device out without saying it is removed */
   "incomplete",
-  /** two devices removed each other */
+  /** devices removed each other, and nothing above them settled it */
   "disputed",
 ] as const;
 export type DeviceListRefusal = (typeof DEVICE_LIST_REFUSALS)[number];
@@ -185,9 +230,14 @@ export type DeviceListRefusal = (typeof DEVICE_LIST_REFUSALS)[number];
  * and why they did not take the last one. */
 export interface DeviceListReceipt {
   version?: number;
-  /** Digest of that list (listId in server/contacts/device-list.ts). */
+  /** Digest of that list (listId in server/contacts/device-rules.ts). */
   id?: string;
   refused?: DeviceListRefusal;
+  /** Keys on that list this contact does not accept: removed devices, or a
+   * recovery sheet that was replaced. */
+  without?: string[];
+  /** With `removed` and `disputed`: the devices an answer has to name. */
+  sides?: string[];
 }
 
 /** How the two people came to be contacts. */
@@ -274,6 +324,12 @@ function patchMap<V>(current: Record<string, V> | undefined, patch: Record<strin
   return merged.length ? Object.fromEntries(merged) : undefined;
 }
 
+/** Whether this contact may do anything at all: not removed, not blocked, and,
+ * if the rules say so, codes compared for someone added by link. */
+export function hasAccess(contact: Contact, rules: Pick<ContactRules, "linkAccessBeforeCode"> = CONTACT_RULES): boolean {
+  return isActiveContact(contact) && (rules.linkAccessBeforeCode || contact.origin.via !== "link" || contact.verifiedAt !== undefined);
+}
+
 /** What this contact may do: the contact's exceptions, over the owner's
  * choices for the level, over the defaults. Null for someone removed or
  * blocked (and, if the rules say so, for someone added by link until the codes
@@ -282,8 +338,7 @@ function patchMap<V>(current: Record<string, V> | undefined, patch: Record<strin
  * It says what the owner chose, not that a bot still exists, is still theirs,
  * or that its organization lets it out: whoever opens the door checks those. */
 export function contactAccess(contact: Contact, levels: ContactLevelChoices, rules: Pick<ContactRules, "linkAccessBeforeCode"> = CONTACT_RULES): ContactAccess | null {
-  if (!isActiveContact(contact)) return null;
-  if (!rules.linkAccessBeforeCode && contact.origin.via === "link" && contact.verifiedAt === undefined) return null;
+  if (!hasAccess(contact, rules)) return null;
   const level = levels[contact.level] ?? {};
   const own = contact.exceptions;
   const base = { ...LEVEL_DEFAULTS[contact.level], ...level, ...own };

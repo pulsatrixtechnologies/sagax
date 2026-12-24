@@ -13006,6 +13006,8 @@
   "serverError.notChannelEditor": "Only an owner or an admin can change who is in a channel.",
   "serverError.threadBusy": "The bot is already working here. Interrupt it, or wait for it to finish.",
   "serverError.threadLimit": "This bot has reached its limit of parallel threads. Wait for one to finish.",
+  "serverError.tooManyDevices": "You have 200 devices, the most your contacts accept. Remove one before you add another.",
+  "serverError.tooManyRemoved": "You added and removed 1000 devices, the most your contacts keep count of. Your recovery sheet starts a new count.",
   "serverError.approvalDesktopRequired": "This approval level needs the desktop app's permission flow. Use the bot creation dialog, or choose Ask or Auto.",
   "serverError.misuseBlocked": "This request was refused by the Sagax security policy. Ask again without that action.",
   "serverError.misuseApprovalRequired": "This request needs a security authorization. An admin can grant it in Perspicax with the role meant for defensive work.",

@@ -645,7 +645,11 @@ function QuestionBody({
         <div role="alert" className="mt-2 text-[12.5px] leading-snug text-danger">{t("question.answerFailed")}</div>
       )}
       {!forOther && showSend && (
-        <SheetSend label={single ? t("question.submit") : t("question.submitAll")} disabled={!complete} onClick={submit} />
+        // #10167: a field that came back makes the pinned card scroll: its
+        // send stays at the lower edge, as a form's actions do
+        <div className={cn(embedded && "sticky bottom-0 z-10 -mb-1 bg-composer pb-1")}>
+          <SheetSend label={single ? t("question.submit") : t("question.submitAll")} disabled={!complete} onClick={submit} />
+        </div>
       )}
     </QuestionSheet>
   );

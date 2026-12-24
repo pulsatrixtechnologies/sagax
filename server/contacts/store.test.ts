@@ -10,9 +10,11 @@ import { ContactError, ContactStore, CONTACTS_FILE, type NewContact } from "./st
 
 const ROBIN = "pr_00000000-0000-4000-8000-000000000001";
 const ZARA = "pr_00000000-0000-4000-8000-000000000002";
-const ADA = "ada-key-0123456789abcdef";
-const NIMBUS = "nimbus-key-0123456789abcdef";
-const COSMO = "cosmo-key-0123456789abcdef";
+/** A key id that starts with these words: 32 bytes, 43 characters. */
+const key = (words: string) => `${words.padEnd(42, "_")}A`;
+const ADA = key("-ada");
+const NIMBUS = key("nimbus");
+const COSMO = key("cosmo");
 const ATLAS = "11111111-1111-4111-8111-111111111111";
 const IRIS = "22222222-2222-4222-8222-222222222222";
 const MODEL = "desk11434::qwen3:8b";
@@ -69,7 +71,7 @@ describe("a level is a starting point", () => {
 
   it("starts from the defaults of each level, all of them adjustable", () => {
     for (const level of ["acquaintance", "colleague", "friend"] as const) {
-      const id = `${level}-0123456789abcdef`;
+      const id = key(level);
       store.add(ROBIN, person(id, level, level));
       expect(store.access(ROBIN, id)).toEqual({ bots: [], models: [], ...LEVEL_DEFAULTS[level] });
       store.setLevelChoices(ROBIN, level, { botToBot: "ask_first", relay: true, modelHours: "evening" });
@@ -123,7 +125,7 @@ describe("contacts belong to one owner", () => {
     expect(store.blockedStrangers(ZARA)).toEqual([]);
     expect(store.get(ZARA, ADA)).toBeUndefined();
     expect(store.access(ZARA, ADA)).toBeNull();
-    for (const [index, run] of every(ZARA, ADA).entries()) expect(codeOf(run)).toBe(codeOf(every(ZARA, "unknown-key-0123456789")[index]!));
+    for (const [index, run] of every(ZARA, ADA).entries()) expect(codeOf(run)).toBe(codeOf(every(ZARA, key("unknown"))[index]!));
     for (const run of every(ZARA, ADA)) expect(codeOf(run)).toBe("not_found");
     expect(readFileSync(fileOf(ROBIN), "utf8")).toBe(before);
     expect(existsSync(fileOf(ZARA))).toBe(false);
@@ -247,6 +249,13 @@ describe("removing and blocking", () => {
     expect(store.add(ROBIN, person(COSMO, "Cosmo", "acquaintance")).id).toBe(COSMO);
   });
 
+  it("a blocked key does not come back under another spelling of the same bytes", () => {
+    store.block(ROBIN, { id: COSMO, name: "Cosmo" });
+    const other = `${COSMO.slice(0, 42)}B`;
+    expect(Buffer.from(other, "base64url")).toEqual(Buffer.from(COSMO, "base64url"));
+    expect(codeOf(() => store.add(ROBIN, person(other, "Cosmo", "friend")))).toBe("invalid_contact");
+  });
+
   it("refuses the same person twice", () => {
     expect(codeOf(() => store.add(ROBIN, person(ADA, "Ada", "acquaintance")))).toBe("already_contact");
     expect(store.get(ROBIN, ADA)?.level).toBe("friend");
@@ -310,7 +319,7 @@ describe("what a record says", () => {
   });
 
   it("refuses what is not a contact", () => {
-    for (const bad of [person("short", "Ada", "friend"), person("192.168.1.20:8080/abcdef", "Ada", "friend"), person(ADA, " ‮\n", "friend"), person(ADA, "A".repeat(201), "friend"), person(ADA, "Ada", "family" as ContactLevel)]) {
+    for (const bad of [person("short", "Ada", "friend"), person("192.168.1.20:8080".padEnd(43, "A"), "Ada", "friend"), person(`${ADA}A`, "Ada", "friend"), person(ADA, " ‮\n", "friend"), person(ADA, "A".repeat(201), "friend"), person(ADA, "Ada", "family" as ContactLevel)]) {
       expect(codeOf(() => store.add(ROBIN, bad))).toBe("invalid_contact");
     }
     expect(existsSync(fileOf(ROBIN))).toBe(false);

@@ -21,6 +21,7 @@ import {
   CONTACT_LEVELS,
   contactAccess,
   isActiveContact,
+  isContactId,
   MODEL_HOURS,
   MODEL_SHARES,
   patchContactChoices,
@@ -69,8 +70,9 @@ export class ContactError extends Error {
   }
 }
 
-// Ids start with a letter or a digit: `__proto__` is never a key of a map.
-const keyId = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{15,127}$/);
+const keyId = z.string().refine(isContactId);
+// These two name the entries of a map: they start with a letter or a digit, so
+// `__proto__` is never one.
 const botId = z.string().regex(/^[A-Za-z0-9][\w-]{0,127}$/);
 const modelRef = z.string().regex(/^[A-Za-z0-9][\w./:@+-]{0,299}$/);
 const at = z.number().int().nonnegative();

@@ -12,6 +12,15 @@
 //   holds how it is shared, never which model answers. The model refs below
 //   are the local models the owner lends, a different thing.
 
+/** A person's key id: 32 bytes in base64url, 43 characters. The last one holds
+ * four bits, so only sixteen characters are possible there: one key has one
+ * spelling, and a blocked key cannot come back under another. */
+const CONTACT_ID = /^[A-Za-z0-9_-]{42}[AEIMQUYcgkosw048]$/;
+
+export function isContactId(value: unknown): value is string {
+  return typeof value === "string" && CONTACT_ID.test(value);
+}
+
 export const CONTACT_LEVELS = ["acquaintance", "colleague", "friend"] as const;
 export type ContactLevel = (typeof CONTACT_LEVELS)[number];
 
@@ -109,7 +118,8 @@ export interface ContactOffers {
 }
 
 export interface Contact {
-  /** Key id of the other person. Never an address, a name or a device. */
+  /** Key id of the other person (isContactId). Never an address, a name or a
+   * device. */
   id: string;
   card: ContactCard;
   level: ContactLevel;

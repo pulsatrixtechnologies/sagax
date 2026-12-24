@@ -11,7 +11,7 @@
 // composer or, outside chat, in the card itself. A set of questions
 // gets one tab each and a single send. Once
 // answered the card stays, showing what was chosen.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { Check } from "lucide-react";
 import { api, type Bot, type Message, type OptionCardData } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
@@ -209,6 +209,46 @@ type QuestionCardProps = {
   onCollapse?: () => void;
 };
 
+/** #10167: the answers being chosen, kept per request so they come back with
+ * their card, and forgotten once it takes no answer. */
+function useKeptDrafts(threadId: string, card: Message["card"], form: boolean) {
+  const draftKey = card?.requestId ? `${threadId}:${card.requestId}` : undefined;
+  const [kept] = useState(() => readQuestionDraft<Draft>(draftKey));
+  const [drafts, setDrafts] = useState<Record<number, Draft>>(() => (form ? {} : kept?.drafts ?? {}));
+  const [active, setActive] = useState(() => (form ? 0 : kept?.at ?? 0));
+  useEffect(() => {
+    if (!form && Object.keys(drafts).length) keepQuestionDraft(draftKey, { drafts, at: active });
+  }, [form, draftKey, drafts, active]);
+  // closed while this page was away: the card drawn from history says so
+  useEffect(() => {
+    forgetClosedQuestionDraft(threadId, card);
+  }, [threadId, card]);
+  return { draftKey, kept, drafts, setDrafts, active, setActive };
+}
+
+/** The card's own field for an answer in words. What will be sent is on screen
+ * (#10167): words kept from before a reload or a refused send, or sent from the
+ * composer to a set, show in their field with the row marked. Only a field the
+ * person opened takes the focus, never one that came back. */
+function useOwnField(sheet: RefObject<HTMLDivElement | null>, index: number, question: AskQuestion | undefined, draft: Draft | undefined) {
+  const [opened, setOpened] = useState<Record<number, "field" | "composer" | false>>({});
+  const openedField = opened[index] === "field";
+  const holdsWords = Boolean(question?.options.length && draft?.other && draft.custom.trim());
+  useLayoutEffect(() => {
+    if (openedField) sheet.current?.querySelector<HTMLTextAreaElement>("[data-question-field]")?.focus();
+  }, [sheet, index, openedField]);
+  return { opened, setOpened, localField: openedField || holdsWords };
+}
+
+function RememberTarget({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) {
+  return (
+    <label className="mt-2 flex cursor-pointer items-center gap-2 px-1 text-[12.5px] text-ink-secondary">
+      <input type="checkbox" checked={checked} onChange={(event) => onChange(event.target.checked)} data-page-target-remember="" className="size-3.5 rounded border-ink/20" />
+      <span>{t("pageTarget.alwaysUse")}</span>
+    </label>
+  );
+}
+
 // A new request on the same message starts with fresh drafts and focus ownership.
 export function QuestionCard(props: QuestionCardProps) {
   return <CardRecordWords copies={props.message.card?.recordTexts}><QuestionBody key={JSON.stringify([props.threadId, props.message.card?.requestId])} {...props} /></CardRecordWords>;
@@ -236,20 +276,8 @@ function QuestionBody({
     () => localizedPageTargetQuestions(card?.questionRequest?.questions ?? [], card ?? { title: "", subtitle: "", options: [] }),
     [card],
   );
-  // #10167: what was already chosen on this request comes back with its card
-  const draftKey = card?.requestId ? `${threadId}:${card.requestId}` : undefined;
-  const [kept] = useState(() => readQuestionDraft<Draft>(draftKey));
   const form = isFormCard(questions);
-  const [drafts, setDrafts] = useState<Record<number, Draft>>(() => (form ? {} : kept?.drafts ?? {}));
-  const [active, setActive] = useState(() => (form ? 0 : kept?.at ?? 0));
-  useEffect(() => {
-    if (!form && Object.keys(drafts).length) keepQuestionDraft(draftKey, { drafts, at: active });
-  }, [form, draftKey, drafts, active]);
-  // closed while this page was away: the card drawn from history says so
-  useEffect(() => {
-    forgetClosedQuestionDraft(threadId, card);
-  }, [threadId, card]);
-  const [opened, setOpened] = useState<Record<number, "field" | "composer" | false>>({});
+  const { draftKey, kept, drafts, setDrafts, active, setActive } = useKeptDrafts(threadId, card, form);
   const [hasComposer, setHasComposer] = useState(false);
   // The server settles the card, but only after a round trip. Holding the
   // sent answer here closes the window where the buttons are still live.
@@ -262,19 +290,10 @@ function QuestionBody({
   const [rememberTarget, setRememberTarget] = useState(false);
   const sheet = useRef<HTMLDivElement>(null);
   const currentIndex = Math.min(active, questions.length - 1);
-  const openedField = opened[currentIndex] === "field";
-  // #10167: what will be sent is on screen. Words of their own, kept from
-  // before a reload or a refused send, or sent from the composer to a set,
-  // show in their field with the row marked.
-  const holdsWords = Boolean(questions[currentIndex]?.options.length && drafts[currentIndex]?.other && drafts[currentIndex]?.custom.trim());
-  const localField = openedField || holdsWords;
+  const { opened, setOpened, localField } = useOwnField(sheet, currentIndex, questions[currentIndex], drafts[currentIndex]);
   useLayoutEffect(() => {
     setHasComposer(Boolean(composerForCard(sheet.current)));
   });
-  // only a field the person opened takes the focus, never one that came back
-  useLayoutEffect(() => {
-    if (openedField) sheet.current?.querySelector<HTMLTextAreaElement>("[data-question-field]")?.focus();
-  }, [currentIndex, openedField]);
   const cancel = useRef<(() => void) | undefined>(undefined);
   const returnFocus = () => {
     cancel.current?.();
@@ -606,18 +625,7 @@ function QuestionBody({
         <SheetChoices draftId={draftId} choices={choices} picked={picked} multi={multi} ariaLabel={current.question} onPick={choose} />
       )}
 
-      {card.pageTargetChoice && !settled && (
-        <label className="mt-2 flex cursor-pointer items-center gap-2 px-1 text-[12.5px] text-ink-secondary">
-          <input
-            type="checkbox"
-            checked={rememberTarget}
-            onChange={(event) => setRememberTarget(event.target.checked)}
-            data-page-target-remember=""
-            className="size-3.5 rounded border-ink/20"
-          />
-          <span>{t("pageTarget.alwaysUse")}</span>
-        </label>
-      )}
+      {card.pageTargetChoice && !settled && <RememberTarget checked={rememberTarget} onChange={setRememberTarget} />}
 
       {!forOther && freeText && fieldOpen && (
         <SheetField

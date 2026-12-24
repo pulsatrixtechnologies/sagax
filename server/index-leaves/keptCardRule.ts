@@ -9,6 +9,14 @@ export type Host = Record<string, any>;
 
 interface Candidate { tool: string; scope: Record<string, string>; from?: OwnerRule["from"] }
 
+/** The rule among those that answers what a card asks. `outside`: a text or an email asked it. `exact`: the candidate
+ * narrowed to that request, when it is known; else only a rule kept in the person's own turns that says so may answer. */
+export function keptRuleFor(rules: readonly OwnerRule[], candidate: Candidate, outside: boolean, exact: Candidate | undefined = candidate.from === "unproven" ? candidate : undefined): OwnerRule | undefined {
+  const own = beforeNarrowed(candidate);
+  return (outside && exact ? rules.find((rule) => rule.from === "unproven" && ruleCoversExactScope(rule, exact.tool, exact.scope)) : undefined)
+    ?? rules.find((rule) => rule.from !== "unproven" && (!outside || answersOutside(rule)) && ruleCoversExactScope(rule, own.tool, own.scope));
+}
+
 export function createKeptCardRule(getHost: () => Host) {
   /** 2026-10-19 ("Toujours permettre" on every card): the Always allow the person who answers this bot's cards kept for a
    * card that is not an engine's own tool call (a held action, a send, a proposal), the very same scope key for key; none
@@ -24,11 +32,9 @@ export function createKeptCardRule(getHost: () => Host) {
     if (classes.length && host.securityKeys.required(answerer, [...classes], answerer).length) return undefined;
     const source: string | null = host.botmailConfined.askedBy(threadId);
     const rules: OwnerRule[] = host.ownerApprovals.rulesOf(answerer, bot.id).filter((rule: OwnerRule) => rule.botId === bot.id);
-    const own = beforeNarrowed(candidate);
-    const ofTheirTurns = rules.find((rule) => rule.from !== "unproven" && (source === null || answersOutside(rule)) && ruleCoversExactScope(rule, own.tool, own.scope));
-    if (source === null) return ofTheirTurns;
-    const asked: Candidate | undefined = candidate.from === "unproven" ? candidate : saysAll(candidate) ? exactCandidate({ description: "", ...candidate }, null, source) : openCard(host, threadId, candidate.tool);
-    return (asked && rules.find((rule) => rule.from === "unproven" && ruleCoversExactScope(rule, asked.tool, asked.scope))) ?? ofTheirTurns;
+    if (source === null) return keptRuleFor(rules, candidate, false);
+    const asked = candidate.from === "unproven" ? candidate : saysAll(candidate) ? exactCandidate({ description: "", ...candidate }, null, source) : openCard(host, threadId, candidate.tool);
+    return keptRuleFor(rules, candidate, true, asked);
   }
 
   /** What the card of that kind still open there offers to keep. */

@@ -221,7 +221,9 @@ const SCENARIOS: Array<[string, Scenario]> = [
   }],
 
   ["a redirect to an unusable address keeps its own message, not retryable", async (mod) => {
-    const { open } = transport({ "https://data.example.com/a.csv": () => reply(302, { location: "not a url" }) });
+    // "://x" is the location that fails to resolve against the base; a mere
+    // relative string with spaces is a valid redirect target
+    const { open } = transport({ "https://data.example.com/a.csv": () => reply(302, { location: "://x" }) });
     return await settled(mod.downloadGuarded("https://data.example.com/a.csv", target(), { resolver: PUBLIC, transport: open }), target());
   }],
 

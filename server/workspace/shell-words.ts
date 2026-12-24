@@ -6,8 +6,14 @@ export const ANY = "\u0001";
 /** Any part of one name: `*`, `?`, `[...]`. */
 export const ANY_NAME = "\u0002";
 
+/** A choice in braces, `{a,b}`, or the names a loop goes over: one word for each, once the word is whole. */
+const OPEN = "\u0003", OR = "\u0004", CLOSE = "\u0005";
+const CHOICES_MAX = 64;
+
 export interface ShellCommand {
   words: string[];
+  /** The shells it runs in, the outer one first: a `cd` in one says nothing of those around it. */
+  within: readonly number[];
   /** The files it is sent to. */
   into: string[];
   /** What it is given to read, written in the line itself. */
@@ -16,10 +22,29 @@ export interface ShellCommand {
   piped: boolean;
 }
 
-/** The commands of a line, those inside substitutions included. Null when it cannot be read (a quote left open). */
-export function readCommands(line: string): ShellCommand[] | null {
+/** The commands of a line, those inside substitutions included. Null when it cannot be read (a quote left open). `given`:
+ * what `$1`, `$2`... are worth in it. */
+export function readCommands(line: string, given: readonly string[] = []): ShellCommand[] | null {
   const out: ShellCommand[] = [];
-  return read(line.replaceAll(ANY_NAME, ANY), new Map([["PWD", "."], ["HOME", "~"]]), out, 0) ? out : null;
+  const vars = new Map<string, string>([["PWD", "."], ["HOME", "~"], ...given.map((word, at): [string, string] => [String(at + 1), word])]);
+  if (given.length) for (const all of ["@", "*"]) vars.set(all, given.length > 1 ? `${OPEN}${given.join(OR)}${CLOSE}` : given[0]!);
+  // eslint-disable-next-line no-control-regex
+  return read(line.replace(/[\u0002-\u0005]/g, ANY), vars, out, { depth: 0, within: [0], shells: { last: 0 } }) ? out : null;
+}
+
+/** A word with choices in it: each word it stands for. */
+function choices(word: string): string[] {
+  let words = [word];
+  for (;;) {
+    const next = words.flatMap((one) => {
+      // eslint-disable-next-line no-control-regex
+      const [whole, inside] = /\u0003([^\u0003\u0005]*)\u0005/.exec(one) ?? [];
+      return whole === undefined ? [one] : inside!.split(OR).map((part) => one.replace(whole, () => part));
+    });
+    if (next.length > CHOICES_MAX) return [ANY];
+    if (next.every((one, at) => one === words[at])) return words;
+    words = next;
+  }
 }
 
 /** Up to the bracket that closes the one before `from`; -1 when none does. */
@@ -37,9 +62,13 @@ function closing(text: string, from: string, to: string, start: number): number 
   return -1;
 }
 
-function read(text: string, vars: Map<string, string>, out: ShellCommand[], depth: number): boolean {
-  if (depth > 6) return false;
-  const fresh = (): ShellCommand => ({ words: [], into: [], piped: false });
+interface Shell { depth: number; within: number[]; shells: { last: number } }
+
+function read(text: string, vars: Map<string, string>, out: ShellCommand[], shell: Shell): boolean {
+  if (shell.depth > 6) return false;
+  const inner = (): Shell => ({ depth: shell.depth + 1, within: [...within, shell.shells.last += 1], shells: shell.shells });
+  let within = shell.within;
+  const fresh = (): ShellCommand => ({ words: [], within, into: [], piped: false });
   let command = fresh();
   let word = "";
   let begun = false;
@@ -49,36 +78,38 @@ function read(text: string, vars: Map<string, string>, out: ShellCommand[], dept
 
   const endWord = () => {
     if (!begun) return;
-    if (goes === "into") command.into.push(word);
-    else if (goes === "doc") command.doc = word;
+    if (goes === "into") command.into.push(...choices(word));
+    else if (goes === "doc") command.doc = choices(word)[0]!;
     else {
       const set = /^([A-Za-z_]\w*)=([\s\S]*)$/.exec(word);
-      if (set && command.words.every((one) => /^[A-Za-z_]\w*=/.test(one))) vars.set(set[1]!, vars.has(set[1]!) && vars.get(set[1]!) !== set[2] ? ANY : set[2]!);
-      command.words.push(word);
+      if (set && command.words.every((one) => /^[A-Za-z_]\w*=/.test(one))) vars.set(set[1]!, set[2]!);
+      command.words.push(...choices(word));
     }
     word = ""; begun = false; goes = "word";
   };
   const endCommand = (feeds = false) => {
     endWord();
+    const [loop, name, of, ...over] = command.words;
+    if (loop === "for" && of === "in" && over.length) vars.set(name!, over.length > 1 ? `${OPEN}${over.join(OR)}${CLOSE}` : over[0]!);
     command.piped = feeds;
     if (command.words.length || command.into.length || command.doc !== undefined) out.push(command);
     command = fresh();
   };
   /** The commands inside a text that is no command itself. */
-  const substitutions = (inside: string): boolean => !/\$\(|`/.test(inside) || read(`: "${inside.replaceAll("\"", "\\\"")}"`, new Map(vars), out, depth + 1);
+  const substitutions = (inside: string): boolean => !/\$\(|`/.test(inside) || read(`: "${inside.replaceAll("\"", "\\\"")}"`, new Map(vars), out, inner());
   /** `$...` or a backquote at `at`: what it is worth, and where it ends. Null: it cannot be read. */
   const expand = (at: number): { value: string; end: number } | null => {
     if (text[at] === "`") {
       let end = at + 1;
       while (end < text.length && text[end] !== "`") end += text[end] === "\\" ? 2 : 1;
-      return end < text.length && read(text.slice(at + 1, end).replace(/\\([`\\$])/g, "$1"), new Map(vars), out, depth + 1) ? { value: ANY, end } : null;
+      return end < text.length && read(text.slice(at + 1, end).replace(/\\([`\\$])/g, "$1"), new Map(vars), out, inner()) ? { value: ANY, end } : null;
     }
     const next = text[at + 1];
     if (next === "(") {
       const end = closing(text, "(", ")", at + 2);
       if (end < 0) return null;
       if (text[at + 2] === "(") return { value: "0", end };
-      return read(text.slice(at + 2, end), new Map(vars), out, depth + 1) ? { value: ANY, end } : null;
+      return read(text.slice(at + 2, end), new Map(vars), out, inner()) ? { value: ANY, end } : null;
     }
     if (next === "{") {
       const end = closing(text, "{", "}", at + 2);
@@ -91,7 +122,7 @@ function read(text: string, vars: Map<string, string>, out: ShellCommand[], dept
     const name = /^[A-Za-z_]\w*/.exec(text.slice(at + 1))?.[0];
     if (name) return { value: vars.get(name) ?? ANY, end: at + name.length };
     if (next !== undefined && /[?#$!]/.test(next)) return { value: "0", end: at + 1 };
-    if (next !== undefined && /[\d@*-]/.test(next)) return { value: ANY, end: at + 1 };
+    if (next !== undefined && /[\d@*-]/.test(next)) return { value: vars.get(next) ?? ANY, end: at + 1 };
     return { value: "$", end: at };
   };
 
@@ -128,17 +159,19 @@ function read(text: string, vars: Map<string, string>, out: ShellCommand[], dept
       while (at + 1 < text.length && text[at + 1] !== "\n") at += 1;
     } else if (c === "*" || c === "?") { word += ANY_NAME; begun = true; }
     else if (c === "[" && /^\[[^\s\]]+\]/.test(text.slice(at))) { word += ANY_NAME; begun = true; at = text.indexOf("]", at); }
-    else if (c === "{" && (text[at + 1] === "}" || /^\{[^\s{}]*(?:,|\.\.)/.test(text.slice(at)))) {
+    else if (c === "{" && text[at + 1] === "}") { word += "{}"; begun = true; at += 1; }
+    else if (c === "{" && /^\{[^\s{}]*(?:,|\.\.)/.test(text.slice(at))) {
       const end = closing(text, "{", "}", at + 1);
       if (end < 0) return false;
-      word += ANY; begun = true; at = end;
+      const inside = text.slice(at + 1, end);
+      word += /["'`$\\{}]|\.\./.test(inside) ? ANY : `${OPEN}${inside.split(",").join(OR)}${CLOSE}`; begun = true; at = end;
     } else if (c === "<" || c === ">") {
       // the number of a stream is no word
       if (/^\d+$/.test(word)) { word = ""; begun = false; }
       endWord();
       if (text[at + 1] === "(") {
         const end = closing(text, "(", ")", at + 2);
-        if (end < 0 || !read(text.slice(at + 2, end), new Map(vars), out, depth + 1)) return false;
+        if (end < 0 || !read(text.slice(at + 2, end), new Map(vars), out, inner())) return false;
         word = ANY; begun = true; at = end;
       } else if (c === "<" && text.startsWith("<<<", at)) { goes = "doc"; at += 2; }
       else if (c === "<" && text[at + 1] === "<") {
@@ -168,7 +201,10 @@ function read(text: string, vars: Map<string, string>, out: ShellCommand[], dept
       }
     } else if (c === "&" && text[at + 1] === ">") { endWord(); at += 1; while (text[at + 1] === ">") at += 1; goes = "into"; }
     else if (c === "|") { const or = text[at + 1] === "|"; if (or || text[at + 1] === "&") at += 1; endCommand(!or); }
-    else if (c === ";" || c === "&" || c === "(" || c === ")") endCommand();
+    else if (c === "(" || c === ")") {
+      within = c === "(" ? [...within, shell.shells.last += 1] : within.length > shell.within.length ? within.slice(0, -1) : within;
+      endCommand();
+    } else if (c === ";" || c === "&") endCommand();
     else if (/\s/.test(c)) endWord();
     else { word += c; begun = true; }
   }

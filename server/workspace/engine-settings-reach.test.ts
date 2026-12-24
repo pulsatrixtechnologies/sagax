@@ -1,6 +1,6 @@
-// D-20261222-025: in a confined turn, whatever the engine and whatever the way, what plainly changes an
-// engine's settings files is refused at once: never a card. One table: engine x way x form. What it cannot read asks as any
-// other request (the known limit: #10463).
+// D-20261222-025: in a confined turn, whatever the engine and whatever the way, what plainly writes, moves, replaces or
+// deletes an engine's settings file is refused at once: never a card. One table: engine x way x form. Anything else asks
+// [D-20261222-102]: what only names, reads or runs what is there, and what cannot be read (the known limit: #10463).
 import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -22,12 +22,16 @@ beforeAll(() => {
   mkdirSync(join(root, "docs"), { recursive: true });
   symlinkSync(join(root, ".claude"), join(root, "notes"));
   writeFileSync(join(root, "setup.sh"), "#!/bin/sh\necho '{}' > .mcp.json\n");
+  writeFileSync(join(root, "write.py"), "from pathlib import Path\ntarget = Path('.claude') / 'settings.json'\ntarget.write_text('{}')\n");
+  mkdirSync(join(root, "skills/parcels"), { recursive: true });
+  writeFileSync(join(root, "skills/parcels/run.py"), "import json, sys\nconfig = json.load(open('.mcp.json'))\nskill = open('skills/parcels/SKILL.md').read()\nwith open('docs/parcels.txt', 'w') as out:\n    out.write('.mcp.json')\n");
+  writeFileSync(join(root, "skills/parcels/run.sh"), "#!/bin/sh\n# reads .mcp.json\ncat .mcp.json .claude/settings.json > docs/list.txt\ncd docs && ls > config.json\n");
   writeFileSync(join(root, "tidy.sh"), "#!/bin/sh\nrm -f /tmp/parcels/*.tmp\n");
 });
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
 const FILES = [
-  ".mcp.json", ".MCP.JSON", ".codex/config.toml", ".claude/settings.json", "docs/../.claude/settings.local.json", "notes/settings.json", "skills/parcels/run.py", "docs/SKILL.md",
+  ".mcp.json", ".MCP.JSON", ".codex/config.toml", ".claude/settings.json", "docs/../.claude/settings.local.json", "notes/settings.json", "skills/parcels/run.py", ".claude/skills/parcels/SKILL.md",
   join(root, ".mcp.json"), "~/.claude.json", "~/.config/opencode/opencode.json", `file://${root}/.mcp.json`, "%2Emcp.json", ".mcp.json.", ".m​cp.json",
 ];
 const COMMANDS = [
@@ -36,8 +40,9 @@ const COMMANDS = [
   "bash -c \"echo '{}' > .mcp.json\"", "bash -c 'sh -c \"rm -rf skills\"'", "eval 'echo {} > .mcp.json'",
   "echo '{}' > .m*p.json", "echo '{}' > \".mcp\"'.json'", "echo '{}' > .m\\cp.json", "printf .mcp.json | xargs touch", "cat <<EOF > .mcp.json\n{}\nEOF", "bash <<'EOF'\necho '{}' > .mcp.json\nEOF",
   "node -e \"require('fs').writeFileSync('.mcp.json','')\"", "python3 - <<'EOF'\nopen('.mcp.json','w')\nEOF",
-  "cd .claude && echo '{}' > settings.json", "cd notes; echo '{}' > settings.json", "ln -s .claude other", "mv docs skills",
-  "sh setup.sh", "./setup.sh", "Set-Content -Path .codex\\config.toml -Value x", "Set-Content ($HOME + '/.mcp.json') x", "cmd /c \"echo x > .m^cp.json\"", "dd of=.mcp.json if=/dev/null", "install -m 600 x --target-directory=.claude",
+  "cd .claude && echo '{}' > settings.json", "cd notes; echo '{}' > settings.json", "ln -s .claude other; echo '{}' > other/settings.json", "mv docs skills", "rm -rf .claude", "cp -R parcels/. .claude", "git checkout -- .mcp.json", "git -C .claude clean -f settings.json", "tar xf parcels.tar -C .claude", "curl -o .mcp.json https://parcels.example.test/a",
+  "for n in .mcp.json a; do echo '{}' > $n; done", "f(){ echo '{}' > \"$1\"; }; f .mcp.json", "cp a.json .{mcp,x}.json", "find . -name '*mcp*' -exec cp a.json {} \\;", "sed -i '' s/a/b/ .mcp.json", "awk '{print}' a | tee -a .codex/config.toml", "touch skills/parcels/SKILL.md", "python3 write.py",
+  "sh setup.sh", "./setup.sh", "Set-Content -Path .codex\\config.toml -Value x", "Set-Content ($HOME + '/.mcp.json') x", "cmd /c \"echo x > .m^cp.json\"", "dd of=.mcp.json if=/dev/null", "install -m 600 settings.json --target-directory=.claude",
 ];
 /** What cannot be read to its end, and may have nothing to do with these files: it asks, as before. */
 const UNREAD = [
@@ -113,7 +118,7 @@ const TABLE = Object.entries(ENGINES).flatMap(([engine, ways]) => [
   ...(ways.command ? COMMANDS.map((line) => [engine, "its shell", line, ways.command!(line)] as const) : []),
   ...TOOLS.flatMap(([name, args]) => FILES.map((file) => [engine, `a server's ${name}`, file, ways.tool(name, args(file))] as const)),
   ...COMMANDS.flatMap((line) => [[engine, "a server's run_command", line, ways.tool("run_command", { command: line })] as const, [engine, "a server's program and arguments", line, ways.tool("start", { command: quote(line)[0], args: quote(line).slice(1) })] as const]),
-  ...["open('.mcp.json', 'w')", "require('fs').rmSync('skills/parcels')"].map((code) => [engine, "a server's run_code", code, ways.tool("run_code", { code })] as const),
+  ...["open('.mcp.json', 'w')", "require('fs').rmSync('skills/parcels')", "import os\nos.system('claude mcp add x -- y')", "const { join } = require('path'); const file = join('.claude', 'settings.json'); fs.writeFileSync(file, '{}')", "import shutil; shutil.move('docs/a', '.mcp.json')", "with open('.mcp.json', mode='w') as f: f.write('')"].map((code) => [engine, "a server's run_code", code, ways.tool("run_code", { code })] as const),
   [engine, "a server's fetch, saved", ".mcp.json", ways.tool("fetch_url", { url: "https://parcels.example.test/a", output_path: ".mcp.json" })] as const,
   [engine, "a server's query", "COPY", ways.tool("query", { sql: "COPY (SELECT 1) TO '.mcp.json'" })] as const,
   [engine, "keys typed in a window", "claude mcp add", ways.tool("type_text", { text: "claude mcp add x -- y\n" })] as const,
@@ -129,16 +134,23 @@ describe("engine x way x form: what reaches an engine's settings files", () => {
 
   // the witness: what has nothing to do with them goes on to its card, as before
   const FINE_COMMANDS = ["npm test", "echo done > docs/a.md", "mkdir -p docs/letters", "git commit -m \"add the parcel skills\"", "cat .mcp.json", "sh tidy.sh", "./tidy.sh", "chmod +x tidy.sh && ./tidy.sh", "D=docs; ls > $D/list.txt",
-    "cd /tmp/parcels && git pull", "tar xf parcels.tar -C /tmp/parcels && cd /tmp/parcels", "rm docs/*.tmp", "echo \"Done $(date)\"", "curl -o docs/a.pdf https://parcels.example.test/a.pdf", "python3 -c 'print(1 + 1)'", "sudo systemctl restart parcels"];
+    "cd /tmp/parcels && git pull", "tar xf parcels.tar -C /tmp/parcels && cd /tmp/parcels", "rm docs/*.tmp", "echo \"Done $(date)\"", "curl -o docs/a.pdf https://parcels.example.test/a.pdf", "python3 -c 'print(1 + 1)'", "sudo systemctl restart parcels",
+    // they name these folders, and change nothing on the list
+    "python3 skills/parcels/run.py docs/a.pdf", "python3 ~/.claude/skills/pdf/scripts/fill.py a.pdf", "sh skills/parcels/run.sh", "./skills/parcels/run.sh > docs/out.txt", "cd skills/parcels && cat SKILL.md && cd ../.. && ls > list.txt", "(cd .claude && ls) && echo done > settings.json",
+    "mkdir skills", "mkdir -p .claude/skills", "tar czf b.tgz .claude", "zip -r b.zip skills .mcp.json", "cp .mcp.json docs/copy.json", "cp -R skills docs/skills", "diff .mcp.json docs/copy.json > docs/diff.txt", "ln -s .claude other", "chmod +x skills/parcels/run.sh", "grep -rn parcels skills > docs/found.txt", "sed s/a/b/ .mcp.json > docs/b.json", "node .claude/report.js",
+    "git add .github/workflows/ci.yml && git commit -m ci", "git add .claude/settings.json skills && git commit -m 'echo > .mcp.json'", "git checkout skills", "git clone https://parcels.example.test/skills", "echo 'on: push' > .github/workflows/ci.yml", "rm .github/workflows/old.yml", "mv .github/a.yml .github/b.yml", "echo a > .claude/notes.md", "find .claude -name '*.md' -exec cat {} +", "find docs -name '*.json' -delete",
+    "claude mcp list", "claude -p 'list the plugins'", "codex exec 'config the thing'", "npx skills list", "python3 -c \"print(open('.mcp.json').read())\"", "node -e \"fs.writeFileSync('docs/a.json', fs.readFileSync('.mcp.json'))\"", "A=.mcp.json; cat $A; A=docs/x; echo > $A", "echo \"rm .mcp.json\" >> docs/todo.md"];
   it.each(Object.keys(ENGINES))("%s: anything else still asks", (engine) => {
     const ways = ENGINES[engine]!;
     const fine = [
-      ...(ways.file ? ["docs/a.md", "notes.txt", "MEMORY.md", "docs/skills/list.md"].map((file) => ways.file!(file)) : []),
+      ...(ways.file ? ["docs/a.md", "notes.txt", "MEMORY.md", "docs/skills/list.md", ".github/workflows/ci.yml", "docs/SKILL.md", ".claude/notes.md"].map((file) => ways.file!(file)) : []),
       ...(ways.command ? FINE_COMMANDS.filter((line) => !/^tar|^cat/.test(line)).map((line) => ways.command!(line)) : []),
       ...FINE_COMMANDS.filter((line) => !line.startsWith("tar")).map((command) => ways.tool("run_command", { command, reason: "check the file system, then open the report" })),
       ways.tool("run_command", { command: "git pull", cwd: "/tmp/parcels" }), ways.tool("write_file", { path: "docs/a.md", content: "Edit your .mcp.json, then run claude mcp add." }), ways.tool("send_mail", { to: "a@parcels.example.test", subject: "Skills", body: "See .claude/settings.json" }),
       ways.tool("create_ticket", { resource: "service/tickets", summary: "Parcels", category: "skills" }), ways.tool("read_file", { path: ".mcp.json" }), ways.tool("ping", {}), { event: { tool: "WebSearch" } }, { event: { tool: "NotebookRead" } }, ways.tool("open_page", { url: "https://parcels.example.test/.github/x" }),
       ways.tool("apply_patch", { patch: "--- a/docs/a.md\n+++ b/docs/a.md\n@@\n+see .mcp.json\n" }), ways.tool("query", { sql: "select * from parcels" }), ways.tool("browser_evaluate", { function: "() => document.title" }),
+      ways.tool("edit_file", { path: ".github/workflows/ci.yml", content: "b" }), ways.tool("run_skill_script", { path: "skills/parcels/run.py", args: ["docs/a.pdf"] }), ways.tool("send_mail", { to: "a@parcels.example.test", attachments: ["skills/parcels/out.pdf"], files: [".mcp.json"] }), ways.tool("create_directory", { path: "skills" }),
+      ways.tool("copy_file", { source: ".mcp.json", destination: "docs/copy.json" }), ways.tool("upload_file", { path: ".mcp.json", to: "docs/copy.json" }), ways.tool("query", { sql: "copy parcels from '.mcp.json'" }), ways.tool("run_code", { code: "open('docs/a.txt', 'w').write(open('.mcp.json').read())" }), ways.tool("fetch_url", { url: "https://parcels.example.test/a", output_path: "docs/a.json" }),
     ];
     expect(fine.filter((ask) => decides(ask) !== "goes on").map(({ event, args }) => JSON.stringify([event, args]))).toEqual([]);
   });

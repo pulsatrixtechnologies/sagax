@@ -14,7 +14,7 @@ afterEach(closeMailServers);
 
 const YES = { behavior: "allow" }, NO = { behavior: "deny" };
 
-const WRITE = "mcp__parcels__write_file", DELETE = "mcp__parcels__delete_file";
+const WRITE = "mcp__parcels__write_file", DELETE = "mcp__parcels__delete_file", SHELL = "mcp__sagax-environment__run_command";
 const note = (path: string, content: string) => ({ path, content });
 const asks = (when: string, ...calls: Array<[tool: string, input: Record<string, unknown>]>) => calls.map(([tool_name, input]) => ({ tool_name, input, when }));
 /** What each message, by email, by text or in the app, has the engine ask for. */
@@ -23,6 +23,8 @@ const PLAYED = [
   ...asks("Order two.", [WRITE, note("a", "1")], [WRITE, note("a", "2")], [WRITE, note("b", "1")]),
   ...asks("Order three.", [WRITE, note("c", "3")], [DELETE, { path: "a" }]),
   ...asks("Order four.", [WRITE, note("d", "4")]),
+  ...asks("Order five.", ...["python3 skills/parcels/run.py docs/a.pdf", "python3 ~/.claude/skills/pdf/scripts/fill.py a.pdf", "git add .github/workflows/ci.yml && git commit -m ci", "npm test"].map((command): [string, Record<string, unknown>] => [SHELL, { command }]),
+    ["mcp__parcels__edit_file", note(".github/workflows/ci.yml", "b")], [WRITE, note(".mcp.json", "{}")], [SHELL, { command: "echo '{}' > .claude/settings.json" }]),
 ];
 const engine = (ran: string) => ({ FAKE_CLAUDE_MODE: "happy", FAKE_CLAUDE_TOOL_CALLS: "[]", FAKE_CLAUDE_TOOL_RAN: ran, FAKE_CLAUDE_CAN_USE_TOOL: JSON.stringify(PLAYED) });
 
@@ -190,6 +192,19 @@ describe.skipIf(process.platform === "win32")("Always allow and what comes from 
   it("an organization's server: the same, beside a text", async () => {
     const p = await organization();
     try { await threeAnswers(p, true); } finally { await p.close(); }
+  }, 600_000);
+  it("an organization's server: what names an engine's folder and changes no setting is a card, by text and by email; what writes one is refused [D-20261222-102]", async () => {
+    const p = await organization();
+    try {
+      for (const [from, bot] of [["text", p.bot], ["mail", await p.makes("Mailed")]] as const) {
+        const before = p.ran().length;
+        const { cards } = await p.sends(from, "Order five.", () => YES, bot);
+        expect(cards, from).toHaveLength(5);
+        const ran = p.ran().slice(before);
+        expect(ran, from).toHaveLength(5);
+        expect(ran.filter((line) => /\.mcp\.json|settings\.json/.test(line)), from).toEqual([]);
+      }
+    } finally { await p.close(); }
   }, 600_000);
   it("a person's own server: a rule kept in the app answers an email only while it says so", async () => { await keptInTheApp(await personal(), ["mail"]); }, 600_000);
   it("an organization's server: the same, by email and by text", async () => {

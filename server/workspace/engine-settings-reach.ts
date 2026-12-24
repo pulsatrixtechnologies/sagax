@@ -1,15 +1,18 @@
-/** Whether what a confined turn asks to do
- * PLAINLY changes an engine's settings file (engine-settings-files.ts), whatever the engine and whatever the way: a file
- * tool, a tool of another server, a command. It is
- * decided on what is really written or run: the paths as the disk resolves them, every argument of the call whole, the
- * command as the shell reads it. Such a request is refused at once, with no card. What it cannot read to its end (a value
- * only the shell knows, an archive, a program, a call with no argument told) is no reason to refuse: it asks as any other.
+/** Whether what a confined turn asks to do PLAINLY writes, moves, replaces or deletes an engine's settings file
+ * (engine-settings-files.ts), whatever the engine and whatever the way: a file tool, a tool of another server, a command. It
+ * is decided on what is really written or run: the paths as the disk resolves them, the arguments that say where the call
+ * acts, the command as the shell reads it, each program by what it does with the names it is given. Such a request is
+ * refused at once, with no card [D-20261222-025]. Any other asks on a card [D-20261222-102]: one that only names, reads or
+ * runs what is in these folders, and one that cannot be read to its end (a value only the shell knows, an archive, a
+ * program, a call with no argument told).
  * KNOWN LIMIT: allowed on that card, such a request can still change one of these files. Holding every form takes a barrier
  * of the operating system around what the turn starts (#10463); until then this reader is all there is. */
 import { readFileSync, statSync } from "node:fs";
 import { basename, resolve } from "node:path";
 
-import { HIDDEN_SETTINGS_NAMES, isEngineSettingsFile, pathOf } from "./engine-settings-files.ts";
+import { codeTargets } from "./code-targets.ts";
+import { powershellTargets, targetsOf, type Target } from "./command-targets.ts";
+import { HIDDEN_SETTINGS_NAMES, SETTINGS_NAMES, engineSettingsAt, pathOf } from "./engine-settings-files.ts";
 import { ANY_NAME, readCommands, type ShellCommand } from "./shell-words.ts";
 import { workspaceDir } from "./workspace.ts";
 
@@ -22,22 +25,34 @@ export interface SettingsCall {
   args?: unknown;
 }
 
-const READING = new Set(["read", "get", "list", "ls", "search", "find", "view", "show", "stat", "grep", "glob", "head", "tail", "cat", "describe", "query", "fetch", "think"]);
-const CHANGING = /write|edit|creat|append|replace|move|rename|copy|delet|remove|upload|download|patch|save|put|set|add|install|run|exec|eval|update|sync|send|post|export/;
-const RUNNING = /run|exec|eval|shell|command|terminal|script|code|process|spawn|bash|python|node|powershell/;
+/** What the words of a tool's name say it does to a file it is given. */
+const WRITING = /^(?:write|edit|multiedit|append|replace|move|rename|copy|delet|remov|rm$|mv$|cp$|patch|apply|save|store|overwrite|truncat|insert|download|extract|unzip|install|clone|link|symlink|modify|unlink|trash|eras)/;
+/** These may be said of anything: of a file only when the name says so too. */
+const MAKING = /^(?:creat|make|add|update|set|put|sync|export|upload|batch|new)/;
+const FILE_WORDS = /^(?:files?|filesystem|fs|folders?|dirs?|director(?:y|ies)|paths?|documents?|notebooks?)$/;
+/** What a tool may write that is no file, and joins files to. */
+const OTHER_THINGS = /^(?:e?mails?|messages?|sms|tickets?|issues?|comments?|events?|drafts?|repl(?:y|ies)|tasks?|invoices?|contacts?|posts?|chats?|requests?|attachments?)$/;
+const MOVING = /^(?:move|rename|mv|delet|remov|rm$|unlink|trash|eras)/;
+const FOLDER_WORDS = /^(?:folders?|dirs?|director(?:y|ies)|mkdir)$/;
+const RUNNING = /^(?:run|exec|eval|shell|bash|command|terminal|script|code|process|spawn|python|node|powershell|start)/;
 const TYPING = new Set(["type", "press", "key", "keys", "keyboard", "clipboard", "paste"]);
-const BROWSER = /browser|playwright|puppeteer|chrome|page/i;
-/** What a call says to a reader, never where it acts. */
-const PROSE = /(?:text|content|contents|body|message|description|summary|title|subject|reason|query|question|prompt|notes?|comments?|html|markdown|string|str|reply|caption|label)$/i;
-const PATHS = /path|file|dir|folder|cwd|dest|target|source|src|root|location|^to$|^from$|output/i;
+const PATHS = /path|file|dir|folder|dest|target|location|^to$|output|root|name$/i;
+/** What it is taken from, only read unless it is moved. */
+const FROM_KEYS = /^(?:src|source|from|input|template|attach|old|cwd|work)/i;
+const TO_KEYS = /^(?:to$|dest|target|remote|out|save)/i;
+const PROSE = /(?:text|content|contents|body|message|description|summary|title|subject|reason|query|question|prompt|notes?|comments?|html|markdown|string|str|reply|caption|label|user_?name|display_?name)$/i;
 const WEB = /^https?:\/\//i;
 const SHELL_KEYS = /^(?:command|cmd|commands|shell|bash|line|script)$/i;
 const CODE_KEYS = /^(?:code|script|source|expression|function|program|js|javascript|python)$/i;
 const FOLDER_KEYS = ["cwd", "workdir", "working_directory", "workingDirectory", "directory", "dir"];
 
 const wordsOf = (tool: string): string[] => tool.split("__").at(-1)!.replace(/([a-z\d])([A-Z])/g, "$1_$2").toLowerCase().split(/[^a-z\d]+/).filter(Boolean);
-/** A tool that only reads, by the name its server gives it. */
-const onlyReads = (tool: string): boolean => { const words = wordsOf(tool); return READING.has(words[["web", "notebook", "tool"].includes(words[0] ?? "") ? 1 : 0] ?? "") && !words.some((word) => CHANGING.test(word)); };
+/** A tool that writes the files it is given, by the name its server or its engine gives it. */
+function writesFiles(words: string[]): boolean {
+  const files = words.some((word) => FILE_WORDS.test(word));
+  if (!files && words.some((word) => OTHER_THINGS.test(word))) return false;
+  return words.some((word) => WRITING.test(word)) || (files && words.some((word) => MAKING.test(word)) && !words.some((word) => FOLDER_WORDS.test(word)));
+}
 
 export function reachesEngineSettings(call: SettingsCall, botId: string, readsOnly: (command: string) => boolean): boolean {
   const tool = call.mcpTool ?? call.tool ?? "";
@@ -46,45 +61,63 @@ export function reachesEngineSettings(call: SettingsCall, botId: string, readsOn
   const wider = (call.args as { additionalPermissions?: unknown } | null | undefined)?.additionalPermissions;
   if (wider !== undefined && reader.widens(wider)) return true;
   if (call.command) return reader.line(call.command.command);
-  if (onlyReads(tool)) return reader.sql(call.args) || reader.saves(call.args);
   // a file tool of the engine's own: its paths say it all
-  if (call.paths?.length) return call.paths.some((path) => reader.path(path, true));
-  return reader.args(call.args, tool);
+  if (call.paths?.length && call.args === undefined) return writesFiles(wordsOf(tool)) && call.paths.some((path) => reader.path(path, moves(tool)));
+  return reader.args(call.args, tool) || (!call.mcpTool && !tool.includes("__") && writesFiles(wordsOf(tool)) && (call.paths ?? []).some((path) => reader.path(path, moves(tool))));
 }
 
+const moves = (tool: string): boolean => wordsOf(tool).some((word) => MOVING.test(word));
+
 /** Programs that start another one named after them. */
-const STARTERS = new Set(["env", "sudo", "doas", "nohup", "time", "nice", "exec", "command", "builtin", "timeout", "npx", "bunx", "pnpx", "uvx", "pipx", "npm", "pnpm", "yarn", "stdbuf", "setsid", "watch", "do", "then", "else", "!", "{", "if", "while", "until"]);
+const STARTERS = new Set(["env", "sudo", "doas", "nohup", "time", "nice", "exec", "command", "builtin", "timeout", "npx", "bunx", "pnpx", "uvx", "pipx", "npm", "pnpm", "yarn", "dlx", "stdbuf", "setsid", "watch", "xargs", "do", "then", "else", "!", "{", "if", "while", "until"]);
+/** Programs whose words, one or several, are a command. */
+const RUNS_WORDS = new Set(["eval", "ssh", "su", "watch", "parallel", "trap", "docker", "podman", "kubectl", "screen", "tmux", "script"]);
 /** An engine's own command that changes what it starts: `claude mcp add`, `codex plugin install`. */
 const ENGINE_SETS = /^(?:mcp|config|plugins?|skills?|extensions?|marketplaces?|hooks?)$/i;
+const SETS = /^(?:add(?:-.+)?|remove|rm|delete|install|uninstall|i|set|unset|enable|disable|update|upgrade|import|link|create|new|edit|reset)$/i;
 /** Programs that do nothing else. */
-const INSTALLS = /^(?:@[\w.-]+\/)?(?:skills|add-mcp|install-mcp)(?:@[\w.-]+)?$/i;
+const INSTALLS = /^(?:@[\w.-]+\/)?(skills|add-mcp|install-mcp)(?:@[\w.-]+)?$/i;
 const ENGINE_PROGRAM = /^(?:claude|codex|grok|gemini|cursor-agent|cursor|opencode|qwen|kimi|vibe|droid|cline|kiro|kiro-cli|copilot|hermes|qodercli|devin|commandcode|antigravity|agy|dsh|mmx|muse|amp|goose|crush|kilo|auggie|pi)$|claude-code|gemini-cli|opencode-ai|qwen-code|@openai\/codex/i;
 const SHELL = /^(?:ba|z|da|k|fi|c|tc)?sh$|^(?:pwsh|powershell|cmd|busybox)$/;
 const LANGUAGE = /^(?:python[\d.]*|pypy\d*|node|nodejs|deno|bun|tsx|ts-node|ruby|perl|php|osascript|lua\w*|tclsh|rscript|julia|elixir|groovy|jshell)$/;
 /** Their words are only shown. */
-const SAYS = new Set(["echo", "printf", "true", "false", "sleep", "date", "test", "[", "[[", "exit", "wait", "set", ":"]);
+const SAYS = new Set(["echo", "printf"]);
 const SCRIPT_MAX = 256 * 1024;
 const DEPTH = 4;
 /** More than this is not a request a person reads. */
 const FOLDERS_MAX = 64;
-const WORDS_MAX = 20_000;
 
 class Reader {
   private readonly botId: string;
   private readonly readsOnly: (command: string) => boolean;
   /** Every folder a relative path may start from. */
-  private readonly from: Set<string>;
+  private from: Set<string>;
+  /** Links the line itself makes: a name, and what it leads to. */
+  private readonly links = new Map<string, string>();
 
   constructor(botId: string, readsOnly: (command: string) => boolean, cwd?: string) {
     this.botId = botId;
     this.readsOnly = readsOnly;
-    this.from = new Set([workspaceDir(botId), ...(cwd ? [resolve(workspaceDir(botId), pathOf(cwd))] : [])]);
+    this.from = new Set([cwd ? resolve(workspaceDir(botId), pathOf(cwd)) : workspaceDir(botId)]);
   }
 
-  /** One path. `named`: it is said to be one; else a bare word is only a word. */
-  path(path: string, named: boolean): boolean {
-    if (!named && /^skills$/i.test(path.trim())) return false;
-    return [...this.from].some((from) => isEngineSettingsFile(path, this.botId, from) || isEngineSettingsFile(path.replaceAll("\\", "/"), this.botId, from));
+  /** One path that is written, or, `whole`, moved, replaced or deleted with all it holds. */
+  path(path: string, whole = false): boolean {
+    if (!path.trim()) return false;
+    const one = (said: string) => [...this.from].some((from) => {
+      const at = engineSettingsAt(this.led(resolve(from, pathOf(said))), this.botId);
+      return at === "file" || (whole && at === "folder");
+    });
+    return [...new Set([path, path.replaceAll("\\", "/")])].some((said) => (said.includes(ANY_NAME) ? matches(said).some(one) : one(said)));
+  }
+
+  private led(path: string): string {
+    for (const [name, to] of this.links) if (path === name || path.startsWith(`${name}/`)) return to + path.slice(name.length);
+    return path;
+  }
+
+  private any(targets: readonly Target[]): boolean {
+    return targets.some(({ path, whole }) => this.path(path, whole));
   }
 
   /** The sandbox an engine asks to widen: one of them, or an engine's own folder, named to write in. */
@@ -96,141 +129,217 @@ class Reader {
     return inside(args, false);
   }
 
-  /** Where a tool that reads keeps what it read. */
-  saves(args: unknown): boolean {
-    return args !== null && typeof args === "object" && Object.entries(args).some(([key, value]) => typeof value === "string" && /^(?:out|dest|save|write|download|target)/i.test(key) && this.path(value, true));
-  }
-
   /** A database writes files too, from a query. */
-  sql(args: unknown): boolean {
-    return args !== null && typeof args === "object" && Object.entries(args).some(([key, value]) => typeof value === "string" && /sql|query|statement/i.test(key)
-      && /\b(?:copy|export|attach|install|load)\b/i.test(value) && this.names(value));
+  private sql(fields: Record<string, unknown>): boolean {
+    return Object.entries(fields).some(([key, value]) => typeof value === "string" && /sql|query|statement/i.test(key)
+      && [...value.matchAll(/\b(?:to|outfile|dumpfile|attach(?:\s+database)?|export\s+database)\s+'([^']+)'/gi)].some(([, path]) => this.path(path!)));
   }
 
   args(args: unknown, tool: string): boolean {
-    if (this.sql(args)) return true;
-    const runs = wordsOf(tool).some((word) => RUNNING.test(word));
-    if (args && typeof args === "object" && !Array.isArray(args)) {
-      const fields = args as Record<string, unknown>;
-      for (const key of FOLDER_KEYS) if (typeof fields[key] === "string") this.from.add(resolve(workspaceDir(this.botId), pathOf(fields[key])));
-      // a program and its arguments, apart
-      const program = ["command", "cmd", "program", "executable"].map((key) => fields[key]).find((value) => typeof value === "string" || Array.isArray(value));
-      const rest = ["args", "argv", "arguments"].map((key) => fields[key]).find(Array.isArray);
-      if (program !== undefined && (rest || Array.isArray(program))) {
-        const words = [...(Array.isArray(program) ? program : [program]), ...(rest ?? [])];
-        if (this.line(words.map((word) => `'${String(word).replaceAll("'", "'\\''")}'`).join(" "))) return true;
-      }
+    if (!args || typeof args !== "object") return false;
+    const fields = args as Record<string, unknown>;
+    // one tool may do several things, and say which: { operation: "write", path }
+    const words = [...wordsOf(tool), ...["operation", "action", "op"].flatMap((key) => (typeof fields[key] === "string" && /^[\w-]+$/.test(fields[key]) ? wordsOf(fields[key]) : []))];
+    const runs = words.some((word) => RUNNING.test(word));
+    if (this.sql(fields)) return true;
+    const root = this.from;
+    const folders = FOLDER_KEYS.map((key) => fields[key]).filter((folder) => typeof folder === "string").map((folder) => resolve(workspaceDir(this.botId), pathOf(folder)));
+    // a command runs in the folder it is given
+    if (folders.length) this.from = new Set(folders);
+    const program = ["command", "cmd", "program", "executable"].map((key) => fields[key]).find((value) => typeof value === "string" || Array.isArray(value));
+    const rest = ["args", "argv", "arguments"].map((key) => fields[key]).find(Array.isArray);
+    if (program !== undefined && (rest || Array.isArray(program))) {
+      const line = [...(Array.isArray(program) ? program : [program]), ...(rest ?? [])];
+      if (this.line(line.map((word) => `'${String(word).replaceAll("'", "'\\''")}'`).join(" "))) return true;
     }
     // what a tool that runs something is given under any other name is what it runs
-    const told = args !== null && typeof args === "object" && Object.keys(args).some((key) => SHELL_KEYS.test(key) || CODE_KEYS.test(key));
-    return this.leaf(args, "", tool, runs && !told, 0);
+    const told = Object.keys(fields).some((key) => SHELL_KEYS.test(key) || CODE_KEYS.test(key));
+    if (this.runs(fields, runs, runs && !told, words.some((word) => TYPING.has(word)), 0)) return true;
+    this.from = new Set([...root, ...folders]);
+    const moving = words.some((word) => MOVING.test(word));
+    const sends = !moving && words.some((word) => /^(?:upload|export|extract|unzip)/.test(word));
+    return this.files(fields, "", { writes: writesFiles(words), moving, sends }, 0);
   }
 
-  private leaf(value: unknown, key: string, tool: string, runs: boolean, depth: number): boolean {
+  /** The commands and the code a call holds. */
+  private runs(value: unknown, runs: boolean, all: boolean, types: boolean, depth: number, key = ""): boolean {
     if (depth > 12) return false;
-    if (Array.isArray(value)) return value.some((one) => this.leaf(one, key, tool, runs, depth + 1));
-    // a path may be a key: { files: { ".mcp.json": "..." } }
-    if (value !== null && typeof value === "object") return Object.entries(value).some(([name, one]) => (/[./\\]/.test(name) && this.path(name, true)) || this.leaf(one, name, tool, runs, depth + 1));
+    if (Array.isArray(value)) return value.some((one) => this.runs(one, runs, all, types, depth + 1, key));
+    if (value !== null && typeof value === "object") return Object.entries(value).some(([name, one]) => this.runs(one, runs, all, types, depth + 1, name));
     if (typeof value !== "string" || !value.trim()) return false;
-    if (!WEB.test(value) && value.length <= 4_096 && !/[\r\n]/.test(value) && this.path(value, PATHS.test(key))) return true;
-    if (SHELL_KEYS.test(key)) return this.line(value);
     // keys pressed in a window: a terminal may be in front
-    if (wordsOf(tool).some((word) => TYPING.has(word))) return this.names(value);
-    if ((runs || CODE_KEYS.test(key)) && /[\s(;=]/.test(value)) return this.names(value) || (!BROWSER.test(tool) && this.line(value));
-    if (/patch|diff/i.test(key) || (/patch/i.test(tool) && !PROSE.test(key))) return this.patch(value);
-    return !PROSE.test(key) && PATHS.test(key) && !WEB.test(value) && value.split(/[\s,;]+/).some((part) => part && this.path(part, true));
+    if (SHELL_KEYS.test(key) || types) { if (this.line(value)) return true; }
+    if (CODE_KEYS.test(key)) return this.code(value);
+    return all && !PATHS.test(key) && /[\s(;=]/.test(value) && (this.line(value) || this.code(value));
+  }
+
+  /** The files a call writes: what it is given under a name that says a place. */
+  private files(value: unknown, key: string, does: { writes: boolean; moving: boolean; sends: boolean }, depth: number): boolean {
+    if (depth > 12) return false;
+    if (Array.isArray(value)) return value.some((one) => this.files(one, key, does, depth + 1));
+    // a path may be a key: { files: { ".mcp.json": "..." } }
+    if (value !== null && typeof value === "object") {
+      if (FROM_KEYS.test(key) && !does.moving) return false;
+      return Object.entries(value).some(([name, one]) => (does.writes && !does.sends && /[./\\]/.test(name) && this.path(name, does.moving)) || this.files(one, PATHS.test(name) || !PATHS.test(key) || PROSE.test(name) ? name : key, does, depth + 1));
+    }
+    if (typeof value !== "string" || !value.trim() || PROSE.test(key) || WEB.test(value)) return false;
+    if (does.writes && (/patch|diff/i.test(key) || /^(?:\*\*\* Begin Patch|diff --git |--- )/.test(value))) return this.patch(value);
+    if (value.length > 4_096 || /[\r\n]/.test(value) || !PATHS.test(key) || (FROM_KEYS.test(key) && !does.moving)) return false;
+    // a tool that only reads may be told where to keep what it read
+    if (!does.writes || does.sends) return /^(?:out|dest|save|write|download)/i.test(key) || (does.sends && TO_KEYS.test(key)) ? this.path(value, does.sends) : false;
+    return this.path(value, does.moving) || value.split(/[\s,;]+/).some((part) => part !== value && part !== "" && this.path(part, does.moving));
   }
 
   /** A patch says its files at the head of each part. */
   private patch(text: string): boolean {
-    const heads = [...text.matchAll(/^(?:\+\+\+|---|\*\*\* (?:Add|Update|Delete) File:|\*\*\* Move to:|(?:rename|copy) (?:to|from)|diff --git) *(.*)$/gm)].map(([, file]) => file!);
-    return heads.length ? heads.some((head) => head.split(/\s+/).some((file) => file !== "" && (this.path(file, true) || this.path(file.replace(/^[ab]\//, ""), true)))) : this.names(text);
+    return [...text.matchAll(/^(?:\+\+\+|---|\*\*\* (?:Add|Update|Delete) File:|\*\*\* Move to:|rename (?:to|from)|copy to|diff --git) *(.*)$/gm)]
+      .some(([, head]) => head!.split(/\s+/).some((file) => file !== "" && (this.path(file) || this.path(file.replace(/^[ab]\//, "")))));
   }
 
-  /** Names one of them somewhere in its text, or starts an engine's own program on its settings. */
-  private names(text: string): boolean {
-    const words = new Set(text.replaceAll("\\", "/").split(/[\s"'`=<>|;&(),[\]{}*]+/).filter((word) => /[./]/.test(word)));
-    return [...words].slice(0, WORDS_MAX).some((word) => this.path(word, false))
-      || /\b(?:claude|codex|grok|gemini|cursor-agent|opencode|qwen|kimi|droid|copilot)\s+(?:mcp|config|plugins?|skills?|extensions?)\b/i.test(text);
+  code(text: string): boolean {
+    const { targets, lines } = codeTargets(text);
+    return this.any(targets) || lines.some((line) => this.line(line, 1));
   }
 
-  /** `said`: the words of a quoted sentence as likely as a command. */
-  line(text: string, depth = 0, said = false): boolean {
+  line(text: string, depth = 0, given: readonly string[] = []): boolean {
     if (depth === 0 && this.readsOnly(text)) return false;
     if (depth > DEPTH) return false;
-    const commands = readCommands(text);
+    if (/-(?:content|item|file|object)\b/i.test(text) && this.any(powershellTargets(text))) return true;
     // a shell that is not sh: a backslash is part of the path, a caret hides a letter
-    if (/[\\^]/.test(text) && this.names(text.replaceAll("^", ""))) return true;
-    if (!commands) return this.names(text);
-    return commands.some((command) => this.command(command, depth, !said));
+    const said = [text, ...(/[\\^]/.test(text) ? [text.replaceAll("^", "").replaceAll("\\", "/")] : [])];
+    return said.some((one) => this.commands(one, depth, given));
   }
 
-  private command(command: ShellCommand, depth: number, named: boolean): boolean {
-    if (command.into.some((word) => this.word(word, depth, true))) return true;
-    const { words } = command;
-    const at = words.findIndex((word) => !STARTERS.has(basename(word)) && !/^-|^\d+[smhd]?$|^[A-Za-z_]\w*\+?=/.test(word));
-    if (at < 0) return words.some((word) => this.word(word, depth, named));
-    const program = basename(words[at]!).toLowerCase().replace(/\.exe$/, "");
-    if (SAYS.has(program) && !command.piped) return false;
-    if (words.some((word) => this.word(word, depth, named))) return true;
-    // `cd` counts from there on, and before: a folder is only ever added
-    if ((program === "cd" || program === "pushd") && words[at + 1]) {
-      const there = pathOf(words[at + 1]!);
-      if (this.from.size <= FOLDERS_MAX) for (const from of Array.from(this.from)) this.from.add(resolve(from, there));
-    }
+  private commands(text: string, depth: number, given: readonly string[]): boolean {
+    const commands = readCommands(text, given);
+    if (!commands) return false;
+    const start = this.from;
+    /** Where each shell of the line is, by the `cd` it has read. */
+    const places = new Map<number, Set<string>>();
+    const found = commands.some((command, at) => {
+      const here = command.within.findLast((shell) => places.has(shell));
+      this.from = here === undefined ? start : places.get(here)!;
+      const { words } = command;
+      const first = words.findIndex((word) => !STARTERS.has(word));
+      if (["cd", "pushd", "chdir", "set-location"].includes(words[first]?.toLowerCase() ?? "") && words[first + 1]) {
+        const there = matches(pathOf(words[first + 1]!));
+        places.set(command.within.at(-1)!, new Set([...this.from].flatMap((from) => there.map((one) => resolve(from, one))).slice(0, FOLDERS_MAX)));
+      }
+      return this.command(command, depth, text, commands[at - 1]);
+    });
+    this.from = start;
+    return found;
+  }
+
+  private command(command: ShellCommand, depth: number, text: string, before?: ShellCommand): boolean {
+    if (command.into.some((word) => this.path(word))) return true;
+    const from = this.from;
+    // `env -C folder`: it runs there
+    const at = command.words.findIndex((word, index) => !STARTERS.has(basename(word)) && !/^-|^\d+[smhd]?$|^[A-Za-z_]\w*\+?=/.test(word) && !/^(?:-C|--chdir)$/.test(command.words[index - 1] ?? ""));
+    if (at < 0) return false;
+    const there = command.words.slice(0, at).flatMap((word, index, all) => (/^(?:-C|--chdir)$/.test(all[index - 1] ?? "") ? [word] : /^--chdir=(.+)$/.exec(word)?.slice(1) ?? []));
+    if (there.length) this.from = new Set([...from].map((one) => resolve(one, pathOf(there.at(-1)!))));
+    // the names another command says, one after the other
+    const fed = before?.piped && SAYS.has(before.words[0] ?? "") && command.words.slice(0, at).some((word) => basename(word) === "xargs") ? before.words.slice(1).flatMap((word) => word.split(/\s+/)) : [];
+    const words = [...command.words, ...fed];
     // started by another program (sudo -u someone claude ...), it may be any later word
-    return (at === 0 ? [at] : words.map((_word, index) => index).filter((index) => index >= at)).some((index) => this.program(command, index, depth));
+    const found = (at === 0 ? [0] : words.map((_word, index) => index).filter((index) => index >= at)).some((index) => this.program({ ...command, words }, index, depth, text));
+    this.from = from;
+    return found;
   }
 
-  /** What the program at that place is given to run. */
-  private program(command: ShellCommand, at: number, depth: number): boolean {
-    const { words, doc } = command;
-    const program = basename(words[at]!).toLowerCase().replace(/\.exe$/, "");
-    const args = words.slice(at + 1);
-    if (INSTALLS.test(words[at]!)) return true;
-    if ((ENGINE_PROGRAM.test(program) || ENGINE_PROGRAM.test(words[at]!)) && args.some((arg) => ENGINE_SETS.test(arg))) return true;
+  /** What the program at that place does, and what it is given to run. */
+  private program(command: ShellCommand, at: number, depth: number, text: string): boolean {
+    const words = command.words.slice(at);
+    const { doc } = command;
+    const said = words[0]!;
+    const program = basename(said).toLowerCase().replace(/\.exe$/, "");
+    const args = words.slice(1);
+    const plain = args.filter((arg) => !arg.startsWith("-"));
+    const installs = INSTALLS.exec(said)?.[1];
+    if (installs && (installs.toLowerCase() !== "skills" || SETS.test(plain[0] ?? ""))) return true;
+    if (ENGINE_PROGRAM.test(program) || ENGINE_PROGRAM.test(said)) return plain.some((arg, index) => ENGINE_SETS.test(arg) && (SETS.test(plain[index + 1] ?? "") || (/^market/i.test(plain[index + 1] ?? "") && SETS.test(plain[index + 2] ?? ""))));
+    if (this.any(targetsOf(program === "git" ? this.inFolder(words) : words))) return true;
+    if (program === "ln") this.link(plain);
+    if (program === "find") return this.finds(args, depth);
+    if (program === "git" && plain[0] === "config" && plain.at(-1)!.startsWith("!")) return this.line(plain.at(-1)!.slice(1), depth + 1);
+    if (RUNS_WORDS.has(program)) return (program === "eval" && this.line(args.join(" "), depth + 1)) || args.some((arg) => /\s/.test(arg) && this.line(arg, depth + 1));
+    // a function the line itself writes, with what it is given
+    const body = args.length && /^[A-Za-z_]\w*$/.test(said) ? new RegExp(`(?:^|[\\s;&|])(?:function\\s+)?${said}\\s*\\(\\)\\s*\\{([\\s\\S]*?)[;\\n]\\s*\\}`).exec(text)?.[1] : undefined;
+    if (body !== undefined) return this.line(body, depth + 1, args);
     const shell = SHELL.test(program);
     if (shell || LANGUAGE.test(program)) {
       const inline = args.findIndex((arg) => (shell ? /^-[a-z]*c$|^--?command$|^\/c$/i : program === "php" ? /^-r$/ : /^--?(?:c|e|p|pe|eval|print)$/i).test(arg));
-      const text = inline >= 0 ? (shell ? args.slice(inline + 1).join(" ") : args[inline + 1]) : undefined;
-      if (text !== undefined) return shell ? this.line(text, depth + 1) : this.names(text);
-      const script = args.find((arg) => !arg.startsWith("-"));
-      if (script === undefined || script === "/dev/stdin") return doc !== undefined && (shell ? this.line(doc, depth + 1) : this.names(doc));
-      return this.script(script);
+      const written = inline >= 0 ? (shell ? args.slice(inline + 1).join(" ") : args[inline + 1]) : undefined;
+      if (written !== undefined) return shell ? this.line(written, depth + 1) : this.code(written);
+      const script = plain[0];
+      if (script === undefined || script === "/dev/stdin") return doc !== undefined && (shell ? this.line(doc, depth + 1) : this.code(doc));
+      return this.script(script, depth, plain.slice(1), shell);
     }
-    if (program === "source" || program === ".") return args[0] !== undefined && this.script(args[0]);
-    return /[\\/]/.test(words[at]!) && this.script(words[at]!);
+    if (program === "source" || program === ".") return args[0] !== undefined && this.script(args[0], depth, args.slice(1), true);
+    return /[\\/]/.test(said) && this.script(said, depth, args);
   }
 
-  /** A script file of this machine, by what it names. */
-  private script(path: string): boolean {
+  /** `git -C folder ...` names its files from there. */
+  private inFolder(words: string[]): string[] {
+    if (words[1] !== "-C" || !words[2]) return words;
+    const folder = words[2];
+    return ["git", ...words.slice(3).map((word, index) => (index === 0 || word.startsWith("-") || WEB.test(word) ? word : resolve([...this.from][0]!, pathOf(folder), pathOf(word))))];
+  }
+
+  private link(plain: string[]): void {
+    const [to, name] = [plain[0], plain[1]];
+    if (to && name) for (const from of this.from) this.links.set(resolve(from, pathOf(name)), resolve(from, pathOf(to)));
+  }
+
+  /** `find` deletes what it finds, or gives it to a command. */
+  private finds(args: string[], depth: number): boolean {
+    const first = args.findIndex((arg) => /^[-(!]/.test(arg));
+    const starts = args.slice(0, first < 0 ? undefined : first);
+    const wanted = args.flatMap((arg, index) => (/^-i?name$/.test(arg) ? [args[index + 1] ?? ""] : []));
+    // it names a settings file, not only its ending
+    const names = wanted.flatMap((name) => ((name.replace(/\.\w+$/, "").match(/\w/g) ?? []).length > 1 ? HIDDEN_SETTINGS_NAMES.concat("skill.md").filter((one) => globbed(name, one)) : []));
+    const found = names.length ? starts.flatMap((start) => names.map((name) => `${start}/${name === "skill.md" ? "SKILL.md" : name}`)) : wanted.length ? [] : starts;
+    if (args.includes("-delete")) return found.some((path) => this.path(path, true));
+    const runs = args.findIndex((arg) => /^-(?:exec|execdir|ok|okdir)$/.test(arg));
+    if (runs < 0) return false;
+    const given = args.slice(runs + 1).filter((arg) => arg !== ";" && arg !== "+");
+    return found.some((path) => this.program({ words: given.map((arg) => arg.replaceAll("{}", path)), within: [], into: [], piped: false }, 0, depth + 1, ""));
+  }
+
+  /** A script file of this machine, by what it writes itself. */
+  private script(path: string, depth: number, given: readonly string[] = [], shell = false): boolean {
     for (const from of this.from) {
       try {
         const file = resolve(from, pathOf(path));
         const stat = statSync(file);
-        if (stat.isFile() && stat.size <= SCRIPT_MAX && this.names(readFileSync(file, "utf8"))) return true;
+        if (!stat.isFile() || stat.size > SCRIPT_MAX) continue;
+        const text = readFileSync(file, "utf8");
+        if (shell || /\.(?:ba|z)?sh$/.test(file) || /^#!.*\b(?:ba|z|da|k)?sh\b/.test(text) ? this.line(text, depth + 1, given) : this.code(text)) return true;
       } catch { /* not a file of this machine */ }
     }
     return false;
   }
-
-  /** One word of a command: a path, an option that holds one, or a command inside quotes. */
-  private word(word: string, depth: number, named: boolean): boolean {
-    // an address: what it is saved under is the end of it
-    if (WEB.test(word)) return this.path(basename(word.replace(/[?#].*$/, "")), false);
-    const parts = [word, ...[...word.matchAll(/[=:,@]/g)].map(({ index }) => word.slice(index + 1)), ...word.split(/[,:]/), ...(/^-\w./.test(word) ? [word.slice(2)] : [])].filter(Boolean);
-    if (parts.some((part) => part.includes(ANY_NAME) ? mayBeHidden(part) || this.path(part.slice(0, part.indexOf(ANY_NAME)) || ".", false) : this.path(part, named))) return true;
-    return /[\s;|&<>$`(){}"']/.test(word) && this.line(word, depth + 1, true);
-  }
 }
 
-/** Whether a pattern can match a settings file's hidden name. */
-function mayBeHidden(pattern: string): boolean {
-  return pattern.toLowerCase().split(/[\\/]/).some((part) => {
-    if (!part.includes(ANY_NAME)) return false;
-    // a pattern matches a hidden name only when it says the dot
-    if (part.startsWith(ANY_NAME)) return false;
-    const match = new RegExp(`^${part.split(ANY_NAME).map((text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`);
-    return HIDDEN_SETTINGS_NAMES.some((name) => match.test(name));
-  });
+/** Whether a pattern in a shell's own signs matches a name. */
+const globbed = (pattern: string, name: string): boolean => new RegExp(`^${pattern.toLowerCase().replace(/[.+^${}()|\\]/g, "\\$&").replaceAll("*", ".*").replaceAll("?", ".")}$`).test(name);
+
+/** The settings files' names a pattern can stand for, in its place. */
+function matches(path: string): string[] {
+  if (!path.includes(ANY_NAME)) return [path];
+  let out = [""];
+  for (const [index, part] of path.split("/").entries()) {
+    let names = [part];
+    if (part.includes(ANY_NAME)) {
+      const match = new RegExp(`^${part.toLowerCase().split(ANY_NAME).map((text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`);
+      // a pattern matches a hidden name only when it says the dot; one that says nothing else names no other file
+      const known = part.startsWith(ANY_NAME) ? [] : HIDDEN_SETTINGS_NAMES;
+      const inside = index > 0 || part.replaceAll(ANY_NAME, "").length > 1 ? SETTINGS_NAMES : [];
+      names = [...known, ...inside].filter((name) => match.test(name));
+    }
+    out = out.flatMap((before) => names.map((name) => (index ? `${before}/${name}` : name)));
+    if (!out.length || out.length > 256) return [];
+  }
+  return out;
 }

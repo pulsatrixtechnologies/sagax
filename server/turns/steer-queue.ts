@@ -17,7 +17,7 @@
 // stop-then-steer (queue a correction, hit Stop, the correction runs) is
 // the feature.
 
-import { workSource } from "../messages/work-source.ts";
+import { lineSource } from "../messages/work-source.ts";
 import { queuedLineMarks, writtenOf } from "../messages/written-by.ts";
 import { newId } from "../contracts.ts";
 import { chatFollowups, saveChatFollowup, settleChatFollowups, type FollowupPayload } from "../messages/message-db.ts";
@@ -240,7 +240,7 @@ export function queueSteeredMessage(
     ...(options.aiClient ? { aiClient: true } : {}),
     ...writtenOf(options),
     // no client of the person's sent it: a turn that works from what came in from outside hands it on (botmailConfined.opening)
-    ...(options.provenance !== "person" && !options.existingMessageId && workSource() ? { provenance: "unproven" as const } : {}),
+    ...(options.provenance !== "person" && !options.existingMessageId && lineSource() ? { provenance: "unproven" as const } : {}),
     ...(options.confined ? { confined: options.confined } : {}),
   };
   const placed: PlacedPayload = options.front ? { ...item, front: true } : item;

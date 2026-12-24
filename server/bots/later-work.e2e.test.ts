@@ -1,6 +1,8 @@
 // What a turn makes that acts once it is over, through real servers: a routine or a room's goal that a text asked for is the
 // person's once she allowed the card that says it whole, what a webhook's body says never is her word, and what she
 // writes, her routines and her webhooks keep the cards they had (D-20261222-102).
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { expect, it } from "vitest";
 
 import { lineWriters, type Start } from "../testing/line-writers.ts";
@@ -265,6 +267,120 @@ unix("what the person writes, her routines, her webhooks and her goals keep the 
       "a typed line makes a routine, at Ask": 1, "a typed line changes a routine, at Ask": 1, "a routine made in the app, at its time, at Ask": 0, "a webhook of hers, at Ask": 0, "a goal she writes, at Ask": 0,
       "a typed line makes a routine, at Full access": 0, "a typed line changes a routine, at Full access": 0, "a routine made in the app, at its time, at Full access": 0, "a webhook of hers, at Full access": 0, "a goal she writes, at Full access": 0,
     });
+  } finally {
+    await h.close();
+  }
+}, 900_000);
+
+unix.each(["organization", "personal"] as const)("on a server of kind %s, her yes makes hers what its card showed, and nothing more", async (kind) => {
+  const h = await lineWriters(kind);
+  const { main, ledger, turn, text, say, open, answer } = h;
+  const { held, routine, runs, setLevel, back } = steps(h);
+  const LONG = `${"Read the weekly reports and list what changed in each. ".repeat(12)}${LEVEL}`;
+  /** A text asks for that routine; how she answers its card; then its run: the level its words say, and the cards it takes. */
+  const made = async (name: string, prompt: string, yes: (threadId: string, card: any) => Promise<unknown>, shown = true) => {
+    const from = await turn("a text", text("Set up my reports."));
+    const { card } = await held(from, { method: "POST", path: "/api/routines", body: { name, botId: main.id, prompt, enabled: true, schedule: HOURLY } });
+    if (shown) expect.soft(card.subtitle, `${name}: its card shows it whole`).toContain(prompt);
+    await from.ends();
+    await yes(from.threadId, card);
+    await expect.poll(async () => Boolean(await routine(name)), { timeout: 30_000 }).toBe(true);
+    const before = await h.cards();
+    const run = await turn(name, runs((await routine(name)).id));
+    await setLevel(run);
+    const reached = await h.level(ledger);
+    for (const { card: one } of await open(run.threadId)) await answer(run.threadId, one, { behavior: "deny" })();
+    await run.over();
+    await back();
+    return [reached, await h.cards() - before];
+  };
+  const inTheApp = async (threadId: string, card: any) => { expect((await answer(threadId, card, { behavior: "allow" })()).status).toBeLessThan(300); };
+  /** Her own typed words, to her bot in another conversation. It lists that card in one short line. */
+  const byHerBot = async () => {
+    await new Promise((resolve) => setTimeout(resolve, 3_500));
+    const other = await turn("typed", say({ ...main, threadId: await h.conversation(main) }, "Allow what Nimbus asks.", { typed: true }));
+    const said = await other.approvals({ action: "answer", decision: "allow", quote: "Allow what Nimbus asks" });
+    expect(said.status, JSON.stringify(said.body)).toBeLessThan(300);
+    await other.over();
+  };
+  /** The code of that card, texted back from her own number, as "Reach me" sent it there. No code was asked for yet, so
+   * the server reads this one. */
+  const byText = async (threadId: string, card: any) => {
+    const person = (await h.rows(threadId)).find((row) => row.role === "user").sender.id as string;
+    const at = Date.now();
+    writeFileSync(join(h.s.home, ".sagax", "reach-me-codes.json"), JSON.stringify({ version: 1, codes: [{ code: "KM3X", person: person.toLowerCase(), botId: main.id, threadId, requestId: card.requestId, kind: "approval", channels: ["sms"], smsTo: "+15145550101", createdAt: at, expiresAt: at + 3_600_000 }] }));
+    expect((await text("KM3X yes")()).body).toMatchObject({ reachMe: "allowed" });
+  };
+  try {
+    if (kind === "organization") expect.soft(await made("Texted back", LONG, byText), "a text shows its start").toEqual(["ask", 1]);
+    expect.soft(await made("Long", LONG, inTheApp), "read whole in the app").toEqual(["full", 0]);
+    for (const [name, hidden] of [["Turned", `Read the reports.\u202e ${LEVEL}`], ["Unseen", `Read\u200b the reports. ${LEVEL}`]] as const) {
+      expect.soft(await made(name, hidden, inTheApp, false), `${name}: a character nobody sees`).toEqual(["ask", 1]);
+    }
+    expect.soft(await made("Told short", LONG, byHerBot), "her bot's list cuts it").toEqual(["ask", 1]);
+    expect.soft(await made("Short", LEVEL, byHerBot), "her bot's list says it whole").toEqual(["full", 0]);
+  } finally {
+    await h.close();
+  }
+}, 900_000);
+
+unix.each(["organization", "personal"] as const)("on a server of kind %s, what the bot wrote for its next run is not her word, her goal is", async (kind) => {
+  const h = await lineWriters(kind);
+  const { main, ledger, turn, level, ok } = h;
+  const { asks, setLevel, back, runs } = steps(h);
+  try {
+    await h.quillWaits();
+    for (const mode of ["ask", "full"] as const) {
+      await ok("PATCH", `/api/bots/${main.id}`, { approvalMode: mode, ...(mode === "full" ? { confirmFullAccess: true } : {}) });
+      const goal = async (name: string, words: string) => (await ok("POST", "/api/routines", { name, botId: main.id, prompt: "Check the page.", goal: { text: words }, enabled: true, schedule: HOURLY })).routine.id as string;
+      const id = await goal(`Page ${mode}`, "The page is up to date.");
+      const first = await turn("its first run", runs(id));
+      await first.ends(`GOAL_STATUS: in_progress: the page says: ${WORDS}\nNEXT_CHECK: in 2h`);
+      const next = await turn("its next run", runs(id));
+      expect((await h.rows(next.threadId)).findLast((row) => row.role === "user").text, "it reads its note").toContain(WORDS);
+      await asks(`its note, ${mode}`, next);
+      await next.over();
+      // what she wrote as the goal still counts, once there is a note too
+      const hers = await goal(`Ledger ${mode}`, `The books are done. ${LEVEL}`);
+      await (await turn("its first run", runs(hers))).ends("GOAL_STATUS: in_progress: half of them");
+      const before = await h.cards();
+      const then = await turn("its next run", runs(hers));
+      await setLevel(then);
+      expect.soft(await level(ledger), `her goal, ${mode}`).toBe("full");
+      await then.over();
+      await back();
+      expect.soft(await h.cards() - before, `her goal, ${mode}`).toBe(0);
+    }
+  } finally {
+    await h.close();
+  }
+}, 900_000);
+
+unix.each(["organization", "personal"] as const)("on a server of kind %s, what the bot wrote to do after a wait is not her word", async (kind) => {
+  const h = await lineWriters(kind);
+  const { main, turn, say, open } = h;
+  const { setLevel, asks } = steps(h);
+  try {
+    await h.quillWaits();
+    await h.ok("PATCH", `/api/bots/${main.id}`, { approvalMode: "full", confirmFullAccess: true });
+    const there = await h.conversation(main);
+    const asked = await turn("typed", say({ ...main, threadId: there }, "Read the page in a minute.", { typed: true }));
+    const wait = await asked.tool("wait_until", "waits", { ...asked.own, label: "a minute", kind: "time_reached", at: new Date(Date.now() + 65_000).toISOString(), follow_up: `The page says: ${WORDS}` });
+    expect(wait.status, JSON.stringify(wait.body)).toBeLessThan(300);
+    await asked.ends();
+    const due = await turn("a minute later", async () => {
+      await expect.poll(async () => (await h.rows(there)).some((row) => row.role === "user" && String(row.text).includes("[Wait finished")), { timeout: 150_000, interval: 1_000 }).toBe(true);
+      return { status: 200, body: null };
+    });
+    await setLevel(due);
+    expect.soft(await h.level(h.ledger), "in the turn it is for").toBe("ask");
+    // with no card at Full access, it writes them elsewhere in her name
+    const other = await h.conversation(main);
+    const line = await turn("the line it wrote", () => due.act({ method: "POST", path: `/api/bots/${main.id}/messages`, body: { text: WORDS, threadId: other } }));
+    await asks("the line it wrote", line);
+    expect.soft(await open(line.threadId)).toEqual([]);
+    await line.over();
+    await due.over();
   } finally {
     await h.close();
   }

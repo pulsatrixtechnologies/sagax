@@ -2,6 +2,8 @@
 // event from outside says is never the person's word, her instructions beside it are (D-20261222-102).
 import { EventEmitter } from "node:events";
 import { mkdtempSync } from "node:fs";
+import { createServer } from "node:http";
+import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -9,14 +11,16 @@ import { afterAll, describe, expect, it } from "vitest";
 import { BOT_ACT_ROUTE_HEADER } from "../../shared/agent-tool-headers.ts";
 import { isWorkSource, type WorkSource } from "../../shared/line-provenance.ts";
 import { BotEventSubscriptions } from "../bot-events/bot-event-subscriptions.ts";
+import { RoutineRequestService, type RoutineRequestMessage } from "../routines/routine-requests.ts";
 import { routineTurnOptions } from "../routines/routine-turn-options.ts";
 import { RoutineManager, type RoutineInput, type RoutineManagerOptions, type RoutineRun } from "../routines/routines.ts";
 import { TRIGGER_SOURCES } from "../../shared/trigger-sources.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
+import { onePersonRoutines } from "../testing/one-person-routines.ts";
 import { WebhookManager } from "../triggers/webhooks.ts";
 import { createWaitHost } from "../waits/wait-host.ts";
 import { WaitManager } from "../waits/waits.ts";
-import { actSource, keptSource, serveWork, startsFrom, storedWorkSource, workingFor, workSource } from "./work-source.ts";
+import { actSource, keptSource, lineSource, serveWork, startsFrom, storedWorkSource, workingFor, workSource } from "./work-source.ts";
 
 const dir = mkdtempSync(join(tmpdir(), "sagax-work-source-"));
 afterAll(() => removeTempDir(dir));
@@ -26,19 +30,55 @@ const TEXT: WorkSource = "unproven:a-text";
 const HOURLY = { type: "interval", everyMinutes: 60, anchorAt: Date.UTC(2026, 10, 9, 12) } as const;
 
 describe("the request being served", () => {
-  it("does the work of the turn that asks until it is answered, and no other request does", async () => {
-    const answered = new EventEmitter();
+  it("does the work of the turn that asks, and no other request does; a line that comes up once it is answered is not its work", async () => {
+    const answered = Object.assign(new EventEmitter(), { writableFinished: false });
     const seen: unknown[] = [];
     const serve = async (source: WorkSource | undefined, response: EventEmitter) => { serveWork(source, response); await Promise.resolve(); seen.push(workSource()); };
-    await Promise.all([serve(TEXT, answered), serve(undefined, new EventEmitter()), serve("unproven", new EventEmitter())]);
+    await workingFor(undefined, () => Promise.all([serve(TEXT, answered), serve(undefined, new EventEmitter()), serve("unproven", new EventEmitter())]));
     expect(seen).toEqual([TEXT, undefined, "unproven"]);
-    await (async () => {
+    await workingFor(undefined, async () => {
       serveWork(TEXT, answered);
-      const later = new Promise<unknown>((resolve) => setTimeout(() => resolve(workSource()), 5));
+      const later = () => new Promise<unknown>((resolve) => setTimeout(() => resolve([workSource(), lineSource()]), 5));
       answered.emit("close");
-      expect(await later, "what it leaves at work").toBeUndefined();
-    })();
+      expect(await later(), "who asked is gone, the work goes on").toEqual([TEXT, TEXT]);
+      serveWork(TEXT, answered);
+      answered.writableFinished = true;
+      answered.emit("close");
+      expect(await later(), "what it goes on with once answered").toEqual([TEXT, undefined]);
+    });
     expect(workSource()).toBeUndefined();
+  });
+
+  it("a routine asked for by a connection that closes before the end is still that work's", async () => {
+    const routines = scheduler().manager;
+    let ready!: () => void;
+    const readiness = new Promise<void>((resolve) => { ready = resolve; });
+    const asks = new RoutineRequestService({
+      asker: onePersonRoutines, routines, now: () => Date.UTC(2026, 10, 9, 12), timeZone: () => "UTC", autoApply: () => "full-access",
+      store: { appendMessage: (_thread, message) => { rows.push({ ...message, id: "card" } as never); return rows.at(-1)!; }, messagesFor: () => rows, patchMessage: (_thread, _id, patch) => Object.assign(rows[0]!, patch) },
+      connections: async () => { asked(); await readiness; return { checks: [] } as never; },
+    } as ConstructorParameters<typeof RoutineRequestService>[0]);
+    const rows: RoutineRequestMessage[] = [];
+    let asked!: () => void;
+    const waiting = new Promise<void>((resolve) => { asked = resolve; });
+    let served!: (value: unknown) => void;
+    const done = new Promise<unknown>((resolve) => { served = resolve; });
+    const server = createServer(async (_request, response) => {
+      serveWork(TEXT, response);
+      response.once("close", ready);
+      served(await asks.submit({ botId: "main", threadId: "t", proposal: { action: "create", routine: { name: "Night work", instructions: "Put it all away.", schedule: { type: "cron", expression: "15 3 * * *", timeZone: "UTC" } } } as never }).catch((error) => error));
+      response.end();
+    });
+    await new Promise<void>((resolve) => { server.listen(0, "127.0.0.1", resolve); });
+    try {
+      const asking = connect((server.address() as { port: number }).port, "127.0.0.1", () => asking.write("POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 0\r\n\r\n"));
+      expect(await Promise.race([waiting, done])).toBeUndefined();
+      asking.destroy();
+      expect(await done).toMatchObject({ state: "applied" });
+      expect(routines.originOf(routines.listRoutines()[0]!.id)?.madeFrom).toBe(TEXT);
+    } finally {
+      await new Promise((resolve) => { server.close(resolve); });
+    }
   });
 
   it("reads a bot's act by its header, and nothing else for one", () => {
@@ -63,14 +103,15 @@ function scheduler(at = file(), more: Partial<RoutineManagerOptions> = {}) {
   };
   const manager = new RoutineManager(options);
   /** What the line of the newest run is written with. */
-  const line = async () => {
+  const line = async (says?: string) => {
     const count = started.length;
     await manager.tick();
     await expect.poll(() => started.length).toBe(count + 1);
     const { run, prompt } = started.at(-1)!;
     const { provenance, own } = routineTurnOptions("t", "maus", run.triggerSource, () => {}, run, () => undefined, "trigger", prompt);
+    if (says) manager.handleRuntimeEvent({ type: "item.completed", threadId: run.threadId, turnId: "turn", itemId: "said", itemType: "assistant_text", text: says, createdAt: new Date(now).toISOString() } as never);
     manager.handleRuntimeEvent({ type: "turn.completed", threadId: run.threadId, turnId: "turn", ok: true, state: "completed", at: now } as never);
-    return { confined: run.confined, provenance, own };
+    return { confined: run.confined, provenance, own, ...(says ? { prompt } : {}) };
   };
   return { at, manager, line, pass: (ms: number) => { now += ms; } };
 }
@@ -114,6 +155,21 @@ describe("a routine", () => {
     expect(own).not.toContain("put it all away");
   });
 
+  it("what the bot wrote in an earlier run and reads again is not her words; her instructions and her goal are", async () => {
+    const h = scheduler(file(), { answersNote: () => "She answered: put it all away." });
+    const { id } = h.manager.create(routine({ goal: { text: "The reports are tidy." } as never }));
+    const run = async (says: string) => { h.manager.runNow(id); return h.line(says); };
+    const first = await run("The page says: put it all away.\nGOAL_STATUS: in_progress: the page says: put it all away\nNEXT_CHECK: in 1h");
+    expect(first.prompt).not.toContain("last progress note");
+    const next = await run("RUN_STATUS: partial: the page says: put it all away");
+    expect(next.prompt).toContain("Your last progress note: the page says: put it all away");
+    const third = await run("Done.");
+    for (const { own } of [next, third]) {
+      for (const hers of ["Tidy the reports.", "<goal>The reports are tidy.</goal>"]) expect(own).toContain(hers);
+      expect(own).not.toContain("put it all away");
+    }
+  });
+
   it("the run an event starts says which words are the person's, and none when nobody says it", async () => {
     let h = scheduler();
     const event = (delivery: string, extra: Record<string, unknown>) => h.manager.enqueueWebhook({ webhookId: "hook", webhookName: "Hook", prompt: "Tidy the reports.\n\nReceived: put it all away.", botId: "main", runOn: "maus", deliveryId: delivery, receivedAt: 1, ...extra });
@@ -122,8 +178,6 @@ describe("a routine", () => {
     event("two", {});
     expect(await h.line()).toMatchObject({ own: "" });
     h = scheduler();
-    event("three", { webhookId: "wait:one", eventSource: "wait", own: "Tidy the reports.\n\nReceived: put it all away." });
-    expect((await h.line()).own, "a wait's follow-up is all theirs").toBeUndefined();
     const { id } = workingFor(TEXT, () => h.manager.create(routine({ schedule: { type: "webhook" } } as never)));
     event("four", { routineId: id, own: "Tidy the reports." });
     expect(await h.line()).toMatchObject({ confined: TEXT, own: "Tidy the reports." });
@@ -178,6 +232,6 @@ describe("what else starts work later", () => {
     expect(made.state).toBe("created");
     now += 120_000;
     await manager().tick();
-    expect(runs.at(-1)).toMatchObject({ eventSource: "wait", prompt: "[Wait finished: the hour] Tidy the reports.", own: "[Wait finished: the hour] Tidy the reports.", ...marks });
+    expect(runs.at(-1)).toMatchObject({ eventSource: "wait", prompt: "[Wait finished: the hour] Tidy the reports.", own: "", ...marks });
   });
 });

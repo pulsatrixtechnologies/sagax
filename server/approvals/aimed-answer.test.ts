@@ -14,7 +14,7 @@ import { createKeptCardRule } from "../index-leaves/keptCardRule.ts";
 import { unprovenActionRefusal } from "../request-pipeline/unproven-action.ts";
 import { settleSafetyHold } from "../safety/safety-review.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
-import { actCard } from "./aimed-answer.ts";
+import { actCard, SHOWN_ELSEWHERE, shownOfCard, yesMakesItTheirs } from "./aimed-answer.ts";
 import { serverApprovalWords } from "./approval-words.ts";
 import { OwnerApprovalStore } from "./owner-approval-store.ts";
 import { wholeCallDigest } from "./owner-approval.ts";
@@ -306,6 +306,37 @@ describe("the card of what a bot would do in the person's name", () => {
     expect(checks.line).toContain("and so on");
     expect(card(route(`/api/routines/${ROUTINE}/run`, {}))).toMatchObject({ line: "List what waits for me.", plain: { title: "Allow Nimbus to run the routine “Morning list” now?" } });
     expect(card(screen("deleteRoutine", { routineId: ROUTINE })).plain.title).toBe("Allow Nimbus to delete the routine “Morning list”?");
+  });
+
+  it("shows whole, however long, what her yes can make her word, and cuts any other line", () => {
+    const end = "This is the end of it.";
+    const long = `${"Read the reports. ".repeat(100)}${end}`;
+    const later = [route("/api/routines", { name: "Night check", prompt: long }), route(`/api/routines/${ROUTINE}`, { prompt: long }, "PATCH"), screen("updateRoutine", { routineId: ROUTINE, patch: { prompt: long } }),
+      route("/api/groups/room/messages", { text: long, mode: "goal" }), route("/api/groups/room/scheduled-messages", { text: long, at: Date.UTC(2026, 11, 30, 15) })];
+    for (const target of later) {
+      const shown = card(target);
+      expect([shown.line, shown.plain.line].every((line) => line.endsWith(end)), shown.line.slice(0, 80)).toBe(true);
+      expect([yesMakesItTheirs(target, shown.line, Infinity), yesMakesItTheirs(target, shown.line, SHOWN_ELSEWHERE)]).toEqual([true, false]);
+    }
+    expect(card(later.at(-1)!).line, "a message posted later says when").toMatch(/^.*(?:Dec|2026).* · Read the reports\./);
+    for (const target of [route("/api/groups/room/messages", { text: long }), route("/api/bots/quill/messages", { text: long }), route("/api/webhooks", { prompt: long })]) {
+      const shown = card(target);
+      expect(shown.line.endsWith("…") && shown.line.length <= 480).toBe(true);
+      expect(yesMakesItTheirs(target, shown.line, Infinity)).toBe(false);
+    }
+    // what a screen would take for raw arguments is folded there, not read
+    const raw = route("/api/groups/room/messages", { text: "{\"do\": \"it\"}", mode: "goal" });
+    expect(yesMakesItTheirs(raw, card(raw).line, Infinity)).toBe(false);
+  });
+
+  it("knows how much of a card she had in front of her", () => {
+    const at = (from: unknown, confidential = false) => ({ actConfirmed: () => from, store: { isConfidentialThread: () => confidential } });
+    expect([shownOfCard(at(null), "t"), shownOfCard(at(null, true), "t"), shownOfCard(at({ personKey: "ada", classes: [] }), "t")]).toEqual([Infinity, Infinity, Infinity]);
+    expect([shownOfCard(at(null), "t", true), shownOfCard(at({ reachMe: { channel: "sms" } }), "t"), shownOfCard(at({ primary: { botId: "b" } }), "t")]).toEqual(Array(3).fill(SHOWN_ELSEWHERE));
+    expect([shownOfCard(at(null, true), "t", true), shownOfCard(at({ reachMe: { channel: "sms" } }, true), "t")]).toEqual([0, 0]);
+    // no place that lists a card for her says less of it
+    const said = (path: string) => [...readFileSync(new URL(path, import.meta.url), "utf8").matchAll(/line: String\(card\.plain\?\.line[^\n]*\.slice\(0, (\w+)\)/g)].map(([, limit]) => limit);
+    expect([said("../index-leaves/primaryApprovals.ts"), said("../index-leaves/reachMeCard.ts"), SHOWN_ELSEWHERE]).toEqual([["SHOWN_ELSEWHERE"], ["400"], 240]);
   });
 
   it("says the method, the record and all that is sent for any other route, with no secret and no id", () => {

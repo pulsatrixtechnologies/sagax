@@ -9,7 +9,7 @@ import { BOT_ACT_HANDED } from "../../shared/agent-tool-headers.ts";
 import { actMessageTarget, actorForTurn, decideBotAct, screenLineRoute, summaryOf } from "../../shared/bot-act.ts";
 import type { WorkSource } from "../../shared/line-provenance.ts";
 import { botActClasses } from "../../shared/step-up.ts";
-import { yesMakesItTheirs } from "../approvals/aimed-answer.ts";
+import { SHOWN_ELSEWHERE, yesMakesItTheirs } from "../approvals/aimed-answer.ts";
 import { unprovenSource } from "../messages/written-by.ts";
 import { BOT_PLUGIN_READ_MAX, pluginAnswerKind, shapePluginAnswer } from "./bot-plugins-answer.ts";
 
@@ -141,6 +141,8 @@ export type BotActDeps = {
   narrowRule?: (threadId: string, candidate: ActRuleCandidate, target: ActTarget, planned: boolean) => ActRuleCandidate;
   /** Save the person's Always allow from an act card. Null, or the refusal. */
   saveActRule?: (input: { person: string | null; botId: string; candidate: ActRuleCandidate }) => { status: number; error: string } | null;
+  /** The line of that act's card, as the person reads it (approvals/aimed-answer.ts actCard). Unknown, nothing it says is theirs. */
+  cardLine?: (threadId: string, target: ActTarget) => string;
   /** A route or screen command in plain words for a rule (names, never ids). */
   describeAct?: (target: ActTarget) => string;
   /** One journal row for an act a saved rule allowed. */
@@ -177,6 +179,8 @@ export type BotActService = {
     sharedServer: boolean;
     /** "allow": also keep the card's Always allow as the answerer's rule. */
     rule?: "allow";
+    /** How much of the card's line the way they answered shows (approvals/aimed-answer.ts shownOfCard); not said, the least. */
+    shown?: number;
   }): Promise<{ handled: false } | { handled: true; status: number; body: Record<string, unknown> }>;
   /** What a waiting act card would do (its route and body), for the
    * security key step-up; undefined once it is gone. */
@@ -303,8 +307,8 @@ export function createBotActService(deps: BotActDeps): BotActService {
       const candidate = narrowed(input.threadId, actRuleCandidate(decision.target, classes, describeOf), decision.target);
       const allowedBy = candidate ? ruleFor(performActor, input.botId, input.threadId, candidate, classes) : null;
       if (allowedBy) {
-        // a rule kept from such a card is their yes to this very request (D-20261222-102)
-        const [sent, said] = candidate?.from === "unproven" ? asAllowed(decision.target, writes) : [decision.target, writes];
+        // a rule kept from such a card is their yes to this very request (D-20261222-102), wherever they gave it
+        const [sent, said] = candidate?.from === "unproven" ? asAllowed(decision.target, writes, input.threadId) : [decision.target, writes];
         const result = await run(performActor, sent, said, undefined, undefined, undefined, true);
         if (result.status < 400) deps.journalRule?.({ threadId: input.threadId, botId: input.botId, botName: input.botName, summary: decision.summary, rule: allowedBy.id });
         return result;
@@ -350,7 +354,7 @@ export function createBotActService(deps: BotActDeps): BotActService {
         const confirmed = item.planned
           ? { personKey: replay.kind === "person" ? replay.personKey : null, classes: item.planned.stepUpClasses }
           : undefined;
-        const [sent, said] = asAllowed(item.target, item.writes);
+        const [sent, said] = item.planned ? [item.target, item.writes] : asAllowed(item.target, item.writes, item.threadId, input.shown);
         const result = await run(replay, sent, said, item.audience, confirmed, undefined, !item.planned);
         if (result.status >= 400) {
           item.running = false;
@@ -372,11 +376,12 @@ export function createBotActService(deps: BotActDeps): BotActService {
     return deps.writes?.(threadId) ?? BOT_ACT_HANDED;
   }
 
-  /** What the person allowed on a card that says it whole is sent as their word, by this server; anything else as the
-   * turn that asked. */
-  function asAllowed(target: ActTarget, writes: Writes): [ActTarget, Writes] {
+  /** What the person allowed on a card that showed it to them whole is sent as their word, by this server; anything else
+   * as the turn that asked. */
+  function asAllowed(target: ActTarget, writes: Writes, threadId: string, shown = SHOWN_ELSEWHERE): [ActTarget, Writes] {
     const sent = screenLineRoute(target);
-    return writes !== BOT_ACT_HANDED && yesMakesItTheirs(sent) ? [sent, BOT_ACT_HANDED] : [target, writes];
+    const line = deps.cardLine?.(threadId, target);
+    return writes !== BOT_ACT_HANDED && line !== undefined && yesMakesItTheirs(sent, line, shown) ? [sent, BOT_ACT_HANDED] : [target, writes];
   }
 
   function describeOf(target: ActTarget): string {

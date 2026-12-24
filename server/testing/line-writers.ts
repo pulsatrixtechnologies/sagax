@@ -106,8 +106,8 @@ export async function lineWriters(kind: "organization" | "personal") {
         /** She stops it: the cards it waits on go too. */
         over: async () => { await api("POST", `/api/bots/${one.id}/interrupt`, { threadId }); await idle(); },
         /** It ends by itself, with nothing else of the Primary Bot at work; its cards wait on. */
-        ends: async () => {
-          writeFileSync(at("release.new"), "say:Done.");
+        ends: async (words = "Done.") => {
+          writeFileSync(at("release.new"), `say:${words}`);
           renameSync(at("release.new"), at("release"));
           await expect.poll(() => existsSync(at("release")), WAIT).toBe(false);
           await idle();

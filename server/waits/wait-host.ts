@@ -102,7 +102,7 @@ export function createWaitHost(deps: WaitHostDeps): Pick<WaitManagerOptions, "so
       deps.enqueue({
         webhookId: `${WAIT_FOLLOW_UP_WEBHOOK_PREFIX}${wait.id}`,
         webhookName: wait.label,
-        prompt, own: prompt, ...startsFrom(wait.madeFrom),
+        prompt, own: "", ...startsFrom(wait.madeFrom), // the bot's own words, whoever asked for the wait
         botId: wait.botId,
         runOn: "maus",
         deliveryId: wait.id,

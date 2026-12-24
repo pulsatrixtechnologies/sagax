@@ -1,6 +1,7 @@
 import type { WorkSource } from "../../shared/line-provenance.ts";
 import { describe, expect, it } from "vitest";
 import type { TurnFacts } from "../../shared/bot-act.ts";
+import { SHOWN_ELSEWHERE } from "../approvals/aimed-answer.ts";
 import { createBotActService, type BotActAnswerer, type PerformActor } from "./bot-act.ts";
 
 const person = "person-1";
@@ -43,6 +44,7 @@ function harness(options: { mode?: "ask" | "edits" | "auto" | "full" | "custom";
       cards.push({ requestId: input.requestId, summary: input.summary, ...(input.planned ? { planned: true } : {}), ...(input.rule ? { rule: input.rule } : {}) });
       return { messageId: `m-${input.requestId}` };
     },
+    cardLine: (_threadId, target) => JSON.stringify(target.kind === "ui" ? target.input : target.body ?? null).replace(/^[[{]/, "Says "),
     patchCard: (_threadId, messageId, patch) => {
       const card = cards.find((item) => `m-${item.requestId}` === messageId);
       if (card) Object.assign(card, patch);
@@ -387,6 +389,26 @@ describe("a bot's act line is never the person's answer (0.8.46)", () => {
     const free = harness({ writes: () => "unproven" });
     await free.service.handle({ ...base, mode: "full", raw: routine });
     expect(free.writes).toEqual(["unproven"]);
+  });
+
+  it("her yes makes hers only what the card showed her, where she answered", async () => {
+    const TEXT = "unproven:text-a" as const;
+    const asked = async (prompt: string, shown?: number, body: Record<string, unknown> = {}) => {
+      const h = harness({ writes: () => TEXT });
+      await h.service.handle({ ...base, mode: "ask", raw: { method: "POST", path: "/api/routines", body: { name: "Night work", prompt, ...body } } });
+      const { status } = (await h.service.confirm({ threadId: base.threadId, requestId: h.cards[0]!.requestId, behavior: "allow", answerer: h.answerer(), sharedServer: false, ...(shown === undefined ? {} : { shown }) })) as { status: number };
+      expect(status, "it goes through either way").toBe(200);
+      return h.writes.at(-1);
+    };
+    const long = "Read the reports and say what changed. ".repeat(20);
+    expect([await asked("Tidy up.", Infinity), await asked("Tidy up.")]).toEqual(["handed", "handed"]);
+    expect([await asked(long, Infinity), await asked(long, SHOWN_ELSEWHERE), await asked(long), await asked("Tidy up.", 0)]).toEqual(["handed", TEXT, TEXT, TEXT]);
+    // a line break is a layout, what nobody sees is not, wherever it is; an emoji's joiner is part of a sign
+    expect([await asked("Tidy up.\nThen say so. 👩‍💻", Infinity), await asked("Tidy\u202e up.", Infinity), await asked("Tidy\u200b up.", Infinity), await asked("Tidy up.", Infinity, { goal: { text: "All\u2066 done" } })]).toEqual(["handed", TEXT, TEXT, TEXT]);
+    // "always" says nothing of where she gave it
+    const kept = harness({ writes: () => TEXT, kept: "unproven" });
+    await kept.service.handle({ ...base, mode: "ask", raw: { method: "POST", path: "/api/routines", body: { name: "Night work", prompt: long } } });
+    expect(kept.writes).toEqual([TEXT]);
   });
 
   it("refuses a button pressed for a text before a card is drawn, and for nobody else; a setting's card is its own", async () => {

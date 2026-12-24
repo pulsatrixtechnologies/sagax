@@ -2179,6 +2179,8 @@ export class RoutineRequestService {
     reviewedSha256?: string;
     /** #4201: applied on its own in a turn the person did not start. */
     background?: boolean;
+    /** How much of the card's text the way they answered shows, in characters (approvals/aimed-answer.ts shownOfCard); not said, all of it. */
+    shown?: number;
   }): ResolveRoutineRequestResult {
     const message = this.store
       .messagesFor(args.threadId)
@@ -2292,9 +2294,9 @@ export class RoutineRequestService {
       const owner = payload.operation.forBot?.botId ?? payload.botId;
       if (payload.operation.action === "resume" && payload.shown && !payload.reviewFirst && args.actorPrincipalId && !args.through && this.recordsCreator?.() === true
         && this.routines.originOf(payload.operation.routineId)?.intact && !this.resumesAsApproved(payload.operation, owner)) throw new RoutineRequestError(ROUTINE_MOVED, 409, { terminal: true });
-      // A person's answer names them as the author only for the card they were shown (routine-origin.ts); shown whole, it also makes what it writes their words.
+      // A person's answer names them as the author only for the card they were shown (routine-origin.ts); shown whole where they answered, it also makes what it writes their words.
       const through = args.through ?? (args.actorPrincipalId && !this.cardAsShown(card, payload) ? "card" : undefined);
-      const resultId = workingFor(args.through !== "bot" && this.cardAsShown(card, payload) ? undefined : payload.madeFrom, () => this.apply(payload, message.id, fingerprint, args.actorPrincipalId, args.background === true, through, args.through));
+      const resultId = workingFor(args.through !== "bot" && card.subtitle.length <= (args.shown ?? Infinity) && this.cardAsShown(card, payload) ? undefined : payload.madeFrom, () => this.apply(payload, message.id, fingerprint, args.actorPrincipalId, args.background === true, through, args.through));
       return this.settleApplied(args.threadId, message.id, card, payload, resultId, args.through);
     } catch (error) {
       const status = error instanceof RoutineRequestError ? error.status : 400;

@@ -26407,9 +26407,9 @@ function isBotActCard(threadId: string, requestId: string): boolean {
 /** A route or screen command in plain words for an Always allow rule: a
  * bot's or a group's name in place of its id, never an id on screen. */
 
-async function finishBotAct(threadId: string, requestId: string, behavior: string, auth: RequestAuth, rule?: "allow"): Promise<{ status: number; body: Record<string, unknown> } | null> {
+async function finishBotAct(threadId: string, requestId: string, behavior: string, auth: RequestAuth, rule?: "allow", shown?: number): Promise<{ status: number; body: Record<string, unknown> } | null> {
   if (!isBotActCard(threadId, requestId)) return null;
-  const settled = await botActs().confirm({ threadId, requestId, behavior, answerer: actAnswerer(auth), sharedServer: actSharedServer(), ...(rule ? { rule } : {}) });
+  const settled = await botActs().confirm({ threadId, requestId, behavior, answerer: actAnswerer(auth), sharedServer: actSharedServer(), shown, ...(rule ? { rule } : {}) });
   return settled.handled ? { status: settled.status, body: settled.body } : null;
 }
 

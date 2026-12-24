@@ -2697,6 +2697,15 @@ describe("a bot's own routine changes", () => {
       expect(card.service.resolve({ botId: "bot-a", threadId: "ask-thread", requestId: asked.requestId, behavior: "allow" })).toMatchObject({ state: "applied" });
       expect(card.routines.originOf(card.routines.listRoutines()[0]!.id)?.madeFrom, instructions).toBe(kept);
     }
+    // nor does her yes where only the start of that card was shown, nor the bot's own answer to it
+    const long = "Read the reports and say what changed. ".repeat(20).trim();
+    for (const [instructions, answer, kept] of [[long, { shown: 400 }, TEXT], [long, { shown: Infinity }, undefined], [long, {}, undefined], [long, { through: "bot" }, TEXT], ["Put it all away.", { through: "bot" }, TEXT], ["Put it all away.", { shown: 0 }, TEXT]] as const) {
+      const card = harness();
+      const asked = await workingFor(TEXT, () => card.service.submit({ botId: "bot-a", threadId: "ask-thread", proposal: createProposal({ instructions }) }));
+      expect(card.store.messagesFor("ask-thread").at(-1)!.card!.routineRequest!.shown, "a card that shows it whole").toBeTruthy();
+      expect(card.service.resolve({ botId: "bot-a", threadId: "ask-thread", requestId: asked.requestId, behavior: "allow", ...answer })).toMatchObject({ state: "applied" });
+      expect(card.routines.originOf(card.routines.listRoutines()[0]!.id)?.madeFrom, JSON.stringify([instructions.length, answer])).toBe(kept);
+    }
   });
 
   it("undoes run on startup: an update switches it back off, a delete restores it", async () => {

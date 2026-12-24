@@ -47,7 +47,7 @@ import { ownerRoutineKeepsSecrets, routineRunDefinitions, routineTurnOrigins } f
 import { listedRun } from "../routines/routine-lookup.ts";
 import { createHash } from "node:crypto";
 import { confinedByUnproven, notOnlyTheirs, ownWords, queuedLineMarks, unprovenSource, writtenOf, type WrittenBy } from "../messages/written-by.ts";
-import { workSource } from "../messages/work-source.ts";
+import { lineSource } from "../messages/work-source.ts";
 import { exactCard, offersWider } from "../approvals/unproven-rule.ts";
 import type { ConfinedBy } from "../../shared/confined-by.ts";
 import type { LineProvenance, WorkSource } from "../../shared/line-provenance.ts";
@@ -213,15 +213,6 @@ function provenanceOf({ read, line, index }: Opening, turn: any, source: string 
 export const openingChanges = (line: Record<string, unknown>, opening: Record<string, unknown>): boolean =>
   Object.keys(opening).some((field) => line[field] !== opening[field]);
 
-export function createBotmailConfined(getHost: () => Host): any {
-/** What a confined turn shows is being written (botmailConfined.shownFor), and the conversation it comes from: one
- * write, no wait. */
-let showing: { from: string; unprovenBy?: string | null } | null = null;
-
-/** The words being steered into the turn under way, by conversation: an engine may act on them before it says it took
- * them, and their lines are written only then. */
-const joiningLines = new Map<string, Set<any[]>>();
-
 /** One run, by itself: its trigger confines it, unless the owner's own grant for THIS run lifts it at Full. */
 function runConfined(host: Host, run: any, threadId: string): boolean {
   // 2026-10-30: a proactive wake an email started is confined the same way; so is a run a confined one set off
@@ -231,6 +222,52 @@ function runConfined(host: Host, run: any, threadId: string): boolean {
     && host.supportsApprovalMode(bot.modelSelection, "full") && host.routineOwnerAuthorizationFor(bot, threadId, run)?.runId === run.id);
   return botmailRunConfined(run, (id) => host.webhooks.list().find((hook) => hook.id === id) ?? null, authorizedFull);
 }
+
+/** From an answer, no turn has opened on a new request since. */
+function goesOn(read: Read): boolean {
+  const from = lastAnswer(read);
+  return from !== null && !read.path.some((message) => message.confinedOpening !== undefined && message.confinedOpening !== true && message.at > from);
+}
+
+/** A confined run or the card of a confined turn holds the conversation. `besides`: leave this run out. */
+function held(host: Host, threadId: string, all: any[], besides?: { id: string } | null): boolean {
+  return host.routines.activeRunsForThread(threadId).some((run) => run.id !== besides?.id && runConfined(host, run, threadId))
+    || all.some((message) => message.confinedTurn === true && waits(message));
+}
+
+/** The turn under way there works for a line nothing proves the sender of, whatever its conversation says of it (a
+ * room's turn, a hand-off's): start-turn-prepare-claim.ts and group-member-turn-prepare.ts write it. */
+function runningUnproven(host: Host, threadId: string): string | undefined {
+  const running = host.unprovenTurns?.get(threadId);
+  return running && host.guestDrivenTurns?.get(threadId) === running.generation ? running.source : undefined;
+}
+
+/** The lines since the last ordinary turn opened, and the verdict the conversation was opened with when none ever did. */
+function sinceOrdinary(host: Host, threadId: string, read: Read): { lines: any[]; openedBy?: ConfinedBy } {
+  const ordinary = read.path.findLastIndex((message) => message.confinedOpening === false);
+  const owner = ordinary < 0 ? host.store.botByThread(threadId) : undefined;
+  const task = owner ? host.store.taskByThread(owner.id, threadId) : undefined;
+  return { lines: read.path.slice(ordinary + 1), openedBy: task?.parallelOf?.confined ?? task?.openedBy?.confined };
+}
+
+/** The line that opened the root of that hand-off, however deep. */
+function rootLine({ coordinator, store }: Host, nodeId: string | undefined): any {
+  const node = nodeId ? coordinator?.node?.(nodeId) : undefined;
+  const root = node && node.id !== node.rootId ? coordinator.node(node.rootId) : node;
+  return root?.request ? store.messagesFor(root.threadId).find((line: any) => line.id === root.request) : undefined;
+}
+
+/** The line of words that join the turn under way, as it will be written. */
+const joinedLine = (turn: any, text = turn.text): any => ({ role: "user", text, replyToId: turn.replyTo?.id ?? turn.replyToId, ...queuedLineMarks(turn) });
+
+export function createBotmailConfined(getHost: () => Host): any {
+/** What a confined turn shows is being written (botmailConfined.shownFor), and the conversation it comes from: one
+ * write, no wait. */
+let showing: { from: string; unprovenBy?: string | null } | null = null;
+
+/** The words being steered into the turn under way, by conversation: an engine may act on them before it says it took
+ * them, and their lines are written only then. */
+const joiningLines = new Map<string, Set<any[]>>();
 
 /** The conversation's lines, and whether it was started from a confined one: a parallel task, or the conversation the
  * server opens for the bot to look into a confined run that failed. */
@@ -247,18 +284,6 @@ function saved(host: Host, threadId: string): Read {
   const joining = [...joiningLines.get(threadId) ?? []].flat();
   const withJoining = (lines: any[]) => joining.length ? [...lines, ...joining] : lines;
   return { path: withJoining(host.store.activePath(threadId)), cards: all, all: withJoining(all), named, inherited: Boolean(task?.parallelOf?.confined || task?.openedBy?.confined) };
-}
-
-/** From an answer, no turn has opened on a new request since. */
-function goesOn(read: Read): boolean {
-  const from = lastAnswer(read);
-  return from !== null && !read.path.some((message) => message.confinedOpening !== undefined && message.confinedOpening !== true && message.at > from);
-}
-
-/** A confined run or the card of a confined turn holds the conversation. `besides`: leave this run out. */
-function held(host: Host, threadId: string, all: any[], besides?: { id: string } | null): boolean {
-  return host.routines.activeRunsForThread(threadId).some((run) => run.id !== besides?.id && runConfined(host, run, threadId))
-    || all.some((message) => message.confinedTurn === true && waits(message));
 }
 
 /** The turn is confined by what it answers or goes on with, whatever holds the conversation. */
@@ -284,31 +309,18 @@ function confined(threadId: string, besides?: { id: string } | null, turn?: any,
   }
 }
 
-/** The turn under way there works for a line nothing proves the sender of, whatever its conversation says of it (a
- * room's turn, a hand-off's): start-turn-prepare-claim.ts and group-member-turn-prepare.ts write it. */
-function runningUnproven(host: Host, threadId: string): string | undefined {
-  const running = host.unprovenTurns?.get(threadId);
-  return running && host.guestDrivenTurns?.get(threadId) === running.generation ? running.source : undefined;
-}
-
 /** Where the request that work answers came from, when nothing proves the sender of it: the line that opened the root of
  * that hand-off, however deep. */
 function handedOn(nodeId: string | undefined): string | null {
-  return sourceOf(rootLine(nodeId)) ?? null;
-}
-function rootLine(nodeId: string | undefined): any {
-  const { coordinator, store } = getHost();
-  const node = nodeId ? coordinator?.node?.(nodeId) : undefined;
-  const root = node && node.id !== node.rootId ? coordinator.node(node.rootId) : node;
-  return root?.request ? store.messagesFor(root.threadId).find((line: any) => line.id === root.request) : undefined;
+  return sourceOf(rootLine(getHost(), nodeId)) ?? null;
 }
 
 /** Whether a line this server writes for a bot, now or from a hand-off that waited, is made of what came in from outside:
  * the turn that asks works from it. A run says so itself, by its own record (routines/routine-turn-options.ts). */
 function madeOfOutside(turn: any): boolean {
   if (turn.automationSource) return false;
-  const root = rootLine(turn.coordination?.id);
-  return root ? notOnlyTheirs(root) : workSource() !== undefined;
+  const root = rootLine(getHost(), turn.coordination?.id);
+  return root ? notOnlyTheirs(root) : lineSource() !== undefined;
 }
 /** The conversations whose turn goes on, with no line of its own, from what came in from outside (what people said in a
  * meeting, on a call or at the reception of a line) or from a hand-off of such work: until a line opens a turn there. */
@@ -331,14 +343,6 @@ function unprovenBy(threadId: string, turn?: any, text?: string): string | null 
   }
 }
 
-/** The lines since the last ordinary turn opened, and the verdict the conversation was opened with when none ever did. */
-function sinceOrdinary(host: Host, threadId: string, read: Read): { lines: any[]; openedBy?: ConfinedBy } {
-  const ordinary = read.path.findLastIndex((message) => message.confinedOpening === false);
-  const owner = ordinary < 0 ? host.store.botByThread(threadId) : undefined;
-  const task = owner ? host.store.taskByThread(owner.id, threadId) : undefined;
-  return { lines: read.path.slice(ordinary + 1), openedBy: task?.parallelOf?.confined ?? task?.openedBy?.confined };
-}
-
 /** Whether an email's rule holds there too: its run is at work, its card waits or was answered, or it opened one of the
  * turns since the last ordinary one. */
 function mailToo(threadId: string, turn?: any): boolean {
@@ -357,9 +361,6 @@ function botmailConfined(threadId: string, turn?: any, text?: string): boolean {
   return confined(threadId, null, turn, text);
 }
 botmailConfined.besides = confined;
-
-/** The line of words that join the turn under way, as it will be written. */
-const joinedLine = (turn: any, text = turn.text): any => ({ role: "user", text, replyToId: turn.replyTo?.id ?? turn.replyToId, ...queuedLineMarks(turn) });
 
 /** Whether words may join the turn under way: an answer to what a confined turn drew joins only a turn that runs
  * confined, which is read from the turn itself (guestDrivenTurns) and not from the conversation: that one may have

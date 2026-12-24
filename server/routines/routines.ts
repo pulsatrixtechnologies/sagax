@@ -93,7 +93,7 @@ import { canonicalJson } from "../../shared/canonical-json.ts";
 import { createRunGate } from "./routine-run-gate.ts";
 import { cloneAttachments, cloneRun, routineRunStartedByPerson, type RoutineContinuityCarry, type RoutineStartHooks } from "./routine-start.ts";
 export { cloneRun, routineRunStartedByPerson, type RoutineContinuityCarry } from "./routine-start.ts";
-import { BUSY_START, composeExecutionPrompt, RoutinePassStarts } from "./routine-pass-commit.ts";
+import { BUSY_START, RoutinePassStarts } from "./routine-pass-commit.ts";
 import { awayDecision, awayReportDue, loadAwaySkips, recordAwaySkip, type AwayVerdict, type RoutineAwaySkips } from "./routine-away.ts";
 import type { RoutineRequestOperation } from "../../shared/routine-request.ts";
 import {
@@ -1219,9 +1219,9 @@ export class RoutineManager {
     rowsHeld: () => this.pass.queued(),
     paused: () => this.paused,
     hooks: () => this.options,
-    storedPrompt: (run) => run.prompt ?? this.routines.find((routine) => routine.id === run.routineId)?.prompt, ownPrompt: (run, prompt) => composeExecutionPrompt(prompt, run.attachments, null, run.retried, undefined, this.goalBlockFor(run), this.problemsNote(run, true)),
-    executionPrompt: (run, prompt) => composeExecutionPrompt(prompt, run.attachments, this.continuityCarry(run),
-      run.retried, run.watchNote, this.goalBlockFor(run), this.problemsNote(run), this.answersNote(run)),
+    storedPrompt: (run) => run.prompt ?? this.routines.find((routine) => routine.id === run.routineId)?.prompt,
+    reads: (run) => { const now = this.now(); return { carry: () => this.continuityCarry(run), goal: (own) => this.goalBlockFor(run, now, own),
+      problems: (own) => this.problemsNote(run, own), answers: () => this.answersNote(run) }; },
     memoryNote: (run, prompt) => this.memoryNote(run, prompt),
     noteEngine: (run, engine) => { this.readinessEngines.set(run.id, engine); },
     show: (run) => this.showRun(run),
@@ -4176,10 +4176,10 @@ export class RoutineManager {
    * failing, an engine error the turn went past, or a teammate whose work
    * failed completes it with `problems` (never quiet, always told). True
    * when the run failed (already saved and emitted). */
-  /** #2696: the goal block of an active goal routine's run. */
-  private goalBlockFor(run: RoutineRun): string | undefined {
+  /** #2696: the goal block of an active goal routine's run. `own`: without the note the bot left on it. */
+  private goalBlockFor(run: RoutineRun, now: number, own: boolean): string | undefined {
     const goal = this.routines.find((candidate) => candidate.id === run.routineId)?.goal;
-    return goal?.status === "active" ? routineGoalBlock(goal, this.now()) : undefined;
+    return goal?.status === "active" ? routineGoalBlock(own ? { ...goal, progress: undefined } : goal, now) : undefined;
   }
 
   /** #2696: past its deadline, an active goal never starts another run. The

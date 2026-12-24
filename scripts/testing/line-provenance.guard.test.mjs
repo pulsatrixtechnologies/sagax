@@ -59,19 +59,31 @@ const events = (code, says) => objects(code, (named, spreads) => named.has("webh
 const SAVED = {
   "a routine": { keeps: ["server/routines/routine-origin.ts", "const madeFrom = workSource();"], gives: ["server/routines/routines.ts", "...startsFrom(routine.madeFrom)"] },
   "a routine written again": { keeps: ["server/routines/routine-origin.ts", "keptSource(from, routine.madeFrom)"], gives: ["server/routines/routines.ts", "...startsFrom(owned?.madeFrom)"] },
-  "a routine asked for on a card": { keeps: ["server/routines/routine-requests.ts", "{ madeFrom: workSource() }"], gives: ["server/routines/routine-requests.ts", "this.cardAsShown(card, payload) ? undefined : payload.madeFrom"] },
+  "a routine asked for on a card": { keeps: ["server/routines/routine-requests.ts", "{ madeFrom: workSource() }"], gives: ["server/routines/routine-requests.ts", "card.subtitle.length <= (args.shown ?? Infinity) && this.cardAsShown(card, payload) ? undefined : payload.madeFrom"] },
   "a routine given back by Undo": { keeps: ["server/routines/routine-requests.ts", "madeFrom ? { madeFrom }"], gives: ["server/routines/routine-requests.ts", "workingFor(before.madeFrom"] },
+  "an entry of the calendar": { keeps: ["server/calendar/calendar-calls.ts", "const madeFrom = workSource();"], gives: ["server/index-leaves/deliverCalendarCall.ts", "call.madeFrom ?? BOT_ACT_HANDED"] },
+  "an entry of the calendar written again": { keeps: ["server/calendar/calendar-calls.ts", "keptSource(from, previous.madeFrom)"], gives: ["server/index-leaves/deliverCalendarCall.ts", "unprovenSource(call.madeFrom)"] },
   "a wait": { keeps: ["server/waits/waits.ts", "const madeFrom = workSource()"], gives: ["server/waits/wait-host.ts", "...startsFrom(wait.madeFrom)"] },
   "a webhook": { keeps: ["server/triggers/webhooks.ts", "{ madeFrom: workSource() }"], gives: ["server/triggers/webhooks.ts", "trigger.madeFrom)"] },
   "a subscription to a bot's events": { keeps: ["server/bot-events/bot-event-subscriptions.ts", "{ madeFrom: workSource() }"], gives: ["server/bot-events/bot-event-subscriptions.ts", "...startsFrom(sub.madeFrom)"] },
   "a line of the checklist": { keeps: ["server/heartbeat/heartbeat.ts", "writtenConfined"], gives: ["server/heartbeat/heartbeat.ts", "holdsConfined"] },
-  "a line that waits for a bot": { keeps: ["server/turns/steer-queue.ts", "workSource() ? { provenance:"], gives: ["server/turns/steer-queue.ts", "queuedLineMarks("] },
+  "a line that waits for a bot": { keeps: ["server/turns/steer-queue.ts", "lineSource() ? { provenance:"], gives: ["server/turns/steer-queue.ts", "queuedLineMarks("] },
   "a line that waits for a room": { keeps: ["server/routes/groups-http-messages.ts", "...wrote"], gives: ["server/rooms/channel-queue.ts", "writtenOf("] },
   "a room message posted later": { keeps: ["server/index-leaves/scheduledRoomMessageRoutes.ts", "...writtenBy(body, req.headers)"], gives: ["server/scheduled-sends/scheduled-room-message-service.ts", "...writtenOf(payload)"] },
   "a goal of a room": { keeps: ["server/routes/groups-http-messages.ts", "threadId, ...wrote }"], gives: ["server/index-leaves/startGroupTurn.ts", "writtenOf(options)"] },
   "a parallel task": { keeps: ["server/index-leaves/startParallelTask.ts", "handedOnBy(confined)"], gives: ["server/index-leaves/botmailConfined.ts", "madeOfOutside(turn))"] },
   "work handed to a teammate": { keeps: ["server/index-leaves/botmailConfined.ts", "notOnlyTheirs(root)"], gives: ["server/index-leaves/botmailConfined.ts", "madeOfOutside(turn))"] },
 };
+/** What a bot writes in one run and reads again in a later one, whoever asked for the work: never the person's word, so out
+ * of the part of a run's words that is (`own`). All of it goes through runPrompt; a new part shows below. */
+const WRITTEN_BY_THE_BOT = {
+  "its report of the run before": ["server/routines/routine-pass-commit.ts", "composeExecutionPrompt(prompt, run.attachments, null, "],
+  "its note on the goal": ["server/routines/routines.ts", "own ? { ...goal, progress: undefined } : goal"],
+  "its problems": ["server/routines/routines.ts", "earlier.length && !ruleOnly"],
+  "what it said it would do after a wait": ["server/waits/wait-host.ts", 'prompt, own: "", '],
+};
+/** All that a run is told, in the order of composeExecutionPrompt. */
+const TOLD = ["prompt", "attachments", "carry", "retried", "watchNote", "goal", "previousProblems", "answers"];
 /** Events that carry nothing of the person's: what they say of `own` is nothing. */
 const NOTHING_OF_THEIRS = { "server/reach-me/host.ts": "a check of the person's own Teams messages, by this server" };
 /** Whose own words started it, or the routine's record says it: no other source to give. */
@@ -98,6 +110,12 @@ it("conversations that come from a file, whole, are taken in here only, with the
 
 it("everything a turn can make that acts later keeps whose words it is, and gives it to what it starts", () => {
   for (const [what, { keeps, gives }] of Object.entries(SAVED)) for (const [path, code] of [keeps, gives]) expect(read(path), `${what}: ${path} no longer says ${code}`).toContain(code);
+});
+
+it("what a bot wrote in an earlier run and reads again is never the person's word", () => {
+  for (const [what, [path, code]] of Object.entries(WRITTEN_BY_THE_BOT)) expect(read(path), `${what}: ${path} no longer says ${code}`).toContain(code);
+  const told = /\nfunction composeExecutionPrompt\(([^)]*)\)/.exec(read("server/routines/routine-pass-commit.ts"))[1];
+  expect([...told.matchAll(/^ {2}(\w+)\??:/gm)].map(([, name]) => name), "a new part of what a run reads: say in runPrompt whose words it is, then name it here").toEqual(TOLD);
 });
 
 it("a run that an event starts says which of its words are the person's, and where what asked for it came from", { timeout: 60_000 }, () => {

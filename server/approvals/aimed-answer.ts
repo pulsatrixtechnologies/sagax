@@ -7,6 +7,7 @@ import { actMessageTarget, actMessageText, actRoutine, type ActTarget } from "..
 import { isOpaqueId } from "../../shared/human-id.ts";
 import { personAttentionText } from "../../shared/person-attention.ts";
 import { redactSecrets, redactSecretsInText } from "../redact.ts";
+import { hidesCharacters, mapStrings } from "../routines/routine-card-text.ts";
 import { cardLocale, routineScheduleSummary } from "../routines/routine-schedule-copy.ts";
 import type { PrimaryApprovalsAim, PrimaryCard } from "./primary-approvals.ts";
 import { cardAsks, cardState } from "./unproven-rule.ts";
@@ -28,6 +29,9 @@ type Refused = { refused: { status: number; body: { error: string; code: string 
 
 export const ANSWER_UNCLEAR = "It is not clear which approval this answers, so nothing was answered. A card in the app tells the person: say in one short sentence that they answer it there themselves.";
 const LINE = 480;
+/** What her own bot's list of her cards says of a card's line (index-leaves/primaryApprovals.ts), the least of the places
+ * outside the app where she answers one: a text says 400 (index-leaves/reachMeCard.ts). */
+export const SHOWN_ELSEWHERE = 240;
 const cut = (text: string, limit = LINE) => (text.length > limit ? `${text.slice(0, limit - 1).trimEnd()}…` : text);
 
 export function aimedAnswer(host: Record<string, any>, caller: { botId: string; threadId: string; generation: string }, args: Record<string, unknown>, words: ApprovalWords, line?: { id: string }): AimedAnswer | Refused {
@@ -62,26 +66,45 @@ export const ANSWER_TOOL = "agents__sagax_approvals";
 /** The card of what a bot would do in the person's name (`act`), for every route and every screen command, so that a yes
  * is to what will happen and never to a route's name: which bot or room reads a line, and its words; a routine's name, its
  * time and its instructions; for any other, the method, the record it is about and everything sent, in words. All of it
- * is in the details, to the letter but for a secret. */
+ * is in the details, to the letter but for a secret. What her yes can make her word is on the line whole, however long;
+ * any other line is cut. */
 export function actCard(host: Record<string, any>, threadId: string, botName: string | undefined, target: ActTarget) {
   const words: ApprovalWords = host.ruleWordsFor?.(threadId) ?? ENGLISH_WORDS;
-  const { about, line: whole, asked } = lineAct(host, target) ?? routineAct(host, target, words) ?? otherAct(host, target);
+  const { about, line: whole, asked } = lineAct(host, target, words) ?? routineAct(host, target, words) ?? otherAct(host, target);
   const toolInput = JSON.stringify({ ...asked, target: about });
   const { title, action } = approvalPlain({ botName, tool: ACT_TOOL, toolInput }, words);
-  const line = cut(flat(whole));
+  const line = actsLater(target) ? flat(whole) : cut(flat(whole));
   return { tool: ACT_TOOL, toolInput, line, plain: { title, line, action, locale: words.locale ?? "en" }, rule: `${action.charAt(0).toUpperCase()}${action.slice(1)} · ${cut(line, LINE / 2)}` };
 }
 const ACT_TOOL = "agents__sagax_act";
 
-/** Whether the card above says whole something that acts later, so that the person's yes to it makes that their word: a
- * routine made or rewritten, a room's goal, a message posted in a room later. Never one with a secret masked, nor anything
- * whose card only lists what is sent. `sent`: the request this server would make. */
-export function yesMakesItTheirs(sent: ActTarget): boolean {
+/** What makes something that acts later on the words its card says: a routine made or rewritten, a room's goal, a message
+ * posted in a room later. Any other card only lists what is sent. */
+function actsLater(sent: ActTarget): boolean {
   const routine = actRoutine(sent);
-  if (routine) return (routine.does === "create" || routine.does === "update") && JSON.stringify(redactSecrets(routine.fields)) === JSON.stringify(routine.fields);
-  const text = actMessageText(sent);
-  if (sent.kind !== "route" || !actMessageTarget(sent)?.groupId || !text || redactSecretsInText(text) !== text) return false;
-  return sentBy(sent).mode === "goal" || (sent.path.split("?")[0] ?? "").endsWith("/scheduled-messages");
+  if (routine) return routine.does === "create" || routine.does === "update";
+  return Boolean(actMessageTarget(sent)?.groupId && actMessageText(sent)) && (sentBy(sent).mode === "goal" || postedLater(sent));
+}
+const postedLater = (sent: ActTarget): boolean => sent.kind === "route" && (sent.path.split("?")[0] ?? "").endsWith("/scheduled-messages");
+
+/** Whether the person's yes to the card of that act makes what it says their word: only what she had in front of her. Not
+ * a line longer than the way she answered shows (`shown`, shownOfCard), nor one a screen takes for raw arguments; never
+ * with a secret masked or a character nobody sees, as on a routine's own card (routines/routine-card-goal.ts). */
+export function yesMakesItTheirs(sent: ActTarget, line: string, shown: number): boolean {
+  if (!actsLater(sent) || line.length > shown || isTechnicalText(line)) return false;
+  const fields = actRoutine(sent)?.fields ?? sentBy(sent);
+  let hidden = false;
+  mapStrings(fields, (text) => { hidden ||= hidesCharacters(text); return text; });
+  return !hidden && JSON.stringify(redactSecrets(fields)) === JSON.stringify(fields);
+}
+
+/** How much of a card's line, in characters, was in front of the person as they answered it: all of it in the app or in
+ * their AI client; its start in a "Reach me" message, in their own bot's list and on a call (`spoken`); nothing of a
+ * confidential conversation outside the app. */
+export function shownOfCard(host: Record<string, any>, threadId: string, spoken = false): number {
+  const from = host.actConfirmed?.();
+  if (!spoken && !from?.primary && !from?.reachMe) return Infinity;
+  return host.store.isConfidentialThread?.(threadId) ? 0 : SHOWN_ELSEWHERE;
 }
 const flat = (text: string) => text.replace(/\s+/g, " ").trim();
 /** What the card says of an act: what it is about, in the fields its title is made from (shared/approval-describe.ts); its
@@ -90,14 +113,14 @@ interface ActWords { about: Record<string, string | true>; line: string; asked: 
 const sentBy = (target: ActTarget): Record<string, unknown> => target.kind === "ui" ? target.input
   : target.body && typeof target.body === "object" && !Array.isArray(target.body) ? target.body as Record<string, unknown> : target.body === undefined ? {} : { body: target.body };
 
-function lineAct(host: Record<string, any>, target: ActTarget): ActWords | null {
+function lineAct(host: Record<string, any>, target: ActTarget, words: ApprovalWords): ActWords | null {
   const to = actMessageTarget(target);
   const text = actMessageText(target);
   const bot = to?.botId ? host.store.bot(to.botId)?.name : undefined;
   const room = to?.groupId ? host.store.group?.(to.groupId)?.name : undefined;
   if (!text || !(bot || room)) return null;
   const asked = sentBy(target);
-  return { about: bot ? { bot } : { room, ...(asked.mode === "goal" ? { goal: true as const } : {}) }, line: text, asked };
+  return { about: bot ? { bot } : { room, ...(asked.mode === "goal" ? { goal: true as const } : {}) }, line: postedLater(target) ? `${whenOf(host, { type: "once", at: asked.at }, words)} · ${text}` : text, asked };
 }
 
 function routineAct(host: Record<string, any>, target: ActTarget, words: ApprovalWords): ActWords | null {
@@ -111,8 +134,8 @@ function routineAct(host: Record<string, any>, target: ActTarget, words: Approva
     typeof botId === "string" ? nameOf(host, botId) : undefined,
     schedule === undefined ? undefined : whenOf(host, schedule, words),
     enabled === undefined ? undefined : fieldsIn(host, { enabled }),
-    // before the instructions, whose length is the bot's to choose: a check that runs a command is never past the cut
-    cut(fieldsIn(host, others), LINE / 2),
+    // before the instructions, whose length is the bot's to choose: a check that runs a command is read first
+    fieldsIn(host, others),
     said(prompt),
   ];
   const title = said(known?.name) ?? said(name) ?? nameOf(host, act.id ?? "");

@@ -85,6 +85,7 @@ function botActs() {
       const exact = host.exactRule?.(threadId, planned ? candidate : { ...candidate, description: actCard(host, threadId, undefined, target).rule }, target);
       return exact?.from === "unproven" ? exact : candidate;
     },
+    cardLine: (threadId, target) => actCard(host, threadId, undefined, target).line,
     actRule: ({ person, botId, threadId, candidate, classes }) => {
       const owner = person ?? host.localPrincipalId();
       const protectedBy = classes.filter((name): name is StepUpClass => (STEP_UP_CLASSES as readonly string[]).includes(name));

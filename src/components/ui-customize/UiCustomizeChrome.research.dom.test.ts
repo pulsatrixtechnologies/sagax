@@ -107,10 +107,10 @@ it("keeps a hidden model saved in Grok and offers it again in Claude", async () 
   expect(getUiLayout().zones.composerBar.hidden).toEqual(["model"]);
 });
 
-it("steps over the absent model when moving usage toward the field in Grok", async () => {
+it("steps over the absent model when moving the context toward the field in Grok", async () => {
   interfaceLayoutChoice.set("grok");
   mount();
   await new Promise((resolve) => setTimeout(resolve));
-  flushSync(() => api.nudge("composerBar", "usage", -1));
+  flushSync(() => api.nudge("composerBar", "context", -1));
   expect(api.draft.zones.composerBar.left).toBe(2);
 });

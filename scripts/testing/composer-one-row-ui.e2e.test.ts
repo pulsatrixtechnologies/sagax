@@ -52,8 +52,8 @@ interface Read {
   outside: string[];
   overlaps: string[];
   boxHeight: number;
-  usageShown: boolean;
-  usageClipped: boolean;
+  ringShown: boolean;
+  wordsClipped: boolean;
   accessibleName: string;
   title: string;
   fieldWidth: number;
@@ -87,7 +87,8 @@ const read = (): Omit<Read, "inner"> & { inner: number } => {
   const label = chip?.querySelector<HTMLElement>(":scope > .truncate") ?? null;
   const icon = chip?.closest("[data-chip-fit='icon']");
   const state: Chip = !chip || !seen(chip) ? "folded" : icon ? "icon" : label!.scrollWidth > label!.clientWidth ? "cut" : "full";
-  const usage = row.querySelector<HTMLElement>("[data-usage-pill-text]");
+  const ring = row.querySelector<HTMLElement>('[data-composer-meter="context"] button');
+  const words = row.querySelector<HTMLElement>("[data-meter-words]");
   // the field takes the line, the controls after it sit wholly under it
   const band = buttons.filter((button) => button.getBoundingClientRect().left >= field.right - 1 || button.getBoundingClientRect().top >= field.bottom - 1);
   const below = band.length > 0 && band.every((button) => button.getBoundingClientRect().top >= field.bottom - 1);
@@ -100,8 +101,9 @@ const read = (): Omit<Read, "inner"> & { inner: number } => {
     outside,
     overlaps,
     boxHeight: boxRect.height,
-    usageShown: Boolean(usage && seen(usage)),
-    usageClipped: Boolean(usage && usage.scrollWidth > usage.clientWidth + 1),
+    ringShown: Boolean(ring && seen(ring) && ring.getBoundingClientRect().width >= 28),
+    // the words are whole or gone, never cut
+    wordsClipped: Boolean(words && seen(words) && words.scrollWidth > words.clientWidth + 1),
     accessibleName: state === "folded" ? "" : (chip!.textContent ?? "").trim(),
     title: chip?.getAttribute("title") ?? "",
     fieldWidth: field.width,
@@ -146,8 +148,8 @@ suite("the compact message bar by width", () => {
     const page = await context.newPage();
     await page.goto(`${base}&skin=${skin}&${query}`, { waitUntil: "load" });
     await page.waitForSelector(FIELD);
-    // the plan read lands after the box: the pill's words, not only its ring
-    await page.waitForFunction(() => document.querySelector("[data-usage-pill-text]")?.textContent?.includes("wk"));
+    // the plan read lands after the box: the plan is in the ring's name once it did
+    await page.waitForFunction(() => document.querySelector('[data-composer-meter-half="context"]')?.getAttribute("aria-label")?.includes("Weekly"));
     await page.evaluate(() => document.fonts.ready);
     // the sweep runs in the page: one round trip, not one per width
     await page.evaluate(`window.__readOneRow = ${read.toString()}`);
@@ -223,10 +225,10 @@ suite("the compact message bar by width", () => {
 
   for (const [nameLabel, nameQuery] of NAMES) {
     for (const state of STATES) {
-      for (const usage of [true, false]) {
-        const title = `${nameLabel}, ${state}, ${usage ? "with" : "without"} the usage pill`;
+      for (const alert of [true, false]) {
+        const title = `${nameLabel}, ${state}, ${alert ? "with" : "without"} words beside the ring`;
         it(`holds from 380 to 900 px: ${title}`, async () => {
-          const { page, offset, close } = await open(`${nameQuery}${usage ? "" : "&usage=0"}`);
+          const { page, offset, close } = await open(`${nameQuery}${alert ? "&tokens=184000" : ""}`);
           try {
             if (state === "long draft") await page.locator(FIELD).fill(LONG_DRAFT);
             if (state === "an attachment") {
@@ -238,11 +240,11 @@ suite("the compact message bar by width", () => {
               await page.waitForSelector('[data-dictation-chip="recording"]');
             }
             const reads = await measure(page, offset, SWEPT);
-            await capture(page, offset, `${nameLabel}-${state}-${usage ? "pill" : "nopill"}`.replaceAll(" ", "-"));
-            report.push(`${title}: ${bands(reads, SWEPT)}; field ${Math.round(Math.min(...reads.map((r) => r.fieldWidth)))} px at least; usage clipped ${reads.filter((r) => r.usageClipped).length}`);
+            await capture(page, offset, `${nameLabel}-${state}-${alert ? "words" : "ring"}`.replaceAll(" ", "-"));
+            report.push(`${title}: ${bands(reads, SWEPT)}; field ${Math.round(Math.min(...reads.map((r) => r.fieldWidth)))} px at least; words clipped ${reads.filter((r) => r.wordsClipped).length}`);
             holds(reads, SWEPT, title);
-            // the usage pill's named percentage stays in sight (M-20261126-099)
-            if (usage) reads.forEach((r, i) => expect([r.usageShown, r.usageClipped], `${title} at ${SWEPT[i]} px`).toEqual([true, false]));
+            // the ring stays in sight at every width (M-20261126-099, #10385)
+            reads.forEach((r, i) => expect([r.ringShown, r.wordsClipped], `${title} at ${SWEPT[i]} px`).toEqual([true, false]));
             if (state === "empty") reads.forEach((r, i) => SWEPT[i]! >= 560 && expect(r.boxHeight, `${title} at ${SWEPT[i]} px`).toBeLessThanOrEqual(46));
             // the same width gives the same answer on the way back down
             const back = await measure(page, offset, [...SWEPT].reverse());
@@ -255,17 +257,19 @@ suite("the compact message bar by width", () => {
     }
   }
 
-  it("cuts a very long name, then draws the icon alone, and still opens the model menu", async () => {
+  it("cuts a very long name, legible at every width of the one row, and still opens the model menu", async () => {
     const { page, offset, close } = await open(`name=${encodeURIComponent(LONG_NAME)}`);
     try {
-      const wide = await at(page, offset, 870);
+      const wide = await at(page, offset, 700);
       expect(wide.chip).toBe("cut");
       expect(wide.accessibleName).toBe(LONG_NAME);
+      // the ring took the pill's place (#10385): the name stays legible down to one row's narrowest box.
+      // The icon alone, for a bar with more in it, is composer-one-row.test.ts.
       const narrow = await at(page, offset, 562);
-      expect(narrow.chip).toBe("icon");
+      expect([narrow.chip, narrow.accessibleName]).toEqual(["cut", LONG_NAME]);
+      expect(narrow.nameWidth).toBeGreaterThanOrEqual(71);
       const chip = page.getByRole("button", { name: LONG_NAME });
       expect(await chip.count()).toBe(1);
-      expect((await chip.boundingBox())!.width).toBeLessThanOrEqual(34);
       await chip.click();
       await page.waitForSelector("[data-model-menu]");
     } finally {

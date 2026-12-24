@@ -36,6 +36,7 @@ import { CIRCLE_BUTTON } from "@/lib/circle-button";
 import { PANEL_CARD, PANEL_LABEL } from "@/lib/grouped-card";
 import { useBotPanelHeadAlign } from "@/lib/bot-panel-head-align";
 import { useCompactPanelHead } from "@/lib/compact-panel-head";
+import { PanelHeadBand } from "./PanelHeadBand";
 import { useDockedPanelEntrance } from "@/lib/docked-panel-entrance";
 import { useOpenMotion } from "@/lib/open-motion";
 import { usePerspicaxOrg, type OrgDirectory } from "@/lib/perspicax-org";
@@ -208,7 +209,7 @@ export function PersonPanel({ personId, directory: given, initialTab = "profile"
   const asideRef = useRef<HTMLElement | null>(null);
   const openMotion = useOpenMotion(asideRef, "sheet", useDockedPanelEntrance("person-panel"));
   const headAlign = useBotPanelHeadAlign();
-  const { bodyRef, tabsRef, compact, onBodyScroll } = useCompactPanelHead();
+  const { bodyRef, tabsRef, compact, covered, onBodyScroll } = useCompactPanelHead();
   const tabList = (inBar: boolean) => (
     <PanelTabList
       tabs={TABS}
@@ -245,6 +246,7 @@ export function PersonPanel({ personId, directory: given, initialTab = "profile"
           compact ? "bg-[var(--bot-panel-bg)]" : "bg-transparent!",
         )}
       >
+        <PanelHeadBand shown={covered} />
         {compact && <div className="pointer-events-none absolute inset-x-14 flex justify-center [&>*]:pointer-events-auto">{tabList(true)}</div>}
         <BotPanelHeadButtons offered={{
           gear: (

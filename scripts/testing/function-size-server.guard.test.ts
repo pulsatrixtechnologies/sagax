@@ -51,6 +51,9 @@ const ALLOWED_OVERSIZED = new Set([
   // The routines zone (#5799 L1): routineReadinessDeps and its wiring moved
   // out of index.ts into one factory, body untouched (host/README rule 3).
   "server/routines/readiness-deps.ts::createRoutineReadinessArea",
+  // The agent API zone (#9953 L7): the agent API and the member API wiring
+  // moved out of index.ts into one factory, body untouched (host/README rule 3).
+  "server/agent-api/host.ts::createAgentApiHost",
   "server/routines/routines.ts::tick",
   "server/runtime-events/request-opened-present.ts::presentRequestOpened",
   "server/settings-actions.ts::createSettingsActions",

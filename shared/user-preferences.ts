@@ -159,10 +159,11 @@ export const USER_PREFERENCE_KEYS = [
   // conversation, a centred pill (absent) or a plain title at the top left
   // (src/lib/conversation-header.ts, #4536)
   "sagax.conversationHeader.v1",
-  // Settings > Appearance > Conversation: the usage pill in the message bar
-  // ("on" | "off"; absent is on), where it sits (inBar (absent), above,
-  // below), its shape per place (message bar keeps sagax.usagePillShape.v1;
-  // account menu and menu bar have their own keys) and the conversation's
+  // Settings > Appearance > Conversation: the plan's limits in the message
+  // bar ("on" | "off"; absent is on), where they sit (inBar (absent), above,
+  // below), a shape per place (sagax.usagePillShape.v1 was the message bar's,
+  // a ring since #10385: kept, a place with no shape of its own starts from
+  // it) and the conversation's
   // context indicator ("on" | "off"; absent is on)
   // (src/lib/usage-pill-preferences.ts, #5406, D-20261127-001, M-20261126-108)
   "sagax.usagePillInBar.v1",

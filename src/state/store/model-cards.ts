@@ -21,6 +21,9 @@ export interface OptionCardData {
   factsAt?: number;
   /** ask_choice `facts`: label / value rows, a compact table above the sentence. */
   facts?: import("../../../shared/ask-question").AskFact[];
+  /** #2909: what each option does, same order as `options` (undefined where
+   * none): drawn under each row (#10167). */
+  details?: (string | undefined)[];
   /** #4438: a server card's raw words (a tool's own error), under Details. */
   technicalDetails?: string;
   /** #4438: what the server did at once with the answer, in one line. */

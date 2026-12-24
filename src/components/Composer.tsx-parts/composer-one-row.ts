@@ -1,32 +1,32 @@
 // The compact message bar stays on one row from 35rem of box (M-20261220-048)
-// with the model chip in it (#10143). When the
-// field would fall under its comfortable width, in this order: the chip's
-// model name is cut with an ellipsis, down to a legible width; then the chip
-// is its icon alone (the name stays its accessible name and in its tooltip);
-// After the chip, the field narrows; only then the usage pill's words are
-// clipped. Under 35rem the chip folds into + (COMPOSER_FOLDED_SLOT) and the
-// bar wraps (ONE_ROW_BOX), so nothing is fitted there.
+// with the model chip in it (#10143). When the field would fall under its
+// comfortable width, in this order: the words beside the meter's ring leave
+// it; the chip's model name is cut with an ellipsis, down to a legible width;
+// then the chip is its icon alone (the name stays its accessible name and in
+// its tooltip); then the field narrows. Under 35rem the chip folds into +
+// (COMPOSER_FOLDED_SLOT) and the bar wraps (ONE_ROW_BOX), so nothing is fitted
+// there.
 //
 // The widths are measured, and each choice reads only what the choice does
 // not change (the row's width and the other controls), so a width always
 // gives the same answer: nothing flips back and forth while resizing.
 import { useLayoutEffect, type RefObject } from "react";
 
-/** In rem: the box from which the bar holds one row (ONE_ROW_BOX), the field's comfortable width (INLINE_BOX's), its floor, the
- * least a cut model name still says, and the least of a clipped usage pill. */
+/** In rem: the box from which the bar holds one row (ONE_ROW_BOX), the field's comfortable width (INLINE_BOX's), and the
+ * least a cut model name still says. */
 const ONE_ROW_REM = 35;
 const FIELD_REM = 12;
-const FIELD_FLOOR_REM = 3;
 const NAME_REM = 4.5;
-const METER_REM = 4;
 /** The chip as its icon alone: its padding and its 15 px glyph. */
 const ICON_PX = 28;
+/** The meter as its ring alone. */
+const RING_PX = 28;
 
 export interface OneRowFit {
   /** `full`: as it is. A number: the chip's widest, its name cut. */
   chip: "full" | "icon" | number;
-  /** The usage pill's widest, or null: as it is. */
-  meter: number | null;
+  /** `ring`: the meter's words leave its ring alone. */
+  meter: "full" | "ring";
 }
 
 export function fitOneRow({ row, others, chip, meter, rem = 16 }: {
@@ -36,24 +36,19 @@ export function fitOneRow({ row, others, chip, meter, rem = 16 }: {
   others: number;
   /** The chip drawn whole, and its name's share of it; null when the bar has none. */
   chip: { full: number; name: number } | null;
-  /** The usage pill drawn whole (already counted in `others`), or 0. */
+  /** What the words add to the meter's ring (already counted in `others`), or 0. */
   meter: number;
   rem?: number;
 }): OneRowFit {
+  let room = row - others - FIELD_REM * rem;
+  const words = meter > 0 && room >= (chip?.full ?? 0);
+  if (!words) room += meter;
   let fit: OneRowFit["chip"] = "full";
-  let shown = 0;
   if (chip) {
-    const room = row - others - FIELD_REM * rem;
     const legible = chip.full - Math.max(0, chip.name - NAME_REM * rem);
-    if (room >= chip.full || chip.full <= ICON_PX) shown = chip.full;
-    else if (room >= legible) shown = fit = Math.floor(room);
-    else {
-      fit = "icon";
-      shown = ICON_PX;
-    }
+    if (room < chip.full && chip.full > ICON_PX) fit = room >= legible ? Math.floor(room) : "icon";
   }
-  const over = others + shown + FIELD_FLOOR_REM * rem - row;
-  return { chip: fit, meter: meter > 0 && over > 0 ? Math.max(METER_REM * rem, Math.floor(meter - over)) : null };
+  return { chip: fit, meter: meter > 0 && !words ? "ring" : "full" };
 }
 
 /** The flex items a box lays out: `display: contents` wrappers are read through. */
@@ -76,10 +71,10 @@ function reset(row: HTMLElement): void {
   }
 }
 
-function cap(element: HTMLElement, value: number | "icon"): void {
+function cap(element: HTMLElement, value: number | "icon" | "ring"): void {
   element.setAttribute("data-one-row-capped", "");
   if (value === "icon") element.setAttribute("data-chip-fit", "icon");
-  else element.style.maxWidth = `${value}px`;
+  else if (value !== "ring") element.style.maxWidth = `${value}px`;
 }
 
 /** Reads the drawn row and applies the fit, before the frame is painted. */
@@ -107,17 +102,18 @@ export function applyOneRow(row: HTMLElement): void {
   }
   const holding = (selector: string) => controls.find((control) => control.matches(selector) || control.querySelector(selector));
   const chip = holding("[data-composer-model-chip]");
-  const meter = holding("[data-composer-meter]");
+  const words = row.querySelector("[data-meter-words]");
+  const meter = words ? holding("[data-meter-words]") : undefined;
   for (const control of controls) if (control !== chip) others += width(control);
   const fit = fitOneRow({
     row: available,
     others,
     chip: chip ? { full: width(chip), name: width(chip.querySelector("button > .truncate")) } : null,
-    meter: width(meter),
+    meter: words && width(words) > 0 ? Math.max(0, width(meter) - RING_PX) : 0,
     rem,
   });
   if (chip && fit.chip !== "full") cap(chip, fit.chip);
-  if (meter && fit.meter !== null) cap(meter, fit.meter);
+  if (meter && fit.meter === "ring") cap(meter, "ring");
 }
 
 /** Keeps the compact bar on one row while `enabled`. `probe` is an empty

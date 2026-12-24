@@ -91,9 +91,9 @@ describe("TurnPresence", () => {
   it("counts elapsed time from the turn's start and keeps ticking", () => {
     const since = Date.now() - 13_000;
     render({ since });
-    expect(host.querySelector(".turn-presence .tabular-nums")?.textContent).toBe("13s");
+    expect(host.querySelector(".turn-presence .tabular-nums")?.textContent).toBe("13 s");
     act(() => void vi.advanceTimersByTime(2_000));
-    expect(host.querySelector(".turn-presence .tabular-nums")?.textContent).toBe("15s");
+    expect(host.querySelector(".turn-presence .tabular-nums")?.textContent).toBe("15 s");
   });
 
   it("hides the elapsed readout once the reply is settling", () => {
@@ -199,11 +199,11 @@ it("times each startup step in the working line without replacing a tool or typi
   expect(phrase()).toBe("Waking up");
   render({ ...spec, timing: { wakeAt: 1000, toolsAt: 4000 } });
   expect(phrase()).toBe("Connecting tools");
-  expect(host.textContent).toContain("6s");
+  expect(host.textContent).toContain("6 s");
   const timing = { wakeAt: 1000, toolsAt: 4000, launchingAt: 8000 };
   render({ ...spec, timing });
   expect(phrase()).toBe("Starting the engine");
-  expect(host.textContent).toContain("2s");
+  expect(host.textContent).toContain("2 s");
   render({ ...spec, timing, phase: "step:read", phrases: ["Reading"] });
   expect(phrase()).toBe("Reading");
   render({ ...spec, timing, typing: true });

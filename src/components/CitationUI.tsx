@@ -276,9 +276,13 @@ export function CitationBadge({
         onClick={() => { setUnavailable(false); setOpen((value) => !value); }}
         aria-expanded={open}
         aria-label={t("citation.open", { quote: citation.quote.slice(0, 80) })}
-        // the composer's dock floats over the transcript, so the 10% accent
-        // film rides on the composer's own fill: no chat line shows through
-        className="inline-flex max-w-64 items-center gap-1.5 rounded-full border border-accent/30 bg-composer bg-linear-to-r from-accent/10 to-accent/10 px-2.5 py-1 text-[11px] text-accent-text hover:border-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/60"
+        // #10176: the pill reads bg-inset, not bg-composer: inside the person's
+        // coloured bubble the bubble re-points every token to its own ink but
+        // the composer's, so a composer-fill pill was cream text on a cream
+        // pill in the light themes; the inset follows the surface it sits on.
+        // The 10% accent film still rides on an opaque fill: no chat line shows
+        // through the composer's dock.
+        className="inline-flex max-w-64 items-center gap-1.5 rounded-full border border-accent/30 bg-inset bg-linear-to-r from-accent/10 to-accent/10 px-2.5 py-1 text-[11px] text-accent-text hover:border-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus/60"
       >
         <Quote size={11} className="shrink-0" aria-hidden="true" />
         <span className="truncate">{citation.quote.replace(/\s+/g, " ")}</span>

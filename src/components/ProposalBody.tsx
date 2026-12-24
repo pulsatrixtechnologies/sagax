@@ -9,6 +9,8 @@ import { AlertTriangle, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { SkillRequestOldBuildNotice, SkillRequestPreview } from "@/components/SkillRequestPreview";
+import { ruleRequestLines } from "./approval-card-display";
+import type { RuleRequestCardData } from "../../shared/rule-request";
 import type { SkillRequestCardData, SkillBatchCardItem, SkillBatchOutcome } from "../../shared/skill-request";
 import { withoutRecordLinks } from "../../shared/record-cards";
 import { CardRecordText } from "./CardRecordText";
@@ -101,6 +103,7 @@ function RequestText({ text, print, ariaLabel }: { text: string; print: string; 
 export function ProposalBody({
   text,
   skillRequest,
+  ruleRequest,
   settled = false,
   ariaLabel,
   reviewPrint,
@@ -108,6 +111,8 @@ export function ProposalBody({
   /** the card's complete text (its subtitle, or the pending detail) */
   text?: string;
   skillRequest?: SkillRequestCardData;
+  /** an approval rule (#10168): read piece by piece in the app's language */
+  ruleRequest?: RuleRequestCardData;
   settled?: boolean;
   /** aria-label of the complete text once shown */
   ariaLabel: string;
@@ -119,15 +124,25 @@ export function ProposalBody({
   const open = review ? review.open : ownOpen;
   const toggle = () => review ? review.setOpen(!open) : setOwnOpen((value) => !value);
   const batch = skillRequest?.batch;
-  const summary = batch?.length ? "" : proposalSummary(text, skillRequest);
+  // #10168: a rule card reads its pieces whole, in the app's language; the
+  // server's one-paragraph copy is never what the person confirms.
+  const rule = ruleRequest ? ruleRequestLines(ruleRequest) : [];
+  const summary = rule.length || batch?.length ? "" : proposalSummary(text, skillRequest);
   const full = (text ?? "").trim();
   // a skill always has its SKILL.md behind the disclosure; another proposal
-  // only when its text says more than the summary line
-  const hasMore = Boolean(skillRequest) || (full !== "" && collapse(full) !== summary);
+  // only when its text says more than the summary line; a rule shows all
+  const hasMore = !rule.length && (Boolean(skillRequest) || (full !== "" && collapse(full) !== summary));
   const warnings = batch?.every(item => item.warnings) ? [] : skillRequest?.warnings.filter((warning) => warning.trim()) ?? [];
   return (
     <div data-proposal-body="">
       {batch && <SkillBatchLines items={batch} settled={settled} />}
+      {rule.length > 0 && (
+        <div data-proposal-rule="" className="mt-1 flex flex-col gap-1">
+          {rule.map((line, index) => (
+            <div key={index} data-proposal-rule-line="" className="break-words text-[13px] leading-snug text-ink-secondary">{line}</div>
+          ))}
+        </div>
+      )}
       {summary && (
         <p data-proposal-summary="" className="mt-1 line-clamp-2 break-words text-[13px] leading-snug text-ink-secondary" title={withoutRecordLinks(summary)}>
           <CardRecordText text={summary} />

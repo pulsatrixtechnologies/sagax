@@ -171,9 +171,13 @@ function RowControl({ question, draft, onChange, fieldId, canSend, onSend }: { q
 /** The id of the "Other, specify" row, never a label the bot could have written. */
 const OTHER_ROW = "\u0000other";
 
-/** A step's chip: the bot's short header, or the step's number. */
+/** A step's chip: the bot's short header, else the step's own question in
+ * small (#10167: a form from a connected server names no header, and a chip
+ * that reads "Question 3" says nothing), else the step's number. */
 function stepLabel(question: AskQuestion, step: number): string {
-  return question.header ?? t("question.tab.numbered", { index: step + 1 });
+  if (question.header) return question.header;
+  const words = plainPreviewText(question.question).replace(/\s+/g, " ").trim();
+  return words || t("question.tab.numbered", { index: step + 1 });
 }
 
 /** A row's answers as the person reads them (the review, one line each). */

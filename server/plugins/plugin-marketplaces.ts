@@ -463,6 +463,24 @@ export class PluginMarketplaces {
     return Object.keys(this.read().marketplaces).sort((a, b) => a.localeCompare(b));
   }
 
+  /** Every marketplace plugin's name and homepage, from the manifests in
+   * hand: the site-mark route reads these for its known-domain check
+   * (#10491), the same entries the page's plugin rows take their mark from.
+   * A marketplace whose clone cannot be read contributes nothing. */
+  pluginEntries(): Array<{ name: string; homepage?: string }> {
+    const entries: Array<{ name: string; homepage?: string }> = [];
+    for (const name of Object.keys(this.read().marketplaces)) {
+      try {
+        for (const entry of readMarketplaceManifest(this.repoDir(name)).plugins) {
+          entries.push({ name: entry.name, ...(entry.homepage ? { homepage: entry.homepage } : {}) });
+        }
+      } catch {
+        // no readable clone: the marketplace offers nothing to check against
+      }
+    }
+    return entries;
+  }
+
   /** Where an installed plugin's files live (its stdio servers run there). */
   pluginDir(marketplace: string, plugin: string): string {
     if (!NAME.test(marketplace) || !NAME.test(plugin)) throw new BotPluginError("invalid plugin", "invalid_plugin");

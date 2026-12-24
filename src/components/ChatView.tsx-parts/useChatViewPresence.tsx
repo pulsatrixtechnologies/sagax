@@ -9,6 +9,7 @@ import { MAUS_COLORS, agentStateForBot, stateForBot } from "@/lib/mascot";
 import { useChatAccentStyle } from "@/lib/chat-accent";
 import { mascotRowAnimated } from "@/lib/mascot-animate";
 import { peerLine } from "@/lib/peer-message";
+import { threadTitleForDisplay } from "@/lib/untitled-thread-title";
 import { showWorkingDots } from "@/lib/turn-tail";
 import { useAwaitingTurn } from "@/hooks/use-awaiting-turn";
 import { lastNonReceipt } from "@/lib/receipts";
@@ -188,7 +189,7 @@ export function useChatViewPresence({
   const botPill = (
     <BotHeaderPill
       name={bot.name}
-      label={(bot.title ?? "")}
+      label={threadTitleForDisplay(bot.title)}
       panelOpen={panelPillOpen}
       onToggle={togglePanelFromPill}
       avatar={
@@ -212,7 +213,7 @@ export function useChatViewPresence({
     <BotChatHeader
       plain={conversationHeader === "title"}
       name={bot.name}
-      label={(bot.title ?? "")}
+      label={threadTitleForDisplay(bot.title)}
       panelOpen={pillPanelOpen}
       onToggle={togglePanelFromPill}
       avatar={

@@ -256,6 +256,16 @@ describe("whether a rule in the person's words also answers what comes by email 
     expect(store.get("owner", id)).not.toHaveProperty("outside");
     expect((await call(`/${id}`, "PATCH", { behavior: "allow" })).body.rule).not.toHaveProperty("outside");
   });
+  it("is not turned on while the organization keeps no Always allow, and may still be turned off", async () => {
+    const { call, store } = await serve({ person: "owner" });
+    const [on, off] = [(await call("", "POST", READS)).body.rule.id, (await call("", "POST", { ...READS, when: "la lecture de fichiers dans ~/Music" })).body.rule.id];
+    await call(`/${on}`, "PATCH", { outside: true });
+    store.setOrgAlwaysAllow(false);
+    expect(await call(`/${off}`, "PATCH", { outside: true })).toMatchObject({ status: 403, body: { code: "org_always_allow_off" } });
+    expect(store.get("owner", off)).not.toHaveProperty("outside");
+    expect((await call(`/${on}`, "PATCH", { outside: false })).status).toBe(200);
+    expect(store.get("owner", on)).not.toHaveProperty("outside");
+  });
   it("is the person's own to change: never a caller that is no person, nor on an organization's rule", async () => {
     const options: Options = { person: "owner" };
     const { call, store } = await serve(options);

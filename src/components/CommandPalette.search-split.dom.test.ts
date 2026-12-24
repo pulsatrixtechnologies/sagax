@@ -3,6 +3,8 @@
 // layout), ⌘⇧F opens the palette on the bots alone and ⌘K's Messages end with a
 // row that goes on into older messages. The default layout and every other
 // keep the one palette, with no such row.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { act, createElement, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -224,9 +226,21 @@ describe("⌘K goes on into older messages (grok layout)", () => {
       // the start is cut from its far end; its last space must not go there
       expect([...drawn!.children].map((part) => part.textContent)).toEqual([prefix.replace(/ $/, "\u00a0"), match, suffix]);
       expect([...drawn!.children].map((part) => part.getAttribute("dir"))).toEqual(["rtl", null, null]);
+      // the start side paints its own ellipsis; the end side keeps the browser one
+      expect(drawn!.children[0]!.className).toContain("search-preview-lead");
+      expect(drawn!.children[0]!.className).not.toContain("text-ellipsis");
+      expect(drawn!.children[2]!.className).toContain("text-ellipsis");
     } finally {
       HITS[0] = original;
     }
+  });
+
+  it("covers the leading ellipsis in the sheet, only while that side overflows", () => {
+    const css = readFileSync(join(import.meta.dirname, "../styles.css"), "utf8");
+    expect(css).toContain(".search-preview-lead");
+    expect(css).toContain("animation-timeline: scroll(self inline)");
+    expect(css).toContain('content: "…"');
+    expect(css).toContain("text-overflow: clip");
   });
 
   it.each(INTERFACE_LAYOUT_IDS.filter((id) => id !== "grok"))("keeps the two-line message result of the %s layout", async (layout) => {

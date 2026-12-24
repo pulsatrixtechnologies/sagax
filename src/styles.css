@@ -7386,6 +7386,43 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   & .code-gutter { opacity: 1; }
 }
 
+/* Leading ellipsis of a search preview. WebKit draws the browser ellipsis on
+   an rtl line against the first letter, or a character away from it. The line
+   stays clipped from its start, and this mark is painted only while the side
+   overflows: a scroll timeline, so nothing is measured. */
+@property --search-preview-cut {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+@keyframes search-preview-cut {
+  from, to { --search-preview-cut: 1; }
+}
+.search-preview-lead {
+  position: relative;
+  text-overflow: clip;
+  animation: search-preview-cut linear both;
+  animation-timeline: scroll(self inline);
+}
+.search-preview-lead::before {
+  content: "…";
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 1;
+  padding-right: 0.2em;
+  background: var(--color-card);
+  color: inherit;
+  opacity: var(--search-preview-cut);
+  pointer-events: none;
+}
+[data-palette-row]:hover .search-preview-lead::before {
+  background: color-mix(in srgb, var(--color-raised-hover) 50%, var(--color-card));
+}
+[data-palette-selected] .search-preview-lead::before {
+  background: var(--color-raised-hover);
+}
+
 /* ── Skin families with a sheet of their own (M-20261217-036) ─────────────
    A family that brings more than tokens (the Claude, Grok Bot and
    Dots families of the interface presets) keeps its light and dark blocks and

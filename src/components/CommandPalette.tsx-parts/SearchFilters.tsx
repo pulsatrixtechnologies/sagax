@@ -67,8 +67,14 @@ function FittedMatch({ prefix, match, suffix }: { prefix: string; match: string;
 }
 
 function PreviewSide({ text, rtl }: { text: string; rtl?: boolean }) {
-  // no room for an ellipsis: a long side leaves rather than show half a letter
-  return <span dir={rtl ? "rtl" : undefined} className={cn("overflow-hidden text-ellipsis", text.length > 6 && "max-w-[calc((100%-1.5em)*999)]")}>
+  // no room for an ellipsis: a long side leaves rather than show half a letter.
+  // The start side does not use the browser ellipsis: WebKit draws that one
+  // against the first letter, or a gap away from it. See .search-preview-lead.
+  return <span dir={rtl ? "rtl" : undefined} className={cn(
+    "overflow-hidden",
+    rtl ? "search-preview-lead" : "text-ellipsis",
+    text.length > 6 && "max-w-[calc((100%-1.5em)*999)]",
+  )}>
     {rtl ? <bdi dir="ltr">{text}</bdi> : text}
   </span>;
 }

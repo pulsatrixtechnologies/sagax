@@ -43,7 +43,7 @@ export function PageTabHeader({ title, actions, close, lead, trailing, className
     <header data-page-header data-page-header-look="tab" className={cn("relative z-[2] flex h-14 shrink-0 items-center gap-2 bg-app px-2.5", className)}>
       <div data-page-drag aria-hidden="true" className="window-drag !pointer-events-none absolute inset-x-0 top-0 -z-10 h-14" />
       {lead}
-      <div data-page-tab="" className={cn("window-no-drag flex h-9 min-w-0 max-w-[70%] items-center gap-0.5 rounded-lg bg-raised-hover px-1 text-[14px] text-ink", TAB_FLAT)}>
+      <div data-page-tab="" className={cn("window-no-drag flex h-9 min-w-0 max-w-[70%] max-drawer:max-w-none items-center gap-0.5 rounded-lg bg-raised-hover px-1 text-[14px] text-ink", TAB_FLAT)}>
         <span className="min-w-0 flex-1">{title}</span>
         {actions}
         {close}

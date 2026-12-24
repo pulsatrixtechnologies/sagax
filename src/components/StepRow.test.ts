@@ -10,6 +10,7 @@ import type { Message } from "@/state/store";
 import { LiveToolsContext } from "@/hooks/use-live-tool-ids";
 import { ActivityRun } from "./ActivityRun";
 import { DigestChip } from "./DigestChip";
+import { StepRow } from "./StepRow";
 import { ToolActivity } from "./ToolActivity";
 
 let root: Root | undefined;
@@ -327,5 +328,16 @@ describe("the turn digest", () => {
     expect(row.textContent).not.toContain("Did 1 tool calls");
     click(row);
     expect(node.querySelector('[data-testid="digest-detail"]')?.textContent).toContain("Ran a command");
+  });
+});
+
+describe("a narrow row", () => {
+  it("keeps the label whole and moves the target with its duration as one piece", () => {
+    const node = mount(createElement(StepRow, { label: "Searched the web", target: "AcmeGuard agent 24.2 release notes", duration: "3 s" }));
+    const details = node.querySelector("[data-step-details]")!;
+    expect(details).not.toBeNull();
+    expect(details.querySelector("[data-step-target]")?.textContent).toContain("AcmeGuard");
+    expect(details.querySelector("[data-step-duration]")?.textContent).toBe("3 s");
+    expect(details.contains(node.querySelector("[data-step-label]")!)).toBe(false);
   });
 });

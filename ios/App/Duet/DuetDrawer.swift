@@ -71,7 +71,7 @@ struct DuetDrawer<Rows: View, Foot: View>: View {
             .accessibilityIdentifier("duet-drawer-settings")
         }
         .padding(.leading, 16)
-        .padding(.top, 14)
+        .padding(.top, 22)
     }
 
     private func button(_ symbol: String, label: LocalizedStringKey, id: String, action: @escaping () -> Void) -> some View {

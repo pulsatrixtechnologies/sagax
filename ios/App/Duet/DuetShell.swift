@@ -7,7 +7,11 @@ import SwiftUI
 /// that drags the conversation never draws the conversation again.
 @MainActor
 final class DuetDrawerModel: ObservableObject {
-    @Published var progress: CGFloat = 0
+    @Published private(set) var progress: CGFloat = 0
+    /// The drawer is drawn: from before it opens until it is wholly shut, so
+    /// both ways show its names under the moving conversation.
+    @Published private(set) var drawn = false
+    private var closing = 0
 
     private var spring: Animation {
         UIAccessibility.isReduceMotionEnabled ? .easeInOut(duration: 0.2) : .spring(response: 0.38, dampingFraction: 0.86)
@@ -15,12 +19,26 @@ final class DuetDrawerModel: ObservableObject {
 
     func open() {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-        withAnimation(spring) { progress = 1 }
+        closing += 1
+        guard !drawn else { return withAnimation(spring) { progress = 1 } }
+        drawn = true
+        // drawn shut once, so its first frame moves with the conversation
+        DispatchQueue.main.async { withAnimation(self.spring) { self.progress = 1 } }
+    }
+
+    /// A finger holds the edge.
+    func drag(to place: CGFloat) {
+        closing += 1
+        if !drawn { drawn = true }
+        progress = min(1, max(0.0001, place))
     }
 
     func close() {
         guard progress != 0 else { return }
+        closing += 1
+        let turn = closing
         withAnimation(spring) { progress = 0 }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { if turn == self.closing { self.drawn = false } }
     }
 }
 
@@ -36,11 +54,13 @@ struct DuetShell: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             palette.bg.color.ignoresSafeArea()
-            if drawer.progress > 0 {
+            if drawer.drawn {
                 menu
                     .frame(width: Duet.drawerWidth - 8)
                     .frame(maxHeight: .infinity)
                     .modifier(DuetDrawerReveal(progress: drawer.progress))
+                    .allowsHitTesting(drawer.progress > 0)
+                    .accessibilityHidden(drawer.progress == 0)
                     .accessibilityAction(.escape) { drawer.close() }
                     .transition(.identity)
             }
@@ -80,7 +100,7 @@ struct DuetShell: View {
             .onChanged { value in
                 let start = dragStart ?? drawer.progress
                 dragStart = start
-                drawer.progress = min(1, max(0.0001, start + value.translation.width / Duet.drawerWidth))
+                drawer.drag(to: start + value.translation.width / Duet.drawerWidth)
             }
             .onEnded { value in
                 let end = (dragStart ?? 0) + value.predictedEndTranslation.width / Duet.drawerWidth

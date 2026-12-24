@@ -177,3 +177,38 @@ struct DuetProgress<Content: View>: View, Animatable {
     }
     var body: some View { content(progress) }
 }
+
+/// Waits for the screen to keep its pace again, so a passage is not spent
+/// while the page under it is still being drawn.
+@MainActor
+final class DuetCalm: NSObject {
+    private static var waiting: Set<DuetCalm> = []
+    private let then: () -> Void
+    private let limit = CACurrentMediaTime() + 1.2
+    private var link: CADisplayLink?
+    private var last: CFTimeInterval?
+    private var steady = 0
+
+    private init(_ then: @escaping () -> Void) { self.then = then }
+
+    static func wait(_ then: @escaping () -> Void) {
+        let wait = DuetCalm(then)
+        waiting.insert(wait)
+        // after this change of the page is on its way to the screen
+        DispatchQueue.main.async {
+            let link = CADisplayLink(target: wait, selector: #selector(tick))
+            wait.link = link
+            link.add(to: .main, forMode: .common)
+        }
+    }
+
+    @objc private func tick() {
+        let now = CACurrentMediaTime()
+        steady = last.map { now - $0 < 0.034 } == true ? steady + 1 : 0
+        last = now
+        guard steady >= 4 || now > limit else { return }
+        link?.invalidate()
+        Self.waiting.remove(self)
+        then()
+    }
+}

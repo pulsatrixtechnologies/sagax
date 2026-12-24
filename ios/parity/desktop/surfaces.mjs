@@ -754,9 +754,9 @@ add({ id: "usage-menu", phase: "main", note: "account menu with the Usage rows o
     await ctx.click({ text: /^Usage$/ });
     await ctx.waitFor(`Boolean(document.querySelector("[data-usage-detail], [data-usage-account]"))`, { timeoutMs: 15_000 });
   } });
-add({ id: "usage-pill", phase: "main", note: "the usage pill in the message bar, detail closed",
+add({ id: "usage-pill", phase: "main", note: "the context and plan ring in the message bar, panel closed",
   open: async (ctx) => {
-    await ctx.waitFor(`Boolean(document.querySelector("[data-usage-pill]"))`, { timeoutMs: 15_000 });
+    await ctx.waitFor(`Boolean(document.querySelector("[data-composer-meter-half]"))`, { timeoutMs: 15_000 });
   } });
 // The transcript's New line is the unread cursor, not this surface. It
 // comes and goes with the clock, so the capture clears it and the shot
@@ -770,19 +770,19 @@ async function clearUnreadDivider(ctx) {
   await ctx.waitFor(`!document.querySelector("[data-unread-divider]")`, { timeoutMs: 3_000 }).catch(() => {});
 }
 
-add({ id: "usage-detail", phase: "main", note: "the usage detail over the message bar",
+add({ id: "usage-detail", phase: "main", note: "the context and plan panel over the message bar",
   open: async (ctx) => {
     await clearUnreadDivider(ctx);
-    await ctx.waitFor(`Boolean(document.querySelector('[data-composer-meter-half="usage"]'))`, { timeoutMs: 15_000 });
-    await ctx.click('[data-composer-meter-half="usage"]');
-    await ctx.waitFor(`Boolean(document.querySelector('[data-composer-meter-detail="usage"]'))`, { timeoutMs: 8_000 });
+    await ctx.waitFor(`Boolean(document.querySelector('[data-composer-meter-half="context"]'))`, { timeoutMs: 15_000 });
+    await ctx.click('[data-composer-meter-half="context"]');
+    await ctx.waitFor(`Boolean(document.querySelector('[data-composer-meter-detail="context"]'))`, { timeoutMs: 8_000 });
   } });
-add({ id: "limit-notice", phase: "main", note: "the usage detail, where a weekly limit sentence sits when the Mac draws one",
+add({ id: "limit-notice", phase: "main", note: "the context and plan panel, where a weekly limit sentence sits when the Mac draws one",
   open: async (ctx) => {
     await clearUnreadDivider(ctx);
-    await ctx.waitFor(`Boolean(document.querySelector('[data-composer-meter-half="usage"]'))`, { timeoutMs: 15_000 });
-    await ctx.click('[data-composer-meter-half="usage"]');
-    await ctx.waitFor(`Boolean(document.querySelector('[data-composer-meter-detail="usage"]'))`, { timeoutMs: 8_000 });
+    await ctx.waitFor(`Boolean(document.querySelector('[data-composer-meter-half="context"]'))`, { timeoutMs: 15_000 });
+    await ctx.click('[data-composer-meter-half="context"]');
+    await ctx.waitFor(`Boolean(document.querySelector('[data-composer-meter-detail="context"]'))`, { timeoutMs: 8_000 });
   } });
 
 export const NOT_CAPTURED = [

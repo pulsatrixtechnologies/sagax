@@ -379,12 +379,6 @@ import { createSandboxBridgeRoutes, sandboxBridgeEnv, sandboxBridgeArgsDigest, s
 import { PassThrough } from "node:stream";
 import { createPushRelayRoutes } from "./routes/push-relay.ts";
 import { createGrokBridgeInternalRoutes } from "./routes/grok-bridge-internal.ts";
-import { GrokBridgeSecrets } from "./grok-bridge/secrets.ts";
-import { GrokBridgeStore } from "./grok-bridge/store.ts";
-import { GrokBridgeOutbound } from "./grok-bridge/outbound.ts";
-import { GrokBridgeService } from "./grok-bridge/service.ts";
-import { handleBridgePhone } from "./grok-bridge/phone.ts";
-import { bridgeTurnOptions } from "./grok-bridge/bridge-turn.ts";
 import { fenceBridgePayload } from "../shared/grok-bridge.ts";
 import { createBotTailscaleRoutes, botTailscaleScopeFor } from "./routes/bot-tailscale.ts";
 import { BotTailscaleService } from "./bots/bot-tailscale.ts";
@@ -1435,10 +1429,12 @@ import { ReachMe } from "./reach-me/service.ts";
 import { createReachCodeStore, createReachMeStore } from "./reach-me/store.ts";
 import { ReachMeSecrets } from "./reach-me/secrets.ts";
 import { createSmsChannel } from "./reach-me/sms.ts";
-import { ReachTelegram, telegramTeamRooms } from "./reach-me/telegram.ts";
+import { ReachTelegram } from "./reach-me/telegram.ts";
 import { ReachWhatsApp } from "./reach-me/whatsapp.ts";
 import { ReachTeams, REACH_TEAMS_RUN_NAME, REACH_TEAMS_WEBHOOK } from "./reach-me/teams.ts";
 import { setReachMeSmsHandler } from "./reach-me/inbound.ts";
+import { createPresenceHost } from "./reach-me/presence-host.ts";
+import { createReachMeHost } from "./reach-me/host.ts";
 import { createReachMeRoutes } from "./routes/reach-me.ts";
 import type { ReachChannelId } from "../shared/reach-me.ts";
 import { pushesForFrame } from "./push/frames.ts";
@@ -9115,11 +9111,6 @@ const tellPerson = createTellPerson<ProactiveNotice>({
 });
 /** #4250: the ledger kind of a run's own notice (failed, waiting, skipped). */
 const ROUTINE_RUN_SIGNAL_KIND = "routine-run";
-/** "Me joindre" (server/reach-me/): set once its channels exist, further down. */
-let reachMeService: ReachMe | null = null;
-let reachMeTeams: ReachTeams | null = null;
-/** "Me joindre" by WhatsApp: its webhook rides the webhook receiver, which starts first. */
-let reachMeWhatsApp: ReachWhatsApp | null = null;
 /** Turns another bot's words joined as an aside (tryAsideDelivery): no phone
  * tool for the rest of that turn (review of #960). Cleared when a turn starts. */
 const phoneToolTaintedThreads = new Set<string>();
@@ -28099,14 +28090,7 @@ if (ownerIdentity) {
 // ── presence: online, away, offline (organization server) ────────────
 // shared/presence.ts, server/people/presence.ts, server/routes/presence.ts. In
 // memory only: never written to a chat, the journal or a backup.
-function presenceHiddenFor(principalId: string): boolean {
-  try {
-    return presenceHidden(userPreferenceStore.get(principalId).preferences[PRESENCE_VISIBLE_PREFERENCE]);
-  } catch {
-    return false;
-  }
-}
-const presence = new PresenceTracker({ onChange: broadcastPresence });
+const { presence, presenceHiddenFor } = createPresenceHost({ userPreferenceStore, broadcastPresence });
 // The person's own iPhone answers phone tool requests (server/routes/phone-tools.ts):
 // a paired phone through the companion (its vouched device), or a signed-in
 // device session; never a bot's session, a browser, or a service.
@@ -28238,177 +28222,19 @@ ROUTES.push(createPushActivityRoutes({
 function reachMePerson(person: string): string {
   return IDENTITY.kind === "perspicax" ? person.trim().toLowerCase() : localPrincipalId();
 }
-/** An open question or approval card, as "Me joindre" names it. */
-function reachMeAnswerer(threadId: string, requestId: string): string | null {
-  const message = store.messagesFor(threadId).find((row) => row.card?.requestId === requestId);
-  const bot = message ? botForApproval(threadId, message) : undefined;
-  return bot && message?.card ? reachMePerson(cardAnswererId(bot, threadId, message.card)) : null;
-}
-/** The click, replayed with the person's own session (the Primary Bot's
- * replay of sagax_approvals, server/approvals/primary-approvals.ts). */
-/** One Perspicax Voice tool for the person, outside any turn: their own
- * main connection through the routine delegation. */
-const reachMeSettings = createReachMeStore(DATA_DIR);
-// phone_call_owner (#2194): resolve the person's verified number from Reach me
-ownerCallLookup.smsNumber = (principalId, botId) => reachMeSettings.effective(principalId, botId).smsNumber;
-ownerCallLookup.voiceLine = async (turn) => {
-  if (!perspicaxMcp) return { ok: false, error: "Perspicax is not linked on this server" };
-  const answer = await perspicaxMcp.callTool({ ...turn, name: "voice_line", args: {} });
-  if (!answer.ok) return { ok: false, error: answer.error };
-  if (answer.isError) return { ok: false, error: typeof answer.value === "string" ? answer.value : "voice_line refused" };
-  return { ok: true, value: answer.value };
-};
-const reachMeCodes = createReachCodeStore(DATA_DIR);
-const reachMeSecrets = new ReachMeSecrets(DATA_DIR, vaultKeySource);
-// Per-person Grok bridge (#2193): sealed key, outbound queue, unified chat.
-const grokBridgeStore = new GrokBridgeStore(DATA_DIR);
-const grokBridgeSecrets = new GrokBridgeSecrets(DATA_DIR, vaultKeySource);
-const grokBridgeOutbound = new GrokBridgeOutbound({ store: grokBridgeStore });
-const grokBridgeService = new GrokBridgeService(
-  grokBridgeStore,
-  grokBridgeSecrets,
-  grokBridgeOutbound,
-  { allowed: () => grokBridgeAllowed() },
-  {
-    async postToUnifiedChat({ personId, botLabel, bridgeThreadId, prompt }) {
-      const target = store.bots.find((bot) => {
-        if (bot.hidden || bot.temporary?.archived) return false;
-        const name = (bot.name ?? "").trim().toLowerCase();
-        const id = bot.id.toLowerCase();
-        const want = botLabel.trim().toLowerCase();
-        if (name !== want && id !== want) return false;
-        if (IDENTITY.kind === "perspicax") {
-          const owner = effectiveBotOwner(bot).trim().toLowerCase();
-          return !owner || owner === personId.trim().toLowerCase();
-        }
-        return true;
-      });
-      if (!target) return { ok: false as const, status: 404, error: `No Sagax bot named ${botLabel} for this person.` };
-      const threadId = conversationOrStart(target, personId);
-      if (!threadId) return { ok: false as const, status: 502, error: "A conversation with this bot could not be opened." };
-      grokBridgeStore.mapThread(personId, bridgeThreadId, threadId);
-      const message = store.appendMessage(threadId, {
-        role: "user",
-        kind: "text",
-        text: prompt,
-        aiClient: true,
-      });
-      // Start a turn so the bot answers in the unified chat. The person's own
-      // turn (M-20261129-037, lot 5, #6559): the same computers, computer
-      // choice and device tools as a turn they type in the app, under the
-      // same per-device rules (D-20261129-009); its cards go to their phone
-      // and watch. The fence above still says the words are never a GO.
-      void startTurn(target.id, prompt, bridgeTurnOptions(threadId, message, personId)).catch(() => undefined);
-      return { ok: true as const, sagaxThreadId: threadId };
-    },
-    // P3: phone tasks from a linked Grok. Opt-ins skip owner cards;
-    // third-party always needs a card. Handlers place via place_phone_call
-    // path when wired; otherwise the unified chat carries the request.
-    async handlePhone({ personId, envelope, sagaxThreadId }) {
-      return handleBridgePhone({
-        personId,
-        envelope,
-        sagaxThreadId,
-        store: grokBridgeStore,
-        deps: {
-          ownerNumber: (id) => {
-            try {
-              const bots = store.bots.filter((bot) => {
-                if (bot.hidden || bot.temporary?.archived) return false;
-                if (IDENTITY.kind !== "perspicax") return true;
-                return effectiveBotOwner(bot).trim().toLowerCase() === id.trim().toLowerCase();
-              });
-              for (const bot of bots) {
-                const settings = reachMeSettings.get(id, bot.id);
-                const number = typeof settings?.smsNumber === "string" ? settings.smsNumber.trim() : "";
-                if (number) return number;
-              }
-            } catch { /* reach-me may not be ready */ }
-            return null;
-          },
-        },
-      });
-    },
-  },
-);
-const reachMeTelegram = new ReachTelegram({
-  settings: reachMeSettings,
-  secrets: reachMeSecrets,
-  waiting: (person, botId) => reachMeCodes.list().some((code) => code.person === person && code.botId === botId && code.channels.includes("telegram")),
-  onReply: (person, text) => reachMeService!.handleReply({ channel: "telegram", person, text }),
-  language: reachMeLanguage, teams: telegramTeamRooms({ store, bot: (id) => Boolean(store.bot(id)), mayPost: (room, person) => { const viewer = IDENTITY.kind === "perspicax" ? person : undefined; return groupVisible(room, viewer) && groupPostAllowed(room, viewer); } })
+const {
+  reachMeAnswerer, reachMeSettings, reachMeCodes, reachMeSecrets,
+  reachMeTelegram, reachMeTeamsChannel, reachMeWhatsApp, reachMeService, reachMeTeams,
+  grokBridgeStore, grokBridgeService,
+} = createReachMeHost({
+  identity: IDENTITY, store, localPrincipalId, dataDir: DATA_DIR, vaultKeySource,
+  botForApproval, cardAnswererId, reachMePerson, groupVisible, groupPostAllowed, effectiveBotOwner,
+  conversationOrStart, startTurn, grokBridgeAllowed,
+  reachMeLanguage, reachMeVoice, reachMeCard, reachMeRespond, reachMeAudit,
+  ownerCallLookup, perspicaxMcp: () => perspicaxMcp, routines: () => routines,
+  principals, pushHub, signalGate, signalLedger,
+  webhookIngress: () => webhookIngress, webhookPublicUrl: WEBHOOK_PUBLIC_URL,
 });
-const reachMeTeamsChannel = new ReachTeams({
-  codes: reachMeCodes,
-  runBot: (person, botId) => {
-    const own = (bot: BotRecord) => reachMePerson(effectiveBotOwner(bot) || localPrincipalId()) === person;
-    const bot = store.bot(botId);
-    if (bot && own(bot)) return bot.id;
-    return store.bots.find((candidate) => candidate.chiefOfStaff && !candidate.temporary && own(candidate))?.id ?? null;
-  },
-  reachesTeams: () => "unknown",
-  startRun: ({ botId, prompt, deliveryId }) => {
-    if (!routines) return { ok: false, reason: "routines are not ready" };
-    try {
-      const run = routines.enqueueWebhook({ webhookId: REACH_TEAMS_WEBHOOK, webhookName: REACH_TEAMS_RUN_NAME, prompt, botId, runOn: "maus", deliveryId, receivedAt: Date.now() });
-      return { ok: true, runId: run.id };
-    } catch (error) {
-      return { ok: false, reason: error instanceof Error ? error.message.slice(0, 120) : "could not queue the run" };
-    }
-  },
-  runForThread: (threadId) => {
-    const run = routines?.runForThread(threadId);
-    return run ? { id: run.id, ...(run.webhookId ? { webhookId: run.webhookId } : {}), status: run.status, ...(run.output ? { output: run.output } : {}) } : null;
-  },
-  personEmails: (person) => {
-    const email = IDENTITY.kind === "perspicax" ? principals.byId(person)?.email : undefined;
-    return email ? [email] : [];
-  },
-  onReply: (person, text) => reachMeService!.handleReply({ channel: "teams", person, text }),
-  failed: (person, botId, threadId, reason) => reachMeAudit({ person, botId, threadId, channel: "teams", action: "send_failed", reason })
-});
-reachMeTeams = reachMeTeamsChannel;
-reachMeWhatsApp = new ReachWhatsApp({
-  settings: reachMeSettings,
-  secrets: reachMeSecrets,
-  onReply: (person, text, from) => reachMeService!.handleReply({ channel: "whatsapp", person, text, from }),
-  language: reachMeLanguage,
-  // Meta reaches the webhook receiver only at its public URL (SAGAX_WEBHOOK_PUBLIC_URL)
-  webhookBase: () => webhookIngress ? { url: webhookIngress.baseUrl, public: Boolean(WEBHOOK_PUBLIC_URL) } : null
-});
-reachMeService = new ReachMe({
-  settings: reachMeSettings,
-  codes: reachMeCodes,
-  channels: {
-    sms: createSmsChannel({
-      settings: reachMeSettings,
-      linked: (person) => IDENTITY.kind === "perspicax" && Boolean(perspicaxMcp) && isPrincipalId(person),
-      voice: reachMeVoice
-    }),
-    teams: reachMeTeamsChannel.channel(),
-    telegram: reachMeTelegram.channel(),
-    whatsapp: reachMeWhatsApp.channel()
-  },
-  card: reachMeCard,
-  answerer: reachMeAnswerer,
-  respond: reachMeRespond,
-  push: (message) => pushHub.submit(message),
-  language: reachMeLanguage,
-  audit: reachMeAudit,
-  // #4250: reminder clocks and notices sent, in the person's signal ledger
-  signals: signalLedger,
-  // #4250 (S2): the person's one quiet-hours setting and channels per level
-  attention: (person) => signalGate.attention(person)
-});
-setReachMeSmsHandler((input) => reachMeService!.handleReply({ channel: "sms", person: reachMePerson(input.ownerPrincipalId), text: input.text, from: input.from }));
-setInterval(() => {
-  try {
-    reachMeService?.tick();
-    reachMeTeams?.tick();
-  } catch { /* a minute later */ }
-}, 60_000).unref();
-// Telegram links still waiting after a restart: look again
-if (reachMeSettings.telegramLinks().length) reachMeTelegram.ensurePolling();
 ROUTES.push(createReachMeRoutes({
   person: (auth) => {
     const id = actorPrincipalId(auth);

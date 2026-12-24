@@ -18,6 +18,7 @@ import {
   encodeInjectId,
   localHost,
   mergeLocalInject,
+  ownInjectHostId,
   ownInjectHostIds,
   setDesktopInjectModels,
   upsertDesktopInjectHost,
@@ -914,15 +915,57 @@ function modelsJson(body: unknown, status = 200): Response {
 }
 
 describe("solo server local models", () => {
-  function solo(fetchImpl: typeof fetch, paired = false) {
+  function solo(fetchImpl: typeof fetch, paired = false, names: (person: string) => string = () => "") {
     const dir = mkdtempSync(join(tmpdir(), "sagax-solo-models-"));
     dirs.push(dir);
     const keys = new LocalModelEndpointKeys(dir, () => ({ kind: "key", key: Buffer.alloc(32, 7) }));
     const bridge = { connected: () => paired, current: () => paired ? { name: "Demo" } : null, request: async () => ({}) };
-    const service = new DesktopLocalModels(dir, bridge, () => "", () => [], () => 0, () => "en", { solo: true, keys, fetchImpl });
+    const service = new DesktopLocalModels(dir, bridge, names, () => [], () => 0, () => "en", { solo: true, keys, fetchImpl });
     services.push(service);
     return service;
   }
+  // #9621: on a solo server a shared model is probed by the server itself and
+  // no desktop publishes it; the owner and a chosen recipient must still get
+  // through to the endpoint's own catalog, with the endpoint's own key.
+  it("shares a networked model with the owner and chosen people on a solo server, and refuses anyone else", async () => {
+    const calls: { url: string; authorization: string | undefined }[] = [];
+    const send: typeof fetch = (input, init) => {
+      const url = String(input);
+      calls.push({ url, authorization: new Headers(init?.headers).get("authorization") ?? undefined });
+      const path = url.slice(endpoint.baseUrl.length);
+      if (path === "/models") return Promise.resolve(modelsJson({ data: [{ id: "demo-chat" }] }));
+      if (path === "/chat/completions") return Promise.resolve(new Response("{\"ok\":true}", { status: 200, headers: { "content-type": "application/json" } }));
+      return Promise.resolve(new Response("no", { status: 404 }));
+    };
+    const service = solo(send, false, (person) => ({ ada: "Ada Nimbus" })[person] ?? "");
+    await service.listen();
+    expect(service.read("ada").transport).toBe("server");
+    expect(service.update("ada", { endpoints: [endpoint] }).ok).toBe(true);
+    await service.prepare("ada");
+    expect(service.read("ada").published.map((row) => row.id)).toEqual([endpoint.id]);
+    const hostId = ownInjectHostId("ada", endpoint.id);
+    expect(ownInjectHostIds()).toContain(hostId);
+    const run = (person: string) => withDesktopModelPerson(person, () => fetch(`http://127.0.0.1:${service.portNumber()}/solo/${hostId}/v1/chat/completions`, {
+      method: "POST", headers: { authorization: `Bearer ${desktopModelApiKey()}`, "content-type": "application/json" }, body: JSON.stringify({ model: "demo-chat" }),
+    }));
+    // the owner's own request reaches the endpoint with the saved key (none: "local")
+    expect((await run("ada")).status).toBe(200);
+    expect(calls.at(-1)).toMatchObject({ url: endpoint.baseUrl + "/chat/completions", authorization: "Bearer local" });
+    // not shared yet: a chosen person and anyone else are refused
+    expect((await run("friend")).status).toBe(403);
+    expect((await run("other")).status).toBe(403);
+    // sharing on: the chosen person reaches it, labelled by the owner
+    expect(service.update("ada", { shareWith: { people: ["FRIEND"], teams: [] } }).ok).toBe(true);
+    expect(service.modelsFor("friend")[0]?.sharedBy).toBe("Ada Nimbus");
+    expect((await run("friend")).status).toBe(200);
+    expect((await run("other")).status).toBe(403);
+    // a saved key is the one sent to the endpoint, never the proxy grant
+    service.update("ada", { endpoints: [endpoint], keys: { [endpoint.id]: "fixture" } });
+    await service.prepare("ada");
+    calls.length = 0;
+    expect((await run("friend")).status).toBe(200);
+    expect(calls.at(-1)?.authorization).toBe("Bearer fixture");
+  });
 
   it("probes an added port, stays connected, and registers a distinct own host", async () => {
     const fetchImpl = (async (url: string) => {

@@ -6,7 +6,7 @@ import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { createServer } from "node:http";
 import { join } from "node:path";
 
-import { COMPUTER_REFUSED_KEY, isDesktopHostId, LOOPBACK_PROBE_STATUSES, normalizeEndpointBase, normalizeLoopbackBase, SEED_ENDPOINTS, type LoopbackEndpoint, type LoopbackProbe, type LoopbackProbeStatus } from "../../shared/desktop-local-models.ts";
+import { COMPUTER_REFUSED_KEY, isDesktopHostId, isOwnHostId, LOOPBACK_PROBE_STATUSES, normalizeEndpointBase, normalizeLoopbackBase, SEED_ENDPOINTS, type LoopbackEndpoint, type LoopbackProbe, type LoopbackProbeStatus } from "../../shared/desktop-local-models.ts";
 import type { OllamaProbe } from "../../shared/ollama-probe.ts";
 import { ollamaProbe } from "./desktop-ollama.ts";
 import { localModelLabels, localModelModalities, localModelUnavailable, withServerHints, type AnnouncedModels } from "../../shared/local-model-engines.ts";
@@ -28,7 +28,7 @@ import {
 import { reportBackgroundError } from "../background-error.ts";
 import { LOCAL_MODEL_JSON_BYTES, isLocalModelChat } from "../../electron/local-models.mjs";
 import { chatModels, cleanLabel, mediaUseOfPath, ownLabel, parseDetails, readyMedia, usableModel, type PublishedEndpoint } from "./local-model-catalog.ts";
-import { mergeCatalogs, SoloLocalModels } from "./solo-local-models.ts";
+import { mergeCatalogs, soloHostOwner, soloSharedCatalog, SoloLocalModels } from "./solo-local-models.ts";
 import type { LocalModelEndpointKeys } from "./local-model-endpoint-keys.ts";
 import { DESKTOP_CHAT_INPUT_BYTES, DESKTOP_MODEL_TOO_LARGE, fitDesktopChatBody } from "./desktop-chat-body.ts";
 import { personWord, type PersonLanguage } from "../people/person-words.ts";
@@ -74,7 +74,7 @@ const CARRY = {
   "/systemone": { method: "POST", cap: 1_000_000 },
 } satisfies Record<CarriedPath, { method: string | null; cap: number }>;
 const isCarriedPath = (path: string): path is CarriedPath => Object.hasOwn(CARRY, path);
-
+const PROXY_HOST_PATH = /^\/(?:d|solo)\/((?:desk|own)[a-z0-9]{3,24})\/v1(\/.*)$/;
 /** D-20261123-023: the people and teams a person shares their computer's
  * models with, beside (or instead of) the whole organization (`share`). */
 export interface LocalModelRecipients {
@@ -460,7 +460,7 @@ export class DesktopLocalModels {
         throw error;
       }
     } catch { return { ok: false, error: "Could not save these settings." }; }
-    this.solo?.invalidate(key);
+    if (record.endpoints !== undefined) this.solo?.invalidate(key);
     if (!expose) { this.published.delete(key); this.probes.delete(key); }
     this.syncPerson(key);
     this.solo?.sync(this.people);
@@ -570,20 +570,20 @@ export class DesktopLocalModels {
     const who = viewer?.trim().toLowerCase() || "";
     const out: InjectedModel[] = [];
     for (const [owner, settings] of this.people) {
-      if (!settings.expose || !this.bridges.connected(owner)) continue;
+      if (!settings.expose || (!this.solo && !this.bridges.connected(owner))) continue;
       if (!this.reaches(owner, settings, who)) continue;
-      const pub = this.chatCatalog(owner);
+      const shared = soloSharedCatalog(this.solo, owner, who);
+      const pub = shared ? { endpoints: shared.endpoints } : this.chatCatalog(owner);
       if (!pub) continue;
       // The model name alone (2026-10-26). Another person's shared model adds
-      // that person's display name; two servers of one computer exposing the
-      // same name add the server's label as a sub-line.
+      // that person's display name; two servers of one computer add the label.
       const sharedBy = who && who !== owner ? this.ownerName(owner).trim() || "" : "";
       const computer = this.bridges.current(owner)?.name?.trim() || "Computer";
       const mine: Array<InjectedModel & { serverLabel: string }> = [];
       for (const endpoint of pub.endpoints) {
         if (!settings.endpoints.some((row) => row.id === endpoint.id)) continue;
-        const hostId = injectHostId(owner, endpoint.id);
-        if (!hostId || !this.hostMeta.has(hostId)) continue;
+        const hostId = shared ? ownInjectHostId(owner, endpoint.id) : injectHostId(owner, endpoint.id);
+        if (!hostId || (shared ? !soloHostOwner(this.people, hostId) : !this.hostMeta.has(hostId))) continue;
         const chat = chatModels(endpoint);
         const labels = localModelLabels(chat.map((model) => ({ id: model, ...(endpoint.details?.[model]?.name ? { name: endpoint.details[model]!.name } : {}) })));
         for (const model of chat) {
@@ -714,7 +714,7 @@ export class DesktopLocalModels {
       return;
     }
     const soloRequest = url.pathname.startsWith("/solo/");
-    const match = /^\/(?:d|solo)\/(desk[a-z0-9]{3,24})\/v1(\/.*)$/.exec(url.pathname);
+    const match = PROXY_HOST_PATH.exec(url.pathname);
     // A path outside the allowlist is 404 whatever its query, so an SDK call
     // the proxy does not carry (count_tokens?beta=true, HEAD /api/hello, an
     // edit the computer never announced) gets the "not here" an engine or a
@@ -744,12 +744,12 @@ export class DesktopLocalModels {
       res.end(DESKTOP_MODEL_REFUSED);
       return;
     }
-    const meta = this.hostMeta.get(hostId);
+    const meta = this.hostMeta.get(hostId) ?? (soloRequest && isOwnHostId(hostId) ? soloHostOwner(this.people, hostId) : undefined);
     const grant = desktopModelGrant(tokenFrom(req));
     const caller = grant?.person;
     // A grant issued for one computer serves only on the endpoints its owner
     // publishes: presented on another person's computer, it is refused.
-    const foreign = meta && grant?.desktopId !== undefined && !this.published.get(meta.person)?.some((row) => row.desktopId === grant.desktopId);
+    const foreign = meta && !this.solo && grant?.desktopId !== undefined && !this.published.get(meta.person)?.some((row) => row.desktopId === grant.desktopId);
     if (!meta || !caller || foreign) {
       res.writeHead(403, unavailableHeaders);
       res.end(DESKTOP_MODEL_UNAVAILABLE);
@@ -804,13 +804,14 @@ export class DesktopLocalModels {
       return voiceList ? published.length > 0 : model !== undefined && published.includes(model);
     };
     if (soloRequest) {
-      const catalog = this.solo?.catalogs.get(caller);
-      const endpoint = this.people.get(caller)?.endpoints.find((row) => row.id === meta.endpointId);
-      if (!media || caller !== meta.person || grant.desktopId || !this.solo || !catalog || !endpoint || !lists(catalog)) {
+      const owner = meta.person;
+      const settings = this.people.get(owner);
+      const catalog = this.solo?.catalogs.get(owner), endpoint = settings?.endpoints.find((row) => row.id === meta.endpointId);
+      if (!(settings && (media ? caller === owner : this.reaches(owner, settings, caller))) || grant.desktopId || !this.solo || !catalog || !endpoint || !lists(catalog)) {
         res.writeHead(403, unavailableHeaders).end(DESKTOP_MODEL_UNAVAILABLE);
         return;
       }
-      return this.solo.forward(caller, endpoint, httpPath, raw, contentType, carried.cap, res);
+      return this.solo.forward(owner, endpoint, httpPath, raw, contentType, carried.cap, res);
     }
     // The computer the grant named, or the person's chat computer; when it
     // sleeps or is set to Never, another online computer of theirs that

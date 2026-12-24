@@ -9,6 +9,22 @@ import { chatModels, parseDetails, usableModel, type PublishedEndpoint } from ".
 import type { LocalModelEndpointKeys } from "./local-model-endpoint-keys.ts";
 
 type Settings = { expose: boolean; endpoints: LoopbackEndpoint[] };
+
+/** The catalog another person may see when this server shares its own
+ * addresses with them: what the server last found there. */
+export function soloSharedCatalog(solo: SoloLocalModels | undefined, owner: string, viewer: string): SoloCatalog | undefined {
+  return solo && viewer && viewer !== owner ? solo.catalogs.get(owner) : undefined;
+}
+
+/** The person a solo own host id belongs to, or null: the id hashes the
+ * person, so only the endpoints they saved list it. */
+export function soloHostOwner(people: ReadonlyMap<string, Settings>, hostId: string): { person: string; endpointId: string } | null {
+  for (const [person, settings] of people) {
+    const endpoint = settings.endpoints.find((row) => ownInjectHostId(person, row.id) === hostId);
+    if (endpoint) return { person, endpointId: endpoint.id };
+  }
+  return null;
+}
 type SoloCatalog = { endpoints: PublishedEndpoint[]; probes: LoopbackProbe[] };
 
 export function mergeCatalogs(desktop: PublishedEndpoint[], probes: LoopbackProbe[], solo?: SoloCatalog) {

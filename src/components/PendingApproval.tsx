@@ -456,6 +456,7 @@ export function PendingApprovalActions({
   variant = "composer",
   canRemember = true,
   active = true,
+  allowFirst = false,
   onDecided,
   onDecideFailed,
   ruleDecision,
@@ -469,6 +470,8 @@ export function PendingApprovalActions({
   variant?: "composer" | "inline";
   canRemember?: boolean;
   active?: boolean;
+  /** phone-width floating card (#10228): Allow once shown first */
+  allowFirst?: boolean;
   /** told once an answer was sent (the Inbox tray shows what follows) */
   onDecided?: (behavior: "allow" | "deny") => boolean | void;
   /** the server refused that answer (a 403, a 409): undo what onDecided showed */
@@ -692,7 +695,11 @@ export function PendingApprovalActions({
     <div className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2.5" data-approval-actions={active ? variant : undefined}>
       {appLine}
       {riskHint}
-      <div className={cn("flex flex-wrap items-center justify-end gap-2", variant === "inline" ? "w-full" : "ms-auto")}>
+      // #10228: a phone-width floating card lists the answers one per row,
+      // Allow once on top; the DOM order never changes, only the column does.
+      <div {...(allowFirst ? { "data-allow-first": "" } : {})} className={allowFirst
+        ? "flex w-full flex-col-reverse items-stretch gap-2"
+        : cn("flex flex-wrap items-center justify-end gap-2", variant === "inline" ? "w-full" : "ms-auto")}>
         <button
           type="button"
           data-decision="deny"

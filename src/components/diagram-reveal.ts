@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 
 import { EASE, MOTION_MS, prefersReducedMotion } from "@/lib/motion";
 
@@ -21,7 +21,7 @@ let glide: { code: string; from: number; to: number; at: number } | null = null;
  * heights come from numbers already known: reading the layout here would let
  * the browser move the scroll before the first frame of the glide. */
 export function useDiagramReveal({ canvas, code, waiting, width, height }: {
-  canvas: HTMLElement | null;
+  canvas: RefObject<HTMLElement | null>;
   code: string;
   /** The band stands in for the drawing. */
   waiting: boolean;
@@ -38,7 +38,8 @@ export function useDiagramReveal({ canvas, code, waiting, width, height }: {
   }, [waiting]);
 
   useLayoutEffect(() => {
-    if (!canvas || !width || height === undefined) return;
+    const box = canvas.current;
+    if (!box || !width || height === undefined) return;
     const now = performance.now();
     if (bandSource !== null && code.startsWith(bandSource)) {
       bandSource = null;
@@ -46,8 +47,8 @@ export function useDiagramReveal({ canvas, code, waiting, width, height }: {
       glide = { code, from, to: height + CANVAS_PADDING_PX, at: now };
     }
     if (!glide || glide.code !== code || now - glide.at >= MOTION_MS.enter || glide.from === glide.to) return;
-    if (prefersReducedMotion() || typeof canvas.animate !== "function") return;
-    canvas.animate([{ height: `${glide.from}px` }, { height: `${glide.to}px` }], {
+    if (prefersReducedMotion() || typeof box.animate !== "function") return;
+    box.animate([{ height: `${glide.from}px` }, { height: `${glide.to}px` }], {
       duration: MOTION_MS.enter,
       easing: EASE.standard,
       delay: glide.at - now,

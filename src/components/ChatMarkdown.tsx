@@ -393,7 +393,8 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
   // fence is no longer streaming, so what was written still draws.
   const held = pending && streaming;
   const frame = useRef<HTMLDivElement | null>(null);
-  const [canvas, setCanvas] = useState<HTMLDivElement | null>(null);
+  // the drawing's box, a ref: the glide starts in the commit that draws it
+  const canvas = useRef<HTMLDivElement | null>(null);
   // The frame is on screen before the drawing is, so the drawing is sized to
   // the column the moment it lands: the full width one is never laid out.
   const [host, setHost] = useState<HTMLDivElement | null>(null);
@@ -580,7 +581,7 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
         </div>
       )}
       {markup && (
-        <div ref={setCanvas} className="min-w-0 overflow-hidden p-3">
+        <div ref={canvas} className="min-w-0 overflow-hidden p-3">
           <div
             data-mermaid-fit={fitted ? (fitted.cramped ? "cramped" : "fit") : "pending"}
             className={fitted

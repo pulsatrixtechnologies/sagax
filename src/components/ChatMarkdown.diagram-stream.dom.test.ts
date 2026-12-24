@@ -100,7 +100,7 @@ describe("a diagram in a reply being written (#10178)", () => {
     vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(600);
     const animate = vi.fn();
     HTMLElement.prototype.animate = animate as unknown as typeof HTMLElement.prototype.animate;
-    let land = (_: { svg: string }) => {};
+    let land: (drawn: { svg: string }) => void = () => {};
     mermaid.render.mockReturnValue(new Promise((resolve) => { land = resolve; }));
     await draw(fence("Glide"));
     await frames();

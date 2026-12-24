@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { DesktopBridges } from "../desktop/desktop-bridge.ts";
 import { createComputerFilesHost } from "./files-host.ts";
 
-function host(overrides: Partial<Parameters<typeof createComputerFilesHost>[0]> = {}) {
+function makeHost(overrides: Partial<Parameters<typeof createComputerFilesHost>[0]> = {}) {
   const calls: unknown[][] = [];
   const desktopBridges = {
     current: (person: string | null) => ({ id: `desk-${person ?? "none"}` }),
@@ -22,7 +22,7 @@ function host(overrides: Partial<Parameters<typeof createComputerFilesHost>[0]> 
 
 describe("createComputerFilesHost", () => {
   it("passes the server's own state through", () => {
-    const { host } = host();
+    const { host } = makeHost();
     expect(host.organization).toBe(false);
     expect(host.home()).toBe("/home/ada");
     expect(host.computerPerson()).toBe("pr_ada");
@@ -31,17 +31,17 @@ describe("createComputerFilesHost", () => {
   });
 
   it("keeps the organization flag from the deps", () => {
-    const { host } = host({ organization: true });
+    const { host } = makeHost({ organization: true });
     expect(host.organization).toBe(true);
   });
 
   it("reads the person's connected computer", () => {
-    const { host } = host();
+    const { host } = makeHost();
     expect(host.desktop("pr_ada")).toEqual({ id: "desk-pr_ada" });
   });
 
   it("asks an operation on that computer, always active, for the person", async () => {
-    const { host, calls } = host();
+    const { host, calls } = makeHost();
     await expect(host.request("pr_ada", "read_file", "d1")).resolves.toBe("asked");
     expect(calls).toEqual([["pr_ada", "read_file", expect.any(Function), undefined, "d1"]]);
     const active = calls[0]?.[2] as () => boolean;

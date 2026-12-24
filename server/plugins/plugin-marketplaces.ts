@@ -786,8 +786,7 @@ export class PluginMarketplaces {
     });
   }
 
-  /** Account deletion: their private marketplaces go (copy included). One
-   * shared with everyone, or still in use, stays without their id. */
+  /** Account deletion: their private ones go, copy included. A shared or used one stays without their id. */
   forgetPerson(principalId: string): Promise<void> {
     return this.serial(async () => {
       const state = this.read();
@@ -802,8 +801,7 @@ export class PluginMarketplaces {
           continue;
         }
         delete state.marketplaces[name];
-        rmSync(this.repoDir(name), { recursive: true, force: true });
-        notePluginFolderChanged(this.repoDir(name));
+        rmSync(this.repoDir(name), { recursive: true, force: true }); notePluginFolderChanged(this.repoDir(name));
       }
       if (changed) this.write(state);
     });

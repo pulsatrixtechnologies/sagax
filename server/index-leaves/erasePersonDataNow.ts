@@ -25,7 +25,7 @@ async function erasePersonDataNow(principalId: string): Promise<{ bots: number; 
   let botsLeft = 0;
   const ownedThreads: Array<{ botId: string; threadId: string; attachments: string[]; confidential: boolean }> = [];
   const confidentialThreads: Array<{ botId: string; threadId: string }> = [];
-  const confidentialEngines: Array<{ threadId: string; keys: string[] }> = [];
+  const deletedEngines: Array<{ threadId: string; keys: string[] }> = [];
   const ordinaryThreads: Array<{ botId: string; threadId: string; attachments: string[] }> = [];
   // lot S1: what the decision log kept of their surface bot's conversations
   // goes down to its metadata, their own rows only (an administrator's answer
@@ -37,7 +37,9 @@ async function erasePersonDataNow(principalId: string): Promise<{ bots: number; 
   forgetCallerSendReceipts(person, new Set(host.store.bots.filter((bot) => host.recordedBotOwner(bot) === person).map((bot) => bot.id)));
   for (const bot of host.store.bots.slice()) { // a copy: deleting changes the list
     if (host.recordedBotOwner(bot) === person) {
-      const theirs = host.store.tasks(bot.id).map((task) => ({
+      // their own conversations of it (and the ones nobody else owns): what
+      // another person opened on their bot goes with the bot as it always has
+      const theirs = host.store.tasks(bot.id).filter((task) => !task.ownerPrincipalId || task.ownerPrincipalId === person).map((task) => ({
         botId: bot.id, threadId: task.threadId, confidential: host.store.isConfidentialThread(task.threadId) === true,
         attachments: host.confidentialThreadAttachments(bot.id, task.threadId), engineKeys: host.threadEngineKeys(bot.id, task.threadId),
       }));
@@ -46,7 +48,7 @@ async function erasePersonDataNow(principalId: string): Promise<{ bots: number; 
         for (const thread of theirs) {
           ownedThreads.push(thread);
           deletedThreadIds.add(thread.threadId);
-          confidentialEngines.push({ threadId: thread.threadId, keys: thread.engineKeys });
+          deletedEngines.push({ threadId: thread.threadId, keys: thread.engineKeys });
         }
       } else botsLeft++;
       continue;
@@ -68,7 +70,7 @@ async function erasePersonDataNow(principalId: string): Promise<{ bots: number; 
       threads++;
       deletedThreadIds.add(task.threadId);
       // the engine's own record of every conversation of theirs, ordinary ones included
-      confidentialEngines.push({ threadId: task.threadId, keys: engineKeys });
+      deletedEngines.push({ threadId: task.threadId, keys: engineKeys });
       host.removeBotStagedFiles(bot.id, staged);
       if (confidential) {
         host.wipeConfidentialThread(bot.id, task.threadId, files, []);
@@ -79,7 +81,7 @@ async function erasePersonDataNow(principalId: string): Promise<{ bots: number; 
     }
   }
   // their conversations' engine transcripts, in one pass
-  host.purgeDeletedThreadEngines(confidentialEngines, "person erased");
+  host.purgeDeletedThreadEngines(deletedEngines, "person erased");
   // the conversations of their own bots went with the bots; their files stayed
   for (const thread of ownedThreads.filter((row) => row.confidential)) host.wipeConfidentialThread(thread.botId, thread.threadId, thread.attachments, []);
   // Loi 25 (2026-10-17, follow-up of #696): their ordinary threads' files

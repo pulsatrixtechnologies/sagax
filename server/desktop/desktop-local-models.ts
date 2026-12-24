@@ -1,5 +1,6 @@
 // Desktop publications stay on the bridge. A solo installation also probes
 // saved endpoints itself. Both transports use the same model capabilities.
+import { parseRecipients } from "./desktop-local-model-recipients.ts";
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
@@ -46,8 +47,6 @@ export const DESKTOP_MODEL_NO_ANTHROPIC = "This local server did not answer the 
 export const DESKTOP_MODEL_TIMED_OUT = "The local model on your computer did not finish its answer in 10 minutes, so this request was stopped. Ask for a shorter answer, lower the reasoning effort, or try again.";
 /** One chat completion's time on the person's computer: the desktop bridge's own ceiling (electron/local-models.mjs). */
 const COMPLETION_SECONDS = 600;
-const MAX_RECIPIENTS = 200;
-const RECIPIENT_ID = /^[^\s\p{Cc}]{1,120}$/u;
 export const DESKTOP_MODEL_REFUSED = "Sagax did not forward this request to the local model on your computer: the engine asked for an address Sagax does not allow. Update Sagax on your computer and on the organization server, then try again.";
 const INVALID_BASE = "Use http://127.0.0.1 or http://localhost, and a path ending in /v1.";
 const INVALID_SOLO = "Use http://127.0.0.1, http://localhost, or an address on this network, and a path ending in /v1.";
@@ -123,27 +122,6 @@ type ModelOption = { id: string; label: string; custom?: boolean; local?: boolea
  * Other people never do until the person turns sharing on. */
 function defaultSettings(): PersonSettings {
   return { expose: true, share: false, shareWith: { people: [], teams: [] }, endpoints: SEED_ENDPOINTS.map((row) => ({ ...row })) };
-}
-
-/** A list of person or team ids, lower-cased, without doubles. Null when malformed. */
-function parseRecipientIds(value: unknown): string[] | null {
-  if (!Array.isArray(value) || value.length > MAX_RECIPIENTS) return null;
-  const out: string[] = [];
-  for (const item of value) {
-    if (typeof item !== "string" || !RECIPIENT_ID.test(item.trim())) return null;
-    const id = item.trim().toLowerCase();
-    if (!out.includes(id)) out.push(id);
-  }
-  return out;
-}
-
-function parseRecipients(value: unknown): LocalModelRecipients | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const record = value as Record<string, unknown>;
-  if (Object.keys(record).some((name) => name !== "people" && name !== "teams")) return null;
-  const people = parseRecipientIds(record.people ?? []);
-  const teams = parseRecipientIds(record.teams ?? []);
-  return people && teams ? { people, teams } : null;
 }
 
 /** Validate the optional per-endpoint probe list a desktop publishes for the

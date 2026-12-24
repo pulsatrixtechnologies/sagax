@@ -2,6 +2,8 @@
 // the inventory (server/people/account-erasure.ts), what is read before a
 // person's settings go, and the pass over the accounts already erased.
 import { botTailscaleScope } from "../bots/bot-tailscale.ts";
+import type { RoutineManager } from "../routines/routines.ts";
+import type { WebhookManager } from "../triggers/webhooks.ts";
 import { forgetPersonRefusals } from "../engines/engine-refusals.ts";
 import { forgetMirrorMap } from "../memory/console-memory-mirror.ts";
 import { offlineReturnStore } from "../offline-return-store.ts";
@@ -16,7 +18,22 @@ export type Host = Record<string, any>;
 /** The stores the server built itself; the rest of PersonStores comes from here. */
 type ServerStores = Omit<PersonStores,
   "closeBrowserSession" | "leaveTailnet" | "offlineReturns" | "sectionContexts" | "toolKeep" | "consoleMirror"
-  | "engineRefusals" | "marketplaces" | "attachmentReferenced" | "signIns">;
+  | "engineRefusals" | "marketplaces" | "attachmentReferenced" | "signIns" | "routines" | "webhooks"> & {
+  routineManager: Pick<RoutineManager, "listRoutines" | "remove" | "clearRuns">;
+  webhookManager: Pick<WebhookManager, "list" | "remove">;
+};
+
+/** The routines of their bots and the ones that run as them, with their runs.
+ * Another person's routine stays. */
+function routinesOf(manager: ServerStores["routineManager"]): PersonStores["routines"] {
+  return {
+    forgetPerson(person, botIds) {
+      const theirs = (row: { botId?: string; runAs?: string }) => (row.botId !== undefined && botIds.has(row.botId)) || row.runAs?.trim().toLowerCase() === person;
+      for (const routine of manager.listRoutines().filter(theirs)) manager.remove(routine.id);
+      manager.clearRuns(theirs);
+    },
+  };
+}
 
 export function createPersonStores(getHost: () => Host, serverStores: () => ServerStores) {
   /** A browser session whose profile is removed: closed, its saved state with it. */
@@ -49,8 +66,12 @@ export function createPersonStores(getHost: () => Host, serverStores: () => Serv
 
   function personStores(): PersonStores {
     const host = getHost();
+    const { routineManager, webhookManager, ...stores } = serverStores();
     return {
-      ...serverStores(),
+      ...stores,
+      routines: routinesOf(routineManager),
+      // bot deletion only turns their bots' triggers off
+      webhooks: { removeForBots: (botIds) => { for (const trigger of webhookManager.list().filter((row) => botIds.has(row.botId))) webhookManager.remove(trigger.id); } },
       closeBrowserSession: forgetBrowserSession,
       // leaving is best effort: the sealed credentials go with their folder
       leaveTailnet: (person) => {

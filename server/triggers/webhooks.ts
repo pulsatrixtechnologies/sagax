@@ -1329,11 +1329,6 @@ export class WebhookManager {
     if (changed) this.save();
   }
 
-  /** Account deletion: the triggers of their bots, with what was received. */
-  removeForBots(botIds: ReadonlySet<string>): void {
-    for (const trigger of this.webhooks.filter((candidate) => botIds.has(candidate.botId))) this.remove(trigger.id);
-  }
-
   authorize(endpointId: string, secret: string): boolean {
     const trigger = this.webhooks.find((candidate) => candidate.endpointId === endpointId);
     // A typed trigger is reached only on its source path, by its signature.

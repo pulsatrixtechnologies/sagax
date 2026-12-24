@@ -4,6 +4,8 @@ import type { DatabaseSync } from "node:sqlite";
 import { BlindTokenizer, ContentSealError, bloomHas, deriveSubkey, gramCodesOf, messageAad, openText } from "../encryption/content-crypto.ts";
 import { outsideWriter, readMessageRole, type MessageRole } from "../../shared/outside-line.ts";
 import { WEBHOOK_AUTHOR } from "../peers/peer-provenance.ts";
+import { serverAttachmentLabels } from "../approvals/approval-words.ts";
+import { markdownToPlainText } from "../../shared/plain-text.ts";
 
 /** Whose line a stored row is, and its author: an outside one always has a name. */
 export function recalledAuthor(row: { role: string; from_name: string | null }): { role: MessageRole; from?: string } {
@@ -180,7 +182,10 @@ function plainHits(database: DatabaseSync, needle: string, pattern: string, limi
     from_name: string | null;
     webhook_post: number | null;
   }>;
-  return rows.map((row) => hitOf(row, row.kind === "activity" ? (row.tool_name ?? "") : (row.text ?? ""), needle));
+  // #10224: a snippet reads as words, never as Markdown marks or a raw
+  // attachment tag; the SQL match ran on the stored text, the snippet re-finds
+  // the needle inside the words it becomes.
+  return rows.map((row) => hitOf(row, row.kind === "activity" ? (row.tool_name ?? "") : markdownToPlainText(row.text ?? "", { attachmentLabels: serverAttachmentLabels() }), needle));
 }
 
 interface HitRow {

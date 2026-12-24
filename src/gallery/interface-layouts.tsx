@@ -138,9 +138,12 @@ if (params.get("blocks") === "1") {
   );
 }
 if (params.get("card") === "question") {
+  // seq of the question rows: after the blocks rows (8, 9) when they are on,
+  // so no two rows ever share one seq (#10541 review)
+  const cardSeq = params.get("blocks") === "1" ? 11 : 9;
   conversation.push(
-    line("u-card", "user", fr ? "Migre les deux sites cette semaine." : "Migrate both sites this week.", 9, "page"),
-    { id: "q-site", role: "bot", kind: "options", at: at + 10 * 60_000, text: "", parentId: "u-card",
+    line("u-card", "user", fr ? "Migre les deux sites cette semaine." : "Migrate both sites this week.", cardSeq, "page"),
+    { id: "q-site", role: "bot", kind: "options", at: at + (cardSeq + 1) * 60_000, text: "", parentId: "u-card",
       card: {
         title: "", subtitle: "", options: [], requestId: "req-site", requestType: "question",
         questionRequest: { version: 1, questions: [{ question: fr ? "Quel site je migre en premier ?" : "Which site do I migrate first?", options: (fr ? ["Le siège", "L'entrepôt"] : ["The head office", "The warehouse"]).map((label) => ({ label })) }] },

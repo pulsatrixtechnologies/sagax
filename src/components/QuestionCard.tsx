@@ -35,7 +35,7 @@ import { ROUTINE_PROBLEM_KEY_PREFIX, serverCardKind } from "../../shared/fix-car
 import { ASK_SMALL_PILL, returnFocusToComposer } from "./AskCard";
 import { composerForCard, focusDraftEnd } from "@/lib/composer-focus";
 import { setQuestionOtherTaker } from "@/lib/question-other-take";
-import { forgetQuestionDraft, keepQuestionDraft, readQuestionDraft } from "@/lib/question-drafts";
+import { forgetClosedQuestionDraft, forgetQuestionDraft, keepQuestionDraft, readQuestionDraft } from "@/lib/question-drafts";
 import { TechnicalDetails } from "./ApprovalParts";
 import { AskFactsTable } from "./AskFactsTable";
 import { CardMarkdown, cardDraftId } from "./CardMarkdown";
@@ -245,6 +245,10 @@ function QuestionBody({
   useEffect(() => {
     if (!form && Object.keys(drafts).length) keepQuestionDraft(draftKey, { drafts, at: active });
   }, [form, draftKey, drafts, active]);
+  // closed while this page was away: the card drawn from history says so
+  useEffect(() => {
+    forgetClosedQuestionDraft(threadId, card);
+  }, [threadId, card]);
   const [opened, setOpened] = useState<Record<number, "field" | "composer" | false>>({});
   const [hasComposer, setHasComposer] = useState(false);
   // The server settles the card, but only after a round trip. Holding the
@@ -258,13 +262,19 @@ function QuestionBody({
   const [rememberTarget, setRememberTarget] = useState(false);
   const sheet = useRef<HTMLDivElement>(null);
   const currentIndex = Math.min(active, questions.length - 1);
-  const localField = opened[currentIndex] === "field";
+  const openedField = opened[currentIndex] === "field";
+  // #10167: what will be sent is on screen. Words of their own, kept from
+  // before a reload or a refused send, or sent from the composer to a set,
+  // show in their field with the row marked.
+  const holdsWords = Boolean(questions[currentIndex]?.options.length && drafts[currentIndex]?.other && drafts[currentIndex]?.custom.trim());
+  const localField = openedField || holdsWords;
   useLayoutEffect(() => {
     setHasComposer(Boolean(composerForCard(sheet.current)));
   });
+  // only a field the person opened takes the focus, never one that came back
   useLayoutEffect(() => {
-    if (localField) sheet.current?.querySelector<HTMLTextAreaElement>("[data-question-field]")?.focus();
-  }, [currentIndex, localField]);
+    if (openedField) sheet.current?.querySelector<HTMLTextAreaElement>("[data-question-field]")?.focus();
+  }, [currentIndex, openedField]);
   const cancel = useRef<(() => void) | undefined>(undefined);
   const returnFocus = () => {
     cancel.current?.();
@@ -406,6 +416,8 @@ function QuestionBody({
   // Typing an answer of their own replaces a single pick: the field is the
   // answer now. A multi-select keeps its picks beside the typed one.
   const type = (value: string) => {
+    // the field being typed in stays open, emptied or not
+    if (current.options.length) setOpened((previous) => ({ ...previous, [currentIndex]: "field" }));
     update(currentIndex, {
       custom: value,
       other: value.trim().length > 0,
@@ -513,7 +525,7 @@ function QuestionBody({
     // never text) has no free-text answer it could send
     ...(freeText && current.options.length && botOther < 0 ? [{ label: otherLabel, id: OTHER_ROW, muted: true, name: otherName }] : []),
   ];
-  const picked = opened[currentIndex] && current.options.length ? [...draft.picked, OTHER_ROW] : draft.picked;
+  const picked = (opened[currentIndex] || localField) && current.options.length ? [...draft.picked, OTHER_ROW] : draft.picked;
   // a send of its own only where one tap is not the answer: several picks,
   // several questions; a typed answer sends from its field
   const showSend = !oneTap && (multi || !single);

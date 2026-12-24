@@ -59,6 +59,29 @@ try {
         await shot(multi, "refused");
         await multi.close();
 
+        // words of their own under "Something else": after a reload and after
+        // a refused send, what will be sent is what the card shows
+        const words = lang === "fr" ? "aussi les tests lents" : "the slow tests too";
+        for (const [state, after] of [
+          ["words-reload", async (page) => { await page.reload({ waitUntil: "load" }); await page.waitForSelector("[role='checkbox']", { timeout: 60_000 }); }],
+          ["words-refused", async (page) => { await page.locator("[data-sheet-send]").first().click(); await page.waitForTimeout(900); }],
+        ]) {
+          const page = await open("multi");
+          await page.evaluate(() => sessionStorage.clear());
+          await page.reload({ waitUntil: "load" });
+          await page.waitForSelector("[role='checkbox']", { timeout: 60_000 });
+          const rows = page.locator("[role='checkbox']");
+          await rows.nth(0).click();
+          await rows.nth(4).click();
+          await page.locator("textarea").first().fill(words);
+          await after(page);
+          const field = page.locator("textarea");
+          console.log(`${state} (${width} ${skin.label} ${lang}): field`, await field.count() ? await field.first().inputValue() : "absent",
+            "row marked:", await rows.nth(4).getAttribute("aria-checked"));
+          await shot(page, state);
+          await page.close();
+        }
+
         const form = await open("form");
         for (let step = 0; step < 4; step += 1) {
           await form.locator("[data-wizard-body='step'] [data-ask-choice]").first().click();

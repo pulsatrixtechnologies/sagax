@@ -331,6 +331,42 @@ it.skipIf(process.platform === "win32")("a text her conversation did not take ke
   }
 }, 420_000);
 
+it.skipIf(process.platform === "win32")("in her own turn her Primary Bot turns a rule's email and text setting on when she asks for it; a question or a text asked for something else is a card [M-20261224-016]", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sagax-rule-setting-"));
+  const dumpFile = join(dir, "dump.json");
+  const release = join(dir, "release");
+  const { s, ada, bot, app } = await adasLine({ FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release, FAKE_CLAUDE_DUMP: dumpFile });
+  try {
+    expect((await s.api("PATCH", `/api/bots/${bot}`, ada, { chiefOfStaff: true })).status).toBe(200);
+    const rule = (await s.api("POST", "/api/custom-rules", ada, { when: "read the parcel list", behavior: "allow", botId: bot })).body.rule.id as string;
+    const on = async () => (await s.api("GET", "/api/custom-rules", ada)).body.rules.find((one: any) => one.id === rule).outside ?? false;
+    const SAID: Array<[words: string, on: boolean]> = [
+      ["Est-ce que la règle read the parcel list répond aussi aux courriels ?", false], ["Allow the parcel list rule and text me when done.", false], ["Enable the parcel list rule for requests by email too.", true],
+    ];
+    for (const [words, turnsOn] of SAID) {
+      rmSync(dumpFile, { force: true });
+      expect((await app(words)).status, words).toBeLessThan(300);
+      let dump: any;
+      await expect.poll(() => { try { dump = JSON.parse(readFileSync(dumpFile, "utf8")); return true; } catch { return false; } }, { timeout: 90_000, message: `no turn: ${words}` }).toBe(true);
+      const { SAGAX_THREAD_ID: threadId, SAGAX_COMMS_TOKEN: token } = dump.mcpConfig.mcpServers.agents.env as Record<string, string>;
+      const response = await fetch(`${s.base}/api/internal/settings`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json", origin: s.base, "x-sagax-agent-tool": "sagax_settings" }, body: JSON.stringify({ action: "set", key: "rules.customUpdate", target: rule, value: { outside: true }, quote: words }) });
+      expect(response.status, words).toBe(200);
+      const waiting = async () => ((await s.api("GET", `/api/threads/${threadId}/messages`, ada)).body.messages as any[]).filter((row) => row.kind === "options" && row.card?.requestId && !row.card.answered);
+      await expect.poll(async () => [(await waiting()).length, await on()], { timeout: 30_000, message: words }).toEqual(turnsOn ? [0, true] : [1, false]);
+      for (const row of await waiting()) {
+        expect(row.card.subtitle).toBe("Let this rule also answer requests by email or text: “read the parcel list”");
+        expect((await s.api("POST", `/api/threads/${threadId}/respond`, ada, { requestId: row.card.requestId, behavior: "deny" })).status).toBeLessThan(300);
+      }
+      writeFileSync(`${release}.new`, "say:Done.");
+      renameSync(`${release}.new`, release);
+      await expect.poll(async () => existsSync(release) || ((await s.api("GET", "/api/bots", ada)).body.bots.find((one: any) => one.id === bot).busy ?? false), { timeout: 60_000 }).toBe(false);
+    }
+  } finally {
+    await s.close();
+    await removeTempDir(dir);
+  }
+}, 300_000);
+
 it.skipIf(process.platform === "win32")("what a text writes or installs is one card, once or always, then done", async () => {
   const dir = mkdtempSync(join(tmpdir(), "sagax-unproven-writes-"));
   const dumpFile = join(dir, "dump.json");

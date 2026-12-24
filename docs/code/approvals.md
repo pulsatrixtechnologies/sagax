@@ -188,15 +188,17 @@ Settings > Security (`MyApprovalRules`, also `rules.owner` and
     { outside }`, `OutsideWordRuleSwitch`; read by `wordRulesOutside`). On, it answers
     there whoever it names as starting the turn, within its risk scope as ever.
   - A bot turns either setting on or off at once only on the person's own words for it
-    (`askedChange`): a rule named for another reason waits on a card, which says the
-    setting and the rule in words. In an email's or a text's turn nothing is changed by
+    (`askedChange`, `server/rules/outside-words.ts`): a question about it, a rule named
+    for another reason, or an email or a text asked for something else waits on a card,
+    which says the setting and the rule in words. In an email's or a text's turn nothing is changed by
     what that turn says.
-- A request of a confined turn that plainly writes, moves, replaces or deletes an
-  engine's settings file (the list is at the head of
+- A request of an email's turn that plainly writes, moves, replaces or deletes a
+  settings file of the bot's own engine on this machine (the list is at the head of
   `server/workspace/engine-settings-files.ts`) is refused with no card and whatever rule
   was kept (D-20261222-025, `docs/code/reach.md`). Any other request asks
-  (D-20261222-102): one that only reads, runs or names what is in these folders, and a
-  command that is hard to read. **Known limit:** until an operating
+  (D-20261222-102): everything a text asks, these files included; and by email, one that
+  only reads, runs or names what is in these folders, a file of that name in another
+  project, another bot's folder or another system, and a command that is hard to read. **Known limit:** until an operating
   system barrier holds what such a turn starts (#10463), a command the person allowed on
   a card can still change one of these files in a way the server does not read. Nothing
   is put back: what the person changes, in the app or by hand, stays.

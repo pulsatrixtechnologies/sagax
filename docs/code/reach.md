@@ -213,22 +213,30 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   allowed there (D-20261222-102). What a confined turn says is kept neither in the
   daily log line of the turn, nor by the memory capture, nor as a procedure note
   (D-20261222-017, D-20261222-022).
-- A request of a confined turn that plainly writes, moves, replaces or deletes a file an
-  engine reads to know what to start is refused at once, with no card and whatever rule
-  was kept (D-20261222-025). The whole list is at the head of
-  `server/workspace/engine-settings-files.ts`: `.mcp.json`, `.claude.json`,
-  `opencode.json(c)`; in an engine's own folder, its settings files and its `skills`,
-  `plugins`, `extensions`, `commands`, `agents` and `hooks`; the bot's `skills`; the data
-  folder's `config.json` and, there, the `SKILL.md` of the skills kept for others. A
-  folder of another name (`.github`) is not on it. `engine-settings-reach.ts` reads what
-  the request writes: the paths as the disk resolves them, the arguments that say where
-  the call acts, the command as a shell reads it (`shell-words.ts`), each program by what
-  it does with its names (`command-targets.ts`, `code-targets.ts`). What only reads, runs
-  or names what is there asks on a card (D-20261222-102). It is asked by an engine's own ask
-  (`request-opened.ts`; each driver tells the whole arguments beside the event,
-  `server/harness/call-arguments.ts`) and by a call that passes by this server's routes
-  (`request-pipeline/engine-settings-door.ts`). What it cannot read to its end is not
-  refused: it asks as any other. An ordinary turn is not read at all.
+- A request of an email's turn that plainly writes, moves, replaces or deletes a file the
+  bot's own engine reads, on this machine, to know what to start is refused at once, with
+  no card and whatever rule was kept (D-20261222-025). A text's is a card, as anything
+  else it asks (`botmailConfined.cards`, D-20261222-102). The whole list is at the head of
+  `server/workspace/engine-settings-files.ts`, by place. Where the engine starts (the
+  bot's folder, the conversation's and those above it in the same repository, the home):
+  `.mcp.json`, `.claude.json`, `opencode.json(c)` and the engine's own folder. There, and
+  in the homes Sagax gives the engines in its data folder: its settings files and what its
+  `skills`, `plugins`, `extensions`, `commands`, `agents` and `hooks` hold. The bot's
+  `skills`, the person's own skills, and the data folder's `config.json`. Not on it: a file
+  of that name in another project or another bot's folder, the library's and a plugin's
+  skills, and what a skill's work leaves in its own folder, there already or not (an
+  always given once goes on answering). `engine-settings-reach.ts` reads what the request
+  writes, and where: the paths as the disk resolves them, the arguments that say where the
+  call acts, the command as a shell reads it (`shell-words.ts`), each program by what it
+  does with its names (`command-targets.ts`, `code-targets.ts`). A name given to another
+  system is no file of here: a repository, a mailbox, a drive, another machine named in the
+  call, a tool server reached at another address, the person's environment or computer, a
+  connector (`index-leaves/turnGround.ts`). What only reads, runs or names what is there
+  asks on a card (D-20261222-102). It is asked by an engine's own ask (`request-opened.ts`;
+  each driver tells the whole arguments beside the event,
+  `server/harness/call-arguments.ts`) and by a call to the data tools, which write files
+  here themselves (`request-pipeline/engine-settings-door.ts`). What it cannot read to its
+  end is not refused: it asks as any other. An ordinary turn is not read at all.
   Known limit: allowed on that card, a command can still change one of these files in a way
   this reader does not see. The files themselves are not watched and nothing is put
   back; holding every form is the work of an operating system barrier (#10463).

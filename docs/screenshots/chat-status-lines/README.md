@@ -7,15 +7,17 @@ width: `before-` from `origin/main`, `after-` from the fix branch.
 
 ## Step rows: units, wrapping, contrast
 
-`matrix-*` — the step-rows gallery, light (daylight) and dark (pulsatrix),
-French and English, 390 and 1440 px.
+The eight matrix shots — the step-rows gallery (`scripts/capture/step-rows.mjs`),
+light (daylight) and dark (pulsatrix), French and English, 390 and 1440 px.
 
 - `before-<light|dark>-<fr|en>-<390|1440>.png` and `after-<light|dark>-<fr|en>-<390|1440>.png`,
   all eight combinations (390 and 1440 px, light and dark, French and English)
 
 What changes: durations read `42 s`, `1 m 05 s` (French `1 min 05 s`) instead
-of glued `42s` / `1m 05s`; a long label wraps onto the free width instead of
-being cut; the duration keeps full contrast (no 80% opacity).
+of glued `42s` / `1m 05s`; a long label stays whole and its target with the
+duration drops to the second line as one piece (instead of the label
+splitting around them, as the first 390 px pass did); the duration keeps full
+contrast (no 80% opacity). At 1440 px every row stays on one line.
 
 ## Quote pill in the light themes
 

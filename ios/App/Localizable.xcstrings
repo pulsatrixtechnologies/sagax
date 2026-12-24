@@ -11394,6 +11394,22 @@
         }
       }
     },
+    "Send a message to start the conversation.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Send a message to start the conversation."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoie un message pour démarrer la conversation."
+          }
+        }
+      }
+    },
     "Send without asking": {
       "localizations": {
         "en": {

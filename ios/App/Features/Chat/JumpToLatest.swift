@@ -2,8 +2,8 @@
 // follow and "Jump to latest" pill of src/components/ChatView.tsx: the
 // transcript follows new text while the reader is at the end; scrolling up
 // (a drag, never new content pushing the end down) stops the follow, and
-// reaching the end again re-arms it. While it is off, an accent arrow circle
-// over the transcript takes the reader back to the newest message in one
+// reaching the end again re-arms it. While it is off, an arrow circle at the
+// right of the transcript's end takes the reader back to the newest message in one
 // tap, streaming or not. The model watches the transcript's UIScrollView
 // and publishes only when the follow flips, so scrolling does not redraw
 // the chat.
@@ -81,10 +81,44 @@ final class BottomFollow: ObservableObject {
                 // drawn rows shorter than their estimates can leave the
                 // offset past the content without the offset moving
                 self?.rescueBlank(scroll)
+                self?.lookAgainOnceStill(scroll)
+            }
+        })
+        // The keyboard, a strip above the message bar or a rotation changes
+        // the room the transcript has: the offset follows the new size, so the
+        // newest message stays right above the message bar.
+        viewport = view.bounds.size
+        observations.append(view.layer.observe(\.bounds, options: [.new]) { [weak self, weak view] _, _ in
+            MainActor.assumeIsolated {
+                guard let self, let view else { return }
+                self.viewportChanged(view)
             }
         })
         watchTextSize(view)
         pinToBottomIfFollowing(view)
+    }
+
+    private var viewport: CGSize = .zero
+
+    /// A layer's bounds also change with every scrolled point: only a new
+    /// size is looked at.
+    private func viewportChanged(_ scroll: UIScrollView) {
+        let old = viewport, size = scroll.bounds.size
+        guard size != old else { return }
+        viewport = size
+        guard old.height > 0, !FormCardStore.shared.isEditing else { return }
+        if let y = TranscriptScrollPin.resizeOffset(
+            Self.geometry(scroll), previousHeight: old.height, sameWidth: old.width == size.width,
+            following: following, userScrolling: Self.userScrolling(scroll)
+        ) {
+            // The new size is being set inside the keyboard's animation, which
+            // reads the bounds once this returns: the offset set here travels
+            // with the size, in one move. Animated here as well, it counted
+            // twice and the transcript jumped by the keyboard's height first.
+            UIView.performWithoutAnimation {
+                scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: false)
+            }
+        }
     }
 
     /// Where the reader was (a share of the content) when the text size changed
@@ -131,7 +165,31 @@ final class BottomFollow: ObservableObject {
 
     /// The at-end check of `onScroll`: reaching the end re-arms the follow.
     private func check(_ scroll: UIScrollView) {
-        if !following, !held, distance(scroll) <= Self.threshold { following = true }
+        let arrived = arrival.reachesEnd(Self.geometry(scroll), within: Self.threshold)
+        guard !following, !held else { return }
+        if arrived { following = true } else { lookAgainOnceStill(scroll) }
+    }
+
+    private var arrival = TranscriptEndArrival()
+    private var stillCheck: Task<Void, Never>?
+
+    /// The end came to the reader, who had scrolled up a little and touches
+    /// nothing: an earlier message got shorter (a card folded, a picture that
+    /// did not load). `check` cannot tell it from a falling estimate, which
+    /// SwiftUI corrects within a frame or two; an end still under the reader
+    /// once the transcript stands still is the end.
+    private func lookAgainOnceStill(_ scroll: UIScrollView) {
+        guard !following, !held, stillCheck == nil, distance(scroll) <= Self.threshold else { return }
+        stillCheck = Task { [weak self, weak scroll] in
+            var seen: TranscriptScrollGeometry?
+            while let self, let scroll, !self.following, !self.held, self.distance(scroll) <= Self.threshold {
+                let now = Self.geometry(scroll)
+                if now == seen, !Self.userScrolling(scroll) { self.following = true; break }
+                seen = now
+                try? await Task.sleep(nanoseconds: 150_000_000)
+            }
+            self?.stillCheck = nil
+        }
     }
 
     /// A short transcript is pinned too: SwiftUI bottom aligns it with a top
@@ -237,10 +295,11 @@ struct BottomFollowProbe: UIViewRepresentable {
     }
 }
 
-/// The accent circle that takes the reader back to the newest message.
+/// The glass circle that takes the reader back to the newest message: the
+/// other floating controls' material, never the fill of the reader's own
+/// bubbles, which it used to disappear into.
 struct JumpToLatestButton: View {
     @Environment(\.themePalette) var themePalette
-    let paint: (fill: SkinColor, ink: SkinColor)?
     let action: () -> Void
     @State private var taps = 0
 
@@ -250,15 +309,17 @@ struct JumpToLatestButton: View {
             action()
         } label: {
             Image(systemName: "arrow.down")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(paint?.ink.color ?? Theme.primaryInk)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Theme.textPrimary)
+                .frame(width: 36, height: 36)
+                .themeGlass(Circle())
+                .chatGlassRim(Circle())
+                // a finger's target around the smaller disc
                 .frame(width: Theme.Metric.glassLarge, height: Theme.Metric.glassLarge)
-                .background(paint.map { AnyShapeStyle($0.fill.color) } ?? Theme.primaryFillStyle, in: Circle())
-                .contentShape(Circle())
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .hoverEffect(.highlight)
-        .chatGlassRim(Circle())
         .accessibilityLabel(Text("Jump to latest messages"))
         .accessibilityIdentifier("jump-to-latest")
         .feedback(.selection, trigger: taps)

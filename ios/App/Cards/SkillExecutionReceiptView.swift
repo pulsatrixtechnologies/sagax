@@ -43,7 +43,7 @@ public struct SkillExecutionReceiptView: View {
                 HStack(spacing: 6) {
                     statusIcon
                     Text(skillName)
-                        .font(.caption2.weight(.bold))
+                        .font(Theme.font(11, .bold))
                         .foregroundStyle(Theme.textPrimary)
                     if durationMs > 0 {
                         Text("• \(durationMs)ms")
@@ -64,7 +64,8 @@ public struct SkillExecutionReceiptView: View {
                 .padding(.vertical, 6)
             }
             .buttonStyle(.plain)
-            .disabled(!hasDetails)
+            // not `disabled`: that draws the line at half strength
+            .allowsHitTesting(hasDetails)
 
             if isExpanded && hasDetails {
                 VStack(alignment: .leading, spacing: 5) {

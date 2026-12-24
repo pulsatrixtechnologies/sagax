@@ -280,10 +280,13 @@ func previewText(of message: Message) -> String {
     case .secret:
         return message.secret?.label ?? message.text ?? String(localized: "Credential required")
     case .activity:
-        let name = message.tool?.name ?? ""
+        let raw = message.tool?.name ?? ""
         // a failed turn reads as its chat row says it, never "error: …"
         // (the desktop's activityPreview)
-        if FailureDedup.failedTurnCause(name) != nil { return FailedTurnWords.shown(name) }
+        if FailureDedup.failedTurnCause(raw) != nil { return FailedTurnWords.shown(raw) }
+        // a failed turn reads as what went wrong, never "error: ..." (the
+        // desktop's row, Sidebar preview)
+        let name = ErrorRowRules.text(message)
         // "Messaged @X: text" on the sender's note (parity 1C)
         if let comm = message.comm, !isReceivedComm(comm, toolName: name),
            let sent = comm.text?.trimmingCharacters(in: .whitespacesAndNewlines), !sent.isEmpty {
@@ -295,7 +298,8 @@ func previewText(of message: Message) -> String {
     case .digest: return ""
     case .compaction: return message.compaction?.chipText ?? message.text ?? ""
     case .routineRun: return message.routineRun?.previewLine ?? message.text ?? ""
-    case .connector, .access, .goalRun, .widget, .unknown: return message.text ?? ""
+    // a card's words are Markdown too ("**Dinner tonight** · Pick one")
+    case .connector, .access, .goalRun, .widget, .unknown: return PlainText.from(markdown: message.text ?? "")
     case .roster: return message.roster.map { String(localized: "\($0.name) left the group") } ?? message.text ?? ""
     }
 }

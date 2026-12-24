@@ -24,6 +24,7 @@ struct TextBubble: View {
     @Environment(\.desktopWideCap) private var wideCap
     @Environment(\.desktopMessageActions) private var hoverActions
     @Environment(\.desktopFindHit) private var findHit
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var hovering = false
     /// So a bubble repaints when the person flips the bot-colour switch.
     @ObservedObject private var bubblePrefs = SidebarPrefsModel.shared
@@ -101,6 +102,7 @@ struct TextBubble: View {
                         message: target,
                         fallbackName: chat.isBot ? chat.name : String(localized: "Bot"),
                         compact: true,
+                        ink: mine ? mineInk : nil,
                         onJump: context.jump.map { jump in { jump(target.id) } }
                     )
                     .padding(.bottom, 4)
@@ -167,7 +169,7 @@ struct TextBubble: View {
                     if !cited.display.isEmpty {
                         let collapsible = MessageCollapse.isLong(cited.display)
                         Text(findHighlighted(MentionTint.attributed(cited.display, peers: context.mentionPeers, everyone: context.mentionEveryone)))
-                            .font(desktop?.font(DesktopChatMetrics.textSize) ?? Theme.Font.body)
+                            .font(desktop?.font(DesktopChatMetrics.textSize) ?? Theme.font(Theme.Font.bodySize * ChatTextScale.of(typeSize)))
                             .lineSpacing(desktop.map(DesktopChatMetrics.lineSpacing) ?? Theme.bodyLineSpacing)
                             .modifier(DesktopLineBox(theme: desktop))
                             .foregroundStyle(mineInk)
@@ -258,6 +260,16 @@ struct TextBubble: View {
                     DesktopAttachmentGallery(images: message.generatedImages, files: message.fileAttachments,
                                              threadId: chat.threadId, messageId: message.id)
                         .padding(.top, 10)
+                } else if desktop == nil, !mine {
+                    // the files a bot joined to its reply (AttachmentGallery):
+                    // the phone drew its pictures only
+                    ForEach(message.fileAttachments, id: \.path) { attachment in
+                        TranscriptAttachmentView(
+                            attachment: attachment, threadId: chat.threadId,
+                            messageId: message.id, foreground: BubbleColor.theirsText
+                        )
+                        .padding(.top, 4)
+                    }
                 }
             }
             .background {

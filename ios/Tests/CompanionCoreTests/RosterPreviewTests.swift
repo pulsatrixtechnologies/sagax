@@ -48,6 +48,24 @@ final class RosterPreviewTests: XCTestCase {
         }
     }
 
+    // MARK: - Words, never syntax (#10147)
+
+    func testACardsFallbackTextReadsWithoutItsMarkdown() {
+        for kind in [Message.Kind.widget, .connector, .access, .goalRun, .unknown] {
+            var message = Message(id: "a", role: .bot, kind: kind, at: 1)
+            message.text = "**Dinner tonight** · Pick one and I'll plan the rest."
+            XCTAssertEqual(previewText(of: message), "Dinner tonight · Pick one and I'll plan the rest.", "\(kind)")
+        }
+    }
+
+    func testAFailedTurnReadsAsItsCause() {
+        let failed = activity("a", "error: The engine stopped before it answered.", ok: false)
+        XCTAssertEqual(previewText(of: failed), "The engine stopped before it answered.")
+        for detail in ActivityDetail.allCases {
+            XCTAssertFalse(rosterPreview([failed], detail: detail).hasPrefix("error:"))
+        }
+    }
+
     // MARK: - Hidden — the reported bug
 
     func testHiddenFallsBackToTheLastRealMessage() {

@@ -224,6 +224,7 @@ struct SearchSheet: View {
             if !query.isEmpty {
                 Button { query = "" } label: {
                     Image(systemName: "xmark.circle.fill")
+                        .font(.system(size: 17))
                         .foregroundStyle(placeholderColor)
                         .frame(width: m.quickSearch ? 44 : 32, height: m.quickSearch ? 44 : 32)
                         .contentShape(Rectangle())
@@ -576,7 +577,7 @@ struct SearchResultRow: View {
                         .font(Theme.font(titleSize * typeScale, titleWeight))
                         .foregroundStyle(Theme.textPrimary)
                         .lineLimit(large ? 2 : 1)
-                    if m.quickSearch, case let .message(hit) = entry {
+                    if m.quickSearch, !large, case let .message(hit) = entry {
                         Text(verbatim: RelativeStamp.list(hit.at))
                             .font(Theme.font(12 * typeScale))
                             .foregroundStyle(Theme.textSecondary)
@@ -585,7 +586,7 @@ struct SearchResultRow: View {
                     Spacer(minLength: 8)
                     if busy {
                         ProgressView().controlSize(.mini)
-                    } else if !m.quickSearch, let label = Self.typeLabel(entry) {
+                    } else if !m.quickSearch, !large, let label = Self.typeLabel(entry) {
                         Text(verbatim: label)
                             .font(Theme.font(12 * typeScale))
                             .foregroundStyle(Theme.parity(Color(hex: 0x575759), Theme.placeholder))
@@ -595,6 +596,13 @@ struct SearchResultRow: View {
                 }
                 ForEach(Self.details(entry, session: session, quickSearch: m.quickSearch), id: \.self) { text in
                     detail(text)
+                }
+                // beside a two-line title the time floated mid-row
+                if large, !busy, let label = Self.typeLabel(entry) {
+                    Text(verbatim: label)
+                        .font(Theme.font(12 * typeScale))
+                        .foregroundStyle(Theme.textSecondary)
+                        .lineLimit(1)
                 }
             }
             .padding(.leading, m.textGap)
@@ -681,7 +689,7 @@ struct SearchResultRow: View {
     }
 
     private func subtitleRange(_ subtitle: String) -> Range<String.Index>? {
-        if case let .message(hit) = entry { return SearchCatalog.highlightRange(in: hit, query: query) }
+        if case let .message(hit) = entry { return SearchCatalog.highlightRange(in: hit, shown: subtitle, query: query) }
         return SearchCatalog.highlightRange(in: subtitle, query: query)
     }
 
@@ -737,7 +745,7 @@ struct SearchResultRow: View {
         case let .thread(bot, _):
             return bot.name
         case let .message(hit):
-            return hit.snippet
+            return hit.plainSnippet
         }
     }
 

@@ -1840,6 +1840,25 @@ public struct SearchHit: Codable, Hashable, Identifiable, Sendable {
     public var from: String?
 
     public var id: String { "\(threadId):\(messageId)" }
+
+    /// The extract as a person reads it: the Markdown that draws a reply (a
+    /// table's bars, back quotes, stars) is gone, as in every other line that
+    /// shows a message without drawing it. Kept between renders: a result
+    /// list is redrawn on every keystroke.
+    public var plainSnippet: String {
+        let key = snippet as NSString
+        if let kept = Self.plainSnippets.object(forKey: key) { return kept as String }
+        let plain = PlainText.fromExtract(snippet)
+        let shown = plain.isEmpty ? snippet : plain
+        Self.plainSnippets.setObject(shown as NSString, forKey: key)
+        return shown
+    }
+
+    private nonisolated(unsafe) static let plainSnippets: NSCache<NSString, NSString> = {
+        let cache = NSCache<NSString, NSString>()
+        cache.countLimit = 400
+        return cache
+    }()
 }
 
 public struct TranscriptExport: Sendable {

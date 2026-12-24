@@ -404,6 +404,12 @@ final class RichContentUITests: XCTestCase {
         let card = element(app, "run-card")
         XCTAssertTrue(card.waitForExistence(timeout: 10))
         XCTAssertEqual(element(app, "run-card-summary").label, "3 steps · 2 verified · 1 failed")
+        // a phone starts it folded; the iPad draws the desktop's open card
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            XCTAssertFalse(element(app, "run-step-rich-step-1").exists, "folded until asked for")
+            element(app, "run-card-toggle").tap()
+        }
+        XCTAssertTrue(element(app, "run-step-rich-step-1").waitForExistence(timeout: 3))
         XCTAssertTrue(element(app, "run-step-rich-step-1").label.contains("doctor"))
         XCTAssertFalse(element(app, "run-step-rich-step-2").exists, "git status only looked")
         element(app, "run-card-toggle").tap()

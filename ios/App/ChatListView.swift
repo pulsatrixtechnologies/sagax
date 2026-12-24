@@ -1362,7 +1362,7 @@ struct SearchHitRow: View {
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.parity(Color.secondary, Theme.textSecondary))
                 }
-                Text(hit.snippet)
+                Text(hit.plainSnippet)
                     .font(.system(size: 14))
                     .foregroundStyle(Theme.parity(Color.secondary, Theme.textSecondary))
                     .lineLimit(2)
@@ -1591,8 +1591,10 @@ extension ChatListView {
                 publishOffscreenUnread()
             }
             .onAppear { scrollProbe.order = homeRowOrder }
-            // solid down to the round controls' lower edge, then the fade
-            .topScrollEdgeFade(height: headerClearance + 12)
+            // rows are gone before they reach the photo and the + (they end
+            // 50 pt under the safe area's top), back in full where a banner
+            // or the first row rests
+            .overlay(alignment: .top) { ScrollEdgeGround(solid: 44, tail: 16) }
             .overlay {
                 // "none" only once the computer has answered
                 if rosterIsEmpty, session.status == .live {

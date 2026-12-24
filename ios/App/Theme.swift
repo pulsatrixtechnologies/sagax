@@ -190,7 +190,8 @@ enum Theme {
     // MARK: Type (SF Pro at the measured sizes; no Dynamic Type)
     enum Font {
         /// Chat bubble, profile rows, composer: 14 regular, 18.1 line pitch.
-        static var body: SwiftUI.Font { Theme.font(14) }
+        static let bodySize: CGFloat = 14
+        static var body: SwiftUI.Font { Theme.font(bodySize) }
         static var bodyMedium: SwiftUI.Font { Theme.font(14, .medium) }
         /// Settings rows.
         static var rowTitle: SwiftUI.Font { Theme.font(13.5) }
@@ -289,8 +290,6 @@ enum Theme {
         static let composerGap: CGFloat = 9.6
         /// The white voice / send capsule inside the field.
         static let voiceCapsule = CGSize(width: 36, height: 28)
-        /// The fade under the top bar ends here (screen y).
-        static let edgeFadeEnd: CGFloat = 130
     }
 
     /// Circle-fit radii from the measurements, converted to `.continuous`.

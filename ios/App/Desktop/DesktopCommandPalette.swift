@@ -253,15 +253,14 @@ struct DesktopCommandPalette: View {
     }
 
     private func snippet(_ hit: SearchHit) -> some View {
-        let text = hit.snippet
-        let start = text.index(text.startIndex, offsetBy: min(max(hit.matchStart, 0), text.count))
-        let end = text.index(start, offsetBy: min(max(hit.matchLength, 0), text.distance(from: start, to: text.endIndex)))
-        var attributed = AttributedString(String(text[..<start]))
-        var match = AttributedString(String(text[start..<end]))
+        let text = hit.plainSnippet
+        let range = SearchCatalog.highlightRange(in: hit, shown: text, query: query) ?? text.startIndex..<text.startIndex
+        var attributed = AttributedString(String(text[..<range.lowerBound]))
+        var match = AttributedString(String(text[range]))
         match.backgroundColor = theme.accent.opacity(0.25)
         match.foregroundColor = theme.ink
         attributed.append(match)
-        attributed.append(AttributedString(String(text[end...])))
+        attributed.append(AttributedString(String(text[range.upperBound...])))
         // 12.5/18.75 measured on the face that is drawn: the system face's
         // line height made each line 1.5 pt taller than the Mac's
         return DesktopText(Text(attributed), size: 12.5, line: 18.75, color: \.inkSecondary)

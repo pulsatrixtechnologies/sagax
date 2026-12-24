@@ -90,12 +90,40 @@ export function upsertOwnInjectHost(host: LocalHost): void {
   });
 }
 
+/** Keys the solo server holds for the addresses it probes, beside the host
+ * registry: a saved key also serves the fixed aliases of the same address. */
+const SOLO_HOST_KEYS = new Map<string, { baseUrl: string; apiKey: string }>();
+
+/**
+ * Register an address a solo server serves through its own proxy: a turn
+ * carries this server's grant and the proxy holds the saved credential, so
+ * the sharing rule is applied where the address is used, once.
+ */
+export function upsertSoloInjectHost(host: { id: string; label: string; port: number }): void {
+  if (!isOwnHostId(host.id)) throw new Error("own host id refused");
+  if (!Number.isInteger(host.port) || host.port < 1 || host.port > 65535) throw new Error("proxy port refused");
+  OWN_HOSTS.set(host.id, { id: host.id, label: host.label, baseUrl: `http://127.0.0.1:${host.port}/solo/${host.id}/v1` });
+}
+
+export function rememberSoloHostKey(hostId: string, baseUrl: string, apiKey: string): void {
+  SOLO_HOST_KEYS.set(hostId, { baseUrl: baseUrl.replace("http://localhost:", "http://127.0.0.1:"), apiKey });
+}
+
+/** The fixed host that already lists this address, so a solo server never
+ * lists the same address a second time under its own id. */
+export function fixedHostFor(baseUrl: string): LocalHost | undefined {
+  const bare = baseUrl.replace(/\/$/, "");
+  return LOCAL_HOSTS.find((host) => host.baseUrl.replace(/\/$/, "") === bare);
+}
+
 export function removeOwnInjectHost(id: string): void {
   OWN_HOSTS.delete(id);
+  SOLO_HOST_KEYS.delete(id);
 }
 
 export function clearOwnInjectHosts(): void {
   OWN_HOSTS.clear();
+  SOLO_HOST_KEYS.clear();
 }
 
 export function ownInjectHostIds(): string[] {
@@ -214,9 +242,14 @@ export function hostApiKey(host: LocalHost, env: Record<string, string | undefin
     for (const saved of OWN_HOSTS.values()) {
       if (saved.apiKey && saved.baseUrl === host.baseUrl) return saved.apiKey;
     }
+    for (const saved of SOLO_HOST_KEYS.values()) {
+      if (saved.baseUrl === host.baseUrl) return saved.apiKey;
+    }
   }
   if (host.apiKeyEnv && env[host.apiKeyEnv]) return env[host.apiKeyEnv]!;
   if (host.apiKey) return host.apiKey;
+  // A solo server's own address is served by its proxy, which holds the key.
+  if (isOwnHostId(host.id)) return desktopModelApiKey();
   if (host.id === "unsloth" || host.id === "unsloth_api") {
     const fromFile = readUnslothKey(env);
     if (fromFile) return fromFile;
@@ -562,8 +595,9 @@ export async function probeLocalInjects(
   fetchImpl: typeof fetch = fetch,
 ): Promise<InjectedModel[]> {
   const seenHosts = new Set<string>();
-  // Fixed hosts first, so an added address that repeats one of them is not a second row.
-  const hosts = [...LOCAL_HOSTS, ...OWN_HOSTS.values()].filter((host) => {
+  // Only the fixed table: an address a solo server probes itself is listed
+  // per person by the picker's own overlay, never in this shared catalog.
+  const hosts = [...LOCAL_HOSTS].filter((host) => {
     const key = host.baseUrl.replace(/\/$/, "");
     if (seenHosts.has(key)) return false;
     seenHosts.add(key);

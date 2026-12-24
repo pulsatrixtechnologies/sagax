@@ -19,6 +19,7 @@ import type { LocalReach } from "../../shared/send-state.ts";
 import {
   decodeInjectId,
   encodeInjectId,
+  fixedHostFor,
   isDesktopInjectModel,
   ownInjectHostId,
   removeDesktopInjectHost,
@@ -28,7 +29,8 @@ import {
 import { reportBackgroundError } from "../background-error.ts";
 import { LOCAL_MODEL_JSON_BYTES, isLocalModelChat } from "../../electron/local-models.mjs";
 import { chatModels, cleanLabel, mediaUseOfPath, ownLabel, parseDetails, readyMedia, usableModel, type PublishedEndpoint } from "./local-model-catalog.ts";
-import { mergeCatalogs, soloHostOwner, soloSharedCatalog, SoloLocalModels } from "./solo-local-models.ts";
+import { parseRecipients, type LocalModelRecipients } from "./local-model-recipients.ts";
+import { mergeCatalogs, soloHostOwner, SoloLocalModels } from "./solo-local-models.ts";
 import type { LocalModelEndpointKeys } from "./local-model-endpoint-keys.ts";
 import { DESKTOP_CHAT_INPUT_BYTES, DESKTOP_MODEL_TOO_LARGE, fitDesktopChatBody } from "./desktop-chat-body.ts";
 import { personWord, type PersonLanguage } from "../people/person-words.ts";
@@ -46,8 +48,6 @@ export const DESKTOP_MODEL_NO_ANTHROPIC = "This local server did not answer the 
 export const DESKTOP_MODEL_TIMED_OUT = "The local model on your computer did not finish its answer in 10 minutes, so this request was stopped. Ask for a shorter answer, lower the reasoning effort, or try again.";
 /** One chat completion's time on the person's computer: the desktop bridge's own ceiling (electron/local-models.mjs). */
 const COMPLETION_SECONDS = 600;
-const MAX_RECIPIENTS = 200;
-const RECIPIENT_ID = /^[^\s\p{Cc}]{1,120}$/u;
 export const DESKTOP_MODEL_REFUSED = "Sagax did not forward this request to the local model on your computer: the engine asked for an address Sagax does not allow. Update Sagax on your computer and on the organization server, then try again.";
 const INVALID_BASE = "Use http://127.0.0.1 or http://localhost, and a path ending in /v1.";
 const INVALID_SOLO = "Use http://127.0.0.1, http://localhost, or an address on this network, and a path ending in /v1.";
@@ -75,12 +75,6 @@ const CARRY = {
 } satisfies Record<CarriedPath, { method: string | null; cap: number }>;
 const isCarriedPath = (path: string): path is CarriedPath => Object.hasOwn(CARRY, path);
 const PROXY_HOST_PATH = /^\/(?:d|solo)\/((?:desk|own)[a-z0-9]{3,24})\/v1(\/.*)$/;
-/** D-20261123-023: the people and teams a person shares their computer's
- * models with, beside (or instead of) the whole organization (`share`). */
-export interface LocalModelRecipients {
-  people: string[];
-  teams: string[];
-}
 
 interface PersonSettings {
   expose: boolean;
@@ -123,27 +117,6 @@ type ModelOption = { id: string; label: string; custom?: boolean; local?: boolea
  * Other people never do until the person turns sharing on. */
 function defaultSettings(): PersonSettings {
   return { expose: true, share: false, shareWith: { people: [], teams: [] }, endpoints: SEED_ENDPOINTS.map((row) => ({ ...row })) };
-}
-
-/** A list of person or team ids, lower-cased, without doubles. Null when malformed. */
-function parseRecipientIds(value: unknown): string[] | null {
-  if (!Array.isArray(value) || value.length > MAX_RECIPIENTS) return null;
-  const out: string[] = [];
-  for (const item of value) {
-    if (typeof item !== "string" || !RECIPIENT_ID.test(item.trim())) return null;
-    const id = item.trim().toLowerCase();
-    if (!out.includes(id)) out.push(id);
-  }
-  return out;
-}
-
-function parseRecipients(value: unknown): LocalModelRecipients | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const record = value as Record<string, unknown>;
-  if (Object.keys(record).some((name) => name !== "people" && name !== "teams")) return null;
-  const people = parseRecipientIds(record.people ?? []);
-  const teams = parseRecipientIds(record.teams ?? []);
-  return people && teams ? { people, teams } : null;
 }
 
 /** Validate the optional per-endpoint probe list a desktop publishes for the
@@ -279,6 +252,7 @@ export class DesktopLocalModels {
         this.port = address.port;
         this.load();
         for (const person of this.people.keys()) this.syncPerson(person);
+        this.solo?.sync(this.people, this.port);
         resolve();
       });
     });
@@ -463,7 +437,7 @@ export class DesktopLocalModels {
     if (record.endpoints !== undefined) this.solo?.invalidate(key);
     if (!expose) { this.published.delete(key); this.probes.delete(key); }
     this.syncPerson(key);
-    this.solo?.sync(this.people);
+    this.solo?.sync(this.people, this.port);
     return { ok: true, value: this.read(key) };
   }
 
@@ -509,7 +483,7 @@ export class DesktopLocalModels {
   wakeSolo(): void {
     if (!this.solo) return;
     this.load();
-    this.solo.sync(this.people);
+    this.solo.sync(this.people, this.port);
     for (const person of this.people.keys()) void this.prepare(person).catch(reportBackgroundError);
   }
 
@@ -572,8 +546,11 @@ export class DesktopLocalModels {
     for (const [owner, settings] of this.people) {
       if (!settings.expose || (!this.solo && !this.bridges.connected(owner))) continue;
       if (!this.reaches(owner, settings, who)) continue;
-      const shared = soloSharedCatalog(this.solo, owner, who);
-      const pub = shared ? { endpoints: shared.endpoints } : this.chatCatalog(owner);
+      const soloCat = this.solo?.catalogs.get(owner);
+      const desk = this.chatCatalog(owner);
+      // A solo server lists what it probed beside what a paired desktop
+      // published, one row per address, never one in place of the other.
+      const pub = this.solo ? (soloCat || desk ? mergeCatalogs(desk?.endpoints ?? [], desk?.probes ?? [], soloCat) : undefined) : desk;
       if (!pub) continue;
       // The model name alone (2026-10-26). Another person's shared model adds
       // that person's display name; two servers of one computer add the label.
@@ -581,12 +558,18 @@ export class DesktopLocalModels {
       const computer = this.bridges.current(owner)?.name?.trim() || "Computer";
       const mine: Array<InjectedModel & { serverLabel: string }> = [];
       for (const endpoint of pub.endpoints) {
-        if (!settings.endpoints.some((row) => row.id === endpoint.id)) continue;
-        const hostId = shared ? ownInjectHostId(owner, endpoint.id) : injectHostId(owner, endpoint.id);
-        if (!hostId || (shared ? !soloHostOwner(this.people, hostId) : !this.hostMeta.has(hostId))) continue;
+        const saved = settings.endpoints.find((row) => row.id === endpoint.id);
+        if (!saved) continue;
+        // A model the server probed itself is served through its proxy; one
+        // only a paired desktop published keeps the desktop route. A fixed
+        // alias already lists a probed address for everyone, once.
+        const soloModels = soloCat?.endpoints.find((row) => row.id === endpoint.id);
         const chat = chatModels(endpoint);
         const labels = localModelLabels(chat.map((model) => ({ id: model, ...(endpoint.details?.[model]?.name ? { name: endpoint.details[model]!.name } : {}) })));
         for (const model of chat) {
+          const soloRow = Boolean(soloModels?.models.includes(model)) && !fixedHostFor(saved.baseUrl);
+          const hostId = soloRow ? ownInjectHostId(owner, endpoint.id) : injectHostId(owner, endpoint.id);
+          if (!hostId || (soloRow ? !soloHostOwner(this.people, hostId) : !this.hostMeta.has(hostId))) continue;
           const detail = endpoint.details?.[model];
           const { contextWindow, effortLevels, defaultEffort } = detail ?? {};
           const modalities = localModelModalities(detail);
@@ -749,7 +732,7 @@ export class DesktopLocalModels {
     const caller = grant?.person;
     // A grant issued for one computer serves only on the endpoints its owner
     // publishes: presented on another person's computer, it is refused.
-    const foreign = meta && !this.solo && grant?.desktopId !== undefined && !this.published.get(meta.person)?.some((row) => row.desktopId === grant.desktopId);
+    const foreign = meta && grant?.desktopId !== undefined && !this.published.get(meta.person)?.some((row) => row.desktopId === grant.desktopId);
     if (!meta || !caller || foreign) {
       res.writeHead(403, unavailableHeaders);
       res.end(DESKTOP_MODEL_UNAVAILABLE);
@@ -977,7 +960,7 @@ export class DesktopLocalModels {
         const key = person.trim().toLowerCase();
         if (parsed && key) this.people.set(key, parsed);
       }
-      this.solo?.sync(this.people);
+      this.solo?.sync(this.people, this.port);
     } catch { /* missing or unreadable: both switches stay off */ }
   }
 

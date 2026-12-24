@@ -2,19 +2,13 @@ import { once } from "node:events";
 import type { ServerResponse } from "node:http";
 import { probeLoopbackCatalog } from "../../electron/local-models.mjs";
 import { normalizeEndpointBase, type LoopbackEndpoint, type LoopbackProbe } from "../../shared/desktop-local-models.ts";
-import { ownInjectHostId, removeOwnInjectHost, upsertOwnInjectHost } from "../drivers/local-inject.ts";
+import { ownInjectHostId, rememberSoloHostKey, removeOwnInjectHost, upsertSoloInjectHost } from "../drivers/local-inject.ts";
 import { fetchLocalModel } from "../drivers/local-model-fetch.ts";
 import { safeType } from "./desktop-proxy-request.ts";
 import { chatModels, parseDetails, usableModel, type PublishedEndpoint } from "./local-model-catalog.ts";
 import type { LocalModelEndpointKeys } from "./local-model-endpoint-keys.ts";
 
 type Settings = { expose: boolean; endpoints: LoopbackEndpoint[] };
-
-/** The catalog another person may see when this server shares its own
- * addresses with them: what the server last found there. */
-export function soloSharedCatalog(solo: SoloLocalModels | undefined, owner: string, viewer: string): SoloCatalog | undefined {
-  return solo && viewer && viewer !== owner ? solo.catalogs.get(owner) : undefined;
-}
 
 /** The person a solo own host id belongs to, or null: the id hashes the
  * person, so only the endpoints they saved list it. */
@@ -69,16 +63,19 @@ export class SoloLocalModels {
     this.ownHostIds.clear();
   }
 
-  sync(people: ReadonlyMap<string, Settings>): void {
+  /** Register the addresses this server serves through its own proxy: the
+   * turn carries the server's grant, the proxy holds the saved credential. */
+  sync(people: ReadonlyMap<string, Settings>, port: number): void {
     this.clearHosts();
     for (const [person, settings] of people) {
-      if (!settings.expose) continue;
+      if (!settings.expose || !port) continue;
       for (const endpoint of settings.endpoints) {
         const id = ownInjectHostId(person, endpoint.id);
         if (!id) continue;
         const apiKey = this.keys?.get(person, endpoint.id);
         try {
-          upsertOwnInjectHost({ id, label: endpoint.label || "Computer", baseUrl: endpoint.baseUrl, ...(apiKey ? { apiKey } : {}) });
+          upsertSoloInjectHost({ id, label: endpoint.label || "Computer", port });
+          if (apiKey) rememberSoloHostKey(id, endpoint.baseUrl, apiKey);
           this.ownHostIds.add(id);
         } catch { /* a stored row that no longer normalizes is skipped */ }
       }

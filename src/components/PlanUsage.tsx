@@ -391,7 +391,10 @@ function resetsIn(resetsAt: string | number | null, now = Date.now()): string | 
   const at = typeof resetsAt === "number" ? resetsAt : Date.parse(resetsAt);
   if (!Number.isFinite(at) || at <= now) return null;
   const hours = (at - now) / 3_600_000;
-  if (hours >= 36) return t("usage.limits.resetsInDays", { count: Math.round(hours / 24) });
+  if (hours >= 36) {
+    const days = Math.round(hours / 24);
+    return t(days === 1 ? "usage.limits.resetsInDaysOne" : "usage.limits.resetsInDays", { count: days });
+  }
   if (hours >= 1.5) return t("usage.limits.resetsInHours", { count: Math.round(hours) });
   return t("usage.limits.resetsInMinutes", { count: Math.max(1, Math.round(hours * 60)) });
 }

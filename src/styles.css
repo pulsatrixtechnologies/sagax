@@ -3924,10 +3924,12 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 
     /* The parts are named, never `:not([data-turn-stop])`: a rule that goes on
        after :has() to an element nothing names makes the browser restyle the
-       whole app at every change of the page (scripts/testing/has-subject-cost.test.ts). */
+       whole app at every change of the page (scripts/testing/has-subject-cost.test.ts).
+       #10232: the line between the floating card and the composer stays
+       readable or gone; a blurred half-opaque line read as a rendering fault. */
     .turn-presence > div:not(:hover, :focus-within) > :is(.bot-activity, .turn-line-part),
     [data-page-bot-status]:not(:hover, :focus-within) > [role="status"] {
-      @apply opacity-50 blur-xs;
+      @apply invisible;
     }
   }
 }
@@ -4067,6 +4069,12 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 @keyframes composer-movable-jiggle {
   0%, 100% { transform: rotate(-1.1deg) translateY(-0.5px); }
   50% { transform: rotate(1.1deg) translateY(0.5px); }
+}
+/* #10232: while customizing, the floating trays (search, hidden, save bar)
+   reserve their measured height at the foot of the app shell, so they cover
+   no row of the app: the shell lifts instead (UiCustomizeChrome measures). */
+[data-ui-customize-active] #root > :first-child {
+  padding-bottom: var(--ui-customize-chrome, 0px);
 }
 [data-composer-customize="1"] .composer-movable,
 [data-ui-customize="1"] .ui-movable {

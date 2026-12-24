@@ -39,7 +39,12 @@
  * Inbox tray open above the bell on that state (inbox-tray-scene.ts).
  * #7338: &density=tight is the tight list; ?cast=tight|tight-personal is its
  * cast (tight-list-scene.ts): pinned bots, teams, bots at work, unread,
- * waiting on the person. */
+ * waiting on the person.
+ * #10231: &untitled=1 keeps the thread list in the sidebar (omb-threads-location
+ * sidebar) and stores Atlas's thread under the sentinel title the server keeps
+ * ("New thread", English data, server/store-titles.ts), so the list row and
+ * the header pill read it in the app language
+ * (scripts/capture/untitled-recall-labels.mjs). */
 import { memo, StrictMode, useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -253,6 +258,25 @@ const team: Bot[] = [
   bot("lina", "Lina", { title: fr ? "Juridique" : "Legal", color: "purple", mascotBody: "circle", section: "My team" }, fr ? "Aucune routine restante." : "No routine left.", 130),
   bot("veille", fr ? "Veille" : "Watch", { color: "blue", mascotBody: "capsule" }, fr ? "Trois avis à lire." : "Three advisories to read.", 320),
 ];
+// #10231 &untitled=1: Atlas's thread has no message yet, so the server stores
+// it under the sentinel title (English data, server/store-titles.ts); the
+// thread list stays in the sidebar, and the row and the header pill show it
+// (scripts/capture/untitled-recall-labels.mjs).
+if (params.get("untitled") === "1") {
+  try {
+    localStorage.setItem("omb-threads-location", "sidebar");
+    // threads off by default: the person turned them on for this scene
+    localStorage.setItem("omb-show-threads", "1");
+  } catch {
+    // the gallery still renders with the defaults
+  }
+  const atlas = team.find((entry) => entry.id === "atlas");
+  // the sentinel plus one named thread: a list needs two threads to open
+  if (atlas) atlas.tasks = [
+    { threadId: "t-atlas", title: "New thread", createdAt: at, updatedAt: at + 8 * 60_000 },
+    { threadId: "t-atlas-report", title: fr ? "Rapport mensuel" : "Monthly report", createdAt: at, updatedAt: at + 90 * 60_000 },
+  ];
+}
 // ?hidden=N (#3576): N more bots, each hidden from the sidebar.
 const hiddenTeam: Bot[] = Array.from({ length: Math.min(Number(params.get("hidden")) || 0, 30) }, (_, i) =>
   bot(`hidden-${i + 1}`, `Tester ${i + 1}`, { color: "blue", mascotBody: "circle" }, fr ? "Rien de neuf." : "Nothing new.", 400 + i));

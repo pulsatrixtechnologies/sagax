@@ -336,7 +336,7 @@ describe("the card of what a bot would do in the person's name", () => {
     const made = { name: "Night check", botId: "quill", prompt: "Read the reports.", schedule: { type: "daily", time: "08:30", weekdays: [1] } };
     const theirs = (target: Parameters<typeof actCard>[3]) => yesMakesItTheirs(target, card(target).line, Infinity);
     expect(theirs(route("/api/routines", made))).toBe(true);
-    for (const body of [{ ...made, "\u202e": "x" }, { ...made, "no\u200bte": "x" }, { ...made, options: { "deep\u2066": 1 } }, { ...made, prompt: "Read\u200b the reports." }]) {
+    for (const body of [{ ...made, "\u202e": "x" }, { ...made, "no\u200bte": "x" }, { ...made, options: { "deep\u2066": 1 } }, { ...made, prompt: "Read\u200b the reports." }, { ...made, prompt: "Read\ufeff the reports." }]) {
       for (const target of [route("/api/routines", body), screen("createRoutine", { input: body })]) expect(theirs(target), JSON.stringify(body)).toBe(false);
     }
   });

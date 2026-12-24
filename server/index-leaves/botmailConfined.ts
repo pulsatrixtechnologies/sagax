@@ -286,6 +286,15 @@ function rootLine({ coordinator, store }: Host, nodeId: string | undefined): any
 /** The line of words that join the turn under way, as it will be written. */
 const joinedLine = (turn: any, text = turn.text): any => ({ role: "user", text, replyToId: turn.replyTo?.id ?? turn.replyToId, ...queuedLineMarks(turn) });
 
+const REDRAWN = ["card", "signIn", "widget", "text", "followUpSuggestions", "tool", "attention", "inputRequest"];
+/** What the person may press, drawn by a turn that works from what came in from outside: no one's word, once and for good. */
+function outsideMark<T extends Record<string, any>>(message: T, before: any, outside: () => boolean): T {
+  if (message.fromOutside) return message;
+  if (before?.fromOutside) return { ...message, fromOutside: true };
+  if (!drawn(message) || (before && !REDRAWN.some((field) => before[field] !== message[field]))) return message;
+  return outside() ? { ...message, fromOutside: true } : message;
+}
+
 export function createBotmailConfined(getHost: () => Host): any {
 /** What a confined turn shows is being written (botmailConfined.shownFor), and the conversation it comes from: one
  * write, no wait. */
@@ -388,10 +397,9 @@ function botmailConfined(threadId: string, turn?: any, text?: string): boolean {
 }
 botmailConfined.besides = confined;
 
-/** Whether words may join the turn under way: an answer to what a confined turn drew (or a press on what one that works
- * from what came in from outside did) joins only a turn that runs
- * confined, which is read from the turn itself (guestDrivenTurns) and not from the conversation: that one may have
- * become confined since the turn started. Refused, they wait for a turn of their own. */
+/** Whether words may join the turn under way: an answer to what a confined turn drew joins only a turn that runs
+ * confined, which is read from the turn itself (guestDrivenTurns) and not from the conversation: that one may have become
+ * confined since; a press that is no one's word, only a turn that is not the person's. Refused, they wait for their own. */
 botmailConfined.mayJoin = (threadId: string, turn: any, text?: string): boolean => {
   const host = getHost();
   try {
@@ -399,11 +407,8 @@ botmailConfined.mayJoin = (threadId: string, turn: any, text?: string): boolean 
     if (turn.unproven) return Boolean(host.guestDrivenTurns?.has(threadId)) && botmailConfined.asks(threadId);
     if (host.guestDrivenTurns?.has(threadId)) return true;
     if (turn.confined) return false;
-    const read = saved(host, threadId);
-    const line = joinedLine(turn, text);
-    if (answersConfined(read, line, read.path.length)) return false;
-    // a press that is no one's word joins no turn of the person's own
-    return !pressesOutside(read, line, read.path.length) || botmailConfined.writes(threadId) !== undefined;
+    const read = saved(host, threadId), line = joinedLine(turn, text), at = read.path.length;
+    return !answersConfined(read, line, at) && (!pressesOutside(read, line, at) || botmailConfined.writes(threadId) !== undefined);
   } catch {
     return false;
   }
@@ -574,8 +579,7 @@ botmailConfined.shownFor = <T>(source: any, write: () => T): T => {
     const host = getHost();
     const outside = Boolean(from) && botmailConfined.writes(from) !== undefined;
     showing = (source && typeof source !== "string" && runConfined(host, source, from))
-      || (from && (leftConfined(host, from) || leftByConfined(host.store.activePath(from)))) ? { from, confined: true, outside, unprovenBy: unprovenSource(source?.confined) ?? drawnBy(from) }
-      : outside ? { from, confined: false, outside } : null;
+      || (from && (leftConfined(host, from) || leftByConfined(host.store.activePath(from)))) ? { from, confined: true, outside, unprovenBy: unprovenSource(source?.confined) ?? drawnBy(from) } : outside ? { from, confined: false, outside } : null;
   } catch { showing = { from, confined: true, outside: true }; }
   try { return write(); } finally { showing = before; }
 };
@@ -587,16 +591,8 @@ botmailConfined.shownFor = <T>(source: any, write: () => T): T => {
 botmailConfined.mark = <T extends Record<string, any>>(threadId: string, message: T, before?: any): T => marked(threadId,
   // what "Always allow" keeps there, whatever wrote the card and however wide its rule is on any other turn (D-20261222-102)
   offersWider(message) ? exactCard(message, showing?.confined && showing.from !== threadId ? showing.unprovenBy : unprovenBy(threadId), () => getHost().ruleWordsFor?.(threadId)) : message, before);
-const REDRAWN = ["card", "signIn", "widget", "text", "followUpSuggestions", "tool", "attention", "inputRequest"];
-/** What the person may press, drawn by a turn that works from what came in from outside: no one's word, once and for good. */
-function outsideMark<T extends Record<string, any>>(threadId: string, message: T, before?: any): T {
-  if (message.fromOutside) return message;
-  if (before?.fromOutside) return { ...message, fromOutside: true };
-  if (!drawn(message) || (before && !REDRAWN.some((field) => before[field] !== message[field]))) return message;
-  return (showing && showing.from !== threadId ? showing.outside : botmailConfined.writes(threadId) === "unproven") ? { ...message, fromOutside: true } : message;
-}
 function marked<T extends Record<string, any>>(threadId: string, written: T, before?: any): T {
-  const message = outsideMark(threadId, written, before);
+  const message = outsideMark(written, before, () => showing && showing.from !== threadId ? showing.outside : botmailConfined.writes(threadId) === "unproven");
   const redrawn = !before || REDRAWN.some((field) => before[field] !== message[field]);
   const kept = before?.confinedTurn ?? message.confinedTurn;
   const shown = Boolean(showing?.confined && showing.from !== threadId);

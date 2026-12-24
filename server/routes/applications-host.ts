@@ -9,8 +9,6 @@ import type { Store } from "../store.ts";
 import { createApplicationRoutes, type ApplicationRouteDeps } from "./applications.ts";
 import type { RouteHandler } from "./table.ts";
 
-export { applicationLine } from "../messages/written-by.ts";
-
 interface ApplicationHost {
   sessions: ApplicationRouteDeps["sessions"];
   principals: { byId(id: string): { id: string; subject?: { sub: string } } | null | undefined };

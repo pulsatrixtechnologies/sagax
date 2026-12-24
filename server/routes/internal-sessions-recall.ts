@@ -22,7 +22,8 @@ function discloseRecall(deps: InternalSessionsDeps, bot: InternalSessionsBot, ro
     role: "bot",
     kind: "activity",
     from: { botId: bot.id, name: bot.name, color: bot.color },
-    tool: { name: recallCrossingLabel(bot.name, crossing.count), ok: true },
+    // The chip reads in the room's person's app language (#10231).
+    tool: { name: recallCrossingLabel(bot.name, crossing.count, deps.languageOfThread?.(roomThreadId)), ok: true },
   });
 }
 

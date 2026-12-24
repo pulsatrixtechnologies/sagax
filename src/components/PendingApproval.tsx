@@ -41,7 +41,7 @@ import { recipientKeysForSendCard } from "../../shared/send-card-recipients";
 import { parseRecipientEntry } from "../../shared/allowed-recipients";
 import { DENIED_BY_THE_USER } from "../../shared/refused-call-notes";
 import { readableError } from "@/lib/plain-error";
-import { ASK_CHIP, ASK_CHIP_IDLE, ASK_PRIMARY_BUTTON, CardCloseButton } from "./AskCard";
+import { ASK_CHIP, ASK_CHIP_IDLE, ASK_CHIP_WRAP, ASK_PRIMARY_BUTTON, CardCloseButton, returnFocusToComposer } from "./AskCard";
 import { CardRecordRefs, CardRecordText, CardRecordWords } from "./CardRecordText";
 import type { Pending } from "./pending-approvals";
 
@@ -290,7 +290,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   const askerLine = !hostNamesAsker && !askedByLine && asker && !title.includes(asker) ? t("approval.askedByBot", { name: asker }) : undefined;
   const whoLine = identity ? undefined : askedByLine ?? askerLine;
   // never truncated: long commands wrap and scroll
-  const visibleText = proposal ? pending.detail : pending.commandAllowlist?.command ?? view?.plain;
+  const visibleText = proposal ? pending.detail : pending.commandAllowlist ? redactSecretsInText(pending.commandAllowlist.command) : view?.plain;
   // the command that runs, on its own line when the summary does not say it
   const heldRule = inline && !card?.customRule && card?.heldRule ? heldByRuleLine(card) : undefined;
   const commandLine = !proposal && visibleText && visibleText.trim() !== view?.summary?.trim() ? visibleText : undefined;
@@ -407,6 +407,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
           text={visibleText}
           skillRequest={card?.skillRequest}
           reviewPrint={reviewPrintOf(card)}
+          ruleRequest={card?.ruleRequest}
           ariaLabel={
             isSkillApproval(pending)
               ? t("approval.aria.reviewSkill")
@@ -456,6 +457,7 @@ export function PendingApprovalActions({
   variant = "composer",
   canRemember = true,
   active = true,
+  allowFirst = false,
   onDecided,
   onDecideFailed,
   ruleDecision,
@@ -469,6 +471,8 @@ export function PendingApprovalActions({
   variant?: "composer" | "inline";
   canRemember?: boolean;
   active?: boolean;
+  /** phone-width floating card (#10228): Allow once shown first */
+  allowFirst?: boolean;
   /** told once an answer was sent (the Inbox tray shows what follows) */
   onDecided?: (behavior: "allow" | "deny") => boolean | void;
   /** the server refused that answer (a 403, a 409): undo what onDecided showed */
@@ -478,6 +482,9 @@ export function PendingApprovalActions({
 }) {
   const dispatch = useStoreDispatch();
   const ownerOrAdmin = useOwnerOrAdmin();
+  // a click with no pointer (Enter, Space, assistive tech) has no count; set
+  // at the click, read by the answer it sends (no hook: a plain value)
+  const click = { byKeyboard: false };
   // 2026-10-21: the organization may keep every approval to one card
   // (server/rules/custom-rules-org.ts): no Always allow, and the card says
   // why in plain words, with the way to Perspicax where that was decided
@@ -541,6 +548,11 @@ export function PendingApprovalActions({
       ...(durableRequest ? {} : { resumes: true }),
       ...(onDecideFailed ? { onError: () => onDecideFailed() } : {}),
     });
+    // #10168: the card leaves with the button that answered it, which would
+    // drop keyboard focus on the page: the composer takes it (a rule saved
+    // first answers through here too). Never after a tap or a click: on a
+    // touch screen that focus would raise the keyboard.
+    if (click.byKeyboard) returnFocusToComposer();
   };
 
   const decide: typeof sendDecision = (...args) => {
@@ -555,6 +567,9 @@ export function PendingApprovalActions({
   // #3414: the answers are the chat's ask controls (AskCard), the same
   // height, type and fills as every other card of the chat
   const secondary = cn(ASK_CHIP, ASK_CHIP_IDLE);
+  // #10168: the folder-wide grant names what it covers in one long sentence;
+  // it folds inside the card instead of running out of it at every width.
+  const wideningChip = cn(ASK_CHIP_WRAP, ASK_CHIP_IDLE);
   // "Cancel turn" stops the whole reply: a quiet link, away from the answers
   const quiet = "rounded-md px-1 py-1 text-[12.5px] text-ink-secondary underline-offset-2 hover:text-ink hover:underline";
   // Organization server: a command on the server asked by a member's bot
@@ -592,7 +607,7 @@ export function PendingApprovalActions({
     ? recipientKeysForSendCard(pending.message.card)
     : null;
   const alwaysAllow: { run: () => void; hint?: string } | undefined = ownerRule
-    ? { run: () => decide("allow", false, false, "allow"), hint: t("approval.action.alwaysAllowRuleHint", { name: bot?.name ?? t("approval.someone"), rule: ownerRule.description }) }
+    ? { run: () => decide("allow", false, false, "allow"), hint: t("approval.action.alwaysAllowRuleHint", { name: bot?.name ?? t("approval.someone"), rule: redactSecretsInText(ownerRule.description) }) }
     : durableRequest ? undefined
       : bot && pending.allowKey ? { run: () => decide("allow", true), hint: t("approval.action.stopAsking", { name: bot.name, key: pending.allowKey }) }
         : canRememberCommand && pending.commandAllowlist ? { run: () => decide("allow", false, true), hint: t("approval.action.alwaysAllowCommandHint", { cwd: pending.commandAllowlist.cwd }) }
@@ -617,7 +632,7 @@ export function PendingApprovalActions({
         type="button"
         onClick={alwaysAllow.run}
         title={alwaysAllow.hint}
-        className={secondary}
+        className={wideningChip}
         data-always-allow=""
         data-owner-rule="allow"
       >
@@ -626,8 +641,8 @@ export function PendingApprovalActions({
       <button
         type="button"
         onClick={() => decide("allow", false, false, "allow", "folder")}
-        title={t("approval.action.alwaysAllowRuleHint", { name: bot?.name ?? t("approval.someone"), rule: ownerRuleFolder.description })}
-        className={secondary}
+        title={t("approval.action.alwaysAllowRuleHint", { name: bot?.name ?? t("approval.someone"), rule: redactSecretsInText(ownerRuleFolder.description) })}
+        className={wideningChip}
         data-always-allow-folder=""
         data-owner-rule="allow"
       >
@@ -689,10 +704,14 @@ export function PendingApprovalActions({
     <div role="alert" className="basis-full text-[12px] text-danger">{t("botPanel.rules.error", { error: ruleSaveError })}</div>
   );
   return (
-    <div className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2.5" data-approval-actions={active ? variant : undefined}>
+    <div className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2.5" data-approval-actions={active ? variant : undefined} onClickCapture={(event) => { click.byKeyboard = event.detail === 0; }}>
       {appLine}
       {riskHint}
-      <div className={cn("flex flex-wrap items-center justify-end gap-2", variant === "inline" ? "w-full" : "ms-auto")}>
+      {/* #10228: a phone-width floating card lists the answers one per row,
+      Allow once on top; the DOM order never changes, only the column does. */}
+      <div {...(allowFirst ? { "data-allow-first": "" } : {})} className={allowFirst
+        ? "flex w-full flex-col-reverse items-stretch gap-2"
+        : cn("flex flex-wrap items-center justify-end gap-2", variant === "inline" ? "w-full" : "ms-auto")}>
         <button
           type="button"
           data-decision="deny"

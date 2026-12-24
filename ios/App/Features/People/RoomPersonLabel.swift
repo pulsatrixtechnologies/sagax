@@ -13,6 +13,8 @@ struct RoomPersonLabel: View {
     let personId: String?
     /// The conversation it sits in (no Message on their sheet inside theirs).
     var roomId: String? = nil
+    /// Over a line written outside: it is on the side of the others' words.
+    var leading = false
 
     var body: some View {
         let face = HStack(spacing: 6) {
@@ -36,7 +38,7 @@ struct RoomPersonLabel: View {
                     .accessibilityIdentifier("room-person")
             }
         }
-        .frame(maxWidth: .infinity, alignment: .trailing)
+        .frame(maxWidth: .infinity, alignment: leading ? .leading : .trailing)
         .padding(.bottom, 4)
     }
 }
@@ -45,8 +47,8 @@ extension ChatView {
     /// The person label row `index` opens with, or nil: another person's
     /// first line of a run in a room, on an organization server.
     func roomPersonLabel(at index: Int, in rows: [TranscriptRow]) -> RoomAuthor? {
-        guard case .room = current, session.surfaceGate.allows(.people),
-              case let .message(message) = rows[index] else { return nil }
+        guard case .room = current, case let .message(message) = rows[index],
+              session.surfaceGate.allows(.people) || message.isOutsideLine else { return nil }
         let viewer = session.roomViewer
         let directory = PeopleDirectory.shared.directory
         let author = RoomAuthor.of(message, viewer: viewer, directory: directory)

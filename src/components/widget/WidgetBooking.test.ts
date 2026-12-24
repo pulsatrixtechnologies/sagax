@@ -69,6 +69,20 @@ describe("the Booking card", () => {
     expect(card.textContent).toContain("Today · Nov 9");
   });
 
+  // #10170: the chip is named in the app's language, not by the label the bot recorded the press under
+  it("names each time chip in the app's language", async () => {
+    const { setLocale } = await import("@/lib/i18n");
+    setLocale("fr");
+    try {
+      mount(row(sample()));
+      const chip = all<HTMLButtonElement>("[data-widget-ref]")[0]!;
+      expect(chip.getAttribute("aria-label")).toBe("Réserver lun. 9 nov., 15 h 30");
+      expect(chip.textContent?.replace(/\s/g, " ")).toContain("15 h 30");
+    } finally {
+      setLocale("en");
+    }
+  });
+
   it("shows the picked day's times, and More times the next ones, then the next day", () => {
     mount(row(sample()));
     act(() => all<HTMLButtonElement>('[role="radio"]')[1]!.click());

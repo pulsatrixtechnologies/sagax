@@ -645,7 +645,7 @@ private struct TextKindRow: View {
     let askCw: (CwActionBody) -> Void
 
     var body: some View {
-        if message.role != .user, let via = message.relayVia {
+        if let via = message.provenanceMark {
             RelayViaLabel(via: via)
         }
         if let delivery = message.attachmentDelivery, delivery.status == "copying" || delivery.status == "failed", !showingSource {

@@ -5,6 +5,7 @@ import { botMascotBody } from "../../shared/mascot-bodies.ts";
 import { botMascotSkin } from "../../shared/mascot-skins.ts";
 import { takeImportName } from "../../shared/import-name.ts";
 import { isAgentConversation } from "../../shared/agent-conversation.ts";
+import { isOutsideLine, lineAuthorName } from "../../shared/outside-line.ts";
 import { MAX_TEAM_BACKUP_BYTES, parseTeamBackup, type BackupTask, type TeamBackup } from "../../shared/team-backup.ts";
 import type { BotVisibility } from "../../shared/wire.ts";
 import type { BotRecord, GroupRecord, Message, Store, TaskRecord } from "../store.ts";
@@ -75,6 +76,11 @@ export interface TeamBackupOptions {
   threads?: (botId: string) => boolean;
   /** False: the bot travels without its memory. */
   memory?: (botId: string) => boolean;
+  /** Single-person server (#10400): the owner's display name. A room line
+   * saved without an author is the owner's, so the backup records it as
+   * theirs and a restore shows it under them. Absent on a server with
+   * several people, where an authorless line stays "Author unknown". */
+  solePersonAuthor?: string;
 }
 
 export function createTeamBackup(store: Store, routines: Routine[], name: string, options: TeamBackupOptions = {}): TeamBackup {
@@ -89,7 +95,8 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
   const typed = <T extends string | undefined>(value: T): T =>
     (options.scrub && typeof value === "string" ? text(value) : value) as T;
   const warnings: string[] = [];
-  const history = (record: BotRecord | GroupRecord): BackupTask[] => {
+  const soleAuthor = options.solePersonAuthor?.trim() || undefined;
+  const history = (record: BotRecord | GroupRecord, room: boolean): BackupTask[] => {
     if (options.threads && store.bot(record.id) && !options.threads(record.id)) {
       return [{ key: record.threadId, title: "Conversation", createdAt: record.createdAt, activeLeafId: null, messages: [] }];
     }
@@ -124,7 +131,11 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
       messages: store.messagesFor(task.threadId).map((message) => ({
         id: message.id, role: message.role, text: text(messageText(message)), at: message.at,
         parentId: message.parentId ?? null, replyToId: message.replyToId,
-        from: message.from, sender: message.sender, peerPost: message.peerPost,
+        from: message.from, peerPost: message.peerPost,
+        // a line from outside keeps its writer's name behind its origin, and no person's id;
+        // on a single-person server, a room line saved without an author is the owner's
+        sender: isOutsideLine(message) ? { name: lineAuthorName(message)! }
+          : message.sender ?? (room && soleAuthor && message.role === "user" ? { name: soleAuthor } : undefined),
         // a line that is not the person's stays so in the copy (#9826)
         ...(message.unproven ? writtenOf(message) : {}),
       })),
@@ -141,7 +152,7 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
         : group.defaultResponder.kind === "auto" && group.defaultResponder.fallbackBotId && !memberIds.includes(group.defaultResponder.fallbackBotId)
           ? { kind: "auto" as const } : group.defaultResponder,
       activeTask: group.threadId,
-      tasks: history(group).map((task, index) =>
+      tasks: history(group, true).map((task, index) =>
         group.dm && index === 0 && typeof group.turnTimeoutMinutes === "number"
           ? { ...task, turnTimeoutMinutes: group.turnTimeoutMinutes }
           : task,
@@ -168,7 +179,7 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
       ...(bot.toolScope !== undefined ? { toolScope: structuredClone(bot.toolScope) } : {}),
       memory: options.memory && !options.memory(bot.id) ? undefined : memoryFor(bot.id, options.scrub),
       ...(() => {
-        const tasks = history(bot);
+        const tasks = history(bot, false);
         return { activeTask: tasks.some((task) => task.key === bot.threadId) ? bot.threadId : tasks[0]!.key, tasks };
       })(),
     })),
@@ -257,7 +268,9 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
       // about who wrote it restores under the neutral label, never under a
       // person's name (a bot conversation keeps its own reading: its user
       // lines are the owner's).
-      ...(message.sender ? { sender: message.sender } : room && message.role === "user" ? { sender: { name: RESTORED_AUTHOR_UNKNOWN } } : {}),
+      // A line from outside keeps its writer's name alone, behind its origin.
+      ...(isOutsideLine(message) ? { sender: { name: lineAuthorName(message)! } }
+        : message.sender ? { sender: message.sender } : room && message.role === "user" ? { sender: { name: RESTORED_AUTHOR_UNKNOWN } } : {}),
       peerPost: message.peerPost,
       ...(message.unproven ? writtenOf(message) : {}),
     }));

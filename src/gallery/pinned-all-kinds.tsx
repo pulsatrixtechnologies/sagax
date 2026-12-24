@@ -18,6 +18,13 @@
  * form now carries the widget row the conversation draws (a checklist with
  * its two actions): the pinned card draws it, never words and a text box.
  * qchecklist | qform | qchoice: a question card of that kind, pinned.
+ * qfacts (#10167): an ask_choice question that holds no turn, with the
+ * bot's facts and each option's detail, pinned on its OptionCard.
+ * qfailed (#10167): a multi-select question; with &fail=1 the store answers
+ * every send with an error, so the card draws its failure line and keeps
+ * the checked picks.
+ * qsteps (#10167): a two-step form whose rows name no chip label; the step
+ * chips and the wizard's hint are its subject.
  * asked (D-20261210-019): the conversation of the bot that handed the work
  * over (Kiro), when both bots are the same person's: the parked work's
  * input request alone, answered in place, and pinned.
@@ -74,9 +81,16 @@ const orla = { id: "bot-orla", name: "Orla", color: "violet", threadId: "thread-
 const kiro = { id: "bot-kiro", name: "Kiro", color: "blue", threadId: "thread-main", messages: [], tasks: [] } as unknown as Bot;
 // the conversation's bot: Kiro's own when it handed the work over (asked)
 const bot = which === "asked" ? kiro : orla;
+// #10167: &fail=1 answers every send with an error, so a card draws its
+// failure line and keeps its picks (question.answerFailed)
+const failAnswers = params.get("fail") === "1";
 const store = {
   state: { bots: [orla, kiro], instances: [], groups: [], routines: [] },
-  dispatch: (action: unknown) => { window.__decisions.push(action); },
+  dispatch: (action: unknown) => {
+    window.__decisions.push(action);
+    const withError = action as { onError?: (why: string) => void } | null;
+    if (failAnswers && typeof withError?.onError === "function") withError.onError("gallery: the answer did not go through");
+  },
   flushBotPatches: async () => null,
 } as unknown as ReturnType<typeof useStore>;
 
@@ -113,7 +127,7 @@ const briefOffer = {
     : { title: "Keep today's brief?", subtitle: "Today's brief was on by default, without you choosing it: I stopped it. If you say yes, I send it to you every day at 08:00, as one of my routines, which you can pause, edit or delete.", options: ["Yes", "Not now"], proactiveProposal: { id: "proposal-brief" } },
 } as unknown as Message;
 
-const current = which === "offer" || which === "form" || which.startsWith("q") ? [] : which === "asked" ? [inputRequest] : [handoff, inputRequest];
+const current = which === "offer" || which === "form" || which === "consent" || which.startsWith("q") ? [] : which === "asked" ? [inputRequest] : [handoff, inputRequest];
 const earlier = which === "two" ? [oldChoice] : which === "approval" ? [oldApproval] : which === "offer" ? [briefOffer] : [];
 const hidden = pending.inputRequestsDrawnElsewhere(current);
 
@@ -158,6 +172,48 @@ const formItem: ServedWaitingItem = {
   message: { id: "m-form", role: "bot", kind: "widget", at: now - 11 * 3_600_000, text: fr ? "Brouillons de ce soir" : "Tonight's drafts", widget: { v: 1, root: checklistTree.value } },
 };
 
+// #10167: a meeting's consent request, as the server lists it (an approval
+// kind, answered on its own card): the pinned card draws it with its buttons
+const consentMessage = which === "consent" ? ({
+  id: "m-consent", role: "bot", kind: "options", at: now - 600_000, text: "", from: { botId: bot.id, name: bot.name, color: "violet" },
+  card: fr
+    ? { title: "Rejoindre la réunion", subtitle: "Standup d'équipe", options: ["Rejoindre et prendre des notes", "Pas cette fois"], requestId: "req-consent", tool: "join_meeting", meetingRequest: { requestId: "req-consent", botId: bot.id, threadId: "thread-main", provider: "google-meet", url: "https://meet.example/abc-def-ghi", code: "abc-def-ghi", displayName: "Orla", reason: "Pour prendre des notes du standup.", supported: true, status: "pending" } }
+    : { title: "Join the meeting", subtitle: "Team standup", options: ["Join and take notes", "Not this time"], requestId: "req-consent", tool: "join_meeting", meetingRequest: { requestId: "req-consent", botId: bot.id, threadId: "thread-main", provider: "google-meet", url: "https://meet.example/abc-def-ghi", code: "abc-def-ghi", displayName: "Orla", reason: "To take notes at the standup.", supported: true, status: "pending" } },
+} as unknown as Message) : undefined;
+
+// #10167: questions of the capture cases, as ask_choice questions (no
+// questionRequest parse: these rows carry what the case is about)
+const askExtra: Record<string, unknown[]> = {
+  qchoice: [{ question: fr ? "Je mets en pause les deux webhooks ?" : "Do I pause the two webhooks?", options: [{ label: "Pause" }, { label: fr ? "Garder" : "Keep" }] }],
+  qfailed: [{ question: fr ? "Quels checks je lance avant la fusion ?" : "Which checks do I run before merging?", multiSelect: true, options: [{ label: "Lint" }, { label: fr ? "Tests unitaires" : "Unit tests" }] }],
+  qsteps: [
+    { question: fr ? "Quelle salle ?" : "Which room?", kind: "choice", options: [{ label: fr ? "Nord" : "North" }, { label: fr ? "Sud" : "South" }] },
+    { question: fr ? "À quelle heure ?" : "At what time?", kind: "choice", options: [{ label: "9 h 00" }, { label: "10 h 00" }] },
+  ],
+};
+
+// #10167: a question that holds no turn (no requestId, no questionRequest):
+// the pinned card draws it as its OptionCard, with the facts and the details
+const factsMessage = which === "qfacts" ? ({
+  id: "m-facts", role: "bot", kind: "options", at: now - 600_000, text: "", from: { botId: bot.id, name: bot.name, color: "violet" },
+  card: {
+    title: fr ? "Choisis une région" : "Pick a region",
+    subtitle: fr ? "Où doit vivre le seau des brouillons ?" : "Where should the drafts bucket live?",
+    options: ["us-east-1", "eu-west-1"],
+    details: [fr ? "La région la moins chère" : "The cheapest region", fr ? "La plus proche de toi" : "The closest one to you"],
+    facts: [
+      { label: fr ? "Budget" : "Budget", value: "120 USD" },
+      { label: fr ? "Latence" : "Latency", value: "40 ms" },
+    ],
+    requestType: "question",
+  },
+} as unknown as Message) : undefined;
+const factsItem: ServedWaitingItem | undefined = factsMessage && {
+  id: "facts:m-facts", kind: "question", botId: bot.id, botName: bot.name, threadId: "thread-main", messageId: "m-facts",
+  at: now - 600_000, ageMs: 600_000, options: [], answerWith: "text", freeText: true, skippable: true,
+  title: (factsMessage.card as { title: string }).title, text: "", message: factsMessage,
+};
+
 // a question card of a given kind, pinned
 const askKinds: Record<string, unknown> = {
   qchoice: { question: fr ? "Je mets en pause les deux webhooks ?" : "Do I pause the two webhooks?", options: [{ label: "Pause" }, { label: fr ? "Garder" : "Keep" }] },
@@ -166,12 +222,12 @@ const askKinds: Record<string, unknown> = {
     items: [{ label: fr ? "Notes de version de Nimbus 2.4" : "Release notes for Nimbus 2.4" }, { label: fr ? "Fil sur la rencontre acme" : "Thread about the acme meetup" }, { label: fr ? "Réponse sur le mode hors ligne" : "Reply about offline mode" }],
     actions: [fr ? "Publier la sélection" : "Post selected", fr ? "Passer ce soir" : "Skip tonight"] },
 };
-const askParsed = which === "qchoice"
-  ? { ok: true as const, value: { questions: [{ question: (askKinds.qchoice as { question: string }).question, options: (askKinds.qchoice as { options: Array<{ label: string }> }).options }] } }
+const askParsed = askExtra[which]
+  ? { ok: true as const, value: { questions: askExtra[which] as never } }
   : askKinds[which] ? parseAskChoiceInput(askKinds[which]) : undefined;
 const askMessage = askParsed?.ok && "value" in askParsed ? ({
   id: "m-ask", role: "bot", kind: "options", at: now - 600_000, text: "", from: { botId: bot.id, name: bot.name, color: "violet" },
-  card: { title: (askKinds[which] as { title?: string }).title ?? "", subtitle: "", options: [], requestId: "req-ask", requestType: "question", questionRequest: { version: 1, questions: askParsed.value.questions } },
+  card: { title: (askKinds[which] as { title?: string } | undefined)?.title ?? "", subtitle: "", options: [], requestId: "req-ask", requestType: "question", questionRequest: { version: 1, questions: askParsed.value.questions } },
 } as unknown as Message) : undefined;
 
 // the hand-off's card and its input request are one ask: one item
@@ -180,6 +236,8 @@ const servedItems: ServedWaitingItem[] = [
   ...current.filter((message) => !hidden.has(message.id)).map((message) => served(message, "thread-main")),
   ...(which === "unknown" ? [unknownItem] : []),
   ...(which === "form" ? [formItem] : []),
+  ...(consentMessage ? [served(consentMessage, "thread-main")] : []),
+  ...(factsItem ? [factsItem] : []),
   ...(askMessage ? [served(askMessage, "thread-main")] : []),
 ].sort((x, y) => x.at - y.at);
 
@@ -204,7 +262,15 @@ function Gallery() {
             <TopicDivider task={{ threadId: "thread-main", title: fr ? "Migration" : "Migration", createdAt: now - DAY }} />
           </>
         )}
-        {which === "form" || which.startsWith("q") ? (
+        {which === "consent" ? (
+          <Bubble>{fr ? "Orla : je veux prendre des notes au standup." : "Orla: I would like to take notes at the standup."}</Bubble>
+        ) : which === "qfacts" ? (
+          <Bubble>{fr ? "Orla : il me faut une région pour le seau des brouillons." : "Orla: I need a region for the drafts bucket."}</Bubble>
+        ) : which === "qfailed" ? (
+          <Bubble>{fr ? "Orla : je liste les checks avant de fusionner." : "Orla: I list the checks before merging."}</Bubble>
+        ) : which === "qsteps" ? (
+          <Bubble>{fr ? "Orla : deux réponses pour réserver la salle." : "Orla: two answers to book the room."}</Bubble>
+        ) : which === "form" || which.startsWith("q") ? (
           <Bubble>{fr ? "Orla : la routine du soir a préparé tes brouillons." : "Orla: the evening routine prepared your drafts."}</Bubble>
         ) : which === "offer" ? (
           <Bubble>{fr ? "Orla : la migration du siège est terminée." : "Orla: the head office migration is done."}</Bubble>

@@ -38,8 +38,13 @@ export function claimRecallCrossings(roomThreadId: string, sources: readonly str
   return { threadIds, count };
 }
 
-/** The chip's text. Says what crossed, not that anything went wrong. */
-export function recallCrossingLabel(botName: string, count: number): string {
+/** The chip's text. Says what crossed, not that anything went wrong.
+ * `language` is the room's person's app language; a French one gets the
+ * French line (#10231). */
+export function recallCrossingLabel(botName: string, count: number, language?: string): string {
+  if ((language ?? "").toLowerCase().startsWith("fr")) {
+    return `${botName} a rappelé ${count} message${count === 1 ? "" : "s"} de sa discussion privée avec toi`;
+  }
   return `${botName} recalled ${count} message${count === 1 ? "" : "s"} from its private chat with you`;
 }
 
@@ -49,7 +54,11 @@ export function forgetRecallCrossings(roomThreadId?: string): void {
   else announced.delete(roomThreadId);
 }
 
-/** The chip for a recent-work brief that named private chats in a room. */
-export function briefCrossingLabel(botName: string, count: number): string {
+/** The chip for a recent-work brief that named private chats in a room.
+ * `language` follows the same rule as `recallCrossingLabel` (#10231). */
+export function briefCrossingLabel(botName: string, count: number, language?: string): string {
+  if ((language ?? "").toLowerCase().startsWith("fr")) {
+    return `Le bilan récent de travail de ${botName} couvre ${count} discussion${count === 1 ? "" : "s"} privée${count === 1 ? "" : "s"} avec toi`;
+  }
   return `${botName}'s recent-work brief covers ${count} private chat${count === 1 ? "" : "s"} with you`;
 }

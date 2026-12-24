@@ -20,3 +20,14 @@ French, 390 and 1440 px wide.
 Both sides were captured with `scripts/capture/french-card-words.mjs`: the
 `before` run from a detached worktree of `origin/main`, the `after` run from
 the change branch.
+
+Cited captures in this folder (`docs/screenshots/french-card-words-10382`):
+
+- `fact-labels-390-before.png`
+- `fact-labels-390-after.png`
+- `fact-labels-1440-before.png`
+- `fact-labels-1440-after.png`
+- `upload-reason-390-before.png`
+- `upload-reason-390-after.png`
+- `upload-reason-1440-before.png`
+- `upload-reason-1440-after.png`

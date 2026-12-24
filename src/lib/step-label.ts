@@ -623,7 +623,7 @@ export function stepLabel(tool: StepTool, nameOf?: StepNameOf, live?: boolean): 
   return readStep(tool, nameOf, live).label;
 }
 
-/** A quiet duration: "2s", "1m 05s"; under a second reads "<1s". */
+/** A quiet duration: "2 s", "1 m 05 s"; under a second reads "<1 s". */
 export function stepDuration(ms: number | undefined): string | undefined {
   if (ms === undefined || !Number.isFinite(ms) || ms < 0) return undefined;
   if (ms < 1_000) return t("step.duration.underSecond");

@@ -189,7 +189,7 @@ function opensNewRequest({ read, line, index }: Opening, turn: any): boolean {
   if (turn.userMessage && (!line.queueId || line.steered || line.peerAsk)) return false;
   if (answersConfined(read, line, index)) return false;
   const from = lastAnswer(read, index);
-  return from === null || read.path.some((message, at) => at < index && message.role !== "user" && message.at > from);
+  return from === null || read.path.some((message, at) => at < index && message.role === "bot" && message.at > from);
 }
 
 /** What `botmailConfined.opening` says is not on the line yet. */

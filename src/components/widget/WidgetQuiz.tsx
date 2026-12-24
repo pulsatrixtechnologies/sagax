@@ -38,11 +38,27 @@ export function WidgetQuiz({ botId, threadId, messageId, payload, fallback }: {
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
+  // issue 10168: the button that answered (or moved on) leaves the card, which
+  // would drop keyboard focus on the page: the next control of the quiz
+  // takes it. Only for a person who was on the quiz when they pressed.
+  const box = useRef<HTMLElement | null>(null);
+  const hadFocus = useRef(false);
+  const step = view?.step;
+  const answeredSoFar = view?.answers.length;
+  useEffect(() => {
+    if (!hadFocus.current) return;
+    hadFocus.current = false;
+    const active = document.activeElement;
+    if (active && active !== document.body && !box.current?.contains(active)) return;
+    box.current?.querySelector<HTMLButtonElement>("[data-quiz-next], [data-quiz-review-toggle], [data-ask-choice]:not(:disabled)")?.focus();
+  }, [step, answeredSoFar]);
   if (!view) return <p className="whitespace-pre-wrap text-ink">{fallback}</p>;
   const total = view.questions.length;
   const answered = view.answers.length;
   const score = quizScore(view.answers);
   const done = view.step >= total;
+  const question = view.questions[view.step]!;
+  const given = view.step < answered ? view.answers[view.step] : undefined;
 
   const send = (ref: QuizRef, values: Record<string, string | boolean>) => {
     if (busy.current) return;
@@ -52,6 +68,7 @@ export function WidgetQuiz({ botId, threadId, messageId, payload, fallback }: {
     busy.current = true;
     setPending(ref);
     setProblem(undefined);
+    hadFocus.current = Boolean(box.current?.closest("[data-question-sheet], [data-quiz]")?.contains(document.activeElement));
     void sendWidgetAction({ botId, threadId, messageId, ref, rev: payload.rev ?? 0, values, sendId }).then((result) => {
       busy.current = false;
       if (!mounted.current) return;
@@ -71,7 +88,7 @@ export function WidgetQuiz({ botId, threadId, messageId, payload, fallback }: {
 
   if (done) {
     return (
-      <section data-widget={messageId} data-quiz="done" aria-label={view.title ?? t("quiz.aria")} className={cn(frame, "p-3")}>
+      <section ref={(node) => { box.current = node; }} data-widget={messageId} data-quiz="done" aria-label={view.title ?? t("quiz.aria")} className={cn(frame, "p-3")}>
         {heading}
         <p role="status" className="text-[15px] font-semibold text-ink">{t("quiz.finalScore", { score, total })}</p>
         <button type="button" onClick={() => setReviewing((open) => !open)} aria-expanded={reviewing} data-quiz-review-toggle=""
@@ -100,8 +117,6 @@ export function WidgetQuiz({ botId, threadId, messageId, payload, fallback }: {
     );
   }
 
-  const question = view.questions[view.step]!;
-  const given = view.step < answered ? view.answers[view.step] : undefined;
   const choices = question.options.map((label, index) => ({ label, id: String(index) }));
   const picked = given ? [...new Set([String(given.choice), String(given.right)])] : [];
   const last = view.step === total - 1;
@@ -113,7 +128,7 @@ export function WidgetQuiz({ botId, threadId, messageId, payload, fallback }: {
       settled={given !== undefined}
       onKeyDown={given || pending ? undefined : sheetKeyHandler(choices.length, (index) => send("answer", { question: String(view.step), choice: String(index) }))}
     >
-      <div data-widget={messageId} data-quiz="question" data-quiz-state={given ? "answered" : "open"} aria-busy={pending !== undefined || undefined}>
+      <div ref={(node) => { box.current = node; }} data-widget={messageId} data-quiz="question" data-quiz-state={given ? "answered" : "open"} aria-busy={pending !== undefined || undefined}>
         {heading}
         <SheetChoices
           choices={choices}

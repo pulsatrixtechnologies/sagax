@@ -38,6 +38,13 @@ describe("rich table rendering", () => {
     expect(one).toContain("1 row");
     expect(one).not.toContain("1 rows");
   });
+  it("gives the full screen button a target of at least 24 px (#10175)", () => {
+    setLocale("en");
+    const html = renderToStaticMarkup(createElement(ChatMarkdown, { text: "| ID |\n| --- |\n| 1 |" }));
+    const button = html.match(/<button[^>]*aria-label="Open the table in full screen"[^>]*>/)?.[0] ?? "";
+    expect(button).toContain("min-h-6");
+    expect(button).toContain("min-w-6");
+  });
   it("bounds the DOM for a large table", () => {
     const html = renderToStaticMarkup(createElement(RichTable, { columns: [{ text: "ID" }], rows: Array.from({ length: 5000 }, (_, i) => [{ text: String(i) }]) }));
     expect(html).toContain('aria-rowcount="5001"');

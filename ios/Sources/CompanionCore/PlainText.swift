@@ -56,6 +56,28 @@ public enum PlainText {
         return collapse(text)
     }
 
+    /// An extract cut out of the middle of a message ("…"): what the cut left
+    /// of a link or of a table reads as its words too. Only the edge that was
+    /// cut is touched, the rest keeps the rules of a whole message.
+    public static func fromExtract(_ raw: String) -> String {
+        var text = raw
+        if text.hasPrefix("…") {
+            // "…the supplier's page](https://example.com/page) and"
+            text = replace(text, #"^(…[^\[\]\n]*)\]\((?:[^()\s]|\([^)\s]*\))*\)"#) { $0[1] }
+        }
+        if text.hasSuffix("…") {
+            // "on [the supplier's page](https://exam…" and "on [the supp…"
+            text = replace(text, #"!?\[([^\[\]\n]*)\]\([^()\s]*…$"#) { $0[1] + "…" }
+            text = replace(text, #"!?\[([^\[\]\n]*…)$"#) { $0[1] }
+            // "the budget: | Item | Plan…", cut before the line that says it is
+            // a table; a pipe inside a sentence or a command stays
+            text = replace(text, #"(^|[.:!?*_\n])([ \t]*)\|[ \t]*([^|\n]+(?:\|[^|\n]*)+)…$"#) { groups in
+                groups[1] + " " + cells(groups[3]).filter { !$0.isEmpty }.joined(separator: ", ") + "…"
+            }
+        }
+        return from(markdown: text)
+    }
+
     /// A banner body as plain words, line by line: the server joins the
     /// question and its detail with a newline, and that break stays.
     public static func bannerLines(_ raw: String) -> String {

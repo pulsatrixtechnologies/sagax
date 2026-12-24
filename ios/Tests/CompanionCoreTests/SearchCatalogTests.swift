@@ -134,6 +134,20 @@ final class SearchCatalogTests: XCTestCase {
         XCTAssertEqual(String(stale.snippet[whole]), "budget")
     }
 
+    /// The server cuts an extract anywhere, a link or a table included.
+    func testAnExtractCutInsideItsMarkdownReadsAsWords() {
+        XCTAssertEqual(hit("…e du fournisseur](https://example.com/fournisseur) et dans `budget-t4.csv`.", start: 0, length: 0).plainSnippet,
+                       "…e du fournisseur et dans budget-t4.csv.")
+        XCTAssertEqual(hit("Le budget sur [la page du fournisseur](https://exam…", start: 3, length: 6).plainSnippet,
+                       "Le budget sur la page du fournisseur…")
+        XCTAssertEqual(hit("Le budget sur [la page du four…", start: 3, length: 6).plainSnippet, "Le budget sur la page du four…")
+        XCTAssertEqual(hit("Voici **le budget**, *à jour* : | Poste | Budget prévu | Dép…", start: 9, length: 6).plainSnippet,
+                       "Voici le budget, à jour : Poste, Budget prévu, Dép…")
+        // a bracket, a pipe or a whole link that nothing cut stays as written
+        XCTAssertEqual(hit("…le budget [1] et cat a | grep b | wc…", start: 3, length: 6).plainSnippet, "…le budget [1] et cat a | grep b | wc…")
+        XCTAssertEqual(hit("…voir [la page](https://example.com/a) du budget", start: 41, length: 6).plainSnippet, "…voir la page du budget")
+    }
+
     func testDesktopComposeListsPeopleAfterTheBotsInBrowseModeOnly() {
         let bots = [bot("a", name: "Aurora")]
         XCTAssertEqual(

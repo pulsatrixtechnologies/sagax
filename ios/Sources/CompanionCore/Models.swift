@@ -1845,7 +1845,7 @@ public struct SearchHit: Codable, Hashable, Identifiable, Sendable {
     public var plainSnippet: String {
         let key = snippet as NSString
         if let kept = Self.plainSnippets.object(forKey: key) { return kept as String }
-        let plain = PlainText.from(markdown: snippet)
+        let plain = PlainText.fromExtract(snippet)
         let shown = plain.isEmpty ? snippet : plain
         Self.plainSnippets.setObject(shown as NSString, forKey: key)
         return shown

@@ -163,15 +163,29 @@ describe("the outgoing-address guard on the site mark (#10491)", () => {
 });
 
 describe("what is kept is bounded (#10491)", () => {
-  it("keeps no icon over the per-icon cap, and keeps one under it", async () => {
-    const big = picture(Buffer.alloc(200 * 1024, 7));
-    const small = picture(Buffer.alloc(100 * 1024, 7));
+  it("keeps no icon over the per-icon cap, and keeps the largest one seen in the wild", async () => {
+    const big = picture(Buffer.alloc(256 * 1024 + 1, 7));
+    const wild = picture(Buffer.alloc(205_556, 7)); // the largest favicon seen on a real domain
     const { open } = transport({
       "https://notes.example.test/favicon.ico": () => big,
-      "https://mcp.notion.com/favicon.ico": () => small,
+      "https://mcp.notion.com/favicon.ico": () => wild,
     });
     expect(await siteIcon("notes.example.test", { transport: open, resolver: resolver() })).toBeNull();
     expect(await siteIcon("mcp.notion.com", { transport: open, resolver: resolver() })).toMatchObject({ type: "image/png" });
+  });
+
+  it("finds the icon of a home page over a megabyte, reading only its beginning", async () => {
+    const early = `<html><head><link rel="icon" href="/i.png"></head>${"x".repeat(2 * 1024 * 1024)}`;
+    const late = `<html><head>${"x".repeat(300_000)}<link rel="icon" href="/i.png"></head></html>`;
+    const { open } = transport({
+      "https://notes.example.test/": () => reply(200, { "content-type": "text/html", "content-length": String(early.length) }, early),
+      "https://gone.example.test/": () => reply(200, { "content-type": "text/html", "content-length": String(late.length) }, late),
+      "https://notes.example.test/i.png": picture,
+    });
+    // the page is never refused for its size: the icon link in its first
+    // 200 000 characters is found; one past them is not
+    expect(await siteIcon("notes.example.test", { transport: open, resolver: resolver() })).toMatchObject({ type: "image/png" });
+    expect(await siteIcon("gone.example.test", { transport: open, resolver: resolver() })).toBeNull();
   });
 
   it("evicts the oldest marks when the kept bytes pass the budget", async () => {

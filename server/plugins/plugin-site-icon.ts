@@ -28,16 +28,19 @@ export interface SiteIcon {
 // no image/svg+xml: the server hands the bytes back same-origin, and a third
 // party's svg runs script in the app's origin when opened directly (#10466 review).
 const KEEPABLE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/x-icon", "image/vnd.microsoft.icon", "image/avif"]);
-// a favicon is a few KiB; the largest one worth keeping is this (#10491).
-const MAX_ICON_BYTES = 128 * 1024;
+// a favicon is a few KiB; the largest one seen in the wild is ~200 KiB, so
+// the cap leaves room above it (#10491, raised by the #10498 rework).
+const MAX_ICON_BYTES = 256 * 1024;
 // the most mark bytes kept in memory at once, every domain together (#10491).
 const KEEP_BUDGET_BYTES = 8 * 1024 * 1024;
 const FETCH_TIMEOUT_MS = 4_000;
 const KEEP_MS = 24 * 60 * 60_000;
 const KEEP_MISS_MS = 10 * 60_000;
 const MAX_DOMAINS = 400;
-// a home page is read far enough to find the icon it names, no more.
-const PAGE_MAX_BYTES = 1024 * 1024;
+// a home page is never refused for its size: only its first bytes are read,
+// far more than the 200 000 first characters the icon links are looked for
+// in (#10498 rework).
+const PAGE_HEAD_BYTES = 1024 * 1024;
 
 interface Kept {
   at: number;
@@ -82,6 +85,21 @@ async function readBounded(body: Readable, maxBytes: number): Promise<Buffer | n
   return Buffer.concat(chunks);
 }
 
+/** The body's first bytes, up to the cap, whatever the page's size: the rest
+ * is dropped (the connection goes with it). A megabyte of bytes is always at
+ * least 200 000 characters in any encoding. */
+async function readPrefix(body: Readable, maxBytes: number): Promise<Buffer> {
+  const chunks: Buffer[] = [];
+  let total = 0;
+  for await (const chunk of body) {
+    chunks.push(chunk as Buffer);
+    total += (chunk as Buffer).length;
+    if (total >= maxBytes) break;
+  }
+  body.destroy();
+  return Buffer.concat(chunks);
+}
+
 interface FetchOptions {
   transport?: DownloadTransport;
   resolver?: MediaProxyResolver;
@@ -117,7 +135,8 @@ async function namedIcon(domain: string, options: FetchOptions): Promise<SiteIco
   let html: string;
   try {
     const home = `https://${domain}/`;
-    const result = await guardedFetch(home, { ...options, maxBytes: PAGE_MAX_BYTES, timeoutMs: FETCH_TIMEOUT_MS, headers: PAGE_HEADERS });
+    // no size refusal for the page: only its first bytes are read below.
+    const result = await guardedFetch(home, { ...options, maxBytes: Number.MAX_SAFE_INTEGER, timeoutMs: FETCH_TIMEOUT_MS, headers: PAGE_HEADERS });
     if (result.status < 200 || result.status >= 300 || !onOwnNames(home, result.url.href, domain)) {
       result.body.resume();
       return null;
@@ -127,7 +146,7 @@ async function namedIcon(domain: string, options: FetchOptions): Promise<SiteIco
       result.body.resume();
       return null;
     }
-    html = (await readBounded(result.body, PAGE_MAX_BYTES))?.toString("utf8").slice(0, 200_000) ?? "";
+    html = (await readPrefix(result.body, PAGE_HEAD_BYTES)).toString("utf8").slice(0, 200_000);
   } catch {
     return null;
   }

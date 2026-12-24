@@ -1,26 +1,32 @@
-// The guarded https fetch behind the server's outgoing fetches: one function
-// every hop goes through, so no caller holds a second copy of the address
-// rule (#10491). The confined data_load download (server/data/download.ts)
-// and the plugin site mark (server/plugins/plugin-site-icon.ts) both call
-// guardedFetch: the destination guard (server/media/media-proxy-guard.ts)
-// checks every address the name resolves to before the request, the socket
-// connects to the address that was checked (a `lookup` hook, so a rebinding
-// DNS cannot answer differently), redirects are followed by hand (each hop
-// checked before its request) and only over https, and the body is capped in
-// bytes. Errors name the host only, never the path, the query or a token.
+// The guarded https fetch of the plugin site mark (server/plugins/
+// plugin-site-icon.ts, #10491): the same building blocks as the confined
+// data_load download (server/data/download.ts, whose exact behavior this
+// module must not change, #10498 rework), used as they are there: the
+// destination guard (server/media/media-proxy-guard.ts) checks every address
+// the name resolves to before the request, the socket connects to the
+// address that was checked through the download's own pinnedLookup (so a
+// rebinding DNS cannot answer differently), redirects are followed by hand
+// (each hop checked before its request) and only over https, and the body is
+// capped in bytes. On top, an address this machine's own interface holds is
+// refused (server/browser/egress/policy.ts classes it "this-machine": a
+// public address the server itself answers on is its own door, never a site
+// to fetch). Errors name the host only, never the path, the query or a
+// token.
 import type { IncomingHttpHeaders } from "node:http";
 import { request as httpsRequest } from "node:https";
-import type { LookupFunction } from "node:net";
 import type { Readable } from "node:stream";
 
+import { addressClass, ownAddresses } from "../browser/egress/policy.ts";
 import {
   MediaProxyBlockedError,
   checkMediaDestination,
+  defaultMediaProxyResolver,
   parseMediaProxyAllowList,
   type MediaProxyPolicy,
   type MediaProxyResolver,
   type ResolvedAddress,
 } from "../media/media-proxy-guard.ts";
+import { pinnedLookup } from "./download.ts";
 
 /** One response as a guarded fetch reads it: a status, headers and the body. */
 export type DownloadResponse = Readable & { statusCode?: number; headers: IncomingHttpHeaders };
@@ -29,16 +35,9 @@ export type DownloadResponse = Readable & { statusCode?: number; headers: Incomi
  * the caller's headers when it has any. */
 export type DownloadTransport = (target: URL, address: ResolvedAddress, signal: AbortSignal, headers?: Record<string, string>) => Promise<DownloadResponse>;
 
-/** The socket's DNS answer is the address the guard checked, and only it. */
-export function pinnedLookup(pinned: ResolvedAddress): LookupFunction {
-  return (_hostname, options, callback) => {
-    if (options.all) (callback as unknown as (error: null, addresses: ResolvedAddress[]) => void)(null, [pinned]);
-    else callback(null, pinned.address, pinned.family);
-  };
-}
-
-/** One https GET, connected to the checked address. TLS still verifies the
- * certificate against the URL's host name. */
+/** One https GET, connected to the checked address (the download's own
+ * pinnedLookup, so the socket cannot ask DNS a second time). TLS still
+ * verifies the certificate against the URL's host name. */
 export const httpsDownloadTransport: DownloadTransport = (target, address, signal, headers) =>
   new Promise<DownloadResponse>((resolve, reject) => {
     const req = httpsRequest(
@@ -70,6 +69,18 @@ export class GuardedBodyTooLargeError extends Error {
     this.name = "GuardedBodyTooLargeError";
     this.host = host;
     this.maxBytes = maxBytes;
+  }
+}
+
+/** The name resolved to an address this machine's own interface holds: a
+ * public address the server itself answers on is its own door, never a site
+ * to fetch (#10498 rework). */
+export class GuardedOwnAddressError extends Error {
+  readonly host: string;
+  constructor(host: string) {
+    super(`the name ${host} resolves to an address of this machine`);
+    this.name = "GuardedOwnAddressError";
+    this.host = host;
   }
 }
 
@@ -128,6 +139,7 @@ function headerValue(value: string | string[] | undefined): string | undefined {
  * refused before the body is read (the caller caps what it streams). Throws
  * MediaProxyBlockedError for a refused destination (scheme, port, unresolved,
  * private, loopback, link-local, metadata, reserved, too many redirects),
+ * GuardedOwnAddressError for an address of this machine's own interfaces,
  * GuardedBodyTooLargeError over the cap, GuardedTransportError for a failed
  * connection, and a plain Error for a redirect without a usable destination.
  * A non-2xx status comes back as the result: the caller reads `status`.
@@ -147,10 +159,25 @@ export async function guardedFetch(source: string | URL, options: GuardedFetchOp
   } catch {
     throw new Error("That is not a valid address.");
   }
+  const own = ownAddresses();
+  const resolved: ResolvedAddress[] = [];
+  const tracked: MediaProxyResolver = async (hostname) => {
+    const found = await (resolver ?? defaultMediaProxyResolver)(hostname);
+    resolved.length = 0;
+    resolved.push(...found);
+    return found;
+  };
   for (let hop = 0; ; hop++) {
     const host = current.hostname;
     if (current.protocol !== "https:") throw new MediaProxyBlockedError("scheme", host);
-    const pinned = await checkMediaDestination(current, policy, resolver);
+    resolved.length = 0;
+    const pinned = await checkMediaDestination(current, policy, tracked);
+    // An address this machine's own interface holds is refused even when it
+    // is public: the address-class guard of the browsers (egress/policy.ts)
+    // classes it "this-machine" (#10498 rework).
+    for (const entry of [pinned, ...resolved]) {
+      if (addressClass(entry.address, own) === "this-machine") throw new GuardedOwnAddressError(host);
+    }
     signal?.throwIfAborted();
     let response: DownloadResponse;
     try {

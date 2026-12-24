@@ -32,7 +32,7 @@ import { featuredListing, featuredMatching, listingInRegion, type PluginListing,
 import { pluginIconDomain } from "../../shared/plugin-icon.ts";
 import { siteIcon, type SiteIcon } from "../plugins/plugin-site-icon.ts";
 // the known-domain check the icon route gates with, for its wiring (#10491)
-export { knownPluginIconDomains } from "../plugins/plugin-known-domains.ts";
+export { pluginIconDomainGate } from "../plugins/plugin-known-domains.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -47,11 +47,11 @@ export interface PluginRouteDeps {
     Promise<{ status: number; body: Record<string, unknown> }>;
   /** A domain's site mark (server/plugins/plugin-site-icon.ts). */
   siteMark?(domain: string): Promise<SiteIcon | null>;
-  /** Whether a domain is one the plugin catalog or an installed plugin names
-   * (server/plugins/plugin-known-domains.ts, #10491): the icon route
-   * answers only for those, so the server is never a favicon fetcher for an
-   * arbitrary domain. */
-  knownDomain: (domain: string) => boolean;
+  /** Whether a domain is one the page's rows can ask for (server/plugins/
+   * plugin-known-domains.ts, #10491: the shared sources, plus the caller's
+   * own products' console domains): the icon route answers only for those,
+   * so the server is never a favicon fetcher for an arbitrary domain. */
+  knownDomain: (domain: string, auth: RequestAuth) => Promise<boolean> | boolean;
 }
 
 /** The MCP server name a plugin is added under: its id, made safe. */
@@ -73,7 +73,7 @@ export function createPluginRoutes(deps: PluginRouteDeps): RouteHandler {
     if (path === "/api/plugins/icon") {
       if (method !== "GET") return json(res, 405, { error: "GET only" });
       const domain = pluginIconDomain(url.searchParams.get("domain") ?? "");
-      const icon = domain && deps.knownDomain(domain) ? await (deps.siteMark ?? siteIcon)(domain) : null;
+      const icon = domain && (await deps.knownDomain(domain, auth)) ? await (deps.siteMark ?? siteIcon)(domain) : null;
       if (!icon) return json(res, 404, { error: "no such icon" });
       res.writeHead(200, { "content-type": icon.type, "cache-control": "private, max-age=3600", "x-content-type-options": "nosniff" });
       res.end(icon.bytes);

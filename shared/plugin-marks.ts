@@ -41,6 +41,12 @@ const KNOWN_APPS: ReadonlyArray<[RegExp, string, string?]> = [
   [/^tailscale$/, "tailscale.com"],
 ];
 
+/** Every site the table above can name. An account connector row has only a
+ * name, so its site comes from this table alone; the server's known-domain
+ * set reads the same table (server/plugins/plugin-known-domains.ts), so the
+ * page and the server grow together when a row is added here. */
+export const KNOWN_APP_SITES: readonly string[] = KNOWN_APPS.map((entry) => entry[1]);
+
 /** MCP hosts that are not the provider's site (their favicon is a generic
  * globe), mapped to the site that has the logo. */
 const KNOWN_MCP_HOSTS: Readonly<Record<string, string>> = {

@@ -40,10 +40,11 @@ struct DuetPrimaryPage: View {
     private var holder: Bot? { bots.first { $0.chiefOfStaff == true } }
     private var picked: Bot? { bots.first { $0.id == pickedId } ?? holder ?? bots.first }
     private var departure: DuetDeparture? {
-        if case let .replace(departure) = request.purpose { return departure }
-        return nil
+        // read live: a bot can lose the role first and be archived a moment later
+        guard replaces, case let .missing(departure) = gate.primary(session) else { return nil }
+        return departure
     }
-    private var replaces: Bool { if case .replace = request.purpose { return true } else { return false } }
+    private var replaces: Bool { request.purpose == .replace }
 
     var body: some View {
         GeometryReader { geometry in

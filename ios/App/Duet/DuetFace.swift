@@ -5,7 +5,7 @@
 import CompanionCore
 import SwiftUI
 
-enum DuetMood: Equatable {
+enum DuetMood: String, Equatable {
     case idle, calm, thinking, tool, listening, speaking
 
     /// From what the bot does now: a call first, then its turn.

@@ -2974,7 +2974,7 @@
 /* The absolute call center cannot size the row. Keep the header's inset
    around CallBarRow and align the sidebar buttons with its center. */
 [data-chat-header-bar]:has([data-voice-pill]),
-.app-shell-row:has([data-call-bar-place="header"]) [data-sidebar-head] > div:has(button) {
+.app-shell-row:has([data-call-bar-place="header"]) [data-sidebar-head] > [data-sidebar-head-row]:has(button) {
   min-height: calc(68px + 2 * var(--call-header-pad));
 }
 @media (min-width: 1024px) {

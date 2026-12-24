@@ -47,7 +47,7 @@ export function DotsListHead({ onCompose }: { onCompose: () => void }) {
   const SearchIcon = search?.icon;
   const rows = list.filter((place) => place.id === "new").map((place) => ({ key: place.id, label: t(place.label), icon: place.icon, onSelect: () => openPlace(place, handlers, PLACE_CONTEXT) }));
   return (
-    <div data-dots-list-head="" className="px-3">
+    <div data-dots-list-head="" data-sidebar-head-row="" className="px-3">
       {/* the rail's window bar runs over this strip */}
       <div aria-hidden="true" className="h-(--app-topbar-height)" />
       <div className="window-no-drag flex h-10 items-center gap-1 pl-2">

@@ -1,7 +1,7 @@
 /** #9889: the floating approval of the grok layout, one compact line, for the
  * kinds of request it draws and those that keep the whole card. The reader has
  * scrolled up, so the transcript's own card is off screen. Not part of the
- * packaged app. ?lang=<code>&skin=<id>&width=N&layout=<id>&case=<kind>
+ * packaged app. ?lang=<code>&skin=<id>&width=N&height=N&layout=<id>&case=<kind>
  * &hidden=1 (the line hidden from Customize). Synthetic data only. */
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
@@ -23,6 +23,7 @@ const lang = params.get("lang") ?? "fr";
 await loadLocale(lang);
 const fr = lang === "fr";
 const width = Number(params.get("width") ?? 1440);
+const height = Number(params.get("height") ?? (width < 600 ? 844 : 900));
 const which = params.get("case") ?? "command";
 // stored before the app reads them: the layout worn and the line's Customize choice
 localStorage.setItem("sagax.interfaceLayout.v1", params.get("layout") ?? "grok");
@@ -48,7 +49,19 @@ const durable = { version: 1, requestId: "req-ap1", botId: bot.id, threadId: "th
 const review = fr
   ? "Action : créer une routine\nNom : Factures\nHoraire : à chaque courriel reçu\nIdentifiants et clés enregistrés : une fois confirmée.\n\nInstructions:\nClasse chaque facture."
   : "Action: Create routine\nName: Invoices\nSchedule: on each incoming email\nSaved logins and keys: once confirmed.\n\nInstructions:\nFile each invoice.";
+const paragraphs = Array.from({ length: 14 }, (_, index) => (fr
+  ? `Paragraphe ${index + 1} : voici une ligne du contenu synthétique à approuver avant l'envoi.`
+  : `Paragraph ${index + 1}: one line of synthetic content to approve before it is sent.`)).join("\n");
+const record = "[#48151](sagax://record/nimbus_desk/ticket/48151)";
+// a made-up token, spelled in two halves so no scanner reads one in this file
+const fakeToken = `ghp_${"A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"}`;
 const CASES: Record<string, Record<string, unknown>> = {
+  email: { tool: "mcp__mail__send_email", subtitle: fr ? "Envoyer un courriel" : "Send an email", toolInput: JSON.stringify({ to: "client@example.test", subject: fr ? "Rapport" : "Report", body: paragraphs }), allowSession: true },
+  write: { tool: "Write", subtitle: "/work/reports/summary.md", toolInput: JSON.stringify({ file_path: "/work/reports/summary.md", content: paragraphs }), allowSession: true },
+  reviewing: { tool: "Bash", subtitle: "npm publish", reviewing: true, allowSession: true },
+  record: { tool: "mcp__desk__add_note", subtitle: fr ? `Ajouter une note au billet ${record}` : `Add a note to ticket ${record}`, toolInput: JSON.stringify({ ticket: record, note: fr ? "Fait" : "Done" }), allowSession: true },
+  recordCommand: { tool: "Bash", subtitle: `desk close ${record}`, allowSession: true },
+  secret: { tool: "Bash", subtitle: `deploy --token ${fakeToken} --target staging`, allowSession: true },
   command: { tool: "Bash", subtitle: "rm -rf build && npm run deploy -- --target staging", held: fr ? "Attend à cause de ta règle." : "Waits because of your rule.", allowSession: true },
   flags: { tool: "mcp__repo__cleanup", subtitle: fr ? "Nettoyer le dépôt" : "Clean up the repository", toolInput: '{"force":true,"recursive":true,"dry_run":false,"limit":500}', allowSession: true },
   parallel: { tool: "mcp__files__write_file", subtitle: fr ? "Écrire le rapport" : "Write the report", toolInput: '{"file_path":"/work/reports/week.md"}', allowSession: true },
@@ -86,7 +99,7 @@ function Gallery() {
   const pinned = usePinnedWaiting(items, "thread-main", [], [pending], true);
   const bubble = (text: string) => <div key={text} className={`rounded-[18px] bg-card px-3 py-[7px] text-[13px] leading-5 text-ink ${CHAT_BUBBLE_WIDTH_CLASS.fit}`}>{text}</div>;
   return (
-    <div data-shot="chat" data-approval-column="" className="flex flex-col bg-canvas text-ink" style={{ width, height: width < 600 ? 844 : 900 }}>
+    <div data-shot="chat" data-approval-column="" className="flex flex-col bg-canvas text-ink" style={{ width, height }}>
       <div className="flex h-12 shrink-0 items-center border-b border-hairline px-4 text-[14px] font-semibold">Orla · Chief of Staff</div>
       <div className="relative min-h-0 flex-1">
         <div data-virtual-root="" className="h-full overflow-y-auto overscroll-y-contain px-4 pb-48">

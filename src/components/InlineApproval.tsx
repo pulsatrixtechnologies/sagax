@@ -156,10 +156,11 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
         // stay when the thread scrolls (#8500).
         <div data-approval-buttons="" inert={!canAnswer || covered} className={cn(
           !canAnswer && "invisible [&:not([inert])]:visible",
-          // over the composer the card scrolls: its answers stay at its foot
-          fallback && !line && "approval-float-fill sticky bottom-0 z-[1] shadow-[0_0.5rem_0_0_var(--color-composer)]",
+          // over the composer the card and the line scroll: their answers stay
+          // at the foot, in view without a scroll
+          fallback && "approval-float-fill sticky bottom-0 z-[1] shadow-[0_0.5rem_0_0_var(--color-composer)]",
           // the line's answers sit at its end, without the card's padding
-          line && "ms-auto max-w-full [&>div]:p-0 [&_[data-decision=deny]]:me-0 max-md:[&_[data-decision]]:px-2.5 max-md:[&_[data-always-allow]]:px-2.5 max-md:[&_[data-approval-actions]>div]:gap-1.5 max-md:[&_[data-approval-actions]_button]:text-[12px]",
+          line && "ms-auto max-w-full pt-1.5 [&>div]:p-0 [&_[data-decision=deny]]:me-0 max-md:[&_[data-decision]]:px-2.5 max-md:[&_[data-always-allow]]:px-2.5 max-md:[&_[data-approval-actions]>div]:gap-1.5 max-md:[&_[data-approval-actions]_button]:text-[12px]",
         )}>
           {heldXDraftOf(message)
             ? <div className="px-4 pb-3 pt-2"><XHeldDraft message={message} threadId={askedIn} requestId={requestId} onDecided={decided} onDecideFailed={failed} /></div>

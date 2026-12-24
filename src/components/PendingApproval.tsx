@@ -335,6 +335,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
             summary={summary}
             risk={view?.risk}
             command={commandLine}
+            tool={view ? view.tool ?? pending.tool : undefined}
             facts={view ? approvalFacts(view, commandLine) : []}
             aside={controls}
             onJump={line.onJump}
@@ -345,7 +346,10 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
               {pending.parallelTitle && <div data-approval-parallel={pending.threadId}>{t("approval.parallelTask", { title: pending.parallelTitle })}</div>}
               {heldRule && <div data-held-by-rule="">{heldRule.label} {heldRule.target}</div>}
               {heldNote && <div data-approval-held>{heldNote}</div>}
+              {card?.reviewing && !card.answered && <div data-auto-review="pending">{t("customRules.notice.reviewing")}</div>}
               {card?.customRule && <CustomRuleNoticeLine notice={card.customRule} botId={bot?.id} />}
+              {/* the server and the arguments, one press away as on the card */}
+              {view && (view.args || view.server) && <TechnicalDetails key={stepperKey(pending)} tool={view.tool ?? pending.tool} server={view.server} args={view.args} />}
             </>}
           />
         </div>

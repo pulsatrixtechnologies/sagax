@@ -184,7 +184,70 @@ describe("the floating approval in the grok layout", () => {
     ask({ tool: "mcp__repo__cleanup", subtitle: "Clean up the repository", toolInput: '{"force":true,"recursive":true,"dry_run":false,"limit":500}' });
     await mount();
     const facts = [...floating()!.querySelectorAll("[data-approval-fact]")].map((fact) => fact.textContent!.replace(/\s+/g, " ").trim());
-    expect(facts).toEqual(["· Force: true", "· Recursive: true", "· Dry run: false", "· Limit: 500"]);
+    expect(facts).toEqual(["Force: true", "Recursive: true", "Dry run: false", "Limit: 500"]);
+  });
+
+  const buttons = () => floating()!.querySelector<HTMLElement>("[data-approval-buttons]")!;
+  const content = () => floating()!.querySelector<HTMLElement>("[data-approval-line-content]")!;
+
+  it("bounds a long content with its line breaks, the answers at the foot and the whole of it behind the chevron", async () => {
+    const body = Array.from({ length: 40 }, (_, index) => `Paragraph ${index + 1} of the message.`).join("\n");
+    ask({ tool: "mcp__mail__send_email", subtitle: "Send an email", toolInput: JSON.stringify({ to: "client@example.test", subject: "Report", body }) });
+    await mount();
+    const value = [...content().querySelectorAll<HTMLElement>("[data-approval-fact]")].find((fact) => fact.textContent!.includes("Paragraph 40"))!;
+    expect(value.textContent).toContain(body);
+    expect(value.className).toContain("whitespace-pre-wrap");
+    // its own bounded scroll: the answers are not inside it, and stick under it
+    expect(content().className).toMatch(/max-h-\[[^\]]+\].*overflow-y-auto/);
+    expect(content().contains(buttons())).toBe(false);
+    expect(buttons().className).toContain("sticky bottom-0");
+    await click(floating()!.querySelector("[data-approval-line-fold]"));
+    expect(floating()!.hasAttribute("data-approval-line")).toBe(false);
+    expect(floating()!.textContent).toContain(body);
+  });
+
+  it("says an automatic review runs", async () => {
+    ask({ tool: "Bash", subtitle: "npm test", toolInput: undefined, reviewing: true });
+    await mount();
+    expect(floating()!.querySelector("[data-approval-line-head] [data-auto-review]")?.textContent).toBe(t("customRules.notice.reviewing"));
+  });
+
+  it("names the tool on the line and opens the server and arguments at one press, as the card does", async () => {
+    ask({ tool: "mcp__files__write_file", subtitle: "Write the report", toolInput: '{"file_path":"/work/reports/week.md"}' });
+    await mount();
+    expect(floating()!.querySelector("[data-approval-line-tool]")?.textContent?.trim()).toBe("Tool: write_file");
+    const details = () => floating()!.querySelector("[data-technical-details]")!;
+    expect(details().getAttribute("data-technical-details")).toBe("closed");
+    await click(details().querySelector("button"));
+    expect(details().textContent).toContain("files");
+    expect(details().querySelector("pre")?.textContent).toContain("/work/reports/week.md");
+    expect(floating()!.hasAttribute("data-approval-line")).toBe(true);
+  });
+
+  const link = (id: number) => `[#${id}](sagax://record/nimbus_desk/ticket/${id})`;
+
+  it.each([
+    ["the command", { tool: "Bash", subtitle: `close ${link(48151)}`, toolInput: undefined }, "[data-approval-command] + [data-card-record-refs]"],
+    ["an argument", { tool: "mcp__desk__add_note", subtitle: "Add a note", toolInput: JSON.stringify({ ticket: link(48151) }) }, "[data-approval-fact] [data-card-record-refs]"],
+    ["the summary", { tool: "mcp__desk__add_note", subtitle: `Add a note to ${link(48151)}`, toolInput: '{"note":"Done"}' }, "[data-approval-summary] [data-card-record-refs]"],
+  ])("offers the record named in %s as a chip that opens it, not the card", async (_name, card, chips) => {
+    ask(card);
+    await mount();
+    const scroll = vi.fn();
+    for (const node of [inThread()!, ...inThread()!.querySelectorAll<HTMLElement>("*")]) node.scrollIntoView = scroll;
+    const chip = content().querySelector(chips)?.querySelector("[data-card-record] > *");
+    expect(chip?.textContent).toContain("#48151");
+    await click(chip);
+    expect(scroll).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ type: "decideRequest" }));
+  });
+
+  it("never writes a secret of a long value on the line", async () => {
+    const secret = `ghp_${"A1b2C3d4E5f6G7h8I9j0".repeat(2).slice(0, 36)}`;
+    ask({ tool: "mcp__files__write_file", subtitle: "Write the file", toolInput: JSON.stringify({ content: `first line\ntoken: ${secret}\n${"more text ".repeat(30)}` }) });
+    await mount();
+    expect(content().textContent).toContain("first line");
+    expect(floating()!.textContent).not.toContain(secret);
   });
 
   const skill = { tool: "stage_skill", subtitle: "Summarise the weekly tickets", skillRequest: { action: "create", preview: "# Weekly summary", sha256: "a".repeat(64), name: "weekly-summary", files: [{ path: "SKILL.md", content: "# Weekly summary" }], warnings: [] } };

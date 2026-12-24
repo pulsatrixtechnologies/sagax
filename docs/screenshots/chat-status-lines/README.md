@@ -1,5 +1,7 @@
 # Chat status lines (#10176)
 
+Every capture listed here sits in `docs/screenshots/chat-status-lines/`.
+
 Before/after captures of the conversation's status lines: localized durations,
 lines that use the free width, 24 px controls, the quote pill in the light
 themes. Each pair is the same gallery page and the same skin, language and

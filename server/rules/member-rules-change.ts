@@ -6,17 +6,21 @@
 // The owner, an organization admin, and members with edit-or-above access
 // change rules as before, with no card; documents and memory stay free.
 //
-// The turn that asked waits on the answer the same way the person's own
-// yes-in-the-app waits (shared/approval-waiting.ts): the tool's proxy sends
-// the request again until it is settled, so the bot tells the person the
-// outcome in the conversation where it was asked. No second announcement.
+// The card is the whole request: rules_update answers at once that it waits
+// (no held call, nothing sent again, no timer of its own), so one request is
+// one card however long the owner takes. However the card closes (Confirm,
+// Cancel, a skip, the approvals' own age expiry), the conversation that
+// asked reads one line with the outcome, the same plain line a conversation
+// gets when one of its approvals expires. It is written from the card
+// itself, so it holds after the asking turn ended and after a restart.
 import type { ServerResponse } from "node:http";
 
-import { APPROVAL_WAITING_CODE, APPROVAL_WAITING_STATUS } from "../../shared/approval-waiting.ts";
 import type { RulesChangeRequestCardData } from "../../shared/rules-change-request.ts";
+import type { OptionCardData } from "../../shared/wire.ts";
 import { newId } from "../contracts.ts";
 import type { TurnSpeaker } from "../engines/engine-access.ts";
-import { personWord } from "../people/person-words.ts";
+import { personWord, type PersonLanguage } from "../people/person-words.ts";
+import type { StoreChange } from "../store.ts";
 import { previewRulesUpdate } from "../workspace/workspace-tools.ts";
 
 export interface RulesChangeAsk {
@@ -26,11 +30,17 @@ export interface RulesChangeAsk {
   set?: string;
 }
 
-/** One request of the tool's proxy waits this long, then the proxy asks
- * again (server/drivers/agents-client.ts): the card can wait longer than one
- * HTTP request does. The same rhythm as the person's own yes-in-the-app
- * (server/request-pipeline/unproven-action.ts). */
-const HOLD_MS = 90_000;
+/** The change itself, as the card and the outcome line say it. */
+function changeLines(request: RulesChangeAsk, language: PersonLanguage): string[] {
+  const say = (key: string, vars: Record<string, string>) => personWord(language, key, vars);
+  const lines = [request.action === "append"
+    ? say("memberRules.card.append", { text: request.text ?? "" })
+    : request.action === "replace"
+      ? say("memberRules.card.replace", { old: request.oldText ?? "", text: request.text ?? "" })
+      : say("memberRules.card.remove", { old: request.oldText ?? "" })];
+  if (request.set) lines.push(say("memberRules.card.set", { set: request.set }));
+  return lines;
+}
 
 /** The card copy: what the owner confirms, who asked, and what Confirm does.
  * Its words are catalog keys (memberRules.card.*), said in the owner's
@@ -38,15 +48,7 @@ const HOLD_MS = 90_000;
 export function rulesChangeCardCopy(request: RulesChangeAsk & { requestedByName: string; botName: string; language: "en" | "fr" }): { title: string; subtitle: string; detail: string } {
   const say = (key: string, vars?: Record<string, string>) => personWord(request.language, key, vars);
   const title = say("memberRules.card.title");
-  const lines = [say("memberRules.card.askedBy", { name: request.requestedByName, bot: request.botName })];
-  if (request.action === "append") {
-    lines.push(say("memberRules.card.append", { text: request.text ?? "" }));
-  } else if (request.action === "replace") {
-    lines.push(say("memberRules.card.replace", { old: request.oldText ?? "", text: request.text ?? "" }));
-  } else {
-    lines.push(say("memberRules.card.remove", { old: request.oldText ?? "" }));
-  }
-  if (request.set) lines.push(say("memberRules.card.set", { set: request.set }));
+  const lines = [say("memberRules.card.askedBy", { name: request.requestedByName, bot: request.botName }), ...changeLines(request, request.language)];
   lines.push(say("memberRules.card.confirm"));
   return { title, subtitle: `${title} · ${request.requestedByName}`, detail: lines.join("\n") };
 }
@@ -56,39 +58,32 @@ function writeStatus(code: string | undefined): number {
   return code === "conflict" ? 409 : code === "over-budget" ? 413 : code === "missing" ? 404 : 400;
 }
 
-/** What the bot says to the person who asked, once the card is settled. */
-const DECLINED = "The bot's owner declined this rules change. Nothing was saved. Tell the person it was declined; do not retry.";
-const UNANSWERED = "Nobody answered the bot owner's card, so this rules change was not saved. Tell the person; they can ask again.";
+/** What the tool answers the bot while the card waits. */
+const WAITING = "This rules change waits on a card for the bot's owner. Nothing is saved yet. Tell the person that: the outcome will be written in this conversation. Do not call rules_update again for it.";
 
-/** A request the proxy may send again: one card, one answer. */
-interface Pending {
-  requestId: string;
-  at: number;
-  answer: Promise<{ body: Record<string, unknown> }>;
-  resolve(result: { body: Record<string, unknown> }): void;
+type Answered = { status: number; body: Record<string, unknown> };
+
+const closed = (card: OptionCardData | undefined): card is OptionCardData & { rulesChangeRequest: RulesChangeRequestCardData } =>
+  Boolean(card?.rulesChangeRequest && (card.answered || card.dismissed || card.expired));
+
+/** Which line the asker reads for a closed card. */
+function outcomeKey(card: OptionCardData): string {
+  if (card.expired) return "memberRules.outcome.unanswered";
+  if (card.answered === "allow") return "memberRules.outcome.accepted";
+  if (card.answered === "deny") return "memberRules.outcome.declined";
+  return card.heldCode === "memberRules.card.impossible" ? "memberRules.outcome.impossible" : "memberRules.outcome.unanswered";
 }
 
-/** A waiting entry older than this was never picked up again (its turn
- * ended): its card is dropped with it. The card's own expiry policy still
- * closes it wherever it waits. */
-const KEEP_MS = 60 * 60_000;
-
 export function createMemberRulesChange(getHost: () => Record<string, any>) {
-  /** The requests under way, by the caller's own key (its thread and body):
-   * a request the proxy sends again finds the same card, never a second one. */
-  const pending = new Map<string, Pending>();
-
-  /** The rules change this turn waits on, or null to write as before: an
-   * organization server, a person driving the turn, and that person at edit
-   * access or above on the bot (the owner, an org admin, edit or manage).
-   * The speaker is the turn's proven principal (orgSpeakerPrincipal); a
-   * person it does not prove stays on the card path. Before the card opens,
-   * the request is validated (previewRulesUpdate): one that cannot apply
-   * answers its error and opens nothing. The card waits in the owner's
-   * conversation with the bot; this call then holds it, answers 425
-   * approval_waiting while it waits, and answers the settled result when
-   * the owner settles it. True when this call answered. */
-  async function rulesWait(res: ServerResponse, botId: string, threadId: string, ask: RulesChangeAsk, key: string): Promise<boolean> {
+  /** True when this call answered: the change waits on the owner's card, or
+   * cannot apply. False writes as before: a solo server, no person driving
+   * the turn, or a person at edit access or above on the bot (the owner, an
+   * org admin, edit or manage). The speaker is the turn's proven principal
+   * (orgSpeakerPrincipal); a person it does not prove stays on the card
+   * path. The request is validated before a card opens
+   * (previewRulesUpdate), and the same request asked again while its card
+   * is open opens no second one. */
+  function holdForOwner(res: ServerResponse, botId: string, threadId: string, ask: RulesChangeAsk): boolean {
     const host = getHost();
     const { json } = host;
     if (host.IDENTITY.kind !== "perspicax") return false;
@@ -112,138 +107,147 @@ export function createMemberRulesChange(getHost: () => Record<string, any>) {
       json(res, writeStatus(preview.code), { error: preview.error });
       return true;
     }
-    for (const [stale, entry] of pending) if (Date.now() - entry.at > KEEP_MS) pending.delete(stale);
-    let entry = pending.get(key);
-    if (entry) {
-      // The card may already be closed by something else (its expiry sweep):
-      // nothing is left to wait for, and nothing was written.
-      const card = host.store.messagesFor(bot.threadId).find((row: any) => row.card?.requestId === entry!.requestId && row.card.rulesChangeRequest)?.card;
-      if (card && (card.answered || card.dismissed || card.expired)) {
-        pending.delete(key);
-        json(res, 200, { ok: false, error: UNANSWERED });
-        return true;
-      }
-    }
-    if (!entry) {
-      const language = host.languageOfPerson(ownerId) === "en" ? "en" : "fr";
-      const requestedByName = principal ? String(host.adminPerson(principal).name ?? "") : personWord(language, "memberRules.card.askerUnknown");
-      const requestId = newId();
-      const copy = rulesChangeCardCopy({ ...ask, requestedByName, botName: bot.name ?? "", language });
-      const payload: RulesChangeRequestCardData = {
-        version: 1,
-        requestId,
-        botId,
-        threadId,
-        ownerId,
-        requestedBy: principal,
-        requestedByName,
-        action: ask.action,
-        ...(ask.text !== undefined ? { text: ask.text } : {}),
-        ...(ask.oldText !== undefined ? { oldText: ask.oldText } : {}),
-        ...(ask.set !== undefined ? { set: ask.set } : {}),
-        createdAt: Date.now(),
-      };
-      // full-access: isolation: another person's rules, the owner answers
-      host.store.appendMessage(bot.threadId, {
-        role: "bot",
-        kind: "options",
-        card: { ...copy, options: ["Confirm", "Cancel"], requestId, tool: "rules_update", rulesChangeRequest: payload },
-        from: { botId: bot.id, name: bot.name ?? "", color: bot.color ?? "#888" },
-      });
-      host.appendDecision(host.DATA_DIR, {
-        threadId: bot.threadId, requestId, botId, botName: bot.name,
-        tool: "rules_update", summary: copy.detail, decision: "card-shown", source: "member-card",
-      });
-      let resolve!: (result: { body: Record<string, unknown> }) => void;
-      const answer = new Promise<{ body: Record<string, unknown> }>((done) => { resolve = done; });
-      entry = { requestId, at: Date.now(), answer, resolve };
-      pending.set(key, entry);
-    }
-    const waiting: Pending = entry;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const outcome = await Promise.race([
-      waiting.answer,
-      new Promise<"waiting">((done) => { timer = setTimeout(() => done("waiting"), HOLD_MS); timer.unref?.(); }),
-    ]);
-    clearTimeout(timer);
-    if (outcome === "waiting") {
-      // The proxy sends the request again (drivers/agents-client.ts) and
-      // finds this same card.
-      json(res, APPROVAL_WAITING_STATUS, { error: "This waits for the bot owner's card.", code: APPROVAL_WAITING_CODE });
-      return true;
-    }
-    json(res, 200, outcome.body);
+    const open = host.openRequestCardRows().some(({ message }: { message: { card?: OptionCardData } }) => {
+      const card = message.card;
+      const waiting = card?.rulesChangeRequest;
+      return Boolean(waiting && !closed(card) && waiting.botId === botId && waiting.threadId === threadId && waiting.requestedBy === principal
+        && waiting.action === ask.action && waiting.text === ask.text && waiting.oldText === ask.oldText && (waiting.set ?? "") === (ask.set ?? ""));
+    });
+    if (!open) openCard(host, bot, { threadId, ownerId, principal, ask });
+    json(res, 200, { ok: true, waiting: true, message: WAITING });
     return true;
+  }
+
+  function openCard(host: Record<string, any>, bot: { id: string; name?: string; color?: string; threadId: string }, request: { threadId: string; ownerId: string; principal: string; ask: RulesChangeAsk }): void {
+    const { threadId, ownerId, principal, ask } = request;
+    const botId = bot.id;
+    const language = host.languageOfPerson(ownerId) === "en" ? "en" : "fr";
+    const requestedByName = principal ? String(host.adminPerson(principal).name ?? "") : personWord(language, "memberRules.card.askerUnknown");
+    const requestId = newId();
+    const copy = rulesChangeCardCopy({ ...ask, requestedByName, botName: bot.name ?? "", language });
+    const payload: RulesChangeRequestCardData = {
+      version: 1,
+      requestId,
+      botId,
+      threadId,
+      ownerId,
+      requestedBy: principal,
+      requestedByName,
+      action: ask.action,
+      ...(ask.text !== undefined ? { text: ask.text } : {}),
+      ...(ask.oldText !== undefined ? { oldText: ask.oldText } : {}),
+      ...(ask.set !== undefined ? { set: ask.set } : {}),
+      createdAt: Date.now(),
+    };
+    // full-access: isolation: another person's rules, the owner answers
+    host.store.appendMessage(bot.threadId, {
+      role: "bot",
+      kind: "options",
+      card: { ...copy, options: ["Confirm", "Cancel"], requestId, tool: "rules_update", rulesChangeRequest: payload },
+      from: { botId: bot.id, name: bot.name ?? "", color: bot.color ?? "#888" },
+    });
+    host.appendDecision(host.DATA_DIR, {
+      threadId: bot.threadId, requestId, botId, botName: bot.name,
+      tool: "rules_update", summary: copy.detail, decision: "card-shown", source: "member-card",
+    });
   }
 
   /** The owner's answer on the card: Confirm writes the change through the
    * same rules write rules_update uses; Cancel drops it. Only the owner's
-   * own identity (verified server-side) settles it. True when this route
-   * settled the answer. */
-  function resolveRulesChange(res: unknown, args: { threadId: string; requestId: string; behavior: string; answererPrincipalId?: string }): boolean {
+   * own identity (verified server-side) settles it. Null when that card is
+   * not a rules change. */
+  function settle(threadId: string, requestId: string, behavior: string, answererPrincipalId: string | undefined): Answered | null {
     const host = getHost();
-    const { json } = host;
-    const message = host.store.messagesFor(args.threadId).find(
-      (row: any) => row.card?.requestId === args.requestId && row.card.rulesChangeRequest,
+    const message = host.store.messagesFor(threadId).find(
+      (row: any) => row.card?.requestId === requestId && row.card.rulesChangeRequest,
     );
     const card = message?.card;
-    if (!card) return false;
+    if (!card) return null;
     const request: RulesChangeRequestCardData = card.rulesChangeRequest;
-    const answerer = String(args.answererPrincipalId ?? "").trim().toLowerCase();
+    const answerer = String(answererPrincipalId ?? "").trim().toLowerCase();
     if (!answerer || answerer !== request.ownerId.trim().toLowerCase()) {
-      json(res, 403, { error: "Only the bot owner can answer this approval." });
-      return true;
+      return { status: 403, body: { error: "Only the bot owner can answer this approval." } };
     }
-    if (card.answered || card.dismissed || card.expired) {
-      json(res, 200, { ok: true, alreadySettled: true });
-      return true;
-    }
-    const settle = (body: Record<string, unknown>) => {
-      for (const [key, entry] of pending) if (entry.requestId === args.requestId) {
-        pending.delete(key);
-        entry.resolve({ body });
-      }
-    };
-    if (args.behavior !== "allow") {
-      host.store.patchMessage(args.threadId, message.id, { card: { ...card, answered: "deny" } });
-      host.appendDecision(host.DATA_DIR, {
-        threadId: args.threadId, requestId: args.requestId, botId: request.botId, botName: card.from?.name,
-        tool: "rules_update", summary: card.subtitle, decision: "user-denied", source: "user",
-      });
-      settle({ ok: false, error: DECLINED });
-      json(res, 200, { ok: true, outcome: "rejected" });
-      return true;
+    if (card.answered || card.dismissed || card.expired) return { status: 200, body: { ok: true, alreadySettled: true } };
+    const decided = (decision: "user-approved" | "user-denied") => host.appendDecision(host.DATA_DIR, {
+      threadId, requestId, botId: request.botId, botName: card.from?.name,
+      tool: "rules_update", summary: card.subtitle, decision, source: "user",
+    });
+    if (behavior !== "allow") {
+      host.store.patchMessage(threadId, message.id, { card: { ...card, answered: "deny" } });
+      decided("user-denied");
+      return { status: 200, body: { ok: true, outcome: "rejected" } };
     }
     const result = host.updateRules(request.botId, {
       action: request.action,
       ...(request.text !== undefined ? { text: request.text } : {}),
       ...(request.oldText !== undefined ? { oldText: request.oldText } : {}),
       ...(request.set !== undefined ? { set: request.set } : {}),
-    }, { threadId: args.threadId, actor: "person", via: "member-rule-card" });
+    }, { threadId, actor: "person", via: "member-rule-card" });
     if (!result.ok) {
       // The request became impossible (the passage it named is gone): the
-      // card closes with a clear line and the waiting bot hears the refusal.
+      // card closes with a clear line.
       const language = host.languageOfPerson(request.ownerId) === "en" ? "en" : "fr";
-      host.store.patchMessage(args.threadId, message.id, {
+      host.store.patchMessage(threadId, message.id, {
         card: { ...card, dismissed: true, held: personWord(language, "memberRules.card.impossible"), heldCode: "memberRules.card.impossible" },
       });
-      host.appendDecision(host.DATA_DIR, {
-        threadId: args.threadId, requestId: args.requestId, botId: request.botId, botName: card.from?.name,
-        tool: "rules_update", summary: card.subtitle, decision: "user-denied", source: "user",
-      });
-      settle({ ok: false, error: result.error });
-      json(res, writeStatus(result.code), { error: result.error });
-      return true;
+      decided("user-denied");
+      return { status: writeStatus(result.code), body: { error: result.error } };
     }
-    host.store.patchMessage(args.threadId, message.id, { card: { ...card, answered: "allow", appliedAt: Date.now() } });
-    host.appendDecision(host.DATA_DIR, {
-      threadId: args.threadId, requestId: args.requestId, botId: request.botId, botName: card.from?.name,
-      tool: "rules_update", summary: card.subtitle, decision: "user-approved", source: "user",
-    });
-    settle({ ok: true, path: result.path, ...(result.set !== undefined ? { set: result.set } : {}), ...(result.entry !== undefined ? { entry: result.entry } : {}), lines: result.lines, bytes: result.bytes });
-    json(res, 200, { ok: true, outcome: "allowed-once" });
+    host.store.patchMessage(threadId, message.id, { card: { ...card, answered: "allow", appliedAt: Date.now() } });
+    decided("user-approved");
+    return { status: 200, body: { ok: true, outcome: "allowed-once" } };
+  }
+
+  /** The two respond routes. True when this answered. */
+  function resolveRulesChange(res: unknown, args: { threadId: string; requestId: string; behavior: string; answererPrincipalId?: string }): boolean {
+    const settled = settle(args.threadId, args.requestId, args.behavior, args.answererPrincipalId);
+    if (!settled) return false;
+    getHost().json(res, settled.status, settled.body);
     return true;
   }
 
-  return { rulesWait, resolveRulesChange };
+  /** Every other way a card is answered (the approvals inbox, a spoken
+   * answer) reaches answerRequest: the card is settled here, never sent to
+   * an engine, which knows nothing of it. Null when it is another card. */
+  function answer(args: { threadId: string; requestId: string; behavior: string; auth?: unknown }): "allowed-once" | "rejected" | "unavailable" | null {
+    const settled = settle(args.threadId, args.requestId, args.behavior, args.auth ? getHost().actorPrincipalId(args.auth) : undefined);
+    if (!settled) return null;
+    if (settled.status >= 400) return "unavailable";
+    return args.behavior === "allow" ? "allowed-once" : "rejected";
+  }
+
+  /** One line, once, in the conversation that asked. */
+  function tellAsker(cardThreadId: string, messageId: string): void {
+    const host = getHost();
+    const card: OptionCardData | undefined = host.store.messagesFor(cardThreadId).find((row: any) => row.id === messageId)?.card;
+    if (!closed(card)) return;
+    const request = card.rulesChangeRequest;
+    if (request.toldAt) return;
+    host.store.patchMessage(cardThreadId, messageId, { card: { ...card, rulesChangeRequest: { ...request, toldAt: Date.now() } } });
+    // The conversation it was asked in may be deleted by now. Existence only:
+    // this runs inside the answerer's request, who cannot read it.
+    const bot = host.store.bot(request.botId);
+    if (!bot || !(bot.threadId === request.threadId || host.store.taskByThread(request.botId, request.threadId)
+      || host.store.groupByThread(request.threadId)?.memberIds.includes(request.botId))) return;
+    const language: PersonLanguage = host.pendingExpiryDeps().localeFor(request.threadId) === "en" ? "en" : "fr";
+    host.store.appendMessage(request.threadId, {
+      role: "bot",
+      kind: "text",
+      text: [personWord(language, outcomeKey(card), { bot: bot.name ?? "" }), ...changeLines(request, language)].join("\n"),
+      from: { botId: request.botId, name: bot.name ?? "", color: bot.color ?? "#888" },
+    });
+  }
+
+  /** The store's changes (index.ts subscribes this): a rules card closed by
+   * anything tells its asker. After the write that closed it is done. */
+  function observe(change: StoreChange): void {
+    if (change.type !== "message.patch" || !closed(change.message.card) || change.message.card.rulesChangeRequest.toldAt) return;
+    const { threadId, message } = change;
+    queueMicrotask(() => {
+      try { tellAsker(threadId, message.id); } catch (error) { console.warn(`[rules] the asker could not be told: ${error instanceof Error ? error.message : String(error)}`); }
+    });
+  }
+
+  return { holdForOwner, resolveRulesChange, answer, observe };
 }

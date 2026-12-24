@@ -180,10 +180,10 @@ export interface InternalMemoryDeps {
   appendMemoryLog(botId: string, text: unknown, opts: { source: string }): { ok: true } | { ok: false; code?: string; error?: string; [k: string]: unknown };
   updateRules(botId: string, update: Record<string, unknown>, opts: { threadId: string }): { ok: true; journal?: unknown; [k: string]: unknown } | { ok: false; code?: string; error?: string; [k: string]: unknown };
   /** [M-20261224-016, J-49] A rules change a use-only member of a shared bot
-   * asked for waits on the owner's card instead of writing. Absent: rules
-   * write as before (a solo server, or no person driving the turn). */
+   * asked for waits on the owner's card instead of writing; true when this
+   * answered. Absent, or false: rules write as before. */
   memberRulesChange?: {
-    rulesWait(res: unknown, botId: string, threadId: string, ask: { action: string; text?: unknown; oldText?: unknown; set?: string }, key: string): Promise<boolean>;
+    holdForOwner(res: unknown, botId: string, threadId: string, ask: { action: string; text?: unknown; oldText?: unknown; set?: string }): boolean;
   };
   updateDoc(botId: string, update: Record<string, unknown>, opts: { threadId: string }): { ok: true; journal?: unknown; [k: string]: unknown } | { ok: false; code?: string; error?: string; [k: string]: unknown };
   searchDocs(botId: string, q: string, limit: number): unknown[];
@@ -555,15 +555,11 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
       }
       const body = await readBody();
       // [M-20261224-016, J-49] a rules change a use-only member asked for
-      // waits on the owner's card, saying who asked; this call holds it and
-      // answers the settled result (the proxy sends it again while it waits,
-      // shared/approval-waiting.ts); documents stay free.
-      if (path === "/api/internal/workspace/rules" && deps.memberRulesChange) {
-        const settled = await deps.memberRulesChange.rulesWait(res, sender.id, capability.threadId, {
-          action: body.action as never, text: body.text as never, oldText: body.oldText as never, ...(typeof body.set === "string" ? { set: body.set } : {}),
-        }, `${capability.threadId}\n${JSON.stringify(body)}`);
-        if (settled) return;
-      }
+      // waits on the owner's card, saying who asked, and this call answers
+      // that it waits; documents stay free.
+      if (path === "/api/internal/workspace/rules" && deps.memberRulesChange?.holdForOwner(res, sender.id, capability.threadId, {
+        action: body.action as never, text: body.text as never, oldText: body.oldText as never, ...(typeof body.set === "string" ? { set: body.set } : {}),
+      })) return;
       const result = path === "/api/internal/workspace/rules"
         ? deps.updateRules(sender.id, { action: body.action as never, text: body.text as never, oldText: body.oldText as never, ...(typeof body.set === "string" ? { set: body.set } : {}) }, { threadId: capability.threadId })
         : deps.updateDoc(sender.id, { action: body.action as never, path: body.path as never, text: body.text as never, oldText: body.oldText as never }, { threadId: capability.threadId });

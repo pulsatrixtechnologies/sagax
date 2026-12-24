@@ -6796,7 +6796,7 @@ bindLeafHost({
   get unansweredApprovals() { return unansweredApprovals; },
   get pendingCommandRules() { return pendingCommandRules; },
   get commandRememberRefusal() { return commandRememberRefusal; },
-  get answerRequest() { return answerRequest; },
+  get answerRequest() { return answerRequest; }, get memberRulesChange() { return memberRulesChange; },
   get respondToCard() { return respondToCard; },
   get _capturedReplyImpl() { return _capturedReplyImpl; },
   get resolveLiveProposal() { return resolveLiveProposal; },
@@ -11785,7 +11785,7 @@ const store = new Store(
   newBotGreetingLanguage,
   true,
 );
-storeReady = true;
+storeReady = true; store.onChange((change) => memberRulesChange.observe(change));
 const sweepThreadFollowUps = createThreadFollowUps(store, newBotGreetingLanguage);
 // #3609: a stop written by an older release kept the cut turns' speakers in
 // its own file; they move into their threads once, before the runtime's

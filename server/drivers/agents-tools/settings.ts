@@ -458,11 +458,10 @@ export async function callSettingsTool(name: string, args: Json, context: ToolCa
       method: "POST",
       body: JSON.stringify({ fromBotId: BOT_ID, fromThreadId: THREAD_ID, action: args.action, text: args.text, oldText: args.old_text, ...(typeof args.set === "string" && args.set.trim() ? { set: args.set } : {}) }),
     });
-    // [M-20261224-016, J-49] a use-only member's change waits on the
-    // owner's card (the request is sent again while it waits, the
-    // approval-waiting path in shared/approval-waiting.ts); the settled
-    // answer is the result: applied, declined, or never answered. The bot
-    // tells the person which, in this conversation.
+    // [M-20261224-016, J-49] a use-only member's change waits on the owner's
+    // card: nothing is saved, and the server writes the outcome in this
+    // conversation when the card closes.
+    if (r.waiting === true) return { text: String(r.message ?? "This rules change waits on the bot owner's card.") };
     if (r.error || r.ok !== true) return { text: String(r.error ?? "The rules change was not confirmed."), isError: true };
     const rule = typeof r.entry === "string" && r.entry ? ` Rule: ${r.entry}` : "";
     const file = typeof r.path === "string" && r.path ? r.path : "RULES.md";

@@ -29,6 +29,8 @@ export interface RulesChangeRequestCardData {
   createdAt: number;
   /** Set when the owner's Confirm applied the change. */
   appliedAt?: number;
+  /** Set once the conversation that asked has read the outcome. */
+  toldAt?: number;
 }
 
 declare module "./wire.ts" {

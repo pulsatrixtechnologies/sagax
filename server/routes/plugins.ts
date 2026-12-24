@@ -11,7 +11,9 @@
 //   GET  /api/plugins/icon?domain=
 //        the domain's own site mark, taken once by this server and kept
 //        (#10462: never a third-party favicon service); 404 when it cannot
-//        be had, and the page falls back to its generic tile.
+//        be had, and the page falls back to its generic tile. The domain must
+//        be one the catalog or an installed plugin names (#10491): any other
+//        answers 404 without a single request leaving the server.
 //   POST /api/plugins/install { id, region?, trust?, returnTo?, callbackOrigin? }
 //        adds the server (enabled; a server that still needs a sign-in is never
 //        mounted for a turn) and, when it asks for one, starts its OAuth sign-in:
@@ -29,6 +31,8 @@ import { PLUGIN_CATALOG } from "../../shared/plugin-catalog.ts";
 import { featuredListing, featuredMatching, listingInRegion, type PluginListing, type RegistrySearch } from "../plugins/plugin-registry.ts";
 import { pluginIconDomain } from "../../shared/plugin-icon.ts";
 import { siteIcon, type SiteIcon } from "../plugins/plugin-site-icon.ts";
+// the known-domain check the icon route gates with, for its wiring (#10491)
+export { pluginIconDomainGate } from "../plugins/plugin-known-domains.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
@@ -43,6 +47,11 @@ export interface PluginRouteDeps {
     Promise<{ status: number; body: Record<string, unknown> }>;
   /** A domain's site mark (server/plugins/plugin-site-icon.ts). */
   siteMark?(domain: string): Promise<SiteIcon | null>;
+  /** Whether a domain is one the page's rows can ask for (server/plugins/
+   * plugin-known-domains.ts, #10491: the shared sources, plus the caller's
+   * own products' console domains): the icon route answers only for those,
+   * so the server is never a favicon fetcher for an arbitrary domain. */
+  knownDomain: (domain: string, auth: RequestAuth) => Promise<boolean> | boolean;
 }
 
 /** The MCP server name a plugin is added under: its id, made safe. */
@@ -64,7 +73,7 @@ export function createPluginRoutes(deps: PluginRouteDeps): RouteHandler {
     if (path === "/api/plugins/icon") {
       if (method !== "GET") return json(res, 405, { error: "GET only" });
       const domain = pluginIconDomain(url.searchParams.get("domain") ?? "");
-      const icon = domain ? await (deps.siteMark ?? siteIcon)(domain) : null;
+      const icon = domain && (await deps.knownDomain(domain, auth)) ? await (deps.siteMark ?? siteIcon)(domain) : null;
       if (!icon) return json(res, 404, { error: "no such icon" });
       res.writeHead(200, { "content-type": icon.type, "cache-control": "private, max-age=3600", "x-content-type-options": "nosniff" });
       res.end(icon.bytes);

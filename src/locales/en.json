@@ -18066,5 +18066,18 @@
   "knowledge.document.bytes": "{bytes} of {maxBytes}",
   "knowledge.document.lines": "{lines} of {maxLines} lines",
   "needsYou.failed": "The bot reported that the work failed.",
-  "needsYou.partial": "The bot reported that only part of the work was done."
+  "needsYou.partial": "The bot reported that only part of the work was done.",
+  "chat.error.meetingsOff": "The meeting notetaker is off. Turn it on in Settings > Developer > Experimental.",
+  "serverError.phoneCallsUnavailable": "Phone calls are not available on this server.",
+  "serverError.proposalGone": "This suggestion is no longer available.",
+  "serverError.remoteSessionNotOpen": "This remote session is not open for you.",
+  "serverError.vaultUnavailable": "Your vault cannot be read right now. Try again in a moment.",
+  "serverError.widgetGone": "This widget is not in this conversation.",
+  "chat.error.providerOverloaded": "{provider} is overloaded right now. Try again in a few minutes.",
+  "chat.error.providerRateLimit": "{provider} hit a rate limit. Wait a minute, then try again.",
+  "chat.error.providerServer": "{provider} had a temporary problem. Try again in a few minutes.",
+  "outbound.refusal.notDeclined": "Not declined. {reason}",
+  "outbound.refusal.answered": "This request was already answered.",
+  "outbound.refusal.expired": "This call card is more than a day old. Ask the bot again.",
+  "outbound.refusal.unknown": "This request no longer exists."
 }

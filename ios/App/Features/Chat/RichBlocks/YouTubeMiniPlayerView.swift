@@ -122,7 +122,7 @@ struct YouTubeMiniPlayerView: View {
                     Button(action: handToBot) {
                         Label(String(localized: "youtube.sendToBot"), systemImage: "paperplane.fill")
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.themedProminent)
                     .tint(Theme.accent)
                 }
                 ScrollView {

@@ -91,7 +91,7 @@ struct AutomationsCalendarView<Header: View>: View {
             agenda
         }
         .background(Theme.bg.ignoresSafeArea())
-        .sheet(isPresented: $choosingDate) { miniMonth }
+        .themedSheet(isPresented: $choosingDate) { miniMonth }
     }
 
     // MARK: Navigation

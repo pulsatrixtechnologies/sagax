@@ -280,7 +280,7 @@ extension ChatView {
         }
         .task(id: composerModelTaskKey) { await loadComposerModelLabel() }
         .background { composerEscape }
-        .sheet(isPresented: $customizingComposer) { composerLayoutEditor }
+        .themedSheet(isPresented: $customizingComposer) { composerLayoutEditor }
     }
 
     private var trailingVoice: Bool {

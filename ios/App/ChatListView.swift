@@ -136,7 +136,7 @@ struct ChatListView: View {
                 session.consumePendingWidgetDestination()
                 Task { await openWidgetDestination(destination) }
             }
-            .sheet(item: $openedWidgetRoutine) { routine in
+            .themedSheet(item: $openedWidgetRoutine) { routine in
                 NavigationStack {
                     RoutineDetailView(routine: routine)
                         .environmentObject(session)
@@ -162,30 +162,30 @@ struct ChatListView: View {
             // that normally require a paired computer and a tap.
             .task { await openPreviewRoute() }
 #endif
-            .sheet(isPresented: $showingUpdates) {
+            .themedSheet(isPresented: $showingUpdates) {
                 UpdatesSheet { chat in
                     showingUpdates = false
                     path.append(chat)
                 }
             }
-            .sheet(isPresented: $showingNewSection) {
+            .themedSheet(isPresented: $showingNewSection) {
                 NewSectionSheet()
             }
-            .sheet(isPresented: $showingAutomations) {
+            .themedSheet(isPresented: $showingAutomations) {
                 AutomationsSheet()
             }
-            .sheet(isPresented: $showingTeamMap) {
+            .themedSheet(isPresented: $showingTeamMap) {
                 TeamMapSheet { chat in
                     showingTeamMap = false
                     path.append(chat)
                 }
             }
-            .sheet(isPresented: $showingConnectedApps) {
+            .themedSheet(isPresented: $showingConnectedApps) {
                 // the desktop's Connect apps panel (#203, #218)
                 ConnectAppsPage(initialTab: connectAppsTab)
                     .environmentObject(session)
             }
-            .sheet(isPresented: $showingTemplates) {
+            .themedSheet(isPresented: $showingTemplates) {
                 DesktopTemplatesSheet { showingTemplates = false }
                     .environmentObject(session)
             }
@@ -199,19 +199,19 @@ struct ChatListView: View {
                     showingConnectedApps = true
                 }
             }
-            .fullScreenCover(isPresented: $showingMyProfile) {
+            .themedFullScreenCover(isPresented: $showingMyProfile) {
                 phoneMyProfile
             }
-            .sheet(item: $accountSheet) { sheet in
+            .themedSheet(item: $accountSheet) { sheet in
                 HomeAccountSheetView(sheet: sheet)
                     .environmentObject(session)
             }
-            .sheet(isPresented: $botActions.newServerSection) {
+            .themedSheet(isPresented: $botActions.newServerSection) {
                 NewSectionSheet()
             }
             // the person sheet (RM21), from a room line, a row or a header
             .personSheetPresenter { chat in path.append(chat) }
-            .sheet(item: $managingThreads) { chat in
+            .themedSheet(item: $managingThreads) { chat in
                 if sidebarPrefs.threads.allows(.threadList) {
                     TaskManagerView(chat: chat) { threadId in
                         guard let bot = session.state.bot(forThread: threadId) else { return }
@@ -1504,7 +1504,8 @@ extension ChatListView {
                 publishOffscreenUnread()
             }
             .onAppear { scrollProbe.order = homeRowOrder }
-            .topScrollEdgeFade(height: headerClearance)
+            // solid down to the round controls' lower edge, then the fade
+            .topScrollEdgeFade(height: headerClearance + 12)
             .overlay {
                 if rosterIsEmpty {
                     EmptyStateView(

@@ -247,7 +247,10 @@ targets:
         # This cannot be an INFOPLIST_KEY_* build setting. Those are only
         # read when Xcode generates the Info.plist itself, and this target
         # supplies one, so they are silently ignored.
-        UILaunchScreen: {}
+        # The default theme's ground, light and dark (Skins: sagax-light and
+        # sagax-dark `app`), so nothing flashes white before the first frame.
+        UILaunchScreen:
+          UIColorName: LaunchBackground
         # The bot's computer opens in its own window on iPad (a second
         # SwiftUI scene, `WindowGroup(id: "computer-window")`): without this
         # key iPadOS never creates another scene and `openWindow` does nothing.

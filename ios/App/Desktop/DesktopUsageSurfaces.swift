@@ -709,7 +709,8 @@ struct DesktopUsageBreakdownCard: View {
             values: turns,
             labels: days.map { Self.dayLabel($0) },
             rangeEnd: days.last.map { Self.dayLabel($0, year: true) },
-            color: DesktopUsageColors.series(0, dark: theme.dark)
+            // one series: the skin's accent, not the first of the category colours
+            color: theme.accent
         )
     }
 

@@ -275,17 +275,17 @@ struct BotSkillsCard: View {
                   let offer = try? await session.profileClient?.orgOfferedSkills(botId: bot.id) else { return }
             offered = offer.shown && offer.organization != nil
         }
-        .sheet(item: $model.reviewing) { sheet in SkillReviewSheet(sheet: sheet, model: model) }
-        .sheet(item: $model.viewing) { sheet in SkillTextSheet(sheet: sheet, model: model) }
-        .sheet(isPresented: $model.showingPath) {
+        .themedSheet(item: $model.reviewing) { sheet in SkillReviewSheet(sheet: sheet, model: model) }
+        .themedSheet(item: $model.viewing) { sheet in SkillTextSheet(sheet: sheet, model: model) }
+        .themedSheet(isPresented: $model.showingPath) {
             if let client = model.client {
                 ShownPathSheet(botId: bot.id, client: client) { Task { await model.refresh() } }
             }
         }
-        .sheet(isPresented: $importing) {
+        .themedSheet(isPresented: $importing) {
             SkillImportSheet(model: model)
         }
-        .sheet(isPresented: $libraryOpen) {
+        .themedSheet(isPresented: $libraryOpen) {
             NavigationStack {
                 ThemedList { OrgSkillsSection(bot: bot) { Task { await model.refresh() } } }
                     .navigationTitle(Text("From the library"))
@@ -357,6 +357,7 @@ struct BotSkillsCard: View {
             .accessibilityIdentifier("skill-open.\(skill.name)")
             Toggle(isOn: Binding(get: { skill.enabled }, set: { _ in Task { await model.toggle(skill) } })) { EmptyView() }
                 .labelsHidden()
+                .toggleStyle(.switchOnly)
                 .tint(Theme.toggleOn)
                 .disabled(model.working == skill.name)
                 .accessibilityLabel(Text(skill.enabled ? String(localized: "Disable \(skill.name)") : String(localized: "Enable \(skill.name)")))

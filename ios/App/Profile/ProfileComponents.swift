@@ -241,28 +241,6 @@ struct ShowMoreButton: View {
 
 // MARK: - Screen chrome
 
-/// The content scrolled under the top buttons fades into the background
-/// (04: the card reads #1C1C1C at y 112, #181818 at y 64, gone by y 40).
-struct ProfileTopFade: View {
-    @Environment(\.themePalette) var themePalette
-    var body: some View {
-        LinearGradient(
-            stops: [
-                .init(color: Theme.bg, location: 0),
-                .init(color: Theme.bg, location: 40 / 150),
-                .init(color: Theme.bg.opacity(0.67), location: 64 / 150),
-                .init(color: Theme.bg.opacity(0.33), location: 112 / 150),
-                .init(color: Theme.bg.opacity(0), location: 1),
-            ],
-            startPoint: .top, endPoint: .bottom
-        )
-        .frame(height: 150)
-        .frame(maxWidth: .infinity)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
 /// A pushed screen's back circle (chevron ink 8.7 x 15.3 pt).
 struct ProfileBackButton: View {
     @Environment(\.themePalette) var themePalette

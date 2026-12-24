@@ -60,7 +60,7 @@ struct BotPanelLibrary: View {
             // Capabilities, in that bot's scope. The sheet stays for the
             // panel-library-plugins surface.
         }
-        .sheet(isPresented: $showingPlugins) {
+        .themedSheet(isPresented: $showingPlugins) {
             NavigationStack { ScrollView { BotPanelPlugins(bot: bot).padding(16) }.navigationTitle(Text("Plugins")) }
         }
         .accessibilityElement(children: .contain)
@@ -609,7 +609,7 @@ struct BotPanelCapabilities: View {
                 model.client = session.profileClient
                 await model.refresh()
             }
-            .sheet(item: $model.review) { review in
+            .themedSheet(item: $model.review) { review in
                 CapabilitySkillReviewSheet(review: review, onCancel: { model.review = nil }, onConfirm: { model.confirm(review) })
             }
             .accessibilityElement(children: .contain)

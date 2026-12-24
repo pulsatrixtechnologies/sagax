@@ -219,7 +219,7 @@ enum Theme {
         case .system:
             // Geist on every skin that does not impose a face, iPhone and iPad.
             if DesktopFonts.available { return DesktopFonts.geist(size, weight) }
-            return .system(size: size, weight: weight)
+            return .system(size: size, weight: weight, design: .default)
         case .serif: return .system(size: size, weight: weight, design: .serif)
         case .retro:
             let bold = weight == .semibold || weight == .bold || weight == .heavy || weight == .black
@@ -338,7 +338,7 @@ extension Theme {
         static let showMoreTop: CGFloat = 29.3
         static let toggle = CGSize(width: 63, height: 28)
         /// Section labels, footers and subtitles: "12 pt" measures 11.53 by ink width.
-        static let labelFont = SwiftUI.Font.system(size: 11.53)
+        static var labelFont: SwiftUI.Font { .system(size: 11.53) }
     }
 
     /// Links, "Reset to default", "Add routine", "Share as Template".
@@ -497,7 +497,7 @@ struct GlassCircleButton: View {
             action()
         } label: {
             Image(systemName: systemImage)
-                .font(.system(size: glyphSize ?? size.glyph, weight: weight ?? (systemImage == "xmark" ? .regular : .medium)))
+                .font(.system(size: glyphSize ?? size.glyph, weight: weight ?? (systemImage == "xmark" ? .regular : .medium), design: .default))
                 .foregroundStyle(glyphColor ?? Theme.textPrimary)
                 .offset(glyphOffset)
                 .frame(width: size.rawValue, height: size.rawValue)
@@ -702,14 +702,25 @@ struct CardRow: View {
 /// The knob is white in both states and its side says on or off; the track
 /// holds 3:1 with the knob and the surface, through an edge when needed.
 struct ParityToggleStyle: ToggleStyle {
-    @Environment(\.themePalette) var themePalette
-    @Environment(\.isEnabled) private var isEnabled
-    /// Re-reads the colours when a bot's chat opens or closes.
-    @ObservedObject private var themeStore = ThemeStore.shared
     var width: CGFloat = 60.33
     var height: CGFloat = 26.67
 
     func makeBody(configuration: Configuration) -> some View {
+        ParitySwitch(configuration: configuration, width: width, height: height)
+    }
+}
+
+/// The switch itself, without a label.
+struct ParitySwitch: View {
+    @Environment(\.themePalette) var themePalette
+    @Environment(\.isEnabled) private var isEnabled
+    /// Re-reads the colours when a bot's chat opens or closes.
+    @ObservedObject private var themeStore = ThemeStore.shared
+    let configuration: ToggleStyleConfiguration
+    var width: CGFloat = 60.33
+    var height: CGFloat = 26.67
+
+    var body: some View {
         let knobWidth = width * 0.586
         let knobHeight = height - 4
         let edge = configuration.isOn ? Theme.toggleOnEdge : Theme.toggleOffEdge
@@ -864,6 +875,10 @@ struct TopScrollEdgeFade: ViewModifier {
         }
     }
 
+    /// The part of `height` that fades; above it the ground is solid, so a
+    /// title or a button of the header never sits on a readable row (#10146).
+    private var tail: CGFloat { min(20, height) }
+
     /// `height` is measured from the safe area's top (the header's band).
     /// Under the status bar, the band above it is the background itself.
     /// The gradient used to be moved up into the status bar at its fixed
@@ -873,9 +888,7 @@ struct TopScrollEdgeFade: ViewModifier {
         LinearGradient(
             stops: [
                 .init(color: background, location: 0),
-                .init(color: background.opacity(0.82), location: 0.23),
-                .init(color: background.opacity(0.64), location: 0.58),
-                .init(color: background.opacity(0.18), location: 0.96),
+                .init(color: background, location: 1 - tail / max(height, 1)),
                 .init(color: background.opacity(0), location: 1),
             ],
             startPoint: .top, endPoint: .bottom

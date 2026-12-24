@@ -37,6 +37,7 @@ struct AppearanceSettingsView: View {
 
             SettingsSectionLabel(text: "Skin")
             familyGrid
+            SettingsSpacer(SettingsMetrics.cardGap)
             SettingsCard {
                 let offered = current.place.family.variants(for: current.place.scheme, keeping: current.place.variant)
                 if offered.count > 1 {

@@ -396,7 +396,7 @@ struct DesktopVaultSettings: View {
                 }
             }
             Color.clear.frame(height: 0)
-                .sheet(item: $loginEditor, onDismiss: { Task { await load() } }) { target in
+                .themedSheet(item: $loginEditor, onDismiss: { Task { await load() } }) { target in
                     VaultLoginEditor(target: target)
                 }
                 #if DEBUG
@@ -405,7 +405,7 @@ struct DesktopVaultSettings: View {
                     if ParityLaunch.current != nil, UserDefaults.standard.bool(forKey: "parityVaultNewLogin") { loginEditor = .new }
                 }
                 #endif
-                .sheet(isPresented: $managing, onDismiss: { Task { await load() } }) {
+                .themedSheet(isPresented: $managing, onDismiss: { Task { await load() } }) {
                     NavigationStack { VaultSettingsView() }
                         .environmentObject(session)
                 }
@@ -817,7 +817,7 @@ struct DesktopImportSettings: View {
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
         }
-        .sheet(isPresented: $importing, onDismiss: { marketplaceSlug = nil }) {
+        .themedSheet(isPresented: $importing, onDismiss: { marketplaceSlug = nil }) {
             AgentImportSheet(close: { importing = false }, imported: { bot in
                 importing = false
                 if let bot { shell.modal = nil; shell.open(.bot(bot)) }

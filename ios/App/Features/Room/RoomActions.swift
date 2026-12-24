@@ -329,7 +329,7 @@ struct RoomActionsPresenter: ViewModifier {
                         .font(.subheadline.weight(.medium))
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
-                        .background(.regularMaterial, in: Capsule())
+                        .themedNotice(in: Capsule())
                         .padding(.bottom, 24)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                         .accessibilityIdentifier("room-action-notice")

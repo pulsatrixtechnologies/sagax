@@ -212,7 +212,7 @@ private struct CwRecordActions: View {
             case "ticket":
                 HStack {
                     TextField("New status", text: $status)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.themedBorder)
                     actionButton("Update status") {
                         let trimmed = status.trimmingCharacters(in: .whitespacesAndNewlines)
                         guard !trimmed.isEmpty else { return }
@@ -221,7 +221,7 @@ private struct CwRecordActions: View {
                 }
                 TextField("What should the note say?", text: $note, axis: .vertical)
                     .lineLimit(2...4)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.themedBorder)
                 HStack {
                     Button(internalNote ? "Internal" : "Discussion") { internalNote.toggle() }
                         .font(.system(size: 12, weight: .medium))
@@ -247,7 +247,7 @@ private struct CwRecordActions: View {
             case "company":
                 TextField("What should the note say?", text: $note, axis: .vertical)
                     .lineLimit(2...4)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.themedBorder)
                 actionButton("Add a note") {
                     let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
                     guard !trimmed.isEmpty else { return }

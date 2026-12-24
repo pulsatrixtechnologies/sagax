@@ -149,7 +149,7 @@ struct DevPodsView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            ThemedList(ink: false) {
                 if let environment { environmentSection(environment) }
                 if let contextShare { contextSection(contextShare) }
                 connectorsSection
@@ -159,7 +159,7 @@ struct DevPodsView: View {
                 if environment == nil, contextShare == nil, mounted.isEmpty, !serversFailed, outputs.isEmpty, changes.isEmpty {
                     Section {
                         Text(verbatim: DevPodsStrings.empty)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.textSecondary)
                             .accessibilityIdentifier("dev-pods.empty")
                     }
                 }
@@ -191,11 +191,11 @@ struct DevPodsView: View {
                     if let state = data.state {
                         HStack(spacing: 6) {
                             Circle()
-                                .fill(state == .ready ? Color.green : Color.orange)
+                                .fill(state == .ready ? Theme.success : Theme.warning)
                                 .frame(width: 6, height: 6)
                             Text(state == .ready ? String(localized: "Ready") : String(localized: "Connecting"))
                                 .font(.footnote)
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(Theme.textSecondary)
                         }
                         .accessibilityElement(children: .combine)
                     }
@@ -219,7 +219,7 @@ struct DevPodsView: View {
                             .lineLimit(1)
                             .truncationMode(.middle)
                     } else {
-                        Text(verbatim: DevPodsStrings.ownFolder).foregroundStyle(.secondary)
+                        Text(verbatim: DevPodsStrings.ownFolder).foregroundStyle(Theme.textSecondary)
                     }
                 } icon: {
                     Image(systemName: "folder")
@@ -280,13 +280,13 @@ struct DevPodsView: View {
         if let text {
             Text(verbatim: text)
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
                 .accessibilityIdentifier("dev-pods.context.\(id)")
         }
     }
 
     private func contextSection(_ share: DevContextShare) -> some View {
-        let tint: Color = share.tone == .quiet ? .secondary : .orange
+        let tint: Color = share.tone == .quiet ? Theme.textSecondary : Theme.warning
         let tokens = BotUsageTotal.formatTokens(share.tokens)
         let detail: String
         if let window = share.window, let percent = share.percent {
@@ -303,7 +303,7 @@ struct DevPodsView: View {
                 }
                 Text(verbatim: detail)
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
                 if let buckets = share.buckets {
                     contextBucket("messages", buckets.messages.map { String(localized: "devPods.context.messages", defaultValue: "Messages: {count}").replacingOccurrences(of: "{count}", with: "\($0)") })
                     contextBucket("tools", buckets.tools.map { String(localized: "devPods.context.tools", defaultValue: "Tools: {bytes} bytes").replacingOccurrences(of: "{bytes}", with: "\($0)") })
@@ -333,7 +333,7 @@ struct DevPodsView: View {
         if serversFailed {
             Section {
                 HStack {
-                    Text(verbatim: DevPodsStrings.connectorsFailed).foregroundStyle(.secondary)
+                    Text(verbatim: DevPodsStrings.connectorsFailed).foregroundStyle(Theme.textSecondary)
                     Spacer()
                     Button(String(localized: "Retry")) { Task { await loadServers() } }
                         .buttonStyle(.borderless)
@@ -350,12 +350,12 @@ struct DevPodsView: View {
                         if let auth = server.auth, auth != "connected", auth != "none" {
                             Text(verbatim: DevPodsStrings.authenticate)
                                 .font(.footnote)
-                                .foregroundStyle(.orange)
+                                .foregroundStyle(Theme.warning)
                         }
                     } icon: {
                         Text(verbatim: String(server.name.trimmingCharacters(in: .whitespaces).prefix(1)).uppercased())
                             .font(.caption2.weight(.semibold))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.textSecondary)
                             .frame(width: 20, height: 20)
                             .background(Color.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 5))
                     }
@@ -422,13 +422,13 @@ struct DevPodsView: View {
             ForEach(changes) { change in
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: change.kind == .pull ? "arrow.triangle.pull" : "smallcircle.filled.circle")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                         .frame(width: 20)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: change.title).lineLimit(2)
                         Text(verbatim: change.whereLabel)
                             .font(.system(.caption, design: .monospaced))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Theme.textSecondary)
                             .lineLimit(1)
                     }
                     Spacer(minLength: 8)
@@ -477,7 +477,7 @@ struct DevPodsView: View {
                     Spacer(minLength: 8)
                     Text(verbatim: [taskState(task.state), task.elapsed].compactMap { $0 }.joined(separator: " · "))
                         .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                         .lineLimit(1)
                     if task.live {
                         Button {
@@ -494,7 +494,7 @@ struct DevPodsView: View {
             if finished > 0 {
                 Text(verbatim: DevPodsStrings.finished(finished))
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
                     .accessibilityIdentifier("dev-pods.tasks.finished")
             }
         } header: {
@@ -525,7 +525,7 @@ struct DevPodsPresentation<Pods: View>: ViewModifier {
                 pods().inspectorColumnWidth(min: 280, ideal: 320, max: 380)
             }
         } else {
-            content.sheet(isPresented: $isPresented) {
+            content.themedSheet(isPresented: $isPresented) {
                 pods().presentationDetents([.medium, .large])
             }
         }

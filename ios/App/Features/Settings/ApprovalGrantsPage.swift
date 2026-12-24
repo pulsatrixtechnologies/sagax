@@ -75,7 +75,7 @@ struct ApprovalGrantsPage: View {
     }
 
     private var list: some View {
-        List {
+        ThemedList(ink: false) {
             if botId == nil {
                 Section {
                     if bots.isEmpty {
@@ -203,6 +203,7 @@ struct ApprovalGrantsPage: View {
                         Task { await setEnabled(rule, on) }
                     }))
                     .labelsHidden()
+                    .toggleStyle(.switchOnly)
                     .tint(Theme.toggleOn)
                     .disabled(saving)
                     .accessibilityLabel("Turn this rule on or off")

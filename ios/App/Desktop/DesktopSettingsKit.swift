@@ -839,6 +839,9 @@ enum DesktopSwitchColors {
     static func of(_ skin: SkinID) -> (on: Color, off: Color) {
         let pair = table[skin.rawValue] ?? table["pulsatrix"]!
         func color(_ css: String) -> Color { (SkinColor(css: css) ?? SkinColor(0x3c76f4)).color }
+        // the sand page: the stylesheet's grey takes its hue from a near-black
+        // ink and reads as slate; the page's own warmth, as on the phone (#10146)
+        if skin == .sagaxLight { return (color(pair.on), SkinLook(skin: skin).palette.switchColors.off.color) }
         return (color(pair.on), color(pair.off))
     }
 }

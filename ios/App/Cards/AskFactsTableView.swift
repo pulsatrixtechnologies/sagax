@@ -31,7 +31,7 @@ struct AskFactsTableView: View {
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("ask-facts")
-            .sheet(item: $sheet) { item in
+            .themedSheet(item: $sheet) { item in
                 RecordCardSheet(start: item)
                     .environmentObject(session)
                     .environment(\.recordAsk, recordAsk)

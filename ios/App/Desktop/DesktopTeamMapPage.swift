@@ -205,7 +205,7 @@ private struct DesktopTeamCanvas: View {
             )
         }
         .task(id: session.connection?.id) { await loadModelLabels() }
-        .sheet(item: $teamEditor) { editor in
+        .themedSheet(item: $teamEditor) { editor in
             Group {
                 switch editor.kind {
                 case .bots: DesktopTeamBotsSheet(section: editor.section, label: editor.label) { teamEditor = nil }

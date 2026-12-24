@@ -89,7 +89,7 @@ struct AboutPage: View {
             SettingsFooter(text: "\(AboutLicense.footer)\n\(AboutLicense.basedOn)")
         }
         .navigationDestination(isPresented: $showingReleaseNotes) { ReleaseNotesPage() }
-        .sheet(item: Binding(get: { link.map(IdentifiedURL.init) }, set: { link = $0?.url })) { item in
+        .themedSheet(item: Binding(get: { link.map(IdentifiedURL.init) }, set: { link = $0?.url })) { item in
             SafariSheet(url: item.url).ignoresSafeArea()
         }
     }

@@ -306,7 +306,7 @@ struct BotFollowsListRows: View {
                 Text(verbatim: row.label)
                 Text(verbatim: ProactiveReceiveText.domainLine(row, names: names, botPage: true, note: note))
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
         }
         .tint(Theme.toggleOn)
@@ -317,7 +317,7 @@ struct BotFollowsListRows: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: watch.summary)
                         if let line = ProactiveReceiveText.watchLine(watch) {
-                            Text(verbatim: line).font(.footnote).foregroundStyle(.secondary)
+                            Text(verbatim: line).font(.footnote).foregroundStyle(Theme.textSecondary)
                         }
                     }
                 }

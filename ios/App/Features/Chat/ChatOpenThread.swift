@@ -147,7 +147,7 @@ struct ChatOpenProblemView: View {
                         Label("Try again", systemImage: "arrow.clockwise")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.themedProminent)
                     .controlSize(.large)
                     .accessibilityIdentifier("open-problem-retry")
                     if showsBack {

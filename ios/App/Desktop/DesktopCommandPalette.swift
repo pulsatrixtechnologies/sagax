@@ -76,7 +76,7 @@ struct DesktopCommandPalette: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .background(theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(theme.hairline.opacity(0.5), lineWidth: 1))
-                .shadow(color: .black.opacity(0.6), radius: 25, y: 25)
+                .floatingShadow(corner: 16, 0.6, radius: 25, y: 25)
                 .padding(.top, geometry.size.height * 0.14)
                 // keyboard: arrows move, return opens, ⌘K and esc close
                 .background {

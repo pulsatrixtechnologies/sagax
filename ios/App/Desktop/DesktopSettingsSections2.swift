@@ -110,7 +110,7 @@ struct DesktopOrganizationSettings: View {
         .buttonStyle(DesktopHoverFill(radius: 14))
         .desktopHairlineBox()
         .accessibilityIdentifier("desktop-settings.my-computer")
-        .sheet(isPresented: $showingMyComputer) {
+        .themedSheet(isPresented: $showingMyComputer) {
             NavigationStack { BotComputerSettingsView() }
                 .environmentObject(session)
         }
@@ -123,7 +123,7 @@ struct DesktopOrganizationSettings: View {
         .buttonStyle(DesktopHoverFill(radius: 14))
         .desktopHairlineBox()
         .accessibilityIdentifier("desktop-settings.organization")
-        .sheet(isPresented: $showingOrganization) {
+        .themedSheet(isPresented: $showingOrganization) {
             NavigationStack { OrganizationSettingsPage() }
                 .environmentObject(session)
         }
@@ -602,7 +602,7 @@ struct DesktopBackgroundEffectsPicker: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Spacer(minLength: 0)
-                    DesktopText("Can you sum up this week's open tickets?")
+                    DesktopText("Can you sum up this week's open tickets?", color: \.bubbleUserInk)
                         .padding(.horizontal, 12).padding(.vertical, 6)
                         .background(theme.bubbleUser, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 }
@@ -1757,7 +1757,7 @@ struct DesktopEngineSetup: View {
                 TextField("Paste the code from that page", text: $pasted)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.themedBorder)
                 Button("Finish sign-in") { Task { await finish() } }
                     .buttonStyle(DesktopPillButtonStyle(primary: true))
                     .disabled(busy || pasted.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -1802,7 +1802,7 @@ struct DesktopEngineSetup: View {
         SecureField("Paste the access key", text: $key)
             .textInputAutocapitalization(.never)
             .autocorrectionDisabled()
-            .textFieldStyle(.roundedBorder)
+            .textFieldStyle(.themedBorder)
         HStack(spacing: 8) {
             Button(keyBusy ? "Saving…" : "Save key") { Task { await saveKey(key) } }
                 .buttonStyle(DesktopPillButtonStyle(primary: true))
@@ -2012,7 +2012,7 @@ struct DesktopComputerTopRows: View {
                                         description: careBusy == "reset" ? Text("Resetting… This can take a few minutes.")
                                             : Text("Rebuild the computer from the last snapshot. More than an update: anything set up since the snapshot is lost. Use it only when Update does not fix the problem."),
                                         icon: .rotateCcw, identifier: "computerReset") {
-                        Button { confirming = "reset" } label: { Text("Reset").fontWeight(.medium).foregroundStyle(Color.white) }
+                        Button { confirming = "reset" } label: { Text("Reset").fontWeight(.medium).foregroundStyle(Theme.dangerInk) }
                             .buttonStyle(DesktopDangerButtonStyle())
                             .disabled(careBusy != nil)
                             .accessibilityIdentifier("desktop-settings.computer-reset")

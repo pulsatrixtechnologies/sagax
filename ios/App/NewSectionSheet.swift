@@ -218,14 +218,14 @@ struct NewSectionSheet: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: 52)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.themedProminent)
                 .buttonBorderShape(.capsule)
                 .disabled(selection.selectedIDs.isEmpty)
             }
             .padding(.horizontal, 16)
             .padding(.top, 10)
             .padding(.bottom, 6)
-            .background(.ultraThinMaterial)
+            .background(Theme.chrome)
         }
     }
 
@@ -533,13 +533,13 @@ struct NewSectionSheet: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 52)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.themedProminent)
             .buttonBorderShape(.capsule)
             .disabled(!canSave)
             .padding(.horizontal, 16)
             .padding(.top, 10)
             .padding(.bottom, 6)
-            .background(.ultraThinMaterial)
+            .background(Theme.chrome)
         }
         .onAppear { nameFocused = true }
     }

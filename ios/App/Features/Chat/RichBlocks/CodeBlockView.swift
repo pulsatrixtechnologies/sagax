@@ -106,7 +106,7 @@ struct CodeBlockView: View {
         .background(theme.inset, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.hairline.opacity(0.4), lineWidth: 1))
-        .sheet(item: $share) { item in
+        .themedSheet(item: $share) { item in
             ActivityShareSheet(items: [item.url])
         }
         .accessibilityElement(children: .contain)
@@ -179,7 +179,7 @@ struct CodeBlockView: View {
                 }
             }
         }
-        .sheet(item: $share) { item in
+        .themedSheet(item: $share) { item in
             ActivityShareSheet(items: [item.url])
         }
         .accessibilityElement(children: .contain)

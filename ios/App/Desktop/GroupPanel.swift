@@ -122,8 +122,8 @@ private struct DesktopGroupPanelContent: View {
         .overlay(alignment: docked ? .leading : .trailing) {
             Rectangle().fill(theme.hairlineWeak).frame(width: 1)
         }
-        .sheet(item: $sharedFile) { file in ActivityShareSheet(items: [file.url]) }
-        .sheet(item: $roster) { focus in
+        .themedSheet(item: $sharedFile) { file in ActivityShareSheet(items: [file.url]) }
+        .themedSheet(item: $roster) { focus in
             RoomManageMembersSheet(room: room, access: access, directory: directory, focus: focus)
                 .environmentObject(session)
         }

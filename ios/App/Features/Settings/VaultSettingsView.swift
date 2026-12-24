@@ -83,13 +83,13 @@ struct VaultSettingsView: View {
             filterPills
             if filter == .all || filter == .logins {
                 Button("vault.new.login") { loginEditor = .new }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.themedProminent)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.horizontal, 24)
                     .accessibilityIdentifier("vault-new-login")
             }
             if let error {
-                Text(verbatim: error).font(.footnote).foregroundStyle(.red).padding(.horizontal, 24)
+                Text(verbatim: error).font(.footnote).foregroundStyle(Theme.danger).padding(.horizontal, 24)
             }
             switch filter {
             case .all:
@@ -118,7 +118,7 @@ struct VaultSettingsView: View {
                 SettingsFooter(text: "The bot never sees a card number. Face ID shows it to you.")
             }
         }
-        .sheet(item: $loginEditor, onDismiss: { Task { await load() } }) { target in
+        .themedSheet(item: $loginEditor, onDismiss: { Task { await load() } }) { target in
             VaultLoginEditor(target: target)
         }
         .task {
@@ -326,7 +326,7 @@ struct VaultSettingsView: View {
                     if index > 0 { CardHairline(leadingInset: SettingsMetrics.rowInset) }
                     VStack(alignment: .leading, spacing: 8) {
                         Text(purchase.title).font(.body)
-                        Text(purchase.line).font(.footnote).foregroundStyle(.secondary)
+                        Text(purchase.line).font(.footnote).foregroundStyle(Theme.textSecondary)
                         HStack {
                             Button("Cancel") { Task { await answer(purchase, "deny") } }
                             Button("Pay") { Task { await answer(purchase, "once") } }
@@ -394,7 +394,7 @@ struct VaultSettingsView: View {
             SettingsCard {
                 Text(verbatim: OnePasswordSettings.subtitle(status))
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
                     .padding(.horizontal, SettingsMetrics.rowInset)
                     .padding(.vertical, 8)
                 if !status.available {
@@ -723,7 +723,7 @@ struct SecurityKeysSettingsView: View {
     var body: some View {
         SettingsPage(title: "Security keys") {
             if let error {
-                Text(verbatim: error).font(.footnote).foregroundStyle(.red).padding(.horizontal, 24)
+                Text(verbatim: error).font(.footnote).foregroundStyle(Theme.danger).padding(.horizontal, 24)
             }
             SettingsCard {
                 if keys.isEmpty {

@@ -55,7 +55,7 @@ struct UpdatesSheet: View {
         .task { await loadToday() }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
-        .sheetChromeCompat()
+        .sheetChromeCompat(Theme.bg)
     }
 
     private func loadToday() async {

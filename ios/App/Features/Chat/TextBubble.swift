@@ -91,7 +91,7 @@ struct TextBubble: View {
                 // words (PageComposerParts.tsx PageRefChip); a tap opens it.
                 if mine, let ref = message.dataContext?.page, ref.isDrawable {
                     PageRefChip(ref: ref, foreground: mineInk) { openPage(ref) }
-                        .fullScreenCover(isPresented: Binding(get: { chipPage != nil }, set: { if !$0 { chipPage = nil } })) {
+                        .themedFullScreenCover(isPresented: Binding(get: { chipPage != nil }, set: { if !$0 { chipPage = nil } })) {
                             if let chipPage { PageFullScreen(pageId: chipPage.pageId, title: chipPage.title) }
                         }
                 }

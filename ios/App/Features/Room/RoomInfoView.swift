@@ -184,7 +184,7 @@ struct RoomInfoView: View {
             }
         }
         .accessibilityIdentifier("room-info")
-        .sheet(item: $roster) { focus in
+        .themedSheet(item: $roster) { focus in
             RoomManageMembersSheet(room: room, access: access, directory: directory, focus: focus).environmentObject(session)
         }
     }

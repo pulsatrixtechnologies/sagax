@@ -758,17 +758,17 @@ struct TasksRoutinesView: View {
             Task { await reload() }
         }
         .routineFolderPrompts(folderController, session: session, folders: folderOrder(of:)) { await reload() }
-        .sheet(item: $editor) { target in
+        .themedSheet(item: $editor) { target in
             RoutineEditorView(routine: target.routine, seed: target.seed) { await reload() }
         }
-        .sheet(item: $duplicating) { source in
+        .themedSheet(item: $duplicating) { source in
             RoutineEditorView(routine: nil, copyOf: source) { await reload() }
         }
         .routineRenamePrompt($renaming) { routine, name in
             _ = await session.renameRoutine(routine, name: name)
             await reload()
         }
-        .sheet(item: $quickSlot, onDismiss: {
+        .themedSheet(item: $quickSlot, onDismiss: {
             if let seed = pendingSeed {
                 pendingSeed = nil
                 editor = .seeded(seed)
@@ -779,7 +779,7 @@ struct TasksRoutinesView: View {
                 quickSlot = nil
             }
         }
-        .sheet(item: $rescheduling) { item in
+        .themedSheet(item: $rescheduling) { item in
             AutomationsRescheduleSheet(item: item) { await reload() }
         }
         .confirmationDialog(
@@ -1068,7 +1068,7 @@ struct TasksRoutinesView: View {
 
     /// The desktop list's row (RoutinesList.tsx): the name, "schedule ·
     /// zone · Next: …", Paused under it, the switch at the right in the
-    /// bot's colour.
+    /// bot's colour, or the skin's amber on Sagax.
     private func desktopRoutineRow(_ routine: Routine) -> some View {
         let canToggle = routine.mayEdit && routine.canToggle()
         var parts = [RoutineWording.desktop(routine.schedule)]
@@ -1081,7 +1081,9 @@ struct TasksRoutinesView: View {
                 : String(localized: "\(date.formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())) at \(time)")
             parts.append(String(localized: "Next: \(when)"))
         }
-        let tint = BubbleColors.user(botColor: session.state.bot(routine.botId)?.color)?.fill.color ?? Theme.accent
+        let skin = Theme.palette.id
+        let own = skin.switchesKeepTheAccent ? nil : BubbleColors.user(botColor: session.state.bot(routine.botId)?.color)?.fill.color
+        let tint = own ?? DesktopSwitchColors.of(skin).on
         return HStack(spacing: 16) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(routine.name).font(Theme.font(13, .medium)).foregroundStyle(Theme.textPrimary).lineLimit(1)
@@ -1091,7 +1093,7 @@ struct TasksRoutinesView: View {
             Spacer(minLength: 0)
             Button { Task { await toggle(routine) } } label: {
                 ZStack(alignment: routine.enabled ? .trailing : .leading) {
-                    Capsule().fill(routine.enabled ? tint : Theme.textTertiary.opacity(0.5))
+                    Capsule().fill(routine.enabled ? tint : DesktopSwitchColors.of(skin).off)
                     Capsule().fill(Color.white).frame(width: 26, height: 16).padding(.horizontal, 2)
                 }
                 .frame(width: 44, height: 20)
@@ -1143,7 +1145,7 @@ struct TasksRoutinesView: View {
                 Button(String(localized: "Folder"), systemImage: "folder") { folderController.moving = routine }
                     .tint(Theme.textSecondary)
             }
-            if routine.mayEdit { Button("Rename", systemImage: "pencil") { renaming = routine }.tint(.indigo) }
+            if routine.mayEdit { Button("Rename", systemImage: "pencil") { renaming = routine }.tint(Theme.accent) }
         }
         .contextMenu {
             let live = runs.first { $0.routineId == routine.id && ($0.status == "running" || $0.status == "waiting" || $0.status == "queued") }

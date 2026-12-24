@@ -156,7 +156,9 @@ describe("the Claude layout's conversation", () => {
   it("leaves the model out under the box when Customize hides it in the message box, and nowhere else either (D-20261127-004)", async () => {
     setUiLayout(hideInZone(getUiLayout(), "composerBar", "model"));
     await render("claude");
-    expect(q("[data-composer-under-model]")).toBeNull();
+    // the context's ring keeps its seat there (#10385); the model has none
+    expect(q('[data-composer-under-model] [data-composer-meter="context"]')).not.toBeNull();
+    expect(q('[data-composer-under-model] [data-ui-movable="model"]')).toBeNull();
     expect(host.querySelectorAll("[data-test-model-picker]")).toHaveLength(0);
     // the note keeps its line
     expect(q("[data-composer-note]")).not.toBeNull();

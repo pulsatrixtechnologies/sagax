@@ -62,7 +62,8 @@ function stepComposerOnce(layout: UiLayoutV1, id: string, delta: -1 | 1): UiLayo
  * where the usage pill sits: that place has its own row in Settings. */
 export function resetZone(layout: UiLayoutV1, zoneId: ZoneId): UiLayoutV1 {
   const fresh = defaultUiLayout().zones[zoneId];
-  const kept = zoneId === "composerBar" ? { usagePlacement: layout.zones.composerBar.usagePlacement ?? "inBar" } : {};
+  const bar = layout.zones.composerBar;
+  const kept = zoneId === "composerBar" ? { usagePlacement: bar.usagePlacement ?? "inBar", ...(bar.ringPins ? { ringPins: null } : {}) } : {};
   return { ...layout, zones: { ...layout.zones, [zoneId]: { ...layout.zones[zoneId], ...fresh, ...kept } } };
 }
 

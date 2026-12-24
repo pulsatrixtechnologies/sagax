@@ -14,9 +14,8 @@ import type { LocaleKey } from "@/locales";
 import { CHART_PALETTE } from "@/lib/chart-palette";
 import { contextShare, formatTokens, type ContextTone } from "@/lib/usage";
 import { api } from "@/state/store";
-import { normalizeTurnConnectors } from "../../../../shared/turn-connectors";
 import { useSkinScheme } from "../../rich-ui";
-import { contextBreakdown, type BreakdownKey, type BreakdownPart, type ContextBucketsInput } from "../context-breakdown";
+import { contextBreakdown, measuredBuckets, PART_LABEL, turnServers, type BreakdownKey, type BreakdownPart, type ContextBucketsInput } from "../context-breakdown";
 import { registerDevPod, type DevPodContext } from "../registry";
 
 export interface ContextData {
@@ -32,28 +31,13 @@ export interface ContextData {
   servers: string[];
 }
 
-const RAW_KEYS = ["messages", "messageBytes", "prompt", "tools", "memory", "skills", "agents"] as const;
-
-function measuredBuckets(value: unknown): ContextBucketsInput | undefined {
-  if (!value || typeof value !== "object") return undefined;
-  const out: Record<string, number> = {};
-  for (const key of RAW_KEYS) {
-    const raw = (value as Record<string, unknown>)[key];
-    if (typeof raw === "number" && Number.isFinite(raw) && raw > 0) out[key] = Math.trunc(raw);
-  }
-  return Object.keys(out).length ? out as ContextBucketsInput : undefined;
-}
-
 export function contextData(task: DevPodContext["task"]): ContextData | null {
   const usage = task?.usage;
   if (!usage) return null;
   const buckets = measuredBuckets(usage.context?.buckets);
   const share = contextShare(usage);
   if (!share && !buckets) return null;
-  const record = normalizeTurnConnectors(task?.connectors);
-  const servers = (record?.connectors ?? [])
-    .filter((connector) => connector.source !== "claude" && connector.source !== "grok" && connector.source !== "plugin" && connector.state === "connected")
-    .map((connector) => connector.name);
+  const servers = turnServers(task?.connectors);
   return {
     ...(share ? { tokens: share.tokens } : {}),
     ...(share?.window ? { window: share.window } : {}),
@@ -72,16 +56,6 @@ const RAW_LABEL: Record<"prompt" | "tools" | "memory" | "skills" | "agents" | "m
   skills: "devPods.context.raw.skills",
   agents: "devPods.context.raw.agents",
   messageBytes: "devPods.context.raw.messageBytes",
-};
-
-const PART_LABEL: Record<BreakdownKey, LocaleKey> = {
-  prompt: "devPods.context.part.prompt",
-  tools: "devPods.context.part.tools",
-  memory: "devPods.context.part.memory",
-  skills: "devPods.context.part.skills",
-  agents: "devPods.context.part.agents",
-  messages: "devPods.context.part.messages",
-  engine: "devPods.context.part.engine",
 };
 
 /** One fixed, distinct palette slot per part, whatever is present; what the

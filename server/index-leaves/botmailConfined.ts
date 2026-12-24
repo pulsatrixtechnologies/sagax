@@ -49,6 +49,7 @@ import { createHash } from "node:crypto";
 import { confinedByUnproven, ownWords, queuedLineMarks, unprovenSource, writtenOf, type WrittenBy } from "../messages/written-by.ts";
 import { exactCard, offersWider } from "../approvals/unproven-rule.ts";
 import type { ConfinedBy } from "../../shared/confined-by.ts";
+import type { LineProvenance } from "../../shared/line-provenance.ts";
 export type Host = Record<string, any>;
 
 /** What a person answers by a line that replies to it. */
@@ -64,7 +65,6 @@ export interface SetOffBy {
   /** The verdict taken earlier, when the turn that set it off was under way. */
   confined?: ConfinedBy | boolean;
 }
-type Provenance = NonNullable<WrittenBy["provenance"]>;
 /** The verdict, as every start carries it on: the turn's options, a queued line, the conversation opened for it
  * (TaskOpenedBy), a run, a proactive event. */
 export type SetOff = { confined?: ConfinedBy };
@@ -198,9 +198,9 @@ function opensNewRequest({ read, line, index }: Opening, turn: any): boolean {
  * what went before it. `source`: where what is asked here comes from, when nothing proves its sender. There, the
  * person's words are what they typed and what answers nothing drawn there (an older app does not say what was typed); a
  * bot hands on what was theirs; and the server's own start is, beside a card that waits (`held`). */
-function provenanceOf({ read, line, index }: Opening, turn: any, source: string | null, held: boolean): Provenance {
+function provenanceOf({ read, line, index }: Opening, turn: any, source: string | null, held: boolean): LineProvenance {
   if (unprovenSource(turn.confined)) return "unproven";
-  const said: Provenance = line.provenance ?? "handed";
+  const said: LineProvenance = line.provenance ?? "handed";
   const own = source === null || line.typed === true
     || (line.provenance === "person" ? !answersConfined(read, line, index) : line.provenance === "handed" || held);
   return own ? said : "unproven";

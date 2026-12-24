@@ -61,7 +61,7 @@ describe("JumpToLatestPill", () => {
     return { pill, onClick };
   };
 
-  describe("in the Grok Bot layout (#9901)", () => {
+  describe("in the grok layout (#9901)", () => {
     beforeEach(() => interfaceLayoutChoice.set("grok"));
     afterEach(() => {
       interfaceLayoutChoice.set("sagax");

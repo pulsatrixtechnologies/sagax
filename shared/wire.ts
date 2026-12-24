@@ -1302,10 +1302,7 @@ export interface WireMessage extends WaitLineField {
   /** What a confined turn (a run an email or a phone message woke) wrote for the person to act on: the turn that
    * answers it is confined too. "shown": it was put in another conversation, which it does not hold while it waits.
    * These marks are the server's alone, `typed` apart: server/index-leaves/botmailConfined.ts. */
-  confinedTurn?: true | "shown";
-  /** Drawn by a turn that works from what came in from outside Sagax (an event, what people said): a press on it is no
-   * one's word (server/index-leaves/botmailConfined.ts). */
-  fromOutside?: true;
+  confinedTurn?: true | "shown"; /** drawn by a turn that works from what came in from outside (an event): a press on it is no one's word */ fromOutside?: true;
   /** The moment it took its answer: the conversation is confined from then on, until a line that lifts it. */
   confinedFrom?: number;
   /** The verdict taken as this line opened a turn: confined or not. "held": only by the run or the card that held the
@@ -1610,12 +1607,8 @@ export interface OptionCardData extends WaitCardField, CardRecordTextsField {
   autoApplied?: boolean;
   /** A person undid that change. */
   undone?: boolean;
-  /** On a card whose words become the person's with their yes: how many characters of `subtitle` that yes covers. An
-   * answer says it showed them all (`shown` in its body), else it is not taken; a place too small to show them opens the
-   * chat instead of offering Allow (server/approvals/aimed-answer.ts cardNotRead). */
-  wholeText?: number;
   /** A durable chat-created routine proposal. */
-  routineRequest?: RoutineRequestCardData;
+  routineRequest?: RoutineRequestCardData; /** how many characters of `subtitle` a yes to it covers: an answer says it showed them all (`shown`), or it is refused (server/approvals/aimed-answer.ts cardNotRead) */ wholeText?: number;
   /** A durable profile-change proposal (propose_profile). */
   profileRequest?: ProfileRequestCardData;
   /** A durable default-model proposal (propose_model). */

@@ -281,7 +281,23 @@ describe("the recovery sheet", () => {
     expect(checkDevice(accept(person, now, sent(ZARA, now, elsewhere)), phone.id, clock)).toBe("ok");
   });
 
-  it("is offered, never required, and a new one replaces the last", () => {
+  it("is followed by a contact who was away for its use and for all that came after", () => {
+    const sheet = keys.recoverySheet(ADA);
+    const { person } = keys.identity(ADA);
+    const known = accept(person, undefined, sent(ADA));
+    const { device } = keys.recover(ZARA, sheet);
+    for (let count = 0; count < 5; count++) {
+      clock += DAY;
+      keys.admitDevice(ZARA, newKeyPair().id);
+    }
+    const missing = sent(ZARA, known);
+    expect(missing.length).toBeLessThanOrEqual(3);
+    const now = accept(person, known, missing);
+    expect(now.signed).toEqual(keys.identity(ZARA).devices);
+    expect(checkDevice(now, device, clock)).toBe("ok");
+  });
+
+  it("is offered, never required, and another one is another key", () => {
     expect(keys.identity(ADA).devices.list.recovery).toBeUndefined();
     const first = keys.recoverySheet(ADA);
     const one = keys.identity(ADA).devices.list.recovery;

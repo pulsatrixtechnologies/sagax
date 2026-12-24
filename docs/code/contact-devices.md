@@ -26,8 +26,8 @@ A device is, for one contact:
 - **gone**: out for a whole window. Nothing it signs counts.
 
 A recovery sheet is new or settled in the same way. A new sheet speaks as the
-one device that printed it, and falls when a device that named it is put out. A settled
-sheet speaks above every device.
+one device that printed it, and falls when a device that named it is put out. A
+settled sheet speaks above every device.
 
 The whole list is **in force**, or **disputed**: then no device is accepted.
 
@@ -49,12 +49,14 @@ longer than either of them. Against an older one they count as one.
 2. A list that removes a device still accepted comes after the one in force,
    whatever the versions. What it leaves out is out with it, until a device in
    force lists it again.
-3. Otherwise the higher version, then the higher digest.
+3. Otherwise the higher version, then the higher digest. A list that leaves out a
+   device in force and removes none is refused (`incomplete`): its author has not
+   heard of that device.
 
 A removal counts even in a list that is not the one in force. A list that names
 a removed device is taken without that device, and the answer says which
 (`without`). An answer to a device that was put out names who did it (`sides`):
-its own removal must name one of them.
+a list by two devices has to remove one of them to count for two.
 
 ## Invariants
 

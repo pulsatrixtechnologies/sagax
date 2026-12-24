@@ -156,7 +156,8 @@ export class ContactKeyStore {
     if (receipt?.refused || (held !== undefined && held >= last.list.version)) {
       return { state: "refused", reason: receipt?.refused ?? "conflict", ...(receipt?.sides ? { sides: receipt.sides } : {}), lists: held === undefined ? [last] : keys.lists };
     }
-    return { state: "behind", lists: held === undefined ? [last] : keys.lists.filter(({ list }) => list.version > held) };
+    // a sheet's list comes after every device's, whatever its version
+    return { state: "behind", lists: held === undefined ? [last] : keys.lists.filter(({ list }) => madeBySheet(list) || list.version > held) };
   }
 
   /** Adds a device this person just paired. */

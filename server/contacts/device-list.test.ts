@@ -5,14 +5,14 @@ import { beforeEach, describe, expect, it } from "vitest";
 
 import { CONTACT_RULES, type DeviceList, type KnownDevices, type SignedDeviceList } from "../../shared/contacts.ts";
 import { acceptDeviceLists, checkDevice, newKeyPair, receiptOf, signAsSecond, signDeviceList, type DeviceListAnswer, type KeyPair } from "./device-list.ts";
-import { CLOCK_SKEW_MS, type DeviceRules } from "./device-rules.ts";
+import { CLOCK_SKEW_MS, KEPT, type DeviceRules } from "./device-rules.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
 const DEVICE_LIFE_MS = CONTACT_RULES.deviceLifeMs;
 const NOW = Date.UTC(2026, 11, 24);
 const FAR = Number.MAX_SAFE_INTEGER;
 const person = newKeyPair();
-const [mac, stolen, phone, sheet, other] = [newKeyPair(), newKeyPair(), newKeyPair(), newKeyPair(), newKeyPair()];
+const [mac, stolen, phone, sheet, other, tablet] = [newKeyPair(), newKeyPair(), newKeyPair(), newKeyPair(), newKeyPair(), newKeyPair()];
 
 let clock: number;
 let rules: DeviceRules;
@@ -270,7 +270,8 @@ describe("what an answer says", () => {
     expect(read(known, first, second)).toMatchObject({ ok: true, change: "accepted" });
     const now = take(known, second);
     expect(read(now, first)).toEqual({ ok: false, reason: "older", known: now });
-    // the same number on another list: the same one of the two stays, whichever came first
+    // the same number on another list: neither goes over the other's device in silence,
+    // and of two that name the same ones, the same one stays whichever came first
     const twin = by(mac, NOW + 1, [mac, other]);
     const [one, two] = [read(take(known, second), twin), read(take(known, twin), second)];
     expect([refused(one), refused(two)].sort()).toEqual(["conflict", "incomplete"]);
@@ -298,6 +299,115 @@ describe("what an answer says", () => {
       expect(refused(read(known, bySheet(sheet, clock, [stolen])))).toBe(end);
       expect(verdict(take(known, bySheet(other, clock, [stolen])), stolen)).toBe("ok");
     }
+  });
+});
+
+describe("the reader's clock and the window", () => {
+  it("a time noted while the clock was ahead counts from the day it is right", () => {
+    clock = NOW + 400 * DAY;
+    const early = take(undefined, by(mac, clock, [mac, stolen]), by(mac, clock + 1, [mac], { removed: [stolen] }));
+    clock = NOW + DAY;
+    const known = take(early, by(mac, clock, [mac], { removed: [stolen] }));
+    const answer = (at: number) => { clock = at; return refused(read(known, by(stolen, clock, [stolen], { removed: [mac] }))); };
+    expect(answer(NOW + DAY + DEVICE_LIFE_MS - 1)).toBe("disputed");
+    expect(answer(NOW + DAY + DEVICE_LIFE_MS)).toBe("removed");
+  });
+
+  it("the need for a second device starts the day there are two, not the day it is noticed", () => {
+    rules.renewalNeedsSecondDevice = true;
+    const known = take(undefined, by(mac, NOW, [mac]), by(mac, NOW + 1, [mac, phone]));
+    // nothing arrives for 45 days, then this computer renews alone
+    clock = NOW + 45 * DAY;
+    const later = take(known, by(mac, clock, [mac, phone]));
+    clock = NOW + 60 * DAY - 1;
+    expect(verdict(later, mac)).toBe("ok");
+    clock += 1;
+    expect(verdict(later, mac)).toBe("expired");
+  });
+});
+
+describe("a recovery sheet over time", () => {
+  const start = () => take(undefined, by(mac, NOW, [mac, phone, stolen], { recovery: sheet }));
+  const named = (at: number, key: KeyPair, second = phone) => signAsSecond(by(mac, at, [mac, phone, stolen], { recovery: key }), second);
+
+  it("ends one window after two devices first named another, however often they do", () => {
+    let known = take(start(), named(NOW + 1, other));
+    clock = NOW + 20 * DAY;
+    known = take(known, named(clock, other));
+    clock = NOW + DEVICE_LIFE_MS - 1;
+    expect(refused(read(known, bySheet(sheet, clock, [phone])))).toBe("taken");
+    clock += 1;
+    expect(refused(read(known, bySheet(sheet, clock, [phone])))).toBe("unknown_signer");
+  });
+
+  it("falls when either of the two that named it is put out", () => {
+    for (const second of [stolen, phone]) {
+      clock = NOW;
+      const held = take(start(), named(NOW + 1, other, second));
+      const without = take(held, by(second === stolen ? phone : stolen, NOW + 2, second === stolen ? [mac, phone] : [mac, stolen], { removed: [second], recovery: sheet }));
+      clock = NOW + DEVICE_LIFE_MS + DAY;
+      expect(refused(read(without, bySheet(other, clock, [tablet])))).toBe("unknown_signer");
+      expect(refused(read(without, bySheet(sheet, clock, [tablet])))).toBe("taken");
+    }
+  });
+
+  it("two devices settle it when a second one is required, one does not", () => {
+    rules.renewalNeedsSecondDevice = true;
+    for (const [list, end] of [[named(NOW + 1, other), "older"], [by(mac, NOW + 1, [mac, phone, stolen], { recovery: other }), "disputed"]] as const) {
+      clock = NOW;
+      const known = take(start(), list);
+      clock = NOW + DEVICE_LIFE_MS;
+      const back = take(known, bySheet(other, clock, [tablet]));
+      expect(refused(read(back, by(mac, clock + 1, [mac], { removed: [tablet] })))).toBe(end);
+    }
+  });
+
+  it("one device has one new sheet at a time, a device is never one, and the oldest are the last forgotten", () => {
+    const ids = (known: KnownDevices) => known.sheets.map((entry) => entry.id);
+    const one = (at: number, key: KeyPair) => by(stolen, at, [mac, phone, stolen], { recovery: key });
+    expect(ids(take(start(), one(NOW + 1, other), one(NOW + 2, tablet)))).toEqual([sheet.id, tablet.id]);
+    expect(ids(take(start(), one(NOW + 1, mac)))).toEqual([sheet.id]);
+    let known = start();
+    for (let count = 1; count <= KEPT.sheets + 5; count++) known = take(known, named(NOW + count, newKeyPair()));
+    expect(known.sheets).toHaveLength(KEPT.sheets);
+    expect(ids(known)[0]).toBe(sheet.id);
+    expect(ids(known).at(-1)).toBe(known.signed.list.recovery);
+  });
+
+  it("a list that names its own author as the sheet is a device's list like another", () => {
+    const own = (at: number, removed: KeyPair[]) => by(mac, at, [mac, phone], { removed, recovery: mac, recoveredAt: at });
+    expect(take(undefined, own(NOW, [])).sheets).toEqual([]);
+    const after = take(start(), own(NOW + 1, [stolen]));
+    expect([mac, phone, stolen].map((device) => verdict(after, device))).toEqual(["ok", "ok", "not_listed"]);
+    expect(refused(read(after, by(stolen, NOW + 2, [stolen], { removed: [mac] })))).toBe("disputed");
+  });
+
+  it("keeps the devices before it out, even listed again by the one it set", () => {
+    const back = take(start(), bySheet(sheet, NOW + 1, [tablet]));
+    const answer = read(back, by(tablet, NOW + 2, [tablet, stolen, other], { recovery: sheet, recoveredAt: NOW + 1 }));
+    expect([tablet, stolen, other].map((device) => verdict(answer.known!, device))).toEqual(["ok", "not_listed", "ok"]);
+    expect(receiptOf(answer).without).toEqual([stolen.id]);
+  });
+
+  it("is not held by a use this contact dated with a clock that was ahead", () => {
+    clock = NOW + 400 * DAY;
+    const early = take(start(), bySheet(sheet, clock, [phone]));
+    clock = NOW + DAY;
+    expect(verdict(take(early, bySheet(sheet, clock, [tablet])), tablet)).toBe("ok");
+  });
+
+  it("a device left out and listed again is new again", () => {
+    const added = take(start(), by(mac, NOW + 1, [mac, phone, stolen, tablet]));
+    clock = NOW + 10 * DAY;
+    const left = take(added, by(phone, clock, [mac, phone], { removed: [stolen] }));
+    expect(verdict(left, tablet)).toBe("not_listed");
+    clock = NOW + 20 * DAY;
+    const again = take(left, by(mac, clock, [mac, phone, tablet], { removed: [stolen] }));
+    clock = NOW + 31 * DAY;
+    // it does not count for one of two yet: the sheet stays
+    const pair = take(again, signAsSecond(by(mac, clock, [mac, phone, tablet], { removed: [stolen], recovery: other }), tablet));
+    expect(pair.sheets.find((entry) => entry.id === sheet.id)).not.toHaveProperty("replaced");
+    expect(pair.devices.find((entry) => entry.id === tablet.id)).toMatchObject({ fresh: true });
   });
 });
 

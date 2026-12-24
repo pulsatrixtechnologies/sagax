@@ -50,6 +50,7 @@ const PERSON: Record<string, number> = {
   "routes/bots-messages-send.ts": 10, // one of them the line nothing proves the sender of: its own mark confines it (`unproven`)
   "routes/groups-http-messages.ts": 2, "routes/routines-http.ts": 2, "routines/routine-problem-answer.ts": 2, "routines/routine-requests.ts": 3, // a routine they confirm on its card
   "scheduled-sends/scheduled-room-message-service.ts": 2, // the words they scheduled: their line, posted when due
+  "reach-me/host.ts": 2, // moved out of index.ts (#10495): their prompt typed in the Grok bridge's unified chat, their message to the bot on Teams
   "turns/start-turn-prepare-validate.ts": 1, "voice/realtime-call.ts": 2,
 };
 /** Work a turn hands out: a confined turn is refused it (mail/bot-inbound-mail.ts), so an ordinary one asked. */

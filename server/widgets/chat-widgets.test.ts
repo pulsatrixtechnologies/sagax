@@ -138,6 +138,23 @@ describe("show_widget", () => {
     expect(prepareWidgetPress(fake.store, THREAD, click, "second-send")).toMatchObject({ ok: true, settles: true });
   });
 
+  // #10170: what the press sends in the person's name follows their language
+  it("words the press message in the language of the person's last message", () => {
+    const fake = fakeStore();
+    const row = shown(fake, "shopping");
+    const buy = widgetActions(row.widget!.root).find((entry) => !entry.client)!;
+    const click = { messageId: row.id, ref: buy.ref, rev: 0 };
+    expect(prepareWidgetPress(fake.store, THREAD, click, "en-send")).toMatchObject({ ok: true, text: "Buy now: Studio wireless headphones, noise cancelling" });
+    fake.appendMessage(THREAD, { role: "user", kind: "text", text: "Je prends le premier, il a l'air bien." });
+    const fr = prepareWidgetPress(fake.store, THREAD, click, "fr-send");
+    expect(fr).toMatchObject({ ok: true, text: "Acheter: Studio wireless headphones, noise cancelling" });
+    // a time booked on a Booking is worded the same way, with a French date
+    const booking = shown(fake, "bookingCard");
+    const slot = widgetActions(booking.widget!.root).find((entry) => !entry.client)!;
+    const pressed = prepareWidgetPress(fake.store, THREAD, { messageId: booking.id, ref: slot.ref, rev: 0 }, "fr-slot");
+    expect(pressed.ok && pressed.text).toMatch(/^Réserver .+, \d{1,2} h \d{2}$/);
+  });
+
   it("projects suggestions as the author's text in a room, and only that author can revise them", () => {
     const threadId = "thread-room";
     const fake = fakeStore([threadId]);
@@ -583,7 +600,7 @@ describe("prepareWidgetPress", () => {
     const fake = fakeStore();
     const row = shown(fake, "pullRequests");
     const plain = fake.store.appendMessage(THREAD, { role: "bot", kind: "text", text: "Hello" });
-    const missing = { ok: false, status: 404, error: "That widget is not in this conversation." };
+    const missing = { ok: false, status: 404, error: "That widget is not in this conversation.", code: "widget_gone" };
     expect(prepareWidgetPress(fake.store, THREAD, { messageId: "m999", ref: "confirm" }, SEND)).toEqual(missing);
     expect(prepareWidgetPress(fake.store, THREAD, { messageId: plain.id, ref: "confirm" }, SEND)).toEqual(missing);
     expect(prepareWidgetPress(fake.store, "thread-other", { messageId: row.id, ref: "confirm" }, SEND)).toEqual(missing);

@@ -103,9 +103,9 @@ let activePack: LocalePack = en;
  * The French pack is Quebec French: its numbers group with a no-break space
  * (fr-CA); plain "fr" groups with a narrow one, which small text draws with
  * no visible gap ("1687", #3910). */
-export function formatNumber(value: number): string {
+export function formatNumber(value: number, options?: Intl.NumberFormatOptions): string {
   const tag = documentLanguage(active);
-  return new Intl.NumberFormat(tag === "fr" ? "fr-CA" : tag).format(value);
+  return new Intl.NumberFormat(tag === "fr" ? "fr-CA" : tag, options).format(value);
 }
 
 /** The locale a date field paints in. The French pack is Quebec French, so

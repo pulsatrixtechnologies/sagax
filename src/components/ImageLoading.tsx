@@ -2,6 +2,7 @@ import { LoaderCircle } from "lucide-react";
 import { useRef } from "react";
 
 import { cn } from "@/lib/cn";
+import { t } from "@/lib/i18n";
 import { useOnScreen } from "@/lib/on-screen";
 
 export function ImageLoading({ name, className }: { name: string; className: string }) {
@@ -10,7 +11,7 @@ export function ImageLoading({ name, className }: { name: string; className: str
   return (
     <span ref={tile} className={cn("flex items-center justify-center", moving && "animate-pulse", className)} role="status">
       <LoaderCircle size={17} className={cn("text-ink-tertiary", moving && "animate-spin")} />
-      <span className="sr-only">Loading {name}</span>
+      <span className="sr-only">{t("attach.loadingNamed", { name })}</span>
     </span>
   );
 }

@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { backText, measureTone, resetClock, usageDetailLayout, type MeasureTone, type UsageAccount } from "@/lib/usage-pill";
+import { accountWords, backText, measureTone, resetClock, usageDetailLayout, type MeasureTone, type UsageAccount } from "@/lib/usage-pill";
 import { FavoriteStar, limitFigure, renewalDate, type PlanUsageViewProps } from "./PlanUsage";
 import { TipBubble, TipHost } from "./TipBubble";
 
@@ -75,11 +75,9 @@ function AccountRow({ account, columns, favorite }: { account: UsageAccount; col
   const fullest = measures.reduce<(typeof measures)[number] | null>((best, measure) =>
     measure.percent !== null && (best?.percent == null || measure.percent >= best.percent) ? measure : best, null);
   const reset = fullest?.resetsAt != null ? t("usageDetail.resets", { time: resetClock(fullest.resetsAt).replace(/\s/g, "\u00a0") }) : null;
-  const note = account.row?.note ?? account.row?.message;
-  const alert = account.blocked || account.row?.state === "error" || !!note;
-  const status = note ?? (account.blocked ? t(account.held ? "usageDetail.limiting" : "usageDetail.limitReached") : null);
+  const { alert: status, none } = accountWords(account);
+  const alert = status !== null || account.row?.state === "error";
   const back = account.backAt === null ? null : t("usagePill.back", { time: backText(account.backAt) });
-  const none = fullest === null ? t(account.unlimited ? "usageDetail.noLimit" : "usageDetail.noFigure") : null;
   return (
     <tr data-usage-account={account.id} data-usage-provider={account.provider || undefined} data-serving={account.serving ? "" : undefined}
       data-blocked={account.blocked ? "" : undefined} className={cn("group/plan [&>*]:border-t [&>*]:border-[var(--menu-hairline)]", account.serving && "bg-menu-active")}>

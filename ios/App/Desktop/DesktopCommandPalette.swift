@@ -194,7 +194,7 @@ struct DesktopCommandPalette: View {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 8) {
                             iconChip(.messageSquare)
-                            Text(verbatim: hit.name).font(theme.font(13, .medium)).foregroundStyle(theme.ink)
+                            Text(verbatim: hit.title).font(theme.font(13, .medium)).foregroundStyle(theme.ink)
                             if let task = hit.task { Text(verbatim: "· \(task)").font(theme.font(13)).foregroundStyle(theme.inkSecondary) }
                         }
                         .lineLimit(1)

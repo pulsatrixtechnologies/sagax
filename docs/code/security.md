@@ -261,7 +261,7 @@ parties, malware, reading the platform's files (`bots.json`, `messages.db`,
 Defensive security work (EDR triage and the like) is the permission
 `security.triage` in Perspicax. It allows that work only. It does not lift
 a block. Details, the flag, and the French refusals:
-[`docs/security/misuse-guardrails.md`](docs/security/misuse-guardrails.md).
+[`docs/security/misuse-guardrails.md`](../security/misuse-guardrails.md).
 
 - `SAGAX_MISUSE_GUARDRAILS` is `off`, `shadow`, or `enforce`. The default is
   `shadow`: classify and write `misuse.shadow` (category `security` on the
@@ -383,6 +383,10 @@ words out. Three locks, each on its own:
   `src/frames/diagram-frame.html` (`src/lib/diagram-frame.ts`), whose policy
   loads nothing from outside, and `src/lib/quiet-svg.ts` takes the outside
   addresses out of the SVG before the app draws it.
+- The iPhone and iPad app follows the same rule with its own code. A video card
+  (`VideoPlayerModel`) loads its media and the channel's picture after Play, only
+  from the person's own server (`ServerAddress` in CompanionCore). The Links list
+  reads a page for its preview only on "Load preview" (`LinkPreviewStore`).
 - A widget (`WidgetFrame`, `AppMessage`, `PageArtifactFrame`, all through
   `src/components/WidgetHost.tsx`) runs in a frame inside a page of the app,
   `public/widget-frame.html`. Its own policy (`WIDGET_CSP`) refuses every

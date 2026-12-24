@@ -13,6 +13,7 @@ import type { StepPhase } from "@/lib/step-label";
 
 export function StepRow({
   label,
+  keepLabel = false,
   target,
   extra,
   duration,
@@ -35,6 +36,8 @@ export function StepRow({
   shimmer = phase === "running",
 }: {
   label: string;
+  /** the label is a status the person must read whole: only the target is cut */
+  keepLabel?: boolean;
   /** what the step acted on, after the label in paler grey */
   target?: string;
   /** a small extra mark after the target (where the tool ran) */
@@ -87,52 +90,86 @@ export function StepRow({
   const durationId = tone && ariaLabel && duration ? `${detailId}-duration` : undefined;
   const expandable = children !== undefined && children !== null && !onActivate;
   const interactive = expandable || Boolean(onActivate);
+  const details = (
+    <>
+      {(target || (tone === "tool-call" && extra)) && (
+        <span data-step-target className="min-w-0 shrink-[2] truncate text-ink-tertiary" title={title ?? target}>{target}{tone === "tool-call" && extra}</span>
+      )}
+      {source && <span data-step-source className="truncate rounded bg-hover px-1.5 text-[11px] leading-4 text-ink-secondary" title={source}>{source}</span>}
+      {tone !== "tool-call" && extra}
+      {duration && <span id={durationId} role={tone && phase === "running" ? "timer" : undefined} data-step-duration className="shrink-0 tabular-nums whitespace-nowrap text-ink-tertiary">{duration}</span>}
+    </>
+  );
+  const tail = expandable ? (
+    <ChevronDown
+      size={13}
+      aria-hidden="true"
+      data-step-chevron
+      data-quiet={quietChevron && !open ? "true" : undefined}
+      className={cn(
+        "shrink-0 text-ink-tertiary transition-[transform,opacity] duration-micro",
+        open && "rotate-180",
+        quietChevron && !open && "opacity-0 group-hover/step:opacity-70 group-focus-visible/step:opacity-70 touch:opacity-70",
+      )}
+    />
+  ) : onActivate ? <ChevronRight size={13} aria-hidden="true" className="shrink-0 text-ink-tertiary" /> : null;
+  // The toned rows place every piece themselves (the tool-call grid, the
+  // tool group's own rule); the plain rows group the pieces so the label
+  // stays whole and the chevron never wraps alone.
+  const hasPieces = Boolean(target || source || extra || duration);
+  // A plain row without pieces would leave the chevron alone on the next
+  // line once the label fills this one (#10445): the last word carries it,
+  // in one unbreakable piece, so it drops with the word when the line is full.
+  const plainTail = !tone && !hasPieces && tail !== null;
+  const trimmed = label.trimEnd();
+  const lastSpace = plainTail ? trimmed.lastIndexOf(" ") : -1;
+  const tailWithWord = lastSpace > 0;
+  const labelBody = tailWithWord ? (
+    <>
+      {trimmed.slice(0, lastSpace)}{" "}
+      <span className="whitespace-nowrap">
+        {trimmed.slice(lastSpace + 1)}
+        <span className="ms-1.5 inline-block align-top">{tail}</span>
+      </span>
+    </>
+  ) : label;
   const words = (
     <>
       {icon && <span className="flex shrink-0 items-center opacity-80" data-step-icon>{icon}</span>}
       <span
         data-step-label
         className={cn(
-          "min-w-0 truncate",
+          keepLabel ? "shrink-0 whitespace-nowrap" : "min-w-0 whitespace-normal break-words",
           shimmer && "thinking-shimmer",
           phase === "failed" && "text-danger/90",
         )}
         style={shimmer && !tone ? ({ "--sheen-period": "2000ms", "--sheen-delay": "0ms" } as CSSProperties) : undefined}
       >
-        {label}
+        {labelBody}
         {shimmer && <span aria-hidden="true" className="thinking-sheen"><span data-text={label} /></span>}
       </span>
-      {(target || (tone === "tool-call" && extra)) && (
-        <span data-step-target className="min-w-0 shrink-[2] truncate text-ink-tertiary" title={title ?? target}>{target}{tone === "tool-call" && extra}</span>
-      )}
-      {source && <span data-step-source className="truncate rounded bg-hover px-1.5 text-[11px] leading-4 text-ink-secondary" title={source}>{source}</span>}
-      {tone !== "tool-call" && extra}
-      {duration && <span id={durationId} role={tone && phase === "running" ? "timer" : undefined} data-step-duration className="shrink-0 tabular-nums whitespace-nowrap text-ink-tertiary opacity-80">{duration}</span>}
-      {expandable && (
-        <ChevronDown
-          size={13}
-          aria-hidden="true"
-          data-step-chevron
-          data-quiet={quietChevron && !open ? "true" : undefined}
-          className={cn(
-            "shrink-0 text-ink-tertiary transition-[transform,opacity] duration-micro",
-            open && "rotate-180",
-            quietChevron && !open && "opacity-0 group-hover/step:opacity-70 group-focus-visible/step:opacity-70 touch:opacity-70",
-          )}
-        />
-      )}
-      {onActivate && <ChevronRight size={13} aria-hidden="true" className="shrink-0 text-ink-tertiary" />}
+      {tone ? (
+        <>
+          {details}
+          {tail}
+        </>
+      ) : hasPieces ? (
+        // The details move as one piece, the chevron with them: when the row
+        // is narrow the label stays whole and the target with its duration
+        // drops to the next line, instead of the label splitting around them.
+        <span data-step-details className="flex min-w-0 max-w-full items-center gap-1.5">{details}{tail}</span>
+      ) : tailWithWord ? null : tail}
     </>
   );
   const rowClass = cn(
-    "group/step inline-flex w-fit max-w-full min-w-0 items-center gap-1.5 rounded-md py-0.5 text-start text-[13px] leading-5 text-ink-secondary",
+    "group/step flex w-full max-w-full min-w-0 flex-wrap items-start gap-1.5 rounded-md py-0.5 text-start text-[13px] leading-5 text-ink-secondary",
     tone && "w-full gap-2 px-3 focus-visible:-outline-offset-2",
     tone === "tool-call" && "tool-call-line hover:bg-hover",
     tone === "tool-group" && "min-h-9 [&_[data-step-label]]:font-medium [&>svg]:ms-auto",
     interactive && "cursor-pointer hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent",
   );
   return (
-    <div className="flex min-w-0 max-w-full flex-col items-start" data-testid={testId} data-step-row data-step-tone={tone} data-phase={phase} {...data}>
+    <div className="flex w-full min-w-0 max-w-full flex-col items-start" data-testid={testId} data-step-row data-step-tone={tone} data-phase={phase} {...data}>
       {interactive ? (
         <button
           type="button"

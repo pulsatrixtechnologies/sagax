@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Timer } from "lucide-react";
 import { approvalSurfaceKey, reserveApproval, reopenApproval, settleApproval, useApprovalLocations, useApprovalSurface, useModalOverlayCovered } from "@/lib/approval-visibility";
 import { cn } from "@/lib/cn";
@@ -9,6 +9,36 @@ import { useStoreDispatch } from "@/state/store-selector";
 import { CardCloseButton } from "./AskCard";
 import { PendingApprovalActions, PendingApprovalPanel, type Pending } from "./PendingApproval";
 import { heldXDraftOf, XHeldDraft } from "./XHeldDraft";
+
+/** #10228: a floating copy this narrow is a phone card: the three answers
+ * list one per row, Allow once on top. A box that measured nothing (the
+ * test DOM has no layout) is not narrow. */
+const FLOAT_PHONE_MAX = 420;
+
+function useFloatingPhoneWidth(active: boolean, ref: RefObject<HTMLDivElement | null>) {
+  const [narrow, setNarrow] = useState(false);
+  useLayoutEffect(() => {
+    if (!active) {
+      setNarrow(false);
+      return;
+    }
+    const node = ref.current;
+    if (!node) return;
+    const measure = () => {
+      const width = node.getBoundingClientRect().width;
+      setNarrow(width > 0 && width <= FLOAT_PHONE_MAX);
+    };
+    measure();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    observer?.observe(node);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [active, ref]);
+  return narrow;
+}
 
 export function InlineApproval({ pending, threadId, bot, askerName, groupId, conversationBotId, fallback, embedded = false }: {
   pending: Pending;
@@ -43,12 +73,14 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   };
   const failed = () => reopenApproval(key);
   const [now, setNow] = useState(Date.now);
+  const allowFirst = useFloatingPhoneWidth(Boolean(fallback), ref);
   const deadline = message.card?.expiresAt;
   const seconds = deadline === undefined ? undefined : Math.max(0, Math.ceil((deadline - now) / 1000));
   useApprovalSurface(ref, fallback || seconds === 0 ? [] : [key], false);
   useEffect(() => {
     if (deadline === undefined || seconds === 0) return;
-    const timer = setTimeout(() => setNow(Date.now()), Math.min(1000, Math.max(0, deadline - Date.now())));
+    // a delay read in days changes at most once a minute here
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(seconds !== undefined && seconds > DAY_SECONDS ? 60_000 : 1000, Math.max(0, deadline - Date.now())));
     return () => clearTimeout(timer);
   }, [deadline, seconds, now]);
   const requestId = message.card?.approvalOrigin?.requestId ?? pending.requestId;
@@ -91,9 +123,11 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
         )}>
           {heldXDraftOf(message)
             ? <div className="px-4 pb-3 pt-2"><XHeldDraft message={message} threadId={askedIn} requestId={requestId} onDecided={decided} onDecideFailed={failed} /></div>
-            : <PendingApprovalActions variant="inline" active={canAnswer} pending={pending} threadId={threadId} bot={bot} onCancelTurn={stop} onDecided={decided} onDecideFailed={failed} ruleDecision={{ reserve, settle, release: failed }} />}
+            : <PendingApprovalActions variant="inline" active={canAnswer} allowFirst={allowFirst} pending={pending} threadId={threadId} bot={bot} onCancelTurn={stop} onDecided={decided} onDecideFailed={failed} ruleDecision={{ reserve, settle, release: failed }} />}
         </div>
       )}
     </div>
   );
 }
+
+const DAY_SECONDS = 86_400;

@@ -44243,7 +44243,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le leader choisit l'équipe · %@"
+            "value": "Le meneur choisit l'équipe · %@"
           }
         }
       }
@@ -45424,6 +45424,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Carregar imagem"
+          }
+        }
+      }
+    },
+    "Load preview": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Load preview"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Charger l’aperçu"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carregar pré-visualização"
           }
         }
       }
@@ -119900,7 +119922,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "{minutes}m {seconds}s"
+            "value": "{minutes} m {seconds} s"
           }
         },
         "fr": {
@@ -119912,7 +119934,7 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "{minutes}m {seconds}s"
+            "value": "{minutes} m {seconds} s"
           }
         }
       }
@@ -119923,7 +119945,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "{seconds}s"
+            "value": "{seconds} s"
           }
         },
         "fr": {
@@ -119935,7 +119957,7 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "{seconds}s"
+            "value": "{seconds} s"
           }
         }
       }
@@ -119946,7 +119968,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "<1s"
+            "value": "<1 s"
           }
         },
         "fr": {
@@ -119958,7 +119980,7 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "<1s"
+            "value": "<1 s"
           }
         }
       }

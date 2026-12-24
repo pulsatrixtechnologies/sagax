@@ -12,6 +12,7 @@ import { PlanUsageView } from "../components/PlanUsage";
 import type { PlanProvider, PlanUsageReport, PlanWindow } from "../lib/plan-usage";
 import type { PersonalUsageSummary } from "../lib/usage-personal";
 import { loadLocale } from "../lib/i18n";
+import { StoreProvider } from "../state/store";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
 import "../styles.css";
 
@@ -108,4 +109,8 @@ function Gallery() {
   );
 }
 
-createRoot(document.getElementById("root")!).render(<StrictMode><Gallery /></StrictMode>);
+// No server here: the report rides on props, and loads that never answer keep
+// half-built snapshots out of the store (#10407's captures found the gallery
+// rendering PlanUsageView without its provider and without a fetch stand-in)
+window.fetch = () => new Promise<Response>(() => {});
+createRoot(document.getElementById("root")!).render(<StrictMode><StoreProvider><Gallery /></StoreProvider></StrictMode>);

@@ -128,7 +128,8 @@ describe("an old card with no link still renders", () => {
   it("hangs an optional text row under the choice before it, always shown, never its own step", () => {
     mount(rowsOf(false));
     // an optional duration is not text: it stays a step of its own
-    expect(chips().map((chip) => chip.textContent)).toEqual(["Duration", "Question 2", "Ticket", "Expense", "Review"]);
+    // #10167: the row with no chip label names its step by its question
+    expect(chips().map((chip) => chip.textContent)).toEqual(["Duration", "Real length", "Ticket", "Expense", "Review"]);
     expect(host.querySelector("[data-form-followup]")).toBeNull();
     act(() => chips()[2]!.click());
     const shown = host.querySelector<HTMLElement>("[data-form-followup='after']")!;

@@ -5,7 +5,7 @@ import { botTextShowsSpeaker, runShowsSpeaker } from "./room-speaker";
 
 const day = 1_700_000_000_000;
 
-function text(id: string, role: "user" | "bot", body: string, from?: { botId: string; name: string; color: "blue" | "orange" }, at = day): Message {
+function text(id: string, role: Message["role"], body: string, from?: { botId: string; name: string; color: "blue" | "orange" }, at = day): Message {
   return {
     id, role, kind: "text", at, text: body,
     ...(from ? { from } : {}),
@@ -66,6 +66,13 @@ describe("room speaker labels", () => {
     expect(botTextShowsSpeaker(hiddenTools, reply)).toBe(true);
     expect(runShowsSpeaker(hiddenTools, run, true)).toBe(false);
     expect(runShowsSpeaker(hiddenTools, run, false)).toBe(false);
+  });
+
+  it("names a bot again after a line written outside", () => {
+    const items = groupActivityRuns([text("a", "bot", "one", ada), text("o", "outside", "hello"), text("b", "bot", "two", ada), text("o2", "outside", "and?"), tool("t1", ada), tool("t2", ada, day + 1)]);
+    expect(botTextShowsSpeaker(items, 2)).toBe(true);
+    expect(runShowsSpeaker(items, items.findIndex((item) => item.kind === "run"), true)).toBe(true);
+    expect(runShowsSpeaker(groupActivityRuns([tool("t1", ada), tool("t2", ada, day + 1), text("o", "outside", "hello"), text("b", "bot", "two", ada)]), 0, true)).toBe(true);
   });
 
   it("names a tool run that is the whole reply", () => {

@@ -7,6 +7,7 @@ import type { OrgDirectoryPerson } from "@/lib/perspicax-org";
 import { personAvatarSrc } from "@/lib/profile-management";
 import { otherAuthorName } from "@/lib/viewer";
 import type { ConfigStatus, Message } from "@/state/store";
+import { isOutsideLine, lineAuthorName } from "../../shared/outside-line.ts";
 
 /** Lines further apart than this start a new run (name and avatar again). */
 export const RUN_GAP_MS = 5 * 60_000;
@@ -36,7 +37,8 @@ export function personDisplayName(person: { name?: string; email?: string; login
 
 /** "Sam Taylor" gives "ST", "sam.t@x.ca" gives "ST", "" gives "?". */
 export function personInitials(label: string): string {
-  const parts = label.trim().split(/[\s@._-]+/).filter(Boolean);
+  // a part that opens with punctuation is no name: "Telegram · Eve" is TE
+  const parts = label.trim().split(/[\s@._-]+/).filter((part) => part && !/^\p{P}/u.test(part));
   const letters = parts.slice(0, 2).map((part) => Array.from(part)[0] ?? "").join("");
   return letters.toUpperCase() || "?";
 }
@@ -49,10 +51,15 @@ export function isOwnMessage(message: Pick<Message, "role" | "sender">, config: 
 
 /** The author of one line, with the person's directory name and avatar. */
 export function roomAuthor(
-  message: Pick<Message, "role" | "sender" | "from">,
+  message: Pick<Message, "role" | "sender" | "from" | "via">,
   config: ConfigStatus | null | undefined,
   people: ReadonlyMap<string, OrgDirectoryPerson>,
 ): RoomAuthor {
+  // written outside: the name as it is, and nobody of the directory
+  if (isOutsideLine(message)) {
+    const name = lineAuthorName(message)!;
+    return { kind: "person", key: `outside:${name.toLowerCase()}`, name, initials: personInitials(name) };
+  }
   if (message.role === "user") {
     const other = otherAuthorName(message, config);
     if (other === null) return { kind: "self", key: "self" };
@@ -62,7 +69,7 @@ export function roomAuthor(
     }
     const id = sender.id?.trim().toLowerCase() ?? "";
     const person = id ? people.get(id) : undefined;
-    const name = (person && personDisplayName(person)) || emailLocalPart(other) || other;
+    const name = (person && personDisplayName(person)) || (message.via === "api" ? other : emailLocalPart(other)) || other;
     const avatarUrl = personAvatarSrc(person?.avatarUrl);
     return {
       kind: "person",

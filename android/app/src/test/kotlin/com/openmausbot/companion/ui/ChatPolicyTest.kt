@@ -13,6 +13,7 @@ import com.openmausbot.companion.core.ModelSelection
 import com.openmausbot.companion.core.OptionCard
 import com.openmausbot.companion.core.Reaction
 import com.openmausbot.companion.core.Room
+import com.openmausbot.companion.core.SearchHit
 import com.openmausbot.companion.core.chat
 import com.openmausbot.companion.core.target
 import kotlin.test.Test
@@ -529,10 +530,23 @@ class SearchHitRoleTest {
     }
 
     @Test
-    fun `an unknown role is attributed to the bot, never to you`() {
-        // Message.Role decodes anything unrecognised as BOT (§8), and the row
+    fun `a linked group's line is never described as yours`() {
+        val hit = SearchHit(
+            threadId = "t", messageId = "m", at = 1.0, role = Message.Role.USER, kind = Message.Kind.TEXT,
+            snippet = "hi", matchStart = 0, matchLength = 2, groupId = "g", name = "Design", onActivePath = true,
+        )
+        assertEquals("Your message", SearchHitRole.contentDescription(hit))
+        assertEquals(
+            "Message from Telegram · Eve · Design",
+            SearchHitRole.contentDescription(hit.copy(role = Message.Role.OUTSIDE, from = "Telegram · Eve")),
+        )
+    }
+
+    @Test
+    fun `an unknown role is attributed to nobody of the computer, never to you`() {
+        // Message.Role decodes anything unrecognised as OUTSIDE, and the row
         // must not claim you said something you did not.
-        assertFalse(SearchHitRole.isFromUser(Message.Role.BOT))
+        assertFalse(SearchHitRole.isFromUser(Message.Role.OUTSIDE))
     }
 }
 

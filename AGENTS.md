@@ -1,6 +1,6 @@
 # Sagax: standing rules
 
-Rules only. Code descriptions (files, routes, tests, findings, history): `docs/code/<domain>.md`, listed in `docs/code/repository.md`.
+Rules only. Code descriptions: `docs/code/<domain>.md`, listed in `docs/code/repository.md`.
 Appearance rules: `docs/design/ux-reference-grokbot-cursor.md`, section 8.
 Nested `AGENTS.md` files take precedence in their directories.
 
@@ -34,7 +34,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Checks and tests
 
-- Before a merge: typecheck, lint, `check:terms` and the tests of the touched files; the full suite runs once, at the version cut (`docs/code/repository.md`, 2026-11-09).
+- Before a merge: typecheck, lint, `check:terms` and the tests of the touched files, explicit Vitest file paths; CI runs Linux tests after merges and all platforms nightly ([checks](docs/code/repository.md#checks-before-a-merge), 2026-11-09, #3482).
 - The sharded runner runs the suites; keep each e2e test on its own server, never one shared between tests (`docs/code/repository.md`).
 - Tests use neutral names (Ada, Nimbus, acme); an interop name the app really reads is allowlisted for test paths only, with its reason (#2830).
 - A red test after a merge is a regression to restore, never a test to rewrite.
@@ -48,7 +48,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 - Upstream is fetch-only; merge `upstream/main` for real (never a rebase). Procedure: `docs/code/repository.md`.
 - On an upstream conflict our behavior wins; locales and `source-hashes.json` merge as a union of keys, then `pnpm i18n:check`.
 - Port our organization rules into upstream's route files; never keep two handlers for one route (2026-10-19).
-- The legacy spellings listed in `docs/code/repository.md` ("Legacy names kept for compatibility") stay on purpose; rename through `rebrand-upstream.mjs`, never by hand.
+- The legacy spellings listed in `docs/code/repository.md` stay on purpose; rename through `rebrand-upstream.mjs`, never by hand.
 
 ## Words and language
 

@@ -25,7 +25,7 @@ export function PinnedBanner({
   if (!pinned || pinned.kind !== "text") return null;
   const pinnedPeer = peerLine(pinned);
   const sender =
-    pinned.role === "user" ? (pinnedPeer?.name ?? t("chat.you")) : (pinned.from?.name ?? bot.name);
+    pinnedPeer?.name ?? (pinned.role === "user" ? t("chat.you") : (pinned.from?.name ?? bot.name));
   const text = citationPreviewText(pinnedPeer?.body ?? pinned.text ?? "").replace(/\s+/g, " ").trim();
   if (!text) return null;
   return (
@@ -44,7 +44,8 @@ export function PinnedBanner({
           onClick={onUnpin}
           aria-label={t("chat.unpinMessage")}
           title={t("chat.unpin")}
-          className="shrink-0 rounded p-0.5 text-ink-secondary hover:bg-raised hover:text-ink"
+          // #10176: a 24px target (44px on a phone), not a 16px one.
+          className="flex size-6 max-md:size-11 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-raised hover:text-ink"
         >
           <X size={13} />
         </button>}

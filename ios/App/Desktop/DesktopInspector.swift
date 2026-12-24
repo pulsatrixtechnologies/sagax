@@ -105,6 +105,8 @@ struct DesktopInspectorPanel: View {
             switch message.kind {
             case .text where message.role == .user:
                 Entry(id: message.id, icon: "circle", title: String(localized: "User input"), at: message.date)
+            case .text where message.isOutsideLine:
+                Entry(id: message.id, icon: "circle", title: message.authorName ?? "", at: message.date)
             case .text:
                 Entry(id: message.id, icon: "checkmark.circle", title: String(localized: "Response recorded"), at: message.date)
             case .activity:

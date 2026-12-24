@@ -269,6 +269,17 @@ export function RemoteScreenCard({ botId, view }: { botId: string; view: RemoteS
     setReplaced(id);
     focusRemoteSessionLocal(botId, id);
   }, [botId]);
+  // The owner may hand this one card another session (the Computer tab keeps a
+  // single card and switches hosts on it, no key): the replacement identity
+  // belongs to the session it replaced, so the card follows the new view,
+  // window and pause included, instead of still polling and stopping the old
+  // one (review of #10502).
+  useEffect(() => {
+    setReplaced(null);
+    setTakeoverView(null);
+    setTakeover(false);
+    setPaused(false);
+  }, [view.id]);
   const connected = view.state === "connected";
   // one picture source at a time: the window streams while it is open
   const { shot, missed, retry } = useScreenPoll(botId, liveId, connected && !paused && !takeover);

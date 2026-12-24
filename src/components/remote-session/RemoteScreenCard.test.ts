@@ -345,13 +345,22 @@ describe("the chat card for a remote session", () => {
 
 describe("the replacement session (review of #9131)", () => {
   const REPLACEMENT = "111111111111";
-  it("Stop, the shared choice and the reopened window all follow the replacement", async () => {
-    const focused: (string | null)[] = [];
-    function Probe() {
-      const id = useFocusedRemoteSession("wren");
-      useEffect(() => { focused.push(id); }, [id]);
-      return null;
-    }
+  const focused: (string | null)[] = [];
+  function Probe() {
+    const id = useFocusedRemoteSession("wren");
+    useEffect(() => { focused.push(id); }, [id]);
+    return null;
+  }
+  /** Mount the card the same way every time (one Fragment child, never a bare
+   * card), so a second mount hands the SAME instance another session. */
+  async function mount(next: RemoteSessionView = view) {
+    act(() => root.render(createElement(Fragment, null, createElement(Probe), createElement(RemoteScreenCard, { botId: "wren", view: next }))));
+    await flush();
+  }
+  /** One card with its window open while the link drops and recovery renews
+   * the session: the replacement is live and the shared choice followed it. */
+  async function renewToReplacement() {
+    focused.length = 0;
     const statuses: unknown[] = [
       { renewable: true },
       { session: null },
@@ -369,8 +378,7 @@ describe("the replacement session (review of #9131)", () => {
       }
       return new Response("{}", { status: 200 });
     }));
-    act(() => root.render(createElement(Fragment, null, createElement(Probe), createElement(RemoteScreenCard, { botId: "wren", view }))));
-    await flush();
+    await mount();
     await click("[data-take-control]");
     const socket = FakeSocket.last!;
     await act(async () => { socket.open(); socket.onmessage?.({ data: new Uint8Array([255, 216]).buffer }); });
@@ -380,6 +388,10 @@ describe("the replacement session (review of #9131)", () => {
     await act(async () => { FakeSocket.last!.open(); FakeSocket.last!.onmessage?.({ data: new Uint8Array([255, 216]).buffer }); });
     // the shared choice followed the replacement
     expect(focused.at(-1)).toBe(REPLACEMENT);
+  }
+
+  it("Stop, the shared choice and the reopened window all follow the replacement", async () => {
+    await renewToReplacement();
     // Stop closes the replacement, never the original
     await click("[data-takeover-close]");
     await act(async () => { button(t("computerScreen.stop"))!.click(); });
@@ -390,5 +402,28 @@ describe("the replacement session (review of #9131)", () => {
     // a window reopened on the card streams the replacement
     await click("[data-take-control]");
     expect(FakeSocket.last!.url).toContain(`/${REPLACEMENT}/control`);
+  });
+
+  it("follows the owner to another session handed to the same card (review of #10502)", async () => {
+    await renewToReplacement();
+    await click("[data-takeover-close]");
+    // the Computer tab keeps one card and switches hosts on it: the view is now
+    // an unrelated session, so the replacement identity ends here
+    const OTHER = "222222222222";
+    const before = requests.length;
+    await mount({ ...view, id: OTHER, code: "2G4HKM", hostname: "POSTE-03" });
+    const polled = requests.slice(before).filter((request) => request.url.endsWith("/screen"));
+    expect(polled.map((request) => request.url)).toEqual([`/api/bots/wren/remote-sessions/${OTHER}/screen`]);
+    expect(polled.some((request) => request.url.includes(REPLACEMENT))).toBe(false);
+    expect($("figcaption")!.textContent).toBe("Écran de POSTE-03");
+    // Stop closes the session the card shows, never the replacement
+    await act(async () => { button(t("computerScreen.stop"))!.click(); });
+    await act(async () => { button(t("computerScreen.stop"))!.click(); });
+    await flush();
+    expect(requests.some((request) => request.url.endsWith(`/remote-sessions/${OTHER}/close`) && request.method === "POST")).toBe(true);
+    expect(requests.some((request) => request.url.endsWith(`/remote-sessions/${REPLACEMENT}/close`))).toBe(false);
+    // a window reopened on the card is the shown session, not the replacement
+    await click("[data-take-control]");
+    expect(FakeSocket.last!.url).toContain(`/${OTHER}/control`);
   });
 });

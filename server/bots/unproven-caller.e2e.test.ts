@@ -186,7 +186,8 @@ it.skipIf(process.platform === "win32")("what a text asks the app's own tools is
       const response = await fetch(`${s.base}/api/internal/${path}`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json", origin: s.base, "x-sagax-agent-tool": name, "x-sagax-agent-tool-call": randomUUID() }, body: JSON.stringify(body) });
       return { status: response.status, body: await response.json().catch(() => null) as any };
     };
-    expect((await phone("sms", "Tidy up my week.", { sender: "owner_mobile", identifiedBy: "caller_id" })).body).toMatchObject({ conversation: true });
+    const outsideToo = "Enable the parcel list rule for requests by email too.";
+    expect((await phone("sms", `Tidy up my week. ${outsideToo}`, { sender: "owner_mobile", identifiedBy: "caller_id" })).body).toMatchObject({ conversation: true });
     const turn = await started("the text");
     const cards = async () => ((await s.api("GET", `/api/threads/${turn.threadId}/messages`, ada)).body.messages as any[]).filter((row) => row.kind === "options" && row.card?.requestId && !row.card.answered);
     const card = async (what: string) => {
@@ -235,6 +236,19 @@ it.skipIf(process.platform === "win32")("what a text asks the app's own tools is
     expect((await card("a setting")).ownerRule).toMatchObject({ from: "unproven" });
 
     await answers((await card("the setting")).requestId, { behavior: "deny" });
+
+    // whether a rule of hers also answers from outside: her Primary Bot, with the text's own words for it, still waits for
+    // her answer in the app, and nothing is changed before it [M-20261224-016]
+    const rule = (await s.api("POST", "/api/custom-rules", ada, { when: "read the parcel list", behavior: "allow", botId: bot })).body.rule.id as string;
+    const says = async () => (await s.api("GET", "/api/custom-rules", ada)).body.rules.find((one: any) => one.id === rule).outside ?? false;
+    expect((await s.api("PATCH", `/api/bots/${bot}`, ada, { chiefOfStaff: true })).status).toBe(200);
+    expect((await tool(turn.token, "sagax_settings", "settings", { action: "set", key: "rules.customUpdate", target: rule, value: { outside: true }, quote: outsideToo })).status).toBe(200);
+    const waits = await card("a rule's setting");
+    expect(waits.subtitle).toBe("Let this rule also answer requests by email or text: “read the parcel list”");
+    expect(await says()).toBe(false);
+    await answers(waits.requestId, { behavior: "deny" });
+    expect(await says()).toBe(false);
+    expect((await s.api("PATCH", `/api/bots/${bot}`, ada, { chiefOfStaff: false })).status).toBe(200);
 
     /** That call draws its card, and a no is a no. */
     const refusedOnce = async (name: string, path: string, body: Record<string, unknown>) => {

@@ -3,7 +3,8 @@
  * #10459, #10460: the approval card of a request that came by email (once, always this request, always this tool by
  * email) and the setting of a rule kept in the app, in the real app: the built UI served by a throwaway server with a
  * played engine, driven headless. Invented bot and words, nothing leaves the machine.
- * Usage: vite build, then node --experimental-strip-types scripts/capture/email-always-allow.ts [--out DIR]
+ * Usage: vite build, then node --experimental-strip-types scripts/capture/email-always-allow.ts [--out DIR] [--narrow]
+ * `--narrow`: the card alone, at 320 and 390 px with the largest text size of the app.
  */
 import { spawn, type ChildProcess } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -19,6 +20,7 @@ const root = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const at = process.argv.indexOf("--out");
 const outDir = resolve(at >= 0 ? process.argv[at + 1]! : join(root, "docs", "screenshots", "email-always-allow"));
 mkdirSync(outDir, { recursive: true });
+const narrow = process.argv.includes("--narrow");
 
 const WORDS = {
   en: { mail: "Read the mail about the parcels.", app: "Note where the letters go.", other: "Rename the letters note.", content: "The parcels go to the blue door, from Monday on." },
@@ -68,16 +70,17 @@ async function scene(lang: Lang): Promise<void> {
     }
     const { rules } = await api("GET", "/api/approval-rules");
     await api("PATCH", `/api/approval-rules/${rules[0].id}`, { outside: true });
+    await api("POST", "/api/custom-rules", { when: lang === "fr" ? "la modification de fichiers" : "write files", behavior: "allow", botId: bot });
     const { webhook } = await api("POST", "/api/webhooks", { name: "Mail", prompt: words.mail, botId: bot, enabled: true, sameConversation: true, source: { type: "botmail", events: [], filters: { subject: ["parcels"] } } });
     await api("POST", `/api/webhooks/${webhook.id}/test`, {});
     const card = await until<any>("the card of the email", waiting);
     if (!card.card.ownerRule || !card.card.ownerRuleTool) throw new Error("the card does not offer its two Always allow");
 
-    for (const skin of ["daylight", "midnight"]) for (const width of [390, 1440]) {
+    for (const skin of ["daylight", "midnight"]) for (const width of narrow ? [320, 390] : [390, 1440]) {
       const shot = async (name: string, ready: string, prepare: (page: Page) => Promise<void>) => {
         const page = await browser.newPage({ viewport: { width, height: width < 600 ? 844 : 900 }, deviceScaleFactor: width < 600 ? 2 : 1, locale: lang === "fr" ? "fr-CA" : "en-CA" });
         page.on("pageerror", (error) => { clipped += 1; console.log(`ERROR ${name}: ${String(error).slice(0, 300)}`); });
-        await page.addInitScript((worn) => { localStorage.setItem("omb-skin", worn); localStorage.setItem("omb-skin-mode", ""); }, skin);
+        await page.addInitScript(([worn, size]) => { localStorage.setItem("omb-skin", worn!); localStorage.setItem("omb-skin-mode", ""); localStorage.setItem("sagax.a11y.textSize.v1", size!); }, [skin, narrow ? "xlarge" : "default"]);
         // the terms are asked once per account, over everything else
         await page.route("**/api/me/terms", (route) => route.fulfill({ json: { current: "capture", accepted: true } }));
         await prepare(page);
@@ -97,6 +100,7 @@ async function scene(lang: Lang): Promise<void> {
         await page.close();
       };
       await shot("card", "[data-always-allow-tool]", async () => undefined);
+      if (narrow) continue;
       await shot("rules", "[data-rule-outside]", async (page) => { await page.addInitScript(() => sessionStorage.setItem("sagax.settingsReturn", JSON.stringify({ section: "security", at: Date.now() }))); });
     }
   } finally {

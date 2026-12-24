@@ -288,7 +288,8 @@ struct ChatListView: View {
         }
         .background {
             Color.clear
-                .onValueChange(of: duetKey, initial: true) { _ in duet.follow(session, worn: wearsDuet) }
+                // `key`, not `wearsDuet`: the action may belong to the drawing before the change
+                .onValueChange(of: duetKey, initial: true) { key in duet.follow(session, worn: !key.isEmpty) }
                 .onValueChange(of: duetLook, initial: true) { look in if let look { DuetMemory.save(look, session.connection?.id) } }
         }
         .task(id: "\(session.connection?.id ?? "")|\(session.status == .live)") { await duet.load(session) }

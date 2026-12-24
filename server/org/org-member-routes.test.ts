@@ -277,16 +277,17 @@ describe("bots: one run state over every path (#4879)", () => {
   });
 
   // The member list and get_agent read one rule (`livePaths`) over
-  // index.ts's own reads of a thread: run them as the server does (the
+  // the server's own reads of a thread (server/agent-api/host.ts, moved out
+  // of index.ts by lot L7): run them as the server does (the
   // source-execution pattern of threads/viewer-bot-activity.test.ts).
   function serverReads(openCards: Set<string>) {
-    const source = readFileSync(new URL("../index.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+    const source = readFileSync(new URL("../agent-api/host.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
     const extract = (signature: string) => {
-      const start = source.indexOf(`\n${signature}`);
-      const end = source.indexOf("\n}\n", start);
+      const start = source.indexOf(`\n  ${signature}`);
+      const end = source.indexOf("\n  }\n", start);
       expect(start).toBeGreaterThan(0);
       expect(end).toBeGreaterThan(start);
-      return source.slice(start + 1, end + 2);
+      return source.slice(start + 1, end + 4);
     };
     const code = transpileTs(["function memberThreadStatus(", "function agentConversationClientName(", "function agentConversationsOf(", "function botLiveVia("]
       .map(extract).join("\n"));
@@ -303,12 +304,18 @@ describe("bots: one run state over every path (#4879)", () => {
       taskByThread: (botId: string, threadId: string) => (botId === bot.id ? tasks.find((task) => task.threadId === threadId) : undefined),
     };
     const reads = new Function(
-      "store", "threadBusy", "openQuestionCard", "isAgentConversation", "viewerBotActivity", "livePaths", "ownChatStatus",
+      "deps", "isAgentConversation", "livePaths", "ownChatStatus",
       `${code}\nreturn { memberThreadStatus, agentConversationClientName, agentConversationsOf, botLiveVia };`,
     )(
-      store, () => false, (threadId: string) => openCards.has(threadId), isAgentConversation,
-      // the app's own view: an AI client's conversation draws no dot (#291)
-      () => ({ busy: false, activity: "idle" }), livePaths, ownChatStatus,
+      // the moved reads take their singletons through deps (host/README rule 1)
+      {
+        store,
+        threadBusy: () => false,
+        openQuestionCard: (threadId: string) => openCards.has(threadId),
+        // the app's own view: an AI client's conversation draws no dot (#291)
+        viewerBotActivity: () => ({ busy: false, activity: "idle" }),
+      },
+      isAgentConversation, livePaths, ownChatStatus,
     ) as {
       memberThreadStatus(threadId: string): ThreadStatus | null;
       agentConversationClientName(threadId: string): string | null;

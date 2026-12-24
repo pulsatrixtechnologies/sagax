@@ -117,10 +117,33 @@ const conversation: Message[] = [
   // one page, so the file card is in the conversation and Claude can open its right pane
   line("page", "bot", pageTitle, 7, "b2", { pagePublish: { pageId, version: 1, title: pageTitle } }),
 ];
-if (params.get("card") === "question") {
+// #10175's shots: a short code block and a table in the conversation, so the
+// code and table tools a layout reveals on hover have something to act on.
+if (params.get("blocks") === "1") {
+  const fence = "```";
   conversation.push(
-    line("u-card", "user", fr ? "Migre les deux sites cette semaine." : "Migrate both sites this week.", 9, "page"),
-    { id: "q-site", role: "bot", kind: "options", at: at + 10 * 60_000, text: "", parentId: "u-card",
+    line("u-blocks", "user", fr ? "Montre-moi un exemple." : "Show me an example.", 8, "page"),
+    line("b-blocks", "bot", [
+      fr ? "Voici un extrait et un résumé :" : "Here is a snippet and a summary:",
+      "",
+      fence + "ts",
+      "const done = items.filter((i) => i.done).length;",
+      fence,
+      "",
+      "| Poste | État |",
+      "| --- | --- |",
+      "| " + (fr ? "File" : "Queue") + " | " + (fr ? "Vide" : "Empty") + " |",
+      "| " + (fr ? "Imprimante" : "Printer") + " | " + (fr ? "Prête" : "Ready") + " |",
+    ].join("\n"), 9, "u-blocks"),
+  );
+}
+if (params.get("card") === "question") {
+  // seq of the question rows: after the blocks rows (8, 9) when they are on,
+  // so no two rows ever share one seq (#10541 review)
+  const cardSeq = params.get("blocks") === "1" ? 11 : 9;
+  conversation.push(
+    line("u-card", "user", fr ? "Migre les deux sites cette semaine." : "Migrate both sites this week.", cardSeq, "page"),
+    { id: "q-site", role: "bot", kind: "options", at: at + (cardSeq + 1) * 60_000, text: "", parentId: "u-card",
       card: {
         title: "", subtitle: "", options: [], requestId: "req-site", requestType: "question",
         questionRequest: { version: 1, questions: [{ question: fr ? "Quel site je migre en premier ?" : "Which site do I migrate first?", options: (fr ? ["Le siège", "L'entrepôt"] : ["The head office", "The warehouse"]).map((label) => ({ label })) }] },

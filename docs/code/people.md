@@ -110,7 +110,9 @@ Limits:
   can renew itself until the removal arrives, unless `renewalNeedsSecondDevice`
   is on.
 - Between two computers that hold the same keys, nothing says which one is the
-  person's: hence `disputed`, and the use of a sheet.
+  person's: hence `disputed`, and the use of a sheet. A sheet that contact
+  heard of less than 30 days ago does not settle a dispute: it could be either
+  computer's. Nor does time: the two people compare their codes again (#10244).
 - A phone without the person key is renewed by a computer of the person, and
   needs one awake once in 30 days.
 

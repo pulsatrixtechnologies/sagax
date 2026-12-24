@@ -1,0 +1,94 @@
+// A plugin's site mark, taken by this server from the plugin's own domain and
+// kept (#10462): /favicon.ico first, else the icon the domain's home page
+// names. No third-party favicon service sees which plugin domains are on
+// screen; an icon that cannot be had answers null and the page falls back to
+// its generic tile. Marks are kept in memory for a day (a miss for ten
+// minutes), so each domain is asked once per day, not once per row.
+import { pluginIconDomain } from "../../shared/plugin-icon.ts";
+
+export interface SiteIcon {
+  type: string;
+  bytes: Buffer;
+}
+
+const KEEPABLE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/x-icon", "image/vnd.microsoft.icon", "image/svg+xml", "image/avif"]);
+const MAX_ICON_BYTES = 512 * 1024;
+const FETCH_TIMEOUT_MS = 4_000;
+const KEEP_MS = 24 * 60 * 60_000;
+const KEEP_MISS_MS = 10 * 60_000;
+const MAX_DOMAINS = 400;
+
+interface Kept {
+  at: number;
+  icon: SiteIcon | null;
+}
+
+const kept = new Map<string, Kept>();
+
+/** Forget what is kept (tests, and a server that should re-ask). */
+export function clearSiteIcons(): void {
+  kept.clear();
+}
+
+async function readIcon(address: string, fetcher: typeof fetch): Promise<SiteIcon | null> {
+  try {
+    const response = await fetcher(address, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), redirect: "follow" });
+    if (!response.ok) return null;
+    const type = response.headers.get("content-type")?.split(";")[0]!.trim().toLowerCase() ?? "";
+    if (!KEEPABLE_TYPES.has(type)) return null;
+    const bytes = Buffer.from(await response.arrayBuffer());
+    if (bytes.length === 0 || bytes.length > MAX_ICON_BYTES) return null;
+    return { type, bytes };
+  } catch {
+    return null;
+  }
+}
+
+/** The icon a domain's home page names: the first <link rel="icon"...> (or
+ * apple-touch-icon) that resolves to an address of the same domain. */
+async function namedIcon(domain: string, fetcher: typeof fetch): Promise<SiteIcon | null> {
+  let html: string;
+  try {
+    const response = await fetcher(`https://${domain}/`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), redirect: "follow" });
+    if (!response.ok) return null;
+    const type = response.headers.get("content-type")?.split(";")[0]!.trim().toLowerCase() ?? "";
+    if (type && type !== "text/html" && type !== "application/xhtml+xml") return null;
+    html = (await response.text()).slice(0, 200_000);
+  } catch {
+    return null;
+  }
+  const links = [...html.matchAll(/<link\b[^>]*>/gi)].map((match) => match[0]);
+  for (const rel of [/rel=["']?(?:shortcut )?icon/i, /rel=["']?apple-touch-icon/i]) {
+    for (const link of links) {
+      if (!rel.test(link)) continue;
+      const href = /\bhref=["']([^"']+)["']/i.exec(link)?.[1];
+      if (!href) continue;
+      let address: URL;
+      try {
+        address = new URL(href, `https://${domain}/`);
+      } catch {
+        continue;
+      }
+      // only the domain itself or one of its subdomains: a page can name any
+      // host, and an address the server fetches stays on the site's own names
+      const host = pluginIconDomain(address.hostname);
+      if (address.protocol !== "https:" || !host || (host !== domain && !host.endsWith(`.${domain}`))) continue;
+      const icon = await readIcon(address.href, fetcher);
+      if (icon) return icon;
+    }
+  }
+  return null;
+}
+
+/** The mark of one domain: /favicon.ico when the site has a readable one,
+ * else the icon its home page names, else null. Kept for a day. */
+export async function siteIcon(domain: string, fetcher: typeof fetch = fetch, now = Date.now()): Promise<SiteIcon | null> {
+  const clean = pluginIconDomain(domain);
+  if (!clean) return null;
+  const held = kept.get(clean);
+  if (held && now - held.at < (held.icon ? KEEP_MS : KEEP_MISS_MS)) return held.icon;
+  const icon = (await readIcon(`https://${clean}/favicon.ico`, fetcher)) ?? (await namedIcon(clean, fetcher));
+  if (kept.size >= MAX_DOMAINS) kept.clear();
+  kept.set(clean, { at: now, icon });
+  return icon;
+}

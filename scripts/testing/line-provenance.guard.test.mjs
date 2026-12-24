@@ -67,6 +67,7 @@ const SAVED = {
   "a line of the checklist": { keeps: ["server/heartbeat/heartbeat.ts", "writtenConfined"], gives: ["server/heartbeat/heartbeat.ts", "holdsConfined"] },
   "a line that waits for a bot": { keeps: ["server/turns/steer-queue.ts", "workSource() ? { provenance:"], gives: ["server/turns/steer-queue.ts", "queuedLineMarks("] },
   "a line that waits for a room": { keeps: ["server/routes/groups-http-messages.ts", "...wrote"], gives: ["server/rooms/channel-queue.ts", "writtenOf("] },
+  "a room message posted later": { keeps: ["server/index-leaves/scheduledRoomMessageRoutes.ts", "...writtenBy(body, req.headers)"], gives: ["server/scheduled-sends/scheduled-room-message-service.ts", "...writtenOf(payload)"] },
   "a goal of a room": { keeps: ["server/routes/groups-http-messages.ts", "threadId, ...wrote }"], gives: ["server/index-leaves/startGroupTurn.ts", "writtenOf(options)"] },
   "a parallel task": { keeps: ["server/index-leaves/startParallelTask.ts", "handedOnBy(confined)"], gives: ["server/index-leaves/botmailConfined.ts", "madeOfOutside(turn))"] },
   "work handed to a teammate": { keeps: ["server/index-leaves/botmailConfined.ts", "notOnlyTheirs(root)"], gives: ["server/index-leaves/botmailConfined.ts", "madeOfOutside(turn))"] },

@@ -19,6 +19,7 @@ import {
   BOT_SHARES,
   BOT_TO_BOT,
   CONTACT_LEVELS,
+  DEVICE_LIST_REFUSALS,
   contactAccess,
   isActiveContact,
   isContactId,
@@ -32,12 +33,13 @@ import {
   type ContactChoicesPatch,
   type ContactLevel,
   type ContactLevelChoices,
+  type DeviceListReceipt,
 } from "../../shared/contacts.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { AVATAR_VERSION_REGEX, isPrincipalId } from "../auth/principals.ts";
 import { readAtRestTextSync } from "../encryption/content-at-rest.ts";
 import { principalDir } from "../people/principal-dir.ts";
-import { acceptDeviceLists, checkDevice, signedDeviceListSchema, type DeviceListAnswer, type DeviceVerdict } from "./device-list.ts";
+import { acceptDeviceLists, checkDevice, knownDevicesSchema, type DeviceListAnswer, type DeviceVerdict } from "./device-list.ts";
 
 export const CONTACTS_FILE = "contacts.json";
 
@@ -114,6 +116,11 @@ const offers = z.object({
   bots: z.array(z.object({ id: botId, name: label, share: z.enum(["talk", "copy"]) })).max(1000),
   models: z.array(z.object({ id: modelRef, name: label })).max(1000),
 });
+const receipt = z.object({
+  version: at.optional(),
+  id: z.string().regex(/^[A-Za-z0-9_-]{43}$/).optional(),
+  refused: z.enum(DEVICE_LIST_REFUSALS).optional(),
+});
 const contact = z.object({
   id: keyId,
   card,
@@ -124,14 +131,16 @@ const contact = z.object({
   verifiedAt: at.optional(),
   lastSeenAt: at.optional(),
   offers: offers.optional(),
-  devices: signedDeviceListSchema.optional(),
-  sawListVersion: at.optional(),
+  devices: knownDevicesSchema.optional(),
+  listReceipt: receipt.optional(),
   removedAt: at.optional(),
   blockedAt: at.optional(),
 });
 const stranger = z.object({ id: keyId, name: label, blockedAt: at });
 const file = z.object({
-  version: z.literal(1),
+  // 2: the devices of a contact. A build that only knows 1 refuses the file
+  // rather than drop them.
+  version: z.union([z.literal(1), z.literal(2)]).transform(() => 2 as const),
   levels: z.partialRecord(level, choices),
   contacts: z.array(contact),
   blockedStrangers: z.array(stranger),
@@ -255,26 +264,29 @@ export class ContactStore {
     });
   }
 
-  /** Keeps the newest list of this contact's devices, when it holds against
-   * the one already known (acceptDeviceLists). Refused: nothing changes. */
+  /** Reads the lists this contact sent (acceptDeviceLists) and keeps what
+   * holds. receiptOf(answer) is what they are told. */
   noteDeviceLists(ownerId: string, contactId: string, offered: readonly unknown[]): DeviceListAnswer {
     const known = this.get(ownerId, contactId);
     if (!known || !isActiveContact(known)) throw notFound();
-    const answer = acceptDeviceLists(contactId, known.devices, offered);
-    if (answer.ok && answer.devices !== known.devices) this.edit(ownerId, contactId, (entry) => { entry.devices = answer.devices; });
+    const answer = acceptDeviceLists(contactId, known.devices, offered, this.now());
+    const kept = answer.known;
+    if (kept && kept !== known.devices) this.edit(ownerId, contactId, (entry) => { entry.devices = kept; });
     return answer;
   }
 
-  /** This contact confirmed the owner's own device list at this version. */
-  noteListSeen(ownerId: string, contactId: string, version: number): Contact {
-    const seen = checked(at, version);
+  /** What this contact answered about the owner's own device list
+   * (ContactKeyStore.listsFor reads it). Their last word replaces the one
+   * before, so that a version the owner never made does not stay. */
+  noteListReceipt(ownerId: string, contactId: string, said: DeviceListReceipt): Contact {
+    const kept = checked(receipt, said);
     return this.edit(ownerId, contactId, (entry) => {
-      if (isActiveContact(entry)) entry.sawListVersion = Math.max(entry.sawListVersion ?? 0, seen);
+      if (isActiveContact(entry)) entry.listReceipt = kept;
     });
   }
 
   /** Whether a device may open the link as this contact: the contact has an
-   * access at all, and the device is on their list and not expired. */
+   * access at all, and the device is on their list, not expired, not disputed. */
   checkDevice(ownerId: string, contactId: string, deviceId: string): DeviceVerdict {
     const known = this.get(ownerId, contactId);
     if (!known?.devices || !isActiveContact(known)) return "not_listed";
@@ -330,7 +342,7 @@ export class ContactStore {
     try {
       if (!lstatSync(path).isFile()) throw unavailable();
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return { version: 1, levels: {}, contacts: [], blockedStrangers: [] };
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return { version: 2, levels: {}, contacts: [], blockedStrangers: [] };
       throw unavailable();
     }
     try {

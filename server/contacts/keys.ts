@@ -6,7 +6,8 @@
 // - The person key is made at first use, with no account. It signs the device
 //   list and nothing else. Its public half is the id contacts know.
 // - This installation has a device key of its own. No call returns either
-//   private key.
+//   private key, but for recoverySheet: the sheet IS the person key and its own
+//   key. The route that will call it asks for a fresh sign-in.
 // - The lists kept are what a contact who missed some needs to follow, one
 //   signer after the other, from the list they have to the current one.
 //
@@ -22,21 +23,22 @@ import { lstatSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 
-import { isContactId, type DeviceList, type ListedDevice, type SignedDeviceList } from "../../shared/contacts.ts";
+import { isContactId, type DeviceList, type DeviceListReceipt, type DeviceListRefusal, type ListedDevice, type SignedDeviceList } from "../../shared/contacts.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { isPrincipalId } from "../auth/principals.ts";
+import { base32Decode } from "../auth/totp.ts";
 import { resolveVaultKey } from "../mcp/mcp-oauth.ts";
 import { principalDir } from "../people/principal-dir.ts";
 import type { VaultKeySource } from "../vault/vault-key-source.ts";
-import { DEVICE_LIFE_MS, keyPairOf, newKeyPair, signDeviceList, signedDeviceListSchema, type KeyPair } from "./device-list.ts";
+import { CLOCK_SKEW_MS, DEVICE_LIFE_MS, keyPairOf, listId, newKeyPair, signAsSecond, signaturesHold, signDeviceList, signedDeviceListSchema, type KeyPair } from "./device-list.ts";
 
 export const CONTACT_KEYS_FILE = "contact-keys.enc";
 /** A list is renewed once a device on it has less than this left. */
 const RENEW_BELOW_MS = DEVICE_LIFE_MS / 2;
 const AAD = Buffer.from("sagax contact-keys v1");
 
-export type ContactKeysErrorCode = "invalid_owner" | "invalid_device" | "own_device" | "invalid_sheet" | "keys_exist" | "keys_unavailable";
-const STATUS: Record<ContactKeysErrorCode, number> = { invalid_owner: 400, invalid_device: 400, own_device: 409, invalid_sheet: 400, keys_exist: 409, keys_unavailable: 503 };
+export type ContactKeysErrorCode = "invalid_owner" | "invalid_device" | "own_device" | "device_removed" | "invalid_list" | "invalid_sheet" | "keys_exist" | "keys_unavailable";
+const STATUS: Record<ContactKeysErrorCode, number> = { invalid_owner: 400, invalid_device: 400, own_device: 409, device_removed: 409, invalid_list: 400, invalid_sheet: 400, keys_exist: 409, keys_unavailable: 503 };
 
 export class ContactKeysError extends Error {
   readonly code: ContactKeysErrorCode;
@@ -51,13 +53,17 @@ export class ContactKeysError extends Error {
 
 const envelopeSchema = z.object({ v: z.literal(1), iv: z.string(), tag: z.string(), data: z.string() });
 const seed = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
-const documentSchema = z.object({ version: z.literal(1), person: seed, device: seed, lists: z.array(signedDeviceListSchema).min(1) });
+const documentSchema = z.object({ version: z.literal(1), person: seed, device: seed, lists: z.array(signedDeviceListSchema).min(1), shown: z.literal(true).optional(), removedBy: signedDeviceListSchema.optional() });
 
 interface Keys {
   person: KeyPair;
   device: KeyPair;
   /** Oldest first; the last one is current. */
   lists: SignedDeviceList[];
+  /** A list left for a contact: from then on, someone may know these keys. */
+  shown?: true;
+  /** The list by which another device of this person took this one off. */
+  removedBy?: SignedDeviceList;
 }
 
 /** What the rest of the server may know. No private key. */
@@ -67,6 +73,18 @@ export interface ContactIdentity {
   /** This installation, on the list below. */
   device: string;
   devices: SignedDeviceList;
+  /** The device that took this one off: it renews nothing by itself. */
+  removedBy?: string;
+}
+
+/** Where a contact stands on the owner's list, from their own answer. */
+export interface ListDelivery {
+  state: "up_to_date" | "behind" | "refused";
+  /** With `refused`: their reason, or `conflict` when the list they hold was
+   * not made here. */
+  reason?: DeviceListRefusal;
+  /** What to send them, oldest first. */
+  lists: SignedDeviceList[];
 }
 
 // An Ed25519 private key is its 32 byte seed behind this fixed PKCS#8 header.
@@ -77,13 +95,16 @@ const pairFromSeed = (bytes: Buffer): KeyPair => keyPairOf(createPrivateKey({ ke
 const unavailable = () => new ContactKeysError("keys_unavailable", "The keys your contacts know you by could not be opened. Nothing was changed.");
 const badSheet = () => new ContactKeysError("invalid_sheet", "This is not a complete recovery sheet.");
 
+const badList = () => new ContactKeysError("invalid_list", "This is not a list one of your devices made.");
+const removedHere = () => new ContactKeysError("device_removed", "Another of your devices removed this one. Remove that device, or use your recovery sheet.");
+
 const SHEET_PREFIX = "SAGAX1";
-const SHEET_BYTES = 32 + 32 + 8;
+const SHEET_BYTES = 32 + 32;
 const ALPHABET = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
 
 const current = (keys: Keys): SignedDeviceList => keys.lists.at(-1)!;
-const signersOf = ({ list }: SignedDeviceList): string => JSON.stringify([list.recovery ?? "", ...list.devices.map((device) => device.id).sort()]);
-const identityOf = (keys: Keys): ContactIdentity => ({ person: keys.person.id, device: keys.device.id, devices: current(keys) });
+const signersOf = ({ list }: SignedDeviceList): string => JSON.stringify([list.recovery ?? "", list.recoveredAt ?? 0, list.devices.map((device) => device.id).sort(), [...list.removed].sort()]);
+const identityOf = (keys: Keys): ContactIdentity => ({ person: keys.person.id, device: keys.device.id, devices: current(keys), ...(keys.removedBy ? { removedBy: keys.removedBy.list.signer } : {}) });
 
 export class ContactKeyStore {
   private readonly dataDir: string;
@@ -101,20 +122,32 @@ export class ContactKeyStore {
     return identityOf(this.read(ownerId) ?? this.create(ownerId));
   }
 
-  /** The lists a contact needs, oldest first: all newer than the version they
-   * confirmed, or the current one for someone who has none. Empty: they are up
-   * to date; anything else, they do not have the last change yet. */
-  listsSince(ownerId: string, version?: number): SignedDeviceList[] {
+  /** What a contact who gave this answer still needs. No answer yet: the
+   * current list. `up_to_date` only for the very list in force here: a version
+   * this side never made, or the same version with another content, is a list
+   * somebody else made in this person's name. */
+  listsFor(ownerId: string, receipt?: DeviceListReceipt): ListDelivery {
     const keys = this.read(ownerId) ?? this.create(ownerId);
-    return version === undefined ? [current(keys)] : keys.lists.filter(({ list }) => list.version > version);
+    const last = current(keys);
+    const held = receipt?.version;
+    if (receipt && !receipt.refused && receipt.id === listId(last.list)) return { state: "up_to_date", lists: [] };
+    if (!keys.shown) {
+      keys.shown = true;
+      this.write(ownerId, keys);
+    }
+    if (receipt?.refused || (held !== undefined && held >= last.list.version)) {
+      return { state: "refused", reason: receipt?.refused ?? "conflict", lists: held === undefined ? [last] : keys.lists };
+    }
+    return { state: "behind", lists: held === undefined ? [last] : keys.lists.filter(({ list }) => list.version > held) };
   }
 
   /** Adds a device this person just paired. */
   admitDevice(ownerId: string, deviceId: string): ContactIdentity {
     if (!isContactId(deviceId)) throw new ContactKeysError("invalid_device", "This device has no usable key.");
     const keys = this.read(ownerId) ?? this.create(ownerId);
-    const { devices } = current(keys).list;
+    const { devices, removed } = current(keys).list;
     if (devices.some((device) => device.id === deviceId)) return identityOf(keys);
+    if (removed.includes(deviceId)) throw new ContactKeysError("invalid_device", "This device was removed. Pair it again so that it gets a new key.");
     return this.publish(ownerId, keys, { devices: [...devices, this.fresh(deviceId)] });
   }
 
@@ -123,21 +156,58 @@ export class ContactKeyStore {
   removeDevice(ownerId: string, deviceId: string): ContactIdentity {
     const keys = this.read(ownerId) ?? this.create(ownerId);
     if (deviceId === keys.device.id) throw new ContactKeysError("own_device", "Remove this device from another one.");
-    const { devices } = current(keys).list;
+    const { devices, removed } = current(keys).list;
     const kept = devices.filter((device) => device.id !== deviceId);
     if (kept.length === devices.length) throw new ContactKeysError("invalid_device", "This device is not on the list.");
-    return this.publish(ownerId, keys, { devices: kept });
+    // Removing the device that took this one off is this one's answer to it.
+    if (keys.removedBy?.list.signer === deviceId) delete keys.removedBy;
+    return this.publish(ownerId, keys, { devices: kept, removed: [...removed, deviceId] });
   }
 
   /** Gives every device on the list its full time again, once one of them is
    * halfway through. Called by whatever runs regularly; does nothing for
-   * someone who has no keys. */
+   * someone who has no keys, nor on a device that knows it was removed. */
   renewIfDue(ownerId: string): void {
     const keys = this.read(ownerId);
-    if (!keys) return;
-    const { devices } = current(keys).list;
-    if (devices.every((device) => device.expiresAt - this.now() > RENEW_BELOW_MS)) return;
+    if (!keys || keys.removedBy) return;
+    const { devices, version } = current(keys).list;
+    // a list made while this clock was ahead is refused everywhere: another one
+    if (!this.ahead(version) && devices.every((device) => device.expiresAt - this.now() > RENEW_BELOW_MS)) return;
     this.publish(ownerId, keys, { devices: devices.map((device) => ({ ...device, expiresAt: this.now() + DEVICE_LIFE_MS })) });
+  }
+
+  /** Another device of this person, or the sheet, took this one off: from then
+   * on it renews nothing. False: the list does not say so. */
+  noteRemoval(ownerId: string, offered: unknown): boolean {
+    const { keys, signed } = this.ownList(ownerId, offered);
+    const { devices, removed, signer } = signed.list;
+    const bySheet = signer === current(keys).list.recovery && !devices.some((device) => device.id === keys.device.id);
+    if (!bySheet && !removed.includes(keys.device.id)) return false;
+    keys.removedBy = signed;
+    this.write(ownerId, keys);
+    return true;
+  }
+
+  /** This device's word on a list another device of this person made
+   * (renewalNeedsSecondDevice): only a renewal of what is already listed here. */
+  signSecond(ownerId: string, offered: unknown): SignedDeviceList {
+    const { keys, signed } = this.ownList(ownerId, offered);
+    if (keys.removedBy) throw removedHere();
+    if (signersOf(signed) !== signersOf(current(keys)) || this.ahead(signed.list.version)) throw badList();
+    return signAsSecond(signed, keys.device);
+  }
+
+  /** Keeps the word of the second device on the current list. */
+  noteSecond(ownerId: string, offered: unknown): ContactIdentity {
+    const keys = this.read(ownerId);
+    const parsed = signedDeviceListSchema.safeParse(offered);
+    if (!keys || !parsed.success || !parsed.data.second || !signaturesHold(parsed.data)) throw badList();
+    const { list, second } = parsed.data;
+    const last = current(keys);
+    if (listId(list) !== listId(last.list) || second.device === list.signer || !list.devices.some((device) => device.id === second.device)) throw badList();
+    keys.lists[keys.lists.length - 1] = { ...last, second };
+    this.write(ownerId, keys);
+    return identityOf(keys);
   }
 
   /** The text of a recovery sheet, for the person to print when they ask for
@@ -147,20 +217,31 @@ export class ContactKeyStore {
     const keys = this.read(ownerId) ?? this.create(ownerId);
     const recovery = newKeyPair();
     this.publish(ownerId, keys, { devices: current(keys).list.devices, recovery: recovery.id });
-    const version = Buffer.alloc(8);
-    version.writeBigUInt64BE(BigInt(current(keys).list.version));
-    return sheetText(Buffer.concat([seedOf(keys.person.privateKey), seedOf(recovery.privateKey), version]));
+    return sheetText(Buffer.concat([seedOf(keys.person.privateKey), seedOf(recovery.privateKey)]));
   }
 
-  /** Every device is lost: the same person again, on this one only. */
-  recover(ownerId: string, sheet: string): ContactIdentity {
+  /** The same person again, on this installation only: every device is lost, or
+   * another one speaks in this person's name. It works where Sagax already made
+   * keys: they are replaced when they are the same person's, or when no list
+   * ever left for a contact. Otherwise the contacts made here would lose this
+   * person, so the caller asks first, then passes `replace`.
+   *
+   * No date on the sheet: contacts put a sheet before every list a device made.
+   * If this clock is wrong they answer `clock_ahead`; set right, the sheet is
+   * used again. */
+  recover(ownerId: string, sheet: string, options: { replace?: boolean } = {}): ContactIdentity {
     const bytes = sheetBytes(sheet);
-    if (this.read(ownerId)) throw new ContactKeysError("keys_exist", "This Sagax already has keys for your contacts.");
     const person = pairFromSeed(bytes.subarray(0, 32));
     const recovery = pairFromSeed(bytes.subarray(32, 64));
+    const here = this.read(ownerId);
+    const samePerson = here?.person.id === person.id;
+    if (here?.shown && !samePerson && !options.replace) {
+      throw new ContactKeysError("keys_exist", "This Sagax already has contacts under other keys. Using the sheet replaces those keys: these contacts will have to be added again.");
+    }
     const device = newKeyPair();
-    const version = Math.max(this.now(), Number(bytes.readBigUInt64BE(64)) + 1);
-    const list: DeviceList = { person: person.id, version, devices: [this.fresh(device.id)], recovery: recovery.id, signer: recovery.id };
+    const last = samePerson ? current(here!).list.recoveredAt : undefined;
+    const version = last !== undefined && !this.ahead(last) ? Math.max(this.now(), last + 1) : this.now();
+    const list: DeviceList = { person: person.id, version, devices: [this.fresh(device.id)], removed: [], recovery: recovery.id, recoveredAt: version, signer: recovery.id };
     const keys: Keys = { person, device, lists: [signDeviceList(list, person, recovery)] };
     this.write(ownerId, keys);
     return identityOf(keys);
@@ -172,33 +253,54 @@ export class ContactKeyStore {
   }
 
   private fresh(id: string): ListedDevice {
-    return { id, addedAt: this.now(), expiresAt: this.now() + DEVICE_LIFE_MS };
+    return { id, expiresAt: this.now() + DEVICE_LIFE_MS };
+  }
+
+  private ahead(time: number): boolean {
+    return time > this.now() + CLOCK_SKEW_MS;
+  }
+
+  /** A list of this very person, made by a device or the sheet they know. */
+  private ownList(ownerId: string, offered: unknown): { keys: Keys; signed: SignedDeviceList } {
+    const keys = this.read(ownerId);
+    const parsed = signedDeviceListSchema.safeParse(offered);
+    if (!keys || !parsed.success || parsed.data.list.person !== keys.person.id || !signaturesHold(parsed.data)) throw badList();
+    const { signer } = parsed.data.list;
+    const known = current(keys).list;
+    if (signer === keys.device.id || (signer !== known.recovery && !known.devices.some((device) => device.id === signer))) throw badList();
+    return { keys, signed: parsed.data };
   }
 
   private create(ownerId: string): Keys {
     const person = newKeyPair();
     const device = newKeyPair();
-    const list: DeviceList = { person: person.id, version: this.now(), devices: [this.fresh(device.id)], signer: device.id };
+    const list: DeviceList = { person: person.id, version: this.now(), devices: [this.fresh(device.id)], removed: [], signer: device.id };
     const keys: Keys = { person, device, lists: [signDeviceList(list, person, device)] };
     this.write(ownerId, keys);
     return keys;
   }
 
-  private publish(ownerId: string, keys: Keys, change: Pick<DeviceList, "devices" | "recovery">): ContactIdentity {
+  private publish(ownerId: string, keys: Keys, change: Pick<DeviceList, "devices" | "recovery"> & { removed?: string[] }): ContactIdentity {
+    if (keys.removedBy) throw removedHere();
     const last = current(keys);
+    // Lists made while this clock was ahead: contacts refused them, and would
+    // refuse everything that comes after them.
+    keys.lists = keys.lists.filter((kept) => !this.ahead(kept.list.version));
     const list: DeviceList = {
       person: keys.person.id,
-      // the clock, so that a recovery sheet printed long ago still comes after
-      version: Math.max(last.list.version + 1, this.now()),
+      version: Math.max((keys.lists.at(-1)?.list.version ?? 0) + 1, this.now()),
+      removed: last.list.removed,
       recovery: last.list.recovery,
+      recoveredAt: last.list.recoveredAt,
       ...change,
       signer: keys.device.id,
     };
     if (list.recovery === undefined) delete list.recovery;
+    if (list.recoveredAt === undefined) delete list.recoveredAt;
     // A list that let the same keys sign as the one before it adds no link to
     // the chain a late contact follows: renewals do not pile up.
     const before = keys.lists.at(-2);
-    if (before && signersOf(before) === signersOf(last)) keys.lists.pop();
+    if (before && keys.lists.at(-1) === last && signersOf(before) === signersOf(last)) keys.lists.pop();
     keys.lists.push(signDeviceList(list, keys.person, keys.device));
     this.write(ownerId, keys);
     return identityOf(keys);
@@ -232,7 +334,7 @@ export class ContactKeyStore {
       decipher.setAuthTag(Buffer.from(envelope.tag, "base64"));
       const plain = Buffer.concat([decipher.update(Buffer.from(envelope.data, "base64")), decipher.final()]).toString("utf8");
       const saved = documentSchema.parse(JSON.parse(plain));
-      return { person: pairFromSeed(Buffer.from(saved.person, "base64url")), device: pairFromSeed(Buffer.from(saved.device, "base64url")), lists: saved.lists };
+      return { person: pairFromSeed(Buffer.from(saved.person, "base64url")), device: pairFromSeed(Buffer.from(saved.device, "base64url")), lists: saved.lists, ...(saved.shown ? { shown: true as const } : {}), ...(saved.removedBy ? { removedBy: saved.removedBy } : {}) };
     } catch {
       throw unavailable();
     }
@@ -247,6 +349,8 @@ export class ContactKeyStore {
       person: seedOf(keys.person.privateKey).toString("base64url"),
       device: seedOf(keys.device.privateKey).toString("base64url"),
       lists: keys.lists,
+      shown: keys.shown,
+      removedBy: keys.removedBy,
     };
     const data = Buffer.concat([cipher.update(JSON.stringify(saved), "utf8"), cipher.final()]);
     const path = this.path(ownerId);
@@ -272,15 +376,9 @@ function sheetText(bytes: Buffer): string {
 function sheetBytes(text: string): Buffer {
   const letters = text.toUpperCase().replace(/[\s-]+/g, "");
   if (!letters.startsWith(SHEET_PREFIX)) throw badSheet();
-  let bits = "";
-  for (const letter of letters.slice(SHEET_PREFIX.length)) {
-    const value = ALPHABET.indexOf(letter);
-    if (value < 0) throw badSheet();
-    bits += value.toString(2).padStart(5, "0");
-  }
-  const all = Buffer.from((bits.match(/.{8}/g) ?? []).map((byte) => Number.parseInt(byte, 2)));
-  const bytes = all.subarray(0, SHEET_BYTES);
-  if (all.length !== SHEET_BYTES + 4 || !checksum(bytes).equals(all.subarray(SHEET_BYTES))) throw badSheet();
+  const all = base32Decode(letters.slice(SHEET_PREFIX.length));
+  const bytes = all?.subarray(0, SHEET_BYTES);
+  if (!all || !bytes || all.length !== SHEET_BYTES + 4 || !checksum(bytes).equals(all.subarray(SHEET_BYTES))) throw badSheet();
   return bytes;
 }
 

@@ -91,11 +91,30 @@ export const LEVEL_DEFAULTS: Record<ContactLevel, Required<Omit<ContactChoices, 
   friend: { modelHours: "always", botToBot: "allow", relay: true },
 };
 
+/** Three choices still open to the owner's answer. Each is read in one place,
+ * so that an answer changes one line here. */
+export interface ContactRules {
+  /** How long a device is accepted without being renewed (DEVICE_LIFE_MS in
+   * server/contacts/device-list.ts). */
+  deviceLifeMs: number;
+  /** For a person who has several devices, a contact also wants a second one
+   * to sign within that time: a computer alone cannot renew itself for ever. */
+  renewalNeedsSecondDevice: boolean;
+  /** A contact added by link has the access of their level before the two
+   * people compared their codes. */
+  linkAccessBeforeCode: boolean;
+}
+
+export const CONTACT_RULES: Readonly<ContactRules> = {
+  deviceLifeMs: 30 * 24 * 60 * 60 * 1000,
+  renewalNeedsSecondDevice: false,
+  linkAccessBeforeCode: true,
+};
+
 /** One device of a person: its id is its public key, in the form of a contact
  * id. Nothing else about it leaves that person's Sagax, its name included. */
 export interface ListedDevice {
   id: string;
-  addedAt: number;
   /** The device is refused from then on, until its person renews it. */
   expiresAt: number;
 }
@@ -107,8 +126,14 @@ export interface DeviceList {
   /** Always higher in a newer list. */
   version: number;
   devices: ListedDevice[];
+  /** Every device ever taken off the list. Said, not only left out: a removal
+   * that arrives late still counts. */
+  removed: string[];
   /** Public half of the key printed on the person's recovery sheet. */
   recovery?: string;
+  /** Version of the last list a recovery sheet made; the lists that follow
+   * carry it. */
+  recoveredAt?: number;
   /** The device, or the recovery key, that made this list. */
   signer: string;
 }
@@ -117,6 +142,52 @@ export interface SignedDeviceList {
   list: DeviceList;
   personSignature: string;
   signerSignature: string;
+  /** Another device of the person, over the same list. */
+  second?: { device: string; signature: string };
+}
+
+/** What a contact keeps about a person's devices. */
+export interface KnownDevices {
+  /** The list in force. */
+  signed: SignedDeviceList;
+  /** Who could make a list before the last changes. For the life of a device,
+   * they can still contradict a change that one device made alone. */
+  before?: { devices: string[]; recovery?: string; recoveredAt?: number; since: number };
+  /** Last time two devices, or the sheet, stood behind the list. */
+  confirmedAt: number;
+  /** Two devices removed each other: none is accepted until the sheet, or two
+   * devices together, say which. */
+  disputed?: true;
+}
+
+/** Why a list was not taken. */
+export const DEVICE_LIST_REFUSALS = [
+  "invalid",
+  "another_person",
+  /** made by a device this side does not know: lists in between are missing */
+  "unknown_signer",
+  /** made by a device that was removed */
+  "removed",
+  /** a newer list is in force */
+  "older",
+  /** another list with the same version is in force */
+  "conflict",
+  /** dated after the reader's clock: one of the two clocks is wrong */
+  "clock_ahead",
+  /** leaves a device out without saying it is removed */
+  "incomplete",
+  /** two devices removed each other */
+  "disputed",
+] as const;
+export type DeviceListRefusal = (typeof DEVICE_LIST_REFUSALS)[number];
+
+/** What a contact answers to the lists a person sent: the list they now have,
+ * and why they did not take the last one. */
+export interface DeviceListReceipt {
+  version?: number;
+  /** Digest of that list (listId in server/contacts/device-list.ts). */
+  id?: string;
+  refused?: DeviceListRefusal;
 }
 
 /** How the two people came to be contacts. */
@@ -160,10 +231,10 @@ export interface Contact {
   /** Last time the two apps reached each other. */
   lastSeenAt?: number;
   offers?: ContactOffers;
-  /** The last list of their devices this side accepted. */
-  devices?: SignedDeviceList;
-  /** Version of the owner's own device list this contact has confirmed. */
-  sawListVersion?: number;
+  /** Their devices, as this side last accepted them. */
+  devices?: KnownDevices;
+  /** Their last answer about the owner's own device list. */
+  listReceipt?: DeviceListReceipt;
   /** The owner removed them: no access, the record stays. */
   removedAt?: number;
   /** The owner blocked them: no access, whatever else is set. */
@@ -205,12 +276,14 @@ function patchMap<V>(current: Record<string, V> | undefined, patch: Record<strin
 
 /** What this contact may do: the contact's exceptions, over the owner's
  * choices for the level, over the defaults. Null for someone removed or
- * blocked: they may do nothing, not even write.
+ * blocked (and, if the rules say so, for someone added by link until the codes
+ * are compared): they may do nothing, not even write.
  *
  * It says what the owner chose, not that a bot still exists, is still theirs,
  * or that its organization lets it out: whoever opens the door checks those. */
-export function contactAccess(contact: Contact, levels: ContactLevelChoices): ContactAccess | null {
+export function contactAccess(contact: Contact, levels: ContactLevelChoices, rules: Pick<ContactRules, "linkAccessBeforeCode"> = CONTACT_RULES): ContactAccess | null {
   if (!isActiveContact(contact)) return null;
+  if (!rules.linkAccessBeforeCode && contact.origin.via === "link" && contact.verifiedAt === undefined) return null;
   const level = levels[contact.level] ?? {};
   const own = contact.exceptions;
   const base = { ...LEVEL_DEFAULTS[contact.level], ...level, ...own };

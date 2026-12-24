@@ -3878,6 +3878,10 @@ body {
   --mascot-filter: none;
   filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.3));
 }
+/* one shadow: the profile's own, not also the owl's drawn one */
+.profile-mascot-shadow [data-owl-shadow] {
+  display: none;
+}
 /* The account button's own pill carries the keyboard ring, so the square
    outline around the button is always off. */
 button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
@@ -5698,6 +5702,8 @@ select optgroup {
      shoulder (104.8, 131.7) on the near wing and its rim.
    Still off screen; the hidden window pauses every animation (above). */
 svg[data-owl-motion="breath"] {
+  /* the breath stays continuous: the cost that mattered was the blurred filter
+     around it (#10188), and that is gone with the still shadow element */
   animation: owl-breathe 3.4s linear var(--owl-motion-delay, 0s) infinite;
 }
 svg[data-owl-motion="working"] {
@@ -5985,8 +5991,11 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 /* ── Mascot shadow ───────────────────────────────────────────────────────
    Every character root (shape, owl, Bunbu, Shiba, Grump, Ogre, Frog, Trombi) takes the skin's drop
    shadow, which is "none" on dark skins. It follows the silhouette, so a white
-   character reads on a light surface without any disc or tile behind it. */
-:is(.shape-mascot, [data-owl], .bunbu-mascot, .shiba-mascot, .grump-mascot, .ogre-mascot, .frog-mascot, .crab-mascot, .trombi-avatar) {
+   character reads on a light surface without any disc or tile behind it.
+   The owl is not in this list (#10188): its svg breathes, and a blurred filter
+   around a moving child is blurred again on every frame. Its shadow is a still
+   element under it (src/components/OwlShadow.tsx). */
+:is(.shape-mascot, .bunbu-mascot, .shiba-mascot, .grump-mascot, .ogre-mascot, .frog-mascot, .crab-mascot, .trombi-avatar) {
   filter: var(--mascot-filter, none);
 }
 

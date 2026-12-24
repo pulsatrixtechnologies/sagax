@@ -155,8 +155,10 @@ export function AskSettledLine({
  * the same baseline band, where vertical padding alone lets each script's
  * font metrics push the text off center. Rows of controls use an 8px gap.
  */
-const ASK_CONTROL =
-  "inline-flex h-7 shrink-0 items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-3 text-[13px] font-medium leading-5 transition-colors [&>svg]:shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-40";
+const ASK_CONTROL_SHAPE =
+  "inline-flex items-center justify-center gap-1.5 rounded-full px-3 text-[13px] font-medium leading-5 transition-colors [&>svg]:shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus disabled:cursor-not-allowed disabled:opacity-40";
+/** The one-line control: the shape above, at the fixed 28px with no wrap. */
+const ASK_CONTROL = `${ASK_CONTROL_SHAPE} h-7 shrink-0 whitespace-nowrap`;
 
 /** The main action: the accent fill. `accent-ink` rather than white, since
  * Foundry's brass accent needs dark ink to stay readable. */
@@ -174,6 +176,10 @@ export const ASK_CHIP = `${ASK_CONTROL} max-w-full border`;
  * composer surface in every skin, where a hairline border does not. */
 export const ASK_CHIP_IDLE = "border-transparent bg-ink/[0.07] text-ink hover:bg-ink/[0.12]";
 export const ASK_CHIP_PICKED = "border-accent bg-accent/15 text-ink";
+/** A chip whose label is longer than one line (a folder-wide grant names what
+ * it covers, #10168): the words fold inside the card instead of running out
+ * of it. Same type and gap; only the height grows with the lines. */
+export const ASK_CHIP_WRAP = `${ASK_CONTROL_SHAPE} min-h-7 max-w-full border whitespace-normal text-start`;
 
 /** Question tabs, and the quiet actions on a settled line (Details,
  * Continue task, Try again). Same box and type, no fill until hovered. */

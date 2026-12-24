@@ -70,7 +70,9 @@ export function MessageBar({
       <MessageHoverActions side={side} onReply={onReply} copy={copy} requestId={requestId} react={react} beforeMore={beforeMore} persistent={persistent} onOpenChange={setOpen} view={view}>
         {children}
       </MessageHoverActions>
-      <span data-message-time data-time={time} className="select-none px-1 text-[11px] tabular-nums leading-4 whitespace-nowrap text-ink-tertiary" />
+      {/* #10176: no tabular figures on the time: a static stamp does not
+          jitter, and tabular digits put a digit's width around the colon. */}
+      <span data-message-time data-time={time} className="select-none px-1 text-[11px] leading-4 whitespace-nowrap text-ink-tertiary" />
     </div>
   );
 }

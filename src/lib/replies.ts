@@ -23,6 +23,11 @@ export function replySnippet(text: string, limit = 160): string {
     // read as text, not markup: the excerpt is one muted line
     .replace(/\[([^\]\n]+)\]\([^)\s]+\)/g, "$1")
     .replace(/(\*\*|__)(?=\S)([^\n]*?\S)\1/g, "$2")
+    .replace(/(\*{1,3})(?=\S)([^\n]*?\S)\1/g, "$2")
+    .replace(/(_{1,3})(?=\S)([^\n]*?\S)\1(?![\p{L}\p{N}])/gu, (match, _marks: string, inner: string, offset: number, whole: string) => {
+      if (/[\p{L}\p{N}]$/u.test(whole.slice(0, offset))) return match;
+      return inner;
+    })
     .replace(/`([^`\n]+)`/g, "$1")
     .replace(/^\s{0,3}(?:#{1,6}|>)\s+/gm, "")
     .replace(/\s+/g, " ")

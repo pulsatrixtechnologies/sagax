@@ -1,6 +1,6 @@
 // Desktop publications stay on the bridge. A solo installation also probes
 // saved endpoints itself. Both transports use the same model capabilities.
-import { parseRecipients } from "./desktop-local-model-recipients.ts";
+import { parseRecipients, type LocalModelRecipients } from "./desktop-local-model-recipients.ts";
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
@@ -74,12 +74,7 @@ const CARRY = {
 } satisfies Record<CarriedPath, { method: string | null; cap: number }>;
 const isCarriedPath = (path: string): path is CarriedPath => Object.hasOwn(CARRY, path);
 
-/** D-20261123-023: the people and teams a person shares their computer's
- * models with, beside (or instead of) the whole organization (`share`). */
-export interface LocalModelRecipients {
-  people: string[];
-  teams: string[];
-}
+export type { LocalModelRecipients };
 
 interface PersonSettings {
   expose: boolean;

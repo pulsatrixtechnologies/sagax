@@ -80,49 +80,33 @@ stores (`principals/<owner>/contact-keys.enc`, out of backups), the person key,
 this installation's device key and the signed device lists. No call returns a
 private key, but for `recoverySheet`: the sheet is the person key and a key of
 its own, so the route that calls it must ask for a fresh sign-in.
-`server/contacts/device-list.ts` is what a contact checks:
+`server/contacts/device-list.ts` is what a contact checks, by the rules of
+`server/contacts/device-rules.ts`. The model, its invariants and what it cannot
+do: [contact-devices.md](contact-devices.md).
 
-- A list is signed by the person key and by a device the contact knows. The
-  contact trusts no date in it: a list more than a day ahead of its clock is
-  refused, and a device counts for at most 30 days from the date of its list.
-- A removal is written in the list. It applies when it arrives, even after newer
-  lists the removed device made, and that device makes no list from then on.
-- What one device changes alone can be contradicted for 30 days by those who
-  were there before. The recovery sheet, or two devices together, take over at
-  once. Two devices that remove each other are both refused (`disputed`) until
-  the sheet or two devices say which one stays.
 - `noteDeviceLists` answers what became of the last list sent, and why it was
   not taken. `receiptOf(answer)` goes back to the owner, whose `listsFor` says
-  `up_to_date` only when the contact holds the very list in force.
+  `up_to_date` only when the contact holds the very list in force. It is as
+  fresh as the last answer: the lot that carries the lists sends one at each link.
 - `renewIfDue` renews every device halfway through, and replaces a list made
   while this clock was ahead. A computer told it was removed (`noteRemoval`)
   renews nothing.
 - The recovery sheet is text the person may ask for. Its key is not kept; its
   public half is on the list, so it works with contacts who received that list.
-  It comes after every list a device made, whatever their dates, and works on a
-  computer that already made its keys. Keys a contact may know are replaced only
-  with `replace: true`.
-
-Limits:
-
-- A contact who has not received a removal cannot know of it. A device without
-  the person key stops there after 30 days. A computer that holds the person key
-  can renew itself until the removal arrives, unless `renewalNeedsSecondDevice`
-  is on.
-- Between two computers that hold the same keys, nothing says which one is the
-  person's: hence `disputed`, and the use of a sheet. A sheet that contact
-  heard of less than 30 days ago does not settle a dispute: it could be either
-  computer's. Nor does time: the two people compare their codes again (#10244).
+  It works on a computer that already made its keys. Keys a contact may know are
+  replaced only with `replace: true`.
 - A phone without the person key is renewed by a computer of the person, and
   needs one awake once in 30 days.
 
 `CONTACT_RULES` (`shared/contacts.ts`) holds three choices, each read in one
 place: `deviceLifeMs` (30 days), `renewalNeedsSecondDevice` (off; on, a person
 with several devices needs two of them to sign within that time, see
-`signSecond` and `noteSecond`) and `linkAccessBeforeCode` (on: a contact added
+`signSecond` and `noteSecond`; who loses one of two devices then needs the sheet
+within that time) and `linkAccessBeforeCode` (on: a contact added
 by link has the access of their level before the codes are compared).
 
-Tests: `server/contacts/device-list.test.ts`, `server/contacts/store.test.ts`, `server/contacts/keys.test.ts`.
+Tests: `server/contacts/device-list.test.ts`, `server/contacts/device-rules.property.test.ts`,
+`server/contacts/store.test.ts`, `server/contacts/keys.test.ts`.
 
 ## Leave a group chat (#1480, #2119, 2026-10-28 / 2026-11-06)
 

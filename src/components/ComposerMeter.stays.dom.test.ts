@@ -4,7 +4,8 @@
 // - by design: the setting off (unless the serving engine is held), the pill
 //   placed above or below the bar, a room or a remote client, Customize
 //   hiding it, an engine with no plan window (an API key, a local model)
-//   under its limit, a subscription the plan report says has no window;
+//   under its limit. An account whose figures are not there keeps the ring,
+//   and says why (M-20261223-082);
 // - wrongly, the two this file pins:
 //   1. the plan rows started empty at each mount of the message box (a
 //      conversation switch mounts it again), though the app had read the
@@ -138,6 +139,7 @@ describe("the plan's ring stays in the message bar (#8292)", () => {
   it("a first read that fails, with no figure known yet, still draws no made-up figure", async () => {
     fixture.plan = report([limited()]);
     await mount();
-    expect(ringText()).not.toMatch(/\d+%/);
+    expect(ringText()).toBe("Claude · no figure");
+    expect(ring()?.querySelector("[data-meter-ring]")?.getAttribute("data-meter-ring")).toBe("0");
   });
 });

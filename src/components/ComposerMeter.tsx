@@ -9,26 +9,30 @@
 // the two stand side by side: it shows this conversation, or the plan once
 // the plan presses more, with words from 75% where the bar has room, and it
 // opens one panel for both; moved apart, each has its own.
-// The ring stands for the account that serves the conversation; while that
-// one refuses work and another is free, for the one that takes over, and says
-// so. Who can serve and who refuses are the server's words (lib/usage-pill.ts,
-// #5421): nothing is called blocked until it has said who can serve.
+// The ring stands for the account that serves the conversation, never another:
+// while that one refuses work and another is free, it says that another takes
+// over, without a name (the server does not send its pick, #10414). Who can
+// serve and who refuses are the server's words (lib/usage-pill.ts, #5421):
+// nothing is called blocked until it has said who can serve. Every account
+// that can serve is listed, its figures absent when they were not read.
 // The figures are read again when a panel opens and every minute while it
 // stays open (D-20261125-014), the last answer kept meanwhile.
-// No action is lost: "Try again now" while the serving engine is held, even
-// with the plan switched off in Settings; the other limit actions once every
-// account is blocked; Compact now in the plan's panel while the context has no
-// ring, and the ring back at 80% (#5421 review M3, M4). Never a banner above
-// the chat, never the limit dot (M-20261125-070).
+// No action is lost, in any layout and whichever of the two is hidden in the
+// Customize mode or off in Settings: "Try again now" while the serving engine
+// is held, the other limit actions once every account is blocked, in the
+// context's panel when the plan has no ring; Compact now in the plan's panel
+// while the context has no ring, and the ring back at 80% (#5421 review M3,
+// M4). Never a banner above the chat, never the limit dot (M-20261125-070).
 import { createContext, useCallback, useContext, useMemo, useState, type ReactNode } from "react";
 
-import { useAutoModelStatus } from "@/lib/auto-model-preview";
+import { useAutoModelRead } from "@/lib/auto-model-preview";
 import { cn } from "@/lib/cn";
-import { atTime, contextHalf, contextMeterTone, contextTip, lastCompaction, meterWords, planLead, planPresses, planTip, unmeasuredBecause } from "@/lib/composer-meter";
+import { atTime, contextHalf, contextMeterTone, contextTip, lastCompaction, meterWords, planLead, planPresses, planShare, planTip, unmeasuredBecause } from "@/lib/composer-meter";
 import { CONTEXT_WARNING_PERCENT } from "@/lib/context-warning";
 import { activeLocale, documentLanguage, t } from "@/lib/i18n";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { engineName, useEngineLimits } from "@/lib/limit-resets";
+import { listedPlanRows } from "@/lib/plan-usage";
 import { formatRelative } from "@/lib/record-card-format";
 import { useAccountIdentity } from "@/lib/use-account-identity";
 import { rowsForEngine, weeklyLimitNotice } from "@/lib/usage-notices";
@@ -39,10 +43,10 @@ import { viewerLocalBotSettings } from "@/lib/viewer-bot-overrides";
 import type { Bot } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import type { AutoModelPreview } from "../../shared/auto-model";
-import { usePlanRows } from "./ChatUsageNotices";
+import { usePlanRead } from "./ChatUsageNotices";
 import { INK, Ring } from "./composer-meter/meter-parts";
 import { MeterButton, type MeterHalf } from "./composer-meter/MeterButton";
-import { ContextPanel, OnePanel, PlanPanel, planSpeaks, type MeterFacts } from "./composer-meter/panels";
+import { MeterPanel, PlanPanel, planSpeaks, planStops, type MeterFacts } from "./composer-meter/panels";
 import "./composer-meter/composer-meter.css";
 import { contextBreakdown, measuredBuckets, turnServers } from "./dev-pods/context-breakdown";
 import { EngineLimitActions, useEngineLimitDetail } from "./LimitResetContinue";
@@ -68,7 +72,7 @@ interface MeterState {
   chat: boolean;
   /** The plan's own ring is drawn. */
   plan: boolean;
-  /** The plan is in the one ring's panel. */
+  /** The plan is in the context ring's panel. */
   folded: boolean;
   open: MeterHalf | null;
   setOpen: (open: MeterHalf | null) => void;
@@ -96,17 +100,17 @@ export function MeterScope({ facts, places, planOn = true, contextOn = true, onO
   }, [onOpenChange]);
   const customizing = Boolean(places.customizing);
   const speaks = planSpeaks(facts);
-  // hidden in Settings, the context's ring still comes back once it is nearly full
-  const wanted = places.context && (contextOn || (facts.context?.percent ?? 0) >= CONTEXT_WARNING_PERCENT);
-  const chat = !(hideZeroContext && facts.context?.percent === 0);
   const plan = places.plan && planOn;
+  // hidden, the plan still comes back in the context ring's panel while it stops the work
+  const back = !plan && planStops(facts);
+  // hidden in Settings, the context's ring still comes back then, and once it is nearly full
+  const wanted = places.context && (contextOn || back || (facts.context?.percent ?? 0) >= CONTEXT_WARNING_PERCENT);
+  const chat = !(hideZeroContext && facts.context?.percent === 0);
   const together = meter === "one" && places.paired && wanted && plan;
-  // hidden, the plan still comes back in the one ring's panel while it stops the work
-  const back = meter === "one" && wanted && !plan && Boolean(facts.values?.blocked || facts.held);
   const state: MeterState = {
     facts,
     strict: meter === "two",
-    ring: wanted && (customizing || chat || (together && speaks)),
+    ring: wanted && (customizing || chat || back || (together && speaks)),
     chat,
     plan: plan && (customizing || (speaks && !together)),
     folded: !customizing && (together || back),
@@ -139,13 +143,12 @@ export function ContextMeter({ align = "end" }: { align?: "start" | "end" }) {
   const onPlan = lead !== null && (planPresses(lead, context, strict, facts.unmeasured === "never"));
   const pending = Boolean(facts.compact?.pending);
   const tone = onPlan ? lead.tone : contextMeterTone(context, strict);
-  // a stop is a full ring, whatever share the provider reports
-  const percent = onPlan ? (lead.blocked ? 100 : lead.window?.percent ?? 0) : context?.percent ?? 0;
+  const percent = onPlan ? planShare(lead) : context?.percent ?? 0;
   const backAt = values?.backAt ?? null;
   const lines = lead ? planTip(lead, accounts, backAt) : [];
   const limits = lines.join(" · ");
   const reading = pending ? t("contextWarning.compacting") : chat ? contextTip(context) : "";
-  // the plan's line joins the conversation's while another account has taken over
+  // the plan's lines join the conversation's while another account takes over
   const tip = (onPlan || !reading ? lines : lead?.relay ? [reading, ...lines] : [reading]).join("\n");
   const words = one && !pending ? meterWords(lead, onPlan, context, backAt) : "";
   const [pill, shown] = wordsRoom(composer);
@@ -154,9 +157,7 @@ export function ContextMeter({ align = "end" }: { align?: "start" | "end" }) {
     <MeterButton name="context" tone={tone} label={[words, ...(onPlan ? [limits, reading] : [reading, limits])].filter(Boolean).join(". ")} tip={tip}
       panelLabel={folded ? t("composer.meter.aria") : t("model.settings.context")} width={one ? 400 : 380} align={align} className={cn(GHOST, words && pill)}
       open={open === "context"} onOpen={(next) => setOpen(next ? "context" : null)}
-      panel={() => one
-        ? <OnePanel facts={facts} strict={strict} chat={chat} plan={folded} lead={lead} planFirst={onPlan} close={close} />
-        : <ContextPanel facts={facts} strict={strict} />}>
+      panel={() => <MeterPanel facts={facts} one={one} strict={strict} chat={chat} plan={folded} lead={lead} planFirst={onPlan} close={close} />}>
       <Ring percent={percent} tone={tone} pending={pending} />
       {words && <span data-meter-words="" className={cn("meter-words ml-1.5 hidden whitespace-nowrap text-[13px] leading-none", shown, INK[tone])}>{words}</span>}
     </MeterButton>
@@ -176,7 +177,7 @@ export function PlanMeter({ align = "end" }: { align?: "start" | "end" }) {
       className="flex size-7 items-center justify-center rounded-[9px] border border-ink/15 bg-ink/[0.06] transition-colors hover:bg-hover aria-expanded:bg-hover"
       open={open === "usage"} onOpen={(next) => setOpen(next ? "usage" : null)}
       panel={() => <PlanPanel facts={facts} strict={strict} compact={!ring} close={() => setOpen(null)} />}>
-      <Ring percent={lead?.blocked ? 100 : lead?.window?.percent ?? 0} tone={tone} size={16} />
+      <Ring percent={planShare(lead)} tone={tone} size={16} />
     </MeterButton>
   );
 }
@@ -205,29 +206,34 @@ function usePlanFacts(bot: Bot, threadId: string, live: boolean, planOn: boolean
   const engine = (selection.auto === true ? task?.autoModel?.instanceId : undefined) ?? selection.instanceId;
   const limits = useEngineLimits();
   const limit = limits.find((candidate) => candidate.engine === engine);
-  // #5421 review M3: switched off in Settings, the plan still comes back
-  // while the serving engine is held, so its "Try again now" stays in the bar
-  const shown = planOn || Boolean(limit?.held);
-  const rows = usePlanRows(live);
+  // switched off or hidden, who can serve is still read once the serving
+  // engine refuses work: whether every account does decides what comes back
+  const asked = planOn || Boolean(limit?.blocked || limit?.held);
+  const { rows, reading, again: readPlan } = usePlanRead(live, undefined, listedPlanRows);
   // who can serve this conversation: the usage-limit takeover's own pool (no
   // second verdict), read again when a panel opens with the last answer kept
   // meanwhile; a model chosen by hand is another pool (#5421 review H3)
-  const preview = useAutoModelStatus(bot.id, threadId, shown, selection.auto === true ? "auto" : selection.instanceId, live);
+  const { status: preview, failed, again: readPool } = useAutoModelRead(bot.id, threadId, asked, selection.auto === true ? "auto" : selection.instanceId, live);
   const identity = useAccountIdentity();
   const accounts = useMemo(() => {
     const labels = labelsOf(preview);
-    return servingAccounts({ rows, serves: preview?.serves, engine, driver: limit?.driver, limits, engineName: (id) => labels.get(id) ?? engineName(id), identity });
-  }, [rows, preview, engine, limit?.driver, limits, identity]);
+    return servingAccounts({ rows, serves: preview?.serves, engine, driver: limit?.driver, limits, engineName: (id) => labels.get(id) ?? engineName(id), identity, reading: reading ?? undefined });
+  }, [rows, reading, preview, engine, limit?.driver, limits, identity]);
+  const values = accounts.length ? usagePill({ accounts, poolKnown: preview !== null }) : null;
+  const again = useCallback(() => Promise.all([readPlan(), readPool()]).then(() => undefined), [readPlan, readPool]);
   const detail = useEngineLimitDetail({ limit, weekly: weeklyLimitNotice(rowsForEngine(rows, engine, limit?.driver)), botId: bot.id, threadId, messages: own ? bot.messages : undefined });
   // the serving engine has no plan window: its figure is its own limit's, said by its line
   const serving = accounts.find((account) => account.serving);
-  const fromLimit = Boolean(serving && !serving.row && detail.near);
+  const fromLimit = Boolean(serving && serving.row?.state !== "windows" && detail.near);
   const actions = (which: "all" | "release", close: () => void) => (
-    <EngineLimitActions detail={detail} botId={bot.id} onDone={close} usage={false} resume={resumeText} only={which === "release" ? "release" : undefined} />
+    <EngineLimitActions detail={detail} botId={bot.id} onDone={close} resume={resumeText} only={which === "release" ? "release" : undefined} />
   );
   return {
-    shown, accounts, actions,
-    values: accounts.length ? usagePill({ accounts, poolKnown: preview !== null }) : null,
+    accounts, actions, values,
+    // #5421 review M3: off in Settings, the plan still comes back while the
+    // serving engine is held or no account is left, with its actions
+    shown: planOn || Boolean(limit?.held || values?.blocked),
+    read: { state: reading === "failed" || failed ? "failed" as const : reading ?? (preview === null ? "pending" as const : null), again },
     line: fromLimit ? detail.line : null,
     held: Boolean(limit?.held),
   };
@@ -255,6 +261,7 @@ export function ComposerMeterScope({ bot, threadId, places, children }: { bot: B
     ...(notMine ? {} : { compactAt: { value: bot.compactAt ?? null, onChange: (compactAt: number | null) => dispatch({ type: "updateBot", botId: bot.id, patch: { compactAt } }) } }),
     accounts: plan.accounts,
     values: plan.values,
+    read: plan.read,
     favorite: { id: favorite, onToggle: toggleUsageFavorite },
     line: plan.line,
     held: plan.held,

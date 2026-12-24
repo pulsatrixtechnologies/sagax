@@ -82,7 +82,7 @@ const click = async (node: Element | null) => { act(() => { (node as HTMLElement
 /** The server: the plan report, who can serve this conversation (`serves` of
  * the Auto preview; absent: an older server), the limit report. */
 const answer = (path: unknown, plan: () => unknown, engines: EngineLimit[]) => {
-  if (path === "/api/plan-usage") return plan();
+  if (String(path).split("?")[0] === "/api/plan-usage") return plan();
   if (typeof path === "string" && path.includes("/auto-model")) return { auto: false, pick: null, chain: [], excluded: [], backups: [], ...(fixture.serves ? { serves: fixture.serves } : {}) };
   return { checkedAt: NOW, engines };
 };
@@ -252,15 +252,27 @@ describe("Claude's layout: two rings, each with its panel", () => {
     expect(panel().querySelector("[data-meter-actions]")).toBeNull();
   });
 
-  it("the serving account at its limit while another is free: the ring is the relay's, said in words, and nothing is alarming", async () => {
-    fixture.plan = [provider({ weekly: window(100) }), second()];
-    fixture.serves = ["claude", "work"];
+  it("the ring is the serving account's, wherever the plan report lists it", async () => {
+    fixture.plan = [second({ weekly: window(97) }), provider({ id: "codex", name: "dev@acme.test", driver: "codex", instanceId: "codex", instanceIds: ["codex"], fiveHour: window(null), weekly: window(3) }), provider({ weekly: window(44) })];
+    fixture.serves = ["work", "codex", "claude"];
+    await mount();
+    expect([drawn("usage"), half("usage")?.dataset.tone]).toEqual(["44", "quiet"]);
+    expect(label("usage")).toBe("Claude Max · Weekly 44% · 3 of 3 accounts available");
+  });
+
+  // the reviewer's case: a guessed Codex, where the server picks the bot's backup, Grok
+  it("the serving account at its limit while others are free: the ring stays its own, and says another takes over with no name (#10414)", async () => {
+    const other = (id: string, used: number) => provider({ id, name: `dev@${id}.test`, driver: id, instanceId: id, instanceIds: [id], fiveHour: window(null), weekly: window(used) });
+    fixture.plan = [other("codex", 5), other("grok", 11), provider({ weekly: window(100) })];
+    fixture.serves = ["claude", "grok", "codex"];
     engineLimits([limit(100, true)]);
     await mount();
-    expect(label("usage")).toBe("Claude Max · work@acme.test takes over · Weekly 11% · 1 of 2 accounts available");
-    expect([drawn("usage"), half("usage")?.dataset.tone]).toEqual(["11", "quiet"]);
+    expect(label("usage")).toBe(`Claude Max · Weekly 100% · Back ${week()} · Another account takes over · 2 of 3 accounts available`);
+    expect(label("usage")).not.toMatch(/Codex|Grok/);
+    expect([drawn("usage"), half("usage")?.dataset.tone]).toEqual(["100", "warning"]);
     await click(half("usage"));
-    expect(text(accountRow("work"))).toContain("Takes over");
+    expect(text(panel().querySelector("[data-usage-relay]"))).toBe("Another account takes over");
+    for (const id of ["codex", "grok"]) expect(text(accountRow(id))).toMatch(/Available(?!.*take)/);
     expect(text(accountRow("claude"))).toMatch(/Limit reached · back/);
     expect(accountRow("claude").hasAttribute("data-serving")).toBe(true);
     expect(action("switch")).toBeNull();
@@ -339,7 +351,7 @@ describe("#5421 review H2: who can serve stays on screen", () => {
     pool(["answer", next]);
     await mount();
     const before = label("usage");
-    expect(before).toContain("takes over");
+    expect(before).toContain("Another account takes over");
     await click(half("usage"));
     expect(label("usage")).toBe(before);
     expect(half("usage")?.dataset.tone).not.toBe("danger");
@@ -476,6 +488,94 @@ describe.each(["sagax", "grok", "dots"] as const)("%s: one ring, one panel", (id
   });
 });
 
+// M-20261223-082: every account that can serve is listed, whatever is known of it
+describe("figures that are not there: still being read, not read, none", () => {
+  const unread = (over: Partial<PlanProvider>) => provider({ state: "error", ok: false, error: "x", plan: null, failure: { kind: "timeout", seconds: 8 }, fiveHour: window(null), weekly: window(null), ...over });
+  const openPlan = async () => { await click(half("usage") ?? half("context")); };
+  const read = () => panel().querySelector<HTMLElement>("[data-meter-read]");
+  const again = () => panel().querySelector<HTMLButtonElement>("[data-meter-read-again]");
+
+  describe.each(["claude", "sagax", "grok", "dots"] as const)("%s", (id) => {
+    beforeEach(() => layout(id));
+
+    it("two accounts whose figures could not be read are both listed, with the reason and Try again, and no zero", async () => {
+      fixture.plan = [unread({}), unread({ id: "work", name: "work@acme.test", instanceId: "work", instanceIds: ["work"], state: "no-windows", failure: null })];
+      fixture.serves = ["claude", "work"];
+      engineLimits([]);
+      await mount();
+      if (id === "claude") expect([label("usage"), drawn("usage")]).toEqual(["Claude · no figure · 2 of 2 accounts available", "0"]);
+      await openPlan();
+      expect(accountIds()).toEqual(["claude", "work"]);
+      expect(text(accountRow("claude"))).toContain("Serves this conversation · no figure · Could not reach Claude: ");
+      expect(text(accountRow("work"))).toContain("Available · no figure");
+      expect(panel().querySelector("[data-usage-percent]")).toBeNull();
+      expect(text()).not.toContain("This engine reports no limit.");
+      // Try again asks the providers anew, and says so meanwhile
+      const request = Promise.withResolvers<unknown>();
+      fixture.api.mockImplementation(async (path: unknown) => (String(path).startsWith("/api/plan-usage") ? request.promise : answer(path, () => null, [])));
+      await click(again());
+      expect(fixture.api).toHaveBeenCalledWith("/api/plan-usage?refresh=1");
+      expect([read()?.dataset.meterRead, text(read())]).toEqual(["pending", "Reading the limits…"]);
+      await act(async () => { request.resolve({ providers: [provider({ weekly: window(44) }), second()] }); });
+      await settle();
+      expect(read()).toBeNull();
+      expect(text(accountRow("claude"))).toMatch(/Weekly.*44%/);
+    });
+
+    it("while the plan is read, and once its read failed, it never says there is no limit", async () => {
+      const never = new Promise(() => {});
+      fixture.serves = ["claude", "work"];
+      limits.rememberLimits({ checkedAt: NOW, engines: [] });
+      fixture.api.mockImplementation(async (path: unknown) => (String(path).startsWith("/api/plan-usage") ? never : answer(path, () => null, [])));
+      await mount();
+      await openPlan();
+      expect(accountIds()).toEqual(["engine:claude", "engine:work"]);
+      expect(text(accountRow("engine:work"))).toContain("Available · reading its figures…");
+      expect(text()).not.toMatch(/reports no limit|could not be read|\d%.*Weekly/);
+      fresh();
+      fixture.api.mockImplementation(async (path: unknown) => { if (String(path).startsWith("/api/plan-usage")) throw new Error("away"); return answer(path, () => null, []); });
+      await mount();
+      await openPlan();
+      expect([read()?.dataset.meterRead, text(read())]).toEqual(["failed", "The limits could not be read.Try again"]);
+      expect(text(accountRow("engine:work"))).toContain("Available · figures not read");
+      expect(text()).not.toContain("reports no limit");
+      fixture.plan = [provider({ weekly: window(44) }), second()];
+      engineLimits([]);
+      await click(again());
+      expect(accountIds().sort()).toEqual(["claude", "work"]);
+      expect(read()).toBeNull();
+    });
+
+    it("who can serve could not be read: said, with Try again, beside what is known", async () => {
+      fixture.api.mockImplementation(async (path: unknown) => { if (String(path).includes("/auto-model")) throw new Error("away"); return answer(path, () => ({ providers: fixture.plan }), []); });
+      await mount();
+      await openPlan();
+      expect(accountIds()).toEqual(["claude"]);
+      expect(read()?.dataset.meterRead).toBe("failed");
+      fixture.plan = [provider({ weekly: window(44) }), second()];
+      fixture.serves = ["claude", "work"];
+      engineLimits([]);
+      await click(again());
+      expect(accountIds().sort()).toEqual(["claude", "work"]);
+      expect(read()).toBeNull();
+    });
+  });
+
+  it("a key is an account with no limit, as the server says; a lone engine without a plan has no ring of its own", async () => {
+    fixture.plan = [noWindow()];
+    fixture.serves = ["claude"];
+    engineLimits([]);
+    await mount();
+    await click(half("context"));
+    expect(accountIds()).toEqual(["engine:claude"]);
+    expect(text(accountRow("engine:claude"))).toMatch(/Serves this conversation · no limit$/);
+    fresh();
+    layout("claude");
+    await mount();
+    expect(half("usage")).toBeNull();
+  });
+});
+
 describe("what the pill showed is still in reach", () => {
   it("Grok leaves a rounded zero context out and keeps the account's limits", async () => {
     const tiny = bot({ tasks: [{ threadId: "t-1", usage: { turns: 1, input: 1, output: 1, context: { tokens: 10, window: 200_000 } } }] });
@@ -538,8 +638,9 @@ describe("what the pill showed is still in reach", () => {
     fixture.serves = ["claude", "local"];
     engineLimits([limit(100, true), { ...limit(0), engine: "local", name: "Ollama", driver: "" as never, usedPercent: null, window: null }]);
     await mount();
-    expect(label("usage")).toBe("Ollama takes over · 1 of 2 accounts available");
-    expect(drawn("usage")).toBe("0");
+    expect(label("usage")).toBe(`Claude Max · Weekly 100% · Back ${week()} · Another account takes over · 1 of 2 accounts available`);
+    await click(half("usage"));
+    expect(text(accountRow("engine:local"))).toBe("OllamaAvailable · no figure");
   });
 
   it("free accounts first, the ones at their limit after, whatever their number", async () => {
@@ -734,6 +835,50 @@ describe("Settings > Appearance and the Customize mode: each of the two shows, h
     await mount();
     await click(half("usage"));
     expect(action("release")).not.toBeNull();
+  });
+
+  // whichever of the two is hidden or off, in every layout: the actions of the pill stay in reach
+  const HIDDEN = {
+    "the plan hidden": () => ({ context: true, plan: false, paired: false }),
+    "the plan off in Settings": () => { act(() => prefs.usagePillInBar.set("off")); return BOTH; },
+    "the plan hidden and the context off in Settings": () => { act(() => prefs.contextIndicator.set("off")); return { context: true, plan: false, paired: false }; },
+    "both off in Settings": () => { act(() => { prefs.contextIndicator.set("off"); prefs.usagePillInBar.set("off"); }); return BOTH; },
+    "the context hidden": () => ({ context: false, plan: true, paired: false }),
+    "the context hidden and the plan off in Settings": () => { act(() => prefs.usagePillInBar.set("off")); return { context: false, plan: true, paired: false }; },
+  };
+  describe.each(["claude", "sagax", "grok", "dots"] as const)("%s: no action is lost", (id) => {
+    const openAny = async () => { await click(half("usage") ?? half("context")); };
+    it.each(Object.keys(HIDDEN) as Array<keyof typeof HIDDEN>)("%s", async (name) => {
+      layout(id);
+      const places = HIDDEN[name]();
+      // every account blocked, the serving one held by a refusal
+      fixture.plan = [provider({ weekly: window(100) }), second({ weekly: window(100) })];
+      fixture.serves = ["claude", "work"];
+      engineLimits([{ ...limit(100, true), held: true }, { ...limit(100, true), engine: "work" }]);
+      await mount({ places });
+      await openAny();
+      for (const wanted of ["continue", "release", "switch"]) expect([wanted, action(wanted) !== null]).toEqual([wanted, true]);
+      expect(panel().querySelector("[data-meter-see-all]")).not.toBeNull();
+      expect(accountIds()).toEqual(["claude", "work"]);
+      // Compact now is in the context's own panel while it has a ring, else here
+      if (half("usage") && half("context")) await click(half("context"));
+      expect(panel().querySelector("[data-composer-meter-compact]")).not.toBeNull();
+      if (half("usage") && half("context")) await click(half("usage"));
+      await click(action("release"));
+      expect(fixture.api).toHaveBeenCalledWith("/api/limit-resets/release", expect.anything());
+      // full windows, no refusal's hold: Resume and Switch still come back
+      fresh();
+      engineLimits([limit(100, true), { ...limit(100, true), engine: "work" }]);
+      await mount({ places });
+      await openAny();
+      expect([action("continue") !== null, action("release"), action("switch") !== null]).toEqual([true, null, true]);
+      // another account is free: nothing stops, so nothing hidden comes back
+      fresh();
+      engineLimits([limit(100, true)]);
+      await mount({ places });
+      expect(host.querySelectorAll('[data-tone="danger"]')).toHaveLength(0);
+      if (name === "both off in Settings") expect(host.querySelector("[data-composer-meter]")).toBeNull();
+    });
   });
 
   it("hidden by the Customize mode, an element stays out of the bar; the one ring's panel still says a stop", async () => {

@@ -4,7 +4,7 @@
  * drives the same page in a frame. No server. Not shipped in the app.
  *
  * ?frame=1&layout=claude|grok|dots|sagax&scheme=dark|light&lang=fr|en
- * &state=low|mid|warn|high|full|near|back|held|new|none|multi|relay
+ * &state=low|mid|warn|high|full|near|back|held|new|none|multi|relay|unread|reading|failed
  * &open=context|usage&customize=1 */
 import { useEffect, useMemo, useReducer, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -54,7 +54,11 @@ const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 
 const original = globalThis.fetch.bind(globalThis);
 globalThis.fetch = async (input, init) => {
   const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-  if (url.includes("/api/plan-usage")) return json(usageReport(state));
+  if (url.includes("/api/plan-usage")) {
+    if (state === "reading") return new Promise<Response>(() => {});
+    if (state === "failed" && !url.includes("refresh=1")) return new Response("{}", { status: 500 });
+    return json(usageReport(state));
+  }
   if (url.includes("/auto-model")) return json({ auto: false, pick: null, chain: [], excluded: [], backups: [], serves: servesOf(state) });
   if (url.includes("/api/limit-resets")) return json({ checkedAt: NOW, engines: limitsOf(state) });
   if (url.includes("/api/me/desktop-bridge")) return json({ offered: false });
@@ -167,12 +171,12 @@ function Scene() {
 const B = fr ? {
   title: "Contexte et forfait dans la barre de message", layout: "Disposition", scheme: "Thème", lang: "Langue", state: "État", width: "Largeur",
   about: "Disposition Claude : les deux anneaux de l’app Claude. Ailleurs : un seul anneau, un seul panneau, et des mots seulement à partir de 75\u00a0%.",
-  states: { low: "Contexte à 16 %", mid: "Contexte à 58 %", warn: "Contexte à 78 %", high: "Contexte à 92 %", full: "Contexte à 100 %", near: "Forfait à 91 %", back: "Forfait à 100 %, avec retour", held: "Refusé par le fournisseur", new: "Pas encore mesuré", none: "Sans donnée", multi: "Plusieurs comptes", relay: "Compte à sa limite, un autre prend le relais" },
+  states: { low: "Contexte à 16 %", mid: "Contexte à 58 %", warn: "Contexte à 78 %", high: "Contexte à 92 %", full: "Contexte à 100 %", near: "Forfait à 91 %", back: "Forfait à 100 %, avec retour", held: "Refusé par le fournisseur", new: "Pas encore mesuré", none: "Sans donnée", multi: "Plusieurs comptes", relay: "Compte à sa limite, un autre prend le relais", unread: "Comptes sans chiffres", reading: "Lecture en cours", failed: "Lecture en échec" },
   schemes: { dark: "Sombre", light: "Clair" }, customize: "Personnaliser", hint: "Survole un anneau de la barre de message, puis clique dessus.",
 } : {
   title: "Context and plan in the message bar", layout: "Layout", scheme: "Theme", lang: "Language", state: "State", width: "Width",
   about: "Claude's layout: the Claude app's two rings. Elsewhere: one ring, one panel, and words only from 75%.",
-  states: { low: "Context at 16%", mid: "Context at 58%", warn: "Context at 78%", high: "Context at 92%", full: "Context at 100%", near: "Plan at 91%", back: "Plan at 100%, with return", held: "Refused by the provider", new: "Not measured yet", none: "No data", multi: "Several accounts", relay: "Account at its limit, another takes over" },
+  states: { low: "Context at 16%", mid: "Context at 58%", warn: "Context at 78%", high: "Context at 92%", full: "Context at 100%", near: "Plan at 91%", back: "Plan at 100%, with return", held: "Refused by the provider", new: "Not measured yet", none: "No data", multi: "Several accounts", relay: "Account at its limit, another takes over", unread: "Accounts with no figure", reading: "Being read", failed: "Read failed" },
   schemes: { dark: "Dark", light: "Light" }, customize: "Customize", hint: "Hover a ring in the message bar, then click it.",
 };
 const LAYOUT_NAMES: Record<InterfaceLayoutId, string> = { claude: "Claude", grok: "Grok Bot", dots: "Dots", sagax: "Sagax" };

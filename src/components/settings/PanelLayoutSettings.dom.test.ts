@@ -14,6 +14,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { INTERFACE_LAYOUTS } from "@/lib/interface-layout";
 import { setLocale } from "@/lib/i18n";
 import { setShowPermissions, setShowSuggestions, useShowSuggestions } from "@/lib/panel-visibility";
+import { editMessageBar } from "@/lib/composer-meter-seats";
+import { stepComposerItem } from "@/lib/ui-layout/bot-panel-order";
 import { hideInZone, placeComposerResearch } from "@/lib/ui-layout/draft";
 import { defaultUiLayout, getUiLayout, resetUiLayoutStoreForTests, setUiLayout, useUiLayout } from "@/lib/ui-layout/preference";
 import { BotPanelLayoutSettings, MessageBarLayoutSettings, messageBarItems, useBotPanelLayout } from "./PanelLayoutSettings";
@@ -244,6 +246,7 @@ it("Claude: moving voice, the model or + saves that button alone, and the layout
     expect(getUiLayout().zones.composerBar).toMatchObject({ order, left, hidden: [] });
     expect(messageBarItems(getUiLayout(), sagax.composer).map((entry) => entry.id)).toEqual(["plus", "field", "voice", "model", "context", "usage"]);
   }
-  // the model last, only the context it carries is past it: no arrow that does nothing
-  expect(messageBarItems(getUiLayout(), claude.composer).find((entry) => entry.id === "voice")!.down).toBeUndefined();
+  // the model last among the others, only the context it carries is past it: no arrow that does nothing
+  const last = editMessageBar(defaultUiLayout(), "two", "voice", (view) => stepComposerItem(view, "voice", -1));
+  expect(messageBarItems(last, claude.composer).map((entry) => [entry.id, Boolean(entry.down)]).slice(-2)).toEqual([["model", false], ["context", false]]);
 });

@@ -21998,12 +21998,15 @@
       "composer.meter.backInline": "7a4cb579198d9fac566d89a185fdd2f3a218475531786180a878914ffef13039",
       "composer.meter.resume": "6722791ffcb76f672f8d97d7cd488a40369d01e177a6574a69901308996263a9",
       "composer.meter.freeAccount": "e674447337e83c1346f6122ed69f35bf5526e2a11842b2f2b788f3fb67d714ca",
-      "composer.meter.relay": "fd07b412ee2bb623b9de0af3449146e90579b400a1b932ce723a0a0d60cfa417",
-      "composer.meter.relayBy": "07bcae934f5244a23d95daa1fd7f5e35a1ce1f329e524af235cb30600c433cb0",
+      "composer.meter.relay": "95978fee1d47047710710181a4cba790a45212b4be35929eff9d556269759c4c",
       "composer.customize.item.context": "897dc55532e6fba45c954b402d4276abce0e829bf58c36041dbe928c7f8fa145",
       "settings.messageBarLayout.item.context": "a6e600a10fede40f648be37a700467776215ed2da3c271e9d02fa2987190a0a0",
       "composer.meter.available.one": "44371a5da3f3fd32a94c2e5a6d3f390e6777dd35045fa7edf2706770274686be",
-      "settings.messageBarLayout.item.plan": "925788cde89d48bb47d9061f2f86a8197f599b2d1336852122997c462ceec541"
+      "settings.messageBarLayout.item.plan": "925788cde89d48bb47d9061f2f86a8197f599b2d1336852122997c462ceec541",
+      "composer.meter.reading": "584b22c6794c5697fe896373ea8ce38f0e7be995045cd7c80956e7d126d72355",
+      "composer.meter.readFailed": "73b74c477062c4e403bb878596e6bb0c03f4aca3d5764bf55e125712572eded5",
+      "usageDetail.reading": "48555cbea3755c7586eb4f5ab2934f33f6a98f348beca595ac41588a1c2f6425",
+      "usageDetail.unread": "ab1c208b8fd9dc6d130e03f86810ad1283e73c6d4eebfbc915a9d6b01af8a7be"
     },
     "hi": {
       "botPanel.contact": "2b5c3d26721ae9c350cf3009318b626f0fc8a90b4a2ac0ca8099c05aa849282e",

@@ -1,4 +1,4 @@
-import { ArrowRightLeft, CalendarClock, ChartNoAxesColumn, RotateCw, type LucideIcon } from "lucide-react";
+import { ArrowRightLeft, CalendarClock, RotateCw, type LucideIcon } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { MENU_FIT_ROW, MENU_ROW, MENU_SURFACE, MenuGlyph } from "@/components/menu-look";
@@ -63,11 +63,11 @@ export function useEngineLimitDetail({ limit, weekly, botId, threadId, messages 
   return { limit, weekly, near, line, weeklyLine, hard, continueAt };
 }
 
-function LimitAction({ id, icon: Icon, onClick, children }: { id: string; icon: LucideIcon; onClick: () => void; children: ReactNode }) {
+function LimitAction({ id, icon: Icon, onClick, children }: { id: string; icon: LucideIcon | false; onClick: () => void; children: ReactNode }) {
   return (
     <button type="button" role="menuitem" data-testid={`engine-limit-${id}`} onClick={onClick}
-      className={cn(MENU_ROW, "outline-none focus-visible:ring-2 focus-visible:ring-focus")}>
-      <MenuGlyph><Icon size={16} strokeWidth={1.5} /></MenuGlyph>{children}
+      className={cn(MENU_ROW, Icon && "outline-none focus-visible:ring-2 focus-visible:ring-focus")}>
+      {Icon && <MenuGlyph><Icon size={16} strokeWidth={1.5} /></MenuGlyph>}{children}
     </button>
   );
 }
@@ -76,29 +76,30 @@ function LimitAction({ id, icon: Icon, onClick, children }: { id: string; icon: 
  * "Switch engine" and "See usage", each as it always behaved. `only`
  * "release": "Try again now" alone, for a detail that shows the other
  * actions only when every account is blocked (the message bar's plan, #5421).
- * `usage` false: the detail has its own way to the usage page. `resume`: the
- * words of "Continue at ..." where the detail already said why. */
-export function EngineLimitActions({ detail, botId, onDone, only, usage = true, resume }: {
+ * `resume`: the message bar's panel, which has its own way to the usage page,
+ * a glyph on each row, and its own words for "Continue at ..."; the limit
+ * dot's menu keeps its plain rows. */
+export function EngineLimitActions({ detail, botId, onDone, only, resume }: {
   detail: ReturnType<typeof useEngineLimitDetail>;
   botId?: string;
   /** An action was taken: the detail closes. */
   onDone: () => void;
   only?: "release";
-  usage?: boolean;
   resume?: (at: number) => string;
 }) {
   const dispatch = useStoreDispatch();
   const { limit, near, continueAt } = detail;
   const all = only === undefined;
+  const glyph = (icon: LucideIcon) => resume !== undefined && icon;
   return (
     <>
       {all && near && continueAt && (
-        <LimitAction id="continue" icon={CalendarClock} onClick={() => { continueAt.onClick(); onDone(); }}>
+        <LimitAction id="continue" icon={glyph(CalendarClock)} onClick={() => { continueAt.onClick(); onDone(); }}>
           {resume?.(continueAt.at) ?? continueAt.label}
         </LimitAction>
       )}
       {limit?.held && (
-        <LimitAction id="release" icon={RotateCw} onClick={() => {
+        <LimitAction id="release" icon={glyph(RotateCw)} onClick={() => {
           onDone();
           void releaseLimit(limit.engine)
             .catch((cause) => dispatch({ type: "error", message: cause instanceof Error ? cause.message : String(cause) }));
@@ -107,12 +108,12 @@ export function EngineLimitActions({ detail, botId, onDone, only, usage = true, 
         </LimitAction>
       )}
       {all && botId && (
-        <LimitAction id="switch" icon={ArrowRightLeft} onClick={() => { onDone(); openModelWindow(botId); }}>
+        <LimitAction id="switch" icon={glyph(ArrowRightLeft)} onClick={() => { onDone(); openModelWindow(botId); }}>
           {t("sendBlock.switchEngine")}
         </LimitAction>
       )}
-      {all && usage && (
-        <LimitAction id="usage" icon={ChartNoAxesColumn} onClick={() => { onDone(); dispatch({ type: "toggleAppSettings", open: true, section: "usage" }); }}>
+      {all && !resume && (
+        <LimitAction id="usage" icon={false} onClick={() => { onDone(); dispatch({ type: "toggleAppSettings", open: true, section: "usage" }); }}>
           {t("chat.notice.weekly.more")}
         </LimitAction>
       )}

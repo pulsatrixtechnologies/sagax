@@ -5,7 +5,7 @@
 import { describe, expect, it } from "vitest";
 
 import { accountRowName } from "./plan-usage";
-import { contextHalf, meterTone, planLead, relayAccount, shareText, tokensText, unmeasuredBecause } from "./composer-meter";
+import { contextHalf, meterTone, planLead, planPresses, planShare, planTip, shareText, tokensText, unmeasuredBecause } from "./composer-meter";
 import { setLocale } from "./i18n";
 import type { UsageAccount } from "./usage-pill";
 
@@ -46,17 +46,33 @@ describe("the account the plan's ring stands for", () => {
   const account = (id: string, weekly: number | null, over: Partial<UsageAccount> = {}): UsageAccount => ({
     id, name: id, provider: "Claude", account: id, plan: "Max", fiveHour: null, weekly, hours: 5, serving: false, blocked: false, backAt: null, driver: "claude", ...over,
   });
-  it("is the one that serves, never a mean; the roomiest free one of its provider once it refuses work", () => {
-    const list = [account("a", 40, { serving: true }), account("b", 90)];
-    expect(planLead(list, { blocked: false }, false)).toMatchObject({ account: { id: "a" }, window: { percent: 40 }, relay: false });
-    const stopped = [account("a", 100, { serving: true, blocked: true }), account("codex", 1, { provider: "Codex" }), account("b", 60), account("c", 20)];
-    expect(relayAccount(stopped)?.id).toBe("c");
-    expect(planLead(stopped, { blocked: false }, false)).toMatchObject({ account: { id: "c" }, window: { percent: 20 }, tone: "quiet", relay: true });
-    expect(planLead(stopped.slice(0, 1), { blocked: true }, false)).toMatchObject({ account: { id: "a" }, tone: "danger", relay: false });
+  const free = { blocked: false, relay: false };
+  it("is the one that serves, never a mean, wherever it stands in the list", () => {
+    const list = [account("b", 90), account("c", 5), account("a", 40, { serving: true })];
+    for (const accounts of [list, [...list].reverse()]) expect(planLead(accounts, free, false)).toMatchObject({ account: { id: "a" }, window: { percent: 40 }, tone: "quiet", relay: false });
     expect(planLead([], null, false)).toBeNull();
   });
+  it("stays the serving one while another takes over: a full amber ring, no name of the one that does (#10414)", () => {
+    const stopped = [account("codex", 1, { provider: "Codex" }), account("b", 60), account("c", 20), account("a", 100, { serving: true, blocked: true })];
+    for (const strict of [true, false]) {
+      const lead = planLead(stopped, { blocked: false, relay: true }, strict)!;
+      expect(lead).toMatchObject({ account: { id: "a" }, window: { percent: 100 }, tone: "warning", relay: true });
+      expect(planShare(lead)).toBe(100);
+      expect(planTip(lead, stopped, null).join("\n")).toBe("Claude Max · Weekly 100%\nAnother account takes over · 3 of 4 accounts available");
+      // nothing stops the conversation: its own figure keeps the one ring
+      expect(planPresses(lead, { percent: 10, tokens: 20_000, window: 200_000 }, strict)).toBe(false);
+    }
+    expect(planLead(stopped.slice(-1), { blocked: true, relay: false }, false)).toMatchObject({ account: { id: "a" }, tone: "danger", relay: false });
+  });
+  it("with no figure read, it says so and draws none", () => {
+    const unread = [account("a", null, { serving: true, reading: "failed" }), account("b", null, { reading: "pending" })];
+    const lead = planLead(unread, free, true)!;
+    expect([lead.window, lead.tone, planShare(lead)]).toEqual([null, "quiet", 0]);
+    expect(planTip(lead, unread, null)).toEqual(["Claude Max · figures not read · 2 of 2 accounts available"]);
+    expect(planTip(lead, unread.slice(0, 1), null)).toEqual(["Claude Max · figures not read"]);
+  });
   it("never rounds up to 100 before the limit is full", () => {
-    expect(planLead([account("a", 99.7, { serving: true })], { blocked: false }, false)?.window?.percent).toBe(99);
+    expect(planLead([account("a", 99.7, { serving: true })], free, false)?.window?.percent).toBe(99);
   });
 });
 

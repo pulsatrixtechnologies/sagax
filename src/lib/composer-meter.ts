@@ -2,16 +2,17 @@
 // M-20261223-082): pure rules, drawn by src/components/ComposerMeter.tsx.
 // The context is one the app already has: a thread's last measured prompt
 // against its model's window (task usage, lib/usage.ts). The accounts are
-// those that can serve the bot (lib/usage-pill.ts, the one list); the plan's
-// figure is one account's own, never a mean of several, which no screen can
-// explain: the account that serves the conversation, or, while that one
-// refuses work and another is free, the one that takes over.
+// those that can serve the bot (lib/usage-pill.ts, the one list), listed
+// whatever is known of their figures; the plan's figure is one account's own,
+// never a mean of several, which no screen can explain: the account that
+// serves the conversation. While it refuses work and another is free, that is
+// said without a name: which one takes over is the server's pick (#10414).
 import { t } from "@/lib/i18n";
 import { clockLocale } from "@/lib/limit-failover";
 import type { Message, TaskUsage } from "@/state/store";
 import { compactedSinceReading } from "./context-warning";
 import { contextShare, formatTokens } from "./usage";
-import { resetClock, usageDetailLayout, WARNING_FROM, type MeasureTone, type UsageAccount, type UsagePillValues } from "./usage-pill";
+import { accountWords, resetClock, usageDetailLayout, WARNING_FROM, type MeasureTone, type UsageAccount, type UsagePillValues } from "./usage-pill";
 
 export interface ContextHalf {
   /** The share of the model's window this conversation uses, 0 to 999. */
@@ -91,11 +92,6 @@ export function windowTone(account: UsageAccount, entry: AccountWindow, strict: 
  * provider first, the free ones before the ones at their limit. */
 export const orderedAccounts = (accounts: readonly UsageAccount[]) => usageDetailLayout(accounts).groups.flatMap((group) => group.accounts);
 
-/** The account that takes the turns over while the serving one refuses them. */
-export function relayAccount(accounts: readonly UsageAccount[]): UsageAccount | null {
-  return accounts.some((account) => account.serving && account.blocked) ? orderedAccounts(accounts).find((account) => !account.blocked) ?? null : null;
-}
-
 export interface PlanLead {
   account: UsageAccount;
   /** The limit the figure is of; null: the account reports none. */
@@ -103,27 +99,33 @@ export interface PlanLead {
   tone: MeasureTone;
   /** Every account that can serve refuses work, as the server says. */
   blocked: boolean;
-  /** The account took over from the serving one. */
+  /** It refuses work, and another account takes over. */
   relay: boolean;
 }
 
-/** What the plan's ring stands for. `values`: the server's verdict on the whole list (usagePill). */
-export function planLead(accounts: readonly UsageAccount[], values: Pick<UsagePillValues, "blocked"> | null, strict: boolean): PlanLead | null {
-  const relay = relayAccount(accounts);
-  const account = relay ?? accounts.find((entry) => entry.serving) ?? orderedAccounts(accounts)[0];
+/** What the plan's ring stands for: the account that serves the conversation.
+ * `values`: the server's verdict on the whole list (usagePill). */
+export function planLead(accounts: readonly UsageAccount[], values: Pick<UsagePillValues, "blocked" | "relay"> | null, strict: boolean): PlanLead | null {
+  const account = accounts.find((entry) => entry.serving) ?? orderedAccounts(accounts)[0];
   if (!account) return null;
   const blocked = Boolean(values?.blocked);
+  const relay = Boolean(values?.relay);
   const window = fullestWindow(account);
-  // until the server has said who can serve, nothing is called blocked (#5421 review H2)
-  const tone = blocked ? "danger" : meterTone(window?.percent ?? null, false, strict);
-  return { account, window, tone, blocked, relay: relay !== null };
+  // until the server has said who can serve, nothing is called blocked (#5421
+  // review H2); a stop another account makes up for is a warning, not a stop
+  const tone = blocked ? "danger" : relay ? "warning" : meterTone(window?.percent ?? null, false, strict);
+  return { account, window, tone, blocked, relay };
 }
 
+/** The share a ring draws of the plan: a stop is a full ring, whatever share the provider reports. */
+export const planShare = (lead: PlanLead | null) => (lead?.blocked || lead?.relay ? 100 : lead?.window?.percent ?? 0);
+
 /** Whether one ring shows the plan: only once it presses more than the
- * conversation or stops it, or when the conversation has no figure to show. */
+ * conversation or stops it (another account taking over does neither), or when
+ * the conversation has no figure to show. */
 export function planPresses(lead: PlanLead | null, context: ContextHalf | null, strict: boolean, contextNever = false): boolean {
   if (!lead) return false;
-  if (lead.blocked || RANK[lead.tone] > RANK[contextMeterTone(context, strict)]) return true;
+  if (lead.blocked || (!lead.relay && RANK[lead.tone] > RANK[contextMeterTone(context, strict)])) return true;
   return contextNever && context === null;
 }
 
@@ -165,15 +167,17 @@ export function contextTip(context: ContextHalf | null): string {
     : t("composer.meter.unmeasured");
 }
 
-/** The plan in a line: the limit, whose, and when it is back; two while another account has taken over. */
+/** The plan in a line: the limit, whose, and when it is back, or why there is no figure; two while another account takes over. */
 export function planTip(lead: PlanLead, accounts: readonly UsageAccount[], backAt: number | null): string[] {
   const { window, account } = lead;
   const line = (...parts: string[]) => parts.filter(Boolean).join(" · ");
   const limit = window ? t("composer.meter.limit", { name: window.label, percent: window.percent }) : "";
-  if (lead.blocked) return [line(limit || t("usageDetail.limitReached"), backAt ? t("composer.meter.back", { when: atTime(backAt) }) : "")];
-  if (lead.relay) return [t("composer.meter.relayBy", { name: line(accountTitle(account), account.account) }), line(limit, availableText(accounts))];
-  if (accounts.length > 1) return [line(accountTitle(account), limit, availableText(accounts))];
-  return [line(limit, window?.resetsAt ? t("composer.meter.resets", { when: atTime(window.resetsAt) }) : "")];
+  const back = (at: number | null) => (at ? t("composer.meter.back", { when: atTime(at) }) : "");
+  if (lead.blocked) return [line(limit || t("usageDetail.limitReached"), back(backAt))];
+  if (lead.relay) return [line(accountTitle(account), limit || t("usageDetail.limitReached"), back(account.backAt)), line(t("composer.meter.relay"), availableText(accounts))];
+  const none = accountWords(account).none ?? "";
+  if (accounts.length > 1) return [line(accountTitle(account), limit || none, availableText(accounts))];
+  return [line(limit || line(accountTitle(account), none), window?.resetsAt ? t("composer.meter.resets", { when: atTime(window.resetsAt) }) : "")];
 }
 
 /** The words beside one ring, from 75%: what presses, in a few words; empty below. */

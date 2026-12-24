@@ -1,15 +1,18 @@
 // The plan's limits (#10385, M-20261223-082): every account that can serve
 // the bot in one list [M-20261130-015], each with its own session and week,
 // their resets, its state, the star; the one that serves the conversation
-// marked, and the one that takes over while that one is at its limit.
+// marked. An account with no figure is listed with the reason. The account
+// menu draws the same accounts as a dense table (UsageAccountsDetail.tsx,
+// D-20261208-033): the list, its order and its words are shared
+// (lib/usage-pill.ts), the two drawings were each approved as they are.
 import type { CSSProperties, ReactNode } from "react";
 import { useRef } from "react";
 
 import { CHART_PALETTE } from "@/lib/chart-palette";
 import { cn } from "@/lib/cn";
-import { accountTitle, accountWindows, atTime, orderedAccounts, relayAccount, windowTone, type AccountWindow } from "@/lib/composer-meter";
+import { accountTitle, accountWindows, atTime, orderedAccounts, windowTone, type AccountWindow } from "@/lib/composer-meter";
 import { t } from "@/lib/i18n";
-import type { UsageAccount } from "@/lib/usage-pill";
+import { accountWords, type UsageAccount } from "@/lib/usage-pill";
 import { FavoriteStar, type PlanUsageViewProps } from "../PlanUsage";
 import { useSkinScheme } from "../rich-ui";
 import { Bar, CAPTION, FIGURE, resetLine } from "./meter-parts";
@@ -32,22 +35,20 @@ export function AccountName({ account, favorite, title = accountTitle(account) }
   );
 }
 
-/** What an account is doing. `relay`: it takes the turns over from the serving one. */
-export function AccountState({ account, relay = false }: { account: UsageAccount; relay?: boolean }) {
-  const note = account.row?.note ?? account.row?.message;
+/** What an account is doing. */
+export function AccountState({ account }: { account: UsageAccount }) {
+  const { alert, none } = accountWords(account);
   if (account.blocked) {
-    const stopped = note ?? t(account.held ? "usageDetail.limiting" : "usageDetail.limitReached");
     return (
       <p data-usage-col="back" className="pl-3 text-[12px] leading-4 text-danger">
-        {[stopped, account.backAt ? t("composer.meter.backInline", { when: atTime(account.backAt) }) : ""].filter(Boolean).join(" · ")}
+        {[alert, account.backAt ? t("composer.meter.backInline", { when: atTime(account.backAt) }) : ""].filter(Boolean).join(" · ")}
       </p>
     );
   }
-  const none = accountWindows(account).length ? "" : t(account.unlimited ? "usageDetail.noLimit" : "usageDetail.noFigure");
-  const doing = t(account.serving ? "usageDetail.serving" : relay ? "composer.meter.relay" : "composer.meter.freeAccount");
+  const doing = t(account.serving ? "usageDetail.serving" : "composer.meter.freeAccount");
   return (
-    <p data-usage-state={relay ? "relay" : account.serving ? "serving" : "free"} className="pl-3 text-[12px] leading-4 text-ink-secondary">
-      {[doing, none].filter(Boolean).join(" · ")}{note && <span className="text-danger"> · {note}</span>}
+    <p data-usage-state={account.serving ? "serving" : "free"} className="pl-3 text-[12px] leading-4 text-ink-secondary">
+      {[doing, none].filter(Boolean).join(" · ")}{alert && <span className="text-danger"> · {alert}</span>}
     </p>
   );
 }
@@ -90,11 +91,10 @@ export function AccountBox({ account, className, order, children }: { account: U
 
 /** Every account, one after the other; a state line only where there are several, or where one stopped. */
 export function Accounts({ accounts, strict, favorite }: { accounts: readonly UsageAccount[]; strict: boolean; favorite?: Favorite }) {
-  const relay = relayAccount(accounts);
   return orderedAccounts(accounts).map((account, order) => (
     <AccountBox key={account.id} account={account} order={order + 1} className={order ? "mt-4" : "mt-2.5"}>
       <AccountName account={account} favorite={favorite} />
-      {(accounts.length > 1 || account.blocked || account.row?.note || !accountWindows(account).length) && <AccountState account={account} relay={account === relay} />}
+      {(accounts.length > 1 || account.blocked || account.row?.note || !accountWindows(account).length) && <AccountState account={account} />}
       <Windows account={account} strict={strict} />
     </AccountBox>
   ));

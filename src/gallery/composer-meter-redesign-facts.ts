@@ -5,8 +5,9 @@ import type { EngineLimit } from "../../shared/limit-reset";
 import type { ContextBucketsInput } from "../components/dev-pods/context-breakdown";
 import type { PlanRow, PlanWindow } from "../lib/plan-usage";
 
-/** The context's levels (low to full), then the plan's (near, back, held), then what is not known, shared, or taken over. */
-export const STATES = ["low", "mid", "warn", "high", "full", "near", "back", "held", "new", "none", "multi", "relay"] as const;
+/** The context's levels (low to full), then the plan's (near, back, held), then what is not known, shared, or taken over,
+ * and what a reading can be: one account's failed (unread), the whole report under way (reading) or failed (failed). */
+export const STATES = ["low", "mid", "warn", "high", "full", "near", "back", "held", "new", "none", "multi", "relay", "unread", "reading", "failed"] as const;
 export type MeterState = (typeof STATES)[number];
 
 const H = 3_600_000;
@@ -36,6 +37,12 @@ const MANY: PlanRow[] = [
   plan("claude-2", "ops@acme.example", "claude", "max", 38, 100),
   plan("codex", "ada@acme.example", "codex", "business", null, 55, saturday + 2 * 24 * H),
 ];
+/** Two of the three accounts with no figure: one read failed, one provider gives none. */
+const UNREAD: PlanRow[] = [
+  MANY[0]!,
+  { ...plan("claude-2", "ops@acme.example", "claude", "", null, 0), plan: null, state: "error", weekly: window_(null, 0), message: "x" },
+  { ...plan("codex", "ada@acme.example", "codex", "business", null, 0), state: "no-windows", weekly: window_(null, 0) },
+];
 const PLANS: Record<MeterState, PlanRow[]> = {
   low: ADA(9, 21), mid: ADA(20, 44), warn: ADA(24, 47), high: ADA(29, 52), full: ADA(33, 55),
   near: ADA(38, 91), back: ADA(38, 100), held: ADA(96, 72),
@@ -46,10 +53,12 @@ const PLANS: Record<MeterState, PlanRow[]> = {
     plan("claude-2", "ops@acme.example", "claude", "max", 12, 34),
     plan("codex", "ada@acme.example", "codex", "business", null, 55, saturday + 2 * 24 * H),
   ],
+  unread: UNREAD, reading: MANY, failed: MANY,
 };
 const WINDOW = 200_000;
 const TOKENS: Record<MeterState, number | null> = {
   low: 32_000, mid: 116_000, warn: 156_000, high: 184_000, full: 200_000, near: 62_000, back: 62_000, held: 62_000, new: null, none: null, multi: 116_000, relay: 116_000,
+  unread: 116_000, reading: 116_000, failed: 116_000,
 };
 
 /** Sizes in bytes, as server/context/context-buckets.ts measures them; the messages fill the rest. */
@@ -61,12 +70,13 @@ function bucketsFor(tokens: number): ContextBucketsInput {
 }
 
 export function usageReport(state: MeterState) {
-  return { fetchedAt: iso(NOW), providers: PLANS[state].map((row) => ({ ...row, ok: true, error: null })) };
+  return { fetchedAt: iso(NOW), providers: PLANS[state].map((row) => row.state === "error"
+    ? { ...row, ok: false, error: "x", failure: { kind: "timeout", seconds: 8 } } : { ...row, ok: true, error: null }) };
 }
 export function limitsOf(state: MeterState): EngineLimit[] {
   // a provider's refusal, with room left in the windows: the one case "Try again now" can end
   if (state === "held") return [{ engine: "claude", name: "Claude", driver: "claude", window: "5-hour", usedPercent: 96, resetsAt: session, blocked: true, held: true }];
-  return PLANS[state].filter((row) => row.weekly.usedPercent! >= 90).map((row) => ({
+  return PLANS[state].filter((row) => state !== "reading" && state !== "failed" && (row.weekly.usedPercent ?? 0) >= 90).map((row) => ({
     engine: row.id, name: row.driver === "codex" ? "Codex" : "Claude", driver: row.driver as EngineLimit["driver"], window: "weekly",
     usedPercent: row.weekly.usedPercent, resetsAt: saturday, blocked: row.weekly.usedPercent! >= 100,
   }));

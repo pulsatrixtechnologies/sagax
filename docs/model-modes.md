@@ -56,10 +56,17 @@ Auto without an error (`RETIRED_MODEL_MODE`, `shared/model-mode.ts`).
   [M-20261130-015]: the provider, the plan, the account, its star, its session
   and its week each with its reset, its state (serves this conversation,
   available, limit reached with its return, no limit), and "2 of 3 accounts
-  available" over them. The ring stands for the account that serves the
-  conversation, never a mean of several; while that one refuses work and
-  another is free, for the one that takes over (the same provider's first, the
-  most room first), and the list and the ring's name say so. Who can serve is
+  available" over them. An account whose figures are not there is listed all
+  the same, with the reason (being read, not read, none given) and no figure
+  in their place (`reading` of `UsageAccount`, `accountWords`,
+  `src/lib/usage-pill.ts`). An empty list says which of three things it is:
+  the limits are being read, they could not be read (with "Try again"), or
+  this engine reports none. The ring stands for the account that serves the
+  conversation, never a mean of several nor another account; while that one
+  refuses work and another is free, the ring is full and amber and says
+  "Another account takes over", without a name: which one is the server's pick
+  (`pickLimitBackup`: the person's account strategy, the bot's backups, the
+  organization's default), which it does not send yet (#10414). Who can serve is
   the usage-limit takeover's pool (`serves` of GET `/api/bots/<id>/auto-model`,
   `limitServingPool` in `server/usage/limit-failover.ts`; with
   `SAGAX_LIMIT_FAILOVER=0` a model chosen by hand is served by its own engine
@@ -76,17 +83,26 @@ Auto without an error (`RETIRED_MODEL_MODE`, `shared/model-mode.ts`).
   The figures are read when a panel opens and every minute while it is open.
 - The actions: "Try again now" while the serving engine is held; "Resume
   automatically", "Switch engine" once every account is blocked; "See all"
-  opens Settings > Usage.
+  opens Settings > Usage. They are in reach in every layout, whichever of the
+  two is hidden or off: with no plan ring, the plan comes back in the panel of
+  the context's ring while it stops the work, and that ring shows the stop
+  (`planStops`, `MeterScope`). Both hidden in the Customize mode, as a hidden
+  pill, stay hidden.
 - Where they stand (`src/lib/composer-meter-seats.ts`): "context" and "usage"
   (the plan) are two ids of the message bar's zone, moved and hidden by the
-  Customize mode and by Settings > Appearance > Message bar buttons. Until one
-  of them is moved or hidden, nothing is written and each layout seats them. A
-  layout saved for the pill, which held both, keeps its meaning: hidden, both
-  are; moved, the ring is where the pill was; above or under the box, it stays
-  there. Settings > Appearance > Conversation keeps its two switches
+  Customize mode and by Settings > Appearance > Message bar buttons. Each
+  layout seats them when it draws the saved order, which stays as it was:
+  `editMessageBar` is the one way both places change it, and writes the two
+  only when one of them is moved or hidden. Another button moved or hidden is
+  saved alone, the plan kept after the button the saved order had it after;
+  only where a plan the person had already placed would then read as unplaced
+  are the two written, where they stand. A layout saved for the pill, which
+  held both, keeps its meaning: hidden, both are; moved, the ring is where the
+  pill was; above or under the box, it stays there. Settings > Appearance > Conversation keeps its two switches
   (`src/lib/usage-pill-preferences.ts`): the plan's limits
   (`sagax.usagePillInBar.v1`, on) and the context (`sagax.contextIndicator.v1`,
-  on). With the plan off it still comes back while the serving engine is held;
+  on). With the plan off it still comes back while the serving engine is held
+  or every account is at its limit;
   with the context off the plan's panel keeps Compact now, and its ring comes
   back at 80%.
 - The sum of every account (`src/lib/usage-pill.ts`, `usagePill`,
@@ -97,6 +113,8 @@ Auto without an error (`RETIRED_MODEL_MODE`, `shared/model-mode.ts`).
   is in no sum; the plan's size is not weighed. The account menu's Usage opens
   the dense table of D-20261208-033 (`src/components/UsageAccountsDetail.tsx`):
   one row per account, one column per session duration, then Week, then Other.
+  The panel's list and that table share the accounts, their order and their
+  words (`usageDetailLayout`, `accountWords`); only the drawing differs.
   The conversation's header shows no token figure any more.
 - Captures of the app in every layout and state:
   `docs/screenshots/composer-meter-10385/README.md`.

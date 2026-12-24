@@ -70,6 +70,7 @@ struct DuetPrimaryPage: View {
                 .transition(.move(edge: .bottom))
             }
         }
+        .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .accessibilityIdentifier("duet-primary-page")
         .duetReport("page")
@@ -152,6 +153,8 @@ struct DuetPrimaryPage: View {
                 title
                     .font(palette.duetFont(25, .semibold))
                     .lineLimit(2).minimumScaleFactor(0.7).multilineTextAlignment(.center)
+                    // the gaps give way on a short screen, never the words
+                    .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
                     .duetProbe("title")
                 why
@@ -250,11 +253,13 @@ struct DuetPrimaryPage: View {
                 Text(verbatim: picked.name)
                     .font(palette.duetFont(23, .semibold))
                     .lineLimit(1).minimumScaleFactor(0.7)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(verbatim: DuetRules.duty(picked))
                     .font(palette.duetFont(15)).lineSpacing(1.5)
                     .foregroundStyle(palette.textSecondary.color)
                     .multilineTextAlignment(.center)
                     .lineLimit(2, reservesSpace: true)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: 300)
             }
             .padding(.horizontal, 24)

@@ -1,10 +1,10 @@
 // @ts-nocheck
 /** botActs (#1388). Pure move from server/index.ts. */
 import { alwaysAllowHolds } from "../approvals/always-allow-holds.ts";
-import { answersOutside } from "../approvals/mail-rule.ts";
-import { beforeNarrowed } from "../approvals/unproven-rule.ts";
 import { createBotActService } from "../bots/bot-act.ts";
 import { requiredScope, routePermissions } from "../auth/request-auth.ts";
+import { answersOutside } from "../approvals/mail-rule.ts";
+import { beforeNarrowed } from "../approvals/unproven-rule.ts";
 export type Host = Record<string, any>;
 
 export function createBotActs(getHost: () => Host): any {

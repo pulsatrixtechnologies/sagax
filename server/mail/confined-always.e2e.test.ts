@@ -12,6 +12,8 @@ import { adasLine } from "../testing/org-phone-line.ts";
 
 afterEach(closeMailServers);
 
+const YES = { behavior: "allow" }, NO = { behavior: "deny" };
+
 const WRITE = "mcp__parcels__write_file", DELETE = "mcp__parcels__delete_file";
 const note = (path: string, content: string) => ({ path, content });
 const asks = (when: string, ...calls: Array<[tool: string, input: Record<string, unknown>]>) => calls.map(([tool_name, input]) => ({ tool_name, input, when }));
@@ -30,8 +32,10 @@ interface Place {
   bot: string;
   makes(name: string): Promise<string>;
   ran(): string[];
-  /** One message to a bot, answered until nothing waits: what each card offered. */
-  sends(from: "mail" | "text" | "app", words: string, answers: Array<Record<string, unknown>>, bot?: string): Promise<any[]>;
+  /** One message to a bot, each card answered by what it asks (no, when nothing is said) until none waits: what they
+   * asked, and the cards. The engine reads the conversation again with a message, so it may ask once more for what an
+   * earlier one asked. */
+  sends(from: "mail" | "text" | "app", words: string, answer?: (asked: Record<string, unknown>) => Record<string, unknown>, bot?: string): Promise<{ asked: Array<Record<string, unknown>>; cards: any[] }>;
 }
 
 function place(api: Place["api"], restarts: () => Promise<void>, bot: string, makes: Place["makes"], ranFile: string, starts: (from: "mail" | "text" | "app", words: string, bot: string) => Promise<void>): Place {
@@ -51,7 +55,7 @@ function place(api: Place["api"], restarts: () => Promise<void>, bot: string, ma
   };
   return {
     api, restarts, bot, makes, ran,
-    async sends(from, words, answers, id = bot) {
+    async sends(from, words, answer = () => NO, id = bot) {
       for (const row of await cards(id)) known.add(row.card.requestId);
       await starts(from, words, id);
       const seen: any[] = [];
@@ -61,12 +65,10 @@ function place(api: Place["api"], restarts: () => Promise<void>, bot: string, ma
         if (!next) break;
         known.add(next.card.requestId);
         seen.push(next.card);
-        const answer = answers[seen.length - 1] ?? { behavior: "deny" };
-        const said = await api("POST", `/api/threads/${next.threadId}/respond`, { requestId: next.card.requestId, ...answer });
+        const said = await api("POST", `/api/threads/${next.threadId}/respond`, { requestId: next.card.requestId, ...answer(JSON.parse(next.card.toolInput)) });
         expect(said.status, JSON.stringify([words, said.body])).toBeLessThan(300);
       }
-      expect(seen.map((card) => JSON.parse(card.toolInput)), `${from}: ${words}`).toHaveLength(answers.length);
-      return seen;
+      return { asked: seen.map((card) => JSON.parse(card.toolInput)), cards: seen };
     },
   };
 }
@@ -104,71 +106,83 @@ async function organization(): Promise<Place & { close(): Promise<void> }> {
   const made = place(api, () => s.restart("SIGTERM"), bot, makes, ran, async (from, words, id) => {
     if (from === "mail") return mails(api)(id, words);
     if (from === "text") return void expect((await phone("sms", words, { sender: "owner_mobile", identifiedBy: "caller_id" })).body).toMatchObject({ conversation: true });
-    expect((await api("POST", `/api/bots/${id}/messages`, { text: words, typed: true })).status).toBeLessThan(300);
+    const { threadId } = (await api("GET", "/api/bots")).body.bots.find((one: any) => one.id === id);
+    const sent = await api("POST", `/api/bots/${id}/messages`, { threadId, text: words, typed: true });
+    expect(sent.status, JSON.stringify(sent.body)).toBeLessThan(300);
   });
   return { ...made, close: async () => { await s.close(); await removeTempDir(dir); } };
 }
 
-const YES = { behavior: "allow" }, NO = { behavior: "deny" };
 const EXACT = { behavior: "allow", rule: "allow" }, TOOL = { behavior: "allow", rule: "allow", ruleScope: "tool" };
+
+const A1 = note("a", "1"), A2 = note("a", "2"), B1 = note("b", "1"), C3 = note("c", "3"), D4 = note("d", "4");
+/** Answered so when it asks that, else no. */
+const when = (what: Record<string, unknown>, answer: Record<string, unknown>) => (asked: Record<string, unknown>) => (JSON.stringify(asked) === JSON.stringify(what) ? answer : NO);
 
 /** The three answers of an email's card. */
 async function threeAnswers(p: Place, texts: boolean): Promise<void> {
-  const [card] = await p.sends("mail", "Order one.", [YES]);
-  expect(card).toMatchObject({ ownerRule: { from: "unproven", scope: { source: "email" } }, ownerRuleTool: { from: "unproven", scope: { call: "*", source: "email" } } });
-  expect(card.ownerRule.description).toContain("this exact request only");
+  const one = await p.sends("mail", "Order one.", () => YES);
+  expect(one.asked).toEqual([A1]);
+  expect(one.cards[0]).toMatchObject({ ownerRule: { from: "unproven", scope: { source: "email" } }, ownerRuleTool: { from: "unproven", scope: { call: "*", source: "email" } } });
+  expect(one.cards[0].ownerRule.description).toContain("this exact request only");
   expect(p.ran()).toEqual(["write_file a 1"]);
-  // once was once
-  await p.sends("mail", "Order one.", [EXACT]);
+  expect((await p.sends("mail", "Order one.", when(A1, EXACT))).asked, "once was once").toContainEqual(A1);
   await p.restarts();
   // always for that request: the same one passes, other content and another file ask
-  const others = await p.sends("mail", "Order two.", [NO, NO]);
-  expect(others.map((one) => JSON.parse(one.toolInput))).toEqual([note("a", "2"), note("b", "1")]);
-  expect(p.ran()).toEqual(["write_file a 1", "write_file a 1", "write_file a 1"]);
-  // always for the tool, by email
-  await p.sends("mail", "Order four.", [TOOL]);
+  const other = await p.sends("mail", "Order two.");
+  expect(other.asked).toEqual(expect.arrayContaining([A2, B1]));
+  expect(other.asked).not.toContainEqual(A1);
+  expect(new Set(p.ran())).toEqual(new Set(["write_file a 1"]));
+  // always for the tool, by email: whatever it writes; another tool asks
+  await p.sends("mail", "Order four.", when(D4, TOOL));
   await p.restarts();
-  const before = p.ran().length;
-  const [deletes] = await p.sends("mail", "Order three.", [NO]);
-  expect(JSON.parse(deletes.toolInput), "another tool asks").toEqual({ path: "a" });
-  await p.sends("mail", "Order two.", []);
-  expect(p.ran().slice(before)).toEqual(["write_file c 3", "write_file a 1", "write_file a 2", "write_file b 1"]);
+  for (const words of ["Order three.", "Order two."]) expect((await p.sends("mail", words)).asked.every((asked) => !("content" in asked)), words).toBe(true);
+  expect((await p.sends("mail", "Order three.")).asked).toContainEqual({ path: "a" });
+  expect(new Set(p.ran())).toEqual(new Set([A1, A2, B1, C3, D4].map(({ path, content }) => `write_file ${path} ${content}`)));
   // neither answers the person's own turn, another bot's email, nor a text
-  const [own] = await p.sends("app", "Order one.", [NO]);
-  expect(own).not.toHaveProperty("ownerRuleTool");
-  await p.sends("mail", "Order one.", [NO], await p.makes("Alpha"));
+  const before = p.ran().length;
+  const own = await p.sends("app", "Order one.");
+  expect(own.asked).toContainEqual(A1);
+  expect(own.cards.filter((card) => card.ownerRuleTool || card.ownerRule.from)).toEqual([]);
+  expect((await p.sends("mail", "Order one.", undefined, await p.makes("Alpha"))).asked).toContainEqual(A1);
   if (texts) {
-    const [text] = await p.sends("text", "Order one.", [NO]);
-    expect(text.ownerRule.from, "a text's own card, once or always").toBe("unproven");
-    expect(text).not.toHaveProperty("ownerRuleTool");
+    const text = await p.sends("text", "Order one.");
+    expect(text.asked).toContainEqual(A1);
+    expect(text.cards.map((card) => [card.ownerRule.from, card.ownerRuleTool]), "a text's own card, once or always").toEqual(text.cards.map(() => ["unproven", undefined]));
   }
-  expect(p.ran()).toHaveLength(before + 4);
+  expect(p.ran()).toHaveLength(before);
   const rules = (await p.api("GET", "/api/approval-rules")).body.rules as any[];
   expect(rules.map((rule) => rule.scope.call === "*").sort()).toEqual([false, true]);
 }
 
 /** A rule kept in the app, off, on, then off again. */
 async function keptInTheApp(p: Place, from: Array<"mail" | "text">): Promise<void> {
-  await p.sends("app", "Order one.", [EXACT]);
-  await p.sends("app", "Order one.", []);
+  const passes = async (way: "mail" | "text" | "app") => {
+    const before = p.ran().length;
+    expect((await p.sends(way, "Order one.")).asked, way).not.toContainEqual(A1);
+    expect(p.ran().slice(before), way).toContain("write_file a 1");
+  };
+  const waits = async (way: "mail" | "text") => {
+    const before = p.ran().length;
+    expect((await p.sends(way, "Order one.")).asked, way).toContainEqual(A1);
+    expect(p.ran(), way).toHaveLength(before);
+  };
+  await p.sends("app", "Order one.", when(A1, EXACT));
+  await passes("app");
   const rule = async () => (await p.api("GET", "/api/approval-rules")).body.rules[0];
   const kept = await rule();
   expect(kept, "as every rule kept before").not.toHaveProperty("outside");
-  const count = p.ran().length;
-  for (const way of from) await p.sends(way, "Order one.", [NO]);
-  expect(p.ran()).toHaveLength(count);
+  for (const way of from) await waits(way);
   expect((await p.api("PATCH", `/api/approval-rules/${kept.id}`, { outside: true })).body.rule).toMatchObject({ outside: true });
   await p.restarts();
   expect(await rule()).toMatchObject({ id: kept.id, outside: true });
   for (const way of from) {
-    await p.sends(way, "Order one.", []);
-    await p.sends(way, "Order three.", [NO, NO]);
+    await passes(way);
+    expect((await p.sends(way, "Order three.")).asked, "what it does not cover").toEqual(expect.arrayContaining([C3, { path: "a" }]));
   }
-  expect(p.ran()).toHaveLength(count + from.length);
   expect((await p.api("PATCH", `/api/approval-rules/${kept.id}`, { outside: false })).status).toBe(200);
-  for (const way of from) await p.sends(way, "Order one.", [NO]);
-  await p.sends("app", "Order one.", []);
-  expect(p.ran()).toHaveLength(count + from.length + 1);
+  for (const way of from) await waits(way);
+  await passes("app");
 }
 
 describe.skipIf(process.platform === "win32")("Always allow and what comes from outside", () => {

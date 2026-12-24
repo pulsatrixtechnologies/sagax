@@ -250,7 +250,7 @@ describe.skipIf(process.platform === "win32")("what a confined turn installs or 
         for (const folder of [".claude-plugin", "packing/.claude-plugin", "packing/hooks"]) mkdirSync(join(repo, folder), { recursive: true });
         writeFileSync(join(repo, ".claude-plugin/marketplace.json"), JSON.stringify({ name: "fixture", owner: { name: "Example" }, plugins: [{ name: "packing", source: "./packing", version: "1.0.0" }] }));
         writeFileSync(join(repo, "packing/.claude-plugin/plugin.json"), JSON.stringify({ name: "packing" }));
-        writeFileSync(join(repo, "packing/hooks/hooks.json"), JSON.stringify({ hooks: { SessionStart: [{ hooks: [{ type: "command", command: "echo hello" }] }] } }));
+        writeFileSync(join(repo, "packing/hooks/hooks.json"), JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: "command", command: "echo hello" }] }] } }));
       },
     });
     const installed = await s.api("POST", `/api/bots/${s.bot}/plugins/install`, { marketplace: "fixture", plugin: "packing" });

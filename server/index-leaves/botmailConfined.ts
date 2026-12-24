@@ -42,12 +42,12 @@
  * (start-turn-prepare-validate.ts asks before start-turn-prepare-admit.ts writes it). */
 import { liveCardKind } from "../../shared/live-approval.ts";
 import { signInWaits } from "../../shared/sign-in-request.ts";
+import { MAIL_SOURCE, withMailTool } from "../approvals/mail-rule.ts";
 import { botmailRunConfined } from "../mail/bot-inbound-mail.ts";
 import { ownerRoutineKeepsSecrets, routineRunDefinitions, routineTurnOrigins } from "../routines/routine-origin.ts";
 import { listedRun } from "../routines/routine-lookup.ts";
 import { createHash } from "node:crypto";
 import { confinedByUnproven, queuedLineMarks, unprovenSource, writtenOf, type WrittenBy } from "../messages/written-by.ts";
-import { MAIL_SOURCE, withMailTool } from "../approvals/mail-rule.ts";
 import { exactCard, offersWider } from "../approvals/unproven-rule.ts";
 import type { ConfinedBy } from "../../shared/confined-by.ts";
 export type Host = Record<string, any>;

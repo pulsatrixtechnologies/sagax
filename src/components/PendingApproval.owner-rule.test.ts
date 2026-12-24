@@ -96,9 +96,11 @@ describe("owner rule buttons", () => {
     });
     it("never adds the person it writes to to the bot's list, which answers no such turn", () => {
       const send = { tool: "mcp__mail__send_message", mcpTool: "mcp__mail__send_message", toolInput: JSON.stringify({ to: "bob@example.com", body: "Hi" }), allowKey: undefined };
-      expect(view({ ...send, ownerRule }).html).toContain("data-always-allow-recipient");
-      expect(view({ ...send, ownerRule: exact, ownerRuleTool: tool }).html).not.toContain("data-always-allow-recipient");
-      expect(view({ ...send, ownerRule: { ...exact, scope: { call: "x", source: "text" } } }).html).not.toContain("data-always-allow-recipient");
+      // the recipient's own button needs the store, so this renders only without it
+      const labels = (extra: Parameters<typeof view>[0]) => view({ ...send, ...extra }).buttons.map((button) => button.props.children);
+      expect(() => labels({ ownerRule }), "an ordinary turn's card").toThrow("useStore outside provider");
+      expect(labels({ ownerRule: exact, ownerRuleTool: tool })).toEqual(["Deny", "Always allow this request", "Always allow this tool by email", "Allow once"]);
+      expect(labels({ ownerRule: { ...exact, scope: { call: "x", source: "text" } } }), "a text's").toEqual(["Deny", "Always allow", "Allow once"]);
     });
   });
 

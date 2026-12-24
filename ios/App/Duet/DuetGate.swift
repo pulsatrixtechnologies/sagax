@@ -35,13 +35,16 @@ final class DuetGate: ObservableObject {
     @Published private(set) var viewerId: String?
     private var viewerOf: String?
 
-    /// Reads who is looking (`PrimaryBotRules.viewerId`), once per connection.
+    /// Reads who is looking (`PrimaryBotRules.viewerId`) when a connection opens.
     func load(_ session: Session) async {
         let connection = session.connection?.id
         if viewerOf != connection { viewerId = nil }
         if session.isDemo { viewerId = "local-owner" }
-        guard let config = await session.configStatus(), session.connection?.id == connection else { return }
-        viewerId = PrimaryBotRules.viewerId(config: config)
+        let config = await session.configStatus()
+        guard session.connection?.id == connection else { return }
+        // a pairing that may not read the settings still knows its account
+        guard config != nil || session.status == .live else { return }
+        viewerId = config == nil ? session.roomViewer.actorId : PrimaryBotRules.viewerId(config: config)
         viewerOf = connection
     }
 

@@ -290,7 +290,7 @@ struct ChatListView: View {
                 .onValueChange(of: duetKey, initial: true) { _ in duet.follow(session, worn: wearsDuet) }
                 .onValueChange(of: duetLook, initial: true) { look in if let look { DuetMemory.save(look, session.connection?.id) } }
         }
-        .task(id: session.connection?.id) { await duet.load(session) }
+        .task(id: "\(session.connection?.id ?? "")|\(session.status == .live)") { await duet.load(session) }
     }
 
     /// Opens a conversation. Duet's first screen already is the Primary

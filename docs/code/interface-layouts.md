@@ -46,3 +46,23 @@ blocks the composer. Advanced mode keeps inline rename on the greeting's name.
 
 - A Dots conversation with nothing in it yet opens on a new bot's first
   screen, not the default greeting.
+
+## Duet, the iPhone's own layout (2026-12-24, #9616)
+
+- Duet lives in the native iPhone app only (`ios/App/Duet`): the web and the
+  desktop store the choice and wear their default (`PHONE_SKINS`), and so does
+  the iPad (`ThemeSelection.withoutDuet`, `ThemeStore.offersDuet`).
+- It is a skin family like the others (`duet-dark`, `duet-light`, Auto) that
+  also changes the first screen: `ChatListView` draws `DuetShell`, the Primary
+  Bot's own `ChatView` with the list's sections as a drawer behind it. The
+  rows, menus and folds are the home's; only their look changes.
+- `DuetGate` is the one door. Nothing changes before a Primary Bot is chosen:
+  the role is saved first, the look follows, and a failed save leaves both.
+  The same page (`DuetPrimaryPage`) changes the bot later and asks who replaces
+  it when it was deleted or archived. Duet never picks a bot by itself.
+- Leaving Duet wears the look the person had before it
+  (`ThemeStore.leaveDuet`, `companion.prefs.theme.beforeDuet`).
+- The conversation passes under the header's buttons, whole; only the band of
+  the clock is kept clear (`DuetStatusFade`).
+- Duet's face follows the person's text size (`SkinPalette.textScale`).
+- Tests: `ios/Tests/CompanionCoreTests/DuetLayoutTests.swift`.

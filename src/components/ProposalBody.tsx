@@ -114,7 +114,7 @@ export function ProposalBody({
   ariaLabel: string;
   /** the card is confirmed only once this text was read whole (lib/request-review.ts) */
   reviewPrint?: string;
-  /** its yes covers the whole text (`wholeText`): in view from the start, with no press */
+  /** its yes covers the whole text (`wholeText`): in view from the start and to its end, with no press */
   startsOpen?: boolean;
 }) {
   const [ownOpen, setOwnOpen] = useState(startsOpen);
@@ -169,7 +169,7 @@ export function ProposalBody({
                 <pre
                   tabIndex={0}
                   aria-label={ariaLabel}
-                  className="mt-1.5 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-lg bg-inset px-3 py-2 font-mono text-[12px] leading-relaxed text-ink"
+                  className={cn("mt-1.5 whitespace-pre-wrap break-words rounded-lg bg-inset px-3 py-2 font-mono text-[12px] leading-relaxed text-ink", !startsOpen && "max-h-40 overflow-auto")}
                 >
                   {full}
                 </pre>

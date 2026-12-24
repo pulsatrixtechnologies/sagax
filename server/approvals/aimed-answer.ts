@@ -110,7 +110,7 @@ export function shownOfCard(host: Record<string, any>, threadId: string, spoken 
 
 /** What every place of an app that offers Allow is sure to show of a card's text: one line of the mascot's activity tray,
  * the smallest of them, in letters no wider than ours. */
-const SURELY_SHOWN = /^[ -\u024f]{0,30}$/;
+const SURELY_SHOWN = /^[ -\u024f]{0,24}$/;
 /** On a card whose words become the person's with her yes: how many characters of its text an answer has to say it showed
  * her (`shown` in its body). Nothing on a text that every place shows whole. */
 export const wholeTextOf = (text: string): { wholeText?: number } => (SURELY_SHOWN.test(text) ? {} : { wholeText: text.length });

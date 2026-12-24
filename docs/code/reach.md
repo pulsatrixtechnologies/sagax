@@ -191,6 +191,19 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   event carries into a run never does. Nor does a yes given where only the start
   of the card is shown (a text, a call, their bot's list of cards) when it says
   more than that (`shownOfCard`).
+- Such a card says how many characters its yes covers (`card.wholeText`), and an
+  answer given in an app says it showed them (`shown` in the body of
+  `/respond`): the card in the chat, the watch and the person's AI client have it
+  whole and always do. Without it the answer is refused, the card stays open and
+  the chat shows it whole (`cardNotRead`): so for an app that does not say it. A
+  place that may show less offers Allow only when it draws all of it, and opens
+  the chat otherwise: the mascot's tray and the voice of a call (`readInChat`),
+  the phones' updates sheet, island, widgets and car (`readBeforeAnswer`). A new
+  one asks the same rule.
+- A press on what a turn drew that works from what came in from outside (an
+  event's run) is no one's word, whatever the button reads: the message keeps it
+  (`fromOutside`), shown in another conversation too (`pressesOutside` in
+  `server/index-leaves/botmailConfined.ts`). What the person types is theirs.
 - A line that also carries what came in from outside keeps the person's part
   apart (`message.own`): a routine's instructions, beside what the event that
   started it says. `personsText` is what a quote is looked for in. An event that

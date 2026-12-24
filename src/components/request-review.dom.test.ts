@@ -458,6 +458,7 @@ describe("a card that says how much of its text a yes covers", () => {
   it.each([["in the chat", inline], ["over the composer", box]])("%s: the text whole from the start, one press, and the answer says it was shown", (_where, draw) => {
     show(draw(said(LONG)));
     expect(host.querySelector("[data-proposal-details='open'] pre")?.textContent).toBe(LONG);
+    expect(host.querySelector("[data-proposal-details='open'] pre")?.className, "no part of it scrolled out of sight").not.toMatch(/max-h|overflow/);
     press("allow");
     expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ behavior: "allow", shown: LONG.length }));
     send.mockClear();

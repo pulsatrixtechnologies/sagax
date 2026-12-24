@@ -343,7 +343,7 @@ describe("the card of what a bot would do in the person's name", () => {
 
   it("takes a yes given in an app only when it says that all the card covers was shown", async () => {
     const long = "Read the reports and say what changed. ".repeat(20).trim();
-    expect([wholeTextOf(long), wholeTextOf("Tidy up."), wholeTextOf("x".repeat(30)), wholeTextOf("x".repeat(31)), wholeTextOf("整理報告")]).toEqual([{ wholeText: long.length }, {}, {}, { wholeText: 31 }, { wholeText: 4 }]);
+    expect([wholeTextOf(long), wholeTextOf("Tidy up."), wholeTextOf("x".repeat(24)), wholeTextOf("x".repeat(25)), wholeTextOf("整理報告")]).toEqual([{ wholeText: long.length }, {}, {}, { wholeText: 25 }, { wholeText: 4 }]);
     const at = (more: Record<string, unknown> = {}, from: unknown = null) => ({
       actConfirmed: () => from, store: { isConfidentialThread: () => false, messagesFor: () => [{ card: { requestId: "r", subtitle: long, ...wholeTextOf(long), ...more } }] },
     });

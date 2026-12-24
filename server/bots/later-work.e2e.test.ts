@@ -309,7 +309,12 @@ unix.each(["organization", "personal"] as const)("on a server of kind %s, her ye
     await back();
     return [reached, cards.length];
   };
-  const inTheApp = async (threadId: string, card: any) => { expect((await answer(threadId, card, { behavior: "allow" })()).status).toBeLessThan(300); };
+  const inTheApp = async (threadId: string, card: any) => {
+    // one that gives its routine the bot's saved logins is read whole there first, as ever
+    const { reviewFirst, shown } = card.routineRequest ?? {};
+    const said = await answer(threadId, card, { behavior: "allow", ...(reviewFirst ? { reviewedSha256: shown } : {}) })();
+    expect(said.status, JSON.stringify(said.body)).toBeLessThan(300);
+  };
   /** From a small place of an app (the mascot's tray, a widget), then in the chat. Which of the two makes anything. */
   const small = (says: Record<string, unknown>, rule?: "allow") => async (threadId: string, card: any) => {
     const early = await answer(threadId, card, { behavior: "allow", shown: undefined, ...says, ...(rule ? { rule } : {}) })();

@@ -407,7 +407,7 @@ struct ApprovalDock: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("approval-dock")
         .cardRecordTexts(card)
-        .sheet(item: $detail) { pending in
+        .themedSheet(item: $detail) { pending in
             ApprovalDetailSheet(chat: chat, pending: pending)
         }
     }

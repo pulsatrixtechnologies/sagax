@@ -123,7 +123,7 @@ struct DesktopQuickRepliesRow: View {
 
     var body: some View {
         DesktopLinkRow(label: Text("Quick Replies"), identifier: "quickReplies") { open = true }
-            .sheet(isPresented: $open) {
+            .themedSheet(isPresented: $open) {
                 NavigationStack {
                     QuickRepliesEditor()
                         .toolbar {

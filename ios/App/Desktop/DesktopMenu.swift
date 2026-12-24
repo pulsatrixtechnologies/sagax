@@ -481,8 +481,10 @@ struct DesktopMenuLayer: View {
                 }
             }
         }
-        // the shell's own frame: its anchors start under the status bar
-        .ignoresSafeArea(.all, edges: [.horizontal, .bottom])
+        // the shell's own frame: its rows give a menu's place in it, and the
+        // "To:" bar starts under the status bar, as the header it covers
+        .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
+        .ignoresSafeArea(.keyboard)
         // the Usage figure is read again each time the account menu opens
         // (useAccountMenuData, SidebarProfileMenu.tsx)
         .onValueChange(of: model.menu?.kind == .profile) { opened in

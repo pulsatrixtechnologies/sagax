@@ -335,6 +335,7 @@ struct DesktopAppearanceSettings: View {
                 }
             }
             UILayoutSettingsRow(panel: false, desktop: true)
+            DesktopQuickRepliesRow()
             if advanced {
                 DesktopDescribedRow(Text("Tool calls"), description: Text("Show tool calls in chat. Off: the chat shows the messages, a turn's steps fold away. The same switch as on your computer."), identifier: "toolCalls") {
                     DesktopSwitch(isOn: toolCalls.showToolCalls, label: Text("Show tool calls in chat"), identifier: "desktop-settings.tool-calls", disabled: toolCalls.saving) {

@@ -306,6 +306,8 @@ extension ChatView {
             case "plus":
                 composerPlusButton
                     .padding(.leading, 6)
+            case "model":
+                composerModelButton
             case "voice":
                 if !canSend, !call.isOnCall(current), !voiceNote.isActive, !trailingVoice {
                     composerVoiceSendButton

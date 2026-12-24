@@ -283,7 +283,10 @@ extension ChatView {
                 voice: startVoiceMode,
                 hardwareReturn: { submit() },
                 draftChanged: { old, new in draftChanged(from: old, to: new) },
-                customize: { customizingComposer = true }
+                customize: { customizingComposer = true },
+                moreActions: { plusActions.filter { ["camera", "voiceNote", "paste", "find"].contains($0.id) } },
+                voiceNote: voiceNote,
+                sendVoiceNote: { sendVoiceNote() }
             ))
             .background { composerEscape }
             .themedSheet(isPresented: $customizingComposer) { composerLayoutEditor }

@@ -35,9 +35,7 @@ extension ChatView {
         if case .bot = current, let label = composerModelLabel {
             Section {
                 Button {
-                    dictation.stop()
-                    composerFocused = false
-                    showingModelMenu = true
+                    openModelSheet()
                 } label: {
                     // a menu draws the second Text as the grey line
                     Image(systemName: "brain")
@@ -47,6 +45,34 @@ extension ChatView {
                 .accessibilityLabel(Text("Model: \(label)"))
                 .accessibilityIdentifier("plus-model")
             }
+        }
+    }
+
+    func openModelSheet() {
+        dictation.stop()
+        composerFocused = false
+        showingModelMenu = true
+    }
+
+    /// The model in the bar (D-20261222-089): the glyph the mode sheet gives
+    /// it; a tap opens that sheet. Customize's "Model choice" hides it, and
+    /// the + menu keeps its row.
+    @ViewBuilder
+    var composerModelButton: some View {
+        if case let .bot(bot) = current, let label = composerModelLabel, !voiceNote.isActive {
+            let live = session.state.bot(bot.id)?.projected(forThread: threadId) ?? bot
+            Button(action: openModelSheet) {
+                Image(systemName: ComposerModes.mode(of: live.currentTaskModelSelection)?.symbolName ?? "slider.horizontal.3")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(Theme.composerMic)
+                    .frame(width: 32, height: Theme.Metric.glassLarge)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(preparingAttachments || sendingMessage)
+            .contextMenu { customizeComposerButton }
+            .accessibilityLabel(Text("Model: \(label)"))
+            .accessibilityIdentifier("composer-model")
         }
     }
 

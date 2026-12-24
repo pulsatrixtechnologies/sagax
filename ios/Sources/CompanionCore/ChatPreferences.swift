@@ -75,6 +75,13 @@ public struct QuickReply: Codable, Hashable, Identifiable, Sendable {
         return String(decoding: data, as: UTF8.self)
     }
 
+    /// The row above the composer is off until the person turns it on
+    /// (`choice`, the editor's switch). With no choice made, a person who
+    /// had already changed the four keeps their row.
+    public static func rowShown(choice: Bool?, stored: String) -> Bool {
+        choice ?? (decode(stored) != defaults)
+    }
+
     /// Anything unreadable becomes the defaults. An empty *string* is a
     /// store that has never been written; an empty *list* is a row the user
     /// deliberately cleared, and those must not mean the same thing.

@@ -294,7 +294,7 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
               type="button"
               data-block-part=""
               onClick={(event) => setFullscreen(event.currentTarget)}
-              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+              className="inline-flex min-h-6 min-w-6 items-center justify-center gap-1 rounded px-1.5 py-0.5 text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
               aria-label={t("rich.table.fullscreen")}
               title={t("rich.table.fullscreen")}
             >

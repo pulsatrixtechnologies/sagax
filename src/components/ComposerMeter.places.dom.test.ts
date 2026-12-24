@@ -34,9 +34,13 @@ const PLAN = vi.hoisted(() => {
 
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
+  // one store and one dispatch: the long draw renders the box hundreds of
+  // thousands of times, and a spy made at each render would be kept
+  const dispatch = () => undefined;
+  let store: unknown;
   return {
     ...original,
-    useStore: () => ({ state: { ...original.initialState, bots: [bot], instances: [{ instanceId: "claude", driverKind: "claude", displayName: "Claude", capabilities: { queueing: true } }] }, dispatch: vi.fn() }),
+    useStore: () => (store ??= { state: { ...original.initialState, bots: [bot], instances: [{ instanceId: "claude", driverKind: "claude", displayName: "Claude", capabilities: { queueing: true } }] }, dispatch }),
     api: async (path: unknown) => (String(path).startsWith("/api/plan-usage") ? PLAN : { auto: false, pick: null, chain: [], excluded: [], backups: [], checkedAt: NOW, engines: LIMITS }),
   };
 });
@@ -63,7 +67,9 @@ beforeAll(async () => {
   localStorage.clear();
   resetUiLayoutStoreForTests();
   setLocale("en");
-  vi.stubGlobal("fetch", vi.fn(async () => Response.json({})));
+  vi.stubGlobal("fetch", async () => Response.json({}));
+  // the focus after an arrow is not read, and its frames would pile up
+  vi.stubGlobal("requestAnimationFrame", () => 0);
   vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
   rememberLimits({ checkedAt: NOW, engines: LIMITS });
   box = bench.mountBench(bot);
@@ -84,12 +90,15 @@ function expectHeld(tally: ReturnType<typeof bench.emptyTally>): void {
   expect(tally.failures.slice(0, 5), `${tally.failures.length} exceptions in ${tally.sequences} sequences, ${tally.comparisons} comparisons`).toEqual([]);
 }
 
-function drawn(seed: number, sequences: number) {
+async function drawn(seed: number, sequences: number) {
   const tally = bench.emptyTally();
   const random = bench.seeded(seed);
   for (let at = 0; at < sequences; at++) {
     const { start, moves } = bench.draw(box, random);
     box.run(start, moves, tally);
+    // let what React and the page scheduled run, and be freed
+    if (at % 50 === 49) await new Promise((resolve) => setImmediate(resolve));
+    if (process.env.METER_DRAW && at % 500 === 499) console.log(`seed ${seed}: ${at + 1} sequences, heap ${Math.round(process.memoryUsage().heapUsed / 1e6)} MB`);
   }
   return tally;
 }
@@ -150,8 +159,8 @@ describe("sequences of gestures", () => {
     expectHeld(tally);
   }, 600_000);
 
-  it("a seeded draw of long sequences, the two rings' gestures among them, from every saved pill", () => {
-    const tally = drawn(10385, 700);
+  it("a seeded draw of long sequences, the two rings' gestures among them, from every saved pill", async () => {
+    const tally = await drawn(10385, 700);
     expect(tally.gestures).toBeGreaterThan(4_000);
     // the draw reaches both sides of the exception
     expect(tally.shared).toBeGreaterThan(0);
@@ -161,8 +170,8 @@ describe("sequences of gestures", () => {
 });
 
 describe.runIf(part > 0)("the long draw", () => {
-  it.each(SEEDS.filter((_, at) => at % (parts ?? 1) === part - 1))("seed %i: 5,000 sequences of four gestures and more", (seed) => {
-    const tally = drawn(seed, 5_000);
+  it.each(SEEDS.filter((_, at) => at % (parts ?? 1) === part - 1))("seed %i: 5,000 sequences of four gestures and more", async (seed) => {
+    const tally = await drawn(seed, 5_000);
     console.log(`seed ${seed}: ${tally.sequences} sequences, ${tally.gestures} gestures, ${tally.comparisons} comparisons, ${tally.shared} parted or joined, ${tally.along} gone with the plan, ${tally.failures.length} exceptions`);
     expectHeld(tally);
   }, 3_600_000);

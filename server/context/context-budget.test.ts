@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { compactAtFor, compactBudget, contextUsagePercent, contextWindowFor, defaultCompactAt, nativeCompactionPoint, shouldCompact, DEFAULT_CONTEXT_WINDOW } from "./context-budget.ts";
+import { compactAtFor, compactBudget, contextUsagePercent, contextWindowFor, defaultCompactAt, effectiveCompactPoint, nativeCompactionPoint, shouldCompact, DEFAULT_CONTEXT_WINDOW } from "./context-budget.ts";
 
 it("reports context usage as a percent of the window (#5367)", () => {
   expect(contextUsagePercent({ tokens: 75_000, window: 100_000 })).toBe(75);
@@ -74,4 +74,21 @@ it("folds Grok threads at half the window by default, configurable, and leaves o
   expect(budget).toBe(128_000);
   expect(shouldCompact({ contextTokens: 127_000, estimatedBytes: 0, budget, window, nativeCompactAt: native })).toBe(false);
   expect(shouldCompact({ contextTokens: 129_000, estimatedBytes: 0, budget, window, nativeCompactAt: native })).toBe(true);
+});
+
+it("names the conversation's fold point and its source (#10414)", () => {
+  expect(effectiveCompactPoint({ botCompactAt: 0.75, serverCompactAt: 0.8, driverKind: "claudeAgent", window: 100_000 }))
+    .toEqual({ tokens: 75_000, percent: 75, source: "bot" });
+  expect(effectiveCompactPoint({ serverCompactAt: 0.8, driverKind: "claudeAgent", window: 100_000 }))
+    .toEqual({ tokens: 80_000, percent: 80, source: "server" });
+  // The engine's own default: Grok folds at half the window (context-budget.ts).
+  expect(effectiveCompactPoint({ driverKind: "grokAgent", window: 100_000 }))
+    .toEqual({ tokens: 50_000, percent: 50, source: "engine" });
+  // Nothing set anywhere: Sagax's floor, 80% of the window.
+  expect(effectiveCompactPoint({ driverKind: "claudeAgent", window: 100_000 }))
+    .toEqual({ tokens: 80_000, percent: 80, source: "default" });
+  // A token count lands on the window's share too.
+  expect(effectiveCompactPoint({ botCompactAt: 60_000, driverKind: "claudeAgent", window: 100_000 }))
+    .toEqual({ tokens: 60_000, percent: 60, source: "bot" });
+  expect(effectiveCompactPoint({ driverKind: "claudeAgent", window: 0 })).toBeUndefined();
 });

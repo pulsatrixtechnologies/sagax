@@ -159,7 +159,8 @@ private struct UpdateRow: View {
     let open: () -> Void
     @EnvironmentObject private var session: Session
     @State private var answering = false
-    /// Characters its twelve lines surely hold, wide ones too.
+    /// The lines of a decision, and the characters they surely hold, wide ones too.
+    private static let lines = 12
     private static let room = 200
 
     var body: some View {
@@ -183,7 +184,7 @@ private struct UpdateRow: View {
                     Text(text.isEmpty ? " " : text)
                         .font(.system(size: 14))
                         .foregroundStyle(Theme.parity(Color.secondary, Theme.textSecondary))
-                        .lineLimit(update.kind == .needsYou ? 12 : 1)
+                        .lineLimit(update.kind == .needsYou ? Self.lines : 1)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: update.kind == .needsYou)
 
@@ -193,7 +194,7 @@ private struct UpdateRow: View {
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(Theme.parity(Color.secondary, Theme.textSecondary))
                                 .padding(.top, 6)
-                        } else if card.readBeforeAnswer(draws: text, room: Self.room) {
+                        } else if card.readBeforeAnswer(draws: text, room: Self.room, lines: Self.lines) {
                             Label("Open chat to review", systemImage: "doc.text.magnifyingglass")
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(Theme.parity(Color.secondary, Theme.textSecondary))

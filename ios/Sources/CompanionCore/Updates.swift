@@ -30,7 +30,7 @@ public struct ChatUpdate: Identifiable, Hashable, Codable {
     /// ask with a real card, minus SKILL.md requests, which must be read in
     /// the chat before they enable anything, and minus a card whose yes
     /// covers more words than such a surface shows. The Updates sheet has
-    /// room for a short one (`OptionCard.readBeforeAnswer(draws:room:)`).
+    /// room for a short one (`OptionCard.readBeforeAnswer(draws:room:lines:)`).
     public var answerOptions: [String] {
         Self.answerOptions(kind: kind, card: card)
     }

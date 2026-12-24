@@ -250,13 +250,21 @@ final class CardActionsTests: XCTestCase {
         XCTAssertEqual(ChatUpdate.answerOptions(kind: .needsYou, card: card), [])
         // the updates sheet and the island, by what they draw
         let text = card.subtitle
-        XCTAssertFalse(card.readBeforeAnswer(draws: "Allow it?\n" + text.replacingOccurrences(of: " ", with: "\n"), room: 200))
-        XCTAssertTrue(card.readBeforeAnswer(draws: text, room: text.count - 1))
-        XCTAssertTrue(card.readBeforeAnswer(draws: String(text.dropLast()), room: 200))
+        XCTAssertFalse(card.readBeforeAnswer(draws: "Allow it?\n" + text.replacingOccurrences(of: " ", with: "\n"), room: 200, lines: 12))
+        XCTAssertTrue(card.readBeforeAnswer(draws: text, room: text.count - 1, lines: 12))
+        XCTAssertTrue(card.readBeforeAnswer(draws: String(text.dropLast()), room: 200, lines: 12))
+        // a short text on more lines than are drawn is cut there too
+        let tall = { (breaks: Int) in text + String(repeating: "\n", count: breaks) + "." }
+        var broken = card
+        broken.subtitle = tall(11)
+        XCTAssertFalse(broken.readBeforeAnswer(draws: tall(11), room: 200, lines: 12))
+        broken.subtitle = tall(12)
+        XCTAssertTrue(broken.readBeforeAnswer(draws: tall(12), room: 200, lines: 12))
+        XCTAssertTrue(card.readBeforeAnswer(draws: text + String(repeating: "整", count: 45), room: 200, lines: 3))
         // any other card as before, however long
         let plain = try XCTUnwrap(try ask("p", tool: "Bash", extra: "").card)
         XCTAssertFalse(plain.readBeforeAnswer)
-        XCTAssertFalse(plain.readBeforeAnswer(draws: "", room: 0))
+        XCTAssertFalse(plain.readBeforeAnswer(draws: "", room: 0, lines: 0))
         XCTAssertNil(ApprovalDockRules.decision(.allowOnce, for: try XCTUnwrap(ApprovalDockRules.pendingApprovals([try ask("p", tool: "Bash", extra: "")]).first)).shown)
     }
 

@@ -79,7 +79,8 @@ struct NeedsYouIsland: View {
     @State private var shown: ChatUpdate?
     @State private var dismissedCardIds = Set<String>()
     @State private var answering = false
-    /// Characters its lines surely hold, wide ones too.
+    /// The lines of its detail, and the characters they surely hold, wide ones too.
+    private static let lines = 3
     private static let room = 60
     // The comet face is the costliest draw in the app. It earns a beat of
     // motion when the island appears; an approval left unattended overnight
@@ -131,7 +132,7 @@ struct NeedsYouIsland: View {
                                 Text(verbatim: detail)
                                     .font(.system(size: 14))
                                     .foregroundStyle(.white.opacity(0.7))
-                                    .lineLimit(3)
+                                    .lineLimit(Self.lines)
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -155,7 +156,7 @@ struct NeedsYouIsland: View {
     /// the banner's own limit; past it, Open.
     @ViewBuilder
     private func answers(card: OptionCard, chat: Chat, draws: String) -> some View {
-        if card.readBeforeAnswer(draws: draws, room: Self.room) {
+        if card.readBeforeAnswer(draws: draws, room: Self.room, lines: Self.lines) {
             pill(String(localized: "Open chat to review"), refusal: false, color: chat.color) {
                 open(chat)
                 dismiss()

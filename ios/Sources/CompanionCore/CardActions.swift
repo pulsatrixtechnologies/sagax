@@ -76,13 +76,15 @@ extension OptionCard {
     /// island, the car, a call) opens the chat instead of answering this card.
     public var readBeforeAnswer: Bool { skillRequest != nil || reviewPrint != nil || wholeText != nil }
 
-    /// The same for a surface sure to show `room` characters: what it `draws`
-    /// may hold all that a yes covers, and then it answers.
-    public func readBeforeAnswer(draws: String, room: Int) -> Bool {
+    /// The same for a surface sure to show `room` characters on `lines` lines:
+    /// what it `draws` may hold all that a yes covers, and then it answers.
+    public func readBeforeAnswer(draws: String, room: Int, lines: Int) -> Bool {
         guard skillRequest == nil, reviewPrint == nil else { return true }
         guard wholeText != nil else { return false }
         let flat = { (text: String) in text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
-        return draws.count > room || !flat(draws).contains(flat(subtitle))
+        // a line holds twenty wide letters; a break takes one, however short
+        let rows = draws.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).reduce(0) { $0 + max(1, ($1.count + 19) / 20) }
+        return draws.count > room || rows > lines || !flat(draws).contains(flat(subtitle))
     }
 }
 

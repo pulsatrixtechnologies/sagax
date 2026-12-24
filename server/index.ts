@@ -33609,7 +33609,7 @@ const teamExportImportDeps: TeamExportImportRouteDeps = {
   starterNotes,
   checkedExportSkillNames,
   collectExportSkills,
-  createBackup: (name) => createTeamBackup(store, routines!.listRoutines(), name),
+  createBackup: (name) => createTeamBackup(store, routines!.listRoutines(), name, IDENTITY.kind !== "perspicax" && cfg.profile?.name?.trim() ? { solePersonAuthor: cfg.profile.name.trim() } : {}), // #10400: a single-person server records the owner on authorless room lines
   isPerspicax: () => IDENTITY.kind === "perspicax",
   creatingBotOwnerId,
   workingFolder,

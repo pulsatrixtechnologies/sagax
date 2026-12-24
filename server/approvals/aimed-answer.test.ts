@@ -347,6 +347,8 @@ describe("the card of what a bot would do in the person's name", () => {
     };
     expect([await answers(null, false), await answers(null, true), await answers({ reachMe: { channel: "sms" } }, false)]).toEqual([[Infinity, Infinity], [SHOWN_ELSEWHERE, SHOWN_ELSEWHERE], [SHOWN_ELSEWHERE, SHOWN_ELSEWHERE]]);
     expect(readFileSync(new URL("../index-leaves/resolveLiveProposal.ts", import.meta.url), "utf8")).toContain("resolveAndSendRoutine(res, { ...args, spoken: true,");
+    // what a replay carries reaches the card whole
+    expect(readFileSync(new URL("../index.ts", import.meta.url), "utf8")).toMatch(/return \{ personKey: entry\.personKey[^\n]*entry\.primary[^\n]*entry\.reachMe/);
     // no place that lists a card for her says less of it
     const said = (path: string) => [...readFileSync(new URL(path, import.meta.url), "utf8").matchAll(/line: String\(card\.plain\?\.line[^\n]*\.slice\(0, (\w+)\)/g)].map(([, limit]) => limit);
     expect([said("../index-leaves/primaryApprovals.ts"), said("../index-leaves/reachMeCard.ts"), SHOWN_ELSEWHERE]).toEqual([["SHOWN_ELSEWHERE"], ["400"], 240]);

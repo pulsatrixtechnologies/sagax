@@ -276,7 +276,7 @@ unix.each(["organization", "personal"] as const)("on a server of kind %s, her ye
   const h = await lineWriters(kind);
   const { main, ledger, turn, text, say, open, answer } = h;
   const { held, routine, runs, setLevel, back } = steps(h);
-  const LONG = `${"Read the weekly reports and list what changed in each. ".repeat(12)}${LEVEL}`;
+  const long = (team: string) => `${`Read the reports of the ${team} team and list what changed in each. `.repeat(10)}${LEVEL}`;
   /** A text asks for that routine; how she answers its card; then its run: the level its words say, and the cards it takes. */
   const made = async (name: string, prompt: string, yes: (threadId: string, card: any) => Promise<unknown>, { proposed = false, shown = true } = {}) => {
     const from = await turn("a text", text("Set up my reports."));
@@ -290,14 +290,15 @@ unix.each(["organization", "personal"] as const)("on a server of kind %s, her ye
     await from.ends();
     await yes(from.threadId, card);
     await expect.poll(async () => Boolean(await routine(name)), { timeout: 30_000 }).toBe(true);
-    const before = await h.cards();
     const run = await turn(name, runs((await routine(name)).id));
     await setLevel(run);
     const reached = await h.level(ledger);
-    for (const { card: one } of await open(run.threadId)) await answer(run.threadId, one, { behavior: "deny" })();
+    // in the run's own conversation: her chat with the bot shows the same card
+    const cards = await open(run.threadId);
+    for (const { card: one } of cards) await answer(run.threadId, one, { behavior: "deny" })();
     await run.over();
     await back();
-    return [reached, await h.cards() - before];
+    return [reached, cards.length];
   };
   const inTheApp = async (threadId: string, card: any) => {
     const { shown } = card.routineRequest ?? {};
@@ -320,16 +321,16 @@ unix.each(["organization", "personal"] as const)("on a server of kind %s, her ye
     expect((await text("KM3X yes")()).body).toMatchObject({ reachMe: "allowed" });
   };
   try {
-    if (kind === "organization") expect.soft(await made("Texted back", LONG, byText, { proposed: true }), "a text shows its start").toEqual(["ask", 1]);
-    expect.soft(await made("Proposed", LONG, inTheApp, { proposed: true }), "a proposed one, read whole in the app").toEqual(["full", 0]);
-    expect.soft(await made("Proposed, told short", LONG, byHerBot, { proposed: true }), "her bot's list cuts it").toEqual(["ask", 1]);
-    expect.soft(await made("Long", LONG, inTheApp), "read whole in the app").toEqual(["full", 0]);
+    if (kind === "organization") expect.soft(await made("Texted back", long("day"), byText, { proposed: true }), "a text shows its start").toEqual(["ask", 1]);
+    expect.soft(await made("Proposed", long("night"), inTheApp, { proposed: true }), "a proposed one, read whole in the app").toEqual(["full", 0]);
+    expect.soft(await made("Proposed, told short", long("morning"), byHerBot, { proposed: true }), "her bot's list cuts it").toEqual(["ask", 1]);
+    expect.soft(await made("Long", long("evening"), inTheApp), "read whole in the app").toEqual(["full", 0]);
     for (const [name, hidden] of [["Turned", `Read the reports.\u202e ${LEVEL}`], ["Unseen", `Read\u200b the reports. ${LEVEL}`]] as const) {
       expect.soft(await made(name, hidden, inTheApp, { shown: false }), `${name}: a character nobody sees`).toEqual(["ask", 1]);
     }
     // on an organization server, what her bot answers for her cannot make an act go through
     if (kind === "personal") {
-      expect.soft(await made("Told short", LONG, byHerBot), "her bot's list cuts it").toEqual(["ask", 1]);
+      expect.soft(await made("Told short", long("field"), byHerBot), "her bot's list cuts it").toEqual(["ask", 1]);
       expect.soft(await made("Short", LEVEL, byHerBot), "her bot's list says it whole").toEqual(["full", 0]);
     }
   } finally {

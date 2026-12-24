@@ -26566,7 +26566,7 @@ function takeActConfirmation(token: string | undefined, method: string, path: st
   const entry = actConfirmations.get(token);
   actConfirmations.delete(token);
   if (!entry || entry.expiresAt < Date.now() || entry.method !== method || entry.path !== path) return null;
-  return { personKey: entry.personKey, classes: entry.classes, ...(entry.primary ? { primary: entry.primary } : {}) };
+  return { personKey: entry.personKey, classes: entry.classes, ...(entry.primary ? { primary: entry.primary } : {}), ...(entry.reachMe ? { reachMe: entry.reachMe } : {}) };
 }
 const actConfirmedScope = new AsyncLocalStorage<ActConfirmation | null>();
 /** The person's Allow behind this request, when it replays a planned change. */

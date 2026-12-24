@@ -10,8 +10,8 @@
 // the plan presses more, with words from 75% where the bar has room, and it
 // opens one panel for both; moved apart, each has its own.
 // The ring stands for the account that serves the conversation, never another:
-// while that one refuses work and another is free, it says that another takes
-// over, without a name (the server does not send its pick, #10414). Who can
+// while that one refuses work and another is free, it says who takes over, by
+// name when the server sends its pick (#10414), else without one. Who can
 // serve and who refuses are the server's words (lib/usage-pill.ts, #5421):
 // nothing is called blocked until it has said who can serve. Every account
 // that can serve is listed, its figures absent when they were not read.
@@ -37,7 +37,7 @@ import { formatRelative } from "@/lib/record-card-format";
 import { useAccountIdentity } from "@/lib/use-account-identity";
 import { rowsForEngine, weeklyLimitNotice } from "@/lib/usage-notices";
 import { toggleUsageFavorite, useUsageFavorite } from "@/lib/usage-favorite";
-import { servingAccounts, usagePill } from "@/lib/usage-pill";
+import { servingAccounts, takingOver, usagePill } from "@/lib/usage-pill";
 import { contextIndicator, usagePillInBar } from "@/lib/usage-pill-preferences";
 import { viewerLocalBotSettings } from "@/lib/viewer-bot-overrides";
 import type { Bot } from "@/state/store";
@@ -219,7 +219,7 @@ function usePlanFacts(bot: Bot, threadId: string, live: boolean, planOn: boolean
     const labels = labelsOf(preview);
     return servingAccounts({ rows, serves: preview?.serves, engine, driver: limit?.driver, limits, engineName: (id) => labels.get(id) ?? engineName(id), identity, reading: reading ?? undefined });
   }, [rows, reading, preview, engine, limit?.driver, limits, identity]);
-  const values = accounts.length ? usagePill({ accounts, poolKnown: preview !== null }) : null;
+  const values = accounts.length ? { ...usagePill({ accounts, poolKnown: preview !== null }), takesOver: takingOver(accounts, preview?.takeover) } : null;
   const again = useCallback(() => Promise.all([readPlan(), readPool()]).then(() => undefined), [readPlan, readPool]);
   const detail = useEngineLimitDetail({ limit, weekly: weeklyLimitNotice(rowsForEngine(rows, engine, limit?.driver)), botId: bot.id, threadId, messages: own ? bot.messages : undefined });
   // the serving engine has no plan window: its figure is its own limit's, said by its line
@@ -251,14 +251,18 @@ export function ComposerMeterScope({ bot, threadId, places, children }: { bot: B
   const compact = useCompact();
   const favorite = useUsageFavorite();
   const half = contextHalf(task?.usage, messages);
-  const at = lastCompaction(messages);
+  const at = lastCompaction(messages, task?.lastAutoCompactedAt);
+  // where "Auto" folds, as the server says it: not while the last reading still
+  // holds the bot's own point
+  const point = task?.usage?.context?.compactAt;
+  const autoAt = bot.compactAt == null && point && point.source !== "bot" ? point.percent : undefined;
   const facts: MeterFacts = {
     context: half ? { ...half, parts: contextBreakdown(measuredBuckets(task?.usage?.context?.buckets), half.tokens) } : null,
     unmeasured: unmeasuredBecause(task?.usage, messages),
     servers: turnServers(task?.connectors),
     ...(at !== null ? { compacted: t("composer.meter.compacted", { when: formatRelative(new Date(at).toISOString(), Date.now(), documentLanguage(activeLocale())) }) } : {}),
     ...(own ? { compact: { busy: Boolean(bot.busy), pending: compact.pending, run: () => compact.run(`/api/bots/${bot.id}/compact`, { threadId }) } } : {}),
-    ...(notMine ? {} : { compactAt: { value: bot.compactAt ?? null, onChange: (compactAt: number | null) => dispatch({ type: "updateBot", botId: bot.id, patch: { compactAt } }) } }),
+    ...(notMine ? {} : { compactAt: { value: bot.compactAt ?? null, ...(autoAt !== undefined ? { autoAt } : {}), onChange: (compactAt: number | null) => dispatch({ type: "updateBot", botId: bot.id, patch: { compactAt } }) } }),
     accounts: plan.accounts,
     values: plan.values,
     read: plan.read,

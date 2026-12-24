@@ -350,7 +350,7 @@ export interface ModelSelection {
 
 /** One of a bot's separate contexts: its own thread, transcript and
  * provider session. The bot's threadId points at the active one. */
-export interface Task extends Pick<import("../../../shared/wire").WireTask, "lastAutoPlace" | "autoStartPreference"> {
+export interface Task extends Pick<import("../../../shared/wire").WireTask, "lastAutoPlace" | "autoStartPreference" | "lastAutoCompactedAt"> {
   waitingForTeammates?: boolean;
   threadId: string;
   /** Internal routine execution; reachable through its run receipt, not history menus. */
@@ -492,6 +492,8 @@ export interface TaskUsage {
     window?: number;
     promptBytes?: number;
     buckets?: Partial<Record<"messages" | "messageBytes" | "tools" | "memory" | "skills" | "agents" | "prompt", number>>;
+    /** #10414: where this conversation folds ("Auto"'s point), when the server says. */
+    compactAt?: NonNullable<import("../../../shared/wire").TaskUsage["context"]>["compactAt"];
   };
 }
 

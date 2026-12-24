@@ -3,7 +3,7 @@
 import { useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
-import { accountTitle, accountWindows, atTime, availableText, contextMeterTone, tokensText, windowTone, type AccountWindow, type PlanLead } from "@/lib/composer-meter";
+import { accountTitle, accountWindows, atTime, availableText, contextMeterTone, relayText, tokensText, windowTone, type AccountWindow, type PlanLead, type PlanValues } from "@/lib/composer-meter";
 import { t } from "@/lib/i18n";
 import type { MeasureTone, ReadState, UsageAccount, UsagePillValues } from "@/lib/usage-pill";
 import { useDisclosure } from "./MeterButton";
@@ -17,7 +17,7 @@ export interface MeterFacts {
   unmeasured: "next" | "never";
   /** The MCP servers of the last turn. */
   servers: readonly string[];
-  /** "13 hours ago": the last compaction the person asked for. */
+  /** "13 hours ago": the last compaction. */
   compacted?: string;
   /** Absent: this is not the conversation the app can compact. */
   compact?: CompactAction;
@@ -26,7 +26,7 @@ export interface MeterFacts {
   /** Every account that can serve the bot, whatever is known of its figures. */
   accounts: readonly UsageAccount[];
   /** The verdict on the whole list; null with no account. */
-  values: Pick<UsagePillValues, "blocked" | "backAt" | "relay"> | null;
+  values: (PlanValues & Pick<UsagePillValues, "backAt">) | null;
   /** The reading behind the list: `state` while it has no answer, `again` asks anew. Absent: it answered. */
   read?: { state: ReadState | null; again?: () => Promise<void> };
   favorite?: Favorite;
@@ -89,7 +89,7 @@ function ReadLine({ facts }: { facts: MeterFacts }) {
   return accounts.length ? null : <p data-meter-read="none" className={cn(space, line)}>{t("composer.meter.noPlan")}</p>;
 }
 
-const RelayLine = ({ facts }: { facts: MeterFacts }) => facts.values?.relay ? <p data-usage-relay="" className={cn("mt-0.5", CAPTION)}>{t("composer.meter.relay")}</p> : null;
+const RelayLine = ({ facts }: { facts: MeterFacts }) => facts.values?.relay ? <p data-usage-relay="" className={cn("mt-0.5 wrap-anywhere", CAPTION)}>{relayText(facts.values.takesOver)}</p> : null;
 
 const LimitLine = ({ facts }: { facts: MeterFacts }) => facts.line ? <p data-composer-meter-limit="" className={cn("mt-2 tabular-nums", CAPTION)}>{facts.line}</p> : null;
 const unmeasuredText = (facts: MeterFacts) => t(facts.unmeasured === "never" ? "composer.meter.contextNever" : "composer.meter.contextNext");

@@ -10115,6 +10115,7 @@
   "composer.meter.resume": "Reprendre automatiquement {when}",
   "composer.meter.freeAccount": "Disponible",
   "composer.meter.relay": "Un autre compte prend le relais",
+  "composer.meter.relayNamed": "{name} prend le relais",
   "composer.meter.summary": "Résume les anciens messages pour libérer de l’espace. Ton historique reste intact.",
   "usagePill.week": "sem. {percent} %",
   "usagePill.session": "{hours} h {percent} %",

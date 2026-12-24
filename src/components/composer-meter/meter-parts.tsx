@@ -154,6 +154,8 @@ export function CompactNow({ action, tone, short = false }: { action: CompactAct
 export interface CompactAtSetting {
   /** The bot's own point: a share of the window (under 1) or tokens; null follows the server. */
   value: number | null;
+  /** Where "Auto" folds, as a share of the window; absent when the server did not say. */
+  autoAt?: number;
   onChange: (value: number | null) => void;
 }
 
@@ -163,6 +165,7 @@ export function CompactAt({ setting }: { setting: CompactAtSetting }) {
   const { value, onChange } = setting;
   const label = t("composer.meter.autoCompact");
   const name = (step: number) => (step < 1 ? t("usage.limits.figure", { percent: Math.round(step * 100) }) : tokensText(step));
+  const auto = [t("composer.meter.auto"), setting.autoAt === undefined ? "" : t("usage.limits.figure", { percent: setting.autoAt })].filter(Boolean).join(" · ");
   // a point set elsewhere (a token count, another share) keeps its own row
   const steps = value === null || STEPS.includes(value) ? STEPS : [...STEPS, value].sort((a, b) => a - b);
   return (
@@ -171,7 +174,7 @@ export function CompactAt({ setting }: { setting: CompactAtSetting }) {
       <InfoTip text={t("composer.meter.autoCompactHelp")} />
       <span className="meter-select ml-auto shrink-0">
         <PillSelect ariaLabel={label} value={value === null ? "auto" : String(value)} onChange={(next) => onChange(next === "auto" ? null : Number(next))}
-          options={[{ value: "auto", label: t("composer.meter.auto") }, ...steps.map((step) => ({ value: String(step), label: name(step) }))]} />
+          options={[{ value: "auto", label: auto }, ...steps.map((step) => ({ value: String(step), label: name(step) }))]} />
       </span>
     </div>
   );

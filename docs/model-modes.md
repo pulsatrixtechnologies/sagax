@@ -48,10 +48,12 @@ Auto without an error (`RETIRED_MODEL_MODE`, `shared/model-mode.ts`).
   once full or refused. A panel opens over the message box, never on it.
 - The context's panel: the share, the tokens, one bar cut into parts, each
   estimated from the sizes the server measured ("≈", to the unit), the free
-  space, the MCP servers of the last turn, when the person last compacted the
-  conversation, the bot's auto-compact point (`compactAt`, "Auto" follows the
-  server) and Compact now. What the server does not send is absent: no part
-  without sizes, no date for the app's own compactions, no value for "Auto".
+  space, the MCP servers of the last turn, when the conversation was last
+  compacted (the person's receipt, or `lastAutoCompactedAt`, the later), the
+  bot's auto-compact point (`compactAt`; "Auto" follows the server, and says
+  where it folds from `usage.context.compactAt`) and Compact now. What the
+  server does not send is absent: no part without sizes, no date, no figure
+  for "Auto".
 - The plan's list is every account that can serve the bot, in one list
   [M-20261130-015]: the provider, the plan, the account, its star, its session
   and its week each with its reset, its state (serves this conversation,
@@ -66,9 +68,11 @@ Auto without an error (`RETIRED_MODEL_MODE`, `shared/model-mode.ts`).
   conversation, never a mean of several nor another account; while that one
   refuses work and another is free, the plan's ring is full and amber (one ring
   keeps showing the conversation, which nothing stops), and its tip and the
-  panel say "Another account takes over", without a name: which one is the server's pick
-  (`pickLimitBackup`: the person's account strategy, the bot's backups, the
-  organization's default), which it does not send yet (#10414). Who can serve is
+  panel say who takes over. Which one is the server's pick (the person's account
+  strategy, the bot's backups, the organization's default), sent as `takeover`
+  (below): that account is named ("... takes over"). With no `takeover`, or
+  one that names the serving account or one that refuses work, they say
+  "Another account takes over", without a name: nothing is guessed. Who can serve is
   the usage-limit takeover's pool (`serves` of GET `/api/bots/<id>/auto-model`,
   `limitServingPool` in `server/usage/limit-failover.ts`; with
   `SAGAX_LIMIT_FAILOVER=0` a model chosen by hand is served by its own engine
@@ -94,19 +98,26 @@ Auto without an error (`RETIRED_MODEL_MODE`, `shared/model-mode.ts`).
   (the plan) are two ids of the message bar's zone, moved and hidden by the
   Customize mode and by Settings > Appearance > Message bar buttons. Each
   layout seats them when it draws the saved order, which stays as it was:
-  `editMessageBar` is the one way both places change it, and writes the two
-  only when one of them is moved or hidden. Another button moved or hidden is
-  saved alone, the plan kept after the button the saved order had it after;
-  only where a plan the person had already placed would then read as unplaced
-  are the two written, where they stand. A layout saved for the pill, which
-  held both, keeps its meaning: hidden, both are; moved, the ring is where the
-  pill was; above or under the box, it stays there. Settings > Appearance > Conversation keeps its two switches
-  (`src/lib/usage-pill-preferences.ts`): the plan's limits
-  (`sagax.usagePillInBar.v1`, on) and the context (`sagax.contextIndicator.v1`,
-  on). With the plan off it still comes back while the serving engine is held
-  or every account is at its limit;
-  with the context off the plan's panel keeps Compact now, and its ring comes
-  back at 80%.
+  `editMessageBar` is the one way both places (and the appearance presets)
+  change it. What the person sees of a ring they did not touch does not change,
+  in any layout: another button moved or hidden is saved alone, and no place
+  is written for the two. One order serves the layouts with one ring and the
+  one with two, so where the new order would read differently, the zone notes
+  what was seen beside it (`ringPins`): the plan at the start of the box
+  (`planStart`), the context with the model (`contextUnder`), the two drawn as
+  one ring (`joined`). A note goes once the order says it again, with a reset,
+  or with a move of that ring. Moving one of the two writes where they then
+  stand, and keeps what was seen of the other's place at the start of the box
+  or with the model; in a layout with one ring, moving the plan away from the
+  context still parts the two. A layout saved for the pill, which held both,
+  keeps its meaning: hidden, both are; moved, the ring is where the pill was;
+  above or under the box, it stays there. Settings > Appearance > Conversation
+  keeps its two switches (`src/lib/usage-pill-preferences.ts`): the plan's
+  limits (`sagax.usagePillInBar.v1`, on) and the context
+  (`sagax.contextIndicator.v1`, on). With the plan off it still comes back
+  while the serving engine is held or every account is at its limit; with the
+  context off the plan's panel keeps Compact now, and its ring comes back
+  at 80%.
 - The sum of every account (`src/lib/usage-pill.ts`, `usagePill`,
   `accountsUsage`) stays what a place that names no bot says: the account
   menu's Usage row ("wk 44%") and the menu bar. Each window's sum is the mean of

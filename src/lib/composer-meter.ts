@@ -6,7 +6,8 @@
 // whatever is known of their figures; the plan's figure is one account's own,
 // never a mean of several, which no screen can explain: the account that
 // serves the conversation. While it refuses work and another is free, that is
-// said without a name: which one takes over is the server's pick (#10414).
+// said: with the name of the one the server says takes over (#10414), else
+// without a name.
 import { t } from "@/lib/i18n";
 import { clockLocale } from "@/lib/limit-failover";
 import type { Message, TaskUsage } from "@/state/store";
@@ -36,10 +37,12 @@ export function unmeasuredBecause(usage: TaskUsage | undefined, messages: readon
   return usage && usage.turns > 0 && !compactedSinceReading(messages) && contextShare(usage)?.window === undefined ? "never" : "next";
 }
 
-/** When the person last compacted the conversation, by the receipt in it. The
- * app's own compactions leave none there, so they are not claimed. */
-export function lastCompaction(messages: readonly Pick<Message, "kind" | "at">[]): number | null {
-  return messages.findLast((message) => message.kind === "compaction")?.at ?? null;
+/** When the conversation was last compacted: the person's by the receipt in
+ * it, the app's and the engine's own, which leave none there, by the server's
+ * `auto` time (WireTask.lastAutoCompactedAt). Null when neither is known. */
+export function lastCompaction(messages: readonly Pick<Message, "kind" | "at">[], auto?: number): number | null {
+  const asked = messages.findLast((message) => message.kind === "compaction")?.at ?? 0;
+  return Math.max(asked, auto ?? 0) || null;
 }
 
 const RANK: Record<MeasureTone, number> = { quiet: 0, warning: 1, danger: 2 };
@@ -101,11 +104,19 @@ export interface PlanLead {
   blocked: boolean;
   /** It refuses work, and another account takes over. */
   relay: boolean;
+  /** That account's name, when the server says which one it is. */
+  takesOver?: string;
 }
+
+/** The server's verdict on the whole list, and who it says takes over. */
+export type PlanValues = Pick<UsagePillValues, "blocked" | "relay"> & { takesOver?: string };
+
+/** "<account> takes over", or "Another account takes over" while the server names none. */
+export const relayText = (name: string | undefined) => (name ? t("composer.meter.relayNamed", { name }) : t("composer.meter.relay"));
 
 /** What the plan's ring stands for: the account that serves the conversation.
  * `values`: the server's verdict on the whole list (usagePill). */
-export function planLead(accounts: readonly UsageAccount[], values: Pick<UsagePillValues, "blocked" | "relay"> | null, strict: boolean): PlanLead | null {
+export function planLead(accounts: readonly UsageAccount[], values: PlanValues | null, strict: boolean): PlanLead | null {
   const account = accounts.find((entry) => entry.serving) ?? orderedAccounts(accounts)[0];
   if (!account) return null;
   const blocked = Boolean(values?.blocked);
@@ -114,7 +125,7 @@ export function planLead(accounts: readonly UsageAccount[], values: Pick<UsagePi
   // until the server has said who can serve, nothing is called blocked (#5421
   // review H2); a stop another account makes up for is a warning, not a stop
   const tone = blocked ? "danger" : relay ? "warning" : meterTone(window?.percent ?? null, false, strict);
-  return { account, window, tone, blocked, relay };
+  return { account, window, tone, blocked, relay, ...(relay && values?.takesOver ? { takesOver: values.takesOver } : {}) };
 }
 
 /** The share a ring draws of the plan: a stop is a full ring, whatever share the provider reports. */
@@ -174,7 +185,7 @@ export function planTip(lead: PlanLead, accounts: readonly UsageAccount[], backA
   const limit = window ? t("composer.meter.limit", { name: window.label, percent: window.percent }) : "";
   const back = (at: number | null) => (at ? t("composer.meter.back", { when: atTime(at) }) : "");
   if (lead.blocked) return [line(limit || t("usageDetail.limitReached"), back(backAt))];
-  if (lead.relay) return [line(accountTitle(account), limit || t("usageDetail.limitReached"), back(account.backAt)), line(t("composer.meter.relay"), availableText(accounts))];
+  if (lead.relay) return [line(accountTitle(account), limit || t("usageDetail.limitReached"), back(account.backAt)), line(relayText(lead.takesOver), availableText(accounts))];
   const none = accountWords(account).none ?? "";
   if (accounts.length > 1) return [line(accountTitle(account), limit || none, availableText(accounts))];
   return [line(limit || line(accountTitle(account), none), window?.resetsAt ? t("composer.meter.resets", { when: atTime(window.resetsAt) }) : "")];

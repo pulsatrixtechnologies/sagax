@@ -231,6 +231,17 @@ export function servingAccounts(input: {
   return accounts;
 }
 
+/** The listed account behind the engine the server says takes over, by its
+ * name; the engine's own when no line is its. Undefined when the server sends
+ * none, or when that line serves now or refuses work: nothing is guessed. */
+export function takingOver(accounts: readonly UsageAccount[], takeover: { instanceId: string; engineLabel?: string } | undefined): string | undefined {
+  if (!takeover) return undefined;
+  const id = takeover.instanceId;
+  const account = accounts.find((entry) => entry.id === `engine:${id}` || (entry.row && idsOf(entry.row).includes(id)));
+  if (!account) return takeover.engineLabel;
+  return account.serving || account.blocked ? undefined : account.name;
+}
+
 /** Every signed-in account with a window, for a place that names no bot (the
  * account menu's Usage). */
 export function allAccounts(rows: readonly PlanRow[], limits: readonly EngineLimit[] = [], now = Date.now()): UsageAccount[] {
@@ -299,8 +310,7 @@ export interface UsagePillValues {
   /** When the first account serves again; null when not blocked or not known. */
   backAt: number | null;
   /** The serving account refuses work and another that can serve is free.
-   * Which one takes over is the server's pick, which it does not send
-   * (#10414): it is never named here. */
+   * Which one takes over is the server's pick (`takingOver`, #10414). */
   relay: boolean;
   /** Accounts free to serve, of all that can. */
   free: number;

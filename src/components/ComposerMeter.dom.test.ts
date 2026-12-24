@@ -18,6 +18,7 @@ const fixture = vi.hoisted(() => ({
   bots: [] as unknown[],
   plan: [] as unknown[],
   serves: undefined as string[] | undefined,
+  takeover: undefined as { instanceId: string; engineLabel?: string } | undefined,
   api: vi.fn(async (..._args: unknown[]) => ({}) as unknown),
 }));
 const modelWindow = vi.hoisted(() => ({ open: vi.fn() }));
@@ -83,7 +84,7 @@ const click = async (node: Element | null) => { act(() => { (node as HTMLElement
  * the Auto preview; absent: an older server), the limit report. */
 const answer = (path: unknown, plan: () => unknown, engines: EngineLimit[]) => {
   if (String(path).split("?")[0] === "/api/plan-usage") return plan();
-  if (typeof path === "string" && path.includes("/auto-model")) return { auto: false, pick: null, chain: [], excluded: [], backups: [], ...(fixture.serves ? { serves: fixture.serves } : {}) };
+  if (typeof path === "string" && path.includes("/auto-model")) return { auto: false, pick: null, chain: [], excluded: [], backups: [], ...(fixture.serves ? { serves: fixture.serves } : {}), ...(fixture.takeover ? { takeover: fixture.takeover } : {}) };
   return { checkedAt: NOW, engines };
 };
 /** What the server's own limit report says, on mount and on every poll. */
@@ -106,6 +107,7 @@ beforeEach(() => {
   fixture.plan = [provider({ weekly: window(44) })];
   fixture.api.mockReset();
   fixture.serves = undefined;
+  fixture.takeover = undefined;
   for (const key of ["sagax.usagePillInBar.v1", "sagax.contextIndicator.v1"]) localStorage.removeItem(key);
   engineLimits([limit(44)]);
   host = document.createElement("div");
@@ -167,6 +169,37 @@ describe("Claude's layout: two rings, each with its panel", () => {
     expect(text()).toContain("Tickets");
     expect(text()).not.toMatch(/Mail|Wiki/);
     expect(text()).toMatch(/Compacted 13 hr\. ago/);
+  });
+
+  it("a compaction the server dates is said, and the later of it and the person's own (#10414)", async () => {
+    const receipt = { id: "c", role: "bot", kind: "compaction", at: NOW - 13 * 3_600_000 };
+    const usage = { turns: 4, input: 100, output: 50, context: { tokens: 84_000, window: 200_000 } };
+    await mount({ bot: bot({ tasks: [{ threadId: "t-1", usage, lastAutoCompactedAt: NOW - 2 * 3_600_000 }] }) });
+    await click(half("context"));
+    expect(text()).toMatch(/Compacted 2 hr\. ago/);
+    fresh();
+    await mount({ bot: bot({ messages: [receipt], tasks: [{ threadId: "t-1", usage, lastAutoCompactedAt: NOW - 2 * 3_600_000 }] }) });
+    await click(half("context"));
+    expect(text()).toMatch(/Compacted 2 hr\. ago/);
+    expect(text()).not.toMatch(/13 hr/);
+    fresh();
+    await mount({ bot: bot({ messages: [receipt], tasks: [{ threadId: "t-1", usage, lastAutoCompactedAt: NOW - 20 * 3_600_000 }] }) });
+    await click(half("context"));
+    expect(text()).toMatch(/Compacted 13 hr\. ago/);
+  });
+
+  it.each([
+    ["the engine's point", {}, "engine", "Auto · 80%"],
+    ["the server's point", {}, "server", "Auto · 80%"],
+    ["Sagax's own floor", {}, "default", "Auto · 80%"],
+    // the last reading still holds a point the bot has since given up
+    ["a reading made with the bot's own point", {}, "bot", "Auto"],
+  ] as const)("Auto says where it folds only as the server says it: %s (#10414)", async (_, over, source, shown) => {
+    const context = { tokens: 84_000, window: 200_000, compactAt: { tokens: 160_000, percent: 80, source } };
+    await mount({ bot: bot({ ...over, tasks: [{ threadId: "t-1", usage: { turns: 4, input: 100, output: 50, context } }] }) });
+    await click(half("context"));
+    const select = panel().querySelector<HTMLButtonElement>("[data-meter-compact-at] [data-pill-select]")!;
+    expect(text(select)).toBe(shown);
   });
 
   it("what the server does not send is absent, never made up: no part, no server, no compaction", async () => {
@@ -276,6 +309,38 @@ describe("Claude's layout: two rings, each with its panel", () => {
     expect(text(accountRow("claude"))).toMatch(/Limit reached · back/);
     expect(accountRow("claude").hasAttribute("data-serving")).toBe(true);
     expect(action("switch")).toBeNull();
+  });
+
+  it("the server says which one takes over: the ring's tip and the panel name it, in the reader's language (#10414)", async () => {
+    const other = (id: string, used: number) => provider({ id, name: `dev@${id}.test`, driver: id, instanceId: id, instanceIds: [id], fiveHour: window(null), weekly: window(used) });
+    fixture.plan = [other("codex", 5), other("grok", 11), provider({ weekly: window(100) })];
+    fixture.serves = ["claude", "grok", "codex"];
+    fixture.takeover = { instanceId: "grok", engineLabel: "Grok" };
+    engineLimits([limit(100, true)]);
+    await mount();
+    expect(label("usage")).toBe(`Claude Max · Weekly 100% · Back ${week()} · Grok · dev@grok.test takes over · 2 of 3 accounts available`);
+    await click(half("usage"));
+    expect(text(panel().querySelector("[data-usage-relay]"))).toBe("Grok · dev@grok.test takes over");
+    expect(accountRow("claude").hasAttribute("data-serving")).toBe(true);
+    fresh();
+    setLocale("fr");
+    await mount();
+    await click(half("usage"));
+    expect(text(panel().querySelector("[data-usage-relay]"))).toBe("Grok · dev@grok.test prend le relais");
+  });
+
+  it.each([
+    ["the account that serves", { instanceId: "claude", engineLabel: "Claude" }],
+    ["an account that refuses work", { instanceId: "codex", engineLabel: "Codex" }],
+  ])("a pick that names %s is not said: another account takes over, with no name", async (_, takeover) => {
+    const other = (id: string, used: number) => provider({ id, name: `dev@${id}.test`, driver: id, instanceId: id, instanceIds: [id], fiveHour: window(null), weekly: window(used) });
+    fixture.plan = [other("codex", 100), other("grok", 11), provider({ weekly: window(100) })];
+    fixture.serves = ["claude", "grok", "codex"];
+    fixture.takeover = takeover;
+    engineLimits([limit(100, true), { ...limit(100, true), engine: "codex", name: "Codex", driver: "codex" }]);
+    await mount();
+    await click(half("usage"));
+    expect(text(panel().querySelector("[data-usage-relay]"))).toBe("Another account takes over");
   });
 
   it("every account at its limit: a full red ring, the first return, and the limit's actions, each wired", async () => {
@@ -558,6 +623,39 @@ describe("figures that are not there: still being read, not read, none", () => {
       await click(again());
       expect(accountIds().sort()).toEqual(["claude", "work"]);
       expect(read()).toBeNull();
+    });
+  });
+
+  // an empty list is not "no limit" until both readings have answered
+  describe.each(["sagax", "grok", "dots"] as const)("%s, with no account to list", (id) => {
+    beforeEach(() => {
+      layout(id);
+      fixture.plan = [];
+      limits.rememberLimits({ checkedAt: NOW, engines: [] });
+    });
+    const pool = async (answered: () => Promise<unknown>) => {
+      fixture.api.mockImplementation(async (path: unknown) => (String(path).includes("/auto-model") ? answered() : answer(path, () => ({ providers: [] }), [])));
+      await mount();
+      await click(half("context"));
+    };
+
+    it("while who can serve is being read: said, never no limit", async () => {
+      await pool(() => new Promise(() => {}));
+      expect(accountIds()).toEqual([]);
+      expect([read()?.dataset.meterRead, text(read())]).toEqual(["pending", "Reading the limits…"]);
+      expect(text()).not.toContain("reports no limit");
+    });
+
+    it("once that read failed: said with Try again, never no limit", async () => {
+      await pool(async () => { throw new Error("away"); });
+      expect(accountIds()).toEqual([]);
+      expect([read()?.dataset.meterRead, text(read())]).toEqual(["failed", "The limits could not be read.Try again"]);
+      expect(text()).not.toContain("reports no limit");
+    });
+
+    it("once both answered with nothing: this engine reports no limit", async () => {
+      await pool(async () => ({ auto: false, pick: null, chain: [], excluded: [], backups: [] }));
+      expect([read()?.dataset.meterRead, text(read())]).toEqual(["none", "This engine reports no limit."]);
     });
   });
 

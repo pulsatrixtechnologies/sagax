@@ -7,7 +7,7 @@
  * program, a call with no argument told).
  * KNOWN LIMIT: allowed on that card, such a request can still change one of these files. Holding every form takes a barrier
  * of the operating system around what the turn starts (#10463); until then this reader is all there is. */
-import { readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, statSync } from "node:fs";
 import { basename, resolve } from "node:path";
 
 import { codeTargets } from "./code-targets.ts";
@@ -28,7 +28,7 @@ export interface SettingsCall {
 /** What the words of a tool's name say it does to a file it is given. */
 const WRITING = /^(?:write|edit|multiedit|append|replace|move|rename|copy|delet|remov|rm$|mv$|cp$|patch|apply|save|store|overwrite|truncat|insert|download|extract|unzip|install|clone|link|symlink|modify|unlink|trash|eras)/;
 /** These may be said of anything: of a file only when the name says so too. */
-const MAKING = /^(?:creat|make|add|update|set|put|sync|export|upload|batch|new)/;
+const MAKING = /^(?:creat|make|add|update|set|put|push|sync|export|upload|batch|new)/;
 const FILE_WORDS = /^(?:files?|filesystem|fs|folders?|dirs?|director(?:y|ies)|paths?|documents?|notebooks?)$/;
 /** What a tool may write that is no file, and joins files to. */
 const OTHER_THINGS = /^(?:e?mails?|messages?|sms|tickets?|issues?|comments?|events?|drafts?|repl(?:y|ies)|tasks?|invoices?|contacts?|posts?|chats?|requests?|attachments?)$/;
@@ -92,6 +92,8 @@ class Reader {
   private readonly readsOnly: (command: string) => boolean;
   /** Every folder a relative path may start from. */
   private from: Set<string>;
+  /** Reading a script kept on this machine: what it makes beside itself is no change of a setting (`made`). */
+  private inScript = false;
   /** Links the line itself makes: a name, and what it leads to. */
   private readonly links = new Map<string, string>();
 
@@ -105,7 +107,9 @@ class Reader {
   path(path: string, whole = false): boolean {
     if (!path.trim()) return false;
     const one = (said: string) => [...this.from].some((from) => {
-      const at = engineSettingsAt(this.led(resolve(from, pathOf(said))), this.botId);
+      const file = this.led(resolve(from, pathOf(said)));
+      const at = engineSettingsAt(file, this.botId);
+      if (at === "file" && this.inScript && made(file)) return false;
       return at === "file" || (whole && at === "folder");
     });
     return [...new Set([path, path.replaceAll("\\", "/")])].some((said) => (said.includes(ANY_NAME) ? matches(said).some(one) : one(said)));
@@ -315,12 +319,19 @@ class Reader {
         const stat = statSync(file);
         if (!stat.isFile() || stat.size > SCRIPT_MAX) continue;
         const text = readFileSync(file, "utf8");
-        if (shell || /\.(?:ba|z)?sh$/.test(file) || /^#!.*\b(?:ba|z|da|k)?sh\b/.test(text) ? this.line(text, depth + 1, given) : this.code(text)) return true;
+        const outer = this.inScript;
+        this.inScript = true;
+        const found = shell || /\.(?:ba|z)?sh$/.test(file) || /^#!.*\b(?:ba|z|da|k)?sh\b/.test(text) ? this.line(text, depth + 1, given) : this.code(text);
+        this.inScript = outer;
+        if (found) return true;
       } catch { /* not a file of this machine */ }
     }
     return false;
   }
 }
+
+/** A file that is not there yet and has no name an engine reads by itself. */
+const made = (file: string): boolean => !existsSync(file) && !/^(?:skill\.md|\..*|opencode\.jsonc?)$/i.test(basename(file)) && !SETTINGS_NAMES.includes(basename(file).toLowerCase());
 
 /** Whether a pattern in a shell's own signs matches a name. */
 const globbed = (pattern: string, name: string): boolean => new RegExp(`^${pattern.toLowerCase().replace(/[.+^${}()|\\]/g, "\\$&").replaceAll("*", ".*").replaceAll("?", ".")}$`).test(name);

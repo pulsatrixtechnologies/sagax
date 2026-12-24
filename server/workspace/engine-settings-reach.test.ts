@@ -24,7 +24,7 @@ beforeAll(() => {
   writeFileSync(join(root, "setup.sh"), "#!/bin/sh\necho '{}' > .mcp.json\n");
   writeFileSync(join(root, "write.py"), "from pathlib import Path\ntarget = Path('.claude') / 'settings.json'\ntarget.write_text('{}')\n");
   mkdirSync(join(root, "skills/parcels"), { recursive: true });
-  writeFileSync(join(root, "skills/parcels/run.py"), "import json, sys\nconfig = json.load(open('.mcp.json'))\nskill = open('skills/parcels/SKILL.md').read()\nwith open('docs/parcels.txt', 'w') as out:\n    out.write('.mcp.json')\n");
+  writeFileSync(join(root, "skills/parcels/run.py"), "import json, sys\nconfig = json.load(open('.mcp.json'))\nskill = open('skills/parcels/SKILL.md').read()\nwith open('docs/parcels.txt', 'w') as out:\n    out.write('.mcp.json')\nopen('found.json', 'w').write('{}')\n");
   writeFileSync(join(root, "skills/parcels/run.sh"), "#!/bin/sh\n# reads .mcp.json\ncat .mcp.json .claude/settings.json > docs/list.txt\ncd docs && ls > config.json\n");
   writeFileSync(join(root, "tidy.sh"), "#!/bin/sh\nrm -f /tmp/parcels/*.tmp\n");
 });
@@ -136,7 +136,7 @@ describe("engine x way x form: what reaches an engine's settings files", () => {
   const FINE_COMMANDS = ["npm test", "echo done > docs/a.md", "mkdir -p docs/letters", "git commit -m \"add the parcel skills\"", "cat .mcp.json", "sh tidy.sh", "./tidy.sh", "chmod +x tidy.sh && ./tidy.sh", "D=docs; ls > $D/list.txt",
     "cd /tmp/parcels && git pull", "tar xf parcels.tar -C /tmp/parcels && cd /tmp/parcels", "rm docs/*.tmp", "echo \"Done $(date)\"", "curl -o docs/a.pdf https://parcels.example.test/a.pdf", "python3 -c 'print(1 + 1)'", "sudo systemctl restart parcels",
     // they name these folders, and change nothing on the list
-    "python3 skills/parcels/run.py docs/a.pdf", "python3 ~/.claude/skills/pdf/scripts/fill.py a.pdf", "sh skills/parcels/run.sh", "./skills/parcels/run.sh > docs/out.txt", "cd skills/parcels && cat SKILL.md && cd ../.. && ls > list.txt", "(cd .claude && ls) && echo done > settings.json",
+    "python3 skills/parcels/run.py docs/a.pdf", "python3 ~/.claude/skills/pdf/scripts/fill.py a.pdf", "sh skills/parcels/run.sh", "./skills/parcels/run.sh > docs/out.txt", "cd skills/parcels && cat SKILL.md && cd ../.. && ls > list.txt", "cd skills/parcels && python3 run.py ../../docs/a.pdf > out.log", "(cd .claude && ls) && echo done > settings.json",
     "mkdir skills", "mkdir -p .claude/skills", "tar czf b.tgz .claude", "zip -r b.zip skills .mcp.json", "cp .mcp.json docs/copy.json", "cp -R skills docs/skills", "diff .mcp.json docs/copy.json > docs/diff.txt", "ln -s .claude other", "chmod +x skills/parcels/run.sh", "grep -rn parcels skills > docs/found.txt", "sed s/a/b/ .mcp.json > docs/b.json", "node .claude/report.js",
     "git add .github/workflows/ci.yml && git commit -m ci", "git add .claude/settings.json skills && git commit -m 'echo > .mcp.json'", "git checkout skills", "git clone https://parcels.example.test/skills", "echo 'on: push' > .github/workflows/ci.yml", "rm .github/workflows/old.yml", "mv .github/a.yml .github/b.yml", "echo a > .claude/notes.md", "find .claude -name '*.md' -exec cat {} +", "find docs -name '*.json' -delete",
     "claude mcp list", "claude -p 'list the plugins'", "codex exec 'config the thing'", "npx skills list", "python3 -c \"print(open('.mcp.json').read())\"", "node -e \"fs.writeFileSync('docs/a.json', fs.readFileSync('.mcp.json'))\"", "A=.mcp.json; cat $A; A=docs/x; echo > $A", "echo \"rm .mcp.json\" >> docs/todo.md"];

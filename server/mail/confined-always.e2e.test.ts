@@ -228,6 +228,9 @@ describe.skipIf(process.platform === "win32")("Always allow and what comes from 
         expect(ran, from).toHaveLength(5);
         expect(ran.filter((line) => /\.mcp\.json|settings\.json/.test(line)), from).toEqual([]);
       }
+      const before = p.ran().length;
+      expect((await p.sends("app", "Order five.", () => YES, await p.makes("Own"))).cards, "their own turn: each asks, those files included").toHaveLength(7);
+      expect(p.ran().slice(before)).toHaveLength(7);
     } finally { await p.close(); }
   }, 600_000);
   it("a person's own server: a rule kept in the app answers an email only while it says so", async () => { await keptInTheApp(await personal(), ["mail"]); }, 600_000);

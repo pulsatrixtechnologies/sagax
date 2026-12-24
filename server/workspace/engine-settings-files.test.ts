@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -18,6 +18,12 @@ describe("the settings files of an engine", () => {
   });
   it.each(["notes.txt", "docs/skills/list.md", "docs/SKILL.md", "docs/a.md", "claude/settings.json", "mcp.json", "MEMORY.md", ".github/workflows/ci.yml", ".github/ISSUE_TEMPLATE/a.md", ".vscode/settings.json", ".env", ".claude/notes.md", ".claude/projects/a/b.jsonl", ".codex/auth.json"])("%s is not", (path) => {
     expect(engineSettingsAt(path, BOT)).toBeNull();
+  });
+  it("what a skill's work leaves in its folder is not, unless the skill holds it", () => {
+    mkdirSync(join(root, "skills/pdf"), { recursive: true });
+    writeFileSync(join(root, "skills/pdf/letter.docx"), "");
+    for (const path of ["skills/pdf/out.pdf", ".claude/skills/pdf/report.txt"]) expect(engineSettingsAt(path, BOT), path).toBeNull();
+    for (const path of ["skills/pdf/letter.docx", "skills/pdf/run.py", "skills/pdf/SKILL.md", "skills/out.pdf"]) expect(engineSettingsAt(path, BOT), path).toBe("file");
   });
   it("an engine's own folder holds them", () => {
     for (const path of [".claude", ".codex", ".config/opencode", "notes"]) expect(engineSettingsAt(path, BOT), path).toBe("folder");

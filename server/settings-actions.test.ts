@@ -1233,7 +1233,7 @@ describe("sagax_settings: reads a routine makes of a whole family (#3126)", () =
 
   it("whether a rule answers by email or text waits on a card that says it in words, and runs at once only on the person's own words for it [M-20261224-016]", async () => {
     const primary = { botId: "b1", botName: "Scout", messageId: "m1" };
-    const set = async (key: string, personAsked?: () => unknown, language = "en") => {
+    const set = async (key: string, personAsked?: SettingsActionDeps["personAsked"], language = "en") => {
       const h = harness({ mode: "full", language: () => language, ruleText: () => "Read the parcel list", ...(personAsked ? { personAsked } : {}) });
       const answer = await h.call({ action: "set", key, target: "rule-1", value: { outside: true }, ...(personAsked ? { quote: "Change the parcel list rule" } : {}) });
       return { effect: h.planned[0]!.effect, summary: h.planned[0]!.summary, kept: h.planned[0]!.rule!.description, status: answer.status };

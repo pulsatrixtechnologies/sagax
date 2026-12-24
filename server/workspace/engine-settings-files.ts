@@ -11,8 +11,9 @@
  *   folder), at its top or one folder down: the files of SETTINGS and the folders of PARTS, whole;
  * - the `skills` folder of the bot, the data folder's `config.json`, and there the skills kept for others (`SKILL.md` of
  *   another bot, of the library, of a plugin; a person's own, whole).
- * A folder of another name (`.github`, `.vscode`), and any other file of an engine's folder, is not on it. */
-import { realpathSync } from "node:fs";
+ * A folder of another name (`.github`, `.vscode`), any other file of an engine's folder, and a new document a skill's work
+ * leaves in its own folder (OUTPUTS), are not on it. */
+import { existsSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join, relative, resolve, sep } from "node:path";
 
@@ -33,6 +34,8 @@ const SETTINGS = [
 /** Its folders that hold what it starts. */
 const PARTS = ["skills", "plugins", "plugin", "extensions", "commands", "agents", "hooks"];
 const SKILLS = "skills";
+/** What a skill makes, not what it is made of; one the skill already holds may be its template. */
+const OUTPUTS = /\.(?:txt|log|csv|tsv|pdf|docx|xlsx|pptx|png|jpe?g|gif|svg|webp|mp[34]|wav|zip|out|tmp)$/;
 /** Folders of the data folder where skills are kept for others. */
 const KEPT_SKILLS = new Set(["workspaces", "skills-library", "skill-state", "bot-plugins", "capability-plugins"]);
 /** The names a pattern may match: hidden ones anywhere, and those of an engine's folder. */
@@ -70,6 +73,7 @@ export function engineSettingsAt(path: string, botId: string, from = workspaceDi
     if (ANYWHERE.includes(parts.at(-1)!)) return "file";
     const below = (base: string): string[] => { const rest = relative(base.toLowerCase(), file.toLowerCase()).split(sep).map(plain); return rest[0] === ".." ? [] : rest; };
     const kept = below(data);
+    if (OUTPUTS.test(parts.at(-1)!) && parts.lastIndexOf(SKILLS) >= 0 && parts.length > parts.lastIndexOf(SKILLS) + 2 && !existsSync(file)) continue;
     if (below(own)[0] === SKILLS || (kept.length === 1 && kept[0] === "config.json")) return "file";
     if (parts.at(-1) === "skill.md" && KEPT_SKILLS.has(kept[0]!) && (kept[0] !== "workspaces" || kept[2] === SKILLS)) return "file";
     if (kept[0] === "principals" && kept[2] === "capability-skills") return "file";

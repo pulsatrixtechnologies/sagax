@@ -130,6 +130,22 @@ export function ApprovalLineHead({ title, who, summary, risk, command, tool, fac
   onJump: () => void;
 }) {
   const line = summary?.trim();
+  // overlay scrollbars hide at rest: the last line fades while more waits below
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  useLayoutEffect(() => {
+    const node = contentRef.current;
+    if (!node) return;
+    const read = () => setMore(node.scrollTop + node.clientHeight < node.scrollHeight - 1);
+    read();
+    node.addEventListener("scroll", read, { passive: true });
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(read) : null;
+    observer?.observe(node);
+    return () => {
+      node.removeEventListener("scroll", read);
+      observer?.disconnect();
+    };
+  });
   return (
     <div className="flex min-w-0 items-start gap-2" data-approval-line-head="">
       <span aria-hidden="true" className="flex h-5 shrink-0 items-center text-accent-text">
@@ -148,7 +164,7 @@ export function ApprovalLineHead({ title, who, summary, risk, command, tool, fac
           </span>
         </div>
         {Boolean(line || command || tool || facts?.length) && (
-          <div className="max-h-[min(7.5rem,18dvh)] min-w-0 overflow-y-auto overscroll-contain break-words" data-approval-line-content="">
+          <div ref={contentRef} data-more={more ? "below" : undefined} className="menu-scroll max-h-[min(7.5rem,18dvh)] min-w-0 overflow-y-auto overscroll-contain break-words" data-approval-line-content="">
             {line && <div data-approval-summary="">{line}<CardRecordRefs text={line} /></div>}
             {command && <code className="block min-w-0 whitespace-pre-wrap break-all font-mono text-[12px]" data-approval-command="">{command}</code>}
             {command && <CardRecordRefs text={command} className="flex flex-wrap items-center gap-1" />}

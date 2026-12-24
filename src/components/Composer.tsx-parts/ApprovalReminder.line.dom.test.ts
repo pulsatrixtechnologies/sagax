@@ -206,6 +206,17 @@ describe("the floating approval in the grok layout", () => {
     expect(floating()!.textContent).toContain(body);
   });
 
+  it("fades the last line while more of the content waits below", async () => {
+    const tall = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(400);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(120);
+    ask({ tool: "mcp__files__write_file", subtitle: "Write the report", toolInput: JSON.stringify({ content: "one\ntwo" }) });
+    await mount();
+    expect(content().getAttribute("data-more")).toBe("below");
+    tall.mockReturnValue(120);
+    act(() => { content().dispatchEvent(new Event("scroll")); });
+    expect(content().hasAttribute("data-more")).toBe(false);
+  });
+
   it("says an automatic review runs", async () => {
     ask({ tool: "Bash", subtitle: "npm test", toolInput: undefined, reviewing: true });
     await mount();

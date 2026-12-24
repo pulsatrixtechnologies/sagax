@@ -9,6 +9,7 @@
  * and the card show without a press. Synthetic data only.
  * Headless Chrome, own Vite port (never 5173).
  * Usage: node scripts/capture/approval-line.mjs --out DIR [--tag before|after] [--port N]
+ *        [--only case,case] [--layouts-only] [--line-only]
  */
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -22,7 +23,8 @@ const outDir = resolve(arg("--out") ?? join(root, "output", "approval-line"));
 const tag = arg("--tag") ?? "after";
 const port = Number(arg("--port") ?? 5423);
 if (port === 5173) throw new Error("port 5173 is never used");
-const CASES = ["command", "flags", "parallel", "email", "write", "reviewing", "record", "recordCommand", "secret", "skill", "routine", "profile", "review", "rule"];
+const ALL_CASES = ["command", "flags", "parallel", "email", "write", "reviewing", "record", "recordCommand", "secret", "skill", "routine", "profile", "review", "rule"];
+const CASES = arg("--only")?.split(",") ?? ALL_CASES;
 const skins = [{ id: "daylight", label: "light" }, { id: "midnight", label: "dark" }];
 const widths = [{ width: 390, height: 844 }, { width: 390, height: 667 }, { width: 320, height: 568 }, { width: 1440, height: 900 }];
 let hidden = 0;
@@ -45,6 +47,8 @@ try {
     page.on("pageerror", (error) => console.log(`page error ${query.case}: ${error.message}`));
     await page.goto(`${base}?${new URLSearchParams({ ...query, width: String(width), height: String(height) })}`, { waitUntil: "load" });
     await page.waitForSelector("[data-shot='chat']", { timeout: 90_000 });
+    // a first load may still be bundling: wait for the floating copy too
+    await page.waitForSelector("[data-approval-fallback]", { timeout: 30_000 }).catch(() => {});
     await page.evaluate(() => { const scroller = document.querySelector("[data-virtual-root]"); scroller.scrollTop = scroller.scrollHeight; });
     await page.waitForTimeout(700);
     await page.evaluate(() => document.fonts.ready);
@@ -83,7 +87,7 @@ try {
     await page.screenshot({ path: join(outDir, `${tag}-${name}-${width}x${height}-${skins.find((skin) => skin.id === query.skin).label}.png`) });
     await context.close();
   };
-  for (const { width, height } of widths) {
+  for (const { width, height } of process.argv.includes("--layouts-only") ? [] : widths) {
     for (const skin of skins) {
       const query = (extra) => ({ lang: "fr", skin: skin.id, ...extra });
       for (const which of CASES) await shot(query({ case: which }), width, height, which);
@@ -107,7 +111,7 @@ try {
   }
   // the other layouts must not move by a pixel: hashed here, compared by the caller
   const hashes = [];
-  for (const layout of ["sagax", "claude", "dots", "duet"]) {
+  for (const layout of process.argv.includes("--line-only") ? [] : ["sagax", "claude", "dots", "duet"]) {
     for (const which of CASES) {
       for (const { width, height } of [widths[0], widths.at(-1)]) {
         for (const skin of skins) {

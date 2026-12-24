@@ -75,18 +75,18 @@ export function settle(saved: KnownDevices, now: number, rules: DeviceRules): Kn
   let known: KnownDevices = {
     ...saved,
     devices: saved.devices.map((device) => ({ ...device, since: past(device.since), ...(device.out ? { out: { ...device.out, at: past(device.out.at) } } : {}) })),
-    sheets: saved.sheets.map((sheet) => ({ ...sheet, since: past(sheet.since), ...(sheet.replacedAt === undefined ? {} : { replacedAt: past(sheet.replacedAt) }), ...(sheet.out ? { out: { ...sheet.out, at: past(sheet.out.at) } } : {}) })),
+    sheets: saved.sheets.map((sheet) => ({ ...sheet, since: past(sheet.since), ...(sheet.replaced ? { replaced: { ...sheet.replaced, at: past(sheet.replaced.at) } } : {}), ...(sheet.out ? { out: { ...sheet.out, at: past(sheet.out.at) } } : {}) })),
   };
   while (!known.disputed) {
     const alone = needsSecond(known, rules);
     const deviceDue = ({ out, fresh, since }: KnownDevice) => (out ? (alone && out.rank === 1 ? Infinity : out.at + life) : fresh && !alone ? since + life : Infinity);
-    const sheetDue = ({ out, by, backed, since, replacedAt }: KnownSheet) => {
+    const sheetDue = ({ out, by, backed, since, replaced }: KnownSheet) => {
       if (out) return alone && out.rank === 1 ? Infinity : out.at + life;
-      return Math.min(by && (backed || !alone) ? since + life : Infinity, replacedAt === undefined ? Infinity : replacedAt + life);
+      return Math.min(by && (backed || !alone) ? since + life : Infinity, replaced ? replaced.at + life : Infinity);
     };
     const due = Math.min(...known.devices.map(deviceDue), ...known.sheets.map(sheetDue));
     if (due > now) break;
-    const ended = known.sheets.filter((sheet) => sheetDue(sheet) === due && (sheet.out || (sheet.replacedAt !== undefined && sheet.replacedAt + life === due)));
+    const ended = known.sheets.filter((sheet) => sheetDue(sheet) === due && (sheet.out || (sheet.replaced && sheet.replaced.at + life === due)));
     known = {
       ...known,
       devices: known.devices.filter((device) => !device.out || deviceDue(device) !== due).map((device) => (deviceDue(device) === due ? { id: device.id, order: device.order, since: device.since } : device)),
@@ -121,7 +121,7 @@ function putOut(devices: readonly KnownDevice[], which: (device: KnownDevice) =>
   });
 }
 
-/** A new sheet falls with the devices that named it, unless the list in force
+/** A new sheet falls with any of the devices that named it, unless the list in force
  * names it again: then it is new again, from that list's makers. */
 function sheetsAfter(known: KnownDevices, next: DeviceList | undefined, makers: Makers, order: number, now: number): KnownSheet[] {
   // a device is never a sheet, whatever a list says: it keeps its own part
@@ -131,16 +131,19 @@ function sheetsAfter(known: KnownDevices, next: DeviceList | undefined, makers: 
     return device ? device.out : { at: now, rank: 1, by: makers.ids };
   };
   const backed = makers.pairOrder === undefined ? {} : { backed: true as const };
-  let sheets = known.sheets.map((sheet): KnownSheet => {
-    const outs = sheet.out || !sheet.by ? [] : sheet.by.map(outOf);
-    const fell = sheet.out ?? (outs.length && outs.every((out) => out !== undefined) ? { at: now, rank: Math.max(...outs.map((out) => out!.rank)) as 1 | 2, by: makers.ids } : undefined);
+  let sheets = known.sheets.map((saved): KnownSheet => {
+    // whoever named another sheet in its place had to stay for the whole window
+    const { replaced: said, ...rest } = saved;
+    const sheet: KnownSheet = said && !said.by.some(outOf) ? saved : rest;
+    const gone = sheet.by?.map(outOf).find((out) => out !== undefined);
+    const fell = sheet.out ?? (gone && { at: now, rank: gone.rank, by: makers.ids });
     if (sheet.id !== named) {
-      const replaced = named !== undefined && sheet.replacedAt === undefined && outranks(makers, sheet);
-      return { ...sheet, ...(fell ? { out: fell } : {}), ...(replaced ? { replacedAt: now } : {}) };
+      const replaced = !sheet.replaced && named !== undefined && outranks(makers, sheet);
+      return { ...sheet, ...(fell ? { out: fell } : {}), ...(replaced ? { replaced: { at: now, by: makers.ids } } : {}) };
     }
     if (fell) return { id: sheet.id, order, since: now, by: makers.ids, ...backed, ...(sheet.usedAt === undefined ? {} : { usedAt: sheet.usedAt }) };
     if (makers.pairOrder === undefined) return sheet;
-    const { replacedAt: _replacedAt, ...kept } = sheet;
+    const { replaced: _replaced, ...kept } = sheet;
     return sheet.by ? { ...kept, by: makers.ids, ...backed } : kept;
   });
   if (named !== undefined && !sheets.some((sheet) => sheet.id === named)) {
@@ -186,13 +189,13 @@ function applySheet(known: KnownDevices, signed: SignedDeviceList, now: number, 
   // A new sheet says no more than the device that named it.
   if (known.disputed) return { known, reason: "disputed", sides: known.disputed.sides };
   if (sheet.out) return sheet.out.rank === 1 ? dispute(known, 1, sheet.out.by, sheet.by.map((id) => ({ id }))) : { known, reason: "removed", sides: sheet.out.by };
-  // From then on it answers with the devices it brought in. Without any, it
+  // From then on it answers with the first device it brought in. Without any, it
   // stays with those that named it: a list cannot hand it to somebody else.
-  const brought = idsOf(list).filter((id) => !known.removed.includes(id) && !known.devices.some((device) => device.id === id));
-  const next = enforce(known, signed, { ids: union(brought, sheet.by) }, now, rules);
+  const brought = idsOf(list).find((id) => !known.removed.includes(id) && !known.devices.some((device) => device.id === id));
+  const next = enforce(known, signed, { ids: union(brought ? [brought] : [], sheet.by) }, now, rules);
   return { known: { ...next, sheets: next.sheets.map((entry) => {
     if (entry.id !== sheet.id) return entry;
-    return { ...sheet, ...(brought.length ? { by: brought } : {}), usedAt: list.version };
+    return { ...sheet, ...(brought ? { by: [brought] } : {}), usedAt: list.version };
   }) } };
 }
 

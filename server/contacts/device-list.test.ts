@@ -157,6 +157,23 @@ describe("a stolen computer that signs in the person's name", () => {
     expect(refused(read(back, bySheet(other, clock + 1, [stolen])))).toBe("unknown_signer");
   });
 
+  it("is out when the person removes it, though a device it added had removed it by name", () => {
+    // the person knows nothing of the other one: their answer closes it, and says whom to name
+    const start = take(undefined, by(mac, NOW, [mac, stolen]));
+    const held = take(start, by(stolen, NOW + 1, [mac, stolen, other]), by(other, NOW + 2, [other], { removed: [mac, stolen] }));
+    expect(verdict(held, other)).toBe("ok");
+    const answer = read(held, by(mac, NOW + 3, [mac], { removed: [stolen] }));
+    expect(receiptOf(answer)).toMatchObject({ refused: "disputed", sides: [mac.id, other.id] });
+    expect(verdict(answer.known!, other)).toBe("disputed");
+  });
+
+  it("does not count for two by signing twice", () => {
+    const start = take(undefined, by(mac, NOW, [mac, stolen], { recovery: sheet }));
+    const twice = by(stolen, NOW + 1, [stolen], { removed: [mac] });
+    const held = take(start, { ...twice, second: { device: stolen.id, signature: twice.signerSignature } });
+    expect(refused(read(held, by(mac, NOW + 2, [mac], { removed: [stolen] })))).toBe("disputed");
+  });
+
   it("loses to the sheet at once, without a word from another device, even with a sheet of its own", () => {
     const start = take(undefined, by(mac, NOW, [mac, stolen], { recovery: sheet }));
     const held = take(start, by(stolen, NOW + 1, [mac, stolen], { recovery: other }), bySheet(other, NOW + CLOCK_SKEW_MS, [stolen]));

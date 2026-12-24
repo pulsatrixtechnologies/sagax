@@ -77,9 +77,9 @@ const hostile = (signers: string[], sheets: string[] = [FALSE_SHEET, FALSE_SHEET
 type Step = { wait: number; signer: string; second: string | undefined; listed: string[]; removed: string[]; recovery: string | undefined; off: number; sheet: string | undefined };
 function publish({ signer, second, listed, removed, recovery, off, sheet }: Step, now: number): SignedDeviceList {
   if (sheet) return bySheet(sheet, now + off, listed.length ? listed : [signer]);
-  const two = second !== undefined && second !== signer;
-  const devices = [...new Set([signer, ...(two ? [second] : []), ...listed])];
-  return made(signer, now + off, devices, { removed, ...(recovery && !devices.includes(recovery) ? { recovery } : {}), ...(two ? { second } : {}) });
+  // a device may sign twice, or a sheet be named after a device: neither counts
+  const devices = [...new Set([signer, ...(second ? [second] : []), ...listed])];
+  return made(signer, now + off, devices, { removed, ...(recovery ? { recovery } : {}), ...(second ? { second } : {}) });
 }
 const steps = (signers: string[], sheets?: string[], pairs?: string[]) => fc.array(hostile(signers, sheets, pairs), { minLength: 1, maxLength: 12 });
 
@@ -193,18 +193,23 @@ describe("2. the right to answer", () => {
 });
 
 describe("3. the window does not slide", () => {
-  const own = fc.array(fc.record({ wait: fc.integer({ min: 0, max: 9 * DAY }), add: fc.boolean(), recovery: fc.constantFrom(SHEET, SHEET2) }), { maxLength: 12 });
+  const own = fc.array(fc.record({ wait: fc.integer({ min: 0, max: 9 * DAY }), add: fc.boolean(), two: fc.boolean(), recovery: fc.constantFrom(SHEET, SHEET2) }), { maxLength: 12 });
   it("a removed computer has one window from the first removal, whatever the person changes meanwhile", () => {
-    fc.assert(fc.property(rulesOf.map((rules) => ({ ...rules, renewalNeedsSecondDevice: false })), own, steps([LOST], []), fc.boolean(), (rules, changes, late, paired) => {
-      const contact = new Contact(rules, first([MAC, PHONE, LOST]));
+    fc.assert(fc.property(rulesOf.map((rules) => ({ ...rules, renewalNeedsSecondDevice: false })), own, steps([LOST, LOST2], []), fc.boolean(), (rules, changes, late, first2) => {
+      const contact = new Contact(rules, first([MAC, PHONE, LOST, LOST2]));
       const devices = [MAC, PHONE];
-      const renew = (recovery: string) => contact.give(made(MAC, contact.clock, [...devices], { removed: [LOST], recovery, ...(paired ? { second: PHONE } : {}) }));
+      let paired = first2;
+      const renew = (recovery: string) => contact.give(made(MAC, contact.clock, [...devices], { removed: [LOST, LOST2], recovery, ...(paired ? { second: PHONE } : {}) }));
       renew(SHEET);
       const end = contact.clock + rules.deviceLifeMs;
-      changes.forEach(({ wait, add, recovery }, at) => {
+      changes.forEach(({ wait, add, two, recovery }, at) => {
         contact.clock += wait;
         if (add) devices.push(key(`added${at}`));
+        // confirmed by two at some point: still the same window
+        paired ||= two;
         renew(recovery);
+        const both = contact.fork().give(made(LOST, contact.clock, [LOST, LOST2], { removed: [MAC, PHONE], second: LOST2 }));
+        expect(both.reason === "removed").toBe(contact.clock >= end);
         // the same answer: open before the end when one device removed it, never after
         const answer = contact.fork();
         const { reason } = answer.give(made(LOST, contact.clock, [LOST], { removed: [MAC] }));
@@ -213,7 +218,7 @@ describe("3. the window does not slide", () => {
       contact.clock = Math.max(contact.clock, end);
       renew(SHEET);
       for (const step of late) {
-        const signed = { ...publish(step, contact.clock), second: undefined };
+        const signed = publish(step, contact.clock);
         const { known } = contact;
         contact.give(signed);
         expect(contact.known).toEqual(known);
@@ -260,6 +265,24 @@ describe("4. the recovery sheet", () => {
         probe(contact, lost, after);
       }
     }), run(4000, 10249));
+  });
+
+  it("outlasts two lost computers once the person answered them in time, whatever they named", () => {
+    const lost = [LOST, LOST2, FRIEND, FRIEND2];
+    fc.assert(fc.property(rulesOf, steps(lost), steps(lost), fc.boolean(), (rules, before, after, two) => {
+      const contact = new Contact(rules, first([MAC, PHONE, LOST, LOST2]));
+      for (const step of before) {
+        contact.give(publish({ ...step, sheet: undefined }, contact.clock));
+        contact.clock += 1;
+      }
+      const { disputed } = contact.known!;
+      const had = contact.ok([MAC]).length;
+      contact.give(made(MAC, contact.clock, [MAC, PHONE], { removed: lost, recovery: SHEET, ...(two ? { second: PHONE } : {}) }));
+      if (!two && !disputed && !had && contact.known!.disputed === undefined) return; // two put it out, one answered
+      probe(contact, lost, after);
+      contact.clock += 400 * DAY;
+      probe(contact, lost, after);
+    }), run(3000, 10255));
   });
 
   it("is replaced by two devices as old as it after a window, never by one or by younger ones", () => {

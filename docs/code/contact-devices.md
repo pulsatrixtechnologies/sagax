@@ -26,7 +26,7 @@ A device is, for one contact:
 - **gone**: out for a whole window. Nothing it signs counts.
 
 A recovery sheet is new or settled in the same way. A new sheet speaks as the
-one device that printed it, and falls with the devices that named it. A settled
+one device that printed it, and falls when a device that named it is put out. A settled
 sheet speaks above every device.
 
 The whole list is **in force**, or **disputed**: then no device is accepted.
@@ -36,7 +36,7 @@ The whole list is **in force**, or **disputed**: then no device is accepted.
 | Who signs | May do | Is answered by |
 |---|---|---|
 | One device in force | renew, add, remove, name a new sheet | one device it put out: disputed |
-| Two settled devices together | the same; end a dispute; bring back a device removed by the one they remove; replace a sheet no older than either of them, one window later | two settled devices they put out: disputed |
+| Two settled devices together | the same; end a dispute; bring back a device removed by the one they remove; replace a sheet no older than either of them, one window later, if neither was put out meanwhile | two settled devices they put out: disputed |
 | A settled sheet | start over with the devices it lists | an older settled sheet |
 
 Two devices count as two only against devices this contact has known for no
@@ -94,6 +94,10 @@ Tested on random sequences in `server/contacts/device-rules.property.test.ts`.
 - Give one device the last word against two as old as it. It takes the sheet, or
   another two.
 - Name for its owner a device they never heard of. The answer does (`sides`).
+- Know what came before the first list a contact saw: everything on it counts as
+  known for the same time.
+- Tell a computer that never heard it was removed from one that answers, when its
+  list names a device removed within the window. It opens a dispute all the same.
 - Replace a lost sheet with one device. A new sheet works beside the old one,
   which stays good until two devices as old as it replace it, or the codes are
   compared again. Using a sheet cancels the ones this contact learned after it.

@@ -41,7 +41,7 @@ const out = z.object({ at, rank: z.union([z.literal(1), z.literal(2)]), by: z.ar
 export const knownDevicesSchema = z.object({
   signed: signedDeviceListSchema,
   devices: z.array(z.object({ id: keyId, order: at, since: at, fresh: z.literal(true).optional(), out: out.optional() })),
-  sheets: z.array(z.object({ id: keyId, order: at, since: at, by: z.array(keyId).optional(), backed: z.literal(true).optional(), usedAt: at.optional(), replacedAt: at.optional(), out: out.optional() })),
+  sheets: z.array(z.object({ id: keyId, order: at, since: at, by: z.array(keyId).optional(), backed: z.literal(true).optional(), usedAt: at.optional(), replaced: z.object({ at, by: z.array(keyId) }).optional(), out: out.optional() })),
   removed: z.array(keyId),
   confirmedAt: at,
   disputed: z.object({ rank: z.union([z.literal(1), z.literal(2)]), sides: z.array(keyId) }).optional(),

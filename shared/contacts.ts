@@ -184,8 +184,9 @@ export interface KnownSheet {
   backed?: true;
   /** Version of the last list it made: an older one is a copy. */
   usedAt?: number;
-  /** Two devices named another sheet in its place: it ends one window later. */
-  replacedAt?: number;
+  /** Two devices named another sheet in its place: it ends one window later,
+   * unless one of them is put out meanwhile. */
+  replaced?: { at: number; by: string[] };
   out?: DeviceOut;
 }
 

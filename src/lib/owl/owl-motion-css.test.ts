@@ -20,8 +20,8 @@ const numbers = (text: string) => [...text.matchAll(/-?[\d.]+/g)].map((match) =>
 
 describe("the owl's motions in CSS match its pose (#3624)", () => {
   it("lasts what the pose's cycles last", () => {
-    // in steps (#10188), not on every frame of the screen
-    expect(css).toMatch(/svg\[data-owl-motion="breath"\] \{\s*(?:\/\*[\s\S]*?\*\/\s*)?animation: owl-breathe 3\.4s steps\(2, end\)/);
+    // continuous: the cost of #10188 was the blurred filter, gone with the still shadow
+    expect(css).toMatch(/svg\[data-owl-motion="breath"\] \{\s*(?:\/\*[\s\S]*?\*\/\s*)?animation: owl-breathe 3\.4s linear/);
     expect(OWL_BREATH_PERIOD_S).toBe(3.4);
     expect(css).toMatch(/owl-working-bounce calc\(1s \/ 6\) linear/);
     expect(css).toMatch(/owl-working-wing calc\(1s \/ 6\) linear/);

@@ -196,6 +196,21 @@ function opensNewRequest({ read, line, index }: Opening, turn: any): boolean {
 export const openingChanges = (line: Record<string, unknown>, opening: Record<string, unknown>): boolean =>
   Object.keys(opening).some((field) => line[field] !== opening[field]);
 
+/** The turn under way there works for a line nothing proves the sender of, whatever its conversation says of it (a
+ * room's turn, a hand-off's): start-turn-prepare-claim.ts and group-member-turn-prepare.ts write it. */
+function runningUnproven(host: Host, threadId: string): string | undefined {
+  const running = host.unprovenTurns?.get(threadId);
+  return running && host.guestDrivenTurns?.get(threadId) === running.generation ? running.source : undefined;
+}
+
+/** The lines since the last ordinary turn opened, and the verdict the conversation was opened with when none ever did. */
+function sinceOrdinary(host: Host, threadId: string, read: Read): { lines: any[]; openedBy?: ConfinedBy } {
+  const ordinary = read.path.findLastIndex((message) => message.confinedOpening === false);
+  const owner = ordinary < 0 ? host.store.botByThread(threadId) : undefined;
+  const task = owner ? host.store.taskByThread(owner.id, threadId) : undefined;
+  return { lines: read.path.slice(ordinary + 1), openedBy: task?.parallelOf?.confined ?? task?.openedBy?.confined };
+}
+
 export function createBotmailConfined(getHost: () => Host): any {
 /** What a confined turn shows is being written (botmailConfined.shownFor), and the conversation it comes from: one
  * write, no wait. */
@@ -267,13 +282,6 @@ function confined(threadId: string, besides?: { id: string } | null, turn?: any,
   }
 }
 
-/** The turn under way there works for a line nothing proves the sender of, whatever its conversation says of it (a
- * room's turn, a hand-off's): start-turn-prepare-claim.ts and group-member-turn-prepare.ts write it. */
-function runningUnproven(host: Host, threadId: string): string | undefined {
-  const running = host.unprovenTurns?.get(threadId);
-  return running && host.guestDrivenTurns?.get(threadId) === running.generation ? running.source : undefined;
-}
-
 /** Where the request that work answers came from, when nothing proves the sender of it: the line that opened the root of
  * that hand-off, however deep. */
 function handedOn(nodeId: string | undefined): string | null {
@@ -298,14 +306,6 @@ function unprovenBy(threadId: string, turn?: any, text?: string): string | null 
   } catch {
     return "unknown";
   }
-}
-
-/** The lines since the last ordinary turn opened, and the verdict the conversation was opened with when none ever did. */
-function sinceOrdinary(host: Host, threadId: string, read: Read): { lines: any[]; openedBy?: ConfinedBy } {
-  const ordinary = read.path.findLastIndex((message) => message.confinedOpening === false);
-  const owner = ordinary < 0 ? host.store.botByThread(threadId) : undefined;
-  const task = owner ? host.store.taskByThread(owner.id, threadId) : undefined;
-  return { lines: read.path.slice(ordinary + 1), openedBy: task?.parallelOf?.confined ?? task?.openedBy?.confined };
 }
 
 /** Whether an email's rule holds there too: its run is at work, its card waits or was answered, or it opened one of the

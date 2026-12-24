@@ -40,6 +40,9 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
   const [invitation, setInvitation] = useState<string | null>(null);
   const [aspect, setAspect] = useState<number | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
+  // The session the viewer is on now: a renewal replaces it, and the card's
+  // own actions (Stop, the shared choice) follow this identity, not the prop.
+  const [targetId, setTargetId] = useState<string | undefined>(sessionId);
   // The caps the server agreed to after the handshake; hidden until they land.
   const [caps, setCaps] = useState<readonly string[]>([]);
   const capsRef = useRef(caps);
@@ -105,6 +108,9 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
     targetRef.current = target;
     const controller = new AbortController();
     const { signal } = controller;
+    // The person's Reopen gesture outlives a status ask that fails on its
+    // own: it stays until the replacement POST has been attempted.
+    let reopenIntent = reopen;
     let delay = 250;
     let deadline: ReturnType<typeof setTimeout> | undefined;
     let retry: ReturnType<typeof setTimeout> | undefined;
@@ -144,9 +150,16 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
       async function attempt() {
         if (signal.aborted) return;
         if (Date.now() >= until) return finish(true);
-        const result = await checkControlTarget(target, signal, immediate && reopen);
+        const before = target.id;
+        const result = await checkControlTarget(target, signal, reopenIntent);
         if (signal.aborted) return;
         if (Date.now() >= until) return finish(true);
+        if (target.id !== before) {
+          // The replacement landed: its identity is the one this hook and
+          // its owner act on from now on; the gesture is spent.
+          setTargetId(target.id);
+          reopenIntent = false;
+        }
         setInvitation(target.invitation ?? null);
         if (result === "retry") reconnect();
         else if (result === "ready") connect();
@@ -236,6 +249,7 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
   useEffect(() => {
     setError(null);
     setAspect(undefined);
+    setTargetId(sessionId);
     if (live && sessionId) start();
     return () => { stop(); targetRef.current = null; };
   }, [botId, live, sessionId, start, stop]);
@@ -341,6 +355,8 @@ export function useRemoteControl(botId: string, sessionId: string | undefined, o
     caps,
     frameUrl,
     invitation,
+    // the session this viewer is on now (a renewal replaces it)
+    sessionId: targetId,
     frameTime: frameTime.current,
     aspect,
     error,

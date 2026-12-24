@@ -106,6 +106,10 @@ function refusesEngineSettings(event: any, asker: any, host: any): boolean {
 function unprovenCall(host: any, threadId: string, guestDriven: boolean): { unprovenBy: string | null; askedBy: string | null; notTheirs: boolean } {
   return { unprovenBy: host.botmailConfined.unprovenBy?.(threadId) ?? null, askedBy: host.botmailConfined.askedBy?.(threadId) ?? null, notTheirs: guestDriven && host.botmailConfined.cards?.(threadId) !== true };
 }
+/** What a rule kept on that card is made from: the tool, and its call as it was told. */
+const ruleCall = (event: any, tool: string) => ({
+  tool, ...(typeof event.input === "string" ? { input: event.input } : {}), ...(event.command?.command ? { command: event.command.command } : {}), ...(event.command?.cwd ? { cwd: event.command.cwd } : {}),
+});
 /** Such a turn asks for every built-in: a read of a file in its own folder is no action to confirm; a command is. */
 const readsOwnFolder = (event: any): boolean => event.launchFolderRead === true && !event.command;
 
@@ -834,19 +838,7 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
       // meet: a rule in words that asks first, or the organization's switch off
       const holdsBeforeAsk = alwaysAllowHolds({ customDecision, ownSandbox: ownSandboxCall });
       const ownerRuleCandidate0 = holdsBeforeAsk && ((owner?.kind === "card" && owner.reason !== "admin") || (strictCall && !baseVerdict?.approve))
-        ? askedBy !== null ? unprovenRuleCandidate({
-          tool: ownerTool,
-          ...(typeof event.input === "string" ? { input: event.input } : {}),
-          ...(event.command?.command ? { command: event.command.command } : {}),
-          ...(event.command?.cwd ? { cwd: event.command.cwd } : {}),
-          ...(event.inputDigest ? { inputDigest: event.inputDigest } : {})
-        }, askedBy, host.serverApprovalWords(host.languageOfPerson(cardAnswerer))) : cardRuleCandidate({
-          tool: ownerTool,
-          ...(typeof event.input === "string" ? { input: event.input } : {}),
-          ...(event.command?.command ? { command: event.command.command } : {}),
-          ...(event.command?.cwd ? { cwd: event.command.cwd } : {}),
-          ...(offeredApp && !strictCall ? { app: offeredApp } : {})
-        }, { ...(ruleFrom ? { from: ruleFrom } : {}), held: heldCard }, host.serverApprovalWords(host.languageOfPerson(cardAnswerer)))
+        ? askedBy !== null ? unprovenRuleCandidate({ ...ruleCall(event, ownerTool), ...(event.inputDigest ? { inputDigest: event.inputDigest } : {}) }, askedBy, host.serverApprovalWords(host.languageOfPerson(cardAnswerer))) : cardRuleCandidate({ ...ruleCall(event, ownerTool), ...(offeredApp && !strictCall ? { app: offeredApp } : {}) }, { ...(ruleFrom ? { from: ruleFrom } : {}), held: heldCard }, host.serverApprovalWords(host.languageOfPerson(cardAnswerer)))
         : undefined;
       // 2026-10-26 (#1065): the second "Toujours permettre", the whole
       // folder of the file this card reads, beside the exact path.

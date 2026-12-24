@@ -355,7 +355,7 @@ describe("CI concurrency", () => {
     expect(install.name).toBe("Desktop install smoke");
     expect(install.on).toHaveProperty("workflow_dispatch");
     expect(install.on).not.toHaveProperty("schedule");
-    expect(install.jobs.windows.environment).toBe("desktop-install-smoke");
+    expect(install.jobs.windows.environment).toBeUndefined();
     expect(install.jobs.windows.strategy.matrix.include).toEqual([
       { runner: "windows-2025", arch: "x64" },
       { runner: "windows-11-arm", arch: "arm64" },

@@ -25,7 +25,8 @@ import { PROFILE_REQUEST_FIELDS, type ProfileRequestField } from "../../shared/p
 import type { RoutineRequestSchedule } from "../../shared/routine-request";
 import { CardRecordRefs, CardRecordText } from "./CardRecordText";
 import { InlineApproval } from "./InlineApproval";
-import { approvalProposalTitle, toolApprovalView, toolLabel } from "./approval-card-display";
+import { approvalProposalTitle, maskedCard, toolApprovalView, toolLabel } from "./approval-card-display";
+import { redactSecretsInText } from "../../shared/redact";
 import { pendingApprovals } from "./pending-approvals";
 
 export {
@@ -176,7 +177,7 @@ function AllowRuleInset({ rule }: { rule: string }) {
   return (
     <div data-allow-rule className="mt-2 rounded-lg bg-inset px-3 py-2 text-[12.5px] text-ink-secondary">
       <div className="font-medium text-ink">{t("approval.rule.added")}</div>
-      <div className="mt-0.5">« {describeAllowRule(rule)} »</div>
+      <div className="mt-0.5">« {redactSecretsInText(describeAllowRule(rule))} »</div>
       <button
         type="button"
         className="mt-1 text-accent-text hover:underline"
@@ -195,7 +196,7 @@ function OwnerRuleInset({ rule }: { rule: NonNullable<OptionCardData["ruleSaved"
   return (
     <div data-owner-rule-saved={rule.behavior} className="mt-2 rounded-lg bg-inset px-3 py-2 text-[12.5px] text-ink-secondary">
       <div className="font-medium text-ink">{rule.behavior === "deny" ? t("approval.rule.savedDeny") : t("approval.rule.savedAllow")}</div>
-      <div className="mt-0.5">« {rule.description} »</div>
+      <div className="mt-0.5">« {redactSecretsInText(rule.description)} »</div>
       <button
         type="button"
         className="mt-1 text-accent-text hover:underline"
@@ -322,11 +323,17 @@ function AppliedChangeLine({
   return (
     <div className="w-full max-w-[840px] text-[13px] text-ink-secondary" data-applied-change={name}>
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-        {!compact && (undone ? <Undo2 size={14} className="shrink-0" /> : <Check size={14} className="shrink-0 text-success" />)}
-        {!compact && <span className="min-w-0 break-words">
-          {summary.line}
-          {undone && <span> · {t("approval.applied.undone")}</span>}
-        </span>}
+        {/* #10168: the mark and its line are one group. On a phone the words
+        fold under themselves; the mark never sits alone on a row. */}
+        {!compact && (
+          <span className="flex min-w-0 items-start gap-2">
+            {undone ? <Undo2 size={14} className="shrink-0" /> : <Check size={14} className="shrink-0 text-success" />}
+            <span className="min-w-0 break-words">
+              {summary.line}
+              {undone && <span> · {t("approval.applied.undone")}</span>}
+            </span>
+          </span>
+        )}
         {!undone && summary.canUndo && threadId && (
           <button
             type="button"
@@ -369,6 +376,9 @@ function proposalTarget(card: OptionCardData): string | undefined {
   const routine = card.routineRequest?.operation;
   if (routine?.action === "create" && routine.routine.name) return routine.routine.name;
   if (card.profileRequest?.targetName) return card.profileRequest.targetName;
+  // #10168: a rule's settled row names what the rule covers, in the words
+  // the payload carries; the server's English paragraph is not it.
+  if (card.ruleRequest) return redactSecretsInText(card.ruleRequest.sentence);
   return proposalSummary(card.subtitle) || undefined;
 }
 
@@ -427,6 +437,8 @@ export function ApprovalCard({
   const outcome = approvalCardOutcome(card);
   const isProposal = isRoutineRequest || isSkillRequest || isProfileRequest || isRuleRequest || isTeamSetup;
   const view = isProposal ? undefined : toolApprovalView(card, bot?.name);
+  // the settled line writes the call with the same mask as the waiting card
+  const shown = maskedCard(card);
   const proposalTitle = approvalProposalTitle(card, bot?.name);
   const batch = card.skillRequest?.batch;
   const batchMany = Boolean(batch && batch.length > 1);
@@ -436,9 +448,17 @@ export function ApprovalCard({
   // opens on what was asked, the saved rule and the technical details.
   if (view && quietApprovalReceipt(card)) {
     const pill = approvalPill(card);
-    const step = readStep({ name: card.mcpTool ?? card.tool ?? "tool", ok: true, ...(card.toolInput ? { input: card.toolInput } : {}), ...productOf(card.toolHints) });
+    const step = readStep({ name: card.mcpTool ?? card.tool ?? "tool", ok: true, ...(shown.toolInput ? { input: shown.toolInput } : {}), ...productOf(card.toolHints) });
+    // #10168: after Always allow the command may still be running, so the line
+    // names what was allowed and never says it ran; a command reads whole under
+    // it (the step's own target is only its program and first argument).
+    const granted = card.ruleSaved?.behavior === "allow" || Boolean(card.alwaysAllowed);
+    const action = toolLabel(card.mcpTool ?? card.tool, shown.toolInput ?? shown.subtitle, card.toolHints);
     return (
-      <StepRow testId="approval-receipt-quiet" data={{ "data-approval-receipt": "quiet" }} label={step.label} target={step.target}>
+      <StepRow testId="approval-receipt-quiet" data={{ "data-approval-receipt": "quiet" }}
+        label={granted ? action.charAt(0).toLocaleUpperCase() + action.slice(1) : step.label}
+        target={granted && step.title ? undefined : step.target}
+        below={granted && step.title ? <div data-approval-command="" title={step.title} className="line-clamp-4 w-full min-w-0 break-all font-mono text-[12px] leading-[18px] text-ink-tertiary">{step.title}</div> : undefined}>
         {() => (
           <div className="flex flex-col gap-1 text-[12.5px] text-ink-secondary" data-testid="approval-receipt-detail">
             <div className="flex items-center gap-1.5 text-ink">
@@ -462,8 +482,8 @@ export function ApprovalCard({
   if (view) {
     const pill = approvalPill(card);
     // what was asked, as an action: "Send to Linear", "View accounts in Twilio"
-    const outbound = outboundSummary(card);
-    const action = outbound ? outbound.headline.replace(/\s*[?？]$/, "") : toolLabel(card.mcpTool ?? card.tool, card.toolInput ?? card.subtitle, card.toolHints);
+    const outbound = outboundSummary(shown);
+    const action = outbound ? outbound.headline.replace(/\s*[?？]$/, "") : toolLabel(card.mcpTool ?? card.tool, shown.toolInput ?? shown.subtitle, card.toolHints);
     return (
       <StepRow
         testId="approval-receipt"
@@ -509,7 +529,7 @@ export function ApprovalCard({
           ? t("approval.aria.ruleChange")
           : t("approval.aria.details");
   const request = card.skillRequest;
-  const body = <ProposalBody text={card.subtitle} settled={Boolean(settled)} skillRequest={request && batch && !batchMany ? { ...request, batch: undefined } : request} ariaLabel={detailsLabel} />;
+  const body = <ProposalBody text={card.subtitle} settled={Boolean(settled)} skillRequest={request && batch && !batchMany ? { ...request, batch: undefined } : request} ruleRequest={card.ruleRequest} ariaLabel={detailsLabel} />;
   const insets = (
     <>
       {heldNote && <div className="mt-2 text-[12.5px] text-ink-secondary">{heldNote}</div>}

@@ -3736,5 +3736,16 @@
   "knowledge.document.bytes": "{maxBytes} 中 {bytes}",
   "knowledge.document.lines": "{maxLines} 行中 {lines} 行",
   "needsYou.failed": "作業に失敗したとボットが報告しました。",
-  "needsYou.partial": "作業の一部のみが完了したとボットが報告しました。"
+  "needsYou.partial": "作業の一部のみが完了したとボットが報告しました。",
+  "approval.ruleCard.titleAdd": "この承認ルールを追加しますか？",
+  "approval.ruleCard.titleChange": "この承認ルールを変更しますか？",
+  "approval.ruleCard.titleRemove": "この承認ルールを削除しますか？",
+  "approval.ruleCard.everyBot": "すべてのボット",
+  "approval.ruleCard.why": "理由: {reason}",
+  "approval.ruleCard.was": "変更前: {scope} がこうしたいとき: {sentence}",
+  "approval.ruleCard.when": "{scope} がこうしたいとき: {sentence}",
+  "approval.ruleCard.itShould": "動作: {behavior}",
+  "approval.ruleCard.confirmSave": "確定するとこのルールが保存されます。組織の「先に確認」と「拒否」ルールは引き続き優先されます。",
+  "approval.ruleCard.confirmRemove": "確定するとこのルールが削除されます。組織の「先に確認」と「拒否」ルールは引き続き適用されます。",
+  "approval.ruleCard.now": "変更後: {scope} が次を行うとき: {sentence}"
 }

@@ -123,6 +123,23 @@ describe("plugin routes", () => {
     expect((await (await serve({ kind: "loopback", scopes: ["client"], trust: "service" })).install({ id: "notion" })).status).toBe(403);
   });
 
+  it("hands the domain's own site mark, and 404 when there is none (#10462)", async () => {
+    const bytes = Buffer.from("mark");
+    const { base } = await serve(OWNER, { siteMark: async (domain) => (domain === "notes.example.test" ? { type: "image/png", bytes } : null) });
+    const had = await fetch(`${base}/icon?domain=notes.example.test`);
+    expect(had.status).toBe(200);
+    expect(had.headers.get("content-type")).toBe("image/png");
+    expect(Buffer.from(await had.arrayBuffer())).toEqual(bytes);
+    expect((await fetch(`${base}/icon?domain=gone.example.test`)).status).toBe(404);
+    // no domain at all is not asked of anywhere: 404 without a mark lookup
+    expect((await fetch(`${base}/icon`)).status).toBe(404);
+    expect((await fetch(`${base}/icon`, { method: "POST" })).status).toBe(405);
+  });
+
+  it("classes the site mark as a member's own read (#10462)", () => {
+    expect(requiredScope("GET", "/api/plugins/icon")).toBe("client");
+  });
+
   it("names the MCP server after the plugin, avoiding taken names", () => {
     expect(pluginServerName({ id: "notion" }, new Set())).toBe("notion");
     expect(pluginServerName({ id: "notion" }, new Set(["notion", "notion-2"]))).toBe("notion-3");

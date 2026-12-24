@@ -3808,13 +3808,16 @@ body {
    does a modal of the bot page when it opens (#4470), and the mascot picker
    under the mascot (#5369), and the side panel of an open page's mode.
    The Inbox tray takes focus as a whole on a keyboard open: its open
-   request wears the ring instead (D-20261212-052). */
+   request wears the ring instead (D-20261212-052). The work review sheet
+   takes it so Escape answers there, and fills the column: its ring showed as
+   one line on its edge. */
 [data-page-side]:focus-visible,
 [data-bot-profile-page]:focus-visible,
 [data-bot-page-modal]:focus-visible,
 [data-mascot-picker-popover]:focus-visible,
 [data-inbox-tray]:focus-visible,
-[data-shortcut-columns]:focus-visible {
+[data-shortcut-columns]:focus-visible,
+[data-work-review]:focus-visible {
   outline: none;
 }
 

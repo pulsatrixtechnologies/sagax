@@ -1435,7 +1435,7 @@ import { ReachMe } from "./reach-me/service.ts";
 import { createReachCodeStore, createReachMeStore } from "./reach-me/store.ts";
 import { ReachMeSecrets } from "./reach-me/secrets.ts";
 import { createSmsChannel } from "./reach-me/sms.ts";
-import { ReachTelegram } from "./reach-me/telegram.ts";
+import { ReachTelegram, telegramTeamRooms } from "./reach-me/telegram.ts";
 import { ReachWhatsApp } from "./reach-me/whatsapp.ts";
 import { ReachTeams, REACH_TEAMS_RUN_NAME, REACH_TEAMS_WEBHOOK } from "./reach-me/teams.ts";
 import { setReachMeSmsHandler } from "./reach-me/inbound.ts";
@@ -3363,7 +3363,6 @@ bindLeafHost({
   get MANAGED_PROFILE_REFUSAL() { return MANAGED_PROFILE_REFUSAL; },
   get MAX_MCP_SERVERS() { return MAX_MCP_SERVERS; },
   get MEMBER_AUTO_NOT_ALLOWED() { return MEMBER_AUTO_NOT_ALLOWED; },
-  get MEMBER_FOLDER_REFUSED() { return MEMBER_FOLDER_REFUSED; },
   get MEMORY_INDEX() { return MEMORY_INDEX; },
   get MODEL_ACCESS_DISABLED_MESSAGE() { return MODEL_ACCESS_DISABLED_MESSAGE; },
   get MY_CHROME_PROFILE() { return MY_CHROME_PROFILE; },
@@ -5159,7 +5158,6 @@ bindLeafHost({
   get inboxSpecialCard() { return inboxSpecialCard; },
   get incidentRequest() { return incidentRequest; },
   get initMediaProxy() { return initMediaProxy; },
-  get insideFolderRoots() { return insideFolderRoots; },
   get inspectBotZip() { return inspectBotZip; },
   get installLibrarySkill() { return installLibrarySkill; },
   get installLibrarySkills() { return installLibrarySkills; },
@@ -22269,7 +22267,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     page: (capability, topicId, before) => {
       const bot = store.bot(capability.botId)!;
       const userName = botUserName(bot);
-      const page = recallTopicPage(segmentHistory(bot, topicId).entries, (entry) => (entry.role === "user" ? userName : bot.name), before);
+      const page = recallTopicPage(segmentHistory(bot, topicId).entries, { person: userName, bot: bot.name }, before);
       return { ...page, text: redactSecretsInText(page.text) };
     },
     noteCarried: (capability, topicIds) => store.noteCarriedThreads(capability.botId, capability.threadId, topicIds)
@@ -23039,7 +23037,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = [
     threadBusy,
     awaitingAnswer: (threadId) => coordinator.awaitingAnswer(threadId),
     activeDirect: (threadId) => coordinator.activeDirect(threadId),
-    appendMessage: (threadId, message) => store.appendMessage(threadId, message as never),
+    appendMessage: (threadId, message) => store.appendMessage(threadId, message as never), languageOfThread: (threadId) => languageOfPerson(joinPerson(threadId)) || undefined,
     patchAttachment: (threadId, messageId, patch) => Boolean((store.botByThread(threadId) || store.groupByThread(threadId)) && store.patchMessage(threadId, messageId, patch)),
     attachmentWords: (principal, state) => attachmentDeliveryWords(languageOfPerson(principal || undefined), state),
     patchTask: (botId, threadId, patch) => store.patchTask(botId, threadId, patch),
@@ -28338,7 +28336,7 @@ const reachMeTelegram = new ReachTelegram({
   secrets: reachMeSecrets,
   waiting: (person, botId) => reachMeCodes.list().some((code) => code.person === person && code.botId === botId && code.channels.includes("telegram")),
   onReply: (person, text) => reachMeService!.handleReply({ channel: "telegram", person, text }),
-  language: reachMeLanguage
+  language: reachMeLanguage, teams: telegramTeamRooms({ store, bot: (id) => Boolean(store.bot(id)), mayPost: (room, person) => { const viewer = IDENTITY.kind === "perspicax" ? person : undefined; return groupVisible(room, viewer) && groupPostAllowed(room, viewer); } })
 });
 const reachMeTeamsChannel = new ReachTeams({
   codes: reachMeCodes,
@@ -33611,7 +33609,7 @@ const teamExportImportDeps: TeamExportImportRouteDeps = {
   starterNotes,
   checkedExportSkillNames,
   collectExportSkills,
-  createBackup: (name) => createTeamBackup(store, routines!.listRoutines(), name),
+  createBackup: (name) => createTeamBackup(store, routines!.listRoutines(), name, IDENTITY.kind !== "perspicax" && cfg.profile?.name?.trim() ? { solePersonAuthor: cfg.profile.name.trim() } : {}), // #10400: a single-person server records the owner on authorless room lines
   isPerspicax: () => IDENTITY.kind === "perspicax",
   creatingBotOwnerId,
   workingFolder,
@@ -35267,7 +35265,7 @@ const runGroupMemberTurnRunner = createRunGroupMemberTurn({
   roomMemberContexts,
   broadcast,
   publicGroupState,
-  briefCrossingLabel,
+  briefCrossingLabel: (botName: string, count: number, threadId: string) => briefCrossingLabel(botName, count, languageOfPerson(joinPerson(threadId)) || undefined), // #10231: the chip reads in the room thread's person's language.
   claimRecallCrossings,
   roomTurnEnd,
   destinationForBot,

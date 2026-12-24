@@ -5,7 +5,8 @@ import { act, createElement, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { setLocale } from "@/lib/i18n";
+import { setLocale, t } from "@/lib/i18n";
+import en from "../locales/en.json";
 import { StoreProvider, type Message } from "@/state/store";
 import { CREDENTIAL_TARGETS } from "../../shared/credential-request";
 import { parseWidgetInput } from "../../shared/widget";
@@ -177,5 +178,29 @@ describe("the other conversation cards in French", () => {
     expect(read).toContain("Retirer le texte collé");
     expect(read).toContain("Retirer le fichier");
     expect(read).not.toMatch(/PASTED|FILE|Remove|Preview/);
+  });
+
+  it("reads a failed upload's reason in French and keeps the English words", async () => {
+    const noop = () => {};
+    await show(createElement(ComposerAttachments, {
+      items: [
+        { kind: "file", id: "retry", name: "synthetic-report.pdf", path: "", size: 120 * 1024 ** 2, uploading: false, uploadError: t("composer.upload.interrupted") },
+      ] as never,
+      onAdd: noop, onRemove: noop, onChangeCitation: noop, onDisplayInChatBox: noop, notice: null, onNotice: noop, uploadImage: async () => null, uploadFile: async () => null,
+    }));
+    const read = words();
+    expect(read).toContain("Connexion interrompue");
+    expect(read).toContain("Réessayer le téléversement");
+    expect(read).not.toContain("Connection interrupted");
+    expect(en["composer.upload.interrupted"]).toBe("Connection interrupted");
+  });
+
+  it("names the recurring connector facts of an approval in French", async () => {
+    await show(createElement(ApprovalFacts, {
+      tool: "acme_desk_query",
+      view: { args: JSON.stringify({ fields: "id,dateStart", orderBy: "dateStart asc", pageSize: 25, resource: "service/tickets", operation: "create", topic: "preferences" }) } as never,
+    }));
+    const facts = [...host.querySelectorAll("dt")].map((node) => node.textContent);
+    expect(facts).toEqual(expect.arrayContaining(["Champs", "Tri", "Taille de page", "Ressource", "Opération", "Sujet"]));
   });
 });

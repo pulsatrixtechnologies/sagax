@@ -234,7 +234,7 @@ export function ShellLayout(shell: ShellNavigation) {
           </div>
           {!state.everConnected && (canOpenPersonalHere() ? <LaunchOpenPersonal /> : (
             <div className="text-[12px]">
-              Start it with <code className="rounded bg-raised px-1.5 py-0.5">pnpm dev:server</code>
+              {t("app.startHint")} <code className="rounded bg-raised px-1.5 py-0.5">pnpm dev:server</code>
             </div>
           ))}
           {!state.everConnected && <LaunchWaitingSends />}

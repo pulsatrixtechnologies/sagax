@@ -258,7 +258,7 @@ public func isReceivedComm(_ comm: CommChip, toolName: String?) -> Bool {
 func previewText(of message: Message) -> String {
     switch message.kind {
     // a reply's Markdown reads as its words in a row (PlainText)
-    case .text: return PlainText.from(markdown: message.webhookContent?.task ?? message.text ?? "")
+    case .text: return message.withOutsideWriter(PlainText.from(markdown: message.webhookContent?.task ?? message.text ?? ""))
     // a pending card's question is the preview; the roster row already
     // says "waiting on you" beside it
     case .options:

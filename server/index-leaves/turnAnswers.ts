@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { isOutsideLine } from "../../shared/outside-line.ts";
 /** turnAnswers (#1388). Pure move from server/index.ts. */
 export type Host = Record<string, any>;
 
@@ -9,7 +10,7 @@ function turnAnswers(threadId: string, opts?: {
 }): { incident: boolean; quiet: boolean } {
   const host = getHost();
 
-  const path = host.store.activePath(threadId);
+  const path = host.store.activePath(threadId).filter((message) => !isOutsideLine(message));
   let lines: Array<Pick<Message, "peerAsk" | "queueId">>;
   if (opts?.cardContinuation) {
     const node = opts.coordination && host.coordinator.node(opts.coordination.id);

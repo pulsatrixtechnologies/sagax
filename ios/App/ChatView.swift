@@ -1388,7 +1388,7 @@ struct ChatView: View {
                     }
                     // WP15 (RM21): another person's name over their run
                     if case let .person(_, name, initials, personId)? = roomPersonLabel(at: index, in: transcript) {
-                        RoomPersonLabel(name: name, initials: initials, personId: personId, roomId: { if case let .room(room) = current { return room.id } else { return nil } }())
+                        RoomPersonLabel(name: name, initials: initials, personId: personId, roomId: { if case let .room(room) = current { return room.id } else { return nil } }(), leading: row.role == .outside)
                     }
                     switch row {
                     case let .message(message):

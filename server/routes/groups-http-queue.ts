@@ -3,7 +3,7 @@ import { admit } from "../admission.ts";
 import { cloudThreadRefusal } from "../cloud-thread-refusal.ts";
 import type { SteerOutcome } from "../contracts.ts";
 import { writtenOf } from "../messages/written-by.ts";
-import { promptWithReply } from "../messages/replies.ts";
+import { promptWithReply, withQuotedWriters } from "../messages/replies.ts";
 import { cancelChannelMessage, channelMessagePending, headChannelGroup, holdChannelQueue, resolveHeldReplyTarget, restoreHeldChannelQueue, settleHeldChannelQueueHead } from "../rooms/channel-queue.ts";
 import { channelViewerId } from "../rooms/channel-visibility.ts";
 import { extractTurnImages } from "../turns/turn-images.ts";
@@ -138,10 +138,11 @@ export async function postGroupQueueSteer(deps: GroupsHttpDeps, ctx: RouteContex
   const speakerName = profileName();
   let foldedPrompt: string;
   try {
+    const quotable = new Map(store.messagesFor(targetThreadId).map((message) => [message.id, message]));
     foldedPrompt = headGroup
       .map((item, index) =>
         promptWithReply(
-          attachments[index]!.text,
+          withQuotedWriters(attachments[index]!.text, quotable),
           index === 0
             ? replyTo
             : item.replyToId

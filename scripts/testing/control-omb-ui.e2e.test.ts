@@ -154,6 +154,13 @@ describe("control-omb ui drives the real renderer", () => {
   run("shows the matched text inside a searched message", async () => {
     launched = await launch([]);
     const { info } = launched;
+    // This test runs first in the file, on the cold launch: a Vite preview
+    // serving the whole app's modules on a loaded CI runner can answer the
+    // launch's network-idle inside a transform gap and print its handle before
+    // the composer paints. Wait for the composer the way every suite waits its
+    // first control (e.g. reply-focus-ui.e2e.test.ts) instead of relying on
+    // the tool's implicit --name wait, which is sized for a warm page.
+    await expect.poll(async () => (await ui("eval", info.ui, "--js", `Boolean(${COMPOSER})`)).result, { timeout: 60_000 }).toBe(true);
     await ui("type", info.ui, "--name", "Message Pepper", "--text", "Find the striped zebra");
     await ui("press", info.ui, "--keys", "Enter");
     await ui("wait-settle", info.ui, "--timeout", "60");

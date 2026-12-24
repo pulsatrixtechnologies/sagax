@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// Grok Bot (#9889): the approval floating over the composer is one compact
+// The grok layout (#9889): the approval floating over the composer is one compact
 // line with its answers; it opens into the whole card, its words bring the
 // transcript's card back, and Customize moves or hides it (M-20261220-058).
 // The other layouts keep the whole card.
@@ -101,7 +101,7 @@ afterEach(() => {
   send.mockClear();
 });
 
-describe("the floating approval in the Grok Bot layout", () => {
+describe("the floating approval in the grok layout", () => {
   it("is one line that says what runs and carries the answers", async () => {
     await mount();
     const line = floating()!;

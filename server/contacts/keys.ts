@@ -25,7 +25,7 @@ import { lstatSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 
-import { CONTACT_RULES, DEVICE_LIMITS, isContactId, type DeviceList, type DeviceListReceipt, type DeviceListRefusal, type ListedDevice, type SignedDeviceList } from "../../shared/contacts.ts";
+import { CONTACT_RULES, DEVICE_LIMITS, isContactId, RENEW_EVERY_MS, type DeviceDispute, type DeviceList, type DeviceListReceipt, type DeviceListRefusal, type ListedDevice, type SheetStanding, type SignedDeviceList } from "../../shared/contacts.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { isPrincipalId } from "../auth/principals.ts";
 import { base32Decode } from "../auth/totp.ts";
@@ -83,13 +83,24 @@ export interface ContactIdentity {
 
 /** Where a contact stands on the owner's list, from their own answer. */
 export interface ListDelivery {
-  /** `partial`: they hold the very list in force here, but not the keys in
-   * `without`: devices another of this person's computers removed, or a sheet
-   * that was replaced. */
+  /** `partial`: they hold the very list in force here, and something this
+   * computer did not decide goes with it: `without`, `strangeSheets` or `ending`. */
   state: "up_to_date" | "partial" | "behind" | "refused";
+  /** Keys of that list they do not accept: devices another of this person's
+   * computers removed, or a sheet that was replaced. */
   without?: string[];
-  /** With `removed` and `disputed`: the devices to remove, one at least, for an
-   * answer to count. */
+  /** Recovery sheets they would follow that this computer does not know:
+   * printed by another one, by whoever holds it. Once settled (no `by`), such a
+   * sheet takes over from every device, and no list here ends it: only comparing
+   * the codes again does. */
+  strangeSheets?: SheetStanding[];
+  /** The sheet named here stops working with them at `endsAt`: two other devices
+   * named another one. Removing one of `endedBy` before then keeps it. */
+  ending?: SheetStanding;
+  /** They accept no device of this person, and what opened it. */
+  disputed?: DeviceDispute;
+  /** With `removed` and `disputed`, the devices to remove, one at least, for an
+   * answer to count. With `incomplete`, the ones missing from the list. */
   sides?: string[];
   /** With `refused`: their reason, or `conflict` when the list they hold was
    * not made here. */
@@ -121,14 +132,14 @@ export class ContactKeyStore {
   private readonly dataDir: string;
   private readonly keySource: () => VaultKeySource;
   private readonly now: () => number;
-  private readonly lifeMs: number;
+  private readonly deviceLife: (ownerId: string) => number;
   private readonly limits: { listed: number; total: number };
 
-  constructor(dataDir: string, keySource: () => VaultKeySource = () => resolveVaultKey(dataDir), now: () => number = Date.now, { deviceLifeMs = CONTACT_RULES.deviceLifeMs, limits = DEVICE_LIMITS }: { deviceLifeMs?: number; limits?: { listed: number; total: number } } = {}) {
+  constructor(dataDir: string, keySource: () => VaultKeySource = () => resolveVaultKey(dataDir), now: () => number = Date.now, { deviceLife = () => CONTACT_RULES.deviceLifeMs, limits = DEVICE_LIMITS }: { /** The person's own delay: ContactStore.deviceLife. */ deviceLife?: (ownerId: string) => number; limits?: { listed: number; total: number } } = {}) {
     this.dataDir = dataDir;
     this.keySource = keySource;
     this.now = now;
-    this.lifeMs = deviceLifeMs;
+    this.deviceLife = deviceLife;
     this.limits = limits;
   }
 
@@ -141,23 +152,38 @@ export class ContactKeyStore {
    * current list. `up_to_date` only for the very list in force here: a version
    * this side never made, or the same version with another content, is a list
    * somebody else made in this person's name. It is as fresh as the answer: a
-   * contact who took another computer's list since says so at the next one. */
+   * contact who took another computer's list since says so at the next one.
+   *
+   * Renews first when it is due: what is sent is never older than
+   * RENEW_EVERY_MS, so no delay a contact may choose refuses it. */
   listsFor(ownerId: string, receipt?: DeviceListReceipt): ListDelivery {
+    this.renewIfDue(ownerId);
     const keys = this.read(ownerId) ?? this.create(ownerId);
     const last = current(keys);
     const held = receipt?.version;
-    if (receipt && !receipt.refused && receipt.id === listId(last.list)) {
-      return receipt.without?.length ? { state: "partial", without: receipt.without, lists: [] } : { state: "up_to_date", lists: [] };
+    const mine = new Set([...(keys.sheets ?? []), last.list.recovery]);
+    const strangeSheets = receipt?.sheets?.filter((sheet) => !mine.has(sheet.id)) ?? [];
+    const ending = receipt?.sheets?.find((sheet) => sheet.id === last.list.recovery && sheet.endsAt !== undefined);
+    // said in every state: a list that is refused hides none of it
+    const said = {
+      ...(receipt?.without?.length ? { without: receipt.without } : {}),
+      ...(strangeSheets.length ? { strangeSheets } : {}),
+      ...(ending ? { ending } : {}),
+      ...(receipt?.disputed ? { disputed: receipt.disputed } : {}),
+    };
+    if (receipt && !receipt.refused && !receipt.disputed && receipt.id === listId(last.list)) {
+      return { state: Object.keys(said).length ? "partial" : "up_to_date", ...said, lists: [] };
     }
     if (!keys.shown) {
       keys.shown = true;
       this.write(ownerId, keys);
     }
-    if (receipt?.refused || (held !== undefined && held >= last.list.version)) {
-      return { state: "refused", reason: receipt?.refused ?? "conflict", ...(receipt?.sides ? { sides: receipt.sides } : {}), lists: held === undefined ? [last] : keys.lists };
+    if (receipt?.refused || receipt?.disputed || (held !== undefined && held >= last.list.version)) {
+      const sides = receipt?.sides ?? receipt?.disputed?.sides;
+      return { state: "refused", reason: receipt?.refused ?? (receipt?.disputed ? "disputed" : "conflict"), ...said, ...(sides ? { sides } : {}), lists: held === undefined ? [last] : keys.lists };
     }
     // a sheet's list comes after every device's, whatever its version
-    return { state: "behind", lists: held === undefined ? [last] : keys.lists.filter(({ list }) => madeBySheet(list) || list.version > held) };
+    return { state: "behind", ...said, lists: held === undefined ? [last] : keys.lists.filter(({ list }) => madeBySheet(list) || list.version > held) };
   }
 
   /** Adds a device this person just paired. */
@@ -170,33 +196,42 @@ export class ContactKeyStore {
     // Refused before anything is written. The total leaves room to remove every
     // device that is listed: a removal is never refused for want of room.
     if (devices.length >= this.limits.listed) throw new ContactKeysError("too_many_devices", `You have ${this.limits.listed} devices, the most your contacts accept. Remove one before you add another.`);
-    if (devices.length + removed.length >= this.limits.total) throw new ContactKeysError("too_many_removed", `You added and removed ${this.limits.total} devices, the most your contacts keep count of. Your recovery sheet starts a new count.`);
-    return this.publish(ownerId, keys, { devices: [...devices, this.fresh(deviceId)] });
+    if (devices.length + removed.length >= this.limits.total) throw this.tooManyRemoved();
+    return this.publish(ownerId, keys, { devices: [...devices, this.fresh(ownerId, deviceId)] });
   }
 
   /** Takes a lost device off the list. Another device does it: a list no
-   * longer has a signer when its own author is off it. */
+   * longer has a signer when its own author is off it.
+   *
+   * It may never have been on this list: a contact names the devices it knows
+   * and this computer does not (`sides`), and naming one is the only way to end
+   * it there. The person decides: a contact's word removes nothing by itself. */
   removeDevice(ownerId: string, deviceId: string): ContactIdentity {
     const keys = this.read(ownerId) ?? this.create(ownerId);
     if (deviceId === keys.device.id) throw new ContactKeysError("own_device", "Remove this device from another one.");
-    const { devices, removed } = current(keys).list;
+    const { devices, removed, recovery } = current(keys).list;
+    if (removed.includes(deviceId)) return identityOf(keys);
+    if (!isContactId(deviceId) || deviceId === keys.person.id || deviceId === recovery || keys.sheets?.includes(deviceId)) throw new ContactKeysError("invalid_device", "This device has no usable key.");
     const kept = devices.filter((device) => device.id !== deviceId);
-    if (kept.length === devices.length) throw new ContactKeysError("invalid_device", "This device is not on the list.");
+    // Room is kept to remove every listed device, never for one that was not.
+    if (kept.length === devices.length && devices.length + removed.length >= this.limits.total) throw this.tooManyRemoved();
     // Removing the device that took this one off is this one's answer to it.
     if (keys.removedBy?.list.signer === deviceId) delete keys.removedBy;
     return this.publish(ownerId, keys, { devices: kept, removed: [...removed, deviceId] });
   }
 
-  /** Gives every device on the list its full time again, once one of them is
-   * halfway through. Called by whatever runs regularly; does nothing for
-   * someone who has no keys, nor on a device that knows it was removed. */
+  /** Gives every device on the list its full time again, RENEW_EVERY_MS after
+   * the last time, and at once when the person changed their delay. Called by
+   * whatever runs regularly; does nothing for someone who has no keys, nor on a
+   * device that knows it was removed. */
   renewIfDue(ownerId: string): void {
     const keys = this.read(ownerId);
     if (!keys || keys.removedBy) return;
     const { devices, version } = current(keys).list;
+    const full = this.now() + this.deviceLife(ownerId);
     // a list made while this clock was ahead is refused everywhere: another one
-    if (!this.ahead(version) && devices.every((device) => device.expiresAt - this.now() > this.lifeMs / 2)) return;
-    this.publish(ownerId, keys, { devices: devices.map((device) => ({ ...device, expiresAt: this.now() + this.lifeMs })) });
+    if (!this.ahead(version) && devices.every(({ expiresAt }) => expiresAt <= full && expiresAt > full - RENEW_EVERY_MS)) return;
+    this.publish(ownerId, keys, { devices: devices.map(({ id }) => this.fresh(ownerId, id)) });
   }
 
   /** Another device of this person, or the sheet, took this one off: from then
@@ -272,7 +307,7 @@ export class ContactKeyStore {
     const printed = samePerson ? [...(here!.sheets ?? []), current(here!).list.recovery ?? recovery.id] : [];
     const sheets = printed.slice(0, Math.max(0, printed.indexOf(recovery.id)));
     const version = last !== undefined && !this.ahead(last) ? Math.max(this.now(), last + 1) : this.now();
-    const list: DeviceList = { person: person.id, version, devices: [this.fresh(device.id)], removed: [], recovery: recovery.id, recoveredAt: version, signer: recovery.id };
+    const list: DeviceList = { person: person.id, version, devices: [this.fresh(ownerId, device.id)], removed: [], recovery: recovery.id, recoveredAt: version, signer: recovery.id };
     const keys: Keys = { person, device, lists: [signDeviceList(list, person, recovery)], ...(sheets.length ? { sheets } : {}) };
     this.write(ownerId, keys);
     return identityOf(keys);
@@ -283,8 +318,12 @@ export class ContactKeyStore {
     rmSync(this.path(ownerId), { force: true });
   }
 
-  private fresh(id: string): ListedDevice {
-    return { id, expiresAt: this.now() + this.lifeMs };
+  private fresh(ownerId: string, id: string): ListedDevice {
+    return { id, expiresAt: this.now() + this.deviceLife(ownerId) };
+  }
+
+  private tooManyRemoved(): ContactKeysError {
+    return new ContactKeysError("too_many_removed", `You added and removed ${this.limits.total} devices, the most your contacts keep count of. Your recovery sheet starts a new count.`);
   }
 
   private ahead(time: number): boolean {
@@ -306,7 +345,7 @@ export class ContactKeyStore {
   private create(ownerId: string): Keys {
     const person = newKeyPair();
     const device = newKeyPair();
-    const list: DeviceList = { person: person.id, version: this.now(), devices: [this.fresh(device.id)], removed: [], signer: device.id };
+    const list: DeviceList = { person: person.id, version: this.now(), devices: [this.fresh(ownerId, device.id)], removed: [], signer: device.id };
     const keys: Keys = { person, device, lists: [signDeviceList(list, person, device)] };
     this.write(ownerId, keys);
     return keys;

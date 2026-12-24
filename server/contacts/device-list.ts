@@ -8,7 +8,7 @@ import { createPublicKey, generateKeyPairSync, sign, verify, type KeyObject } fr
 import { z } from "zod";
 
 import { CONTACT_RULES, DEVICE_LIMITS, isContactId, type DeviceList, type DeviceListReceipt, type DeviceListRefusal, type KnownDevices, type SignedDeviceList } from "../../shared/contacts.ts";
-import { applyList, bytesOf, deviceVerdict, listId, madeBySheet, type DeviceRules, type DeviceVerdict } from "./device-rules.ts";
+import { applyList, bytesOf, deviceVerdict, listId, madeBySheet, sheetsStanding, type DeviceRules, type DeviceVerdict } from "./device-rules.ts";
 
 const keyId = z.string().refine(isContactId);
 const at = z.number().int().nonnegative();
@@ -36,15 +36,16 @@ export const signedDeviceListSchema = z.strictObject({
 });
 
 const out = z.object({ at, rank: z.union([z.literal(1), z.literal(2)]), by: z.array(keyId) });
+export const deviceDisputeSchema = z.object({ rank: z.union([z.literal(1), z.literal(2)]), sides: z.array(keyId), sheet: keyId.optional() });
 // No ceiling here: device-rules.ts bounds what is kept, and a file never stops
 // opening because a ceiling changed.
 export const knownDevicesSchema = z.object({
   signed: signedDeviceListSchema,
-  devices: z.array(z.object({ id: keyId, order: at, since: at, fresh: z.literal(true).optional(), out: out.optional() })),
+  devices: z.array(z.object({ id: keyId, order: at, since: at, fresh: z.literal(true).optional(), from: keyId.optional(), out: out.optional() })),
   sheets: z.array(z.object({ id: keyId, order: at, since: at, by: z.array(keyId).optional(), backed: z.literal(true).optional(), usedAt: at.optional(), replaced: z.object({ at, by: z.array(keyId) }).optional(), out: out.optional() })),
   removed: z.array(keyId),
   confirmedAt: at,
-  disputed: z.object({ rank: z.union([z.literal(1), z.literal(2)]), sides: z.array(keyId) }).optional(),
+  disputed: deviceDisputeSchema.optional(),
 });
 
 export interface KeyPair {
@@ -130,7 +131,8 @@ export function receiptOf(answer: DeviceListAnswer): DeviceListReceipt {
   const { list } = known.signed;
   const held = new Set([...known.devices, ...known.sheets].filter((key) => !key.out).map((key) => key.id));
   const without = [...list.devices.map((device) => device.id), ...(list.recovery ? [list.recovery] : [])].filter((id) => !held.has(id));
-  return { version: list.version, id: listId(list), ...(without.length ? { without } : {}), ...refusal };
+  const sheets = sheetsStanding(known);
+  return { version: list.version, id: listId(list), ...(without.length ? { without } : {}), ...(sheets.length ? { sheets } : {}), ...(known.disputed ? { disputed: known.disputed } : {}), ...refusal };
 }
 
 /** Whether this device speaks for the person at this moment. */

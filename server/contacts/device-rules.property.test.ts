@@ -8,65 +8,27 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import type { DeviceList, KnownDevices, SignedDeviceList } from "../../shared/contacts.ts";
+import { ANSWER_WINDOW_MS, type SignedDeviceList } from "../../shared/contacts.ts";
 import { knownDevicesSchema } from "./device-list.ts";
-import { applyList, CLOCK_SKEW_MS, deviceVerdict, KEPT, listId, type Applied, type DeviceRules } from "./device-rules.ts";
+import { bySheet, Contact, DAY, key, made, NOW, type Change } from "./device-rules.fixture.ts";
+import { CLOCK_SKEW_MS, KEPT, listId } from "./device-rules.ts";
 
-const DAY = 24 * 60 * 60 * 1000;
-const NOW = Date.UTC(2026, 11, 24);
-const key = (name: string) => name.padEnd(43, "A");
 const [MAC, PHONE, TABLET, LOST, LOST2, FRIEND, FRIEND2, FRIEND3] = ["mac", "phone", "tablet", "lost", "lost2", "friend", "friend2", "friend3"].map(key) as [string, string, string, string, string, string, string, string];
 const [SHEET, SHEET2, FALSE_SHEET, FALSE_SHEET2, BACK] = ["sheet", "sheet2", "false", "false2", "back"].map(key) as [string, string, string, string, string];
-const PERSON = key("person");
 /** Everything whoever holds the lost computer can sign with. */
 const THEIRS = [LOST, FRIEND, FRIEND2, FRIEND3];
-const SIGNATURE = "A".repeat(86);
 
-interface Change { removed?: string[]; recovery?: string; recoveredAt?: number; second?: string; expiresAt?: number }
-function made(signer: string, version: number, devices: string[], { removed = [], recovery, recoveredAt, second, expiresAt = version + 400 * DAY }: Change = {}): SignedDeviceList {
-  const list: DeviceList = { person: PERSON, version, signer, devices: devices.map((id) => ({ id, expiresAt })), removed: removed.filter((id) => !devices.includes(id)) };
-  if (recovery) list.recovery = recovery;
-  if (recoveredAt !== undefined) list.recoveredAt = recoveredAt;
-  return { list, personSignature: SIGNATURE, signerSignature: SIGNATURE, ...(second ? { second: { device: second, signature: SIGNATURE } } : {}) };
-}
-const bySheet = (sheet: string, version: number, devices: string[]) => made(sheet, version, devices, { recovery: sheet, recoveredAt: version });
-
-const rulesOf = fc.record({ deviceLifeMs: fc.constantFrom(7 * DAY, 30 * DAY), renewalNeedsSecondDevice: fc.boolean() });
+const rulesOf = fc.record({ deviceLifeMs: fc.constantFrom(7 * DAY, 30 * DAY, 90 * DAY), renewalNeedsSecondDevice: fc.boolean() });
 const some = (from: string[], minLength = 0) => fc.uniqueArray(fc.constantFrom(...from), { minLength, maxLength: from.length });
-
-/** One contact, and the reader's clock. */
-class Contact {
-  known: KnownDevices | undefined;
-  clock = NOW;
-  readonly rules: DeviceRules;
-  constructor(rules: DeviceRules, first: SignedDeviceList) {
-    this.rules = rules;
-    this.give(first);
-  }
-  give(signed: SignedDeviceList): Applied {
-    const applied = applyList(this.known, signed, this.clock, this.rules);
-    this.known = applied.known;
-    return applied;
-  }
-  /** The same contact, to try something without a trace. */
-  fork(): Contact {
-    const copy = Object.assign(Object.create(Contact.prototype) as Contact, this);
-    copy.known = structuredClone(this.known);
-    return copy;
-  }
-  ok(ids: readonly string[]): string[] {
-    return ids.filter((id) => deviceVerdict(this.known!, id, this.clock, this.rules) === "ok");
-  }
-}
 
 /** What someone who holds the person key and a few devices may publish: any
  * content, any date, one signature or two, a sheet of their own. */
-const hostile = (signers: string[], sheets: string[] = [FALSE_SHEET, FALSE_SHEET2], pairs = signers) => {
+const hostile = (signers: string[], sheets: string[] = [FALSE_SHEET, FALSE_SHEET2]) => {
   const all = [MAC, PHONE, TABLET, LOST2, ...THEIRS];
   return fc.record({
     wait: fc.constantFrom(0, 0, 1, DAY, 5 * DAY, 13 * DAY, 31 * DAY),
     signer: fc.constantFrom(...signers),
-    second: fc.option(fc.constantFrom(...pairs), { nil: undefined, freq: 3 }),
+    second: fc.option(fc.constantFrom(...signers), { nil: undefined, freq: 3 }),
     listed: some(all),
     removed: some(all),
     recovery: fc.option(fc.constantFrom(SHEET, MAC, ...sheets), { nil: undefined }),
@@ -81,7 +43,7 @@ function publish({ signer, second, listed, removed, recovery, off, sheet }: Step
   const devices = [...new Set([signer, ...(second ? [second] : []), ...listed])];
   return made(signer, now + off, devices, { removed, ...(recovery ? { recovery } : {}), ...(second ? { second } : {}) });
 }
-const steps = (signers: string[], sheets?: string[], pairs?: string[]) => fc.array(hostile(signers, sheets, pairs), { minLength: 1, maxLength: 12 });
+const steps = (signers: string[], sheets?: string[]) => fc.array(hostile(signers, sheets), { minLength: 1, maxLength: 12 });
 
 const first = (devices: string[], change: Change = { recovery: SHEET }) => made(MAC, NOW, devices, change);
 const run = (numRuns: number, seed: number) => ({ numRuns, seed });
@@ -89,12 +51,13 @@ const run = (numRuns: number, seed: number) => ({ numRuns, seed });
 describe("1. removals add up", () => {
   it("a device removed by one in force never comes back by one device's word", () => {
     const owned = [MAC, PHONE, LOST];
-    fc.assert(fc.property(rulesOf, steps([...owned, FRIEND, FRIEND2], [], [TABLET]), (rules, list) => {
+    fc.assert(fc.property(rulesOf, steps([...owned, FRIEND, FRIEND2], []), (rules, list) => {
       const contact = new Contact(rules, first(owned));
       const out = new Set<string>();
       for (const step of list) {
         contact.clock += step.wait;
-        const signed = publish(step, contact.clock);
+        // one device, even when it signs twice: two settled ones may bring one back
+        const signed = publish({ ...step, second: step.second && step.signer }, contact.clock);
         // its author had access a moment ago: the removal counts, taken or not
         if (contact.ok([signed.list.signer]).length && signed.list.version <= contact.clock + CLOCK_SKEW_MS) for (const id of signed.list.removed) out.add(id);
         contact.give(signed);
@@ -141,7 +104,7 @@ describe("2. the right to answer", () => {
         if (list.recovery && !named.has(list.recovery)) named.set(list.recovery, now);
       },
       /** Within the window, and no false sheet had a whole window to settle. */
-      open: (now: number, life: number) => (since === undefined || now < since + life) && ![FALSE_SHEET, FALSE_SHEET2].some((id) => now >= (named.get(id) ?? Infinity) + life),
+      open: (now: number) => (since === undefined || now < since + ANSWER_WINDOW_MS) && ![FALSE_SHEET, FALSE_SHEET2].some((id) => now >= (named.get(id) ?? Infinity) + ANSWER_WINDOW_MS),
     };
   };
 
@@ -154,7 +117,7 @@ describe("2. the right to answer", () => {
         const signed = publish(step, contact.clock);
         contact.give(signed);
         seen.see(signed, contact.clock, [MAC]);
-        if (!seen.open(contact.clock, rules.deviceLifeMs)) return;
+        if (!seen.open(contact.clock)) return;
         const answered = contact.fork();
         // the list the person's computer makes: it knows nothing of what was published
         answered.give(made(MAC, contact.clock, [MAC], { removed: THEIRS, recovery: SHEET }));
@@ -178,7 +141,7 @@ describe("2. the right to answer", () => {
         const signed = publish(step, contact.clock);
         contact.give(signed);
         seen.see(signed, contact.clock, [MAC, PHONE]);
-        if (!seen.open(contact.clock, rules.deviceLifeMs)) return;
+        if (!seen.open(contact.clock)) return;
         const answered = contact.fork();
         answered.give(made(MAC, contact.clock, [MAC, PHONE], { removed: lost, recovery: SHEET, second: PHONE }));
         expect(answered.ok(lost)).toEqual([]);
@@ -201,7 +164,7 @@ describe("3. the window does not slide", () => {
       let paired = first2;
       const renew = (recovery: string) => contact.give(made(MAC, contact.clock, [...devices], { removed: [LOST, LOST2], recovery, ...(paired ? { second: PHONE } : {}) }));
       renew(SHEET);
-      const end = contact.clock + rules.deviceLifeMs;
+      const end = contact.clock + ANSWER_WINDOW_MS;
       changes.forEach(({ wait, add, two, recovery }, at) => {
         contact.clock += wait;
         if (add) devices.push(key(`added${at}`));
@@ -261,7 +224,7 @@ describe("4. the recovery sheet", () => {
         const signed = publish(step, contact.clock);
         contact.give(signed);
         if (signed.second && signed.list.recovery !== SHEET) replaced = Math.min(replaced, contact.clock);
-        if (contact.clock >= replaced + rules.deviceLifeMs) return;
+        if (contact.clock >= replaced + ANSWER_WINDOW_MS) return;
         probe(contact, lost, after);
       }
     }), run(4000, 10249));
@@ -294,7 +257,7 @@ describe("4. the recovery sheet", () => {
       contact.give(made(MAC, NOW + 2, who === "younger" ? everyone : [MAC, PHONE], { recovery: SHEET2, ...(second ? { second } : {}) }));
       contact.clock += wait;
       const reason = contact.fork().give(bySheet(SHEET, contact.clock + 3, [BACK])).reason;
-      expect(reason).toBe(who === "two" && wait >= rules.deviceLifeMs ? "unknown_signer" : undefined);
+      expect(reason).toBe(who === "two" && wait >= ANSWER_WINDOW_MS ? "unknown_signer" : undefined);
       // the other one works beside it, at once
       expect(contact.fork().give(bySheet(SHEET2, contact.clock + 3, [BACK])).reason).toBeUndefined();
     }), run(1000, 10250));

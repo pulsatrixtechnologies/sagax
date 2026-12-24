@@ -96,22 +96,38 @@ export const LEVEL_DEFAULTS: Record<ContactLevel, Required<Omit<ContactChoices, 
  * one always works (server/contacts/keys.ts). */
 export const DEVICE_LIMITS = { listed: 200, total: 1000 } as const;
 
-/** Three choices still open to the owner's answer. Each is read in one place,
- * so that an answer changes one line here. */
+/** Where a new Sagax starts. The person changes the first one
+ * (ContactStore.setDeviceLife). */
 export interface ContactRules {
-  /** How long a device is accepted without being renewed. Also the window in
-   * which a device that was put out may answer (docs/code/contact-devices.md). */
+  /** How long a device is accepted without being renewed, so how long a contact
+   * who missed a removal still accepts it (D-20261224-035). The person's own
+   * choice, both ways: written on the lists they send, and applied to the lists
+   * they receive. Between two people the shorter one counts. */
   deviceLifeMs: number;
   /** For a person who has several devices, a contact also wants a second one
-   * to sign within that time: a computer alone cannot renew itself for ever. */
+   * to sign within that time. Off (D-20261224-039): a computer may renew itself
+   * alone, and the contact's card says so (DevicesStanding.renewsAlone). */
   renewalNeedsSecondDevice: boolean;
-  /** A contact added by link has the access of their level before the two
-   * people compared their codes. */
+  /** A contact added by link has the access of their level at once
+   * (D-20261224-036), marked to verify (Contact.verifiedAt) until the two people
+   * compared their codes. */
   linkAccessBeforeCode: boolean;
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** What a person may choose for `deviceLifeMs`. The shortest is more than twice
+ * RENEW_EVERY_MS: a list sent by a Sagax that runs is always young enough. */
+export const DEVICE_LIFE_RANGE = { min: 7 * DAY_MS, max: 365 * DAY_MS } as const;
+/** A person's Sagax makes its list again when it is this old, whatever delay
+ * they or their contacts chose. */
+export const RENEW_EVERY_MS = 3 * DAY_MS;
+/** How long a device that was put out may answer, and how long a new device or a
+ * new sheet waits before it counts as an old one (docs/code/contact-devices.md).
+ * Not the delay above: changing that one never cuts an answer short. */
+export const ANSWER_WINDOW_MS = 30 * DAY_MS;
+
 export const CONTACT_RULES: Readonly<ContactRules> = {
-  deviceLifeMs: 30 * 24 * 60 * 60 * 1000,
+  deviceLifeMs: 30 * DAY_MS,
   renewalNeedsSecondDevice: false,
   linkAccessBeforeCode: true,
 };
@@ -170,6 +186,10 @@ export interface KnownDevice {
   since: number;
   /** Put on the list by one device alone, less than a window ago. */
   fresh?: true;
+  /** The last device that listed it and did not itself come in by it. When that
+   * one is removed, this one goes too unless the list names it. Absent: on the
+   * first list, or set by a settled sheet. */
+  from?: string;
   out?: DeviceOut;
 }
 
@@ -203,7 +223,40 @@ export interface KnownDevices {
   confirmedAt: number;
   /** Equals removed each other: no device is accepted until something above
    * them says which stays. */
-  disputed?: { rank: 1 | 2; sides: string[] };
+  disputed?: DeviceDispute;
+}
+
+export interface DeviceDispute {
+  rank: 1 | 2;
+  sides: string[];
+  /** Opened by the use of this new recovery sheet, named by a device that had
+   * been put out. Absent: by a device's list. */
+  sheet?: string;
+}
+
+/** A recovery sheet a contact would follow today. */
+export interface SheetStanding {
+  id: string;
+  /** New: it speaks as the devices that named it. Absent: settled, it takes over
+   * from every device, at any time, until the codes are compared again. */
+  by?: string[];
+  /** Two devices named another sheet in its place: when this one ends, unless
+   * one of them (`endedBy`) is removed before. Known from the first day. */
+  endsAt?: number;
+  endedBy?: string[];
+}
+
+/** What a contact's card has to be able to say about their devices
+ * (ContactStore.devicesStanding). */
+export interface DevicesStanding {
+  sheets: SheetStanding[];
+  disputed?: DeviceDispute;
+  /** One of their computers can renew itself alone, removed or not, for as long
+   * as the removal has not arrived here (D-20261224-039: accepted, and said on
+   * screen). */
+  renewsAlone: boolean;
+  /** The owner's own delay (ContactRules.deviceLifeMs). */
+  deviceLifeMs: number;
 }
 
 /** Why a list was not taken. */
@@ -220,7 +273,8 @@ export const DEVICE_LIST_REFUSALS = [
   "conflict",
   /** dated after the reader's clock: one of the two clocks is wrong */
   "clock_ahead",
-  /** leaves a device out without saying it is removed */
+  /** leaves a device out without saying it is removed. The one refusal of a list
+   * that may be in force: when a removed device brought in all it leaves out */
   "incomplete",
   /** devices removed each other, and nothing above them settled it */
   "disputed",
@@ -237,8 +291,15 @@ export interface DeviceListReceipt {
   /** Keys on that list this contact does not accept: removed devices, or a
    * recovery sheet that was replaced. */
   without?: string[];
-  /** With `removed` and `disputed`: the devices an answer has to name. */
+  /** With `removed` and `disputed`, the devices an answer has to name. With
+   * `incomplete`, the ones the list leaves out: to add, or to remove by name
+   * even though they were never on it. */
   sides?: string[];
+  /** Every recovery sheet this contact would follow. The owner's side picks out
+   * the ones it does not know (ContactKeyStore.listsFor). */
+  sheets?: SheetStanding[];
+  /** No device of this person is accepted, whatever became of the last list. */
+  disputed?: DeviceDispute;
 }
 
 /** How the two people came to be contacts. */

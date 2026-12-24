@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { CONTACT_RULES, DEVICE_LIMITS, type ContactRules, type DeviceListReceipt, type KnownDevices, type SignedDeviceList } from "../../shared/contacts.ts";
+import { ANSWER_WINDOW_MS, CONTACT_RULES, DEVICE_LIFE_RANGE, DEVICE_LIMITS, RENEW_EVERY_MS, type ContactRules, type DeviceListReceipt, type KnownDevices, type SignedDeviceList } from "../../shared/contacts.ts";
 import { base32Decode } from "../auth/totp.ts";
 import { savedSignInPath } from "../backup/workspace-backup-policy.ts";
 import { resolveVaultKey } from "../mcp/mcp-oauth.ts";
@@ -183,7 +183,7 @@ describe("the device list a contact holds", () => {
     const phone = newKeyPair();
     keys.admitDevice(ADA, phone.id);
     expect(codeOf(() => keys.removeDevice(ADA, device))).toBe("own_device");
-    expect(codeOf(() => keys.removeDevice(ADA, newKeyPair().id))).toBe("invalid_device");
+    for (const value of ["192.168.1.20", keys.identity(ADA).person]) expect(codeOf(() => keys.removeDevice(ADA, value))).toBe("invalid_device");
     expect(codeOf(() => keys.admitDevice(ADA, "192.168.1.20"))).toBe("invalid_device");
     expect(keys.removeDevice(ADA, phone.id).devices.list.devices.map((entry) => entry.id)).toEqual([device]);
   });
@@ -206,7 +206,7 @@ describe("the device list a contact holds", () => {
     const phone = newKeyPair();
     keys.admitDevice(ADA, phone.id);
     const at = keys.identity(ADA).devices.list.version;
-    clock += 10 * DAY;
+    clock += RENEW_EVERY_MS - 1;
     keys.renewIfDue(ADA);
     expect(keys.identity(ADA).devices.list.version).toBe(at);
     for (let day = 0; day < 365; day++) {
@@ -646,5 +646,208 @@ describe("a contact's devices, on the contact", () => {
     const other = contacts.list(ADA)[0]!.id;
     contacts.noteListReceipt(ADA, other, { version: Number.MAX_SAFE_INTEGER, id });
     expect(contacts.noteListReceipt(ADA, other, { version: 5, id }).listReceipt).toEqual({ version: 5, id });
+  });
+});
+
+describe("the person's own delay", () => {
+  /** Ada's Sagax runs, under her delay; Zara's reads it under hers. */
+  const linked = (adas: number | null, zaras: number | null) => {
+    const contacts = new ContactStore(dir, () => clock);
+    keys = new ContactKeyStore(dir, () => ({ kind: "key", key: VAULT }), () => clock, { deviceLife: (owner) => contacts.deviceLife(owner) });
+    contacts.setDeviceLife(ADA, adas);
+    contacts.setDeviceLife(ZARA, zaras);
+    const { person, device } = keys.identity(ADA);
+    contacts.add(ZARA, { id: person, card: { name: "Ada" }, level: "friend", origin: { via: "link" } });
+    let receipt: DeviceListReceipt | undefined;
+    const link = () => {
+      const { lists } = keys.listsFor(ADA, receipt);
+      if (lists.length) receipt = receiptOf(contacts.noteDeviceLists(ZARA, person, lists));
+      return contacts.checkDevice(ZARA, person, device);
+    };
+    return { contacts, person, device, link, now: () => contacts.checkDevice(ZARA, person, device) };
+  };
+  const { min, max } = DEVICE_LIFE_RANGE;
+
+  it("starts at 30 days, is kept per person, and refuses what is outside its range with a sentence", () => {
+    const contacts = new ContactStore(dir, () => clock);
+    expect(contacts.deviceLife(ADA)).toBe(30 * DAY);
+    expect(contacts.setDeviceLife(ADA, min)).toBe(7 * DAY);
+    expect([new ContactStore(dir, () => clock).deviceLife(ADA), contacts.deviceLife(ZARA)]).toEqual([7 * DAY, 30 * DAY]);
+    for (const wanted of [min - 1, max + 1, 7.5, Number.NaN]) expect(() => contacts.setDeviceLife(ADA, wanted)).toThrow("Choose between 7 and 365 days.");
+    expect([contacts.deviceLife(ADA), contacts.setDeviceLife(ADA, max), contacts.setDeviceLife(ADA, null)]).toEqual([7 * DAY, 365 * DAY, 30 * DAY]);
+  });
+
+  it("never refuses a person whose Sagax runs, whatever each of the two chose", () => {
+    // what a list may have aged when it arrives, against the shortest delay there is
+    expect(2 * RENEW_EVERY_MS).toBeLessThan(min);
+    for (const [adas, zaras] of [[min, min], [30 * DAY, min], [max, min], [min, max]] as const) {
+      const { link, now } = linked(adas, zaras);
+      const refused = { before: 0, after: 0 };
+      for (let day = 0; day < 60; day++) {
+        if (day && now() !== "ok") refused.before++;
+        if (link() !== "ok") refused.after++;
+        clock += DAY;
+      }
+      expect({ adas, zaras, refused }).toEqual({ adas, zaras, refused: { before: 0, after: 0 } });
+      // apart for longer than any delay, the first link is enough
+      clock += 2 * max;
+      expect([now(), link()]).toEqual(["expired", "ok"]);
+      rmSync(join(dir, "principals"), { recursive: true });
+    }
+  });
+
+  it("the shorter of the two counts for a contact who missed a removal", () => {
+    for (const [adas, zaras, days] of [[min, null, 7], [null, min, 7], [max, null, 30], [max, max, 365]] as const) {
+      const { link, now } = linked(adas, zaras);
+      expect(link()).toBe("ok");
+      clock += days * DAY - 1;
+      expect(now()).toBe("ok");
+      clock += 1;
+      expect(now()).toBe("expired");
+      rmSync(join(dir, "principals"), { recursive: true });
+    }
+  });
+
+  it("changed, it is on the next list at once, both ways", () => {
+    const { contacts } = linked(null, null);
+    for (const wanted of [min, max, null]) {
+      const life = contacts.setDeviceLife(ADA, wanted);
+      keys.renewIfDue(ADA);
+      expect(keys.identity(ADA).devices.list.devices[0]!.expiresAt).toBe(clock + life);
+      const { version } = keys.identity(ADA).devices.list;
+      keys.renewIfDue(ADA);
+      expect(keys.identity(ADA).devices.list.version).toBe(version);
+    }
+  });
+
+  it("made shorter, it does not end the time to answer a removal already made", () => {
+    const person = newKeyPair();
+    const [mac, stolen] = [newKeyPair(), newKeyPair()];
+    const from = clock;
+    for (const [days, reason] of [[29, "disputed"], [30, "removed"]] as const) {
+      clock = from;
+      const contacts = new ContactStore(join(dir, String(days)), () => clock);
+      contacts.add(ZARA, { id: person.id, card: { name: "Ada" }, level: "friend", origin: { via: "in_person" } });
+      contacts.noteDeviceLists(ZARA, person.id, [listBy(person, mac, clock, [mac, stolen]), listBy(person, stolen, clock + 1, [stolen], [mac])]);
+      clock += 8 * DAY;
+      contacts.setDeviceLife(ZARA, min);
+      clock += (days - 8) * DAY;
+      expect(contacts.noteDeviceLists(ZARA, person.id, [listBy(person, mac, clock, [mac], [stolen])])).toMatchObject({ ok: false, reason });
+    }
+    expect(ANSWER_WINDOW_MS).toBe(30 * DAY);
+  });
+});
+
+describe("what a contact names, and what the owner reads", () => {
+  /** The person at this Sagax, and a second computer of theirs that is lost. */
+  const lost = () => {
+    const contacts = new ContactStore(dir, () => clock);
+    const seed = base32Decode(keys.recoverySheet(ADA).replace(/^SAGAX1/, ""))!.subarray(0, 32);
+    const person = keyPairOf(createPrivateKey({ key: Buffer.concat([Buffer.from("302e020100300506032b657004220420", "hex"), seed]), format: "der", type: "pkcs8" }));
+    const [stolen, friend] = [newKeyPair(), newKeyPair()];
+    const { list } = keys.admitDevice(ADA, stolen.id).devices;
+    contacts.add(ZARA, { id: person.id, card: { name: "Ada" }, level: "friend", origin: { via: "in_person" } });
+    let receipt: DeviceListReceipt | undefined;
+    const link = () => {
+      const { lists } = keys.listsFor(ADA, receipt);
+      receipt = receiptOf(contacts.noteDeviceLists(ZARA, person.id, lists.length ? lists : [keys.identity(ADA).devices]));
+      return keys.listsFor(ADA, receipt);
+    };
+    expect(link()).toEqual({ state: "up_to_date", lists: [] });
+    clock += DAY;
+    const { device } = keys.identity(ADA);
+    const publish = (signer: KeyPair, change: Partial<typeof list>) => contacts.noteDeviceLists(ZARA, person.id, [signDeviceList({ ...list, version: ++clock, signer: signer.id, ...change }, person, signer)]);
+    const on = (...ids: string[]) => ids.map((id) => ({ id, expiresAt: clock + 400 * DAY }));
+    return { contacts, person, device, stolen, friend, list, link, publish, on, ok: (id: string) => contacts.checkDevice(ZARA, person.id, id) === "ok" };
+  };
+
+  it("a device the owner never heard of is named, removed by its name, and stays out", () => {
+    const { device, stolen, friend, link, publish, on, ok } = lost();
+    // it waited until nothing told it apart any more
+    publish(stolen, { devices: on(device, stolen.id, friend.id) });
+    clock += ANSWER_WINDOW_MS + DAY;
+    publish(friend, { devices: on(device, friend.id) });
+    clock += 1;
+    const told = link();
+    expect(told).toMatchObject({ state: "refused", reason: "incomplete", sides: [friend.id] });
+    expect(keys.removeDevice(ADA, friend.id).devices.list.removed).toContain(friend.id);
+    // nothing more is published for one already removed
+    const { version } = keys.identity(ADA).devices.list;
+    expect(keys.removeDevice(ADA, friend.id).devices.list.version).toBe(version);
+    keys.removeDevice(ADA, stolen.id);
+    expect(link()).toEqual({ state: "up_to_date", lists: [] });
+    for (let day = 0; day < 120; day += 3) {
+      clock += 3 * DAY;
+      for (const signer of [friend, stolen]) publish(signer, { devices: on(device, signer.id) });
+      link();
+      expect([device, friend.id, stolen.id].map(ok)).toEqual([true, false, false]);
+    }
+  });
+
+  it("removing one that was never listed keeps room for the ones that are", () => {
+    keys = new ContactKeyStore(dir, () => ({ kind: "key", key: VAULT }), () => clock, { limits: { listed: 3, total: 4 } });
+    const phone = newKeyPair().id;
+    keys.admitDevice(ADA, phone);
+    for (let count = 0; count < 2; count++) keys.removeDevice(ADA, newKeyPair().id);
+    const before = readFileSync(fileOf(ADA));
+    expect(codeOf(() => keys.removeDevice(ADA, newKeyPair().id))).toBe("too_many_removed");
+    expect(readFileSync(fileOf(ADA))).toEqual(before);
+    expect(keys.removeDevice(ADA, phone).devices.list.removed).toHaveLength(3);
+  });
+
+  it("a sheet this computer did not print is named to the owner, new or settled, never under up to date", () => {
+    const { contacts, person, device, stolen, friend, list, link, publish, on } = lost();
+    const strange = newKeyPair();
+    publish(stolen, { recovery: strange.id, devices: on(device, stolen.id) });
+    clock += 1;
+    keys.admitDevice(ADA, newKeyPair().id);
+    expect(link()).toEqual({ state: "partial", strangeSheets: [{ id: strange.id, by: [stolen.id] }], lists: [] });
+    clock += ANSWER_WINDOW_MS + DAY;
+    keys.removeDevice(ADA, stolen.id);
+    expect(link()).toEqual({ state: "partial", strangeSheets: [{ id: strange.id }], lists: [] });
+    expect(contacts.devicesStanding(ZARA, person.id)).toMatchObject({ sheets: [{ id: list.recovery }, { id: strange.id }], renewsAlone: true, deviceLifeMs: 30 * DAY });
+    // what it warned of
+    clock += 100 * DAY;
+    const version = clock;
+    contacts.noteDeviceLists(ZARA, person.id, [signDeviceList({ person: person.id, version, devices: on(friend.id), removed: [], recovery: strange.id, recoveredAt: version, signer: strange.id }, person, strange)]);
+    expect(contacts.checkDevice(ZARA, person.id, friend.id)).toBe("ok");
+  });
+
+  it("the owner's own sheet that two devices replace is said while there is time to keep it", () => {
+    const { contacts, person, device, stolen, list, link, on } = lost();
+    const phone = newKeyPair();
+    keys.admitDevice(ADA, phone.id);
+    link();
+    clock += ANSWER_WINDOW_MS;
+    const strange = newKeyPair();
+    // both were added after the sheet: it stays, whatever they name
+    const pair = (at: number) => signAsSecond(signDeviceList({ ...list, version: at, signer: phone.id, recovery: strange.id, devices: on(device, stolen.id, phone.id) }, person, phone), stolen);
+    contacts.noteDeviceLists(ZARA, person.id, [pair(clock)]);
+    clock += DAY;
+    expect(link()).toMatchObject({ state: "partial", strangeSheets: [{ id: strange.id }] });
+    expect(link()).not.toHaveProperty("ending");
+    // known since the first list, they can end it: another contact, added when all were there
+    contacts.add(ADA, { id: person.id, card: { name: "Ada" }, level: "friend", origin: { via: "in_person" } });
+    contacts.noteDeviceLists(ADA, person.id, [keys.identity(ADA).devices]);
+    contacts.noteDeviceLists(ADA, person.id, [pair(++clock)]);
+    const at = clock;
+    clock += 1;
+    keys.admitDevice(ADA, newKeyPair().id);
+    const receipt = receiptOf(contacts.noteDeviceLists(ADA, person.id, [keys.identity(ADA).devices]));
+    const said = keys.listsFor(ADA, receipt);
+    expect(said).toMatchObject({ state: "partial", ending: { id: list.recovery, endsAt: at + ANSWER_WINDOW_MS, endedBy: [phone.id, stolen.id] }, strangeSheets: [{ id: strange.id }] });
+    // it is kept on the contact as it was said
+    const other = newKeyPair().id;
+    contacts.add(ADA, { id: other, card: { name: "Zara" }, level: "friend", origin: { via: "in_person" } });
+    expect(contacts.noteListReceipt(ADA, other, receipt).listReceipt).toEqual(receipt);
+  });
+
+  it("a dispute is told to the owner whatever else the answer says", () => {
+    const { list } = keys.identity(ADA).devices;
+    const [one, two, sheet] = [newKeyPair().id, newKeyPair().id, newKeyPair().id];
+    const disputed = { rank: 1 as const, sides: [one, two], sheet };
+    const held = { version: list.version, id: listId(list), disputed };
+    expect(keys.listsFor(ADA, held)).toMatchObject({ state: "refused", reason: "disputed", sides: [one, two], disputed });
+    expect(keys.listsFor(ADA, { ...held, refused: "clock_ahead" })).toMatchObject({ state: "refused", reason: "clock_ahead", disputed });
   });
 });

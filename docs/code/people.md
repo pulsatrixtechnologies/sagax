@@ -86,27 +86,39 @@ do: [contact-devices.md](contact-devices.md).
 
 - `noteDeviceLists` answers what became of the last list sent, and why it was
   not taken. `receiptOf(answer)` goes back to the owner, whose `listsFor` says
-  `up_to_date` only when the contact holds the very list in force, and `partial`
-  when it holds that list without some of its keys. It is as fresh as the last
-  answer: the lot that carries the lists sends one at each link.
-- `renewIfDue` renews every device halfway through, and replaces a list made
-  while this clock was ahead. A computer told it was removed (`noteRemoval`)
-  renews nothing.
+  `up_to_date` only when the contact holds the very list in force and nothing the
+  owner did not decide, and `partial` when it holds that list without some of its
+  keys, or would follow a recovery sheet this computer does not know. It is as
+  fresh as the last answer: the lot that carries the lists sends one at each link.
+- `devicesStanding` is what the contact's card has to be able to say: sheets that
+  can take over, one that is ending, a dispute, a computer that renews itself.
+- `renewIfDue` renews every device every 3 days (`RENEW_EVERY_MS`) and when the
+  delay changed, and replaces a list made while this clock was ahead. `listsFor`
+  calls it. A computer told it was removed (`noteRemoval`) renews nothing.
+- `removeDevice` also takes a device that was never on the list: one a contact
+  named in `sides`.
 - The recovery sheet is text the person may ask for. Its key is not kept; its
   public half is on the list, so it works with contacts who received that list.
   It works on a computer that already made its keys. Keys a contact may know are
   replaced only with `replace: true`.
 - A phone without the person key is renewed by a computer of the person, and
-  needs one awake once in 30 days.
+  needs one awake once within the delay.
 
-`CONTACT_RULES` (`shared/contacts.ts`) holds three choices, each read in one
-place: `deviceLifeMs` (30 days), `renewalNeedsSecondDevice` (off; on, a person
-with several devices needs two of them to sign within that time, see
-`signSecond` and `noteSecond`; who loses one of two devices then needs the sheet
-within that time) and `linkAccessBeforeCode` (on: a contact added
-by link has the access of their level before the codes are compared).
+The delay is the person's own (`setDeviceLife`, 7 to 365 days): how long a device
+is accepted without being renewed, for their contacts' devices and for theirs. The
+lot that wires the two stores gives `ContactKeyStore` the same value
+(`deviceLife: (owner) => contacts.deviceLife(owner)`).
+
+`CONTACT_RULES` (`shared/contacts.ts`) is where a new Sagax starts: `deviceLifeMs`
+(30 days, D-20261224-035), `renewalNeedsSecondDevice` (off, D-20261224-039: a
+computer may renew itself alone, and the contact's card says so; on, a person with
+several devices needs two of them to sign within the delay, see `signSecond` and
+`noteSecond`) and `linkAccessBeforeCode` (on, D-20261224-036: a contact added by
+link has the access of their level at once, marked to verify until the codes are
+compared).
 
 Tests: `server/contacts/device-list.test.ts`, `server/contacts/device-rules.property.test.ts`,
+`server/contacts/device-rules.replay.property.test.ts`,
 `server/contacts/store.test.ts`, `server/contacts/keys.test.ts`.
 
 ## Leave a group chat (#1480, #2119, 2026-10-28 / 2026-11-06)

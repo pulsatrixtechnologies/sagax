@@ -118,6 +118,9 @@ struct HomeAccountButton: View {
     @Environment(\.themePalette) var themePalette
     let select: (AccountMenuItem) -> Void
     let openProfile: () -> Void
+    /// Inside Duet's header capsule: 37 pt, no glass of its own, initials
+    /// where the standalone button draws an avatar.
+    var embedded = false
     @EnvironmentObject private var session: Session
     @ObservedObject private var people = PeopleDirectory.shared
     @ObservedObject private var approvals = OrgApprovalsCenter.shared
@@ -136,17 +139,24 @@ struct HomeAccountButton: View {
                 } else if let chief = fallbackBot {
                     Theme.card
                     MascotCharacterView(bot: chief, size: 30)
+                } else if embedded {
+                    Theme.textPrimary.opacity(Theme.palette.isDark ? 0 : 0.05)
+                    Color.black.opacity(Theme.palette.isDark ? 0.22 : 0)
+                    Text(verbatim: People.initials(displayName))
+                        .font(DuetFont.font(13, .medium))
+                        .foregroundStyle(Theme.textPrimary)
                 } else {
                     ProfileAvatar(name: displayName, size: 38)
                 }
             }
-            .frame(width: 38, height: 38)
+            .frame(width: embedded ? 37 : 38, height: embedded ? 37 : 38)
             .clipShape(Circle())
-            .frame(width: Theme.Metric.glassLarge, height: Theme.Metric.glassLarge)
-            .contentShape(Circle())
+            .overlay { if embedded { Circle().strokeBorder(Theme.textPrimary.opacity(0.08), lineWidth: 0.6) } }
+            .frame(width: embedded ? 37 : Theme.Metric.glassLarge, height: embedded ? Duet.menuButton : Theme.Metric.glassLarge)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .themeGlass(Circle())
+        .modifier(HomeAccountGlass(on: !embedded))
         .contextMenu { HomeAccountMenuItems(select: select, openProfile: openProfile) }
         .accessibilityLabel(Text("Account"))
         .accessibilityIdentifier("home-account")
@@ -193,6 +203,11 @@ struct HomeAccountButton: View {
     private var displayName: String {
         session.account?.name ?? session.account?.email ?? session.connection?.name ?? "You"
     }
+}
+
+private struct HomeAccountGlass: ViewModifier {
+    let on: Bool
+    func body(content: Content) -> some View { if on { content.themeGlass(Circle()) } else { content } }
 }
 
 // MARK: - Pinned
@@ -650,6 +665,8 @@ struct HomeAppsMenu: View {
     @EnvironmentObject private var session: Session
     let select: (AccountMenuItem) -> Void
     let openApp: (HomeApp) -> Void
+    /// Duet's apps button is at the top: the card hangs under it.
+    var fromTop = false
     let dismiss: () -> Void
 
     static let width: CGFloat = 268
@@ -657,10 +674,12 @@ struct HomeAppsMenu: View {
 
     var body: some View {
         HomeMenuCard(
-            alignment: .bottomLeading,
+            alignment: fromTop ? .topTrailing : .bottomLeading,
             cornerRadius: 24,
             // above the apps button, which stays in its place under the dim
-            insets: EdgeInsets(top: 8, leading: HomeMetrics.bottomInset - 8, bottom: HomeMetrics.bottomControl + 14, trailing: 0),
+            insets: fromTop
+                ? EdgeInsets(top: Duet.headerHeight, leading: 0, bottom: 8, trailing: Duet.edge)
+                : EdgeInsets(top: 8, leading: HomeMetrics.bottomInset - 8, bottom: HomeMetrics.bottomControl + 14, trailing: 0),
             scale: 0.6,
             id: "home-apps",
             dismiss: dismiss

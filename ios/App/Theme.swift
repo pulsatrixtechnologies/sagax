@@ -190,7 +190,7 @@ enum Theme {
     // MARK: Type (SF Pro at the measured sizes; no Dynamic Type)
     enum Font {
         /// Chat bubble, profile rows, composer: 14 regular, 18.1 line pitch.
-        static var body: SwiftUI.Font { Theme.font(14) }
+        static var body: SwiftUI.Font { Theme.font(Theme.isDuet ? 15 : 14) }
         static var bodyMedium: SwiftUI.Font { Theme.font(14, .medium) }
         /// Settings rows.
         static var rowTitle: SwiftUI.Font { Theme.font(13.5) }
@@ -221,6 +221,7 @@ enum Theme {
             if DesktopFonts.available { return DesktopFonts.geist(size, weight) }
             return .system(size: size, weight: weight)
         case .serif: return .system(size: size, weight: weight, design: .serif)
+        case .duet: return DuetFont.font(size, weight, scale: palette.textScale)
         case .retro:
             let bold = weight == .semibold || weight == .bold || weight == .heavy || weight == .black
             return .custom(bold ? "Verdana-Bold" : "Verdana", size: size * 0.9)
@@ -235,7 +236,10 @@ enum Theme {
     }
 
     /// Body text renders at a 16.7 pt natural line; the reference pitch is 18.1.
-    static let bodyLineSpacing: CGFloat = 1.4
+    static var bodyLineSpacing: CGFloat { isDuet ? 1.3 : 1.4 }
+
+    /// The Duet layout is worn (iPhone only, `ThemeStore.offersDuet`).
+    static var isDuet: Bool { palette.id.isDuet }
 
     // MARK: Geometry
     enum Metric {

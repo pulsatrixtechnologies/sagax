@@ -51,6 +51,9 @@ struct ChatView: View {
     @Environment(\.desktopChat) var desktopChat
     /// The desktop transcript's tokens (set with `desktopChat`).
     @Environment(\.desktopChatText) var desktopChatText
+    /// Duet's first screen (App/Duet): this chat is the Primary Bot's, with
+    /// the layout's own header; nil everywhere else.
+    @Environment(\.duetHome) var duetHome
     /// The composer's text. Held in a model this screen does not observe:
     /// a keystroke re-renders the composer (`composerSlot` observes it), not
     /// the transcript above it.
@@ -608,8 +611,11 @@ struct ChatView: View {
             // Leaving the conversation hangs up, as on the desktop; a profile
             // or the computer pushed over it keeps the call.
             let chat = current
+            // Duet's first screen is never pushed: another conversation over it
+            // hangs up, a panel or the computer does not.
             DispatchQueue.main.async {
-                if !isPresented, call.isOnCall(chat) { call.end() }
+                let left = duetHome.map { $0.covered() } ?? !isPresented
+                if left, call.isOnCall(chat) { call.end() }
             }
         }
         // Can this bot answer the person now? Asked on opening, on a bot,
@@ -627,6 +633,8 @@ struct ChatView: View {
             SettingsView(close: { showingEngineSettings = false })
                 .background(Theme.bg.ignoresSafeArea())
         }
+        // Duet's page opens over the home: these settings, a cover, give way
+        .onReceive(DuetGate.shared.$request) { if $0 != nil, showingEngineSettings { showingEngineSettings = false } }
         .observeBeside {
             Color.clear
                 .onValueChange(of: scenePhase) { phase in
@@ -1001,7 +1009,7 @@ struct ChatView: View {
                         // a desktop group's header is a band (the shared
                         // 56 pt `--app-topbar-height`) with its notices
                         // under it (GroupView.tsx), not a float
-                        Color.clear.frame(height: Self.topBarHeight)
+                        Color.clear.frame(height: barHeight)
                         if let desktopRoom {
                             DesktopRoomBanners(room: desktopRoom)
                         }
@@ -1036,7 +1044,10 @@ struct ChatView: View {
                 .modifier(DesktopFindClip(open: desktopChat != nil && finder.isOpen && session.surfaceGate.allows(.findInConversation)))
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { approvalViewport = $0 }
                 .overlay(alignment: .top) {
-                    if desktopChat == nil {
+                    if desktopChat == nil, Theme.isDuet {
+                        // Duet: the text passes under the buttons, whole
+                        DuetStatusFade()
+                    } else if desktopChat == nil {
                         ChatTopEdgeFade()
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                             .ignoresSafeArea()
@@ -1059,7 +1070,7 @@ struct ChatView: View {
                         ConnectionNoticeBanner()
                         TransientNoticeBanner(chat: current, messages: messages, openLink: openLink, openThread: openThread)
                     }
-                    .padding(.top, Self.topBarHeight + 6)
+                    .padding(.top, barHeight + 6)
                 }
                 .overlay(alignment: .bottom) {
                     if !follow.following, !follow.held, !transcript.isEmpty {

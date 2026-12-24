@@ -39,6 +39,10 @@ struct ChatListView: View {
     /// cannot push without a tap, and a new bot appearing silently at the
     /// bottom of the roster is a poor answer to pressing +.
     @State private var path = NavigationPath()
+    /// Duet (iPhone): the Primary Bot's conversation is the first screen and
+    /// this list its drawer.
+    @ObservedObject private var duet = DuetGate.shared
+    @State private var duetDrawer = DuetDrawerModel()
     @State private var searchHits: [SearchHit] = []
     @State private var searching = false
     @State private var searchOpen = false
@@ -121,12 +125,12 @@ struct ChatListView: View {
                 // lands in the chat (#2098): those close
                 showingAutomations = false
                 openedWidgetRoutine = nil
-                path.append(chat)
+                show(chat)
                 session.consumeNotificationChat()
             }
             .onValueChange(of: session.pendingChat) { chat in
                 guard let chat else { return }
-                path.append(chat)
+                show(chat)
                 session.consumePendingChat()
             }
             .onValueChange(of: session.pendingInbox) { open in
@@ -152,11 +156,11 @@ struct ChatListView: View {
             }
             .task {
                 if let chat = session.notificationChat {
-                    path.append(chat)
+                    show(chat)
                     session.consumeNotificationChat()
                 }
                 if let chat = session.pendingChat {
-                    path.append(chat)
+                    show(chat)
                     session.consumePendingChat()
                 }
             }
@@ -168,7 +172,7 @@ struct ChatListView: View {
             .sheet(isPresented: $showingUpdates) {
                 UpdatesSheet { chat in
                     showingUpdates = false
-                    path.append(chat)
+                    show(chat)
                 }
             }
             .sheet(isPresented: $showingNewSection) {
@@ -180,7 +184,7 @@ struct ChatListView: View {
             .sheet(isPresented: $showingTeamMap) {
                 TeamMapSheet { chat in
                     showingTeamMap = false
-                    path.append(chat)
+                    show(chat)
                 }
             }
             .sheet(isPresented: $showingConnectedApps) {
@@ -213,13 +217,13 @@ struct ChatListView: View {
                 NewSectionSheet()
             }
             // the person sheet (RM21), from a room line, a row or a header
-            .personSheetPresenter { chat in path.append(chat) }
+            .personSheetPresenter { chat in show(chat) }
             .sheet(item: $managingThreads) { chat in
                 if sidebarPrefs.threads.allows(.threadList) {
                     TaskManagerView(chat: chat) { threadId in
                         guard let bot = session.state.bot(forThread: threadId) else { return }
                         managingThreads = nil
-                        path.append(Chat.bot(bot))
+                        show(Chat.bot(bot))
                     }
                 }
             }
@@ -244,12 +248,12 @@ struct ChatListView: View {
             .onReceive(BotWizardPresenter.shared.$finishedBotId) { id in
                 guard let id, let bot = session.state.bot(id) else { return }
                 BotWizardPresenter.shared.finishedBotId = nil
-                path.append(Chat.bot(bot))
+                show(Chat.bot(bot))
             }
             .onValueChange(of: threadActions.created?.threadId) { threadId in
                 guard let created = threadActions.created, threadId != nil else { return }
                 threadActions.created = nil
-                path.append(Chat.bot(created))
+                show(Chat.bot(created))
             }
             .task(id: query) {
                 let expected = query
@@ -269,6 +273,97 @@ struct ChatListView: View {
                 searchHits = hits
             }
         }
+        // the page that asks for a Primary Bot covers everything, Settings and
+        // the conversations pushed over the home included
+        .overlay {
+            if let request = duet.request {
+                DuetPrimaryPage(request: request) {
+                    showingSettings = false
+                    path = NavigationPath()
+                }
+                .id(request.id)
+                .transition(.identity)
+            }
+        }
+        .background {
+            Color.clear
+                .onValueChange(of: duetKey, initial: true) { _ in duet.follow(session, worn: wearsDuet) }
+                .onValueChange(of: duetLook, initial: true) { look in if let look { DuetMemory.save(look, session.connection?.id) } }
+        }
+        .task(id: session.connection?.id) { await duet.load(session) }
+    }
+
+    /// Opens a conversation. Duet's first screen already is the Primary
+    /// Bot's: it comes back to it, on the thread asked for.
+    private func show(_ chat: Chat) {
+        guard wearsDuet else {
+            path.append(chat)
+            return
+        }
+        duetDrawer.close()
+        if case let .bot(bot) = chat, case let .ready(primary) = duet.primary(session), primary.id == bot.id {
+            path = NavigationPath()
+            if !bot.threadId.isEmpty { session.threadSwitches[bot.id] = ThreadSwitch(threadId: bot.threadId) }
+        } else {
+            path.append(chat)
+        }
+    }
+
+    // MARK: - Duet
+
+    private var wearsDuet: Bool { themePalette.id.isDuet }
+
+    /// Changes when the Primary Bot does, or Duet itself: never on a message.
+    private var duetKey: String {
+        guard wearsDuet else { return "" }
+        switch duet.primary(session) {
+        case .waiting: return "waiting"
+        case let .ready(bot): return "ready:\(bot.id)"
+        case let .missing(gone): return "missing:\(gone?.bot.id ?? ""):\(gone.map { "\($0.reason)" } ?? "")"
+        }
+    }
+
+    private var duetLook: Bot? {
+        guard wearsDuet, case let .ready(bot) = duet.primary(session) else { return nil }
+        return bot.brandLook
+    }
+
+    private var duetHome: some View {
+        let primary = duet.primary(session)
+        let home = DuetHome(
+            openDrawer: { duetDrawer.open() },
+            openApps: { withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { showingAppsMenu = true } },
+            account: selectAccount,
+            openProfile: openMyProfile,
+            covered: { !path.isEmpty }
+        )
+        return DuetShell(
+            drawer: duetDrawer,
+            chat: AnyView(DuetConversation(primary: primary, home: home)),
+            menu: AnyView(duetDrawerContent(primary))
+        )
+        .overlay(alignment: .top) {
+            if CompanionLayout.supportsIslandPresentation {
+                NeedsYouIsland(
+                    update: session.state.updates.first { $0.kind == .needsYou }
+                ) { chat in show(chat) }
+            }
+        }
+    }
+
+    private func duetDrawerContent(_ primary: DuetPrimary) -> some View {
+        DuetDrawer(
+            bot: primary.bot,
+            search: { showingSearch = true },
+            create: { showingNewChat = true },
+            settings: { selectAccount(.settings) },
+            rows: {
+                if session.isDemo { DemoBanner() }
+                homeRows(chats: pinnedChats)
+                standardSections
+            },
+            foot: { if selection.active { HomeSelectionBar(model: selection) } }
+        )
     }
 
     private var legacyHome: some View {
@@ -297,7 +392,7 @@ struct ChatListView: View {
                                         Task {
                                             if let chat = await session.open(hit) {
                                                 Haptics.selection()
-                                                path.append(chat)
+                                                show(chat)
                                             }
                                         }
                                     } label: {
@@ -368,7 +463,7 @@ struct ChatListView: View {
                 if CompanionLayout.supportsIslandPresentation {
                     NeedsYouIsland(
                         update: session.state.updates.first { $0.kind == .needsYou }
-                    ) { chat in path.append(chat) }
+                    ) { chat in show(chat) }
                 }
             }
             }
@@ -632,14 +727,14 @@ struct ChatListView: View {
                     collapsedFolders: $collapsedFolders,
                     creating: creatingBinding(bot.id),
                     openRow: {
-                        path.append(session.returning(to: summary.chat))
+                        show(session.returning(to: summary.chat))
                     },
-                    open: { chat in path.append(chat) },
+                    open: { chat in show(chat) },
                     manage: { chat in managingThreads = chat }
                 )
             case let .room(room):
                 Button {
-                    path.append(summary.chat)
+                    show(summary.chat)
                 } label: {
                     CompactRoomRow(room: room, lastActivity: summary.lastActivity, waiting: waiting.contains(room.id))
                 }
@@ -672,7 +767,7 @@ struct ChatListView: View {
         ForEach(Array(rows.enumerated()), id: \.element.id) { index, summary in
             VStack(spacing: 0) {
                 Button {
-                    path.append(session.returning(to: summary.chat))
+                    show(session.returning(to: summary.chat))
                 } label: {
                     ChatRow(
                         chat: summary.chat,
@@ -694,7 +789,7 @@ struct ChatListView: View {
                         collapsedFolders: $collapsedFolders,
                         creating: creatingBinding(bot.id)
                     ) { chat in
-                        path.append(chat)
+                        show(chat)
                     } manage: { chat in
                         managingThreads = chat
                     }
@@ -868,7 +963,7 @@ struct ChatListView: View {
             // opens the panel door once this chat is on screen.
             if let bot = session.state.bot(botId) {
                 let chat = session.returning(to: .bot(bot))
-                if path.isEmpty { path.append(chat) }
+                if path.isEmpty { show(chat) }
                 session.requestPanelDoor(.computerButton)
             }
         case let .routine(routineId, _):
@@ -904,7 +999,7 @@ struct ChatListView: View {
             if let bot = session.state.bot(id) { openChat(.bot(bot)) }
         case let .person(id):
             Task {
-                if let chat = await PeopleDirectory.shared.openConversation(with: id, session: session) { path.append(chat) }
+                if let chat = await PeopleDirectory.shared.openConversation(with: id, session: session) { show(chat) }
             }
         }
     }
@@ -921,14 +1016,14 @@ struct ChatListView: View {
         guard openChat || named != nil else { return }
         for _ in 0..<150 where path.isEmpty {
             if openChat, let first = chats.first {
-                path.append(first.chat)
+                show(first.chat)
                 return
             }
             // `-previewOpenBot <id>`: that bot's chat (store preview captures).
             // `-previewPanelSection <section>`: its panel, then that Edit bot
             // page (BotPanelPhone), as the iPad shell does.
             if let named, let bot = session.state.bot(named) {
-                path.append(Chat.bot(bot))
+                show(Chat.bot(bot))
                 if UserDefaults.standard.string(forKey: "previewPanelSection") != nil {
                     session.requestPanelDoor(.nameCapsule)
                 }
@@ -1347,7 +1442,9 @@ extension ChatListView {
     @ViewBuilder
     var homeContent: some View {
         Group {
-            if density == .standard {
+            if wearsDuet {
+                AnyView(duetHome)
+            } else if density == .standard {
                 AnyView(standardHome)
             } else {
                 AnyView(legacyHome)
@@ -1455,7 +1552,7 @@ extension ChatListView {
             if CompanionLayout.supportsIslandPresentation {
                 NeedsYouIsland(
                     update: session.state.updates.first { $0.kind == .needsYou }
-                ) { chat in path.append(chat) }
+                ) { chat in show(chat) }
             }
         }
     }
@@ -1764,7 +1861,13 @@ extension ChatListView {
     ) -> some View {
         let collapsed = isCollapsed(key)
         return LazyVStack(alignment: .leading, spacing: 0) {
-            HomeSectionHeader(title: title, collapsed: collapsed) { toggleSection(key) }
+            Group {
+                if wearsDuet {
+                    DuetDrawerSection(title: title, collapsed: collapsed) { toggleSection(key) }
+                } else {
+                    HomeSectionHeader(title: title, collapsed: collapsed) { toggleSection(key) }
+                }
+            }
                 .contextMenu {
                     if let layout, let id = HomeSectionKey.sectionID(for: key) {
                         SidebarSectionMenu(
@@ -1788,7 +1891,9 @@ extension ChatListView {
 
     /// Rows in the roster's order: unread first, then the most recent.
     private func homeRows(chats: [Chat]) -> some View {
-        let ids = Set(chats.map(\.id))
+        var ids = Set(chats.map(\.id))
+        // the drawer's head is the Primary Bot already
+        if wearsDuet, let primary = duet.primary(session).bot { ids.remove(primary.id) }
         let ordered = rosterSummaries.filter { ids.contains($0.chat.id) }
         let waiting = waitingChats
         let queued = session.state.queuedThreadIds
@@ -1799,14 +1904,19 @@ extension ChatListView {
             Button {
                 if selection.active { if let botId { selection.toggle(botId) } } else { openChat(chat) }
             } label: {
-                HomeChatRow(
-                    chat: chat,
-                    preview: summary.line,
-                    stamp: RelativeStamp.list(summary.lastActivity),
-                    status: status,
-                    state: MausState.forChat(chat, in: session),
-                    selection: selection.active && botId != nil ? .init(selected: botId.map(selection.contains) ?? false) : nil
-                )
+                let mark: HomeChatRow.Selection? = selection.active && botId != nil ? .init(selected: botId.map(selection.contains) ?? false) : nil
+                if wearsDuet {
+                    DuetDrawerRow(chat: chat, preview: summary.line, status: status, selection: mark)
+                } else {
+                    HomeChatRow(
+                        chat: chat,
+                        preview: summary.line,
+                        stamp: RelativeStamp.list(summary.lastActivity),
+                        status: status,
+                        state: MausState.forChat(chat, in: session),
+                        selection: mark
+                    )
+                }
             }
             .buttonStyle(.plain)
             .id(chat.id)
@@ -1896,14 +2006,14 @@ extension ChatListView {
 
     private func openSearchResult(_ destination: SearchDestination) {
         switch destination {
-        case let .chat(chat): path.append(session.returning(to: chat))
-        case let .exact(chat): path.append(chat)
+        case let .chat(chat): show(session.returning(to: chat))
+        case let .exact(chat): show(chat)
         }
     }
 
     private func openChat(_ chat: Chat) {
         Haptics.selection()
-        path.append(session.returning(to: chat))
+        show(session.returning(to: chat))
     }
 
     // MARK: Long press
@@ -1943,7 +2053,7 @@ extension ChatListView {
             if showingCreateBot {
                 CreateBotSheet(section: createBotSection, close: { showingCreateBot = false }) { bot in
                     showingCreateBot = false
-                    path.append(Chat.bot(bot))
+                    show(Chat.bot(bot))
                 }
                 .transition(.move(edge: .bottom))
                 .zIndex(2)
@@ -1951,7 +2061,7 @@ extension ChatListView {
             if showingNewGroup {
                 NewGroupSheet(close: { showingNewGroup = false }) { room in
                     showingNewGroup = false
-                    path.append(Chat.room(room))
+                    show(Chat.room(room))
                 }
                 .transition(.move(edge: .bottom))
                 .zIndex(3)
@@ -1980,7 +2090,7 @@ extension ChatListView {
                 .zIndex(4)
             }
             if showingAppsMenu {
-                HomeAppsMenu(openProfile: openMyProfile, select: selectAccount, openApp: openHomeApp) {
+                HomeAppsMenu(openProfile: openMyProfile, select: selectAccount, openApp: openHomeApp, fromTop: wearsDuet) {
                     withAnimation(.easeOut(duration: 0.18)) { showingAppsMenu = false }
                 }
                 .zIndex(5)

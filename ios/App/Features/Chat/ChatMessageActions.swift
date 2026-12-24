@@ -100,7 +100,7 @@ extension ChatView {
                     : nil
             )
             .padding(.horizontal, Theme.Chat.bubbleLeading)
-            .padding(.top, Self.topBarHeight + confidentialBandInset + 2)
+            .padding(.top, barHeight + confidentialBandInset + 2)
             .frame(maxWidth: CompanionLayout.chatWidth)
             .frame(maxWidth: .infinity)
             .transition(.opacity)

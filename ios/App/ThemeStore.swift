@@ -52,6 +52,8 @@ extension PrefKey {
     static let themeComputerTexture = "companion.prefs.theme.computerTexture"
     /// Hibou 98 found on this phone (or on the computer).
     static let themeRetroUnlocked = "companion.prefs.theme.retroUnlocked"
+    /// The look worn before Duet, which leaving Duet brings back.
+    static let themeBeforeDuet = "companion.prefs.theme.beforeDuet"
 }
 
 @MainActor
@@ -131,8 +133,15 @@ final class ThemeStore: ObservableObject {
         writeShared(reload: false)
     }
 
-    /// What decides the look now (a launch override wins in DEBUG).
-    var effective: ThemeSelection { launchOverride ?? selection }
+    /// What decides the look now (a launch override wins in DEBUG). Duet is
+    /// the iPhone's own layout: an iPad wears what the computer wears for it.
+    var effective: ThemeSelection {
+        let chosen = launchOverride ?? selection
+        return Self.offersDuet ? chosen : chosen.withoutDuet
+    }
+
+    /// The iPad keeps its own layout (#8713).
+    static let offersDuet = UIDevice.current.userInterfaceIdiom == .phone
 
     /// The open bot's colour (a bot chat on screen), for "Use bot color as
     /// accent" (src/lib/bot-accent.ts); nil when no bot is open.
@@ -171,9 +180,20 @@ final class ThemeStore: ObservableObject {
         var next = selection
         change(&next)
         guard next != selection else { return }
+        if next.wearsDuet, !selection.wearsDuet { defaults.set(selection.encodedLook, forKey: PrefKey.themeBeforeDuet) }
         selection = next
         launchOverride = nil
         save()
+    }
+
+    /// Back to the look worn before Duet; the default when none was kept
+    /// (Duet came from the computer's own choice).
+    func leaveDuet(client: CompanionClient?) {
+        let before = defaults.data(forKey: PrefKey.themeBeforeDuet).flatMap(ThemeSelection.init(encodedLook:)) ?? ThemeSelection()
+        update { $0 = $0.wearing(before) }
+        guard selection.mode == .computer else { return }
+        computerAuto = false
+        writeBack(client: client)
     }
 
     /// Picks the skin for a slot. With "Same as my computer" on, the choice
@@ -337,9 +357,11 @@ struct ThemeRoot: ViewModifier {
     @ObservedObject private var store = ThemeStore.shared
     @ObservedObject private var prefs = SidebarPrefsModel.shared
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     func body(content: Content) -> some View {
-        let palette = store.palette(deviceDark: scheme == .dark, botAccent: prefs.botAccent)
+        var palette = store.palette(deviceDark: scheme == .dark, botAccent: prefs.botAccent)
+        if palette.id.isDuet { palette.textScale = DuetFont.scale(typeSize) }
         let typeface = store.typeface(deviceDark: scheme == .dark)
         ThemeRuntime.palette = palette
         ThemeRuntime.typeface = typeface

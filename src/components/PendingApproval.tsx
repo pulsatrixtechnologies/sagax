@@ -28,7 +28,7 @@ import {
   toolLabel,
 } from "./approval-card-display";
 import { ApprovalFacts, approvalFacts } from "./ApprovalFacts";
-import { ApprovalHeading, TechnicalDetails } from "./ApprovalParts";
+import { ApprovalHeading, ApprovalLineHead, TechnicalDetails } from "./ApprovalParts";
 import { describeApproval, isTechnicalText } from "@/lib/approval-describe";
 import { reviewedSkillSha256 } from "../../shared/skill-request";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
@@ -221,6 +221,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   askerName,
   inline = false,
   hostNamesAsker = false,
+  line,
 }: {
   pending: Pending;
   count: number;
@@ -242,6 +243,8 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   /** the host already names who asks on its own row (the Inbox tray's card):
    * the card says it only when another bot asked */
   hostNamesAsker?: boolean;
+  /** draw one compact line instead of the card (#9889) */
+  line?: { onJump: () => void };
   /** The active locale. Not read here: it is the memo key, the same way the
    * transcript takes one. Every line in this panel comes from the catalog,
    * and nothing else about a pending approval changes with the language. */
@@ -299,6 +302,31 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
     : inline ? [commandLine, ...approvalFacts(view, commandLine).map(([, value]) => value)]
     : detailsOpen ? [visibleText] : [];
   const summary = written.some((whole) => saysAgain(view!.summary!, whole)) ? undefined : view?.summary;
+  if (line) {
+    const facts = view ? approvalFacts(view, commandLine).map(([, value]) => value).join(" · ") : "";
+    return (
+      <CardRecordWords copies={card?.recordTexts}>
+        <div role="region" aria-label={t("approval.aria.pending")}>
+          <ApprovalLineHead
+            title={<span aria-live="polite"><CardRecordText text={title} /></span>}
+            who={identity}
+            summary={summary}
+            risk={view?.risk}
+            command={commandLine}
+            facts={facts}
+            aside={controls}
+            onJump={line.onJump}
+            notes={<>
+              {whoLine && <div>{whoLine}</div>}
+              {heldRule && <div data-held-by-rule="">{heldRule.label} {heldRule.target}</div>}
+              {heldNote && <div data-approval-held>{heldNote}</div>}
+              {card?.customRule && <CustomRuleNoticeLine notice={card.customRule} botId={bot?.id} />}
+            </>}
+          />
+        </div>
+      </CardRecordWords>
+    );
+  }
   return (
     <CardRecordWords copies={card?.recordTexts}>
     <div

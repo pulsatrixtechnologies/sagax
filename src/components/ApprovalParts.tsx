@@ -85,6 +85,46 @@ export function ApprovalHeading({
   );
 }
 
+/** The one-line head of a floating approval (Grok Bot, #9889): who asks, what
+ * and on what, never cut, so it can be answered from the line. Its words
+ * bring the transcript's own card back on screen. */
+export function ApprovalLineHead({ title, who, summary, risk, command, facts, notes, aside, onJump }: {
+  title: ReactNode;
+  who?: string;
+  summary?: string;
+  risk?: ApprovalRisk;
+  /** what runs, whole */
+  command?: string;
+  facts?: string;
+  /** why it waits (a held note, the person's rule) */
+  notes?: ReactNode;
+  aside?: ReactNode;
+  onJump: () => void;
+}) {
+  const line = summary?.trim();
+  return (
+    <div className="flex min-w-0 items-start gap-2" data-approval-line-head="">
+      <span aria-hidden="true" className="flex h-5 shrink-0 items-center text-accent-text">
+        <ShieldCheck size={15} />
+      </span>
+      <div className="min-w-0 flex-1 text-[13px] leading-5 text-ink-secondary">
+        <button type="button" data-approval-reminder="" onClick={onJump} title={t("approval.card.reviewPending")}
+          className="block w-full min-w-0 break-words rounded-md text-start hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+          {risk && <><RiskChip risk={risk} /> </>}
+          {who && <span>{who} · </span>}
+          <span dir="auto" className="font-semibold text-ink" data-approval-title="">{title}</span>
+          {line && <span data-approval-summary=""> · {line}</span>}
+          {facts && <span> · {facts}</span>}
+          <span className="sr-only">. {t("approval.card.reviewPending")}</span>
+        </button>
+        {command && <code className="block max-h-24 min-w-0 overflow-auto whitespace-pre-wrap break-all font-mono text-[12px]" data-approval-command="">{command}</code>}
+        {notes}
+      </div>
+      {aside && <div className="-my-0.5 flex shrink-0 items-center gap-0.5">{aside}</div>}
+    </div>
+  );
+}
+
 const JSON_TOKEN = /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g;
 
 /** Pretty JSON with keys, strings, numbers and literals colored. Plain

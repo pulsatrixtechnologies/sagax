@@ -31,6 +31,7 @@ const PIECE_LABELS: Record<Piece, LocaleKey> = {
   searchDates: "settings.searchDates",
   routineSwitches: "settings.routineSwitches",
   routineStatistics: "settings.routineStatistics",
+  approvalLine: "settings.approvalLine",
 };
 
 function PiecePosition({ id }: { id: Piece }) {
@@ -102,7 +103,7 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
       className="pointer-events-none fixed inset-x-0 bottom-0 z-[60] flex flex-col items-center gap-2 px-3 pb-3"
     >
       {layout.search === "split" && <details className="pointer-events-auto max-h-[45vh] overflow-auto rounded-xl border border-hairline bg-panel px-3 py-2 shadow-lg">
-        <summary className="cursor-pointer text-[13px] text-ink">{t("settings.search")} · {t("routines.title")}</summary>
+        <summary className="cursor-pointer text-[13px] text-ink">{t("settings.search")} · {t("routines.title")} · {t("settings.group.conversation")}</summary>
         {pieceIds.map(id => <PiecePosition key={id} id={id} />)}
       </details>}
       {hiddenEntries.length > 0 && (

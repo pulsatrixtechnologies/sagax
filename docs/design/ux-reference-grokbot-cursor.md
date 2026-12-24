@@ -1189,6 +1189,14 @@ d'abord » en tête puis cartes et portefeuilles dans une liste.
   qu'elle utilise, en mots (le nom d'outil reste dans l'infobulle). Le oui garde les
   interrupteurs tels quels. Répondue, elle se replie en une rangée discrète.
 
+Dans le layout Grok Bot (bureau et web, #9889), la copie qui flotte au-dessus du
+compositeur quand la carte du fil est sortie de l'écran est une seule ligne
+compacte, pas plus large qu'une bulle, par-dessus le fil : qui demande, quoi, sur
+quoi, avec les trois réponses. Un chevron l'ouvre en carte complète, ses mots
+ramènent à la carte du fil, et le mode Personnaliser la place à gauche, à droite
+ou la masque. Une proposition, une demande à lire en entier ou un brouillon X ne
+se répondent qu'une fois la carte ouverte.
+
 ### 2.11 Utilisation
 
 Une carte : « Limite d'utilisation de la semaine » à gauche, « se remet à zéro dans

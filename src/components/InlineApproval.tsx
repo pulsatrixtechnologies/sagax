@@ -1,13 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { Timer } from "lucide-react";
+import { ChevronDown, ChevronUp, Timer } from "lucide-react";
 import { approvalSurfaceKey, reserveApproval, reopenApproval, settleApproval, useApprovalLocations, useApprovalSurface, useModalOverlayCovered } from "@/lib/approval-visibility";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { approvalTimeLeft } from "@/lib/approval-expiry";
+import { reviewPrintOf } from "@/lib/request-review";
 import type { Bot } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
 import { CardCloseButton } from "./AskCard";
-import { PendingApprovalActions, PendingApprovalPanel, type Pending } from "./PendingApproval";
+import { isProfileApproval, isRoutineApproval, isRuleApproval, isSkillApproval, PendingApprovalActions, PendingApprovalPanel, type Pending } from "./PendingApproval";
 import { heldXDraftOf, XHeldDraft } from "./XHeldDraft";
 
 /** #10228: a floating copy this narrow is a phone card: the three answers
@@ -40,7 +41,15 @@ function useFloatingPhoneWidth(active: boolean, ref: RefObject<HTMLDivElement | 
   return narrow;
 }
 
-export function InlineApproval({ pending, threadId, bot, askerName, groupId, conversationBotId, fallback, embedded = false }: {
+/** Whether a floating approval may be answered from its compact line (#9889):
+ * a proposal, a request read whole first and a held X draft are answered on
+ * the open card, where their text is. */
+function answersOnLine(pending: Pending): boolean {
+  return !(isSkillApproval(pending) || isRoutineApproval(pending) || isProfileApproval(pending) || isRuleApproval(pending)
+    || pending.message.card?.teamSetupRequest || reviewPrintOf(pending.message.card) || heldXDraftOf(pending.message));
+}
+
+export function InlineApproval({ pending, threadId, bot, askerName, groupId, conversationBotId, fallback, embedded = false, line, fold }: {
   pending: Pending;
   threadId: string;
   bot?: Pick<Bot, "id" | "name" | "allowedRecipients">;
@@ -50,6 +59,10 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   fallback?: { cancel: () => void; source: HTMLDivElement };
   /** Drawn inside the one floating surface, which already owns the fill and the edge. */
   embedded?: boolean;
+  /** Draw the floating copy as one compact line (#9889). */
+  line?: { onJump: () => void };
+  /** The control that opens the line into the card, or folds it back. */
+  fold?: { open: boolean; onToggle: () => void };
 }) {
   const { message } = pending;
   const dispatch = useStoreDispatch();
@@ -73,7 +86,7 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   };
   const failed = () => reopenApproval(key);
   const [now, setNow] = useState(Date.now);
-  const allowFirst = useFloatingPhoneWidth(Boolean(fallback), ref);
+  const allowFirst = useFloatingPhoneWidth(Boolean(fallback) && !line, ref);
   const deadline = message.card?.expiresAt;
   const seconds = deadline === undefined ? undefined : Math.max(0, Math.ceil((deadline - now) / 1000));
   useApprovalSurface(ref, fallback || seconds === 0 ? [] : [key], false);
@@ -97,20 +110,28 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
       <CardCloseButton label={t("waitingCard.skipAria")} onClick={() => dispatch({ type: "skipCard", threadId: askedIn, requestId, tool: true })} />
     </div>
   );
+  const controls = fold ? <>
+    <button type="button" data-approval-line-fold="" aria-expanded={fold.open} onClick={fold.onToggle}
+      aria-label={t(fold.open ? "approval.line.fold" : "approval.line.open")} title={t(fold.open ? "approval.line.fold" : "approval.line.open")}
+      className="flex size-6 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-raised-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+      {fold.open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronUp size={14} aria-hidden="true" />}
+    </button>
+    {skip}
+  </> : skip;
   return (
     <div ref={ref} style={withdrawn ? { visibility: "hidden" } : undefined} tabIndex={!fallback ? -1 : undefined} data-inline-approval={message.id} data-tour="approval" className={embedded
       ? "w-full scroll-m-4 text-start focus-visible:outline-2 focus-visible:outline-focus"
       : "w-full max-w-[28rem] scroll-m-4 rounded-[20px] bg-composer pb-1 text-start ring-1 ring-composer-ring focus-visible:outline-2 focus-visible:outline-focus"}>
-      <PendingApprovalPanel inline pending={pending} count={1} index={0} bot={bot} askerName={askerName} controls={skip} />
+      <PendingApprovalPanel inline pending={pending} count={1} index={0} bot={bot} askerName={askerName} controls={controls} line={line} />
       {deadline !== undefined && seconds !== undefined && (
-        <div className="mt-2 flex items-center gap-1.5 px-4 text-[12px] text-ink-secondary">
+        <div className={cn("flex items-center gap-1.5 text-[12px] text-ink-secondary", line ? "ps-[23px]" : "mt-2 px-4")}>
           <Timer size={14} aria-hidden="true" />
           <time dateTime={new Date(deadline).toISOString()} title={new Date(deadline).toLocaleString()} className="tabular-nums">
             {seconds === 0 ? t("approval.pill.expired") : t("approval.card.expiresIn", { time: approvalTimeLeft(seconds, activeLocale()) })}
           </time>
         </div>
       )}
-      {(!fallback || canAnswer) && seconds !== 0 && (
+      {(!fallback || canAnswer) && seconds !== 0 && (!line || answersOnLine(pending)) && (
         // A confirm dialog over the chat leaves the row painted but inert (no
         // pointer, no keyboard, no assistive tech) until it closes (#8497);
         // only a withdrawn row goes invisible. Grants that name a bot already
@@ -119,7 +140,9 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
         <div data-approval-buttons="" inert={!canAnswer || covered} className={cn(
           !canAnswer && "invisible [&:not([inert])]:visible",
           // over the composer the card scrolls: its answers stay at its foot
-          fallback && "approval-float-fill sticky bottom-0 z-[1] shadow-[0_0.5rem_0_0_var(--color-composer)]",
+          fallback && !line && "approval-float-fill sticky bottom-0 z-[1] shadow-[0_0.5rem_0_0_var(--color-composer)]",
+          // the line's answers sit at its end, without the card's padding
+          line && "ms-auto max-w-full [&>div]:p-0 [&_[data-decision=deny]]:me-0 max-md:[&_[data-decision]]:px-2.5 max-md:[&_[data-always-allow]]:px-2.5 max-md:[&_[data-approval-actions]>div]:gap-1.5 max-md:[&_[data-approval-actions]_button]:text-[12px]",
         )}>
           {heldXDraftOf(message)
             ? <div className="px-4 pb-3 pt-2"><XHeldDraft message={message} threadId={askedIn} requestId={requestId} onDecided={decided} onDecideFailed={failed} /></div>

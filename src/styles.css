@@ -7162,7 +7162,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 }
 
 /* The composer's controls share the voice preview's touch target. */
-[data-chat-column]:has([data-voice-review]) :is(
+[data-chat-column][data-voice-review-state] :is(
   [data-composer-plus], [data-composer-send], [data-call-target], [data-jump-pill],
   [data-message-bar] button, [data-chathead-controls] button, [data-chat-bubble] section[aria-label] button
 ) {
@@ -7174,11 +7174,11 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   min-width: 44px;
   min-height: 44px;
 }
-[data-chat-column]:has([data-voice-review]) [data-message-bar] {
+[data-chat-column][data-voice-review-state] [data-message-bar] {
   max-width: 100%;
   flex-wrap: wrap;
 }
-[data-chat-column]:has([data-voice-review]) button:focus-visible {
+[data-chat-column][data-voice-review-state] button:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }

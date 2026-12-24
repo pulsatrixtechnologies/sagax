@@ -190,6 +190,17 @@ export function ComposerShell({
     wasRecordingMessage.current = voiceNote.review && voiceNoting;
   }, [composerRowRef, voiceNote.review, voiceNoting]);
 
+  // #10180: the chat column carries the voice review's state as an attribute,
+  // so the column's touch-target rules read it directly instead of asking the
+  // page with :has() at every change.
+  const shellRootRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const column = shellRootRef.current?.closest("[data-chat-column]");
+    if (!column) return;
+    column.toggleAttribute("data-voice-review-state", voiceNote.review);
+    return () => column.removeAttribute("data-voice-review-state");
+  }, [voiceNote.review]);
+
   const [memesOpen, setMemesOpen] = useState(false);
   const showMeter = Boolean(bot && !group && !remoteClient && layout.order.includes("usage"));
   const meter = showMeter ? <ComposerMeter bot={bot} threadId={threadId} /> : null;
@@ -211,7 +222,7 @@ export function ComposerShell({
     viewerLocal, threadId, layout, placement, customize, meter, showMeter, under, modelUnder, slots,
   });
   return (
-    <div data-composer-shell="" data-voice-review={voiceNote.review ? "" : undefined} className={composerShellClass} style={composerBottomSpaceStyle}>
+    <div ref={shellRootRef} data-composer-shell="" data-voice-review={voiceNote.review ? "" : undefined} className={composerShellClass} style={composerBottomSpaceStyle}>
       {/* No fill or hairline on this wrapper. The dock overlays the transcript. */}
       <ComposerNotices
         dictationError={dictation.error}

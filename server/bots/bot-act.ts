@@ -9,6 +9,7 @@ import { BOT_ACT_HANDED } from "../../shared/agent-tool-headers.ts";
 import { actMessageTarget, actorForTurn, decideBotAct, screenLineRoute, summaryOf } from "../../shared/bot-act.ts";
 import type { WorkSource } from "../../shared/line-provenance.ts";
 import { botActClasses } from "../../shared/step-up.ts";
+import { yesMakesItTheirs } from "../approvals/aimed-answer.ts";
 import { unprovenSource } from "../messages/written-by.ts";
 import { BOT_PLUGIN_READ_MAX, pluginAnswerKind, shapePluginAnswer } from "./bot-plugins-answer.ts";
 
@@ -19,7 +20,7 @@ import { BOT_PLUGIN_READ_MAX, pluginAnswerKind, shapePluginAnswer } from "./bot-
  * route (method and exact path), and the exact value when the change is
  * more than a simple one (a secret, another person, a deletion, a widening,
  * the organization). Never "anything this bot does". */
-export type ActRuleCandidate = { tool: "sagax_settings" | "sagax_act"; scope: Record<string, string>; description: string };
+export type ActRuleCandidate = { tool: "sagax_settings" | "sagax_act"; scope: Record<string, string>; description: string; /** kept from the card of an unproven request: that very one only */ from?: "unproven" };
 
 /** Not shared/canonical-json.ts. A missing field stays in the digest as
  * null (`{"dropped":null}`). The package form omits it. Stored rules
@@ -302,7 +303,9 @@ export function createBotActService(deps: BotActDeps): BotActService {
       const candidate = narrowed(input.threadId, actRuleCandidate(decision.target, classes, describeOf), decision.target);
       const allowedBy = candidate ? ruleFor(performActor, input.botId, input.threadId, candidate, classes) : null;
       if (allowedBy) {
-        const result = await run(performActor, decision.target, writes, undefined, undefined, undefined, true);
+        // a rule kept from such a card is their yes to this very request (D-20261222-102)
+        const [sent, said] = candidate?.from === "unproven" ? asAllowed(decision.target, writes) : [decision.target, writes];
+        const result = await run(performActor, sent, said, undefined, undefined, undefined, true);
         if (result.status < 400) deps.journalRule?.({ threadId: input.threadId, botId: input.botId, botName: input.botName, summary: decision.summary, rule: allowedBy.id });
         return result;
       }
@@ -347,7 +350,8 @@ export function createBotActService(deps: BotActDeps): BotActService {
         const confirmed = item.planned
           ? { personKey: replay.kind === "person" ? replay.personKey : null, classes: item.planned.stepUpClasses }
           : undefined;
-        const result = await run(replay, item.target, item.writes, item.audience, confirmed, undefined, !item.planned);
+        const [sent, said] = asAllowed(item.target, item.writes);
+        const result = await run(replay, sent, said, item.audience, confirmed, undefined, !item.planned);
         if (result.status >= 400) {
           item.running = false;
           const error = typeof result.body.error === "string" ? result.body.error : "The action was refused.";
@@ -366,6 +370,13 @@ export function createBotActService(deps: BotActDeps): BotActService {
 
   function writesOf(threadId: string): Writes {
     return deps.writes?.(threadId) ?? BOT_ACT_HANDED;
+  }
+
+  /** What the person allowed on a card that says it whole is sent as their word, by this server; anything else as the
+   * turn that asked. */
+  function asAllowed(target: ActTarget, writes: Writes): [ActTarget, Writes] {
+    const sent = screenLineRoute(target);
+    return writes !== BOT_ACT_HANDED && yesMakesItTheirs(sent) ? [sent, BOT_ACT_HANDED] : [target, writes];
   }
 
   function describeOf(target: ActTarget): string {

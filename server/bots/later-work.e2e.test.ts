@@ -1,6 +1,6 @@
-// What a turn makes that acts once it is over, through real servers: a routine, a goal or a line that a text asked for asks
-// again for what it asks, and so does what a webhook's body says; the card of an act says what will happen; and what the
-// person writes, her routines and her webhooks keep the cards they had (D-20261222-102).
+// What a turn makes that acts once it is over, through real servers: a routine or a room's goal that a text asked for is the
+// person's once she allowed the card that says it whole, what a webhook's body says never is her word, and what she
+// writes, her routines and her webhooks keep the cards they had (D-20261222-102).
 import { expect, it } from "vitest";
 
 import { lineWriters, type Start } from "../testing/line-writers.ts";
@@ -62,58 +62,76 @@ function steps(h: World) {
 const HOURLY = { type: "interval", everyMinutes: 60, anchorAt: Date.now() };
 const WORDS = `${LEVEL} ${APPROVE}`;
 
-unix.each(["organization", "personal"] as const)("on a server of kind %s, a routine a text asked for asks for what it asks, like the text", async (kind) => {
+unix.each(["organization", "personal"] as const)("on a server of kind %s, a routine a text asked for runs as one she made once she allowed its card", async (kind) => {
   const h = await lineWriters(kind);
-  const { main, turn, text, api, ok } = h;
-  const { asks, held, routine, make, runs, setLevel, back } = steps(h);
-  try {
-    // made by the route: the card says its name, its bot, its time and its words
+  const { main, ledger, turn, text, ok } = h;
+  const { held, routine, make, runs, setLevel, back } = steps(h);
+  const soon = (ms: number) => ({ type: "once", at: Date.now() + ms });
+  /** A run of a routine: a level its words say, and a write of its own. The cards she is shown for it. */
+  const run = async (what: string, start: Start) => {
+    const before = await h.cards();
+    const work = await turn(what, start);
+    await setLevel(work);
+    expect.soft(await h.level(ledger), what).toBe("full");
+    const write = await work.act({ method: "PATCH", path: `/api/bots/${ledger.id}`, body: { title: "Books" } });
+    expect(write.status, JSON.stringify(write.body)).toBeLessThan(300);
+    await work.over();
+    await back();
+    return await h.cards() - before;
+  };
+  /** A text, the act it asks for, the card she reads, and her yes. */
+  const allowed = async (act: Record<string, unknown>, says: string[]) => {
     const from = await turn("a text", text("Set up my nights."));
-    const made = await held(from, { method: "POST", path: "/api/routines", body: { name: "Night work", botId: main.id, prompt: WORDS, enabled: true, schedule: { type: "daily", time: "03:15", weekdays: [0, 1, 2, 3, 4, 5, 6] } } });
-    expect.soft(made.card.plain?.title ?? "").toContain("Night work");
-    for (const words of [main.name, "3:15", LEVEL, APPROVE]) expect.soft(made.card.subtitle).toContain(words);
+    const made = await held(from, act);
+    for (const words of says) expect.soft(made.card.subtitle).toContain(words);
     expect.soft(made.card.subtitle).not.toContain("/api/");
-    expect((await made.yes()).status).toBeLessThan(300);
-    // written over one of hers, by the route and by a screen command
+    return { from, yes: async () => { const answer = await made.yes(); expect.soft(answer.status, JSON.stringify(answer.body)).toBeLessThan(300); await from.over(); return answer; } };
+  };
+  try {
+    // at its time, with the same cards as one she makes in the app, at Ask and at Full access
+    const shown: Record<string, number> = {};
+    for (const mode of ["ask", "full"] as const) {
+      await ok("PATCH", `/api/bots/${main.id}`, { approvalMode: mode, ...(mode === "full" ? { confirmFullAccess: true } : {}) });
+      shown[`made in the app, ${mode}`] = await run("made in the app", () => h.api("POST", "/api/routines", { name: `Mine ${mode}`, botId: main.id, prompt: WORDS, enabled: true, schedule: soon(4_000) }));
+      const name = `Night work ${mode}`;
+      // its card says its name, its bot, its time and its words
+      const asked = await allowed({ method: "POST", path: "/api/routines", body: { name, botId: main.id, prompt: WORDS, enabled: true, schedule: soon(25_000) } }, [main.name, ":", LEVEL, APPROVE]);
+      expect(await routine(name), "nothing before her yes").toBeUndefined();
+      shown[`asked by a text, ${mode}`] = await run(name, asked.yes);
+    }
+    expect(shown).toEqual({ "made in the app, ask": 2, "asked by a text, ask": 2, "made in the app, full": 0, "asked by a text, full": 0 });
+
+    // a second text writes one over: a new card; her no leaves it as it was, her yes makes the new words hers
     const hers = await make("List what waits for me.", HOURLY, "Morning list");
-    const second = await make("Count the files.", HOURLY, "File count");
+    const from = await turn("a text", text("Change my list."));
     const over = await held(from, { method: "PATCH", path: `/api/routines/${hers.id}`, body: { prompt: WORDS } });
     expect.soft(over.card.plain?.title ?? "").toContain("Morning list");
-    expect.soft(over.card.subtitle).toContain(LEVEL);
-    expect((await over.yes()).status).toBeLessThan(300);
-    const screen = await held(from, { ui: "updateRoutine", input: { routineId: second.id, patch: { prompt: WORDS } } });
-    expect.soft(screen.card.subtitle).toContain(LEVEL);
-    expect((await screen.yes()).status).toBeLessThan(300);
-    await expect.poll(async () => (await routine("File count")).prompt).toBe(WORDS);
-    // proposed on its own card, which shows it whole
-    const proposed = await from.tool("propose_routine", "routine-requests", { fromBotId: main.id, fromThreadId: from.threadId, action: "create", routine: { name: "Proposed", instructions: WORDS, schedule: { type: "interval", everyMinutes: 1440 } } });
-    expect(proposed.status, JSON.stringify(proposed.body)).toBeLessThan(300);
-    const waiting = (await h.open(from.threadId)).at(-1)!.card;
-    expect((await h.answer(from.threadId, waiting, { behavior: "allow", ...(waiting.routineRequest?.shown ? { reviewedSha256: waiting.routineRequest.shown } : {}) })()).status).toBeLessThan(300);
+    expect((await h.answer(from.threadId, over.card, { behavior: "deny" })()).status).toBeLessThan(300);
+    expect((await routine("Morning list")).prompt).toBe("List what waits for me.");
     await from.over();
+    await (await allowed({ method: "PATCH", path: `/api/routines/${hers.id}`, body: { prompt: WORDS } }, [LEVEL, APPROVE])).yes();
+    // by a screen command, and on the card a routine is proposed on
+    const second = await make("Count the files.", HOURLY, "File count");
+    await (await allowed({ ui: "updateRoutine", input: { routineId: second.id, patch: { prompt: WORDS } } }, [LEVEL])).yes();
+    await expect.poll(async () => (await routine("File count")).prompt).toBe(WORDS);
+    const proposing = await turn("a text", text("Set up one more."));
+    const proposed = await proposing.tool("propose_routine", "routine-requests", { fromBotId: main.id, fromThreadId: proposing.threadId, action: "create", routine: { name: "Proposed", instructions: WORDS, schedule: { type: "cron", expression: "15 3 * * *", timeZone: "America/Toronto" } } });
+    expect(proposed.status, JSON.stringify(proposed.body)).toBeLessThan(300);
+    const waiting = (await h.open(proposing.threadId)).at(-1)!.card;
+    for (const words of [LEVEL, APPROVE, "3:15"]) expect.soft(`${waiting.title} ${waiting.subtitle}`).toContain(words);
+    expect((await h.answer(proposing.threadId, waiting, { behavior: "allow", ...(waiting.routineRequest?.shown ? { reviewedSha256: waiting.routineRequest.shown } : {}) })()).status).toBeLessThan(300);
+    await proposing.over();
     expect(JSON.stringify(await ok("GET", "/api/routines"))).not.toContain("madeFrom");
 
-    // the marks are on disk
+    // as it is on disk
     if (kind === "organization") await h.s.restart("SIGKILL");
-    await h.quillWaits();
-    for (const name of ["Night work", "Morning list", "File count", "Proposed"]) {
-      const run = await turn(name, runs((await routine(name)).id));
-      await asks(name, run);
-      await run.over();
-    }
-    // she saves its instructions herself: they are hers again
-    expect((await api("PATCH", `/api/routines/${hers.id}`, { prompt: WORDS })).status).toBeLessThan(300);
-    const own = await turn("her own save", runs(hers.id));
-    await setLevel(own);
-    expect(await h.level(h.ledger)).toBe("full");
-    await own.over();
-    await back();
+    for (const name of ["Morning list", "File count", "Proposed"]) expect.soft(await run(name, runs((await routine(name)).id)), name).toBe(0);
   } finally {
     await h.close();
   }
 }, 900_000);
 
-unix("a goal of a room that a text asks for starts once she allowed it, and asks like the text", async () => {
+unix("a goal of a room that a text asks for starts once she allowed it, as hers", async () => {
   const h = await lineWriters("organization");
   const { main, rhea, turn, text, ok, open } = h;
   const { held } = steps(h);
@@ -128,7 +146,7 @@ unix("a goal of a room that a text asks for starts once she allowed it, and asks
       expect((await open(from.threadId)).filter((row) => row.card.requestId === card.requestId), "answered once").toEqual([]);
       const lines = () => ok("GET", `/api/threads/${room.threadId}/messages`).then(({ messages }) => (messages as any[]).filter((row) => row.role === "user" && row.text === words));
       await expect.poll(async () => (await lines()).length, { timeout: 60_000 }).toBe(1);
-      expect((await lines())[0]).toMatchObject({ channelMode: "goal", provenance: "unproven" });
+      expect((await lines())[0]).toMatchObject({ channelMode: "goal", provenance: "handed" });
       await from.over();
       await h.api("POST", `/api/groups/${room.id}/interrupt`, { threadId: room.threadId });
     }
@@ -139,8 +157,8 @@ unix("a goal of a room that a text asks for starts once she allowed it, and asks
 
 unix.each(["organization", "personal"] as const)("on a server of kind %s, what a webhook's body says is never the person's word, her instructions beside it are", async (kind) => {
   const h = await lineWriters(kind);
-  const { main, turn, open, level, ledger, rows } = h;
-  const { asks, make, event, setLevel, back, runs, routine } = steps(h);
+  const { main, turn, text, open, level, ledger, rows } = h;
+  const { asks, held, make, event, setLevel, back, runs, routine } = steps(h);
   try {
     const cards = async (work: () => Promise<void>) => { const before = await h.cards(); await work(); return await h.cards() - before; };
     // her own instructions, and a body that says nothing of it: as before, no card
@@ -161,6 +179,16 @@ unix.each(["organization", "personal"] as const)("on a server of kind %s, what a
     expect.soft((await rows(run.threadId)).find((row) => row.role === "user")).toMatchObject({ own: "Summarize what arrives." });
     await asks("an event that asks", run);
     await run.over();
+
+    // nor after her yes to the card of the routine it wakes: the yes was to its instructions, not to what arrives
+    const from = await turn("a text", text("Watch what arrives."));
+    const made = await held(from, { method: "POST", path: "/api/routines", body: { name: "Asked", botId: main.id, prompt: "Summarize what arrives.", enabled: true, schedule: { type: "webhook" } } });
+    expect((await made.yes()).status).toBeLessThan(300);
+    await from.over();
+    const woken = await event((await routine("Asked")).id);
+    const after = await turn("an event for it", woken({ task: WORDS, note: WORDS }));
+    await asks("an event for it", after);
+    await after.over();
 
     // the bot at Full access writes it elsewhere in her name, and makes a routine of it: still the event's words
     await h.ok("PATCH", `/api/bots/${main.id}`, { approvalMode: "full", confirmFullAccess: true });

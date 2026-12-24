@@ -351,6 +351,36 @@ describe("a bot's act line is never the person's answer (0.8.46)", () => {
     expect([own.performed, own.broadcasts.map(({ command }) => command)]).toEqual([[], ["createRoutine"]]);
   });
 
+  it("what she allows on a card that says it whole and acts later is sent as her word; anything else as the turn asked", async () => {
+    const TEXT = "unproven:text-a" as const;
+    const routine = { method: "POST", path: "/api/routines", body: { name: "Night work", prompt: "Tidy up." } };
+    const cases: Array<[Record<string, unknown>, string]> = [
+      [routine, "handed"],
+      [{ method: "PATCH", path: "/api/routines/r-1", body: { prompt: "Tidy up." } }, "handed"],
+      [{ ui: "createRoutine", input: { input: { name: "Night work" } } }, "handed"],
+      [{ method: "POST", path: "/api/groups/room/messages", body: { text: "Tidy up.", mode: "goal" } }, "handed"],
+      [{ ui: "sendGroup", input: { groupId: "room", text: "Tidy up.", mode: "goal" } }, "handed"],
+      [{ method: "POST", path: "/api/groups/room/scheduled-messages", body: { text: "Tidy up.", at: 1 } }, "handed"],
+      [{ method: "POST", path: "/api/routines", body: { name: "Night work", prompt: "Use sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789 now." } }, TEXT],
+      [{ method: "POST", path: "/api/routines/r-1/run" }, TEXT],
+      [{ method: "DELETE", path: "/api/routines/r-1" }, TEXT],
+      [{ method: "POST", path: "/api/groups/room/messages", body: { text: "Tidy up." } }, TEXT],
+      [{ method: "POST", path: "/api/bots/quill/messages", body: { text: "Tidy up." } }, TEXT],
+      [{ method: "POST", path: "/api/webhooks", body: { name: "In", prompt: "Tidy up." } }, TEXT],
+    ];
+    for (const [raw, says] of cases) {
+      const h = harness({ writes: () => TEXT });
+      await h.service.handle({ ...base, mode: "ask", raw });
+      expect(h.writes, "nothing before her yes").toEqual([]);
+      await h.service.confirm({ threadId: base.threadId, requestId: h.cards[0]!.requestId, behavior: "allow", answerer: h.answerer(), sharedServer: false });
+      expect([h.writes, h.broadcasts], JSON.stringify(raw)).toEqual([[says], []]);
+    }
+    // with no card, nothing was allowed
+    const free = harness({ writes: () => "unproven" });
+    await free.service.handle({ ...base, mode: "full", raw: routine });
+    expect(free.writes).toEqual(["unproven"]);
+  });
+
   it("refuses a button pressed for a text before a card is drawn, and for nobody else; a setting's card is its own", async () => {
     const press = { method: "POST", path: "/api/bots/quill/messages", body: { widgetAction: { ref: "ok" } } };
     const text = harness({ writes: () => "unproven:text-a" });

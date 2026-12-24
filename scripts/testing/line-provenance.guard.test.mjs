@@ -59,7 +59,7 @@ const events = (code, says) => objects(code, (named, spreads) => named.has("webh
 const SAVED = {
   "a routine": { keeps: ["server/routines/routine-origin.ts", "const madeFrom = workSource();"], gives: ["server/routines/routines.ts", "...startsFrom(routine.madeFrom)"] },
   "a routine written again": { keeps: ["server/routines/routine-origin.ts", "keptSource(from, routine.madeFrom)"], gives: ["server/routines/routines.ts", "...startsFrom(owned?.madeFrom)"] },
-  "a routine asked for on a card": { keeps: ["server/routines/routine-requests.ts", "{ madeFrom: workSource() }"], gives: ["server/routines/routine-requests.ts", "workingFor(payload.madeFrom"] },
+  "a routine asked for on a card": { keeps: ["server/routines/routine-requests.ts", "{ madeFrom: workSource() }"], gives: ["server/routines/routine-requests.ts", "this.cardAsShown(card, payload) ? undefined : payload.madeFrom"] },
   "a routine given back by Undo": { keeps: ["server/routines/routine-requests.ts", "madeFrom ? { madeFrom }"], gives: ["server/routines/routine-requests.ts", "workingFor(before.madeFrom"] },
   "a wait": { keeps: ["server/waits/waits.ts", "const madeFrom = workSource()"], gives: ["server/waits/wait-host.ts", "...startsFrom(wait.madeFrom)"] },
   "a webhook": { keeps: ["server/triggers/webhooks.ts", "{ madeFrom: workSource() }"], gives: ["server/triggers/webhooks.ts", "trigger.madeFrom)"] },

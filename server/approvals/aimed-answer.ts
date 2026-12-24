@@ -72,6 +72,17 @@ export function actCard(host: Record<string, any>, threadId: string, botName: st
   return { tool: ACT_TOOL, toolInput, line, plain: { title, line, action, locale: words.locale ?? "en" }, rule: `${action.charAt(0).toUpperCase()}${action.slice(1)} · ${cut(line, LINE / 2)}` };
 }
 const ACT_TOOL = "agents__sagax_act";
+
+/** Whether the card above says whole something that acts later, so that the person's yes to it makes that their word: a
+ * routine made or rewritten, a room's goal, a message posted in a room later. Never one with a secret masked, nor anything
+ * whose card only lists what is sent. `sent`: the request this server would make. */
+export function yesMakesItTheirs(sent: ActTarget): boolean {
+  const routine = actRoutine(sent);
+  if (routine) return (routine.does === "create" || routine.does === "update") && JSON.stringify(redactSecrets(routine.fields)) === JSON.stringify(routine.fields);
+  const text = actMessageText(sent);
+  if (sent.kind !== "route" || !actMessageTarget(sent)?.groupId || !text || redactSecretsInText(text) !== text) return false;
+  return sentBy(sent).mode === "goal" || (sent.path.split("?")[0] ?? "").endsWith("/scheduled-messages");
+}
 const flat = (text: string) => text.replace(/\s+/g, " ").trim();
 /** What the card says of an act: what it is about, in the fields its title is made from (shared/approval-describe.ts); its
  * line; and all that it sends. */

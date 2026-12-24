@@ -183,6 +183,11 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   a room's goal) keeps where it comes from the same way, and gives it to what it
   starts (`server/messages/work-source.ts`; `SAVED` in the guard above lists
   them). A routine is the person's again once they save its instructions.
+- Their yes to a card that says it whole makes it their word, for that content:
+  the card of a routine (proposed, or made or rewritten by `act`), of a room's
+  goal or of a message posted in a room later (`yesMakesItTheirs`). Another
+  rewrite by an unproven turn asks again. A card that only lists what is sent,
+  or that masks a secret, does not; what an event carries into a run never does.
 - A line that also carries what came in from outside keeps the person's part
   apart (`message.own`): a routine's instructions, beside what the event that
   started it says. `personsText` is what a quote is looked for in. An event that

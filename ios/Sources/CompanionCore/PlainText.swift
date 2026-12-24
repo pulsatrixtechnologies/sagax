@@ -70,9 +70,12 @@ public enum PlainText {
             text = replace(text, #"!?\[([^\[\]\n]*)\]\([^()\s]*…$"#) { $0[1] + "…" }
             text = replace(text, #"!?\[([^\[\]\n]*…)$"#) { $0[1] }
             // "the budget: | Item | Plan…", cut before the line that says it is
-            // a table; a pipe inside a sentence or a command stays
+            // a table (with that line, `from` reads it as one); a pipe inside
+            // a sentence or a command stays
             text = replace(text, #"(^|[.:!?*_\n])([ \t]*)\|[ \t]*([^|\n]+(?:\|[^|\n]*)+)…$"#) { groups in
-                groups[1] + " " + cells(groups[3]).filter { !$0.isEmpty }.joined(separator: ", ") + "…"
+                let row = cells(groups[3]).filter { !$0.isEmpty }
+                let isTable = row.contains { $0.range(of: #"^:?-+:?$"#, options: .regularExpression) != nil }
+                return isTable ? groups[0] : groups[1] + " " + row.joined(separator: ", ") + "…"
             }
         }
         return from(markdown: text)

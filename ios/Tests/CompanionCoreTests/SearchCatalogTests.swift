@@ -143,6 +143,9 @@ final class SearchCatalogTests: XCTestCase {
         XCTAssertEqual(hit("Le budget sur [la page du four…", start: 3, length: 6).plainSnippet, "Le budget sur la page du four…")
         XCTAssertEqual(hit("Voici **le budget**, *à jour* : | Poste | Budget prévu | Dép…", start: 9, length: 6).plainSnippet,
                        "Voici le budget, à jour : Poste, Budget prévu, Dép…")
+        // cut after the line that makes it a table: read as one, never its dashes
+        XCTAssertEqual(hit("Le budget : | Poste | Montant | Note | | --- | ---: | :-: | | Loyer | 1200 | a | | Logiciels | 340…", start: 3, length: 6).plainSnippet,
+                       "Le budget : Loyer : 1200, a; Logiciels : 340…")
         // a bracket, a pipe or a whole link that nothing cut stays as written
         XCTAssertEqual(hit("…le budget [1] et cat a | grep b | wc…", start: 3, length: 6).plainSnippet, "…le budget [1] et cat a | grep b | wc…")
         XCTAssertEqual(hit("…voir [la page](https://example.com/a) du budget", start: 41, length: 6).plainSnippet, "…voir la page du budget")

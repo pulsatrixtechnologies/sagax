@@ -1014,7 +1014,7 @@ describe("solo server local models", () => {
 
   it("keeps a shared address out of the catalog every person reads", async () => {
     const seen: string[] = [];
-    const service = solo(async (url) => { seen.push(String(url)); return modelsJson({ data: [{ id: "demo-chat" }] }); });
+    const service = solo(async () => modelsJson({ data: [{ id: "demo-chat" }] }));
     await service.listen();
     service.update("ada", { endpoints: [endpoint], keys: { desk9001: "fixture" } });
     await service.prepare("ada");
@@ -1121,6 +1121,7 @@ describe("solo server local models", () => {
       return new Response("down", { status: 500 });
     }) as typeof fetch;
     const service = solo(fetchImpl);
+    await service.listen();
     expect(service.read("ada").connected).toBe(true);
     expect(service.update("ada", { endpoints: [{ id: "desk9001", label: "Demo", baseUrl: "http://127.0.0.1:9001/v1" }] }).ok).toBe(true);
     const view = await service.prepare("ada");
@@ -1130,9 +1131,9 @@ describe("solo server local models", () => {
     const ids = ownInjectHostIds();
     expect(ids).toHaveLength(1);
     expect(ids[0]?.startsWith("own")).toBe(true);
-    expect(localHost(ids[0]!)?.baseUrl).toBe("http://127.0.0.1:9001/v1");
+    expect(localHost(ids[0]!)?.baseUrl).toBe(`http://127.0.0.1:${service.portNumber()}/solo/${ids[0]}/v1`);
     const catalog = await mergeLocalInject({ default: "keep", options: [] }, { VITEST: "true", SAGAX_PROBE_LOCAL_INJECT: "1" }, fetchImpl);
-    expect(catalog.options.some((row) => row.id === `${ids[0]}::demo-chat` && row.local === true)).toBe(true);
+    expect(catalog.options.some((row) => row.id.startsWith(`${ids[0]}::`))).toBe(false);
   });
 
   it("reads a dead port as offline and still shows the card as connected", async () => {

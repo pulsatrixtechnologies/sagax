@@ -1441,8 +1441,9 @@ it("uses the saved credential on the fixed host for discovery and saved selectio
 });
 
 it("does not leak a saved discovery key through a second status probe", async () => {
-  const baseUrl = SEED_ENDPOINTS.find(row => row.id === "desk8000")!.baseUrl;
-  upsertSoloInjectHost({ id: "ownabc123", label: "Luma", port: 9001 });
+  // an address no fixed host serves, so only a solo server would ever reach it
+  const baseUrl = "http://127.0.0.1:9001/v1";
+  upsertSoloInjectHost({ id: "ownabc123", label: "Luma", port: 9002 });
   rememberSoloHostKey("ownabc123", baseUrl, "demo-pass");
   const calls: Array<string | null> = [];
   await mergeLocalInject({ default: "", options: [] }, { SAGAX_PROBE_LOCAL_INJECT: "1" }, async (url, init) => {

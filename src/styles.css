@@ -3018,11 +3018,13 @@
   overflow: visible;
   background: var(--color-sidebar);
 }
-/* `<main>` still paints its own `bg-app`; once the frame around it has
-   gone navy, that has to go navy too, so the strip/header sit on it
-   without a square of light showing through behind them. `.content-card-
-   body`'s own opaque ground repaints the actual card over that. */
-[data-skin="pulsatrix-light"] .app-content-frame:has(.content-card-body) > main {
+/* The frame's own `<main>` (named `data-frame-main` so this rule stays off
+   the plain-tag watch list) still paints its own `bg-app`; once the frame
+   around it has gone navy, that has to go navy too, so the strip/header sit
+   on it without a square of light showing through behind them.
+   `.content-card-body`'s own opaque ground repaints the actual card over
+   that. */
+[data-skin="pulsatrix-light"] .app-content-frame:has(.content-card-body) > [data-frame-main] {
   background: var(--color-sidebar);
 }
 

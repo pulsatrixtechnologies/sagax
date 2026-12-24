@@ -30,6 +30,7 @@ async function serve(auth: RequestAuth, deps: Partial<PluginRouteDeps> = {}) {
   };
   const routes = [createPluginRoutes({
     registry,
+    knownDomain: (domain) => domain === "notes.example.test",
     installed: async () => [{ kind: "mcp", name: "linear", url: "https://mcp.linear.app/mcp", domain: "mcp.linear.app", enabled: true, auth: "connected", icon: "linear", catalogId: "linear" }],
     mayInstall: (caller) => caller.kind === "loopback" ? caller.trust !== "service" : caller.scopes.includes("admin"),
     install: async (listing, request) => {
@@ -125,12 +126,15 @@ describe("plugin routes", () => {
 
   it("hands the domain's own site mark, and 404 when there is none (#10462)", async () => {
     const bytes = Buffer.from("mark");
-    const { base } = await serve(OWNER, { siteMark: async (domain) => (domain === "notes.example.test" ? { type: "image/png", bytes } : null) });
+    const asked: string[] = [];
+    const { base } = await serve(OWNER, { siteMark: async (domain) => { asked.push(domain); return domain === "notes.example.test" ? { type: "image/png", bytes } : null; } });
     const had = await fetch(`${base}/icon?domain=notes.example.test`);
     expect(had.status).toBe(200);
     expect(had.headers.get("content-type")).toBe("image/png");
     expect(Buffer.from(await had.arrayBuffer())).toEqual(bytes);
     expect((await fetch(`${base}/icon?domain=gone.example.test`)).status).toBe(404);
+    // a domain nothing names is never asked of anywhere (#10491): 404 and no fetch
+    expect(asked).toEqual(["notes.example.test"]);
     // no domain at all is not asked of anywhere: 404 without a mark lookup
     expect((await fetch(`${base}/icon`)).status).toBe(404);
     expect((await fetch(`${base}/icon`, { method: "POST" })).status).toBe(405);

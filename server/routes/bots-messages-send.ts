@@ -731,7 +731,7 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
     // The press becomes an ordinary message that replies to its widget:
     // the label, then one line per field. Nothing is written yet.
     const press = pressed ? prepareWidgetPress(store, threadId, body.widgetAction, sendId) : null;
-    if (press && !press.ok) return json(res, press.status, { error: press.error });
+    if (press && !press.ok) return json(res, press.status, { error: press.error, ...(press.code ? { code: press.code } : {}) });
     // An in-app destination (open_page, open_routine, open_run) was opened
     // on the device: record the press as the person's message, marked done,
     // and run no turn. The model reads it on its next turn as already done

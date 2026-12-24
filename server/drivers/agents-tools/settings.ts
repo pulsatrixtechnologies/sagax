@@ -458,12 +458,12 @@ export async function callSettingsTool(name: string, args: Json, context: ToolCa
       method: "POST",
       body: JSON.stringify({ fromBotId: BOT_ID, fromThreadId: THREAD_ID, action: args.action, text: args.text, oldText: args.old_text, ...(typeof args.set === "string" && args.set.trim() ? { set: args.set } : {}) }),
     });
+    // [M-20261224-016, J-49] a use-only member's change waits on the
+    // owner's card (the request is sent again while it waits, the
+    // approval-waiting path in shared/approval-waiting.ts); the settled
+    // answer is the result: applied, declined, or never answered. The bot
+    // tells the person which, in this conversation.
     if (r.error || r.ok !== true) return { text: String(r.error ?? "The rules change was not confirmed."), isError: true };
-    // [M-20261224-016, J-49] the person driving this turn only has use
-    // access to this bot: the change waits on the owner's card.
-    if (r.pending === true) {
-      return { text: `Nothing was saved: the rules change waits on the bot's owner, who confirms it on a card that says ${String(r.requestedBy ?? "the member")} asked for it. Tell the person it was sent to the owner for approval. Do not retry.` };
-    }
     const rule = typeof r.entry === "string" && r.entry ? ` Rule: ${r.entry}` : "";
     const file = typeof r.path === "string" && r.path ? r.path : "RULES.md";
     return { text: `${file} updated (${String(r.lines)} lines, ${String(r.bytes)} bytes); it applies from your next turn.${rule}` };

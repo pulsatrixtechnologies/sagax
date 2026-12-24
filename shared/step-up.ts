@@ -253,6 +253,7 @@ const CARD_CONTENT_FIELDS = [
   "terminalRequest",
   "cwActionRequest",
   "customRuleCandidate",
+  "rulesChangeRequest",
 ] as const satisfies ReadonlyArray<keyof OptionCardData>;
 
 /** The text whose hash binds a step-up to a card's content. */

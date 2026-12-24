@@ -1,6 +1,6 @@
 /** Isolated gallery for headless captures of the approval card states of
  * #10168, on the real components with synthetic data. Not shipped in the app.
- * ?lang=fr|en&skin=<id>&case=folder|quiet|applied|summary|panel|rule|rule-change|rule-done&width=390|1440
+ * ?lang=fr|en&skin=<id>&case=folder|quiet|applied|summary|panel|rule|rule-change|rule-done|secret|secret-done&width=390|1440
  * A composer field stands under the card, so a keyboard answer can be seen
  * to hand the focus back to it. */
 import { StrictMode, useState } from "react";
@@ -80,6 +80,14 @@ function initial(): Message {
   if (which === "summary") {
     const input = { command: "rm -rf build && npm run deploy", description: fr ? "Publier le site" : "Publish the site" };
     return row({ tool: "Bash", subtitle: input.command, toolInput: JSON.stringify(input), allowSession: true });
+  }
+  if (which === "secret" || which === "secret-done") {
+    // a synthetic token, built here: the card must never write it
+    const command = `./deploy.sh --token ${"synthetic" + "0".repeat(24)} --target staging`;
+    return row({
+      ...bash(command),
+      ...(which === "secret-done" ? { answered: "allow", ruleSaved: { id: "rule-1", behavior: "allow", description: `${fr ? "Exécuter une commande" : "Run a command"} (${command})` } } : {}),
+    });
   }
   if (which === "rule-change") return ruleRow("change");
   if (which === "rule-done") return ruleRow("add", "allow");

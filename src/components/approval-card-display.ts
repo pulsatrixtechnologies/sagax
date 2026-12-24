@@ -6,6 +6,7 @@ import type { LocaleKey } from "@/locales";
 import type { OptionCardData } from "@/state/store";
 import type { CustomRuleBehavior } from "../../shared/custom-rules.ts";
 import { ruleRequestParts, type RuleRequestCardData } from "../../shared/rule-request";
+import { redactSecretsInText } from "../../shared/redact";
 import { humanizeToolIds } from "../../shared/tool-display-name";
 
 interface ToolLabels {
@@ -107,7 +108,40 @@ export interface ToolApprovalView {
   args?: string;
 }
 
-export function toolApprovalView(card: OptionCardData, botName?: string): ToolApprovalView {
+/** What a card writes of a call, waiting or settled, goes through the one mask
+ * of shared/redact (#10168). The input is masked before anything reads it, so a
+ * shortened line never keeps the start of a secret; a JSON input is also masked
+ * string by string, the way its command reads once decoded. Display only: an
+ * answer sends none of this back. */
+function maskedInput(input: string): string {
+  const flat = redactSecretsInText(input);
+  let changed = false;
+  const walk = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(walk);
+    if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, walk(item)]));
+    if (typeof value !== "string") return value;
+    const next = redactSecretsInText(value);
+    changed ||= next !== value;
+    return next;
+  };
+  try {
+    const walked = walk(JSON.parse(flat));
+    return changed ? JSON.stringify(walked, null, 2) : flat;
+  } catch {
+    return flat; // a command or a sentence as it is
+  }
+}
+
+export function maskedCard(card: OptionCardData): OptionCardData {
+  return {
+    ...card,
+    ...(typeof card.subtitle === "string" ? { subtitle: maskedInput(card.subtitle) } : {}),
+    ...(card.toolInput === undefined ? {} : { toolInput: maskedInput(card.toolInput) }),
+  };
+}
+
+export function toolApprovalView(raw: OptionCardData, botName?: string): ToolApprovalView {
+  const card = maskedCard(raw);
   const input = card.toolInput ?? card.subtitle;
   // the engine's own `<server>__<tool>` when `tool` is only a kind ("other")
   const tool = card.mcpTool ?? card.tool;
@@ -175,7 +209,7 @@ export function ruleRequestLines(rule: RuleRequestCardData): string[] {
   lines.push(t(changed ? "approval.ruleCard.now" : "approval.ruleCard.when", { scope, sentence: parts.sentence }));
   lines.push(t("approval.ruleCard.itShould", { behavior: t(RULE_BEHAVIOR_KEY[parts.behavior]) }));
   lines.push(parts.action === "remove" ? t("approval.ruleCard.confirmRemove") : t("approval.ruleCard.confirmSave"));
-  return lines;
+  return lines.map(redactSecretsInText);
 }
 
 export function approvalProposalTitle(card: OptionCardData, name?: string) {

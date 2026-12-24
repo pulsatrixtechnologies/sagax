@@ -7,7 +7,7 @@
 // the detail printed raw in a monospace block that is NEVER truncated
 // (it scrolls instead), and the buttons ordered least-destructive-last so
 // the primary action sits under your thumb.
-import { memo, useState, type ReactNode } from "react";
+import { memo, useRef, useState, type ReactNode } from "react";
 import { Bot as BotIcon, ChevronDown, ChevronLeft, ChevronRight, GitFork } from "lucide-react";
 import { api, type Bot, type Message } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
@@ -290,7 +290,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   const askerLine = !hostNamesAsker && !askedByLine && asker && !title.includes(asker) ? t("approval.askedByBot", { name: asker }) : undefined;
   const whoLine = identity ? undefined : askedByLine ?? askerLine;
   // never truncated: long commands wrap and scroll
-  const visibleText = proposal ? pending.detail : pending.commandAllowlist?.command ?? view?.plain;
+  const visibleText = proposal ? pending.detail : pending.commandAllowlist ? redactSecretsInText(pending.commandAllowlist.command) : view?.plain;
   // the command that runs, on its own line when the summary does not say it
   const heldRule = inline && !card?.customRule && card?.heldRule ? heldByRuleLine(card) : undefined;
   const commandLine = !proposal && visibleText && visibleText.trim() !== view?.summary?.trim() ? visibleText : undefined;
@@ -482,6 +482,8 @@ export function PendingApprovalActions({
 }) {
   const dispatch = useStoreDispatch();
   const ownerOrAdmin = useOwnerOrAdmin();
+  // a click with no pointer (Enter, Space, assistive tech) has no count
+  const byKeyboard = useRef(false);
   // 2026-10-21: the organization may keep every approval to one card
   // (server/rules/custom-rules-org.ts): no Always allow, and the card says
   // why in plain words, with the way to Perspicax where that was decided
@@ -546,9 +548,10 @@ export function PendingApprovalActions({
       ...(onDecideFailed ? { onError: () => onDecideFailed() } : {}),
     });
     // #10168: the card leaves with the button that answered it, which would
-    // drop keyboard focus on the page: the composer takes it, as on every
-    // other ask of the chat (a rule saved first answers through here too)
-    returnFocusToComposer();
+    // drop keyboard focus on the page: the composer takes it (a rule saved
+    // first answers through here too). Never after a tap or a click: on a
+    // touch screen that focus would raise the keyboard.
+    if (byKeyboard.current) returnFocusToComposer();
   };
 
   const decide: typeof sendDecision = (...args) => {
@@ -603,7 +606,7 @@ export function PendingApprovalActions({
     ? recipientKeysForSendCard(pending.message.card)
     : null;
   const alwaysAllow: { run: () => void; hint?: string } | undefined = ownerRule
-    ? { run: () => decide("allow", false, false, "allow"), hint: t("approval.action.alwaysAllowRuleHint", { name: bot?.name ?? t("approval.someone"), rule: ownerRule.description }) }
+    ? { run: () => decide("allow", false, false, "allow"), hint: t("approval.action.alwaysAllowRuleHint", { name: bot?.name ?? t("approval.someone"), rule: redactSecretsInText(ownerRule.description) }) }
     : durableRequest ? undefined
       : bot && pending.allowKey ? { run: () => decide("allow", true), hint: t("approval.action.stopAsking", { name: bot.name, key: pending.allowKey }) }
         : canRememberCommand && pending.commandAllowlist ? { run: () => decide("allow", false, true), hint: t("approval.action.alwaysAllowCommandHint", { cwd: pending.commandAllowlist.cwd }) }
@@ -637,7 +640,7 @@ export function PendingApprovalActions({
       <button
         type="button"
         onClick={() => decide("allow", false, false, "allow", "folder")}
-        title={t("approval.action.alwaysAllowRuleHint", { name: bot?.name ?? t("approval.someone"), rule: ownerRuleFolder.description })}
+        title={t("approval.action.alwaysAllowRuleHint", { name: bot?.name ?? t("approval.someone"), rule: redactSecretsInText(ownerRuleFolder.description) })}
         className={wideningChip}
         data-always-allow-folder=""
         data-owner-rule="allow"
@@ -700,7 +703,7 @@ export function PendingApprovalActions({
     <div role="alert" className="basis-full text-[12px] text-danger">{t("botPanel.rules.error", { error: ruleSaveError })}</div>
   );
   return (
-    <div className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2.5" data-approval-actions={active ? variant : undefined}>
+    <div className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2.5" data-approval-actions={active ? variant : undefined} onClickCapture={(event) => { byKeyboard.current = event.detail === 0; }}>
       {appLine}
       {riskHint}
       {/* #10228: a phone-width floating card lists the answers one per row,

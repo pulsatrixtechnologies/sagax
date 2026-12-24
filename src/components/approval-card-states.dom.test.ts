@@ -59,6 +59,39 @@ it("shows the whole command after Always allow and never says it ran", () => {
   expect(receipt.textContent).not.toContain("Ran a command");
 });
 
+describe("secrets on an approval card", () => {
+  // built at run time: a synthetic token, never a real one
+  const token = "synthetic" + "0".repeat(24);
+  const quoted = `export API_TOKEN="${token}" && ./deploy.sh`;
+  const commands = [`curl -H "Authorization: Bearer ${token}" https://example.test`, `./deploy.sh --token ${token}`, quoted];
+  const open = () => {
+    for (let pass = 0; pass < 2; pass++) {
+      for (const button of host.querySelectorAll<HTMLButtonElement>("button[aria-expanded='false']")) act(() => button.click());
+    }
+  };
+  const everything = () => host.innerHTML;
+
+  it.each(commands.flatMap((command) => [
+    ["waiting", command, {}],
+    ["settled after Always allow", command, { answered: "allow", ruleSaved: { id: "rule-1", behavior: "allow", description: `Run a command (${command})` } }],
+    ["settled after Allow once", command, { answered: "allow" }],
+    ["denied", command, { answered: "deny" }],
+  ] as const))("never writes the token, %s: %s", (_state, command, over) => {
+    show(approval(card({ tool: "Bash", subtitle: command, toolInput: JSON.stringify({ command }), ...over })));
+    expect(everything()).not.toContain(token);
+    open();
+    expect(everything()).not.toContain(token);
+    expect(everything()).toContain("redacted");
+  });
+
+  it("keeps it out of a shortened line too", () => {
+    const key = "sk-test-" + "a1B2".repeat(12);
+    show(approval(card({ tool: "Bash", toolInput: JSON.stringify({ command: `deploy ${key}` }), answered: "allow" })));
+    open();
+    expect(everything()).not.toContain("a1B2");
+  });
+});
+
 describe("the approval rule card in French", () => {
   beforeAll(async () => { await loadLocale("fr"); });
   afterAll(async () => { await loadLocale("en"); });
@@ -130,6 +163,14 @@ it("hands the focus to the composer once an approval is answered", () => {
   deny.focus();
   act(() => deny.click());
   expect(document.activeElement).toBe(composer);
+});
+
+it("leaves the composer alone after a tap, so no keyboard comes up", () => {
+  show(approval(card({ tool: "Bash", toolInput: '{"command":"ls"}', allowSession: true, requestId: "r-tap" })));
+  const deny = host.querySelector<HTMLButtonElement>("[data-decision='deny']")!;
+  act(() => { deny.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })); });
+  expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type: "decideRequest", behavior: "deny" }));
+  expect(document.activeElement).not.toBe(composer);
 });
 
 it("keeps the focus on the quiz after an answer from the keyboard", async () => {

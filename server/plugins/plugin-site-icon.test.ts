@@ -73,6 +73,29 @@ describe("a plugin's site mark (#10462)", () => {
     expect(asked).toEqual([]);
   });
 
+  it("refuses a mark a redirect moved off the domain's own names (#10466 review)", async () => {
+    const fetcher = (async (address: string | URL | Request) => {
+      const response = new Response(PNG.toString("base64"), { headers: { "content-type": "image/png" } });
+      Object.defineProperty(response, "url", { value: `https://elsewhere.example.net${new URL(String(address)).pathname}` });
+      return response;
+    }) as unknown as typeof fetch;
+    expect(await siteIcon("notes.example.test", fetcher)).toBeNull();
+  });
+
+  it("keeps a mark a redirect kept on a subdomain of the domain", async () => {
+    const fetcher = (async () => {
+      const response = new Response(PNG.toString("base64"), { headers: { "content-type": "image/png" } });
+      Object.defineProperty(response, "url", { value: "https://cdn.notes.example.test/favicon.ico" });
+      return response;
+    }) as unknown as typeof fetch;
+    expect(await siteIcon("notes.example.test", fetcher)).toMatchObject({ type: "image/png" });
+  });
+
+  it("keeps no svg: a third party's svg would run script in the app's origin", async () => {
+    const { fetcher } = stub({ "https://notes.example.test/favicon.ico": { type: "image/svg+xml" } });
+    expect(await siteIcon("notes.example.test", fetcher)).toBeNull();
+  });
+
   it("keeps only pictures: a home page's text is not a mark", async () => {
     const { fetcher } = stub({
       "https://notes.example.test/favicon.ico": { status: 404 },

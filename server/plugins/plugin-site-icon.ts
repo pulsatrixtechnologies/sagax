@@ -11,7 +11,9 @@ export interface SiteIcon {
   bytes: Buffer;
 }
 
-const KEEPABLE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/x-icon", "image/vnd.microsoft.icon", "image/svg+xml", "image/avif"]);
+// no image/svg+xml: the server hands the bytes back same-origin, and a third
+// party's svg runs script in the app's origin when opened directly (#10466 review).
+const KEEPABLE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "image/x-icon", "image/vnd.microsoft.icon", "image/avif"]);
 const MAX_ICON_BYTES = 512 * 1024;
 const FETCH_TIMEOUT_MS = 4_000;
 const KEEP_MS = 24 * 60 * 60_000;
@@ -34,10 +36,23 @@ export function clearSiteIcons(): void {
 // show their own home page to a browser's.
 const PAGE_HEADERS = { "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36", accept: "text/html,image/avif,image/webp,image/*,*/*;q=0.8" };
 
-async function readIcon(address: string, fetcher: typeof fetch): Promise<SiteIcon | null> {
+/** Where a request actually landed. A redirect can point the fetch anywhere
+ * (even an internal address), so the mark counts only when the final host is
+ * still the domain itself or one of its subdomains (#10466 review). */
+function onOwnNames(address: string, landed: string, domain: string): boolean {
+  try {
+    const host = (landed ? new URL(landed) : new URL(address)).hostname;
+    return host === domain || host.endsWith(`.${domain}`);
+  } catch {
+    return false;
+  }
+}
+
+async function readIcon(address: string, domain: string, fetcher: typeof fetch): Promise<SiteIcon | null> {
   try {
     const response = await fetcher(address, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), redirect: "follow", headers: PAGE_HEADERS });
     if (!response.ok) return null;
+    if (!onOwnNames(address, response.url, domain)) return null;
     const type = response.headers.get("content-type")?.split(";")[0]!.trim().toLowerCase() ?? "";
     if (!KEEPABLE_TYPES.has(type)) return null;
     const bytes = Buffer.from(await response.arrayBuffer());
@@ -53,8 +68,9 @@ async function readIcon(address: string, fetcher: typeof fetch): Promise<SiteIco
 async function namedIcon(domain: string, fetcher: typeof fetch): Promise<SiteIcon | null> {
   let html: string;
   try {
-    const response = await fetcher(`https://${domain}/`, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), redirect: "follow", headers: PAGE_HEADERS });
-    if (!response.ok) return null;
+    const home = `https://${domain}/`;
+    const response = await fetcher(home, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS), redirect: "follow", headers: PAGE_HEADERS });
+    if (!response.ok || !onOwnNames(home, response.url, domain)) return null;
     const type = response.headers.get("content-type")?.split(";")[0]!.trim().toLowerCase() ?? "";
     if (type && type !== "text/html" && type !== "application/xhtml+xml") return null;
     html = (await response.text()).slice(0, 200_000);
@@ -78,7 +94,7 @@ async function namedIcon(domain: string, fetcher: typeof fetch): Promise<SiteIco
       // host, and an address the server fetches stays on the site's own names
       const host = pluginIconDomain(address.hostname);
       if (address.protocol !== "https:" || !host || (host !== domain && !host.endsWith(`.${domain}`))) continue;
-      const icon = await readIcon(address.href, fetcher);
+      const icon = await readIcon(address.href, domain, fetcher);
       if (icon) return icon;
     }
   }
@@ -92,7 +108,7 @@ export async function siteIcon(domain: string, fetcher: typeof fetch = fetch, no
   if (!clean) return null;
   const held = kept.get(clean);
   if (held && now - held.at < (held.icon ? KEEP_MS : KEEP_MISS_MS)) return held.icon;
-  const icon = (await readIcon(`https://${clean}/favicon.ico`, fetcher)) ?? (await namedIcon(clean, fetcher));
+  const icon = (await readIcon(`https://${clean}/favicon.ico`, clean, fetcher)) ?? (await namedIcon(clean, fetcher));
   if (kept.size >= MAX_DOMAINS) kept.clear();
   kept.set(clean, { at: now, icon });
   return icon;

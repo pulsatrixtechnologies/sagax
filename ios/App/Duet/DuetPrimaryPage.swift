@@ -146,7 +146,8 @@ struct DuetPrimaryPage: View {
     /// gaps give or take it, never the parts.
     private func content(room: CGFloat) -> some View {
         let k = max(0.12, 1 + room / 274)
-        func gap(_ height: CGFloat) -> some View { Color.clear.frame(minHeight: 6, maxHeight: height * k) }
+        // the last space gives way first: the bot does not move when a line comes under it
+        func gap(_ height: CGFloat) -> some View { Color.clear.frame(minHeight: 6, maxHeight: height * k).layoutPriority(1) }
         return VStack(spacing: 0) {
             gap(74)
             VStack(spacing: 8) {
@@ -178,7 +179,7 @@ struct DuetPrimaryPage: View {
                 if bots.count > 1 {
                     gap(49)
                     strip
-                    gap(76)
+                    Spacer(minLength: 12)
                 } else {
                     Spacer(minLength: 20)
                 }
@@ -244,7 +245,13 @@ struct DuetPrimaryPage: View {
             let next = index + (drag.translation.width < 0 ? 1 : -1)
             if bots.indices.contains(next) { pick(bots[next]) }
         })
-        .accessibilityHidden(true)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: picked?.name ?? ""))
+        .accessibilityValue(Text("\(index + 1) of \(bots.count)"))
+        .accessibilityAdjustableAction { direction in
+            let next = index + (direction == .increment ? 1 : -1)
+            if bots.indices.contains(next) { pick(bots[next]) }
+        }
     }
 
     @ViewBuilder private var words: some View {

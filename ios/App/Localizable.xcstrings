@@ -126235,6 +126235,16 @@
         }
       }
     },
+    "Perspicax's own look: neutral dark chrome, Geist and Pulsatrix blue.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'allure de Perspicax : gris foncés neutres, Geist et bleu Pulsatrix."
+          }
+        }
+      }
+    },
     "Turn on Duet with %@": {
       "localizations": {
         "fr": {

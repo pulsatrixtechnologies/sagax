@@ -53,8 +53,8 @@ export interface Move { made: Layout; gestures: Gesture[] }
 
 export const say = ({ made, gestures }: Move) => `${made}: ${gestures.map((gesture) =>
   gesture.via === "preset" ? "preset"
-    : gesture.via === "settings" && gesture.kind === "switch" ? "switch"
-    : gesture.via === "settings" && gesture.kind === "place" ? `place ${gesture.to}`
+    : gesture.via === "settings" && gesture.kind === "switch" ? "settings switch"
+    : gesture.via === "settings" && gesture.kind === "place" ? `settings place ${gesture.to}`
     : `${gesture.via} ${gesture.kind} ${gesture.id}${gesture.via === "customize" && gesture.kind === "drop" ? ` on ${gesture.on}` : ""}`).join(", then ")}`;
 
 /** The button a gesture moves or hides. The presets write the model chip; the
@@ -157,10 +157,15 @@ export function offered(state: State, made: Layout): Gesture[] {
       continue;
     }
     if (!shown.includes(id) && id !== "research") continue;
-    for (const kind of ["left", "right", "hide"] as const) out.push({ via: "customize", kind, id });
-    for (const on of shown) if (on !== id) out.push({ via: "customize", kind: "drop", id, on });
+    // switched off, the plan draws no seat: its Customize gestures have no
+    // element to act on (the Settings rows stay)
+    const seatless = id === "usage" && limits === "off";
+    if (!seatless) {
+      for (const kind of ["left", "right", "hide"] as const) out.push({ via: "customize", kind, id });
+      for (const on of shown) if (on !== id) out.push({ via: "customize", kind: "drop", id, on });
+    }
     for (const kind of ["up", "down", "eye"] as const) out.push({ via: "settings", kind, id });
-    if (id === "usage") {
+    if (id === "usage" && !seatless) {
       out.push({ via: "customize", kind: "above", id }, { via: "customize", kind: "below", id });
       // the up and down arrows cycle the plan above, in and under the bar
       out.push({ via: "customize", kind: "up", id }, { via: "customize", kind: "down", id });
@@ -192,8 +197,9 @@ function read(host: HTMLElement): View {
 const has = (view: View, token: string) => view.some((row) => row.includes(token));
 /** The plan is in the context's ring: one ring for both. */
 export const folded = (view: View) => has(view, "usage~") && has(view, "context");
-/** The ring `id` is drawn: on its own, or folded into the one ring. */
-const showsRing = (view: View, id: string) => has(view, id) || (id !== "usage" && folded(view));
+/** The ring `id` is drawn: on its own, or folded into the one ring (the plan's
+ * seat stands for both there). */
+const showsRing = (view: View, id: string) => has(view, id) || (id === "usage" && folded(view));
 
 const line = (rows: View) => rows.map((ids, at) => (ids.length ? `${Object.keys(ROWS)[at]}: ${ids.join(" ")}` : "")).filter(Boolean).join(" | ");
 

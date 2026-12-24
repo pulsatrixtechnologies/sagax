@@ -163,11 +163,12 @@ describe("the follow-ups of #10518", () => {
   it("A: a switched-off plan neither takes the context out of the bar nor draws a seat", () => {
     const [, moved, off, down] = steps(bench.barOf(), [
       "sagax: settings down context",
-      "sagax: switch",
+      "sagax: settings switch",
       "sagax: customize down usage",
     ]);
-    // the context ring stays in the bar, where the step left it
-    expect(down!.sagax).toBe(moved!.sagax);
+    // the arrow on the switched-off plan moves nothing: the context ring stays
+    // in the bar, as the switch left it
+    expect(down!.sagax).toBe(off!.sagax);
   });
 
   // B: a context ring that was never placed follows moves of the plan that

@@ -695,8 +695,8 @@ export function PendingApprovalActions({
     <div className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2.5" data-approval-actions={active ? variant : undefined}>
       {appLine}
       {riskHint}
-      // #10228: a phone-width floating card lists the answers one per row,
-      // Allow once on top; the DOM order never changes, only the column does.
+      {/* #10228: a phone-width floating card lists the answers one per row,
+      Allow once on top; the DOM order never changes, only the column does. */}
       <div {...(allowFirst ? { "data-allow-first": "" } : {})} className={allowFirst
         ? "flex w-full flex-col-reverse items-stretch gap-2"
         : cn("flex flex-wrap items-center justify-end gap-2", variant === "inline" ? "w-full" : "ms-auto")}>

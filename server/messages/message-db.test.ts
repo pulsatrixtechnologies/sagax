@@ -579,6 +579,15 @@ describe("message-db", () => {
     expect(searchMessages("railway", 40, "missing")).toEqual([]);
   });
 
+  it("search snippets read as words: no Markdown marks, no raw attachment tag (#10224)", () => {
+    insertMessage("t9", msg("m1", "the **quarterly** plan is <attached-file path=\"/app/attachments/plan.pdf\" name=\"Plan.pdf\" /> ready"));
+    const hit = searchMessages("quarterly").find((row) => row.threadId === "t9")!;
+    expect(hit.snippet).not.toContain("**");
+    expect(hit.snippet).not.toContain("<attached-file");
+    expect(hit.snippet).toContain("quarterly");
+    expect(hit.snippet).toContain("File");
+  });
+
   it("search reports the match offset for highlighting, and finds activity chips by tool name", () => {
     insertMessage("t7", msg("m1", "please\n\n   run   the migration now"));
     insertMessage("t7", { ...msg("m2", ""), kind: "activity", role: "bot", tool: { name: "Bash: alembic upgrade head", ok: true } } as Message);

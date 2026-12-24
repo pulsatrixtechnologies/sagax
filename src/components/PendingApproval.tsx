@@ -7,7 +7,7 @@
 // the detail printed raw in a monospace block that is NEVER truncated
 // (it scrolls instead), and the buttons ordered least-destructive-last so
 // the primary action sits under your thumb.
-import { memo, useRef, useState, type ReactNode } from "react";
+import { memo, useState, type ReactNode } from "react";
 import { Bot as BotIcon, ChevronDown, ChevronLeft, ChevronRight, GitFork } from "lucide-react";
 import { api, type Bot, type Message } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
@@ -482,8 +482,9 @@ export function PendingApprovalActions({
 }) {
   const dispatch = useStoreDispatch();
   const ownerOrAdmin = useOwnerOrAdmin();
-  // a click with no pointer (Enter, Space, assistive tech) has no count
-  const byKeyboard = useRef(false);
+  // a click with no pointer (Enter, Space, assistive tech) has no count; set
+  // at the click, read by the answer it sends (no hook: a plain value)
+  const click = { byKeyboard: false };
   // 2026-10-21: the organization may keep every approval to one card
   // (server/rules/custom-rules-org.ts): no Always allow, and the card says
   // why in plain words, with the way to Perspicax where that was decided
@@ -551,7 +552,7 @@ export function PendingApprovalActions({
     // drop keyboard focus on the page: the composer takes it (a rule saved
     // first answers through here too). Never after a tap or a click: on a
     // touch screen that focus would raise the keyboard.
-    if (byKeyboard.current) returnFocusToComposer();
+    if (click.byKeyboard) returnFocusToComposer();
   };
 
   const decide: typeof sendDecision = (...args) => {
@@ -703,7 +704,7 @@ export function PendingApprovalActions({
     <div role="alert" className="basis-full text-[12px] text-danger">{t("botPanel.rules.error", { error: ruleSaveError })}</div>
   );
   return (
-    <div className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2.5" data-approval-actions={active ? variant : undefined} onClickCapture={(event) => { byKeyboard.current = event.detail === 0; }}>
+    <div className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2.5" data-approval-actions={active ? variant : undefined} onClickCapture={(event) => { click.byKeyboard = event.detail === 0; }}>
       {appLine}
       {riskHint}
       {/* #10228: a phone-width floating card lists the answers one per row,

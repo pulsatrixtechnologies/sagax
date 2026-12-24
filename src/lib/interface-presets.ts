@@ -15,6 +15,7 @@
 import { useSyncExternalStore } from "react";
 import { botReplyBubbles } from "./bot-reply-bubbles";
 import { conversationHeaderChoice, setConversationHeader, type ConversationHeader } from "./conversation-header";
+import { editMessageBar } from "./composer-meter-seats";
 import { followUpSuggestions } from "./follow-up-preference";
 import { INTERFACE_LAYOUTS, interfaceLayoutChoice, type InterfaceLayoutId } from "./interface-layout";
 import { personalizeEntry } from "./personalize-preferences";
@@ -160,8 +161,9 @@ function applySettings(preset: InterfacePreset): void {
   // The model chip is only drawn under the box where the bar does not hide it
   // (lot D3b, D-20261217-024), so "under" restores it as "bar" does; so does
   // "none", whose layout draws no model control in the box at all.
-  if (preset.model === "plus") draft = hideInZone(draft, "composerBar", "model");
-  else draft = restoreInZone(draft, "composerBar", "model");
+  // the model alone changes: the context and the plan are seen where they were
+  draft = editMessageBar(draft, INTERFACE_LAYOUTS[preset.layout].composer.meter, "model", (view) =>
+    preset.model === "plus" ? hideInZone(view, "composerBar", "model") : restoreInZone(view, "composerBar", "model"));
   if (preset.panelOrder !== "computer-first") draft = restorePanelOrder(draft);
   else for (const [index, entry] of computerFirst(draft).entries()) draft = moveInZone(draft, "botPanelSections", entry, index);
   if (draft !== start) setUiLayout(draft);

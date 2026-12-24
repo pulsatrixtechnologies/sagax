@@ -116,6 +116,6 @@ export async function mailServer(engine: Record<string, string> = {}, more: { in
   const waiting = async (threadId: string) => (await messages(threadId)).filter((row) => row.kind === "options" && !row.card.answered && !row.card.dismissed && !row.card.expired);
   const respond = (threadId: string, requestId: string, behavior: "allow" | "deny", more = {}) => api("POST", `/api/threads/${threadId}/respond`, { requestId, behavior, ...more });
   /** A command of the product's own, run beside the server on the same data. */
-  const command = (...args: string[]) => execFileSync(process.execPath, ["--experimental-strip-types", join(ROOT, "server/openmausbot.ts"), ...args], { cwd: ROOT, env: environment(), encoding: "utf8" });
+  const command = (...args: string[]) => execFileSync(process.execPath, [...(JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).scripts.omb as string).split(" ").slice(1), ...args], { cwd: ROOT, env: environment(), encoding: "utf8" });
   return { home, api, command, bot, makes, turn, messages, ends, mail, mailTo, rowsOf, cardsOf, main, says, waiting, respond, restarts };
 }

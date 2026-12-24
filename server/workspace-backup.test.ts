@@ -1,5 +1,6 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync } from "node:crypto";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -1534,5 +1535,57 @@ describe("encrypted full workspace backups", () => {
     expect(() => removeWorkspaceBackupJob(root, staged.id)).toThrow(/needed/);
     applyPendingWorkspaceRestore(root);
     expect(() => removeWorkspaceBackupJob(root, staged.id)).toThrow(/needed/);
+  });
+
+  // A managed desktop leaves runtime files no backup can copy: a browser's
+  // SingletonLock pointing at nothing, its installed programs, its caches. They
+  // belong to this computer; one of them used to fail the whole export.
+  it("leaves out a local desktop's dangling link, installed programs and caches, and keeps them on restore", async () => {
+    const source = directory();
+    const home = join(source, "vm-homes", "desktop");
+    mkdirSync(join(home, ".config", "chromium"), { recursive: true });
+    symlinkSync(join(source, "nowhere"), join(home, ".config", "chromium", "SingletonLock"));
+    for (const path of ["apps/demo/bin", ".cache/fontconfig", ".dbus/session-bus", ".local/share/Trash/files"]) {
+      mkdirSync(join(home, path), { recursive: true });
+      writeFileSync(join(home, path, "runtime"), "stays on this computer");
+    }
+    mkdirSync(join(home, "notes"), { recursive: true });
+    writeFileSync(join(home, "notes", "keep.txt"), "durable desktop note");
+    const exported = await createWorkspaceBackup(source, { password: PASSWORD });
+    const target = directory();
+    const staged = await stageWorkspaceBackup(target, exported.path, { password: PASSWORD });
+    const data = join(target, ".backups", staged.id, "staged", "data", "vm-homes", "desktop");
+    expect(readFileSync(join(data, "notes", "keep.txt"), "utf8")).toBe("durable desktop note");
+    for (const path of [".config/chromium/SingletonLock", "apps", ".cache", ".dbus", ".local/share/Trash"]) {
+      expect(existsSync(join(data, path)), path).toBe(false);
+    }
+    // The destination keeps its own programs and caches: they are not in the archive.
+    const kept = join(target, "vm-homes", "desktop", "apps", "installed");
+    mkdirSync(kept, { recursive: true });
+    writeFileSync(join(kept, "bin"), "destination program");
+    mkdirSync(join(target, "vm-homes", "desktop", ".cache"), { recursive: true });
+    writeFileSync(join(target, "vm-homes", "desktop", ".cache", "index"), "destination cache");
+    commitPendingWorkspaceRestore(target, staged.id);
+    expect(applyPendingWorkspaceRestore(target)).toMatchObject({ restored: true });
+    expect(readFileSync(join(target, "vm-homes", "desktop", "notes", "keep.txt"), "utf8")).toBe("durable desktop note");
+    expect(readFileSync(join(kept, "bin"), "utf8")).toBe("destination program");
+    expect(readFileSync(join(target, "vm-homes", "desktop", ".cache", "index"), "utf8")).toBe("destination cache");
+  });
+
+  it("leaves out a live socket of a local desktop instead of failing the export", async () => {
+    // A short folder name keeps the socket path inside the platform's limit.
+    const source = mkdtempSync(join(tmpdir(), "sagax-bk-"));
+    scratch.push(source);
+    const home = join(source, "vm-homes", "desktop");
+    mkdirSync(home, { recursive: true });
+    const server = createNetServer();
+    await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(join(home, "SingletonSocket"), resolve); });
+    try {
+      const exported = await createWorkspaceBackup(source, { password: PASSWORD });
+      const staged = await stageWorkspaceBackup(directory(), exported.path, { password: PASSWORD });
+      expect(existsSync(join(source, ".backups", staged.id, "staged", "data", "vm-homes", "desktop", "SingletonSocket"))).toBe(false);
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });

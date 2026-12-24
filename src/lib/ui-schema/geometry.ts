@@ -13,7 +13,7 @@ export const boxes = {
   },
   composerBar: {
     plus: [9, 9, 28, 28], research: [45, 7, 115, 32], model: [346, 9, 127, 28],
-    usage: [480, 11, 139, 24], voice: [627, 9, 48, 28],
+    context: [480, 9, 28, 28], usage: [516, 9, 28, 28], voice: [627, 9, 48, 28],
   },
   conversationHeader: {
     historyArrows: [20, 10, 76, 36],
@@ -36,6 +36,7 @@ export const boxes = {
     "card:settings": [17, 93, 686, 38], "card:notifications": [17, 143, 686, 38],
     "card:channels": [17, 192, 686, 38], "card:accounts": [17, 242, 686, 38],
     "card:more": [17, 291, 686, 38], "panel:activity": [13, 401, 69, 28],
+    "memory:pressure": [0, 0, 512, 18], "memory:meters": [0, 26, 512, 44],
     "panel:library": [86, 401, 65, 28], "panel:coding": [154, 401, 52, 28],
   },
   botPanelButtons: {

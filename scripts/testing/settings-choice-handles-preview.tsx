@@ -17,7 +17,7 @@ await loadLocale("en");
 
 function Customize() {
   const { begin } = useUiCustomize();
-  return <button type="button" data-preview-customize="" onClick={() => begin()}>Customize</button>;
+  return <button type="button" onClick={() => begin()}>Customize</button>;
 }
 
 createRoot(document.getElementById("root")!).render(

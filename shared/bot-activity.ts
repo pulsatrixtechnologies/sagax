@@ -51,6 +51,9 @@ export interface BotActivityItem {
   /** While it runs: the tool call in flight (or the newest), or what a
    * waiting run asks. */
   currentStep?: string;
+  /** Files the newest tool of this turn named. Each opens like a file name
+   * in the chat. Absent when that tool named none. */
+  files?: string[];
   /** While it runs: the viewer may stop it (thread.post on its thread). */
   canStop?: boolean;
   /** A listed sub-agent: the entry that started it. */

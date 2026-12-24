@@ -171,6 +171,22 @@ function languageName(language: OutboundCardData["language"]): string {
   return "";
 }
 
+/** The answer routes' codes (the call and purchase routes), in the app's
+ * words; any other refusal is already translated by the client (api()). */
+const ANSWER_REFUSALS: Readonly<Record<string, LocaleKey>> = {
+  not_pending: "outbound.refusal.answered",
+  expired: "outbound.refusal.expired",
+  unknown_call: "outbound.refusal.unknown",
+};
+
+/** #10169: why an answer did not go through; a no that did not says so. */
+export function refusedAnswerLine(cause: unknown, yes: boolean): string {
+  const code = (cause as { body?: { code?: unknown } } | null)?.body?.code;
+  const known = typeof code === "string" ? ANSWER_REFUSALS[code] : undefined;
+  const reason = known ? t(known) : readableError(cause);
+  return yes ? reason : t("outbound.refusal.notDeclined", { reason });
+}
+
 function statusLine(card: OutboundCardData): string | null {
   const bot = card.botName;
   if (card.kind === "call" && card.mode === "conversation") {
@@ -219,7 +235,7 @@ export function OutboundCard({ message, transcriptOpen = false }: { message: Mes
       }
       setAnswered(yes ? "approved" : "denied");
     } catch (cause) {
-      setError(readableError(cause));
+      setError(refusedAnswerLine(cause, yes));
     } finally {
       setBusy(null);
     }

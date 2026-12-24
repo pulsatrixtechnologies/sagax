@@ -25,7 +25,7 @@ import type { ScreenState } from "@/lib/desktop-local-vm";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { controlSupportedOs } from "@/lib/remote-control-os";
-import { clearRemoteSessionLocal } from "@/lib/remote-session-focus";
+import { clearRemoteSessionLocal, focusRemoteSessionLocal } from "@/lib/remote-session-focus";
 import { closeRemoteSession } from "./remote-session-client";
 import { remoteClosePhase } from "./remote-close";
 import { useRemoteControl } from "./use-remote-control";
@@ -175,12 +175,17 @@ function Reconnecting({ frameTime }: { frameTime: number }) {
  * WebSocket, the polled picture until the first one arrives (none when the
  * person there accepts each viewing), and the mouse and keyboard while
  * control is held. */
-export function RemoteLiveScreen({ botId, view, control, actual = false, onCaps }: { botId: string; view: RemoteSessionView; control: boolean; actual?: boolean; onCaps?: (caps: readonly string[]) => void }) {
+export function RemoteLiveScreen({ botId, view, control, actual = false, onCaps, onSession }: { botId: string; view: RemoteSessionView; control: boolean; actual?: boolean; onCaps?: (caps: readonly string[]) => void; onSession?: (id: string) => void }) {
   const live = useRemoteControl(botId, view.id, { live: view.state === "connected", granted: control });
   const onCapsRef = useRef(onCaps);
   onCapsRef.current = onCaps;
   // the window's bar shows a piece only once the caps announce it
   useEffect(() => { onCapsRef.current?.(live.caps); }, [live.caps]);
+  // a renewal replaces the session: its new identity reaches the owner
+  const onSessionRef = useRef(onSession);
+  onSessionRef.current = onSession;
+  const current = live.sessionId;
+  useEffect(() => { if (current && current !== view.id) onSessionRef.current?.(current); }, [current, view.id]);
   const recovery = live.phase === "reconnecting" || live.phase === "lost" || live.phase === "expired";
   const fallback = useScreenPoll(botId, view.id, !recovery && !live.frameUrl && !view.screenAsks);
   const frame = live.frameUrl ?? fallback.shot;
@@ -236,11 +241,13 @@ export function RemoteLiveScreen({ botId, view, control, actual = false, onCaps 
 }
 
 /** The take-over window for one session: the bot computer's own window. */
-export function RemoteTakeover({ botId, view, state, onClose }: {
+export function RemoteTakeover({ botId, view, state, onClose, onSession }: {
   botId: string;
   view: RemoteSessionView;
   state: ScreenState;
   onClose: () => void;
+  /** A renewal replaced the session: the owner follows its new identity. */
+  onSession?: (id: string) => void;
 }) {
   const [actual, setActual] = useState(false);
   const [caps, setCaps] = useState<readonly string[]>([]);
@@ -250,7 +257,7 @@ export function RemoteTakeover({ botId, view, state, onClose }: {
       state={state === "paused" ? "running" : state}
       onClose={onClose}
       toolbar={<RemoteTakeoverToolbar caps={caps} actual={actual} onActualChange={setActual} />}
-      screen={(control) => <RemoteLiveScreen botId={botId} view={view} control={control} actual={actual} onCaps={setCaps} />}
+      screen={(control) => <RemoteLiveScreen botId={botId} view={view} control={control} actual={actual} onCaps={setCaps} onSession={onSession} />}
     />
   );
 }
@@ -260,15 +267,37 @@ export function RemoteScreenCard({ botId, view }: { botId: string; view: RemoteS
   const [paused, setPaused] = useState(false);
   const [takeover, setTakeover] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  // A renewal inside the window replaced the session (review of #9131): the
+  // card's own actions and the shared choice follow that identity, and the
+  // window opens on it from then on.
+  const [replaced, setReplaced] = useState<string | null>(null);
+  const [takeoverView, setTakeoverView] = useState<RemoteSessionView | null>(null);
+  const liveId = replaced ?? view.id;
+  const onReplacement = useCallback((id: string) => {
+    setReplaced(id);
+    focusRemoteSessionLocal(botId, id);
+  }, [botId]);
+  // The owner may hand this one card another session (the Computer tab keeps a
+  // single card and switches hosts on it, no key): the replacement identity
+  // belongs to the session it replaced, so the card follows the new view,
+  // window and pause included, instead of still polling and stopping the old
+  // one (review of #10502).
+  useEffect(() => {
+    setReplaced(null);
+    setTakeoverView(null);
+    setTakeover(false);
+    setPaused(false);
+  }, [view.id]);
   const connected = view.state === "connected";
   // One picture source at a time: the window streams while it is open. A
   // screen shown in the window only is asked for just while the computer still
   // has to be read: that call reads it again, and its answer is not drawn.
   const inWindow = remoteScreenInWindow(view);
   const asked = !view.screenAsks || (view.inventory ?? "ready") !== "ready";
-  const poll = useScreenPoll(botId, view.id, connected && !paused && !takeover && asked);
+  const poll = useScreenPoll(botId, liveId, connected && !paused && !takeover && asked);
   const { shot, missed } = view.screenAsks ? { shot: null, missed: false } : poll;
-  const ending = useStopSession(botId, view);
+  const takeControl = () => { setTakeoverView({ ...view, id: liveId }); setTakeover(true); };
+  const ending = useStopSession(botId, { ...view, id: liveId });
   const state = remoteScreenState(view, { shot, missed, paused });
   const caption = remoteScreenCaption(view);
   const controllable = remoteControllable(view);
@@ -279,7 +308,7 @@ export function RemoteScreenCard({ botId, view }: { botId: string; view: RemoteS
   const actions: ScreenAction[] = denied
     ? [{ label: t("remoteSession.openMacSettings"), primary: true, onClick: () => void window.ogb?.permOpenSettings?.("screen") }]
     : readOnly ? (view.screenAsks ? [] : [{ label: t("remoteSession.retry"), onClick: poll.retry }])
-    : inWindow && controllable ? [{ label: t("remoteSession.takeControl"), primary: true, onClick: () => setTakeover(true) }]
+    : inWindow && controllable ? [{ label: t("remoteSession.takeControl"), primary: true, onClick: takeControl }]
     : [];
   const hint = denied ? t("remoteSession.screenDeniedHint") : readOnly ? t("remoteSession.screenReadOnlyHint") : undefined;
   const controls: ScreenControls = {
@@ -291,7 +320,7 @@ export function RemoteScreenCard({ botId, view }: { botId: string; view: RemoteS
   const live = shot ? (
     <>
       <img data-remote-session-shot="" src={shot} alt={caption} className="h-full w-full object-contain" draggable={false} />
-      {controllable && state === "running" && <TakeControlPill onClick={() => setTakeover(true)} />}
+      {controllable && state === "running" && <TakeControlPill onClick={takeControl} />}
       <button
         type="button"
         data-remote-screen-size={expanded ? "expanded" : "compact"}
@@ -326,8 +355,8 @@ export function RemoteScreenCard({ botId, view }: { botId: string; view: RemoteS
       {ending.confirming && (
         <p role="status" data-remote-stop-confirm="" className="mt-1 text-center text-[12px] text-danger">{t("remoteSession.confirmStop")}</p>
       )}
-      {takeover && connected && (
-        <RemoteTakeover botId={botId} view={view} state={state} onClose={() => setTakeover(false)} />
+      {takeover && connected && takeoverView && (
+        <RemoteTakeover botId={botId} view={takeoverView} state={state} onClose={() => setTakeover(false)} onSession={onReplacement} />
       )}
     </div>
   );

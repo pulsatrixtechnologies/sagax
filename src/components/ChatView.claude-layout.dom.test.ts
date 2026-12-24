@@ -57,10 +57,11 @@ const messages: Message[] = [
 
 let host: HTMLDivElement;
 let root: Root;
-async function render(layout: "sagax" | "claude") {
+async function render(layout: "sagax" | "claude", shown: Bot = bot) {
   await act(async () => { interfaceLayoutChoice.set(layout); });
-  fixture.state = { bots: [{ ...bot, messages }], selectedId: bot.id, activeView: "chat" };
-  await act(async () => { root.render(createElement(ChatView, { bot: { ...bot, messages } })); });
+  const current = { ...shown, messages: shown.messages?.length ? shown.messages : messages };
+  fixture.state = { bots: [current], selectedId: current.id, activeView: "chat" };
+  await act(async () => { root.render(createElement(ChatView, { bot: current })); });
   await act(async () => { await new Promise((done) => setTimeout(done, 0)); });
 }
 const q = (selector: string) => host.querySelector<HTMLElement>(selector);
@@ -89,6 +90,12 @@ describe("the Claude layout's conversation", () => {
     expect(crumb.textContent).toContain("Atlas");
     expect(crumb.textContent).toContain("/");
     expect(crumb.textContent).toContain("This week's tickets");
+    // The crumb sits in the flow beside the controls, which already take
+    // their own space: no reserve is subtracted from its cap, so a short
+    // name is never cut with empty room left (#10229). The 70% cap stays.
+    const centerStyle = header.querySelector("[data-chat-header-center]")!.getAttribute("style") ?? "";
+    expect(centerStyle).not.toContain("--header-controls-reserve");
+    expect(centerStyle).toContain("70%");
     // the share pill holds the header's right as well as the menu's row; the bot panel stays at its right
     expect(header.querySelector("[data-chat-share-pill]")).not.toBeNull();
     expect(header.querySelector("[data-chat-bot-panel]")).not.toBeNull();
@@ -149,7 +156,9 @@ describe("the Claude layout's conversation", () => {
   it("leaves the model out under the box when Customize hides it in the message box, and nowhere else either (D-20261127-004)", async () => {
     setUiLayout(hideInZone(getUiLayout(), "composerBar", "model"));
     await render("claude");
-    expect(q("[data-composer-under-model]")).toBeNull();
+    // the context's ring keeps its seat there (#10385); the model has none
+    expect(q('[data-composer-under-model] [data-composer-meter="context"]')).not.toBeNull();
+    expect(q('[data-composer-under-model] [data-ui-movable="model"]')).toBeNull();
     expect(host.querySelectorAll("[data-test-model-picker]")).toHaveLength(0);
     // the note keeps its line
     expect(q("[data-composer-note]")).not.toBeNull();
@@ -175,7 +184,39 @@ describe("the Claude layout's conversation", () => {
     expect(header.querySelector("[data-chat-share-pill]")).not.toBeNull();
   });
 
-  it("uses the compact box without Claude's note or model row by default", async () => {
+  it("ends a long bot name with an ellipsis before the header buttons, and a click on the name opens the panel", async () => {
+    const long = "Marie-Antoinette Coordonnatrice des livraisons";
+    await render("claude", { ...bot, name: long });
+    const header = q("[data-chat-header-bar]")!;
+    const name = header.querySelector<HTMLButtonElement>("[data-crumb-name]")!;
+    expect(name.tagName).toBe("BUTTON");
+    expect(name.textContent).toBe(long);
+    expect(name.className).toContain("truncate");
+    expect(name.getAttribute("aria-expanded")).toBe("false");
+    expect(name.getAttribute("aria-label")).toContain(long);
+    // The thread title stays, and it yields before the name (#10513): it
+    // shrinks first, down to its ellipsis, and only then does the name.
+    const title = header.querySelector<HTMLElement>("[data-crumb-title]")!;
+    expect(title.textContent).toBe("This week's tickets");
+    expect(title.className).toContain("truncate");
+    expect(title.className).toContain("shrink-[9999]");
+    expect(title.className).toContain("min-w-[3ch]");
+    expect(name.className).toContain("min-w-0");
+    expect(name.className).not.toContain("shrink-");
+    await act(async () => { name.click(); });
+    expect(fixture.dispatch).toHaveBeenCalledWith({ type: "restoreBotPanel" });
+  });
+
+  it("leaves the bot name as text when this window cannot open a panel", async () => {
+    vi.stubGlobal("ogb", { remoteClient: { active: true } });
+    await render("claude");
+    const name = q("[data-crumb-name]")!;
+    expect(name.tagName).not.toBe("BUTTON");
+    expect(name.textContent).toBe("Atlas");
+    expect(q("[data-chat-bot-panel]")).toBeNull();
+  });
+
+  it("uses the compact box by default, its model in the bar, without Claude's note or model row", async () => {
     await render("sagax");
     const header = q("[data-chat-header-bar]")!;
     expect(header.className).not.toContain("border-b");
@@ -185,7 +226,8 @@ describe("the Claude layout's conversation", () => {
     expect(q("[data-composer-note]")).toBeNull();
     expect(q("[data-composer-under-model]")).toBeNull();
     expect(q("[data-composer-box]")!.dataset.composerInline).toBe("");
-    expect(q("[data-composer-model-chip]")).toBeNull();
+    // #10143: the compact box keeps its model chip
+    expect(q("[data-composer-model-chip] [data-test-model-picker]")).not.toBeNull();
     expect(q("[data-composer-box] textarea")!.getAttribute("placeholder")).toBe("Message Atlas · Service desk");
     expect(q("[data-page-card] [data-page-thumb]")).not.toBeNull();
     for (const node of host.querySelectorAll<HTMLElement>('[data-retro-role="bot"] [data-message-bar]')) expect(node.className).not.toContain("basis-full");

@@ -33,8 +33,9 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `chat.codeTools.more` | `codeTools.more` | `chat.moreMenu.aria` | no | yes | 668, 8, 26, 24 | 26 x 24 | 1440 x 900 |
 | `chat.composer.plus` | `composerBar.plus` | `composer.customize.item.plus` | no | yes | 9, 9, 28, 28 | 28 x 28 | 1440 x 900 |
 | `chat.composer.model` | `composerBar.model` | `composer.customize.item.model` | no | yes | 346, 9, 127, 28 | 28 x 28 | 1440 x 900 |
-| `chat.composer.usage` | `composerBar.usage` | `composer.customize.item.usage` | no | yes | 480, 11, 139, 24 | 28 x 24 | 1440 x 900 |
+| `chat.composer.usage` | `composerBar.usage` | `composer.customize.item.usage` | no | yes | 516, 9, 28, 28 | 28 x 28 | 1440 x 900 |
 | `chat.composer.voice` | `composerBar.voice` | `composer.customize.item.voice` | no | yes | 627, 9, 48, 28 | 28 x 28 | 1440 x 900 |
+| `chat.composer.context` | `composerBar.context` | `composer.customize.item.context` | no | yes | 480, 9, 28, 28 | 28 x 28 | 1440 x 900 |
 | `chat.composer.research` | `composerBar.research` | `composer.customize.item.research` | no | yes | 45, 7, 115, 32 | 28 x 28 | 1440 x 900 |
 | `chat.header.historyArrows` | `conversationHeader.historyArrows` | `ui.customize.item.historyArrows` | no | yes | 20, 10, 76, 36 | 28 x 28 | 1440 x 900 |
 | `chat.header.title` | `conversationHeader.title` | `ui.customize.item.title` | no | yes | 335, 12, 50, 34 | 28 x 28 | 1440 x 900 |
@@ -92,6 +93,8 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `bot.page.panel:activity` | `botPage.panel:activity` | `ui.customize.item.panel.activity` | no | yes | 13, 401, 69, 28 | 28 x 28 | 1440 x 900 |
 | `bot.page.panel:library` | `botPage.panel:library` | `ui.customize.item.panel.library` | no | yes | 86, 401, 65, 28 | 28 x 28 | 1440 x 900 |
 | `bot.page.panel:coding` | `botPage.panel:coding` | `ui.customize.item.panel.coding` | no | yes | 154, 401, 52, 28 | 28 x 28 | 1440 x 900 |
+| `bot.page.memory:pressure` | `botPage.memory:pressure` | `ui.customize.item.memory.pressure` | no | yes | 0, 0, 512, 18 | 28 x 18 | 1440 x 900 |
+| `bot.page.memory:meters` | `botPage.memory:meters` | `ui.customize.item.memory.meters` | no | yes | 0, 26, 512, 44 | 28 x 28 | 1440 x 900 |
 | `bot.sections.dotsProfile` | `botPanelSections.dotsProfile` | `persona.group.profile` | no | yes | 0, 0, 341, 100 | 28 x 28 | 1440 x 900 |
 | `bot.sections.dotsContact` | `botPanelSections.dotsContact` | `botPanel.contact` | no | yes | 0, 116, 341, 64 | 28 x 28 | 1440 x 900 |
 | `bot.sections.routines` | `botPanelSections.routines` | `routines.upcoming.title` | no | yes | 16, 0, 275, 136 | 28 x 28 | 1440 x 900 |

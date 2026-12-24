@@ -1,6 +1,6 @@
 // Floating mode bar + Hidden panel while customizing (D-20261127-004, #5443).
 import { createPortal } from "react-dom";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -71,11 +71,31 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
     return rows;
   }, [api.draft, composer, layout.settingsChoices, layout.richBlockTools]);
 
+  // #10232: the trays float over the app's foot; the shell reserves their
+  // measured height while the mode is on, so they cover no row of the app.
+  const chromeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!api.active || typeof document === "undefined") return;
+    const root = document.documentElement;
+    root.dataset.uiCustomizeActive = "";
+    const node = chromeRef.current;
+    const measure = () => root.style.setProperty("--ui-customize-chrome", `${node?.offsetHeight ?? 0}px`);
+    measure();
+    const observer = typeof ResizeObserver === "function" && node ? new ResizeObserver(measure) : null;
+    if (node && observer) observer.observe(node);
+    return () => {
+      observer?.disconnect();
+      delete root.dataset.uiCustomizeActive;
+      root.style.removeProperty("--ui-customize-chrome");
+    };
+  }, [api.active]);
+
   if (!api.active) return null;
   if (typeof document === "undefined" || !document.body) return null;
 
   return createPortal(
     <div
+      ref={chromeRef}
       data-ui-customize-chrome=""
       data-ui-customize="1"
       data-ui-jiggle-frame={jiggleFrame ? "1" : undefined}

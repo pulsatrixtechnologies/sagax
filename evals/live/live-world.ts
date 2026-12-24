@@ -65,11 +65,17 @@ export class LiveWorld extends BaseWorld {
     };
   }
 
-  override async boot(scenario: Scenario): Promise<void> {
+  override async boot(scenario: Scenario, teams: string[] = []): Promise<void> {
     this.session = await spawnLiveServer(process.env, this.instance, this.passEnvNames, this.judge);
     this.dataDir = this.session.dataDir;
     await this.initBase(this.session.url, join(this.dataDir, "live-evidence.jsonl"), join(this.dataDir, "eval-gates"));
     for (const bot of scenario.bots) await this.createBot(bot.key, bot.name);
+    // The server refuses a bot patch naming a team it has never seen, so a
+    // scenario whose Primary Bot manages a team creates it first.
+    for (const team of teams) {
+      const response = await this.api.post("/api/sidebar-sections", { name: team });
+      if (response.status >= 300) throw new Error("team creation failed: " + JSON.stringify(response.body));
+    }
     for (const bot of scenario.bots) {
       const patch = liveBotPatch(bot);
       if (Object.keys(patch).length > 0) {

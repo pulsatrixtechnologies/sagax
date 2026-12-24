@@ -2,7 +2,7 @@
 // approval panel, so both read the same way: an icon, a human title, the
 // read or write mark, and the raw tool id + JSON only behind "Details".
 import { copyText } from "@/lib/copy-text";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Check, ChevronDown, Copy, Eye, PencilLine, Play, ShieldCheck, Trash2, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -63,6 +63,27 @@ export function ApprovalHeading({
   icon?: ReactNode;
 }) {
   const line = summary?.trim();
+  const summaryRef = useRef<HTMLDivElement>(null);
+  // #10168: the dot between the risk and the line is a delimiter, not a mark.
+  // When the line folds onto a second row the dot would end the first row
+  // alone ("Exécution ·"); it is then left out, and the two rows read clean.
+  const [folded, setFolded] = useState(false);
+  useLayoutEffect(() => {
+    const row = summaryRef.current;
+    if (!row) return;
+    const measure = () => {
+      const chip = row.querySelector<HTMLElement>("[data-risk]");
+      const text = row.querySelector<HTMLElement>("[data-approval-line]");
+      // the two are centred on their row: only a line that starts under the
+      // chip has folded, a shorter chip sitting a few pixels lower has not
+      setFolded(Boolean(chip && text && text.offsetTop >= chip.offsetTop + chip.offsetHeight));
+    };
+    measure();
+    if (typeof ResizeObserver !== "function") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [risk, line]);
   return (
     <div className="flex min-w-0 items-start gap-2">
       <span aria-hidden="true" className="flex h-5 shrink-0 items-center text-accent-text">
@@ -71,11 +92,11 @@ export function ApprovalHeading({
       <div className="min-w-0 flex-1">
         <span dir="auto" className="block break-words text-[14px] font-semibold leading-5 text-ink" data-approval-title="">{typeof title === "string" ? <CardRecordText text={title} /> : title}</span>
         {(risk || line) && (
-          <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-[13px] leading-5 text-ink-secondary" data-approval-summary="">
+          <div ref={summaryRef} className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 text-[13px] leading-5 text-ink-secondary" data-approval-summary="">
             {risk && <RiskChip risk={risk} />}
-            {risk && line && <span aria-hidden="true">·</span>}
+            {risk && line && !folded && <span aria-hidden="true">·</span>}
             {/* M-20261210-001: the line may quote what runs: its words whole, a record beside them */}
-            {line && <span className="min-w-0">{line}<CardRecordRefs text={line} /></span>}
+            {line && <span data-approval-line="" className="min-w-0 break-words">{line}<CardRecordRefs text={line} /></span>}
           </div>
         )}
         {context}

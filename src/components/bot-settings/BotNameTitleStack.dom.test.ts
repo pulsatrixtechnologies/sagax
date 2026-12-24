@@ -9,7 +9,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { BotNameTitleStack } from "./BotNameTitleStack";
 import { splitBotNameTitle } from "./bot-name-title";
@@ -56,6 +56,28 @@ describe("bot name and title, stacked (#2394)", () => {
     expect(stack.textContent?.trim()).toBe("Osprey");
     expect(stack.querySelector("[data-bot-name-separator]")).toBeNull();
     expect(stack.querySelector("[data-bot-title-line]")).toBeNull();
+  });
+
+  it("when the two do not fit, the dot goes, the title goes under and the name may wrap (#10218)", () => {
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(420);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(300);
+    const { stack, titleText } = render("Ada Example Bookkeeping", "Monthly reports coordinator");
+    vi.restoreAllMocks();
+    expect(stack.querySelector("[data-bot-name-separator]")).toBeNull();
+    expect(stack.querySelector("[data-bot-title-line]")!.className).toContain("basis-full");
+    expect(stack.querySelector("[data-bot-name-row]")!.hasAttribute("data-stacked")).toBe(true);
+    expect(titleText).toBe("Monthly reports coordinator");
+    // the hidden copy adds no text of its own
+    expect(stack.textContent).toBe("Ada Example BookkeepingMonthly reports coordinator");
+  });
+
+  it("when they fit, one line with its dot", () => {
+    vi.spyOn(HTMLElement.prototype, "offsetWidth", "get").mockReturnValue(200);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(300);
+    const { stack } = render("Osprey", "Research");
+    vi.restoreAllMocks();
+    expect(stack.querySelector("[data-bot-name-separator]")).not.toBeNull();
+    expect(stack.querySelector("[data-bot-name-row]")!.hasAttribute("data-stacked")).toBe(false);
   });
 
   it("a set title wins over the glued one", () => {

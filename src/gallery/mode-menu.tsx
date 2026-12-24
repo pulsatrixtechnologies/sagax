@@ -2,7 +2,7 @@
  * (#4900, #5088, #5372; M-20261126-104): the real composer field
  * (COMPOSER_PILL) holding the +, the field, the real chip (ModelPickerTrigger)
  * reading the mode and its effort, and the voice button; under it the quiet
- * row with the real context and usage meter (ComposerMeterView); the real
+ * row with the real context and plan ring (MeterScope); the real
  * ModelPanel with its modes (Auto, Fast, Expert, Heavy, Custom, Effort) in the
  * model menu's box, over the chip, its sections built by the real buildModelPickerSections
  * from demo accounts (two Claude accounts, one more signed out, Grok, OpenAI).
@@ -33,9 +33,7 @@ import { MENU_BOX } from "../components/menu-look";
 import { cn } from "../lib/cn";
 import { loadLocale, t } from "../lib/i18n";
 import { chatBarChipLabel, type ModelMode } from "../lib/model-mode";
-import { CompactButton } from "../components/ContextIndicator";
-import { ComposerMeterView } from "../components/ComposerMeter";
-import { MENU_ROW } from "../components/menu-look";
+import { DemoMeter } from "./meter-demo";
 import type { PlanRow } from "../lib/plan-usage";
 import { servingAccounts } from "../lib/usage-pill";
 import { ComposerVoiceButton } from "../components/ComposerVoiceButton";
@@ -217,22 +215,9 @@ function Gallery() {
         <div data-composer-under-row="" className="@container/composer relative z-[1] w-full">
           <div className="flex min-h-7 items-center gap-2 px-2 pt-1">
             <span className="ml-auto flex min-w-0 items-center">
-              <ComposerMeterView
-                initialOpen={meterOpen}
-                pill={!standalone}
-                context={reading}
-                compacting={pending}
-                usage={{
-                  accounts: servingAccounts({ rows: [meterRow], engine: meterRow.instanceId ?? undefined }), favorite: { id: "claude", onToggle: () => undefined },
-                }}
-                contextActions={<CompactButton busy={false} pending={pending} onClick={() => undefined} />}
-                usageActions={() => (
-                  <>
-                    <button type="button" role="menuitem" className={MENU_ROW}>{t("sendBlock.switchEngine")}</button>
-                    <button type="button" role="menuitem" className={MENU_ROW}>{t("chat.notice.weekly.more")}</button>
-                  </>
-                )}
-              />
+              <DemoMeter open={meterOpen} pending={pending} tokens={reading.tokens} window={reading.window} favorite="claude"
+                places={{ context: true, plan: !standalone, paired: true }}
+                accounts={servingAccounts({ rows: [meterRow], engine: meterRow.instanceId ?? undefined })} />
             </span>
           </div>
         </div>

@@ -470,7 +470,7 @@ class DecodingTest {
         val message = CompanionJson.decodeFromString<Message>(
             """{"id":"m1","role":"system","kind":"text","at":1,"text":"hello"}""",
         )
-        assertEquals(Message.Role.BOT, message.role)
+        assertEquals(Message.Role.OUTSIDE, message.role)
     }
 
     @Test

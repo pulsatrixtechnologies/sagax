@@ -818,6 +818,9 @@ export async function createPermissionBroker(opts: {
     /** Where the broker actually listens — argv for the proxy child must
      * use this, not the deterministic base, when a fallback was bound. */
     socketPath: boundPath,
+    /** The wait actually armed on every ask (#10228: the card's countdown
+     * must say this, not the inbox policy's days). */
+    timeoutMs,
   };
 }
 

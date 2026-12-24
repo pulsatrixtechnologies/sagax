@@ -12218,6 +12218,22 @@
         }
       }
     },
+    "An administrator's key": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La clé d'un administrateur"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A chave de um administrador"
+          }
+        }
+      }
+    },
     "An agent is working. Update will be available when every agent is done. Your files and logins stay, installed apps and packages are removed.": {
       "localizations": {
         "en": {
@@ -36837,6 +36853,22 @@
         }
       }
     },
+    "Getting secure entry ready…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Préparation de la saisie sécurisée…"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Preparando a digitação segura…"
+          }
+        }
+      }
+    },
     "Getting started": {
       "localizations": {
         "en": {
@@ -44211,7 +44243,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Le leader choisit l'équipe · %@"
+            "value": "Le meneur choisit l'équipe · %@"
           }
         }
       }
@@ -45392,6 +45424,28 @@
           "stringUnit": {
             "state": "translated",
             "value": "Carregar imagem"
+          }
+        }
+      }
+    },
+    "Load preview": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Load preview"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Charger l’aperçu"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Carregar pré-visualização"
           }
         }
       }
@@ -58612,6 +58666,22 @@
         }
       }
     },
+    "One more step on this device": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Encore une étape sur cet appareil"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mais uma etapa neste aparelho"
+          }
+        }
+      }
+    },
     "One of your rules": {
       "localizations": {
         "en": {
@@ -58784,6 +58854,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Seule une personne connectée avec Pulsatrix peut changer cette photo."
+          }
+        }
+      }
+    },
+    "Only an administrator of this server can provide this key.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seul un administrateur de ce serveur peut fournir cette clé."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Só um administrador deste servidor pode fornecer esta chave."
           }
         }
       }
@@ -62237,38 +62323,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Parear de novo"
-          }
-        }
-      }
-    },
-    "Pair again by QR code, or finish on your computer.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jumelle de nouveau avec le code QR, ou termine sur ton ordinateur."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pareie de novo por QR code, ou conclua no seu computador."
-          }
-        }
-      }
-    },
-    "Pair again to enter here": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Jumelle de nouveau pour saisir ici"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pareie de novo para digitar aqui"
           }
         }
       }
@@ -74578,6 +74632,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Salvo com segurança no seu computador."
+          }
+        }
+      }
+    },
+    "Saved securely on your server.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistré de façon sécurisée sur ton serveur."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvo com segurança no seu servidor."
           }
         }
       }
@@ -91115,6 +91185,22 @@
         }
       }
     },
+    "This device was paired before secure entry existed. Connect it once over Tailscale, or scan a new code from Remote access in your computer's settings.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cet appareil a été jumelé avant l'arrivée de la saisie sécurisée. Connecte-le une fois par Tailscale, ou scanne un nouveau code dans Accès à distance, dans les réglages de ton ordinateur."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este aparelho foi pareado antes de existir a digitação segura. Conecte-o uma vez pelo Tailscale ou escaneie um novo código em Acesso remoto, nos ajustes do seu computador."
+          }
+        }
+      }
+    },
     "This device was removed from the computer. Pair it again to reconnect.": {
       "localizations": {
         "fr": {
@@ -91827,22 +91913,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cette page veut ouvrir :"
-          }
-        }
-      }
-    },
-    "This pairing predates secure phone entry. Scan a fresh QR from Sagax, or finish this request on your computer.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ce jumelage est antérieur à la saisie sécurisée sur téléphone. Balaie un nouveau code QR dans Sagax, ou termine cette demande sur ton ordinateur."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Este pareamento é anterior à digitação segura pelo telefone. Escaneie um novo QR do Sagax ou conclua esta solicitação no seu computador."
           }
         }
       }
@@ -96559,6 +96629,38 @@
         }
       }
     },
+    "Update Sagax on your computer, then come back to this card. You can also finish there.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mets Sagax à jour sur ton ordinateur, puis reviens à cette carte. Tu peux aussi terminer là-bas."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atualize o Sagax no seu computador e volte a este cartão. Você também pode terminar lá."
+          }
+        }
+      }
+    },
+    "Update Sagax on your server, then come back to this card. You can also finish there.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mets Sagax à jour sur ton serveur, puis reviens à cette carte. Tu peux aussi terminer là-bas."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Atualize o Sagax no seu servidor e volte a este cartão. Você também pode terminar lá."
+          }
+        }
+      }
+    },
     "Update the template": {
       "localizations": {
         "en": {
@@ -97197,6 +97299,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Usar outro computador"
+          }
+        }
+      }
+    },
+    "Use Apple Passwords, 1Password, Bitwarden, or paste. The value goes to your server over an encrypted connection and is never added to chat.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utilise Mots de passe d'Apple, 1Password, Bitwarden, ou colle la valeur. Elle va à ton serveur par une connexion chiffrée et n'est jamais ajoutée à la conversation."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use o Apple Senhas, 1Password, Bitwarden ou cole. O valor vai para o seu servidor por uma conexão criptografada e nunca é adicionado à conversa."
           }
         }
       }
@@ -104552,6 +104670,22 @@
         }
       }
     },
+    "Your computer can't take this yet": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton ordinateur ne peut pas encore recevoir ceci"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seu computador ainda não pode receber isto"
+          }
+        }
+      }
+    },
     "Your computer could not open its credential store, so it cannot say which accounts are connected. Nothing has been disconnected. Restarting Sagax on your computer usually clears this.": {
       "localizations": {
         "fr": {
@@ -105283,6 +105417,22 @@
           "stringUnit": {
             "state": "translated",
             "value": "Votre clé de sécurité n'a pas confirmé. Rien n'a été approuvé."
+          }
+        }
+      }
+    },
+    "Your server can't take this yet": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ton serveur ne peut pas encore recevoir ceci"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seu servidor ainda não pode receber isto"
           }
         }
       }
@@ -119772,7 +119922,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "{minutes}m {seconds}s"
+            "value": "{minutes} m {seconds} s"
           }
         },
         "fr": {
@@ -119784,7 +119934,7 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "{minutes}m {seconds}s"
+            "value": "{minutes} m {seconds} s"
           }
         }
       }
@@ -119795,7 +119945,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "{seconds}s"
+            "value": "{seconds} s"
           }
         },
         "fr": {
@@ -119807,7 +119957,7 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "{seconds}s"
+            "value": "{seconds} s"
           }
         }
       }
@@ -119818,7 +119968,7 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "<1s"
+            "value": "<1 s"
           }
         },
         "fr": {
@@ -119830,7 +119980,7 @@
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
-            "value": "<1s"
+            "value": "<1 s"
           }
         }
       }

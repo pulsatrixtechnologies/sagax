@@ -32,9 +32,10 @@ function orgAdminSetModel(botId: string, input: { engineInstanceId?: string; mod
     : { ...(levelOnly ? kept : { instanceId, model }), ...(input.effort !== null ? { effort: input.effort } : {}) };
   const checked = host.checkedModelSelection(asked, { selection: bot.modelSelection, busy: host.threadBusy(bot.id, bot.threadId) }, true);
   if (!checked.ok) throw new ConsoleRefusal(checked.status, checked.status === 409 ? "busy" : "bad_request", checked.error);
-  // checkedModelSelection drops a level the model does not take (a client from
-  // before per-model levels); the console named this one, so it is told.
-  if (typeof input.effort === "string" && checked.selection.effort !== input.effort) {
+  // D-20261222-004: checkedModelSelection now remembers a level the model
+  // does not take; the console named this one by hand, so it is still told.
+  const engine = registry.get(instanceId);
+  if (typeof input.effort === "string" && !host.effortAcceptedByModel(input.effort, engine?.models?.options?.find((option) => option.id === model), engine?.adapter?.capabilities?.effortLevels ?? [])) {
     throw new ConsoleRefusal(400, "effort_not_offered", `The model ${model} does not take the reasoning level "${input.effort}".`);
   }
   store.patchBot(bot.id, { modelSelection: checked.selection });

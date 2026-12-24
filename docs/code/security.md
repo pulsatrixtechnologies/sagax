@@ -261,7 +261,7 @@ parties, malware, reading the platform's files (`bots.json`, `messages.db`,
 Defensive security work (EDR triage and the like) is the permission
 `security.triage` in Perspicax. It allows that work only. It does not lift
 a block. Details, the flag, and the French refusals:
-[`docs/security/misuse-guardrails.md`](docs/security/misuse-guardrails.md).
+[`docs/security/misuse-guardrails.md`](../security/misuse-guardrails.md).
 
 - `SAGAX_MISUSE_GUARDRAILS` is `off`, `shadow`, or `enforce`. The default is
   `shadow`: classify and write `misuse.shadow` (category `security` on the
@@ -369,6 +369,61 @@ Keep these rules:
   (`logMediaProxyRefusal`), never the token, path or query.
 - Tests that proxy a local upstream allow `127.0.0.1` explicitly (policy
   option or `vi.stubEnv`). Tests: `server/media/media-proxy-guard.test.ts`.
+
+## An address a message names waits for the person (2026-12-22)
+
+A picture, a video, a page or a font that the content of a message names is
+requested only after a gesture (Load image, Play): the address itself can carry
+words out. Three locks, each on its own:
+
+- The guards of the chat. A picture: `MarkdownImagePreview` (AttachmentPreview),
+  the one exception being a GIF host's own file (`isGifHostFile`). A video card:
+  `VideoPlayerWidget` with `resolveSource` loads nothing before Play, its poster
+  and its channel's picture included. A diagram: Mermaid lays it out in
+  `src/frames/diagram-frame.html` (`src/lib/diagram-frame.ts`), whose policy
+  loads nothing from outside, and `src/lib/quiet-svg.ts` takes the outside
+  addresses out of the SVG before the app draws it.
+- The iPhone and iPad app follows the same rule with its own code. A video card
+  (`VideoPlayerModel`) loads its media and the channel's picture after Play, only
+  from the person's own server (`ServerAddress` in CompanionCore). The Links list
+  reads a page for its preview only on "Load preview" (`LinkPreviewStore`).
+- A widget (`WidgetFrame`, `AppMessage`, `PageArtifactFrame`, all through
+  `src/components/WidgetHost.tsx`) runs in a frame inside a page of the app,
+  `public/widget-frame.html`. Its own policy (`WIDGET_CSP`) refuses every
+  request; the page around it lets its frame show its document and nothing
+  else, `blob:` included; and that page is sent with `Connection-Allowlist: ()`
+  (`WIDGET_PAGE_HEADERS`, by `server/static-ui.ts` and `electron/bundled-ui.cjs`),
+  which the widget inherits: Chromium then opens no connection at all, not even
+  the one it opens before refusing a navigation, whose host name carried words
+  out. A proxy in front of the server must keep that header.
+  `src/lib/widget-guard.ts` covers the browsers that ignore it: no `<link>`, no
+  frame and no WebRTC, with Trusted Types or without.
+- A widget or a page opens a link only after a real click or key in it
+  (`shared/person-press.ts`): the browser vouches for the click, never the
+  message. Any click in the widget counts, not only one on a link. A published
+  page that calls `sagax.open` by itself gets the question card.
+- The app page's policy, `shared/page-policy.ts`, a `<meta>` of index.html so it
+  holds on the server, in the desktop app and on its bundled UI. Each exception
+  is there with its reason. An outside picture the page may not draw (one the
+  person asked for, a plugin's logo or its site's icon) is drawn by
+  `OutsideImage` in `public/outside-picture.html`: use it, never a new host in
+  the policy, and never a service that goes to an address it is given.
+
+Known limit: a Chromium that does not know `Connection-Allowlist` still opens
+the connection of a navigation it then refuses (`location.href`, a meta
+refresh), so a host name can leave there. No script or content policy stops it
+(tried: `beforeunload`, the Navigation API, `navigate-to`, the `csp` and
+`credentialless` attributes). Checked with the header: Chrome 159, Chromium 156
+and the desktop app's Electron 45. WebKit opens no such connection. Firefox was
+not checked.
+
+Tests: `src/components/ChatMarkdown.outside-address.dom.test.ts`,
+`src/lib/quiet-svg.test.ts`, `shared/page-policy.test.ts`,
+`server/widgets/widget-check.test.ts`; in a real browser, every way out of a
+widget, `scripts/testing/widget-frame.e2e.test.ts`; and in the built app,
+counting what leaves, `scripts/testing/outside-addresses-ui.e2e.test.ts`. A
+browser test of this needs a persistent profile: in a throwaway Playwright
+context Chrome never runs `preconnect`, and the count is a blind zero.
 
 ## No phone-home
 

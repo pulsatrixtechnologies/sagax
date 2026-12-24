@@ -10,6 +10,7 @@ import type { Message } from "@/state/store";
 import { LiveToolsContext } from "@/hooks/use-live-tool-ids";
 import { ActivityRun } from "./ActivityRun";
 import { DigestChip } from "./DigestChip";
+import { StepRow } from "./StepRow";
 import { ToolActivity } from "./ToolActivity";
 
 let root: Root | undefined;
@@ -46,7 +47,7 @@ describe("a tool step row", () => {
     const node = mount(createElement(ToolActivity, { tool: { name: "WebSearch", ok: true, input: JSON.stringify({ query: "sagax" }), output: "3 results", durationMs: 1_500 } }));
     const row = node.querySelector("button")!;
     expect(row.textContent).toContain("Searched the web");
-    expect(row.textContent).toContain("2s");
+    expect(row.textContent).toContain("2 s");
     expect(row.getAttribute("aria-expanded")).toBe("false");
     expect(node.querySelector("[data-step-detail]")).toBeNull();
     click(row);
@@ -88,8 +89,8 @@ describe("a group of steps", () => {
     const node = mount(createElement(ActivityRun, { messages: steps, elapsedMs: 6_000, renderStep }));
     const row = node.querySelector("button")!;
     // folded: the duration alone, like "Thought 2s"; the count is spoken only
-    expect(row.textContent).toBe("Worked 6s");
-    expect(row.getAttribute("aria-label")).toBe("Worked 6s, 3 tools, press to see the detail");
+    expect(row.textContent).toBe("Worked 6 s");
+    expect(row.getAttribute("aria-label")).toBe("Worked 6 s, 3 tools, press to see the detail");
     expect(row.querySelector("svg")?.getAttribute("data-quiet")).toBe("true");
     expect(node.querySelectorAll("[data-step-row]")).toHaveLength(1);
     click(row);
@@ -153,11 +154,11 @@ describe("a group of steps", () => {
     expect(node.textContent).not.toContain("Reading your inbox.");
   });
 
-  it("reads a short turn's narration and tools as one line: Worked 15s", () => {
+  it("reads a short turn's narration and tools as one line: Worked 15 s", () => {
     const narration: Message = { id: "n0", role: "bot", kind: "text", at: 1, text: "Let me check.", turnId: "t" };
     const node = mount(createElement(ActivityRun, { messages: [narration, steps[0]!, steps[1]!], elapsedMs: 15_000, renderStep, renderMessage }));
     expect(node.querySelectorAll("[data-step-row]")).toHaveLength(1);
-    expect(node.querySelector("button")?.textContent).toBe("Worked 15s");
+    expect(node.querySelector("button")?.textContent).toBe("Worked 15 s");
     click(node.querySelector("button"));
     expect(node.textContent).toContain("Let me check.");
     expect(node.querySelectorAll("[data-step-detail] [data-step-row]")).toHaveLength(2);
@@ -166,7 +167,7 @@ describe("a group of steps", () => {
   it("folds a turn's narration among its steps", () => {
     const narration: Message = { id: "n", role: "bot", kind: "text", at: 1, text: "first narration", turnId: "t" };
     const node = mount(createElement(ActivityRun, { messages: [narration], elapsedMs: 12_000, renderStep, renderMessage }));
-    expect(node.textContent).toContain("Worked 12s");
+    expect(node.textContent).toContain("Worked 12 s");
     expect(node.textContent).not.toContain("first narration");
     click(node.querySelector("button"));
     expect(node.textContent).toContain("first narration");
@@ -185,7 +186,7 @@ describe("a group of steps", () => {
   it("keeps the Worked line when tool calls show", () => {
     const narration: Message = { id: "n2", role: "bot", kind: "text", at: 1, text: "plain narration", turnId: "t" };
     const node = mount(createElement(ActivityRun, { messages: [narration], elapsedMs: 401_000, renderStep, renderMessage }));
-    expect(node.textContent).toContain("Worked 6m 41s");
+    expect(node.textContent).toContain("Worked 6 m 41 s");
   });
 });
 
@@ -201,18 +202,18 @@ describe("latest-turn tool cards", () => {
     });
     const node = mount(frame(true));
     const duration = () => node.querySelector("[data-step-duration]")?.textContent;
-    expect(duration()).toBe("3.0s");
+    expect(duration()).toBe("3.0 s");
     const trigger = node.querySelector("button");
     expect(trigger?.getAttribute("aria-label")).toContain("Running");
     const timer = node.querySelector('[role="timer"]');
     expect(timer?.id).toBe(trigger?.getAttribute("aria-describedby"));
     flushSync(() => vi.advanceTimersByTime(500));
-    expect(duration()).toBe("3.5s");
+    expect(duration()).toBe("3.5 s");
     flushSync(() => root!.render(frame(false)));
-    expect(duration()).toBe("2.2s");
+    expect(duration()).toBe("2.2 s");
     expect(node.querySelector("button")?.getAttribute("aria-label")).toContain("Completed");
     flushSync(() => vi.advanceTimersByTime(1_000));
-    expect(duration()).toBe("2.2s");
+    expect(duration()).toBe("2.2 s");
   });
 
   it("copies only the stored arguments or result through the existing clipboard path", async () => {
@@ -266,12 +267,12 @@ describe("latest-turn tool cards", () => {
     });
     const node = mount(frame(true));
     const group = node.querySelector("button")!;
-    expect(group.querySelector('[role="timer"]')?.textContent).toBe("5.0s");
+    expect(group.querySelector('[role="timer"]')?.textContent).toBe("5.0 s");
     flushSync(() => root!.render(frame(false)));
-    expect(group.querySelector("[data-step-duration]")?.textContent).toBe("5.0s");
+    expect(group.querySelector("[data-step-duration]")?.textContent).toBe("5.0 s");
     click(group);
     const times = node.querySelectorAll('[data-testid="tool-activity"] [data-step-duration]');
-    expect([...times].map((time) => time.textContent)).toEqual(["5.0s", "5.0s"]);
+    expect([...times].map((time) => time.textContent)).toEqual(["5.0 s", "5.0 s"]);
   });
 
   it("folds a completed group and reopens each repeated call without merging", () => {
@@ -327,5 +328,16 @@ describe("the turn digest", () => {
     expect(row.textContent).not.toContain("Did 1 tool calls");
     click(row);
     expect(node.querySelector('[data-testid="digest-detail"]')?.textContent).toContain("Ran a command");
+  });
+});
+
+describe("a narrow row", () => {
+  it("keeps the label whole and moves the target with its duration as one piece", () => {
+    const node = mount(createElement(StepRow, { label: "Searched the web", target: "AcmeGuard agent 24.2 release notes", duration: "3 s" }));
+    const details = node.querySelector("[data-step-details]")!;
+    expect(details).not.toBeNull();
+    expect(details.querySelector("[data-step-target]")?.textContent).toContain("AcmeGuard");
+    expect(details.querySelector("[data-step-duration]")?.textContent).toBe("3 s");
+    expect(details.contains(node.querySelector("[data-step-label]")!)).toBe(false);
   });
 });

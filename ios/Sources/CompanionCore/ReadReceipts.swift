@@ -110,6 +110,7 @@ public enum ReadReceiptRules {
     /// Who wrote a message, as a participant id: the bot that said it, or
     /// the person whose session sent it.
     public static func participant(of message: Message, soloBotId: String? = nil) -> String? {
+        if message.isOutsideLine { return nil }
         if message.role == .user {
             let id = message.sender?.id?.trimmingCharacters(in: .whitespaces).lowercased()
             return id?.isEmpty == false ? id : nil

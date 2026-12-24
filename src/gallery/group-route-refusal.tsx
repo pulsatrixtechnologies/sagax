@@ -6,7 +6,12 @@
  * another person's bot"). That row is the runtime's, never the person's: it
  * is not drawn (shared/failure-dedup.ts). Answers /api itself with made-up
  * people and bots; nothing reaches a server. Not shipped in the app.
- * ?lang=fr|en&skin=<id>&case=working|answered */
+ * ?lang=fr|en&skin=<id>&case=working|answered
+ * #10231 &recall=1: the room's transcript ends on the crossing chip the
+ * server posts when the bot answers with something it recalled from a private
+ * chat, its text the server's own recallCrossingLabel writes in the room's
+ * person's language, and on the answer under it
+ * (scripts/capture/untitled-recall-labels.mjs). */
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { loadLocale } from "../lib/i18n";
@@ -15,6 +20,7 @@ import { StoreProvider, useStore, type Bot, type Message } from "../state/store"
 import { DesktopCapabilitiesProvider } from "../components/DesktopCapabilities";
 import { GroupView } from "../components/GroupView";
 import { failedTurnTool } from "../../shared/failed-turn";
+import { recallCrossingLabel } from "../../server/recall/recall-disclosure";
 import "../styles.css";
 
 const params = new URLSearchParams(location.search);
@@ -40,6 +46,13 @@ const messages: Message[] = [
   ...(working ? [] : [{ id: "r1", role: "bot", kind: "text", at: at + 40_000, from,
     text: fr ? "Le plan est à jour : la liste de vérification est prête, il reste la date de mise en ligne à confirmer avec Bea."
       : "The plan is up to date: the checklist is ready, and the go-live date is left to confirm with Bea." }]),
+  // #10231 &recall=1: the chip as the server posts it (kind activity, the
+  // crossing label as its tool name), then the answer the chip sits above
+  ...(params.get("recall") === "1" ? [{ id: "c1", role: "bot", kind: "activity", at: at + 30_000, from,
+    tool: { name: recallCrossingLabel("Nimbus", 2, fr ? "fr" : "en"), ok: true } },
+  { id: "a1", role: "bot", kind: "text", at: at + 60_000, from,
+    text: fr ? "Oui, la liste de vérification suit le plan convenu dans ma discussion privée avec Alex."
+      : "Yes, the checklist follows the plan we settled in my private chat with Alex." }] : []),
 ] as Message[];
 
 const group = {
@@ -61,7 +74,9 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     { principalId: "pr_me", name: "Alex", login: "alex", role: "member", disabled: false },
     { principalId: "pr_bea", name: "Bea", login: "bea", role: "member", disabled: false },
   ], teams: [] });
-  if (parsed.pathname === "/api/config") return json({ profile: { name: "Alex", email: "alex@example.test" }, viewer: { principalId: "pr_me", role: "member" } });
+  // &recall=1 needs Settings > Tool calls on for the room to draw the chip
+  if (parsed.pathname === "/api/config") return json({ profile: { name: "Alex", email: "alex@example.test" }, viewer: { principalId: "pr_me", role: "member" },
+    ...(params.get("recall") === "1" ? { features: { showToolCalls: true } } : {}) });
   return json({ error: "gallery" }, 404);
 }) as typeof window.fetch;
 class SilentEventSource {

@@ -3,7 +3,7 @@ import { t } from "@/lib/i18n";
 import { useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { approvalSurfaceKey, useApprovalLocations, useApprovalSurface } from "@/lib/approval-visibility";
-import { MAX_DROP, SURFACE_TEXT_GAP, surfaceDropClearOfText, surfaceLiftClearOfText, surfaceLiftUnderHeader } from "@/lib/approval-surface-clearance";
+import { MAX_DROP, SURFACE_TEXT_GAP, surfaceDropClearOfText } from "@/lib/approval-surface-clearance";
 import { pinnedWaitingFace } from "@/lib/waiting-card-face";
 import { useStoreDispatch } from "@/state/store-selector";
 import type { Bot } from "@/state/store";
@@ -12,39 +12,17 @@ import { InlineApproval } from "../InlineApproval";
 import { WaitingCardFold } from "../WaitingCardFold";
 import type { PinnedWaiting } from "./PinnedWaitingCard";
 
-/** The lowest edge the band may not pass: the bottom of a header floating
- * over this part of the column, or the top of the transcript pane. */
-function bandCeiling(root: ParentNode, box: DOMRect) {
-  let ceiling = -Infinity;
-  for (const header of root.querySelectorAll("[data-chat-header-bar], [data-page-header]")) {
-    const rect = header.getBoundingClientRect();
-    if (rect.height > 0 && rect.left < box.right && rect.right > box.left) ceiling = Math.max(ceiling, rect.bottom);
-  }
-  const pane = root.querySelector("[data-transcript-viewport]")?.getBoundingClientRect();
-  // the pane's top needs no gap of its own: nothing is drawn there
-  return pane && pane.height > 0 ? Math.max(ceiling, pane.top - SURFACE_TEXT_GAP) : ceiling;
-}
-
-/** The pane, not the card's own height cap, keeps the card's scrollport
- * shorter than what it holds: the card is as tall as it may be. */
-function squeezedByPane(scrollport: Element | null) {
-  if (!(scrollport instanceof HTMLElement)) return false;
-  const cap = Number.parseFloat(getComputedStyle(scrollport).maxHeight);
-  return scrollport.clientHeight + 1 < Math.min(scrollport.scrollHeight, Number.isFinite(cap) ? cap : Infinity);
-}
-
-/** How far the opaque band must grow above its content so a message it meets
- * is fully behind it. The transcript is not moved. Zero-width boxes (the
- * test DOM has no layout) stay put. */
+/** How far the opaque surface must grow below its content so a message it
+ * meets does not continue past the bottom edge (#10344: the card is only as
+ * tall as what it shows, so nothing grows above it). The transcript is not
+ * moved. Zero-width boxes (the test DOM has no layout) stay put. */
 function useSurfaceLift(active: boolean) {
   const surfaceRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const [lift, setLift] = useState(0);
   const [drop, setDrop] = useState(0);
   const [covers, setCovers] = useState(false);
   useLayoutEffect(() => {
     if (!active) {
-      setLift((current) => (current === 0 ? current : 0));
       setDrop((current) => (current === 0 ? current : 0));
       setCovers(false);
       return;
@@ -54,10 +32,9 @@ function useSurfaceLift(active: boolean) {
     if (!surface || !body) return;
     let frame = 0;
     let stopped = false;
-    const apply = (nextLift: number, nextDrop: number, nextCovers = false) => {
+    const apply = (nextDrop: number, nextCovers = false) => {
       if (stopped) return;
       setCovers(nextCovers);
-      setLift((current) => (current === nextLift ? current : nextLift));
       setDrop((current) => (current === nextDrop ? current : nextDrop));
     };
     const measure = () => {
@@ -82,20 +59,12 @@ function useSurfaceLift(active: boolean) {
       const fieldTop = field ? field.getBoundingClientRect().top : 0;
       // a request read whole in a low pane stands over the composer
       // (styles.css): it covers what it meets, and grows over nothing
-      if (field && fieldTop <= content.bottom && surface.querySelector("[data-request-text]")) return apply(0, 0, true);
+      if (field && fieldTop <= content.bottom && surface.querySelector("[data-request-text]")) return apply(0, true);
       const dropLimit = fieldTop > content.bottom
         ? Math.max(0, Math.min(MAX_DROP, Math.floor(fieldTop - content.bottom - SURFACE_TEXT_GAP)))
         : MAX_DROP;
       const covered = { top: content.top, right: box.right, bottom: content.bottom, left: box.left };
-      apply(
-        surfaceLiftUnderHeader(
-          surfaceLiftClearOfText(covered, texts, SURFACE_TEXT_GAP),
-          content.top,
-          bandCeiling(root, box),
-          squeezedByPane(body.lastElementChild),
-        ),
-        surfaceDropClearOfText(covered, [...texts, ...duplicates], SURFACE_TEXT_GAP, dropLimit),
-      );
+      apply(surfaceDropClearOfText(covered, [...texts, ...duplicates], SURFACE_TEXT_GAP, dropLimit));
     };
     measure();
     const schedule = () => {
@@ -133,7 +102,7 @@ function useSurfaceLift(active: boolean) {
       fonts?.removeEventListener("loadingdone", schedule);
     };
   }, [active]);
-  return { surfaceRef, bodyRef, lift: active ? lift : 0, drop: active ? drop : 0, covers: active && covers };
+  return { surfaceRef, bodyRef, drop: active ? drop : 0, covers: active && covers };
 }
 
 export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId, onCancelTurn }: {
@@ -160,7 +129,7 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
   // the strip above the dock. A sheet that took the copy keeps the pill.
   // The chip exists only when there is a card to jump to.
   const oneSurface = Boolean(source && fallback.length > 0 && (!destination || destination.floating));
-  const { surfaceRef, bodyRef, lift, drop, covers } = useSurfaceLift(oneSurface);
+  const { surfaceRef, bodyRef, drop, covers } = useSurfaceLift(oneSurface);
   const target = fallback.map(([key]) => jumps.get(key)).find(Boolean);
   const stop = (event: ReactMouseEvent) => event.stopPropagation();
   const jump = () => {
@@ -190,8 +159,7 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
       className={oneSurface
         ? "pointer-events-auto mb-2 flex min-h-0 w-full min-w-0 max-w-full flex-col overflow-hidden transition-none rounded-3xl menu-edge approval-float-fill"
         : "pointer-events-auto mb-2 flex max-h-[min(55dvh,32rem)] flex-col items-start gap-2 overflow-auto overscroll-contain p-1"}
-      style={oneSurface && (lift > 0 || drop > 0) ? {
-        marginTop: lift > 0 ? -lift : undefined,
+      style={oneSurface && drop > 0 ? {
         // the card keeps its bottom margin (mb-2), so its content does not
         // hop when the paint extends and the band's measure stays true
         marginBottom: drop > 0 ? `calc(0.5rem - ${drop}px)` : undefined,
@@ -199,7 +167,6 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
       } : undefined}
       onClick={stop}
     >
-      {oneSurface && lift > 0 ? <div data-approval-clearance="" className="shrink-0 transition-none" style={{ height: lift }} aria-hidden="true" /> : null}
       <div ref={bodyRef} className={oneSurface ? "flex min-h-0 w-full min-w-0 flex-col" : "contents"} data-approval-surface-body={oneSurface ? "" : undefined}>
         {!covers && reminder}
         <div className={oneSurface ? "flex max-h-[min(55dvh,32rem)] min-h-0 w-full min-w-0 flex-col gap-2 overflow-auto overscroll-contain p-1.5 has-[[data-request-text]]:max-h-[min(max(55dvh,24rem),32rem)]" : "contents"}>

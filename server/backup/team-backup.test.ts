@@ -459,6 +459,39 @@ describe("additive portable team backups", () => {
     expect(line).toMatchObject({ text: "An old line", sender: { name: RESTORED_AUTHOR_UNKNOWN } });
   });
 
+  it("records the owner on a single-person server's authorless room lines, and only there (#10400)", () => {
+    const { store, routines, scout } = fixture();
+    const room = store.createGroup("Owner room", [scout.id], false);
+    store.appendMessage(room.threadId, { role: "user", kind: "text", text: "My line", at: 10 });
+    store.appendMessage(room.threadId, { role: "user", kind: "text", text: "Named line", sender: { name: "Ada" }, at: 11 });
+    store.appendMessage(room.threadId, { role: "outside", kind: "text", text: "Outside line", sender: { name: "Telegram · Eve" }, at: 12 });
+    const backupOf = (options?: Parameters<typeof createTeamBackup>[3]) =>
+      createTeamBackup(store, routines.listRoutines(), "Owner room team", options);
+    const roomLines = (backup: ReturnType<typeof backupOf>) =>
+      backup.groups.find((group) => group.key === room.id)!.tasks[0]!.messages;
+
+    // A server with several people stamps nothing: an authorless line
+    // travels without an author and restores under the neutral label.
+    const multi = backupOf();
+    expect(roomLines(multi).map((message) => message.sender?.name ?? null)).toEqual([null, "Ada", "Telegram · Eve"]);
+    const multiRestored = importTeamBackup(store, routines, JSON.parse(JSON.stringify(multi)), selection());
+    const multiRoom = multiRestored.groups.find((group) => group.name === "Owner room 2")!;
+    expect(store.messagesFor(multiRoom.threadId).map((message) => message.sender?.name ?? null))
+      .toEqual([RESTORED_AUTHOR_UNKNOWN, "Ada", "Telegram · Eve"]);
+
+    // A single-person server: the owner's line travels with the owner.
+    const solo = backupOf({ solePersonAuthor: "Robin" });
+    expect(roomLines(solo).map((message) => message.sender?.name ?? null)).toEqual(["Robin", "Ada", "Telegram · Eve"]);
+    // A bot conversation keeps its own reading: its user lines are never stamped.
+    expect(solo.bots.flatMap((bot) => bot.tasks.flatMap((task) => task.messages)).every((message) => !message.sender)).toBe(true);
+    const soloRestored = importTeamBackup(store, routines, JSON.parse(JSON.stringify(solo)), selection());
+    const soloRoom = soloRestored.groups.find((group) => group.name === "Owner room 3")!;
+    // After a restart the owner's lines still stand under the owner.
+    const reloaded = new Store(selection);
+    expect(reloaded.messagesFor(soloRoom.threadId).map((message) => message.sender?.name ?? null))
+      .toEqual(["Robin", "Ada", "Telegram · Eve"]);
+  });
+
   it("survives a backup missing each optional line field, one at a time", () => {
     const { store, routines, scout } = fixture();
     const room = store.createGroup("Field room", [scout.id], false);

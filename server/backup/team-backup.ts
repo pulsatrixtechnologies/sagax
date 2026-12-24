@@ -76,6 +76,11 @@ export interface TeamBackupOptions {
   threads?: (botId: string) => boolean;
   /** False: the bot travels without its memory. */
   memory?: (botId: string) => boolean;
+  /** Single-person server (#10400): the owner's display name. A room line
+   * saved without an author is the owner's, so the backup records it as
+   * theirs and a restore shows it under them. Absent on a server with
+   * several people, where an authorless line stays "Author unknown". */
+  solePersonAuthor?: string;
 }
 
 /** The routines as a copy of the bots carries them, each with whose words it is (messages/work-source.ts). */
@@ -94,7 +99,8 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
   const typed = <T extends string | undefined>(value: T): T =>
     (options.scrub && typeof value === "string" ? text(value) : value) as T;
   const warnings: string[] = [];
-  const history = (record: BotRecord | GroupRecord): BackupTask[] => {
+  const soleAuthor = options.solePersonAuthor?.trim() || undefined;
+  const history = (record: BotRecord | GroupRecord, room: boolean): BackupTask[] => {
     if (options.threads && store.bot(record.id) && !options.threads(record.id)) {
       return [{ key: record.threadId, title: "Conversation", createdAt: record.createdAt, activeLeafId: null, messages: [] }];
     }
@@ -132,8 +138,10 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
         provenance: message.own === undefined ? message.provenance : "unproven" as const,
         parentId: message.parentId ?? null, replyToId: message.replyToId,
         from: message.from, peerPost: message.peerPost,
-        // a line from outside keeps its writer's name behind its origin, and no person's id
-        sender: isOutsideLine(message) ? { name: lineAuthorName(message)! } : message.sender,
+        // a line from outside keeps its writer's name behind its origin, and no person's id;
+        // on a single-person server, a room line saved without an author is the owner's
+        sender: isOutsideLine(message) ? { name: lineAuthorName(message)! }
+          : message.sender ?? (room && soleAuthor && message.role === "user" ? { name: soleAuthor } : undefined),
       })),
     }));
   };
@@ -148,7 +156,7 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
         : group.defaultResponder.kind === "auto" && group.defaultResponder.fallbackBotId && !memberIds.includes(group.defaultResponder.fallbackBotId)
           ? { kind: "auto" as const } : group.defaultResponder,
       activeTask: group.threadId,
-      tasks: history(group).map((task, index) =>
+      tasks: history(group, true).map((task, index) =>
         group.dm && index === 0 && typeof group.turnTimeoutMinutes === "number"
           ? { ...task, turnTimeoutMinutes: group.turnTimeoutMinutes }
           : task,
@@ -175,7 +183,7 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
       ...(bot.toolScope !== undefined ? { toolScope: structuredClone(bot.toolScope) } : {}),
       memory: options.memory && !options.memory(bot.id) ? undefined : memoryFor(bot.id, options.scrub),
       ...(() => {
-        const tasks = history(bot);
+        const tasks = history(bot, false);
         return { activeTask: tasks.some((task) => task.key === bot.threadId) ? bot.threadId : tasks[0]!.key, tasks };
       })(),
     })),

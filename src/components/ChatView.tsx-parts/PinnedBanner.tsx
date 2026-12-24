@@ -44,7 +44,8 @@ export function PinnedBanner({
           onClick={onUnpin}
           aria-label={t("chat.unpinMessage")}
           title={t("chat.unpin")}
-          className="shrink-0 rounded p-0.5 text-ink-secondary hover:bg-raised hover:text-ink"
+          // #10176: a 24px target (44px on a phone), not a 16px one.
+          className="flex size-6 max-md:size-11 shrink-0 items-center justify-center rounded text-ink-secondary hover:bg-raised hover:text-ink"
         >
           <X size={13} />
         </button>}

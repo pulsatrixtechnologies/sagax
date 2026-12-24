@@ -260,5 +260,14 @@
     "files": "^(?:dist/assets/[^/]+\\.js|dist-server/src/locales/(?:en|fr)\\.json)$",
     "context": "Inspired by Grok Bot:|Inspir(?:é|\\\\xE9|\\\\u00e9) de Grok Bot :|name: ?[\"'`]Grok Bot[\"'`]",
     "reason": "The theme of the interface presets that follows the product (the owner shows the apps' names, D-20261217-019): the skin family's label and its tagline (src/lib/skin-families.ts, src/lib/skins.ts, settings.skin.family.reference.tagline). Its skin ids stay neutral (reference-light, reference-dark)."
+  },
+  {
+    "term": "upstream-name",
+    "files": "^(?:src/gallery/pair-sign-in\\.tsx|scripts/capture/french-leftovers-10407\\.mjs|docs/screenshots/french-leftovers-10407/README\\.md)$",
+    "context": [
+      "openmaus(?:bot) (?:serve|pair)",
+      "openmaus(?:bot)[.]sidebarCollapsedSections[.]v1"
+    ],
+    "reason": "The #10407 before/after captures must show what the user really saw: the gallery scene replays the server's raw pre-change 401 line, which named the old CLI (server/auth/request-auth.ts), and the capture script seeds the app's real localStorage key (SIDEBAR_COLLAPSED_SECTIONS_KEY, src/lib/sidebar-preferences.ts); the README quotes the raw line. The spelling stays here so the capture stays faithful."
   }
 ]

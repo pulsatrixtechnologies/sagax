@@ -326,7 +326,7 @@ describe("background tasks and replies in the chat (#3581)", () => {
     const markup = render("scout", [text("u", "user", "Go.", 0), taskAnswer("a", "Two findings, both fixed on the branch.")]);
     const wrapper = markup.replace(/&gt;/g, ">").replace(/&amp;/g, "&").match(/<div class="([^"]*)" data-step-whole="label">/);
     expect(wrapper?.[1]).toContain("[&>[data-step-row]>*>[data-step-label]]:shrink-0");
-    expect(wrapper?.[1]).toContain("@max-[20rem]:[&>[data-step-row]>*>[data-step-target]]:hidden");
+    expect(wrapper?.[1]).toContain("@max-[20rem]:[&>[data-step-row]>[data-step-details]>[data-step-target]]:hidden");
   });
 
   it("says a failed task's answer in the danger ink", () => {

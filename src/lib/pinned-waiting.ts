@@ -228,9 +228,14 @@ export function pinnedHeldIds(items: readonly PinnedItem[]): ReadonlySet<string>
   for (const item of items) {
     if (item.kind === "other") {
       // a form's widget is drawn up here, so its row is not drawn twice
-      // (one card, one state)
+      // (one card, one state); so is a meeting's or a call's consent card
+      // (#10167: the pinned card draws it with its buttons)
       const widget = servedWidgetMessage(item.item);
       if (widget) out.add(widget.id);
+      else {
+        const consent = item.item.message && typeof item.item.message === "object" ? (item.item.message as Message) : undefined;
+        if (consent?.card?.meetingRequest || consent?.card?.phoneCallConsent) out.add(consent.id);
+      }
       continue;
     }
     out.add(item.kind === "approval" ? item.pending.message.id : item.message.id);

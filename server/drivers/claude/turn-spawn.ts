@@ -93,6 +93,10 @@ try {
           type: "request.opened",
           requestId: ask.id,
           requestType: ask.kind,
+          // #10228: the wait the broker armed, so the card's countdown says
+          // the deadline that really applies, not the inbox policy's days.
+          // Questions keep their open card: the timeout never closes one.
+          ...(ask.kind === "permission" && broker ? { approvalTimeoutMs: broker.timeoutMs } : {}),
           // the call row the ask holds, when the ask carries its id (can-use-tool.ts)
           ...(ask.kind === "permission" && ask.heldItemId ? { heldItemId: ask.heldItemId as string } : {}),
           tool: ask.tool,

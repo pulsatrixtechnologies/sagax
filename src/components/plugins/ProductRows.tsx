@@ -73,7 +73,7 @@ export function VendorArt({ vendor }: { vendor: ProductVendor<PersonProduct> }) 
   const url = vendor.icon?.url ?? first?.icon?.url;
   if (url) return <RemoteImage src={url} kind="vendor" className="size-20 rounded-2xl" />;
   const domain = vendor.icon?.domain ?? first?.icon?.domain;
-  if (domain) return <PluginIcon item={{ key: `perspicax-vendor:${vendor.key}`, kind: "app", name: vendor.name, domain }} faviconSize={256} className="size-20 rounded-2xl" />;
+  if (domain) return <PluginIcon item={{ key: `perspicax-vendor:${vendor.key}`, kind: "app", name: vendor.name, domain }} className="size-20 rounded-2xl" />;
   return <NeutralTile kind="vendor" className="size-20 rounded-2xl" />;
 }
 

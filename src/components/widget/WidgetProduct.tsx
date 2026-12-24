@@ -40,7 +40,9 @@ export function productButtonWords(label: string): string {
 const STARS = [0, 1, 2, 3, 4];
 
 function Rating({ value, reviews }: { value: number; reviews?: number }) {
-  const label = t("widget.product.rating", { value: value.toFixed(1) });
+  // 10170: the numbers in the person's locale, as the price beside them is
+  const shown = new Intl.NumberFormat(activeLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(value);
+  const label = t("widget.product.rating", { value: shown });
   return (
     <div className="flex min-w-0 items-center gap-1 text-[12px] leading-4 text-ink-secondary" aria-label={reviews === undefined ? label : `${label}, ${t("widget.product.reviews", { count: reviews })}`} role="img">
       <span aria-hidden="true" className="flex shrink-0 items-center">
@@ -56,8 +58,8 @@ function Rating({ value, reviews }: { value: number; reviews?: number }) {
           );
         })}
       </span>
-      <span aria-hidden="true" className="tabular-nums">{value.toFixed(1)}</span>
-      {reviews !== undefined && <span aria-hidden="true" className="truncate text-ink-tertiary">({reviews.toLocaleString()})</span>}
+      <span aria-hidden="true" className="tabular-nums">{shown}</span>
+      {reviews !== undefined && <span aria-hidden="true" className="truncate text-ink-tertiary">({reviews.toLocaleString(activeLocale())})</span>}
     </div>
   );
 }

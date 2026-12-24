@@ -375,7 +375,9 @@ export function ComposerMicButton({ onClick, onPress, onRelease, hidden = false,
   return (
     // The slot's width snaps (an animated width would re-wrap the draft on
     // every frame); the button itself fades and scales in, compositor only.
-    <span className={cn("flex shrink-0 overflow-hidden", hidden ? "-me-2 w-0" : "w-7")}>
+    // #10232: the clip that folds the slot to zero also cropped the focus
+    // outline to four corner marks, so it applies only while folded away.
+    <span className={cn("flex shrink-0", hidden ? "overflow-hidden -me-2 w-0" : "w-7")}>
       <button
         type="button"
         onClick={onClick}

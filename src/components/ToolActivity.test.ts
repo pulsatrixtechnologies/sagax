@@ -16,7 +16,8 @@ describe("ToolActivity", () => {
     expect(html).toContain('data-phase="done"');
     expect(html).toContain(">Ran a command<");
     expect(html).toContain(">echo hi<");
-    expect(html).toContain(">2s<");
+    // #10434 spaced the durations out ("2 s"); the assertion was stale.
+    expect(html).toContain(">2 s<");
     expect(html).toContain('aria-expanded="false"');
     expect(html).toContain("Ran a command · Completed · Tool details");
     // the old pill: a bordered chip with the raw id in monospace and a green check

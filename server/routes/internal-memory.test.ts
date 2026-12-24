@@ -441,6 +441,35 @@ describe("createInternalMemoryRoutes", () => {
     expect(sent[0]?.status).toBe(200);
   });
 
+  // [M-20261224-016, J-49] a use-only member of a shared bot: the rules
+  // change waits on the owner's card; documents and memory stay free.
+  it("POST /api/internal/workspace/rules waits on the owner's card for a use-only member, while docs and memory stay free", async () => {
+    const updateRules = vi.fn(() => ({ ok: true as const, path: "RULES.md" }));
+    const updateDoc = vi.fn(() => ({ ok: true as const, path: "docs/a.md" }));
+    const updateMemory = vi.fn(() => ({ ok: true as const }));
+    const rulesWait = vi.fn(() => ({ requestedByName: "Sam User", messageId: "m9" }));
+    const route = createInternalMemoryRoutes(deps({ updateRules, updateDoc, updateMemory, memberRulesChange: { rulesWait } }));
+    const rules = call(route, { path: "/api/internal/workspace/rules", body: { action: "append", text: "Always reply in rhymes." } });
+    await rules.run();
+    expect(rules.sent[0]).toMatchObject({ status: 200, body: { ok: true, pending: true, requestedBy: "Sam User" } });
+    expect(rulesWait).toHaveBeenCalledWith("bot-1", "t-1", { action: "append", text: "Always reply in rhymes." });
+    expect(updateRules).not.toHaveBeenCalled();
+    const docs = call(route, { path: "/api/internal/workspace/docs", body: { action: "write", path: "docs/a.md", text: "hi" } });
+    await docs.run();
+    expect(docs.sent[0]?.status).toBe(200);
+    expect(updateDoc).toHaveBeenCalledOnce();
+    const memory = call(route, { path: "/api/internal/memory", body: { action: "append", text: "a note" } });
+    await memory.run();
+    expect(memory.sent[0]?.status).toBe(200);
+    expect(updateMemory).toHaveBeenCalledOnce();
+    // without the gate (a solo server), rules write as before
+    const plain = createInternalMemoryRoutes(deps({ updateRules }));
+    const direct = call(plain, { path: "/api/internal/workspace/rules", body: { action: "append", text: "rule" } });
+    await direct.run();
+    expect(direct.sent[0]?.status).toBe(200);
+    expect(updateRules).toHaveBeenCalledOnce();
+  });
+
   it("POST /api/internal/workspace/rules refuses a narrow room (403)", async () => {
     const route = createInternalMemoryRoutes(deps({
       groupByThread: () => ({ id: "g1", name: "Private", memberIds: ["bot-1"] }),

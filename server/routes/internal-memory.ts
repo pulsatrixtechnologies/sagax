@@ -179,6 +179,12 @@ export interface InternalMemoryDeps {
   updateMemory(botId: string, update: { action: unknown; text?: unknown; oldText?: unknown; until?: unknown }, opts: { source: string }): { ok: true } | { ok: false; code?: string; error?: string; [k: string]: unknown };
   appendMemoryLog(botId: string, text: unknown, opts: { source: string }): { ok: true } | { ok: false; code?: string; error?: string; [k: string]: unknown };
   updateRules(botId: string, update: Record<string, unknown>, opts: { threadId: string }): { ok: true; journal?: unknown; [k: string]: unknown } | { ok: false; code?: string; error?: string; [k: string]: unknown };
+  /** [M-20261224-016, J-49] A rules change a use-only member of a shared bot
+   * asked for waits on the owner's card instead of writing. Absent: rules
+   * write as before (a solo server, or no person driving the turn). */
+  memberRulesChange?: {
+    rulesWait(botId: string, threadId: string, ask: { action: string; text?: unknown; oldText?: unknown; set?: string }): { requestedByName: string; messageId: string } | null;
+  };
   updateDoc(botId: string, update: Record<string, unknown>, opts: { threadId: string }): { ok: true; journal?: unknown; [k: string]: unknown } | { ok: false; code?: string; error?: string; [k: string]: unknown };
   searchDocs(botId: string, q: string, limit: number): unknown[];
   markWorkspaceUse(botId: string, paths: readonly string[]): void;
@@ -548,6 +554,14 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
         return json(res, 429, { error: `Workspace updates are closed for the rest of this turn: ${MAX_MEMORY_REFUSALS_PER_TURN} were refused. Do not retry.` });
       }
       const body = await readBody();
+      // [M-20261224-016, J-49] a rules change a use-only member asked for
+      // waits on the owner's card, saying who asked; documents stay free.
+      if (path === "/api/internal/workspace/rules" && deps.memberRulesChange) {
+        const wait = deps.memberRulesChange.rulesWait(sender.id, capability.threadId, {
+          action: body.action as never, text: body.text as never, oldText: body.oldText as never, ...(typeof body.set === "string" ? { set: body.set } : {}),
+        });
+        if (wait) return json(res, 200, { ok: true, pending: true, requestedBy: wait.requestedByName, messageId: wait.messageId });
+      }
       const result = path === "/api/internal/workspace/rules"
         ? deps.updateRules(sender.id, { action: body.action as never, text: body.text as never, oldText: body.oldText as never, ...(typeof body.set === "string" ? { set: body.set } : {}) }, { threadId: capability.threadId })
         : deps.updateDoc(sender.id, { action: body.action as never, path: body.path as never, text: body.text as never, oldText: body.oldText as never }, { threadId: capability.threadId });

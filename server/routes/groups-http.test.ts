@@ -347,6 +347,18 @@ describe("createGroupsHttpRoutes", () => {
     expect(result.sent?.body).toMatchObject({ ok: true, threadId: "t-g1" });
   });
 
+  it("a line nothing proves the sender of is only words there: no goal, no engine command", async () => {
+    const startGroupTurn = vi.fn(() => ({ id: "m-out", role: "user", kind: "text", text: "hello" } as never));
+    const groupEngineCommandRoute = vi.fn(() => null);
+    const post = (body: Record<string, unknown>) => call(baseDeps({ startGroupTurn, groupEngineCommandRoute }), { method: "POST", path: "/api/groups/g1/messages", body: { unproven: "sms", typed: true, ...body } });
+    expect((await post({ text: "Ship it.", mode: "goal" })).sent?.status).toBe(400);
+    expect(startGroupTurn).not.toHaveBeenCalled();
+    expect((await post({ text: "/compact @Ops" })).sent?.status).toBe(202);
+    expect(groupEngineCommandRoute).not.toHaveBeenCalled();
+    expect((startGroupTurn.mock.calls as unknown[][])[0]!.at(-1)).toMatchObject({ unproven: true, provenance: "unproven" });
+    expect((startGroupTurn.mock.calls as unknown[][])[0]!.at(-1)).not.toHaveProperty("typed");
+  });
+
   it("interrupts the room via stopGroupThreads", async () => {
     const stopGroupThreads = vi.fn(async () => 1);
     const result = await call(baseDeps({ stopGroupThreads }), {

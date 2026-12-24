@@ -16673,6 +16673,8 @@
       "approval.answer.reply": "965c05e4f97e1ba004496f053edec4bab1d99fe94461e5f98c9b999d0765a5c1",
       "approval.answer.cancel": "e5c9080ab1ce962ffe6af3081adf7202eeef4911eebd8931ac60ef81645cc843",
       "approval.answer.confidential": "58c78dcf0649f543e1c55667d6723471e09c6156f4cfa0a86dd5342668188e2d",
+      "approval.sent.bot": "d598ada3d028af313f044c74e541d65715d0ed13b5343bb8874db799a8def572",
+      "approval.sent.room": "8cb1fa61bb631a7c4874af15658225d763e736b1899cd8eb4747e7eb03bc5550",
       "approval.answer.unclear": "1cc974b3eefaacff28c87993081b0c93535648f0093c1a3dbbbdb5e4efa2abbb",
       "approval.computerApp.line": "f29fac4e2225c4eec0b3a4774c6ed7640972a624e67c8999400eb2eecadc0aa6",
       "resourceUsage.label": "370e184e8f7d22062a83804d180e485f790d7dc09d461e24e536be864e80b351",

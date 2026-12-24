@@ -12700,6 +12700,8 @@
   "approval.answer.reply": "répondre à une question du bot {bot}",
   "approval.answer.cancel": "arrêter ce que fait le bot {bot}",
   "approval.answer.confidential": "Une demande dans une conversation confidentielle. Ouvre cette conversation pour la lire.",
+  "approval.sent.bot": "dire ceci au bot {bot} en ton nom",
+  "approval.sent.room": "dire ceci dans {room} en ton nom",
   "approval.answer.unclear": "Un texto ou un appel demande de répondre à une autorisation, mais on ne sait pas laquelle. Rien n'a été approuvé ni refusé : réponds-y toi-même dans l'app.",
   "approval.computerApp.line": "{name} peut voir {app}, y cliquer et y saisir du texte sur cet ordinateur.",
   "resourceUsage.label": "Consommation de {host}",

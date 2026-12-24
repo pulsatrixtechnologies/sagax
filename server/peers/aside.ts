@@ -44,6 +44,8 @@ export function recordInjectedAside(
     kind: "text",
     text: prompt,
     aside: true,
+    // handed over only from a turn that answers the person's own words (routes/internal-bot-chat-handlers.ts)
+    provenance: "handed",
     peerAsk: { botId: from.botId, name: from.name, ...(from.unattended ? { unattended: true } : {}) },
   });
 }

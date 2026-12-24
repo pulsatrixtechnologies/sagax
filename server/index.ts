@@ -28291,7 +28291,7 @@ const grokBridgeService = new GrokBridgeService(
         role: "user",
         kind: "text",
         text: prompt,
-        aiClient: true,
+        aiClient: true, provenance: "person",
       });
       // Start a turn so the bot answers in the unified chat. The person's own
       // turn (M-20261129-037, lot 5, #6559): the same computers, computer
@@ -29518,7 +29518,7 @@ const voiceModeDeps: VoiceModeDeps = {
               via: "call",
               voiceCall: voiceCalls.markFor(threadId, { callId, ...(language ? { language } : {}) }),
               callId,
-              personPresent: true, typed: true
+              personPresent: true, provenance: "person", typed: true
             });
             return "queued" in receipt
               ? { queued: true as const, sendId }
@@ -29939,7 +29939,7 @@ ROUTES.push(createClaudeArtifactRoutes({
   call: personClaudeArtifactCall,
   cache: claudeArtifactSummaryCache(),
   tracked: claudeArtifactTracked(),
-  copy: async (auth, botId, threadId, url, destination, pressedOn) => {
+  copy: async (auth, botId, threadId, url, destination, wrote) => {
     const bot = store.bot(botId);
     if (!bot) return { status: 404, error: "unknown bot" };
     const viewerId = channelFilterViewerId(auth);
@@ -29963,7 +29963,7 @@ ROUTES.push(createClaudeArtifactRoutes({
         sender: messageSender(auth),
         trigger: usageTriggerFor(auth),
         speaker: speakerFor(auth),
-        personPresent: true, typed: false, pressedOn
+        personPresent: true, ...wrote
       });
       return { ok: true };
     } catch (error) {
@@ -33463,7 +33463,7 @@ const liveCalls = new LiveCallController({
       via: "call",
       callId,
       // a person is on the call: these are their words
-      personPresent: true, typed: true,
+      personPresent: true, provenance: "person", typed: true,
       // #4216: a new request may start beside the running work; it counts in this person's parallel limit
       ...(auth.kind === "session" ? { principalId: personKey(auth.session) } : {})
     });

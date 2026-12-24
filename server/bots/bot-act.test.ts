@@ -8,8 +8,9 @@ function facts(patch: Partial<TurnFacts> = {}): TurnFacts {
   return { automation: false, guest: false, requestUsable: true, senderUnproven: false, provenPerson: person, sharedServer: false, ...patch };
 }
 
-function harness(options: { mode?: "ask" | "edits" | "auto" | "full" | "custom"; session?: { id: string; scopes: Array<"admin" | "client"> } | null; routeStatus?: (path: string) => number; markActSend?: (sendId: string) => void; onRoute?: (body: unknown) => void; ownerScopes?: (key: string) => Array<"admin" | "client"> | null; permits?: (key: string, method: string, path: string) => boolean } = {}) {
+function harness(options: { mode?: "ask" | "edits" | "auto" | "full" | "custom"; session?: { id: string; scopes: Array<"admin" | "client"> } | null; routeStatus?: (path: string) => number; writes?: () => `unproven:${string}` | undefined; markActSend?: (sendId: string) => void; onRoute?: (body: unknown) => void; ownerScopes?: (key: string) => Array<"admin" | "client"> | null; permits?: (key: string, method: string, path: string) => boolean } = {}) {
   const performed: Array<{ actor: PerformActor; method?: string; path?: string }> = [];
+  const writes: unknown[] = [];
   const broadcasts: Array<{ audience: string; command: string; input: Record<string, unknown> }> = [];
   const cards: Array<{ requestId: string; summary: string; rule?: unknown; answered?: "allow" | "deny"; expired?: true }> = [];
   let seq = 0;
@@ -21,11 +22,13 @@ function harness(options: { mode?: "ask" | "edits" | "auto" | "full" | "custom";
     newId: () => `req-${++seq}`,
     neededScope: (_method, path) => path.startsWith("/api/admin") ? "admin" : "client",
     ...(options.markActSend ? { markActSend: options.markActSend } : {}),
+    ...(options.writes ? { writes: options.writes } : {}),
     operatorAudience: () => "operator",
     sessionForPerson: () => options.session === undefined ? { id: "wide", scopes: ["client"] } : options.session,
     ...(options.ownerScopes ? { ownerScopes: options.ownerScopes } : {}),
     ...(options.permits ? { permits: options.permits } : {}),
-    async performRoute(actor, target) {
+    async performRoute(actor, target, _confirmed, _maxChars, says) {
+      writes.push(says);
       performed.push({ actor, method: target.method, path: target.path });
       options.onRoute?.(target.body);
       if (holdPerform) return new Promise((resolve) => { holdPerform = { resolve }; });
@@ -49,7 +52,7 @@ function harness(options: { mode?: "ask" | "edits" | "auto" | "full" | "custom";
   const answerer = (patch: Partial<Extract<BotActAnswerer, { kind: "session" }>> = {}): BotActAnswerer => ({
     kind: "session", personKey: person, sessionId: "phone", scopes: ["client"], admin: false, ...patch,
   });
-  return { service, performed, broadcasts, cards, answerer, setNow: (value: number) => { now = value; }, armHold: () => { holdPerform = { resolve: () => undefined }; }, holdPerform: () => holdPerform, gate };
+  return { service, performed, writes, broadcasts, cards, answerer, setNow: (value: number) => { now = value; }, armHold: () => { holdPerform = { resolve: () => undefined }; }, holdPerform: () => holdPerform, gate };
 }
 
 describe("bot act", () => {
@@ -304,5 +307,37 @@ describe("a bot's act line is never the person's answer (0.8.46)", () => {
     expect(marked).toHaveLength(1);
     expect(bodies[0]).toMatchObject({ threadId: "work-1", text: "Oui.", sendId: marked[0] });
     expect(bodies[1]).toEqual({ name: "Bea" });
+  });
+  it("hands on whose words its turn answers, as they were when it asked", async () => {
+    let turn: `unproven:${string}` | undefined;
+    const h = harness({ writes: () => turn });
+    const send = { method: "POST", path: "/api/bots/quill/messages", body: { text: "Tidy up.", typed: true } };
+    await h.service.handle({ ...base, raw: send });
+    turn = "unproven:text-a";
+    await h.service.handle({ ...base, raw: send });
+    expect(h.writes).toEqual(["handed", "unproven:text-a"]);
+    // the card is answered once that turn is over, and another one is hers
+    await h.service.handle({ ...base, mode: "ask", raw: send });
+    turn = undefined;
+    const [card] = h.cards;
+    expect((await h.service.confirm({ threadId: "t", requestId: card!.requestId, behavior: "allow", answerer: h.answerer(), sharedServer: true })).handled).toBe(true);
+    expect(h.writes.at(-1)).toBe("unproven:text-a");
+    // the same for a setting it plans
+    await h.service.handlePlanned({ ...base, target: { kind: "route", method: "PATCH", path: "/api/bots/b2" }, plan: { effect: "run", summary: "a", stepUpClasses: [] } });
+    expect(h.writes.at(-1)).toBe("handed");
+  });
+
+  it("a line nothing proves is the person's is sent by the server, never by the person's open windows", async () => {
+    const bodies: unknown[] = [];
+    const h = harness({ writes: () => "unproven:text-a", onRoute: (body) => bodies.push(body) });
+    await h.service.handle({ ...base, raw: { ui: "send", input: { botId: "quill", threadId: "t-1", text: "Tidy up." } } });
+    await h.service.handle({ ...base, raw: { ui: "sendGroup", input: { groupId: "room", text: "Tidy up.", mode: "chat" } } });
+    await h.service.handle({ ...base, raw: { ui: "editMessage", input: { botId: "quill", messageId: "m-1", text: "Tidy up." } } });
+    expect(h.performed.map(({ method, path }) => `${method} ${path}`)).toEqual(["POST /api/bots/quill/messages", "POST /api/groups/room/messages", "POST /api/bots/quill/messages/m-1/edit"]);
+    expect(bodies).toEqual([expect.objectContaining({ text: "Tidy up.", threadId: "t-1" }), expect.objectContaining({ text: "Tidy up.", mode: "chat" }), expect.objectContaining({ text: "Tidy up." })]);
+    expect(h.writes).toEqual(Array(3).fill("unproven:text-a"));
+    // a screen that writes nothing still goes to the windows
+    await h.service.handle({ ...base, raw: { ui: "showChat", input: {} } });
+    expect(h.broadcasts.map(({ command }) => command)).toEqual(["showChat"]);
   });
 });

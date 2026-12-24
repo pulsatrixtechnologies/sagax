@@ -12,13 +12,14 @@
 //     a setting, an act, a meeting, a connector's call. "Always" on those keeps that very card (botmailConfined.mark).
 // A tool that is not known here gets the card.
 //
-// Whatever is quoted of such a line, it is not the person's word (ownWords, the one place that says so): a setting it asks
+// Whatever is quoted of such a line, it is not the person's word (messages/written-by.ts ownWords): a setting it asks
 // for gets its own card, and an answer to a card that waits gets one that shows that card (approvals/aimed-answer.ts).
 import { approvalPlain } from "../../shared/approval-describe.ts";
 import { AGENT_TOOL_CALL_HEADER, AGENT_TOOL_HEADER } from "../../shared/agent-tool-headers.ts";
 import { APPROVAL_WAITING_CODE, APPROVAL_WAITING_STATUS } from "../../shared/approval-waiting.ts";
 import { WEB_SEARCH_TOOL_NAME } from "../../shared/web-search.ts";
 import { aimedAnswer, ANSWER_TOOL, type AimedAnswer } from "../approvals/aimed-answer.ts";
+import { ownWords } from "../messages/written-by.ts";
 import { HELP_TOOL_NAMES } from "../drivers/agents-help-tools.ts";
 import { BOTMAIL_CONFINED_SECRET_REFUSED, UNPROVEN_SECRET_REFUSED, botmailConfinedInternalRefusal } from "../mail/bot-inbound-mail.ts";
 import { isReadOnlyAgentTool } from "../tools/agent-tool-policy.ts";
@@ -84,13 +85,6 @@ export const UNPROVEN_LINE_CODE = "unproven_line";
 const APPROVALS = "/api/internal/approvals";
 const SETTINGS = "/api/internal/settings";
 
-/** Whether the words of the line that started that conversation's turn are the person's own. Where every action asks in
- * the app (botmailConfined.asks), only what they typed is, and their own message beside a card that a text left open.
- * THE ONE PLACE that says it: what a quote of the line may do reads it here (index-leaves/primaryTurnGate.ts). */
-export function ownWords(host: Record<string, any>, threadId: string, line: { unproven?: true; typed?: boolean; confinedOpening?: boolean | "held" | "run" }): boolean {
-  if (line.unproven) return false;
-  return line.typed === true || (line.confinedOpening === "held" && line.typed !== false) || !host.botmailConfined.asks(threadId);
-}
 /** The line that started the turn under way there. */
 const startedBy = (host: Record<string, any>, threadId: string) => {
   const id = host.directRequestOwners?.get(threadId)?.messageId;
@@ -103,7 +97,7 @@ function putsAway(host: Record<string, any>, { threadId }: { threadId: string },
   const temporary = host.store.bot(target.trim())?.temporary;
   if (!temporary || temporary.archived) return false;
   const line = startedBy(host, threadId);
-  return !line || !ownWords(host, threadId, line);
+  return !line || !ownWords(line);
 }
 
 /** Whether that request is an action the person is asked about first. `body`: what tells a route's writes from its reads. */

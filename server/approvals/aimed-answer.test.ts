@@ -12,6 +12,7 @@ import { createKeptCardRule } from "../index-leaves/keptCardRule.ts";
 import { unprovenActionRefusal } from "../request-pipeline/unproven-action.ts";
 import { settleSafetyHold } from "../safety/safety-review.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
+import { sentLine } from "./aimed-answer.ts";
 import { serverApprovalWords } from "./approval-words.ts";
 import { OwnerApprovalStore } from "./owner-approval-store.ts";
 import { wholeCallDigest } from "./owner-approval.ts";
@@ -144,6 +145,28 @@ describe("an answer that a text asks for", () => {
     expect(await kept({}), "still the same").toBe(true);
   });
 
+  it("always is that reply to the letter, though two of them read the same on the card", async () => {
+    const start = "the order goes out as planned with every item of the list and nothing else ".repeat(5).trim();
+    expect(start.length).toBeGreaterThan(300);
+    const h = setting(`Answer: ${start} today. Answer: ${start} tomorrow.`);
+    const reply = async (day: string) => {
+      const id = `r-${++calls}`;
+      h.wait(id);
+      const asked = await h.asks({ action: "answer", decision: "answer", quote: "Answer", text: `${start} ${day}` });
+      h.settle(id);
+      return asked;
+    };
+    const first = await reply("today");
+    first.always();
+    await first.answer;
+    expect((await reply("today")).card, "the same reply").toBeUndefined();
+    const other = await reply("tomorrow");
+    expect(other.card, "another end").toBeTruthy();
+    expect(other.card.plain.line).toBe(first.card.plain.line);
+    expect(JSON.parse(other.card.toolInput).text).toMatch(/tomorrow$/);
+    other.no();
+  });
+
   it("the engine's own shell with no folder said is kept for its conversation", async () => {
     const h = setting(SAYS);
     h.wait("r-1", { tool: "Bash" });
@@ -225,5 +248,33 @@ describe("an answer that a text asks for", () => {
       expect(await asked.answer).toMatchObject({ body: { code } });
     }
     expect(h.rows().some((row) => row.attention)).toBe(false);
+  });
+});
+
+describe("the card of a line a bot would write in the person's name", () => {
+  const host = (language: string) => ({
+    store: { bot: (id: string) => (id === "quill" ? { name: "Quill" } : null), group: (id: string) => (id === "room" ? { name: "Office" } : null) },
+    ruleWordsFor: () => serverApprovalWords(language),
+  });
+  const route = (path: string, body: unknown) => ({ kind: "route" as const, method: "POST", path, body });
+
+  it.each([["en", "Allow Nimbus to say this to Quill in your name?"], ["fr", "Autoriser Nimbus à dire ceci au bot Quill en ton nom ?"]])("names the bot and shows the words (%s)", (language, title) => {
+    const long = `Tidy up.\n${"and then some more ".repeat(60)}`;
+    for (const target of [route("/api/bots/quill/messages", { text: long, busyMode: "after" }), route("/api/bots/quill/messages/m-1/edit", { text: long }), { kind: "ui" as const, command: "send", input: { botId: "quill", text: long }, action: {}, write: true }]) {
+      const card = sentLine(host(language), "t-main", "Nimbus", target)!;
+      expect(card.plain.title).toBe(title);
+      expect(card.line).toMatch(/^Tidy up\. and then/);
+      expect(JSON.parse(card.toolInput)).toMatchObject({ target: { bot: "Quill" }, text: long });
+      expect(card.rule).toContain("Quill");
+      expect(card.rule).toContain("Tidy up.");
+    }
+  });
+
+  it("names the room, and is no card of its own for an act that writes no words, or to nobody known", () => {
+    const h = host("en");
+    for (const path of ["messages", "scheduled-messages"]) expect(sentLine(h, "t-main", "Nimbus", route(`/api/groups/room/${path}`, { text: "Hello" }))!.plain.title).toBe("Allow Nimbus to say this in Office in your name?");
+    expect(sentLine(h, "t-main", "Nimbus", route("/api/bots/quill/messages", { widgetAction: { ref: "ok" } }))).toBeNull();
+    expect(sentLine(h, "t-main", "Nimbus", route("/api/bots/nobody/messages", { text: "Hello" }))).toBeNull();
+    expect(sentLine(h, "t-main", "Nimbus", route("/api/bots", { text: "Hello" }))).toBeNull();
   });
 });

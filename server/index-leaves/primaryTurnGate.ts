@@ -2,7 +2,8 @@
 /** primaryTurnGate (#1388). Pure move from server/index.ts. */
 import { actorForTurn } from "../../shared/bot-act.ts";
 import { answeredInApp } from "../approvals/answered-in-app.ts";
-import { ownWords, UNPROVEN_LINE_CODE } from "../request-pipeline/unproven-action.ts";
+import { ownWords } from "../messages/written-by.ts";
+import { UNPROVEN_LINE_CODE } from "../request-pipeline/unproven-action.ts";
 export type Host = Record<string, any>;
 
 export function createPrimaryTurnGate(getHost: () => Host): any {
@@ -29,7 +30,7 @@ function primaryTurnGate(botId: string, threadId: string, generation: string, pu
   const message = request?.messageId ? host.store.messagesFor(threadId).find((row) => row.id === request.messageId) : undefined;
   if (!message || message.role !== "user" || message.peerAsk || typeof message.text !== "string") return { status: 403, code: "no_request", error: "No message of the person started this turn." };
   // A text's or an unproven call's words are not the person's: what they ask is a card, once they answered it this request
-  if (purpose !== "aim" && !answeredInApp(threadId) && !ownWords(host, threadId, message)) {
+  if (purpose !== "aim" && !answeredInApp(threadId) && !ownWords(message)) {
     return { status: 403, code: UNPROVEN_LINE_CODE, error: "A text or a call that nothing proves is the person's started this turn: its words change nothing by themselves. The person answers a card in the app." };
   }
   let performActor: PerformActor = { kind: "operator" };

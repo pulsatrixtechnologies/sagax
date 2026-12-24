@@ -28,6 +28,8 @@ const message = z.object({
   // (shared/outside-line.ts) is a name alone.
   sender: z.object({ name: z.string().max(200), id: z.string().max(200).optional() }).optional(),
   peerPost: z.object({ scheduled: z.boolean().optional(), unattended: z.boolean().optional() }).optional(),
+  // whose words a user line is (Message.provenance)
+  provenance: z.enum(["person", "handed", "unproven"]).optional().catch(undefined),
 });
 const task = z.object({
   key,

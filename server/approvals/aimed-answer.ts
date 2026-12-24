@@ -2,7 +2,8 @@
 // person reads in the app which bot asks and what it asks, to the letter; "always" keeps that answer to that action of
 // that bot, from that same source (unproven-rule.ts); and the answer goes to that card and to no other. When it is not
 // clear which card is meant, nothing is answered and one row of the conversation says so (D-20261222-102).
-import { approvalAction, isTechnicalText, parseArgs, type ApprovalWords } from "../../shared/approval-describe.ts";
+import { approvalAction, approvalPlain, ENGLISH_WORDS, isTechnicalText, parseArgs, type ApprovalWords } from "../../shared/approval-describe.ts";
+import { actMessageTarget, actMessageText, type ActTarget } from "../../shared/bot-act.ts";
 import { personAttentionText } from "../../shared/person-attention.ts";
 import type { PrimaryApprovalsAim, PrimaryCard } from "./primary-approvals.ts";
 import { cardAsks, cardState } from "./unproven-rule.ts";
@@ -54,6 +55,23 @@ export function aimedAnswer(host: Record<string, any>, caller: { botId: string; 
 }
 /** The tool an answer's own card names. */
 export const ANSWER_TOOL = "agents__sagax_approvals";
+
+/** The card of a line that a bot would write in the person's name (`act`): which bot or room reads it, and the words to
+ * the letter in its details. Null for an act that writes none. */
+export function sentLine(host: Record<string, any>, threadId: string, botName: string | undefined, target: ActTarget) {
+  const to = actMessageTarget(target);
+  const text = actMessageText(target);
+  const bot = to?.botId ? host.store.bot(to.botId)?.name : undefined;
+  const room = to?.groupId ? host.store.group?.(to.groupId)?.name : undefined;
+  if (!text || !(bot || room)) return null;
+  const words: ApprovalWords = host.ruleWordsFor?.(threadId) ?? ENGLISH_WORDS;
+  const asked = target.kind === "ui" ? target.input : target.body as Record<string, unknown>;
+  const toolInput = JSON.stringify({ ...asked, target: bot ? { bot } : { room } });
+  const { title, action } = approvalPlain({ botName, tool: SENT_TOOL, toolInput }, words);
+  const line = cut(text.replace(/\s+/g, " ").trim());
+  return { tool: SENT_TOOL, toolInput, line, plain: { title, line, action, locale: words.locale ?? "en" }, rule: `${action.charAt(0).toUpperCase()}${action.slice(1)} · ${cut(line, LINE / 2)}` };
+}
+const SENT_TOOL = "agents__sagax_act";
 
 /** What the target asks, as its own card says it: a command whole, never raw arguments. */
 const requestOf = (card: PrimaryCard, target: { subtitle?: unknown } | undefined): string =>

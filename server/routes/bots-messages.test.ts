@@ -435,6 +435,15 @@ describe("createBotsMessagesRoutes", () => {
       expect(deps.startTurn).not.toHaveBeenCalled();
     });
 
+    it("a line nothing proves the sender of presses nothing", async () => {
+      const { deps, rows, patchMessage } = formDeps();
+      const before = structuredClone(rows.get("t1"));
+      const result = await call(deps, { body: { ...correct("t1", { vendor: "Northwind Books Ltd" }), unproven: "sms" } });
+      expect(result.sent?.status).toBe(400);
+      expect(patchMessage).not.toHaveBeenCalled();
+      expect(rows.get("t1")).toEqual(before);
+    });
+
     it("refuses a correction the form cannot keep, with the reason", async () => {
       const { deps, patchMessage } = formDeps();
       const result = await call(deps, { body: correct("t1", { nope: "x" }) });

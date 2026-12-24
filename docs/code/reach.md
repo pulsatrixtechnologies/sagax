@@ -168,6 +168,16 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   task (`task.parallelOf.confined`), the result of a tool it left at work,
   the bot's own look into an email routine that keeps failing
   (`task.openedBy.confined`).
+- Whose words a line at the person's role is, is kept on the line
+  (`message.provenance`): `person`, a client of theirs sent it; `handed`, a bot
+  or this server wrote it for a request that was theirs; `unproven`, a text, a
+  call known by its number, or what a bot wrote for one, however many hand it
+  on. Every writer says it (`server/messages/written-by.ts`;
+  `scripts/testing/line-provenance.guard.test.mjs` fails on one that does not),
+  the turn that opens on the line settles it (`botmailConfined.opening`), and
+  `ownWords` alone reads it. What `act` writes in the person's name takes it
+  from the turn that asks (`botmailConfined.writes`, carried by the
+  `x-sagax-bot-act` header). A line written before this is read by its marks.
 - A turn no gesture of the person started follows what set it off, and
   `botmailConfined.setOff({ threadId, runs, messages, confined })` is the one
   place that decides: the bot's wake on a failed run, the incident report to

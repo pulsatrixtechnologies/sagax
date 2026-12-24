@@ -36,7 +36,7 @@ export interface OrgServer {
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const cookiePair = (setCookie: string) => setCookie.split(";")[0]!;
 
-export async function startOrgServer(options: { user: FakeOidcUser; refreshAfterSeconds?: number; prefix?: string; directory?: readonly FakeOidcUser[]; env?: Record<string, string>; instances?: Record<string, unknown> }): Promise<OrgServer> {
+export async function startOrgServer(options: { user: FakeOidcUser; refreshAfterSeconds?: number; prefix?: string; directory?: readonly FakeOidcUser[]; env?: Record<string, string>; instances?: Record<string, unknown>; /** The person's own server instead: nobody signs in, a request of this computer is theirs. */ personal?: true }): Promise<OrgServer> {
   chmodSync(FAKE_CLI, 0o755);
   const idp = await startFakeOidcProvider({ user: options.user });
   const port = await freePortBlock([0, 1]);
@@ -66,9 +66,7 @@ export async function startOrgServer(options: { user: FakeOidcUser; refreshAfter
         ...(process.env.PATH ? { PATH: process.env.PATH } : {}),
         HOME: home, USERPROFILE: home, SAGAX_LOCAL_VM_TEST_NAMESPACE: process.env.SAGAX_LOCAL_VM_TEST_NAMESPACE ?? "",
         SAGAX_PORT: String(port), SAGAX_WEBHOOK_PORT: String(port + 1),
-        SAGAX_IDENTITY: "perspicax",
-        SAGAX_PERSPICAX_ISSUER: idp.issuer,
-        SAGAX_PUBLIC_URL: base,
+        ...(options.personal ? {} : { SAGAX_IDENTITY: "perspicax", SAGAX_PERSPICAX_ISSUER: idp.issuer, SAGAX_PUBLIC_URL: base }),
         SAGAX_CLI_OWNER_STDIN: "1",
         ...(linkFile ? { SAGAX_PERSPICAX_LINK_FILE: linkFile, SAGAX_PERSPICAX_DIRECTORY_SECONDS: "5" } : {}),
         ...(options.refreshAfterSeconds ? { SAGAX_OIDC_REFRESH_AFTER_SECONDS: String(options.refreshAfterSeconds) } : {}),

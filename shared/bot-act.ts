@@ -113,11 +113,29 @@ export function actMessageTarget(target: ActTarget): { botId?: string; groupId?:
   if (target.method.toUpperCase() !== "POST") return null;
   const path = target.path.split("?")[0] ?? target.path;
   const body = target.body && typeof target.body === "object" && !Array.isArray(target.body) ? target.body as Record<string, unknown> : {};
-  const bot = /^\/api\/bots\/([^/]+)\/(?:messages|send)$/.exec(path);
+  const bot = /^\/api\/bots\/([^/]+)\/(?:messages|send|messages\/[^/]+\/edit)$/.exec(path);
   if (bot) return { botId: decodeURIComponent(bot[1]!), threadId: text(body.threadId) };
-  const group = /^\/api\/groups\/([^/]+)\/(?:messages|send)$/.exec(path);
+  const group = /^\/api\/groups\/([^/]+)\/(?:messages|send|scheduled-messages)$/.exec(path);
   if (group) return { groupId: decodeURIComponent(group[1]!), threadId: text(body.threadId) };
   return null;
+}
+
+/** The words such an act writes, or undefined when it names none (a press). */
+export function actMessageText(target: ActTarget): string | undefined {
+  const text = target.kind === "ui" ? target.input.text : (target.body as Record<string, unknown> | undefined)?.text;
+  return typeof text === "string" && text.trim() ? text : undefined;
+}
+
+/** The same line, sent by this server instead of the person's open windows: a window sends it as its own, and says
+ * nothing of the request it comes from. */
+export function screenLineRoute(target: ActTarget): ActTarget {
+  if (target.kind !== "ui" || !actMessageTarget(target)) return target;
+  const { botId, groupId, messageId, text, sendId, replyToId, threadId, mode, busyMode } = target.input as Record<string, string | undefined>;
+  const at = (id: string | undefined) => encodeURIComponent(id ?? "");
+  const line = { text, sendId, replyToId, threadId };
+  if (target.command === "sendGroup") return { kind: "route", method: "POST", path: `/api/groups/${at(groupId)}/messages`, body: { ...line, mode } };
+  if (target.command === "editMessage") return { kind: "route", method: "POST", path: `/api/bots/${at(botId)}/messages/${at(messageId)}/edit`, body: line };
+  return { kind: "route", method: "POST", path: `/api/bots/${at(botId)}/messages`, body: { ...line, busyMode } };
 }
 
 export type ActDecision =

@@ -1313,6 +1313,11 @@ export interface WireMessage extends WaitLineField {
   typed?: boolean;
   /** A text or a call known only by the number it shows: its turn is confined and asks (botmailConfined.ts). Never beside `typed`. */
   unproven?: true; /** where it came from (a digest), also on work it handed on */ unprovenBy?: string;
+  /** Whose words a line at the person's role is, said by what writes it and kept with it (server/messages/written-by.ts):
+   * "person", sent by a client of theirs; "handed", written by a bot or by Sagax for a request that was theirs;
+   * "unproven", from a text or a call that nothing proves is theirs, or written by a bot on such a request, however far.
+   * Absent: a line written before this was kept. */
+  provenance?: "person" | "handed" | "unproven";
   /** `typed: false`: the message the button pressed is on, when the client says so. */
   pressedOn?: { threadId: string; messageId: string };
   /** A widget press the device performed itself (open_page, open_routine,

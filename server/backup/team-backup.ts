@@ -122,7 +122,7 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
         : undefined,
       activeLeafId: store.activeLeaf(task.threadId),
       messages: store.messagesFor(task.threadId).map((message) => ({
-        id: message.id, role: message.role, text: text(messageText(message)), at: message.at,
+        id: message.id, role: message.role, text: text(messageText(message)), at: message.at, provenance: message.provenance,
         parentId: message.parentId ?? null, replyToId: message.replyToId,
         from: message.from, peerPost: message.peerPost,
         // a line from outside keeps its writer's name behind its origin, and no person's id
@@ -245,7 +245,7 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
   const restore = (task: BackupTask, threadId: string, room: boolean) => {
     const ids = new Map(task.messages.map((message) => [message.id, newId()]));
     const messages: Message[] = task.messages.map((message) => ({
-      id: ids.get(message.id)!, kind: "text", role: message.role, text: message.text, at: message.at,
+      id: ids.get(message.id)!, kind: "text", role: message.role, text: message.text, at: message.at, provenance: message.provenance,
       parentId: message.parentId ? ids.get(message.parentId)! : null,
       replyToId: message.replyToId ? ids.get(message.replyToId) : undefined,
       // Removed historical senders retain their name in the text, never a

@@ -48,7 +48,7 @@ function fixture() {
   store.appendMessage(active.threadId, { role: "bot", kind: "options", card: {
     title: "Permission request", subtitle: "Old approval", options: ["Allow"], requestId: "do-not-resume", allowKey: "Bash",
   } });
-  store.appendMessage(active.threadId, { role: "user", kind: "text", text: "An image", attachments: [{ kind: "image", path: "/private/image.png", mime: "image/png" }] });
+  store.appendMessage(active.threadId, { role: "user", kind: "text", text: "An image", provenance: "unproven", attachments: [{ kind: "image", path: "/private/image.png", mime: "image/png" }] });
   const group = store.createGroup("Project room", [chief.id, scout.id], false, "Engineering", {
     bulletin: "Build carefully", defaultResponder: { kind: "member", botId: chief.id },
   });
@@ -192,6 +192,8 @@ describe("additive portable team backups", () => {
     expect(importedChief).not.toHaveProperty("mascotSkin");
     expect(result.groups[0]).toMatchObject({ name: "Project room 2", section: "Engineering 2", memberIds: [importedChief.id, importedScout.id], defaultResponder: { kind: "member", botId: importedChief.id } });
     expect(result.groups[0].tasks?.map((task) => [task.title, task.createdAt])).toEqual(group.tasks?.map((task) => [task.title, task.createdAt]));
+    const words = result.bots.flatMap((bot) => (bot.tasks ?? []).flatMap((task) => store.messagesFor(task.threadId)));
+    expect(words.find((row) => row.text?.startsWith("An image")), "whose words a line is travels with it").toMatchObject({ provenance: "unproven" });
     const roomMessage = store.messagesFor(result.groups[0].threadId)[0];
     expect(roomMessage).toMatchObject({ text: "Room answer", from: { botId: importedScout.id }, peerPost: { unattended: true } });
     expect(result.routines.every((routine) => !routine.enabled && routine.nextRunAt === null)).toBe(true);

@@ -46,7 +46,7 @@ import { botmailRunConfined } from "../mail/bot-inbound-mail.ts";
 import { ownerRoutineKeepsSecrets, routineRunDefinitions, routineTurnOrigins } from "../routines/routine-origin.ts";
 import { listedRun } from "../routines/routine-lookup.ts";
 import { createHash } from "node:crypto";
-import { confinedByUnproven, queuedLineMarks, unprovenSource, writtenOf, type WrittenBy } from "../messages/written-by.ts";
+import { confinedByUnproven, ownWords, queuedLineMarks, unprovenSource, writtenOf, type WrittenBy } from "../messages/written-by.ts";
 import { exactCard, offersWider } from "../approvals/unproven-rule.ts";
 import type { ConfinedBy } from "../../shared/confined-by.ts";
 export type Host = Record<string, any>;
@@ -64,6 +64,7 @@ export interface SetOffBy {
   /** The verdict taken earlier, when the turn that set it off was under way. */
   confined?: ConfinedBy | boolean;
 }
+type Provenance = NonNullable<WrittenBy["provenance"]>;
 /** The verdict, as every start carries it on: the turn's options, a queued line, the conversation opened for it
  * (TaskOpenedBy), a run, a proactive event. */
 export type SetOff = { confined?: ConfinedBy };
@@ -175,8 +176,9 @@ function openingLine(read: Read, turn: any, text?: string): Opening | null {
   // the line opens its own branch: nothing said on another one is before it
   const path = branchBefore(read.all, edited);
   const { confinedOpening, ...line } = edited;
-  const again = edited.text === text;
-  return { read: { ...read, path, cards: path }, index: path.length, line: { ...line, text, typed: undefined, pressedOn: undefined, unproven: undefined, unprovenBy: undefined, ...writtenOf(again ? edited : turn) },
+  // sent again by a bot for a line nothing proves the sender of, the person's own words are that line's
+  const again = edited.text === text && !turn.unproven;
+  return { read: { ...read, path, cards: path }, index: path.length, line: { ...line, text, typed: undefined, pressedOn: undefined, unproven: undefined, unprovenBy: undefined, provenance: undefined, ...writtenOf(again ? edited : turn) },
     // the line a run itself opened, sent again once that run is over: no verdict of its own
     ...(again && confinedOpening !== undefined && confinedOpening !== "run" ? { recorded: confinedOpening !== false } : {}) };
 }
@@ -189,6 +191,19 @@ function opensNewRequest({ read, line, index }: Opening, turn: any): boolean {
   if (answersConfined(read, line, index)) return false;
   const from = lastAnswer(read, index);
   return from === null || read.path.some((message, at) => at < index && message.role === "bot" && message.at > from);
+}
+
+/** Whose words the line a turn opens with is, once and for good (Message.provenance, read by ownWords): what its writer
+ * said, or what came of a line nothing proves the sender of. A line no writer spoke for is the server's own start on
+ * what went before it. `source`: where what is asked here comes from, when nothing proves its sender. There, the
+ * person's words are what they typed and what answers nothing drawn there (an older app does not say what was typed); a
+ * bot hands on what was theirs; and the server's own start is, beside a card that waits (`held`). */
+function provenanceOf({ read, line, index }: Opening, turn: any, source: string | null, held: boolean): Provenance {
+  if (unprovenSource(turn.confined)) return "unproven";
+  const said: Provenance = line.provenance ?? "handed";
+  const own = source === null || line.typed === true
+    || (line.provenance === "person" ? !answersConfined(read, line, index) : line.provenance === "handed" || held);
+  return own ? said : "unproven";
 }
 
 /** What `botmailConfined.opening` says is not on the line yet. */
@@ -397,12 +412,33 @@ botmailConfined.opening = (threadId: string, turn: any, text?: string): WrittenB
     // the line of every such turn names the source, so what the turn hands on is known for its own (handedOn)
     const source = unprovenBy(threadId, turn, text);
     if (source !== null && !wrote.unproven) wrote = { ...wrote, unprovenBy: source };
-    if (byItself(read, opening, turn)) return { ...wrote, confinedOpening: true };
-    if (holds) return { ...wrote, confinedOpening: turn.automationSource || turn.speaker?.origin === "owner-routine" ? "run" : "held" };
+    const itself = byItself(read, opening, turn);
+    const verdict = itself || (holds && (turn.automationSource || turn.speaker?.origin === "owner-routine" ? "run" : "held"));
+    wrote = { ...wrote, provenance: provenanceOf(opening, turn, source, verdict === "held") };
+    if (verdict) return { ...wrote, confinedOpening: verdict };
     const ever = read.inherited || read.all.some((message) => message.confinedTurn || message.confinedFrom !== undefined || message.confinedOpening);
     return ever ? { ...wrote, confinedOpening: false } : wrote;
   } catch {
-    return { ...wrote, confinedOpening: true };
+    return { ...wrote, provenance: wrote.typed ? wrote.provenance ?? "handed" : "unproven", confinedOpening: true };
+  }
+};
+
+/** What a line that a bot writes in the person's name, from the turn under way there, is kept with: undefined when that
+ * turn answers their own words, so that line is theirs too (`handed`); else the verdict that names where the request came
+ * from. Words that joined the turn since count as the line that started it. What cannot be read answers unproven. */
+botmailConfined.writes = (threadId: string): ConfinedBy | undefined => {
+  try {
+    const host = getHost();
+    const source = unprovenBy(threadId);
+    if (source === null) return undefined;
+    const started = host.directRequestOwners?.get(threadId)?.messageId;
+    const lines = saved(host, threadId).all;
+    const from = started ? lines.findIndex((line) => line.id === started) : -1;
+    // a press that joined is read by the conversation, which asks
+    const own = from >= 0 && lines.slice(from).every((line) => line.role !== "user" || (ownWords(line) && !(line.steered && line.typed === false)));
+    return own ? undefined : confinedByUnproven(source);
+  } catch {
+    return confinedByUnproven("unknown");
   }
 };
 

@@ -5,7 +5,9 @@
 import { createHash } from "node:crypto";
 
 import type { ActTarget, TurnFacts } from "../../shared/bot-act.ts";
-import { actMessageTarget, actorForTurn, decideBotAct, summaryOf } from "../../shared/bot-act.ts";
+import { BOT_ACT_HANDED } from "../../shared/agent-tool-headers.ts";
+import { actMessageTarget, actorForTurn, decideBotAct, screenLineRoute, summaryOf } from "../../shared/bot-act.ts";
+import type { ConfinedBy } from "../../shared/confined-by.ts";
 import { botActClasses } from "../../shared/step-up.ts";
 import { BOT_PLUGIN_READ_MAX, pluginAnswerKind, shapePluginAnswer } from "./bot-plugins-answer.ts";
 
@@ -64,7 +66,12 @@ type LiveSession = { id: string; scopes: Array<"admin" | "client"> };
 
 type CardState = { messageId: string; answered?: string; dismissed?: boolean; expired?: boolean };
 
+/** Whose words the turn that asks answers: what a line it writes in the person's name is kept with (Message.provenance). */
+type Writes = typeof BOT_ACT_HANDED | ConfinedBy;
+
 type Pending = {
+  /** Read as the act was asked: the card may be answered long after that turn. */
+  writes: Writes;
   requestId: string;
   threadId: string;
   botId: string;
@@ -108,6 +115,8 @@ export type BotActDeps = {
    * line goes through as before; the runtime only never takes it as the
    * person's own answer to a parked question. */
   markActSend?: (sendId: string) => void;
+  /** The verdict of the turn under way there, when it does not answer the person's own words (botmailConfined.writes). */
+  writes?: (threadId: string) => ConfinedBy | undefined;
   operatorAudience: () => string;
   sessionForPerson: (personKey: string) => LiveSession | null;
   /** #3091: the scopes a signed-out person holds by their organization role
@@ -118,9 +127,9 @@ export type BotActDeps = {
   permits?: (personKey: string, method: string, path: string) => boolean;
   /** `confirmed`: this replay follows that person's own Allow on a planned
    * change's card (the card's step-up covered `classes`). */
-  performRoute: (actor: PerformActor, target: Extract<ActTarget, { kind: "route" }>, confirmed?: { personKey: string | null; classes: readonly string[]; primary?: { botId: string; botName: string; messageId: string } }, maxChars?: number) => Promise<{ status: number; text: string }>;
+  performRoute: (actor: PerformActor, target: Extract<ActTarget, { kind: "route" }>, confirmed?: { personKey: string | null; classes: readonly string[]; primary?: { botId: string; botName: string; messageId: string } }, maxChars?: number, writes?: Writes) => Promise<{ status: number; text: string }>;
   broadcastUi: (audience: string, command: string, input: Record<string, unknown>) => void;
-  postCard: (input: { threadId: string; botId: string; botName: string; botColor: string; requestId: string; summary: string; rule?: ActRuleCandidate }) => { messageId: string };
+  postCard: (input: { threadId: string; botId: string; botName: string; botColor: string; requestId: string; summary: string; target: ActTarget; rule?: ActRuleCandidate }) => { messageId: string };
   /** 2026-10-19: the person's saved Always allow that answers this act now
    * (their own rule for this bot, no security key of theirs protecting the
    * change's classes), or null. */
@@ -247,11 +256,12 @@ export function createBotActService(deps: BotActDeps): BotActService {
         // #3082/#3091: a model that repeats a refused call is cut by the loop guard; say it is final.
         return refuse(403, ADMIN_ONLY + RETRY_NOTE);
       }
+      const writes = writesOf(input.threadId);
       if (input.plan.effect === "run") {
         // the registry and its policy decided: the route reads it as the
         // person's planned change (no key was signed, so no class is covered)
         const planned = { personKey: performActor.kind === "person" ? performActor.personKey : null, classes: [] as string[], ...(input.plan.primary ? { primary: input.plan.primary } : {}) };
-        const result = await run(performActor, input.target, undefined, planned, input.maxChars);
+        const result = await run(performActor, input.target, writes, undefined, planned, input.maxChars);
         if (result.status < 400) input.plan.onDone?.("run");
         return result;
       }
@@ -264,7 +274,7 @@ export function createBotActService(deps: BotActDeps): BotActService {
       const allowedBy = plannedRule ? ruleFor(performActor, input.botId, input.threadId, plannedRule, input.plan.stepUpClasses) : null;
       if (allowedBy) {
         const planned = { personKey: performActor.kind === "person" ? performActor.personKey : null, classes: [] as string[] };
-        const result = await run(performActor, input.target, undefined, planned, input.maxChars);
+        const result = await run(performActor, input.target, writes, undefined, planned, input.maxChars);
         if (result.status < 400) {
           input.plan.onDone?.("rule");
           deps.journalRule?.({ threadId: input.threadId, botId: input.botId, botName: input.botName, summary: input.plan.summary, rule: allowedBy.id });
@@ -272,7 +282,7 @@ export function createBotActService(deps: BotActDeps): BotActService {
         return result;
       }
       const { rule: _offered, ...plan } = input.plan;
-      return hold(performActor, input.target, input.plan.summary, input, plannedRule ? { ...plan, rule: plannedRule } : plan);
+      return hold(performActor, input.target, input.plan.summary, input, writes, plannedRule ? { ...plan, rule: plannedRule } : plan);
     },
     async handle(input) {
       sweep();
@@ -283,16 +293,17 @@ export function createBotActService(deps: BotActDeps): BotActService {
       const { performActor, scopes, neededScope } = acting;
       const decision = decideBotAct({ raw: input.raw, mode: input.mode, scopes, neededScope });
       if (!decision.ok) return refuse(decision.status, decision.error + (decision.status === 403 ? RETRY_NOTE : ""));
-      if (decision.effect === "run") return run(performActor, decision.target, undefined, undefined, undefined, true);
+      const writes = writesOf(input.threadId);
+      if (decision.effect === "run") return run(performActor, decision.target, writes, undefined, undefined, undefined, true);
       const classes = actClassesOf(decision.target);
       const candidate = narrowed(input.threadId, actRuleCandidate(decision.target, classes, describeOf), decision.target);
       const allowedBy = candidate ? ruleFor(performActor, input.botId, input.threadId, candidate, classes) : null;
       if (allowedBy) {
-        const result = await run(performActor, decision.target, undefined, undefined, undefined, true);
+        const result = await run(performActor, decision.target, writes, undefined, undefined, undefined, true);
         if (result.status < 400) deps.journalRule?.({ threadId: input.threadId, botId: input.botId, botName: input.botName, summary: decision.summary, rule: allowedBy.id });
         return result;
       }
-      return hold(performActor, decision.target, decision.summary, input, undefined, candidate);
+      return hold(performActor, decision.target, decision.summary, input, writes, undefined, candidate);
     },
 
     async confirm(input) {
@@ -333,7 +344,7 @@ export function createBotActService(deps: BotActDeps): BotActService {
         const confirmed = item.planned
           ? { personKey: replay.kind === "person" ? replay.personKey : null, classes: item.planned.stepUpClasses }
           : undefined;
-        const result = await run(replay, item.target, item.audience, confirmed, undefined, !item.planned);
+        const result = await run(replay, item.target, item.writes, item.audience, confirmed, undefined, !item.planned);
         if (result.status >= 400) {
           item.running = false;
           const error = typeof result.body.error === "string" ? result.body.error : "The action was refused.";
@@ -349,6 +360,10 @@ export function createBotActService(deps: BotActDeps): BotActService {
       }
     },
   };
+
+  function writesOf(threadId: string): Writes {
+    return deps.writes?.(threadId) ?? BOT_ACT_HANDED;
+  }
 
   function describeOf(target: ActTarget): string {
     return deps.describeAct ? deps.describeAct(target) : summaryOf(target);
@@ -368,6 +383,7 @@ export function createBotActService(deps: BotActDeps): BotActService {
     target: ActTarget,
     summary: string,
     where: { threadId: string; botId: string; botName: string; botColor: string },
+    writes: Writes,
     planned?: PlannedAct,
     candidate?: ActRuleCandidate,
   ): BotActResult {
@@ -384,9 +400,11 @@ export function createBotActService(deps: BotActDeps): BotActService {
       botColor: where.botColor,
       requestId,
       summary,
+      target,
       ...(rule ? { rule } : {}),
     });
     pending.set(requestId, {
+      writes,
       requestId,
       threadId: where.threadId,
       botId: where.botId,
@@ -408,8 +426,9 @@ export function createBotActService(deps: BotActDeps): BotActService {
 
   /** A bot's own act (handle, and its card's replay) reads a plugin route
    * shaped; a planned read (handlePlanned) picks from the route's whole answer. */
-  async function run(actor: PerformActor, target: ActTarget, audience?: string, confirmed?: { personKey: string | null; classes: readonly string[]; primary?: { botId: string; botName: string; messageId: string } }, maxChars = 8000, shaped = false): Promise<BotActResult> {
-    target = tagActSend(target);
+  async function run(actor: PerformActor, target: ActTarget, writes: Writes, audience?: string, confirmed?: { personKey: string | null; classes: readonly string[]; primary?: { botId: string; botName: string; messageId: string } }, maxChars = 8000, shaped = false): Promise<BotActResult> {
+    // the person's own words are sent as ever; a window could not say that these are not
+    target = tagActSend(writes === BOT_ACT_HANDED ? target : screenLineRoute(target));
     if (target.kind === "ui") {
       deps.broadcastUi(audience ?? (actor.kind === "person" ? actor.personKey : deps.operatorAudience()), target.command, target.input);
       return { status: 200, body: { text: "Done.", status: 200 } };
@@ -417,7 +436,7 @@ export function createBotActService(deps: BotActDeps): BotActService {
     try {
       // #3637: a plugin route's whole answer, shaped for the bot (bot-plugins-answer.ts)
       const plugin = shaped ? pluginAnswerKind(target) : null;
-      const performed = await deps.performRoute(actor, target, confirmed, plugin ? BOT_PLUGIN_READ_MAX : maxChars);
+      const performed = await deps.performRoute(actor, target, confirmed, plugin ? BOT_PLUGIN_READ_MAX : maxChars, writes);
       const answer = plugin ? pluginText(target, performed, maxChars) : performed.text;
       const text = answer.trim() ? answer.slice(0, maxChars) : performed.status < 400 ? "Done." : "The action was refused.";
       if (performed.status >= 400) return { status: performed.status, body: { error: text, text, status: performed.status } };

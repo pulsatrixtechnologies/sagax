@@ -12699,6 +12699,8 @@
   "approval.answer.reply": "answer a question from {bot}",
   "approval.answer.cancel": "stop what {bot} is doing",
   "approval.answer.confidential": "A request in a confidential conversation. Open that conversation to read it.",
+  "approval.sent.bot": "say this to {bot} in your name",
+  "approval.sent.room": "say this in {room} in your name",
   "approval.answer.unclear": "A text or a call asks to answer an approval, but it is not clear which one. Nothing was approved or denied: answer it yourself in the app.",
   "approval.computerApp.line": "{name} can see {app}, click and type in it on this computer.",
   "resourceUsage.label": "Usage of {host}",

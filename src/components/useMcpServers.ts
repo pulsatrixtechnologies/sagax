@@ -55,7 +55,7 @@ export function useMcpServers() {
   });
   const {
     oauthError, waiting, signingIn, clientDraft, setClientDraft, forgetClientDraft,
-    reloadQuietly, signIn, signOut, whopServer, whopConnected, whopLoading, connectWhop, cancelWhop,
+    reloadQuietly, signIn, signOut, testAfterSignIn, followSignIn, whopServer, whopConnected, whopLoading, connectWhop, cancelWhop,
   } = auth;
 
   const importServers = async () => {
@@ -228,7 +228,11 @@ export function useMcpServers() {
     }
   };
 
-  const test = async (server: McpServerListing) => {
+  const interruptedTests = useRef(new Set<string>());
+  /** Sign-ins that landed, per server: a test asked before one answers for before it. */
+  const landedSignIns = useRef(new Map<string, number>());
+  const test = async (server: Pick<McpServerListing, "name">) => {
+    const signInsBefore = landedSignIns.current.get(server.name);
     setBusy(`test:${server.name}`);
     loadGeneration.current += 1;
     setError(null);
@@ -240,6 +244,13 @@ export function useMcpServers() {
     try {
       const result: ProbeResult = await api(`/api/mcp/servers/${server.name}/test`, { method: "POST" });
       setProbe((current) => ({ ...current, [server.name]: result }));
+      if (!result.ok && result.auth === "required") {
+        if (landedSignIns.current.get(server.name) !== signInsBefore) return await test(server);
+        interruptedTests.current.add(server.name);
+        if (result.signInPending) followSignIn(server.name);
+        // the list says whether a sign-in is waiting to be resumed
+        await reloadQuietly();
+      } else interruptedTests.current.delete(server.name);
     } catch (cause) {
       setProbe((current) => ({
         ...current,
@@ -248,6 +259,11 @@ export function useMcpServers() {
     } finally {
       setBusy(null);
     }
+  };
+
+  testAfterSignIn.current = async (name: string) => {
+    landedSignIns.current.set(name, (landedSignIns.current.get(name) ?? 0) + 1);
+    if (interruptedTests.current.delete(name)) await test({ name });
   };
 
   const remove = async (server: Pick<McpServerListing, "name">) => {

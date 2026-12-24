@@ -433,6 +433,7 @@ struct DesktopVoiceSettings: View {
             .task(id: model.loaded) {
                 serverURL = model.config?.tts?.baseUrl ?? ""
                 serverModel = model.config?.tts?.model ?? ""
+                if let client = session.settingsClient { await VoicePreferenceSync.reconcile(client) }
                 seedInstalledVoice()
                 await loadStatus()
             }
@@ -543,6 +544,8 @@ struct DesktopVoiceSettings: View {
             statusFailed = error.localizedDescription
         }
         await loadVoices()
+        // a provider picked here follows the person to their computer
+        await VoicePreferenceSync.reconcile(client)
     }
 
     private func loadVoices() async {

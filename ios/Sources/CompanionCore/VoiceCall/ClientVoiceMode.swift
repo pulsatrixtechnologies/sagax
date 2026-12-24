@@ -19,10 +19,16 @@ public struct VoiceModeRefusal: Decodable, Equatable, Sendable {
 public struct VoiceKeyInfo: Decodable, Equatable, Sendable {
     public var source: String
     public var last4: String?
+    /// Whose key it is when it is not xAI's ("openai", "computer",
+    /// "server:<id>"), and the name of a server of the person's own.
+    public var provider: String?
+    public var providerLabel: String?
 
-    public init(source: String, last4: String? = nil) {
+    public init(source: String, last4: String? = nil, provider: String? = nil, providerLabel: String? = nil) {
         self.source = source
         self.last4 = last4
+        self.provider = provider
+        self.providerLabel = providerLabel
     }
 }
 
@@ -39,6 +45,8 @@ public struct VoiceKeyRefusal: Decodable, Equatable, Sendable {
     public var source: String
     public var last4: String?
     public var failure: String
+    public var provider: String?
+    public var providerLabel: String?
 
     public init(source: String, last4: String? = nil, failure: String) {
         self.source = source
@@ -46,7 +54,66 @@ public struct VoiceKeyRefusal: Decodable, Equatable, Sendable {
         self.failure = failure
     }
 
-    public var info: VoiceKeyInfo { VoiceKeyInfo(source: source, last4: last4) }
+    public var info: VoiceKeyInfo { VoiceKeyInfo(source: source, last4: last4, provider: provider, providerLabel: providerLabel) }
+}
+
+/// How the server says a call runs with the person's choice
+/// (shared/voice-call-route.ts, the rule the web and the desktop apply): on
+/// the speech provider they chose, or on the realtime voice. This app follows
+/// the answer; it keeps no rule of its own (#10208).
+public struct VoiceCallRoute: Decodable, Equatable, Sendable {
+    /// A call on a speech provider: its voice, and who turns speech into text.
+    public struct Source: Decodable, Equatable, Sendable {
+        public var tts: String
+        public var stt: String
+        /// The realtime voice may take the call when this provider goes away.
+        public var canFallback: Bool?
+
+        public init(tts: String, stt: String, canFallback: Bool? = nil) {
+            self.tts = tts
+            self.stt = stt
+            self.canFallback = canFallback
+        }
+    }
+
+    public var kind: String
+    public var tts: String?
+    public var stt: String?
+    public var canFallback: Bool?
+    /// The realtime voice runs because the chosen computer or server could not.
+    public var localUnavailable: Bool?
+    /// The voice the person chose to take a call the realtime voice refuses.
+    public var backup: Source?
+
+    public init(kind: String, tts: String? = nil, stt: String? = nil, canFallback: Bool? = nil, localUnavailable: Bool? = nil, backup: Source? = nil) {
+        self.kind = kind
+        self.tts = tts
+        self.stt = stt
+        self.canFallback = canFallback
+        self.localUnavailable = localUnavailable
+        self.backup = backup
+    }
+
+    public static let realtime = VoiceCallRoute(kind: "realtime")
+
+    /// The speech provider the call runs on; nil on the realtime voice.
+    public var source: Source? {
+        guard kind == "local", let tts, let stt else { return nil }
+        return Source(tts: tts, stt: stt, canFallback: canFallback)
+    }
+
+    public var isRealtime: Bool { kind == "realtime" }
+}
+
+/// What the person picked for a bot, as the server read it ("auto" for none).
+public struct VoiceChosen: Decodable, Equatable, Sendable {
+    public var tts: String
+    public var stt: String
+
+    public init(tts: String, stt: String) {
+        self.tts = tts
+        self.stt = stt
+    }
 }
 
 /// `GET /api/bots/<id>/voice/status`.
@@ -66,12 +133,26 @@ public struct VoiceModeStatus: Decodable, Equatable, Sendable {
     public var realtime: Bool?
     /// Whether the server accepts duplex turns. Older servers omit it.
     public var duplex: Bool?
+    /// The providers that may serve the person, with the names of their own servers.
+    public var providers: VoiceProvidersStatus.Offered?
+    /// What the person picked, and how a call runs with it (`call` absent: no
+    /// call can run). An older server answers neither.
+    public var chosen: VoiceChosen?
+    public var call: VoiceCallRoute?
 
-    /// `realtimeCallReady`: available and on the realtime voice. An older
-    /// server that names no `realtime` keeps its call.
-    public var realtimeCallReady: Bool { available && (realtime ?? true) }
+    /// How a call with this bot runs, nil when none can. An older server
+    /// names no route: its call is the realtime voice (one that names no
+    /// `realtime` either keeps its call).
+    public var callRoute: VoiceCallRoute? {
+        guard chosen == nil else { return call?.source != nil || call?.isRealtime == true ? call : nil }
+        return available && (realtime ?? true) ? .realtime : nil
+    }
 
-    public init(provider: String = "xai", available: Bool, organization: Bool? = nil, via: String? = nil, key: VoiceKeyInfo? = nil, keys: [VoiceKeyState]? = nil, refusal: VoiceModeRefusal? = nil, realtime: Bool? = nil, duplex: Bool? = nil) {
+    public init(provider: String = "xai", available: Bool, organization: Bool? = nil, via: String? = nil, key: VoiceKeyInfo? = nil, keys: [VoiceKeyState]? = nil, refusal: VoiceModeRefusal? = nil, realtime: Bool? = nil, duplex: Bool? = nil,
+                providers: VoiceProvidersStatus.Offered? = nil, chosen: VoiceChosen? = nil, call: VoiceCallRoute? = nil) {
+        self.providers = providers
+        self.chosen = chosen
+        self.call = call
         self.realtime = realtime
         self.duplex = duplex
         self.provider = provider
@@ -144,6 +225,7 @@ public struct VoiceFailure: Error, Equatable, Sendable {
             || body.code == "out_of_credits"
             || body.code == "realtime_key_refused"
             || body.code == "realtime_unreachable"
+            || body.code == "local_voice_unavailable"
             || body.code == "spend_cap"
             || status == 429
         guard voice else { return nil }
@@ -153,6 +235,9 @@ public struct VoiceFailure: Error, Equatable, Sendable {
     /// No key serves this person (403).
     public var refused: Bool { code == "voice_no_access" }
 
+    /// The computer or the server the person chose did not answer.
+    public var sourceUnavailable: Bool { code == "local_voice_unavailable" }
+
     /// xAI's kind, with this server's own limits sorted like the desktop
     /// does (429: `busy`, spend limit: `quota`).
     public var kind: String? {
@@ -160,6 +245,7 @@ public struct VoiceFailure: Error, Equatable, Sendable {
             return failure ?? "other"
         }
         if code == "out_of_credits" { return failure ?? "quota" }
+        if sourceUnavailable { return "down" }
         if status == 429 { return "busy" }
         if code == "spend_cap" { return "quota" }
         return nil
@@ -182,6 +268,16 @@ public enum VoiceWords {
     /// connected Grok account" (web `voiceMode.key.*`, #5428).
     public static func keyLabel(_ key: VoiceKeyInfo) -> String {
         let tail = key.last4.map { " ···\($0)" } ?? ""
+        if key.source == "computer" { return providerName("computer") }
+        if let provider = key.provider, provider != "xai" {
+            let name = providerName(provider, label: key.providerLabel)
+            if VoiceModeSettings.isCatalogVoiceProvider(provider) { return name }
+            switch key.source {
+            case "org-key", "org-account": return String(localized: "the organization's \(name) key\(tail)")
+            case "server": return String(localized: "this server's \(name) key\(tail)")
+            default: return String(localized: "your \(name) key\(tail)")
+            }
+        }
         switch key.source {
         case "voice-key": return String(localized: "your voice key\(tail)")
         case "perspicax-key": return String(localized: "your xAI key in Perspicax\(tail)")
@@ -194,6 +290,12 @@ public enum VoiceWords {
 
     /// What to do about a key of that source (web `voiceMode.keyAction.*`).
     public static func keyAction(_ key: VoiceKeyInfo) -> String {
+        if let provider = key.provider, provider != "xai" {
+            let name = providerName(provider, label: key.providerLabel)
+            return key.source.hasPrefix("org-")
+                ? String(localized: "Ask an admin, or add your own \(name) key in Settings > Providers.")
+                : String(localized: "Add credits to that \(name) account, or change the key in Settings > Providers.")
+        }
         switch key.source {
         case "voice-key": return String(localized: "Add credits to that xAI account, or change the key in Settings > Models and voice > My voice keys on the computer.")
         case "perspicax-key": return String(localized: "Add credits to that xAI account, or change the key in Perspicax (Providers > Grok).")
@@ -229,6 +331,7 @@ public enum VoiceWords {
             return message
         }
         if failure.refused { return refusalLines(cause: failure.cause, admin: failure.admin == true).joined(separator: " ") }
+        if let key = failure.key, let provider = key.provider, provider != "xai", let line = otherLine(failure, key: key, name: providerName(provider, label: key.providerLabel)) { return line }
         switch failure.kind {
         case "quota":
             if failure.code == "spend_cap" { return String(localized: "The spend limit is reached: the voice stops here. The answers stay in the chat.") }
@@ -244,6 +347,47 @@ public enum VoiceWords {
         case "voice": return String(localized: "xAI no longer has the chosen voice. Pick another one in the call settings.")
         default: return failure.message ?? String(localized: "The voice didn't come through. The answer is in the chat.")
         }
+    }
+
+    /// The same reasons for a key that is not xAI's: its provider is named
+    /// (web `voiceMode.provider.*.namedOther`, #5416).
+    private static func otherLine(_ failure: VoiceFailure, key: VoiceKeyInfo, name: String) -> String? {
+        switch failure.kind {
+        case "quota": return String(localized: "\(name) has no credits left for \(keyLabel(key)). \(keyAction(key)) The answers stay in the chat.")
+        case "key": return String(localized: "\(name) rejected \(keyLabel(key)): invalid, revoked, or without voice permission. \(keyAction(key)) The answers stay in the chat.")
+        case "busy": return String(localized: "\(name) is rate-limiting \(keyLabel(key)). It comes back by itself; the answers stay in the chat.")
+        case "down": return String(localized: "\(name) voice is not answering right now. The answers stay in the chat.")
+        case "voice": return String(localized: "\(name) no longer has the chosen voice. Pick another one in the call settings.")
+        default: return nil
+        }
+    }
+
+    /// A provider as Settings > Voice names it. A server of the person's own
+    /// keeps the name it was saved under.
+    public static func providerName(_ provider: String, label: String? = nil) -> String {
+        VoiceProviderChoice.label(
+            provider, system: String(localized: "Built-in Mac voices"), chatterbox: String(localized: "Chatterbox (local)"),
+            names: label.map { [provider: $0] } ?? [:], computer: String(localized: "This computer"), server: String(localized: "Server")
+        )
+    }
+
+    /// The name of a provider in this answer (its own servers carry theirs).
+    public static func providerName(_ provider: String, in status: VoiceModeStatus?) -> String {
+        providerName(provider, label: status?.providers?.labels?[provider])
+    }
+
+    /// The voice the person chose cannot take the call: it is named, with
+    /// what to do. Nil when they chose none (Auto) or xAI's.
+    public static func chosenUnavailable(_ status: VoiceModeStatus?) -> String? {
+        guard let picked = status?.chosen?.tts, picked != "auto", picked != "xai" else { return nil }
+        return chosenUnavailable(picked, in: status)
+    }
+
+    public static func chosenUnavailable(_ provider: String, in status: VoiceModeStatus?) -> String {
+        let name = providerName(provider, in: status)
+        return VoiceModeSettings.isCatalogVoiceProvider(provider) || provider == "chatterbox" || provider == "system" || status?.providers?.tts?.contains(provider) == true
+            ? String(localized: "The voice you chose for calls (\(name)) is not reachable. Check its connection, or pick another one in Settings > Providers > Voice on your computer.")
+            : String(localized: "The voice you chose for calls (\(name)) has no key you can use. Add one, or pick another voice in Settings > Providers > Voice on your computer.")
     }
 
     /// Said once when the voice went on over another key.
@@ -343,12 +487,23 @@ public struct VoiceStreamAudio: Sendable {
 public enum CallVoiceSource: Equatable, Sendable {
     /// voice mode with xAI (POST /voice/stream), the person's Voice/Speed/Language
     case xai
+    /// the speech provider the call runs on (`VoiceCallRoute`), over the same
+    /// route: the server, never this phone, holds its address and key
+    case chosen(provider: String)
     /// the computer's voice provider (POST /api/tts/speak) with the bot's voice
     case server(voiceId: String?)
     /// ElevenLabs straight from the phone, with the key in its Keychain
     case phoneElevenLabs(voiceId: String?)
     /// the phone's best installed voice
     case device
+
+    /// Spoken by a provider of the person's through the server's voice route.
+    public var throughServer: Bool {
+        switch self {
+        case .xai, .chosen: true
+        case .server, .phoneElevenLabs, .device: false
+        }
+    }
 
     /// The phone's own voice (Apple) is only the explicit fallback when no
     /// voice provider is set up: with voice mode (xAI, the person's key or
@@ -373,27 +528,34 @@ public enum CallVoiceSource: Equatable, Sendable {
 
 /// Who hears and speaks on a call, as the call shows it: xAI through the
 /// server (voice mode, the same as the desktop: the person's own xAI key,
-/// else the organization's), or Apple on this phone when no voice provider
-/// is set up (a group call, the demo, a server without voice mode).
+/// else the organization's), the speech provider they chose, or Apple on this
+/// phone when no voice provider is set up (a group call, the demo, a server
+/// without voice mode).
 public enum CallProvider: Equatable, Sendable {
     /// `via`: whose key pays (`speaker-key`, `org-key`, `server`)
     case xai(via: String?)
+    /// a computer, a speech server or another hosted voice, by its name
+    case source(id: String, name: String)
     case apple
 
-    /// A one-to-one bot call is realtime xAI only (decision 2026-11-02): never
-    /// Apple to pretend. Demo and room stay on the phone's own path. When
-    /// realtime is not ready, `CallController` refuses before devices start.
+    /// A one-to-one bot call runs on the server's route: the provider the
+    /// person chose (D-20261130-012), else xAI's realtime voice; never Apple
+    /// to pretend. Demo and room stay on the phone's own path. When no route
+    /// serves, `CallController` refuses before devices start.
     public static func choose(voiceMode: VoiceModeStatus?, room: Bool, demo: Bool) -> CallProvider {
         if demo || room { return .apple }
-        return .xai(via: voiceMode?.via)
+        guard let tts = voiceMode?.callRoute?.source?.tts else { return .xai(via: voiceMode?.via) }
+        return speaking(tts, status: voiceMode)
     }
 
-    /// The person's words go to xAI's speech to text (the server), not to
-    /// the phone's recognizer.
-    public var recognizesOnServer: Bool {
-        if case .xai = self { return true }
-        return false
+    /// The provider that speaks, by its id.
+    public static func speaking(_ provider: String, status: VoiceModeStatus?) -> CallProvider {
+        provider == "xai" ? .xai(via: status?.via) : .source(id: provider, name: VoiceWords.providerName(provider, in: status))
     }
+
+    /// The person's words go to a speech to text of theirs (the server),
+    /// not to the phone's recognizer.
+    public var recognizesOnServer: Bool { self != .apple }
 }
 
 /// A failure of the voice that may not happen again a moment later: xAI
@@ -401,6 +563,16 @@ public enum CallProvider: Equatable, Sendable {
 public func transientVoiceFailure(_ error: Error) -> Bool {
     if let failure = error as? VoiceFailure { return failure.transient || (failure.kind == nil && failure.status >= 500) }
     if case let APIError.status(code, _) = error { return code == 429 || code >= 500 }
+    if case APIError.transport = error { return true }
+    return error is URLError
+}
+
+/// The provider itself did not answer (the computer is away, the service is
+/// down, the network dropped): another voice may take the call. A refused
+/// key, a credit or a rate limit is not that.
+public func unreachableVoiceFailure(_ error: Error) -> Bool {
+    if let failure = error as? VoiceFailure { return failure.kind == "down" || (failure.kind == nil && failure.status >= 500) }
+    if case let APIError.status(code, _) = error { return code >= 500 }
     if case APIError.transport = error { return true }
     return error is URLError
 }
@@ -446,7 +618,9 @@ public struct VoiceKeyOutcome: Equatable, Sendable {
         let header = { (name: String) -> String? in
             headers?.first { String(describing: $0.key).lowercased() == name }?.value as? String
         }
-        return VoiceKeyOutcome(used: parseVoiceKeyHeader(header("x-voice-key")), skipped: parseVoiceKeySkippedHeader(header("x-voice-key-skipped")))
+        var used = parseVoiceKeyHeader(header("x-voice-key"))
+        if let provider = header("x-voice-provider"), provider != "xai" { used?.provider = provider }
+        return VoiceKeyOutcome(used: used, skipped: parseVoiceKeySkippedHeader(header("x-voice-key-skipped")))
     }
 
     /// The voice went on over another key: what to say, once.
@@ -492,17 +666,22 @@ extension CompanionClient {
         }
     }
 
-    /// Can this person talk to this bot with voice mode, and who pays.
-    public func voiceModeStatus(botId: String) async throws -> VoiceModeStatus {
-        try await send(try makeRequest("GET", "\(Self.voiceBase(botId))/status"), as: VoiceModeStatus.self)
+    /// Can this person talk to this bot with voice mode, who pays, and how a
+    /// call runs. `settings`: the choice this phone holds, asked for by name as
+    /// the web does; nil leaves it to what the server keeps for the person.
+    public func voiceModeStatus(botId: String, settings: VoiceModeSettings? = nil) async throws -> VoiceModeStatus {
+        let query = settings?.choiceQuery(botId: botId) ?? []
+        return try await send(try makeRequest("GET", "\(Self.voiceBase(botId))/status", query: query), as: VoiceModeStatus.self)
     }
 
     /// The voices of one provider (labels only): the one this bot speaks
     /// with (`provider`, nil: the server's pick for the person).
     public func voiceModeVoices(botId: String, provider: String? = nil) async throws -> [VoiceModeVoice] {
         struct Body: Decodable { var voices: [VoiceModeVoice]? }
-        let query = provider.map { "?provider=\($0)" } ?? ""
-        return try await sendVoice(try makeRequest("GET", "\(Self.voiceBase(botId))/voices\(query)"), as: Body.self).0.voices ?? []
+        // a query item, never part of the path: "?" was escaped there and the
+        // list of a chosen provider answered 404
+        let query = provider.map { [URLQueryItem(name: "provider", value: $0)] } ?? []
+        return try await sendVoice(try makeRequest("GET", "\(Self.voiceBase(botId))/voices", query: query), as: Body.self).0.voices ?? []
     }
 
     /// The body fields of the voice that speaks for this bot: its voice,
@@ -511,6 +690,7 @@ extension CompanionClient {
         let view = settings.resolvedFor == botId ? settings : settings.forBot(botId)
         var body: [String: Any] = ["voice": view.voice, "speed": view.speed, "language": view.language]
         if let provider = view.ttsProvider { body["tts"] = provider }
+        if let backup = view.backup("ttsBackup", botId: botId) { body["ttsBackup"] = backup }
         return body
     }
 
@@ -534,12 +714,14 @@ extension CompanionClient {
         return (data, VoiceKeyOutcome.from(headers: (response as? HTTPURLResponse)?.allHeaderFields))
     }
 
-    /// One sentence spoken as xAI makes it; nil when there is nothing to say.
-    public func voiceModeStream(botId: String, text: String, settings: VoiceModeSettings, threadId: String?) async throws -> VoiceStreamAudio? {
+    /// One sentence spoken as its provider makes it; nil when there is nothing
+    /// to say. `localCall`: a computer or a server speaks its own call, and no
+    /// other provider takes it over in silence.
+    public func voiceModeStream(botId: String, text: String, settings: VoiceModeSettings, threadId: String?, localCall: Bool = false) async throws -> VoiceStreamAudio? {
         var body = Self.voiceFields(settings, botId: botId)
         body["text"] = text
         if let threadId, Self.validRouteID(threadId) { body["threadId"] = threadId }
-        var request = try makeRequest("POST", "\(Self.voiceBase(botId))/stream", body: body)
+        var request = try makeRequest("POST", "\(Self.voiceBase(botId))/stream", query: localCall ? [URLQueryItem(name: "localCall", value: "1")] : [], body: body)
         request.timeoutInterval = 30
         let (bytes, response): (URLSession.AsyncBytes, URLResponse)
         do {
@@ -641,10 +823,15 @@ extension CompanionClient {
         return request
     }
 
-    /// One whole turn uploaded (16 kHz mono WAV): xAI's speech to text on
-    /// the server, the words and the key that heard them.
-    public func voiceModeTranscription(botId: String, wav: Data, language: String, threadId: String?) async throws -> VoiceTranscription {
+    /// One whole turn uploaded (16 kHz mono WAV): a speech to text of the
+    /// person's on the server, the words and the key that heard them. `stt`:
+    /// the provider the call resolved (nil: the person's choice).
+    public func voiceModeTranscription(botId: String, wav: Data, language: String, threadId: String?, stt: String? = nil) async throws -> VoiceTranscription {
         var query = [URLQueryItem(name: "language", value: VoiceModeSettings.isLanguage(language) ? language : "auto")]
+        if let stt {
+            query.append(URLQueryItem(name: "stt", value: stt))
+            if VoiceModeSettings.isCatalogVoiceProvider(stt) { query.append(URLQueryItem(name: "localCall", value: "1")) }
+        }
         if let threadId, Self.validRouteID(threadId) { query.append(URLQueryItem(name: "threadId", value: threadId)) }
         var request = try makeRequest("POST", "\(Self.voiceBase(botId))/transcribe", query: query)
         request.setValue("audio/wav", forHTTPHeaderField: "Content-Type")

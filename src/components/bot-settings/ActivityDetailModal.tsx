@@ -40,6 +40,8 @@ import { useWaitingCards, type WaitingItem } from "@/lib/use-waiting-cards";
 import { AccessCard, type AccessViewer } from "../AccessCard";
 import { PILL, PRIMARY_PILL } from "../SettingsPrimitives";
 import { cn } from "@/lib/cn";
+import { closeCoveringPanel } from "@/lib/covering-panel";
+import { useRereadThreadFiles } from "@/lib/thread-file-links";
 import { activityChip, useElementWidth } from "./ActivityWindow";
 import { PanelPage } from "./PanelPage";
 import { activityJobStage, TaskStatusHeader } from "../task/TaskStatusHeader";
@@ -117,6 +119,7 @@ export function ActivityDetailBody({ item, detail, error, now, engineName, onSto
   const duration = (shown.endedAt ?? now) - shown.startedAt;
   const hasSteps = Boolean(detail && (detail.threadId || detail.steps.length > 0));
   const threadId = detail?.threadId;
+  useRereadThreadFiles(threadId, detail ? [detail.status, ...detail.steps.map((step) => `${step.id}:${step.ok}`)].join() : "");
   const views = activityViews(wide, hasSteps, Boolean(threadId && renderConversation));
   const [chosen, setChosen] = useState<ActivityView>(initialView ?? "summary");
   // The chosen view when this layout has it; else the first one (two
@@ -214,7 +217,7 @@ export function ActivityDetailBody({ item, detail, error, now, engineName, onSto
       {detail && detail.children.length > 0 && (
         <SubagentList items={detail.children} now={now} botFor={botFor} onOpen={onOpenChild} />
       )}
-      <TaskFacts facts={facts} files={detail?.files ?? []} defaultOpen={factsOpen} />
+      <TaskFacts facts={facts} files={detail?.files ?? []} threadId={threadId ?? shown.threadId} defaultOpen={factsOpen} ongoing={running} />
     </div>
   );
 
@@ -223,7 +226,7 @@ export function ActivityDetailBody({ item, detail, error, now, engineName, onSto
       ? <p className="text-[12.5px] text-ink-secondary">{t("botPanel.activity.stepsEmpty")}</p>
       : (
         <StepBoundary stepId={detail.id} fallbackText={stepFallbackText(detail.steps[0])}>
-          <ActivityStepGroups steps={detail.steps} truncated={detail.stepsTruncated} />
+          <ActivityStepGroups steps={detail.steps} truncated={detail.stepsTruncated} threadId={threadId ?? detail.threadId} />
         </StepBoundary>
       )
   );
@@ -356,6 +359,7 @@ export function ActivityDetailPane({ item, wide, onClose, onChanged, onBack }: {
     // the conversation back, a job or a run opens beside it
     if (target) openBotThread(dispatch, target, threadId, showThreads);
     else dispatch({ type: "select", id: threadBotId });
+    closeCoveringPanel(dispatch);
     onClose();
   };
   const engineName = (instanceId: string) => state.instances.find((instance) => instance.instanceId === instanceId)?.displayName;

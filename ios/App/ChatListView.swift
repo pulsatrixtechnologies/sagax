@@ -1376,7 +1376,7 @@ struct SearchHitRow: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text(hit.name).font(.system(size: 15, weight: .semibold))
+                    Text(verbatim: hit.title).lineLimit(1).font(.system(size: 15, weight: .semibold))
                     if let task = hit.task, !task.isEmpty {
                         Text(task).font(.system(size: 12)).foregroundStyle(Theme.parity(Color.secondary, Theme.textSecondary))
                     }

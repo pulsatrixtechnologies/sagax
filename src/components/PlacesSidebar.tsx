@@ -275,6 +275,9 @@ type Range = typeof ranges[number];
 function ConversationHistory({ library, showAll }: { library: boolean; showAll: () => void }) {
   const bots = useStoreSelector((state) => state.bots);
   const groups = useStoreSelector((state) => state.groups);
+  // #10229: before the store is hydrated an empty list is not yet an answer;
+  // the column says it is loading instead of "no conversations yet".
+  const hydrated = useStoreSelector((state) => state.hydrated === true);
   const now = useRelativeNow();
   const [range, setRange] = useState<Range>("latest");
   const [expanded, setExpanded] = useState(false);
@@ -305,7 +308,8 @@ function ConversationHistory({ library, showAll }: { library: boolean; showAll: 
         <ConversationRow entry={entry} bots={bots} groups={groups} now={now} />
       </VirtualRow>;
     })}
-    {!visible.length && <p className="px-3 py-2 text-sm text-sidebar-ink-secondary">{entries.length ? t("sidebar.places.emptyPeriod") : t("sidebar.places.empty")}</p>}
+    {!visible.length && !hydrated && <p data-places-loading="" className="px-3 py-2 text-sm text-sidebar-ink-secondary">{t("botPanel.loading")}</p>}
+    {!visible.length && hydrated && <p className="px-3 py-2 text-sm text-sidebar-ink-secondary">{entries.length ? t("sidebar.places.emptyPeriod") : t("sidebar.places.empty")}</p>}
     {!full && matches.length > 3 && <button type="button" data-recent-view-all="" aria-expanded={expanded} className={placeRowClass(false, false)}
       onClick={() => setExpanded(!expanded)}>
       <ChevronDown size={16} className={expanded ? "rotate-180" : undefined} /><span className="text-sm">{expanded ? t("sidebar.places.less") : t("sidebar.places.more")}</span>

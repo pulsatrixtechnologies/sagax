@@ -30,7 +30,7 @@ import { createBotsMessagesQueueSteerRoutes } from "../routes/bots-messages-queu
 import { createCredentialVaultInternalRoutes } from "../routes/credential-vault-internal.ts";
 import { dispatchInternalRoutes } from "../routes/internal-route.ts";
 import { PASS } from "../routes/table.ts";
-import { queueSteeredMessage } from "../turns/steer-queue.ts";
+import { cancelSteeredMessage, queueSteeredMessage } from "../turns/steer-queue.ts";
 import { storedTurnSpeaker } from "../turns/thread-speakers.ts";
 import { createPrepareClaimStartTurn } from "../turns/start-turn-prepare-claim.ts";
 import { CredentialVault } from "../vault/credential-vault.ts";
@@ -582,27 +582,38 @@ describe("what confines the turn besides its own trigger still does", () => {
     }
   });
 
-  it("a queued line steered into the turn is read by its own marks", async () => {
-    for (const [marks, status] of [[{}, 200], [{ confined: true as const }, 403]] as const) {
-      const s = server();
-      const threadId = `t-steer-${status}`;
-      await s.wake(s.createRoutine(ADA).id, threadId);
-      const queued = queueSteeredMessage(BOT, threadId, "The report is ready.", { unattended: true, peerAsk: { botId: "bot-b", name: "Atlas", unattended: true }, ...marks });
-      expect((await s.askSecret(threadId)).status, "it still waits").toBe(200);
-      const bot = { id: BOT, threadId, busy: true };
-      const json = vi.fn();
-      // the real route; the turn under way runs confined, so any line may join it (botmailConfined.mayJoin)
-      await createBotsMessagesQueueSteerRoutes({
-        requirePinnedClientThread: () => {}, requestedTaskBot: () => bot, clearUnattended: () => {}, drainQueuedSends: () => {},
-        store: { projectBotForTask: () => bot, taskByThread: () => ({}), appendMessage: s.writes, setTaskAskedAt: () => {} },
-        runningTurnInstance: () => ({ adapter: { capabilities: { queueing: true }, steer: async () => "steered" } }),
-        botmailConfined: { mayJoin: () => true }, handoffs: { current: () => undefined, steered: () => {} },
-      })({ method: "POST", path: `/api/bots/${BOT}/queue/${queued.id}/steer`, auth: { kind: "session" }, readBody: async () => ({ threadId }), json } as never);
-      expect(json.mock.calls[0]![2]).toMatchObject({ steered: true });
-      const asked = await s.askSecret(threadId);
-      if (status === 403) expect(asked).toEqual(s.REFUSED);
-      else expect(asked.status).toBe(200);
-    }
+  it.each([
+    ["steered", {}, 200, 200], ["steered", { confined: true as const }, 403, 403], ["indeterminate", { confined: true as const }, 403, 403],
+    // the engine lost its answer
+    ["lost", { confined: true as const }, 403, 403],
+    // the engine did not take the words: they wait again, and nothing of them is left on the turn
+    ["refused", { confined: true as const }, 403, 200], ["refused", {}, 200, 200],
+  ] as const)("a queued line steered into the turn is read by its own marks, from before the engine answers (%s %o)", async (outcome, marks, during, status) => {
+    const s = server();
+    const threadId = `t-steer-${outcome}-${during}`;
+    await s.wake(s.createRoutine(ADA).id, threadId);
+    const queued = queueSteeredMessage(BOT, threadId, "The report is ready.", { unattended: true, peerAsk: { botId: "bot-b", name: "Atlas", unattended: true }, ...marks });
+    expect((await s.askSecret(threadId)).status, "it still waits").toBe(200);
+    const bot = { id: BOT, threadId, busy: true };
+    const json = vi.fn();
+    const askedMeanwhile: unknown[] = [];
+    // the engine acts on the words, then says what became of them
+    const steer = async () => {
+      askedMeanwhile.push(await s.askSecret(threadId));
+      if (outcome === "lost") throw new Error("no answer");
+      return outcome;
+    };
+    // the real route; the turn under way runs confined, so any line may join it (botmailConfined.mayJoin)
+    await createBotsMessagesQueueSteerRoutes({
+      requirePinnedClientThread: () => {}, requestedTaskBot: () => bot, clearUnattended: () => {}, drainQueuedSends: () => {},
+      store: { projectBotForTask: () => bot, taskByThread: () => ({}), appendMessage: s.writes, setTaskAskedAt: () => {} },
+      runningTurnInstance: () => ({ adapter: { capabilities: { queueing: true }, steer } }),
+      botmailConfined: { mayJoin: () => true, joining: s.botmailConfined.joining }, handoffs: { current: () => undefined, steered: () => {} },
+    })({ method: "POST", path: `/api/bots/${BOT}/queue/${queued.id}/steer`, auth: { kind: "session" }, readBody: async () => ({ threadId }), json } as never);
+    expect(json.mock.calls[0]![2]).toMatchObject(outcome === "refused" ? { queued: true } : { steered: true });
+    expect(askedMeanwhile, "before the engine answers").toEqual([during === 403 ? s.REFUSED : expect.objectContaining({ status: 200 })]);
+    expect(await s.askSecret(threadId), "after").toEqual(status === 403 ? s.REFUSED : expect.objectContaining({ status: 200 }));
+    expect(cancelSteeredMessage(BOT, queued.id, threadId), "still queued").toBe(outcome === "refused");
   });
 
   it("a run set off by a confined one, and a turn whose opening line cannot be read", async () => {
@@ -942,21 +953,17 @@ describe("any change by anyone but the creator ends the access, whatever the fie
   it("the bot's routine tool names who the routine runs as, and what it applies on its own has no author, on every kind of change", async () => {
     const { createRoutineTurnSubmit } = await import("./routine-turn-submit.ts");
     const seen: Array<Record<string, unknown>> = [];
-    const submit = (over: Partial<{ privateThreads: boolean; group: unknown; start: string; speaker: unknown }>) => {
+    const submit = (person: string, organization = true) => {
       createRoutineTurnSubmit({ submit: (args: Record<string, unknown>) => { seen.push(args); return {} as never; } } as never, {
-        privateThreads: () => over.privateThreads ?? true,
-        groupByThread: () => over.group,
-        turnStartFor: () => (over.start ?? "person") as never,
-        speaker: () => ("speaker" in over ? over.speaker : { origin: "person", principalId: ` ${ADA.toUpperCase()} ` }) as never,
-      })({ threadId: "t1", actorPrincipalId: BO });
+        organization: () => organization, bot: () => ({ id: BOT }), turnPerson: { of: () => person },
+      })({ threadId: "t1", botId: BOT, actorPrincipalId: BO });
       return seen.at(-1)!.actorPrincipalId;
     };
-    // a one-to-one conversation, a turn a person started: the person it runs as
-    expect(submit({})).toBe(ADA);
-    // never the caller's own word, and nobody for any other turn
-    for (const other of [{ start: "routine" }, { start: "peer" }, { group: {} }, { privateThreads: false }, { speaker: { origin: "owner-routine", principalId: ADA } }, { speaker: undefined }]) {
-      expect(submit(other), JSON.stringify(other)).toBeUndefined();
-    }
+    // the person the turn works for (server/people/turn-person.ts), never the caller's own word
+    expect(submit(ADA)).toBe(ADA);
+    // nobody known, or a server with no accounts: nobody
+    expect(submit("")).toBeUndefined();
+    expect(submit(ADA, false)).toBeUndefined();
     const requests = source("routine-requests.ts");
     // the change the bot applies on its own has no author, whatever the turn and the action
     expect(requests).toContain('        through: "bot",\n        ...(background ? { background } : {}),');
@@ -1307,7 +1314,10 @@ describe("the wiring this file copies", () => {
   });
 
   it("the route gate asks the secrets verdict for the calling turn, and so do the three uses wired outside the routes", () => {
-    expect(read("../request-pipeline/run-internal.ts")).toContain("host.botmailConfined.secrets?.(internalCapability.threadId, internalCapability.generation) !== false");
+    // read before any route runs, and refused there
+    expect(read("../request-pipeline/run-internal.ts")).toContain("const confined = confinedInternalCall(host, internalCapability, path, method);\n    if (confined.refusal) {\n      json(res, 403, confined.refusal);\n      return true;");
+    expect(read("../request-pipeline/unproven-action.ts")).toContain("const { threadId, generation, kind } = capability;");
+    expect(read("../request-pipeline/unproven-action.ts")).toContain("if (refusal && (secret ? host.botmailConfined.secrets?.(threadId, generation) !== false : !asksInApp)) {");
     const index = read("../index.ts");
     // command variables, for the person whose keys they are, and the turn each caller names
     expect(index).toContain("return confinedSecretUses.commandVariables(botId, threadId, principalId, turn);");
@@ -1434,7 +1444,7 @@ describe("the three uses outside the secret routes answer the calling turn, neve
     expect(own.requestPurchase(buy("https://other.example.test/pay")).ok).toBe(true);
     expect(s.vault.pendingPurchases(ADA)).toHaveLength(1);
     // a bot in Full access keeps Full in a turn a trigger confines (the stored level is not lowered) ...
-    const level = (stored: "full" | "auto") => turnApprovalLevel({ level: stored, orgDeniesFull: false, memberOwned: false, memberLevelAllowed: true, guest: false, mail: true, peerInitiated: false, engineRuns: () => true });
+    const level = (stored: "full" | "auto") => turnApprovalLevel({ level: stored, orgDeniesFull: false, memberOwned: false, memberLevelAllowed: true, guest: false, mail: true, unproven: false, peerInitiated: false, engineRuns: () => true });
     expect(level("full")).toBe("full");
     expect(level("auto")).toBe("ask");
     // ... so its purchase is approved at once under Full access, on any site, with no card to answer

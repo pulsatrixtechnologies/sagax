@@ -38,6 +38,7 @@ import {
   type XPostStatus,
   type XPostView,
 } from "../../shared/x-post";
+import { OutsideImage } from "./OutsideImage";
 import { useCopyFeedback } from "./rich-ui";
 
 const POLL_MS = 2_000;
@@ -201,7 +202,7 @@ function XMediaView({ media }: { media: XMedia[] }) {
         return (
           <div key={`${item.url}-${index}`} className={cn("relative bg-[var(--x-line)]", media.length === 1 ? "aspect-[16/9]" : tall ? "row-span-2 aspect-[4/5]" : "aspect-[16/9]")}>
             {direct ? (
-              <img src={shown} alt={item.alt ?? (item.type === "photo" ? t("rich.x.photo") : t("rich.x.video"))} loading="lazy" className="size-full object-cover" />
+              <OutsideImage src={shown} alt={item.alt ?? (item.type === "photo" ? t("rich.x.photo") : t("rich.x.video"))} loading="lazy" className="size-full object-cover" />
             ) : (
               <button
                 type="button"

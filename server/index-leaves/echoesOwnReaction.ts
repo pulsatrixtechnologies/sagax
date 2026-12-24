@@ -13,7 +13,7 @@ function echoesOwnReaction(threadId: string, botId: string, text: string) {
   if (!placed || placed.at < (host.turnStartedAt.get(threadId) ?? Number.POSITIVE_INFINITY)) return false;
   const soloBot = host.store.groupByThread(threadId) ? null : host.store.botByThread(threadId)?.id ?? null;
   // the message the bot is answering: the newest chat line it did not write
-  const answered = host.store.activePath(threadId).findLast((message) => message.kind === "text" && (message.role === "user" ? null : message.from?.botId ?? soloBot) !== botId);
+  const answered = host.store.activePath(threadId).findLast((message) => message.kind === "text" && (message.role !== "bot" ? null : message.from?.botId ?? soloBot) !== botId);
   if (!answered || answered.id !== placed.messageId) return false;
   const mine = reactionsBy(normalizeReactions(answered.reactions, host.legacyReactionUser()), botReactionActorId(botId));
   if (!mine.includes(placed.emoji)) return false;

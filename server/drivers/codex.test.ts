@@ -716,6 +716,19 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     expect(owner.calls.find((call) => call.method === "turn/start")?.params).not.toHaveProperty("environments");
   });
 
+  it("a text's turn runs in the sandbox that only reads, asking for the rest, and its search opens no live page", async () => {
+    await create();
+    const dump = join(scratch, "dump.json");
+    process.env.FAKE_CODEX_DUMP = dump;
+    await instance.adapter.sendTurn({ threadId: "t-text", text: "tidy up", system: "You are Testy.", model: "gpt-5.6-sol", approvalMode: "ask", callLine: true, asksEach: true });
+    await recorder.until((e) => e.type === "turn.completed");
+    const seen = JSON.parse(readFileSync(dump, "utf8")) as { argv: string[]; calls: Array<{ method: string; params: any }> };
+    expect(seen.calls.find((call) => call.method === "thread/start")?.params).toMatchObject({ approvalPolicy: "on-request", approvalsReviewer: "user", sandbox: "read-only" });
+    expect(seen.calls.find((call) => call.method === "turn/start")?.params).toMatchObject({ approvalPolicy: "on-request", sandboxPolicy: { type: "readOnly" } });
+    expect(seen.argv).toContain('web_search="cached"');
+    expect(seen.argv, "it keeps its shell").not.toContain("features.shell_tool=false");
+  });
+
   it("refuses a guest's turn when Codex did not take the shell-off overrides", async () => {
     await create({ environment: { FAKE_CODEX_IGNORE_FEATURES: "1" } });
     const dump = join(scratch, "dump.json");

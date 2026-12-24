@@ -413,7 +413,7 @@ final class Session: ObservableObject {
     /// The captures: the pinned card opens on this item (`-waiting-cards-item`).
     var previewPinnedAt: Int?
     /// `GET /voice/status` per bot, kept a minute (voiceModeStatus).
-    private var voiceStatusCache: [String: (status: VoiceModeStatus, at: Date)] = [:]
+    private var voiceStatusCache: [String: (status: VoiceModeStatus, choice: String?, at: Date)] = [:]
     /// Why the last voice status could not be read (voiceModeStatus).
     private(set) var voiceStatusError: String?
     /// The live client, for the Settings sheet's own reads and writes
@@ -517,7 +517,19 @@ final class Session: ObservableObject {
 
     /// The exact route the current client will use for a credential write.
     var phoneCredentialTransportIsProtected: Bool {
-        client?.connection.activeEndpoint?.protectsCredentials == true
+        client?.connection.dialsProtectedRoute == true
+    }
+
+    /// How completing this pairing for secret cards last ended (SecureEntry.swift).
+    @Published private(set) var secureEntryUpgrade: SecureEntryUpgrade = .running
+    private var secureEntryTask: Task<Void, Never>?
+
+    /// What a waiting secret card can offer on this phone now.
+    func secretCardEntry(_ secret: SecretRequestCardData) -> SecretCardEntry {
+        SecretCardEntry.of(
+            secret, connection: connection,
+            routeIsProtected: phoneCredentialTransportIsProtected, upgrade: secureEntryUpgrade
+        )
     }
 
     private struct AttachmentDraftKey: Hashable {
@@ -1940,6 +1952,9 @@ final class Session: ObservableObject {
 
     private func resetCredentialEntry() {
         credentialEntryResetGeneration &+= 1
+        secureEntryTask?.cancel()
+        secureEntryTask = nil
+        if secureEntryUpgrade != .running { secureEntryUpgrade = .running }
     }
 
     private var lingerTask: UIBackgroundTaskIdentifier = .invalid
@@ -2277,7 +2292,7 @@ final class Session: ObservableObject {
         endpointRefreshTask?.cancel()
         endpointRefreshTask = Task { [weak self] in
             do {
-                let metadata = try await sourceClient.connectionMetadata()
+                let (metadata, insideTailnet) = try await sourceClient.connectionMetadata()
                 try Task.checkCancellation()
                 guard let self,
                       self.connection?.id == connectionID,
@@ -2286,6 +2301,7 @@ final class Session: ObservableObject {
                 else { return }
 
                 updated.reconcile(metadata)
+                if let entry = metadata.secureEntry { updated.adopt(entry, insideTailnet: insideTailnet) }
                 self.persistActiveConnection(updated)
 
                 // Keep the currently live route first until this stream ends.
@@ -2302,6 +2318,41 @@ final class Session: ObservableObject {
             } catch {
                 log.debug("endpoint refresh unavailable: \(error.localizedDescription, privacy: .public)")
             }
+        }
+    }
+
+    /// A secret card is on screen and this pairing has no credential key: ask
+    /// the computer for it over its Tailscale address, the route in use first,
+    /// then any other one the person agreed to. Nothing to scan, nothing to
+    /// confirm. One try at a time; coming back to the card tries again.
+    func completeSecureEntry() {
+        guard !isDemo, let connection, !connection.pairedWithServer, !connection.hasSecureEntry,
+              let token, status == .live, secureEntryTask == nil
+        else { return }
+        let connectionID = connection.id
+        let live = client?.connection.activeEndpoint?.url
+        let all = connection.secureEntryRoutes
+        let routes = all.filter { $0.url == live } + all.filter { $0.url != live }
+        guard !routes.isEmpty else {
+            secureEntryUpgrade = .untrustedRoute
+            return
+        }
+        secureEntryUpgrade = .running
+        secureEntryTask = Task { [weak self] in
+            var outcome = SecureEntryUpgrade.untrustedRoute
+            for route in routes {
+                let asking = CompanionClient(connection: connection.dialing(route), token: token, requestTimeout: 8)
+                guard let answer = try? await asking.connectionMetadata(), answer.insideTailnet else { continue }
+                guard let entry = answer.metadata.secureEntry else { outcome = .notOffered; continue }
+                guard let self, !Task.isCancelled, self.connection?.id == connectionID, var updated = self.connection else { break }
+                updated.adopt(entry, insideTailnet: true)
+                self.persistActiveConnection(updated)
+                break
+            }
+            // Cancelled: the connection changed, and its own try owns the state.
+            guard let self, !Task.isCancelled else { return }
+            self.secureEntryTask = nil
+            self.secureEntryUpgrade = outcome
         }
     }
 
@@ -2898,7 +2949,7 @@ final class Session: ObservableObject {
               let target = secret.target,
               let requestKey = secret.requestKey
         else { throw PhoneSecretError.unavailable }
-        guard client.connection.activeEndpoint?.protectsCredentials == true else {
+        guard client.connection.dialsProtectedRoute else {
             throw PhoneSecretError.insecureTransport
         }
 
@@ -3009,6 +3060,30 @@ final class Session: ObservableObject {
         ].joined(separator: "\u{0}")
     }
 
+    /// On a phone paired with a server itself: the requests that save the
+    /// value there, built before anything is sent so the card can clear its
+    /// field at once.
+    func prepareServerSecret(
+        _ value: String, chat: Chat, message: Message, secret: SecretRequestCardData
+    ) throws -> [URLRequest] {
+        guard let client else { throw APIError.transport("This computer is offline.") }
+        guard secretCardEntry(secret) == .server, let target = secret.target else { throw PhoneSecretError.insecureTransport }
+        return try client.secretCardSaveRequests(
+            botId: credentialBotID(chat: chat, message: message), messageId: message.id,
+            threadId: chat.threadId, target: target, value: value
+        )
+    }
+
+    func saveServerSecret(_ requests: [URLRequest]) async throws {
+        guard let client else { throw APIError.transport("This computer is offline.") }
+        do {
+            try await client.saveSecretCard(requests)
+        } catch let error as APIError where error.isUnauthorized {
+            handleUnauthorized()
+            throw error
+        }
+    }
+
     /// Send one already-sealed operation. A retry deliberately reuses the
     /// same HPKE envelope; the desktop derives its idempotency key from these
     /// bytes, so a lost response cannot cause a second provider save.
@@ -3021,7 +3096,7 @@ final class Session: ObservableObject {
               let publicKey = connection.secretPublicKey,
               (try? PhoneSecretCrypto.publicKeyId(publicKey)) == prepared.envelope.keyId
         else { throw PhoneSecretError.unavailable }
-        guard client.connection.activeEndpoint?.protectsCredentials == true else {
+        guard client.connection.dialsProtectedRoute else {
             throw PhoneSecretError.insecureTransport
         }
 
@@ -3415,10 +3490,9 @@ final class Session: ObservableObject {
         try? await client?.image(threadId: threadId, messageId: messageId)
     }
 
+    /// The address of something on the person's own server, never on another.
     func absoluteAPIURL(path: String) -> URL? {
-        guard let base = client?.connection.baseURL else { return nil }
-        let normalized = path.hasPrefix("/") ? path : "/\(path)"
-        return URL(string: normalized, relativeTo: base)?.absoluteURL
+        client?.connection.baseURL.flatMap { ServerAddress.url(path: path, base: $0) }
     }
 
     // claude.ai artifact cards (#2018): the person's own session, never another account.
@@ -3920,10 +3994,14 @@ final class Session: ObservableObject {
     /// when the server could not be asked (`voiceStatusError` says why).
     func voiceModeStatus(botId: String) async -> VoiceModeStatus? {
         guard let client, !isDemo else { return nil }
-        if let cached = voiceStatusCache[botId], Date().timeIntervalSince(cached.at) < 60 { return cached.status }
+        // the answer is about the choice it was asked with: a new one asks again
+        let choice = { UserDefaults.standard.string(forKey: VoiceModeSettings.storageKey).flatMap { $0.isEmpty ? nil : $0 } }
+        if let cached = voiceStatusCache[botId], cached.choice == choice(), Date().timeIntervalSince(cached.at) < 60 { return cached.status }
+        await VoicePreferenceSync.reconcile(client)
+        let asked = choice()
         do {
-            let status = try await client.voiceModeStatus(botId: botId)
-            voiceStatusCache[botId] = (status, Date())
+            let status = try await client.voiceModeStatus(botId: botId, settings: asked.map { VoiceModeSettings.decode($0) })
+            voiceStatusCache[botId] = (status, asked, Date())
             voiceStatusError = nil
             return status
         } catch {

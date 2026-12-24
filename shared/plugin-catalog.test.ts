@@ -21,4 +21,11 @@ describe("plugin catalog", () => {
     expect(pluginCatalogSchema.safeParse({ version: 1, plugins: [{ ...entry, command: "npx" }] }).success).toBe(false);
     expect(pluginCatalogSchema.safeParse({ version: 1, plugins: [entry, entry] }).success).toBe(false);
   });
+
+  it("offers Hindsight as a sign-in with the person's own account", () => {
+    const hindsight = PLUGIN_CATALOG.find((plugin) => plugin.id === "hindsight");
+    // The catalog only installs oauth and no-auth entries, and the address
+    // names no memory bank: the sign-in alone decides what is reached.
+    expect(hindsight).toMatchObject({ auth: "oauth", transport: "http", url: "https://api.hindsight.ai/mcp" });
+  });
 });

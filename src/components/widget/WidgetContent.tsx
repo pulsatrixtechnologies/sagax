@@ -5,6 +5,7 @@ import { ImageOff, RotateCcw } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { widgetNumber, widgetString, type WidgetNode } from "../../../shared/widget";
+import { OutsideImage } from "../OutsideImage";
 import { useWidgetForm } from "./WidgetControls";
 import type { WidgetWhere } from "./widget-where";
 import { BADGE_DOT, BADGE_INK, BADGE_SIZE, BADGE_SOLID, boxStyle } from "./widget-style";
@@ -84,8 +85,9 @@ export function WidgetImage({ node, where }: { node: WidgetNode; where: WidgetWh
     );
   }
   return (
-    <img
+    <OutsideImage
       key={attempt}
+      sizing="natural"
       src={src}
       alt={alt ?? ""}
       onError={() => setFailedSrc(src)}

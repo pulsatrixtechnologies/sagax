@@ -233,7 +233,10 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   useEffect(() => {
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const dialog = dialogRef.current;
-    dialog?.focus();
+    // The sheet is still translated off to the side on the first frames.
+    // A bare focus() scrolls the page to chase it (phone width: the whole
+    // viewport; desktop: a few dozen pixels), then the scroll snaps back.
+    dialog?.focus({ preventScroll: true });
 
     const onKey = (event: KeyboardEvent) => {
       // A dialog opened from inside this one (the routine editor, a skill
@@ -261,7 +264,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
-      previousFocus?.focus();
+      previousFocus?.focus({ preventScroll: true });
     };
   }, [dispatch]);
 

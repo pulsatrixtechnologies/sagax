@@ -47,7 +47,9 @@ public struct TranscriptScrollGeometry: Equatable, Sendable {
 /// The height of a lazy stack is partly estimates: while the reader scrolls
 /// up, it can drop by a screen or two in one step, which puts the end above
 /// them for an instant. The reader did not go there: read as an arrival, it
-/// hid the jump button and the transcript took itself for followed.
+/// hid the jump button and the transcript took itself for followed. Nobody
+/// arrives while moving up; an end that is still there once everything stands
+/// still is looked at again by `BottomFollow`.
 public struct TranscriptEndArrival: Sendable {
     private var last: (offsetY: CGFloat, contentHeight: CGFloat)?
     private var movingUp = false
@@ -60,8 +62,7 @@ public struct TranscriptEndArrival: Sendable {
         if sameHeight, let last, last.offsetY != geometry.offsetY { movingUp = geometry.offsetY < last.offsetY }
         last = (geometry.offsetY, geometry.contentHeight)
         let visibleBottom = geometry.offsetY + geometry.boundsHeight - geometry.insetBottom
-        guard geometry.contentHeight - visibleBottom <= threshold else { return false }
-        return sameHeight || !movingUp
+        return !movingUp && geometry.contentHeight - visibleBottom <= threshold
     }
 }
 

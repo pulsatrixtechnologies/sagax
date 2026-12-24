@@ -98,6 +98,7 @@ final class TranscriptScrollPinTests: XCTestCase {
         XCTAssertFalse(at(2644.3, 4823))
         XCTAssertFalse(at(2640.7, 4823))
         XCTAssertFalse(at(2640.7, 3364), "the end came up, the reader did not go down")
+        XCTAssertFalse(at(2632.2, 3364), "one more step up before SwiftUI moves the offset")
         XCTAssertFalse(at(1152.3, 3364))
         XCTAssertFalse(at(1120.7, 3364))
         // scrolling down to the end is one, also when its last rows take their real height

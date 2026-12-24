@@ -68,7 +68,7 @@ final class BottomFollow: ObservableObject {
         observations.append(view.observe(\.contentOffset, options: [.new]) { [weak self] scroll, _ in
             MainActor.assumeIsolated {
                 self?.check(scroll)
-                Self.rescueBlank(scroll)
+                self?.rescueBlank(scroll)
             }
         })
         // LazyVStack grows contentSize as rows appear. While following, pin
@@ -80,7 +80,8 @@ final class BottomFollow: ObservableObject {
                 self?.restoreAfterSizeChange(scroll)
                 // drawn rows shorter than their estimates can leave the
                 // offset past the content without the offset moving
-                Self.rescueBlank(scroll)
+                self?.rescueBlank(scroll)
+                self?.lookAgainOnceStill(scroll)
             }
         })
         // The keyboard, a strip above the message bar or a rotation changes
@@ -164,10 +165,32 @@ final class BottomFollow: ObservableObject {
 
     /// The at-end check of `onScroll`: reaching the end re-arms the follow.
     private func check(_ scroll: UIScrollView) {
-        if arrival.reachesEnd(Self.geometry(scroll), within: Self.threshold), !following, !held { following = true }
+        let arrived = arrival.reachesEnd(Self.geometry(scroll), within: Self.threshold)
+        guard !following, !held else { return }
+        if arrived { following = true } else { lookAgainOnceStill(scroll) }
     }
 
     private var arrival = TranscriptEndArrival()
+    private var stillCheck: Task<Void, Never>?
+
+    /// The end came to the reader, who had scrolled up a little and touches
+    /// nothing: an earlier message got shorter (a card folded, a picture that
+    /// did not load). `check` cannot tell it from a falling estimate, which
+    /// SwiftUI corrects within a frame or two; an end still under the reader
+    /// once the transcript stands still is the end.
+    private func lookAgainOnceStill(_ scroll: UIScrollView) {
+        guard !following, !held, stillCheck == nil, distance(scroll) <= Self.threshold else { return }
+        stillCheck = Task { [weak self, weak scroll] in
+            var seen: TranscriptScrollGeometry?
+            while let self, let scroll, !self.following, !self.held, self.distance(scroll) <= Self.threshold {
+                let now = Self.geometry(scroll)
+                if now == seen, !Self.userScrolling(scroll) { self.following = true; break }
+                seen = now
+                try? await Task.sleep(nanoseconds: 150_000_000)
+            }
+            self?.stillCheck = nil
+        }
+    }
 
     /// A short transcript is pinned too: SwiftUI bottom aligns it with a top
     /// inset, and its resting offset is `-inset.top` (#3992).
@@ -183,11 +206,31 @@ final class BottomFollow: ObservableObject {
     /// A scroll to the bottom computed on a lazy stack's estimated row
     /// heights can leave the offset past the content: nothing of the
     /// transcript on screen (#3992). Bring it back to the nearest resting
-    /// offset, following or not.
-    private static func rescueBlank(_ scroll: UIScrollView) {
-        if let y = TranscriptScrollPin.blankRescueOffset(geometry(scroll), userScrolling: userScrolling(scroll)) {
-            scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: false)
+    /// offset, following or not. Where SwiftUI anchors the end, only once its
+    /// layout pass is over, and if it left the screen blank: moved inside the
+    /// pass, the offset would be one more answer in it (`endAnchored`).
+    private func rescueBlank(_ scroll: UIScrollView) {
+        guard Self.blankRescue(scroll) != nil else { return }
+        guard endAnchored else { Self.bringBack(scroll); return }
+        guard !rescueWaits else { return }
+        rescueWaits = true
+        DispatchQueue.main.async { [weak self, weak scroll] in
+            MainActor.assumeIsolated {
+                self?.rescueWaits = false
+                if let scroll { Self.bringBack(scroll) }
+            }
         }
+    }
+
+    private var rescueWaits = false
+
+    private static func blankRescue(_ scroll: UIScrollView) -> CGFloat? {
+        TranscriptScrollPin.blankRescueOffset(geometry(scroll), userScrolling: userScrolling(scroll))
+    }
+
+    private static func bringBack(_ scroll: UIScrollView) {
+        guard let y = blankRescue(scroll) else { return }
+        scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: false)
     }
 
     private static func geometry(_ scroll: UIScrollView) -> TranscriptScrollGeometry {

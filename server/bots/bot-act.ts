@@ -7,8 +7,9 @@ import { createHash } from "node:crypto";
 import type { ActTarget, TurnFacts } from "../../shared/bot-act.ts";
 import { BOT_ACT_HANDED } from "../../shared/agent-tool-headers.ts";
 import { actMessageTarget, actorForTurn, decideBotAct, screenLineRoute, summaryOf } from "../../shared/bot-act.ts";
-import type { ConfinedBy } from "../../shared/confined-by.ts";
+import type { WorkSource } from "../../shared/line-provenance.ts";
 import { botActClasses } from "../../shared/step-up.ts";
+import { unprovenSource } from "../messages/written-by.ts";
 import { BOT_PLUGIN_READ_MAX, pluginAnswerKind, shapePluginAnswer } from "./bot-plugins-answer.ts";
 
 /** 2026-10-19 ("Toujours permettre" on every card): what "Always allow"
@@ -67,7 +68,7 @@ type LiveSession = { id: string; scopes: Array<"admin" | "client"> };
 type CardState = { messageId: string; answered?: string; dismissed?: boolean; expired?: boolean };
 
 /** Whose words the turn that asks answers: what a line it writes in the person's name is kept with (Message.provenance). */
-type Writes = typeof BOT_ACT_HANDED | ConfinedBy;
+type Writes = typeof BOT_ACT_HANDED | WorkSource;
 
 type Pending = {
   /** Read as the act was asked: the card may be answered long after that turn. */
@@ -115,8 +116,8 @@ export type BotActDeps = {
    * line goes through as before; the runtime only never takes it as the
    * person's own answer to a parked question. */
   markActSend?: (sendId: string) => void;
-  /** The verdict of the turn under way there, when it does not answer the person's own words (botmailConfined.writes). */
-  writes?: (threadId: string) => ConfinedBy | undefined;
+  /** Where the work of the turn under way there comes from, when it does not answer the person's own words (botmailConfined.writes). */
+  writes?: (threadId: string) => WorkSource | undefined;
   operatorAudience: () => string;
   sessionForPerson: (personKey: string) => LiveSession | null;
   /** #3091: the scopes a signed-out person holds by their organization role
@@ -129,14 +130,14 @@ export type BotActDeps = {
    * change's card (the card's step-up covered `classes`). */
   performRoute: (actor: PerformActor, target: Extract<ActTarget, { kind: "route" }>, confirmed?: { personKey: string | null; classes: readonly string[]; primary?: { botId: string; botName: string; messageId: string } }, maxChars?: number, writes?: Writes) => Promise<{ status: number; text: string }>;
   broadcastUi: (audience: string, command: string, input: Record<string, unknown>) => void;
-  postCard: (input: { threadId: string; botId: string; botName: string; botColor: string; requestId: string; summary: string; target: ActTarget; rule?: ActRuleCandidate }) => { messageId: string };
+  postCard: (input: { threadId: string; botId: string; botName: string; botColor: string; requestId: string; summary: string; target: ActTarget; /** its summary says it whole: a setting's change */ planned?: true; rule?: ActRuleCandidate }) => { messageId: string };
   /** 2026-10-19: the person's saved Always allow that answers this act now
    * (their own rule for this bot, no security key of theirs protecting the
    * change's classes), or null. */
   actRule?: (input: { person: string | null; botId: string; threadId: string; candidate: ActRuleCandidate; classes: readonly string[] }) => { id: string } | null;
   /** What Always allow keeps when the turn answers a line nothing proves the sender of: that very change, and nothing
    * wider (approvals/unproven-rule.ts). The candidate itself on any other turn. */
-  narrowRule?: (threadId: string, candidate: ActRuleCandidate, target: ActTarget) => ActRuleCandidate;
+  narrowRule?: (threadId: string, candidate: ActRuleCandidate, target: ActTarget, planned: boolean) => ActRuleCandidate;
   /** Save the person's Always allow from an act card. Null, or the refusal. */
   saveActRule?: (input: { person: string | null; botId: string; candidate: ActRuleCandidate }) => { status: number; error: string } | null;
   /** A route or screen command in plain words for a rule (names, never ids). */
@@ -270,7 +271,7 @@ export function createBotActService(deps: BotActDeps): BotActService {
       // its Always allow is offered too: the person's own rule for this bot,
       // bound to the exact value (actRuleCandidate, settings-actions.ts), so
       // the bot never replays a different change unasked.
-      const plannedRule = input.plan.noRule ? undefined : narrowed(input.threadId, input.plan.rule ?? actRuleCandidate(input.target, input.plan.stepUpClasses, describeOf), input.target);
+      const plannedRule = input.plan.noRule ? undefined : narrowed(input.threadId, input.plan.rule ?? actRuleCandidate(input.target, input.plan.stepUpClasses, describeOf), input.target, true);
       const allowedBy = plannedRule ? ruleFor(performActor, input.botId, input.threadId, plannedRule, input.plan.stepUpClasses) : null;
       if (allowedBy) {
         const planned = { personKey: performActor.kind === "person" ? performActor.personKey : null, classes: [] as string[] };
@@ -295,6 +296,8 @@ export function createBotActService(deps: BotActDeps): BotActService {
       if (!decision.ok) return refuse(decision.status, decision.error + (decision.status === 403 ? RETRY_NOTE : ""));
       const writes = writesOf(input.threadId);
       if (decision.effect === "run") return run(performActor, decision.target, writes, undefined, undefined, undefined, true);
+      // refused before a card is drawn: her yes could not make it go through
+      if (writes !== BOT_ACT_HANDED && unprovenSource(writes) && pressesOnly(decision.target)) return refuse(400, `This turn answers a text or a call, and a line it sends in the person's name is words only: no button is pressed for them.${RETRY_NOTE}`);
       const classes = actClassesOf(decision.target);
       const candidate = narrowed(input.threadId, actRuleCandidate(decision.target, classes, describeOf), decision.target);
       const allowedBy = candidate ? ruleFor(performActor, input.botId, input.threadId, candidate, classes) : null;
@@ -369,8 +372,8 @@ export function createBotActService(deps: BotActDeps): BotActService {
     return deps.describeAct ? deps.describeAct(target) : summaryOf(target);
   }
 
-  function narrowed(threadId: string, candidate: ActRuleCandidate | undefined, target: ActTarget): ActRuleCandidate | undefined {
-    return candidate && deps.narrowRule ? deps.narrowRule(threadId, candidate, target) : candidate;
+  function narrowed(threadId: string, candidate: ActRuleCandidate | undefined, target: ActTarget, planned = false): ActRuleCandidate | undefined {
+    return candidate && deps.narrowRule ? deps.narrowRule(threadId, candidate, target, planned) : candidate;
   }
 
   function ruleFor(actor: PerformActor, botId: string, threadId: string, candidate: ActRuleCandidate, classes: readonly string[]): { id: string } | null {
@@ -401,6 +404,7 @@ export function createBotActService(deps: BotActDeps): BotActService {
       requestId,
       summary,
       target,
+      ...(planned ? { planned: true as const } : {}),
       ...(rule ? { rule } : {}),
     });
     pending.set(requestId, {
@@ -499,6 +503,9 @@ function replayActor(
   }
   return { error: "Only the owner can allow this.", status: 403 };
 }
+
+/** A message that presses a button of the app instead of saying something. */
+const pressesOnly = (target: ActTarget): boolean => target.kind === "route" && actMessageTarget(target) !== null && Boolean((target.body as { widgetAction?: unknown } | undefined)?.widgetAction);
 
 /** The step-up classes of a raw act (shared/step-up.ts botActClasses),
  * mirrored here so the rule check sees the same classes the card's Allow

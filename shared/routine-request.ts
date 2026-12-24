@@ -1,3 +1,4 @@
+import type { WorkSource } from "./line-provenance.ts";
 import type { EffortLevel } from "./model-selection.ts";
 /**
  * Durable payload carried by a chat routine confirmation card.
@@ -161,6 +162,8 @@ export interface RoutineRequestSnapshot extends RoutineRequestDefinition {
   resultsThreadId?: string;
   /** Its runs read none of the bot's saved secrets (server/routines/routine-origin.ts): the routine an Undo puts back reads none either. */
   withoutSecrets?: true;
+  /** Whose words its instructions were, when not the person's: an Undo gives that back too. */
+  madeFrom?: WorkSource;
   /** Whom it ran as, on a server several people share: an Undo gives it back to them. */
   runAs?: string;
 }
@@ -202,6 +205,9 @@ export interface RoutineRequestCardData {
    * a screen offers Confirm only once the whole request was in view, and the
    * server takes the person's own answer only with `shown` sent back. */
   reviewFirst?: true;
+  /** What the turn that asks for it answers, when that is not the person's own words: the routine it makes keeps it
+   * (server/messages/work-source.ts). */
+  madeFrom?: WorkSource;
 }
 
 /** The print a screen sends back once the whole request was in view, for a

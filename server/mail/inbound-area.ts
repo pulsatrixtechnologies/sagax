@@ -101,7 +101,7 @@ const inboundMail = createBotInboundMailRoute({
     const run = host().routines!.enqueueWebhook({
       webhookId,
       webhookName: routine.name,
-      prompt: botmailTaggedPrompt(routine.prompt, event, now, dedupeKey),
+      prompt: botmailTaggedPrompt(routine.prompt, event, now, dedupeKey), own: routine.prompt,
       botId: routine.botId,
       runOn: routine.runOn,
       deliveryId: dedupeKey,
@@ -200,7 +200,7 @@ const publicReception = new PublicReceptionTurns({
   start: async ({ botId, threadId, person, prompt, settled }) => {
     let refused = false;
     await host().startTurn(botId, prompt, {
-      threadId, cardContinuation: true, speaker: { origin: "person", principalId: person },
+      threadId, cardContinuation: true, provenance: "unproven", speaker: { origin: "person", principalId: person },
       onDispatchError: () => { refused = true; },
       onTurnSettled: settled,
     });

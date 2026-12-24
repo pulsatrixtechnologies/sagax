@@ -4,8 +4,7 @@
 
 /** On every request the server makes for a bot (performBotActRoute). It only ever narrows what a request may do, so it
  * needs no secret: a caller that adds it restricts itself. On a bot's own `act` its value says what the turn that asks
- * answers: BOT_ACT_HANDED, the person's own words; `unproven:<source>` (shared/confined-by.ts), a request that nothing
- * proves is theirs. */
+ * answers: BOT_ACT_HANDED, the person's own words; else where it comes from (WorkSource, shared/line-provenance.ts). */
 export const BOT_ACT_ROUTE_HEADER = "x-sagax-bot-act";
 export const BOT_ACT_HANDED = "handed";
 

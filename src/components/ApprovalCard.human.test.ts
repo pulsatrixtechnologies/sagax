@@ -49,6 +49,14 @@ describe("human approval card", () => {
     expect(toolApprovalView(card as never, "Nimbus").title).toContain("dire ceci au bot Quill en ton nom");
   });
 
+  it("anything else a bot would do in the person's name reads the same way", () => {
+    const view = (target: Record<string, unknown>) => toolApprovalView({ ...ask("s", "agents__sagax_act", JSON.stringify({ prompt: "Tidy up.", target })).card!, subtitle: "Tidy up." } as never, "Nimbus");
+    expect(view({ routine: "Night work", does: "create" })).toMatchObject({ title: "Nimbus wants to create the routine “Night work”", summary: "Tidy up." });
+    expect(view({ room: "Office", goal: true }).title).toBe("Nimbus wants to start this goal in Office in your name");
+    setLocale("fr");
+    expect(view({ what: "PATCH bots › Quill" }).title).toContain("faire ceci en ton nom : PATCH bots › Quill");
+  });
+
   it("never names Sagax's own server as a product: no 'Computer select dans Sagax Computer' (prod 0.5.27)", () => {
     setLocale("fr");
     expect(toolLabel("sagax-computer__computer_select")).not.toMatch(/Sagax Computer/);

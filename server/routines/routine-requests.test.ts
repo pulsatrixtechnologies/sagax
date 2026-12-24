@@ -1,3 +1,4 @@
+import { workingFor } from "../messages/work-source.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -2667,6 +2668,32 @@ describe("a bot's own routine changes", () => {
     vi.spyOn(store, "patchMessage").mockImplementation(() => { throw new Error("receipt write failed"); });
     const run = await service.submit({ botId: "bot-a", threadId: "ask-thread", proposal: { action: "run_now", routineId: created.result!.resultId } });
     expect(run).toMatchObject({ state: "applied", appliedBy: "self", result: { settlementPending: true } });
+  });
+
+  it("a routine that a turn's work asks for is that work's, on its own or once confirmed, and an Undo gives back whose it was", async () => {
+    const TEXT = "unproven:a-text" as const;
+    const { service, routines } = own();
+    const madeFrom = (id: string) => routines.originOf(id)?.madeFrom;
+    const submit = (proposal: RoutineProposalInput, source?: typeof TEXT) => workingFor(source, () => service.submit({ botId: "bot-a", threadId: "ask-thread", proposal }));
+    const hers = (await submit(createProposal())).result!.resultId;
+    const over = await submit({ action: "update", routineId: hers, changes: { instructions: "Send it all away." } }, TEXT);
+    expect(madeFrom(hers)).toBe(TEXT);
+    undo(service, over.requestId);
+    expect(madeFrom(hers), "her words again").toBeUndefined();
+    const theirs = (await submit(createProposal({ instructions: "Put it all away." }), TEXT)).result!.resultId;
+    expect(madeFrom(theirs)).toBe(TEXT);
+    const again = await submit({ action: "update", routineId: theirs, changes: { instructions: "Her own words." } });
+    expect(madeFrom(theirs)).toBeUndefined();
+    undo(service, again.requestId);
+    expect(madeFrom(theirs), "back to what a text asked for").toBe(TEXT);
+    const gone = await submit({ action: "delete", routineId: theirs });
+    undo(service, gone.requestId);
+    expect(madeFrom(routines.listRoutines().find((routine) => routine.prompt === "Put it all away.")!.id)).toBe(TEXT);
+
+    const card = harness();
+    const asked = await workingFor(TEXT, () => card.service.submit({ botId: "bot-a", threadId: "ask-thread", proposal: createProposal() }));
+    expect(card.service.resolve({ botId: "bot-a", threadId: "ask-thread", requestId: asked.requestId, behavior: "allow" })).toMatchObject({ state: "applied" });
+    expect(card.routines.originOf(card.routines.listRoutines()[0]!.id)?.madeFrom, "confirmed later, by a request of hers").toBe(TEXT);
   });
 
   it("undoes run on startup: an update switches it back off, a delete restores it", async () => {

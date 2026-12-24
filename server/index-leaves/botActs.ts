@@ -1,7 +1,7 @@
 // @ts-nocheck
 /** botActs (#1388). Pure move from server/index.ts. */
 import { alwaysAllowHolds } from "../approvals/always-allow-holds.ts";
-import { sentLine } from "../approvals/aimed-answer.ts";
+import { actCard } from "../approvals/aimed-answer.ts";
 import { createBotActService } from "../bots/bot-act.ts";
 import { requiredScope, routePermissions } from "../auth/request-auth.ts";
 export type Host = Record<string, any>;
@@ -56,9 +56,9 @@ function botActs() {
       if (host.namesConfidentialThread(JSON.stringify(input))) return;
       host.broadcast({ kind: "bot-act", audience, action: command, ...(Object.keys(input).length ? { input } : {}) });
     },
-    postCard: ({ threadId, botId, botName, botColor, requestId, summary, target, rule }) => {
-      // a line it would write in the person's name: who reads it, and the words
-      const line = sentLine(host, threadId, botName, target);
+    postCard: ({ threadId, botId, botName, botColor, requestId, summary, target, planned, rule }) => {
+      // what it would do, in words; a setting's own card already says it (settings-actions.ts)
+      const line = planned ? null : actCard(host, threadId, botName, target);
       // a bot act's card, applied at Full by its route (selfApplyBlocked,
       // fullAccessForSource); full-access: proposal
       const message = host.store.appendMessage(threadId, {
@@ -81,8 +81,8 @@ function botActs() {
     // 2026-10-19 ("Toujours permettre" on every card): the person's own
     // rule for this bot, the very same setting or route (and value when it
     // is bound to one), while no security key of theirs protects the change
-    narrowRule: (threadId, candidate, target) => {
-      const exact = host.exactRule?.(threadId, { ...candidate, description: sentLine(host, threadId, undefined, target)?.rule ?? candidate.description }, target);
+    narrowRule: (threadId, candidate, target, planned) => {
+      const exact = host.exactRule?.(threadId, planned ? candidate : { ...candidate, description: actCard(host, threadId, undefined, target).rule }, target);
       return exact?.from === "unproven" ? exact : candidate;
     },
     actRule: ({ person, botId, threadId, candidate, classes }) => {

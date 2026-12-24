@@ -178,6 +178,17 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   `ownWords` alone reads it. What `act` writes in the person's name takes it
   from the turn that asks (`botmailConfined.writes`, carried by the
   `x-sagax-bot-act` header). A line written before this is read by its marks.
+- What a turn makes that acts later (a routine it makes or rewrites, a wait, a
+  webhook, a subscription, a queued line, a scheduled message, a parallel task,
+  a room's goal) keeps where it comes from the same way, and gives it to what it
+  starts (`server/messages/work-source.ts`; `SAVED` in the guard above lists
+  them). A routine is the person's again once they save its instructions.
+- A line that also carries what came in from outside keeps the person's part
+  apart (`message.own`): a routine's instructions, beside what the event that
+  started it says. `personsText` is what a quote is looked for in. An event that
+  does not say which part is theirs has none (`enqueueWebhook`).
+- The card of `act` says what will happen, for every route and screen command
+  (`actCard` in `server/approvals/aimed-answer.ts`).
 - A turn no gesture of the person started follows what set it off, and
   `botmailConfined.setOff({ threadId, runs, messages, confined })` is the one
   place that decides: the bot's wake on a failed run, the incident report to

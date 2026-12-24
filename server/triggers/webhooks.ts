@@ -7,6 +7,7 @@ import { z } from "zod";
 
 import { writeFileAtomic } from "../atomic.ts";
 import { DATA_DIR } from "../config.ts";
+import { keptSource, startsFrom, storedWorkSource, workSource } from "../messages/work-source.ts";
 import type { RoutineRunOn } from "../../shared/routines.ts";
 import { NEWER_SOURCE_TYPES, webhookForApp } from "../../shared/webhooks.ts";
 import { parseJson, schemaIssue, type JsonValue } from "../schema.ts";
@@ -128,7 +129,7 @@ export interface WebhookManagerOptions {
     /** Set when this webhook belongs to a routine: the run is that routine's. */
     routineId?: string;
     /** Reuse this webhook's previous run conversation when true. */
-    sameConversation?: boolean; /** what woke it confines the run */ confined?: TriggerDelivery["confined"];
+    sameConversation?: boolean; /** what woke it confines the run */ confined?: TriggerDelivery["confined"]; /** the part of `prompt` that is the person's own words */ own?: string; provenance?: "unproven";
   }) => { id: string };
   cancelQueued?: (webhookId: string, message: string) => void;
   pendingRuns?: (webhookId: string) => number;
@@ -362,7 +363,7 @@ const storedWebhookSchema = z.object({
   /** Poller position (IMAP UID), no credential. */
   pollerCursor: pollerCursorSchema.optional().catch(undefined),
   /** Set when a routine owns this trigger. Absent on a webhook created on its own. */
-  routineId: z.string().min(1).optional(),
+  routineId: z.string().min(1).optional(), /** whose words its instructions are, when not the person's */ madeFrom: storedWorkSource,
 });
 const deliveryReceiptSchema = z.object({
   key: z.string().min(1),
@@ -596,7 +597,7 @@ function parseTriggerPatch(value: JsonValue): Partial<WebhookTriggerInput> {
 }
 
 function publicTrigger(trigger: StoredWebhookTrigger, credentialsSet?: (id: string) => boolean): WebhookTrigger {
-  const { secretHash: _secretHash, pendingToken, tokenLast4, signingSecret, graphSubscription: _graph, pollerCursor: _cursor, ...safe } = trigger;
+  const { secretHash: _secretHash, pendingToken, tokenLast4, signingSecret, graphSubscription: _graph, pollerCursor: _cursor, madeFrom: _madeFrom, ...safe } = trigger;
   return {
     ...safe,
     ...(trigger.source?.poller && credentialsSet ? { pollerCredentialsSet: credentialsSet(trigger.id) } : {}),
@@ -1007,7 +1008,7 @@ export class WebhookManager {
       tokenLast4: secret.slice(-4),
       createdAt: now,
       updatedAt: now,
-      deliveryCount: 0,
+      deliveryCount: 0, ...(workSource() ? { madeFrom: workSource() } : {}),
     };
     // A typed source: the owner may paste the provider's secret; a source
     // whose secret Sagax makes gets one now, handed back once.
@@ -1058,7 +1059,7 @@ export class WebhookManager {
     // means a new trigger, never a silent switch of the signature scheme.
     if ((trigger.source?.type ?? null) !== (clean.source?.type ?? null)) fail(400, "The source of a trigger cannot change; create a new trigger");
     const scopeBefore = pollerScope(trigger.source?.poller);
-    Object.assign(trigger, clean, { updatedAt: this.now() });
+    Object.assign(trigger, clean, { updatedAt: this.now(), madeFrom: workSource() ? (clean.prompt !== trigger.prompt ? keptSource(workSource(), trigger.madeFrom) : trigger.madeFrom) : patch.prompt === undefined ? trigger.madeFrom : undefined });
     if (trigger.source) {
       // Another server, mailbox or user: the old position means nothing there.
       if (pollerScope(trigger.source.poller) !== scopeBefore) delete trigger.pollerCursor;
@@ -1616,13 +1617,12 @@ export class WebhookManager {
       return { deliveryId, duplicate: false };
     }
     const run = this.options.enqueue({
-      webhookId: trigger.id,
-      webhookName,
+      webhookId: trigger.id, webhookName,
       prompt: eventPrompt(trigger, event, now, deliveryId, owned ? owned.prompt : undefined),
-      botId,
-      runOn,
-      deliveryId,
-      receivedAt: now,
+      // what the event carries is the sender's, a task it hands over included: only the instructions set here are the person's
+      own: (owned ? owned.prompt : trigger.prompt).trim(), ...startsFrom(owned ? undefined : trigger.madeFrom),
+      botId, runOn,
+      deliveryId, receivedAt: now,
       ...(owned ? { routineId: owned.id } : {}),
       ...(trigger.sameConversation ? { sameConversation: true } : {}), ...(event.confined ? { confined: event.confined } : {}),
     });

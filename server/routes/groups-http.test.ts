@@ -2,6 +2,7 @@
 // (#1388): /api/groups*, tasks, messages, leave, read, queue, interrupt.
 // Auth gate already ran; these tests cover PASS, permission refusals, and
 // happy paths with fake deps.
+import { BOT_ACT_ROUTE_HEADER } from "../../shared/agent-tool-headers.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { describe, expect, it, vi } from "vitest";
 
@@ -163,7 +164,7 @@ function baseDeps(over: Partial<GroupsHttpDeps> = {}): GroupsHttpDeps {
 
 function call(
   deps: GroupsHttpDeps,
-  opts: { method?: string; path?: string; auth?: RequestAuth; body?: unknown; query?: string } = {},
+  opts: { method?: string; path?: string; auth?: RequestAuth; body?: unknown; query?: string; headers?: Record<string, string> } = {},
 ) {
   const sent: Sent[] = [];
   const path = opts.path ?? "/api/groups";
@@ -171,7 +172,7 @@ function call(
   const route = createGroupsHttpRoutes(deps);
   return (async () => {
     const out = await route({
-      req: { headers: {} } as IncomingMessage,
+      req: { headers: opts.headers ?? {} } as IncomingMessage,
       res: {} as ServerResponse,
       url,
       path: url.pathname,
@@ -357,6 +358,14 @@ describe("createGroupsHttpRoutes", () => {
     expect(groupEngineCommandRoute).not.toHaveBeenCalled();
     expect((startGroupTurn.mock.calls as unknown[][])[0]!.at(-1)).toMatchObject({ unproven: true, provenance: "unproven" });
     expect((startGroupTurn.mock.calls as unknown[][])[0]!.at(-1)).not.toHaveProperty("typed");
+  });
+
+  it("a goal that a bot starts in the person's name, once they allowed it, starts and keeps whose words it is", async () => {
+    const startGroupTurn = vi.fn(() => ({ id: "m-out", role: "user", kind: "text", text: "hello" } as never));
+    const sent = await call(baseDeps({ startGroupTurn }), { method: "POST", path: "/api/groups/g1/messages", headers: { [BOT_ACT_ROUTE_HEADER]: "unproven:text-a" }, body: { text: "Ship it.", mode: "goal" } });
+    expect(sent.sent?.status).toBe(202);
+    expect((startGroupTurn.mock.calls as unknown[][])[0]![4]).toBe("goal");
+    expect((startGroupTurn.mock.calls as unknown[][])[0]!.at(-1)).toMatchObject({ unproven: true, unprovenBy: "text-a", provenance: "unproven" });
   });
 
   it("interrupts the room via stopGroupThreads", async () => {

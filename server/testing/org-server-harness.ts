@@ -24,7 +24,7 @@ export interface OrgServer {
   home: string;
   /** Everything the server printed so far. */
   log(): string;
-  api(method: string, path: string, auth?: Auth, body?: unknown): Promise<ApiAnswer>;
+  api(method: string, path: string, auth?: Auth, body?: unknown, more?: Record<string, string>): Promise<ApiAnswer>;
   signIn(user: FakeOidcUser, options?: { fresh?: boolean; authTimeAgoSeconds?: number; previous?: Auth }): Promise<Auth>;
   /** Stop (SIGTERM: a clean deploy stop; SIGKILL: out of memory, a stop that outran its grace) and start again. */
   restart(signal: "SIGTERM" | "SIGKILL"): Promise<void>;
@@ -99,8 +99,8 @@ export async function startOrgServer(options: { user: FakeOidcUser; refreshAfter
     child = null;
   };
 
-  const api = async (method: string, path: string, auth?: Auth, body?: unknown): Promise<ApiAnswer> => {
-    const headers: Record<string, string> = {};
+  const api = async (method: string, path: string, auth?: Auth, body?: unknown, more: Record<string, string> = {}): Promise<ApiAnswer> => {
+    const headers: Record<string, string> = { ...more };
     if (auth?.cookie) headers.cookie = auth.cookie;
     if (body !== undefined) {
       headers["content-type"] = "application/json";

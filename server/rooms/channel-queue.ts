@@ -259,7 +259,7 @@ export function headChannelGroup(items: readonly ChannelQueueItem[]): ChannelQue
 function coalesceIdentity(item: ChannelQueueItem): string {
   if (item.via === "api") return `api:${item.id}`;
   // a line nothing proves the sender of never joins the person's own words
-  if (item.unproven) return `unproven:${item.id}`;
+  if (item.unproven || item.provenance === "unproven") return `unproven:${item.id}`;
   if (item.mode !== "chat") return `mode:${item.mode}:${item.id}`;
   if (item.sender) return `person:${item.sender.id ?? item.sender.name}`;
   return "person:local";

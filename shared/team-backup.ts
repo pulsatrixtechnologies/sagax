@@ -1,3 +1,4 @@
+import { isWorkSource, type WorkSource } from "./line-provenance.ts";
 import { z } from "zod";
 import { MASCOT_COLOR_NAMES } from "./mascot-colors.ts";
 
@@ -134,6 +135,8 @@ const backupSchema = z.object({
     runOn: z.enum(["maus", "cloud"]), schedule,
     durationMinutes: z.number().finite().positive(),
     timeoutMinutes: z.number().int().min(5).max(240).optional(),
+    /** Whose words it is, when not the person's (WorkSource); one that cannot be read is no one's. */
+    madeFrom: z.custom<WorkSource>(isWorkSource).optional().catch("unproven"),
   })).max(2_000),
 });
 

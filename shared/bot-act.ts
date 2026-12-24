@@ -126,10 +126,33 @@ export function actMessageText(target: ActTarget): string | undefined {
   return typeof text === "string" && text.trim() ? text : undefined;
 }
 
-/** The same line, sent by this server instead of the person's open windows: a window sends it as its own, and says
- * nothing of the request it comes from. */
+/** What such an act does to a routine, by its route or by the screen command that sends the same request; null when it is
+ * about none. */
+export function actRoutine(target: ActTarget): { does: "create" | "update" | "delete" | "run"; id?: string; fields: Record<string, unknown> } | null {
+  const fields = (value: unknown) => plainObject(value) ? value : {};
+  if (target.kind === "ui") {
+    const { input, patch, routineId } = target.input as { input?: unknown; patch?: unknown; routineId?: string };
+    if (target.command === "createRoutine") return { does: "create", fields: fields(input) };
+    if (target.command === "updateRoutine") return { does: "update", id: routineId, fields: fields(patch) };
+    if (target.command === "deleteRoutine") return { does: "delete", id: routineId, fields: {} };
+    return target.command === "runRoutine" ? { does: "run", id: routineId, fields: {} } : null;
+  }
+  const at = /^\/api\/routines(?:\/([\w-]+)(\/run)?)?$/.exec(target.path.split("?")[0] ?? "");
+  const does = !at ? undefined : ({ POST: at[2] ? "run" : at[1] ? undefined : "create", PATCH: at[1] && !at[2] ? "update" : undefined, DELETE: at[1] && !at[2] ? "delete" : undefined } as const)[target.method.toUpperCase() as "POST"];
+  return does ? { does, ...(at![1] ? { id: at![1] } : {}), fields: fields(target.body) } : null;
+}
+
+/** The same request, sent by this server instead of the person's open windows: a window sends a line or a routine as
+ * its own, and says nothing of the request it comes from. */
 export function screenLineRoute(target: ActTarget): ActTarget {
-  if (target.kind !== "ui" || !actMessageTarget(target)) return target;
+  if (target.kind !== "ui") return target;
+  const routine = actRoutine(target);
+  if (routine) {
+    const path = `/api/routines${routine.id ? `/${encodeURIComponent(routine.id)}` : ""}${routine.does === "run" ? "/run" : ""}`;
+    const method = { create: "POST", run: "POST", update: "PATCH", delete: "DELETE" }[routine.does];
+    return { kind: "route", method, path, ...(routine.does === "delete" ? {} : { body: routine.fields }) };
+  }
+  if (!actMessageTarget(target)) return target;
   const { botId, groupId, messageId, text, sendId, replyToId, threadId, mode, busyMode } = target.input as Record<string, string | undefined>;
   const at = (id: string | undefined) => encodeURIComponent(id ?? "");
   const line = { text, sendId, replyToId, threadId };
@@ -234,6 +257,9 @@ const COMMANDS: Record<string, CommandSpec> = {
   // keys the settings registry names (DEVICE_PREFERENCE_KEYS)
   setPreference: { write: true, fields: { key: "s", value: "S" } },
 };
+
+/** The screen commands that change something, for what must hold of every one (approvals/aimed-answer.test.ts). */
+export const WRITING_COMMANDS: readonly string[] = Object.entries(COMMANDS).filter(([, spec]) => spec.write).map(([name]) => name);
 
 /** Screen or button the desktop app already dispatches. Unknown names and
  * internal frames are null, which the route refuses. Callbacks are dropped. */

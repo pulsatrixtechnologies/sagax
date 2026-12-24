@@ -30,6 +30,12 @@ export const APPROVAL_EN: Readonly<Record<string, string>> = Object.freeze({
   "approval.answer.confidential": "A request in a confidential conversation. Open that conversation to read it.",
   "approval.sent.bot": "say this to {bot} in your name",
   "approval.sent.room": "say this in {room} in your name",
+  "approval.sent.goal": "start this goal in {room} in your name",
+  "approval.act.routine.create": "create the routine “{name}”",
+  "approval.act.routine.update": "change the routine “{name}”",
+  "approval.act.routine.delete": "delete the routine “{name}”",
+  "approval.act.routine.run": "run the routine “{name}” now",
+  "approval.act.other": "do this in your name: {what}",
   "approval.answer.unclear": "A text or a call asks to answer an approval, but it is not clear which one. Nothing was approved or denied: answer it yourself in the app.",
   "approval.card.allowTo": "Allow {name} to {action}?",
   "question.card.title": "Your bot has a question",
@@ -619,14 +625,20 @@ function recipientsOf(args: Record<string, unknown> | undefined, words: Approval
   return words.t("approval.summary.to", { who });
 }
 
+const ROUTINE_ACTS: ReadonlySet<string> = new Set(["create", "update", "delete", "run"]);
 const ANSWERS: Readonly<Record<string, string>> = {
   allow: "allow", always_allow: "always", always_allow_this: "always", deny: "deny", always_deny: "alwaysDeny", answer: "reply", cancel: "cancel",
 };
-/** The answer to another bot's card that a text asked for: which bot, and what the answer does; or a line that a bot
- * would write in the person's name, and who reads it (server/approvals/aimed-answer.ts). */
+/** The answer to another bot's card that a text asked for: which bot, and what the answer does; or what a bot would do in
+ * the person's name, and to what (server/approvals/aimed-answer.ts). */
 function answerPhrase(tool: string, args: Record<string, unknown> | undefined, words: ApprovalWords): string | undefined {
-  const { bot, room } = (tool === "sagax_approvals" || tool === "sagax_act" ? args?.target as { bot?: unknown; room?: unknown } | undefined : undefined) ?? {};
-  if (tool === "sagax_act") return typeof bot === "string" ? words.t("approval.sent.bot", { bot }) : typeof room === "string" ? words.t("approval.sent.room", { room }) : undefined;
+  const { bot, room, goal, routine, does: act, what } = (tool === "sagax_approvals" || tool === "sagax_act" ? args?.target as Record<string, unknown> | undefined : undefined) ?? {};
+  if (tool === "sagax_act") {
+    if (typeof bot === "string") return words.t("approval.sent.bot", { bot });
+    if (typeof room === "string") return words.t(goal === true ? "approval.sent.goal" : "approval.sent.room", { room });
+    if (typeof routine === "string" && typeof act === "string" && ROUTINE_ACTS.has(act)) return words.t(`approval.act.routine.${act}`, { name: routine });
+    return typeof what === "string" ? words.t("approval.act.other", { what }) : undefined;
+  }
   const does = typeof args?.decision === "string" && Object.hasOwn(ANSWERS, args.decision) ? ANSWERS[args.decision] : undefined;
   return typeof bot === "string" && does ? words.t(`approval.answer.${does}`, { bot }) : undefined;
 }

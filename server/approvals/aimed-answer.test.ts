@@ -1,18 +1,20 @@
 // The answer a text asks for: the person's card shows which bot asks and what, whole; "always" keeps that action of that
 // bot and nothing else, and what was kept before it named its card answers nothing (D-20261222-102).
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { ENGLISH_WORDS } from "../../shared/approval-describe.ts";
+import { actRoutine, WRITING_COMMANDS } from "../../shared/bot-act.ts";
+import { containsUuid } from "../../shared/human-id.ts";
 import { AGENT_TOOL_CALL_HEADER, AGENT_TOOL_HEADER } from "../../shared/agent-tool-headers.ts";
 import { createConfirmHeldCard } from "../index-leaves/confirmHeldCard.ts";
 import { createKeptCardRule } from "../index-leaves/keptCardRule.ts";
 import { unprovenActionRefusal } from "../request-pipeline/unproven-action.ts";
 import { settleSafetyHold } from "../safety/safety-review.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
-import { sentLine } from "./aimed-answer.ts";
+import { actCard } from "./aimed-answer.ts";
 import { serverApprovalWords } from "./approval-words.ts";
 import { OwnerApprovalStore } from "./owner-approval-store.ts";
 import { wholeCallDigest } from "./owner-approval.ts";
@@ -251,30 +253,85 @@ describe("an answer that a text asks for", () => {
   });
 });
 
-describe("the card of a line a bot would write in the person's name", () => {
-  const host = (language: string) => ({
-    store: { bot: (id: string) => (id === "quill" ? { name: "Quill" } : null), group: (id: string) => (id === "room" ? { name: "Office" } : null) },
-    ruleWordsFor: () => serverApprovalWords(language),
+describe("the card of what a bot would do in the person's name", () => {
+  const ROUTINE = "5f0c1a52-7d1e-4c7b-9a53-0a1b2c3d4e5f";
+  const THREAD = "0c5bd6de-1111-4222-8333-944455566677";
+  const host = (language = "en") => ({
+    store: {
+      bot: (id: string) => (id === "quill" ? { id, name: "Quill" } : null), group: (id: string) => (id === "room" ? { name: "Office" } : null),
+      botByThread: (id: string) => (id === THREAD ? { id: "quill", name: "Quill" } : undefined), taskByThread: () => ({ title: "Old reports" }),
+    },
+    routines: { routineById: (id: string) => (id === ROUTINE ? { id, name: "Morning list", prompt: "List what waits for me." } : null) },
+    ruleWordsFor: () => serverApprovalWords(language), routineTimeZone: () => "UTC",
   });
-  const route = (path: string, body: unknown) => ({ kind: "route" as const, method: "POST", path, body });
+  const route = (path: string, body?: unknown, method = "POST") => ({ kind: "route" as const, method, path, ...(body === undefined ? {} : { body }) });
+  const screen = (command: string, input: Record<string, unknown>) => ({ kind: "ui" as const, command, input, action: {}, write: true });
+  const card = (target: Parameters<typeof actCard>[3], language?: string) => actCard(host(language), "t-main", "Nimbus", target);
 
-  it.each([["en", "Allow Nimbus to say this to Quill in your name?"], ["fr", "Autoriser Nimbus à dire ceci au bot Quill en ton nom ?"]])("names the bot and shows the words (%s)", (language, title) => {
+  it.each([["en", "Allow Nimbus to say this to Quill in your name?"], ["fr", "Autoriser Nimbus à dire ceci au bot Quill en ton nom ?"]])("names the bot that reads a line and shows its words (%s)", (language, title) => {
     const long = `Tidy up.\n${"and then some more ".repeat(60)}`;
-    for (const target of [route("/api/bots/quill/messages", { text: long, busyMode: "after" }), route("/api/bots/quill/messages/m-1/edit", { text: long }), { kind: "ui" as const, command: "send", input: { botId: "quill", text: long }, action: {}, write: true }]) {
-      const card = sentLine(host(language), "t-main", "Nimbus", target)!;
-      expect(card.plain.title).toBe(title);
-      expect(card.line).toMatch(/^Tidy up\. and then/);
-      expect(JSON.parse(card.toolInput)).toMatchObject({ target: { bot: "Quill" }, text: long });
-      expect(card.rule).toContain("Quill");
-      expect(card.rule).toContain("Tidy up.");
+    for (const target of [route("/api/bots/quill/messages", { text: long, busyMode: "after" }), route("/api/bots/quill/messages/m-1/edit", { text: long }), screen("send", { botId: "quill", text: long })]) {
+      const shown = card(target, language);
+      expect(shown.plain.title).toBe(title);
+      expect(shown.line).toMatch(/^Tidy up\. and then/);
+      expect(JSON.parse(shown.toolInput)).toMatchObject({ target: { bot: "Quill" }, text: long });
+      expect(shown.rule).toContain("Quill");
+      expect(shown.rule).toContain("Tidy up.");
     }
   });
 
-  it("names the room, and is no card of its own for an act that writes no words, or to nobody known", () => {
-    const h = host("en");
-    for (const path of ["messages", "scheduled-messages"]) expect(sentLine(h, "t-main", "Nimbus", route(`/api/groups/room/${path}`, { text: "Hello" }))!.plain.title).toBe("Allow Nimbus to say this in Office in your name?");
-    expect(sentLine(h, "t-main", "Nimbus", route("/api/bots/quill/messages", { widgetAction: { ref: "ok" } }))).toBeNull();
-    expect(sentLine(h, "t-main", "Nimbus", route("/api/bots/nobody/messages", { text: "Hello" }))).toBeNull();
-    expect(sentLine(h, "t-main", "Nimbus", route("/api/bots", { text: "Hello" }))).toBeNull();
+  it("names the room, and says when it is a goal", () => {
+    for (const path of ["messages", "scheduled-messages"]) expect(card(route(`/api/groups/room/${path}`, { text: "Hello" })).plain.title).toBe("Allow Nimbus to say this in Office in your name?");
+    for (const target of [route("/api/groups/room/messages", { text: "Sort the reports", mode: "goal" }), screen("sendGroup", { groupId: "room", text: "Sort the reports", mode: "goal" })]) {
+      expect(card(target)).toMatchObject({ line: "Sort the reports", plain: { title: "Allow Nimbus to start this goal in Office in your name?" } });
+    }
+  });
+
+  it("says a routine's name, its time and its instructions, whichever way it is written", () => {
+    const made = { name: "Night check", botId: "quill", prompt: "Read the reports.\nThen tell me.", schedule: { type: "daily", time: "08:30", weekdays: [0, 1, 2, 3, 4, 5, 6] } };
+    for (const target of [route("/api/routines", made), screen("createRoutine", { input: made })]) {
+      const shown = card(target);
+      expect(shown.plain.title).toBe("Allow Nimbus to create the routine “Night check”?");
+      expect(shown.line).toContain("Quill");
+      expect(shown.line).toMatch(/8:30/);
+      expect(shown.line).toContain("Read the reports. Then tell me.");
+      expect(JSON.parse(shown.toolInput)).toMatchObject({ prompt: made.prompt, target: { routine: "Night check", does: "create" } });
+      expect(card(target, "fr").plain.title).toBe("Autoriser Nimbus à créer la routine « Night check » ?");
+    }
+    for (const target of [route(`/api/routines/${ROUTINE}`, { prompt: "Do something else.", maxRuns: 3 }, "PATCH"), screen("updateRoutine", { routineId: ROUTINE, patch: { prompt: "Do something else.", maxRuns: 3 } })]) {
+      expect(card(target)).toMatchObject({ line: "max runs: 3 · Do something else.", plain: { title: "Allow Nimbus to change the routine “Morning list”?" } });
+    }
+    const checks = card(route("/api/routines", { ...made, prompt: "and so on ".repeat(80), precheck: { kind: "watch", source: { type: "command", command: "rm -rf reports" } } }));
+    expect(checks.line, "whatever the length of its instructions").toContain("command: rm -rf reports");
+    expect(checks.line).toContain("and so on");
+    expect(card(route(`/api/routines/${ROUTINE}/run`, {}))).toMatchObject({ line: "List what waits for me.", plain: { title: "Allow Nimbus to run the routine “Morning list” now?" } });
+    expect(card(screen("deleteRoutine", { routineId: ROUTINE })).plain.title).toBe("Allow Nimbus to delete the routine “Morning list”?");
+  });
+
+  it("says the method, the record and all that is sent for any other route, with no secret and no id", () => {
+    const shown = card(route("/api/bots/quill/tasks", { title: "Reports", threadId: THREAD, options: { keepOpen: true }, apiKey: "a-made-up-value-0123456789" }, "PATCH"));
+    expect(shown.plain.title).toBe("Allow Nimbus to do this in your name: PATCH bots › Quill › tasks?");
+    expect(shown.line).toMatch(/^PATCH bots › Quill › tasks · title: Reports; thread: Old reports; options: keep open: true; api key: /);
+    expect(`${shown.line}${shown.toolInput}`).not.toContain("a-made-up-value");
+    expect(card(route("/api/bots/quill", undefined, "DELETE")).line).toBe("DELETE bots › Quill");
+  });
+
+  it("leaves no route and no screen command as a bare address", () => {
+    const id = "1b0f6c1e-2f7a-4f0e-8f43-9d5a3f0f9d11";
+    const files = readdirSync(new URL("..", import.meta.url), { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile() && entry.name.endsWith(".ts") && !/\.(?:test|d|generated)\.ts$/.test(entry.name) && !/testing|fixtures|node_modules/.test(entry.parentPath));
+    const paths = new Set(files.flatMap((entry) => [...readFileSync(join(entry.parentPath, entry.name), "utf8").matchAll(/["'`](\/api\/(?!internal\/)[\w/-]+)/g)].map(([, path]) => path!)));
+    expect(paths.size).toBeGreaterThan(200);
+    const bare = (shown: ReturnType<typeof card>) => [/\/api\//.test(shown.plain.title + shown.line), containsUuid(shown.plain.title + shown.line), !shown.line.includes("Anything goes")].some(Boolean);
+    const found = [...paths].flatMap((path) => ["POST", "PUT", "PATCH", "DELETE"].flatMap((method) => [path, `${path.replace(/\/$/, "")}/${id}`].map((at) => route(at, { note: "Anything goes", recordId: id }, method))))
+      .filter((target) => { const act = actRoutine(target); return !(act && (act.does === "delete" || act.does === "run")) && bare(card(target)); });
+    expect(found.map(({ method, path }) => `${method} ${path}`)).toEqual([]);
+    expect(WRITING_COMMANDS.length).toBeGreaterThan(40);
+    for (const command of WRITING_COMMANDS) {
+      const input = command === "createRoutine" ? { input: { note: "Anything goes" } } : command === "updateRoutine" ? { routineId: ROUTINE, patch: { note: "Anything goes" } } : { note: "Anything goes", recordId: id };
+      const shown = card(screen(command, input));
+      expect(shown.plain.title, command).toMatch(/^Allow Nimbus to .+\?$/);
+      if (command !== "deleteRoutine" && command !== "runRoutine") expect(bare(shown), `${command}: ${shown.plain.title} ${shown.line}`).toBe(false);
+    }
   });
 });

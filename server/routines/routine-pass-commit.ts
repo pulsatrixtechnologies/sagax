@@ -55,6 +55,8 @@ export type RoutinePassStartsDeps = {
   storedPrompt: (run: RoutineRun) => string | undefined;
   /** What the run is told to do, built from its routine's prompt: continuity, goal, problems, answers, files. */
   executionPrompt: (run: RoutineRun, prompt: string) => string;
+  /** The part of it that is the person's own words, and what Sagax says of them. */
+  ownPrompt: (run: RoutineRun, prompt: string) => string;
   /** The memory hook's note for this prompt ("" when there is no hook or nothing to say). */
   memoryNote: (run: RoutineRun, prompt: string) => Promise<string>;
   /** The engine this run wakes, remembered before its turn so a limit is blamed on it. */
@@ -160,6 +162,10 @@ async function dispatchStartedRun(deps: RoutinePassStartsDeps, start: RoutineSta
     if (askMemory && run.status !== "running") return;
     // #3322: same for a pause while the memory answered.
     if (deps.paused() && run.status === "running") { deps.requeueAfterPause(run); return; }
+    const text = withMemoryNote(run.target === "room-goal" ? prompt : deps.executionPrompt(run, prompt), memoryNote);
+    // what an event says comes from outside: its run says which words are the person's (enqueueWebhook), or none are
+    const own = run.own ?? (triggerSource === "webhook" || triggerSource === "proactive" ? "" : run.target === "room-goal" ? prompt : deps.ownPrompt(run, prompt));
+    if (own !== text) run.own = own;
     if (run.target === "room-goal") {
       if (!run.groupId || !hooks.startGoal) {
         deps.failThread(task.threadId, "Room goal routines are unavailable");
@@ -168,7 +174,7 @@ async function dispatchStartedRun(deps: RoutinePassStartsDeps, start: RoutineSta
       await deps.batch.around(() => hooks.startGoal!(
         run.groupId!,
         task.threadId,
-        withMemoryNote(prompt, memoryNote),
+        text,
         run.botId,
         run.id,
         (message) => deps.failThread(task.threadId, message),
@@ -178,7 +184,7 @@ async function dispatchStartedRun(deps: RoutinePassStartsDeps, start: RoutineSta
       await deps.batch.around(() => hooks.startTurn(
         run.botId,
         task.threadId,
-        withMemoryNote(deps.executionPrompt(run, prompt), memoryNote),
+        text,
         run.runOn ?? "maus",
         triggerSource,
         (message) => deps.failThread(task.threadId, message),

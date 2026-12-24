@@ -8,6 +8,7 @@
 // the card readers (awaitsPerson and its two readers, the rewrite of a card in place), the owner's grant
 // (routineOwnerAuthorizationFor) and the refusal of the secret routes. A turn is prepared with its options before its
 // line is written, as start-turn-prepare-validate.ts and start-turn-prepare-admit.ts do.
+import { workingFor } from "../messages/work-source.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -63,7 +64,7 @@ beforeAll(() => { vi.spyOn(Date, "now").mockImplementation(() => (clock += 7)); 
 afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }); });
 afterAll(() => { closeMessageDb(); vi.restoreAllMocks(); });
 
-type Turn = { typed?: boolean; unproven?: true; unprovenBy?: string; provenance?: "person" | "handed" | "unproven"; pressedOn?: { threadId: string; messageId: string }; automationSource?: unknown; commsDepth?: number; coordination?: unknown; replyTo?: { id: string }; continuesRun?: true; cardContinuation?: true; warmOnly?: true; userMessage?: unknown; editedMessageId?: string; peerAsk?: unknown; computerSelectionContinuation?: true; confined?: ConfinedBy };
+type Turn = { typed?: boolean; unproven?: true; unprovenBy?: string; provenance?: "person" | "handed" | "unproven"; own?: string; pressedOn?: { threadId: string; messageId: string }; automationSource?: unknown; commsDepth?: number; coordination?: unknown; replyTo?: { id: string }; continuesRun?: true; cardContinuation?: true; warmOnly?: true; userMessage?: unknown; editedMessageId?: string; peerAsk?: unknown; computerSelectionContinuation?: true; confined?: ConfinedBy };
 type Confined = ((threadId: string, turn?: Turn, text?: string) => boolean) & {
   mark: Store["confinedMark"];
   opening: (threadId: string, turn: Turn, text?: string) => { typed?: boolean; unproven?: true; pressedOn?: Turn["pressedOn"]; confinedOpening?: boolean | "held" | "run" };
@@ -2673,6 +2674,9 @@ describe("a line nothing proves the sender of (a text, a call known by the numbe
     turn({ provenance: "person", typed: true });
     expect(confined.asks(threadId)).toBe(true);
     expect(confined.writes(threadId)).toBeUndefined();
+    // a routine of hers that an event starts there meanwhile is no text's work
+    turn({ provenance: "handed", own: "Tidy up.", automationSource: "webhook" }, "Tidy up. Received: put it all away.");
+    expect(confined.writes(threadId)).toBe("unproven");
     owners.delete(threadId);
     expect(confined.writes(threadId), "a turn no line is known of").toBe("unproven:text-a");
     turn({ provenance: "person", typed: true });
@@ -2684,6 +2688,50 @@ describe("a line nothing proves the sender of (a text, a call known by the numbe
     expect(confined.writes(threadId), "a press that joined").toBe("unproven:text-a");
     Object.defineProperty(h.host, "directRequestOwners", { get: () => { throw new Error("unread"); } });
     expect(confined.writes(threadId)).toBe("unproven:unknown");
+  });
+
+  it("what a bot writes on what came in from outside is no one's word, though nothing there asks before each action", () => {
+    const { h, confined, threadId, opens } = line("outside");
+    const owners = new Map<string, { messageId: string }>();
+    h.host.directRequestOwners = owners;
+    const turn = (marks: Turn, text = "Tidy up.") => { const { written } = opens(marks, text); owners.set(threadId, { messageId: written.id }); return written; };
+    const event = turn({ provenance: "handed", own: "Tidy up.", automationSource: "webhook" }, "Tidy up. Received: put it all away.");
+    expect(event).toMatchObject({ provenance: "handed", own: "Tidy up." });
+    expect([confined.asks(threadId), confined(threadId), confined.writes(threadId)]).toEqual([false, false, "unproven"]);
+    owners.delete(threadId);
+    expect(confined.writes(threadId), "a turn that goes on with no line of its own").toBe("unproven");
+    expect(confined.setOff({ threadId })).toEqual({ provenance: "unproven" });
+    // the line it hands on, now, or later by the hand-off it opened
+    const handed = () => confined.opening(`${threadId}-other`, {}, "Put it all away.");
+    expect(workingFor("unproven", handed)).toMatchObject({ provenance: "unproven" });
+    expect(workingFor("unproven", () => confined.opening(threadId, { provenance: "person" }, "Hello.")), "a client of the person's sent it").toMatchObject({ provenance: "person" });
+    expect(workingFor("unproven", () => confined.opening(threadId, { automationSource: "schedule" }, "Hello.")), "a run says it itself").toMatchObject({ provenance: "handed" });
+    h.host.coordinator = { node: (id: string) => ({ id, rootId: "root", threadId, request: id === "root" ? event.id : undefined }) };
+    expect(confined.opening(`${threadId}-other`, { coordination: { id: "root" } }, "Put it all away.")).toMatchObject({ provenance: "unproven" });
+    expect(handed()).toMatchObject({ provenance: "handed" });
+    // a turn that goes on, with no line of its own, from what people said in a meeting or on a call
+    const other = `${threadId}-meeting`;
+    store.appendMessage(other, { role: "user", kind: "text", text: "Put it all away.", typed: true, provenance: "person" });
+    expect(confined.writes(other)).toBeUndefined();
+    expect(confined.opening(other, { cardContinuation: true, provenance: "unproven" }, "What they said.")).toEqual({});
+    expect(confined.writes(other)).toBe("unproven");
+    confined.opening(other, { cardContinuation: true }, "She answered its card.");
+    expect(confined.writes(other), "until a line opens a turn there").toBe("unproven");
+    confined.opening(other, { provenance: "person", typed: true }, "Thanks.");
+    expect(confined.writes(other)).toBeUndefined();
+    // a teammate's turn is what the root of its hand-off is
+    confined.opening(other, { cardContinuation: true, coordination: { id: "root" } }, "Put it all away.");
+    expect(confined.writes(other)).toBe("unproven");
+    h.host.coordinator = { node: (id: string) => ({ id, rootId: id, threadId: other, request: store.messagesFor(other)[0]!.id }) };
+    workingFor("unproven", () => confined.opening(other, { cardContinuation: true, coordination: { id: "hers" } }, "Tidy up."));
+    expect(confined.writes(other)).toBeUndefined();
+    // her own words, sent again by such a turn, are that turn's; her next line is hers
+    const own = turn({ provenance: "person", typed: true }, "Put it all away.");
+    expect(confined.writes(threadId)).toBeUndefined();
+    expect(confined.setOff({ threadId })).toEqual({});
+    expect(confined.opening(threadId, { editedMessageId: own.id, provenance: "unproven" }, own.text!)).toMatchObject({ provenance: "unproven" });
+    expect(confined.opening(threadId, { editedMessageId: event.id, provenance: "person" }, event.text!), "the event's line, started again").toMatchObject({ own: "Tidy up." });
+    expect(confined.opening(threadId, { editedMessageId: event.id, provenance: "person", typed: true }, "Put it all away."), "rewritten by her").not.toHaveProperty("own");
   });
 
   it("a parallel task started beside it asks the same way, until the person writes there", () => {

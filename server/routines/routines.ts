@@ -64,7 +64,8 @@ import { clipReadable, failureDetail, ROUTINE_STATUS_MARKER } from "../../shared
 import { stopCause } from "../drivers/engine-errors.ts";
 import { routineFailureText, routineRefusedStepsProblem, routineStepFailure, routineStepProblem } from "./routine-step-failure.ts";
 import { runHeldById } from "./routine-lookup.ts";
-import { adoptShownRoutine, noteRoutineApproval, routineAdoptionView, routineDefinitionPrint, routineOriginAtCreate, routineOriginView, routineRunDefinitions, watchRoutineWrite, withholdRoutineSecrets, type RoutineApprovalFacts, type RoutineWithheld, type RoutineWriteOrigin } from "./routine-origin.ts";
+import { startsFrom } from "../messages/work-source.ts";
+import { adoptShownRoutine, noteRoutineApproval, routineAdoptionView, routineDefinitionPrint, routineOriginAtCreate, routineOriginView, routineRunDefinitions, watchRoutineWrite, withholdRoutineSecrets, type RoutineApprovalFacts, type RoutineOrigin, type RoutineWithheld, type RoutineWriteOrigin } from "./routine-origin.ts";
 import {
   evaluateRoutinePrecheck,
   isCodePrecheck,
@@ -218,7 +219,7 @@ export interface Routine {
    * Absent: the target bot's owner (the coordinator for a room goal). */
   runAs?: string;
   /** Server-private, never on the wire: who created it, who else changed it, its definition as the creator left it, the request they last approved on a card, and the write out of the app since which its runs read no saved secret (server/routines/routine-origin.ts). */
-  createdBy?: string; changedBy?: string; registered?: string; approved?: string; withheld?: RoutineWithheld;
+  createdBy?: string; changedBy?: string; registered?: string; approved?: string; withheld?: RoutineWithheld; /** whose words its work is, when not the person's: its runs are so too */ madeFrom?: RoutineOrigin["madeFrom"];
   /** Slice 6: why the routine creates no runs until its person acts. */
   suspended?: RoutineSuspension;
   /** 2026-10-16: runs only while its person is there (server/routines/routine-away.ts).
@@ -1376,7 +1377,7 @@ export class RoutineManager {
     rowsHeld: () => this.pass.queued(),
     paused: () => this.paused,
     hooks: () => this.options,
-    storedPrompt: (run) => run.prompt ?? this.routines.find((routine) => routine.id === run.routineId)?.prompt,
+    storedPrompt: (run) => run.prompt ?? this.routines.find((routine) => routine.id === run.routineId)?.prompt, ownPrompt: (run, prompt) => composeExecutionPrompt(prompt, run.attachments, null, run.retried, undefined, this.goalBlockFor(run), this.problemsNote(run, true)),
     executionPrompt: (run, prompt) => composeExecutionPrompt(prompt, run.attachments, this.continuityCarry(run),
       run.retried, run.watchNote, this.goalBlockFor(run), this.problemsNote(run), this.answersNote(run)),
     memoryNote: (run, prompt) => this.memoryNote(run, prompt),
@@ -2106,15 +2107,15 @@ export class RoutineManager {
    * nothing, only its earlier problems. #4051: a run in the person's own
    * chat (a wait_until follow-up, a heartbeat) reads none of it either: its
    * prompt is saved there as the person's line, and its job is to answer
-   * them. */
-  private problemsNote(run: RoutineRun): string | undefined {
+   * them. `ruleOnly`: not the earlier problems, in the bot's words. */
+  private problemsNote(run: RoutineRun, ruleOnly = false): string | undefined {
     if (!routineReportsByStreak(run) || !this.inBackground(run)) return undefined;
     const earlier = this.problemStreakBefore(run).reverse()
       .map((entry) => ({ finishedAt: entry.finishedAt!, said: redactSecretsInText((entry.status === "completed" ? entry.problems : entry.error) ?? "") }));
     const told = this.problemToldAt(run);
     const said = [
       ...(this.options.postsEachResult?.(run) ? [] : [routineRepeatingRule(told)]),
-      ...(earlier.length ? [routineProblemStreakNote(earlier, told)] : []),
+      ...(earlier.length && !ruleOnly ? [routineProblemStreakNote(earlier, told)] : []),
     ];
     return said.length ? said.join("\n") : undefined;
   }
@@ -2190,7 +2191,7 @@ export class RoutineManager {
 
   private routineWithHealth(routine: Routine, runs: readonly RoutineRun[] = this.runsOfRoutine(routine.id)): Routine {
     const failures = this.failureStreakOf(routine, runs);
-    const { installedPackage: _installedPackage, createdBy: _createdBy, changedBy: _changedBy, registered: _registered, approved: _approved, withheld: _withheld, ...visible } = cloneRoutine(routine);
+    const { installedPackage: _installedPackage, createdBy: _createdBy, changedBy: _changedBy, registered: _registered, approved: _approved, withheld: _withheld, madeFrom: _madeFrom, ...visible } = cloneRoutine(routine);
     const week = weekRuns(runs, routine.id, this.now());
     return { ...visible, ...(failures ? { failureStreak: failures } : {}), ...(week ? { weekRuns: week } : {}) };
   }
@@ -2676,7 +2677,7 @@ export class RoutineManager {
         // route checked it): a pause of the previous person no longer holds.
         if (meta?.runAs && moved) delete routine.suspended;
       }
-      noteWrite({ actorPrincipalId: meta?.actorPrincipalId, through: meta?.through, approval: meta?.approval, outside: meta?.outside, request: request?.requestId });
+      noteWrite({ actorPrincipalId: meta?.actorPrincipalId, through: meta?.through, approval: meta?.approval, outside: meta?.outside, request: request?.requestId, saved: patch.prompt !== undefined && Boolean(request || meta) });
       if (patch.enabled === false) stopped = cancelUnfinishedRuns(this.runs, routine.id, this.now(), "paused");
       if (request) this.rememberRoutineRequest(request, routine.id, now);
     }, discardResults);
@@ -2931,7 +2932,7 @@ export class RoutineManager {
     resultsThreadId?: string;
     /** #8290: who the run is for when no routine owns it (a wait's follow-up: the person who booked it). */
     runAs?: string;
-    /** What woke it confines it, whatever its trigger or its owner allow. */ confined?: RoutineRun["confined"];
+    /** What woke it confines it, whatever its trigger or its owner allow. */ confined?: RoutineRun["confined"]; provenance?: RoutineRun["provenance"]; /** the part of `prompt` that is the person's (RoutineRun.own); not said, none of it is */ own?: string;
   }): { id: string } {
     this.assertWritable();
     const existing = this.webhookRunReceipt(input.webhookId, input.deliveryId);
@@ -2946,7 +2947,7 @@ export class RoutineManager {
       ...(owned?.requires ? { requires: structuredClone(owned.requires) } : {}),
       routineId: input.routineId ?? input.webhookId,
       routineName: input.webhookName,
-      prompt: input.prompt,
+      prompt: input.prompt, own: input.own ?? "",
       target: "bot",
       botId: input.botId,
       runOn: input.runOn,
@@ -2962,7 +2963,7 @@ export class RoutineManager {
       ...(owned?.subagentModel ? { subagentModel: owned.subagentModel } : {}),
       ...(owned?.target === "bot" && owned.actAs !== undefined ? { actAs: owned.actAs } : {}),
       ...(owned?.effort ? { effort: owned.effort } : {}),
-      ...(input.eventSource ? { eventSource: input.eventSource } : {}), ...(input.confined ? { confined: input.confined } : {}),
+      ...(input.eventSource ? { eventSource: input.eventSource } : {}), ...(input.provenance ? { provenance: input.provenance } : {}), ...startsFrom(owned?.madeFrom), ...(input.confined ? { confined: input.confined } : {}),
       ...(input.sameConversation || owned?.sameConversation ? { sameConversation: true as const } : {}),
       ...(input.resultsThreadId ? { resultsThreadId: input.resultsThreadId } : {}),
       createdAt: this.now(),
@@ -5427,7 +5428,7 @@ export class RoutineManager {
       routineId: routine.id,
       routineName: routine.name,
       ...(routine.phoneLine ? { phoneLine: routine.phoneLine } : {}),
-      prompt: routine.prompt,
+      prompt: routine.prompt, ...startsFrom(routine.madeFrom),
       ...(routine.requires ? { requires: structuredClone(routine.requires) } : {}),
       durationMinutes: routine.durationMinutes,
       ...(routine.timeoutMinutes === undefined ? {} : { timeoutMinutes: routine.timeoutMinutes }),

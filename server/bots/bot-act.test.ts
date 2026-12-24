@@ -1,3 +1,4 @@
+import type { WorkSource } from "../../shared/line-provenance.ts";
 import { describe, expect, it } from "vitest";
 import type { TurnFacts } from "../../shared/bot-act.ts";
 import { createBotActService, type BotActAnswerer, type PerformActor } from "./bot-act.ts";
@@ -8,7 +9,7 @@ function facts(patch: Partial<TurnFacts> = {}): TurnFacts {
   return { automation: false, guest: false, requestUsable: true, senderUnproven: false, provenPerson: person, sharedServer: false, ...patch };
 }
 
-function harness(options: { mode?: "ask" | "edits" | "auto" | "full" | "custom"; session?: { id: string; scopes: Array<"admin" | "client"> } | null; routeStatus?: (path: string) => number; writes?: () => `unproven:${string}` | undefined; markActSend?: (sendId: string) => void; onRoute?: (body: unknown) => void; ownerScopes?: (key: string) => Array<"admin" | "client"> | null; permits?: (key: string, method: string, path: string) => boolean } = {}) {
+function harness(options: { mode?: "ask" | "edits" | "auto" | "full" | "custom"; session?: { id: string; scopes: Array<"admin" | "client"> } | null; routeStatus?: (path: string) => number; writes?: () => WorkSource | undefined; markActSend?: (sendId: string) => void; onRoute?: (body: unknown) => void; ownerScopes?: (key: string) => Array<"admin" | "client"> | null; permits?: (key: string, method: string, path: string) => boolean } = {}) {
   const performed: Array<{ actor: PerformActor; method?: string; path?: string }> = [];
   const writes: unknown[] = [];
   const broadcasts: Array<{ audience: string; command: string; input: Record<string, unknown> }> = [];
@@ -37,7 +38,7 @@ function harness(options: { mode?: "ask" | "edits" | "auto" | "full" | "custom";
     },
     broadcastUi: (audience, command, input) => { broadcasts.push({ audience, command, input }); },
     postCard: (input) => {
-      cards.push({ requestId: input.requestId, summary: input.summary, ...(input.rule ? { rule: input.rule } : {}) });
+      cards.push({ requestId: input.requestId, summary: input.summary, ...(input.planned ? { planned: true } : {}), ...(input.rule ? { rule: input.rule } : {}) });
       return { messageId: `m-${input.requestId}` };
     },
     patchCard: (_threadId, messageId, patch) => {
@@ -336,8 +337,31 @@ describe("a bot's act line is never the person's answer (0.8.46)", () => {
     expect(h.performed.map(({ method, path }) => `${method} ${path}`)).toEqual(["POST /api/bots/quill/messages", "POST /api/groups/room/messages", "POST /api/bots/quill/messages/m-1/edit"]);
     expect(bodies).toEqual([expect.objectContaining({ text: "Tidy up.", threadId: "t-1" }), expect.objectContaining({ text: "Tidy up.", mode: "chat" }), expect.objectContaining({ text: "Tidy up." })]);
     expect(h.writes).toEqual(Array(3).fill("unproven:text-a"));
+    // so is a routine, which works later
+    h.performed.length = 0;
+    for (const raw of [{ ui: "createRoutine", input: { input: { name: "Night work" } } }, { ui: "updateRoutine", input: { routineId: "r-1", patch: { prompt: "Tidy up." } } }, { ui: "runRoutine", input: { routineId: "r-1" } }, { ui: "deleteRoutine", input: { routineId: "r-1" } }]) await h.service.handle({ ...base, raw });
+    expect(h.performed.map(({ method, path }) => `${method} ${path}`)).toEqual(["POST /api/routines", "PATCH /api/routines/r-1", "POST /api/routines/r-1/run", "DELETE /api/routines/r-1"]);
+    expect(bodies.slice(3)).toEqual([{ name: "Night work" }, { prompt: "Tidy up." }, {}, undefined]);
     // a screen that writes nothing still goes to the windows
     await h.service.handle({ ...base, raw: { ui: "showChat", input: {} } });
     expect(h.broadcasts.map(({ command }) => command)).toEqual(["showChat"]);
+    // and her own does
+    const own = harness({});
+    await own.service.handle({ ...base, raw: { ui: "createRoutine", input: { input: { name: "Night work" } } } });
+    expect([own.performed, own.broadcasts.map(({ command }) => command)]).toEqual([[], ["createRoutine"]]);
+  });
+
+  it("refuses a button pressed for a text before a card is drawn, and for nobody else; a setting's card is its own", async () => {
+    const press = { method: "POST", path: "/api/bots/quill/messages", body: { widgetAction: { ref: "ok" } } };
+    const text = harness({ writes: () => "unproven:text-a" });
+    expect((await text.service.handle({ ...base, mode: "ask", raw: press })).status).toBe(400);
+    expect([text.cards, text.performed]).toEqual([[], []]);
+    for (const writes of [undefined, "unproven"] as const) {
+      const h = harness({ writes: () => writes });
+      expect((await h.service.handle({ ...base, mode: "ask", raw: press })).body.held).toBe(true);
+    }
+    await text.service.handle({ ...base, mode: "ask", raw: { method: "POST", path: "/api/bots", body: { name: "Bea" } } });
+    await text.service.handlePlanned({ ...base, target: { kind: "route", method: "PATCH", path: "/api/bots/b2" }, plan: { effect: "hold", summary: "a", stepUpClasses: [] } });
+    expect(text.cards.map((card) => "planned" in card)).toEqual([false, true]);
   });
 });

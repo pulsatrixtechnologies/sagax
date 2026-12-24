@@ -17,6 +17,7 @@
 // stop-then-steer (queue a correction, hit Stop, the correction runs) is
 // the feature.
 
+import { workSource } from "../messages/work-source.ts";
 import { queuedLineMarks, writtenOf } from "../messages/written-by.ts";
 import { newId } from "../contracts.ts";
 import { chatFollowups, saveChatFollowup, settleChatFollowups, type FollowupPayload } from "../messages/message-db.ts";
@@ -238,6 +239,8 @@ export function queueSteeredMessage(
     ...(options.existingMessageId ? { existingMessageId: options.existingMessageId } : {}),
     ...(options.aiClient ? { aiClient: true } : {}),
     ...writtenOf(options),
+    // no client of the person's sent it: a turn that works from what came in from outside hands it on (botmailConfined.opening)
+    ...(options.provenance !== "person" && !options.existingMessageId && workSource() ? { provenance: "unproven" as const } : {}),
     ...(options.confined ? { confined: options.confined } : {}),
   };
   const placed: PlacedPayload = options.front ? { ...item, front: true } : item;
@@ -460,7 +463,7 @@ function coalesceIdentity(item: QueueEntry["items"][number]): string {
   // #2575: one AI client prompt, one turn, one reply
   if (item.aiClient === true) return `ai-client:${item.messageId}`;
   // a line nothing proves the sender of never joins the person's own words
-  if (item.unproven) return `unproven:${item.messageId}`;
+  if (item.unproven || item.provenance === "unproven") return `unproven:${item.messageId}`;
   // a line set off by a confined turn opens its own: never the end of another's
   if (item.confined) return `confined:${coalesceIdentity({ ...item, confined: undefined })}`;
   if (item.peerAsk?.incident) return "incident";

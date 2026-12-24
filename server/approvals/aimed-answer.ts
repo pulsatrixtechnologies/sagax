@@ -3,8 +3,11 @@
 // that bot, from that same source (unproven-rule.ts); and the answer goes to that card and to no other. When it is not
 // clear which card is meant, nothing is answered and one row of the conversation says so (D-20261222-102).
 import { approvalAction, approvalPlain, ENGLISH_WORDS, isTechnicalText, parseArgs, type ApprovalWords } from "../../shared/approval-describe.ts";
-import { actMessageTarget, actMessageText, type ActTarget } from "../../shared/bot-act.ts";
+import { actMessageTarget, actMessageText, actRoutine, type ActTarget } from "../../shared/bot-act.ts";
+import { isOpaqueId } from "../../shared/human-id.ts";
 import { personAttentionText } from "../../shared/person-attention.ts";
+import { redactSecrets, redactSecretsInText } from "../redact.ts";
+import { cardLocale, routineScheduleSummary } from "../routines/routine-schedule-copy.ts";
 import type { PrimaryApprovalsAim, PrimaryCard } from "./primary-approvals.ts";
 import { cardAsks, cardState } from "./unproven-rule.ts";
 
@@ -56,22 +59,87 @@ export function aimedAnswer(host: Record<string, any>, caller: { botId: string; 
 /** The tool an answer's own card names. */
 export const ANSWER_TOOL = "agents__sagax_approvals";
 
-/** The card of a line that a bot would write in the person's name (`act`): which bot or room reads it, and the words to
- * the letter in its details. Null for an act that writes none. */
-export function sentLine(host: Record<string, any>, threadId: string, botName: string | undefined, target: ActTarget) {
+/** The card of what a bot would do in the person's name (`act`), for every route and every screen command, so that a yes
+ * is to what will happen and never to a route's name: which bot or room reads a line, and its words; a routine's name, its
+ * time and its instructions; for any other, the method, the record it is about and everything sent, in words. All of it
+ * is in the details, to the letter but for a secret. */
+export function actCard(host: Record<string, any>, threadId: string, botName: string | undefined, target: ActTarget) {
+  const words: ApprovalWords = host.ruleWordsFor?.(threadId) ?? ENGLISH_WORDS;
+  const { about, line: whole, asked } = lineAct(host, target) ?? routineAct(host, target, words) ?? otherAct(host, target);
+  const toolInput = JSON.stringify({ ...asked, target: about });
+  const { title, action } = approvalPlain({ botName, tool: ACT_TOOL, toolInput }, words);
+  const line = cut(flat(whole));
+  return { tool: ACT_TOOL, toolInput, line, plain: { title, line, action, locale: words.locale ?? "en" }, rule: `${action.charAt(0).toUpperCase()}${action.slice(1)} · ${cut(line, LINE / 2)}` };
+}
+const ACT_TOOL = "agents__sagax_act";
+const flat = (text: string) => text.replace(/\s+/g, " ").trim();
+/** What the card says of an act: what it is about, in the fields its title is made from (shared/approval-describe.ts); its
+ * line; and all that it sends. */
+interface ActWords { about: Record<string, string | true>; line: string; asked: Record<string, unknown> }
+const sentBy = (target: ActTarget): Record<string, unknown> => target.kind === "ui" ? target.input
+  : target.body && typeof target.body === "object" && !Array.isArray(target.body) ? target.body as Record<string, unknown> : target.body === undefined ? {} : { body: target.body };
+
+function lineAct(host: Record<string, any>, target: ActTarget): ActWords | null {
   const to = actMessageTarget(target);
   const text = actMessageText(target);
   const bot = to?.botId ? host.store.bot(to.botId)?.name : undefined;
   const room = to?.groupId ? host.store.group?.(to.groupId)?.name : undefined;
   if (!text || !(bot || room)) return null;
-  const words: ApprovalWords = host.ruleWordsFor?.(threadId) ?? ENGLISH_WORDS;
-  const asked = target.kind === "ui" ? target.input : target.body as Record<string, unknown>;
-  const toolInput = JSON.stringify({ ...asked, target: bot ? { bot } : { room } });
-  const { title, action } = approvalPlain({ botName, tool: SENT_TOOL, toolInput }, words);
-  const line = cut(text.replace(/\s+/g, " ").trim());
-  return { tool: SENT_TOOL, toolInput, line, plain: { title, line, action, locale: words.locale ?? "en" }, rule: `${action.charAt(0).toUpperCase()}${action.slice(1)} · ${cut(line, LINE / 2)}` };
+  const asked = sentBy(target);
+  return { about: bot ? { bot } : { room, ...(asked.mode === "goal" ? { goal: true as const } : {}) }, line: text, asked };
 }
-const SENT_TOOL = "agents__sagax_act";
+
+function routineAct(host: Record<string, any>, target: ActTarget, words: ApprovalWords): ActWords | null {
+  const act = actRoutine(target);
+  if (!act) return null;
+  const known = act.id ? host.routines?.routineById?.(act.id) : undefined;
+  const { name, prompt, schedule, botId, enabled, ...others } = act.fields;
+  const said = (value: unknown) => typeof value === "string" && value.trim() ? redactSecretsInText(value) : undefined;
+  const parts = act.does === "delete" || act.does === "run" ? [said(known?.prompt)] : [
+    known && said(name) !== known.name ? said(name) : undefined,
+    typeof botId === "string" ? nameOf(host, botId) : undefined,
+    schedule === undefined ? undefined : whenOf(host, schedule, words),
+    enabled === undefined ? undefined : fieldsIn(host, { enabled }),
+    // before the instructions, whose length is the bot's to choose: a check that runs a command is never past the cut
+    cut(fieldsIn(host, others), LINE / 2),
+    said(prompt),
+  ];
+  const title = said(known?.name) ?? said(name) ?? nameOf(host, act.id ?? "");
+  return { about: { routine: title, does: act.does }, line: parts.filter(Boolean).join(" · ") || title, asked: redactSecrets({ ...act.fields }) as Record<string, unknown> };
+}
+function whenOf(host: Record<string, any>, schedule: unknown, words: ApprovalWords): string {
+  const zone = (schedule as { timeZone?: unknown } | null)?.timeZone;
+  try { return routineScheduleSummary({ schedule: schedule as never }, typeof zone === "string" ? zone : host.routineTimeZone?.() ?? Intl.DateTimeFormat().resolvedOptions().timeZone, cardLocale(words.locale)); }
+  catch { return fieldsIn(host, { schedule }); }
+}
+
+function otherAct(host: Record<string, any>, target: ActTarget): ActWords {
+  const query = target.kind === "route" && target.query && Object.keys(target.query).length ? { query: target.query } : {};
+  const sent = redactSecrets(sentBy(target)) as Record<string, unknown>;
+  const what = target.kind === "ui" ? plainKey(target.command)
+    : `${target.method.toUpperCase()} ${target.path.split("?")[0]!.split("/").filter((part, at) => part && !(at === 1 && part === "api")).map((part) => nameOf(host, safely(part))).join(" › ")}`;
+  return { about: { what }, line: [target.kind === "ui" ? "" : what, fieldsIn(host, { ...query, ...sent })].filter(Boolean).join(" · ") || what,
+    asked: target.kind === "ui" ? { screen: target.command, ...sent } : { method: target.method.toUpperCase(), path: target.path, ...query, ...sent } };
+}
+const safely = (part: string): string => { try { return decodeURIComponent(part); } catch { return part; } };
+/** `botId` reads "bot", `maxPendingRuns` "max pending runs". */
+const plainKey = (key: string): string => key.replace(/Ids?$/, "").replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").toLowerCase() || key;
+
+/** The record an id names, as the person knows it; any other word is itself, and an id that names nothing is not shown. */
+function nameOf(host: Record<string, any>, id: string): string {
+  const { store } = host;
+  const owner = store.botByThread?.(id);
+  const name = store.bot?.(id)?.name ?? store.group?.(id)?.name ?? host.routines?.routineById?.(id)?.name
+    ?? (owner ? store.taskByThread?.(owner.id, id)?.title ?? owner.name : undefined) ?? (host.principals?.byId?.(id) ? host.personDisplayName?.(host.principals.byId(id)) : undefined);
+  return name || (isOpaqueId(id) ? "…" : id);
+}
+/** What is sent, in words: each field by its name, whole; a record's id by the name of the record. */
+function fieldsIn(host: Record<string, any>, fields: Record<string, unknown>): string {
+  const read = (value: unknown): string => Array.isArray(value) ? value.map(read).join(", ")
+    : value && typeof value === "object" ? fieldsIn(host, value as Record<string, unknown>)
+    : typeof value === "string" ? nameOf(host, value) : String(value);
+  return Object.entries(fields).filter(([, value]) => value !== undefined).map(([key, value]) => `${plainKey(key)}: ${read(value) || "(empty)"}`).join("; ");
+}
 
 /** What the target asks, as its own card says it: a command whole, never raw arguments. */
 const requestOf = (card: PrimaryCard, target: { subtitle?: unknown } | undefined): string =>

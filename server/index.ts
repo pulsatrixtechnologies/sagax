@@ -934,7 +934,7 @@ import {
   migratePublishedTeamKeys
 } from "./pages/published-teams.ts";
 import { OrgLibrary } from "./org/org-library.ts";
-import { createTeamBackup, importTeamBackup } from "./backup/team-backup.ts";
+import { createTeamBackup, importTeamBackup, routinesToCopy } from "./backup/team-backup.ts";
 import { shouldMountLocalComputer } from "./local-routing.ts";
 import { startAutoVmClaim, type AutoVmClaimTable } from "./computer/auto-vm-claims.ts";
 import { CONTROL_ACT_WITHIN_MS, CONTROL_WAIT_MS } from "./control-client.ts";
@@ -29109,7 +29109,7 @@ if (IDENTITY.kind === "perspicax") {
       : auth.scopes.includes("admin") && auth.session.principalId === localPrincipalId(),
     localPrincipalId,
     store: () => store,
-    routines: () => routines?.listRoutines() ?? [],
+    routines: () => routines ? routinesToCopy(routines) : [],
     describe: (principalId) => {
       const person = principals.byId(principalId);
       return person?.name?.trim() || person?.email || undefined;
@@ -33609,7 +33609,7 @@ const teamExportImportDeps: TeamExportImportRouteDeps = {
   starterNotes,
   checkedExportSkillNames,
   collectExportSkills,
-  createBackup: (name) => createTeamBackup(store, routines!.listRoutines(), name),
+  createBackup: (name) => createTeamBackup(store, routinesToCopy(routines!), name),
   isPerspicax: () => IDENTITY.kind === "perspicax",
   creatingBotOwnerId,
   workingFolder,

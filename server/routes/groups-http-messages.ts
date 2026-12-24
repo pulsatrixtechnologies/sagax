@@ -1,5 +1,5 @@
 // POST /api/groups/:id/messages (#1383). Each handler matches its own path and returns PASS otherwise.
-import { writtenBy } from "../messages/written-by.ts";
+import { unprovenLine, writtenBy } from "../messages/written-by.ts";
 import type { GroupCommandRoute } from "../../shared/harness-commands.ts";
 import { isStopIntent } from "../../shared/stop-intent.ts";
 import { admit } from "../admission.ts";
@@ -83,8 +83,8 @@ export async function postGroupMessages(deps: GroupsHttpDeps, ctx: RouteContext,
   if (body.threadId !== undefined && (typeof body.threadId !== "string" || !/^[\w-]+$/.test(body.threadId))) {
     return json(res, 400, { error: "threadId must be a task id" });
   }
-  // what nothing proves the sender of is only words
-  if (wrote.unproven && channelMode === "goal") return json(res, 400, { error: "a line with no proven sender is text only" });
+  // a text or a call is only words; the goal that a bot asks for on one starts once the person allowed it on its card
+  if (unprovenLine(body) && channelMode === "goal") return json(res, 400, { error: "a line with no proven sender is text only" });
   const threadId = body.threadId ?? group.threadId;
   const trigger = usageTriggerFor(auth);
   try {

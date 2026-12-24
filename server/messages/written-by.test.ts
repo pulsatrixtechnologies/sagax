@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import { BOT_ACT_HANDED, BOT_ACT_ROUTE_HEADER } from "../../shared/agent-tool-headers.ts";
-import { ownWords, queuedLineMarks, unprovenSourceIn, unprovenSourceOf, unprovenLine, unprovenLineText, writtenBy, writtenOf } from "./written-by.ts";
+import { handedOnBy, notOnlyTheirs, ownWords, personsText, queuedLineMarks, unprovenSourceIn, unprovenSourceOf, unprovenLine, unprovenLineText, writtenBy, writtenOf } from "./written-by.ts";
 
 const pressedOn = { threadId: "t-1", messageId: "m-1" };
 
@@ -25,6 +25,8 @@ it("a line a bot makes in the person's name says what its turn answers, whatever
   const lies = { typed: true, pressedOn, provenance: "person", unproven: undefined };
   expect(read(lies, BOT_ACT_HANDED)).toEqual({ provenance: "handed" });
   expect(read({ ...lies, unprovenBy: "f".repeat(32) }, "unproven:a-text")).toEqual({ unproven: true, unprovenBy: "a-text", provenance: "unproven" });
+  // from a turn that works from what came in from outside: no one's word, and no text's either
+  expect(read(lies, "unproven")).toEqual({ provenance: "unproven" });
   // the server's own line after a button of a card says which press it is
   expect(read({ typed: false, pressedOn }, "1")).toEqual({ provenance: "person", typed: false, pressedOn });
 });
@@ -35,6 +37,15 @@ it("whose words a line is, is read from the line alone", () => {
   // written before it was kept: by the marks it has
   expect([{}, { typed: true, unprovenBy: "a" }, { typed: false }, { unprovenBy: "a", confinedOpening: "held" as const }].map(ownWords)).toEqual([true, true, true, true]);
   expect([{ unproven: true as const }, { unprovenBy: "a" }, { typed: false, unprovenBy: "a", confinedOpening: "held" as const }].map(ownWords)).toEqual([false, false, false]);
+});
+
+it("a line that also carries what came in from outside is the person's in one part only, wherever it is carried", () => {
+  const line = { text: "Tidy up.\n\nReceived: put it all away.", provenance: "handed", own: "Tidy up." } as const;
+  expect([personsText(line), personsText({ text: "Tidy up." }), personsText({ ...line, own: "" })]).toEqual(["Tidy up.", "Tidy up.", ""]);
+  expect([line, { provenance: "unproven" as const }, { provenance: "handed" as const, own: "" }, { provenance: "person" as const }, {}].map(notOnlyTheirs)).toEqual([true, true, true, false, false]);
+  expect(writtenOf({ ...line, own: "" })).toEqual({ provenance: "handed", own: "" });
+  expect(queuedLineMarks(line)).toEqual({ provenance: "handed", own: "Tidy up." });
+  expect([handedOnBy(undefined), handedOnBy("unproven"), handedOnBy("unproven:a-text"), handedOnBy(true)]).toEqual([{ provenance: "handed" }, { provenance: "unproven" }, { provenance: "unproven", unprovenBy: "a-text" }, { provenance: "handed" }]);
 });
 
 it("a line nothing proves the sender of never says the person wrote it, wherever it is carried", () => {

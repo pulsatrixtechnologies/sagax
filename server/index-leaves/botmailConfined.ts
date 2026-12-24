@@ -46,10 +46,11 @@ import { botmailRunConfined } from "../mail/bot-inbound-mail.ts";
 import { ownerRoutineKeepsSecrets, routineRunDefinitions, routineTurnOrigins } from "../routines/routine-origin.ts";
 import { listedRun } from "../routines/routine-lookup.ts";
 import { createHash } from "node:crypto";
-import { confinedByUnproven, ownWords, queuedLineMarks, unprovenSource, writtenOf, type WrittenBy } from "../messages/written-by.ts";
+import { confinedByUnproven, notOnlyTheirs, ownWords, queuedLineMarks, unprovenSource, writtenOf, type WrittenBy } from "../messages/written-by.ts";
+import { workSource } from "../messages/work-source.ts";
 import { exactCard, offersWider } from "../approvals/unproven-rule.ts";
 import type { ConfinedBy } from "../../shared/confined-by.ts";
-import type { LineProvenance } from "../../shared/line-provenance.ts";
+import type { LineProvenance, WorkSource } from "../../shared/line-provenance.ts";
 export type Host = Record<string, any>;
 
 /** What a person answers by a line that replies to it. */
@@ -67,7 +68,7 @@ export interface SetOffBy {
 }
 /** The verdict, as every start carries it on: the turn's options, a queued line, the conversation opened for it
  * (TaskOpenedBy), a run, a proactive event. */
-export type SetOff = { confined?: ConfinedBy };
+export type SetOff = { confined?: ConfinedBy; /** the same for work that is not the person's word, confined or not */ provenance?: "unproven" };
 
 /** Where a line came from, when nothing proves its sender, or when it hands on what one asked. */
 const sourceOf = (line: { unproven?: true; unprovenBy?: string } | undefined): string | undefined =>
@@ -177,8 +178,8 @@ function openingLine(read: Read, turn: any, text?: string): Opening | null {
   const path = branchBefore(read.all, edited);
   const { confinedOpening, ...line } = edited;
   // sent again by a bot for a line nothing proves the sender of, the person's own words are that line's
-  const again = edited.text === text && !turn.unproven;
-  return { read: { ...read, path, cards: path }, index: path.length, line: { ...line, text, typed: undefined, pressedOn: undefined, unproven: undefined, unprovenBy: undefined, provenance: undefined, ...writtenOf(again ? edited : turn) },
+  const again = edited.text === text && turn.provenance !== "unproven";
+  return { read: { ...read, path, cards: path }, index: path.length, line: { ...line, text, typed: undefined, pressedOn: undefined, unproven: undefined, unprovenBy: undefined, provenance: undefined, own: undefined, ...writtenOf(again ? edited : turn) },
     // the line a run itself opened, sent again once that run is over: no verdict of its own
     ...(again && confinedOpening !== undefined && confinedOpening !== "run" ? { recorded: confinedOpening !== false } : {}) };
 }
@@ -197,10 +198,12 @@ function opensNewRequest({ read, line, index }: Opening, turn: any): boolean {
  * said, or what came of a line nothing proves the sender of. A line no writer spoke for is the server's own start on
  * what went before it. `source`: where what is asked here comes from, when nothing proves its sender. There, the
  * person's words are what they typed and what answers nothing drawn there (an older app does not say what was typed); a
- * bot hands on what was theirs; and the server's own start is, beside a card that waits (`held`). */
-function provenanceOf({ read, line, index }: Opening, turn: any, source: string | null, held: boolean): LineProvenance {
+ * bot hands on what was theirs; and the server's own start is, beside a card that waits (`held`). `outside`: a bot hands
+ * it on from a turn that works from what came in from outside. */
+function provenanceOf({ read, line, index }: Opening, turn: any, source: string | null, held: boolean, outside: boolean): LineProvenance {
   if (unprovenSource(turn.confined)) return "unproven";
   const said: LineProvenance = line.provenance ?? "handed";
+  if (said === "handed" && outside) return "unproven";
   const own = source === null || line.typed === true
     || (line.provenance === "person" ? !answersConfined(read, line, index) : line.provenance === "handed" || held);
   return own ? said : "unproven";
@@ -291,11 +294,25 @@ function runningUnproven(host: Host, threadId: string): string | undefined {
 /** Where the request that work answers came from, when nothing proves the sender of it: the line that opened the root of
  * that hand-off, however deep. */
 function handedOn(nodeId: string | undefined): string | null {
+  return sourceOf(rootLine(nodeId)) ?? null;
+}
+function rootLine(nodeId: string | undefined): any {
   const { coordinator, store } = getHost();
   const node = nodeId ? coordinator?.node?.(nodeId) : undefined;
   const root = node && node.id !== node.rootId ? coordinator.node(node.rootId) : node;
-  return (root?.request && sourceOf(store.messagesFor(root.threadId).find((line: any) => line.id === root.request))) ?? null;
+  return root?.request ? store.messagesFor(root.threadId).find((line: any) => line.id === root.request) : undefined;
 }
+
+/** Whether a line this server writes for a bot, now or from a hand-off that waited, is made of what came in from outside:
+ * the turn that asks works from it. A run says so itself, by its own record (routines/routine-turn-options.ts). */
+function madeOfOutside(turn: any): boolean {
+  if (turn.automationSource) return false;
+  const root = rootLine(turn.coordination?.id);
+  return root ? notOnlyTheirs(root) : workSource() !== undefined;
+}
+/** The conversations whose turn goes on, with no line of its own, from what came in from outside (what people said in a
+ * meeting, on a call or at the reception of a line) or from a hand-off of such work: until a line opens a turn there. */
+const outsideTurns = new Set<string>();
 
 /** Where what is asked in this conversation comes from, when it is confined by a line nothing proves the sender of; null
  * when it is not. `turn`, `text`: a turn being prepared. */
@@ -399,7 +416,13 @@ botmailConfined.joining = (threadId: string, turns: readonly any[]): (() => void
  * they pressed), and the verdict. Confined by the run or the card that holds the conversation, it goes no further than they do ("held", and
  * "run" on the line the run itself opens). Nothing confined was ever here: no verdict, which reads as an ordinary one. */
 botmailConfined.opening = (threadId: string, turn: any, text?: string): WrittenBy & { confinedOpening?: boolean | "held" | "run" } => {
-  if (!turn || turn.warmOnly || turn.cardContinuation) return {};
+  if (!turn || turn.warmOnly) return {};
+  if (turn.cardContinuation) {
+    if (turn.provenance === "unproven" || madeOfOutside(turn)) outsideTurns.add(threadId);
+    else if (turn.coordination) outsideTurns.delete(threadId);
+    return {};
+  }
+  outsideTurns.delete(threadId);
   const host = getHost();
   let wrote = writtenOf(turn);
   try {
@@ -414,7 +437,7 @@ botmailConfined.opening = (threadId: string, turn: any, text?: string): WrittenB
     if (source !== null && !wrote.unproven) wrote = { ...wrote, unprovenBy: source };
     const itself = byItself(read, opening, turn);
     const verdict = itself || (holds && (turn.automationSource || turn.speaker?.origin === "owner-routine" ? "run" : "held"));
-    wrote = { ...wrote, provenance: provenanceOf(opening, turn, source, verdict === "held") };
+    wrote = { ...wrote, provenance: provenanceOf(opening, turn, source, verdict === "held", madeOfOutside(turn)) };
     if (verdict) return { ...wrote, confinedOpening: verdict };
     const ever = read.inherited || read.all.some((message) => message.confinedTurn || message.confinedFrom !== undefined || message.confinedOpening);
     return ever ? { ...wrote, confinedOpening: false } : wrote;
@@ -423,22 +446,30 @@ botmailConfined.opening = (threadId: string, turn: any, text?: string): WrittenB
   }
 };
 
-/** What a line that a bot writes in the person's name, from the turn under way there, is kept with: undefined when that
- * turn answers their own words, so that line is theirs too (`handed`); else the verdict that names where the request came
- * from. Words that joined the turn since count as the line that started it. What cannot be read answers unproven. */
-botmailConfined.writes = (threadId: string): ConfinedBy | undefined => {
+/** Where what the turn under way there writes in the person's name, or makes for later, comes from (WorkSource): undefined
+ * when that turn answers their own words, so that it is theirs too (`handed`); else the verdict that names the text or the
+ * call it answers, or "unproven" when it works from what came in from outside. Words that joined the turn since count as
+ * the line that started it. What cannot be read answers unproven. */
+botmailConfined.writes = (threadId: string): WorkSource | undefined => {
   try {
     const host = getHost();
     const source = unprovenBy(threadId);
-    if (source === null) return undefined;
     const started = host.directRequestOwners?.get(threadId)?.messageId;
-    const lines = saved(host, threadId).all;
+    const read = saved(host, threadId);
+    const lines = read.all;
     const from = started ? lines.findIndex((line) => line.id === started) : -1;
+    if (source === null) {
+      if (outsideTurns.has(threadId)) return "unproven";
+      // a turn that goes on with no line of its own works for the last one written there
+      const turn = from >= 0 ? lines.slice(from) : read.path.slice(Math.max(0, read.path.findLastIndex((line) => line.role === "user")));
+      return turn.some((line) => line.role === "user" && notOnlyTheirs(line)) ? "unproven" : undefined;
+    }
     // a press that joined is read by the conversation, which asks
-    const own = from >= 0 && lines.slice(from).every((line) => line.role !== "user" || (ownWords(line) && !(line.steered && line.typed === false)));
-    return own ? undefined : confinedByUnproven(source);
+    const turn = from >= 0 ? lines.slice(from).filter((line) => line.role === "user") : [];
+    if (!turn.length || !turn.every((line) => ownWords(line) && !(line.steered && line.typed === false))) return confinedByUnproven(source) as WorkSource;
+    return turn.some(notOnlyTheirs) ? "unproven" : undefined;
   } catch {
-    return confinedByUnproven("unknown");
+    return "unproven:unknown";
   }
 };
 
@@ -480,7 +511,7 @@ botmailConfined.setOff = (by: SetOffBy, into?: string): SetOff => {
       || (by.threadId !== undefined && leftConfined(getHost(), by.threadId));
   } catch { follows = true; }
   if (follows && into !== undefined) goesOnConfined(into);
-  if (!follows) return {};
+  if (!follows) return by.threadId !== undefined && botmailConfined.writes(by.threadId) ? { provenance: "unproven" } : {};
   try { return { confined: handedVerdict(by) }; } catch { return { confined: true }; }
 };
 

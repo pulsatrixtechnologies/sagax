@@ -117,6 +117,22 @@ export function StepRow({
   // tool group's own rule); the plain rows group the pieces so the label
   // stays whole and the chevron never wraps alone.
   const hasPieces = Boolean(target || source || extra || duration);
+  // A plain row without pieces would leave the chevron alone on the next
+  // line once the label fills this one (#10445): the last word carries it,
+  // in one unbreakable piece, so it drops with the word when the line is full.
+  const plainTail = !tone && !hasPieces && tail !== null;
+  const trimmed = label.trimEnd();
+  const lastSpace = plainTail ? trimmed.lastIndexOf(" ") : -1;
+  const tailWithWord = lastSpace > 0;
+  const labelBody = tailWithWord ? (
+    <>
+      {trimmed.slice(0, lastSpace)}{" "}
+      <span className="whitespace-nowrap">
+        {trimmed.slice(lastSpace + 1)}
+        <span className="ms-1.5 inline-block align-top">{tail}</span>
+      </span>
+    </>
+  ) : label;
   const words = (
     <>
       {icon && <span className="flex shrink-0 items-center opacity-80" data-step-icon>{icon}</span>}
@@ -129,7 +145,7 @@ export function StepRow({
         )}
         style={shimmer && !tone ? ({ "--sheen-period": "2000ms", "--sheen-delay": "0ms" } as CSSProperties) : undefined}
       >
-        {label}
+        {labelBody}
         {shimmer && <span aria-hidden="true" className="thinking-sheen"><span data-text={label} /></span>}
       </span>
       {tone ? (
@@ -142,7 +158,7 @@ export function StepRow({
         // is narrow the label stays whole and the target with its duration
         // drops to the next line, instead of the label splitting around them.
         <span data-step-details className="flex min-w-0 max-w-full items-center gap-1.5">{details}{tail}</span>
-      ) : tail}
+      ) : tailWithWord ? null : tail}
     </>
   );
   const rowClass = cn(

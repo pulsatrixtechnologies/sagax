@@ -463,7 +463,7 @@ public enum StepLabel {
         return StepReading(label: words.t("step.use.\(phase.rawValue)", ["name": display]), target: summary)
     }
 
-    /// A quiet duration: "2s", "1m 05s"; under a second reads "<1s".
+    /// A quiet duration: "1 m 05 s"; under a second reads "<1 s".
     public static func duration(_ ms: Double?, words: StepWords) -> String? {
         guard let ms, ms.isFinite, ms >= 0 else { return nil }
         if ms < 1_000 { return words.t("step.duration.underSecond") }

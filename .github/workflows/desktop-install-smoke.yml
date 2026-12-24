@@ -29,9 +29,7 @@ jobs:
             arch: x64
           - runner: windows-11-arm
             arch: arm64
-    # No environment: here on purpose. The smoke must start from a release
-    # candidate tag or version branch, and a branch-pinned environment refuses
-    # those dispatches. CANDIDATE_READ_URL is read as a repository secret.
+    environment: desktop-install-smoke
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     steps:

@@ -344,6 +344,7 @@ export function resetLayoutDraft(layout: UiLayoutV1): UiLayoutV1 {
   const defaults = defaultUiLayout();
   const zones = { ...layout.zones };
   for (const id of ZONE_IDS) zones[id] = { ...zones[id], ...defaults.zones[id] };
+  if (zones.composerBar.ringPins) zones.composerBar = { ...zones.composerBar, ringPins: null };
   return { ...layout, zones, pageBar: null };
 }
 

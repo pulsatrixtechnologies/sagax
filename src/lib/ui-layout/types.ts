@@ -125,6 +125,18 @@ export const BOT_PANEL_BUTTON_IDS = ["gear", "share", "close"] as const;
 export const PANEL_BUTTONS = [...BOT_PANEL_BUTTON_IDS, "dotsAvatar", "dotsCall", "dotsChannels"] as const;
 export type BotPanelButtonId = (typeof PANEL_BUTTONS)[number];
 
+/** composerBar: what the person saw of the context's ring and the plan's that
+ * the saved order no longer says, after another button was moved or hidden
+ * (src/lib/composer-meter-seats.ts). Absent or null: the order says it all. */
+export type RingPins = {
+  /** A layout with two rings draws the plan against the field, not at its place. */
+  planStart?: boolean;
+  /** The context stands with the model (under the box where the model is). */
+  contextUnder?: boolean;
+  /** The two are drawn as one ring in a layout that has one. */
+  joined?: boolean;
+};
+
 export type ZoneLayout = {
   /** Visible components in left-to-right / top-to-bottom order. */
   order: string[];
@@ -132,6 +144,7 @@ export type ZoneLayout = {
   hidden: string[];
   /** composerBar: how many of the first order items sit left of the text field. */
   left?: number;
+  ringPins?: RingPins | null;
   /** composerBar: where the plan's limits sit when shown. */
   usagePlacement?: UsagePlacement;
 };

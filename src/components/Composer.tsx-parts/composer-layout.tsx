@@ -92,7 +92,7 @@ export function underModel(layout: ComposerBarLayout, customize: ComposerCustomi
  * the box draws the context there too while it stands beside the model. */
 export function meterRows(layout: ComposerBarLayout, placement: UsagePillPlacement, one: boolean, modelUnder: boolean) {
   const { left, right } = composerBarSlots(layout, "inBar");
-  const seats = meterSeats([left, right]);
+  const seats = meterSeats([left, right], layout.ringPins);
   const paired = one && seats.paired;
   const apart = placement !== "inBar";
   const byModel = modelUnder && !(apart && paired) ? seats.byModel : null;

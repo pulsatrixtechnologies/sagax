@@ -11,7 +11,7 @@ import {
   subscribeUiLayout,
   resetUiLayoutStoreForTests,
 } from "./ui-layout/preference";
-import { COMPOSER_BAR_COMPONENT_IDS, COMPOSER_BAR_KNOWN_IDS, type ZoneLayout } from "./ui-layout/types";
+import { COMPOSER_BAR_COMPONENT_IDS, COMPOSER_BAR_KNOWN_IDS, type RingPins, type ZoneLayout } from "./ui-layout/types";
 
 export const COMPOSER_BAR_ITEMS = COMPOSER_BAR_COMPONENT_IDS;
 export type ComposerBarItem = (typeof COMPOSER_BAR_KNOWN_IDS)[number];
@@ -23,6 +23,8 @@ export type ComposerBarLayout = {
   left: number;
   /** The person hid Research: its row leaves the + menu too. */
   researchHidden?: true;
+  /** What an edit of another button noted of the two rings (composer-meter-seats.ts). */
+  ringPins?: RingPins;
 };
 
 export const COMPOSER_BAR_LAYOUT_KEY = "sagax.composerBarLayout.v1";
@@ -182,6 +184,7 @@ export function composerBarLayoutOfZone(zone: ZoneLayout): ComposerBarLayout {
     order: zone.order.filter(shown),
     left: zone.order.slice(0, split).filter(shown).length,
     ...(hidden.has("research") ? { researchHidden: true as const } : {}),
+    ...(zone.ringPins ? { ringPins: zone.ringPins } : {}),
   };
 }
 

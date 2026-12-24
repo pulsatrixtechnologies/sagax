@@ -138,6 +138,8 @@ describe("nothing is written about the context or the plan until one of them is 
   const PLACES: Partial<ZoneLayout>[] = [
     {}, { order: ["usage", "plus", "model", "voice"], left: 2 }, { order: ["plus", "usage", "model", "voice"], left: 2 }, { order: ["plus", "usage", "model", "voice"], left: 1 },
     { order: ["plus", "model", "voice", "usage"], left: 1 }, { order: ["plus", "model", "voice"], hidden: ["usage"], left: 1 }, { usagePlacement: "above" }, { usagePlacement: "below" },
+    // with a note left by another button (composer-meter-seats.ts)
+    { order: ["plus", "model", "usage"], hidden: ["voice"], left: 1, ringPins: { planStart: false } },
   ];
   it.each(["sagax", "claude", "grok", "dots"] as const)("%s: Customize then Done leaves the stored layout byte for byte, wherever the pill was", (id) => {
     flushSync(() => interfaceLayoutChoice.set(id));
@@ -168,6 +170,7 @@ describe("nothing is written about the context or the plan until one of them is 
     flushSync(() => ui!.begin());
     flushSync(() => ui!.hide("composerBar", "context"));
     flushSync(() => ui!.save());
-    expect(bar()).toMatchObject({ order: ["plus", "usage", "model", "voice"], left: 2, hidden: ["context"] });
+    // the plan was not touched: it keeps its saved place, and the start of the box where it was seen
+    expect(bar()).toMatchObject({ order: ["plus", "model", "usage", "voice"], left: 1, hidden: ["context"], ringPins: { planStart: true } });
   });
 });

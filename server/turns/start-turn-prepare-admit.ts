@@ -558,8 +558,11 @@ function chooseTurnModelAndEffort(host: StartTurnHost, state: TurnState): void {
   const askedEffort = effortForEngine(state.routineEffort ?? state.bot.modelSelection.effort, state.instance.adapter.capabilities.effortLevels);
   state.variant = state.routineModel || state.routineEffort ? undefined : state.bot.modelSelection.variant;
   // What this turn runs on, kept for the bot text it writes (a quiet line
-  // under the reply shows it). A warm-up writes no reply.
-  if (!state.warmOnly) turnRunByThread.set(state.threadId, turnRunFor({ ...state.bot.modelSelection, model: state.model, effort: askedEffort, variant: state.variant }, turnModelRequested.get(state.threadId)));
+  // under the reply shows it). The stamped effort is the one that runs: a
+  // remembered level this model does not take (D-20261222-004) is filtered
+  // here too, the model's own default runs and the stamp stays true.
+  const stampedEffort = effortForModel(askedEffort, state.instance.models.options.find((option: any) => option.id === state.model), state.instance.adapter.capabilities.effortLevels);
+  if (!state.warmOnly) turnRunByThread.set(state.threadId, turnRunFor({ ...state.bot.modelSelection, model: state.model, effort: stampedEffort, variant: state.variant }, turnModelRequested.get(state.threadId)));
   assertModelVariantSupported({ variant: state.variant, effort: askedEffort }, state.instance.adapter.capabilities);
   // A selection can be persisted while its engine is offline. Re-check when
   // the engine returns so an old or unsupported value never reaches a CLI.

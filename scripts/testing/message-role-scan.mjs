@@ -126,9 +126,11 @@ function scanScript(path, text) {
     if (node.type === "Identifier") { const alias = known(node.name); return typeof alias === "object" && !alias.call ? alias : NONE; }
     if (isCall(node)) {
       if (ASKS_OUTSIDE.test(nameOf(node.callee))) return { ...NONE, named: true };
-      if (isMember(node.callee) && nameOf(node.callee.property) === "includes" && node.arguments.some(isRole)) {
+      if (isMember(node.callee) && (nameOf(node.callee.property) === "includes" || nameOf(node.callee.property) === "has") && node.arguments.some(isRole)) {
         const list = bare(node.callee.object);
-        const values = list?.type === "ArrayExpression" ? list.elements.map(nameOf) : [];
+        const values = list?.type === "ArrayExpression" ? list.elements.map(nameOf)
+          : list?.type === "NewExpression" && nameOf(list.callee) === "Set" && list.arguments[0]?.type === "ArrayExpression" ? list.arguments[0].elements.map(nameOf)
+            : list?.type === "Identifier" ? known(list.name)?.values ?? [] : [];
         if (values.some((value) => NAMED.has(value))) return { ...NONE, named: true };
         return values.some((value) => BOT.has(value)) ? { ...NONE, no: true, tests: true, root: node } : NONE;
       }
@@ -163,6 +165,9 @@ function scanScript(path, text) {
 
   const declare = (id, init) => {
     if (id?.type !== "Identifier" || !init) return false;
+    // a named set of roles: `const BOTS = new Set(["bot"])`
+    const set = (isCall(init) || init?.type === "NewExpression") && nameOf(init.callee) === "Set" ? bare(init.arguments[0]) : null;
+    if (set?.type === "ArrayExpression") scopes.at(-1).set(id.name, { values: set.elements.map(nameOf) });
     const answer = answerOf(init);
     const tested = read(answer ?? init);
     if (isRole(init)) scopes.at(-1).set(id.name, "role");
@@ -191,6 +196,10 @@ function scanScript(path, text) {
       scopes.push(new Map());
       for (const param of node.params) {
         if (param.type === "AssignmentPattern" && nameOf(param.left) === "role" && nameOf(bare(param.right)) === "user") report(param, "default");
+        // a default in a destructured parameter: `({ role = "user" })`
+        for (const prop of param.type === "ObjectPattern" ? param.properties : []) {
+          if (prop.type === "ObjectProperty" && nameOf(prop.key) === "role" && prop.value?.type === "AssignmentPattern" && nameOf(bare(prop.value.right)) === "user") report(prop.value, "default");
+        }
         visit(param, node, handled);
       }
       if (node.body.type === "BlockStatement") visitBlock(node.body.body, handled);
@@ -220,6 +229,15 @@ function scanScript(path, text) {
       if (!tested.named) {
         if (tested.yes) judge(tested, tested.yesMixed, "not a bot", node.consequent, handled);
         if (tested.no) judge(tested, tested.noMixed, "else", node.alternate, handled);
+      } else if (node.type === "ConditionalExpression" && !tested.tests && compares(node.test)?.equal) {
+        // `role === "user" ? "You" : "Assistant"`: a bare bot-flavoured rest answers for
+        // every line that is not the person's, outside included. A chain of role tests,
+        // a role value handed to a wire format, and a name from outside do not.
+        const rest = bare(node.alternate);
+        if (rest?.type === "StringLiteral" && /^(?:bot|assistant|agent)\b/i.test(rest.value)
+            && !(parent?.type === "ObjectProperty" && /^(?:role|sender|author|who)$/.test(nameOf(parent.key)))) {
+          judge({ ...tested, root: node.test }, false, "not a bot", node.alternate, handled);
+        }
       }
       visit(node.test, node, handled);
       visit(node.consequent, node, handled);
@@ -239,6 +257,14 @@ function scanScript(path, text) {
     // a schema that reads a lost role as the person's
     if (node.type === "ObjectProperty" && nameOf(node.key) === "role" && some(node.value, (child) => isCall(child) && isMember(child.callee)
       && /^(?:catch|default)$/.test(nameOf(child.callee.property)) && nameOf(bare(child.arguments[0])) === "user")) report(node, "default");
+    // "not a bot's" through a named test: a filter over the rows a function says are not a bot's
+    if (isCall(node) && parent && !isTest(parent, node) && isMember(node.callee) && /^(?:filter|flatMap|map)$/.test(nameOf(node.callee.property)) && !handled) {
+      for (const arg of node.arguments) {
+        const alias = known(nameOf(arg));
+        const passed = alias?.call ? alias : read(arg);
+        if (passed.yes && !passed.yesMixed && !passed.named && passed.tests && !isCall(arg)) judge(passed, passed.yesMixed, "not a bot", node, false);
+      }
+    }
     // "not a bot's" handed on as an answer: a filter, a value, a prop
     if (parent && !isTest(parent, node) && !["LogicalExpression", "UnaryExpression", ...WRAPPERS].includes(parent.type)) {
       const tested = node.type === "Identifier" ? NONE : read(node);
@@ -259,6 +285,7 @@ const NATIVE = [
   ["else", new RegExp(String.raw`\brole\s*==\s*${NATIVE_BOT}\s*\?(?![?.])[^\n]*?\s:${NOTHING}[^\n]*`, "g")],
   ["else", new RegExp(String.raw`\bif\s*\(?\s*(?:\w+[.?!]+)*role\s*==\s*${NATIVE_BOT}\s*\)?\s*(?:\{[^{}]*\}|[^\n{]*?)\s*else\b(?!\s+if\b)${NOTHING}[^\n]*`, "g")],
   ["default", /\brole\s*:\s*(?:Message\.)?Role\s*=\s*(?:(?:Message\.)?Role)?\.(?:user|USER)\b|\?\?\s*(?:(?:Message\.)?Role)?\.user\b/g],
+  ["else", new RegExp(String.raw`\bguard\s+(?:\w+[.?!]+)*role\s*==\s*${NATIVE_BOT}\s+else\s*\{\s*return\s+(?!nil\b|\[\])`, "g")],
 ];
 const NATIVE_SWITCH = /\b(?:switch\s+(?:\w+[.?!]+)*role\b|when\s*\(\s*(?:\w+[.?!]+)*role\s*\))\s*\{/g;
 

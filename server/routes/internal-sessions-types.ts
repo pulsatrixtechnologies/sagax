@@ -65,6 +65,9 @@ export interface InternalSessionsDeps {
   awaitingAnswer(threadId: string): boolean;
   activeDirect(threadId: string): boolean;
   appendMessage(threadId: string, message: unknown): unknown;
+  /** The app language of a thread's person, so a server-worded chip reads in
+   * their language (#10231). Absent: the English default. */
+  languageOfThread?(threadId: string): string | undefined;
   patchAttachment(threadId: string, messageId: string, patch: Partial<import("../store.ts").Message>): boolean;
   attachmentWords(principal: string, state: import("../../shared/attachment-delivery.ts").AttachmentDelivery): string;
   patchTask(botId: string, threadId: string, patch: { unread?: boolean }): void;

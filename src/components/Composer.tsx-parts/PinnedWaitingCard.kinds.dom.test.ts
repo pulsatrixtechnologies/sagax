@@ -88,6 +88,8 @@ beforeEach(async () => {
   root = createRoot(host);
 });
 afterEach(() => {
+  // #10167: an unsent draft is kept per request; each test starts without one
+  globalThis.sessionStorage?.clear();
   act(() => root.unmount());
   host.remove();
   vi.unstubAllGlobals();
@@ -105,6 +107,9 @@ describe("the pinned card draws every kind as the conversation's card does", () 
       const conversationAnswers = dispatched.map((action) => JSON.stringify(action));
 
       dispatched.length = 0;
+      // two fresh renderings are compared, not one card moved from the
+      // conversation to the pinned card (which keeps its answers, #10167)
+      sessionStorage.clear();
       await mountPinned([servedQuestion(message)]);
       const body = host.querySelector('[data-pinned-body="question"]')!;
       expect(body).not.toBeNull();

@@ -1,6 +1,8 @@
 // @ts-nocheck
 /** erasePersonDataNow (#1388). Pure move from server/index.ts. */
 import { forgetCallerSendReceipts } from "../commands.ts";
+import { removePersonProjectFolders } from "../computer/project-folder.ts";
+import { DATA_DIR } from "../config.ts";
 import { isSurfaceBot } from "../temporary-agents.ts";
 import { setImmediate as yieldLoop } from "node:timers/promises";
 export type Host = Record<string, any>;
@@ -75,6 +77,8 @@ async function erasePersonDataNow(principalId: string): Promise<{ bots: number; 
   await host.erasePersonData({
     principalId: person, botIds: host.store.bots.map((bot) => bot.id), confidentialThreads, engine: dataEngine, sheets: host.dataSheets
   });
+  // #9624: the project folder copies saved for them on bots that stay
+  await removePersonProjectFolders(DATA_DIR, person);
   await host.userSandbox?.removeNow(principalId).catch((error: unknown) => console.warn(`account deletion: server environment not removed: ${String(error)}`));
   host.userPreferenceStore.remove(principalId);
   host.moderationStore.forgetPerson(principalId);

@@ -4595,7 +4595,7 @@ ipcMain.handle("desktop:reveal-file", desktopUiOnly("desktop:reveal-file", async
 
 registerChatFileIpc({
   ipcMain, desktopUiOnly, localOnly, BrowserWindow, dialog, app, shell,
-  home: os.homedir(), isRemote: () => Boolean(desktopRemoteAccess),
+  home: os.homedir(), isRemote: () => Boolean(desktopRemoteAccess), opensPrograms: () => readShellPreferences(app.getPath("userData")).openPrograms,
 });
 
 // The renderer owns the skin, including the Windows caption buttons it draws

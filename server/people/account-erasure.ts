@@ -122,11 +122,12 @@ export interface PersonStores {
   listening: { forgetPerson(person: string, threadIds: ReadonlySet<string>): void };
   lostEngineAccess: Forgets;
   engineRefusals: Forgets;
-  routines: { forgetPerson(person: string, botIds: ReadonlySet<string>): void };
+  routines: { removeForBots(botIds: ReadonlySet<string>): void };
   routineShares: Forgets;
   webhooks: { removeForBots(botIds: ReadonlySet<string>): void };
   marketplaces: Forgets;
-  /** Whether a conversation that stays points at this stored file. */
+  /** Whether something that stays uses this stored file: a conversation, a
+   * picture (bot, room, card, new-bot template) or a routine. */
   attachmentReferenced(name: string): boolean;
   signIns: Forgets;
 }
@@ -185,7 +186,7 @@ export const PERSON_PLACES: readonly PersonPlace[] = [
   { id: "tailnet", path: "principals/<id>/bot-tailscale.enc", erase: (person, stores) => stores.leaveTailnet(person.id) },
 
   // ── work of theirs that would otherwise go on running ──
-  { id: "routines", path: "routines.json, routine-watch/", erase: (person, stores) => stores.routines.forgetPerson(person.id, person.ownedBotIds) },
+  { id: "routines", path: "routines.json, routine-watch/ (their bots')", erase: (person, stores) => stores.routines.removeForBots(person.ownedBotIds) },
   { id: "routine-shares", path: "routine-shares.json", erase: (person, stores) => stores.routineShares.forgetPerson(person.id) },
   { id: "webhooks", path: "webhooks.json", erase: (person, stores) => stores.webhooks.removeForBots(person.ownedBotIds) },
   { id: "workflows", path: "workflows/<id>/, workflows/runs/", erase: (person, stores) => stores.workflows.forgetPerson(person.id) },
@@ -201,7 +202,7 @@ export const PERSON_PLACES: readonly PersonPlace[] = [
       const attachments = join(stores.dataDir, "attachments");
       const uploader = new AttachmentUploaders(records);
       for (const name of entries(records)) {
-        // a file another conversation still shows stays, and so does who sent it
+        // a file something else still uses stays, and so does who sent it
         if (!uploader.uploadedBy(name, person.id) || stores.attachmentReferenced(name)) continue;
         erasePersonThreadFiles({ folders: [], toolResults: [], attachments: [name], skipped: [] }, attachments);
         gone(join(records, name));
@@ -411,6 +412,8 @@ export const KEPT_PLACES: readonly { id: string; path: string; why: string }[] =
   { id: "moderation", path: "moderation.json", why: "Reports stay with the administrators; the person's blocks and terms go." },
   { id: "tool-grants", path: "tool-grants.json", why: "Revoked and past grants stay for the audit trail." },
   { id: "shared-history", path: "rooms, others' conversations, shared bots' memory and histories", why: "Shared work: what a shared bot learnt stays with the bot, a room keeps its history." },
+  { id: "shared-routines", path: "routines.json (others' bots)", why: "A routine belongs to its bot: one on another person's bot stays, whoever edited it last." },
+  { id: "files-in-use", path: "attachments/, attachment-uploaders/", why: "A file they sent that a conversation, a picture or a routine that stays still uses." },
   { id: "page-submissions", path: "page-files/ on others' pages, shared page documents", why: "What a reader gave another person's page: its managers read it." },
   { id: "shared-access", path: "bots' grants, rooms' members, section channels", why: "Other people's records that name the person by opaque id only." },
   { id: "project-files", path: "task-workspaces/ and parallel-worktrees/ of their own bots, folders they chose", why: "Project files: deleting a bot keeps them." },

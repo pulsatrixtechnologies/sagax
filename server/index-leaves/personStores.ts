@@ -12,6 +12,7 @@ import { personalProfilePartition, personSettingsPrincipal } from "../people/per
 import { forgetPersonSectionContexts } from "../rooms/section-context.ts";
 import { forgetToolKeepPerson } from "../tools/tool-keep.ts";
 import { browserSessionId } from "../browser/browser-engine.ts";
+import { attachmentInUse } from "./attachmentSeenBy.ts";
 
 export type Host = Record<string, any>;
 
@@ -23,12 +24,12 @@ type ServerStores = Omit<PersonStores,
   webhookManager: Pick<WebhookManager, "list" | "remove">;
 };
 
-/** The routines of their bots and the ones that run as them, with their runs.
- * Another person's routine stays. */
+/** The routines of their bots, with their runs. A routine on another person's
+ * bot stays, even one that runs as them: that is whoever edited it last. */
 function routinesOf(manager: ServerStores["routineManager"]): PersonStores["routines"] {
   return {
-    forgetPerson(person, botIds) {
-      const theirs = (row: { botId?: string; runAs?: string }) => (row.botId !== undefined && botIds.has(row.botId)) || row.runAs?.trim().toLowerCase() === person;
+    removeForBots(botIds) {
+      const theirs = (row: { botId?: string }) => row.botId !== undefined && botIds.has(row.botId);
       for (const routine of manager.listRoutines().filter(theirs)) manager.remove(routine.id);
       manager.clearRuns(theirs);
     },
@@ -84,7 +85,7 @@ export function createPersonStores(getHost: () => Host, serverStores: () => Serv
       consoleMirror: { forgetPerson: forgetMirrorMap },
       engineRefusals: { forgetPerson: forgetPersonRefusals },
       marketplaces: { forgetPerson: async (person) => { await host.pluginMarketplaces.forgetPerson(person); await host.orgCapabilityMarkets.forgetPerson(person); } },
-      attachmentReferenced: (name) => host.threadsReferencing(name).length > 0,
+      attachmentReferenced: (name) => attachmentInUse(host, name),
       signIns: { forgetPerson: (person) => { host.engineLogins?.clearAll(person); host.personOAuthManagers.delete(person); } },
     };
   }

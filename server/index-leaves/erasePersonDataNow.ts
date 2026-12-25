@@ -6,6 +6,7 @@ import { erasePersonPlaces } from "../people/account-erasure.ts";
 import { forgetCallerSendReceipts } from "../commands.ts";
 import { isSurfaceBot } from "../temporary-agents.ts";
 import { setImmediate as yieldLoop } from "node:timers/promises";
+import { attachmentInUse } from "./attachmentSeenBy.ts";
 export type Host = Record<string, any>;
 
 export function createErasePersonDataNow(getHost: () => Host): any {
@@ -20,6 +21,8 @@ async function erasePersonDataNow(principalId: string): Promise<{ bots: number; 
   const botIds = host.store.bots.map((bot) => bot.id);
   const ownedBotIds = new Set<string>(host.store.bots.filter((bot) => host.recordedBotOwner(bot) === person).map((bot) => bot.id));
   const deletedThreadIds = new Set<string>();
+  // a stored file of their conversations that something else uses stays
+  const usedElsewhere = (name: string) => attachmentInUse(host, name, { person, botIds: ownedBotIds });
   const browserProfileIds = host.personalBrowserProfileIds(person);
   // a bot that could not be deleted: the answer says so and it is tried again
   let botsLeft = 0;
@@ -73,7 +76,7 @@ async function erasePersonDataNow(principalId: string): Promise<{ bots: number; 
       deletedEngines.push({ threadId: task.threadId, keys: engineKeys });
       host.removeBotStagedFiles(bot.id, staged);
       if (confidential) {
-        host.wipeConfidentialThread(bot.id, task.threadId, files, []);
+        host.wipeConfidentialThread(bot.id, task.threadId, files.filter((name) => !usedElsewhere(name)), []);
         confidentialThreads.push({ botId: bot.id, threadId: task.threadId });
       } else {
         ordinaryThreads.push({ botId: bot.id, threadId: task.threadId, attachments: files });
@@ -83,7 +86,7 @@ async function erasePersonDataNow(principalId: string): Promise<{ bots: number; 
   // their conversations' engine transcripts, in one pass
   host.purgeDeletedThreadEngines(deletedEngines, "person erased");
   // the conversations of their own bots went with the bots; their files stayed
-  for (const thread of ownedThreads.filter((row) => row.confidential)) host.wipeConfidentialThread(thread.botId, thread.threadId, thread.attachments, []);
+  for (const thread of ownedThreads.filter((row) => row.confidential)) host.wipeConfidentialThread(thread.botId, thread.threadId, thread.attachments.filter((name) => !usedElsewhere(name)), []);
   // Loi 25 (2026-10-17, follow-up of #696): their ordinary threads' files
   // too (each thread's own folder, its tool results, the stored files no
   // thread that stays points at), never a folder another thread works in
@@ -94,7 +97,7 @@ async function erasePersonDataNow(principalId: string): Promise<{ bots: number; 
     const plan = host.planPersonThreadErasure({
       threads: fileThreads, tasksRoot: TASK_WORKSPACES_DIR, attachmentsDir: ATTACHMENTS_DIR, toolResultsDir: host.TOOL_RESULTS_DIR,
       keptFolders: host.store.bots.flatMap((bot) => [bot.cwd, ...store.tasks(bot.id).map((task) => task.cwd)]).filter((cwd): cwd is string => typeof cwd === "string" && cwd.length > 0),
-      referencedElsewhere: (name) => host.threadsReferencing(name).length > 0
+      referencedElsewhere: usedElsewhere
     });
     // the task folders of their own bots are project files: deleting a bot keeps them
     plan.folders = plan.folders.filter((folder) => ![...ownedBotIds].some((botId) => folder === join(TASK_WORKSPACES_DIR, botId) || folder.startsWith(join(TASK_WORKSPACES_DIR, botId) + sep)));

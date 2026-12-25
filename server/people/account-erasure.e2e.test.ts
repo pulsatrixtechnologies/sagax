@@ -2,12 +2,13 @@
 // something in every place the server keeps data per person, their account is
 // deleted at the provider, and nothing of it is left. A second member has the
 // same things and keeps every one of them. On a one-person server there is no
-// account: nothing is deleted.
+// account: nothing is deleted. A third server holds what an administrator who
+// leaves had given to objects that are not theirs: those keep it.
 //
 // The places are server/testing/person-data-seed.ts, one per entry of the
 // inventory (server/people/account-erasure.guard.test.ts holds them together).
 import { spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, relative, sep } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -82,7 +83,7 @@ async function makeServer(): Promise<Server> {
   return { port, base: `http://127.0.0.1:${port}`, home, log: "" };
 }
 
-async function start(server: Server, organization: boolean): Promise<void> {
+async function start(server: Server, organization: boolean, extra: Record<string, string> = {}): Promise<void> {
   const { home, port, base } = server;
   const child = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
     cwd: join(SERVER_DIR, ".."),
@@ -99,6 +100,7 @@ async function start(server: Server, organization: boolean): Promise<void> {
         SAGAX_ORG_NAME: "Example",
       } : {}),
       SAGAX_DISABLE_LIVE_MODEL_LISTS: "1",
+      ...extra,
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -171,6 +173,33 @@ function stillNaming(dataDir: string, needles: readonly string[]): string[] {
   });
 }
 
+/** The provider says the account is gone. */
+async function purge(server: Server, user: FakeOidcUser): Promise<void> {
+  const LOGOUT = "http://schemas.openid.net/event/backchannel-logout";
+  const PURGED = "https://schemas.openid.net/secevent/risc/event-type/account-purged";
+  const token = idp.logoutToken({ sub: user.sub, claims: (claims) => ({ ...claims, events: { [LOGOUT]: {}, [PURGED]: { subject: { format: "iss_sub", iss: idp.issuer, sub: user.sub } } } }) });
+  const purged = await fetch(`${server.base}/api/auth/oidc/backchannel-logout`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: `logout_token=${encodeURIComponent(token)}` });
+  expect(purged.status, `${await purged.clone().text()}\n${server.log.slice(-3000)}`).toBe(200);
+}
+
+function linkToProvider(server: Server): void {
+  writeFileSync(join(server.home, "link", "pulsabot.json"), JSON.stringify({
+    version: 1, issuer: idp.issuer, client_id: "pulsa-bot", server_id: idp.serverId, origin: server.base, link_token: idp.linkToken,
+  }), { mode: 0o640 });
+  idp.directoryPeople = [idp.personOf(ALICE), idp.personOf(BOB)];
+}
+
+/** Both members' ids, once the directory names them. */
+async function memberIds(server: Server, auth: Auth): Promise<(user: FakeOidcUser) => string> {
+  let directory: Array<{ principalId: string; login: string }> = [];
+  for (const deadline = Date.now() + 20_000; directory.length < 2;) {
+    directory = (await api(server, "GET", "/api/org/directory", auth)).body.people ?? [];
+    if (Date.now() > deadline) throw new Error(`no directory:\n${server.log.slice(-3000)}`);
+    await sleep(200);
+  }
+  return (user) => directory.find((row) => row.login === user.preferred_username)!.principalId;
+}
+
 const present = (probes: Map<string, Probe>) => [...probes].filter(([, probe]) => probe()).map(([place]) => place).sort();
 
 beforeAll(async () => {
@@ -188,23 +217,13 @@ posixOnly("account deletion on an organization server", () => {
   it("leaves nothing of the deleted member anywhere, and everything of the other", async () => {
     const server = await makeServer();
     servers.push(server);
-    writeFileSync(join(server.home, "link", "pulsabot.json"), JSON.stringify({
-      version: 1, issuer: idp.issuer, client_id: "pulsa-bot", server_id: idp.serverId, origin: server.base, link_token: idp.linkToken,
-    }), { mode: 0o640 });
-    idp.directoryPeople = [idp.personOf(ALICE), idp.personOf(BOB)];
+    linkToProvider(server);
     await start(server, true);
     const dataDir = join(server.home, ".sagax");
 
     const people = {} as Record<"alice" | "bob", { auth: Auth; id: string; context?: SeedContext }>;
     const alicesSignIn = await signIn(server, ALICE);
-    // the directory names both members, their ids with it
-    let directory: Array<{ principalId: string; login: string }> = [];
-    for (const deadline = Date.now() + 20_000; directory.length < 2;) {
-      directory = (await api(server, "GET", "/api/org/directory", alicesSignIn)).body.people ?? [];
-      if (Date.now() > deadline) throw new Error(`no directory:\n${server.log.slice(-3000)}`);
-      await sleep(200);
-    }
-    const idOf = (user: FakeOidcUser) => directory.find((row) => row.login === user.preferred_username)!.principalId;
+    const idOf = await memberIds(server, alicesSignIn);
     people.alice = { auth: alicesSignIn, id: idOf(ALICE) };
     people.bob = { auth: await signIn(server, BOB), id: idOf(BOB) };
     for (const [key, name] of [["alice", "Atlas"], ["bob", "Orion"]] as const) {
@@ -251,11 +270,7 @@ posixOnly("account deletion on an organization server", () => {
     const theirs = () => present(alice).filter((place) => place !== "shared-engine-keys");
     const aliceBefore = theirs();
 
-    const LOGOUT = "http://schemas.openid.net/event/backchannel-logout";
-    const PURGED = "https://schemas.openid.net/secevent/risc/event-type/account-purged";
-    const token = idp.logoutToken({ sub: BOB.sub, claims: (claims) => ({ ...claims, events: { [LOGOUT]: {}, [PURGED]: { subject: { format: "iss_sub", iss: idp.issuer, sub: BOB.sub } } } }) });
-    const purged = await fetch(`${server.base}/api/auth/oidc/backchannel-logout`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: `logout_token=${encodeURIComponent(token)}` });
-    expect(purged.status, `${await purged.clone().text()}\n${server.log.slice(-3000)}`).toBe(200);
+    await purge(server, BOB);
     await sleep(1000); // debounced writes
     await stop(server); // and the flushes of a shutdown bring nothing back
 
@@ -271,6 +286,155 @@ posixOnly("account deletion on an organization server", () => {
     await stop(server);
     expect(present(leftovers), server.log.slice(-3000)).toEqual([]);
     expect(theirs()).toEqual(aliceBefore);
+  }, 180_000);
+});
+
+posixOnly("an administrator who leaves", () => {
+  const GRACE = { SAGAX_CONTENT_AT_REST_GRACE_MS: "100" };
+  let server: Server;
+  let dataDir = "";
+  let alice: { auth: Auth; id: string };
+  let bob: { auth: Auth; id: string };
+  let bobsRoutine = "";
+  /** What Alice uploaded and something that stays uses, by that use. */
+  const kept: Record<string, string> = {};
+  /** What she uploaded that only she, or something of hers, uses. */
+  const hers: Record<string, string> = {};
+  const contents = new Map<string, Buffer>();
+
+  const upload = async (tag: string): Promise<string> => {
+    const bytes = Buffer.concat([Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000000", "hex"), Buffer.from(tag)]);
+    const res = await fetch(`${server.base}/api/attachments`, { method: "POST", headers: { "content-type": "image/png", cookie: alice.auth.cookie! }, body: bytes });
+    const text = await res.text();
+    expect(res.status, text).toBe(201);
+    const name = (JSON.parse(text) as { path: string }).path.split("/").at(-1)!;
+    contents.set(name, bytes);
+    return name;
+  };
+  const stored = (name: string) => join(dataDir, "attachments", name);
+  const url = (name: string) => `/api/attachments/${name}`;
+  const ok = async (request: Promise<{ status: number; body: any; text: string }>) => {
+    const answer = await request;
+    expect(answer.status, answer.text).toBeLessThan(300);
+    return answer.body;
+  };
+  const routineFile = () => JSON.parse(readFileSync(join(dataDir, "routines.json"), "utf8")) as { routines: Array<Record<string, any>>; runs: Array<Record<string, any>> };
+
+  /** What Bob has of the shared and organization objects. */
+  const bobSees = async () => {
+    const files: Record<string, unknown> = {};
+    for (const [use, name] of Object.entries(kept)) {
+      const res = await fetch(`${server.base}${url(name)}`, { headers: { cookie: bob.auth.cookie! } });
+      files[use] = [res.status, Buffer.from(await res.arrayBuffer()).equals(contents.get(name)!)];
+    }
+    const routine = ((await api(server, "GET", "/api/routines", bob.auth)).body.routines as Array<Record<string, any>>).find((row) => row.id === bobsRoutine);
+    const runs = routineFile().runs.filter((run) => run.routineId === bobsRoutine).map((run) => run.id);
+    return { files, routine: routine && [routine.name, routine.prompt, routine.attachments.length], runs };
+  };
+  const remainsOfHers = () => [
+    ...Object.entries(hers).filter(([, name]) => existsSync(stored(name)) || existsSync(join(dataDir, "attachment-uploaders", name))).map(([use]) => use),
+    ...routineFile().routines.filter((row) => row.name === "Digest of Atlas").map((row) => row.name as string),
+    ...routineFile().runs.filter((run) => run.routineName === "Digest of Atlas").map((run) => run.id as string),
+  ];
+  const everythingKept = {
+    files: { room: [200, true], template: [200, true], bot: [200, true], routine: [200, true], card: [200, true] },
+    routine: ["Digest of Orion", "Edited by the administrator.", 1],
+    runs: ["run-orion"],
+  };
+
+  beforeAll(async () => {
+    server = await makeServer();
+    servers.push(server);
+    linkToProvider(server);
+    await start(server, true, GRACE);
+    dataDir = join(server.home, ".sagax");
+    const signedIn = await signIn(server, ALICE);
+    const idOf = await memberIds(server, signedIn);
+    alice = { auth: signedIn, id: idOf(ALICE) };
+    bob = { auth: await signIn(server, BOB), id: idOf(BOB) };
+    const orion = (await ok(api(server, "POST", "/api/bots", bob.auth, { name: "Orion" }))).bot.id as string;
+    const atlas = (await ok(api(server, "POST", "/api/bots", alice.auth, { name: "Atlas" }))).bot.id as string;
+    for (const [bot, auth] of [[orion, bob.auth], [atlas, alice.auth]] as const) await ok(api(server, "PATCH", `/api/bots/${bot}`, auth, { modelSelection: { instanceId: "claude", model: "fake-model" } }));
+    await ok(api(server, "PUT", `/api/bots/${orion}/grants`, bob.auth, { target: `user:${alice.id}`, level: "manage" }));
+
+    for (const use of ["room", "template", "bot", "routine", "card"]) kept[use] = await upload(use);
+    for (const use of ["unused", "own bot", "own routine", "own card", "sent"]) hers[use] = await upload(use);
+
+    const room = (await ok(api(server, "POST", "/api/groups", alice.auth, { name: "Team", memberIds: [atlas], humanIds: [alice.id, bob.id], setup: { bulletin: "", defaultResponder: { kind: "member", botId: atlas } } }))).group.id as string;
+    await ok(api(server, "PATCH", `/api/groups/${room}`, alice.auth, { avatarUrl: url(kept.room!) }));
+    await ok(api(server, "PATCH", "/api/config", alice.auth, { newBotDefaults: { profile: { avatarUrl: url(kept.template!) } } }));
+    await ok(api(server, "PATCH", `/api/bots/${orion}`, alice.auth, { avatarUrl: url(kept.bot!) }));
+    await ok(api(server, "PATCH", `/api/bots/${atlas}`, alice.auth, { avatarUrl: url(hers["own bot"]!) }));
+    // her public card shows the image Bob takes for his
+    for (const name of [kept.card!, hers["own card"]!]) {
+      await ok(api(server, "PUT", "/api/me/achievements/settings", alice.auth, { card: { banner: { bannerUrl: url(name) } } }));
+      if (name === kept.card) await ok(api(server, "PUT", "/api/me/achievements/settings", bob.auth, { card: { banner: { bannerUrl: url(name) } } }));
+    }
+
+    const routine = (name: string, botId: string, auth: Auth) => ok(api(server, "POST", "/api/routines", auth, { name: `Digest of ${name}`, prompt: `Summarize for ${name}.`, botId, enabled: false, schedule: { type: "daily", time: "09:00", weekdays: [1] }, durationMinutes: 30 }));
+    const attached = (name: string) => [{ id: "a1", kind: "image", name: "a.png", path: stored(name), size: contents.get(name)!.length }];
+    bobsRoutine = (await routine("Orion", orion, bob.auth)).routine.id;
+    const alicesRoutine = (await routine("Atlas", atlas, alice.auth)).routine.id as string;
+    // the last edit of its work makes it run as her: it is still Bob's
+    await ok(api(server, "PATCH", `/api/routines/${bobsRoutine}`, alice.auth, { prompt: "Edited by the administrator.", attachments: attached(kept.routine!) }));
+    await ok(api(server, "PATCH", `/api/routines/${alicesRoutine}`, alice.auth, { attachments: attached(hers["own routine"]!) }));
+
+    // the same files in her own conversations, private and not, on her bot and on his
+    const links = [...Object.values(kept), hers.sent!].map(url).join(" ");
+    for (const botId of [atlas, orion]) {
+      for (const confidential of [false, true]) {
+        const task = (await ok(api(server, "POST", `/api/bots/${botId}/tasks`, alice.auth, { title: "Files", confidential }))).task.threadId as string;
+        await ok(api(server, "POST", `/api/bots/${botId}/messages`, alice.auth, { threadId: task, text: links }));
+      }
+    }
+    // the store seals them under her key, which the deletion destroys
+    const plain = () => [...contents].filter(([name, bytes]) => readFileSync(stored(name)).equals(bytes)).map(([name]) => name);
+    for (const deadline = Date.now() + 30_000; plain().length;) {
+      if (Date.now() > deadline) throw new Error(`not sealed: ${plain().join(", ")}\n${server.log.slice(-3000)}`);
+      await sleep(200);
+    }
+    await sleep(1500); // the turns settle
+    await stop(server);
+    const saved = routineFile();
+    expect(saved.routines.find((row) => row.id === bobsRoutine)?.runAs).toBe(alice.id);
+    const now = Date.now();
+    const run = (id: string, routineId: string, routineName: string, botId: string) => ({ id, routineId, routineName, prompt: "p", target: "bot", botId, runOn: "maus", scheduledFor: now - 60_000, status: "completed", manual: true, runAs: alice.id, durationMinutes: 30, createdAt: now - 60_000, startedAt: now - 60_000, finishedAt: now - 30_000 });
+    writeFileSync(join(dataDir, "routines.json"), JSON.stringify({ ...saved, runs: [...saved.runs, run("run-orion", bobsRoutine, "Digest of Orion", orion), run("run-atlas", alicesRoutine, "Digest of Atlas", atlas)] }));
+    cpSync(dataDir, join(server.home, "saved"), { recursive: true });
+  }, 180_000);
+
+  it("leaves others the pictures, the attached files and the routines they still use", async () => {
+    await start(server, true, GRACE);
+    const before = await bobSees();
+    expect(before).toEqual(everythingKept);
+    expect(remainsOfHers().sort()).toEqual([...Object.keys(hers), "Digest of Atlas", "run-atlas"].sort());
+    await purge(server, ALICE);
+    await sleep(1000);
+    expect(await bobSees(), server.log.slice(-3000)).toEqual(before);
+    expect(remainsOfHers()).toEqual([]);
+    // and again at the next start, which goes over the erased accounts
+    await stop(server);
+    await start(server, true, GRACE);
+    await sleep(3000);
+    expect(await bobSees(), server.log.slice(-3000)).toEqual(before);
+    await stop(server);
+  }, 180_000);
+
+  it("leaves them too when an earlier release erased the account", async () => {
+    await stop(server);
+    rmSync(dataDir, { recursive: true, force: true });
+    cpSync(join(server.home, "saved"), dataDir, { recursive: true });
+    const file = join(dataDir, "principals.json");
+    const principals = JSON.parse(readFileSync(file, "utf8")) as { principals: Array<{ id: string; erasedAt?: number }> };
+    Object.assign(principals.principals.find((row) => row.id === alice.id)!, { disabledAt: Date.now(), erasedAt: Date.now() });
+    writeFileSync(file, JSON.stringify(principals));
+    idp.directoryPeople = [idp.personOf(BOB)];
+    await start(server, true, GRACE);
+    for (const deadline = Date.now() + 20_000; remainsOfHers().length && Date.now() < deadline;) await sleep(200);
+    await sleep(1000);
+    expect(remainsOfHers(), server.log.slice(-3000)).toEqual([]);
+    bob.auth = await signIn(server, BOB); // the sign-in of the copy was renewed since
+    expect(await bobSees()).toEqual(everythingKept);
   }, 180_000);
 });
 

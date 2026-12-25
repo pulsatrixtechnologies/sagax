@@ -2018,7 +2018,7 @@ import { createFailTurnIfMemberLeft } from "./index-leaves/failTurnIfMemberLeft.
 import { createExternalRuntimeCapability } from "./index-leaves/externalRuntimeCapability.ts";
 import { createDataExportRoots } from "./index-leaves/dataExportRoots.ts";
 import { createBodyForThreadViewer } from "./index-leaves/bodyForThreadViewer.ts";
-import { createAttachmentSeenBy } from "./index-leaves/attachmentSeenBy.ts";
+import { attachmentInUse, createAttachmentSeenBy } from "./index-leaves/attachmentSeenBy.ts";
 import { createAnnouncePlanThresholds } from "./index-leaves/announcePlanThresholds.ts";
 import { createUpdatedMarketplaceServer } from "./index-leaves/updatedMarketplaceServer.ts";
 import { createTerminalWorkPlace } from "./index-leaves/terminalWorkPlace.ts";
@@ -11689,8 +11689,8 @@ const presetStore = createPresetStore();
 configureContentEncryption({ ...contentEncryptionFromEnv(process.env), resolveOwner: contentOwnerOf, resolveBotOwner: contentBotOwnerOf });
 // files a turn holds plain (server/encryption/content-at-rest.ts) go back once it no longer runs
 setAtRestHolderCheck((holder) => !holder.startsWith("turn:") || runningTurnEngines.has(holder.slice(5)));
-// an erased person's upload another conversation still shows stays readable
-setAttachmentStillShown((path) => threadsReferencing(basename(path)).length > 0);
+// an erased person's upload that something else still uses stays readable
+setAttachmentStillShown((path) => attachmentInUse(getLeafHost(), basename(path)));
 // what a thread that changes hands shows is re-sealed with it
 setAtRestThreadFiles((threadId) => {
   const paths = new Set<string>();

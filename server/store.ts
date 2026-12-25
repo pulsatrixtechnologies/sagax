@@ -632,9 +632,9 @@ export class Store {
   /** bots.json existed but could not be read or was not an array. Saves and
    * first-run seed refuse while set so an empty in-memory list never replaces
    * whatever is still on disk (#1712). Missing means a first run. */
-  private botsUnreadable = false;
+  botsUnreadable = false;
   /** Same guard for groups.json (#1712). */
-  private groupsUnreadable = false;
+  groupsUnreadable = false;
   /** Room turns and old callers have their own activity slot. Clearing
    * that slot must not clear a concurrently running independent task. */
   private legacyActivities = new Map<string, BotActivity>();

@@ -18,8 +18,27 @@
 import { basename } from "node:path";
 
 import { groupPictureUse } from "../groups/group-picture.ts";
+import { listedRoutineWhere } from "../routines/routine-lookup.ts";
 
 export type Host = Record<string, any>;
+
+const attaches = (routine, name: string): boolean =>
+  routine.attachments?.some((file) => typeof file?.path === "string" && basename(file.path) === name) === true;
+
+/** Whether an object of the list above, whoever sees it, uses a stored file:
+ * what account deletion keeps. `leaving` is the person being deleted and
+ * their bots, whose own card and routines go too and hold nothing. */
+export function attachmentInUse(host: Host, name: string, leaving?: { person: string; botIds: ReadonlySet<string> }): boolean {
+  // a list that could not be read may name it
+  if (host.store.botsUnreadable || host.store.groupsUnreadable || host.routines?.unreadable) return true;
+  const url = `/api/attachments/${name}`;
+  return host.store.bots.some((bot) => bot.avatarUrl === url || bot.bannerUrl === url)
+    || groupPictureUse(host.store.groups, url, () => true).referenced
+    || host.cfg?.newBotDefaults?.profile?.avatarUrl === url
+    || host.achievementStore?.cardImageUsed(url, leaving?.person) === true
+    || (host.routines && listedRoutineWhere(host.routines, (routine) => !leaving?.botIds.has(routine.botId) && attaches(routine, name)) !== undefined)
+    || host.threadsReferencing(name).length > 0;
+}
 
 export function createAttachmentSeenBy(getHost: () => Host): any {
 function attachmentSeenBy(name: string, viewerId: string, includeThreads = true) {
@@ -43,7 +62,7 @@ function attachmentSeenBy(name: string, viewerId: string, includeThreads = true)
   if (host.cfg?.newBotDefaults?.profile?.avatarUrl === url) return true;
   // a routine's attached file: whoever sees the routine with its attachments
   for (const routine of host.routines?.listRoutines() ?? []) {
-    if (routine.attachments?.some((file) => typeof file?.path === "string" && basename(file.path) === name) && host.routineSeenBy(routine, viewerId)) return true;
+    if (attaches(routine, name) && host.routineSeenBy(routine, viewerId)) return true;
   }
   if (!includeThreads) return false;
   for (const threadId of host.threadsUsingAttachment(name)) {

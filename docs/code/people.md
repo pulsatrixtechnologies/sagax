@@ -453,3 +453,9 @@ one person. `KEPT_PLACES` there says what stays and why.
 - `server/people/account-erasure.e2e.test.ts` seeds every place on a real
   organization server, deletes one member and finds nothing of them, with the
   other member untouched.
+- What something else still uses stays: a stored file the person sent that is a
+  bot's, a room's, a card's or the new-bot template's picture, or attached to a
+  routine (`attachmentInUse`, `server/index-leaves/attachmentSeenBy.ts`: a new
+  object that names a stored file joins it), and a routine on another person's
+  bot, whoever edited it last. The same test file deletes an administrator who
+  had given such things to others, and replays an account erased earlier.

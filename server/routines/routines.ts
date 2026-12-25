@@ -1273,7 +1273,7 @@ export class RoutineManager {
   /** The file existed but could not be read (corrupt JSON or a schema
    * failure). Saves are refused while set so a fresh empty state can never
    * overwrite whatever is on disk. Missing means a first run. */
-  private unreadable = false;
+  unreadable = false;
   /** A file from before frozenResultsCleared: clearFrozenResultsThreads has
    * not run on it yet, and no save says it has. */
   private frozenPending = false;

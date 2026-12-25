@@ -1174,6 +1174,21 @@ struct ChatView: View {
                         withAnimation(Motion.animation(.snappy, reduce: reduceMotion)) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
                     }
                 }
+                // Duet: the last words stay over the message bar as the keyboard
+                // comes up, when the reader was at the end
+                .observeBeside {
+                    Color.clear.onValueChange(of: composerFocused) { focused in
+                        guard focused, Theme.isDuet, desktopChat == nil, follow.following else { return }
+                        Task {
+                            for delay in [40, 260, 200] {
+                                try? await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000)
+                                guard composerFocused else { return }
+                                follow.resume()
+                                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
+                            }
+                        }
+                    }
+                }
                 // `initial: true` is what opens the chat on the newest
                 // message where `scrollAnchorCompat` cannot (iOS 16). On 17 the
                 // anchor has already put us there and this is a no-op.

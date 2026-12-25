@@ -551,7 +551,7 @@ struct DuetGreeting: View {
                     } label: {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Circle().fill(BubbleColor.theirsText).frame(width: 6, height: 6).padding(.leading, 11).padding(.bottom, 3)
-                            Image(systemName: "bubble.left").font(.system(size: 12.5, weight: .medium))
+                            DesktopIconView(icon: .messageCircle, size: 14, strokeWidth: 2.1).padding(.bottom, 1)
                             Text(verbatim: line).underline().multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                         }
                         .font(Theme.Font.body)

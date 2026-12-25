@@ -20,6 +20,7 @@ import {
   measureRules,
   planNewRuleSet,
   rulesOverBudget,
+  type RuleSet,
   totalOverBudget,
   writeRuleSets,
 } from "../rules/rule-sets.ts";
@@ -97,10 +98,14 @@ export function applyRulesUpdate(current: string, update: RulesUpdate, file = RU
   return { ok: true, next, entry };
 }
 
-/** rules_update: read, apply, write through the journal as the bot's. The
- * set is named by `update.set` (its name or id); without one, the first
- * set. A bot with no set at all gets the default one (RULES.md) back. */
-export function updateRules(botId: string, update: RulesUpdate, opts: { threadId?: string; actor?: MemoryActor; via?: string } = {}): WorkspaceWriteResult {
+/** The read-only half of updateRules: the same set resolution and the same
+ * validation, with nothing written. A card must not open on a request that
+ * cannot apply, and a write that lost its race still answers the same. */
+type RulesPreviewFailure = { ok: false; code: "invalid" | "conflict" | "over-budget" | "exists" | "missing"; error: string };
+
+function rulesPreview(botId: string, update: RulesUpdate):
+  | { ok: true; sets: readonly RuleSet[]; set: RuleSet; created: boolean; current: { text: string; hash: string }; applied: { next: string; entry?: string } }
+  | RulesPreviewFailure {
   const sets = listRuleSets(botId);
   let set = findRuleSet(sets, update.set);
   if (!set && sets.length === 0 && (update.set === undefined || !update.set.trim())) {
@@ -138,6 +143,27 @@ export function updateRules(botId: string, update: RulesUpdate, opts: { threadId
         };
       }
     }
+    return { ok: true, sets, set, created, current, applied };
+  } catch (error) {
+    return storeRefusal(error) as RulesPreviewFailure;
+  }
+}
+
+/** The check behind updateRules with nothing written: the verdict a card
+ * shows before it opens, and the verdict a late write gets. */
+export function previewRulesUpdate(botId: string, update: RulesUpdate): { ok: true; entry?: string } | RulesPreviewFailure {
+  const preview = rulesPreview(botId, update);
+  return preview.ok ? { ok: true, entry: preview.applied.entry } : preview;
+}
+
+/** rules_update: read, apply, write through the journal as the bot's. The
+ * set is named by `update.set` (its name or id); without one, the first
+ * set. A bot with no set at all gets the default one (RULES.md) back. */
+export function updateRules(botId: string, update: RulesUpdate, opts: { threadId?: string; actor?: MemoryActor; via?: string } = {}): WorkspaceWriteResult {
+  const preview = rulesPreview(botId, update);
+  if (!preview.ok) return preview;
+  const { sets, set, created, current, applied } = preview;
+  try {
     const { doc, entry } = journalMemoryWrite(botId, set.file, applied.next, {
       actor: opts.actor ?? "bot",
       via: opts.via ?? "tool",

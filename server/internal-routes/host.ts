@@ -70,7 +70,7 @@ import { createCallConnectorInternalRoute, createConnectorsInternalRoutes } from
 import { copyProgressPatch } from "../routes/internal-environments-shared-computers.ts";
 import { createInternalEnvironmentsRoutes } from "../routes/internal-environments.ts";
 import { createInternalIntegrationsRoutes } from "../routes/internal-integrations.ts";
-import { createInternalMemoryRoutes } from "../routes/internal-memory.ts";
+import { createInternalMemoryRoutes, type InternalMemoryDeps } from "../routes/internal-memory.ts";
 import { createInternalMessagePersonRoutes } from "../routes/internal-message-person.ts";
 import { createInternalMessageUserRoutes } from "../routes/internal-message-user.ts";
 import { createInternalRequestsRoutes } from "../routes/internal-requests.ts";
@@ -473,7 +473,7 @@ export interface InternalRoutesHostDeps {
   managedPolicy: InstanceType<typeof ManagedDesktopPolicy>;
   mcpPolicyRefusal: (name: string, server: object) => string | undefined;
   mcpServersHost: ReturnType<typeof createMcpServersHost>; meetingService: MeetingService;
-  memberOwnedInOrg: (bot: { ownerUserId?: unknown }) => boolean;
+  memberOwnedInOrg: (bot: { ownerUserId?: unknown }) => boolean; memberRulesChange: InternalMemoryDeps["memberRulesChange"];
   memeScopeForThread: (threadId: string) => MemeScope | null;
   memeStore: ReturnType<typeof createMemeStore>;
   messageFileRootsForThread: ReturnType<typeof createMessageFileRootsForThread>;
@@ -691,7 +691,7 @@ export function createInternalRoutesHost(deps: InternalRoutesHostDeps) {
     journalRefusedQuote, keptCardRule, keyOnlyInstance, languageOfPerson,
     lastHumanRoomMessageAt, latestFailedTurnCause, lendingEnabled, liveTurnByThread,
     localPrincipalId, localVmIdleFor, managedPolicy, mcpPolicyRefusal, mcpServersHost,
-    meetingService, memberOwnedInOrg, memeScopeForThread, memeStore, messageFileRootsForThread,
+    meetingService, memberOwnedInOrg, memberRulesChange, memeScopeForThread, memeStore, messageFileRootsForThread,
     messageUserReachablePeople, misuseActor, misuseTextRefusal, modelRequests, myChrome,
     myChromeHeldLevel, myChromeLevelAnswered, myChromeNavigationRefusal, newBotSelection,
     nonPrimaryCreationRefusal, noteAskReplaced, notePeerNotice, noteRelayParent, notify,
@@ -1304,7 +1304,7 @@ const INTERNAL_ROUTES = [
       return result;
     },
     appendMemoryLog: (botId, text, opts) => appendMemoryLog(botId, text as string, opts),
-    updateRules: (botId, update, opts) => updateRules(botId, update as never, opts),
+    updateRules: (botId, update, opts) => updateRules(botId, update as never, opts), memberRulesChange,
     updateDoc: (botId, update, opts) => heartbeat.noted(botId, updateDoc(botId, update as never, opts)),
     searchDocs: (botId, q, limit) => searchDocFiles(botId, q, limit),
     markWorkspaceUse, confinedWrites,

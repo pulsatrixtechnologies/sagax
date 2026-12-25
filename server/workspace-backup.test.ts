@@ -142,7 +142,7 @@ describe("encrypted full workspace backups", () => {
     // while the maintenance gate is held. No server mutation can reopen it.
     db.close();
     try {
-      json(join(source, "team-computers.json"), { version: 1, environmentId: "source-environment", computers: [{ id: "source-computer", name: "Source desktop", section: "Design" }] });
+      mkdirSync(join(source, "project-folders"), { recursive: true }); json(join(source, "project-folders", "state.json"), {}); json(join(source, "team-computers.json"), { version: 1, environmentId: "source-environment", computers: [{ id: "source-computer", name: "Source desktop", section: "Design" }] });
       const originalDb = readFileSync(join(source, "messages.db"));
       const originalRuntimeDb = readFileSync(join(source, "runtime.db"));
       const exported = await createWorkspaceBackup(source, {
@@ -174,7 +174,7 @@ describe("encrypted full workspace backups", () => {
       expect(readJson(join(target, "bots.json"))).toEqual([{ id: "old" }]);
       expect(readStagedWorkspaceBackup(target, staged.id)).not.toHaveProperty("credentials");
       const data = join(target, ".backups", staged.id, "staged", "data");
-      expect(existsSync(join(data, "team-computers.json"))).toBe(false);
+      expect(["team-computers.json", "project-folders"].filter((name) => existsSync(join(data, name)))).toEqual([]);
       expect(existsSync(join(data, "bots.json"))).toBe(true);
       expect(existsSync(join(data, "runtime.db"))).toBe(true);
       expect(existsSync(join(data, "cloud-owner.json"))).toBe(false);

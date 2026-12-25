@@ -149,6 +149,7 @@ describe("bot panel layout (M-20261203-037)", () => {
     expect(panel.zones.botPage.order.filter((id) => id.startsWith("panel:"))).toEqual([...PANEL_TAB_IDS]);
     expect(panel.zones.composerBar.hidden).toEqual(["usage"]);
     const bar = resetZone(layout, "composerBar");
-    expect(bar.zones.composerBar).toEqual({ ...defaultUiLayout().zones.composerBar, usagePlacement: "below" });
+    // the reset says the context's place goes on purpose (#10518 C)
+    expect(bar.zones.composerBar).toEqual({ ...defaultUiLayout().zones.composerBar, usagePlacement: "below", contextKept: null });
   });
 });

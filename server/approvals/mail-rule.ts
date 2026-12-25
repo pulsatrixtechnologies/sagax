@@ -4,11 +4,11 @@
 //
 // A rule kept anywhere else answers such a turn, a text's as much, only when the person said on the rule itself that it
 // does (`OwnerRule.outside`, off until they turn it on where their rules are listed). It then answers what it answers in
-// their own turn, and no more. That setting names email and text: what an application the person authorized asks (#9826)
-// keeps its card each time, whatever such a rule says, and is answered only by the rule kept for that very request from it.
+// their own turn, and no more. On, it answers an application the person authorized (#9826) as it answers an email or a
+// text [D-20261225-002]; off, such a request keeps its card each time and is answered only by the rule kept for that very
+// request from that application.
 import { approvalAction, ENGLISH_WORDS, parseToolId, type ApprovalWords } from "../../shared/approval-describe.ts";
 import { ruleMatchesStart, type CustomRule, type TurnStart } from "../../shared/custom-rules.ts";
-import { applicationSource } from "../messages/written-by.ts";
 
 /** Where an email's request comes from, as a rule kept there says it. A text's source is a digest, so never this word. */
 export const MAIL_SOURCE = "email";
@@ -38,13 +38,13 @@ export function withMailTool<T extends Record<string, any>>(message: T, words: (
   return { ...message, card: { ...card, ownerRuleTool: mailToolRule(card.ownerRule.tool, card.mcpTool ?? card.tool, words()) } };
 }
 
-/** Whether a rule kept in the app answers what `source` asks from outside: only when it says so, and only an email or a
- * text. An application's request is never answered by it. */
+/** Whether a rule kept in the app answers what comes from outside: only when it says so, and then whatever the source is,
+ * an email, a text or an application the person authorized [D-20261225-002]. */
 // Typed by shape, not by `OwnerRule`: importing that type from owner-approval.ts would close an import cycle.
-export const answersOutside = (rule: { readonly outside?: true }, source: string | null | undefined): boolean => rule.outside === true && !applicationSource(source);
+export const answersOutside = (rule: { readonly outside?: true }): boolean => rule.outside === true;
 
-/** The person's rules in their own words, as they are read for what `source` asks from outside: an allow only when it says
- * so, whoever it names as starting the turn, since that says it too. What refuses or asks first is read as in any turn. */
-export const wordRulesOutside = (rules: readonly CustomRule[], startedBy: TurnStart, source: string | null | undefined): CustomRule[] => rules
-  .filter((rule) => (rule.behavior === "allow" ? answersOutside(rule, source) : ruleMatchesStart(rule, startedBy)))
+/** The person's rules in their own words, as they are read for what comes from outside: an allow only when it says so,
+ * whoever it names as starting the turn, since that says it too. What refuses or asks first is read as in any turn. */
+export const wordRulesOutside = (rules: readonly CustomRule[], startedBy: TurnStart): CustomRule[] => rules
+  .filter((rule) => (rule.behavior === "allow" ? answersOutside(rule) : ruleMatchesStart(rule, startedBy)))
   .map(({ startedBy: _start, ...rule }) => rule);

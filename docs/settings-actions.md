@@ -311,9 +311,9 @@ Full), élargit les droits, secret, autrui, en lot, suppression, organisation
 | Réglage | Où dans l'UI | Outil du bot | Classe |
 |---|---|---|---|
 | Add a rule in your words ({when, behavior: allow/ask/deny, botId?, riskScope?}) | Bot editor > Permissions > Custom rules | `sagax_settings` get, set `rules.custom` | élargit les droits (simple pour une règle deny ou ask écrite) |
-| Change a custom rule ({when?, behavior?, enabled?, riskScope?, outside?: an allow also answers requests by email or text}) | Bot editor > Permissions > Custom rules | `sagax_settings` get, set `rules.customUpdate` | élargit les droits |
+| Change a custom rule ({when?, behavior?, enabled?, riskScope?, outside?: an allow also answers requests by email, by text or from an authorized application}) | Bot editor > Permissions > Custom rules | `sagax_settings` get, set `rules.customUpdate` | élargit les droits |
 | Delete a custom rule (true) | Bot editor > Permissions > Custom rules | `sagax_settings` set `rules.customDelete` | suppression + élargit les droits |
-| Change an owner rule ({behavior?, botId?, outside?: an allow also answers requests by email or text}) | Bot editor > Permissions > Owner permissions | `sagax_settings` get, set `rules.owner` | élargit les droits |
+| Change an owner rule ({behavior?, botId?, outside?: an allow also answers requests by email, by text or from an authorized application}) | Bot editor > Permissions > Owner permissions | `sagax_settings` get, set `rules.owner` | élargit les droits |
 | Delete an owner rule (true) | Settings > Permissions > Your approval rules | `sagax_settings` set `rules.ownerDelete` | suppression + élargit les droits |
 | Allow an exact command ({command, cwd, providerInstanceId}) | Bot editor > Access > Saved commands | `sagax_settings` set `rules.commandAllow` | élargit les droits |
 | Your tool access (get lists it; set with a grant's id revokes it) | Settings > Permissions > My tool access | `sagax_settings` get, set `security.myToolGrants` | suppression |

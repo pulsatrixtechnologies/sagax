@@ -1,7 +1,8 @@
 // The Always allow of a request that came by email, and a rule kept in the app when the request comes from outside, on a
 // person's own server and on an organization's, by email and by text (M-20261224-016). A request here is a tool of a server
-// the engine calls; `ran` is what was really run. The same request by an application the person authorized keeps its card
-// each time, whatever such a rule says (#9826).
+// the engine calls; `ran` is what was really run. The same request by an application the person authorized (#9826) is
+// answered by such a rule as an email's or a text's is: with no card while the rule says so, and with its card each time
+// while it does not [D-20261225-002]. A Refuse or Ask first rule of the organization comes before either.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -127,10 +128,16 @@ async function personal(): Promise<Place> {
   });
 }
 
-async function organization(): Promise<Place & { close(): Promise<void> }> {
+interface Organization extends Place {
+  close(): Promise<void>;
+  /** A rule its administrator makes in the console, for everyone: what it answers takes it away again. */
+  orgRule(when: string, behavior: "ask" | "deny"): Promise<() => Promise<void>>;
+}
+
+async function organization(): Promise<Organization> {
   const dir = mkdtempSync(join(tmpdir(), "sagax-always-org-"));
   const ran = join(dir, "ran.jsonl");
-  const { s, ada, bot, phone } = await adasLine(engine(ran));
+  const { s, ada, bot, phone, console } = await adasLine(engine(ran));
   const api: Place["api"] = (method, path, body) => s.api(method, path, ada, body);
   const level = async (id: string) => { expect((await api("PATCH", `/api/bots/${id}`, { approvalMode: "ask" })).status).toBe(200); };
   await level(bot);
@@ -149,7 +156,12 @@ async function organization(): Promise<Place & { close(): Promise<void> }> {
     const sent = await api("POST", `/api/bots/${id}/messages`, { threadId, text: words, typed: true });
     expect(sent.status, JSON.stringify(sent.body)).toBeLessThan(300);
   });
-  return { ...made, close: async () => { await s.close(); await removeTempDir(dir); } };
+  const orgRule: Organization["orgRule"] = async (when, behavior) => {
+    const added = await console("POST", "org-approvals/rules", { when, behavior });
+    expect(added.status, JSON.stringify(added.body)).toBe(201);
+    return async () => { expect((await console("POST", `org-approvals/rules/${added.body.rule.id}/remove`, {})).status).toBe(200); };
+  };
+  return { ...made, orgRule, close: async () => { await s.close(); await removeTempDir(dir); } };
 }
 
 const EXACT = { behavior: "allow", rule: "allow" }, TOOL = { behavior: "allow", rule: "allow", ruleScope: "tool" };
@@ -194,12 +206,13 @@ async function threeAnswers(p: Place, texts: boolean): Promise<void> {
   expect(rules.map((rule) => rule.scope.call === "*").sort()).toEqual([false, true]);
 }
 
-/** A rule kept in the app, off, on, then off again. An application the person authorized asks the same thing each time. */
+/** A rule kept in the app, off, on, then off again. An application the person authorized asks the same thing each time,
+ * and is answered as the email and the text are [D-20261225-002]. */
 async function keptInTheApp(p: Place, from: Array<"mail" | "text">): Promise<void> {
-  const passes = async (way: "mail" | "text" | "app") => {
+  const passes = async (way: Way, why: string = way) => {
     const before = p.ran().length;
-    expect((await p.sends(way, "Order one.")).asked, way).not.toContainEqual(A1);
-    expect(p.ran().slice(before), way).toContain("write_file a 1");
+    expect((await p.sends(way, "Order one.")).asked, why).not.toContainEqual(A1);
+    expect(p.ran().slice(before), why).toContain("write_file a 1");
   };
   const waits = async (way: "mail" | "text" | "application", why: string = way) => {
     const before = p.ran().length;
@@ -223,12 +236,13 @@ async function keptInTheApp(p: Place, from: Array<"mail" | "text">): Promise<voi
   expect((await p.api("PATCH", `/api/approval-rules/${kept.id}`, { outside: true })).body.rule).toMatchObject({ outside: true });
   await p.restarts();
   expect(await rule()).toMatchObject({ id: kept.id, outside: true });
-  for (const way of from) {
+  for (const way of [...from, "application"] as const) {
     await passes(way);
-    expect((await p.sends(way, "Order three.")).asked, "what it does not cover").toEqual(expect.arrayContaining([C3, { path: "a" }]));
+    expect((await p.sends(way, "Order three.")).asked, `${way}: what it does not cover`).toEqual(expect.arrayContaining([C3, { path: "a" }]));
   }
-  // the setting says email and text: an application keeps its card, the second time as the first
-  for (const time of ["the setting on", "the setting on, again"]) await applicationWaits(time);
+  // the setting covers an application as it covers an email and a text: no card, the second time as the first
+  await passes("application", "an application, the setting on, again");
+  expect((await p.api("GET", "/api/approval-rules")).body.rules, "nothing more was kept to let it through").toHaveLength(1);
   expect((await p.api("PATCH", `/api/approval-rules/${kept.id}`, { outside: false })).status).toBe(200);
   for (const way of from) await waits(way);
   await applicationWaits("the setting off again");
@@ -251,12 +265,12 @@ async function keptInWords(p: Place, from: Array<"mail" | "text">): Promise<void
   for (const way of [...from, "application"] as const) expect(await asks(way), `${way}, off`).toBe(true);
   expect((await p.api("PATCH", `/api/custom-rules/${id}`, { outside: true })).body.rule).toMatchObject({ outside: true });
   await p.restarts();
-  for (const way of from) {
-    expect(await asks(way), "on").toBe(false);
-    expect((await p.sends(way, "Order three.")).asked, "what it does not cover").toContainEqual({ path: "a" });
+  for (const way of [...from, "application"] as const) {
+    expect(await asks(way), `${way}, on`).toBe(false);
+    expect((await p.sends(way, "Order three.")).asked, `${way}: what it does not cover`).toContainEqual({ path: "a" });
   }
-  // the setting says email and text: an application keeps its card, the second time as the first
-  for (const time of ["on", "on, again"]) expect(await asks("application"), `an application, ${time}`).toBe(true);
+  // the setting covers an application as it covers an email and a text: no card, the second time as the first
+  expect(await asks("application"), "an application, on, again").toBe(false);
   expect((await p.api("PATCH", `/api/custom-rules/${id}`, { outside: false })).status).toBe(200);
   for (const way of [...from, "application"] as const) expect(await asks(way), `${way}, off again`).toBe(true);
 }
@@ -302,14 +316,48 @@ describe.skipIf(process.platform === "win32")("Always allow and what comes from 
     expect(await allowed(p, "mail", "Order five.", CHANGE_NOTHING, p.bot)).toEqual(all(CHANGE_NOTHING));
     expect(await allowed(p, "mail", "Order six.", CHANGE_SETTINGS, p.bot)).toEqual(all([]));
   }, 600_000);
-  it("a person's own server: a rule kept in the app answers an email only while it says so, and never an application", async () => { await keptInTheApp(await personal(), ["mail"]); }, 600_000);
+  it("a person's own server: a rule kept in the app answers an email and an application only while it says so", async () => { await keptInTheApp(await personal(), ["mail"]); }, 600_000);
   it("a person's own server: so does a rule in their own words", async () => { await keptInWords(await personal(), ["mail"]); }, 600_000);
-  it("an organization's server: a rule in their own words, by email and by text, and never an application", async () => {
+  it("an organization's server: a rule in their own words, by email, by text and from an application", async () => {
     const p = await organization();
     try { await keptInWords(p, ["mail", "text"]); } finally { await p.close(); }
   }, 600_000);
-  it("an organization's server: a rule kept in the app, by email and by text, and never an application", async () => {
+  it("an organization's server: a rule kept in the app, by email, by text and from an application", async () => {
     const p = await organization();
     try { await keptInTheApp(p, ["mail", "text"]); } finally { await p.close(); }
+  }, 600_000);
+  it("an organization's server: the organization's Ask first rule comes before a rule that answers from outside: one card, for an email, a text and an application", async () => {
+    const p = await organization();
+    try {
+      const ways = ["mail", "text", "application"] as const;
+      const passes = async (why: string) => {
+        for (const way of ways) {
+          const before = p.ran().length;
+          expect((await p.sends(way, "Order one.")).asked, `${way}, ${why}`).toEqual([]);
+          expect(p.ran().slice(before), `${way}, ${why}`).toEqual(["write_file a 1"]);
+        }
+      };
+      // a rule kept in the app, which says it answers from outside: it does, the three ways
+      await p.sends("app", "Order one.", when(A1, EXACT));
+      const [kept] = (await p.api("GET", "/api/approval-rules")).body.rules;
+      expect((await p.api("PATCH", `/api/approval-rules/${kept.id}`, { outside: true })).body.rule).toMatchObject({ outside: true });
+      await passes("the setting on");
+      // the organization asks first for that tool: one card each time, the organization's, and nothing runs before the yes
+      const removes = await p.orgRule(`utiliser l'outil ${WRITE}`, "ask");
+      for (const way of [...ways, "app"] as const) {
+        const before = p.ran().length;
+        const sent = await p.sends(way, "Order one.");
+        expect(sent.asked, way).toEqual([A1]);
+        expect(sent.cards[0].customRule, way).toMatchObject({ org: true, behavior: "ask", outcome: "held" });
+        expect(p.ran(), way).toHaveLength(before);
+      }
+      // their yes on that card runs it, once
+      const before = p.ran().length;
+      expect((await p.sends("application", "Order one.", () => YES)).asked).toEqual([A1]);
+      expect(p.ran().slice(before)).toEqual(["write_file a 1"]);
+      // the organization's rule gone, the person's rule answers again
+      await removes();
+      await passes("the organization's rule removed");
+    } finally { await p.close(); }
   }, 600_000);
 });

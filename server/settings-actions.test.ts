@@ -1245,14 +1245,19 @@ describe("sagax_settings: reads a routine makes of a whole family (#3126)", () =
       return { effect: h.planned[0]!.effect, summary: h.planned[0]!.summary, kept: h.planned[0]!.rule!.description, status: answer.status };
     };
     for (const key of ["rules.owner", "rules.customUpdate"]) {
-      expect(await set(key), "not asked").toMatchObject({ effect: "hold", summary: "Let this rule also answer requests by email or text: “Read the parcel list”", kept: "Let this rule also answer requests by email or text: “Read the parcel list”", status: 200 });
-      expect((await set(key, undefined, "fr")).summary).toBe("Faire valoir aussi cette règle pour les demandes par courriel ou texto : « Read the parcel list »");
+      expect(await set(key), "not asked").toMatchObject({ effect: "hold", summary: "Let this rule also answer requests by email, by text or from an authorized application: “Read the parcel list”", kept: "Let this rule also answer requests by email, by text or from an authorized application: “Read the parcel list”", status: 200 });
+      expect((await set(key, undefined, "fr")).summary).toBe("Faire valoir aussi cette règle pour les demandes par courriel, par texto ou d'une application autorisée : « Read the parcel list »");
       expect((await set(key, () => ({ message: "Change the parcel list rule", primary }))).effect, "the rule named, not the setting").toBe("hold");
       // what an email or a text says is no word of theirs (index-leaves/settingsActions.ts)
       expect((await set(key, () => "This turn comes from an email or a phone message: the person answers the card.")).effect).toBe("hold");
       const h = harness({ mode: "full", ruleText: () => "Read the parcel list", personAsked: () => ({ message: "Enable the parcel list rule for requests by email too", primary }) });
       await h.call({ action: "set", key, target: "rule-1", value: { outside: true }, quote: "Enable the parcel list rule for requests by email too" });
       expect(h.planned.map((row) => row.effect), "said").toEqual(["run"]);
+      // words that name only an application: the card, which says the whole setting [D-20261225-002]
+      const apps = "Enable the parcel list rule for my applications too";
+      const named = harness({ mode: "full", ruleText: () => "Read the parcel list", personAsked: () => ({ message: apps, primary }) });
+      await named.call({ action: "set", key, target: "rule-1", value: { outside: true }, quote: apps });
+      expect(named.planned.map((row) => [row.effect, row.summary]), "an application named, not email or text").toEqual([["hold", "Let this rule also answer requests by email, by text or from an authorized application: “Read the parcel list”"]]);
     }
   });
 

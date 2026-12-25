@@ -11,9 +11,9 @@ function strictCardRule(   bot: BotRecord,   threadId: string,   call: { botId: 
 
   // #2091 (decided 2026-11-05): every rule the person kept answers, the whole
   // tool included; no scope is filtered out "by caution"
-  // `outside`: the source that asked, by email or by text, where only a rule that says so answers (M-20261224-016); an
-  // application's request is answered by none (#9826)
-  const rules = host.ownerApprovals.adminRulesForBot(bot.id).filter((rule) => (!outside || answersOutside(rule, outside))
+  // `outside`: the source that asked, an email, a text or an application the person authorized, where only a rule that
+  // says so answers (M-20261224-016, D-20261225-002)
+  const rules = host.ownerApprovals.adminRulesForBot(bot.id).filter((rule) => (!outside || answersOutside(rule))
     && (host.strictRuleQualifies(rule.ownerId, bot, kind) || (outside && host.strictRuleQualifies(rule.ownerId, bot, "holder"))));
   if (!rules.length) return undefined;
   const classes = callStepUpClasses(stepUpCall, host.threadActionClassContext(bot.id, threadId));

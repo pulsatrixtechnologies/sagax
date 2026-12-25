@@ -80,8 +80,8 @@ export interface OwnerRule {
    * with `outside`. A rule without it answers only the ordinary owner route. */
   from?: RuleSituation;
   /** The person said, on the rule, that it also answers the same request when
-   * it comes by email or by text (M-20261224-016). Absent: it does not. It never
-   * answers what an application they authorized asks (#9826, mail-rule.ts). */
+   * it comes by email, by text or from an application they authorized
+   * (M-20261224-016, D-20261225-002; mail-rule.ts). Absent: it does not. */
   outside?: true;
   /** Rules written by hand apply only while this person owns the bot. */
   manual?: true;
@@ -494,7 +494,7 @@ export function ruleMatches(rule: OwnerRule, call: RuleCall, callScope: RuleScop
     const exact = call.unprovenBy !== undefined && normalizeRuleTool(rule.tool) === tool ? exactCall({ ...call, tool }) : null;
     return exact !== null && sameExactScope(rule.scope, exactScope(exact, call.unprovenBy!));
   }
-  if (rule.behavior === "allow" && call.unprovenBy !== undefined && !answersOutside(rule, call.unprovenBy)) return false;
+  if (rule.behavior === "allow" && call.unprovenBy !== undefined && !answersOutside(rule)) return false;
   if (rule.tool === APP_RULE_TOOL) {
     // an app rule: a screen action whose app the server read, that same app
     if (!APP_KEYS.every((key) => key in rule.scope) || !call.app || !screenAppTarget(call.tool, call.input)) return false;
@@ -616,7 +616,7 @@ export function ownerDecision(input: {
   const situation: RuleSituation | undefined = input.call.unprovenBy !== undefined ? "unproven" : input.personMustAnswer ? "hold" : input.crossPerson || (input.autonomyRefused && !bypassOwnComputer) ? "origin" : undefined;
   // A rule that says it answers there does so as in the person's own turn: a held card by one kept on a held card.
   const inApp: RuleSituation | undefined = input.personMustAnswer ? "hold" : input.crossPerson ? "origin" : undefined;
-  const covers = (candidate: OwnerRule) => ruleCoversSituation(candidate, situation) || (situation === "unproven" && answersOutside(candidate, input.call.unprovenBy) && ruleCoversSituation(candidate, inApp));
+  const covers = (candidate: OwnerRule) => ruleCoversSituation(candidate, situation) || (situation === "unproven" && answersOutside(candidate) && ruleCoversSituation(candidate, inApp));
   const rule = matchOwnerRule(input.rules.filter((candidate) => candidate.behavior !== "allow" || covers(candidate)), input.call);
   if (rule?.behavior === "deny") return { kind: "deny", source: "owner-rule-deny", rule };
   if (input.stepUpRequired) return { kind: "card", reason: "step-up", ...(rule ? { rule } : {}) };

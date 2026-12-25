@@ -94,8 +94,8 @@ function botActs() {
       if (protectedBy.length && host.securityKeys.required(owner, protectedBy, owner).length) return null;
       // #5364: rulesOf already returns person-wide (botId null) rules; do not
       // require row.botId === botId or those never match.
-      // asked by a text, only one kept for that very request, or one that says it answers there (M-20261224-016); by an
-      // application, only the first (#9826)
+      // asked by a text or by an application the person authorized, only one kept for that very request, or one that
+      // says it answers there (M-20261224-016, D-20261225-002)
       const outside: string | null = candidate.from === "unproven" ? candidate.scope[EXACT_SOURCE_KEY] ?? "unknown" : host.botmailConfined?.unprovenBy?.(threadId) ?? null;
       const rule = keptRuleFor(host.ownerApprovals.rulesOf(owner, botId), candidate, outside);
       return rule ? { id: rule.id, ...(rule.from === "unproven" ? {} : { wider: true as const }) } : null;

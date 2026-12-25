@@ -1,7 +1,7 @@
-// M-20261224-016: whether an Always allow the person kept in the app also
-// answers the same request when it comes by email or by text. Off until they
-// turn it on, on each rule, wherever their rules are listed. A rule kept on the
-// card of such a request says where it applies in its own words: no switch.
+// M-20261224-016, D-20261225-002: whether an Always allow the person kept in the app also answers the same
+// request when it comes by email, by text or from an application they authorized. Off until they turn it
+// on, on each rule, wherever their rules are listed. A rule kept on the card of such a request says where
+// it applies in its own words: no switch.
 import { useState } from "react";
 
 import { t } from "@/lib/i18n";

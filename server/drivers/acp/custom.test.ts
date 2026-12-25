@@ -101,10 +101,37 @@ describe("CustomAcpDriver turns (fake CLI)", () => {
   afterEach(async () => {
     delete process.env.FAKE_ACP_MODE;
     delete process.env.FAKE_ACP_DUMP;
+    delete process.env.FAKE_ACP_LAUNCH_COUNT_FILE;
     delete process.env.XAI_API_KEY;
     recorder?.stop();
     await instance?.dispose();
     await removeTempDir(scratch);
+  });
+
+  it("replaces the session when the agents server's token changes between turns", async () => {
+    const launches = join(scratch, "launches.txt");
+    const dump = join(scratch, "launch.json");
+    process.env.FAKE_ACP_LAUNCH_COUNT_FILE = launches;
+    process.env.FAKE_ACP_DUMP = dump;
+    await create();
+    const turn = (text: string, token: string) => ({
+      threadId: "custom-agents", text, model: "agent-default",
+      integrations: { agents: { command: "node", args: ["agents-proxy"], env: { SAGAX_TOKEN: token } } },
+    });
+    const mounted = () => (JSON.parse(readFileSync(`${dump}.mcp.json`, "utf8")) as Array<{ name: string; env: Array<{ name: string; value: string }> }>)
+      .find((server) => server.name === "agents");
+    const first = await instance.adapter.sendTurn(turn("hello", "generation-1-token"));
+    await recorder.until((event) => event.type === "turn.completed" && event.turnId === first.turnId);
+    expect(mounted()?.env).toContainEqual({ name: "SAGAX_TOKEN", value: "generation-1-token" });
+    const before = Number(readFileSync(launches, "utf8"));
+    const same = await instance.adapter.sendTurn(turn("same configuration", "generation-1-token"));
+    await recorder.until((event) => event.type === "turn.completed" && event.turnId === same.turnId);
+    expect(Number(readFileSync(launches, "utf8"))).toBe(before);
+    const second = await instance.adapter.sendTurn(turn("follow up", "generation-2-token"));
+    await recorder.until((event) => event.type === "turn.completed" && event.turnId === second.turnId);
+    // The pooled session would carry the old token: the process restarts and the new one mounts.
+    expect(Number(readFileSync(launches, "utf8"))).toBe(before + 1);
+    expect(mounted()?.env).toContainEqual({ name: "SAGAX_TOKEN", value: "generation-2-token" });
   });
 
   it("runs a full turn through an arbitrary ACP CLI with canonical events", async () => {

@@ -9390,6 +9390,7 @@
   "approval.line.executeIn": "Runs an action in {product}.",
   "approval.line.other": "Uses a tool.",
   "approval.line.otherIn": "Uses {product}.",
+  "approval.line.redactedChars": "«redacted {count} chars»",
   "approval.rule.tool": "{action}, with any details",
   "approval.rule.askBot": "Ask {target} for help",
   "approval.rule.delegateBot": "Hand work to {target}",

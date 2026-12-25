@@ -149,6 +149,17 @@ export function maskedCard(card: OptionCardData): OptionCardData {
   };
 }
 
+/** The mask's stored shape (shared/redact), matched here so the line can
+ * show it in the app's language. */
+const REDACTION_MARKER = /«redacted (\d+) chars»/g;
+
+/** Display only (#10607): the stored mask stays «redacted N chars» whatever
+ * the language (persisted payloads, the server's own scrub), but the words a
+ * settled line shows follow the catalogs. Nothing about what is masked moves. */
+export function localizedMasked(text: string): string {
+  return text.replace(REDACTION_MARKER, (_match, count: string) => t("approval.line.redactedChars", { count: Number(count) }));
+}
+
 export function toolApprovalView(raw: OptionCardData, botName?: string): ToolApprovalView {
   const card = maskedCard(raw);
   const input = card.toolInput ?? card.subtitle;

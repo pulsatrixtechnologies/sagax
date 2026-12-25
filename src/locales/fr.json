@@ -7214,6 +7214,7 @@
   "approval.line.executeIn": "Exécute une action dans {product}.",
   "approval.line.other": "Utilise un outil.",
   "approval.line.otherIn": "Utilise {product}.",
+  "approval.line.redactedChars": "«{count} caractères masqués»",
   "approval.rule.tool": "{action}, avec n'importe quels détails",
   "approval.rule.askBot": "Demander de l'aide à {target}",
   "approval.rule.delegateBot": "Confier du travail à {target}",

@@ -370,15 +370,18 @@ const SEND_OTHER = "text-ink hover:bg-ink/[0.07]";
 /** The send of a choose-several question, a set or a form: the reference's
  * filled pill. Several actions (a checklist's buttons, #4490) sit side by side, the
  * main one last. */
-export function SheetSend({ label, disabled = false, onClick, actions }: {
+export function SheetSend({ label, note, disabled = false, onClick, actions }: {
   label?: string;
+  /** Beside the send: what goes with it (how many choices are checked). */
+  note?: string;
   disabled?: boolean;
   onClick?: () => void;
   actions?: readonly { label: string; onClick: () => void; disabled?: boolean; id?: string }[];
 }) {
   const all = actions ?? (label && onClick ? [{ label, onClick }] : []);
   return (
-    <div className="mt-2.5 flex flex-wrap justify-end gap-1">
+    <div className="mt-2.5 flex flex-wrap items-center justify-end gap-1">
+      {note && <span data-sheet-send-note="" className="mr-auto px-1 text-[12.5px] leading-snug tabular-nums text-ink-secondary">{note}</span>}
       {all.map((action, index) => (
         <button
           key={action.label}

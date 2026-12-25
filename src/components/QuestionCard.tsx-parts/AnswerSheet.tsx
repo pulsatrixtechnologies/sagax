@@ -57,6 +57,8 @@ type AnswerSheetProps = {
   fieldOpen: boolean;
   typed: boolean;
   pinnedFoot: boolean;
+  /** How many of the bot's choices are checked, and how many there are. */
+  checked: { count: number; total: number };
   fieldValue: string;
   type: (value: string) => void;
   fieldSend: () => void;
@@ -98,6 +100,7 @@ export function AnswerSheet({
   fieldOpen,
   typed,
   pinnedFoot,
+  checked,
   fieldValue,
   type,
   fieldSend,
@@ -199,7 +202,14 @@ export function AnswerSheet({
           <div role="alert" className="mt-2 text-[12.5px] leading-snug text-danger">{t("question.answerFailed")}</div>
         )}
         {!forOther && showSend && (
-          <SheetSend label={single ? t("question.submit") : t("question.submitAll")} disabled={!complete} onClick={submit} />
+          // #10629: on a very small screen the rows scroll under this foot, so
+          // it says how many are checked and go with the words
+          <SheetSend
+            label={single ? t("question.submit") : t("question.submitAll")}
+            note={pinnedFoot && multi && checked.count > 0 ? t("question.form.selected", checked) : undefined}
+            disabled={!complete}
+            onClick={submit}
+          />
         )}
       </div>
     </QuestionSheet>

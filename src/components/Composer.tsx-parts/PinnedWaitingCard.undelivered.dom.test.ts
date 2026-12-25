@@ -66,3 +66,20 @@ it("keeps the checked choices and says so when the answer does not go through", 
   expect(boxes().map((box) => box.getAttribute("aria-checked"))).toEqual(["true", "false", "true", "false"]);
   expect(host.querySelector('[role="alert"]')?.textContent).toBeTruthy();
 });
+
+// #10629: on a 320 by 568 screen the rows scroll under the foot that holds the
+// words, the failure and the send, so the foot itself says what is checked
+it("says beside the send how many choices are checked, and nothing with none", async () => {
+  await act(async () => { root.render(createElement(App)); });
+  const note = () => host.querySelector("[data-question-foot] [data-sheet-send-note]")?.textContent;
+  expect(note()).toBeUndefined();
+  await act(async () => { boxes()[0]!.click(); });
+  await act(async () => { boxes()[2]!.click(); });
+  expect(note()).toBe("2 of 3 selected");
+  await act(async () => { host.querySelector<HTMLButtonElement>("[data-sheet-send]")!.click(); });
+  await act(async () => { fail!(); });
+  expect(note()).toBe("2 of 3 selected");
+  await act(async () => { boxes()[0]!.click(); });
+  await act(async () => { boxes()[2]!.click(); });
+  expect(note()).toBeUndefined();
+});

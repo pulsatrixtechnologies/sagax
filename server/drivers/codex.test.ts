@@ -3893,6 +3893,20 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       expect(spawn).not.toHaveBeenCalled();
     });
 
+    it("runs the turn on a readable auth.json when the CLI's status check fails (#9041)", async () => {
+      // "Error checking login status" is a failed check, not a sign-out: another
+      // Codex rewriting auth.json reads half-written. A readable file answers
+      // signed in, as before the CLI was asked.
+      const codexHome = join(scratch, ".codex");
+      mkdirSync(codexHome, { recursive: true });
+      writeFileSync(join(codexHome, "auth.json"), JSON.stringify({ tokens: { access_token: "access-fixture", refresh_token: "refresh-fixture" } }));
+      await create({ mode: "status-error", environment: { HOME: scratch, USERPROFILE: scratch, CODEX_HOME: codexHome } });
+      const { done, errors } = await runTurn("t-status-error");
+      expect(errors).toEqual([]);
+      expect(done).toMatchObject({ ok: true });
+      expect(recorder.events.some((e) => e.type === "turn.retrying")).toBe(false);
+    });
+
     it("says Codex isn't signed in when Codex ran a turn holding no login", async () => {
       const codexHome = join(scratch, ".codex");
       mkdirSync(codexHome, { recursive: true });

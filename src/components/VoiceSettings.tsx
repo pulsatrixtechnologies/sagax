@@ -60,7 +60,7 @@ export function VoiceSettings({ bot, onPatch, workspaceConfigurationLocked = fal
                 ]} />
             </span>
             <button type="button" onClick={() => void speaker.speak(t("botPanel.voice.sample"), { botId: bot.id })}
-              aria-label={t("botPanel.voice.hear")} className={`${PILL} gap-1.5`}>
+              aria-label={t("botPanel.voice.hear")} className={`${PILL} shrink-0 gap-1.5 whitespace-nowrap`}>
               <Volume2 size={13} aria-hidden="true" /> {t("botPanel.voice.try")}
             </button>
           </CompactRow>

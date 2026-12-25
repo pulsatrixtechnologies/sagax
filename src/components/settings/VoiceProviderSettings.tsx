@@ -207,7 +207,7 @@ export function VoiceProviderSettings({ bot, title, after }: { bot?: { id: strin
               onClick={() => void test()}
               disabled={testing || !speaking || !offeredTts.length}
               aria-label={t("voiceProviders.test")}
-              className={cn(PILL, "gap-1.5 disabled:cursor-not-allowed")}
+              className={cn(PILL, "shrink-0 gap-1.5 whitespace-nowrap disabled:cursor-not-allowed")}
             >
               <Volume2 size={13} aria-hidden="true" /> {t("voiceProviders.test")}
             </button>

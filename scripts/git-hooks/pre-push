@@ -68,6 +68,14 @@
 # on the whole gate. A changed patch, a new branch, or a range-diff that
 # cannot run takes the light gate. Guard tests stay on the whole gate.
 #
+# Every step of the gate has a time limit (#10606): FAST_GATE_CHECK_TIMEOUT
+# seconds per step (3600 by default; the fast-gate and verify:merge calls
+# get twice that, each carries several checks). A step runs in its own
+# process group; past the limit the group is stopped for good (SIGTERM,
+# then SIGKILL 5 s later, the child steps ignore the terminate signal), the
+# hook names the step and says to push again, and the lane is released with
+# the hook. A hung check can no longer hold a push lane with no bound.
+#
 # Installed by `pnpm install` through scripts/install-git-hooks.mjs (sets
 # core.hooksPath). Skip once with `git push --no-verify`, or for a session
 # with SAGAX_SKIP_HOOKS=1.
@@ -217,12 +225,64 @@ fi
 : >"$TICKET_DIR/$TICKET"
 LANE_DIR=""
 CLEARING="$STAMP_DIR/queue.clearing"
+WDOG=""
 leave_queue() {
   rm -f "$TICKET_DIR/$TICKET"
   if [ -n "$LANE_DIR" ]; then rm -rf "$LANE_DIR"; fi
+  if [ -n "$WDOG" ]; then kill -KILL "$WDOG" 2>/dev/null; fi
+  rm -f "$STAMP_DIR"/step-timeout.$$.*
+}
+# A step runs in its own process group (set -m while it starts) so a
+# terminate reaches the whole check, not just its shell (#10606). Past
+# STEP_TIMEOUT seconds the group is stopped for good (SIGTERM, then SIGKILL
+# 5 s later: the child steps ignore the terminate signal), the step is
+# named, and the push says to push again; the lane leaves with the hook.
+# The watcher sleeps in short rounds so a finished step leaves no long
+# sleep of its own behind it.
+STEP_TIMEOUT="${FAST_GATE_CHECK_TIMEOUT:-3600}"
+case "$STEP_TIMEOUT" in ''|*[!0-9]*) STEP_TIMEOUT=3600 ;; esac
+STEP_PID=""
+run_step() { # name seconds command...
+  name="$1"
+  secs="$2"
+  shift 2
+  mark="$STAMP_DIR/step-timeout.$$.$name"
+  stop="$mark.stop"
+  rm -f "$mark" "$stop"
+  set -m
+  "$@" &
+  STEP_PID=$!
+  set +m
+  (
+    end=$(( $(date +%s) + secs ))
+    while [ "$(date +%s)" -lt "$end" ] && [ ! -f "$stop" ]; do sleep 0.5; done
+    [ -f "$stop" ] && exit 0
+    : >"$mark"
+    kill -TERM "-$STEP_PID" 2>/dev/null
+    sleep 5
+    kill -KILL "-$STEP_PID" 2>/dev/null
+  ) &
+  WDOG=$!
+  # (a failed step or watcher must not end the hook here: set -e would skip
+  # the mark check below)
+  code=0
+  wait "$STEP_PID" || code=$?
+  : >"$stop"
+  # the watcher may already be gone (it fired); a failed kill must not end
+  # the hook before the mark below is read (set -e)
+  kill -KILL "$WDOG" 2>/dev/null || true
+  WDOG=""
+  STEP_PID=""
+  if [ -f "$mark" ]; then
+    rm -f "$mark" "$stop"
+    echo "pre-push: $name exceeded its $secs s time limit and was stopped: the push lane is free, push again" >&2
+    return 1
+  fi
+  rm -f "$stop"
+  return "$code"
 }
 trap leave_queue EXIT
-trap 'exit 1' INT TERM HUP
+trap '[ -z "$STEP_PID" ] || kill -TERM "-$STEP_PID" 2>/dev/null; exit 1' INT TERM HUP
 
 # Sets pos: 1 + the live tickets older than ours.
 queue_position() {
@@ -479,10 +539,10 @@ whole_gate() {
 if ! whole_gate && content_free_rebase "$PREV_PUSH"; then
   short="$(git rev-parse --short "$PREV_PUSH" 2>/dev/null || printf '%s' "$PREV_PUSH")"
   echo "pre-push: rebase with no content change since $short: light checks only (lint, typecheck, catalogs, terms), no OK stamp"
-  $NICE pnpm lint
-  $NICE pnpm typecheck
-  $NICE pnpm i18n:check
-  $NICE pnpm check:terms
+  run_step lint "$STEP_TIMEOUT" $NICE pnpm lint
+  run_step typecheck "$STEP_TIMEOUT" $NICE pnpm typecheck
+  run_step i18n-check "$STEP_TIMEOUT" $NICE pnpm i18n:check
+  run_step check-terms "$STEP_TIMEOUT" $NICE pnpm check:terms
   exit 0
 fi
 if ! whole_gate; then
@@ -491,14 +551,14 @@ if ! whole_gate; then
   # touches; both broke main from lots that ran neither (2026-12-19).
   LIGHT_ONLY="typecheck,lint,catalogs,terms,beside,extra-push-guards"
   echo "pre-push: light gate: ${NICE:+$NICE }scripts/fast-gate.sh --base $BASE --only $LIGHT_ONLY"
-  $NICE bash "$ROOT/scripts/fast-gate.sh" --base "$BASE" --only "$LIGHT_ONLY"
+  run_step light-gate "$((STEP_TIMEOUT * 2))" $NICE bash "$ROOT/scripts/fast-gate.sh" --base "$BASE" --only "$LIGHT_ONLY"
   exit 0
 fi
 if [ -f "$STAMP" ]; then
   TEST_SIDE="tests,related,extra-source-text,extra-parity-pairs"
   echo "pre-push: the stamp for $SHA_SHORT is not verify:merge's (no tests ran): ${NICE:+$NICE }scripts/fast-gate.sh --base $BASE --only $TEST_SIDE"
-  $NICE pnpm exec vitest run scripts/testing/file-size-ratchet.test.ts
-  $NICE bash "$ROOT/scripts/fast-gate.sh" --base "$BASE" --only "$TEST_SIDE"
+  run_step file-size-ratchet "$STEP_TIMEOUT" $NICE pnpm exec vitest run scripts/testing/file-size-ratchet.test.ts
+  run_step test-side "$((STEP_TIMEOUT * 2))" $NICE bash "$ROOT/scripts/fast-gate.sh" --base "$BASE" --only "$TEST_SIDE"
   exit 0
 fi
 # SAGAX_VERIFY_CONTENT_CACHE=0 (or verify:merge --no-content-cache) turns the
@@ -510,5 +570,5 @@ echo "pre-push: ${NICE:+$NICE }pnpm verify:merge --base $BASE (git push --no-ver
 # the pull request, so a long run says whether the wait or the gate took it.
 SAGAX_VERIFY_QUEUED_SECS="$(( $(date +%s) - start ))"
 export SAGAX_VERIFY_QUEUED_SECS
-$NICE pnpm verify:merge --base "$BASE"
+run_step verify-merge "$((STEP_TIMEOUT * 2))" $NICE pnpm verify:merge --base "$BASE"
 # Stamp is written by verify-merge.mjs on OK (shared across worktrees).

@@ -31,7 +31,7 @@ import { HeartbeatManager, HEARTBEAT_CHECK, HEARTBEAT_PATH, isHeartbeatRoutine }
 import { createToolRefusalGuard } from "../host/tool-refusal-guard.ts";
 import { checkMediaDestination } from "../media/media-proxy-guard.ts";
 import { listedRoutine } from "./routine-lookup.ts";
-import { startRoutineTurn } from "./routine-turn-options.ts";
+import { routineLine, startRoutineTurn } from "./routine-turn-options.ts";
 import { wireTurnBudget } from "../host/turn-budget-wiring.ts";
 import { roomIncidentAudience } from "../index-leaves/roomIncidentAudience.ts";
 
@@ -644,7 +644,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
         goalCoordinatorBotId: coordinatorBotId,
         goalRunId: runId,
         // The goal reads in the room as written by the person it runs as.
-        ...(run ? host().routineGoalSender(run) : {})
+        ...(run ? host().routineGoalSender(run) : {}), ...routineLine(run, prompt)
       });
     },
     interruptTurn: async (botId, threadId) => {

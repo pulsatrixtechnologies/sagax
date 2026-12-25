@@ -35,6 +35,13 @@ export const CONTACT_RULES = {
   confinedTurn: true,
   /** Whether any contact choice may grant full tools: none may, by rule. */
   fullTools: false,
+  /** D-20261222-065 (#10252): a bot that lives on an organization server is
+   * closed to contacts outside the organization, until an organization admin
+   * opens the organization's flag once, for the whole org; a member can then
+   * share it without asking again. Personal bots are not affected and need no
+   * admin. True when the share may go on. */
+  mayShareBot: (input: { onOrganizationServer: boolean; orgFlagOpen: boolean }): boolean =>
+    !input.onOrganizationServer || input.orgFlagOpen,
 } as const;
 
 /** A person's key id: 32 bytes in base64url, 43 characters. The last one holds

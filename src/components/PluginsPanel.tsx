@@ -31,9 +31,11 @@
 // This panel is the only place that adds, removes, configures or lists
 // plugins, servers, apps, skills and marketplaces. Other screens link here
 // or choose among them for one bot; keys stay in Settings > API keys.
+import { useEffect } from "react";
 import { PluginsPanelView } from "./PluginsPanel.tsx-parts/PluginsPanelView";
 import { usePluginsPanelActions } from "./PluginsPanel.tsx-parts/usePluginsPanelActions";
 import { usePluginsPanelState } from "./PluginsPanel.tsx-parts/usePluginsPanelState";
+import { trackFeatureUsed } from "@/lib/insights";
 
 export { githubPluginKey, pluginSourceLabel, openGrokConnectors } from "./PluginsPanel.tsx-parts/helpers";
 export { GrokConnectorAction, grokRowAction, grokConnectorDetail } from "./PluginsPanel.tsx-parts/GrokConnectors";
@@ -41,5 +43,7 @@ export { GrokConnectorAction, grokRowAction, grokConnectorDetail } from "./Plugi
 export function PluginsPanel() {
   const state = usePluginsPanelState();
   const actions = usePluginsPanelActions(state);
+  // The plugins screen opened: a product entry point, a catalog name only.
+  useEffect(() => { trackFeatureUsed("plugins"); }, []);
   return <PluginsPanelView s={state} a={actions} />;
 }

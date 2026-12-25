@@ -293,6 +293,8 @@ export const GUARD_TESTS = [
   // #2086: JC product rules (unified chat, Always allow, no unrequested caution, fr dashes/UUIDs)
   // also #2081 / #2096 / #2098 / #2106 chat rules; #2091 Always allow / settings-driven guards
   "scripts/testing/jc-rules.guard.test.ts",
+  // whose words a line is, said by every place of the server that writes one
+  "scripts/testing/line-provenance.guard.test.mjs",
   "scripts/tool-policy/tool-policy-coverage.test.ts",
   "scripts/self-knowledge/knowledge.test.ts",
   // a docs site page and its generated repository copy (scripts/docs-copies.mjs)

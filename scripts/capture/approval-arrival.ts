@@ -28,6 +28,7 @@ const CASES = [
   { id: "grok-1200", width: 1200, height: 750, scheme: "light", motion: "reduce", layout: "grok" },
   { id: "claude-1200", width: 1200, height: 750, scheme: "light", motion: "reduce", layout: "claude" },
   { id: "dots-1200", width: 1200, height: 750, scheme: "light", motion: "reduce", layout: "dots" },
+  { id: "motion-grok-1200", width: 1200, height: 750, scheme: "light", motion: "no-preference", layout: "grok" },
   { id: "motion-1200", width: 1200, height: 750, scheme: "light", motion: "no-preference", layout: "sagax" },
 ] as const;
 

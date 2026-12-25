@@ -1,6 +1,5 @@
 // Desktop publications stay on the bridge. A solo installation also probes
 // saved endpoints itself. Both transports use the same model capabilities.
-import { parseRecipients, type LocalModelRecipients } from "./desktop-local-model-recipients.ts";
 import { createHash, randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
 import type { IncomingMessage, Server, ServerResponse } from "node:http";
@@ -22,6 +21,7 @@ import {
   encodeInjectId,
   isDesktopInjectModel,
   ownInjectHostId,
+  ownLocalHost,
   removeDesktopInjectHost,
   upsertDesktopInjectHost,
   type InjectedModel,
@@ -30,6 +30,7 @@ import { reportBackgroundError } from "../background-error.ts";
 import { LOCAL_MODEL_JSON_BYTES, isLocalModelChat } from "../../electron/local-models.mjs";
 import { chatModels, cleanLabel, mediaUseOfPath, ownLabel, parseDetails, readyMedia, usableModel, type PublishedEndpoint } from "./local-model-catalog.ts";
 import { mergeCatalogs, SoloLocalModels } from "./solo-local-models.ts";
+import { parseRecipients, type LocalModelRecipients } from "./local-model-recipients.ts";
 import type { LocalModelEndpointKeys } from "./local-model-endpoint-keys.ts";
 import { DESKTOP_CHAT_INPUT_BYTES, DESKTOP_MODEL_TOO_LARGE, fitDesktopChatBody } from "./desktop-chat-body.ts";
 import { personWord, type PersonLanguage } from "../people/person-words.ts";
@@ -252,6 +253,7 @@ export class DesktopLocalModels {
         this.port = address.port;
         this.load();
         for (const person of this.people.keys()) this.syncPerson(person);
+        this.solo?.sync(this.people, this.port);
         resolve();
       });
     });
@@ -436,7 +438,7 @@ export class DesktopLocalModels {
     this.solo?.invalidate(key);
     if (!expose) { this.published.delete(key); this.probes.delete(key); }
     this.syncPerson(key);
-    this.solo?.sync(this.people);
+    this.solo?.sync(this.people, this.port);
     return { ok: true, value: this.read(key) };
   }
 
@@ -458,7 +460,7 @@ export class DesktopLocalModels {
     this.solo?.invalidate(who);
     this.syncPerson(who);
     this.people.delete(who);
-    this.solo?.sync(this.people);
+    this.solo?.sync(this.people, this.port);
   }
 
   /** The provider lock protects its instance. Keep concurrent local edits
@@ -503,7 +505,7 @@ export class DesktopLocalModels {
   wakeSolo(): void {
     if (!this.solo) return;
     this.load();
-    this.solo.sync(this.people);
+    this.solo.sync(this.people, this.port);
     for (const person of this.people.keys()) void this.prepare(person).catch(reportBackgroundError);
   }
 
@@ -669,12 +671,27 @@ export class DesktopLocalModels {
    * An instance that does not name its driver keeps them all. */
   overlay<T extends { driverKind?: string; models: { default: string; options: ModelOption[] } }>(instances: T[], person: string | null): T[] {
     const rows = this.modelsFor(person);
+    this.load();
     return instances.map((instance) => {
-      const options = instance.models.options.filter((option) => !isDesktopInjectModel(option.id));
+      const options = instance.models.options.filter((option) => !isDesktopInjectModel(option.id) && this.listsOwn(option.id, person));
       const runs = (row: InjectedModel) => typeof instance.driverKind !== "string" || localModelUnavailable(instance.driverKind, "desktop", row.anthropic === true) === null;
       for (const row of rows.filter(runs)) options.push({ id: row.id, label: row.label, custom: true, local: true, ...(row.anthropic ? { anthropic: true } : {}), ...(row.contextWindow ? { contextWindow: row.contextWindow } : {}), ...(row.images === undefined ? {} : { images: row.images }), ...(row.server ? { server: row.server } : {}), ...(row.sharedBy ? { sharedBy: row.sharedBy } : {}) });
       return { ...instance, models: { ...instance.models, options } };
     });
+  }
+
+  /** An address a solo server probes is listed to everyone who saved it and to
+   * those it is shared with, the rule its proxy applies. */
+  private listsOwn(modelId: string, person: string | null): boolean {
+    const who = person?.trim().toLowerCase();
+    const hostId = decodeInjectId(modelId)?.host ?? "";
+    const own = who ? this.solo?.owners.get(hostId) : undefined;
+    return !own || this.lends(own.person, who!) || Boolean(ownLocalHost(hostId, who!));
+  }
+
+  private lends(owner: string, who: string): boolean {
+    const settings = this.people.get(owner);
+    return Boolean(settings?.expose && this.reaches(owner, settings, who));
   }
 
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -707,6 +724,8 @@ export class DesktopLocalModels {
       res.end(DESKTOP_MODEL_REFUSED);
       return;
     }
+    const own = /^\/solo\/(own[a-z0-9]{3,24})\/v1(\/.*)$/.exec(url.pathname);
+    if (own && this.solo) return this.solo.serveShared(req, res, own[1]!, own[2]! + url.search, (owner, who) => this.lends(owner, who));
     const soloRequest = url.pathname.startsWith("/solo/");
     const match = /^\/(?:d|solo)\/(desk[a-z0-9]{3,24})\/v1(\/.*)$/.exec(url.pathname);
     // A path outside the allowlist is 404 whatever its query, so an SDK call
@@ -970,7 +989,7 @@ export class DesktopLocalModels {
         const key = person.trim().toLowerCase();
         if (parsed && key) this.people.set(key, parsed);
       }
-      this.solo?.sync(this.people);
+      this.solo?.sync(this.people, this.port);
     } catch { /* missing or unreadable: both switches stay off */ }
   }
 

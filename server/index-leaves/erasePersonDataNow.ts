@@ -4,6 +4,8 @@ import { rmSync } from "node:fs";
 import { join, sep } from "node:path";
 import { erasePersonPlaces } from "../people/account-erasure.ts";
 import { forgetCallerSendReceipts } from "../commands.ts";
+import { removePersonProjectFolders } from "../computer/project-folder.ts";
+import { DATA_DIR } from "../config.ts";
 import { isSurfaceBot } from "../temporary-agents.ts";
 import { setImmediate as yieldLoop } from "node:timers/promises";
 import { attachmentInUse } from "./attachmentSeenBy.ts";
@@ -116,6 +118,8 @@ async function erasePersonDataNow(principalId: string): Promise<{ bots: number; 
   });
   // their tailnet is left while their server environment still runs
   await Promise.resolve(host.personStores().leaveTailnet(person)).catch(() => console.warn("account deletion: the tailnet was not left"));
+  // #9624: the project folder copies saved for them on bots that stay
+  await removePersonProjectFolders(DATA_DIR, person);
   await host.userSandbox?.removeNow(principalId).catch((error: unknown) => console.warn(`account deletion: server environment not removed: ${String(error)}`));
   host.userPreferenceStore.remove(principalId);
   host.moderationStore.forgetPerson(principalId);

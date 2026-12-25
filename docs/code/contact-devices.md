@@ -41,8 +41,8 @@ came in by it. A first list, and a settled sheet, bring devices in by nobody.
 The **line** of a device is the one it came in by, the one that one came in by,
 and so on. A line does not stop at a device this contact forgot: the contact
 keeps what a forgotten device came in by for as long as a device it still knows
-came in through it (`KnownDevices.lines`). A forgotten device that one of those
-lists again still came in by the same one as before.
+came in through it, or was put out by it (`KnownDevices.lines`). A forgotten
+device that one of those lists again still came in by the same one as before.
 
 A recovery sheet is new or settled in the same way. A new sheet speaks as the
 one device that printed it, and falls when a device that named it is put out. A

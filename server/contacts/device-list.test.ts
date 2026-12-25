@@ -679,6 +679,27 @@ describe("a line that goes through a device this contact forgot", () => {
     expect([mac, tablet, other].map((device) => verdict(answer.known!, device))).toEqual(["ok", "not_listed", "not_listed"]);
   });
 
+  it("a device that was put out answers by the one that brought in the device that did it, forgotten or not", () => {
+    // stolen brings other in; other removes the person's computer; stolen removes other
+    const taken = (start: KnownDevices, version: number, last: KeyPair[], more: KeyPair[]) => take(start, by(stolen, version + 1, [mac, stolen, other], { removed: last.slice(0, 1) }), by(other, version + 2, [stolen, other], { removed: [mac] }), by(stolen, version + 3, [stolen, ...more], { removed: [other] }));
+    const answered = (known: KnownDevices) => {
+      const answer = read(known, by(mac, clock, [mac], { removed: [stolen] }));
+      return [refused(answer), verdict(answer.known!, stolen), devicesStanding(answer.known!, clock, rules).disputed?.sides];
+    };
+    clock = NOW + 60 * 60 * 1000;
+    const few = taken(take(undefined, by(mac, NOW, [mac, stolen])), NOW, [], []);
+    expect([ids(few).includes(other.id), verdict(few, mac), verdict(few, stolen)]).toEqual([true, "not_listed", "ok"]);
+    expect(answered(few)).toEqual(["disputed", "disputed", [mac.id, other.id]]);
+    // the same when more devices were put out than a contact keeps, and other is forgotten
+    const { known: start, version, last } = crowded();
+    const many = taken(start, version, last, group());
+    expect([many.devices.length, ids(many).includes(other.id), verdict(many, mac), verdict(many, stolen)]).toEqual([KEPT.devices, false, "not_listed", "ok"]);
+    expect(answered(many)).toEqual(["disputed", "disputed", [mac.id, other.id]]);
+    // and what was kept for that goes with the device that needed it
+    clock = NOW + ANSWER_WINDOW_MS + DAY;
+    expect([many.lines, take(many, by(stolen, clock, [stolen, ...many.signed.list.devices.slice(1).map(({ id }) => ({ id }) as KeyPair)], { removed: [other] })).lines]).toEqual([[{ id: other.id, from: stolen.id }], undefined]);
+  });
+
   it("a new sheet falls with the device it brought in, when that one goes with the first of its line", () => {
     // other, brought in by stolen, names a sheet; the sheet brings tablet in, and tablet removes both
     const { known: start, version, last } = crowded();

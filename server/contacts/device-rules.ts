@@ -52,15 +52,18 @@ function forget(known: KnownDevices, devices: KnownDevice[]): KnownDevices {
   return gone.length ? { ...known, devices, lines: [...(known.lines ?? []), ...gone] } : { ...known, devices };
 }
 
-/** Only what a device still known came in through, and KEPT.lines of it. Past
- * that the names forgotten last go, and what came in by one of them then came
- * in by the one before it: a line keeps its first device. */
+/** Only what a device still known came in through, or was put out by (it may
+ * answer by the one that came before), and KEPT.lines of it. Past that the
+ * names forgotten last go, and what came in by one of them then came in by the
+ * one before it: a line keeps its first device. */
 function linesKept(known: KnownDevices): KnownDevices {
   const { lines: all = [], ...rest } = known;
   const here = new Set(known.devices.map((device) => device.id));
   const from = new Map(all.filter((line) => !here.has(line.id) && line.id !== line.from).map((line) => [line.id, line.from]));
   const used = new Set<string>();
-  for (const device of known.devices) for (let at = device.from; at !== undefined && from.has(at) && !used.has(at); at = from.get(at)) used.add(at);
+  for (const device of known.devices) {
+    for (const first of [device.from, ...(device.out?.by ?? [])]) for (let at = first; at !== undefined && from.has(at) && !used.has(at); at = from.get(at)) used.add(at);
+  }
   let lines = [...from].filter(([id]) => used.has(id)).map(([id, by]) => ({ id, from: by }));
   let { devices } = known;
   const cut = new Map(lines.splice(KEPT.lines).map((line) => [line.id, line.from]));

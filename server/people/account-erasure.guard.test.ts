@@ -56,6 +56,8 @@ const LEDGER: Record<string, string> = {
   "server/bots/viewer-bot-overrides.ts": "deletion",
   "server/browser/browser-engine.ts": "browser-profiles bot",
   "server/browser/my-chrome/settings.ts": "nothing",
+  // a call goes with its bots (CalendarCallManager.removeBot); it keeps no person
+  "server/calendar/calendar-calls.ts": "bot",
   "server/capabilities/capabilities-store-migration.ts": "folder",
   "server/capabilities/update-history.ts": "update-history",
   "server/claude-artifacts/runner.ts": "nothing",

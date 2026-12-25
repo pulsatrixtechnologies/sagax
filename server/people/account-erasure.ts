@@ -128,7 +128,7 @@ export interface PersonStores {
   webhooks: { removeForBots(botIds: ReadonlySet<string>): void };
   marketplaces: Forgets;
   /** Whether something that stays uses this stored file: a conversation, a
-   * picture (bot, room, card, new-bot template) or a routine. */
+   * picture (bot, room, card, new-bot template), a routine or a calendar call. */
   attachmentReferenced(name: string): boolean;
   signIns: Forgets;
 }
@@ -416,8 +416,9 @@ export const KEPT_PLACES: readonly { id: string; path: string; why: string }[] =
   { id: "moderation", path: "moderation.json", why: "Reports stay with the administrators; the person's blocks and terms go." },
   { id: "tool-grants", path: "tool-grants.json", why: "Revoked and past grants stay for the audit trail." },
   { id: "shared-history", path: "rooms, others' conversations, shared bots' memory and histories", why: "Shared work: what a shared bot learnt stays with the bot, a room keeps its history." },
+  { id: "shared-calendar-calls", path: "calendar-calls.json (others' bots)", why: "A call belongs to its bots and records no person: one with another person's bot stays." },
   { id: "shared-routines", path: "routines.json (others' bots)", why: "A routine belongs to its bot: one on another person's bot stays, whoever edited it last." },
-  { id: "files-in-use", path: "attachments/, attachment-uploaders/", why: "A file they sent that a conversation, a picture or a routine that stays still uses." },
+  { id: "files-in-use", path: "attachments/, attachment-uploaders/", why: "A file they sent that a conversation, a picture, a routine or a calendar call that stays still uses." },
   { id: "page-submissions", path: "page-files/ on others' pages, shared page documents", why: "What a reader gave another person's page: its managers read it." },
   { id: "shared-access", path: "bots' grants, rooms' members, section channels", why: "Other people's records that name the person by opaque id only." },
   { id: "project-files", path: "task-workspaces/ and parallel-worktrees/ of their own bots, folders they chose", why: "Project files: deleting a bot keeps them." },

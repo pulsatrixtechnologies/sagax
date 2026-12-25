@@ -240,6 +240,8 @@ posixOnly("account deletion on an organization server", () => {
       expect(routine.status, routine.text).toBeLessThan(300);
       const webhook = await api(server, "POST", "/api/webhooks", person.auth, { name: `Hook of ${name}`, prompt: "Handle it", botId });
       expect(webhook.status, webhook.text).toBeLessThan(300);
+      const call = await api(server, "POST", "/api/calendar-calls", person.auth, { name: `Call of ${name}`, description: `Notes of ${name}.`, botIds: [botId], schedule: { type: "daily", time: "09:00", weekdays: [1] } });
+      expect(call.status, call.text).toBeLessThan(300);
       const bot = (JSON.parse(savedRoster(dataDir)) as Array<{ id: string; threadId: string }>).find((row) => row.id === botId)!;
       person.context = { dataDir, person: person.id, ownedBotId: botId, ownedThreadId: bot.threadId, otherBotId: "" };
     }
@@ -259,6 +261,8 @@ posixOnly("account deletion on an organization server", () => {
       const holds = (file: string, needle: string): Probe => () => existsSync(join(dataDir, file)) && readFileSync(join(dataDir, file), "utf8").includes(needle);
       map.set("routines", holds("routines.json", `Digest of ${name}`));
       map.set("webhooks", holds("webhooks.json", `Hook of ${name}`));
+      // no place of the inventory: a call goes with its bots
+      map.set("calendar-calls", holds("calendar-calls.json", `Call of ${name}`));
       return map;
     };
     const alice = probes("alice", "Atlas");
@@ -301,6 +305,8 @@ posixOnly("an administrator who leaves", () => {
   /** What she uploaded that only she, or something of hers, uses. */
   const hers: Record<string, string> = {};
   const contents = new Map<string, Buffer>();
+  let onHisCall = "";
+  const callNames = () => (JSON.parse(readFileSync(join(dataDir, "calendar-calls.json"), "utf8")) as { calls: Array<{ name: string }> }).calls.map((row) => row.name);
 
   const upload = async (tag: string): Promise<string> => {
     const bytes = Buffer.concat([Buffer.from("89504e470d0a1a0a0000000d4948445200000001000000010806000000", "hex"), Buffer.from(tag)]);
@@ -333,6 +339,7 @@ posixOnly("an administrator who leaves", () => {
   };
   const remainsOfHers = () => [
     ...Object.entries(hers).filter(([, name]) => existsSync(stored(name)) || existsSync(join(dataDir, "attachment-uploaders", name))).map(([use]) => use),
+    ...callNames().filter((name) => name === "Review with Atlas"),
     ...routineFile().routines.filter((row) => row.name === "Digest of Atlas").map((row) => row.name as string),
     ...routineFile().runs.filter((run) => run.routineName === "Digest of Atlas").map((run) => run.id as string),
   ];
@@ -358,7 +365,9 @@ posixOnly("an administrator who leaves", () => {
     await ok(api(server, "PUT", `/api/bots/${orion}/grants`, bob.auth, { target: `user:${alice.id}`, level: "manage" }));
 
     for (const use of ["room", "template", "bot", "routine", "card"]) kept[use] = await upload(use);
-    for (const use of ["unused", "own bot", "own routine", "own card", "sent"]) hers[use] = await upload(use);
+    for (const use of ["unused", "own bot", "own routine", "own card", "own call", "sent"]) hers[use] = await upload(use);
+    // used by a call on his bot and by nothing else
+    onHisCall = await upload("his call");
 
     const room = (await ok(api(server, "POST", "/api/groups", alice.auth, { name: "Team", memberIds: [atlas], humanIds: [alice.id, bob.id], setup: { bulletin: "", defaultResponder: { kind: "member", botId: atlas } } }))).group.id as string;
     await ok(api(server, "PATCH", `/api/groups/${room}`, alice.auth, { avatarUrl: url(kept.room!) }));
@@ -378,6 +387,10 @@ posixOnly("an administrator who leaves", () => {
     // the last edit of its work makes it run as her: it is still Bob's
     await ok(api(server, "PATCH", `/api/routines/${bobsRoutine}`, alice.auth, { prompt: "Edited by the administrator.", attachments: attached(kept.routine!) }));
     await ok(api(server, "PATCH", `/api/routines/${alicesRoutine}`, alice.auth, { attachments: attached(hers["own routine"]!) }));
+
+    const call = (name: string, botId: string, file: string) => ok(api(server, "POST", "/api/calendar-calls", alice.auth, { name, botIds: [botId], schedule: { type: "daily", time: "09:00", weekdays: [1] }, attachments: attached(file) }));
+    await call("Review with Orion", orion, onHisCall);
+    await call("Review with Atlas", atlas, hers["own call"]!);
 
     // the same files in her own conversations, private and not, on her bot and on his
     const links = [...Object.values(kept), hers.sent!].map(url).join(" ");
@@ -407,9 +420,10 @@ posixOnly("an administrator who leaves", () => {
     await start(server, true, GRACE);
     const before = await bobSees();
     expect(before).toEqual(everythingKept);
-    expect(remainsOfHers().sort()).toEqual([...Object.keys(hers), "Digest of Atlas", "run-atlas"].sort());
+    expect(remainsOfHers().sort()).toEqual([...Object.keys(hers), "Digest of Atlas", "Review with Atlas", "run-atlas"].sort());
     await purge(server, ALICE);
     await sleep(1000);
+    expect([callNames(), existsSync(stored(onHisCall))], server.log.slice(-3000)).toEqual([["Review with Orion"], true]);
     expect(await bobSees(), server.log.slice(-3000)).toEqual(before);
     expect(remainsOfHers()).toEqual([]);
     // and again at the next start, which goes over the erased accounts
@@ -433,6 +447,7 @@ posixOnly("an administrator who leaves", () => {
     for (const deadline = Date.now() + 20_000; remainsOfHers().length && Date.now() < deadline;) await sleep(200);
     await sleep(1000);
     expect(remainsOfHers(), server.log.slice(-3000)).toEqual([]);
+    expect([callNames(), existsSync(stored(onHisCall))]).toEqual([["Review with Orion"], true]);
     bob.auth = await signIn(server, BOB); // the sign-in of the copy was renewed since
     expect(await bobSees()).toEqual(everythingKept);
   }, 180_000);

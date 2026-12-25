@@ -135,7 +135,7 @@ struct UILayoutEditor: View {
         let label = Self.label(id)
         let labels = VStack(alignment: .leading, spacing: 2) {
             Text(label).foregroundStyle(hidden ? Theme.textTertiary : Theme.textPrimary)
-            if let note = Self.note(id) {
+            if let note = note(id) {
                 Text(note).font(.caption).foregroundStyle(Theme.textSecondary)
             }
         }
@@ -278,13 +278,19 @@ struct UILayoutEditor: View {
         }
     }
 
-    private static func note(_ id: String) -> LocalizedStringKey? {
+    /// What the row says under its name. A note that names a way left once
+    /// the part is hidden reads the layout as it is edited: it never names a
+    /// way that is hidden too.
+    private func note(_ id: String) -> LocalizedStringKey? {
         switch id {
         case "taskList": "What the bot is doing and has done"
         case "coding": "The agents at work for the bot"
         case "menu": "Hidden, it still opens with a pull from the left edge."
         case "threads", "pods": "Shown when the conversation has some."
-        case "callEnd": "Hidden, the call menu still hangs up."
+        case "callEnd":
+            layout.shows("callMenu")
+                ? "Hidden, the call menu still hangs up."
+                : "Hidden with the call menu, opening another conversation still hangs up."
         case "close": "Even hidden, Escape or the panel button at the top of the conversation closes the panel."
         default: nil
         }

@@ -126703,6 +126703,16 @@
         }
       }
     },
+    "Hidden with the call menu, opening another conversation still hangs up.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masqué avec le menu de l'appel, ouvrir une autre conversation raccroche encore."
+          }
+        }
+      }
+    },
     "Call buttons": {
       "localizations": {
         "fr": {

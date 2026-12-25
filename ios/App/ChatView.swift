@@ -1177,7 +1177,12 @@ struct ChatView: View {
                     }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-                    if Theme.isDuet, desktopChat == nil, !duetTyping { withAnimation(.easeOut(duration: 0.2)) { duetTyping = true } }
+                    guard Theme.isDuet, desktopChat == nil, !duetTyping else { return }
+                    Task {
+                        // the message bar's own focus is known a moment later
+                        try? await Task.sleep(nanoseconds: 30_000_000)
+                        if !composerFocused { withAnimation(.easeOut(duration: 0.2)) { duetTyping = true } }
+                    }
                 }
                 .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
                     if duetTyping { withAnimation(.easeOut(duration: 0.2)) { duetTyping = false } }

@@ -12,6 +12,7 @@ import { UNDELIVERED_VOLATILE } from "./messages.ts";
 import { PERM_PROXY_PATH, removePrivateTempDir } from "./helpers.ts";
 import { resolveClaudeConfigDir } from "./config.ts";
 import { argumentsDigest } from "../../approvals/unproven-rule.ts";
+import { tellCallArguments } from "../../harness/call-arguments.ts";
 import { launchFolderRead, readToolPaths } from "../../own-file-reads.ts";
 import { claudeElicitations } from "./elicitation.ts";
 import { claudeCanUseTool } from "./can-use-tool.ts";
@@ -88,6 +89,7 @@ try {
         // Approve for me no longer runs the CLI's reviewer (see
         // requestedMode), so an ask never reports one.
         const questions = askQuestions(ask);
+        if (ask.kind === "permission") tellCallArguments(threadId, ask.id, ask.input);
         emit({
           ...base(threadId, eventTurnId),
           type: "request.opened",

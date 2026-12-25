@@ -5,7 +5,10 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const fixture = vi.hoisted(() => ({ home: "", script: "", socketReady: false, children: [], calls: [], embeddedDelays: [], hosts: [], hostOptions: [], handlers: new Map() }));
+const fixture = vi.hoisted(() => ({
+  home: "", script: "", socketReady: false, children: [], calls: [], embeddedDelays: [], hosts: [], hostOptions: [], handlers: new Map(),
+  permissionCalls: [], grants: { accessibility: false, screenRecording: false }, usePermissionStatus: false,
+}));
 vi.mock("electron", () => ({ app: { isPackaged: false, getPath: () => fixture.home }, ipcMain: { handle: (name, handler) => fixture.handlers.set(name, handler) } }));
 vi.mock("@trycua/cua-driver/embedded", () => ({
   EmbeddedCuaDriverHost: class {
@@ -25,8 +28,17 @@ vi.mock("@trycua/cua-driver/embedded", () => ({
   },
 }));
 vi.mock("@trycua/cua-driver/electron", () => ({
-  requestMacOSPermissions: () => ({ accessibility: false, screenRecording: false }),
-  hasRequiredMacOSPermissions: () => fixture.embeddedDelays.length > 0,
+  requestMacOSPermissions: () => {
+    fixture.permissionCalls.push("request");
+    return { ...fixture.grants };
+  },
+  currentMacOSPermissionStatus: () => {
+    fixture.permissionCalls.push("status");
+    return { ...fixture.grants };
+  },
+  hasRequiredMacOSPermissions: (status) => fixture.usePermissionStatus
+    ? Boolean(status?.accessibility && status?.screenRecording)
+    : fixture.embeddedDelays.length > 0,
 }));
 vi.mock("node:fs", async (original) => {
   const fs = await original();
@@ -82,6 +94,9 @@ beforeEach(async () => {
   fixture.hosts = [];
   fixture.hostOptions = [];
   fixture.handlers.clear();
+  fixture.permissionCalls = [];
+  fixture.grants = { accessibility: false, screenRecording: false };
+  fixture.usePermissionStatus = false;
   vi.stubEnv("SAGAX_CUA_EMBEDDED", "1");
   vi.stubEnv("CUA_DRIVER_PATH", "/fixture/cua-driver");
   vi.resetModules();
@@ -263,6 +278,42 @@ describe.skipIf(process.platform !== "darwin")("async standalone CUA launch (iso
       expect(host.uniffiDestroy).toHaveBeenCalledOnce();
     }
     expect(JSON.parse(readFileSync(join(fixture.home, "cua-connection.json"), "utf8")).mode).toBe("unavailable");
+  });
+
+  it("starts from grants already given and does not request access", async () => {
+    fixture.usePermissionStatus = true;
+    fixture.grants = { accessibility: true, screenRecording: true };
+    fixture.embeddedDelays = [1];
+    await expect(cua.startCua()).resolves.toMatchObject({ mode: "embedded" });
+    expect(fixture.permissionCalls).toEqual(["status"]);
+  });
+
+  it("does not request access at startup, and does request it when the person retries", async () => {
+    fixture.usePermissionStatus = true;
+    fixture.grants = { accessibility: false, screenRecording: false };
+    const first = await cua.startCua();
+    expect(fixture.permissionCalls).toEqual(["status"]);
+    expect(first.mode).not.toBe("embedded");
+
+    fixture.grants = { accessibility: true, screenRecording: true };
+    fixture.embeddedDelays = [1];
+    cua.registerCuaIpc();
+    const retry = fixture.handlers.get("cua:linux-retry");
+    const mainFrame = { url: "http://127.0.0.1:19777/" };
+    const result = await retry({ senderFrame: mainFrame, sender: { mainFrame } });
+    expect(fixture.permissionCalls).toEqual(["status", "request"]);
+    expect(result).toMatchObject({ enabled: true, status: "ready" });
+  });
+
+  it("does not request access when a helper restarts by itself", async () => {
+    fixture.usePermissionStatus = true;
+    fixture.grants = { accessibility: true, screenRecording: true };
+    fixture.embeddedDelays = [1, 1];
+    await expect(cua.startCua()).resolves.toMatchObject({ mode: "embedded" });
+    await expect.poll(() => typeof fixture.hosts[0].exit).toBe("function");
+    fixture.hosts[0].exit({ generation: "a", code: 1, success: false });
+    await expect.poll(() => fixture.hosts.length, { timeout: 5_000 }).toBe(2);
+    expect(fixture.permissionCalls).toEqual(["status", "status"]);
   });
 
   it("reads permission status asynchronously with bounded output", async () => {

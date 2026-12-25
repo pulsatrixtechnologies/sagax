@@ -97,7 +97,7 @@ struct DesktopModelPicker: View {
             .padding(10)
             .accessibilityLabel(Text("Close"))
         }
-        .shadow(color: .black.opacity(0.35), radius: 30, y: 12)
+        .shadow(color: Theme.shadow(0.35), radius: 30, y: 12)
     }
 
     // MARK: Rail

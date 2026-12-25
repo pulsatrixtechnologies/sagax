@@ -69,7 +69,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "%@ a besoin de vous"
+            "value" : "%@ a besoin de toi"
           }
         },
         "pt-BR" : {
@@ -104,52 +104,180 @@
       }
     },
     "%lld active" : {
-      "extractionState" : "manual"
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld actifs"
+          }
+        }
+      }
     },
     "%lld need you" : {
-      "extractionState" : "manual"
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ont besoin de toi"
+          }
+        }
+      }
     },
     "%lld working" : {
-      "extractionState" : "manual"
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld au travail"
+          }
+        }
+      }
     },
     "All quiet" : {
-      "extractionState" : "manual"
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rien à signaler"
+          }
+        }
+      }
     },
     "Answered" : {
-      "extractionState" : "manual"
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Répondue"
+          }
+        }
+      }
     },
     "As of %@" : {
-      "extractionState" : "manual"
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En date de %@"
+          }
+        }
+      }
     },
     "Bot" : {
-      "extractionState" : "manual"
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bot"
+          }
+        }
+      }
     },
     "Bots waiting on your answer, replyable right from the home screen." : {
-      "extractionState" : "manual"
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les bots qui attendent ta réponse, à qui répondre depuis l'écran d'accueil."
+          }
+        }
+      }
     },
     "Chat" : {
-      "extractionState" : "manual"
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Discussion"
+          }
+        }
+      }
     },
     "Choose the chat this widget watches." : {
-      "extractionState" : "manual"
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choisis la discussion que ce widget suit."
+          }
+        }
+      }
     },
     "Everything the Updates pill shows, with the chats that need you first." : {
-      "extractionState" : "manual"
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout ce que montrent les Nouveautés, les discussions qui ont besoin de toi d'abord."
+          }
+        }
+      }
     },
     "Needs You" : {
-      "extractionState" : "manual"
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "À ton tour"
+          }
+        }
+      }
     },
     "Needs you" : {
-      "extractionState" : "manual"
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "À ton tour"
+          }
+        }
+      }
     },
     "Nothing working" : {
-      "extractionState" : "manual"
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rien en cours"
+          }
+        }
+      }
     },
     "One chat's status at a glance. Pick which one on the widget's settings." : {
-      "extractionState" : "manual"
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "L'état d'une discussion d'un coup d'œil. Choisis-la dans les réglages du widget."
+          }
+        }
+      }
     },
     "Open Sagax first" : {
-      "extractionState" : "manual"
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvre d'abord Sagax"
+          }
+        }
+      }
     },
     "Open Sagax for the latest" : {
       "extractionState" : "manual",
@@ -163,7 +291,7 @@
         "fr" : {
           "stringUnit" : {
             "state" : "translated",
-            "value" : "Ouvrez Sagax pour voir la suite"
+            "value" : "Ouvre Sagax pour voir la suite"
           }
         },
         "pt-BR" : {
@@ -175,28 +303,208 @@
       }
     },
     "Open Sagax to answer" : {
-      "extractionState" : "manual"
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvre Sagax pour répondre"
+          }
+        }
+      }
     },
     "Open Sagax to pair" : {
-      "extractionState" : "manual"
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvre Sagax pour jumeler"
+          }
+        }
+      }
     },
     "The bots working right now and how long each has been at it, even when the app is closed." : {
-      "extractionState" : "manual"
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Les bots au travail et depuis combien de temps, même quand l'app est fermée."
+          }
+        }
+      }
     },
     "This request has changed. Open the chat to review it." : {
-      "extractionState" : "manual"
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette demande a changé. Ouvre la discussion pour la revoir."
+          }
+        }
+      }
     },
     "To review" : {
-      "extractionState" : "manual"
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "À réviser"
+          }
+        }
+      }
     },
     "Unlock iPhone, then answer again." : {
-      "extractionState" : "manual"
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Déverrouille l'iPhone, puis réponds de nouveau."
+          }
+        }
+      }
     },
     "Updates" : {
-      "extractionState" : "manual"
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nouveautés"
+          }
+        }
+      }
     },
     "Working" : {
-      "extractionState" : "manual"
+      "extractionState": "manual",
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Au travail"
+          }
+        }
+      }
+    },
+    "Fil confidentiel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confidential thread"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fil confidentiel"
+          }
+        }
+      }
+    },
+    "A shared file could not be sent: %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un fichier partagé n'a pas pu être envoyé : %@"
+          }
+        }
+      }
+    },
+    "A shared file is waiting for its paired computer. Open Sagax to reconnect.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un fichier partagé attend son ordinateur jumelé. Ouvre Sagax pour te reconnecter."
+          }
+        }
+      }
+    },
+    "A shared file is waiting to resume. Open Sagax again to retry.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un fichier partagé attend la reprise. Ouvre Sagax de nouveau pour réessayer."
+          }
+        }
+      }
+    },
+    "Answer": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Répondre"
+          }
+        }
+      }
+    },
+    "Choice": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choix"
+          }
+        }
+      }
+    },
+    "Open Sagax to answer.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ouvre Sagax pour répondre."
+          }
+        }
+      }
+    },
+    "Permission": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Permission"
+          }
+        }
+      }
+    },
+    "Request": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demande"
+          }
+        }
+      }
+    },
+    "This request is no longer available. Open the chat to review it.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cette demande n'est plus disponible. Ouvre la discussion pour la revoir."
+          }
+        }
+      }
+    },
+    "Thread": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fil"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

@@ -190,14 +190,16 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   that masks a secret or that holds a character nobody sees does not; what an
   event carries into a run never does. Nor does a yes given where only the start
   of the card is shown (a text, a call, their bot's list of cards) when it says
-  more than that (`shownOfCard`).
+  more than that (`shownOfCard`), nor a rule of their own turns that answers a
+  text too (`OwnerRule.outside`): it lets the act through and showed them none
+  of it.
 - Such a card says how many characters its yes covers (`card.wholeText`), and an
   answer given in an app says it showed them (`shown` in the body of
   `/respond`): the card in the chat, the watch and the person's AI client have it
   whole and always do. Without it the yes is taken once, as before the answer
   said anything, and makes none of it their word: what it makes keeps its mark
-  and asks as it runs, and no "always" is kept from it (`cardNotRead`): so for
-  an app that does not say it. A
+  and asks as it runs, and no "always" is kept from it (`cardNotRead`), that
+  request or the whole tool by email: so for an app that does not say it. A
   place that may show less offers Allow only when it draws all of it, and opens
   the chat otherwise: the mascot's tray and the voice of a call (`readInChat`),
   the phones' updates sheet, island, widgets and car (`readBeforeAnswer`). A new
@@ -242,6 +244,53 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   the same routine run as usual. `server/index-leaves/turn-outputs.guard.test.ts`
   lists every internal route and every tool of the agents' API with what
   becomes of a confined turn there; a new one fails it until it is.
+- What a confined turn installs or writes for later turns waits for the
+  person's yes on a card (`server/approvals/confined-writes.ts`): a service and
+  its skill, a tool server (`add_mcp_server`), the bot's, the group's and the
+  person's memory, the daily log, the rules, the documents (HEARTBEAT.md
+  included, whose approved lines still start confined runs) and the title of a
+  room thread. The yes carries out exactly what was asked, kept in
+  `confined-writes.json` until then, a server's address, command, arguments and
+  keys sealed with the vault key, and that file in no backup. Nothing
+  is saved anywhere else before the yes, so a refusal, a skip, a Stop or the
+  card's age leaves nothing and a server's name stays free. The answer starts no
+  turn, so the card holds no run (`noHold`), and a waiting one confines the
+  conversation as any card of a confined turn. A skill keeps its own review card,
+  which says where it comes from (`approval.held.confined`). What an Always allow
+  keeps and answers there is in `docs/code/approvals.md`. A text's request has already had
+  its one card when it reaches this place (`answered-in-app.ts`), so it goes on as
+  allowed there (D-20261222-102). What a confined turn says is kept neither in the
+  daily log line of the turn, nor by the memory capture, nor as a procedure note
+  (D-20261222-017, D-20261222-022).
+- A request of an email's turn that plainly writes, moves, replaces or deletes a file the
+  bot's own engine reads, on this machine, to know what to start is refused at once, with
+  no card and whatever rule was kept (D-20261222-025). A text's is a card, as anything
+  else it asks (`botmailConfined.cards`, D-20261222-102). The whole list is at the head of
+  `server/workspace/engine-settings-files.ts`, by place. Where the engine starts (the
+  bot's folder, the conversation's and those above it in the same repository, the home):
+  `.mcp.json`, `.claude.json`, `opencode.json(c)` and the engine's own folder. There, and
+  in the homes Sagax gives the engines in its data folder: its settings files and what its
+  `skills`, `plugins`, `extensions`, `commands`, `agents` and `hooks` hold. The bot's
+  `skills`, the person's own skills, and the data folder's `config.json`. Not on it: a file
+  of that name in another project or another bot's folder, the library's and a plugin's
+  skills, and what a skill's work leaves in its own folder, there already or not (an
+  always given once goes on answering). `engine-settings-reach.ts` reads what the request
+  writes, and where: the paths as the disk resolves them, the arguments that say where the
+  call acts, the command as a shell reads it (`shell-words.ts`), each program by what it
+  does with its names (`command-targets.ts`, `code-targets.ts`). A name given to another
+  system is no file of here: a repository, a mailbox, a drive, another machine named in the
+  call, a tool server reached at another address, the person's environment or computer, a
+  connector (`index-leaves/turnGround.ts`). What only reads, runs or names what is there
+  asks on a card (D-20261222-102). It is asked by an engine's own ask (`request-opened.ts`;
+  each driver tells the whole arguments beside the event,
+  `server/harness/call-arguments.ts`) and by a call to the data tools, which write files
+  here themselves (`request-pipeline/engine-settings-door.ts`). What it cannot read to its
+  end is not refused: it asks as any other. An ordinary turn is not read at all.
+  Known limit: allowed on that card, a command can still change one of these files in a way
+  this reader does not see. The files themselves are not watched and nothing is put
+  back; holding every form is the work of an operating system barrier (#10463).
+  Tests: `engine-settings-reach.test.ts` (engine x way x form) and, on a real
+  server, `server/mail/confined-writes.e2e.test.ts`.
 - What it shows in another conversation (`botmailConfined.shownFor`: a
   routine's item, its widget, its row, a relayed question, a parallel task's
   result, a `message_user` or `message_person` line; `confinedTurn: "shown"`) confines the turn that answers it, there or

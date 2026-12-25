@@ -10,6 +10,7 @@ import { createHash } from "node:crypto";
 import { canonicalJson } from "../../shared/canonical-json.ts";
 import { parseArgs, parseToolId, type ApprovalWords } from "../../shared/approval-describe.ts";
 import { previewIsPartial } from "../tools/tool-summary.ts";
+import { coversWholeTool, MAIL_SOURCE } from "./mail-rule.ts";
 
 /** The scope keys of such a rule. A rule that lacks one of them answers nothing. */
 export const EXACT_CALL_KEY = "call";
@@ -40,16 +41,26 @@ export function exactCall(call: { tool: string; input?: string; cwd?: string; in
 
 export const exactScope = (call: string, source: string): Record<string, string> => ({ [EXACT_CALL_KEY]: call, [EXACT_SOURCE_KEY]: source });
 
-/** Whether a kept scope is that very one. A rule whose scope was cleared or changed by hand is none. */
+/** Whether a kept scope is that very one, or every request of the tool from the email channel. A rule whose scope was
+ * cleared or changed by hand is none. */
 export const sameExactScope = (scope: Record<string, string>, asked: Record<string, string>): boolean =>
-  Object.keys(scope).length === 2 && Boolean(scope[EXACT_CALL_KEY]) && Boolean(scope[EXACT_SOURCE_KEY])
+  coversWholeTool(scope, asked[EXACT_SOURCE_KEY]) || Object.keys(scope).length === 2 && Boolean(scope[EXACT_CALL_KEY]) && Boolean(scope[EXACT_SOURCE_KEY])
   && scope[EXACT_CALL_KEY] === asked[EXACT_CALL_KEY] && scope[EXACT_SOURCE_KEY] === asked[EXACT_SOURCE_KEY];
 
 /** What a card that is no engine's call would keep, narrowed to all it proposes: `proposed` is everything the person
  * reads and allows on it. */
 export function exactCandidate<T extends { tool: string; scope: Record<string, string>; description: string }>(candidate: T, proposed: unknown, source: string, words?: ApprovalWords): T & { from: "unproven" } {
-  return { ...candidate, scope: exactScope(digest({ tool: candidate.tool, scope: candidate.scope, proposed: proposed ?? null }), source), description: exactWords(candidate.description, words), from: "unproven" };
+  const exact = { ...candidate, scope: exactScope(digest({ tool: candidate.tool, scope: candidate.scope, proposed: proposed ?? null }), source), description: exactWords(candidate.description, words, source), from: "unproven" as const };
+  narrowedFrom.set(exact, candidate);
+  return exact;
 }
+
+/** What each was before it was narrowed: what a rule of the person's own turns is read against (OwnerRule.outside). */
+const narrowedFrom = new WeakMap<object, { tool: string; scope: Record<string, string> }>();
+export const beforeNarrowed = <T extends { tool: string; scope: Record<string, string> }>(candidate: T): { tool: string; scope: Record<string, string> } => narrowedFrom.get(candidate) ?? candidate;
+
+/** A skill's candidate already says its whole content: nothing else of its card tells two of them apart. */
+export const saysAll = (candidate: { tool: string; scope: Record<string, string> }): boolean => candidate.tool === "sagax:skill" && Boolean(candidate.scope.content || candidate.scope.batch);
 
 /** What a card that is no engine's call proposes, without what changes from one drawing of it to the next. */
 export function cardProposal(card: Record<string, unknown>): unknown {
@@ -89,12 +100,12 @@ export function cardAsks(threadId: string, card: Record<string, any>): string | 
 export const cardState = (card: Record<string, unknown>): string => digest(cardProposal(card));
 
 /** How such a rule reads, on the card and where rules are listed. */
-export function exactWords(action: string, words?: ApprovalWords): string {
+export function exactWords(action: string, words?: ApprovalWords, source?: string): string {
   const named = action.slice(0, 380);
-  const said = words?.t(EXACT_WORDS_KEY, { action: named });
-  return said && said !== EXACT_WORDS_KEY ? said : `${named}: this exact request only, from the same number by text or phone, or from the same application`;
+  const [key, english] = source === MAIL_SOURCE ? ["approval.rule.confined", "asked while the bot handles an email"] : ["approval.rule.unproven", "from the same number by text or phone, or from the same application"];
+  const said = words?.t(key, { action: named });
+  return said && said !== key ? said : `${named}: this exact request only, ${english}`;
 }
-const EXACT_WORDS_KEY = "approval.rule.unproven";
 
 /** A card still to be answered that offers to keep more than what it shows. */
 export const offersWider = (message: Record<string, any>): boolean => message.kind === "options" && Boolean(message.card?.ownerRule) && message.card.ownerRule.from !== "unproven" && !message.card.answered;
@@ -103,5 +114,5 @@ export const offersWider = (message: Record<string, any>): boolean => message.ki
 export function exactCard<T extends Record<string, any>>(message: T, source: string | null | undefined, words: () => ApprovalWords | undefined): T {
   if (!source) return message;
   const { ownerRuleFolder: _folder, allowKey: _key, allowSession: _session, commandAllowlist: _command, customRuleCandidate: _words, ...card } = message.card;
-  return { ...message, card: { ...card, ownerRule: exactCandidate(card.ownerRule, cardProposal(message.card), source, words()) } };
+  return { ...message, card: { ...card, ownerRule: exactCandidate(card.ownerRule, saysAll(card.ownerRule) ? null : cardProposal(message.card), source, words()) } };
 }

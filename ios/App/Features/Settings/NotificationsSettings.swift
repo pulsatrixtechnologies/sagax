@@ -236,6 +236,7 @@ struct NotificationsSettingsView: View {
             }
             SettingsFooter(text: "To keep notifications on screen until you close them, choose the Persistent banner style for Sagax in the iOS Settings app.")
             NotificationSoundChoiceCard()
+            SettingsSpacer(SettingsMetrics.cardGap)
             SettingsCard {
                 SettingsRow(
                     title: "Nudge sound",
@@ -271,7 +272,7 @@ struct NotificationsSettingsView: View {
             SettingsCard {
                 SettingsRow(
                     title: "Push to Talk",
-                    subtitle: "Hold to talk to a bot from the lock screen and the Dynamic Island. Its answer is spoken back.",
+                    subtitle: String(localized: "Hold to talk to a bot from the lock screen and the Dynamic Island. Its answer is spoken back."),
                     accessory: .toggle(Binding(get: { talk.phase != .off }, set: { value in
                         Task { if value { await talk.enable() } else { await talk.disable() } }
                     })),
@@ -281,16 +282,12 @@ struct NotificationsSettingsView: View {
                     CardHairline(leadingInset: SettingsMetrics.rowInset)
                     Menu {
                         ForEach(session.state.bots) { bot in
-                            Button {
+                            MenuChoice(PrimaryBotChoice.bot(chosenId: talkBotId, bots: session.state.bots)?.id == bot.id, choose: {
                                 talkBotId = bot.id
                                 talk.prefs.botId = bot.id
                                 Task { await talk.botChanged() }
-                            } label: {
-                                if PrimaryBotChoice.bot(chosenId: talkBotId, bots: session.state.bots)?.id == bot.id {
-                                    Label(bot.name, systemImage: "checkmark")
-                                } else {
-                                    Text(verbatim: bot.name)
-                                }
+                            }) {
+                                Text(verbatim: bot.name)
                             }
                         }
                     } label: {

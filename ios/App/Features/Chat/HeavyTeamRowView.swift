@@ -335,7 +335,7 @@ struct HeavyTeamRowView: View {
                 }
             }
         }
-        .sheet(isPresented: $thoughtsOpen) { HeavyThoughtsSheet(line: line, chat: chat) }
+        .themedSheet(isPresented: $thoughtsOpen) { HeavyThoughtsSheet(line: line, chat: chat) }
         .accessibilityIdentifier("heavy-team")
     }
 
@@ -424,7 +424,7 @@ struct HeavyThoughtsSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            ThemedList(ink: false) {
                 Section(header: Text("Leader")) {
                     Text(verbatim: line.leader.modelLabel).foregroundStyle(Theme.textSecondary)
                     // its steps, each at its second of the run (ThoughtsPanel.tsx)

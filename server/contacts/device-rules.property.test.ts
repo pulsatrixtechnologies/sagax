@@ -158,6 +158,71 @@ describe("2. the right to answer", () => {
   });
 });
 
+describe("1 and 2. a line, however far and however old", () => {
+  /** What the lost computer and those it brings in publish among themselves:
+   * the person's computer is always listed, and none of them is named by it. */
+  const among = fc.array(fc.record({ wait: fc.constantFrom(0, 1, DAY, 5 * DAY, 13 * DAY, 31 * DAY), signer: fc.constantFrom(...THEIRS), listed: some(THEIRS), removed: some(THEIRS), off: fc.constantFrom(-1, 0, 1, 2) }), { minLength: 1, maxLength: 14 });
+
+  it("the person names the lost computer only: all that came in through it stops, at any time since", () => {
+    fc.assert(fc.property(rulesOf, among, among, (rules, before, after) => {
+      const contact = new Contact(rules, first([MAC, LOST]));
+      const say = (to: Contact, { wait, signer, listed, removed, off }: (typeof before)[number]) => {
+        to.clock += wait;
+        to.give(made(signer, to.clock + off, [...new Set([MAC, signer, ...listed])], { removed }));
+      };
+      for (const step of before) {
+        say(contact, step);
+        const answered = contact.fork();
+        // the list the person's computer makes: it knows nothing of what was published
+        answered.give(made(MAC, contact.clock, [MAC], { removed: [LOST], recovery: SHEET }));
+        expect(answered.ok(THEIRS)).toEqual([]);
+        for (const next of after) {
+          say(answered, next);
+          expect(answered.ok(THEIRS)).toEqual([]);
+        }
+      }
+    }), run(1500, 3061));
+  });
+
+  it("keeps the first of a line that is longer than what a contact remembers", () => {
+    const rules = { deviceLifeMs: 30 * DAY, renewalNeedsSecondDevice: false };
+    const contact = new Contact(rules, first([MAC, LOST]));
+    const link = (at: number) => key(`c${at}x`);
+    const long = KEPT.lines + 40;
+    // the lost computer brings a first one in, which stays; from there each one
+    // brings the next in, which removes it; a window later it is forgotten
+    contact.give(made(LOST, ++contact.clock, [MAC, LOST, FRIEND]));
+    contact.give(made(FRIEND, ++contact.clock, [MAC, LOST, FRIEND, link(1)]));
+    for (let at = 1; at < long; at++) {
+      contact.clock += ANSWER_WINDOW_MS + DAY;
+      expect(contact.give(made(link(at), contact.clock, [MAC, FRIEND, link(at), link(at + 1)], { removed: [at > 1 ? link(at - 1) : LOST] })).reason).toBeUndefined();
+      const known = contact.known!;
+      expect([known.devices.length <= 5, (known.lines ?? []).length <= KEPT.lines]).toEqual([true, true]);
+      expect(knownDevicesSchema.parse(JSON.parse(JSON.stringify(known)))).toEqual(JSON.parse(JSON.stringify(known)));
+    }
+    // the names forgotten first are the ones kept, and the last devices go back to them
+    const lines = () => contact.known!.lines!;
+    expect([lines().length, lines()[0], lines().at(-1)]).toEqual([KEPT.lines, { id: link(1), from: FRIEND }, { id: link(KEPT.lines), from: link(KEPT.lines - 1) }]);
+    expect(contact.known!.devices.slice(1)).toMatchObject([{ id: FRIEND, from: LOST }, { id: link(long - 2), from: link(KEPT.lines) }, { id: link(long - 1), from: link(long - 2) }, { id: link(long), from: link(long - 1) }]);
+    expect(contact.ok([MAC, FRIEND, link(long - 1), link(long)])).toEqual([MAC, FRIEND, link(long - 1), link(long)]);
+    // the first one in is forgotten after all of them: the names kept go back past it
+    const alone = () => contact.give(made(link(long), contact.clock, [MAC, link(long)], { removed: [FRIEND, link(long - 1)] }));
+    alone();
+    contact.clock += ANSWER_WINDOW_MS + DAY;
+    alone();
+    expect([lines().length, lines()[0], contact.known!.devices.slice(1)]).toEqual([KEPT.lines, { id: link(1), from: LOST }, [expect.objectContaining({ id: link(long), from: link(KEPT.lines) })]]);
+    // a line no device still known goes through is not kept
+    const other = contact.fork();
+    other.give(made(MAC, other.clock, [MAC], { removed: [link(long)] }));
+    other.clock += ANSWER_WINDOW_MS + DAY;
+    other.give(made(MAC, other.clock, [MAC], { removed: [link(long)] }));
+    expect([other.known!.devices.map(({ id }) => id), other.known!.lines]).toEqual([[MAC], undefined]);
+    expect(contact.ok([MAC, link(long)])).toEqual([MAC, link(long)]);
+    contact.give(made(MAC, contact.clock, [MAC], { removed: [LOST] }));
+    expect(contact.ok([MAC, link(long)])).toEqual([MAC]);
+  });
+});
+
 describe("3. the window does not slide", () => {
   const own = fc.array(fc.record({ wait: fc.integer({ min: 0, max: 9 * DAY }), add: fc.boolean(), two: fc.boolean(), recovery: fc.constantFrom(SHEET, SHEET2) }), { maxLength: 12 });
   it("a removed computer has one window from the first removal, whatever the person changes meanwhile", () => {

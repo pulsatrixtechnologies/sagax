@@ -3,9 +3,10 @@
 import { EventEmitter } from "node:events";
 import { expect, it } from "vitest";
 
-import { personWordsForTurn } from "../../shared/primary-request.ts";
+import { checkPersonQuote, personWordsForTurn } from "../../shared/primary-request.ts";
 import { goOnAnswered } from "../approvals/answered-in-app.ts";
 import { createPrimaryTurnGate } from "./primaryTurnGate.ts";
+import { createIndexSettingsActions } from "./settingsActions.ts";
 
 /** Ada's Primary Bot, in a turn that line started; `asks`: the verdict of the conversation (botmailConfined.ts). */
 function gate(line: Record<string, unknown>, asks: boolean) {
@@ -19,10 +20,17 @@ function gate(line: Record<string, unknown>, asks: boolean) {
     personWordsForTurn, questionAnsweredBy: () => false,
     botmailConfined: { asks: () => asks },
   };
-  return () => (["cards", "settings", "aim"] as const).map((purpose) => {
+  const read = () => (["cards", "settings", "aim"] as const).map((purpose) => {
     const answer = createPrimaryTurnGate(() => host)("bot-1", "t-1", "g-1", purpose);
     return "error" in answer ? answer.code : answer.message.text;
   });
+  /** Whether the settings tool takes a change for asked by the person, on that quote of the line (settingsActions.ts). */
+  const changes = (quote: string) => {
+    let deps: { personAsked: (input: Record<string, string>, quote: unknown) => unknown } | undefined;
+    createIndexSettingsActions(() => ({ ...host, primaryTurnGate: createPrimaryTurnGate(() => host), checkPersonQuote, createSettingsActions: (given: never) => { deps = given; return {}; } }))();
+    return typeof deps!.personAsked({ botId: "bot-1", threadId: "t-1", generation: "g-1" }, quote) !== "string";
+  };
+  return Object.assign(read, { changes });
 }
 
 const WORDS = "Put Ledger on auto.";
@@ -64,4 +72,16 @@ it("goes on with the very request they allowed in the app, and only that one", a
     response.emit("close");
     expect(asked()).toEqual(SET_ASIDE);
   })();
+});
+
+it("a setting changes at once on those same words, and on no others: what the person types beside a text's card is theirs", () => {
+  // the conversation still asks before each action (a text's card waits there): her own line is read by itself
+  for (const line of [{ typed: true, unprovenBy: "a", confinedOpening: true }, { aiClient: true, unprovenBy: "a", confinedOpening: "held" }]) {
+    expect(gate(line, true).changes("Put Ledger on auto"), JSON.stringify(line)).toBe(true);
+    expect(gate(line, true).changes("Put Ledger on full access"), "words she did not write").toBe(false);
+  }
+  // the text's own words, a button its turn drew, what it handed on: a card, whatever is quoted
+  for (const line of [{ unproven: true, unprovenBy: "a", via: "sms", confinedOpening: true }, { typed: false, unprovenBy: "a", confinedOpening: true }, { unprovenBy: "a", confinedOpening: true }]) {
+    expect(gate(line, true).changes("Put Ledger on auto"), JSON.stringify(line)).toBe(false);
+  }
 });

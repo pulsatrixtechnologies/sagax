@@ -272,8 +272,15 @@ final class Session: ObservableObject {
     @Published private(set) var status: Status = .unpaired {
         didSet {
             if oldValue == .unauthorized || status == .unauthorized { watchPublisher.scheduleUpdate() }
+            // a session the server ended keeps no roster on this device
+            if status == .unauthorized, let id = connection?.id { removeRoster(of: id) }
         }
     }
+    /// Non-nil while the computer is not answering, with the advice for it
+    /// (empty when an attempt is still hanging). `status` flips back to
+    /// `.connecting` at each retry; this holds until a stream is live again.
+    @Published private(set) var unansweredReason: String?
+    var computerUnanswered: Bool { unansweredReason != nil && status != .live && status != .unauthorized }
     /// Transient, user-facing failures from an action they just took.
     @Published var actionError: String?
     /// Uploads outlive a ChatView and stay bound to the connection captured
@@ -978,7 +985,7 @@ final class Session: ObservableObject {
             restorePending = true
             status = .offline(
                 (error as? KeychainError)?.isLocked == true
-                    ? "Unlock this device to reach your computer."
+                    ? String(localized: "Unlock this device to reach your computer.")
                     : error.localizedDescription
             )
             return
@@ -1179,6 +1186,7 @@ final class Session: ObservableObject {
             if let existing = existingRecord(for: stored) {
                 stored.id = existing.id
             }
+            await resolveNotificationAuthorization()
             try commitPairing(stored, token: paired.token)
             return
         }
@@ -1211,6 +1219,7 @@ final class Session: ObservableObject {
         if let existing = existingRecord(for: stored) {
             stored.id = existing.id
         }
+        await resolveNotificationAuthorization()
         try commitPairing(stored, token: paired.token, winner: winner)
     }
 
@@ -1300,7 +1309,7 @@ final class Session: ObservableObject {
         // sign-in sheet that started it, not to pairing.
         if url.scheme?.lowercased() == PluginSignIn.callbackScheme { return }
         guard let link = CompanionDeepLink.parse(url) else {
-            actionError = "That pairing invitation is not valid. Start pairing again on your computer."
+            actionError = String(localized: "That pairing invitation is not valid. Start pairing again on your computer.")
             return
         }
         switch link {
@@ -1595,12 +1604,12 @@ final class Session: ObservableObject {
             stored = try Keychain.token(for: id)
         } catch {
             actionError = (error as? KeychainError)?.isLocked == true
-                ? "Unlock this device, then try switching computers again."
+                ? String(localized: "Unlock this device, then try switching computers again.")
                 : error.localizedDescription
             return
         }
         guard let stored else {
-            actionError = "This saved connection is no longer available on this device. Remove it and pair again."
+            actionError = String(localized: "This saved connection is no longer available on this device. Remove it and pair again.")
             return
         }
 
@@ -1619,7 +1628,7 @@ final class Session: ObservableObject {
             sendBadge(state.unreadCount)
         }
         connect()
-        log.info("switched accounts in \(Int(Date().timeIntervalSince(started) * 1000), privacy: .public) ms (\(parked == nil ? "first visit" : "its last state shown", privacy: .public))")
+        log.info("switched accounts in \(Int(Date().timeIntervalSince(started) * 1000), privacy: .public) ms (\(parked == nil ? String(localized: "first visit") : String(localized: "its last state shown"), privacy: .public))")
     }
 
     // MARK: - Each account's last state
@@ -1673,6 +1682,7 @@ final class Session: ObservableObject {
         if !wasActive { resetAvatarCache() }
         preparedPhoneCredentials = preparedPhoneCredentials.filter { $0.value.connectionID != id }
         Keychain.remove(id)
+        removeRoster(of: id)
         BrandMascotCache.forget(id)
         AccountPhotoStore.shared.forget(id)
         AccountNameStore.shared.forget(id)
@@ -1766,6 +1776,8 @@ final class Session: ObservableObject {
         cancelAuthRecovery()
         sessionEndCode = nil
         status = .connecting
+        unansweredReason = nil
+        restoreRoster(of: saved.id, token: stored)
     }
 
     /// `keepingAvatars`: a switch between accounts keeps each account's
@@ -1788,6 +1800,7 @@ final class Session: ObservableObject {
         client = nil
         token = nil
         state = CompanionState()
+        unansweredReason = nil
         ScreenStore.shared.clear()
         HandoffQuestions.shared.clear()
         if keepingAvatars { cancelAvatarFetches() } else { resetAvatarCache() }
@@ -1812,6 +1825,45 @@ final class Session: ObservableObject {
         connection = updated
         connections = registry.connections
         persistRegistry()
+    }
+
+    // MARK: - The roster kept for a launch offline (#10205)
+
+    private static let rosterQueue = DispatchQueue(label: "sagax.roster-cache", qos: .utility)
+    private static var rosterDirectory: URL {
+        URL.applicationSupportDirectory.appending(path: "RosterCache", directoryHint: .isDirectory)
+    }
+
+    /// The demo and the screenshot harness keep nothing.
+    private var keepsRoster: Bool {
+        #if DEBUG
+        if ParityLaunch.current != nil { return false }
+        #endif
+        return !isDemo
+    }
+
+    /// Only a hydrated state is written (`cursor` set), never a restored one.
+    private func saveRoster() {
+        guard keepsRoster, state.cursor != nil, status != .unauthorized,
+              let id = connection?.id, let token else { return }
+        let snapshot = state
+        let directory = Self.rosterDirectory
+        Self.rosterQueue.async {
+            try? RosterCache(state: snapshot, token: token).write(connectionID: id, in: directory)
+        }
+    }
+
+    private func restoreRoster(of id: String, token: String) {
+        guard keepsRoster, state.bots.isEmpty else { return }
+        let directory = Self.rosterDirectory
+        // after any write still queued for this connection
+        let kept = Self.rosterQueue.sync { RosterCache.read(connectionID: id, token: token, in: directory) }
+        if let kept { state = kept.state() }
+    }
+
+    private func removeRoster(of id: String) {
+        let directory = Self.rosterDirectory
+        Self.rosterQueue.async { RosterCache.remove(connectionID: id, in: directory) }
     }
 
     // MARK: - Lifecycle
@@ -1906,7 +1958,9 @@ final class Session: ObservableObject {
         // Nothing follows the bots any more: say so (the Live Activities
         // mark their cards stale on it), and the return reads "Connecting…"
         // rather than a live status that is not true.
+        saveRoster()
         if status == .live { status = .connecting }
+        unansweredReason = nil
         endpointRefreshTask?.cancel()
         endpointRefreshTask = nil
         endLinger()
@@ -1929,6 +1983,7 @@ final class Session: ObservableObject {
     /// the cursor is written down at a known point.
     func linger() {
         if isDemo { return }
+        saveRoster()
         guard streamTask != nil, lingerTask == .invalid else { disconnect(); return }
         // A previous request can leave a sleeper behind when iOS refuses the
         // background assertion. Never let it outlive the assertion it belongs
@@ -1963,6 +2018,16 @@ final class Session: ObservableObject {
         while !Task.isCancelled {
             guard let client else { return }
             status = .connecting
+            // A computer that neither answers nor refuses (asleep, off the
+            // network) says nothing for a minute and more: say it for it.
+            let watchdog = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(Int(ConnectionNoticeMachine.blipMs)))
+                guard !Task.isCancelled, let self, self.streamGeneration == generation,
+                      self.status == .connecting else { return }
+                if self.unansweredReason == nil { self.unansweredReason = "" }
+                ConnectionNoticeCenter.shared.streamDisconnected()
+            }
+            defer { watchdog.cancel() }
             // A server connection first checks it is still the same server.
             // The descriptor is public, so this spends no credential; a
             // changed environment id (the address now belongs to another
@@ -1993,6 +2058,7 @@ final class Session: ObservableObject {
                     reconnectDelay = 0
 
                     if case let .hello(cursor, resumed) = frame.frame {
+                        watchdog.cancel()
                         log.info("stream live, resumed=\(resumed, privacy: .public)")
                         // false means the server could not replay the gap —
                         // the one case that costs a full hydrate. Commit the
@@ -2006,6 +2072,8 @@ final class Session: ObservableObject {
                             state.resetCursor(cursor)
                         }
                         status = .live
+                        unansweredReason = nil
+                        saveRoster()
                         ConnectionNoticeCenter.shared.streamConnected()
                         resumeNativeAttachmentTransfers(using: client)
                         // this server pushes to the phone while the app is closed
@@ -2106,7 +2174,7 @@ final class Session: ObservableObject {
                 }
                 // the stream ended without an error — the harness went away
                 log.notice("stream ended without an error")
-                status = .offline("Lost the connection.")
+                status = .offline(String(localized: "Lost the connection."))
                 ConnectionNoticeCenter.shared.streamDisconnected()
             } catch let error as APIError where error.isUnauthorized {
                 // A 401 is not a sign-out by itself (a server restart, a
@@ -2138,7 +2206,10 @@ final class Session: ObservableObject {
                     return
                 }
                 log.error("stream failed: \(error.localizedDescription, privacy: .public)")
-                status = .offline(failureMessage(for: error))
+                let reason = failureMessage(for: error)
+                status = .offline(reason)
+                // a deploy restart at the edge stays the calm "Reconnecting…"
+                if reason != String(localized: "Reconnecting…") { unansweredReason = reason }
                 ConnectionNoticeCenter.shared.streamDisconnected()
             }
 
@@ -2423,7 +2494,7 @@ final class Session: ObservableObject {
             try AttachmentPolicy.validate(attachments, sharedHost: surfaceGate.organization)
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty || !attachments.isEmpty else {
-                actionError = "Write a message or attach a file first."
+                actionError = String(localized: "Write a message or attach a file first.")
                 return false
             }
 
@@ -2432,7 +2503,7 @@ final class Session: ObservableObject {
                 do {
                     capable = try await client.imageCapableInstanceIDs()
                 } catch APIError.status(code: 404, message: _) {
-                    actionError = "Update Sagax on this computer before sending images."
+                    actionError = String(localized: "Update Sagax on this computer before sending images.")
                     return false
                 }
                 guard imageSupported(by: chat, capableInstances: capable) else {
@@ -2646,9 +2717,9 @@ final class Session: ObservableObject {
     private func imageCompatibilityMessage(for chat: Chat) -> String {
         switch chat {
         case let .bot(bot):
-            return "\(bot.name)'s current model doesn't support images. Choose another model or remove the image."
+            return String(localized: "\(bot.name)'s current model doesn't support images. Choose another model or remove the image.")
         case .room:
-            return "Every bot that may answer in this channel must use a model that supports images."
+            return String(localized: "Every bot that may answer in this channel must use a model that supports images.")
         }
     }
 
@@ -3075,7 +3146,7 @@ final class Session: ObservableObject {
         // is restored: restore it rather than drop the answer silently.
         if client == nil, restorePending { restore() }
         guard client != nil else {
-            actionError = "Unlock iPhone, then answer again."
+            actionError = String(localized: "Unlock iPhone, then answer again.")
             return false
         }
         var accepted = false
@@ -4033,7 +4104,7 @@ final class Session: ObservableObject {
 
     func previewVoice(_ voiceId: String, for bot: Bot) async -> Data? {
         guard let client else { return nil }
-        do { return try await client.previewVoice(text: "Hello, I'm \(bot.name).", voiceId: voiceId) }
+        do { return try await client.previewVoice(text: String(localized: "Hello, I'm \(bot.name)."), voiceId: voiceId) }
         catch { actionError = error.localizedDescription; return nil }
     }
 
@@ -4496,7 +4567,7 @@ final class Session: ObservableObject {
                 pendingNotification = target
                 connect()
             } else {
-                actionError = "Pair this device with your computer to open that task."
+                actionError = String(localized: "Pair this device with your computer to open that task.")
             }
             return
         }
@@ -4590,7 +4661,7 @@ final class Session: ObservableObject {
     func openThread(_ ref: ThreadRef, shownBotId: String?) async -> String? {
         guard !Task.isCancelled else { return nil }
         guard let client else {
-            actionError = "Pair this device with your computer to open that thread."
+            actionError = String(localized: "Pair this device with your computer to open that thread.")
             return nil
         }
         let generation = streamGeneration
@@ -4625,7 +4696,7 @@ final class Session: ObservableObject {
                     // The thread may be gone (deleted since the chip was
                     // written). The bot's current thread, and a word about
                     // it, beats a dead tap.
-                    actionError = "That thread is no longer on your computer."
+                    actionError = String(localized: "That thread is no longer on your computer.")
                 }
             }
             guard requestIsCurrent() else { return nil }
@@ -4787,6 +4858,12 @@ final class Session: ObservableObject {
         }
     }
 
+    /// The first pairing asks about notifications right after it, so iOS's
+    /// answer must be known by then, not in the middle of later use.
+    private func resolveNotificationAuthorization() async {
+        if !notificationAuthorizationResolved { await refreshNotificationAuthorization() }
+    }
+
     func refreshNotificationAuthorization() async {
         notificationAuthorization = await NotificationCoordinator.shared.authorizationStatus()
         notificationAuthorizationResolved = true
@@ -4806,12 +4883,12 @@ final class Session: ObservableObject {
 
     var notificationStatusText: String {
         switch notificationAuthorization {
-        case .authorized: return "On"
-        case .provisional: return "Quietly on"
-        case .ephemeral: return "Temporarily on"
-        case .denied: return "Off in Settings"
-        case .notDetermined: return "Not enabled"
-        @unknown default: return "Unknown"
+        case .authorized: return String(localized: "On")
+        case .provisional: return String(localized: "Quietly on")
+        case .ephemeral: return String(localized: "Temporarily on")
+        case .denied: return String(localized: "Off in Settings")
+        case .notDetermined: return String(localized: "Not enabled")
+        @unknown default: return String(localized: "Unknown")
         }
     }
 

@@ -33,7 +33,7 @@ import { engineStartGate } from "../../engines/engine-start-gate.ts";
 import { execCli, killCliTree, spawnCli } from "../../procs.ts";
 import { reportBackgroundError } from "../../background-error.ts";
 import { openCodePromptUnreachedModel } from "./opencode-unreached.ts";
-import { hasOpenCodeDatabaseLogin, openCodeDataDirs, openCodeDatabaseLoginFingerprint, usableOpenCodeAuthEntry } from "./opencode-login-store.ts";
+import { hasOpenCodeDatabaseLogin, hasOpenCodeAuthContentLogin, openCodeCliReportsLogin, openCodeDataDirs, openCodeDatabaseLoginFingerprint, usableOpenCodeAuthEntry } from "./opencode-login-store.ts";
 export {
   classifyOpenCodeError,
   classifyOpenCodeGoError,
@@ -946,11 +946,16 @@ const support = (loadCatalog: OpenCodeCatalogLoader): AcpSupport => ({
   authFailure: "continue",
   // Setup status only. Turns are never gated on it: a missing or rejected
   // key comes back from the prompt itself and is shown with its fix.
-  isAuthenticated: async (env, config, instanceId) => (
-    Boolean(env.OPENCODE_API_KEY)
-    || hasStoredOpenCodeAuth(env)
-    || await canRunOpenCode(env, config.cli, loadCatalog, instanceId)
-  ),
+  isAuthenticated: async (env, config, instanceId) => {
+    if (env.OPENCODE_API_KEY || hasOpenCodeAuthContentLogin(env)) return true;
+    const stored = hasStoredOpenCodeAuth(env);
+    // Nothing stored: nothing stale to contradict, the old answer stands.
+    if (!stored) return canRunOpenCode(env, config.cli, loadCatalog, instanceId);
+    // Something stored: the CLI's own answer comes first, so a sign-out that
+    // leaves the file behind cannot answer signed in (#9041). A CLI that
+    // cannot answer is not proof either way, and the file stands.
+    return (await openCodeCliReportsLogin(env, config.cli)) ?? stored;
+  },
   classifyError: classifyOpenCodeError,
   promptUnreachedModel: openCodePromptUnreachedModel,
   describeAccountError: describeOpenCodeAccountError,

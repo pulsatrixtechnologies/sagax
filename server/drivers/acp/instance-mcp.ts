@@ -6,6 +6,7 @@ import { createServer as createNetServer, type Server as NetServer, type Socket 
 import { join } from "node:path";
 import { randomBytes } from "node:crypto";
 import { newId } from "../../contracts.ts";
+import { tellCallArguments } from "../../harness/call-arguments.ts";
 import type { SendTurnInput } from "../../contracts.ts";
 import { takeSafetyNote } from "../../safety/safety-review.ts";
 import { canUseMcpServer } from "../../../shared/tool-scope.ts";
@@ -106,6 +107,7 @@ export function createAcpMcp(deps: AcpMcpDeps) {
           }, 15 * 60_000);
           timer.unref?.();
           current.asks.set(requestId, finish);
+          tellCallArguments(threadId, requestId, ask.args);
           emit({
             ...base(threadId, current.turnId),
             type: "request.opened",

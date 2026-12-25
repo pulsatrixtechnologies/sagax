@@ -9,7 +9,8 @@ import SwiftUI
 /// Primary Bot's chat only; a conversation pushed over it keeps its own header.
 struct DuetHome {
     var openDrawer: () -> Void
-    var openApps: () -> Void
+    /// An entry of the apps menu (Templates, Connections, Updates).
+    var openApp: (HomeApp) -> Void
     var account: (AccountMenuItem) -> Void
     var openProfile: () -> Void
     /// What waits on the person, across their bots.
@@ -139,10 +140,10 @@ struct DuetHeader<Extra: View, BotMenu: View>: View {
         .duetProbe("account", kind: .float)
     }
 
+    /// The system's own menu, as under the home's apps button.
     private var appsButton: some View {
-            Button {
-                Haptics.selection()
-                home.openApps()
+            Menu {
+                HomeAppsMenuItems(openProfile: home.openProfile, select: home.account, openApp: home.openApp)
             } label: {
                 DesktopIconView(icon: .appsGrid, size: 22, strokeWidth: 1.7)
                     .foregroundStyle(palette.textPrimary.color)
@@ -154,7 +155,7 @@ struct DuetHeader<Extra: View, BotMenu: View>: View {
                     }
                     .contentShape(Rectangle())
             }
-            .buttonStyle(DuetPress())
+            .menuOrder(.fixed)
             .accessibilityLabel(Text("Apps"))
             .accessibilityIdentifier("home-apps")
     }

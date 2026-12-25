@@ -145,7 +145,7 @@ struct EarlierConversationsFold: View {
                     Text(open ? "Hide earlier topics" : "Earlier topics")
                         .font(.footnote)
                 }
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
                 .padding(.horizontal, 10)
                 .padding(.vertical, 5)
                 .contentShape(Capsule())
@@ -162,7 +162,7 @@ struct EarlierConversationsFold: View {
                             Text(row.otherName).fontWeight(.medium)
                         }
                         .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Theme.textSecondary)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 4)
                     }

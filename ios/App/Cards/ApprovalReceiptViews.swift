@@ -366,7 +366,7 @@ struct ApprovalReceiptRow: View {
             }
         }
         .frame(maxWidth: desktop != nil ? 840 : .infinity, alignment: .leading)
-        .sheet(item: $detail) { pending in
+        .themedSheet(item: $detail) { pending in
             ApprovalDetailSheet(chat: chat, pending: pending)
         }
     }

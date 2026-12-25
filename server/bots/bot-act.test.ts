@@ -10,7 +10,7 @@ function facts(patch: Partial<TurnFacts> = {}): TurnFacts {
   return { automation: false, guest: false, requestUsable: true, senderUnproven: false, provenPerson: person, sharedServer: false, ...patch };
 }
 
-function harness(options: { mode?: "ask" | "edits" | "auto" | "full" | "custom"; session?: { id: string; scopes: Array<"admin" | "client"> } | null; routeStatus?: (path: string) => number; writes?: () => WorkSource | undefined; markActSend?: (sendId: string) => void; onRoute?: (body: unknown) => void; ownerScopes?: (key: string) => Array<"admin" | "client"> | null; permits?: (key: string, method: string, path: string) => boolean; kept?: "unproven" | "ordinary" } = {}) {
+function harness(options: { mode?: "ask" | "edits" | "auto" | "full" | "custom"; session?: { id: string; scopes: Array<"admin" | "client"> } | null; routeStatus?: (path: string) => number; writes?: () => WorkSource | undefined; markActSend?: (sendId: string) => void; onRoute?: (body: unknown) => void; ownerScopes?: (key: string) => Array<"admin" | "client"> | null; permits?: (key: string, method: string, path: string) => boolean; kept?: "unproven" | "ordinary" | "outside" } = {}) {
   const performed: Array<{ actor: PerformActor; method?: string; path?: string }> = [];
   const writes: unknown[] = [];
   const broadcasts: Array<{ audience: string; command: string; input: Record<string, unknown> }> = [];
@@ -30,7 +30,8 @@ function harness(options: { mode?: "ask" | "edits" | "auto" | "full" | "custom";
     ...(options.ownerScopes ? { ownerScopes: options.ownerScopes } : {}),
     ...(options.permits ? { permits: options.permits } : {}),
     // a saved Always allow that answers at once; one kept from an unproven request's card is narrowed to that very one
-    ...(options.kept ? { actRule: () => ({ id: "rule-1" }), narrowRule: (_threadId, candidate) => options.kept === "unproven" ? { ...candidate, from: "unproven" as const } : candidate } : {}),
+    // "outside": a rule of their own turns that says it answers a text too, which it then narrows the same way
+    ...(options.kept ? { actRule: () => ({ id: "rule-1", ...(options.kept === "outside" ? { wider: true as const } : {}) }), narrowRule: (_threadId, candidate) => options.kept === "ordinary" ? candidate : { ...candidate, from: "unproven" as const } } : {}),
     async performRoute(actor, target, _confirmed, _maxChars, says) {
       writes.push(says);
       performed.push({ actor, method: target.method, path: target.path });
@@ -420,6 +421,14 @@ describe("a bot's act line is never the person's answer (0.8.46)", () => {
     const kept = harness({ writes: () => TEXT, kept: "unproven" });
     await kept.service.handle({ ...base, mode: "ask", raw: { method: "POST", path: "/api/routines", body: { name: "Night work", prompt: long } } });
     expect(kept.writes).toEqual([TEXT]);
+    // kept on the card of that very request, its start is hers; a rule of her own turns that answers a text too lets it
+    // through with no card and showed her none of it (M-20261224-016)
+    const short = { method: "POST", path: "/api/routines", body: { name: "Night work", prompt: "Tidy up." } };
+    await kept.service.handle({ ...base, mode: "ask", raw: short });
+    expect(kept.writes.at(-1)).toBe("handed");
+    const wider = harness({ writes: () => TEXT, kept: "outside" });
+    expect((await wider.service.handle({ ...base, mode: "ask", raw: short })).status).toBe(200);
+    expect([wider.cards, wider.writes]).toEqual([[], [TEXT]]);
   });
 
   it("refuses a button pressed for a text before a card is drawn, and for nobody else; a setting's card is its own", async () => {

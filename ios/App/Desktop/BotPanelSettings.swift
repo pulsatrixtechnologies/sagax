@@ -236,14 +236,8 @@ struct BotPanelPermissions: View {
                     .padding(.top, 2)
                 Menu {
                     ForEach([ApprovalLevel.ask, .edits, .auto, .full], id: \.self) { option in
-                        Button {
-                            pick(option)
-                        } label: {
-                            Label {
-                                Text(DesktopApprovalButton.label(option))
-                            } icon: {
-                                Image(systemName: option == level ? "checkmark" : DesktopApprovalButton.icon(option))
-                            }
+                        MenuChoice(option == level, choose: { pick(option) }) {
+                            Label { Text(DesktopApprovalButton.label(option)) } icon: { Image(systemName: DesktopApprovalButton.icon(option)) }
                         }
                     }
                 } label: {
@@ -301,11 +295,11 @@ struct BotPanelPermissions: View {
                     .padding(.top, 2)
                 Menu {
                     ForEach(ProactiveMode.allCases, id: \.self) { mode in
-                        Button {
+                        MenuChoice(mode == proactive, choose: {
                             guard mode != proactive else { return }
                             Task { _ = await sendPanelPatch(BotPanelPatch(proactiveMode: mode.rawValue), bot: bot, session: session) }
-                        } label: {
-                            if mode == proactive { Label(mode.label, systemImage: "checkmark") } else { Text(mode.label) }
+                        }) {
+                            Text(mode.label)
                         }
                     }
                 } label: {
@@ -397,11 +391,11 @@ struct BotPanelPermissions: View {
         } message: {
             Text("It runs commands and edits files without asking, in every thread. Use only with bots you trust.")
         }
-        .sheet(isPresented: $allowlist) {
+        .themedSheet(isPresented: $allowlist) {
             NavigationStack { CommandAllowlistPage(bot: bot) }
                 .environmentObject(session)
         }
-        .sheet(isPresented: $grants) {
+        .themedSheet(isPresented: $grants) {
             NavigationStack { ApprovalGrantsPage(botId: bot.id, showsDone: true) }
                 .environmentObject(session)
         }

@@ -158,6 +158,7 @@ struct AchievementsPage: View {
                         .font(Theme.Font.label)
                         .foregroundStyle(Theme.textSecondary)
                         .lineLimit(1)
+                        .fixedSize()
                 }
                 if snapshot.streak > 0 {
                     Label {

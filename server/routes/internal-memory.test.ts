@@ -30,6 +30,7 @@ function deps(over: Partial<InternalMemoryDeps> = {}): InternalMemoryDeps {
     saveToolResult: () => ({ id: "r-00000000-0000-4000-8000-000000000001", length: 3 }),
     readToolResult: () => ({ id: "r-1", text: "hi" }),
     queryToolResult: () => ({ id: "r-1", query: "keys(@)", text: '["bots"]' }),
+    confinedWrites: { carries: () => undefined, waits: () => false, ask: () => { throw new Error("an ordinary turn asks nothing"); } },
     checkWidget: async () => ({ status: 200, body: { ok: true } }),
     createCard: () => ({ ok: true, messageId: "m1" }),
     authored: () => undefined,

@@ -381,6 +381,61 @@ extension ChatView {
 
     // MARK: +
 
+    /// Duet's +: it opens the layout's own card and turns into its close.
+    /// The other layouts open the system's menu from theirs.
+    var duetPlusButton: some View {
+        Button {
+            dictation.stop()
+            composerFocused = false
+            if !showingPlus { duetPlusMore = false }
+            withAnimation(.snappy(duration: 0.28)) { showingPlus.toggle() }
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 20, weight: .regular))
+                .foregroundStyle(Theme.textPrimary)
+                .rotationEffect(.degrees(showingPlus ? 45 : 0))
+                .frame(width: 32, height: 32)
+                .frame(width: 44, height: DuetBarMetrics.field)
+                .contentShape(Rectangle())
+        }
+        .contextMenu { customizeComposerButton }
+    }
+
+    /// Duet's + card over the conversation, above the message bar; a touch
+    /// anywhere else, or the x the + became, puts it away.
+    @ViewBuilder
+    var duetPlusSheet: some View {
+        if showingPlus, Theme.isDuet, desktopChat == nil {
+            ZStack(alignment: .bottom) {
+                Color.black.opacity(Theme.palette.isDark ? 0.35 : 0.2)
+                    .ignoresSafeArea()
+                    .onTapGesture { withAnimation(.snappy(duration: 0.28)) { showingPlus = false } }
+
+                // Every action fits on a tall phone; on a shorter one (or with
+                // larger text) the list scrolls instead of leaving the screen.
+                ViewThatFits(in: .vertical) {
+                    duetPlusList
+                    ScrollView(showsIndicators: false) { duetPlusList }
+                }
+                // the second step holds longer names
+                .frame(width: duetPlusMore ? 300 : 252)
+                // a ground of the glass's own colour over it: a bubble or a card's
+                // button behind the menu no longer shows through its rows
+                .background(Theme.glassFill.opacity(0.8), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .duetGlass(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .modifier(DuetUnfold())
+                .padding(.top, 70)
+                .frame(maxWidth: CompanionLayout.chatWidth, alignment: .leading)
+                .padding(.horizontal, composerSide)
+                // above the message bar
+                .padding(.bottom, composerBottomSpace + DuetBarMetrics.field + 10 - DuetBarMetrics.descent * (showsDuetPlaces && follow.reading.away ? 1 : 0))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .transition(.scale(scale: 0.6, anchor: .bottomLeading).combined(with: .opacity))
+            }
+            .transition(.opacity)
+        }
+    }
+
     /// The + menu of Duet: what goes with a message, then where the bot can
     /// go, and everything else one step further.
     @ViewBuilder

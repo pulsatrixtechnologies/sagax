@@ -43,7 +43,7 @@ struct BotUsageBreakdownView: View {
                 totalsCard(breakdown)
                 if !breakdown.days.isEmpty { daysCard(breakdown) }
                 split("By source", breakdown.bySource.map(sourceNamed), id: "source")
-                split("By person", breakdown.byPerson, id: "person")
+                split("By person", breakdown.byPerson.map(personNamed), id: "person")
             } else {
                 ProgressView()
                     .frame(maxWidth: .infinity)
@@ -69,7 +69,7 @@ struct BotUsageBreakdownView: View {
                 Text("In tokens").tag(true)
             }
             .pickerStyle(.segmented)
-            .frame(maxWidth: 170)
+            .fixedSize()
             .accessibilityIdentifier("bot-usage-breakdown.unit")
         }
         .padding(.horizontal, Theme.Profile.cardMargin)
@@ -207,6 +207,15 @@ struct BotUsageBreakdownView: View {
     }
 
     /// The desktop's source words; a source not listed keeps its server label.
+    /// The server's stand-in names for the computer's owner and an unnamed
+    /// person (server/telemetry/usage-stats.ts), in the app's language.
+    private func personNamed(_ group: BotUsageGroup) -> BotUsageGroup {
+        var named = group
+        if group.label == "Owner" { named.label = String(localized: "Owner") }
+        if group.label == "Person" { named.label = String(localized: "Person") }
+        return named
+    }
+
     private func sourceNamed(_ group: BotUsageGroup) -> BotUsageGroup {
         var named = group
         switch group.key {

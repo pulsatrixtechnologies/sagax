@@ -61,6 +61,7 @@ function runPendingApprovalExpirySweep(options: { waitingRows?: boolean } = {}) 
   } catch (error) {
     warn("pending age expiry", error);
   }
+  try { host.confinedWrites?.forgetClosed(); } catch (error) { warn("what closed cards asked", error); }
   if (options.waitingRows !== false) closed += runWaitingRowExpirySweep(notes);
   notes.flush(deps.note);
   return closed;

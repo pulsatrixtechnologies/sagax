@@ -56,6 +56,7 @@ import {
   type StagedSkillWrite,
 } from "../skills/skills.ts";
 import { unshadowedNativeSkills } from "../skills/native-skills.ts";
+import { archiveOrphanSkillDir, listBotOrphanSkillDirs, reimportOrphanSkillDir, type OrphanSkillSummary } from "../skills/skill-orphans.ts";
 import { setNativeSkillEnabled } from "../skills/native-skill-choices.ts";
 import type { BotRecord } from "../store.ts";
 import { composeSkillMd, parseSkillMd, scanSkillText } from "../../shared/skill-md.ts";
@@ -201,7 +202,7 @@ export function createBotsContentRoutes(deps: BotsContentRouteDeps): RouteHandle
     // manage / admin for changes (#3091: the assignment is open to a member
     // for their own bot, so it takes the same refusal).
     {
-      const skillRoute = /^\/api\/bots\/([\w-]+)\/(?:skill-template|skills(?:\/[a-z0-9-]+(?:\/(?:review|files|history(?:\/restore)?))?)?|skills-library)$/.exec(path);
+      const skillRoute = /^\/api\/bots\/([\w-]+)\/(?:skill-template|skills(?:\/[a-z0-9-]+(?:\/(?:review|files|history(?:\/restore)?))?|\/orphans\/[a-z0-9-]+\/recover)?|skills-library)$/.exec(path);
       if (skillRoute) {
         const refused = botSkillsRefusal(auth, skillRoute[1]!, method !== "GET");
         if (refused) return json(res, refused.status, refused.body);
@@ -213,6 +214,23 @@ export function createBotsContentRoutes(deps: BotsContentRouteDeps): RouteHandle
       return principal ? deps.skillAuthor?.(principal) : undefined;
     };
     let m: RegExpMatchArray | null;
+
+    // An orphaned skill folder blocks the import of its name (#10561): the
+    // bot's owner re-imports it or archives it aside; no administrator.
+    m = path.match(/^\/api\/bots\/([\w-]+)\/skills\/orphans\/([a-z0-9-]+)\/recover$/);
+    if (m && method === "POST") {
+      if (!store.bot(m[1]!)) return json(res, 404, { error: "no such bot" });
+      const parsed = z.strictObject({ action: z.enum(["archive", "reimport"]) }).safeParse(await readBody(req));
+      if (!parsed.success) return json(res, 400, { error: 'action must be "archive" or "reimport"' });
+      if (parsed.data.action === "archive") {
+        const result = archiveOrphanSkillDir(m[1]!, m[2]!);
+        if ("error" in result) return json(res, result.notFound ? 404 : 422, { error: result.error });
+        return json(res, 200, { ok: true, archived: true, ...("unlinkedSymlink" in result ? { unlinkedSymlink: true } : {}) });
+      }
+      const result = reimportOrphanSkillDir(m[1]!, m[2]!);
+      if ("error" in result) return json(res, result.notFound ? 404 : 422, { error: result.error });
+      return json(res, 201, { ok: true, skill: result.skill, skipped: result.skipped, archivedOriginal: result.archivedOriginal });
+    }
 
     m = path.match(/^\/api\/bots\/([\w-]+)\/skill-template$/);
     if (m && method === "POST") {
@@ -240,6 +258,8 @@ export function createBotsContentRoutes(deps: BotsContentRouteDeps): RouteHandle
       const threadId = asked && store.taskByThread?.(bot.id, asked) ? asked : bot.threadId;
       const usageOnly = url.searchParams.get("usage") === "1";
       if (usageOnly && (!asked || asked !== threadId)) return json(res, 404, { error: "Unknown conversation" });
+      const orphans: OrphanSkillSummary[] = listBotOrphanSkillDirs(bot.id)
+        .map(({ name, hasSkillMd, fileCount, unsafe }) => ({ name, hasSkillMd, fileCount, unsafe }));
       const owner = store.taskByThread?.(bot.id, threadId)?.ownerPrincipalId ?? effectiveBotOwner(bot);
       const visible = identity.kind === "solo" || samePerson(sessionPrincipal(auth), owner);
       const usage = skillUsage(visible && !store.isConfidentialThread?.(threadId) ? store.activePath?.(threadId) ?? [] : []);
@@ -277,6 +297,7 @@ export function createBotsContentRoutes(deps: BotsContentRouteDeps): RouteHandle
           library: [...available, ...library],
           assignedSkills: bot.assignedSkills,
           staged: listStaged(m[1]).map(stagedSkillListing),
+          ...(orphans.length ? { orphans } : {}),
         });
       }
       const own = listBotSkills(bot);
@@ -287,6 +308,7 @@ export function createBotsContentRoutes(deps: BotsContentRouteDeps): RouteHandle
         skills: rows.map(counted),
         ...(url.searchParams.has("overview") ? { remaining: remainingPlaces(bot.id, bot.assignedSkills, rows) } : {}),
         staged: listStaged(m[1]).map(stagedSkillListing),
+        ...(orphans.length ? { orphans } : {}),
       });
     }
     if (m && method === "POST") {

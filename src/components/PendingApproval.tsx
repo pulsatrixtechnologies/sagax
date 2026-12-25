@@ -564,10 +564,11 @@ export function PendingApprovalActions({
   const sendDecision = (behavior: "allow" | "deny", always = false, rememberCommand = false, rule?: "allow" | "deny", ruleScope?: "folder" | "tool") => {
     const where = answerAddress?.threadId ?? pending.threadId ?? threadId;
     const requestId = answerAddress?.requestId ?? pending.message.card?.approvalOrigin?.requestId ?? pending.requestId;
-    // a card whose yes covers its words: the answer says it showed them only once all of them were in view
-    // (lib/request-review.ts); else it is taken once and no "always" is kept from it (server cardNotRead)
+    // a card whose yes covers its words: the answer says it showed them only once all of them were in view, a card
+    // read whole first once it was (lib/request-review.ts wholeTextShown); else it is taken once and no "always" is
+    // kept from it (server cardNotRead)
     const whole = pending.message.card?.wholeText;
-    const shown = whole !== undefined && (review ? !unread : wholeTextShown(pending.message));
+    const shown = whole !== undefined && wholeTextShown(pending.message);
     // #4489: one dispatch. The existing receipt (Allowed once, Routine
     // confirmed, Declined) stays in the thread at the click and the pin
     // drops it; the waiting turn shows working again (a durable request

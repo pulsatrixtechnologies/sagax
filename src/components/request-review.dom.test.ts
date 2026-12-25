@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
 import type { Bot, Message } from "@/state/store";
-import { readInChat } from "@/lib/request-review";
+import { readInChat, wholeTextShown } from "@/lib/request-review";
 import { handleFloatingEvent } from "./floating-bots/floating-handle";
 import { buildTray } from "./floating-bots/tray";
 import { InlineApproval } from "./InlineApproval";
@@ -356,6 +356,43 @@ it("in the thread, Confirm waits for every line: one that went by unseen, first 
   expect(button("allow")).toBeNull();
 });
 
+// A card can be both: read whole first, and its yes covers its words (server/routines/routine-requests.ts sets
+// `reviewFirst` and `wholeText` each on its own). Its lines keep the rule of two frames on end [D-20261221-130].
+const both = (): Message => { const { card: one, ...row } = card(); return { ...row, card: { ...one, wholeText: TEXT.length } } as unknown as Message; };
+
+describe.each([["read whole first", () => card()], ["read whole first, and its yes covers its words", both]])("a card %s", (_what, make) => {
+  it.each([["in the chat", inline], ["over the composer", box]])("%s: a place the page leaves after one frame shows nothing", async (_where, draw) => {
+    total = 400;
+    const text = () => host.querySelector<HTMLElement>("[data-request-text]")!;
+    Object.defineProperty(document, "elementFromPoint", { configurable: true, value: (_x: number, y: number) => y > 100 ? composer : text() });
+    vi.spyOn(Range.prototype, "getClientRects").mockImplementation(() =>
+      Array.from({ length: 20 }, (_, line) => new DOMRect(0, line * 20 - text().scrollTop, 80, 18)) as unknown as DOMRectList);
+    const frames = async () => { for (let left = 4; left; left -= 1) await new Promise((done) => requestAnimationFrame(done)); };
+    const moveTo = (top: number) => { text().scrollTop = top; flushSync(() => text().dispatchEvent(new Event("scroll"))); };
+    const scrollTo = async (top: number) => { moveTo(top); await frames(); };
+    const message = make();
+    show(draw(message));
+    press("review");
+    await frames();
+    await scrollTo(100);
+    // lines 10 to 14 are in the box for one frame only
+    moveTo(200);
+    await new Promise((done) => requestAnimationFrame(done));
+    await scrollTo(300);
+    expect(button("allow"), "Confirm, though five lines stood one frame only").toBeNull();
+    // open and not read to its end: nothing may say it was shown
+    expect(wholeTextShown(message)).toBe(false);
+    await scrollTo(200);
+    await scrollTo(300);
+    expect(button("allow")).not.toBeNull();
+    expect(wholeTextShown(message)).toBe(true);
+    // read whole, its yes says so and sends the card's print back
+    press("allow");
+    expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ behavior: "allow", reviewedSha256: PRINT }));
+    expect(send.mock.calls[0]![0].shown).toBe(message.card!.wholeText);
+  });
+});
+
 /** Lines of 18 every 20, from the top of a text that scrolls in its own box and moves with `host`. */
 const drawLines = (count: number, height = 18, step = 20) => {
   const text = () => host.querySelector<HTMLElement>("[data-request-text]")!;
@@ -483,9 +520,14 @@ describe("a card that says how much of its text a yes covers", () => {
     expect(host.querySelector("[data-proposal-details='closed']")).not.toBeNull();
     press("allow");
     expect(send.mock.calls[0]![0]).not.toHaveProperty("shown");
+    // a no never says it, though all of it was on screen
+    show(createElement("div") as never);
+    const refused = said(LONG);
     inView(LONG);
-    show(draw(said(LONG)));
+    show(draw(refused));
+    expect(wholeTextShown(refused)).toBe(true);
     press("deny");
+    expect(send.mock.calls.at(-1)![0]).toMatchObject({ behavior: "deny" });
     expect(send.mock.calls.at(-1)![0]).not.toHaveProperty("shown");
   });
 
@@ -508,8 +550,9 @@ describe("a card that says how much of its text a yes covers", () => {
     await scrollTo(300);
     press("allow");
     expect(send.mock.calls[0]![0], "the lines in between were never on screen").not.toHaveProperty("shown");
-    // a screen at a time, to its end
+    // a screen at a time, to its end: another card, drawn at its first line
     send.mockClear();
+    scrolled = 0;
     show(draw(said(LONG)));
     await frames();
     for (const top of [80, 160, 240, 300]) await scrollTo(top);
@@ -562,6 +605,197 @@ describe("a card that says how much of its text a yes covers", () => {
     await frames();
     press("allow");
     expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ behavior: "allow", shown: text.length }));
+  });
+
+  /** The page lays the words out in `count` lines of 20, in a box that shows five of them and scrolls the rest, and
+   * draws something else from 100 down. Counts how often all the lines are read, apart from a look at one letter. */
+  const lines = (text: string, count = 20) => {
+    const holder = () => written(text)!;
+    let readings = 0;
+    vi.spyOn(Range.prototype, "getClientRects").mockImplementation(function (this: Range) {
+      const top = (line: number) => line * 20 - (written(text)?.scrollTop ?? 0);
+      if (this.startContainer === this.endContainer && this.startContainer.nodeType === Node.TEXT_NODE && this.endOffset - this.startOffset === 1) return [new DOMRect(0, top(count - 1), 8, 18)] as unknown as DOMRectList;
+      readings += 1;
+      return Array.from({ length: count }, (_, line) => new DOMRect(0, top(line), 80, 18)) as unknown as DOMRectList;
+    });
+    inView(text, 100);
+    const moveTo = (top: number) => { holder().scrollTop = top; holder().dispatchEvent(new Event("scroll", { bubbles: true })); };
+    return { readings: () => readings, moveTo, scrollTo: async (top: number) => { moveTo(top); await frames(); } };
+  };
+  const OTHER = `Action: Create routine\nName: Bills\n\nInstructions:\n${"File the bills and say what is owed. ".repeat(18)}Its last words.`;
+
+  it("all of it on screen but its last line is not said shown", async () => {
+    const { scrollTo } = lines(LONG);
+    const message = said(LONG);
+    show(inline(message));
+    await frames();
+    // line 19 stays under what the page draws from 100 down
+    for (const top of [80, 160, 240, 280]) await scrollTo(top);
+    expect(wholeTextShown(message)).toBe(false);
+    press("allow");
+    expect(send.mock.calls[0]![0]).not.toHaveProperty("shown");
+  });
+
+  it("a place the page leaves after one frame shows nothing of these words either: a line counts in two frames on end", async () => {
+    const { moveTo, scrollTo } = lines(LONG);
+    const message = said(LONG);
+    show(inline(message));
+    await frames();
+    await scrollTo(100);
+    // lines 10 to 14 are in the box for one frame only
+    moveTo(200);
+    await new Promise((done) => requestAnimationFrame(done));
+    await scrollTo(300);
+    expect(wholeTextShown(message), "five lines stood one frame only").toBe(false);
+    await scrollTo(200);
+    expect(wholeTextShown(message)).toBe(true);
+    press("allow");
+    expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ behavior: "allow", shown: LONG.length }));
+  });
+
+  it("a copy that is not drawn shows nothing, though the page lays its lines out in the window", async () => {
+    lines(LONG, 4);
+    const message = said(LONG);
+    host.style.visibility = "hidden";
+    show(inline(message));
+    await frames();
+    document.dispatchEvent(new Event("scroll"));
+    await frames();
+    expect(wholeTextShown(message)).toBe(false);
+    // drawn again: read as any other, and what stood there unseen counted for nothing
+    host.style.visibility = "";
+    document.dispatchEvent(new Event("scroll"));
+    await new Promise((done) => requestAnimationFrame(done));
+    expect(wholeTextShown(message), "one frame in sight only").toBe(false);
+    await frames();
+    expect(wholeTextShown(message)).toBe(true);
+  });
+
+  it("words written in a run of text, which has no box of its own, are read in the box that run is written in", async () => {
+    const text = "Nimbus · Every day at 9:00 AM · Read the reports and say what changed. The end of it.";
+    // as a page may lay it out: the words in a run of text, inside a box that draws none of its own
+    const real = window.getComputedStyle.bind(window);
+    const displayOf = (element: Element) => (element === written(text) ? "inline" : element === written(text)?.parentElement ? "contents" : undefined);
+    vi.spyOn(window, "getComputedStyle").mockImplementation((element: Element, pseudo?: string | null) => {
+      const style = real(element, pseudo);
+      const display = displayOf(element);
+      return display ? new Proxy(style, { get: (target, key) => (key === "display" ? display : Reflect.get(target, key, target)) }) : style;
+    });
+    // neither has a height of its own
+    Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, get(this: HTMLElement) { return displayOf(this) ? 0 : view; } });
+    lines(text, 2);
+    const message = act(text);
+    show(inline(message));
+    expect(written(text)!.clientHeight).toBe(0);
+    await frames();
+    expect(wholeTextShown(message)).toBe(true);
+  });
+
+  it("the same card with other words is not said shown for the ones that were on screen", async () => {
+    lines(LONG, 4);
+    const first = said(LONG);
+    show(inline(first));
+    await frames();
+    expect(wholeTextShown(first)).toBe(true);
+    // the server writes the card anew: same card, other words, longer than what is in view
+    lines(OTHER);
+    const second = { ...first, card: { ...first.card!, subtitle: OTHER, wholeText: OTHER.length } } as Message;
+    show(inline(second));
+    await frames();
+    expect(wholeTextShown(second)).toBe(false);
+    press("allow");
+    expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ behavior: "allow" }));
+    expect(send.mock.calls[0]![0]).not.toHaveProperty("shown");
+  });
+
+  it.each([["in the chat", inline], ["over the composer", box]])("%s: another card drawn in the place of one that was read starts unread", async (_where, draw) => {
+    const { scrollTo } = lines(LONG);
+    const first = said(LONG);
+    show(draw(first));
+    await frames();
+    for (const top of [80, 160, 240, 300]) await scrollTo(top);
+    expect(wholeTextShown(first)).toBe(true);
+    // as long, in the same box, left where the first one was read to: only its last lines are in view
+    lines(OTHER);
+    const second = said(OTHER);
+    show(draw(second));
+    await frames();
+    expect(wholeTextShown(second)).toBe(false);
+    press("allow");
+    expect(send.mock.calls[0]![0]).not.toHaveProperty("shown");
+  });
+
+  it("on a page that lays out no line, words that go on below their box are not said shown", () => {
+    total = 250;
+    const message = said(LONG);
+    inView(LONG);
+    show(inline(message));
+    expect(wholeTextShown(message)).toBe(false);
+    press("allow");
+    expect(send.mock.calls[0]![0]).not.toHaveProperty("shown");
+  });
+
+  it("a card read whole stays read while others are read after it", () => {
+    const cards = Array.from({ length: 3 }, () => said(LONG));
+    inView(LONG);
+    for (const each of cards) {
+      show(inline(each));
+      expect(wholeTextShown(each)).toBe(true);
+      show(createElement("div") as never);
+    }
+    expect(cards.map((each) => wholeTextShown(each))).toEqual([true, true, true]);
+    // answered much later, it is still one that was read
+    show(createElement("div", { style: { visibility: "hidden" } }, inline(cards[0]!)) as never);
+    press("allow");
+    expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ behavior: "allow", shown: LONG.length }));
+  });
+
+  it("only a card whose yes covers its words is watched for them: no other card, and none that is read whole first", () => {
+    const listened = vi.spyOn(document, "addEventListener");
+    const watches = () => listened.mock.calls.filter(([type]) => type === "scroll").length;
+    const drawn = (message: Message) => { show(inline(message)); show(createElement("div") as never); return watches(); };
+    inView(LONG);
+    // a proposal and what a bot would do, neither covered by its yes; a card that is read whole first, closed
+    expect(drawn(said(LONG, { wholeText: undefined }))).toBe(0);
+    expect(drawn({ ...act(LONG), card: { ...act(LONG).card!, wholeText: undefined } } as Message)).toBe(0);
+    expect(drawn(both())).toBe(0);
+    expect(drawn(said(LONG))).toBe(1);
+  });
+
+  // [M-20261222-086] what the watch costs: nothing while the page is still, one reading of the lines for a copy
+  it("its lines are read once for a copy, never out of the window, and nothing looks at them while the page is still", async () => {
+    const { readings, scrollTo } = lines(LONG);
+    const elsewhere = async () => { for (let times = 5; times; times -= 1) { document.dispatchEvent(new Event("scroll")); await frames(); } };
+    // below the window: the conversation scrolls, and no line is read
+    place(window.innerHeight + 200);
+    const message = said(LONG);
+    show(inline(message));
+    await frames();
+    await elsewhere();
+    expect(readings()).toBe(0);
+    // in the window: read once, then followed where they go
+    const looks = place(0);
+    document.dispatchEvent(new Event("scroll"));
+    await frames();
+    expect(readings()).toBe(1);
+    for (const top of [40, 80, 120]) await scrollTo(top);
+    await elsewhere();
+    expect(readings()).toBe(1);
+    expect(wholeTextShown(message)).toBe(false);
+    // the page is still: after its last looks, none
+    const still = async () => {
+      for (let tries = 12; tries; tries -= 1) {
+        const was = looks.mock.calls.length;
+        await new Promise((done) => setTimeout(done, 450));
+        if (looks.mock.calls.length === was) return true;
+      }
+      return false;
+    };
+    expect(await still(), "something still looks at the card five seconds after the last scroll").toBe(true);
+    // and it is still followed: read to its end, it is said shown, with no reading more
+    for (const top of [160, 240, 300]) await scrollTo(top);
+    expect(wholeTextShown(message)).toBe(true);
+    expect(readings()).toBe(1);
   });
 
   it("the mascot's tray allows it only when its row says all of it, and then draws it whole", () => {

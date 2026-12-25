@@ -323,6 +323,8 @@ export function watchReviewText(print: string, text: HTMLElement): () => void {
 
 /** By card, the words that were on screen whole. */
 const wholeSeen = new Map<string, string>();
+/** The copies of cards that are watched: each is told when a card's words were seen, and stops if they are its own. */
+const wholeWatches = new Set<() => void>();
 const squash = (text: string | null | undefined) => (text ?? "").replace(/\s+/g, "");
 
 /** The innermost box of a card that says `words` whole. */
@@ -337,67 +339,221 @@ function holderOf(card: HTMLElement, words: string): HTMLElement | undefined {
   return holder;
 }
 
-/** Whether every line of a text was on screen. One cut short on its line never is. A page that lays out no line goes by
- * the text's box: none of it scrolled away, its two ends in sight. */
-function wholeOnScreen(text: HTMLElement): boolean {
-  if (text.clientHeight <= 0 || getComputedStyle(text).visibility === "hidden") return false;
-  if (text.scrollWidth > text.clientWidth + 1 && getComputedStyle(text).overflowX !== "visible") return false;
-  const lines = linesOf(text);
-  if (lines.length) return readOf(text, lines).read.size >= lines.length;
-  if (text.scrollHeight > text.clientHeight + 2) return false;
-  const { top, bottom } = text.getBoundingClientRect();
-  const seen = sight(text);
-  return seen(top + 1) && seen(bottom - 1, bottom - 2);
+type Letter = { node: Text; at: number };
+
+/** The last letter a text writes. */
+function lastLetterOf(text: HTMLElement): Letter | undefined {
+  const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT);
+  let last: Letter | undefined;
+  for (let node = walker.nextNode() as Text | null; node; node = walker.nextNode() as Text | null) {
+    let at = node.data.length - 1;
+    while (at >= 0 && /\s/.test(node.data[at]!)) at -= 1;
+    if (at >= 0) last = { node, at };
+  }
+  return last;
 }
 
+/** Where a letter stands in the window: one small reading, whatever the length of its text. */
+function placeOf({ node, at }: Letter): number | undefined {
+  if (!node.isConnected || node.data.length <= at) return undefined;
+  const range = document.createRange();
+  range.setStart(node, at);
+  range.setEnd(node, at + 1);
+  return range.getClientRects()[0]?.top;
+}
+
+/** The lines of one copy of a card's words, read once and kept while the text is laid out the same way: each line by
+ * its place from the top of what the box writes, wherever the box is and however far it is scrolled. */
+interface Reading {
+  /** as readOf: a text laid out again is read again */
+  layout: string;
+  size: string;
+  lines: Line[];
+  /** the last letter and its place among the lines: a text whose lines moved in their box is not this reading */
+  end?: Letter;
+  endAt?: number;
+  read: Set<number>;
+  last: Set<number>;
+}
+
+/** The pointer or the focus reaching a card: its answer may follow. */
+const REACHED = ["pointerenter", "pointerdown", "focusin"] as const;
+
+/** After a change, the words are looked at again this long after the page went still, in ms: what lay over a line
+ * may leave with no scroll and no change of size. Then nothing runs until the next change. */
+const LOOK_AFTER = [150, 700];
+
 /** Watches a card while it is drawn, until the words its yes covers (`text`) were on screen whole, wherever the card
- * writes them. A scroll costs one look a frame, and none once they were seen. */
+ * writes them: a line counts once it stood in sight in two frames on end, in a copy that is drawn and not cut short.
+ * Nothing runs while the page is still. A look comes with what can bring a line into sight: a scroll while the card is
+ * in the window, the card coming into the window, a change of its size or of what it writes, the window's size, the
+ * pointer or the focus reaching it. The lines are read once for a copy, and again only when they are laid out anew. */
 export function watchWholeText(id: string, card: HTMLElement, text: string): () => void {
   const words = squash(text);
-  let holder: HTMLElement | undefined;
-  let frame = 0;
   const seen = () => wholeSeen.get(id) === words;
-  const held = () => (holder?.isConnected && card.contains(holder) ? holder : holder = holderOf(card, words));
-  const schedule = () => { if (!frame && !seen()) frame = requestAnimationFrame(tick); };
-  const look = () => {
-    const drawn = seen() ? undefined : held();
-    if (drawn && wholeOnScreen(drawn)) {
-      // the last ones seen stay: a card answered much later is still one that was read
-      if (wholeSeen.size >= 64) wholeSeen.delete(wholeSeen.keys().next().value!);
-      wholeSeen.set(id, words);
+  let holder: HTMLElement | undefined;
+  /** the card is to be searched for its words: at first, and after a change of what it writes */
+  let search = true;
+  let reading: Reading | undefined;
+  /** where the words stood at the last look in a frame */
+  let place = "";
+  let frame = 0;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  /** the looks still owed once the page is still */
+  let after = 0;
+  /** something other than a scroll asked for the next look */
+  let woken = false;
+  /** some of the card is in the window */
+  let near = true;
+  let stopped = false;
+
+  const held = () => {
+    if (holder && !(holder.isConnected && card.contains(holder))) { sizes?.unobserve(holder); holder = undefined; search = true; }
+    if (!holder && search) {
+      search = false;
+      reading = undefined;
+      holder = holderOf(card, words);
+      if (holder && holder !== card) sizes?.observe(holder);
     }
-    if (seen()) stop();
+    return holder;
   };
-  const check = () => { look(); schedule(); };
-  const tick = () => {
-    frame = 0;
+  const mark = () => {
+    // the last ones seen stay: a card answered much later is still one that was read
+    if (!wholeSeen.has(id) && wholeSeen.size >= 64) wholeSeen.delete(wholeSeen.keys().next().value!);
+    wholeSeen.set(id, words);
+    for (const told of wholeWatches) told();
+  };
+  /** Reads the lines of the words, unless they stand as they were read. */
+  const read = (drawn: HTMLElement, box: DOMRect, scrolled: number): Reading => {
+    const size = `${drawn.offsetWidth} ${box.width.toFixed(2)} ${box.height.toFixed(2)} ${drawn.scrollHeight}`;
+    if (reading?.end && reading.size === size) {
+      const end = placeOf(reading.end);
+      if (end !== undefined && Math.abs(end - box.top + scrolled - reading.endAt!) < 0.1) return reading;
+    }
+    const lines = linesOf(drawn).map(({ top, bottom }) => ({ top: top - box.top + scrolled, bottom: bottom - box.top + scrolled }));
+    const layout = `${drawn.offsetWidth} ${lines.length}`;
+    const kept = reading?.layout === layout ? reading : undefined;
+    const letter = lines.length ? lastLetterOf(drawn) : undefined;
+    const at = letter && placeOf(letter);
+    return reading = { layout, size, lines, ...(letter && at !== undefined ? { end: letter, endAt: at - box.top + scrolled } : {}), read: kept?.read ?? new Set(), last: kept?.last ?? new Set() };
+  };
+  /** One look at the words. In a frame the lines in sight are noted, each once; `fresh` when more than a scroll asked
+   * for it. Answers whether a line still waits for its second frame. */
+  const look = (fresh: boolean, inFrame: boolean): boolean => {
+    if (seen()) return false;
+    if (fresh) search ||= !holder;
     const drawn = held();
     const box = drawn?.getBoundingClientRect();
-    // none of it is in the window: nothing to read
-    if (!drawn || !box || box.bottom <= 0 || box.top >= window.innerHeight) return;
-    const waiting = noteLines(drawn);
-    look();
-    if (waiting) schedule();
+    // none of it is in the window, a copy that is not drawn, a text cut short on its line: nothing of it is read
+    if (!drawn || !box || box.bottom <= 0 || box.top >= window.innerHeight || drawn.clientHeight <= 0 || getComputedStyle(drawn).visibility === "hidden"
+      || (drawn.scrollWidth > drawn.clientWidth + 1 && getComputedStyle(drawn).overflowX !== "visible")) {
+      reading?.last.clear();
+      place = "";
+      return false;
+    }
+    const scrolled = drawn.scrollTop * scaleOf(drawn);
+    const was = reading;
+    const { size, lines, read: known, last } = read(drawn, box, scrolled);
+    // a page that lays out no line goes by the text's box: none of it scrolled away, its two ends in sight
+    if (!lines.length) {
+      const inSight = drawn.scrollHeight > drawn.clientHeight + 2 ? undefined : sight(drawn);
+      if (inSight?.(box.top + 1) && inSight(box.bottom - 1, box.bottom - 2)) mark();
+      return false;
+    }
+    if (inFrame) {
+      // a scroll that moved nothing of this copy shows no new line
+      const at = `${box.top.toFixed(1)} ${box.left.toFixed(1)} ${scrolled.toFixed(1)} ${window.innerHeight} ${size}`;
+      if (!fresh && !last.size && was === reading && at === place) return false;
+      place = at;
+      const inSight = sight(drawn);
+      const now = new Set<number>();
+      lines.forEach((line, index) => {
+        if (known.has(index)) return;
+        const top = box.top + line.top - scrolled;
+        const bottom = box.top + line.bottom - scrolled;
+        // whole in sight, but for a pixel, which hides no letter
+        if (!inSight(top + 1) || !inSight(bottom - 1, bottom - 2)) return;
+        if (last.has(index)) known.add(index);
+        else now.add(index);
+      });
+      reading!.last = now;
+    }
+    if (known.size >= lines.length) mark();
+    return reading!.last.size > 0;
   };
-  const looking = setInterval(check, LOOK_AGAIN);
+
+  const schedule = () => { if (!frame && !stopped) frame = requestAnimationFrame(tick); };
+  const tick = () => {
+    frame = 0;
+    const fresh = woken;
+    woken = false;
+    const waiting = look(fresh, true);
+    if (stopped) return;
+    if (waiting) return schedule();
+    if (after > 0 && timer === undefined) {
+      timer = setTimeout(() => { timer = undefined; after -= 1; woken = true; schedule(); }, LOOK_AFTER[LOOK_AFTER.length - after]);
+    }
+  };
+  /** More than a scroll may have changed what is in sight. */
+  const wake = () => { woken = true; after = LOOK_AFTER.length; schedule(); };
+  const scroll = (event: Event) => {
+    if (!near) return;
+    // lines that scroll inside the box of the words, apart from it, are read again
+    if (reading && holder && event.target instanceof Node && event.target !== holder && holder.contains(event.target)) reading.size = "";
+    after = LOOK_AFTER.length;
+    schedule();
+  };
   const stop = () => {
+    stopped = true;
     cancelAnimationFrame(frame);
-    clearInterval(looking);
-    document.removeEventListener("scroll", schedule, { capture: true });
+    clearTimeout(timer);
+    wholeWatches.delete(told);
+    sizes?.disconnect();
+    entries?.disconnect();
+    written.disconnect();
+    document.removeEventListener("scroll", scroll, { capture: true });
+    window.removeEventListener("resize", wake);
+    for (const type of REACHED) card.removeEventListener(type, wake);
   };
-  document.addEventListener("scroll", schedule, { capture: true, passive: true });
-  check();
+  const told = () => { if (seen()) stop(); };
+  if (seen()) return () => {};
+
+  const sizes = typeof ResizeObserver === "function" ? new ResizeObserver(wake) : undefined;
+  const entries = typeof IntersectionObserver === "function" ? new IntersectionObserver((all) => { near = all.at(-1)!.isIntersecting; if (near) wake(); }) : undefined;
+  // what the card writes changed: its words may be written elsewhere in it, or laid out anew
+  const written = new MutationObserver((changes) => {
+    if (holder?.isConnected && !changes.some(({ target }) => holder!.contains(target))) return;
+    if (holder) sizes?.unobserve(holder);
+    holder = undefined;
+    search = true;
+    wake();
+  });
+  wholeWatches.add(told);
+  sizes?.observe(card);
+  entries?.observe(card);
+  written.observe(card, { childList: true, characterData: true, subtree: true });
+  document.addEventListener("scroll", scroll, { capture: true, passive: true });
+  window.addEventListener("resize", wake, { passive: true });
+  for (const type of REACHED) card.addEventListener(type, wake, { passive: true });
+  // a page that lays out no line tells at once; a line waits for its two frames
+  look(true, false);
+  if (seen()) return () => {};
+  wake();
   return stop;
 }
 
-/** Whether the words a yes to this card covers were on screen whole: what its answer may say it showed (`shown`). */
+/** Whether the words a yes to this card covers were on screen whole: what its answer may say it showed (`shown`). A
+ * card read whole before it is confirmed says so by its own review, open and read to its end. */
 export function wholeTextShown(message: Pick<Message, "id" | "card">): boolean {
+  const print = reviewPrintOf(message.card);
+  if (print) return Boolean(reviews.get(print)?.open && reviews.get(print)?.seen);
   return wholeSeen.get(message.id) === squash(message.card?.subtitle);
 }
 
-/** For the element a card is drawn in: watches the words its yes covers, when it covers some. */
+/** For the element a card is drawn in: watches the words its yes covers, when it covers some. A card read whole before
+ * it is confirmed is not watched here: its open text keeps its own count of what was on screen (watchReviewText). */
 export function useWholeTextRef(message: Pick<Message, "id" | "card">): (card: HTMLElement | null) => (() => void) | undefined {
-  const text = message.card?.wholeText === undefined ? undefined : message.card.subtitle;
+  const text = message.card?.wholeText === undefined || reviewPrintOf(message.card) ? undefined : message.card.subtitle;
   return useCallback((card) => (card && text !== undefined ? watchWholeText(message.id, card, text) : undefined), [message.id, text]);
 }
 

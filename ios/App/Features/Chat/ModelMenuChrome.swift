@@ -178,14 +178,8 @@ struct ComposerCascadeReasoning<LabelContent: View>: View {
     var body: some View {
         Menu {
             ForEach(reasoning.choices, id: \.self) { level in
-                Button {
-                    pickEffort(level)
-                } label: {
-                    if level == reasoning.value {
-                        Label(reasoning.label(level, automatic: automatic), systemImage: "checkmark")
-                    } else {
-                        Text(verbatim: reasoning.label(level, automatic: automatic))
-                    }
+                MenuChoice(level == reasoning.value, choose: { pickEffort(level) }) {
+                    Text(verbatim: reasoning.label(level, automatic: automatic))
                 }
                 .accessibilityIdentifier("model-reasoning.\(level ?? "default")")
             }

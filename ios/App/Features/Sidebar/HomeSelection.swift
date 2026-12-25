@@ -86,13 +86,13 @@ struct HomeSelectionBar: View {
         }
         .padding(.horizontal, 10)
         .frame(height: 52)
-        .background(.regularMaterial, in: Capsule())
+        .themedNotice(in: Capsule())
         .padding(.horizontal, Theme.Metric.screenEdge)
         .padding(.bottom, 8)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Text("Actions on the selected bots"))
         .accessibilityIdentifier("selection-bar")
-        .sheet(isPresented: $model.editing) {
+        .themedSheet(isPresented: $model.editing) {
             BulkEditBotsSheet(botIds: selected.map(\.id))
         }
         .confirmationDialog(

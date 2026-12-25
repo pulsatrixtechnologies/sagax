@@ -78,7 +78,7 @@ struct MemorySourcesPage: View {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(source.name)
                                     if let detail = source.detail {
-                                        Text(detail)
+                                        Text(ServerText.localized(detail))
                                             .font(.footnote)
                                             .foregroundStyle(Theme.textSecondary)
                                     }
@@ -302,7 +302,7 @@ struct MemoryBrowsePage: View {
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 10)
-                .background(.ultraThinMaterial)
+                .background(Theme.chrome)
                 .accessibilityIdentifier("memory-notice")
             }
         }
@@ -341,11 +341,11 @@ struct MemoryNotePage: View {
                     VStack(alignment: .leading, spacing: 12) {
                         if model.editing {
                             TextField(String(localized: "Title"), text: $model.draftTitle)
-                                .textFieldStyle(.roundedBorder)
+                                .textFieldStyle(.themedBorder)
                                 .accessibilityIdentifier("memory-rename")
                             if source.kind == .perspicax {
                                 TextField(String(localized: "Tags (comma separated)"), text: $model.draftTags)
-                                    .textFieldStyle(.roundedBorder)
+                                    .textFieldStyle(.themedBorder)
                                     .accessibilityIdentifier("memory-tags")
                             }
                             MarkdownEditor(
@@ -418,7 +418,7 @@ struct MemoryNotePage: View {
                     .font(.footnote)
                     .frame(maxWidth: .infinity)
                     .padding(10)
-                    .background(.ultraThinMaterial)
+                    .background(Theme.chrome)
             }
         }
         .task {
@@ -487,7 +487,7 @@ struct MemoryCreatePage: View {
     let source: MemoryManagerSource
 
     var body: some View {
-        Form {
+        ThemedForm(ink: false) {
             Section {
                 TextField(String(localized: "Title"), text: $model.createTitle)
                     .accessibilityIdentifier("memory-create-title")
@@ -524,7 +524,7 @@ struct MemoryMovePage: View {
     let noteIds: [String]
 
     var body: some View {
-        Form {
+        ThemedForm(ink: false) {
             Section {
                 Text(String(localized: "Move \(noteIds.count) notes to another folder or tier."))
                     .font(.footnote)

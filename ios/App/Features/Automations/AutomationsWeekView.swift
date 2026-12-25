@@ -25,8 +25,16 @@ struct AutomationsWeekView: View {
     let onAction: (AutomationsEventAction, RoutineCalendarItem) -> Void
 
     @State private var botQuery = ""
-    /// The right rail open (`botsOpen`); its › folds it to the strip.
-    @State private var railOpen = true
+    /// The right rail as the person left it (`botsOpen`; its › folds it to
+    /// the strip); nil: open from 1280, as RightRail.tsx.
+    @State private var railChoice: Bool?
+    @Environment(\.desktopShell) private var shell
+    private static let railWidth: CGFloat = 280
+    /// The seven days keep this much beside the open rail.
+    private static let gridMinWidth: CGFloat = 320
+    private var railWanted: Bool {
+        railChoice ?? ((shell?.windowWidth ?? 0) >= DesktopShellRules.railOpenMinWidth)
+    }
     @Environment(\.automationsDesktop) private var desktop
     @Environment(\.desktopTheme) private var theme
 
@@ -48,6 +56,11 @@ struct AutomationsWeekView: View {
 
     static func rangeLabel(_ weekStart: Date, desktop: Bool) -> String {
         let end = RoutineCalendar.addDays(weekStart, 6)
+        // other languages order the range their own way ("21–27 décembre 2026")
+        if Locale.current.language.languageCode?.identifier != "en" {
+            let style = Date.IntervalFormatStyle().day().year()
+            return (weekStart..<end).formatted(desktop ? style.month(.wide) : style.month(.abbreviated))
+        }
         if desktop {
             // the desktop's `rangeLabel`: "November 2 - 8, 2026"
             let sameMonth = Calendar.current.isDate(weekStart, equalTo: end, toGranularity: .month)
@@ -64,19 +77,22 @@ struct AutomationsWeekView: View {
     var body: some View {
         if desktop {
             // the page's header holds the view switch and the dates
-            HStack(spacing: 0) {
-                AnyView(grid)
-                    .overlay(alignment: .top) { Rectangle().fill(theme.hairline.opacity(0.4)).frame(height: 0.5) }
-                    .overlay(alignment: .leading) { Rectangle().fill(theme.hairline.opacity(0.4)).frame(width: 0.5) }
-                if railOpen {
-                    AnyView(desktopSide)
-                        .frame(width: 280)
-                        .background(theme.panel)
+            GeometryReader { proxy in
+                HStack(spacing: 0) {
+                    AnyView(grid)
+                        .overlay(alignment: .top) { Rectangle().fill(theme.hairline.opacity(0.4)).frame(height: 0.5) }
                         .overlay(alignment: .leading) { Rectangle().fill(theme.hairline.opacity(0.4)).frame(width: 0.5) }
-                } else {
-                    railStrip
+                    if railWanted, proxy.size.width >= Self.railWidth + Self.gridMinWidth {
+                        AnyView(desktopSide)
+                            .frame(width: Self.railWidth)
+                            .background(theme.panel)
+                            .overlay(alignment: .leading) { Rectangle().fill(theme.hairline.opacity(0.4)).frame(width: 0.5) }
+                    } else {
+                        railStrip
+                    }
                 }
             }
+            .desktopSidePane(width: railWanted ? Self.railWidth : nil) { railChoice = false }
             .background(theme.app)
             // the grid runs to the window's foot, as the sidebar does
             .ignoresSafeArea(.container, edges: .bottom)
@@ -89,7 +105,7 @@ struct AutomationsWeekView: View {
 
     /// `RightRailStrip`: the folded rail, its icon and the vertical label.
     private var railStrip: some View {
-        Button { railOpen = true } label: {
+        Button { railChoice = true } label: {
             VStack(spacing: 8) {
                 DesktopIconView(icon: .calendarClock, size: 16)
                 Text("Upcoming")
@@ -292,7 +308,7 @@ struct AutomationsWeekView: View {
                     let width = proxy.size.width / CGFloat(layout.columns)
                     let parts = Calendar.current.dateComponents([.hour, .minute], from: item.date)
                     let top = CGFloat((parts.hour ?? 0) * 60 + (parts.minute ?? 0)) / 60 * Self.hourHeight
-                    AutomationsEventCard(item: item, bot: item.botId.flatMap { id in bots.first { $0.id == id } }, compact: desktop)
+                    AutomationsEventCard(item: item, bot: item.botId.flatMap { id in bots.first { $0.id == id } }, compact: desktop, narrow: width < 96)
                         .frame(width: max(0, width - 4), height: max(16, CGFloat(item.durationMinutes) / 60 * Self.hourHeight))
                         .offset(x: CGFloat(layout.column) * width + 2, y: top)
                         .onTapGesture { onAction(.open, item) }
@@ -368,7 +384,7 @@ struct AutomationsWeekView: View {
     private var desktopSide: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Button { railOpen = false } label: {
+                Button { railChoice = false } label: {
                     DesktopIconView(icon: .chevronRight, size: 16)
                         .foregroundStyle(theme.inkSecondary)
                         .padding(4)
@@ -503,6 +519,12 @@ struct DesktopMiniMonth: View {
 
     private var monthStart: Date { calendar.date(from: calendar.dateComponents([.year, .month], from: month)) ?? month }
 
+    private static var weekdayLetters: [String] {
+        // Sunday comes first in the calendar's list
+        let symbols = Calendar.current.veryShortStandaloneWeekdaySymbols
+        return Array(symbols.dropFirst()) + Array(symbols.prefix(1))
+    }
+
     private var cells: [Date] {
         let first = monthStart
         let lead = (calendar.component(.weekday, from: first) + 5) % 7
@@ -532,9 +554,9 @@ struct DesktopMiniMonth: View {
             .foregroundStyle(Theme.textSecondary)
             .padding(.horizontal, 4)
             .padding(.bottom, 8)
-            // MiniMonth.tsx's WEEKDAY_LABELS, Monday first
+            // MiniMonth.tsx's WEEKDAY_LABELS, Monday first, in the reader's language
             HStack(spacing: 0) {
-                ForEach(Array(["M", "T", "W", "T", "F", "S", "S"].enumerated()), id: \.offset) { _, letter in
+                ForEach(Array(Self.weekdayLetters.enumerated()), id: \.offset) { _, letter in
                     Text(verbatim: letter)
                         .font(Theme.font(11, .medium)).foregroundStyle(Theme.textTertiary)
                         .frame(maxWidth: .infinity, minHeight: 24)

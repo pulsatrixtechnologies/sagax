@@ -482,14 +482,14 @@ public struct RoutineScheduleForm: Hashable, Sendable {
 
         public var message: String {
             switch self {
-            case .intervalRange: "Choose a whole number from 5 to 1,440 minutes."
-            case .noDays, .schedule(.noDays): "Choose at least one day."
-            case let .window(minutes): "Choose a same-day window at least \(minutes) minutes long."
-            case .endDate: "Choose an end date after the first run."
-            case .schedule(.noTime): "Add at least one time."
-            case .schedule(.badTime): "Choose a valid time."
+            case .intervalRange: String(localized: "Choose a whole number from 5 to 1,440 minutes.")
+            case .noDays, .schedule(.noDays): String(localized: "Choose at least one day.")
+            case let .window(minutes): String(localized: "Choose a same-day window at least \(minutes) minutes long.")
+            case .endDate: String(localized: "Choose an end date after the first run.")
+            case .schedule(.noTime): String(localized: "Add at least one time.")
+            case .schedule(.badTime): String(localized: "Choose a valid time.")
             case let .cron(message): message
-            case .productResources: "Enter at least one watched address (perspicax://...), with any {...} part filled in."
+            case .productResources: String(localized: "Enter at least one watched address (perspicax://...), with any {...} part filled in.")
             }
         }
     }

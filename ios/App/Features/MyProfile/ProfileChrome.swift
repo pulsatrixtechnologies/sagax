@@ -36,6 +36,7 @@ struct ProfileTopBar: View {
             }
             .padding(.leading, compact ? 40 : 16)
             .padding(.trailing, 16)
+            .clearsWindowControls()
         }
         .padding(.top, compact ? 6 : 4)
         .padding(.bottom, compact ? 2 : 4)

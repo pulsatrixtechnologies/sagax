@@ -129,11 +129,11 @@ struct ProactiveDomainRows: View {
             CardHairline(leadingInset: SettingsMetrics.rowInset)
             Menu {
                 ForEach(carriers, id: \.self) { id in
-                    Button {
+                    MenuChoice(id == row.botId, choose: {
                         guard id != row.botId else { return }
                         onDomain(true, id)
-                    } label: {
-                        if id == row.botId { Label(names[id] ?? "", systemImage: "checkmark") } else { Text(verbatim: names[id] ?? "") }
+                    }) {
+                        Text(verbatim: names[id] ?? "")
                     }
                 }
             } label: {
@@ -306,7 +306,7 @@ struct BotFollowsListRows: View {
                 Text(verbatim: row.label)
                 Text(verbatim: ProactiveReceiveText.domainLine(row, names: names, botPage: true, note: note))
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
             }
         }
         .tint(Theme.toggleOn)
@@ -317,7 +317,7 @@ struct BotFollowsListRows: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(verbatim: watch.summary)
                         if let line = ProactiveReceiveText.watchLine(watch) {
-                            Text(verbatim: line).font(.footnote).foregroundStyle(.secondary)
+                            Text(verbatim: line).font(.footnote).foregroundStyle(Theme.textSecondary)
                         }
                     }
                 }

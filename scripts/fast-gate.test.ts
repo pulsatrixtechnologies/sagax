@@ -696,6 +696,30 @@ describe("fast-gate.sh", () => {
     expect(out).toContain(`fast-gate: ran: nothing; skipped: ${conditional.map((name) => `extra-${name}`).join(" ")}`);
   }, 60_000);
 
+  // #10606: a type check that stopped making progress held a push lane for
+  // 97 minutes with no bound, and the child steps ignore the terminate
+  // signal. A check past FAST_GATE_CHECK_TIMEOUT seconds is stopped for
+  // good (its whole process group), the gate names it and how long it ran,
+  // and the gate is red. A check under the limit runs as before.
+  it("stops a check past FAST_GATE_CHECK_TIMEOUT, names it, and fails the gate", () => {
+    write(".fake-bin/terms", "#!/bin/sh\ntrap '' TERM\nsleep 30\ntouch \"$FAKE_DIR/survived\"\n", 0o755);
+    write("src/a.ts", "export const a = 2;\n");
+    const env: Record<string, string> = {};
+    for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !k.startsWith("GIT_") && !k.startsWith("FAST_GATE")) env[k] = v;
+    env.PATH = `${fakeBin}:${env.PATH}`;
+    env.FAST_GATE_LOG_DIR = join(repo, ".gate-logs");
+    env.FAST_GATE_CHECK_TIMEOUT = "1";
+    const r = spawnSync("bash", [SCRIPT, "--base", "main", "--only", "terms,typecheck"], { cwd: repo, encoding: "utf8", env, timeout: 30_000 });
+    const out = `${r.stdout}${r.stderr}`;
+    expect(r.status, out).toBe(1);
+    expect(out).toContain("fast-gate: terms exceeded its 1 s time limit");
+    expect(out).toMatch(/TIME\s+terms\s+\d+s\s+\(exceeded its 1s limit and was stopped/);
+    expect(out).toMatch(/ok\s+typecheck/);
+    expect(out).toContain("fast-gate: red: terms");
+    // stopped for good: the sleep, which ignores the terminate signal, is gone
+    expect(existsSync(join(fakeBin, "survived"))).toBe(false);
+  }, 40_000);
+
   it("has nothing to check on a clean branch", () => {
     const { code, out } = gate("--base", "main");
     expect(code).toBe(0);

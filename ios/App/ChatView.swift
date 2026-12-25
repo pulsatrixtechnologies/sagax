@@ -36,6 +36,22 @@ private extension View {
                 .accessibilityHidden(true)
         }
     }
+
+    /// The same sibling also holds sheets, covers, alerts and pickers. Each
+    /// one chained on the screen is a preference level between the window and
+    /// every transcript row; beside it, they open the same way, from the same
+    /// place in the environment (#10640).
+    func observeBeside<Observers: View, Presenters: View>(
+        @ViewBuilder _ observers: () -> Observers,
+        @ViewBuilder presenting presenters: () -> Presenters
+    ) -> some View {
+        background {
+            observers()
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            presenters()
+        }
+    }
 }
 
 struct ChatView: View {
@@ -402,11 +418,7 @@ struct ChatView: View {
                     .transition(.opacity)
             }
         }
-        .themedSheet(item: Binding(get: { desktopChat == nil ? openBotConversation : nil }, set: { openBotConversation = $0 })) { row in
-            if case let .bot(bot) = current {
-                BotConversationPage(row: row, selfBot: bot).environmentObject(session)
-            }
-        }
+        // Stays on the screen: the record opens out of its card in the transcript.
         .themedSheet(item: $recordSheet) { item in
             RecordCardSheet(start: item)
                 .environmentObject(session)
@@ -415,56 +427,7 @@ struct ChatView: View {
                 .presentationDetents([.medium, .large])
                 .presentationDragIndicator(.visible)
         }
-        .themedSheet(item: $besideThread) { beside in
-            BesideThreadSheet(beside: beside).environmentObject(session)
-        }
-        .themedSheet(isPresented: $showingTasks) {
-            if current.supportsTasks, threadPrefs.threads.allows(.threadList) {
-                TaskManagerView(chat: current) { selectedThreadId = $0 }
-            }
-        }
-        .themedFullScreenCover(isPresented: $showingPanel) {
-            if case let .bot(bot) = current {
-                ChatProfileRoute.destination(for: bot, tab: panelTab, section: panelSection)
-                    .environmentObject(session)
-            }
-        }
-        .themedSheet(isPresented: $showingRoomInfo, onDismiss: {
-            if roomInfoOpensThreads {
-                roomInfoOpensThreads = false
-                showingTasks = true
-            }
-        }) {
-            if case let .room(room) = current {
-                RoomInfoSheet(roomId: room.id, openThreads: {
-                    roomInfoOpensThreads = true
-                    showingRoomInfo = false
-                }, onDeleted: {
-                    showingRoomInfo = false
-                    dismiss()
-                })
-                .environmentObject(session)
-            }
-        }
-        .alert(
-            call.unavailable?.title ?? "",
-            isPresented: Binding(get: { call.unavailable != nil }, set: { if !$0 { call.unavailable = nil } }),
-            presenting: call.unavailable
-        ) { unavailable in
-            if let url = unavailable.keysUrl {
-                Button(String(localized: "Add my xAI key")) { openURL(url) }
-            }
-            Button(String(localized: "OK"), role: .cancel) {}
-        } message: { unavailable in
-            Text(unavailable.lines.joined(separator: "\n"))
-        }
-        .themedSheet(item: $shareFile) { file in
-            ActivityShareSheet(items: [file.url])
-        }
-        .themedSheet(item: $sharingTemplate) { bot in
-            ShareTemplateSheet(bot: bot)
-                .environmentObject(session)
-        }
+        // Stays on the screen: on the iPad the dialog points at it.
         .confirmationDialog(
             Text(deleteBotConfirmTitle),
             isPresented: $confirmingDeleteBot,
@@ -476,31 +439,6 @@ struct ChatView: View {
             Button(String(localized: "Cancel"), role: .cancel) {}
         } message: {
             Text(String(localized: "The bot and its conversations will be deleted. This cannot be undone."))
-        }
-        .photosPicker(
-            isPresented: $showingPhotoPicker,
-            selection: $selectedPhotos,
-            maxSelectionCount: max(1, AttachmentPolicy.maximumItems - attachments.count),
-            matching: .any(of: [.images, .videos]),
-            preferredItemEncoding: .current
-        )
-        .themedFullScreenCover(isPresented: $showingCamera) {
-            CameraCapture(front: false) { image in
-                showingCamera = false
-                if let image { importCameraPhoto(image) }
-            }
-            .ignoresSafeArea()
-        }
-        .fileImporter(
-            isPresented: $showingFileImporter,
-            allowedContentTypes: [.content],
-            allowsMultipleSelection: true,
-            onCompletion: importFiles
-        )
-        .themedFullScreenCover(item: $filePreview) { preview in
-            FilePreviewView(item: preview) {
-                filePreview = nil
-            }
         }
         .modifier(DevPodsPresentation(isPresented: $showingDevPods, inspector: desktopChat != nil, enabled: devPodsEnabled || showingDevPods) {
             devPodsContent
@@ -523,7 +461,96 @@ struct ChatView: View {
                     session.keepAttachmentDraft(attachments, threadId: threadId, text: draft)
                 }
                 .onValueChange(of: devPodsSignature, initial: true) { _ in evaluateDevPods() }
+        } presenting: {
+            presentations
         }
+    }
+
+    /// The screen's sheets, covers, alert and pickers, on the clear sibling
+    /// (`observeBeside`): chained on the screen, each one was one more level
+    /// between the window and every transcript row (#10640).
+    var presentations: some View {
+        Color.clear
+            .themedSheet(item: Binding(get: { desktopChat == nil ? openBotConversation : nil }, set: { openBotConversation = $0 })) { row in
+                if case let .bot(bot) = current {
+                    BotConversationPage(row: row, selfBot: bot).environmentObject(session)
+                }
+            }
+            .themedSheet(item: $besideThread) { beside in
+                BesideThreadSheet(beside: beside).environmentObject(session)
+            }
+            .themedSheet(isPresented: $showingTasks) {
+                if current.supportsTasks, threadPrefs.threads.allows(.threadList) {
+                    TaskManagerView(chat: current) { selectedThreadId = $0 }
+                }
+            }
+            .themedFullScreenCover(isPresented: $showingPanel) {
+                if case let .bot(bot) = current {
+                    ChatProfileRoute.destination(for: bot, tab: panelTab, section: panelSection)
+                        .environmentObject(session)
+                }
+            }
+            .themedSheet(isPresented: $showingRoomInfo, onDismiss: {
+                if roomInfoOpensThreads {
+                    roomInfoOpensThreads = false
+                    showingTasks = true
+                }
+            }) {
+                if case let .room(room) = current {
+                    RoomInfoSheet(roomId: room.id, openThreads: {
+                        roomInfoOpensThreads = true
+                        showingRoomInfo = false
+                    }, onDeleted: {
+                        showingRoomInfo = false
+                        dismiss()
+                    })
+                    .environmentObject(session)
+                }
+            }
+            .alert(
+                call.unavailable?.title ?? "",
+                isPresented: Binding(get: { call.unavailable != nil }, set: { if !$0 { call.unavailable = nil } }),
+                presenting: call.unavailable
+            ) { unavailable in
+                if let url = unavailable.keysUrl {
+                    Button(String(localized: "Add my xAI key")) { openURL(url) }
+                }
+                Button(String(localized: "OK"), role: .cancel) {}
+            } message: { unavailable in
+                Text(unavailable.lines.joined(separator: "\n"))
+            }
+            .themedSheet(item: $shareFile) { file in
+                ActivityShareSheet(items: [file.url])
+            }
+            .themedSheet(item: $sharingTemplate) { bot in
+                ShareTemplateSheet(bot: bot)
+                    .environmentObject(session)
+            }
+            .photosPicker(
+                isPresented: $showingPhotoPicker,
+                selection: $selectedPhotos,
+                maxSelectionCount: max(1, AttachmentPolicy.maximumItems - attachments.count),
+                matching: .any(of: [.images, .videos]),
+                preferredItemEncoding: .current
+            )
+            .themedFullScreenCover(isPresented: $showingCamera) {
+                CameraCapture(front: false) { image in
+                    showingCamera = false
+                    if let image { importCameraPhoto(image) }
+                }
+                .ignoresSafeArea()
+            }
+            .fileImporter(
+                isPresented: $showingFileImporter,
+                allowedContentTypes: [.content],
+                allowsMultipleSelection: true,
+                onCompletion: importFiles
+            )
+            .themedFullScreenCover(item: $filePreview) { preview in
+                FilePreviewView(item: preview) {
+                    filePreview = nil
+                }
+            }
     }
 
     var screen: some View {
@@ -624,15 +651,6 @@ struct ChatView: View {
         // #3415, #3471: what waits for the person, from the server's one
         // list, read on opening; live frames read it again after
         .task(id: current.conversationID) { await session.loadWaiting(for: current) }
-        .themedSheet(isPresented: $showingModelMenu) {
-            if case let .bot(bot) = current {
-                ModelMenuSheet(bot: bot, close: { showingModelMenu = false }, manages: true)
-            }
-        }
-        .themedFullScreenCover(isPresented: $showingEngineSettings) {
-            SettingsView(close: { showingEngineSettings = false })
-                .background(Theme.bg.ignoresSafeArea())
-        }
         .observeBeside {
             Color.clear
                 .onValueChange(of: scenePhase) { phase in
@@ -679,6 +697,17 @@ struct ChatView: View {
                     guard let request, case let .bot(bot) = current else { return }
                     session.threadSwitches[bot.id] = nil
                     selectedThreadId = request.threadId
+                }
+        } presenting: {
+            Color.clear
+                .themedSheet(isPresented: $showingModelMenu) {
+                    if case let .bot(bot) = current {
+                        ModelMenuSheet(bot: bot, close: { showingModelMenu = false }, manages: true)
+                    }
+                }
+                .themedFullScreenCover(isPresented: $showingEngineSettings) {
+                    SettingsView(close: { showingEngineSettings = false })
+                        .background(Theme.bg.ignoresSafeArea())
                 }
         }
     }

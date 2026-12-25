@@ -66,7 +66,7 @@ struct SidebarAppearanceSettings: View {
             )
             SettingsRow(
                 title: "Person-work threads",
-                subtitle: "Show threads bots opened for your work as regular threads, even when Show Bot threads is off.",
+                subtitle: String(localized: "Show threads bots opened for your work as regular threads, even when Show Bot threads is off."),
                 accessory: .toggle(Binding(
                     get: { prefs.prefs.personWorkThreads },
                     set: { on in prefs.update(session) { $0.setPersonWorkThreads(on) } }

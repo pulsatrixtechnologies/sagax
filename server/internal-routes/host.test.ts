@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { createInternalRoutesHost } from "./host.ts";
 
 // The factory reads every singleton through deps (server/host/README rule 1).
-// Everything is a callable no-op except the two route bags the array spreads
-// and the store the progress route takes, so the factory builds the way it
+// Everything is a callable no-op except the two route bags the array spreads,
+// the store the progress route takes and the waiting writes their carriers register with, so the factory builds the way it
 // builds at boot without a running server.
 function makeRoutes(overrides: Record<string, unknown> = {}) {
   const deps = new Proxy({
@@ -12,6 +12,7 @@ function makeRoutes(overrides: Record<string, unknown> = {}) {
     personalRoutes: { openApi: {}, integrations: [] },
     store: { bot: () => undefined, botByThread: () => undefined, taskByThread: () => undefined },
     outbound: { internalRoutes: () => () => undefined },
+    confinedWrites: { carries: () => undefined },
     ...overrides,
   }, {
     get(target, prop, receiver) {

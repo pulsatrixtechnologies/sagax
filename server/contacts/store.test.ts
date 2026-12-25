@@ -171,7 +171,7 @@ describe("a file that cannot be read whole is left as it is", () => {
   it.each([
     ["cut short", () => "{\"version\":1,\"contacts\":["],
     ["empty", () => ""],
-    ["from a newer version", () => JSON.stringify({ ...saved(), version: 3 })],
+    ["from a newer version", () => JSON.stringify({ ...saved(), version: 4 })],
     ["with one contact it does not understand", () => { const data = saved(); return JSON.stringify({ ...data, contacts: [...data.contacts, { ...data.contacts[0], id: NIMBUS, level: "family" }] }); }],
     ["with one key twice", () => { const data = saved(); return JSON.stringify({ ...data, blockedStrangers: [{ id: ADA, name: "Ada", blockedAt: 1 }] }); }],
   ])("%s", (_name, text) => {
@@ -348,12 +348,14 @@ describe("access before the codes are compared", () => {
     expect(contactAccess(met, {}, { linkAccessBeforeCode: false })).not.toBeNull();
   });
 
-  it("reads a file of the first version and saves it as the second, which the first refuses", () => {
+  it("reads a file of an earlier version and saves it as the current one, which the earlier ones refuse", () => {
     store.add(ROBIN, person(ADA, "Ada", "friend"));
     const text = readFileSync(fileOf(ROBIN), "utf8");
-    expect(JSON.parse(text)).toMatchObject({ version: 2 });
-    writeFileSync(fileOf(ROBIN), text.replace("\"version\": 2", "\"version\": 1"));
-    store.setLevel(ROBIN, ADA, "colleague");
-    expect(JSON.parse(readFileSync(fileOf(ROBIN), "utf8"))).toMatchObject({ version: 2, contacts: [{ id: ADA, level: "colleague" }] });
+    expect(JSON.parse(text)).toMatchObject({ version: 3 });
+    for (const [earlier, level] of [[1, "colleague"], [2, "acquaintance"]] as const) {
+      writeFileSync(fileOf(ROBIN), text.replace("\"version\": 3", `"version": ${earlier}`));
+      store.setLevel(ROBIN, ADA, level);
+      expect(JSON.parse(readFileSync(fileOf(ROBIN), "utf8"))).toMatchObject({ version: 3, contacts: [{ id: ADA, level }] });
+    }
   });
 });

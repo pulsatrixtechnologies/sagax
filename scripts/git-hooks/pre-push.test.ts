@@ -867,3 +867,27 @@ describe("pre-push: the commit gated is the one pushed (#5908)", () => {
     expect(existsSync(lockDir())).toBe(false); // the lane is given back
   }, 30000);
 });
+
+// #10606: a check that hung stopped making progress and held a push lane
+// for 97 minutes; the hook's child steps ignore the terminate signal. Every
+// step of the gate has a time limit (FAST_GATE_CHECK_TIMEOUT, twice that
+// for the fast-gate and verify:merge calls): past it the step's whole
+// process group is stopped for good, the hook names the step, says to push
+// again, and gives the lane back.
+describe("pre-push: a hung step is stopped for good (#10606)", () => {
+  it("stops the light gate past its time limit, names it, says to push again, and frees the lane", () => {
+    write("scripts/fast-gate.sh", "#!/bin/sh\ntrap '' TERM\nsleep 30\ntouch \"$FAKE_DIR/survived\"\n", 0o755);
+    const r = push(0, "", { FAST_GATE_CHECK_TIMEOUT: "1" });
+    expect(r.code, r.out).not.toBe(0);
+    expect(r.out).toContain("light-gate exceeded its 2 s time limit");
+    expect(r.out).toContain("push again");
+    expect(existsSync(join(fakeBin, "survived"))).toBe(false);
+    expect(existsSync(lockDir())).toBe(false);
+  }, 30000);
+
+  it("keeps a normal push green with a time limit set", () => {
+    const r = push(0, "", { FAST_GATE_CHECK_TIMEOUT: "120" });
+    expect(r.code, r.out).toBe(0);
+    expect(r.calls).toBe(LIGHT);
+  });
+});

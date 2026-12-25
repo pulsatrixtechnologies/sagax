@@ -22,7 +22,6 @@ struct BotPanelFiles: View {
     let bot: Bot
     /// Below 1024 the panel covers the chat: a jump closes it
     /// (`max-width: 1023px` in FilesSection.tsx).
-    let docked: Bool
 
     @StateObject private var library = BotLibraryModel()
     @State private var opened: BotArtifact?
@@ -58,15 +57,15 @@ struct BotPanelFiles: View {
         .padding(.horizontal, 16)
         .padding(.bottom, 24)
         .task(id: threadId) { await load() }
-        .sheet(item: $previewing) { item in ProfileQuickLook(url: item.url).ignoresSafeArea() }
-        .sheet(item: $sharing) { item in ProfileShareSheet(items: [item.url]) }
-        .sheet(item: $opened) { artifact in BotArtifactSheet(artifact: artifact) }
-        .fullScreenCover(item: $openedPage) { page in
+        .themedSheet(item: $previewing) { item in ProfileQuickLook(url: item.url).ignoresSafeArea() }
+        .themedSheet(item: $sharing) { item in ProfileShareSheet(items: [item.url]) }
+        .themedSheet(item: $opened) { artifact in BotArtifactSheet(artifact: artifact) }
+        .themedFullScreenCover(item: $openedPage) { page in
             PageFullScreen(pageId: page.id, title: page.title) { library.replace($0) }
                 .environmentObject(session)
                 .modifier(CardZoomNavigation(sourceID: LibraryEntry.page(page).id, namespace: pageZoom))
         }
-        .sheet(item: $sharingPage) { page in
+        .themedSheet(item: $sharingPage) { page in
             if let version = PageViewRules.versionToShow(page: page, asked: nil) {
                 PageShareSheet(page: page, version: version, policy: pagesPolicy) { library.replace($0) }
                     .environmentObject(session)
@@ -291,7 +290,6 @@ struct BotPanelFiles: View {
     }
 
     private func jump(_ file: ThreadFile) {
-        if !docked { model.togglePanel() }
         Task { await session.jump(to: file.messageId, inThread: threadId) }
     }
 

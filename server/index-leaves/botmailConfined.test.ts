@@ -18,6 +18,7 @@ import { isPersistentQuestionCard } from "../../shared/ask-question.ts";
 import type { ConfinedBy } from "../../shared/confined-by.ts";
 import { BOTMAIL_CONFINED_PEER_REFUSED, BOTMAIL_CONFINED_SECRET_REFUSED } from "../mail/bot-inbound-mail.ts";
 import { closeMessageDb } from "../messages/message-db.ts";
+import { applicationSource, unprovenSource, unprovenSourceOf } from "../messages/written-by.ts";
 import { routineOwnerAuthorization } from "../routines/routine-authorization.ts";
 import { continuedConversation } from "../routines/routine-same-conversation.ts";
 import { routineTurnOptions, startRoutineTurn } from "../routines/routine-turn-options.ts";
@@ -77,6 +78,7 @@ type Confined = ((threadId: string, turn?: Turn, text?: string) => boolean) & {
   asks: (threadId: string) => boolean;
   cards: (threadId: string, turn?: Turn, text?: string) => boolean;
   unprovenBy: (threadId: string, turn?: Turn, text?: string) => string | null;
+  askedBy: (threadId: string) => string | null;
   verdict: (threadId: string) => ConfinedBy | undefined;
   writes: (threadId: string) => ConfinedBy | undefined;
   handedOn: (nodeId: string | undefined) => string | null;
@@ -2824,6 +2826,18 @@ describe("a line nothing proves the sender of (a text, a call known by the numbe
     opens({ unproven: true, unprovenBy: "text-b" }, "Two.");
     expect(confined.asks(threadId)).toBe(true);
     expect(["text-a", "text-b", null]).not.toContain(confined.unprovenBy(threadId));
+  });
+
+  it("with an application's line among them, the conversation still asks as an application does", () => {
+    const application = unprovenSourceOf("app-1", "application");
+    const { confined, threadId, opens } = line("application-too");
+    opens({ unproven: true, unprovenBy: "text-a" }, "One.");
+    expect(applicationSource(confined.unprovenBy(threadId))).toBe(false);
+    opens({ unproven: true, unprovenBy: application }, "Two.");
+    expect([application, "text-a", null]).not.toContain(confined.unprovenBy(threadId));
+    expect(applicationSource(confined.unprovenBy(threadId))).toBe(true);
+    expect(applicationSource(confined.askedBy(threadId)), "as its rules are looked up").toBe(true);
+    expect(applicationSource(unprovenSource(confined.verdict(threadId))), "and as it hands work on").toBe(true);
   });
 
   it("is asked by cards, unless an email's work confines the conversation too", async () => {

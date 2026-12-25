@@ -36,7 +36,7 @@ enum DesktopUsageCopy {
 
     static func share(_ ratio: Double) -> String {
         let digits = ratio >= 0.01 ? 0 : 1
-        return ratio.formatted(.percent.locale(Locale(identifier: "en_US")).precision(.fractionLength(digits)))
+        return ratio.formatted(.percent.precision(.fractionLength(digits)))
     }
 }
 
@@ -310,6 +310,56 @@ struct DesktopUsageMenuGate<Fallback: View>: View {
         } else {
             fallback
         }
+    }
+}
+
+/// The account menu's Usage submenu: the flyout's accounts, windows and cost
+/// as the system's menu rows.
+struct DesktopUsageMenuItems: View {
+    @EnvironmentObject private var shell: DesktopShellModel
+    var viewUsage: () -> Void
+
+    private var accounts: [PlanUsageReport.Provider] {
+        (shell.planReport?.providers ?? []).filter { $0.rowState == "windows" }
+    }
+
+    var body: some View {
+        ForEach(accounts) { account in
+            Button(action: viewUsage) {
+                Text(verbatim: title(account))
+                Text(verbatim: detail(account))
+            }
+        }
+        Section {
+            if let cost = shell.accountMonthCost {
+                Button(action: viewUsage) {
+                    Text(verbatim: AppStrings.localized("Cost this month"))
+                    Text(verbatim: cost)
+                }
+            }
+            Button(AppStrings.localized("View usage"), systemImage: "gauge", action: viewUsage)
+                .accessibilityIdentifier("desktop-menu.view-usage")
+        }
+    }
+
+    private func title(_ account: PlanUsageReport.Provider) -> String {
+        let parts = DesktopUsageAccount.parts(account)
+        return [parts.title, account.plan ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    private func detail(_ account: PlanUsageReport.Provider) -> String {
+        let parts = DesktopUsageAccount.parts(account)
+        var out = [parts.account.isEmpty ? AppStrings.localized("This engine") : parts.account]
+        if let used = account.fiveHour.usedPercent {
+            out.append(DesktopUsageCopy.fill("%@h", [5]) + " " + DesktopUsageCopy.fill("%@%", [Int(min(100, max(0, used)).rounded())]))
+        }
+        if let used = account.weekly.usedPercent {
+            out.append(String(localized: "Week") + " " + DesktopUsageCopy.fill("%@%", [Int(min(100, max(0, used)).rounded())]))
+        }
+        if let clock = PlanUsageRules.rowReset(account) {
+            out.append(DesktopUsageCopy.fill("Resets %@", [clock]))
+        }
+        return out.joined(separator: " · ")
     }
 }
 
@@ -659,7 +709,8 @@ struct DesktopUsageBreakdownCard: View {
             values: turns,
             labels: days.map { Self.dayLabel($0) },
             rangeEnd: days.last.map { Self.dayLabel($0, year: true) },
-            color: DesktopUsageColors.series(0, dark: theme.dark)
+            // one series: the skin's accent, not the first of the category colours
+            color: theme.accent
         )
     }
 
@@ -679,10 +730,11 @@ struct DesktopUsageBreakdownCard: View {
         let formatter = DateFormatter()
         formatter.calendar = Calendar(identifier: .gregorian)
         formatter.timeZone = TimeZone(identifier: "UTC")
-        formatter.locale = Locale(identifier: "en_US")
+        formatter.locale = Locale(identifier: "en_US_POSIX")
         formatter.dateFormat = "yyyy-MM-dd"
         guard let date = formatter.date(from: String(key.prefix(10))) else { return key }
-        formatter.dateFormat = year ? "MMM d, yyyy" : "MMM d"
+        formatter.locale = .current
+        formatter.setLocalizedDateFormatFromTemplate(year ? "MMMdyyyy" : "MMMd")
         return formatter.string(from: date)
     }
 }

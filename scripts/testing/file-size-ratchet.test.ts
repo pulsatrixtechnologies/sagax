@@ -46,6 +46,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { countFileLines, PIN_FILE, readSizePins } from "./lower-size-pins.mjs";
+import { hostTimeout } from "../../server/testing/host-timeout.ts";
 
 const ROOT = new URL("../../", import.meta.url);
 const MAIN_REF = "refs/remotes/origin/main";
@@ -195,7 +196,7 @@ function growthProblems(file: string, currentLines: number, baseLines: number | 
 }
 
 describe("source files stay a readable size", () => {
-  it("keeps existing pins at or below the merge base with origin/main", () => {
+  it("keeps existing pins at or below the merge base with origin/main", { timeout: hostTimeout(120_000) }, () => {
     const basePins = readBasePins();
     const problems = basePins ? raisedPinProblems(LINES, basePins) : [];
     const files = new Set(sourceFiles());
@@ -210,7 +211,7 @@ describe("source files stay a readable size", () => {
     expect(problems).toEqual([]);
   });
 
-  it("keeps server/index.ts at or below its size at the merge base with origin/main", () => {
+  it("keeps server/index.ts at or below its size at the merge base with origin/main", { timeout: hostTimeout(120_000) }, () => {
     const base = mergeBase();
     const problems = base === undefined ? [] : NO_GROWTH_FILES.flatMap((file) =>
       growthProblems(file, countFileLines(new URL(file, ROOT)), linesAtBase(base, file)));
@@ -238,7 +239,7 @@ describe("source files stay a readable size", () => {
     expect(raisedPinProblems({ "src/example.ts": pin }, basePins)).toEqual(problems);
   });
 
-  it("no listed file grows, and no file over 1,000 lines goes unlisted", () => {
+  it("no listed file grows, and no file over 1,000 lines goes unlisted", { timeout: hostTimeout(120_000) }, () => {
     const problems: string[] = [];
     for (const file of sourceFiles()) {
       const lines = countFileLines(new URL(file, ROOT));

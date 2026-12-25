@@ -1,8 +1,8 @@
 // iPad I1: the desktop shell. A row like the Electron window's: the sidebar
-// (280), the content, and the bot panel (308) docked at 1024 pt and wider,
-// over the leading edge below (spec "SwiftUI architecture", "At each iPad
-// width"). Not `NavigationSplitView`: it cannot say "dock at 1024, overlay
-// below" and brings its own columns, toolbars and glass.
+// (280), the content, and the bot panel (308) docked on the right at every
+// width; `DesktopColumns` shares the window between them and folds the
+// sidebar to its rail while a pane is open where the three do not fit. Not
+// `NavigationSplitView`: it brings its own columns, toolbars and glass.
 //
 // The iPhone never reaches this file: `HomeRoot` picks the desktop shell only
 // on an iPad in a regular-width window of 768 pt or more (Slide Over, a
@@ -85,7 +85,8 @@ func panelOpening(_ travel: Animation?, edge: Edge) -> AnyTransition {
 /// The size rules, by window width (`w`).
 enum DesktopShellRules {
     static let desktopMinWidth: CGFloat = 768
-    static let dockMinWidth: CGFloat = 1024
+    /// From here a page's own right rail opens by itself (RightRail.tsx).
+    static let railOpenMinWidth: CGFloat = 1280
     static let sidebarWidth: CGFloat = 280
     /// The collapsed sidebar: the icon rail (SIDEBAR_RAIL_WIDTH).
     static let railWidth: CGFloat = 88
@@ -99,8 +100,6 @@ enum DesktopShellRules {
     static func usesDesktop(idiomIsPad: Bool, regularWidth: Bool, width: CGFloat) -> Bool {
         idiomIsPad && regularWidth && width >= desktopMinWidth
     }
-
-    static func docksPanel(width: CGFloat) -> Bool { width >= dockMinWidth }
 }
 
 // MARK: - State
@@ -164,15 +163,46 @@ final class DesktopShellModel: ObservableObject {
     /// The bot panel's width, 320 to 720 (`omb-settings-panel-width`).
     @Published var panelWidth: CGFloat = CGFloat(DesktopPanelPlacement.clampedWidth(
         UserDefaults.standard.object(forKey: DesktopShellModel.panelWidthKey) as? Double))
-    /// The window docks the panel (1024 pt and wider); set by the shell.
-    @Published var panelDocked = true
+    /// The window's width, measured by the shell; 0 before.
+    @Published var windowWidth: CGFloat = 0
+    /// A pane open at the right of the content other than the bot or group
+    /// panel (the Inspector, a routine, a page's rail): see `desktopSidePane`.
+    @Published fileprivate(set) var sidePane: SidePane?
+
+    struct SidePane {
+        let id: UUID
+        let width: CGFloat
+        let close: () -> Void
+    }
+
+    /// The bot or group panel is on screen.
+    var panelShown: Bool {
+        panelOpen && page == nil && (selected.map { $0.isBot || $0.opensGroupPanel } ?? false)
+    }
+
+    /// What the sidebar, the content and the open pane each get. A page's
+    /// own pane is drawn by the page, inside the content's column.
+    var columns: DesktopColumns {
+        DesktopColumns.at(
+            window: Double(windowWidth),
+            sidebar: Double(chosenDensity == .icons ? DesktopShellRules.railWidth : sidebarExpandedWidth),
+            pane: panelShown ? Double(panelWidth) : Double(sidePane?.width ?? 0),
+            paneMin: panelShown ? DesktopPanelPlacement.minWidth : Double(sidePane?.width ?? 0)
+        )
+    }
+
+    func docksPane(_ width: CGFloat) -> Bool {
+        DesktopColumns.docks(pane: Double(width), window: Double(windowWidth))
+    }
 
     static let panelWidthKey = "omb-settings-panel-width"
 
     /// A drag of the panel's edge, held to the desktop's range; saved when
     /// the drag ends.
     func resizePanel(to width: CGFloat, save: Bool) {
-        panelWidth = CGFloat(DesktopPanelPlacement.clampedWidth(Double(width)))
+        // never past what the window can draw, or the next drag starts dead
+        let most = max(DesktopPanelPlacement.minWidth, Double(windowWidth - sidebarWidth) - DesktopColumns.minContent)
+        panelWidth = CGFloat(min(most, DesktopPanelPlacement.clampedWidth(Double(width))))
         if save { UserDefaults.standard.set(Double(panelWidth), forKey: Self.panelWidthKey) }
     }
     @Published var modal: Modal?
@@ -207,7 +237,10 @@ final class DesktopShellModel: ObservableObject {
     // MARK: Sidebar (I2)
 
     /// Comfortable, compact or the 80 pt icon rail (`openmausbot.sidebarDensity`).
-    @Published private(set) var density: DesktopSidebarDensity
+    @Published private(set) var chosenDensity: DesktopSidebarDensity
+    /// What the sidebar draws: the person's density, or the rail while an
+    /// open pane leaves it no room.
+    var density: DesktopSidebarDensity { columns.folded ? .icons : chosenDensity }
     /// The row under the pointer: its hover fill and actions.
     @Published var hoveredRow: String?
     /// The desktop popover open over the shell (a row's Actions, the
@@ -297,7 +330,7 @@ final class DesktopShellModel: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        density = DesktopSidebarDensity(rawValue: defaults.string(forKey: PrefKey.desktopSidebarDensity) ?? "") ?? .comfortable
+        chosenDensity = DesktopSidebarDensity(rawValue: defaults.string(forKey: PrefKey.desktopSidebarDensity) ?? "") ?? .comfortable
         if !ParityMode.isActive {
             sidebarExpandedWidth = CGFloat(DesktopSidebarEdge.clamped(defaults.object(forKey: Self.sidebarWidthKey) as? Double))
         }
@@ -316,9 +349,9 @@ final class DesktopShellModel: ObservableObject {
     private func reloadDensity() {
         guard persistsDensity,
               let stored = DesktopSidebarDensity(rawValue: defaults.string(forKey: PrefKey.desktopSidebarDensity) ?? ""),
-              stored != density
+              stored != chosenDensity
         else { return }
-        withAnimation(.easeOut(duration: 0.2)) { density = stored }
+        withAnimation(.easeOut(duration: 0.2)) { chosenDensity = stored }
     }
 
     func open(_ chat: Chat) {
@@ -402,9 +435,7 @@ final class DesktopShellModel: ObservableObject {
         inspectorRequest += 1
     }
 
-    var sidebarWidth: CGFloat {
-        density == .icons ? DesktopShellRules.railWidth : sidebarExpandedWidth
-    }
+    var sidebarWidth: CGFloat { CGFloat(columns.sidebar) }
 
     /// The expanded sidebar's width, 240 to 400 (`omb-sidebar-width-v2`);
     /// the parity captures keep the desktop's default 280.
@@ -428,18 +459,21 @@ final class DesktopShellModel: ObservableObject {
     /// Settings > Appearance, or the rail's edge: the density, remembered on
     /// this device like the desktop's.
     func setDensity(_ value: DesktopSidebarDensity) {
-        guard value != density else { return }
-        if density != .icons, value == .icons, persistsDensity {
-            defaults.set(density.rawValue, forKey: PrefKey.desktopSidebarExpandedDensity)
+        guard value != chosenDensity else { return }
+        if chosenDensity != .icons, value == .icons, persistsDensity {
+            defaults.set(chosenDensity.rawValue, forKey: PrefKey.desktopSidebarExpandedDensity)
         }
-        withAnimation(.easeOut(duration: 0.2)) { density = value }
+        withAnimation(.easeOut(duration: 0.2)) { chosenDensity = value }
         if persistsDensity { defaults.set(value.rawValue, forKey: PrefKey.desktopSidebarDensity) }
     }
 
-    /// The collapse button: to the rail, or back to the density it left.
+    /// The collapse button: to the rail, or back to the density it left. A
+    /// rail the window folded opens again by closing the pane beside it.
     func toggleCollapsed() {
         menu = nil
-        if density == .icons {
+        if columns.folded {
+            if panelShown { togglePanel() } else { sidePane?.close() }
+        } else if chosenDensity == .icons {
             let back = DesktopSidebarDensity(rawValue: defaults.string(forKey: PrefKey.desktopSidebarExpandedDensity) ?? "") ?? .comfortable
             setDensity(back == .icons ? .comfortable : back)
         } else {
@@ -451,7 +485,7 @@ final class DesktopShellModel: ObservableObject {
     /// A parity surface's preset density, kept out of the person's defaults.
     func presetDensity(_ value: DesktopSidebarDensity) {
         persistsDensity = false
-        density = value
+        chosenDensity = value
     }
     #endif
 
@@ -504,16 +538,17 @@ struct DesktopShell: View {
         let theme = DesktopTheme.of(themePalette)
         return GeometryReader { geometry in
             AnyView(content(width: geometry.size.width, theme: theme))
-                .onAppear { model.panelDocked = DesktopShellRules.docksPanel(width: geometry.size.width) }
-                .onValueChange(of: geometry.size.width) { model.panelDocked = DesktopShellRules.docksPanel(width: $0) }
+                .onValueChange(of: geometry.size.width, initial: true) { model.windowWidth = $0 }
         }
-        .ignoresSafeArea(.container)
+        // under the status bar: the time and the battery stay in sight, the
+        // columns' own grounds run up behind them
+        .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
         .coordinateSpace(name: desktopShellSpace)
         .overlay { AnyView(DesktopMenuLayer()) }
         .background { AnyView(DesktopKeyCommands()) }
         .environment(\.desktopTheme, theme)
+        .environment(\.desktopShell, model)
         .environmentObject(model)
-        .statusBarHidden(true)
         // no home indicator over the composer: the desktop window has none
         .persistentSystemOverlays(.hidden)
         .parityLauncher()
@@ -537,7 +572,7 @@ struct DesktopShell: View {
             model.modal = nil
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { connectAppsBots = true }
         }
-        .sheet(isPresented: $connectAppsBots) {
+        .themedSheet(isPresented: $connectAppsBots) {
             ConnectAppsPage(initialTab: .bots)
                 .environmentObject(session)
         }
@@ -585,32 +620,44 @@ struct DesktopShell: View {
     }
 
     private func columns(width: CGFloat, theme: DesktopTheme) -> some View {
-        let docked = DesktopShellRules.docksPanel(width: width)
-        let botOpen = model.panelOpen && selectedBot != nil && model.page == nil
-        let roomOpen = model.panelOpen && selectedPanelRoom != nil && model.page == nil
+        let columns = model.columns
+        // the bot and group panels are a column of this row; a page draws its
+        // own pane inside the content's column
+        let panel = model.panelShown ? CGFloat(columns.pane) : 0
+        let contentWidth = max(0, width - CGFloat(columns.sidebar) - panel)
+        let botOpen = model.panelShown && selectedBot != nil
+        let roomOpen = model.panelShown && selectedPanelRoom != nil
         return ZStack(alignment: .topLeading) {
             HStack(spacing: 0) {
                 AnyView(DesktopSidebar())
-                    .frame(width: model.sidebarWidth)
-                    .clipped()
+                    .frame(width: CGFloat(columns.sidebar))
+                    .background { DesktopColumnGround(fill: theme.sidebar, line: theme.sidebarInk.opacity(0.10), edge: .trailing) }
+                    .clipShape(DesktopColumnClip())
                     .overlay(alignment: .trailing) { DesktopSidebarEdgeHandle(model: model) }
                     .zIndex(1)
+                // its own width, not "what is left": a page wider than its
+                // column would push the row past the window's edges and slide
+                // its own start under the sidebar
                 AnyView(DesktopContent())
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(width: contentWidth, alignment: .leading)
+                    .frame(maxHeight: .infinity)
+                    .clipShape(DesktopColumnClip())
                     // the tour's Automations page step points at the page
                     .transformAnchorPreference(key: DesktopTourAnchorKey.self, value: .bounds) { if model.page == .automations { $0["automations-page"] = $1 } }
-                if docked, botOpen, let bot = selectedBot {
-                    AnyView(BotPanel(bot: bot, docked: true))
-                        .frame(width: model.panelWidth)
+                if botOpen, let bot = selectedBot {
+                    AnyView(BotPanel(bot: bot))
+                        .frame(width: panel)
+                        .background { DesktopColumnGround(fill: theme.app, line: theme.hairlineWeak, edge: .leading) }
                         .overlay(alignment: .leading) { DesktopPanelResizeHandle(model: model) }
                         // the opening motion (#6357): the spring slide, run
                         // on the panelOpen change by OpenMotion.panelTravel
                         .transition(panelOpening(OpenMotion.panelTravel(reduce: UIAccessibility.isReduceMotionEnabled), edge: .trailing))
                 }
                 // a group's panel docks in the same slot (GroupPanel.swift)
-                if docked, roomOpen, let room = selectedPanelRoom {
-                    AnyView(DesktopGroupPanel(room: room, docked: true))
-                        .frame(width: model.panelWidth)
+                if roomOpen, let room = selectedPanelRoom {
+                    AnyView(DesktopGroupPanel(room: room))
+                        .frame(width: panel)
+                        .background { DesktopColumnGround(fill: theme.app, line: theme.hairlineWeak, edge: .leading) }
                         .overlay(alignment: .leading) { DesktopPanelResizeHandle(model: model) }
                         .transition(panelOpening(OpenMotion.panelTravel(reduce: UIAccessibility.isReduceMotionEnabled), edge: .trailing))
                 }
@@ -620,24 +667,6 @@ struct DesktopShell: View {
             .blur(radius: model.computerWindow != nil ? 2 : 0)
             // Settings open: the window stays drawn behind the centred
             // modal, as the desktop's (2026-11-03 references).
-            if !docked, botOpen, let bot = selectedBot {
-                // Below 1024 the panel covers the leading edge (measured at
-                // 834: x 0, panel width), the chat still visible to its right.
-                Color.black.opacity(0.001)
-                    .onTapGesture { model.togglePanel() }
-                AnyView(BotPanel(bot: bot, docked: false))
-                    .frame(width: min(model.panelWidth, width))
-                    .frame(maxHeight: .infinity)
-                    .transition(panelOpening(OpenMotion.panelTravel(reduce: UIAccessibility.isReduceMotionEnabled), edge: .leading))
-            }
-            if !docked, roomOpen, let room = selectedPanelRoom {
-                Color.black.opacity(0.001)
-                    .onTapGesture { model.togglePanel() }
-                AnyView(DesktopGroupPanel(room: room, docked: false))
-                    .frame(width: min(model.panelWidth, width))
-                    .frame(maxHeight: .infinity)
-                    .transition(panelOpening(OpenMotion.panelTravel(reduce: UIAccessibility.isReduceMotionEnabled), edge: .leading))
-            }
             // the mode menu (#5529 / #5408, #6163): 280 px Custom + Effort,
             // beside the control that opened it. A tap outside closes it.
             if model.modelPickerOpen, let bot = selectedBot {
@@ -805,10 +834,21 @@ struct DesktopContent: View {
         } else {
             ZStack {
                 DesktopAppGlow()
-                if session.state.bots.isEmpty { DesktopEmptyMain() } else {
-                    Text("Pick a conversation in the sidebar.")
-                        .font(theme.font(13))
-                        .foregroundStyle(theme.inkSecondary)
+                if session.computerUnanswered, !session.hasKeptRoster {
+                    ComputerUnreachableState()
+                } else if session.state.bots.isEmpty {
+                    if session.status == .live {
+                        DesktopEmptyMain()
+                    } else {
+                        StatusBanner()
+                    }
+                } else {
+                    VStack(spacing: 10) {
+                        StatusBanner()
+                        Text("Pick a conversation in the sidebar.")
+                            .font(theme.font(13))
+                            .foregroundStyle(theme.inkSecondary)
+                    }
                 }
             }
         }
@@ -922,7 +962,7 @@ private struct DesktopShellRouting: ViewModifier {
                 session.consumePendingWidgetDestination()
                 Task { await openWidgetDestination(destination) }
             }
-            .sheet(item: $openedWidgetRoutine) { routine in
+            .themedSheet(item: $openedWidgetRoutine) { routine in
                 NavigationStack {
                     RoutineDetailView(routine: routine)
                         .environmentObject(session)
@@ -1129,7 +1169,9 @@ private struct DesktopShellRouting: ViewModifier {
     /// surfaces draw the desktop popover at the desktop's click point.
     private func applyParitySidebar(_ screen: IPadParityScreen) async {
         let bot = { (name: String) in session.state.bots.first { $0.name == name } }
-        let height = UIScreen.main.bounds.height
+        // the shell starts under the status bar
+        let height = UIScreen.main.bounds.height - (UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.keyWindow?.safeAreaInsets.top }.first ?? 0)
         switch screen {
         case .sidebarRowHover:
             model.hoveredRow = bot("Aurora")?.id
@@ -1214,7 +1256,7 @@ private struct DesktopShellPresenter: ViewModifier {
     @EnvironmentObject private var session: Session
 
     func body(content: Content) -> some View {
-        content.sheet(item: sheetModal) { modal in
+        content.themedSheet(item: sheetModal) { modal in
             AnyView(sheet(modal))
                 .environmentObject(session)
         }
@@ -1276,6 +1318,74 @@ private struct DesktopShellPresenter: ViewModifier {
     }
 }
 
+// MARK: - Side pane
+
+private struct DesktopShellKey: EnvironmentKey {
+    static let defaultValue: DesktopShellModel? = nil
+}
+
+extension EnvironmentValues {
+    /// The iPad's desktop shell around this view; nil on the phone's screens.
+    var desktopShell: DesktopShellModel? {
+        get { self[DesktopShellKey.self] }
+        set { self[DesktopShellKey.self] = newValue }
+    }
+}
+
+/// A column's sides; its ground runs up behind the status bar and down to
+/// the window's foot.
+private struct DesktopColumnClip: Shape {
+    func path(in rect: CGRect) -> Path { Path(rect.insetBy(dx: 0, dy: -200)) }
+}
+
+/// A column's ground and edge line behind the status bar, over its head.
+private struct DesktopColumnGround: View {
+    let fill: Color
+    let line: Color
+    let edge: HorizontalAlignment
+
+    var body: some View {
+        fill
+            .overlay(alignment: Alignment(horizontal: edge, vertical: .center)) { Rectangle().fill(line).frame(width: 1) }
+            .ignoresSafeArea(.container, edges: .top)
+    }
+}
+
+/// A page's own pane at the right (the Inspector, a routine, a rail) tells
+/// the shell its width, so the sidebar makes room for it.
+private struct DesktopSidePaneReport: ViewModifier {
+    @Environment(\.desktopShell) private var shell
+    /// Nil while the pane is closed or takes the content's place.
+    let width: CGFloat?
+    let close: () -> Void
+    @State private var id = UUID()
+
+    func body(content: Content) -> some View {
+        content
+            .onValueChange(of: width, initial: true) { report($0) }
+            .onDisappear { report(nil) }
+    }
+
+    private func report(_ width: CGFloat?) {
+        guard let shell else { return }
+        guard let width else {
+            // a page that leaves after the next one opened its own pane
+            guard shell.sidePane?.id == id else { return }
+            withAnimation(.easeOut(duration: 0.2)) { shell.sidePane = nil }
+            return
+        }
+        withAnimation(.easeOut(duration: 0.2)) {
+            shell.sidePane = DesktopShellModel.SidePane(id: id, width: width, close: close)
+        }
+    }
+}
+
+extension View {
+    func desktopSidePane(width: CGFloat?, close: @escaping () -> Void) -> some View {
+        modifier(DesktopSidePaneReport(width: width, close: close))
+    }
+}
+
 // MARK: - Panel edge
 
 /// The docked panel's resize handle (`app-resize-handle`, 12 pt across its
@@ -1315,7 +1425,7 @@ private struct DesktopPanelResizeHandle: View {
             .gesture(
                 DragGesture(minimumDistance: 2, coordinateSpace: .global)
                     .onChanged { value in
-                        let from = start ?? model.panelWidth
+                        let from = start ?? CGFloat(model.columns.pane)
                         if start == nil { start = from }
                         model.resizePanel(to: from - value.translation.width, save: false)
                     }

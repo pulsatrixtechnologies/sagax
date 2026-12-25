@@ -33,6 +33,7 @@ afterEach(async () => { await removeTempDir(dir); });
 
 function answer() {
   const host = {
+    confinedWrites: { settle: () => null },
     DATA_DIR, appendDecision, store, teamMemory: memory, teamMemoryCardSettled, teamMemoryLateAnswer,
     effectiveBotOwner: () => "owner-1",
     // the server's rule on an organization server: the bot owner's own memory

@@ -196,8 +196,8 @@ main{max-width:420px;padding:24px;text-align:center}h1{font-size:20px;margin:0 0
 [hidden]{display:none}
 </style></head><body><main>
 <section id="wait"><h1>Connexion en cours...</h1><p lang="en">Finishing sign-in...</p></section>
-<section id="ok" hidden><h1>Connexion réussie, vous pouvez revenir à Sagax.</h1><p lang="en">Signed in. You can return to Sagax.</p></section>
-<section id="fail" hidden><h1>La connexion n'a pas abouti.</h1><p>Revenez à Sagax pour voir pourquoi ou réessayer.</p><p lang="en">Sign-in did not finish. Return to Sagax to see why or try again.</p></section>
+<section id="ok" hidden><h1>Connexion réussie, tu peux revenir à Sagax.</h1><p lang="en">Signed in. You can return to Sagax.</p></section>
+<section id="fail" hidden><h1>La connexion n'a pas abouti.</h1><p>Reviens à Sagax pour voir pourquoi ou réessayer.</p><p lang="en">Sign-in did not finish. Return to Sagax to see why or try again.</p></section>
 <noscript><p>JavaScript est requis pour terminer la connexion. / JavaScript is required to finish signing in.</p></noscript>
 </main><script nonce="${nonce}">
 (function () {

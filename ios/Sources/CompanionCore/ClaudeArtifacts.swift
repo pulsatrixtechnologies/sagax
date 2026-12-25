@@ -58,8 +58,11 @@ public enum ClaudeArtifacts {
     }
 
     /// The bot message that asks for a copy under the person's own account.
-    public static func copyMessage(url: String) -> String {
-        "Publie une copie de \(url) depuis ton compte avec claude_artifact. Tu ne peux pas lire cette page (autre compte claude.ai) : publie depuis un fichier HTML de ton workspace (ou un collage), puis donne la nouvelle URL pour mettre à jour les références."
+    public static func copyMessage(url: String, french: Bool = CronDescribe.currentLanguage == .fr) -> String {
+        guard french else {
+            return "Publish a copy of \(url) from your account with claude_artifact. You cannot read that page from another claude.ai account: publish from an HTML file in your workspace (or a paste), then give the new URL so references can be updated."
+        }
+        return "Publie une copie de \(url) depuis ton compte avec claude_artifact. Tu ne peux pas lire cette page (autre compte claude.ai) : publie depuis un fichier HTML de ton workspace (ou un collage), puis donne la nouvelle URL pour mettre à jour les références."
     }
 
     /// Parses the server's ISO time (with or without fractions).

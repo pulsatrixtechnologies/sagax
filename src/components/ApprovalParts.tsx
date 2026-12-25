@@ -106,6 +106,87 @@ export function ApprovalHeading({
   );
 }
 
+/** A value this long, or written on several lines, gets lines of its own. */
+const LINE_VALUE_MAX = 80;
+
+/** The one-line head of a floating approval (Grok Bot, #9889): who asks, what
+ * and on what, so it can be answered from the line. A long content is bounded
+ * and scrolls, its line breaks kept; the chevron opens it whole in the card.
+ * Pressing the title brings the transcript's own card back on screen. */
+export function ApprovalLineHead({ title, who, summary, risk, command, tool, facts, notes, aside, onJump }: {
+  title: ReactNode;
+  who?: string;
+  summary?: string;
+  risk?: ApprovalRisk;
+  /** what runs, whole */
+  command?: string;
+  /** the tool's own name, as the card names it */
+  tool?: string;
+  /** the arguments, each with its name */
+  facts?: ReadonlyArray<readonly [{ text: string; known: boolean }, string]>;
+  /** why it waits (a held note, the person's rule), the proposal, the details */
+  notes?: ReactNode;
+  aside?: ReactNode;
+  onJump: () => void;
+}) {
+  const line = summary?.trim();
+  // overlay scrollbars hide at rest: the last line fades while more waits below
+  const contentRef = useRef<HTMLDivElement>(null);
+  const [more, setMore] = useState(false);
+  useLayoutEffect(() => {
+    const node = contentRef.current;
+    if (!node) return;
+    const read = () => setMore(node.scrollTop + node.clientHeight < node.scrollHeight - 1);
+    read();
+    node.addEventListener("scroll", read, { passive: true });
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(read) : null;
+    observer?.observe(node);
+    return () => {
+      node.removeEventListener("scroll", read);
+      observer?.disconnect();
+    };
+  });
+  return (
+    <div className="flex min-w-0 items-start gap-2" data-approval-line-head="">
+      <span aria-hidden="true" className="flex h-5 shrink-0 items-center text-accent-text">
+        <ShieldCheck size={15} />
+      </span>
+      <div className="min-w-0 flex-1 text-[13px] leading-5 text-ink-secondary">
+        {/* the button lies under the words, so a record named in the title
+            stays a chip of its own (CardRecordBoundary) */}
+        <div className="relative min-w-0">
+          <button type="button" data-approval-reminder="" onClick={onJump} aria-label={t("approval.card.reviewPending")} title={t("approval.card.reviewPending")}
+            className="absolute inset-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus" />
+          <span className="pointer-events-none relative block min-w-0 break-words">
+            {risk && <><RiskChip risk={risk} /> </>}
+            {who && <span>{who} · </span>}
+            <span dir="auto" className="font-semibold text-ink" data-approval-title="">{title}</span>
+          </span>
+        </div>
+        {Boolean(line || command || tool || facts?.length) && (
+          <div ref={contentRef} data-more={more ? "below" : undefined} className="menu-scroll max-h-[min(7.5rem,18dvh)] min-w-0 overflow-y-auto overscroll-contain break-words" data-approval-line-content="">
+            {line && <div data-approval-summary="">{line}<CardRecordRefs text={line} /></div>}
+            {command && <code className="block min-w-0 whitespace-pre-wrap break-all font-mono text-[12px]" data-approval-command="">{command}</code>}
+            {command && <CardRecordRefs text={command} className="flex flex-wrap items-center gap-1" />}
+            {tool && (
+              <span data-approval-line-tool="" className="me-2.5">
+                <span className="text-ink-tertiary">{t("approval.line.factName", { name: t("approval.details.tool") })}</span> <span className="break-all font-mono text-[12px]">{tool}</span>{" "}
+              </span>
+            )}
+            {facts?.map(([name, value]) => (
+              <span key={name.text} data-approval-fact="" className={value.includes("\n") || value.length > LINE_VALUE_MAX ? "block whitespace-pre-wrap" : "me-2.5"}>
+                <span className="text-ink-tertiary">{t("approval.line.factName", { name: name.known ? name.text : name.text.charAt(0).toLocaleUpperCase() + name.text.slice(1) })}</span> {value}<CardRecordRefs text={value} />{" "}
+              </span>
+            ))}
+          </div>
+        )}
+        {notes}
+      </div>
+      {aside && <div className="-my-0.5 flex shrink-0 items-center gap-0.5">{aside}</div>}
+    </div>
+  );
+}
+
 const JSON_TOKEN = /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)/g;
 
 /** Pretty JSON with keys, strings, numbers and literals colored. Plain

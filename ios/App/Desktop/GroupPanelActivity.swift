@@ -158,7 +158,6 @@ struct GroupPanelTasks: View {
     @EnvironmentObject private var model: DesktopShellModel
     let room: Room
     let ownBots: [Bot]
-    let docked: Bool
 
     private struct Opened: Identifiable { let id: String }
 
@@ -197,7 +196,7 @@ struct GroupPanelTasks: View {
             guard let id = note.object as? String, ownBots.contains(where: { $0.id == id }) else { return }
             Task { await reload() }
         }
-        .sheet(item: $opened) { open in
+        .themedSheet(item: $opened) { open in
             NavigationStack {
                 if let task = tasks?.first(where: { $0.id == open.id }) {
                     BotTaskDetailView(
@@ -356,7 +355,6 @@ struct GroupPanelTasks: View {
     }
 
     private func openThread(_ id: String) {
-        if !docked { model.togglePanel() }
         session.openChat(threadId: id)
     }
 

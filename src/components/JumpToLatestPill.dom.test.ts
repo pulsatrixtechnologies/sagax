@@ -4,6 +4,9 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
+import { jumpLatest } from "@/lib/jump-appearance";
+import { positions } from "@/lib/compact-positions";
+import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import { JumpToLatestPill } from "./JumpToLatestPill";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -57,6 +60,40 @@ describe("JumpToLatestPill", () => {
     const pill = document.querySelector<HTMLButtonElement>("[data-jump-pill]")!;
     return { pill, onClick };
   };
+
+  describe("in the grok layout (#9901)", () => {
+    beforeEach(() => interfaceLayoutChoice.set("grok"));
+    afterEach(() => {
+      interfaceLayoutChoice.set("sagax");
+      localStorage.clear();
+    });
+
+    it("is a neutral round button with no label, still named", async () => {
+      const { pill, onClick } = await mount(null);
+      expect(pill.textContent).toBe("");
+      expect(pill.getAttribute("aria-label")).toBe("Jump to latest messages");
+      expect(pill.title).toBe("Jump to latest");
+      expect(pill.className).toContain("size-8");
+      expect(pill.className).toContain("bg-raised");
+      expect(pill.className).not.toContain("jump-pill-bot");
+      await act(async () => pill.click());
+      expect(onClick).toHaveBeenCalled();
+    });
+
+    it("stays neutral in a room", async () => {
+      const { pill } = await mount(null, true);
+      expect(pill.className).toContain("bg-raised");
+    });
+
+    it("sits where Customize put it, or leaves", async () => {
+      positions.jumpLatest.set("end");
+      expect((await mount(null)).pill.className).toContain("right-4");
+      await act(async () => positions.jumpLatest.set("start"));
+      expect(document.querySelector("[data-jump-pill]")?.className).toContain("left-4");
+      await act(async () => jumpLatest.set("off"));
+      expect(document.querySelector("[data-jump-pill]")).toBeNull();
+    });
+  });
 
   it("stays centered and jumps when nothing is under it", async () => {
     const { pill, onClick } = await mount(null);

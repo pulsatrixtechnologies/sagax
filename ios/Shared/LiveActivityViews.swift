@@ -23,7 +23,7 @@ struct BotActivityTitleText: View {
         case .working: Text("\(name) is working")
         case .answered: Text("\(name): answered")
         case .done: Text("\(name) is done")
-        case .confidential: Text(verbatim: ConfidentialRedaction.placeholder)
+        case .confidential: Text(verbatim: ServerText.localized(ConfidentialRedaction.placeholder))
         }
     }
 }

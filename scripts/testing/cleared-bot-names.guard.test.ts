@@ -5,6 +5,7 @@
 // the truncated SHA-256 of its lower-cased word, like
 // scripts/npm-package-terms.mjs, never in clear.
 import { execFileSync } from "node:child_process";
+import { hostTimeout } from "../../server/testing/host-timeout.ts";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -16,7 +17,7 @@ const CLEARED = new Set(["6236954eb0980f3a", "f3a5ba05f3002a12"]);
 const SKIPPED = /(?:^|\/)(?:third_party|node_modules)\/|^pnpm-lock\.yaml$|\.(?:png|jpe?g|gif|webp|ico|icns|woff2?|ttf|otf|wasm|zip|gz|mp[34]|mov|pdf|bin|onnx|gguf|p8)$/i;
 const digest = (word: string) => createHash("sha256").update(word.normalize("NFKC").toLowerCase()).digest("hex").slice(0, 16);
 
-it("a bot name cleared from the repository never comes back, in any tracked file", () => {
+it("a bot name cleared from the repository never comes back, in any tracked file", { timeout: hostTimeout(120_000) }, () => {
   const files = execFileSync("git", ["ls-files", "-z"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter((file) => file && !SKIPPED.test(file));
   const seen = new Map<string, boolean>();
   const cleared = (word: string) => {

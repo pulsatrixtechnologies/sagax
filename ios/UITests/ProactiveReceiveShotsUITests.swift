@@ -87,7 +87,7 @@ final class ProactiveReceiveShotsUITests: XCTestCase {
         let apps = app.buttons["home-apps"]
         XCTAssertTrue(apps.waitForExistence(timeout: 20))
         apps.tap()
-        let settings = app.buttons["account-menu.settings"]
+        let settings = app.menuRow("account-menu.settings")
         if !settings.waitForExistence(timeout: 3) { apps.tap() }
         XCTAssertTrue(settings.waitForExistence(timeout: 5))
         settings.tap()

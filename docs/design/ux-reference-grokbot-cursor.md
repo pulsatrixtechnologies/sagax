@@ -250,6 +250,11 @@ bot, bouton rond « … ». Le + du compositeur ouvre un menu flottant (phototh�
 fichier, note vocale, puis les commandes de la conversation). La capsule du compositeur
 reste au-dessus du clavier, coins pleins.
 
+Dans le layout Grok Bot (#9901), le retour au dernier message est un bouton rond
+neutre de 32 px (44 au toucher), sans libellé, au centre au-dessus du
+compositeur ; le mode Personnaliser le place à gauche, au centre, à droite ou le
+masque. Les autres layouts gardent la pastille à la couleur du bot.
+
 ### 2.3 Panneau du bot
 
 **Bureau.** Panneau à droite, même fond que la conversation, séparé par un simple
@@ -1188,6 +1193,19 @@ d'abord » en tête puis cartes et portefeuilles dans une liste.
   repliés : chaque veille avec sa cadence, son interrupteur et les outils en lecture
   qu'elle utilise, en mots (le nom d'outil reste dans l'infobulle). Le oui garde les
   interrupteurs tels quels. Répondue, elle se replie en une rangée discrète.
+
+Dans le layout Grok Bot (bureau et web, #9889), la copie qui flotte au-dessus du
+compositeur quand la carte du fil est sortie de l'écran est une seule ligne
+compacte, pas plus large qu'une bulle, par-dessus le fil : qui demande, quoi, sur
+quoi, avec les trois réponses, toujours visibles sans défiler. L'outil est nommé
+sur la ligne et les détails techniques s'y ouvrent d'un appui, comme sur la
+carte ; un long contenu y est borné, sauts de ligne gardés, et défile seul. Un
+chevron l'ouvre en carte complète, son titre ramène à la carte du fil, et le mode Personnaliser la place à gauche, à droite
+ou la masque : masquée, la carte entière reprend sa place, on peut toujours
+répondre. Les réponses restent sur la ligne pour les outils, les compétences, les
+routines, les profils et les configurations d'équipe. Une demande à lire en entier
+s'ouvre en carte, demande affichée, au premier appui. Une règle d'approbation, un
+lot de compétences et un brouillon X gardent la carte entière.
 
 ### 2.11 Utilisation
 

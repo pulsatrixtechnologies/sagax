@@ -13,6 +13,11 @@ import { t } from "@/lib/i18n";
 import { CTA_DEFAULT } from "@/lib/voice-cta";
 import { cn } from "@/lib/cn";
 import { placeJumpPill, type JumpPillPlace } from "@/lib/jump-pill-place";
+import { useInterfaceLayout } from "@/lib/interface-layout";
+import { usePiecePosition } from "./ui-customize/UiCustomizeMode";
+
+/** How far from the pane's side the button sits when Customize puts it there (left-4, right-4). */
+const HOME_INSET = 16;
 
 const PENDING_CARD = ':is([data-inline-approval], [data-ask-card="pending"], [data-proposal-card])';
 const AVOID = `[data-jump-pill-avoid], ${PENDING_CARD} :is(button, input, select, textarea, a, label, summary)`;
@@ -54,6 +59,10 @@ export function JumpToLatestPill({
   scrollRef: RefObject<HTMLElement | null>;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
+  // Grok Bot (#9901): a neutral round button, where Customize put it
+  const round = useInterfaceLayout().jumpToLatest === "round";
+  const chosen = usePiecePosition("jumpLatest");
+  const home = round ? chosen : "center";
   const [place, setPlace] = useState<JumpPillPlace>({ mode: "center" });
   const [floor, setFloor] = useState(0);
 
@@ -82,7 +91,9 @@ export function JumpToLatestPill({
       const paneBox = pane.getBoundingClientRect();
       const box = pill.getBoundingClientRect();
       const width = pill.offsetWidth || box.width;
-      const left = paneBox.left + paneBox.width / 2 - width / 2;
+      const left = home === "start" ? paneBox.left + HOME_INSET
+        : home === "end" ? paneBox.right - HOME_INSET - width
+          : paneBox.left + paneBox.width / 2 - width / 2;
       const view = scroller.getBoundingClientRect();
       const obstacles = [...chips]
         .map((node) => node.getBoundingClientRect())
@@ -117,8 +128,9 @@ export function JumpToLatestPill({
       window.removeEventListener("resize", schedule);
       mutations?.disconnect();
     };
-  }, [scrollRef, bottom, floor]);
+  }, [scrollRef, bottom, floor, home]);
 
+  if (home === "hidden") return null;
   return (
     <button
       ref={ref}
@@ -128,17 +140,18 @@ export function JumpToLatestPill({
       data-jump-pill={place.mode}
       aria-hidden={place.mode === "hidden" || undefined}
       tabIndex={place.mode === "hidden" ? -1 : undefined}
+      title={round ? t("chat.jumpToLatest") : undefined}
       className={cn(
-        "animate-pop-in absolute z-[2] flex items-center gap-1.5 rounded-full border border-hairline/40 px-3 py-1.5 text-[12.5px] shadow-lg",
-        room
-          ? `${CTA_DEFAULT} active:brightness-95`
-          : "jump-pill-bot",
-        place.mode === "beside" ? "" : "left-1/2 -translate-x-1/2",
+        "animate-pop-in absolute z-[2] flex items-center rounded-full border",
+        round
+          ? "size-8 touch:size-11 justify-center border-hairline bg-raised text-ink shadow-md hover:bg-raised-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          : cn("gap-1.5 border-hairline/40 px-3 py-1.5 text-[12.5px] shadow-lg", room ? `${CTA_DEFAULT} active:brightness-95` : "jump-pill-bot"),
+        place.mode === "beside" ? "" : home === "start" ? "left-4" : home === "end" ? "right-4" : "left-1/2 -translate-x-1/2",
         place.mode === "hidden" && "invisible",
       )}
       style={{ bottom: Math.max(bottom, floor), ...(place.mode === "beside" ? { left: place.left } : {}) }}
     >
-      <ArrowDown size={13} /> {t("chat.jumpToLatest")}
+      {round ? <ArrowDown size={16} aria-hidden="true" /> : <><ArrowDown size={13} /> {t("chat.jumpToLatest")}</>}
     </button>
   );
 }

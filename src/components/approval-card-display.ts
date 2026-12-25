@@ -64,6 +64,15 @@ export function toolLabel(tool?: string, input?: string, hints?: ToolHints): str
     stage_skill: "approval.tool.enableSkill",
     update_skill: "approval.tool.updateSkill",
     update_profile: "approval.tool.updateProfile",
+    memory_update: "approval.tool.writeMemory",
+    memory_log: "approval.tool.writeMemory",
+    memory_record_add: "approval.tool.writeMemory",
+    save_team_memory: "approval.tool.writeMemory",
+    group_memory_update: "approval.tool.writeMemory",
+    rules_update: "approval.tool.changeRules",
+    docs_update: "approval.tool.changeDocs",
+    rename_thread: "approval.tool.renameConversation",
+    add_mcp_server: "approval.tool.installService",
     propose_rule: "approval.tool.propose_rule",
     // An ACP driver can know the protocol's toolCall kind but not the
     // tool's name, and sends the kind as the card's tool

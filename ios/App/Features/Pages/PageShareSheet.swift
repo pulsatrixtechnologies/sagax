@@ -238,7 +238,7 @@ struct PageShareSheet: View {
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 10) {
                         Button(String(localized: "Publish for anyone with the link")) { choose(.link) }
-                            .buttonStyle(.borderedProminent)
+                            .buttonStyle(.themedProminent)
                             .accessibilityIdentifier("page-share-confirm-link")
                         Button(String(localized: "Cancel")) { pendingLink = false }
                             .buttonStyle(.bordered)

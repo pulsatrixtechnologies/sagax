@@ -112,7 +112,7 @@ const STRINGS = {
   fr: {
     loading: "Ouverture de Sagax…",
     errorTitle: "Sagax n'a pas pu s'ouvrir",
-    errorBody: "La page de Sagax ne répond pas encore. Si une mise à jour vient de s'installer, attendez qu'elle se termine, puis réessayez.",
+    errorBody: "La page de Sagax ne répond pas encore. Si une mise à jour vient de s'installer, attends qu'elle se termine, puis réessaie.",
     retry: "Réessayer",
   },
   en: {

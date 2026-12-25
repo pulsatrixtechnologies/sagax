@@ -129,7 +129,7 @@ export function createMcpServersHost(deps: McpServersHostDeps) {
       const offFor = health.offFor(server.name);
       return offFor.length ? { ...server, offFor } : server;
     },
-    botAdd: (current: Record<string, unknown>, body: unknown, botId: string): BotMcpServerAdd => addBotMcpServer(current, body, botId, deps.dataDir, deps.boxed()),
+    botAdd: (current: Record<string, unknown>, body: unknown, botId: string, check?: true): BotMcpServerAdd => addBotMcpServer(current, body, botId, deps.dataDir, deps.boxed(), check),
     botDeleted(botId: string): void {
       const before = deps.cfg().mcpServers;
       const next = withoutBotMcpServers(before, botId);

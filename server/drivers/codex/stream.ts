@@ -102,6 +102,8 @@ s.handleNotification = (msg: any) => {
     }
     case "item/started": {
       const item = p.item ?? {};
+      // an approval of a change names only this item (tools.ts)
+      if (item.type === "fileChange" && typeof item.id === "string") (s.fileChanges ??= new Map()).set(item.id, item.changes);
       // call_tool on a searched server reads as the tool it runs.
       const runs = item.type === "mcpToolCall" && item.tool === CALL_TOOL && typeof item.server === "string" && s.directoryMounts.has(item.server)
         ? directoryCallTarget(CALL_TOOL, item.arguments) : undefined;

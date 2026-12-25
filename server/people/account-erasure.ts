@@ -90,6 +90,7 @@ export interface PersonStores {
   artifacts: Forgets;
   ownerApprovals: Forgets;
   customRules: Forgets;
+  confinedWrites: { forget(botIds: ReadonlySet<string>, threadIds: ReadonlySet<string>): void };
   botEvents: Forgets;
   botWizard: Forgets & { remove(botId: string): void };
   appAttest: { removePerson(person: string): void };
@@ -357,6 +358,9 @@ export const PERSON_PLACES: readonly PersonPlace[] = [
       }
     },
   },
+  // what a turn an email or a text woke asked to write for later, still waiting on its card: with their bots and their
+  // conversations, on other people's bots too
+  { id: "confined-writes", path: "confined-writes.json", erase: (person, stores) => stores.confinedWrites.forget(person.ownedBotIds, person.threadIds) },
   {
     id: "auto-memory",
     path: "claude-auto-memory/<hash of bot and person>/",

@@ -28,6 +28,7 @@ const LEDGER: Record<string, string> = {
   "business/server/qa-inbound-call-harness.ts": "nothing",
   "server/achievements/achievements.ts": "deletion",
   "server/agent-api/host.ts": "bot",
+  "server/approvals/confined-writes.ts": "confined-writes",
   "server/approvals/owner-approval-store.ts": "owner-approvals",
   "server/artifacts/artifacts.ts": "artifacts",
   "server/atomic.ts": "nothing",

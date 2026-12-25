@@ -84,6 +84,27 @@ describe("what a confined turn wants to write", () => {
     expect(s.yes).not.toHaveBeenCalled();
   });
 
+  it("account deletion drops what waits for the person's bots and in their conversations, never what waits elsewhere", async () => {
+    const s = setup();
+    s.writes.ask(from, request("Theirs, by its conversation"));
+    s.writes.ask({ botId: "theirs", threadId: "shared" }, request("Theirs, by its bot"));
+    s.writes.ask({ botId: "other", threadId: "others" }, request("Another person's"));
+    const saved = () => (JSON.parse(readFileSync(s.file, "utf8")).rows as Array<{ botId: string; threadId: string }>).map((row) => `${row.botId} ${row.threadId}`);
+    expect(saved()).toEqual(["b mail", "theirs shared", "other others"]);
+    s.writes.forget(new Set(["theirs"]), new Set(["mail"]));
+    expect(saved()).toEqual(["other others"]);
+    expect(readFileSync(s.file, "utf8")).not.toContain("Theirs");
+    // a card of theirs that a shared place still shows carries nothing out
+    expect(await s.writes.settle("shared", s.rows[1].card.requestId, "allow")).toMatchObject({ status: 409 });
+    expect(s.yes).not.toHaveBeenCalled();
+    // read again from the file, as after a restart; the other person's yes still works
+    const again = setup({}, s.dir, s.rows);
+    expect(await again.writes.settle("others", s.rows[2].card.requestId, "allow")).toMatchObject({ status: 200 });
+    expect(again.yes).toHaveBeenCalledTimes(1);
+    again.writes.forget(new Set(), new Set());
+    expect(saved(), "an account already erased: nothing left to find").toEqual([]);
+  });
+
   it("a yes that could not be carried out leaves the card open, and says why", async () => {
     const s = setup();
     s.writes.ask(from, request("One"));

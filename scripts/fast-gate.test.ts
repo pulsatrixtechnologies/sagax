@@ -701,6 +701,8 @@ describe("fast-gate.sh", () => {
   // signal. A check past FAST_GATE_CHECK_TIMEOUT seconds is stopped for
   // good (its whole process group), the gate names it and how long it ran,
   // and the gate is red. A check under the limit runs as before.
+  // The limit is 5 s, not 1: the fake type check sleeps 0.4 s, and its process
+  // startup sometimes runs past a 1 s limit on a loaded machine (#10645 review).
   it("stops a check past FAST_GATE_CHECK_TIMEOUT, names it, and fails the gate", () => {
     write(".fake-bin/terms", "#!/bin/sh\ntrap '' TERM\nsleep 30\ntouch \"$FAKE_DIR/survived\"\n", 0o755);
     write("src/a.ts", "export const a = 2;\n");
@@ -708,12 +710,12 @@ describe("fast-gate.sh", () => {
     for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !k.startsWith("GIT_") && !k.startsWith("FAST_GATE")) env[k] = v;
     env.PATH = `${fakeBin}:${env.PATH}`;
     env.FAST_GATE_LOG_DIR = join(repo, ".gate-logs");
-    env.FAST_GATE_CHECK_TIMEOUT = "1";
+    env.FAST_GATE_CHECK_TIMEOUT = "5";
     const r = spawnSync("bash", [SCRIPT, "--base", "main", "--only", "terms,typecheck"], { cwd: repo, encoding: "utf8", env, timeout: 30_000 });
     const out = `${r.stdout}${r.stderr}`;
     expect(r.status, out).toBe(1);
-    expect(out).toContain("fast-gate: terms exceeded its 1 s time limit");
-    expect(out).toMatch(/TIME\s+terms\s+\d+s\s+\(exceeded its 1s limit and was stopped/);
+    expect(out).toContain("fast-gate: terms exceeded its 5 s time limit");
+    expect(out).toMatch(/TIME\s+terms\s+\d+s\s+\(exceeded its 5s limit and was stopped/);
     expect(out).toMatch(/ok\s+typecheck/);
     expect(out).toContain("fast-gate: red: terms");
     // stopped for good: the sleep, which ignores the terminate signal, is gone

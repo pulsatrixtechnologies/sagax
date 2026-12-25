@@ -20,7 +20,7 @@
 //      each key this page has not changed meanwhile, and tells the modules
 //      with a `storage` event for that key so they read it again.
 // Anywhere else the server answers 404 and nothing here runs.
-import { mergeUiLayout, UI_LAYOUT_KEY } from "../../shared/ui-layout";
+import { markContext, mergeUiLayout, UI_LAYOUT_KEY } from "../../shared/ui-layout";
 import { DEVICE_PREFERENCE_KEYS } from "../../shared/settings-actions";
 import { applyInterfacePresetRequest } from "./interface-presets";
 import { rememberChosenSkin } from "./skin-families";
@@ -258,6 +258,17 @@ export function announceServerPreferences(frame: { preferences?: unknown; update
   window.dispatchEvent(new CustomEvent(PREFERENCES_EVENT, { detail: frame }));
 }
 
+/** A bot writes the layout with current code: it says it knows the context,
+ * so its reset and its explicit hidden list stand as written, and not as an
+ * older app's save (#10518 C). `local` is what this page holds. */
+function markedLayout(value: string, local: string | null): string {
+  try {
+    return JSON.stringify(markContext(JSON.parse(value) as Record<string, unknown>, local ? JSON.parse(local) : undefined));
+  } catch {
+    return value;
+  }
+}
+
 /** A bot set one of the person's preferences (sagax_settings,
  * DEVICE_PREFERENCE_KEYS): written here, announced as another tab's write,
  * and on an organization server saved by the watcher like a change by hand. */
@@ -267,7 +278,8 @@ export function applyBotPreference(key: string, value: string): void {
   // a stored key; the presets module writes the preset's own settings.
   if (applyInterfacePresetRequest(key, value)) return;
   try {
-    const next = key === UI_LAYOUT_KEY ? mergeUiLayout(window.localStorage.getItem(key), value) : value;
+    const local = key === UI_LAYOUT_KEY ? window.localStorage.getItem(key) : null;
+    const next = key === UI_LAYOUT_KEY ? mergeUiLayout(local, markedLayout(value, local)) : value;
     window.localStorage.setItem(key, next);
     if (key === "omb-skin") rememberChosenSkin(next, window.localStorage);
   } catch {

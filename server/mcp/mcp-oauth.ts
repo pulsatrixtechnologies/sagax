@@ -1190,7 +1190,7 @@ async function discoverSignInViaToolCall(
 ): Promise<DiscoveredAuth | null> {
   const client = new RemoteMcpClient(
     { ...server, headers: { ...server.headers } },
-    { fetch: fetcher },
+    { fetch: (input, init) => guardedFetch(input, init ?? {}, fetcher) },
   );
   try {
     const bound = AbortSignal.any([signal, AbortSignal.timeout(5_000)]);

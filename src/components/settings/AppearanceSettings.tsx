@@ -65,7 +65,7 @@ import { setShowRoutinesBadge, useShowRoutinesBadge } from "@/lib/routines-badge
 import { contrastChoice, CONTRAST_CHOICES, MOTION_CHOICES, motionChoice, standardContrast, standardTextSize, TEXT_SIZE_CHOICES, textSizeChoice } from "@/lib/accessibility-preferences";
 import { useDotsWorn } from "@/lib/dots-appearance";
 import { DotsContrastRow, DotsTextSizeRow } from "./DotsAppearanceRows";
-import { BOT_HOTKEY_MODIFIERS, botHotkeyModifierChoice, botHotkeysChoice, hardwareAccelerationChoice, hasDesktopShellPreferences, spellcheckChoice, menuBarIconChoice, usageMenuBarChoice } from "@/lib/desktop-shell-preferences";
+import { BOT_HOTKEY_MODIFIERS, botHotkeyModifierChoice, botHotkeysChoice, hardwareAccelerationChoice, hasDesktopShellPreferences, openProgramsChoice, spellcheckChoice, menuBarIconChoice, usageMenuBarChoice } from "@/lib/desktop-shell-preferences";
 import { ChoiceTiles } from "./ChoiceTiles";
 import { CompactRow, DescribedRow, PillSelect, SettingsGroup, Switch } from "../SettingsPrimitives";
 import { SidebarHiddenSettings } from "../SidebarHiddenSettings";
@@ -673,6 +673,18 @@ export function HardwareAccelerationRow() {
   return (
     <DescribedRow label={t("settings.hardwareAcceleration.title")} description={t("settings.hardwareAcceleration.note")} rowId="hardwareAcceleration">
       <Switch checked={acceleration} aria-label={t("settings.hardwareAcceleration.title")} onClick={() => hardwareAccelerationChoice.set(acceleration ? "false" : "true")} />
+    </DescribedRow>
+  );
+}
+
+/** A program, a script or a shortcut a message names, opened from its link:
+ * Permissions > This computer. The desktop shell reads it at each click. */
+export function OpenProgramsRow() {
+  const programs = openProgramsChoice.use() === "true";
+  if (!hasDesktopShellPreferences()) return null;
+  return (
+    <DescribedRow label={t("settings.openPrograms.title")} description={t("settings.openPrograms.note")} rowId="openPrograms">
+      <Switch checked={programs} aria-label={t("settings.openPrograms.title")} onClick={() => openProgramsChoice.set(programs ? "false" : "true")} />
     </DescribedRow>
   );
 }

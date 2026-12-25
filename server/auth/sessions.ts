@@ -14,6 +14,8 @@ import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readFileSync, un
 import { dirname } from "node:path";
 import { z } from "zod";
 import { writeFileAtomic } from "../atomic.ts";
+import type { ApplicationGrant } from "./application-access.ts";
+import { sessionSchema, type SessionRecord } from "./session-record.ts";
 
 export type Scope = "admin" | "client";
 export const SCOPES: readonly Scope[] = ["admin", "client"];
@@ -81,61 +83,6 @@ export const EXCHANGE_REPLAY_MS = 60_000;
 export const MAX_STREAM_TICKETS_PER_SESSION = 5;
 const LAST_SEEN_WRITE_INTERVAL_MS = 60_000;
 
-const scopeSchema = z.enum(["admin", "client"]);
-
-const sessionSchema = z.object({
-  id: z.string().min(1),
-  tokenHash: z.string().length(64),
-  label: z.string().max(80),
-  pairingName: z.string().max(80).optional(),
-  scopes: z.array(scopeSchema).min(1),
-  createdAt: z.number(),
-  lastSeenAt: z.number(),
-  expiresAt: z.number(),
-  /** Set when the session came from an account sign-in rather than a code. */
-  userId: z.string().max(256).optional(),
-  email: z.string().max(320).optional(),
-  /** Set only by the internal verified-portal issuance path, never by email or pairing input. */
-  membershipAuthority: z.literal("portal").optional(),
-  /** The person this session acts as (server/auth/principals.ts). */
-  principalId: z.string().max(64).optional(),
-  /** Set when the session came from an OpenID Connect sign-in
-   * (server/auth/oidc-login.ts): the provider account and the role claim it
-   * carried. Its membership is the provider's, not the email sign-in list. */
-  idp: z.object({
-    iss: z.string().max(2048),
-    sub: z.string().max(255),
-    role: z.string().max(40).optional(),
-    /** The identity provider grant this session lives on
-     * (server/auth/idp-session.ts): refreshed on use, revoked with the session. */
-    grantRef: z.string().max(64).optional(),
-  }).optional(),
-  /** A browser sign-in (PairingCode `browser`): accepted only as its browser's cookie, never as a bearer token. */
-  cookieOnly: z.literal(true).optional(),
-  /** Whose OMB Cloud a browser sign-in signed in to (its PairingCode `owner`). */
-  owner: z.string().max(254).optional(),
-  /** A bot-act copy. Memory only: persist and load drop it, and renew never
-   * extends it. A file that still contains one is ignored. */
-  ephemeral: z.literal(true).optional(),
-  /** When the person last proved themselves interactively for this session:
-   * the verified, recent `auth_time` of an OpenID Connect sign-in
-   * (2026-10-18; from `auth_time` since 2026-10-19). Never set by an email
-   * code (a bot reading the mailbox can type it), a pairing code, an invite
-   * link, a bot-act copy, an act-as session or a renewal: those prove a
-   * credential, not the person at the keyboard. The "sign-in younger than 15 minutes" gates read this, never
-   * `createdAt` (server/auth/recent-sign-in.ts). */
-  authAt: z.number().optional(),
-  /** #4940: an act-as session opened for the member API names who writes
-   * through it, for the change history (server/history-writer.ts): the
-   * person in the console, or an AI client by MCP with its client name.
-   * Act-as sessions live in memory only. */
-  writer: z.object({
-    kind: z.enum(["person", "agent"]),
-    via: z.enum(["console", "mcp"]),
-    client: z.string().max(120).optional(),
-  }).optional(),
-});
-
 /** Why a session stopped authenticating, as the 401 `code` a client reads
  * (2026-10-20). `session_unknown` (no trace of the token) is the only one a
  * client may retry: a server just restarted from an older copy, a request
@@ -161,11 +108,14 @@ type EndedSession = z.infer<typeof endedSchema>;
 const fileSchema = z.object({
   version: z.literal(1),
   sessions: z.array(sessionSchema),
+  // #9826: kept apart, so a version that does not know what narrows them
+  // never reads one as a full session. A damaged list is dropped.
+  applications: z.array(sessionSchema.required({ application: true })).optional().catch(undefined),
   // Older files have none; a damaged list is dropped, never the sessions.
   ended: z.array(endedSchema).max(ENDED_SESSION_MEMORY_MAX * 2).optional().catch(undefined),
 });
 
-export type SessionRecord = z.infer<typeof sessionSchema>;
+export type { SessionRecord };
 
 /** What the UI may see: never the hash. */
 export interface PublicSession {
@@ -181,6 +131,8 @@ export interface PublicSession {
   principalId?: string;
   /** Whose OMB Cloud a browser sign-in signed in to. */
   owner?: string;
+  /** An application's credential: the space and the actions it was given. */
+  application?: ApplicationGrant;
 }
 
 export interface PairingCode {
@@ -290,6 +242,7 @@ function publicSession(record: SessionRecord): PublicSession {
   if (record.email) view.email = record.email;
   if (record.principalId) view.principalId = record.principalId;
   if (record.owner) view.owner = record.owner;
+  if (record.application) view.application = structuredClone(record.application);
   return view;
 }
 
@@ -385,7 +338,7 @@ export class SessionRegistry {
     // Dropped here (account sessions after an unclean stop) are not
     // remembered as ended: they read as unknown, which clients retry.
     const dropped: SessionRecord[] = [];
-    this.sessions = parsed.data.sessions.filter((session) => {
+    this.sessions = [...parsed.data.sessions, ...(parsed.data.applications ?? [])].filter((session) => {
       if (session.ephemeral) return false;
       if (restoreAccounts || (session.email === undefined && session.userId === undefined && session.idp === undefined)) return true;
       if (!restoreProviderSessions || !providerOnly(session)) {
@@ -470,11 +423,12 @@ export class SessionRegistry {
     if (this.closed) throw new Error("Session registry is closed.");
     const dir = dirname(this.options.file);
     mkdirSync(dir, { recursive: true, mode: 0o700 });
-    const sessions = this.sessions.filter((session) => !session.ephemeral);
+    const sessions = this.sessions.filter((session) => !session.ephemeral && !session.application);
+    const applications = this.sessions.filter((session) => session.application);
     const now = this.now();
     const ended = [...this.ended.values()].filter((entry) => now - entry.at < ENDED_SESSION_MEMORY_MS);
     try {
-      writeFileAtomic(this.options.file, JSON.stringify({ version: 1, sessions, ...(ended.length ? { ended } : {}) }, null, 2) + "\n", { mode: 0o600 });
+      writeFileAtomic(this.options.file, JSON.stringify({ version: 1, sessions, ...(applications.length ? { applications } : {}), ...(ended.length ? { ended } : {}) }, null, 2) + "\n", { mode: 0o600 });
       this.syncDirectory();
     } catch (error) {
       this.markUnsynced();
@@ -759,6 +713,36 @@ export class SessionRegistry {
     return { token, session: publicSession(record) };
   }
 
+  /** #9826: a credential for an application this person authorized. `from` is
+   * the session that authorized it: like a device paired from that session,
+   * it ends with the person's account or sign-in, and holds no grant or
+   * interactive sign-in of its own. */
+  issueApplication(input: { name: string; principalId: string; grant: ApplicationGrant; from?: Readonly<SessionRecord> }): { token: string; session: PublicSession } {
+    this.refusePersonal(["client"]);
+    this.prune();
+    const now = this.now();
+    const token = `sgx_sess_${randomBytes(32).toString("base64url")}`;
+    const record: SessionRecord = {
+      id: randomUUID(),
+      tokenHash: sha256(token),
+      label: input.name.slice(0, 80),
+      scopes: ["client"],
+      createdAt: now,
+      lastSeenAt: now,
+      expiresAt: now + Math.min(SESSION_TTL_MS, SESSION_MAX_AGE_MS),
+      principalId: input.principalId,
+      application: structuredClone(input.grant),
+    };
+    if (input.from?.userId) record.userId = input.from.userId;
+    if (input.from?.email) record.email = input.from.email;
+    if (input.from?.membershipAuthority) record.membershipAuthority = input.from.membershipAuthority;
+    if (input.from?.idp) record.idp = { iss: input.from.idp.iss, sub: input.from.idp.sub };
+    this.sessions.push(record);
+    this.lastSeenWrites.set(record.id, now);
+    this.persist();
+    return { token, session: publicSession(record) };
+  }
+
   /** The pairing lockout, for other code-like exchanges on the same source. */
   attemptAllowed(source: string): { ok: true } | { ok: false; retryAfterMs: number } {
     const lock = this.lockState(source);
@@ -828,13 +812,16 @@ export class SessionRegistry {
     }
   }
 
-  authenticate(token: string | undefined): SessionRecord | null {
+  /** `application`: the caller holds an application's credential to what it
+   * was given (request-auth.ts). Everyone else is told there is no session. */
+  authenticate(token: string | undefined, accept: { application?: boolean } = {}): SessionRecord | null {
     if (!token) return null;
     this.recheckMembership();
     const hash = sha256(token);
     const now = this.now();
     const record = this.sessions.find((s) => sameDigest(s.tokenHash, hash));
     if (!record || record.expiresAt <= now || this.personal(record.scopes)) return null;
+    if (record.application && !accept.application) return null;
     if (record.ephemeral) return record;
     const lastWrite = this.lastSeenWrites.get(record.id) ?? 0;
     if (now - lastWrite >= LAST_SEEN_WRITE_INTERVAL_MS) {
@@ -911,17 +898,17 @@ export class SessionRegistry {
     return found ? structuredClone(found) : null;
   }
 
-  /** Every live session acting as this person (copies). Bot-act copies are not devices. */
+  /** Every live session acting as this person (copies). Bot-act copies and applications are not devices. */
   forPrincipal(principalId: string): SessionRecord[] {
     const now = this.now();
-    return this.sessions.filter((s) => !s.ephemeral && s.principalId === principalId && s.expiresAt > now).map((s) => structuredClone(s));
+    return this.sessions.filter((s) => !s.ephemeral && !s.application && s.principalId === principalId && s.expiresAt > now).map((s) => structuredClone(s));
   }
 
-  /** Live durable sessions the predicate picks (copies). Bot-act copies are excluded. */
+  /** Live durable sessions the predicate picks (copies). Bot-act copies and applications are excluded. */
   liveWhere(pick: (session: SessionRecord) => boolean): SessionRecord[] {
     const now = this.now();
     // A session still waiting for its provider recheck acts for no one.
-    return this.sessions.filter((s) => !s.ephemeral && s.expiresAt > now && !this.recheck.has(s.id) && !this.personal(s.scopes) && pick(s)).map((s) => structuredClone(s));
+    return this.sessions.filter((s) => !s.ephemeral && !s.application && s.expiresAt > now && !this.recheck.has(s.id) && !this.personal(s.scopes) && pick(s)).map((s) => structuredClone(s));
   }
 
   /** A 60-second copy of one live session, for one bot action. Same scopes,
@@ -930,7 +917,7 @@ export class SessionRegistry {
    * an expired session, or a session this registry refuses as personal. */
   delegate(sessionId: string): { token: string; session: PublicSession } | null {
     const source = this.sessions.find((s) => s.id === sessionId && s.expiresAt > this.now());
-    if (!source || source.ephemeral || this.recheck.has(source.id) || this.personal(source.scopes)) return null;
+    if (!source || source.ephemeral || source.application || this.recheck.has(source.id) || this.personal(source.scopes)) return null;
     const now = this.now();
     const token = `sgx_sess_${randomBytes(32).toString("base64url")}`;
     const record: SessionRecord = {

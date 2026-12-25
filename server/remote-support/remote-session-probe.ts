@@ -528,6 +528,16 @@ export function tailcatSshArgv(bin: string, keyPath: string, address: string, co
   return [...tailcatPtyArgv(bin, keyPath, address), command];
 }
 
+/** The port of the tunnel where the remote access app serves its own live
+ * stream: it asks the person at that computer before it sends anything. */
+export const APP_CONTROL_PORT = 7417;
+
+/** Join stdin and stdout to the app's control port. Exits 0 only when the
+ * app closed the stream itself; a lost tunnel exits with an error. */
+export function tailcatControlArgv(bin: string, keyPath: string, address: string): string[] {
+  return [bin, "--key", keyPath, address, String(APP_CONTROL_PORT)];
+}
+
 /** Does the host behind a tunnel still answer: the same `tailcat ping` the
  * status check makes (remote-support-local.ts absorbStatus). */
 export function tailcatPingArgv(bin: string, keyPath: string, address: string): string[] {

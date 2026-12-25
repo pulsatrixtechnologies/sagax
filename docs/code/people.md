@@ -73,7 +73,53 @@ file per owner. Nothing uses the store yet: no route, no screen.
 - Not to confuse with the people of a phone line
   (`shared/phone-line-contacts.ts`) or an organization's directory.
 
-Tests: `server/contacts/store.test.ts`.
+### The keys (#10243)
+
+`server/contacts/keys.ts` keeps, sealed with the vault key like the other
+stores (`principals/<owner>/contact-keys.enc`, out of backups), the person key,
+this installation's device key and the signed device lists. No call returns a
+private key, but for `recoverySheet`: the sheet is the person key and a key of
+its own, so the route that calls it must ask for a fresh sign-in.
+`server/contacts/device-list.ts` is what a contact checks, by the rules of
+`server/contacts/device-rules.ts`. The model, its invariants and what it cannot
+do: [contact-devices.md](contact-devices.md).
+
+- `noteDeviceLists` answers what became of the last list sent, and why it was
+  not taken. `receiptOf(answer)` goes back to the owner, whose `listsFor` says
+  `up_to_date` only when the contact holds the very list in force and nothing the
+  owner did not decide, and `partial` when it holds that list without some of its
+  keys, or would follow a recovery sheet this computer does not know. It is as
+  fresh as the last answer: the lot that carries the lists sends one at each link.
+- `devicesStanding` is what the contact's card has to be able to say: sheets that
+  can take over, one that is ending, a dispute, a computer that renews itself.
+- `renewIfDue` renews every device every 3 days (`RENEW_EVERY_MS`) and when the
+  delay changed, and replaces a list made while this clock was ahead. `listsFor`
+  calls it. A computer told it was removed (`noteRemoval`) renews nothing.
+- `removeDevice` also takes a device that was never on the list: one a contact
+  named in `sides`.
+- The recovery sheet is text the person may ask for. Its key is not kept; its
+  public half is on the list, so it works with contacts who received that list.
+  It works on a computer that already made its keys. Keys a contact may know are
+  replaced only with `replace: true`.
+- A phone without the person key is renewed by a computer of the person, and
+  needs one awake once within the delay.
+
+The delay is the person's own (`setDeviceLife`, 7 days or more): how long a device
+is accepted without being renewed, for their contacts' devices and for theirs. The
+lot that wires the two stores gives `ContactKeyStore` the same value
+(`deviceLife: (owner) => contacts.deviceLife(owner)`).
+
+`CONTACT_DEVICE_RULES` (`shared/contacts.ts`) is where a new Sagax starts: `deviceLifeMs`
+(30 days, D-20261224-035), `renewalNeedsSecondDevice` (off, D-20261224-039: a
+computer may renew itself alone, and the contact's card says so; on, a person with
+several devices needs two of them to sign within the delay, see `signSecond` and
+`noteSecond`) and `linkAccessBeforeCode` (on, D-20261224-036: a contact added by
+link has the access of their level at once, marked to verify until the codes are
+compared).
+
+Tests: `server/contacts/device-list.test.ts`, `server/contacts/device-rules.property.test.ts`,
+`server/contacts/device-rules.replay.property.test.ts`,
+`server/contacts/store.test.ts`, `server/contacts/keys.test.ts`.
 
 ## Leave a group chat (#1480, #2119, 2026-10-28 / 2026-11-06)
 

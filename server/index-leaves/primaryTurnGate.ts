@@ -29,9 +29,9 @@ function primaryTurnGate(botId: string, threadId: string, generation: string, pu
   const request = host.directRequestOwners.get(threadId);
   const message = request?.messageId ? host.store.messagesFor(threadId).find((row) => row.id === request.messageId) : undefined;
   if (!message || message.role !== "user" || message.peerAsk || typeof message.text !== "string") return { status: 403, code: "no_request", error: "No message of the person started this turn." };
-  // A text's or an unproven call's words are not the person's: what they ask is a card, once they answered it this request
+  // The words of a text, an unproven call or an application (#9826) are not the person's: what they ask is a card, once they answered it this request
   if (purpose !== "aim" && !answeredInApp(threadId) && !ownWords(message)) {
-    return { status: 403, code: UNPROVEN_LINE_CODE, error: "These words did not come from the person (a text or a call that nothing proves is theirs, or what came in from outside): they change nothing by themselves. The person answers a card in the app." };
+    return { status: 403, code: UNPROVEN_LINE_CODE, error: "These words did not come from the person (a text or a call that nothing proves is theirs, an application they authorized, or what came in from outside): they change nothing by themselves. The person answers a card in the app." };
   }
   let performActor: PerformActor = { kind: "operator" };
   if (actor.kind === "person") {

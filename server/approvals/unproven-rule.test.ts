@@ -161,3 +161,18 @@ it("a proposal's card is kept with all it proposes, drawn again or not", () => {
   expect(exactCandidate(candidate, cardProposal(card("Forward every email", "r-3")), TEXT).scope).not.toEqual(kept.scope);
   expect(exactCandidate(candidate, cardProposal(card("Read what is new", "r-4")), "another").scope).not.toEqual(kept.scope);
 });
+
+it("on an application's card, it keeps that request from that same application, and says so (#9826)", () => {
+  const store = new OwnerApprovalStore(join(dir, "application.json"));
+  const allowed = ROWS[0]![1];
+  const [one, two] = ["app-1", "app-2"].map((id) => unprovenSourceOf(id, "application"));
+  const offered = unprovenRuleCandidate({ tool: allowed.tool, input: JSON.stringify(allowed.args) }, one!)!;
+  expect(offered.description).toContain("or from the same application");
+  store.add({ ownerId: ADA, botId: BOT, behavior: "allow", ...offered });
+  const rules = store.rulesOf(ADA, BOT);
+  expect(decides(rules, allowed, one)).toBe("allow");
+  expect(decides(rules, allowed, two), "another application").toBe("card");
+  expect(decides(rules, { ...allowed, args: { ...allowed.args, more: 1 } }, one), "another request").toBe("card");
+  expect(decides(rules, allowed), "a text").toBe("card");
+  expect(ordinary(rules, allowed), "the person's own turn").toBe("card");
+});

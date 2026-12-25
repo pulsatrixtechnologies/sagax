@@ -131,6 +131,10 @@ in chat is unchanged. Tests: `server/approvals/approval-level-prompt.test.ts`,
   every argument, the exact command and its folder, all that a proposal's card
   shows) and a digest of the source (the number shown and the way it came, or
   the application the person authorized, #9826). The card and the list say so.
+  A routine's card is kept by its request (`operation`, every field of the
+  routine), not by its lines, which tell the runs to come as the clock has
+  them, nor by its print, which holds the card's own id (#10519): the same
+  routine asked again later is that same request.
 - It answers that same request from that same source only, never an ordinary
   turn, an email's or a held card; no other rule answers for a text.
 - Deny and Ask first rules still come first. A request whose arguments are not

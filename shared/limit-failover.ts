@@ -62,7 +62,8 @@ export function resetClockText(at: number, locale: string, timeZone?: string, no
     const day = (value: number) => new Date(value).toLocaleDateString("en-CA", zone);
     const sameDay = day(at) === day(now);
     const clock = new Date(at).toLocaleTimeString(locale, { ...(sameDay ? {} : { weekday: "short" }), hour: "numeric", minute: "2-digit", ...zone });
-    return options?.omitZeroMinutes ? clock.replace(/[:\s]00(?!\d)/, "") : clock;
+    // the minutes, never the hour of midnight ("jeu. 00 h 00" reads "jeu. 00 h")
+    return options?.omitZeroMinutes ? clock.replace(/[:\s]00(?!\d|:|\s?h)/, "") : clock;
   } catch {
     return `${new Date(at).toISOString().slice(11, 16)} UTC`;
   }

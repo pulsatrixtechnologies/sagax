@@ -29,6 +29,8 @@ public enum CallPrompt: Equatable, Sendable {
     /// Not one of the two options: "allow once, or deny?" again.
     case allowOnceOrDeny
     case skillReview
+    /// A request confirmed only once it was read whole, in the chat.
+    case requestReview
     case approvalFailed
 }
 
@@ -60,7 +62,7 @@ public struct CallConversation: Sendable {
         case announce(String, speakerId: String?)
     }
 
-    private struct AskedApproval: Sendable { var requestId: String; var skill: Bool; var submitted: Bool }
+    private struct AskedApproval: Sendable { var requestId: String; var skill: Bool; var review: Bool; var submitted: Bool }
     private struct AskedQuestion: Sendable { var requestId: String; var messageId: String }
 
     private var spoken: Set<String>
@@ -206,6 +208,7 @@ public struct CallConversation: Sendable {
         if let open = askedApproval, !open.submitted {
             if let allow = CallAnswers.decision(said) {
                 if allow && open.skill { return .say(.skillReview) }
+                if allow && open.review { return .say(.requestReview) }
                 askedApproval?.submitted = true
                 return .decide(requestId: open.requestId, allow: allow)
             }
@@ -245,7 +248,7 @@ public struct CallConversation: Sendable {
         if let asked = askedQuestion, question?.card?.requestId != asked.requestId { askedQuestion = nil }
         if let approval, let card = approval.card, let requestId = card.requestId, askedApproval?.requestId != requestId {
             let skill = card.skillRequest != nil
-            askedApproval = AskedApproval(requestId: requestId, skill: skill, submitted: false)
+            askedApproval = AskedApproval(requestId: requestId, skill: skill, review: card.reviewPrint != nil || card.wholeText != nil, submitted: false)
             spoken.insert(approval.id)
             let requester = approval.from?.name ?? botName
             let kind: CallPrompt.ApprovalKind = skill ? .skill : .command

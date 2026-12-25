@@ -13,7 +13,8 @@ import { t } from "@/lib/i18n";
 import { addProjectFile, loadProjectContent, projectFileUrl, removeProjectFile, saveProjectInstructions, type ProjectContent } from "@/lib/project-view";
 import type { ProjectFolder } from "@/lib/projects";
 import { readableError } from "@/lib/plain-error";
-import { formatFileBytes } from "../../../shared/format-bytes";
+import { formatBytes } from "../../../shared/format-bytes";
+import { activeLocale } from "@/lib/i18n";
 import { FIELD, PILL, PRIMARY_PILL } from "../SettingsPrimitives";
 
 const CARD = "rounded-[14px] border-[0.5px] border-border bg-card px-4 py-3.5";
@@ -28,9 +29,11 @@ export function ProjectCard({ id, icon: Icon, title, children }: { id: string; i
   );
 }
 
-/** "1.2 KB / 12 KB": the instructions' size against what a turn loads. Pure. */
+/** "1,2 Ko / 12 Ko" ("1.2 KB / 12 KB"): the instructions' size against what
+ * a turn loads, in French units and the decimal comma (#10224). Pure. */
 export function instructionsSize(bytes: number, maxBytes: number): string {
-  return `${formatFileBytes(bytes)} / ${formatFileBytes(maxBytes)}`;
+  const locale = activeLocale();
+  return `${formatBytes(bytes, locale)} / ${formatBytes(maxBytes, locale)}`;
 }
 
 /** The project's content, loaded again whenever its summary changes. */
@@ -139,7 +142,7 @@ export function ProjectFilesCard({ botId, project }: { botId: string; project: P
             <li key={file.name} data-project-file={file.name} className="group flex min-w-0 items-center gap-2 rounded-md px-1 py-1 text-[13px] text-ink hover:bg-hover">
               <FileText size={14} className="shrink-0 text-ink-secondary" aria-hidden="true" />
               <a href={projectFileUrl(botId, file.path)} download={file.name} className="min-w-0 flex-1 truncate hover:underline" title={file.path}>{file.name}</a>
-              <span className="shrink-0 text-[12px] text-ink-tertiary">{formatFileBytes(file.bytes)}</span>
+              <span className="shrink-0 text-[12px] text-ink-tertiary">{formatBytes(file.bytes, activeLocale())}</span>
               <button type="button" disabled={busy} aria-label={t("projects.files.remove", { name: file.name })} title={t("projects.files.remove", { name: file.name })} onClick={() => void remove(file.name)}
                 className="flex size-6 shrink-0 items-center justify-center rounded text-ink-tertiary opacity-0 hover:text-danger focus-visible:opacity-100 group-hover:opacity-100 touch:opacity-100 disabled:opacity-40"><Trash2 size={13} aria-hidden="true" /></button>
             </li>

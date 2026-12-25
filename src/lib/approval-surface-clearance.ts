@@ -5,10 +5,6 @@ export type SurfaceBox = { top: number; right: number; bottom: number; left: num
  * surface, so the edge sits in the gap instead of on the glyphs. */
 export const SURFACE_TEXT_GAP = 8;
 
-/** The most the surface may grow upward. A message taller than this stays
- * clear of a sliced line only for the part the surface can cover. */
-const MAX_LIFT = 220;
-
 /** The most the surface may grow downward, over the gap above the field. */
 export const MAX_DROP = 72;
 
@@ -27,34 +23,6 @@ function spansWidth(text: SurfaceBox, left: number, right: number) {
   const width = text.right - text.left;
   const overlap = Math.min(text.right, right) - Math.max(text.left, left);
   return width > 0 && overlap >= width - 8;
-}
-
-/** How far the opaque surface must extend above its content so a message it
- * meets is fully behind it, or fully clear. `coverTop` pulls that edge up
- * to a band that already sits on the text (the jump pill) before the same
- * rule runs. Zero when nothing is cut. The transcript is not moved. */
-export function surfaceLiftClearOfText(
-  content: SurfaceBox,
-  texts: readonly SurfaceBox[],
-  gap = SURFACE_TEXT_GAP,
-  coverTop = content.top,
-): number {
-  if (content.bottom - content.top <= 0 || content.right - content.left <= 0) return 0;
-  let top = Math.min(content.top, coverTop);
-  const limit = texts.length + 1;
-  for (let pass = 0; pass < limit; pass += 1) {
-    let next = top;
-    for (const text of texts) {
-      if (text.bottom - text.top <= 0 || text.right - text.left <= 0) continue;
-      if (!spansWidth(text, content.left, content.right)) continue;
-      if (!overlaps(text, next, content.bottom, content.left, content.right)) continue;
-      if (fullyInside(text, next, content.bottom, content.left, content.right)) continue;
-      if (text.top < next) next = Math.min(next, text.top - gap);
-    }
-    if (next === top) break;
-    top = next;
-  }
-  return Math.min(MAX_LIFT, Math.max(0, Math.round(content.top - top)));
 }
 
 /** How far the opaque surface must extend below its content so a message it

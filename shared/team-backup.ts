@@ -1,6 +1,8 @@
+import { isWorkSource, type WorkSource } from "./line-provenance.ts";
 import { z } from "zod";
 import { MASCOT_COLOR_NAMES } from "./mascot-colors.ts";
 
+import { readMessageRole } from "./outside-line.ts";
 import { parseToolScope, type ToolScope } from "./tool-scope.ts";
 
 export const MAX_TEAM_BACKUP_BYTES = 50 * 1024 * 1024;
@@ -13,13 +15,26 @@ const timestamp = z.number().finite().nonnegative();
 const color = z.enum(MASCOT_COLOR_NAMES);
 const message = z.object({
   id: key,
-  role: z.enum(["bot", "user"]),
+  // a line whose role was lost, or that this app does not know, is nobody's here
+  role: z.unknown().optional().transform(readMessageRole),
   text: z.string().max(2_000_000),
   at: timestamp,
   parentId: key.nullable(),
   replyToId: key.optional(),
   from: z.object({ botId: key, name, color: z.string().max(40) }).optional(),
+  // Which person wrote a user line (shared/wire.ts ResolvedSender), so a
+  // restored room line shows under its author. Absent in backups written
+  // before this field: the import restores those under a neutral label,
+  // never under a person's name. An outside line's writer
+  // (shared/outside-line.ts) is a name alone.
+  sender: z.object({ name: z.string().max(200), id: z.string().max(200).optional() }).optional(),
   peerPost: z.object({ scheduled: z.boolean().optional(), unattended: z.boolean().optional() }).optional(),
+  /** A line that is not proven to be the person's, and the application that wrote it (Message.unproven, application). */
+  unproven: z.literal(true).optional(),
+  unprovenBy: z.string().max(200).optional(),
+  application: name.optional(),
+  // whose words a user line is (Message.provenance)
+  provenance: z.enum(["person", "handed", "unproven"]).optional().catch(undefined),
 });
 const task = z.object({
   key,
@@ -124,6 +139,8 @@ const backupSchema = z.object({
     runOn: z.enum(["maus", "cloud"]), schedule,
     durationMinutes: z.number().finite().positive(),
     timeoutMinutes: z.number().int().min(5).max(240).optional(),
+    /** Whose words it is, when not the person's (WorkSource); one that cannot be read is no one's. */
+    madeFrom: z.custom<WorkSource>(isWorkSource).optional().catch("unproven"),
   })).max(2_000),
 });
 

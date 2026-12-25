@@ -2,6 +2,8 @@ import type { Message } from "@/state/store";
 import { splitTranscriptAttachments } from "./composer-attachments";
 import { activeLocale } from "@/lib/i18n";
 import { copyText } from "./copy-text";
+import { markdownLabel, markdownWords } from "../../shared/markdown-line";
+import { byRole, lineAuthorName } from "../../shared/outside-line";
 
 export interface ExportTranscriptOptions {
   /** The conversation or room name. */
@@ -43,11 +45,6 @@ export function formatMessageTime(timestamp: number): string {
   } catch {
     return new Date(timestamp).toISOString();
   }
-}
-
-/** Metadata is plain text, not assistant-authored Markdown or HTML. */
-function markdownLabel(value: string): string {
-  return value.replace(/[\r\n]+/g, " ").replace(/[\\`*_[\]<>]/g, "\\$&");
 }
 
 /** Use a longer delimiter when a path or tool label contains backticks. */
@@ -92,7 +89,7 @@ export function formatTranscriptMarkdown(options: ExportTranscriptOptions): stri
 
   for (const message of messages) {
     const isUser = message.role === "user";
-    const author = isUser ? "User" : message.from?.name || botName || "Assistant";
+    const author = byRole(message, { user: () => message.application ?? "User", bot: () => message.from?.name || botName || "Assistant", outside: () => lineAuthorName(message)! });
     const time = formatMessageTime(message.at);
 
     const messageLines: string[] = [];
@@ -102,7 +99,7 @@ export function formatTranscriptMarkdown(options: ExportTranscriptOptions): stri
     const userContent = isUser ? splitTranscriptAttachments(message.text ?? "", false, false) : null;
     const text = userContent?.display ?? message.text;
     if (text?.trim()) {
-      messageLines.push(text);
+      messageLines.push(markdownWords(message, text));
     }
 
     // User attachments live in prompt-only tags. Export display names, not

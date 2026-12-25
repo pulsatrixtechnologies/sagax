@@ -189,7 +189,7 @@ public enum CarApprovals {
         var out: [CarApproval] = []
         for entry in state.pendingApprovals {
             let card = entry.message.card
-            guard let card, let requestId = card.requestId, card.tool != nil, card.skillRequest == nil,
+            guard let card, let requestId = card.requestId, card.tool != nil, !card.readBeforeAnswer,
                   card.questionRequest == nil, card.phoneCallConsent == nil, card.adminApproval != true,
                   entry.message.ownerWait == nil
             else { continue }

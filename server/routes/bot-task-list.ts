@@ -20,6 +20,7 @@ import type { InternalRouteHandler } from "./internal-route.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
 export interface BotTaskRouteDeps {
+  visibleWaits?(auth: RequestAuth, botId: string): { id: string; label: string }[];
   tasks: () => BotTaskStore;
   mayUseBot(auth: RequestAuth, botId: string): boolean;
   /** Whose list this is. Undefined on a one-person server. */
@@ -44,7 +45,10 @@ export function createBotTaskRoutes(deps: BotTaskRouteDeps): RouteHandler {
     const store = deps.tasks();
     const owner = deps.owner(auth);
     if (list && method === "GET") {
-      return json(res, 200, { tasks: store.list(botId).filter((task) => deps.mayView(auth, task)) });
+      const tasks = store.list(botId).filter((task) => deps.mayView(auth, task));
+      // Keep the probe, follow-up instructions and chat identifiers on the server.
+      const waits = deps.visibleWaits?.(auth, botId).map(({ id, label }) => ({ id, label }));
+      return json(res, 200, { tasks, ...(waits?.length ? { waits } : {}) });
     }
     if (list) {
       const result = store.add(botId, await readBody(req), owner, undefined, "person");

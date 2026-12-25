@@ -67,7 +67,7 @@ struct DesktopModelMenu: View {
             .frame(width: Self.width, alignment: .leading)
             .background(theme.menu, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(theme.hairline, lineWidth: 1))
-            .shadow(color: .black.opacity(0.5), radius: 25, y: 25)
+            .floatingShadow(corner: 12, 0.5, radius: 25, y: 25)
             .disabled(saving || current.busy == true)
             .task {
                 config = await session.configStatus()

@@ -46,7 +46,9 @@ public struct Connection: Codable, Hashable, Identifiable, Sendable {
     /// bearer is sent only to this host. Absent means no Tailscale consent,
     /// including connections saved before the host was recorded.
     public var allowedTailnetHost: String?
-    /// P-256 HPKE recipient point learned only from the camera-scanned QR.
+    /// P-256 HPKE recipient point learned from the camera-scanned QR, or from
+    /// the computer itself over the tailnet when the pairing had none
+    /// (`adopt` in SecureEntry.swift).
     /// It is public key material; the phone never receives the private key.
     public var secretPublicKey: String?
     /// Sidecar device identity returned after redemption. Bound into every
@@ -425,7 +427,7 @@ public struct PairingRouteError: Error, LocalizedError, Equatable, Sendable {
 
     public var errorDescription: String? {
         let routes = attemptedHosts.joined(separator: ", ")
-        return "Couldn’t reach this computer through any available route (\(routes)). Keep Phone access turned on in Sagax, then try again."
+        return String(localized: "Couldn’t reach this computer through any available route (\(routes)). Keep Phone access turned on in Sagax, then try again.")
     }
 }
 
@@ -444,7 +446,7 @@ public enum APIError: Error, LocalizedError, Sendable {
             if let message, Self.isNoRoute(code: code, message: message) {
                 return String(localized: "Available after the server update.")
             }
-            if let message { return message }
+            if let message { return ServerText.localized(message) }
             switch code {
             case 401: return String(localized: "This phone is not paired with that computer.")
             case 403: return String(localized: "That can only be done on the computer itself.")
@@ -453,7 +455,7 @@ public enum APIError: Error, LocalizedError, Sendable {
             default: return String(localized: "The computer answered with an error (\(String(code))).")
             }
         case let .transport(detail):
-            return detail
+            return ServerText.localized(detail)
         case .badURL:
             return String(localized: "That address doesn't look right.")
         }
@@ -713,8 +715,8 @@ public struct CompanionClient: Sendable {
     }
 
     @discardableResult
-    func send<T: Decodable>(_ request: URLRequest, as type: T.Type) async throws -> T {
-        let (data, response) = try await perform(request)
+    func send<T: Decodable>(_ request: URLRequest, as type: T.Type, delegate: URLSessionTaskDelegate? = nil) async throws -> T {
+        let (data, response) = try await perform(request, delegate: delegate)
         try Self.check(response, data)
         do {
             return try JSONDecoder().decode(T.self, from: data)
@@ -741,7 +743,7 @@ public struct CompanionClient: Sendable {
     /// The client's session, for a streamed response body (a call's voice).
     var streamingSession: URLSession { session }
 
-    func perform(_ request: URLRequest) async throws -> (Data, URLResponse) {
+    func perform(_ request: URLRequest, delegate: URLSessionTaskDelegate? = nil) async throws -> (Data, URLResponse) {
         #if os(watchOS) && DEBUG
         if let watchDemo {
             guard let response = DemoURLProtocol.response(for: request, server: watchDemo) else { throw APIError.badURL }
@@ -749,7 +751,7 @@ public struct CompanionClient: Sendable {
         }
         #endif
         do {
-            return try await session.data(for: request)
+            return try await session.data(for: request, delegate: delegate)
         } catch {
             throw APIError.transport(error.localizedDescription)
         }
@@ -987,16 +989,6 @@ public struct CompanionClient: Sendable {
     }
 
     // MARK: - Reading
-
-    /// Refresh the routes this already-paired phone can use. The sidecar owns
-    /// this small authenticated response; it is not forwarded to the harness
-    /// and it contains no account or pairing credential.
-    public func connectionMetadata() async throws -> CompanionConnectionMetadata {
-        try await send(
-            try makeRequest("GET", "/api/companion/endpoints"),
-            as: CompanionConnectionMetadata.self
-        )
-    }
 
     /// Hydrate. `messages` opts into the paged shape — the newest n per
     /// thread, with screen captures reduced to a flag.
@@ -1364,7 +1356,8 @@ public struct CompanionClient: Sendable {
     /// and its recent activity. No settings, no transcript.
     public func overview(botId: String) async throws -> BotOverview {
         guard Self.validRouteID(botId) else { throw APIError.badURL }
-        return try await send(try makeRequest("GET", "/api/bots/\(botId)/overview"), as: BotOverview.self)
+        // the server words the sentences in the reader's language
+        return try await send(try makeRequest("GET", "/api/bots/\(botId)/overview", query: [URLQueryItem(name: "lang", value: CronDescribe.currentLanguage.rawValue)]), as: BotOverview.self)
     }
 
     // MARK: - Doing
@@ -1920,11 +1913,14 @@ public struct CompanionClient: Sendable {
         behavior: String,
         message: String? = nil,
         reviewedSha256: String? = nil,
+        shown: Int? = nil,
         via: String? = nil
     ) async throws -> String? {
         var body: [String: Any] = ["requestId": requestId, "behavior": behavior]
         if let message { body["message"] = message }
         if let reviewedSha256 { body["reviewedSha256"] = reviewedSha256 }
+        // how much of the card's text was shown (OptionCard.wholeText)
+        if let shown { body["shown"] = shown }
         // "profile": answered from the bot profile; the chat gets one quiet line
         if let via { body["via"] = via }
         let request = try makeRequest("POST", "/api/threads/\(threadId)/respond", body: body)

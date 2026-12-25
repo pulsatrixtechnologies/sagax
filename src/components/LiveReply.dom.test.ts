@@ -9,6 +9,7 @@ import { act, createElement, type ComponentProps } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import { resetLivePace } from "@/lib/stream-pacer";
 import { setStreamReplies, STREAM_REPLIES_KEY } from "@/lib/stream-replies-preference";
 import { createStreamDeltaBuffer, StreamingPreview } from "@/state/store";
@@ -65,6 +66,39 @@ afterEach(() => {
 });
 
 describe("LiveReply", () => {
+  it("reserves the speak control's width so the reply does not narrow when it lands (#10178)", () => {
+    resetLivePace();
+    act(() => interfaceLayoutChoice.set("sagax"));
+    streaming = { [THREAD]: "```mermaid\nflowchart LR\n  A-->B\n```" };
+    draw();
+    const wide = bubble()!.querySelector("[data-chat-bubble]")!;
+    expect(wide.className).toContain("calc(100%-108px)");
+    expect(wide.className).not.toContain("82px");
+
+    resetLivePace();
+    streaming = { [THREAD]: "A short prose reply." };
+    draw();
+    const fit = bubble()!.querySelector("[data-chat-bubble]")!;
+    expect(fit.className).toContain("w-fit");
+    expect(fit.className).toContain("calc(100%-108px)");
+
+    resetLivePace();
+    act(() => interfaceLayoutChoice.set("claude"));
+    streaming = { [THREAD]: "A short prose reply." };
+    draw();
+    const beneath = bubble()!.querySelector("[data-chat-bubble]")!;
+    expect(beneath.className).toContain("82px");
+    expect(beneath.className).not.toContain("108px");
+
+    resetLivePace();
+    streaming = { [THREAD]: "```mermaid\nflowchart LR\n  A-->B\n```" };
+    draw({ room: true });
+    const roomWide = bubble()!.querySelector("[data-chat-bubble]")!;
+    expect(roomWide.className).toContain("calc(100%-108px)");
+    act(() => interfaceLayoutChoice.set("sagax"));
+    resetLivePace();
+  });
+
   it("is on by default and grows with every delta, partial Markdown included", () => {
     const lengths: number[] = [];
     let opened = false;

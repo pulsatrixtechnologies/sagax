@@ -87,11 +87,13 @@ describe("document form card", () => {
     expect(find('[role="alert"]')?.textContent).toBe("Creation failed: Vendor is not approved.");
     expect(Array.from(host.querySelectorAll("button")).some((b) => b.textContent?.trim() === "Create")).toBe(true);
   });
-  it("says in the head what Create adds and where, with the action the bot declared", () => {
+  it("says in the head what Create adds and where, and never the connector's tool name", () => {
     mount(row());
     const target = find("[data-document-target]")!;
     expect(target.querySelector("span")?.textContent).toBe("Create adds: a purchase request · In: the purchasing system");
-    expect(target.querySelector("code")?.textContent).toBe("create_request");
+    // #10170: the tool name is the bot's business, not the person's to read
+    expect(target.querySelector("code")).toBeNull();
+    expect(host.textContent).not.toContain("create_request");
     // the tree's own line is for clients that draw the plain tree: this card does not draw it twice
     expect(host.textContent!.split("Create adds:")).toHaveLength(2);
   });

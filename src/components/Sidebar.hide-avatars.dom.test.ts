@@ -121,6 +121,19 @@ describe("Hide bot avatars in the sidebar", () => {
       await draw(density, true);
       expect(dotSlot("orion")?.querySelector('[data-testid="working-dot"]')).not.toBeNull();
       expect(dotSlot("quill")?.querySelector('[data-testid="waiting-dot"]')).not.toBeNull();
+      // by shape too: a ring for the wait, a full disc for the work; no ring
+      // border eats into the 8px disc, so the ring's centre stays readable
+      const waitingDot = dotSlot("quill")!.querySelector('[data-testid="waiting-dot"]')!;
+      expect(waitingDot.querySelector("[data-dot-hole]")).not.toBeNull();
+      expect(waitingDot.classList.contains("border-0")).toBe(true);
+      expect(waitingDot.classList.contains("border-2")).toBe(false);
+      expect(dotSlot("orion")!.querySelector("[data-dot-hole]")).toBeNull();
+      // a contrast theme repaints fills away: there the dot is drawn by its
+      // clear border alone, so it gets it back in that mode
+      for (const dot of [waitingDot, dotSlot("orion")!.querySelector('[data-testid="working-dot"]')!]) {
+        expect(dot.classList.contains("border-transparent")).toBe(true);
+        expect(dot.classList.contains("forced-colors:border-2")).toBe(true);
+      }
       expect(dotSlot("gitto")?.querySelector("[data-sidebar-step-failed]")).not.toBeNull();
       // an idle bot keeps the empty slot, so every name starts at the same place
       expect(dotSlot("ada")).not.toBeNull();

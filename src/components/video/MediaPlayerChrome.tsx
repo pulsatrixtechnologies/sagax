@@ -20,6 +20,7 @@ import {
   VolumeX,
 } from "lucide-react";
 
+import { OutsideImage } from "../OutsideImage";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import "./video-player.css";
@@ -263,7 +264,7 @@ export const MediaPlayerChrome = memo(function MediaPlayerChrome({
         <div className="vpc-top" data-hidden={chromeOn ? "false" : "true"}>
           <div className="vpc-id">
             {header.avatarUrl ? (
-              <img src={header.avatarUrl} alt="" className="vpc-avatar" />
+              <OutsideImage src={header.avatarUrl} alt="" className="vpc-avatar" />
             ) : header.streamer ? (
               <span className="vpc-avatar-fallback" aria-hidden>
                 {header.streamer.slice(0, 1).toUpperCase()}

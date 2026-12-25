@@ -36,9 +36,9 @@ public struct DigestSummary: Hashable, Identifiable, Sendable {
     /// "What I did", with the call count when there was one to count.
     public var chipLabel: String {
         switch toolCalls {
-        case 0: "What I did"
-        case 1: "What I did · 1 tool call"
-        default: "What I did · \(toolCalls) tool calls"
+        case 0: String(localized: "What I did")
+        case 1: String(localized: "What I did · 1 tool call")
+        default: String(localized: "What I did · \(toolCalls) tool calls")
         }
     }
 
@@ -69,12 +69,12 @@ public struct DigestSummary: Hashable, Identifiable, Sendable {
             if Self.nothingDone.contains(part) { continue }
             if let value = Self.value(of: part, label: "tools:") {
                 calls += Self.callCount(value)
-                lines.append(Line(label: "Tools", value: value, items: Self.tools(value)))
+                lines.append(Line(label: String(localized: "Tools"), value: value, items: Self.tools(value)))
             } else if let value = Self.value(of: part, label: "files:") {
                 if value == "none changed" { continue }
-                lines.append(Line(label: "Files", value: value, items: Self.split(value, by: "; ")))
+                lines.append(Line(label: String(localized: "Files"), value: value, items: Self.split(value, by: "; ")))
             } else if let value = Self.value(of: part, label: "memory:") {
-                lines.append(Line(label: "Memory", value: value, items: Self.split(value, by: ", ")))
+                lines.append(Line(label: String(localized: "Memory"), value: value, items: Self.split(value, by: ", ")))
             } else {
                 lines.append(Line(label: nil, value: part, items: [part]))
             }

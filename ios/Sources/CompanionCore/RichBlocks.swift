@@ -635,7 +635,7 @@ extension RichBlocks {
                 )
             }
             .filter { $0.values.contains { $0 != nil } }
-        if labels.isEmpty || usable.isEmpty { return .failure(ChartError("no numeric data")) }
+        if labels.isEmpty || usable.isEmpty { return .failure(ChartError(String(localized: "no numeric data"))) }
         let series = Array(usable.prefix(type == .pie ? 1 : chartMaxSeries))
         let truncated = usable.count - series.count
         if type == .pie && labels.count > chartMaxSeries {
@@ -678,13 +678,13 @@ extension RichBlocks {
     /// "type: line" picks the chart type.
     public static func parseChartSpec(_ code: String) -> Result<ChartSpec, ChartError> {
         let text = JS.trim(code)
-        if text.isEmpty { return .failure(ChartError("empty chart")) }
+        if text.isEmpty { return .failure(ChartError(String(localized: "empty chart"))) }
         if text.hasPrefix("{") {
             let raw: OrderedJSON
             do { raw = try OrderedJSON.parse(text) } catch {
-                return .failure(ChartError((error as? OrderedJSON.ParseError)?.message ?? "invalid JSON"))
+                return .failure(ChartError((error as? OrderedJSON.ParseError)?.message ?? String(localized: "invalid JSON")))
             }
-            guard case let .object(fields) = raw else { return .failure(ChartError("chart JSON must be an object")) }
+            guard case let .object(fields) = raw else { return .failure(ChartError(String(localized: "chart JSON must be an object"))) }
             func field(_ key: String) -> OrderedJSON? { fields.first { $0.0 == key }?.1 }
             func firstText(_ keys: String...) -> String? {
                 for key in keys { if let value = field(key), value != .null { return asText(value) } }
@@ -702,7 +702,7 @@ extension RichBlocks {
                 let keys = rows.first?.map(\.0) ?? []
                 let x: String?
                 if case let .string(name)? = field("x") { x = name } else { x = keys.first }
-                guard let x else { return .failure(ChartError("chart data has no columns")) }
+                guard let x else { return .failure(ChartError(String(localized: "chart data has no columns"))) }
                 let ys: [String]
                 switch field("y") {
                 case let .array(list)?: ys = list.compactMap { if case let .string(key) = $0 { return key }; return nil }
@@ -741,7 +741,7 @@ extension RichBlocks {
                 }
                 return finishChart(type: type, title: title, xLabel: xLabel, yLabel: yLabel, labels: labels, series: series)
             }
-            return .failure(ChartError("chart JSON needs labels with series, or data rows"))
+            return .failure(ChartError(String(localized: "chart JSON needs labels with series, or data rows")))
         }
         var lines = text.components(separatedBy: "\n").map { $0.hasSuffix("\r") ? String($0.dropLast()) : $0 }
         var type = ChartType.bar
@@ -753,7 +753,7 @@ extension RichBlocks {
             if JS.trim(parts[0]).lowercased() == "type" { type = chartType(rest) } else { title = asText(rest) }
         }
         let rows = parseDelimited(lines.joined(separator: "\n"))
-        if rows.count < 2 { return .failure(ChartError("CSV chart needs a header row and data")) }
+        if rows.count < 2 { return .failure(ChartError(String(localized: "CSV chart needs a header row and data"))) }
         let header = rows[0]
         let body = Array(rows.dropFirst())
         return finishChart(

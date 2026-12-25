@@ -39,7 +39,6 @@ import {
   readFileSync,
   readSync,
   readdirSync,
-  realpathSync,
   renameSync,
   statSync,
   unlinkSync,
@@ -49,10 +48,11 @@ import {
   type Stats,
 } from "node:fs";
 import { appendFile, chmod, link, lstat, open as openHandle, rename, unlink, utimes, type FileHandle } from "node:fs/promises";
-import { basename, dirname, join, relative, sep } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { Readable } from "node:stream";
 
 import { DATA_DIR } from "../config.ts";
+import { rootOfPath } from "./content-at-rest-path.ts";
 import { ContentSealError } from "./content-crypto.ts";
 import type { ExportedContentKey } from "../content-export.ts";
 import { ContentKeyUnavailable, WORKSPACE_OWNER, type LiveKey } from "./content-keys.ts";
@@ -174,29 +174,8 @@ export function registerAtRestRoot(root: AtRestRoot): void {
   scheduleAtRest();
 }
 
-const realRoots = new Map<string, string>();
-function realDir(dir: string): string {
-  let real = realRoots.get(dir);
-  if (real === undefined) {
-    try { real = realpathSync(dir); } catch { return dir; }
-    realRoots.set(dir, real);
-  }
-  return real;
-}
-
-function under(dir: string, path: string): string | null {
-  const rel = relative(dir, path);
-  return rel && !rel.startsWith("..") && !rel.startsWith(sep) && !/^[A-Za-z]:/.test(rel) ? rel.split(sep).join("/") : null;
-}
-
-/** The root a path is in, by its spelling or by the root's real path (a
- * caller that resolved links, /var and /private/var on macOS). */
 function rootOf(path: string): { root: AtRestRoot; relativePath: string } | null {
-  for (const root of roots) {
-    const rel = under(root.dir, path) ?? under(realDir(root.dir), path);
-    if (rel) return { root, relativePath: rel };
-  }
-  return null;
+  return rootOfPath(path, roots);
 }
 
 /** The context a file at `path` is sealed under: what it is, so a sealed
@@ -876,6 +855,8 @@ function scopeFor(path: string, fallback: ContentScope): ContentScope {
 // record, records sealed together in blocks)
 
 interface SealedLogSpec {
+  /** who declares the folder: one folder has one declaration */
+  id: string;
   dir: string;
   /** whose key a record takes (its thread, its bot, the workspace) */
   scope(record: Record<string, unknown>, file: string): ContentScope;
@@ -888,9 +869,11 @@ interface SealedLogSpec {
 const logs: SealedLogSpec[] = [];
 
 /** A log whose lines are sealed: harness/bus.ts (events/), drivers/native.ts
- * (native/), memory-journal.ts, decision-log.ts, admin-activity.ts. */
+ * (native/), memory-journal.ts, decision-log.ts, admin-activity.ts. A folder
+ * another module already declared is refused, at load. */
 export function registerSealedLog(spec: SealedLogSpec): void {
   const index = logs.findIndex((entry) => entry.dir === spec.dir);
+  if (index >= 0 && logs[index]!.id !== spec.id) throw new Error(`Sealed log folder ${basename(spec.dir)} is already declared by ${logs[index]!.id}, not ${spec.id}.`);
   if (index >= 0) logs[index] = spec;
   else logs.push(spec);
 }
@@ -1231,7 +1214,8 @@ export class LogReader {
         try { entry.projections = JSON.parse(entry.last.projection) as Record<string, unknown>[]; } catch { entry.projections = []; }
       }
       const projection = entry.projections[at.position];
-      if (projection && typeof projection === "object" && this.projectionOnly(projection)) {
+      // clear fields left empty say nothing of the record: it is opened
+      if (projection && typeof projection === "object" && Object.keys(projection).length && this.projectionOnly(projection)) {
         const copy = { ...projection };
         projected.add(copy);
         return copy;
@@ -1275,10 +1259,18 @@ export async function appendLog(file: string, data: string, options: { mode?: nu
 // before it replaces anything, once the log has been quiet for LOG_IDLE_MS.
 const LOG_IDLE_MS = 60_000;
 
+type LogItem = { raw: string; original: string | null; record: Record<string, unknown> | null };
+function logItem(reader: LogReader, lines: readonly string[], index: number, onLocked?: () => void): LogItem {
+  const item: LogItem = { raw: lines[index]!, original: null, record: null };
+  try { item.original = reader.raw(lines, index) ?? null; } catch { onLocked?.(); }
+  if (item.original !== null) { try { item.record = JSON.parse(item.original) as Record<string, unknown>; } catch { /* not JSON */ } }
+  return item;
+}
+
 /** The original lines of a log, read in chunks that end on a block's end:
  * `[original, kept]` pairs, where `kept` is set for a line copied as it is
  * (erased, locked, or a block cut by the window: never regrouped). */
-async function* originalsOf(file: string, start: number, end: number, onLocked: () => void, contextFile = file): AsyncGenerator<{ raw: string; original: string | null; record: Record<string, unknown> | null }> {
+async function* originalsOf(file: string, start: number, end: number, onLocked: () => void, contextFile = file): AsyncGenerator<LogItem> {
   const reader = new LogReader(contextFile, undefined, { fromDisk: true });
   let pending: string[] = [];
   const emit = function* (lines: string[], complete: boolean) {
@@ -1287,14 +1279,7 @@ async function* originalsOf(file: string, start: number, end: number, onLocked: 
     if (!complete) {
       while (cut > 0 && lines[cut - 1]!.startsWith(BLOCK_PREFIX) && !parseBlockLine(lines[cut - 1]!)?.last) cut--;
     }
-    for (let i = 0; i < cut; i++) {
-      let original: string | null | undefined;
-      try { original = reader.raw(lines, i); }
-      catch { onLocked(); original = null; }
-      let record: Record<string, unknown> | null = null;
-      if (typeof original === "string") { try { record = JSON.parse(original) as Record<string, unknown>; } catch { record = null; } }
-      yield { raw: lines[i]!, original: typeof original === "string" ? original : null, record };
-    }
+    for (let i = 0; i < cut; i++) yield logItem(reader, lines, i, onLocked);
     return lines.slice(cut);
   };
   for await (const { line, complete } of linesOfFrom(file, start, end)) {
@@ -1305,23 +1290,46 @@ async function* originalsOf(file: string, start: number, end: number, onLocked: 
   yield* emit(pending, true);
 }
 
-/** Lines `lines` rewritten as the migration wants them: sealed in blocks of
+/** Whether a physical line ends its block (or is no block's line): a cut after it splits none. */
+const endsBlock = (raw: string) => !raw.startsWith(BLOCK_PREFIX) || raw.length !== PLACEHOLDER_LENGTH;
+
+/** `items` rewritten as the migration wants them: sealed in blocks of
  * BLOCK_COMPACT under each record's key (on), or plain (off). A line that
- * does not open here is kept as it is. */
-function rewriteLines(_spec: SealedLogSpec, file: string, items: ReadonlyArray<{ raw: string; original: string | null; record: Record<string, unknown> | null }>, on: boolean, keep: { plain: boolean }): string[] {
+ * does not open here is kept as it is. So is, with encryption on, a block
+ * whose records' key is not available and a plain line in the same case
+ * (`keep.plain`: the log is looked at again). At a change of hands the old
+ * key may go right after: a conversation's block waits under the workspace's. */
+function rewriteLines(spec: SealedLogSpec, file: string, items: readonly LogItem[], on: boolean, keep: { plain: boolean }, handover = false): string[] {
+  if (!on) return items.map((item) => item.original ?? item.raw);
   const out: string[] = [];
-  let run: Array<{ original: string; record: Record<string, unknown> }> = [];
+  let run: Array<{ raw: string; original: string; record: Record<string, unknown> }> = [];
+  const seal = (part: typeof run) => sealLogLines(file, part.map((item) => item.record), part.map((item) => item.original), BLOCK_COMPACT);
+  const sealed = (lines: string[]) => lines.every((line) => line.startsWith(BLOCK_PREFIX));
+  const block = (part: typeof run): string[] => {
+    const lines = seal(part);
+    if (sealed(lines) || !part[0]!.raw.startsWith(BLOCK_PREFIX) || (handover && !spec.perFile)) return lines;
+    const raws = part.map((item) => item.raw);
+    const shared = handover ? sealingKeySafe({ owner: WORKSPACE_OWNER }) : null;
+    if (!handover || parseBlockLine(raws[raws.length - 1]!)?.last?.keyId === shared?.keyId) return raws;
+    return shared ? sealBlock(shared, logContext(file), part.map((item) => item.original), part.map((item) => spec.projection(item.record))) : lines;
+  };
   const flush = () => {
     if (!run.length) return;
-    const lines = sealLogLines(file, run.map((item) => item.record), run.map((item) => item.original), BLOCK_COMPACT);
-    for (const line of lines) if (!line.startsWith(BLOCK_PREFIX)) keep.plain = true;
-    out.push(...lines);
+    const lines = seal(run);
+    if (sealed(lines)) out.push(...lines);
+    else {
+      keep.plain = true;
+      let part: typeof run = [];
+      for (const item of run) { part.push(item); if (endsBlock(item.raw)) { out.push(...block(part)); part = []; } }
+      if (part.length) out.push(...block(part));
+    }
     run = [];
   };
-  for (const item of items) {
-    if (item.original === null || item.record === null || typeof item.record !== "object") { flush(); out.push(item.original ?? item.raw); continue; }
-    if (on) run.push({ original: item.original, record: item.record });
-    else { flush(); out.push(item.original); }
+  for (const { raw, original, record } of items) {
+    const known = record !== null && typeof record === "object";
+    // a sealed line that is no JSON object is sealed again too, never opened to the disk
+    if (original !== null && (known || raw.startsWith(BLOCK_PREFIX))) run.push({ raw, original, record: known ? record : {} });
+    else { flush(); out.push(raw); }
   }
   flush();
   return out;
@@ -1347,7 +1355,7 @@ export function migrateLogFile(file: string, on: boolean): Promise<{ outcome: Re
       let consumed = 0;
       const originals: Array<string | null> = [];
       out = await openHandle(temp, "wx", 0o600);
-      let batch: Array<{ raw: string; original: string | null; record: Record<string, unknown> | null }> = [];
+      let batch: LogItem[] = [];
       const write = async () => {
         if (!batch.length) return;
         await out!.write(`${rewriteLines(spec, file, batch, on, keep).join("\n")}\n`);
@@ -1369,7 +1377,7 @@ export function migrateLogFile(file: string, on: boolean): Promise<{ outcome: Re
         batch.push(item);
         originals.push(item.original ?? item.raw);
         consumed += Buffer.byteLength(item.raw, "utf8") + 1;
-        if (batch.length >= 512) await write();
+        if (batch.length >= 512 && endsBlock(item.raw)) await write();
         if (originals.length % 256 === 0) await new Promise((resolve) => setImmediate(resolve));
       }
       await write();
@@ -1406,13 +1414,7 @@ export function migrateLogFile(file: string, on: boolean): Promise<{ outcome: Re
       const torn = tailLines.pop()!;
       if (tailLines.length) {
         const reader = new LogReader(file, undefined, { fromDisk: true });
-        const items = tailLines.map((raw, i) => {
-          let original: string | null | undefined;
-          try { original = reader.raw(tailLines, i); } catch { locked = true; original = null; }
-          let record: Record<string, unknown> | null = null;
-          if (typeof original === "string") { try { record = JSON.parse(original) as Record<string, unknown>; } catch { record = null; } }
-          return { raw, original: typeof original === "string" ? original : null, record };
-        });
+        const items = tailLines.map((_raw, i) => logItem(reader, tailLines, i, () => { locked = true; }));
         const rewritten = rewriteLines(spec, file, items, on, keep);
         const check = new LogReader(file, undefined, { fromDisk: true });
         for (let i = 0; i < rewritten.length; i++) {
@@ -1457,14 +1459,8 @@ export function migrateLogFileSync(file: string): ReplaceOutcome {
   const lines = text.split("\n");
   const torn = lines.pop()!;
   const reader = new LogReader(file, undefined, { fromDisk: true });
-  const items = lines.map((raw, i) => {
-    let original: string | null | undefined;
-    try { original = reader.raw(lines, i); } catch { original = null; }
-    let record: Record<string, unknown> | null = null;
-    if (typeof original === "string") { try { record = JSON.parse(original) as Record<string, unknown>; } catch { record = null; } }
-    return { raw, original: typeof original === "string" ? original : null, record };
-  });
-  const rewritten = rewriteLines(spec, file, items, contentEncryptionOn(), { plain: false });
+  const items = lines.map((_raw, i) => logItem(reader, lines, i));
+  const rewritten = rewriteLines(spec, file, items, contentEncryptionOn(), { plain: false }, true);
   const check = new LogReader(file, undefined, { fromDisk: true });
   for (let i = 0; i < rewritten.length; i++) {
     let back: string | null | undefined;
@@ -1495,12 +1491,14 @@ export function migrateLogFileSync(file: string): ReplaceOutcome {
  * gather (on, once idle), a block under another key (a thread's own log),
  * or a sealed line (off), from `offset`, read in chunks: the migration only
  * rewrites the files that need it. */
-async function logNeedsWork(file: string, on: boolean, offset: number, idle: boolean): Promise<{ needs: boolean; size: number; later?: boolean }> {
+async function logNeedsWork(file: string, on: boolean, offset: number, idle: boolean): Promise<{ needs: boolean; size: number; later?: boolean; locked?: boolean }> {
   const spec = logOf(file);
   let size = 0;
   try { size = (await lstat(file)).size; } catch { return { needs: false, size: 0 }; }
   if (size <= offset) return { needs: false, size };
   const want = on && spec?.perFile ? sealingKeySafe(spec.scope({}, file))?.keyId ?? null : null;
+  // its one key is not there yet: nothing of it can be sealed now
+  if (on && spec?.perFile && !want) return { needs: false, size, locked: true };
   let blocks = 0;
   let records = 0;
   try {
@@ -1811,6 +1809,7 @@ export function runAtRestMigration(options: { sliceMs?: number; pauseMs?: number
         const check = await logNeedsWork(file, on, offset, quiet <= 0 || Date.now() - stat.mtimeMs >= quiet);
         // small blocks of a log still written to: looked at again once it is quiet
         if (check.later) { pass.waiting++; continue; }
+        if (check.locked) { pass.locked++; continue; }
         if (!check.needs) { logSeen.set(file, { ino: stat.ino, size: check.size, on }); continue; }
         await whilePaused();
         const result = await (current = migrateLogFile(file, on));

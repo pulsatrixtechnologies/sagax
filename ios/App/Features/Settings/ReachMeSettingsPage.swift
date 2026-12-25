@@ -151,7 +151,7 @@ struct ReachMeSettingsPage: View {
             if model.botId == nil, let start = startBotId { await model.pick(start); return }
             if model.botId == nil, let first = bots.first { await model.pick(first.id) }
         }
-        .sheet(isPresented: $pickingZone) {
+        .themedSheet(isPresented: $pickingZone) {
             ReachMeTimeZonePicker(selected: model.draft?.settings.hours.timeZone ?? TimeZone.current.identifier) { zone in
                 model.edit { $0.setTimeZone(zone) }
             }
@@ -165,8 +165,8 @@ struct ReachMeSettingsPage: View {
             SettingsCard {
                 Menu {
                     ForEach(bots) { bot in
-                        Button { Task { await model.pick(bot.id) } } label: {
-                            if bot.id == model.botId { Label(bot.name, systemImage: "checkmark") } else { Text(verbatim: bot.name) }
+                        MenuChoice(bot.id == model.botId, choose: { Task { await model.pick(bot.id) } }) {
+                            Text(verbatim: bot.name)
                         }
                     }
                 } label: {
@@ -536,7 +536,7 @@ private struct ReachMeTimeZonePicker: View {
             VStack(spacing: 10) {
                 SettingsSearchField(prompt: "Search time zones", text: $query, identifier: "reach-me-time-zone-search")
                     .padding(.horizontal, SettingsMetrics.headerInset)
-                List {
+                ThemedList(ink: false) {
                     ForEach(zones, id: \.self) { zone in
                         Button {
                             Haptics.selection()

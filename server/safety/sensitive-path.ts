@@ -69,6 +69,15 @@ export function credentialLocation(path: string): boolean {
     || (part === ".config" && CREDENTIAL_CONFIG.test(parts[index + 1] ?? "")));
 }
 
+/** Whether a path is a dot file or in a dot folder that holds a login, a key
+ * or a token (`.env`, `.ssh/config`, `.config/gh/hosts.yml`). Unlike
+ * credentialLocation, a plain name (`tokens/usage.csv`) says nothing. */
+export function credentialFolder(path: string): boolean {
+  const parts = partsOf(path);
+  return parts.some((part, index) => CREDENTIAL_DOTNAME.test(part)
+    || (part === ".config" && CREDENTIAL_CONFIG.test(parts[index + 1] ?? "")));
+}
+
 /** Whether the last part of a path is a dotfile name. */
 function hiddenName(path: string): boolean {
   return partsOf(path).at(-1)?.startsWith(".") ?? false;

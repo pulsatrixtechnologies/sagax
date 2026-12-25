@@ -38,7 +38,7 @@ function client(opts: {
     const sent: Sent[] = [];
     const url = new URL(`http://x${path}`);
     await route({
-      req: {} as IncomingMessage,
+      req: { headers: {} } as IncomingMessage,
       res: { setHeader: () => {} } as unknown as ServerResponse,
       url, path: url.pathname, method,
       auth: { kind: "loopback", scopes: ["client"] } as unknown as RequestAuth,
@@ -114,10 +114,10 @@ describe("/api/claude-artifacts (the person's routes)", () => {
     expect(await call("POST", path, body)).toMatchObject({ status: 400 });
     expect(await call("POST", path, { ...body, threadId: "t-main", destination: "public" })).toMatchObject({ status: 400 });
     expect(await call("POST", path, { ...body, threadId: "t-main" })).toEqual({ status: 200, body: { ok: true } });
-    expect(copy).toHaveBeenCalledExactlyOnceWith(expect.anything(), "bot-1", "t-main", URL_A, "sagax", undefined);
+    expect(copy).toHaveBeenCalledExactlyOnceWith(expect.anything(), "bot-1", "t-main", URL_A, "sagax", { provenance: "person", typed: false });
     // the message its button is on
     expect(await call("POST", `${path}?messageId=m-1`, { ...body, threadId: "t-main" })).toMatchObject({ status: 200 });
-    expect(copy).toHaveBeenLastCalledWith(expect.anything(), "bot-1", "t-main", URL_A, "sagax", { threadId: "t-main", messageId: "m-1" });
+    expect(copy).toHaveBeenLastCalledWith(expect.anything(), "bot-1", "t-main", URL_A, "sagax", { provenance: "person", typed: false, pressedOn: { threadId: "t-main", messageId: "m-1" } });
     expect(log).toEqual([]);
   });
 

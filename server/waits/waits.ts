@@ -1,8 +1,12 @@
+import { storedWorkSource, workSource } from "../messages/work-source.ts";
+import type { WorkSource } from "../../shared/line-provenance.ts";
 import { randomUUID } from "node:crypto";
 import { mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { z } from "zod";
+
+import type { WaitNoticeWords } from "../../shared/wait-request.ts";
 
 import { WAIT_HOURS, WAIT_TIME, type WaitKind } from "../../shared/waits.ts";
 import { writeFileAtomic } from "../atomic.ts";
@@ -43,7 +47,7 @@ export type WaitCondition =
   | { kind: "process_running" | "process_gone"; process: string }
   | { kind: "bot_idle"; botId: string; botName: string; sawBusy: boolean }
   | { kind: "time_reached"; at: number };
-export interface WaitNotice { status: "fired" | "expired" | "stopped"; text: string }
+export interface WaitNotice { status: "fired" | "expired" | "stopped"; text: string; words?: WaitNoticeWords }
 /** How far a due check-back got. Saved before the next step, so a restart finishes it once. */
 export type CheckBackHanded = "due" | "line";
 export interface WaitRecord {
@@ -55,6 +59,8 @@ export interface WaitRecord {
   handed?: CheckBackHanded;
   followUpRetryAt?: number;
   cardPending?: boolean;
+  /** Whose words its follow-up is, when not the person's (messages/work-source.ts). */
+  madeFrom?: WorkSource;
 }
 export interface NewWait { botId: string; threadId: string; label: string; condition: NewWaitCondition; followUp?: string; hours?: number }
 export type CreateWaitResult =
@@ -99,9 +105,10 @@ const recordSchema = z.object({
   errors: z.number(),
   cardMessageId: z.string().optional(),
   cardPending: z.boolean().optional(),
-  ending: z.object({ status: z.enum(["fired", "expired", "stopped"]), text: z.string() }).optional(),
+  ending: z.object({ status: z.enum(["fired", "expired", "stopped"]), text: z.string(), words: z.object({ key: z.string(), vars: z.record(z.string(), z.string()) }).optional() }).optional(),
   followUpRetryAt: z.number().optional(),
   handed: z.enum(["due", "line"]).optional(),
+  madeFrom: storedWorkSource,
 });
 const fileSchema = z.object({ version: z.literal(1), waits: z.array(z.unknown()) });
 
@@ -135,6 +142,26 @@ function firedDetail(condition: WaitCondition): string {
   }
 }
 
+/** #9918: the notice's translation key and values, so the client draws the
+ * line in the reader's language like the conversation itself; the text above
+ * stays the English fallback. Every kind of wait carries its own key, with the
+ * condition's values as the catalog needs them, so no language falls back to
+ * an English detail mid-sentence. */
+function firedWords(condition: WaitCondition, label: string): WaitNoticeWords {
+  switch (condition.kind) {
+    case "file_exists": return { key: "chat.wait.exists", vars: { label, path: condition.path } };
+    case "file_missing": return { key: "chat.wait.gone", vars: { label, path: condition.path } };
+    case "file_changed": return { key: "chat.wait.changed", vars: { label, path: condition.path } };
+    case "url_contains": return { key: "chat.wait.pageSays", vars: { label, url: condition.url, text: condition.text } };
+    case "url_missing": return { key: "chat.wait.pageGone", vars: { label, url: condition.url, text: condition.text } };
+    case "process_running": return { key: "chat.wait.processRunning", vars: { label, process: condition.process } };
+    case "process_gone": return { key: "chat.wait.processGone", vars: { label, process: condition.process } };
+    case "bot_idle": return { key: "chat.wait.botIdle", vars: { label, bot: condition.botName } };
+    case "time_reached": return { key: "chat.wait.timeReached", vars: { label, time: iso(condition.at) } };
+    default: return { key: "chat.wait.fired", vars: { label, detail: firedDetail(condition).replace(/\.$/, "") } };
+  }
+}
+
 export function waitList(waits: readonly WaitRecord[]): string {
   return waits
     .map((w) => `- ${w.id} · ${w.label} · until ${describeCondition(w.condition)} · made ${iso(w.createdAt)} · stops ${iso(w.expiresAt)}${w.followUp ? ` · follow_up: ${w.followUp}` : ""}`)
@@ -155,6 +182,12 @@ function cloneWait(wait: WaitRecord): WaitRecord {
 type Verdict = { met: boolean; gone?: boolean; unlisted?: boolean; page?: { ok: true } | { ok: false; refused: boolean; error: string } };
 
 export class WaitManager {
+  onListChange?: (botId: string, threadId: string) => void;
+
+  private changed(wait: WaitRecord): void {
+    this.safely(() => this.onListChange?.(wait.botId, wait.threadId));
+  }
+
   private readonly file: string;
   private readonly now: () => number;
   private readonly probes: WaitProbes;
@@ -208,6 +241,7 @@ export class WaitManager {
   async create(input: NewWait): Promise<CreateWaitResult> {
     const full = this.limitRefusal(input);
     if (full) return full;
+    const madeFrom = workSource();
     const condition = await this.startingCondition(input.condition);
     const verdict = await this.probe(condition, undefined);
     if (verdict.gone) return { state: "refused", status: 400, error: `${(condition as { botName: string }).botName} no longer exists. Use a name or id from list_bots.` };
@@ -224,6 +258,7 @@ export class WaitManager {
       label: input.label,
       condition,
       ...(input.followUp ? { followUp: input.followUp, cardPending: true } : {}),
+      ...(madeFrom ? { madeFrom } : {}),
       createdAt: now,
       // A check-back is kept until it is told (#4528). `hours` does not drop it, and neither does a busy chat.
       expiresAt: condition.kind === "time_reached"
@@ -248,6 +283,7 @@ export class WaitManager {
       delete wait.cardPending;
       try { this.commit(() => { wait.cardMessageId = cardMessageId; }); } catch (error) { console.error(`wait ${wait.id}: could not store the card id`, error); }
     }
+    this.changed(wait);
     const note = verdict.page && !verdict.page.ok
       ? `The page could not be read just now (${verdict.page.error}); checks go on every minute and slow down while it keeps failing.`
       : condition.kind === "url_missing" && !condition.sawText
@@ -297,6 +333,7 @@ export class WaitManager {
     const wait = this.waits.find((w) => w.id === id && w.botId === botId);
     if (!wait) return null;
     this.commit(() => { this.waits = this.waits.filter((w) => w !== wait); });
+    this.changed(wait);
     if (wait.cardMessageId) this.safely(() => this.options.settleCard(wait, "cancelled"));
     return cloneWait(wait);
   }
@@ -358,8 +395,10 @@ export class WaitManager {
     try {
       const alive = this.waits.filter((w) => this.options.sourceAlive(w.botId, w.threadId));
       if (alive.length !== this.waits.length) {
+        const removed = this.waits.filter((wait) => !alive.includes(wait) && !wait.ending);
         this.waits = alive;
         this.save();
+        for (const wait of removed) this.changed(wait);
       }
       const now = this.now();
       const due = this.waits.filter((w) => !w.ending && (now >= w.nextCheckAt || (w.condition.kind === "time_reached" && now >= w.condition.at)));
@@ -383,6 +422,7 @@ export class WaitManager {
   private settle(now: number, verdicts: ReadonlyMap<WaitRecord, Verdict>): void {
     this.ticking = true;
     try {
+      const ended: WaitRecord[] = [];
       let decided = false;
       for (const wait of this.waits.slice()) {
         if (wait.ending) continue;
@@ -392,14 +432,15 @@ export class WaitManager {
           // A check-back is never dropped for being late. It fires on the tick that sees its time.
           if (expired && now < wait.nextCheckAt && wait.condition.kind !== "time_reached") {
             wait.ending = this.expiredNotice(wait);
+            ended.push(wait);
             decided = true;
           }
           continue;
         }
         if (verdict.met) {
-          wait.ending = { status: "fired", text: `${wait.label}: done. ${firedDetail(wait.condition)}` };
+          wait.ending = { status: "fired", text: `${wait.label}: done. ${firedDetail(wait.condition)}`, words: firedWords(wait.condition, wait.label) };
           if (wait.condition.kind === "time_reached") wait.handed = "due";
-        } else if (verdict.gone && wait.condition.kind === "bot_idle") wait.ending = { status: "stopped", text: `Stopped waiting for ${wait.label}: ${wait.condition.botName} no longer exists.` };
+        } else if (verdict.gone && wait.condition.kind === "bot_idle") wait.ending = { status: "stopped", text: `Stopped waiting for ${wait.label}: ${wait.condition.botName} no longer exists.`, words: { key: "chat.wait.stopped", vars: { label: wait.label, bot: wait.condition.botName } } };
         else if (expired && wait.condition.kind !== "time_reached") wait.ending = this.expiredNotice(wait);
         else {
           wait.errors = verdict.page && !verdict.page.ok ? wait.errors + 1 : 0;
@@ -407,9 +448,11 @@ export class WaitManager {
           decided = true;
           continue;
         }
+        ended.push(wait);
         decided = true;
       }
       if (decided) this.save();
+      for (const wait of ended) this.changed(wait);
 
       for (const wait of this.waits.slice()) {
         if (!wait.ending) continue;
@@ -458,7 +501,9 @@ export class WaitManager {
 
   private expiredNotice(wait: WaitRecord): WaitNotice {
     const n = Math.round((wait.expiresAt - wait.createdAt) / 3_600_000);
-    return { status: "expired", text: `Stopped waiting for ${wait.label} after ${n} hour${n === 1 ? "" : "s"}.` };
+    // #9918: the catalog owns the plural, so the reader's language names the
+    // unit; the key picks singular or plural, the values carry only the count.
+    return { status: "expired", text: `Stopped waiting for ${wait.label} after ${n} hour${n === 1 ? "" : "s"}.`, words: { key: n === 1 ? "chat.wait.expired.one" : "chat.wait.expired", vars: { label: wait.label, hours: String(n) } } };
   }
 
   private runPage(url: string): Promise<PageResult> {

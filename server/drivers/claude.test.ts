@@ -13,6 +13,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { argumentsDigest } from "../approvals/unproven-rule.ts";
 import { CALL_MARK, ENDED_MARK, INTERRUPTED_MARK, voiceCallTurn } from "../testing/voice-call-turns.ts";
 
 import { DATA_DIR, ensureDirs, instanceConfigs, NATIVE_DIR } from "../config.ts";
@@ -1440,6 +1441,25 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(Object.keys(seen.mcpConfig.mcpServers)).not.toContain("planted");
     expect(after("--allowedTools").split(",")).not.toContain("mcp__browser");
     expect(recorder.events.find((e) => e.type === "turn.completed")).toMatchObject({ ok: true });
+  });
+
+  it("a text's turn keeps its tools, allows nothing ahead, and says what each call is asked with", async () => {
+    await create(undefined, { FAKE_CLAUDE_VERSION: "2.1.284", SAGAX_CLAUDE_ALLOW: "Bash(git status)",
+      FAKE_CLAUDE_CAN_USE_TOOL: JSON.stringify([{ tool_name: "Bash", input: { command: "git status", description: "Look" } }, { tool_name: "mcp__browser__open", input: { url: "https://example.com" } }]) });
+    const dump = join(scratch, "dump-text.json");
+    process.env.FAKE_CLAUDE_DUMP = dump;
+    await instance.adapter.sendTurn({ threadId: "t-text", text: "hello", approvalMode: "ask", callLine: true, asksEach: true, cwd: scratch,
+      integrations: { browser: { command: process.execPath, args: ["fixture-browser"], env: {} } } });
+    const shell = await recorder.until((e) => e.type === "request.opened") as Record<string, any>;
+    expect(shell).toMatchObject({ tool: "Bash", inputDigest: argumentsDigest("Bash", { command: "git status" }) });
+    await instance.adapter.respondToRequest("t-text", shell.requestId, { behavior: "deny" });
+    const page = await recorder.until((e) => e.type === "request.opened" && (e as Record<string, any>).requestId !== shell.requestId) as Record<string, any>;
+    expect(page.tool).toBe("mcp__browser__open");
+    await instance.adapter.respondToRequest("t-text", page.requestId, { behavior: "deny" });
+    await recorder.until((e) => e.type === "turn.completed");
+    const seen = JSON.parse(readFileSync(dump, "utf8")) as { argv: string[] };
+    expect(seen.argv).not.toContain("--restricted");
+    expect(seen.argv[seen.argv.indexOf("--allowedTools") + 1]!.split(",").filter((name) => !/^mcp__(?:ogb|agents)/.test(name))).toEqual([]);
   });
 
   it("stops a guest's turn when the CLI kept a shell, and refuses one too old to confine it", async () => {
@@ -2926,6 +2946,37 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(seen.argv[seen.argv.indexOf("--autocompact") + 1]).toBe("200000");
   });
 
+  it("compacts a native Claude Opus 5.6 CLI session at its 1M window", async () => {
+    // Native means no gateway anywhere: the machine env may carry one, and
+    // the turn's own folder must not hold settings the CLI would read.
+    vi.stubEnv("ANTHROPIC_BASE_URL", undefined);
+    await create();
+    await instance.snapshot();
+    const dump = join(scratch, "compact-opus-1m.json");
+    process.env.FAKE_CLAUDE_DUMP = dump;
+
+    await instance.adapter.sendTurn({ threadId: "t-compact-opus-1m", text: "hi", model: "claude-opus-5-6", cwd: scratch });
+    await recorder.until((e) => e.type === "turn.completed");
+    vi.unstubAllEnvs();
+
+    const seen = JSON.parse(readFileSync(dump, "utf8"));
+    expect(seen.argv[seen.argv.indexOf("--model") + 1]).toBe("claude-opus-5-6");
+    expect(seen.argv[seen.argv.indexOf("--autocompact") + 1]).toBe("1000000");
+  });
+
+  it("keeps Claude Opus 5.6 at 200K when the instance points the CLI at a gateway", async () => {
+    await create(undefined, { ANTHROPIC_BASE_URL: "https://gateway.invalid" });
+    await instance.snapshot();
+    const dump = join(scratch, "compact-opus-gateway.json");
+    process.env.FAKE_CLAUDE_DUMP = dump;
+
+    await instance.adapter.sendTurn({ threadId: "t-compact-opus-gateway", text: "hi", model: "claude-opus-5-6" });
+    await recorder.until((e) => e.type === "turn.completed");
+
+    const seen = JSON.parse(readFileSync(dump, "utf8"));
+    expect(seen.argv[seen.argv.indexOf("--autocompact") + 1]).toBe("200000");
+  });
+
   it("clamps a configured compaction window into the range the CLI accepts", () => {
     // out of range is a hard argument error in the CLI: it would fail every
     // turn, not degrade
@@ -2936,6 +2987,21 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(autoCompactWindow({})).toBe("200000");
     expect(autoCompactWindow({ SAGAX_CLAUDE_AUTOCOMPACT: "auto" })).toBe("auto");
     expect(autoCompactWindow({ SAGAX_CLAUDE_AUTOCOMPACT: "off" })).toBe(null);
+  });
+
+  it("defaults to 1M for native Claude Opus 5.6 only", () => {
+    // #10563: the native model keeps its whole window; every other model,
+    // and Opus 5.6 behind any gateway or with the 1M window turned off,
+    // stays on the 200K default. A configured window still wins.
+    expect(autoCompactWindow({}, "claude-opus-5-6")).toBe("1000000");
+    expect(autoCompactWindow({ ANTHROPIC_BASE_URL: "https://gateway.invalid" }, "claude-opus-5-6")).toBe("200000");
+    expect(autoCompactWindow({ CLAUDE_CODE_DISABLE_1M_CONTEXT: "1" }, "claude-opus-5-6")).toBe("200000");
+    expect(autoCompactWindow({}, "claude-opus-5-5")).toBe("200000");
+    expect(autoCompactWindow({}, "claude-sonnet-5")).toBe("200000");
+    expect(autoCompactWindow({})).toBe("200000");
+    expect(autoCompactWindow({ SAGAX_CLAUDE_AUTOCOMPACT: "150000" }, "claude-opus-5-6")).toBe("150000");
+    expect(autoCompactWindow({ SAGAX_CLAUDE_AUTOCOMPACT: "nonsense" }, "claude-opus-5-6")).toBe("1000000");
+    expect(autoCompactWindow({ SAGAX_CLAUDE_AUTOCOMPACT: "off" }, "claude-opus-5-6")).toBe(null);
   });
 
   it("passes no compaction window when it is turned off", async () => {

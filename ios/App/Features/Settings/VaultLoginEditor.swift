@@ -46,7 +46,7 @@ struct VaultLoginEditor: View {
                         ForEach(draft.sites.indices, id: \.self) { index in
                             // the same stroked field as the others (VaultItemForm.tsx)
                             HStack {
-                                if index == 0 { Image(systemName: "key").foregroundStyle(.secondary) }
+                                if index == 0 { Image(systemName: "key").foregroundStyle(Theme.textSecondary) }
                                 TextField("vault.field.websitePlaceholder", text: $draft.sites[index])
                                     .keyboardType(.URL)
                                     .accessibilityLabel(index == 0
@@ -71,7 +71,7 @@ struct VaultLoginEditor: View {
                         }
                     }
                     Label("vault.login.canUse", systemImage: "info.circle")
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(Theme.textSecondary)
                         .padding(12).frame(maxWidth: .infinity, alignment: .leading)
                         .background(Theme.inset, in: RoundedRectangle(cornerRadius: 10))
                     field("vault.field.name", optional: true) {
@@ -91,7 +91,7 @@ struct VaultLoginEditor: View {
                             .lineLimit(3...8).modifier(VaultLoginInput())
                         hint("vault.field.notesHint")
                     }
-                    if let error { Text(verbatim: error).font(.footnote).foregroundStyle(.red) }
+                    if let error { Text(verbatim: error).font(.footnote).foregroundStyle(Theme.danger) }
                 }
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
@@ -100,7 +100,7 @@ struct VaultLoginEditor: View {
             HStack {
                 Spacer()
                 Button("vault.save.login") { Task { await save() } }
-                    .buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                    .buttonStyle(.themedProminent).buttonBorderShape(.capsule)
                     .disabled(saving || draft.savedName.isEmpty || session.settingsClient == nil)
             }
             .padding(.horizontal, 20).padding(.vertical, 12)
@@ -114,7 +114,7 @@ struct VaultLoginEditor: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 4) {
                 Text(label).foregroundStyle(Theme.textPrimary)
-                if optional { Text("vault.field.optional").foregroundStyle(.secondary) }
+                if optional { Text("vault.field.optional").foregroundStyle(Theme.textSecondary) }
             }.font(.subheadline)
             content()
         }
@@ -122,7 +122,7 @@ struct VaultLoginEditor: View {
     }
 
     private func hint(_ key: LocalizedStringKey) -> some View {
-        Text(key).font(.footnote).foregroundStyle(.secondary)
+        Text(key).font(.footnote).foregroundStyle(Theme.textSecondary)
     }
 
     private func save() async {

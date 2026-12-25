@@ -54,11 +54,14 @@ export type TurnSpeaker =
   /** `groupId`: the group the person writes in, whose "who pays" override
    * for the bot applies (shared/turn-payer.ts). */
   | { origin: "person"; principalId?: string; groupId?: string }
-  | { origin: "operator" }
-  | { origin: "owner-routine"; principalId?: string }
+  | { origin: "operator"; withoutSecrets?: true }
+  /** `withoutSecrets`: the work of a routine whose runs read none of the
+   * bot's saved secrets (server/routines/routine-origin.ts `withheld`),
+   * kept by every hop and continuation of it. */
+  | { origin: "owner-routine"; principalId?: string; withoutSecrets?: true }
   /** `routineTrigger`: what started the routine a `routine` hop descends
    * from ("schedule", "manual", "webhook"), when known. */
-  | { origin: "peer"; fromBotId?: string; principalId?: string; routine?: true; routinePayer?: string; routineTrigger?: string; routineOwnerAuthorization?: RoutineOwnerAuthorization; routineOrgAccounts?: OrgBotAccountsOfBot };
+  | { origin: "peer"; fromBotId?: string; principalId?: string; routine?: true; routinePayer?: string; routineTrigger?: string; routineOwnerAuthorization?: RoutineOwnerAuthorization; routineOrgAccounts?: OrgBotAccountsOfBot; withoutSecrets?: true };
 
 /** A turn a routine or other automation started, directly or through hops. */
 export function routineLineage(speaker: TurnSpeaker): boolean {

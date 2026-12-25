@@ -6,6 +6,8 @@
  * and deduplicated before a run is queued, and the event reaches the routine
  * as fenced, untrusted data. See server/triggers/trigger-sources.ts. */
 
+import type { ConfinedBy } from "./confined-by.ts";
+
 export const TRIGGER_SOURCE_TYPES = [
   "github",
   "gitlab",
@@ -393,6 +395,12 @@ export interface NormalizedTriggerEvent {
    * them (closed values, never the caller's words), handed to the run as
    * they are, outside the untrusted fence. */
   directives?: Readonly<Record<string, string>>;
+}
+
+/** What `ingest` is told beside the event, never shown to the run. */
+export interface TriggerDelivery {
+  /** What woke it confines the run, whatever the trigger or its owner allow (RoutineRun.confined). */
+  confined?: ConfinedBy;
 }
 
 /** Shown once after create (or rotate of a generated secret): where the

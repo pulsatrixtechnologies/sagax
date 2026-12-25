@@ -132,7 +132,8 @@ struct DesktopBrainMap: View {
         let tags = Array(Set(shown.flatMap { $0.row.tags ?? [] })).sorted()
         VStack(alignment: .leading, spacing: 12) {
             // the toolbar: Find on the map, a chip per tier, the layout, the count
-            HStack(spacing: 8) {
+            // (wrapped: a tier more is a chip more)
+            PanelFlow(spacing: 8, lineSpacing: 8) {
                 HStack(spacing: 6) {
                     DesktopIconView(icon: .search, size: 14).foregroundStyle(theme.inkSecondary)
                     TextField(text: $query, prompt: Text("Find on the map").foregroundColor(theme.inkTertiary)) { Text("Find on the map") }
@@ -149,7 +150,6 @@ struct DesktopBrainMap: View {
                     chip(id: tier.id, label: Text(verbatim: tier.name), colour: tier.colour, count: tier.entries.count)
                 }
                 layoutSwitch
-                Spacer(minLength: 0)
             }
             HStack {
                 Spacer()
@@ -634,12 +634,17 @@ struct DesktopBrainMap: View {
     }
 }
 
+/// Under this width the Tags and Quality cards stack instead of standing
+/// side by side.
+private let desktopMemoryCardsMinWidth: CGFloat = 640
+
 // MARK: - Tags (MemoryTagsView.tsx)
 
 struct DesktopMemoryTags: View {
     @Environment(\.desktopTheme) private var theme
     let entries: [DesktopMemoryPage.Entry]
     let filter: (String) -> Void
+    @State private var narrow = false
 
     private var counts: [(tag: String, count: Int)] {
         Dictionary(grouping: entries.flatMap { $0.row.tags ?? [] }, by: { $0 }).map { ($0.key, $0.value.count) }
@@ -658,7 +663,8 @@ struct DesktopMemoryTags: View {
                 // No Perspicax tag namespaces here: the desktop's layout
                 // without them, the Free tags card then two cards side by side.
                 DesktopStatCard(title: Text("Free tags"), value: "\(free.count)", caption: Text("Outside every namespace"))
-                HStack(alignment: .top, spacing: 16) {
+                let cards = narrow ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
+                cards {
                     section(Text("Free tags"), hint: Text("Tags outside every namespace, with their notes")) {
                         if free.isEmpty { Text("No free tag.").font(theme.font(13)).foregroundStyle(theme.inkSecondary).frame(height: 19.5) }
                         ForEach(free, id: \.tag) { item in
@@ -694,6 +700,7 @@ struct DesktopMemoryTags: View {
             }
             .padding(24)
         }
+        .onGeometryChange(for: Bool.self) { $0.size.width < desktopMemoryCardsMinWidth } action: { narrow = $0 }
     }
 
     /// `MemoryCard`: the title 14 semibold and its aside 12.5 (pt-4 pb-2),
@@ -729,6 +736,7 @@ struct DesktopMemoryQuality: View {
     private static let agingDays = 180.0
     private enum Pane { case health, journal }
     @State private var view: Pane = .health
+    @State private var narrow = false
 
     private func segment(_ value: Pane, _ label: Text) -> some View {
         Button { view = value } label: {
@@ -760,14 +768,20 @@ struct DesktopMemoryQuality: View {
                 .background(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.hairline.opacity(0.5), lineWidth: 1))
                 if view == .health {
                     // the grid's row: every tile as tall as the tallest, top aligned
-                    HStack(alignment: .top, spacing: 12) {
-                        DesktopStatCard(title: Text("Active notes"), value: "\(entries.count)", caption: nil)
-                        DesktopStatCard(title: Text("In review"), value: "0", caption: Text("Proposals waiting"))
-                        DesktopStatCard(title: Text("Aging"), value: "\(aging)", caption: Text("No change in \(String(Int(Self.agingDays))) days"))
-                        DesktopStatCard(title: Text("Duplicates"), value: "\(duplicates)", caption: Text("Same title in one tier"))
+                    let row = narrow ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+                    row {
+                        HStack(alignment: .top, spacing: 12) {
+                            DesktopStatCard(title: Text("Active notes"), value: "\(entries.count)", caption: nil)
+                            DesktopStatCard(title: Text("In review"), value: "0", caption: Text("Proposals waiting"))
+                        }
+                        HStack(alignment: .top, spacing: 12) {
+                            DesktopStatCard(title: Text("Aging"), value: "\(aging)", caption: Text("No change in \(String(Int(Self.agingDays))) days"))
+                            DesktopStatCard(title: Text("Duplicates"), value: "\(duplicates)", caption: Text("Same title in one tier"))
+                        }
                     }
                     .fixedSize(horizontal: false, vertical: true)
-                    HStack(alignment: .top, spacing: 16) {
+                    let charts = narrow ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16)) : AnyLayout(HStackLayout(alignment: .top, spacing: 16))
+                    charts {
                         let weeks = weekly()
                         chart(title: Text("Active notes per tier, 26 weeks"), hint: weeks.isEmpty ? nil : Text("Today's notes by the week they were written.")) {
                             if weeks.isEmpty {
@@ -818,6 +832,7 @@ struct DesktopMemoryQuality: View {
             }
             .padding(24)
         }
+        .onGeometryChange(for: Bool.self) { $0.size.width < desktopMemoryCardsMinWidth } action: { narrow = $0 }
         .task { await loadJournal() }
     }
 

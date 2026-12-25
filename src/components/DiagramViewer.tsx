@@ -1,7 +1,7 @@
 // A Mermaid diagram in the full window: drag to pan, wheel or buttons to
 // zoom (around the pointer), Fit to screen, copy the source, export SVG or
 // PNG. It shows the same SVG the message drew (mermaid, securityLevel
-// "strict"); nothing else is injected.
+// "strict", without its outside addresses); nothing else is injected.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent, type WheelEvent } from "react";
 import { Check, Copy, FileImage, FileCode2, Maximize, Minus, Plus } from "lucide-react";
 
@@ -17,10 +17,13 @@ import {
   zoomAt,
   type ViewTransform,
 } from "@/lib/diagram-view";
+import { OutsideDrawing } from "./OutsideImage";
 import { ViewerDialog } from "./ViewerDialog";
 
 export interface DiagramViewerProps {
   svg: string;
+  /** The same drawing with its outside pictures, once the person asked for them. */
+  full?: string | null;
   code: string;
   title?: string;
   /** Background of the exported PNG (the diagram's own is transparent). */
@@ -32,7 +35,7 @@ export interface DiagramViewerProps {
   returnFocus: HTMLElement | null;
 }
 
-export function DiagramViewer({ svg, code, title, background, renderForExport, onClose, returnFocus }: DiagramViewerProps) {
+export function DiagramViewer({ svg, full, code, title, background, renderForExport, onClose, returnFocus }: DiagramViewerProps) {
   const stage = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: number; x: number; y: number; view: ViewTransform } | null>(null);
   const natural = useMemo(() => svgSize(svg) ?? { width: 800, height: 600 }, [svg]);
@@ -156,8 +159,10 @@ export function DiagramViewer({ svg, code, title, background, renderForExport, o
           data-diagram-content
           className="absolute left-0 top-0 origin-top-left [&_svg]:!h-full [&_svg]:!w-full [&_svg]:!max-w-none"
           style={{ width: natural.width, height: natural.height, transform: `translate(${view.x}px, ${view.y}px) scale(${view.scale})` }}
-          dangerouslySetInnerHTML={markup}
-        />
+          {...(full ? {} : { dangerouslySetInnerHTML: markup })}
+        >
+          {full ? <OutsideDrawing svg={full} className="size-full" /> : undefined}
+        </div>
       </div>
       {status && (
         <p role={status.kind === "failed" ? "alert" : "status"} className={`pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-lg border border-hairline/50 bg-panel px-3 py-1.5 text-xs shadow ${status.kind === "failed" ? "text-danger" : "text-ink-secondary"}`}>

@@ -8,13 +8,10 @@ merge: pull requests keep their quick checks (typecheck, lint, terms), and
 every test runs after the merge, off the developer's machine (owner's
 decision of 2026-11-09, issue #3482). See "Known failures" below.
 
-When it runs on a pull request's diff, it runs the workflow and its static checks: locale validation,
-typecheck, lint, Electron checks, the UI build, CI-selection tests and the
-verification-documentation checks. Selection never skips the entire workflow.
+The static job includes selection and verification checks. The
+[scope script](../scripts/ci-scope.mjs) recognizes root Markdown, Markdown
+under `docs/` and `.github/FUNDING.yml` as documentation changes.
 
-- Root Markdown files, Markdown under `docs/`, and `.github/FUNDING.yml` alone
-  do not run the runtime jobs.
-- Any other change runs the runtime suite.
 - A push to main is scoped by its own commits (`before..after`): docs only,
   or a `package.json` change that only bumps `"version"` (the release bump),
   skips the runtime jobs. It does so only when the commit before the push has
@@ -28,14 +25,8 @@ verification-documentation checks. Selection never skips the entire workflow.
   job through `known-failures`, but its result does not change the gate; a red
   one opens a `regression` issue. Risk: while no macOS runner comes, the gate
   is delayed as long as the job waits for one.
-- A manual dispatch and the nightly schedule run every platform. Merge groups run the Linux suite
-  only, the same as a pull request or a push to main. An empty or unreadable
-  diff, or a previous commit whose CI cannot be read, still runs the runtime
-  jobs, and still does not add Windows or macOS.
-
-PR selection uses a local merge-base diff with rename detection disabled, so
-moving a source file into documentation still selects its original runtime
-path. There is no changed-files API truncation or new action dependency.
+- A manual dispatch and the nightly schedule run every platform. A push
+  with an empty or unreadable diff runs the Linux runtime jobs.
 
 The single `CI` gate keeps the existing required dependencies. It accepts a
 skipped runtime job only when static validation passed and explicitly selected
@@ -44,8 +35,7 @@ which still run after it, pass. Failures, cancellations, missing selection and u
 skips fail the gate. Existing advisory jobs remain advisory.
 
 The separate shared-terminal smoke workflow is manual-only. The Windows
-Vitest and Electron jobs that cover those tests also run only on a manual
-dispatch.
+Vitest and Electron jobs that cover those tests run on the nightly schedule and manual dispatch.
 
 ## Vitest shards
 
@@ -107,7 +97,7 @@ seven (four Vitest shards at the time, two smokes, the iOS job with its
 hour-long simulator suite). With 25 open PRs the macOS jobs waited a median of six and a
 half hours. Now:
 
-- Pull requests, pushes to main and merge groups run the Vitest shards on
+- Pushes to main that select runtime jobs run the Vitest shards on
   Ubuntu only. Windows, macOS and iOS run only from a manual dispatch or the
   nightly schedule, except the one `Swift package tests` job of a push that
   touches the package (#3678).
@@ -122,7 +112,14 @@ half hours. Now:
   the Swift job unstarted ("not acquired by Runner of type hosted even after
   multiple attempts", #3672). A shard that has not started now waits in the
   workflow, not in GitHub's runner queue. No paid runner is used.
-- `ci-stop-closed.yml` cancels a PR's CI run when the PR is merged or closed. PR runs share a group named by the PR number (`ci-pr-<n>`), never by `github.ref`: a merged PR's closed event reports the base branch as `github.ref`, which made every merge cancel main's CI (fixed Oct 3 2026).
+
+GitHub also drops a queued hosted job it cannot place after about fifteen
+minutes, whatever the job's own cap is: five main runs had their `Swift package
+tests` job cancelled between 15m02s and 15m25s with no step started (#10431),
+which reported every run red although every job that ran was green. That job
+carries `continue-on-error: true`, so a wait GitHub ends does not red the run.
+Its own result is still read from its steps, by `scripts/release-ci.mjs` and by
+the `regression` issue `known-failures` opens.
 
 ## Main and releases
 
@@ -345,6 +342,5 @@ replaces the command (`pnpm exec vitest run {file}` by default).
 
 ## Required check
 
-The `main-ci-gate` ruleset requires the single `CI` check (it replaced the
-three legacy `typecheck + test (<os>)` names in September 2026). Renaming the
-`gate` job needs the ruleset updated first, or every PR waits forever.
+The workflow reports the aggregate result as `CI`. Check release consumers
+before renaming this job. The workflow does not run on pull requests.

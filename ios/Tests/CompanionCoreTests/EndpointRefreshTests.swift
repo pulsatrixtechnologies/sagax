@@ -66,9 +66,11 @@ final class EndpointRefreshTests: XCTestCase {
             session: session
         )
 
-        let metadata = try await client.connectionMetadata()
+        let (metadata, insideTailnet) = try await client.connectionMetadata()
 
         XCTAssertEqual(metadata.serverName, "Milind's computer")
+        XCTAssertNil(metadata.secureEntry)
+        XCTAssertFalse(insideTailnet, "a request with no known addresses proves nothing about its path")
         XCTAssertEqual(metadata.endpoints.map(\.kind), [.hosted, .tailnet, .lan])
         let request = try XCTUnwrap(EndpointRefreshRequestStub.captured())
         XCTAssertEqual(request.httpMethod, "GET")

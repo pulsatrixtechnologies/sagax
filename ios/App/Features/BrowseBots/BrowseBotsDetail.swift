@@ -16,7 +16,7 @@ struct BrowseBotsDetail: View {
     @State private var failure: String?
 
     var body: some View {
-        List {
+        ThemedList(ink: false) {
             Section {
                 HStack(spacing: 14) {
                     BrowseBotsFace(item: item, size: 56)
@@ -186,7 +186,7 @@ struct BrowseBotsPublishSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm(ink: false) {
                 Section {
                     TextField("Category", text: $category)
                         .textInputAutocapitalization(.words)

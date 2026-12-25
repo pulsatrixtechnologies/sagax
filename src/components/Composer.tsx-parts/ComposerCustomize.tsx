@@ -1,10 +1,12 @@
 // Customize mode for the message bar (D-20261126-014, D-20261127-001;
 // whole-app mode D-20261127-004, #5443): right-click > Customize enters the
-// global customize mode; drag or arrow keys reorder +, model, usage, voice
+// global customize mode; drag or arrow keys reorder +, model, context, the
+// plan ("usage"), voice
 // inside the composerBar zone; Escape or Cancel discard; Save persists.
 // Dragging usage above or below the bar updates usagePlacement on the draft.
 import {
   useCallback,
+  useMemo,
   useRef,
   type DragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -17,9 +19,11 @@ import {
   composerBarLayoutOfZone,
   type ComposerBarItem,
   type ComposerBarLayout,
-  useComposerBarLayout,
 } from "@/lib/composer-bar-layout";
-import { usagePillPlacement, type UsagePillPlacement } from "@/lib/usage-pill-preferences";
+import { seatedZone } from "@/lib/composer-meter-seats";
+import { useInterfaceLayout } from "@/lib/interface-layout";
+import { useUiLayout } from "@/lib/ui-layout/preference";
+import type { UsagePillPlacement } from "@/lib/usage-pill-preferences";
 import { stepMovable, uiMovableTag, useUiCustomize } from "@/components/ui-customize";
 import { isHideable } from "@/lib/ui-layout/registry";
 import { isComposerBarItem } from "@/lib/ui-layout/draft";
@@ -56,22 +60,23 @@ export function useComposerCustomizeLayout(): {
   customizing: boolean;
 } {
   const ui = useUiCustomize();
-  const storedLayout = useComposerBarLayout();
-  const storedPlacement = usagePillPlacement.use();
-  if (ui.active) {
-    // The draft is read the way the chat reads the saved layout (#7928).
-    const zone = ui.draft.zones.composerBar;
-    return {
-      layout: composerBarLayoutOfZone(zone),
-      placement: zone.usagePlacement ?? "inBar",
-      customizing: true,
-    };
-  }
-  return {
-    layout: storedLayout,
-    placement: storedPlacement,
-    customizing: false,
-  };
+  const { meter } = useInterfaceLayout().composer;
+  const stored = useUiLayout().zones.composerBar;
+  // The draft is read the way the chat reads the saved layout (#7928): with
+  // the context and the plan where this layout seats them (#10385).
+  const zone = ui.active ? ui.draft.zones.composerBar : stored;
+  const layout = useMemo(() => composerBarLayoutOfZone(seatedZone(zone, meter)), [zone, meter]);
+  return { layout, placement: zone.usagePlacement ?? "inBar", customizing: ui.active };
+}
+
+/** A control that changes rows (under the box, in it, above it) is drawn anew:
+ * the keyboard goes back to it, so the arrows can go on. */
+function keepFocus(id: ComposerBarItem): void {
+  if (typeof requestAnimationFrame !== "function") return;
+  requestAnimationFrame(() => {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    document.querySelector<HTMLElement>(`[data-composer-movable="${id}"]`)?.focus();
+  });
 }
 
 export function useComposerCustomize(): ComposerCustomizeApi {
@@ -95,6 +100,7 @@ export function useComposerCustomize(): ComposerCustomizeApi {
     if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
       event.preventDefault();
       stepMovable(ui, "composerBar", id, event.key === "ArrowLeft" ? -1 : 1);
+      keepFocus(id);
       return;
     }
     if (id === "usage" && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
@@ -106,6 +112,7 @@ export function useComposerCustomize(): ComposerCustomizeApi {
         ? cycle[Math.max(0, at - 1)]!
         : cycle[Math.min(cycle.length - 1, at + 1)]!;
       ui.setPlacement(next);
+      keepFocus(id);
     }
   }, [customizing, ui]);
 

@@ -65,7 +65,9 @@ export function mcpDetail(item: PluginItem, { mcp, mcpAccountDraft, setMcpAccoun
     const note = engineNote(tool.name);
     return { name: tool.name, description: note ? [note, tool.description].filter(Boolean).join(" ") : tool.description, enabled: !disabled.has(tool.name) };
   }) : null;
-  const signingIn = mcp.busy === `oauth:${name}` || Boolean(mcp.waiting[name]);
+  // A sign-in left half-way (the list's authPending) can be opened again.
+  const resumable = remote && server.auth !== "connected" && Boolean(server.authPending);
+  const signingIn = mcp.busy === `oauth:${name}` || (!resumable && Boolean(mcp.waiting[name]));
   const issuer = remote ? (server.authIssuer ?? safeHost(server.url)) : "";
   const others = remote ? (server.accounts ?? []).filter((entry) => entry.id !== "default") : [];
   // An account the person names, after the first one (MAX_MCP_ACCOUNTS).
@@ -97,7 +99,7 @@ export function mcpDetail(item: PluginItem, { mcp, mcpAccountDraft, setMcpAccoun
       : null;
   } else if (remote && (server.auth === "required" || server.auth === "expired" || server.auth === "error")) {
     account = { id: "oauth", label: issuer, detail: server.authError, status: "needs_auth" };
-    accountAction = <SignInButton label={t(server.auth === "expired" ? "mcp.oauth.signInAgain" : "mcp.oauth.signIn")} busy={signingIn} disabled={mcp.busy !== null || Boolean(server.managedBy)} onClick={() => void mcp.signIn(server)} />;
+    accountAction = <SignInButton label={t(resumable ? "mcp.oauth.resume" : server.auth === "expired" ? "mcp.oauth.signInAgain" : "mcp.oauth.signIn")} busy={signingIn} disabled={mcp.busy !== null || Boolean(server.managedBy)} onClick={() => void mcp.signIn(server)} />;
   } else if (noAccount) {
     account = null;
   } else {
@@ -128,8 +130,8 @@ export function mcpDetail(item: PluginItem, { mcp, mcpAccountDraft, setMcpAccoun
         detail: other.auth === "connected" ? t("connectApps.detail.signedIn") : other.authError ?? t("mcp.accounts.notSignedIn"),
         status: other.auth === "connected" ? "connected" : other.authPending ? "pending" : "needs_auth",
         action: other.auth === "connected" ? undefined : (
-          <button type="button" disabled={mcp.busy !== null} onClick={() => void mcp.signIn(server, { id: other.id })} className="ui-button text-[12px] disabled:opacity-40">
-            {t("mcp.oauth.signInAgain")}
+          <button type="button" disabled={mcp.busy !== null} onClick={() => void mcp.signIn(server, { id: other.id })} className="ui-button whitespace-nowrap text-[12px] disabled:opacity-40">
+            {t(other.authPending ? "mcp.oauth.resume" : "mcp.oauth.signInAgain")}
           </button>
         ),
         onRemove: () => {

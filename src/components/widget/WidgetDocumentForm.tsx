@@ -89,9 +89,10 @@ export function WidgetDocumentForm({ root, payload, botId, threadId, messageId, 
           {pages && <span data-document-pages className="tabular-nums text-ink-tertiary">{pages.total !== undefined ? t("widget.documentForm.pagesOf", { read: pages.read, total: pages.total }) : t("widget.documentForm.pages", { read: pages.read })}</span>}
         </p>
         {target && (
+          // 10170: the target in plain words only; the connector's tool name
+          // is not the person's to read
           <p data-document-target className="mt-1 flex min-w-0 flex-wrap items-baseline gap-x-2 text-[13px] leading-snug text-ink">
             <span dir="auto" className="min-w-0 break-words">{t("widget.documentForm.target", { what: target.what, where: target.where })}</span>
-            <code dir="ltr" className="min-w-0 truncate text-[12px] text-ink-tertiary">{target.tool}</code>
           </p>
         )}
       </header>

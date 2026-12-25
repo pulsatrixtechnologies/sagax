@@ -37,6 +37,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // #10167: an unsent draft is kept per request; each test starts without one
+  globalThis.sessionStorage?.clear();
   act(() => root.unmount());
   host.remove();
 });

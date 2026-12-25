@@ -1,14 +1,58 @@
-import { useEffect, useRef, useState } from "react";
-import { Timer } from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { ChevronDown, ChevronUp, Timer } from "lucide-react";
 import { approvalSurfaceKey, reserveApproval, reopenApproval, settleApproval, useApprovalLocations, useApprovalSurface, useModalOverlayCovered } from "@/lib/approval-visibility";
-import { t } from "@/lib/i18n";
+import { cn } from "@/lib/cn";
+import { activeLocale, t } from "@/lib/i18n";
+import { approvalTimeLeft } from "@/lib/approval-expiry";
+import { reviewPrintOf, useRequestReview } from "@/lib/request-review";
 import type { Bot } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
 import { CardCloseButton } from "./AskCard";
-import { PendingApprovalActions, PendingApprovalPanel, type Pending } from "./PendingApproval";
+import { isRuleApproval, PendingApprovalActions, PendingApprovalPanel, type Pending } from "./PendingApproval";
 import { heldXDraftOf, XHeldDraft } from "./XHeldDraft";
 
-export function InlineApproval({ pending, threadId, bot, askerName, groupId, conversationBotId, fallback, embedded = false }: {
+/** #10228: a floating copy this narrow is a phone card: the three answers
+ * list one per row, Allow once on top. A box that measured nothing (the
+ * test DOM has no layout) is not narrow. */
+const FLOAT_PHONE_MAX = 420;
+
+function useFloatingPhoneWidth(active: boolean, ref: RefObject<HTMLDivElement | null>, line = false) {
+  const [narrow, setNarrow] = useState(false);
+  useLayoutEffect(() => {
+    if (!active) {
+      setNarrow(false);
+      return;
+    }
+    // a line is only as wide as its words: what says "phone" is the room it
+    // has, the first box around it (a `contents` wrapper measures nothing)
+    let room = line ? ref.current?.closest("[data-approval-fallback]")?.parentElement : null;
+    while (room && room.getBoundingClientRect().width === 0) room = room.parentElement;
+    const node = room ?? ref.current;
+    if (!node) return;
+    const measure = () => {
+      const width = node.getBoundingClientRect().width;
+      setNarrow(width > 0 && width <= FLOAT_PHONE_MAX);
+    };
+    measure();
+    const observer = typeof ResizeObserver === "function" ? new ResizeObserver(measure) : null;
+    observer?.observe(node);
+    window.addEventListener("resize", measure);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener("resize", measure);
+    };
+  }, [active, ref, line]);
+  return narrow;
+}
+
+/** Whether a floating approval fits a compact line (#9889). An approval rule
+ * (read piece by piece), a batch of skills (a list) and a held X draft (an
+ * editable post) keep the whole card. */
+export function fitsApprovalLine(pending: Pending): boolean {
+  return !(isRuleApproval(pending) || pending.message.card?.skillRequest?.batch?.length || heldXDraftOf(pending.message));
+}
+
+export function InlineApproval({ pending, threadId, bot, askerName, groupId, conversationBotId, fallback, embedded = false, line, fold }: {
   pending: Pending;
   threadId: string;
   bot?: Pick<Bot, "id" | "name" | "allowedRecipients">;
@@ -18,6 +62,10 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   fallback?: { cancel: () => void; source: HTMLDivElement };
   /** Drawn inside the one floating surface, which already owns the fill and the edge. */
   embedded?: boolean;
+  /** Draw the floating copy as one compact line (#9889). */
+  line?: { onJump: () => void };
+  /** The control that opens the line into the card, or folds it back. */
+  fold?: { open: boolean; onToggle: () => void };
 }) {
   const { message } = pending;
   const dispatch = useStoreDispatch();
@@ -41,12 +89,28 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   };
   const failed = () => reopenApproval(key);
   const [now, setNow] = useState(Date.now);
+  const allowFirst = useFloatingPhoneWidth(Boolean(fallback), ref, Boolean(line));
+  // a request read whole: the press that shows it opens the card with it
+  const review = useRequestReview(reviewPrintOf(message.card));
+  const wasReading = useRef(review?.open);
+  useLayoutEffect(() => {
+    if (review?.open && !wasReading.current && line) fold?.onToggle();
+    wasReading.current = review?.open;
+  }, [review?.open]);
+  // the chevron is drawn anew with the line or the card: the focus stays on it
+  const refocusFold = useRef(false);
+  useLayoutEffect(() => {
+    if (!refocusFold.current) return;
+    refocusFold.current = false;
+    ref.current?.querySelector<HTMLElement>("[data-approval-line-fold]")?.focus({ preventScroll: true });
+  }, [fold?.open]);
   const deadline = message.card?.expiresAt;
   const seconds = deadline === undefined ? undefined : Math.max(0, Math.ceil((deadline - now) / 1000));
   useApprovalSurface(ref, fallback || seconds === 0 ? [] : [key], false);
   useEffect(() => {
     if (deadline === undefined || seconds === 0) return;
-    const timer = setTimeout(() => setNow(Date.now()), Math.min(1000, Math.max(0, deadline - Date.now())));
+    // a delay read in days changes at most once a minute here
+    const timer = setTimeout(() => setNow(Date.now()), Math.min(seconds !== undefined && seconds > DAY_SECONDS ? 60_000 : 1000, Math.max(0, deadline - Date.now())));
     return () => clearTimeout(timer);
   }, [deadline, seconds, now]);
   const requestId = message.card?.approvalOrigin?.requestId ?? pending.requestId;
@@ -55,19 +119,32 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
     if (groupId) dispatch({ type: "interruptGroup", groupId, threadId: askedIn });
     else if (bot || conversationBotId) dispatch({ type: "interrupt", botId: bot?.id ?? conversationBotId!, threadId: askedIn });
   });
+  // Out of reach with the answers, but its place on the title row is kept: a
+  // copy whose title wraps to one line less while the other copy has the card
+  // hands it back and forth at each frame.
   const skip = seconds !== 0 && !message.card?.adminApproval && (
-    <CardCloseButton label={t("waitingCard.skipAria")} onClick={() => dispatch({ type: "skipCard", threadId: askedIn, requestId, tool: true })} />
+    <div inert={!canAnswer} className={cn("flex shrink-0", !canAnswer && "invisible")}>
+      <CardCloseButton label={t("waitingCard.skipAria")} onClick={() => dispatch({ type: "skipCard", threadId: askedIn, requestId, tool: true })} />
+    </div>
   );
+  const controls = fold ? <>
+    <button type="button" data-approval-line-fold="" aria-expanded={fold.open} onClick={() => { refocusFold.current = true; fold.onToggle(); }}
+      aria-label={t(fold.open ? "approval.line.fold" : "approval.line.open")} title={t(fold.open ? "approval.line.fold" : "approval.line.open")}
+      className="flex size-6 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-raised-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
+      {fold.open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronUp size={14} aria-hidden="true" />}
+    </button>
+    {skip}
+  </> : skip;
   return (
     <div ref={ref} style={withdrawn ? { visibility: "hidden" } : undefined} tabIndex={!fallback ? -1 : undefined} data-inline-approval={message.id} data-tour="approval" className={embedded
       ? "w-full scroll-m-4 text-start focus-visible:outline-2 focus-visible:outline-focus"
       : "w-full max-w-[28rem] scroll-m-4 rounded-[20px] bg-composer pb-1 text-start ring-1 ring-composer-ring focus-visible:outline-2 focus-visible:outline-focus"}>
-      <PendingApprovalPanel inline pending={pending} count={1} index={0} bot={bot} askerName={askerName} controls={canAnswer && skip} />
+      <PendingApprovalPanel inline pending={pending} count={1} index={0} bot={bot} askerName={askerName} controls={controls} line={line} />
       {deadline !== undefined && seconds !== undefined && (
-        <div className="mt-2 flex items-center gap-1.5 px-4 text-[12px] text-ink-secondary">
+        <div className={cn("flex items-center gap-1.5 text-[12px] text-ink-secondary", line ? "ps-[23px]" : "mt-2 px-4")}>
           <Timer size={14} aria-hidden="true" />
           <time dateTime={new Date(deadline).toISOString()} title={new Date(deadline).toLocaleString()} className="tabular-nums">
-            {seconds === 0 ? t("approval.pill.expired") : t("approval.card.expiresIn", { time: countdown(seconds) })}
+            {seconds === 0 ? t("approval.pill.expired") : t("approval.card.expiresIn", { time: approvalTimeLeft(seconds, activeLocale()) })}
           </time>
         </div>
       )}
@@ -77,19 +154,21 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
         // only a withdrawn row goes invisible. Grants that name a bot already
         // require that bot. A session grant and a rule written on the card
         // stay when the thread scrolls (#8500).
-        <div data-approval-buttons="" inert={!canAnswer || covered} className={canAnswer ? undefined : "invisible [&:not([inert])]:visible"}>
+        <div data-approval-buttons="" inert={!canAnswer || covered} className={cn(
+          !canAnswer && "invisible [&:not([inert])]:visible",
+          // over the composer the card and the line scroll: their answers stay
+          // at the foot, in view without a scroll
+          fallback && "approval-float-fill sticky bottom-0 z-[1] shadow-[0_0.5rem_0_0_var(--color-composer)]",
+          // the line's answers sit at its end, without the card's padding
+          line && "ms-auto max-w-full pt-1.5 [&>div]:p-0 [&_[data-decision=deny]]:me-0 max-md:[&_[data-decision]]:px-2.5 max-md:[&_[data-always-allow]]:px-2.5 max-md:[&_[data-approval-actions]>div]:gap-1.5 max-md:[&_[data-approval-actions]_button]:text-[12px]",
+        )}>
           {heldXDraftOf(message)
             ? <div className="px-4 pb-3 pt-2"><XHeldDraft message={message} threadId={askedIn} requestId={requestId} onDecided={decided} onDecideFailed={failed} /></div>
-            : <PendingApprovalActions variant="inline" active={canAnswer} pending={pending} threadId={threadId} bot={bot} onCancelTurn={stop} onDecided={decided} onDecideFailed={failed} ruleDecision={{ reserve, settle, release: failed }} />}
+            : <PendingApprovalActions variant="inline" active={canAnswer} allowFirst={allowFirst} pending={pending} threadId={threadId} bot={bot} onCancelTurn={stop} onDecided={decided} onDecideFailed={failed} ruleDecision={{ reserve, settle, release: failed }} />}
         </div>
       )}
     </div>
   );
 }
 
-function countdown(seconds: number): string {
-  const minutes = Math.floor(seconds / 60);
-  const hours = Math.floor(minutes / 60);
-  const tail = String(seconds % 60).padStart(2, "0");
-  return hours > 0 ? `${hours}:${String(minutes % 60).padStart(2, "0")}:${tail}` : `${minutes}:${tail}`;
-}
+const DAY_SECONDS = 86_400;

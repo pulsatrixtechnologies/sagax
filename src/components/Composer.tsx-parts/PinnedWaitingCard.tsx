@@ -26,7 +26,7 @@
 // conversation. An item of a kind this app does not know is drawn with its
 // text, and "See in the conversation" opens its conversation.
 import { ChevronDown, ChevronUp, CornerLeftUp } from "lucide-react";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -43,6 +43,8 @@ import { FoldedPinnedCard } from "./FoldedPinnedCard";
 import { PendingApprovalActions, PendingApprovalPanel, readOnlyApprovals, Stepper, type Pending } from "../PendingApproval";
 import { XHeldDraft, heldXDraftOf } from "../XHeldDraft";
 import { QuestionCard } from "../QuestionCard";
+import { MeetingCard } from "../MeetingCard";
+import { PhoneCallConsentCard } from "../PhoneCallConsentCard";
 import { PersonRequestCard, ServedItemCard, skipPersonRequest, skipPlace } from "../InputRequestCard";
 import { PinnedCardAction } from "./PinnedCardAction";
 import { CardMarkdown } from "../CardMarkdown";
@@ -264,21 +266,25 @@ export function PinnedWaitingCard({
         <div className="px-4 pb-3 pt-2.5" data-pinned-body="other">
           <div className="mb-2 flex min-w-0 items-center gap-2">
             {mark}
-            <span className="min-w-0 flex-1 truncate text-[13px] leading-5 text-ink-secondary" data-pinned-title="">{t("pinned.waiting", { name })}</span>
+            <span className="min-w-0 flex-1 break-words text-[13px] leading-5 text-ink-secondary" data-pinned-title="">{t("pinned.waiting", { name })}</span>
             {controls}
           </div>
-          {servedWidgetMessage(current.item)
+          {/* #10167: a meeting's or a call's consent request answers on its
+              own card, never as words with no button */}
+          {consentCardOf(current.item, askedIn, name)
+            ?? (servedWidgetMessage(current.item)
             ? <WidgetMessage key={current.key} botId={current.item.botId} threadId={askedIn} message={servedWidgetMessage(current.item)!} />
             : servedWordsCard(current.item)
             ? <ServedItemCard key={current.key} item={current.item} />
             // M-20261119-045: the bot's words, drawn as in its bubble
-            : <div data-pinned-text=""><CardMarkdown text={current.item.text || current.item.title} draftId={groupId ? `group:${groupId}:${threadId}` : bot ? `bot:${bot.id}:${threadId}` : undefined} className="text-[14px] leading-5 text-ink" /></div>}
+            : <div data-pinned-text=""><CardMarkdown text={current.item.text || current.item.title} draftId={groupId ? `group:${groupId}:${threadId}` : bot ? `bot:${bot.id}:${threadId}` : undefined} className="text-[14px] leading-5 text-ink" /></div>
+          )}
         </div>
       ) : current.kind === "request" ? (
         <div className="px-4 pb-3 pt-2.5" data-pinned-body="request">
           <div className="mb-2 flex min-w-0 items-center gap-2">
             {mark}
-            <span className="min-w-0 flex-1 truncate text-[13px] leading-5 text-ink-secondary" data-pinned-title="">{t("pinned.waiting", { name })}</span>
+            <span className="min-w-0 flex-1 break-words text-[13px] leading-5 text-ink-secondary" data-pinned-title="">{t("pinned.waiting", { name })}</span>
             {controls}
           </div>
           <PersonRequestCard key={current.key} message={current.message} card={current.card} threadId={askedIn} conversationBotId={current.item.botId} embedded />
@@ -289,16 +295,26 @@ export function PinnedWaitingCard({
         <div className="px-4 pb-3 pt-2.5" data-pinned-body="offer">
           <div className="mb-2 flex min-w-0 items-center gap-2">
             {mark}
-            <span className="min-w-0 flex-1 truncate text-[13px] leading-5 text-ink-secondary" data-pinned-title="">{t("pinned.waiting", { name })}</span>
+            <span className="min-w-0 flex-1 break-words text-[13px] leading-5 text-ink-secondary" data-pinned-title="">{t("pinned.waiting", { name })}</span>
             {controls}
           </div>
           <OptionCard key={current.key} botId={current.message.from?.botId ?? current.item.botId} threadId={askedIn} message={current.message} embedded />
         </div>
       ) : current.kind === "question" ? (
-        <div className="px-4 pb-3 pt-2.5" data-pinned-body="question">
+        // #10167: Esc folds the pinned card from anywhere on it, its header
+        // row included; a form's own handler runs first and stops propagation
+        <div
+          className="px-4 pb-3 pt-2.5"
+          data-pinned-body="question"
+          onKeyDown={(event) => {
+            if (event.key !== "Escape") return;
+            event.preventDefault();
+            setCollapsed(true);
+          }}
+        >
           <div className="mb-2 flex min-w-0 items-center gap-2">
             {mark}
-            <span className="min-w-0 flex-1 truncate text-[13px] leading-5 text-ink-secondary" data-pinned-title="">{t("pinned.waiting", { name })}</span>
+            <span className="min-w-0 flex-1 break-words text-[13px] leading-5 text-ink-secondary" data-pinned-title="">{t("pinned.waiting", { name })}</span>
             {controls}
           </div>
           {!current.message.card?.questionRequest ? (
@@ -322,7 +338,7 @@ export function PinnedWaitingCard({
         <div className="px-4 pb-3 pt-2.5" data-pinned-body="x-post">
           <div className="mb-2 flex min-w-0 items-center gap-2">
             {mark}
-            <span className="min-w-0 flex-1 truncate text-[13px] leading-5 text-ink-secondary" data-pinned-title="">{t("pinned.waiting", { name })}</span>
+            <span className="min-w-0 flex-1 break-words text-[13px] leading-5 text-ink-secondary" data-pinned-title="">{t("pinned.waiting", { name })}</span>
             {controls}
           </div>
           <XHeldDraft
@@ -427,6 +443,19 @@ export function pinnedItemSkip(item: PinnedItem, askedIn: string, conversationBo
   }
   const where = skipPlace(item.card, item.message, askedIn, conversationBotId);
   return where ? () => { void skipPersonRequest(where, dispatch, item.message).catch(() => undefined); } : undefined;
+}
+
+/** #10167: a meeting's or a phone call's consent request as the
+ * conversation's own card (it answers on its own route, so the server lists
+ * it here as another kind): the same Approve / Decline buttons, never its
+ * words alone. Undefined for every other item. */
+function consentCardOf(item: ServedWaitingItem, threadId: string, name: string): ReactNode | undefined {
+  const message = item.message && typeof item.message === "object" ? (item.message as Message) : undefined;
+  const card = message?.card;
+  if (!message || !card) return undefined;
+  if (card.meetingRequest) return <MeetingCard key={item.id} botId={item.botId} botName={item.botName || name} threadId={threadId} message={message} />;
+  if (card.phoneCallConsent) return <PhoneCallConsentCard key={item.id} botId={item.botId} botName={item.botName || name} threadId={threadId} message={message} />;
+  return undefined;
 }
 
 function questionBot(message: Message, bot: Bot | undefined, name: string): Pick<Bot, "name"> & { id?: string } {

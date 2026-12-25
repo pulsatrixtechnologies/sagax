@@ -215,10 +215,12 @@ describe("CI concurrency", () => {
     const scope = workflow.jobs.static.steps.find((step: { id?: string }) => step.id === "scope");
     expect(scope.env).toEqual({ GH_TOKEN: "${{ github.token }}" });
     // known-failures reads the previous main run's sightings and opens the
-    // regression issues; nothing else gets more than the workflow's read.
+    // regression issues; ui-smoke's tracking step does the same for renderer
+    // smoke results; nothing else gets more than the workflow's read.
     expect(workflow.jobs["known-failures"].permissions).toEqual({ contents: "read", actions: "read", issues: "write" });
+    expect(workflow.jobs["ui-smoke"].permissions).toEqual({ contents: "read", issues: "write" });
     for (const [name, job] of Object.entries(workflow.jobs) as [string, { permissions?: unknown }][]) {
-      if (name !== "static" && name !== "known-failures") expect(job.permissions, name).toBeUndefined();
+      if (name !== "static" && name !== "known-failures" && name !== "ui-smoke") expect(job.permissions, name).toBeUndefined();
     }
   });
 
@@ -308,10 +310,16 @@ describe("CI concurrency", () => {
 
   it("runs the Swift package tests alone after a merge that touches them, blocking nothing (#3678)", () => {
     type Step = { name?: string; run?: string; uses?: string; if?: string; with?: Record<string, unknown> };
-    const swift = workflow.jobs["swift-package"] as { needs: string; if: string; name: string; "runs-on": string; steps: Step[]; permissions?: unknown };
+    const swift = workflow.jobs["swift-package"] as { needs: string; if: string; name: string; "runs-on": string; steps: Step[]; permissions?: unknown; "continue-on-error"?: boolean };
     expect(swift.needs).toBe("static");
     expect(swift.if).toBe("${{ !cancelled() && needs.static.outputs.swift == 'true' }}");
     expect(swift["runs-on"]).toBe("macos-latest");
+    // GitHub drops a queued hosted job it cannot place after about fifteen
+    // minutes, whatever the job's own cap is (#10431): that wait must not
+    // report the whole run red, and no other job of the run may hide it.
+    expect(swift["continue-on-error"]).toBe(true);
+    expect(Object.entries(workflow.jobs).filter(([, job]) => (job as { "continue-on-error"?: boolean })["continue-on-error"]).map(([name]) => name))
+      .toEqual(["swift-package"]);
     // The release gate and the issue reader find it by this name.
     expect(readFileSync(new URL("./release-ci.mjs", import.meta.url), "utf8")).toContain(`export const SWIFT_AFTER_MERGE = "${swift.name}";`);
     // Only the package tests: the same steps as the nightly's ios job, no simulator, no screenshot.

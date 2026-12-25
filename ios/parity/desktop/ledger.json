@@ -148,7 +148,7 @@
    "lot": "unassigned",
    "alsoLots": [],
    "verifiedAt": "c7a6c324f8",
-   "note": "iPad folds Activity into the bot panel tab. Settle by checking whether the Mac `ActivityPanel` is still opened by any control other than the bot panel."
+   "note": "The receipt column was removed. Activity stays a tab of the bot panel."
   },
   {
    "id": "SH-009",
@@ -4248,7 +4248,7 @@
    "mac": [
     "ComposerMeter.tsx",
     "Composer.tsx-parts/ComposerUnderRow.tsx",
-    "UsagePill.tsx",
+    "composer-meter/panels.tsx",
     "ContextWarning.tsx",
     "ContextSize.tsx"
    ],
@@ -11180,8 +11180,7 @@
    "mac": [
     "bot-settings/ActivityListModal.tsx",
     "ActivityDetailModal.tsx",
-    "ActivityWindow.tsx",
-    "ActivityPanel.tsx"
+    "ActivityWindow.tsx"
    ],
    "swift": [
     "F/BotActivity/BotActivityViews.swift"
@@ -11190,7 +11189,7 @@
    "lot": "L6",
    "alsoLots": [],
    "verifiedAt": "c7a6c324f8",
-   "note": "Phone UI sheet reused; look not diffed. `ActivityPanel.tsx` (receipt view) strings 7 of 10 absent."
+   "note": "Phone UI sheet reused; look not diffed. The receipt column was removed."
   },
   {
    "id": "ST-148",
@@ -12318,7 +12317,7 @@
    "surface": "Usage pill and context meter under the message box",
    "mac": [
     "M/ComposerMeter.tsx",
-    "UsagePill.tsx"
+    "composer-meter/panels.tsx"
    ],
    "swift": [
     "UILayoutEditor.swift"

@@ -22,7 +22,7 @@ import {
 import { extractTurnImages } from "../turns/turn-images.ts";
 import { voiceCallSteerPrompt } from "../voice/voice-call-prompt.ts";
 import { reopenCancelledPress } from "../widgets/chat-widgets.ts";
-import { writtenOf } from "../messages/written-by.ts";
+import { queuedLineMarks, unprovenLineText } from "../messages/written-by.ts";
 import type { BotsMessagesRouteDeps } from "./bots-messages-deps.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
@@ -115,14 +115,19 @@ async function handleQueueSteer(deps: BotsMessagesRouteDeps, ctx: RouteContext):
     }
     const images = attachments.flatMap((resolved: any) => resolved.images);
     // words said on a call keep their call mark when they join the turn
-    const prompt = held.items.map((item: any, index: number) => voiceCallSteerPrompt(attachments[index].text, item.voiceCall)).join("\n\n");
+    const prompt = held.items.map((item: any, index: number) => item.unproven ? unprovenLineText(attachments[index].text, item.application) : voiceCallSteerPrompt(attachments[index].text, item.voiceCall)).join("\n\n");
     const steerTarget = handoffs.current(bot.threadId);
     let steered: SteerOutcome = "refused";
     const steerId = randomUUID();
     if (currentAtStart?.busy && instance?.adapter.capabilities.queueing && instance.adapter.steer) {
-      steered = await instance.adapter
-        .steer(bot.threadId, prompt, { steerId, ...(images.length > 0 ? { images } : {}) })
-        .catch((): SteerOutcome => "indeterminate");
+      // The engine may act on the words before it answers: their marks count
+      // from here. No await between its answer and the lines below.
+      const joined = botmailConfined.joining(bot.threadId, held.items);
+      try {
+        steered = await instance.adapter
+          .steer(bot.threadId, prompt, { steerId, ...(images.length > 0 ? { images } : {}) })
+          .catch((): SteerOutcome => "indeterminate");
+      } finally { joined(); }
     }
     // The steer was awaited adapter work: re-read every ownership
     // invariant before writing anything, exactly like the live-send path.
@@ -150,7 +155,7 @@ async function handleQueueSteer(deps: BotsMessagesRouteDeps, ctx: RouteContext):
         sender: item.sender,
         ...(item.voiceCall ? { voiceCall: item.voiceCall } : {}),
         ...spokenLineFields(item.via, item.callId),
-        ...writtenOf(item),
+        ...queuedLineMarks(item),
       }));
       // Words a person queued are written here once steered in, as once a
       // drained turn starts with them (startTurn); a bot's own never are.
@@ -158,7 +163,7 @@ async function handleQueueSteer(deps: BotsMessagesRouteDeps, ctx: RouteContext):
       if (asked) {
         store.setTaskAskedAt(bot.id, bot.threadId, asked.at);
         // #3461: the bot that opened this thread is told what the person wrote
-        notePersonWrote({ botId: bot.id, threadId: bot.threadId, text: asked.text ?? "", at: asked.at });
+        if (!asked.unproven) notePersonWrote({ botId: bot.id, threadId: bot.threadId, text: asked.text ?? "", at: asked.at });
       }
       // Offered to the next turn again unless the person stops this one.
       // one steer carried them all: the engine taking it in takes them all

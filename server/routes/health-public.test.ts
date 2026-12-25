@@ -33,6 +33,8 @@ function unauthDeps(over: Partial<UnauthHealthBrandRouteDeps> = {}): UnauthHealt
   return {
     isShuttingDown: () => false,
     healthzUnreadyBody: () => healthzUnready,
+    readiness: () => null,
+    isBusy: () => false,
     healthIdentity: identity,
     loadBrand: () => brand,
     ...over,
@@ -139,4 +141,52 @@ it("keeps machine details out of the descriptor used by sign-in", async () => {
   } finally {
     vi.unstubAllEnvs();
   }
+});
+
+describe("local update probe", () => {
+  it("fails closed when the local database or write probe fails", async () => {
+    const call = ctx("/api/ready", "GET", auth);
+    await createUnauthHealthBrandRoutes(unauthDeps())(call.context);
+    expect(call.sent[0]?.status).toBe(503);
+  });
+
+  it.each([true, false])("returns only the busy flag (%s)", async (busy) => {
+    const call = ctx("/api/busy", "GET", auth);
+    await createUnauthHealthBrandRoutes(unauthDeps({ isBusy: () => busy }))(call.context);
+    expect(call.sent).toEqual([{ status: 200, body: { busy } }]);
+  });
+
+  it("skips strangers and writes and defers during shutdown", async () => {
+    const route = createUnauthHealthBrandRoutes(unauthDeps({ isShuttingDown: () => true }));
+    expect(await route(ctx("/api/busy").context)).toBe(PASS);
+    expect(await route(ctx("/api/busy", "POST", auth).context)).toBe(PASS);
+    const call = ctx("/api/busy", "GET", auth);
+    await route(call.context);
+    expect(call.sent[0]?.status).toBe(503);
+  });
+
+  it("counts a failed canary and stays quiet while maintenance runs or the server is not packaged", async () => {
+    vi.resetModules();
+    vi.stubEnv("COMPANION_DATA", "");
+    try {
+      const { supervisorProbeDeps: fresh } = await import("./health-public.ts");
+      const probe = vi.fn();
+      expect(fresh(() => false, () => true, probe).readiness()).toBeNull();
+      expect(probe).not.toHaveBeenCalled();
+      vi.stubEnv("COMPANION_DATA", "/var/data");
+      const duringMaintenance = fresh(() => true, () => true, probe);
+      expect(duringMaintenance.readiness()).toBeNull();
+      expect(duringMaintenance.isBusy()).toBe(true);
+      expect(probe).not.toHaveBeenCalled();
+      probe.mockImplementation(() => { throw new Error("disk"); });
+      const live = fresh(() => false, () => false, probe);
+      expect(live.readiness()).toBeNull();
+      expect(live.isBusy()).toBe(true);
+      probe.mockImplementation(() => undefined);
+      expect(live.readiness()).toEqual({ database: "ok", write_ok: true, journal_failed_writes: 1 });
+      expect(fresh(() => false, () => true, probe).isBusy()).toBe(false);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 });

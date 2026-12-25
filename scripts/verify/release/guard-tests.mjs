@@ -27,7 +27,7 @@
 //                                                 touches, less those the
 //                                                 source-text line runs, or
 //                                                 one line "skip: <why>"
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, posix, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -293,6 +293,8 @@ export const GUARD_TESTS = [
   // #2086: JC product rules (unified chat, Always allow, no unrequested caution, fr dashes/UUIDs)
   // also #2081 / #2096 / #2098 / #2106 chat rules; #2091 Always allow / settings-driven guards
   "scripts/testing/jc-rules.guard.test.ts",
+  // whose words a line is, said by every place of the server that writes one
+  "scripts/testing/line-provenance.guard.test.mjs",
   "scripts/tool-policy/tool-policy-coverage.test.ts",
   "scripts/self-knowledge/knowledge.test.ts",
   // a docs site page and its generated repository copy (scripts/docs-copies.mjs)
@@ -321,6 +323,8 @@ export const GUARD_TESTS = [
   "src/components/bot-settings/panel-tabs.guard.test.ts",
   // #3292: AGENTS.md stays rules only (size ceiling, no dated journal section)
   "scripts/testing/agents-md.guard.test.ts",
+  // #9938: labels, milestones, the two product boards, one type label per template
+  "scripts/testing/issue-tracking.guard.test.ts",
   // #6259: nothing outside business/ imports it (LICENSING.md); every
   // business/ file names its license
   "scripts/testing/business-boundary.guard.test.ts",
@@ -350,14 +354,60 @@ export const GUARD_TESTS = [
   // the Apache text stays in LICENSES/, and the inventory of
   // LICENSES/Apache-2.0-SCOPE.md names only real files
   "scripts/testing/license-scope.guard.test.ts",
+  // #9801: a line that is not a bot's is not the person's by default: every
+  // file is scanned, those with @ts-nocheck included; about 5 s
+  "scripts/testing/message-role.guard.test.mjs",
   // Keep repository reads in Swift tests visible to desktop change selection.
   "scripts/verify/release/swift-parity-inputs.guard.test.mjs",
+  // #10505: fails when a *.guard.test.ts file exists that the list neither
+  // runs (by pattern) nor excludes by name
+  "scripts/verify/release/guard-list-coverage.test.ts",
   ...SOURCE_TEXT_TESTS,
 ];
 
-/** The guard tests present under `root` (a lot may predate one of them). */
+/** #10505: every `*.guard.test.ts` file of the repository runs in this list,
+ * by its name pattern, so a guard added anywhere is on the next lot's gate
+ * without a hand-kept update. A file too slow for the list is named in
+ * GUARD_EXCLUSIONS with its reason and its time, never dropped silently. */
+export const GUARD_FILE_PATTERN = /\.guard\.test\.ts$/;
+
+/** Directories the walk never enters (the node_modules link of a worktree,
+ * the object store); nothing else is excluded, so a guard file in a new
+ * directory is found. */
+const WALK_SKIP = new Set(["node_modules", ".git"]);
+
+/** Every `*.guard.test.ts` file under `root`, repository-relative. */
+export function discoverGuardFiles(root) {
+  const found = [];
+  const walk = (dir, prefix) => {
+    let entries;
+    try { entries = readdirSync(join(root, dir), { withFileTypes: true }); } catch { return; }
+    for (const entry of entries) {
+      if (!entry.isFile() && !entry.isDirectory()) continue;
+      const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
+      if (entry.isDirectory()) {
+        if (!WALK_SKIP.has(entry.name)) walk(rel, rel);
+      } else if (GUARD_FILE_PATTERN.test(entry.name)) {
+        found.push(rel);
+      }
+    }
+  };
+  walk("", "");
+  return found.sort();
+}
+
+/** Guard files the list does not run: too slow for the gate, each with the
+ * reason it is out and its time on the guard machine. The coverage test
+ * (guard-list-coverage.test.ts) fails on a stale entry. */
+export const GUARD_EXCLUSIONS = {};
+
+/** The guard tests present under `root` (a lot may predate one of them):
+ * the static list plus every discovered guard file, less the exclusions and
+ * the source-text tests (their own line runs those). */
 export function existingGuardTests(root) {
-  return GUARD_TESTS.filter((file) => existsSync(join(root, file)));
+  const statics = GUARD_TESTS.filter((file) => existsSync(join(root, file)));
+  const discovered = discoverGuardFiles(root).filter((file) => !GUARD_TESTS.includes(file) && !GUARD_EXCLUSIONS[file]);
+  return [...statics, ...discovered];
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

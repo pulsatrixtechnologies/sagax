@@ -41,6 +41,13 @@ export function createXPostCard(getHost: () => Host): any {
     }
   };
 
+  /** A bot deleted with its owner's account: who it posted as. */
+  function forgetBot(host: Host, botId: string) {
+    if (!(botId in accounts(host))) return;
+    delete accounts(host)[botId];
+    save(host);
+  }
+
   /** Keep who the bot posts as, and fetch its picture once so the card never waits on X's CDN. */
   function remember(host: Host, botId: string, account: XAccount, source: KnownAccount["source"] = "profile") {
     const all = accounts(host);
@@ -336,5 +343,5 @@ export function createXPostCard(getHost: () => Host): any {
     return named;
   }
 
-  return { post, discard, status, takePass, finish, account, learnAccount, browserPost, key: xDraftKey };
+  return { post, discard, status, takePass, finish, account, learnAccount, browserPost, key: xDraftKey, forgetBot: (botId: string) => forgetBot(getHost(), botId) };
 }

@@ -8,10 +8,13 @@ import { LiveWorld } from "./live-world.ts";
 import { loadJudgePrompt, parseJudgeVerdict, renderJudgePrompt } from "./judge/judge.ts";
 import {
   LIVE_BASELINES_DIR,
+  aggregatePasses,
   buildLiveReport,
   evaluateLiveChecks,
   loadLiveConfig,
   loadLiveScenarios,
+  parsePassesArg,
+  renderPassesMarkdown,
   scenarioScore,
   toScenario,
   writeLiveReport,
@@ -133,7 +136,12 @@ export function scenarioTranscript(snapshot: WorldSnapshot, botKeys: string[]): 
   return lines.length === 0 ? undefined : lines.join("\n");
 }
 
-async function runJudge(
+/** Grades one scenario's last reply. A judge turn that never finishes (a
+ * timed-out wait) is not a harness failure: it is caught like an
+ * unparseable verdict and retried, and a judge that never returned a
+ * verdict leaves the detail ungraded, so the scenario drops out of the
+ * suite score instead of counting 0. */
+export async function runJudge(
   world: LiveWorld,
   ctx: WorldContext,
   live: LiveScenario,
@@ -150,6 +158,7 @@ async function runJudge(
     score: 0,
     pass: false,
     reasons: [],
+    graded: false,
     ...models,
     responderOutputTokens: scenarioTokens(world, live, scenarioStartedAt),
     judgeOutputTokens: 0,
@@ -166,6 +175,7 @@ async function runJudge(
   const task = sendStep?.text ?? live.behavior;
   const reply = lastBotText(scenarioSnapshot);
   if (reply === undefined) {
+    detail.reasons = ["scenario produced no bot reply to judge"];
     return { check: { kind: "judge:" + promptVersion, pass: false, detail: "scenario produced no bot reply to judge" }, detail };
   }
   await world.createBot("judge", "Judge", world.judgeEngine());
@@ -173,33 +183,34 @@ async function runJudge(
   const startedAt = Date.now();
   let lastError = "";
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
-    await world.runStep(
-      {
-        kind: "send",
-        bot: "judge",
-        text: renderJudgePrompt(
-          prompt.text,
-          task,
-          reply,
-          live.judged?.rubric,
-          scenarioTranscript(scenarioSnapshot, live.bots.map((bot) => bot.key)),
-        ),
-      },
-      ctx,
-    );
-    // State-based wait: wait for THIS send's turn to appear in the judge's
-    // thread-derived evidence and for the judge bot to be idle again, so a
-    // retry send cannot land inside the busy tail and be dropped.
-    await world.runStep({ kind: "waitForTurns", bot: "judge", count: attempt, timeoutMs: config.judgeTimeoutMs }, ctx);
-    await world.runStep({ kind: "waitForBusy", bot: "judge", busy: false, timeoutMs: config.judgeTimeoutMs }, ctx);
-    const snapshot = await world.snapshot(ctx);
-    const judgeThreadId = snapshot.activeThreads["judge"];
-    const judgeReply = lastBotTextIn(snapshot.threads[judgeThreadId]) ?? "";
     try {
+      await world.runStep(
+        {
+          kind: "send",
+          bot: "judge",
+          text: renderJudgePrompt(
+            prompt.text,
+            task,
+            reply,
+            live.judged?.rubric,
+            scenarioTranscript(scenarioSnapshot, live.bots.map((bot) => bot.key)),
+          ),
+        },
+        ctx,
+      );
+      // State-based wait: wait for THIS send's turn to appear in the judge's
+      // thread-derived evidence and for the judge bot to be idle again, so a
+      // retry send cannot land inside the busy tail and be dropped.
+      await world.runStep({ kind: "waitForTurns", bot: "judge", count: attempt, timeoutMs: config.judgeTimeoutMs }, ctx);
+      await world.runStep({ kind: "waitForBusy", bot: "judge", busy: false, timeoutMs: config.judgeTimeoutMs }, ctx);
+      const snapshot = await world.snapshot(ctx);
+      const judgeThreadId = snapshot.activeThreads["judge"];
+      const judgeReply = lastBotTextIn(snapshot.threads[judgeThreadId]) ?? "";
       const verdict = parseJudgeVerdict(judgeReply);
       detail.score = verdict.score;
       detail.pass = verdict.pass;
       detail.reasons = verdict.reasons;
+      detail.graded = true;
       detail.responderOutputTokens = scenarioTokens(world, live, scenarioStartedAt);
       detail.judgeOutputTokens = world.usageForKey("judge", scenarioStartedAt).outputTokens;
       detail.durationMs = Date.now() - startedAt;
@@ -208,6 +219,7 @@ async function runJudge(
       lastError = error instanceof Error ? error.message : String(error);
     }
   }
+  detail.reasons = ["judge produced no verdict after " + attempts + " attempt(s): " + lastError];
   detail.judgeOutputTokens = world.usageForKey("judge", scenarioStartedAt).outputTokens;
   detail.durationMs = Date.now() - startedAt;
   return {
@@ -216,47 +228,17 @@ async function runJudge(
   };
 }
 
-export async function runLiveMain(args: string[]): Promise<number> {
-  if (process.env.SAGAX_EVAL_LIVE !== "1") {
-    console.log(
-      "live tier skipped: offline by default; set OMB_EVAL_LIVE=1 plus OMB_EVAL_LIVE_INSTANCE (or OMB_EVAL_LIVE_CONFIG) to run real-model smoke evals",
-    );
-    return 0;
-  }
-  const wanted = new Set<string>();
-  for (let index = 0; index < args.length; index += 1) {
-    if (args[index] === "--scenario") wanted.add(args[index + 1] ?? "");
-    if (args[index] === "--out") index += 1;
-  }
-  const outIndex = args.indexOf("--out");
-  const outDir = outIndex === -1 ? DEFAULT_OUT : (args[outIndex + 1] ?? DEFAULT_OUT);
-  const updateBaseline = args.includes("--update-baseline");
-
-  let instance: LiveInstance;
-  let judge: LiveJudgeConfig | undefined;
-  try {
-    instance = loadLiveInstance(process.env);
-    judge = loadLiveJudge(process.env);
-  } catch (error) {
-    console.error(error instanceof Error ? error.message : String(error));
-    return 2;
-  }
-  const config = loadLiveConfig();
-  const all = loadLiveScenarios();
-  const unknown = [...wanted].filter((id) => !all.some((scenario) => scenario.id === id));
-  if (unknown.length > 0) {
-    console.error("unknown live scenarios: " + unknown.join(", "));
-    return 2;
-  }
-  const selected = wanted.size === 0 ? all : all.filter((scenario) => wanted.has(scenario.id));
-  if (selected.length === 0) {
-    console.error("no live scenarios found under evals/live/scenarios");
-    return 2;
-  }
-
+/** One full pass of the selected scenarios, each on its own world. */
+async function runSuitePass(
+  selected: LiveScenario[],
+  config: LiveConfig,
+  instance: LiveInstance,
+  judge: LiveJudgeConfig | undefined,
+  passEnv: string[],
+): Promise<LiveScenarioOutcome[]> {
   const outcomes: LiveScenarioOutcome[] = [];
   for (const live of selected) {    console.log("running live " + live.id + "...");
-    const world = new LiveWorld(instance, passEnvNames(process.env), judge);
+    const world = new LiveWorld(instance, passEnv, judge);
     const ctx: WorldContext = { sends: [], observations: {} };
     let checks: LiveCheckResult[] = [];
     let judgeDetail: LiveJudgeDetail | undefined;
@@ -264,7 +246,7 @@ export async function runLiveMain(args: string[]): Promise<number> {
     try {
       const scenario = toScenario(live, config);
       const scenarioStartedAt = Date.now();
-      await world.boot(scenario);
+      await world.boot(scenario, live.teams ?? []);
       for (const step of scenario.steps) {
         await world.runStep(step, ctx);
       }
@@ -298,32 +280,103 @@ export async function runLiveMain(args: string[]): Promise<number> {
       if (!check.pass) console.log("    check failed: " + check.kind + " — " + check.detail.replaceAll("\n", " "));
     }
   }
+  return outcomes;
+}
+
+export async function runLiveMain(args: string[]): Promise<number> {
+  if (process.env.SAGAX_EVAL_LIVE !== "1") {
+    console.log(
+      "live tier skipped: offline by default; set OMB_EVAL_LIVE=1 plus OMB_EVAL_LIVE_INSTANCE (or OMB_EVAL_LIVE_CONFIG) to run real-model smoke evals",
+    );
+    return 0;
+  }
+  const wanted = new Set<string>();
+  for (let index = 0; index < args.length; index += 1) {
+    if (args[index] === "--scenario") wanted.add(args[index + 1] ?? "");
+    if (args[index] === "--out") index += 1;
+  }
+  const outIndex = args.indexOf("--out");
+  const outDir = outIndex === -1 ? DEFAULT_OUT : (args[outIndex + 1] ?? DEFAULT_OUT);
+  const updateBaseline = args.includes("--update-baseline");
+
+  let instance: LiveInstance;
+  let judge: LiveJudgeConfig | undefined;
+  let passes: number;
+  try {
+    instance = loadLiveInstance(process.env);
+    judge = loadLiveJudge(process.env);
+    passes = parsePassesArg(args);
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : String(error));
+    return 2;
+  }
+  const config = loadLiveConfig();
+  const all = loadLiveScenarios();
+  const unknown = [...wanted].filter((id) => !all.some((scenario) => scenario.id === id));
+  if (unknown.length > 0) {
+    console.error("unknown live scenarios: " + unknown.join(", "));
+    return 2;
+  }
+  const selected = wanted.size === 0 ? all : all.filter((scenario) => wanted.has(scenario.id));
+  if (selected.length === 0) {
+    console.error("no live scenarios found under evals/live/scenarios");
+    return 2;
+  }
 
   const baselineScore = existsSync(BASELINE_PATH)
     ? (JSON.parse(readFileSync(BASELINE_PATH, "utf8")) as { score: number }).score
     : undefined;
-  const report = buildLiveReport({ config, instance, judge, outcomes, baselineScore, baselineUpdated: updateBaseline });
-  const { score, thresholds } = report;
+  const passEnv = passEnvNames(process.env);
+  const passOutcomes: LiveScenarioOutcome[][] = [];
+  let allPassesOk = true;
+  for (let passIndex = 0; passIndex < passes; passIndex += 1) {
+    if (passes > 1) console.log("pass " + (passIndex + 1) + "/" + passes);
+    const outcomes = await runSuitePass(selected, config, instance, judge, passEnv);
+    passOutcomes.push(outcomes);
+    const report = buildLiveReport({ config, instance, judge, outcomes, baselineScore, baselineUpdated: false });
+    const { score, thresholds } = report;
+    const stamp = new Date().toISOString().replaceAll(/[:.]/g, "-");
+    const written = writeLiveReport(outDir, report, "live-" + stamp);
+    console.log("report: " + written.markdown);
+    console.log(
+      "live suite score " +
+        score +
+        " (bar >= " +
+        config.minScore +
+        (thresholds.drift === undefined ? "" : ", drift " + thresholds.drift + " <= " + config.maxDrift) +
+        "; causes " + report.totals.causes.scored + " scored, " + report.totals.causes.harnessFailed +
+        " harness-failed, " + report.totals.causes.ungraded + " ungraded)",
+    );
+    const scenariosPass = outcomes.every(
+      (outcome) => outcome.error === undefined && outcome.checks.every((check) => check.pass),
+    );
+    allPassesOk = allPassesOk && scenariosPass && thresholds.pass;
+  }
+
+  const aggregate = aggregatePasses(passOutcomes);
+  if (passes > 1) {
+    mkdirSync(outDir, { recursive: true });
+    const stamp = new Date().toISOString().replaceAll(/[:.]/g, "-");
+    writeFileSync(join(outDir, "live-" + stamp + "-passes.json"), JSON.stringify(aggregate, null, 2) + "\n");
+    const summaryPath = join(outDir, "live-" + stamp + "-passes.md");
+    writeFileSync(summaryPath, renderPassesMarkdown(aggregate) + "\n");
+    console.log("pass summary: " + summaryPath);
+    for (const scenario of aggregate.scenarios) {
+      console.log(
+        "  " + scenario.id + ": mean " + scenario.mean.toFixed(3) + ", min " + scenario.min +
+          ", max " + scenario.max + " (" + (scenario.stable ? "stable" : "change") + ")",
+      );
+    }
+  }
   if (updateBaseline) {
+    const score = passes === 1
+      ? aggregate.passScores[0] ?? 0
+      : Math.round((aggregate.passScores.reduce((total, value) => total + value, 0) / passes) * 1000) / 1000;
     mkdirSync(LIVE_BASELINES_DIR, { recursive: true });
     writeFileSync(BASELINE_PATH, JSON.stringify({ score, generatedAt: new Date().toISOString() }, null, 2) + "\n");
     console.log("live baseline updated: " + BASELINE_PATH);
   }
-  const stamp = new Date().toISOString().replaceAll(/[:.]/g, "-");
-  const written = writeLiveReport(outDir, report, "live-" + stamp);
-  console.log("report: " + written.markdown);
-  console.log(
-    "live suite score " +
-      score +
-      " (bar >= " +
-      config.minScore +
-      (thresholds.drift === undefined ? "" : ", drift " + thresholds.drift + " <= " + config.maxDrift) +
-      ")",
-  );
-  const scenariosPass = outcomes.every(
-    (outcome) => outcome.error === undefined && outcome.checks.every((check) => check.pass),
-  );
-  return scenariosPass && thresholds.pass ? 0 : 1;
+  return allPassesOk ? 0 : 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

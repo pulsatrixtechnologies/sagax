@@ -135,9 +135,9 @@ describe("step labels in plain words", () => {
 describe("step detail helpers", () => {
   it("formats a quiet duration", () => {
     expect(stepDuration(undefined)).toBeUndefined();
-    expect(stepDuration(400)).toBe("<1s");
-    expect(stepDuration(2_200)).toBe("2s");
-    expect(stepDuration(65_000)).toBe("1m 05s");
+    expect(stepDuration(400)).toBe("<1 s");
+    expect(stepDuration(2_200)).toBe("2 s");
+    expect(stepDuration(65_000)).toBe("1 m 05 s");
   });
 
   it("summarizes arguments as readable pairs, not raw JSON", () => {

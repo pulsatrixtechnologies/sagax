@@ -6,6 +6,7 @@ import { recoveryCapabilityError } from "../automatic-recovery.ts";
 import { noteRefusedAccountFailure, recoveryEngineAllowed } from "../engines/refused-account-fallback.ts";
 import { PiClaudeAccountRefusedError } from "../drivers/pi-claude-refusal.ts";
 import { claudeLanding } from "./claude-landing.ts";
+import { withoutRoutineOrigin } from "../routines/routine-origin.ts";
 import { INACTIVE_CAPABILITY_FAILED, inactiveCapabilityOutcome, isInactiveTurnCapabilityError } from "./inactive-turn-capability.ts";
 import type { StartTurnHost } from "./start-turn-types.ts";
 import type { TurnState } from "./start-turn-state.ts";
@@ -315,7 +316,7 @@ let e: any = cause;
             }
           },
           resend: () => {
-            void state.startTurn(state.bot.id, state.text, { ...state.opts, threadId: state.threadId, userMessage: state.userMessage, editedMessageId: undefined })
+            void state.startTurn(state.bot.id, state.text, withoutRoutineOrigin({ ...state.opts, threadId: state.threadId, userMessage: state.userMessage, editedMessageId: undefined }))
               .catch((failure: unknown) => {
                 if ((failure as { code?: string }).code !== "answered") console.warn(`[sign-in-retry] ${state.threadId}: ${failure instanceof Error ? failure.message : String(failure)}`);
               });

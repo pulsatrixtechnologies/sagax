@@ -32,6 +32,9 @@ struct RichTableView: View {
     @StateObject private var feedback = RichCopyFeedback()
     /// iPad desktop shell: RichTable.tsx's framed table with its toolbar.
     @Environment(\.desktopChatText) private var desktop
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// The phone's grid follows the system's text size with the bubble.
+    private var typeScale: CGFloat { ChatTextScale.of(typeSize) }
 
     /// Tables with more rows than this offer a filter (`FILTER_THRESHOLD`).
     static let filterThreshold = 8
@@ -152,7 +155,7 @@ struct RichTableView: View {
         .accessibilityElement(children: .contain)
         .modifier(RichIdentifier(identifier: identifier))
         // `TableDialog`: the same table, large, over the app
-        .sheet(isPresented: $fullscreen) {
+        .themedSheet(isPresented: $fullscreen) {
             NavigationStack {
                 ScrollView([.vertical, .horizontal]) {
                     desktopGrid(theme, order: order)
@@ -282,7 +285,7 @@ struct RichTableView: View {
 
     private func grid(_ order: [Int]) -> some View {
         let widths = columnWidths()
-        return ScrollView(.horizontal, showsIndicators: false) {
+        return OverflowScroll(hint: true) {
             Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 6) {
                 GridRow {
                     ForEach(Array(table.headers.enumerated()), id: \.offset) { index, header in
@@ -343,11 +346,11 @@ struct RichTableView: View {
         identifier: String?
     ) -> some View {
         Color.clear
-            .frame(width: (tail ? width + caretWidth : width) + (sorted == nil ? 0 : 14), height: 22)
+            .frame(width: (tail ? width + caretWidth : width) + (sorted == nil ? 0 : 14), height: 22 * typeScale)
             .overlay(alignment: frameAlignment(alignment)) {
                 HStack(spacing: 3) {
                     render(text, tail: tail)
-                        .font(.system(size: 15, weight: weight))
+                        .font(.system(size: 15 * typeScale, weight: weight))
                         .lineLimit(1)
                     if let sorted {
                         Image(systemName: sorted == .asc ? "arrow.up" : "arrow.down")
@@ -373,8 +376,8 @@ struct RichTableView: View {
     /// Column width is the widest single-line cell, measured on the words
     /// that are actually drawn. A code span is also measured in monospace.
     private func columnWidths() -> [CGFloat] {
-        let headerFont = UIFont.systemFont(ofSize: 15, weight: .semibold)
-        let bodyFont = UIFont.systemFont(ofSize: 15, weight: .regular)
+        let headerFont = UIFont.systemFont(ofSize: 15 * typeScale, weight: .semibold)
+        let bodyFont = UIFont.systemFont(ofSize: 15 * typeScale, weight: .regular)
         return table.headers.indices.map { index in
             var widest = textWidth(table.headers[index], font: headerFont)
             for row in table.rows where index < row.count {
@@ -385,7 +388,7 @@ struct RichTableView: View {
     }
 
     private var caretWidth: CGFloat {
-        ceil(("\u{2007}▍" as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 15)]).width)
+        ceil(("\u{2007}▍" as NSString).size(withAttributes: [.font: UIFont.systemFont(ofSize: 15 * typeScale)]).width)
     }
 
     private func textWidth(_ text: String, font: UIFont) -> CGFloat {
@@ -435,42 +438,46 @@ struct DesktopTableGrid: View {
             let total = max(weights.reduce(0, +), 1)
             let scale = max(geometry.size.width / total, 1)
             let widths = weights.map { $0 * scale }
-            VStack(spacing: 0) {
-                HStack(spacing: 0) {
-                    ForEach(Array(headers.enumerated()), id: \.offset) { index, header in
-                        Button { sortBy(index) } label: {
-                            HStack(spacing: 4) {
-                                header.font(theme.font(12.5, .semibold)).lineLimit(1)
-                                if sort?.column == index {
-                                    Image(systemName: sort?.direction == .asc ? "arrow.up" : "arrow.down")
-                                        .font(.system(size: 9, weight: .semibold))
-                                }
-                            }
-                            .foregroundStyle(theme.ink)
-                            .padding(.horizontal, 10)
-                            .frame(width: widths[index], height: Self.rowHeight, alignment: Self.align(alignments, index))
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier(identifier.map { "\($0)-cell-0-\(index)" } ?? "")
-                    }
-                }
-                // `bg-raised` and `border-b border-hairline` on the th
-                .background(theme.raised)
-                .overlay(alignment: .bottom) { Rectangle().fill(theme.hairline).frame(height: 1) }
-                ForEach(Array(rows.enumerated()), id: \.offset) { position, row in
+            // a table wider than the bubble scrolls, and says so: its last
+            // columns were cut off with no way to them
+            OverflowScroll(hint: true) {
+                VStack(spacing: 0) {
                     HStack(spacing: 0) {
-                        ForEach(Array(row.enumerated()), id: \.offset) { index, cell in
-                            cell.font(theme.font(12.5))
+                        ForEach(Array(headers.enumerated()), id: \.offset) { index, header in
+                            Button { sortBy(index) } label: {
+                                HStack(spacing: 4) {
+                                    header.font(theme.font(12.5, .semibold)).lineLimit(1)
+                                    if sort?.column == index {
+                                        Image(systemName: sort?.direction == .asc ? "arrow.up" : "arrow.down")
+                                            .font(.system(size: 9, weight: .semibold))
+                                    }
+                                }
                                 .foregroundStyle(theme.ink)
-                                .lineLimit(1)
                                 .padding(.horizontal, 10)
-                                .frame(width: index < widths.count ? widths[index] : 0, height: Self.rowHeight,
-                                       alignment: Self.align(alignments, index))
-                                .accessibilityIdentifier(identifier.map { "\($0)-cell-\(position + 1)-\(index)" } ?? "")
+                                .frame(width: widths[index], height: Self.rowHeight, alignment: Self.align(alignments, index))
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier(identifier.map { "\($0)-cell-0-\(index)" } ?? "")
                         }
                     }
-                    .overlay(alignment: .bottom) {
-                        if position < rows.count - 1 { Rectangle().fill(theme.hairline.opacity(0.3)).frame(height: 1) }
+                    // `bg-raised` and `border-b border-hairline` on the th
+                    .background(theme.raised)
+                    .overlay(alignment: .bottom) { Rectangle().fill(theme.hairline).frame(height: 1) }
+                    ForEach(Array(rows.enumerated()), id: \.offset) { position, row in
+                        HStack(spacing: 0) {
+                            ForEach(Array(row.enumerated()), id: \.offset) { index, cell in
+                                cell.font(theme.font(12.5))
+                                    .foregroundStyle(theme.ink)
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 10)
+                                    .frame(width: index < widths.count ? widths[index] : 0, height: Self.rowHeight,
+                                           alignment: Self.align(alignments, index))
+                                    .accessibilityIdentifier(identifier.map { "\($0)-cell-\(position + 1)-\(index)" } ?? "")
+                            }
+                        }
+                        .overlay(alignment: .bottom) {
+                            if position < rows.count - 1 { Rectangle().fill(theme.hairline.opacity(0.3)).frame(height: 1) }
+                        }
                     }
                 }
             }

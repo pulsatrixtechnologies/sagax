@@ -9,13 +9,15 @@
 // the primary action sits under your thumb.
 import { memo, useState, type ReactNode } from "react";
 import { Bot as BotIcon, ChevronDown, ChevronLeft, ChevronRight, GitFork } from "lucide-react";
-import { api, type Bot, type Message } from "@/state/store";
-import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
+import type { Bot } from "@/state/store";
+import { useStoreDispatch } from "@/state/store-selector";
 import { approvalSurfaceKey, reopenApproval, reserveApproval, settleApproval } from "@/lib/approval-visibility";
 import { cn } from "@/lib/cn";
 import { t, tFromServer } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { ProposalBody } from "@/components/ProposalBody";
+import { redactSecretsInText } from "../../shared/redact";
+import { reviewPrintOf, useRequestReview } from "@/lib/request-review";
 import {
   adminWaitingLine,
   adminWaitsOnServerRight,
@@ -25,8 +27,8 @@ import {
   toolApprovalView,
   toolLabel,
 } from "./approval-card-display";
-import { ApprovalFacts } from "./ApprovalFacts";
-import { ApprovalHeading, TechnicalDetails } from "./ApprovalParts";
+import { ApprovalFacts, approvalFacts } from "./ApprovalFacts";
+import { ApprovalHeading, ApprovalLineHead, TechnicalDetails } from "./ApprovalParts";
 import { describeApproval, isTechnicalText } from "@/lib/approval-describe";
 import { reviewedSkillSha256 } from "../../shared/skill-request";
 import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
@@ -34,12 +36,10 @@ import { useOrgApprovalPolicy } from "@/lib/org-approval-policy";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { perspicaxConsoleUrl } from "./PerspicaxOrgSettings";
 import { CustomRuleNoticeLine, riskList } from "./CustomRuleNotice";
-import { customRuleError } from "./bot-settings/CustomRulesCard";
 import { recipientKeysForSendCard } from "../../shared/send-card-recipients";
-import { parseRecipientEntry } from "../../shared/allowed-recipients";
 import { DENIED_BY_THE_USER } from "../../shared/refused-call-notes";
-import { readableError } from "@/lib/plain-error";
-import { ASK_CHIP, ASK_CHIP_IDLE, ASK_PRIMARY_BUTTON, CardCloseButton } from "./AskCard";
+import { AlwaysAllowCandidate, AlwaysAllowRecipients } from "./PendingApproval.tsx-parts/AlwaysAllowRules";
+import { ASK_CHIP, ASK_CHIP_IDLE, ASK_CHIP_WRAP, ASK_PRIMARY_BUTTON, CardCloseButton, returnFocusToComposer } from "./AskCard";
 import { CardRecordRefs, CardRecordText, CardRecordWords } from "./CardRecordText";
 import type { Pending } from "./pending-approvals";
 
@@ -198,6 +198,15 @@ export function Stepper({ index, count, onPrevious, onNext }: { index: number; c
   );
 }
 
+/** Whether a summary line only repeats `whole`: the same words, or their
+ * start cut short with an ellipsis. */
+function saysAgain(summary: string, whole: string | undefined): boolean {
+  if (!whole) return false;
+  const flat = (text: string) => redactSecretsInText(text).replace(/\s+/g, " ").trim();
+  const line = flat(summary);
+  return line === flat(whole) || (line.endsWith("\u2026") && flat(whole).startsWith(line.slice(0, -1).trimEnd()));
+}
+
 export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   pending,
   count,
@@ -210,6 +219,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   askerName,
   inline = false,
   hostNamesAsker = false,
+  line,
 }: {
   pending: Pending;
   count: number;
@@ -231,6 +241,8 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   /** the host already names who asks on its own row (the Inbox tray's card):
    * the card says it only when another bot asked */
   hostNamesAsker?: boolean;
+  /** draw one compact line instead of the card (#9889) */
+  line?: { onJump: () => void };
   /** The active locale. Not read here: it is the memo key, the same way the
    * transcript takes one. Every line in this panel comes from the catalog,
    * and nothing else about a pending approval changes with the language. */
@@ -279,10 +291,70 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   const askerLine = !hostNamesAsker && !askedByLine && asker && !title.includes(asker) ? t("approval.askedByBot", { name: asker }) : undefined;
   const whoLine = identity ? undefined : askedByLine ?? askerLine;
   // never truncated: long commands wrap and scroll
-  const visibleText = proposal ? pending.detail : pending.commandAllowlist?.command ?? view?.plain;
+  const visibleText = proposal ? pending.detail : pending.commandAllowlist ? redactSecretsInText(pending.commandAllowlist.command) : view?.plain;
   // the command that runs, on its own line when the summary does not say it
   const heldRule = inline && !card?.customRule && card?.heldRule ? heldByRuleLine(card) : undefined;
   const commandLine = !proposal && visibleText && visibleText.trim() !== view?.summary?.trim() ? visibleText : undefined;
+  // the summary line is dropped where what it says is written whole under it
+  const written = !view?.summary ? []
+    : inline ? [commandLine, ...approvalFacts(view, commandLine).map(([, value]) => value)]
+    : detailsOpen ? [visibleText] : [];
+  const summary = written.some((whole) => saysAgain(view!.summary!, whole)) ? undefined : view?.summary;
+  const skillName = inline && card?.skillRequest && !batch?.length && <div className="break-words text-[13px] font-medium">{card.skillRequest.name}</div>;
+  // #2946: a short summary in the interface font; the complete text and a
+  // skill's SKILL.md behind one disclosure. The line draws the same one.
+  const proposalBody = proposal && (
+    <ProposalBody
+      key={stepperKey(pending)}
+      text={visibleText}
+      skillRequest={card?.skillRequest}
+      reviewPrint={reviewPrintOf(card)}
+      startsOpen={card?.wholeText !== undefined}
+      ruleRequest={card?.ruleRequest}
+      ariaLabel={
+        isSkillApproval(pending)
+          ? t("approval.aria.reviewSkill")
+          : isRoutineApproval(pending)
+            ? t("approval.aria.reviewRoutine")
+            : isProfileApproval(pending)
+              ? t("approval.aria.reviewProfile")
+              : isRuleApproval(pending)
+                ? t("approval.aria.reviewRule")
+              : t("approval.aria.reviewDetails")
+      }
+    />
+  );
+  if (line) {
+    return (
+      <CardRecordWords copies={card?.recordTexts}>
+        <div role="region" aria-label={t("approval.aria.pending")}>
+          <ApprovalLineHead
+            title={<span aria-live="polite"><CardRecordText text={title} /></span>}
+            who={identity && !title.includes(identity) ? identity : undefined}
+            summary={summary}
+            risk={view?.risk}
+            command={commandLine}
+            tool={view ? view.tool ?? pending.tool : undefined}
+            facts={view ? approvalFacts(view, commandLine) : []}
+            aside={controls}
+            onJump={line.onJump}
+            notes={<>
+              {skillName}
+              {proposalBody}
+              {whoLine && <div>{whoLine}</div>}
+              {pending.parallelTitle && <div data-approval-parallel={pending.threadId}>{t("approval.parallelTask", { title: pending.parallelTitle })}</div>}
+              {heldRule && <div data-held-by-rule="">{heldRule.label} {heldRule.target}</div>}
+              {heldNote && <div data-approval-held>{heldNote}</div>}
+              {card?.reviewing && !card.answered && <div data-auto-review="pending">{t("customRules.notice.reviewing")}</div>}
+              {card?.customRule && <CustomRuleNoticeLine notice={card.customRule} botId={bot?.id} />}
+              {/* the server and the arguments, one press away as on the card */}
+              {view && (view.args || view.server) && <TechnicalDetails key={stepperKey(pending)} tool={view.tool ?? pending.tool} server={view.server} args={view.args} />}
+            </>}
+          />
+        </div>
+      </CardRecordWords>
+    );
+  }
   return (
     <CardRecordWords copies={card?.recordTexts}>
     <div
@@ -303,7 +375,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
       {identity && <div className="mb-1 break-words ps-[23px] text-[12px] text-ink-secondary">{identity}</div>}
       <ApprovalHeading
         title={<span aria-live="polite"><CardRecordText text={title} /></span>}
-        summary={view?.summary}
+        summary={summary}
         risk={view?.risk}
         context={commandLine || whoLine || pending.parallelTitle ? (
           <div className="mt-0.5 flex min-w-0 flex-col text-[12px] leading-5 text-ink-tertiary">
@@ -382,27 +454,8 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
           )}
         </div>
       )}
-      {inline && card?.skillRequest && !batch?.length && <div className="ms-[23px] mt-1 break-words text-[13px] font-medium">{card.skillRequest.name}</div>}
-      {proposal && (
-        // #2946: a short summary in the interface font; the
-        // complete text and a skill's SKILL.md behind one disclosure
-        <ProposalBody
-          key={stepperKey(pending)}
-          text={visibleText}
-          skillRequest={card?.skillRequest}
-          ariaLabel={
-            isSkillApproval(pending)
-              ? t("approval.aria.reviewSkill")
-              : isRoutineApproval(pending)
-                ? t("approval.aria.reviewRoutine")
-                : isProfileApproval(pending)
-                  ? t("approval.aria.reviewProfile")
-                  : isRuleApproval(pending)
-                    ? t("approval.aria.reviewRule")
-                  : t("approval.aria.reviewDetails")
-          }
-        />
-      )}
+      {skillName && <div className="ms-[23px] mt-1">{skillName}</div>}
+      {proposalBody}
       {heldRule && <div data-held-by-rule="" className="mt-2 text-[12px] text-ink-secondary">{heldRule.label} {heldRule.target}</div>}
       {heldNote && <div className="mt-2 text-[12px] text-ink-secondary" data-approval-held>{heldNote}</div>}
       {card?.reviewing && !card.answered && (
@@ -431,6 +484,9 @@ function focusTeamSetupDismiss(button: HTMLButtonElement | null) {
   button?.focus();
 }
 
+/** An answer whose words may take a second line, on a narrow screen with large text. */
+const WRAPS = "h-auto min-h-7 shrink whitespace-normal py-1 text-center";
+
 export function PendingApprovalActions({
   pending,
   threadId,
@@ -439,6 +495,7 @@ export function PendingApprovalActions({
   variant = "composer",
   canRemember = true,
   active = true,
+  allowFirst = false,
   onDecided,
   onDecideFailed,
   ruleDecision,
@@ -452,6 +509,8 @@ export function PendingApprovalActions({
   variant?: "composer" | "inline";
   canRemember?: boolean;
   active?: boolean;
+  /** phone-width floating card (#10228): Allow once shown first */
+  allowFirst?: boolean;
   /** told once an answer was sent (the Inbox tray shows what follows) */
   onDecided?: (behavior: "allow" | "deny") => boolean | void;
   /** the server refused that answer (a 403, a 409): undo what onDecided showed */
@@ -461,6 +520,9 @@ export function PendingApprovalActions({
 }) {
   const dispatch = useStoreDispatch();
   const ownerOrAdmin = useOwnerOrAdmin();
+  // a click with no pointer (Enter, Space, assistive tech) has no count; set
+  // at the click, read by the answer it sends (no hook: a plain value)
+  const click = { byKeyboard: false };
   // 2026-10-21: the organization may keep every approval to one card
   // (server/rules/custom-rules-org.ts): no Always allow, and the card says
   // why in plain words, with the way to Perspicax where that was decided
@@ -478,16 +540,25 @@ export function PendingApprovalActions({
   // 2026-10-19 ("Toujours permettre" on every card): an admin's card
   // offers it too, to the admin who answers it (Always allow only).
   const ownerRule = pending.message.card?.ownerRule;
+  // M-20261224-016: a request that came by email has three answers: once, always
+  // for this very request (ownerRule), always for this tool by email
+  const mailTool = pending.message.card?.ownerRuleTool;
+  const savedRule = (ruleScope?: "folder" | "tool") => (ruleScope === "tool" ? mailTool : ownerRule);
   // 2026-10-20 : the card offers Deny, Always allow and Allow once
   // only; Always deny and the detailed editor live in Settings > Security.
-  const canRememberCommand = ownerOrAdmin === true && !durableRequest && !ownerRule && !pending.allowKey && Boolean(pending.commandAllowlist);
+  const canRememberCommand = ownerOrAdmin === true && !durableRequest && !ownerRule && !mailTool && !pending.allowKey && Boolean(pending.commandAllowlist);
+  // [D-20261221-130] a routine that will use the bot's saved logins is
+  // confirmed only once its whole request was on screen
+  const reviewPrint = reviewPrintOf(pending.message.card);
+  const review = useRequestReview(reviewPrint);
+  const unread = Boolean(review && !(review.open && review.seen));
   const reviewedSha256 = pending.message.card?.skillRequest
     ? reviewedSkillSha256(pending.message.card.skillRequest)
-    : undefined;
+    : unread ? undefined : reviewPrint;
   // "Toujours permettre ceci": a custom rule in the person's words, saved
   // from this card, then this request allowed (2026-10-16)
   const candidate = !durableRequest && !pending.message.card?.adminApproval ? pending.message.card?.customRuleCandidate : undefined;
-  const sendDecision = (behavior: "allow" | "deny", always = false, rememberCommand = false, rule?: "allow" | "deny", ruleScope?: "folder") => {
+  const sendDecision = (behavior: "allow" | "deny", always = false, rememberCommand = false, rule?: "allow" | "deny", ruleScope?: "folder" | "tool") => {
     const where = answerAddress?.threadId ?? pending.threadId ?? threadId;
     const requestId = answerAddress?.requestId ?? pending.message.card?.approvalOrigin?.requestId ?? pending.requestId;
     // #4489: one dispatch. The existing receipt (Allowed once, Routine
@@ -501,6 +572,8 @@ export function PendingApprovalActions({
       behavior,
       message: behavior === "deny" ? DENIED_BY_THE_USER : undefined,
       reviewedSha256: behavior === "allow" ? reviewedSha256 : undefined,
+      // this card has its whole text in view (PendingApprovalPanel)
+      ...(behavior === "allow" && pending.message.card?.wholeText !== undefined ? { shown: pending.message.card.wholeText } : {}),
       // a harness-native card (peer comms) remembers a grant on the bot; a
       // provider's card hands the allow to the provider for its session
       alwaysAllow: always && bot && pending.allowKey ? { botId: bot.id, key: pending.allowKey } : undefined,
@@ -514,11 +587,16 @@ export function PendingApprovalActions({
         answered: behavior,
         ...(pending.message.card?.ruleSaveError ? { ruleSaveError: undefined } : {}),
         ...(always && pending.allowKey ? { alwaysAllowed: pending.allowKey } : {}),
-        ...(rule && ownerRule ? { ruleSaved: { id: "saved", behavior: rule, description: ownerRule.description } } : {}),
+        ...(rule && savedRule(ruleScope) ? { ruleSaved: { id: "saved", behavior: rule, description: savedRule(ruleScope)!.description } } : {}),
       },
       ...(durableRequest ? {} : { resumes: true }),
       ...(onDecideFailed ? { onError: () => onDecideFailed() } : {}),
     });
+    // #10168: the card leaves with the button that answered it, which would
+    // drop keyboard focus on the page: the composer takes it (a rule saved
+    // first answers through here too). Never after a tap or a click: on a
+    // touch screen that focus would raise the keyboard.
+    if (click.byKeyboard) returnFocusToComposer();
   };
 
   const decide: typeof sendDecision = (...args) => {
@@ -533,6 +611,9 @@ export function PendingApprovalActions({
   // #3414: the answers are the chat's ask controls (AskCard), the same
   // height, type and fills as every other card of the chat
   const secondary = cn(ASK_CHIP, ASK_CHIP_IDLE);
+  // #10168: the folder-wide grant names what it covers in one long sentence;
+  // it folds inside the card instead of running out of it at every width.
+  const wideningChip = cn(ASK_CHIP_WRAP, ASK_CHIP_IDLE);
   // "Cancel turn" stops the whole reply: a quiet link, away from the answers
   const quiet = "rounded-md px-1 py-1 text-[12.5px] text-ink-secondary underline-offset-2 hover:text-ink hover:underline";
   // Organization server: a command on the server asked by a member's bot
@@ -566,11 +647,13 @@ export function PendingApprovalActions({
   // card. The detailed rule editor lives in Settings > Security only.
   // A send card's Always allow adds the recipient to this bot's list
   // (shared/allowed-recipients.ts), instead of a wider rule.
-  const recipientKeys = !durableRequest && orgPolicy.alwaysAllow && bot
+  // Not on what a text or an email asked: that list answers no such turn.
+  const recipientKeys = !durableRequest && orgPolicy.alwaysAllow && bot && ownerRule?.from !== "unproven" && !mailTool
     ? recipientKeysForSendCard(pending.message.card)
     : null;
+  const ruleHint = (rule: string) => t("approval.action.alwaysAllowRuleHint", { name: bot?.name ?? t("approval.someone"), rule });
   const alwaysAllow: { run: () => void; hint?: string } | undefined = ownerRule
-    ? { run: () => decide("allow", false, false, "allow"), hint: t("approval.action.alwaysAllowRuleHint", { name: bot?.name ?? t("approval.someone"), rule: ownerRule.description }) }
+    ? { run: () => decide("allow", false, false, "allow"), hint: t("approval.action.alwaysAllowRuleHint", { name: bot?.name ?? t("approval.someone"), rule: redactSecretsInText(ownerRule.description) }) }
     : durableRequest ? undefined
       : bot && pending.allowKey ? { run: () => decide("allow", true), hint: t("approval.action.stopAsking", { name: bot.name, key: pending.allowKey }) }
         : canRememberCommand && pending.commandAllowlist ? { run: () => decide("allow", false, true), hint: t("approval.action.alwaysAllowCommandHint", { cwd: pending.commandAllowlist.cwd }) }
@@ -578,8 +661,35 @@ export function PendingApprovalActions({
   // 2026-10-26 (#1065): a card of a file or a folder offers two choices,
   // this file (the exact path) and the whole folder (and its subfolders)
   const ownerRuleFolder = ownerRule && !durableRequest ? pending.message.card?.ownerRuleFolder : undefined;
-  const widening = !canRemember ? null : !orgPolicy.alwaysAllow && !durableRequest ? (
+  const widening = !canRemember || unread ? null : !orgPolicy.alwaysAllow && !durableRequest ? (
     <OrgAlwaysAllowOff />
+  ) : mailTool ? (
+    <>
+      {ownerRule && (
+        <button
+          type="button"
+          onClick={() => decide("allow", false, false, "allow")}
+          disabled={isSkillRequest && !reviewedSha256}
+          title={ruleHint(ownerRule.description)}
+          className={cn(secondary, WRAPS, "disabled:cursor-not-allowed disabled:opacity-40")}
+          data-always-allow=""
+          data-owner-rule="allow"
+        >
+          {t("approval.action.alwaysAllowRequest")}
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => decide("allow", false, false, "allow", "tool")}
+        disabled={isSkillRequest && !reviewedSha256}
+        title={ruleHint(mailTool.description)}
+        className={cn(secondary, WRAPS, "disabled:cursor-not-allowed disabled:opacity-40")}
+        data-always-allow-tool=""
+        data-owner-rule="allow"
+      >
+        {t("approval.action.alwaysAllowMailTool")}
+      </button>
+    </>
   ) : recipientKeys && bot ? (
     <AlwaysAllowRecipients
       bot={bot}
@@ -595,7 +705,7 @@ export function PendingApprovalActions({
         type="button"
         onClick={alwaysAllow.run}
         title={alwaysAllow.hint}
-        className={secondary}
+        className={wideningChip}
         data-always-allow=""
         data-owner-rule="allow"
       >
@@ -604,8 +714,8 @@ export function PendingApprovalActions({
       <button
         type="button"
         onClick={() => decide("allow", false, false, "allow", "folder")}
-        title={t("approval.action.alwaysAllowRuleHint", { name: bot?.name ?? t("approval.someone"), rule: ownerRuleFolder.description })}
-        className={secondary}
+        title={t("approval.action.alwaysAllowRuleHint", { name: bot?.name ?? t("approval.someone"), rule: redactSecretsInText(ownerRuleFolder.description) })}
+        className={wideningChip}
         data-always-allow-folder=""
         data-owner-rule="allow"
       >
@@ -662,141 +772,54 @@ export function PendingApprovalActions({
       {t("approval.whyRisk", { kinds: riskList(candidate.risks) })}
     </span>
   ) : null;
+  // M-20261224-016: what the widest of the three answers covers, in words, before it is chosen
+  const mailToolCovers = widening && mailTool && orgPolicy.alwaysAllow ? (
+    <span className="basis-full min-w-0 text-[12.5px] leading-5 text-ink-secondary" data-mail-tool-covers="">
+      {t("approval.action.alwaysAllowMailToolCovers")}
+    </span>
+  ) : null;
   const ruleSaveError = pending.message.card?.ruleSaveError;
   const ruleError = ruleSaveError && (
     <div role="alert" className="basis-full text-[12px] text-danger">{t("botPanel.rules.error", { error: ruleSaveError })}</div>
   );
   return (
-    <div className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2.5" data-approval-actions={active ? variant : undefined}>
+    <div className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2.5" data-approval-actions={active ? variant : undefined} onClickCapture={(event) => { click.byKeyboard = event.detail === 0; }}>
       {appLine}
       {riskHint}
-      <div className={cn("flex flex-wrap items-center justify-end gap-2", variant === "inline" ? "w-full" : "ms-auto")}>
+      {mailToolCovers}
+      {/* #10228: a phone-width floating card lists the answers one per row,
+      Allow once on top; the DOM order never changes, only the column does. */}
+      <div {...(allowFirst ? { "data-allow-first": "" } : {})} className={allowFirst
+        ? "flex w-full flex-col-reverse items-stretch gap-2"
+        : cn("flex flex-wrap items-center justify-end gap-2", variant === "inline" ? "w-full" : "ms-auto")}>
         <button
           type="button"
           data-decision="deny"
           onClick={() => decide("deny")}
           ref={active && isTeamSetup ? focusTeamSetupDismiss : undefined}
-          className={cn(ASK_CHIP, variant === "inline" ? "me-auto bg-ink/[0.07] text-ink" : "border-transparent bg-ink/[0.07] text-danger hover:bg-danger/10")}
+          className={variant === "inline" ? cn(secondary, "me-auto") : cn(ASK_CHIP, "border-transparent bg-ink/[0.07] text-danger hover:bg-danger/10")}
         >
           {denyLabel}
         </button>
         {widening}
-        <button
-          type="button"
-          data-decision="allow"
-          onClick={() => decide("allow")}
-          disabled={isSkillRequest && !reviewedSha256}
-          className={ASK_PRIMARY_BUTTON}
-        >
-          {allowLabel}
-        </button>
+        {review && unread ? (
+          <button type="button" data-decision="review" onClick={review.advance} className={ASK_PRIMARY_BUTTON}>
+            {t(review.open ? "approval.review.continue" : "approval.review.open")}
+          </button>
+        ) : (
+          <button
+            type="button"
+            data-decision="allow"
+            onClick={() => decide("allow")}
+            disabled={isSkillRequest && !reviewedSha256}
+            className={ASK_PRIMARY_BUTTON}
+          >
+            {allowLabel}
+          </button>
+        )}
       </div>
       {ruleError}
     </div>
-  );
-}
-
-/** "Toujours permettre" on a send card: the recipients join this bot's
- * allowed list, then this request is allowed once. The list screen is not
- * redrawn here. */
-function AlwaysAllowRecipients({ bot, keys, className, onStart, onSaved, onFailed }: {
-  bot: Pick<Bot, "id" | "name" | "allowedRecipients">;
-  keys: string[];
-  className: string;
-  onStart?: () => boolean;
-  onSaved: () => void;
-  onFailed?: () => void;
-}) {
-  const dispatch = useStoreDispatch();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const bots = useStoreSelector(state => state?.bots) ?? [];
-  const names = keys.map((key) => {
-    const entry = parseRecipientEntry(key);
-    if (!entry) return key;
-    if (entry.kind !== "bot") return entry.value;
-    return bots.find((candidate) => candidate.id === entry.value)?.name ?? t("botPanel.recipients.deletedBot");
-  }).join(", ");
-  return (
-    <>
-      <button
-        type="button"
-        disabled={busy}
-        title={t("approval.recipients.alwaysHint", { names })}
-        className={cn(className, "disabled:opacity-40")}
-        data-always-allow=""
-        data-always-allow-recipient=""
-        onClick={() => {
-          if (onStart?.() === false) return;
-          const current = bot.allowedRecipients ?? [];
-          const next = [...current];
-          for (const key of keys) if (!next.includes(key)) next.push(key);
-          if (next.length === current.length) {
-            onSaved();
-            return;
-          }
-          setBusy(true);
-          setError(null);
-          void api<{ bot: Bot }>(`/api/bots/${encodeURIComponent(bot.id)}`, {
-            method: "PATCH",
-            body: JSON.stringify({ allowedRecipients: next }),
-          })
-            .then((response) => {
-              dispatch({ type: "botPatched", bot: response.bot });
-              onSaved();
-            })
-            .catch((failure: unknown) => { onFailed?.(); setError(readableError(failure)); })
-            .finally(() => setBusy(false));
-        }}
-      >
-        {t("approval.action.alwaysAllow")}
-      </button>
-      {error && <div role="alert" className="order-last w-full basis-full text-[12px] text-danger">{error}</div>}
-    </>
-  );
-}
-
-/** "Always allow" for a card whose rule is the person's own words (a custom
- * rule the server proposed, 2026-10-16): one click saves it for this bot,
- * as proposed, then answers this request. No editor on the card
- * (2026-10-20): the rule can be changed in Settings > Security. */
-function AlwaysAllowCandidate({ candidate, bot, threadId, requestId, className, onStart, onSaved, onFailed }: {
-  candidate: NonNullable<NonNullable<Message["card"]>["customRuleCandidate"]>;
-  bot: Pick<Bot, "id" | "name" | "allowedRecipients">;
-  threadId: string;
-  requestId: string;
-  className: string;
-  onStart?: () => boolean;
-  onSaved: () => void;
-  onFailed?: () => void;
-}) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  return (
-    <>
-      <button
-        type="button"
-        disabled={busy}
-        title={t("customRules.alwaysAllowThisHint", { name: bot.name })}
-        className={cn(className, "disabled:opacity-40")}
-        data-always-allow=""
-        onClick={() => {
-          if (onStart?.() === false) return;
-          setBusy(true);
-          setError(null);
-          void api("/api/custom-rules", {
-            method: "POST",
-            body: JSON.stringify({ when: candidate.when, behavior: "allow", botId: bot.id, riskScope: candidate.risks, fromCard: { threadId, requestId } }),
-          })
-            .then(() => onSaved())
-            .catch((failure: unknown) => { onFailed?.(); setError(customRuleError(failure)); })
-            .finally(() => setBusy(false));
-        }}
-      >
-        {t("approval.action.alwaysAllow")}
-      </button>
-      {error && <div role="alert" className="order-last w-full basis-full text-[12px] text-danger">{error}</div>}
-    </>
   );
 }
 

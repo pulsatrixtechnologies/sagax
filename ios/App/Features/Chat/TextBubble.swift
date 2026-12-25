@@ -24,6 +24,7 @@ struct TextBubble: View {
     @Environment(\.desktopWideCap) private var wideCap
     @Environment(\.desktopMessageActions) private var hoverActions
     @Environment(\.desktopFindHit) private var findHit
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var hovering = false
     /// So a bubble repaints when the person flips the bot-colour switch.
     @ObservedObject private var bubblePrefs = SidebarPrefsModel.shared
@@ -48,7 +49,7 @@ struct TextBubble: View {
     }
 
     private var parsedDiff: (filename: String, diff: String)? {
-        guard message.role != .user, let source = message.text else { return nil }
+        guard message.role == .bot, let source = message.text else { return nil }
         let text = source.trimmingCharacters(in: .whitespacesAndNewlines)
         let diff: String
         if text.hasPrefix("```diff"), text.hasSuffix("```") {
@@ -91,7 +92,7 @@ struct TextBubble: View {
                 // words (PageComposerParts.tsx PageRefChip); a tap opens it.
                 if mine, let ref = message.dataContext?.page, ref.isDrawable {
                     PageRefChip(ref: ref, foreground: mineInk) { openPage(ref) }
-                        .fullScreenCover(isPresented: Binding(get: { chipPage != nil }, set: { if !$0 { chipPage = nil } })) {
+                        .themedFullScreenCover(isPresented: Binding(get: { chipPage != nil }, set: { if !$0 { chipPage = nil } })) {
                             if let chipPage { PageFullScreen(pageId: chipPage.pageId, title: chipPage.title) }
                         }
                 }
@@ -101,6 +102,7 @@ struct TextBubble: View {
                         message: target,
                         fallbackName: chat.isBot ? chat.name : String(localized: "Bot"),
                         compact: true,
+                        ink: mine ? mineInk : nil,
                         onJump: context.jump.map { jump in { jump(target.id) } }
                     )
                     .padding(.bottom, 4)
@@ -167,7 +169,7 @@ struct TextBubble: View {
                     if !cited.display.isEmpty {
                         let collapsible = MessageCollapse.isLong(cited.display)
                         Text(findHighlighted(MentionTint.attributed(cited.display, peers: context.mentionPeers, everyone: context.mentionEveryone)))
-                            .font(desktop?.font(DesktopChatMetrics.textSize) ?? Theme.Font.body)
+                            .font(desktop?.font(DesktopChatMetrics.textSize) ?? Theme.font(Theme.Font.bodySize * ChatTextScale.of(typeSize)))
                             .lineSpacing(desktop.map(DesktopChatMetrics.lineSpacing) ?? Theme.bodyLineSpacing)
                             .modifier(DesktopLineBox(theme: desktop))
                             .foregroundStyle(mineInk)
@@ -202,6 +204,15 @@ struct TextBubble: View {
                         jump(citation.source.messageId)
                         return true
                     }
+                } else if message.isOutsideLine {
+                    // somebody outside's words as they typed them, never Markdown
+                    Text(findHighlighted(AttributedString(message.text ?? "")))
+                        .font(desktop?.font(DesktopChatMetrics.textSize) ?? Theme.Font.body)
+                        .lineSpacing(desktop.map(DesktopChatMetrics.lineSpacing) ?? Theme.bodyLineSpacing)
+                        .modifier(DesktopLineBox(theme: desktop))
+                        .foregroundStyle(desktop?.ink ?? BubbleColor.theirsText)
+                        .textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
                 } else if showingSource, let source = message.text, !source.isEmpty {
                     RawMarkdownView(text: source)
                         .background { latencyProbe(.settled(message.id)) }
@@ -234,10 +245,31 @@ struct TextBubble: View {
                         // line within 1.5 pt of the edge wraps there, not here
                         .padding(.trailing, desktop != nil && desktopFills(mine: false) ? 1.5 : 0)
                 }
+                // The files a bot attached, under its words (the iPad's
+                // gallery below holds them with the pictures).
+                if desktop == nil, !mine {
+                    ForEach(message.fileAttachments, id: \.path) { file in
+                        TranscriptAttachmentView(
+                            attachment: file, threadId: chat.threadId,
+                            messageId: message.id, foreground: BubbleColor.theirsText
+                        )
+                        .padding(.top, 6)
+                    }
+                }
                 if desktop != nil, !mine, !message.generatedImages.isEmpty || !message.fileAttachments.isEmpty {
                     DesktopAttachmentGallery(images: message.generatedImages, files: message.fileAttachments,
                                              threadId: chat.threadId, messageId: message.id)
                         .padding(.top, 10)
+                } else if desktop == nil, !mine {
+                    // the files a bot joined to its reply (AttachmentGallery):
+                    // the phone drew its pictures only
+                    ForEach(message.fileAttachments, id: \.path) { attachment in
+                        TranscriptAttachmentView(
+                            attachment: attachment, threadId: chat.threadId,
+                            messageId: message.id, foreground: BubbleColor.theirsText
+                        )
+                        .padding(.top, 4)
+                    }
                 }
             }
             .background {

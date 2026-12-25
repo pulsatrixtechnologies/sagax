@@ -242,6 +242,22 @@ export class RoleJournal {
     if (this.rules.delete(botId)) this.save();
   }
 
+  /** Account deletion: their refusals, transitions, held roles and rules. */
+  forgetPerson(principalId: string): void {
+    const who = principalId.trim().toLowerCase();
+    const theirs = (id: string | undefined) => id?.trim().toLowerCase() === who;
+    this.refusals = this.refusals.filter((row) => !theirs(row.principalId));
+    this.transitions = this.transitions.filter((row) => !theirs(row.principalId));
+    for (const id of this.roles.keys()) if (theirs(id)) this.roles.delete(id);
+    for (const [botId, list] of this.rules) {
+      const kept = list.filter((rule) => !theirs(rule.ownerId));
+      if (!kept.length) this.rules.delete(botId);
+      else if (kept.length !== list.length) this.rules.set(botId, kept);
+    }
+    this.save();
+    this.flush();
+  }
+
   /** What a read refused under `from` does in this thread: fall back (with
    * a card), fall back by the owner's rule (no card), or stay. Rules apply
    * only when the speaker is the bot's owner. */

@@ -210,6 +210,9 @@ export function createMcpServersHttpRoutes(deps: McpServersHttpDeps): RouteHandl
       try {
         const server = resolveMcpServerKeys(name, parsed.server, (id) => deps.vaultKeyRead(id, auth));
         if (!isRemoteMcpServer(server)) return json(res, 200, await probeMcpServer(server, undefined, controller.signal, name));
+        // A sign-in waiting as the test is asked: the panel follows it, even one it did not start (a reload forgot it).
+        const signInWaiting = (deps.mcpOAuth.status(name, server) as { auth?: string } | undefined)?.auth !== "connected"
+          && deps.mcpOAuth.pendingFor(name, DEFAULT_MCP_ACCOUNT);
         await deps.mcpOAuth.refresh(name, server, false, controller.signal).catch(() => false);
         const withSignIn = { ...server, ...deps.mcpOAuth.withAuthHeaders({ [name]: server })[name] };
         // a person pressed Test: a server that answers the unknown tool is asked once with a read-only tool of its own (port of upstream)
@@ -223,7 +226,7 @@ export function createMcpServersHttpRoutes(deps: McpServersHttpDeps): RouteHandl
         if (!result.ok && (result.auth === "required" || result.status === 401 || result.status === 403)) {
           await deps.mcpOAuth.probe(name, server, controller.signal).catch(() => undefined);
         }
-        return json(res, 200, result);
+        return json(res, 200, !result.ok && result.auth === "required" && signInWaiting ? { ...result, signInPending: true } : result);
       } finally {
         res.off("close", disconnect);
         deps.endMcpProbe();

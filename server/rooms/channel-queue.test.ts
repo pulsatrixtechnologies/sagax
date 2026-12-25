@@ -45,6 +45,22 @@ describe("channel queue batches", () => {
     }
   });
 
+  it("a line nothing proves the sender of drains and steers alone, and keeps what it is through a restart", () => {
+    const unproven = { unproven: true as const, unprovenBy: "text-a", provenance: "unproven" as const };
+    const lines = [item("first", { typed: true, provenance: "person" }), item("second", { ...unproven, queuedAt: 1_001 }), item("third", { queuedAt: 1_002 })];
+    expect(headChannelGroup(lines).map(({ id }) => id)).toEqual(["first"]);
+    expect(headChannelGroup(lines.slice(1)).map(({ id }) => id)).toEqual(["second"]);
+    const outside = [item("first", { provenance: "unproven" }), item("second", { provenance: "person", queuedAt: 1_001 })];
+    expect(headChannelGroup(outside).map(({ id }) => id)).toEqual(["first"]);
+    const { id } = queueChannelMessage("group-unproven", "thread-unproven", "Tidy up.", { ...unproven, sendId: "send-unproven-0001" });
+    try {
+      restoreChannelMessages();
+      expect(channelItemLine(queuedChannelMessage("group-unproven", "thread-unproven", "send-unproven-0001")!)).toMatchObject({ role: "user", ...unproven });
+    } finally {
+      cancelChannelMessage("group-unproven", id);
+    }
+  });
+
   it.each([
     ["quoted then unquoted", "reply-a", undefined],
     ["unquoted then quoted", undefined, "reply-a"],

@@ -304,8 +304,8 @@ integrity and shadow winner. Engine switch and failover keep the same
 selected skill bytes and per-person dependencies when the backup engine can
 use the same retrieval tools.
 Contract, preserved strengths and subsequent lots:
-[`docs/plans/2026-10-31-grok-convergence.md`](docs/plans/2026-10-31-grok-convergence.md).
-Lot 2 evidence: [`docs/plans/grok-convergence-engines-evidence.md`](docs/plans/grok-convergence-engines-evidence.md).
+[`docs/plans/2026-10-31-grok-convergence.md`](../plans/2026-10-31-grok-convergence.md).
+Lot 2 evidence: [`docs/plans/grok-convergence-engines-evidence.md`](../plans/grok-convergence-engines-evidence.md).
 
 ## Capabilities: one word for what a bot receives (2026-10-30)
 
@@ -816,7 +816,8 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   references (`connections.enc` migrates at first read); OAuth sign-ins live in
   their own `principals/<pid>/mcp-oauth.enc` (one `McpOAuthManager` per
   person, `ownsState` routes `/api/mcp-oauth/callback` to it). No answer
-  carries a token.
+  carries a token. An app that registers no client but reads client identities
+  gets this server's public one (`server/mcp/mcp-client-identity.ts`, #9766).
 - A personal server mounts for the turn's person only (`mountPersonalMcp`:
   the speaker, the owner for a routine; the workplace decision's person),
   never under a name already taken, never while it needs a sign-in, a token
@@ -943,7 +944,10 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   redirect inside their own address (the usual 307 from `/mcp` to `/mcp/`) comes
   back as this mount's loopback path, and this server's own client follows it:
   `guardedFetch` asks a redirect that stays on the origin of its first request
-  the way that request was asked, and checks and pins every other. So the posts
+  the way that request was asked, and checks and pins every other, which is a
+  plain read: no configured header, session or body goes with it, and a request
+  that is not a read stops there with a sentence naming the address
+  (`RedirectedAwayError`). So the posts
   that follow a Streamable HTTP
   server or an SSE one keep a token and reach the path their server named, at the
   address their server named. The sign-in of one of their servers

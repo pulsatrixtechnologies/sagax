@@ -497,6 +497,8 @@ describe("the floating strip and the cards that wait in the thread", () => {
   /** Where each card of the thread starts, before any scroll. */
   let tops: Record<string, number>;
   let toast: HTMLElement | null;
+  /** The band of the window the notice covers. */
+  let toastBand: [number, number];
   /** How tall the log is: 800 px ends with the pane, more runs past its end. */
   let logHeight: number;
 
@@ -513,10 +515,24 @@ describe("the floating strip and the cards that wait in the thread", () => {
     await frame();
   };
 
+  /** Following the end of the conversation needs the pane's own numbers, and
+   * a scroll position clamped as the browser clamps it. */
+  const scrollsLikeABrowser = () => {
+    const pane = viewport();
+    let at = 0;
+    const tall = () => Math.max(800, logHeight + (parseFloat(spacer().style.height) || 0));
+    Object.defineProperties(pane, {
+      clientHeight: { configurable: true, get: () => 800 },
+      scrollHeight: { configurable: true, get: tall },
+      scrollTop: { configurable: true, get: () => Math.min(at, tall() - 800), set: (next: number) => { at = Math.max(0, Math.min(next, tall() - 800)); } },
+    });
+  };
+
   beforeEach(() => {
     resizes = [];
     tops = { a1: 400, a2: 500 };
     toast = null;
+    toastBand = [0, DOCK_TOP];
     logHeight = 800;
     vi.stubGlobal("ResizeObserver", class {
       private readonly entry: { callback: () => void; targets: Element[] };
@@ -546,7 +562,7 @@ describe("the floating strip and the cards that wait in the thread", () => {
           const rect = element.getBoundingClientRect();
           return x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom;
         }).sort((a, b) => Number(a.contains(b)) - Number(b.contains(a)));
-      const over = [toast, held() && y >= DOCK_TOP - STRIP ? held() : null].filter((element): element is HTMLElement => element !== null);
+      const over = [toast && y >= toastBand[0] && y < toastBand[1] ? toast : null, held() && y >= DOCK_TOP - STRIP ? held() : null].filter((element): element is HTMLElement => element !== null);
       return [...over, ...under];
     } });
   });
@@ -635,5 +651,72 @@ describe("the floating strip and the cards that wait in the thread", () => {
     expect(viewport().scrollTop).toBe(moved - 100);
     expect(heldIds()).toEqual(["a1", "a2"]);
     expect(answerable("a2")).toBe(false);
+  });
+
+  // #8393: a rest the reader scrolls back to moves nothing, so a card under
+  // the strip there has to be answered from the strip. Never nowhere.
+  it.each([
+    ["the end of the log is flush with the pane again", 1_200, 900, [398, 400, 402]],
+    ["the pane is back at its top", 700, 450, [0, 3]],
+  ])("gives the last card to the strip where %s", async (_name, height, top, stops) => {
+    logHeight = height;
+    tops = { a1: -400, a2: top };
+    await render([person]);
+    scrollsLikeABrowser();
+    viewport().scrollTop = Math.max(0, height - 800);
+    await render([person, approval(), second()]);
+    await stripResized();
+    await stripResized();
+    const end = viewport().scrollTop;
+    expect(heldIds()).toEqual(["a1"]);
+    expect(answerable("a2")).toBe(true);
+    for (const stop of stops) {
+      viewport().scrollTop = stop;
+      await scrollFrame();
+      await stripResized();
+      await scrollFrame();
+      expect(heldIds()).toEqual(["a1", "a2"]);
+      expect(answerable("a2")).toBe(false);
+      // the strip took the card: the reader stays where they scrolled
+      expect(viewport().scrollTop).toBe(stop);
+      // back at the end, the card is clear of the strip: the thread has it again
+      viewport().scrollTop = end;
+      await scrollFrame();
+      await stripResized();
+      expect(heldIds()).toEqual(["a1"]);
+      expect(answerable("a2")).toBe(true);
+    }
+  });
+
+  it("keeps the strip steady while a notice stays over a card of a reader at the end", async () => {
+    logHeight = 1_200;
+    tops = { a1: 700, a2: 900 };
+    await render([person]);
+    scrollsLikeABrowser();
+    viewport().scrollTop = 400;
+    await render([person, approval(), second()]);
+    expect(answerable("a1") && answerable("a2")).toBe(true);
+    toast = document.createElement("div");
+    host.append(toast);
+    // the notice stays where it is on screen: over the first card's buttons
+    toastBand = [340, 380];
+    await scrollFrame();
+    const seen: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      await stripResized();
+      await scrollFrame();
+      seen.push(`${heldIds().join()}@${viewport().scrollTop}`);
+    }
+    // the strip holds the covered card, the other stays in the thread, once and for all
+    expect(new Set(seen).size).toBe(1);
+    expect(heldIds()).toEqual(["a1"]);
+    expect(answerable("a2")).toBe(true);
+    toast.remove();
+    toast = null;
+    await scrollFrame();
+    await stripResized();
+    expect(heldIds()).toEqual([]);
+    expect(answerable("a1") && answerable("a2")).toBe(true);
+    expect(viewport().scrollTop).toBe(400);
   });
 });

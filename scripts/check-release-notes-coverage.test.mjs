@@ -160,11 +160,37 @@ describe("checkReleaseNotesCoverage", () => {
         if (args[2] === "pulsa-v0.8.179") throw new Error("not ancestor");
         return "";
       }
+      // A stray tag is not the head of a short release branch (issue #1709).
+      if (args[0] === "for-each-ref") return "";
       throw new Error(`unexpected git call: ${args.join(" ")}`);
     };
     const result = previousTag({ version: "0.8.180", to: "deadbeef", git });
     expect(result).toEqual({ ok: true, tag: "pulsa-v0.8.178" });
     expect(seen).toEqual(["pulsa-v0.8.179", "pulsa-v0.8.178"]);
+  });
+
+  it("refuses to skip a short release tag that is not in this history", () => {
+    const git = (args) => {
+      if (args[0] === "tag") return ["pulsa-v0.8.215", "pulsa-v0.8.214", "pulsa-v0.8.200"].join("\n");
+      if (args[0] === "merge-base") {
+        if (args[2] === "pulsa-v0.8.215") throw new Error("not ancestor");
+        return "";
+      }
+      if (args[0] === "for-each-ref" && args[1] === "--contains" && args[2] === "pulsa-v0.8.215") {
+        return "refs/remotes/origin/release/0.8.215-hotfix\nrefs/remotes/origin/release/0.8.215\n";
+      }
+      throw new Error(`unexpected git call: ${args.join(" ")}`);
+    };
+    const result = previousTag({ version: "0.8.216", to: "deadbeef", git });
+    expect(result.ok).toBe(false);
+    expect(result.message).toContain("pulsa-v0.8.215");
+    expect(result.message).toContain("release/0.8.215");
+    expect(result.message).not.toContain("hotfix");
+    expect(result.message).toContain("Merge");
+    expect(result.message).toContain("into main");
+    expect(result.message).toContain("version files");
+    expect(result.message).not.toContain("pulsa-v0.8.214");
+    expect(result.message).not.toContain("pulsa-v0.8.200");
   });
 
   it("says so when no previous tag is inside the release commit", () => {

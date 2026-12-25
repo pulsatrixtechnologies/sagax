@@ -9,20 +9,10 @@ struct YouTubeComposerKey: EnvironmentKey {
     static let defaultValue: ((String, PressedMessage?) -> Void)? = nil
 }
 
-/// The message a button in the transcript is on, set by its row.
-struct PressedMessageKey: EnvironmentKey {
-    static let defaultValue: PressedMessage? = nil
-}
-
 extension EnvironmentValues {
     var youtubeSendToBot: ((String, PressedMessage?) -> Void)? {
         get { self[YouTubeComposerKey.self] }
         set { self[YouTubeComposerKey.self] = newValue }
-    }
-
-    var pressedMessage: PressedMessage? {
-        get { self[PressedMessageKey.self] }
-        set { self[PressedMessageKey.self] = newValue }
     }
 }
 
@@ -65,45 +55,62 @@ struct YouTubeMiniPlayerView: View {
     /// Under the player, never over it: YouTube's own title row, play button,
     /// scrub bar and fullscreen button stay visible and tappable.
     private var footer: some View {
-        HStack(alignment: .center, spacing: 10) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(metaTitle ?? String(localized: "youtube.playerTitle"))
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Theme.textPrimary)
-                    .lineLimit(2)
-                Text([channel, "YouTube"].compactMap { $0 }.joined(separator: " · "))
-                    .font(.system(size: 12))
-                    .foregroundStyle(Theme.textSecondary)
-                    .lineLimit(1)
+        // beside the title when both fit whole, else under it: the button
+        // never squeezes the title into a few letters
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .center, spacing: 10) {
+                footerTitle
+                Spacer(minLength: 0)
+                transcriptButton
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                footerTitle
+                transcriptButton
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            Button {
-                if cues.isEmpty {
-                    Task { await loadTranscript() }
-                } else {
-                    withAnimation(.easeInOut(duration: 0.2)) { transcriptOpen.toggle() }
-                }
-            } label: {
-                HStack(spacing: 6) {
-                    if loading {
-                        ProgressView().controlSize(.mini)
-                    } else {
-                        Image(systemName: "text.quote")
-                    }
-                    Text(loading ? String(localized: "youtube.transcriptLoading") : (cues.isEmpty ? String(localized: "youtube.fetchTranscript") : String(localized: "youtube.transcriptPanel")))
-                        .lineLimit(1)
-                }
-                .font(.system(size: 12, weight: .medium))
-            }
-            .buttonStyle(.bordered)
-            .tint(Theme.accent)
-            .fixedSize()
-            .layoutPriority(1)
-            .disabled(loading)
-            .accessibilityIdentifier(identifier.map { "\($0)-transcript" } ?? "youtube-transcript")
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
+    }
+
+    private var footerTitle: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(metaTitle ?? String(localized: "youtube.playerTitle"))
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Theme.textPrimary)
+                .lineLimit(2)
+            Text([channel, "YouTube"].compactMap { $0 }.joined(separator: " · "))
+                .font(.system(size: 12))
+                .foregroundStyle(Theme.textSecondary)
+                .lineLimit(1)
+        }
+    }
+
+    private var transcriptButton: some View {
+        Button {
+            if cues.isEmpty {
+                Task { await loadTranscript() }
+            } else {
+                withAnimation(.easeInOut(duration: 0.2)) { transcriptOpen.toggle() }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                if loading {
+                    ProgressView().controlSize(.mini)
+                } else {
+                    Image(systemName: "text.quote")
+                }
+                Text(loading ? String(localized: "youtube.transcriptLoading") : (cues.isEmpty ? String(localized: "youtube.fetchTranscript") : String(localized: "youtube.transcriptPanel")))
+                    .lineLimit(1)
+            }
+            .font(.system(size: 12, weight: .medium))
+        }
+        .buttonStyle(.bordered)
+        .tint(Theme.accent)
+        .fixedSize()
+        .layoutPriority(1)
+        .disabled(loading)
+        .accessibilityIdentifier(identifier.map { "\($0)-transcript" } ?? "youtube-transcript")
     }
 
     @ViewBuilder
@@ -132,7 +139,7 @@ struct YouTubeMiniPlayerView: View {
                     Button(action: handToBot) {
                         Label(String(localized: "youtube.sendToBot"), systemImage: "paperplane.fill")
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.themedProminent)
                     .tint(Theme.accent)
                 }
                 ScrollView {

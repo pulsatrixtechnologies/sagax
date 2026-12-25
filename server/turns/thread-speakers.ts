@@ -49,13 +49,14 @@ export function storedTurnSpeaker(value: unknown): TurnSpeaker | undefined {
   if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
   const raw = value as Record<string, unknown>;
   const principalId = text(raw.principalId);
+  const withoutSecrets = raw.withoutSecrets === true ? { withoutSecrets: true as const } : {};
   switch (raw.origin) {
     case "person": {
       const groupId = text(raw.groupId);
       return { origin: "person", ...(principalId ? { principalId } : {}), ...(groupId ? { groupId } : {}) };
     }
-    case "operator": return { origin: "operator" };
-    case "owner-routine": return { origin: "owner-routine", ...(principalId ? { principalId } : {}) };
+    case "operator": return { origin: "operator", ...withoutSecrets };
+    case "owner-routine": return { origin: "owner-routine", ...(principalId ? { principalId } : {}), ...withoutSecrets };
     case "peer": {
       const fromBotId = text(raw.fromBotId), routinePayer = text(raw.routinePayer), routineTrigger = text(raw.routineTrigger);
       const routineOwnerAuthorization = storedAuthorization(raw.routineOwnerAuthorization);
@@ -69,6 +70,7 @@ export function storedTurnSpeaker(value: unknown): TurnSpeaker | undefined {
         ...(routineTrigger ? { routineTrigger } : {}),
         ...(routineOwnerAuthorization ? { routineOwnerAuthorization } : {}),
         ...(routineOrgAccounts ? { routineOrgAccounts } : {}),
+        ...withoutSecrets,
       };
     }
     default: return undefined;

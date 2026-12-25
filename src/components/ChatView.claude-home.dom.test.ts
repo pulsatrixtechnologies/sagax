@@ -85,6 +85,16 @@ describe("the Claude layout's home", () => {
     expect(q("[data-greeting-line]")!.textContent).toBe("Evening, Alex");
   });
 
+  it("wraps a long greeting on a narrow column instead of cutting it", async () => {
+    await render("claude", 15, "Camille Tremblay");
+    const line = q("[data-greeting-line]")!;
+    expect(line.textContent).toBe("Afternoon, Camille");
+    expect(line.className).not.toContain("truncate");
+    expect(line.className).not.toContain("whitespace-nowrap");
+    expect(line.className).toContain("break-words");
+    expect(line.parentElement!.className).toContain("max-w-full");
+  });
+
   it("says the greeting alone when the person has no name", async () => {
     await render("claude", 9, "");
     expect(q("[data-greeting-line]")!.textContent).toBe("Morning");

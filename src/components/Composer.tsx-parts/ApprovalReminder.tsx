@@ -3,27 +3,31 @@ import { t } from "@/lib/i18n";
 import { useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { createPortal } from "react-dom";
 import { approvalSurfaceKey, useApprovalLocations, useApprovalSurface } from "@/lib/approval-visibility";
-import { MAX_DROP, SURFACE_TEXT_GAP, surfaceDropClearOfText, surfaceLiftClearOfText } from "@/lib/approval-surface-clearance";
+import { MAX_DROP, SURFACE_TEXT_GAP, surfaceDropClearOfText } from "@/lib/approval-surface-clearance";
 import { pinnedWaitingFace } from "@/lib/waiting-card-face";
 import { useStoreDispatch } from "@/state/store-selector";
+import { cn } from "@/lib/cn";
+import { useInterfaceLayout } from "@/lib/interface-layout";
+import { usePiecePosition } from "../ui-customize/UiCustomizeMode";
 import type { Bot } from "@/state/store";
 import { groupWaitingCards } from "../../../shared/waiting-items";
-import { InlineApproval } from "../InlineApproval";
+import { fitsApprovalLine, InlineApproval } from "../InlineApproval";
 import { WaitingCardFold } from "../WaitingCardFold";
 import type { PinnedWaiting } from "./PinnedWaitingCard";
 
-/** How far the opaque band must grow above its content so a message it meets
- * is fully behind it. The transcript is not moved. Zero-width boxes (the
- * test DOM has no layout) stay put. */
+/** How far the opaque surface must grow below its content so a message it
+ * meets does not continue past the bottom edge (#10344: the card is only as
+ * tall as what it shows, so nothing grows above it). The transcript is not
+ * moved. Zero-width boxes (the test DOM has no layout) stay put. */
 function useSurfaceLift(active: boolean) {
   const surfaceRef = useRef<HTMLDivElement>(null);
   const bodyRef = useRef<HTMLDivElement>(null);
-  const [lift, setLift] = useState(0);
   const [drop, setDrop] = useState(0);
+  const [covers, setCovers] = useState(false);
   useLayoutEffect(() => {
     if (!active) {
-      setLift((current) => (current === 0 ? current : 0));
       setDrop((current) => (current === 0 ? current : 0));
+      setCovers(false);
       return;
     }
     const surface = surfaceRef.current;
@@ -31,9 +35,9 @@ function useSurfaceLift(active: boolean) {
     if (!surface || !body) return;
     let frame = 0;
     let stopped = false;
-    const apply = (nextLift: number, nextDrop: number) => {
+    const apply = (nextDrop: number, nextCovers = false) => {
       if (stopped) return;
-      setLift((current) => (current === nextLift ? current : nextLift));
+      setCovers(nextCovers);
       setDrop((current) => (current === nextDrop ? current : nextDrop));
     };
     const measure = () => {
@@ -56,14 +60,14 @@ function useSurfaceLift(active: boolean) {
         .map(boxOf);
       const field = surface.closest("[data-composer-dock]")?.querySelector<HTMLElement>("textarea, [contenteditable='true']");
       const fieldTop = field ? field.getBoundingClientRect().top : 0;
+      // a request read whole in a low pane stands over the composer
+      // (styles.css): it covers what it meets, and grows over nothing
+      if (field && fieldTop <= content.bottom && surface.querySelector("[data-request-text]")) return apply(0, true);
       const dropLimit = fieldTop > content.bottom
         ? Math.max(0, Math.min(MAX_DROP, Math.floor(fieldTop - content.bottom - SURFACE_TEXT_GAP)))
         : MAX_DROP;
       const covered = { top: content.top, right: box.right, bottom: content.bottom, left: box.left };
-      apply(
-        surfaceLiftClearOfText(covered, texts, SURFACE_TEXT_GAP),
-        surfaceDropClearOfText(covered, [...texts, ...duplicates], SURFACE_TEXT_GAP, dropLimit),
-      );
+      apply(surfaceDropClearOfText(covered, [...texts, ...duplicates], SURFACE_TEXT_GAP, dropLimit));
     };
     measure();
     const schedule = () => {
@@ -78,7 +82,8 @@ function useSurfaceLift(active: boolean) {
       });
     };
     const observer = typeof ResizeObserver === "function" ? new ResizeObserver(schedule) : null;
-    observer?.observe(surface);
+    // the card's padding under its content moves it too, not only its content
+    observer?.observe(surface, { box: "border-box" });
     observer?.observe(body);
     const column = surface.closest("[data-approval-column]");
     const mutations = typeof MutationObserver === "function" ? new MutationObserver(schedule) : null;
@@ -100,7 +105,20 @@ function useSurfaceLift(active: boolean) {
       fonts?.removeEventListener("loadingdone", schedule);
     };
   }, [active]);
-  return { surfaceRef, bodyRef, lift: active ? lift : 0, drop: active ? drop : 0 };
+  return { surfaceRef, bodyRef, drop: active ? drop : 0, covers: active && covers };
+}
+
+/** Bring the transcript's own card back on screen and give it the focus. */
+function jumpTo(target: HTMLElement | undefined) {
+  if (!target?.isConnected || target.closest('[inert], [aria-hidden="true"]')) return;
+  (target.querySelector("[data-approval-buttons]") ?? target).scrollIntoView({ block: "center" });
+  target.focus({ preventScroll: true });
+}
+
+function toggled(set: ReadonlySet<string>, key: string): ReadonlySet<string> {
+  const next = new Set(set);
+  if (!next.delete(key)) next.add(key);
+  return next;
 }
 
 export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId, onCancelTurn }: {
@@ -113,6 +131,12 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set());
+  const [openLines, setOpenLines] = useState<ReadonlySet<string>>(() => new Set());
+  // Grok Bot (#9889): the floating copy is one line under the person's own
+  // placement. Hidden from Customize, the line gives its place back to the
+  // whole card: hiding never takes away the way to answer (M-20261220-058).
+  const place = usePiecePosition("approvalLine");
+  const compact = useInterfaceLayout().floatingApproval === "line" && place !== "hidden";
   const items = new Map(pinned.approvalItems.map((item) => [approvalSurfaceKey(item.pending.message, item.pending.threadId ?? item.item.threadId), item]));
   useApprovalSurface(ref, [...items.keys()], true);
   const { locations, destinations, jumps } = useApprovalLocations();
@@ -127,14 +151,12 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
   // the strip above the dock. A sheet that took the copy keeps the pill.
   // The chip exists only when there is a card to jump to.
   const oneSurface = Boolean(source && fallback.length > 0 && (!destination || destination.floating));
-  const { surfaceRef, bodyRef, lift, drop } = useSurfaceLift(oneSurface);
+  const lines = compact && !fallback.some(([key, item]) => openLines.has(key) || !fitsApprovalLine(item.pending));
+  // a line is as tall as what it says: it never grows down to the field
+  const { surfaceRef, bodyRef, drop, covers } = useSurfaceLift(oneSurface && !lines);
   const target = fallback.map(([key]) => jumps.get(key)).find(Boolean);
   const stop = (event: ReactMouseEvent) => event.stopPropagation();
-  const jump = () => {
-    if (!target?.isConnected || target.closest('[inert], [aria-hidden="true"]')) return;
-    (target.querySelector("[data-approval-buttons]") ?? target).scrollIntoView({ block: "center" });
-    target.focus({ preventScroll: true });
-  };
+  const jump = () => jumpTo(target);
   const reminder = !target ? null : oneSurface ? (
     <button type="button" data-approval-reminder="" onClick={jump}
       className="flex min-h-8 w-full shrink-0 items-center gap-1.5 border-b border-hairline px-3.5 py-1.5 text-start text-[12px] text-ink-secondary hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus focus-visible:ring-inset">
@@ -147,27 +169,37 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
       {t("approval.card.reviewPending")}
     </button>
   );
+  // No transition on the card or its band: reduced motion gives every element
+  // a short one, and a measure taken during it would move the card back.
   const cards = (source && fallback.length > 0) ? (
     <div
       ref={surfaceRef}
       data-approval-fallback=""
+      data-approval-covers-composer={covers ? "" : undefined}
+      data-approval-line={lines ? "" : undefined}
       className={oneSurface
-        ? "pointer-events-auto mb-2 flex w-full min-w-0 max-w-full shrink-0 flex-col overflow-hidden rounded-3xl menu-edge approval-float-fill"
+        ? cn("pointer-events-auto mb-2 flex min-h-0 min-w-0 flex-col overflow-hidden transition-none rounded-3xl menu-edge approval-float-fill",
+          // no wider than a message bubble
+          lines ? "w-fit max-w-[min(80%,560px,calc(100%-82px))] max-md:max-w-full" : "w-full max-w-full",
+          lines && (place === "end" ? "ms-auto self-end" : "me-auto self-start"))
         : "pointer-events-auto mb-2 flex max-h-[min(55dvh,32rem)] flex-col items-start gap-2 overflow-auto overscroll-contain p-1"}
-      style={oneSurface && (lift > 0 || drop > 0) ? {
-        marginTop: lift > 0 ? -lift : undefined,
-        marginBottom: drop > 0 ? -drop : undefined,
+      style={oneSurface && drop > 0 ? {
+        // the card keeps its bottom margin (mb-2), so its content does not
+        // hop when the paint extends and the band's measure stays true
+        marginBottom: drop > 0 ? `calc(0.5rem - ${drop}px)` : undefined,
         paddingBottom: drop > 0 ? drop : undefined,
       } : undefined}
       onClick={stop}
     >
-      {oneSurface && lift > 0 ? <div data-approval-clearance="" className="shrink-0" style={{ height: lift }} aria-hidden="true" /> : null}
-      <div ref={bodyRef} className={oneSurface ? "flex w-full min-w-0 flex-col" : "contents"} data-approval-surface-body={oneSurface ? "" : undefined}>
-        {reminder}
-        <div className={oneSurface ? "flex max-h-[min(55dvh,32rem)] w-full min-w-0 flex-col gap-2 overflow-auto overscroll-contain p-1.5" : "contents"}>
+      <div ref={bodyRef} className={oneSurface ? "flex min-h-0 w-full min-w-0 flex-col" : "contents"} data-approval-surface-body={oneSurface ? "" : undefined}>
+        {!covers && !lines && reminder}
+        <div className={oneSurface ? "flex max-h-[min(55dvh,32rem)] min-h-0 w-full min-w-0 flex-col gap-2 overflow-auto overscroll-contain p-1.5 has-[[data-request-text]]:max-h-[min(max(55dvh,24rem),32rem)]" : "contents"}>
           {groupWaitingCards(fallback.map(([, item]) => item), pinnedWaitingFace).map((group) => {
             const draw = (item: typeof group.visible) => {
+              const key = approvalSurfaceKey(item.pending.message, item.pending.threadId ?? item.item.threadId);
+              const open = openLines.has(key);
               const { pending } = item;
+              const folds = compact && oneSurface && fitsApprovalLine(pending);
               const botId = pending.message.from?.botId ?? item.item.botId;
               const bot = storeBots.find((candidate) => candidate.id === botId);
               const askedIn = pending.threadId ?? item.item.threadId;
@@ -178,7 +210,9 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
               };
               return (
                 <InlineApproval key={item.key} pending={pending} threadId={askedIn} bot={bot} askerName={nameFor(item)}
-                  fallback={{ cancel, source }} embedded={oneSurface} />
+                  fallback={{ cancel, source }} embedded={oneSurface}
+                  line={folds && !open ? { onJump: () => jumpTo(jumps.get(key)) } : undefined}
+                  fold={folds ? { open, onToggle: () => setOpenLines((was) => toggled(was, key)) } : undefined} />
               );
             };
             const head = group.visible.key;
@@ -186,14 +220,7 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
             return (
               <div key={head} data-waiting-group={head}>
                 {draw(group.visible)}
-                <WaitingCardFold count={group.folded.length} open={expanded} onToggle={() => {
-                  setOpenGroups((was) => {
-                    const next = new Set(was);
-                    if (next.has(head)) next.delete(head);
-                    else next.add(head);
-                    return next;
-                  });
-                }}>
+                <WaitingCardFold count={group.folded.length} open={expanded} onToggle={() => setOpenGroups((was) => toggled(was, head))}>
                   {group.folded.map((item) => <div key={item.key} data-waiting-folded="">{draw(item)}</div>)}
                 </WaitingCardFold>
               </div>

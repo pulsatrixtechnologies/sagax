@@ -44,6 +44,7 @@ const task: BotActivityItem = {
   id: "thread:t1", kind: "session", botId: "atlas", botName: "Atlas", title: "Draft the weekly briefing",
   status: "running", startedAt: NOW - 95_000, updatedAt: NOW, threadId: "t1",
   startedBy: { kind: "person", name: "Alex" }, coding: true, childCount: 0,
+  files: ["~/Desktop/briefing-outline.md"],
 };
 const detail: BotActivityDetail = {
   ...task,
@@ -54,7 +55,7 @@ const detail: BotActivityDetail = {
   ],
   stepsTruncated: false,
   children: [],
-  files: [],
+  files: ["~/Desktop/briefing-outline.md"],
   via: undefined,
   engine: { instanceId: "x", model: "x" },
 };
@@ -68,6 +69,12 @@ window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
   }
   if (url.includes("/api/bots/") && url.includes("/activity")) {
     return json({ items: [task, { ...task, id: "thread:t2", title: "Archive last month", status: "finished", endedAt: NOW - 3_600_000 }], subagents: [] });
+  }
+  if (url.includes("/api/threads/") && url.includes("/files")) {
+    return json({
+      files: [{ id: "f1", messageId: "m1", source: "written", path: "~/Desktop/briefing-outline.md", name: "briefing-outline.md", at: NOW - 60_000, size: 2048, available: true, botId: "atlas" }],
+      citationAccess: { default: true, bots: [] },
+    });
   }
   if (url.includes("/api/threads/")) return json({ messages: [], hasMore: false, activeLeafId: null });
   return originalFetch(input, init);

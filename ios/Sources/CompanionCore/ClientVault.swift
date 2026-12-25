@@ -343,7 +343,7 @@ public extension CompanionClient {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let body: [String: Any] = [
             "kind": "login",
-            "name": trimmed.isEmpty ? "Shared login" : trimmed,
+            "name": trimmed.isEmpty ? String(localized: "Shared login") : trimmed,
             "username": username.trimmingCharacters(in: .whitespacesAndNewlines),
             "password": password,
             "domains": Self.vaultDomains(domains),

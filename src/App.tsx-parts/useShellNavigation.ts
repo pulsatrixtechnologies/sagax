@@ -27,7 +27,6 @@ export function useShellNavigation() {
   const getState = useStoreGetter();
   const state = useStoreSelector((current) => ({
     activeView: current.activeView,
-    activityOpen: current.activityOpen,
     appSettingsOpen: current.appSettingsOpen,
     archivedBotsOpen: current.archivedBotsOpen,
     botCatalogOpen: current.botCatalogOpen,
@@ -134,7 +133,7 @@ export function useShellNavigation() {
     navigate(() => openBot(dispatch, next, showThreads), delta === 1 ? "forward" : "back");
     return true;
   }, [getState, state.selectedId, dispatch, showThreads, setDrawerOpen]);
-  // The chords of a layout that wears another list (#8697); false in Sagax's own.
+  // The chords of a layout that wears another list (#8697), and back and forward (#9858).
   const layoutChord = useLayoutChords({ stepBot, setDrawerOpen });
 
   // App-wide shortcuts: ⌘N new bot · ⌘1–9 jump to bot · ⌘⇧[ / ⌘⇧] prev/next · ⌘/ or ? shortcuts cheat sheet,
@@ -288,7 +287,6 @@ export function useShellNavigation() {
     state.settingsOpen ||
     state.computerOpen ||
     state.inspectorOpen ||
-    state.activityOpen ||
     state.appSettingsOpen ||
     state.artifactPanel !== null ||
     state.personaEditor !== null;

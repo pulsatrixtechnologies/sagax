@@ -60,6 +60,9 @@ export const OTHER_AUTH_ROUTES: readonly HeldRoute[] = [
   { methods: ALL, path: /^\/api\/(?:health\/hosted|mcp-oauth\/callback|media\/proxy\/[^/]+|bridge\/grok\/[a-f0-9]{32}|security-keys\/ceremony\/[^/]+(?:\/page|\/status)?)$/, key: "serverError.adminRoute.signedToken", reserved: "it is answered before sign-in: its own signed token is the authorization" },
   { methods: ALL, path: /^\/api\/(?:shared-computers\/copy|desktop\/shared-computer-control|machine-runs(?:\/[0-9a-f]{24}\/answer)?)$/, key: "serverError.adminRoute.desktopApp", reserved: "it serves only the desktop app on this computer" },
   { methods: ALL, path: /^\/api\/(?:v1\/models|timedtext)$/, key: "serverError.adminRoute.outbound", reserved: "it is an address this server calls elsewhere, not a route of its own" },
+  // Packaged-server supervisor probes. Loopback opens them before the session
+  // gate (health-public.ts). A person's session is not how they are opened.
+  { methods: ["GET"], path: /^\/api\/(?:ready|busy)$/, key: "serverError.adminRoute.supervisorProbes", reserved: "it tells whether the packaged server is ready or busy, and only the supervisor on this machine may ask" },
 ];
 
 function match(list: readonly HeldRoute[], method: string, path: string): HeldRoute | null {

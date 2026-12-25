@@ -89,7 +89,7 @@ describe("the open page", () => {
     await flush();
     expect(frameSrc()).toMatch(/^\/pages\/preview\/abcdefgh12345678\/1\?bare=1&theme=(light|dark)&y=320&appearance=application$/);
     // Ordinary registry previews continue to use their server URL.
-    expect(host.querySelector("iframe[srcdoc]")).toBeNull();
+    expect(host.querySelector("iframe[srcdoc], [data-widget-document]")).toBeNull();
   });
 
   it.each([undefined, 1])("opens an authorized former artifact inside the reader (selected version %s)", async (selected) => {
@@ -99,8 +99,8 @@ describe("the open page", () => {
     await flush();
     const frame = host.querySelector<HTMLIFrameElement>("iframe[data-page-viewer-frame]");
     expect(frame?.getAttribute("sandbox")).toBe("allow-scripts");
-    expect(frame?.getAttribute("srcdoc")).toContain("connect-src 'none'");
-    expect(frame?.getAttribute("srcdoc")).toContain(selected === undefined ? "Live artifact" : "Historical artifact");
+    expect(frame?.getAttribute("data-widget-document")).toContain("connect-src 'none'");
+    expect(frame?.getAttribute("data-widget-document")).toContain(selected === undefined ? "Live artifact" : "Historical artifact");
     expect(calls.some(({ path }) => path === `/api/bots/b1/artifacts/${id}`)).toBe(true);
     expect(host.querySelector("button[data-page-title]")).toBeNull();
     expect(menu().querySelector("[data-page-share], [data-page-comments], [data-page-edit], [data-page-annotate], [data-page-download-item]")).toBeNull();

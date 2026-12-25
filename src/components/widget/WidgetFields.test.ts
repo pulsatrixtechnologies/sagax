@@ -280,4 +280,18 @@ describe("a narrow card", () => {
     mount(sample("kitchenSink"));
     expect(button("Send feedback")!.parentElement!.className).toContain("flex-wrap");
   });
+
+  // #10170: a checkbox is ticked, not "required": the alert says it in a whole sentence
+  it("stops a confirm on a required checkbox with the sentence a checkbox wants", async () => {
+    const root = parse({
+      type: "Card",
+      children: [{ type: "Checkbox", name: "ok", label: "Agree to all", required: true }],
+      confirm: { label: "Save", action: { type: "save" } },
+    });
+    mount(root);
+    await act(async () => { button("Save")!.click(); });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(find('[role="alert"]')!.textContent).toBe(t("widget.requiredCheck", { label: "Agree to all" }));
+    expect(find('[role="alert"]')!.textContent).not.toBe(t("widget.required", { label: "Agree to all" }));
+  });
 });

@@ -28,6 +28,7 @@ struct DesktopMemoryPage: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var shell: DesktopShellModel
     @StateObject private var model = MemoryManagerModel()
+    @ObservedObject private var keyboard = DesktopKeyboard.shared
     @State private var tab: Tab = .notes
     @State private var place: Place = .all
     @State private var entries: [Entry] = []
@@ -41,12 +42,14 @@ struct DesktopMemoryPage: View {
     @State private var opened: Entry?
     @State private var creating: MemoryManagerSource?
     @State private var checked: Set<String> = []
-    /// The right rail: nil until the page knows its width (open from 1280).
+    /// The right rail as the person left it; nil before they touch it.
     @State private var railOpen: Bool?
     @State private var collapsed: Set<String> = []
     @State private var importing = false
     @State private var pendingDelete: DesktopMemoryFolderRequest?
     @State private var notice: String?
+    /// RightRail.tsx: open from 1280, folded below until the person opens it.
+    private var railShown: Bool { railOpen ?? (shell.windowWidth >= DesktopShellRules.railOpenMinWidth) }
     enum ListView: String, CaseIterable { case active, all, archived, stale }
     @State private var listView: ListView = .active
     @AppStorage("sagax.memory.pins.v1") private var pinsRaw = ""
@@ -83,7 +86,8 @@ struct DesktopMemoryPage: View {
                     case .notes:
                         if let opened { noteView(opened) } else {
                             notesList
-                                .background(theme.panel, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .background(theme.panel)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(theme.hairline.opacity(0.5), lineWidth: 1))
                                 .padding(16)
                         }
@@ -93,7 +97,7 @@ struct DesktopMemoryPage: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                if railOpen ?? true {
+                if railShown {
                     explorer
                         .frame(width: 280)
                         .frame(maxHeight: .infinity, alignment: .top)
@@ -104,9 +108,7 @@ struct DesktopMemoryPage: View {
                     railStrip
                 }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-                if railOpen == nil { railOpen = width + 240 >= 1280 }
-            }
+            .desktopSidePane(width: railShown ? 280 : nil) { railOpen = false }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(theme.app)
@@ -139,7 +141,7 @@ struct DesktopMemoryPage: View {
         }
         .environmentObject(model)
         .task { await load() }
-        .sheet(item: $creating, onDismiss: { Task { await load() } }) { source in
+        .themedSheet(item: $creating, onDismiss: { Task { await load() } }) { source in
             NavigationStack { MemoryCreatePage(source: source) }
                 .environmentObject(model)
                 .environmentObject(session)
@@ -268,8 +270,10 @@ struct DesktopMemoryPage: View {
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                             .accessibilityIdentifier("desktop-memory.search")
-                        Text(verbatim: "⌘O").font(theme.font(10.5)).foregroundStyle(theme.inkTertiary)
-                            .padding(.horizontal, 4).background(theme.raised, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        if keyboard.present {
+                            Text(verbatim: "⌘O").font(theme.font(10.5)).foregroundStyle(theme.inkTertiary)
+                                .padding(.horizontal, 4).background(theme.raised, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
+                        }
                     }
                     .padding(.horizontal, 10)
                     .frame(height: 32)
@@ -482,69 +486,24 @@ struct DesktopMemoryPage: View {
             }
             // the section's pt-4 and the header's mb-3
             .padding(.horizontal, 20).padding(.top, 20).padding(.bottom, 14)
-            HStack(spacing: 8) {
-                // the named view (MemoryNotesList.tsx): Active, All, Archived, Aging
-                Menu {
-                    ForEach(ListView.allCases, id: \.self) { option in
-                        Button { listView = option } label: { Text(String(localized: viewLabel(option))) }
-                    }
-                } label: {
-                    // FIELD, h-8 w-auto max-w-[220px]: the whole label, its chevron at the end
-                    HStack(spacing: 0) {
-                        Text("View · \(String(localized: viewLabel(listView)))").font(theme.font(12.5)).foregroundStyle(theme.ink).lineLimit(1)
-                        Spacer(minLength: 8)
-                        Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(theme.ink)
-                    }
-                    // a select is as wide as its widest option (220 at most)
-                    .padding(.horizontal, 10).frame(height: 32, alignment: .leading)
-                    .frame(width: 193, alignment: .leading)
-                    .background(theme.ink.opacity(0.03), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.border, lineWidth: 1))
-                }
-                .accessibilityLabel(Text("Named view"))
+            ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) {
-                    DesktopIconView(icon: .search, size: 13).foregroundStyle(theme.inkSecondary)
-                    TextField(text: $query, prompt: Text("Search (tag:, folder:, author:, tier:, has:)").foregroundColor(theme.inkSecondary)) { Text("Search") }
-                        .font(theme.font(12.5))
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
+                    viewMenu
+                    listSearch
+                    listFilters
+                    DesktopText(Text("\(rows.count) of \(total)"), size: 12, line: 16, color: \.inkSecondary).monospacedDigit()
                 }
-                .padding(.horizontal, 10)
-                // FIELD h-8 min-w-[180px] flex-1
-                .frame(minWidth: 180, maxWidth: .infinity, minHeight: 32, maxHeight: 32)
-                .background(theme.ink.opacity(0.03), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.border, lineWidth: 1))
-                Menu {
-                    Button("All tags") { tagFilter = nil }
-                    ForEach(allTags, id: \.self) { tag in Button(tag) { tagFilter = tag } }
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: "line.3.horizontal.decrease").font(.system(size: 11))
-                        Text(tagFilter.map { "#\($0)" } ?? String(localized: "Filter"))
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        viewMenu
+                        listSearch
                     }
-                    // OUTLINE_BUTTON: h-8, rounded-full, hairline/60, raised/60
-                    .font(theme.font(12.5)).foregroundStyle(theme.ink)
-                    .padding(.horizontal, 10).frame(height: 32)
-                    .background(theme.raised.opacity(0.6), in: Capsule())
-                    .overlay(Capsule().strokeBorder(theme.hairline.opacity(0.6), lineWidth: 1))
-                }
-                // MiniSegment: rounded-lg, a hairline/50 border, the app's fill, p-0.5
-                HStack(spacing: 0) {
-                    ForEach(Sort.allCases, id: \.self) { option in
-                        Button { sort = option } label: {
-                            Text(sortLabel(option)).font(theme.font(12, sort == option ? .medium : .regular))
-                                .foregroundStyle(sort == option ? theme.ink : theme.inkSecondary)
-                                .padding(.horizontal, 10).padding(.vertical, 4)
-                                .background(sort == option ? theme.raised : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        }
-                        .buttonStyle(.plain)
+                    HStack(spacing: 8) {
+                        listFilters
+                        Spacer(minLength: 0)
+                        DesktopText(Text("\(rows.count) of \(total)"), size: 12, line: 16, color: \.inkSecondary).monospacedDigit()
                     }
                 }
-                .padding(2)
-                .background(theme.app, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.hairline.opacity(0.5), lineWidth: 1))
-                .fixedSize()
-                DesktopText(Text("\(rows.count) of \(total)"), size: 12, line: 16, color: \.inkSecondary).monospacedDigit()
             }
             .padding(.horizontal, 20).padding(.bottom, 8)
             // MemoryNotesList select-all: px-2.5 inside the section's px-5, a 13 pt box, centered
@@ -571,6 +530,78 @@ struct DesktopMemoryPage: View {
                 }
             }
         }
+    }
+
+    /// The named view (MemoryNotesList.tsx): Active, All, Archived, Aging.
+    private var viewMenu: some View {
+        Menu {
+            ForEach(ListView.allCases, id: \.self) { option in
+                Button { listView = option } label: { Text(String(localized: viewLabel(option))) }
+            }
+        } label: {
+            // FIELD, h-8 w-auto max-w-[220px]: the whole label, its chevron at the end
+            HStack(spacing: 0) {
+                Text("View · \(String(localized: viewLabel(listView)))").font(theme.font(12.5)).foregroundStyle(theme.ink).lineLimit(1)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(theme.ink)
+            }
+            // a select is as wide as its widest option (220 at most)
+            .padding(.horizontal, 10).frame(height: 32, alignment: .leading)
+            .frame(width: 193, alignment: .leading)
+            .background(theme.ink.opacity(0.03), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.border, lineWidth: 1))
+        }
+        .accessibilityLabel(Text("Named view"))
+    }
+
+    private var listSearch: some View {
+        HStack(spacing: 8) {
+            DesktopIconView(icon: .search, size: 13).foregroundStyle(theme.inkSecondary)
+            TextField(text: $query, prompt: Text("Search (tag:, folder:, author:, tier:, has:)").foregroundColor(theme.inkSecondary)) { Text("Search") }
+                .font(theme.font(12.5))
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+        }
+        .padding(.horizontal, 10)
+        // FIELD h-8 min-w-[180px] flex-1
+        .frame(minWidth: 180, idealWidth: 180, maxWidth: .infinity, minHeight: 32, maxHeight: 32)
+        .background(theme.ink.opacity(0.03), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.border, lineWidth: 1))
+    }
+
+    /// The tag filter and the order.
+    @ViewBuilder
+    private var listFilters: some View {
+        Menu {
+            Button("All tags") { tagFilter = nil }
+            ForEach(allTags, id: \.self) { tag in Button(tag) { tagFilter = tag } }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: "line.3.horizontal.decrease").font(.system(size: 11))
+                Text(tagFilter.map { "#\($0)" } ?? String(localized: "Filter"))
+            }
+            // OUTLINE_BUTTON: h-8, rounded-full, hairline/60, raised/60
+            .font(theme.font(12.5)).foregroundStyle(theme.ink)
+            .padding(.horizontal, 10).frame(height: 32)
+            .background(theme.raised.opacity(0.6), in: Capsule())
+            .overlay(Capsule().strokeBorder(theme.hairline.opacity(0.6), lineWidth: 1))
+        }
+        // MiniSegment: rounded-lg, a hairline/50 border, the app's fill, p-0.5
+        HStack(spacing: 0) {
+            ForEach(Sort.allCases, id: \.self) { option in
+                Button { sort = option } label: {
+                    Text(sortLabel(option)).font(theme.font(12, sort == option ? .medium : .regular))
+                        .foregroundStyle(sort == option ? theme.ink : theme.inkSecondary)
+                        .padding(.horizontal, 10).padding(.vertical, 4)
+                        .background(sort == option ? theme.raised : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(2)
+        .background(theme.app, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(theme.hairline.opacity(0.5), lineWidth: 1))
+        .fixedSize()
     }
 
     private func noteRow(_ entry: Entry) -> some View {

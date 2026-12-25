@@ -2,10 +2,11 @@
 import { act, createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot } from "react-dom/client";
-import { afterEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Message } from "@/state/store";
 import { pendingApprovals, PendingApprovalBox } from "./PendingApproval";
 import { InlineApproval } from "./InlineApproval";
+import { INTERFACE_LAYOUT_IDS, interfaceLayoutChoice } from "@/lib/interface-layout";
 
 const send = vi.hoisted(() => vi.fn());
 vi.mock("@/state/store", async (original) => ({
@@ -46,6 +47,7 @@ afterEach(() => {
   host.remove();
   send.mockClear();
   vi.unstubAllGlobals();
+  interfaceLayoutChoice.set("sagax");
 });
 
 it("shows the real arguments and sends a durable rule from its own Always allow button", () => {
@@ -144,4 +146,84 @@ it("reviews both actions and their sources and warnings before confirming the ba
     for (const part of [action, "folder" + i, "warning" + i, "Waiting"]) expect(row?.textContent).toContain(part);
   }
   expect(host.querySelector("[data-approval-actions]")?.textContent).toContain("Confirm");
+});
+
+const COMMAND = "git push origin fix/signup && gh pr create --fill";
+const runs = (command: string, expiresAt: number): Message => ({
+  id: "command", role: "bot", kind: "options", at: 1,
+  card: {
+    title: "", subtitle: command, tool: "Bash", toolInput: JSON.stringify({ command }),
+    options: ["Allow", "Deny"], requestId: "request-command", expiresAt,
+  },
+});
+const written = (text: string) => (host.textContent ?? "").split(text).length - 1;
+const timeText = () => host.querySelector("time")?.textContent;
+
+describe.each(INTERFACE_LAYOUT_IDS)("in the %s layout", (layout) => {
+  beforeEach(() => interfaceLayoutChoice.set(layout));
+
+  it.each([COMMAND, `echo ${"a".repeat(200)}`, "printf one\nprintf  two"])("writes the command once, whole (%#)", (command) => {
+    show(runs(command, Date.now() + 7 * 86_400_000));
+    expect(written(command)).toBe(1);
+    expect(written(command.slice(0, 12))).toBe(1);
+    expect(timeText()).toBe("Expires in 7 days");
+    // the whole request stays one tap away
+    flushSync(() => host.querySelector<HTMLButtonElement>("[data-technical-details] button")!.click());
+    expect(host.querySelector("pre")?.textContent).toContain(JSON.stringify(command));
+  });
+
+  it("counts seconds under an hour", () => {
+    show(runs(COMMAND, Date.now() + 20 * 60_000));
+    expect(timeText()).toBe("Expires in 20:00");
+  });
+});
+
+const LONG = `echo ${"a".repeat(200)}`;
+const summaryText = () => host.querySelector("[data-approval-summary]")?.textContent ?? "";
+
+it("writes the command of a card without arguments once", () => {
+  const message = runs(LONG, Date.now() + 60_000);
+  show({ ...message, card: { ...message.card!, toolInput: undefined } });
+  expect(written(LONG)).toBe(1);
+  expect(written(LONG.slice(0, 12))).toBe(1);
+});
+
+it("keeps the pinned card's line until Details write the command", () => {
+  const message = runs(LONG, Date.now() + 60_000);
+  const pending = pendingApprovals([{ ...message, card: { ...message.card!, toolInput: undefined } }])[0]!;
+  document.body.append(host);
+  root = createRoot(host);
+  flushSync(() => root.render(createElement(PendingApprovalBox, { approvals: [pending], threadId: "report-thread", botFor: () => undefined, onCancelTurn: () => {} })));
+  expect(summaryText()).toContain(LONG.slice(0, 12));
+  flushSync(() => host.querySelector<HTMLButtonElement>("[data-approval-preview] button")!.click());
+  expect(summaryText()).not.toContain(LONG.slice(0, 12));
+  expect(written(LONG)).toBeGreaterThan(0);
+});
+
+it.each([
+  ["mcp__claude_ai_Microsoft_365__outlook_send_mail", { to: ["a@example.com"], subject: "June report" }, "June report"],
+  ["mcp__claude_ai_Microsoft_365__sharepoint_upload_file", { name: "report.txt", content: "June" }, "report.txt"],
+])("keeps a line that says something else (%s)", (tool, args, said) => {
+  const message = runs(COMMAND, Date.now() + 60_000);
+  show({ ...message, card: { ...message.card!, tool, subtitle: JSON.stringify(args), toolInput: JSON.stringify(args) } });
+  expect(summaryText()).toContain(said);
+});
+
+it("keeps a line that is only the start of the command, not marked as cut", () => {
+  const message = runs(COMMAND, Date.now() + 60_000);
+  show({ ...message, card: { ...message.card!, subtitle: "git push origin" } });
+  expect(summaryText()).toContain("git push origin");
+  expect(written(COMMAND)).toBe(1);
+});
+
+it("keeps a line cut with an ellipsis that is not the start of the command", () => {
+  const message = runs(COMMAND, Date.now() + 60_000);
+  show({ ...message, card: { ...message.card!, subtitle: "Publish the signup fix\u2026" } });
+  expect(summaryText()).toContain("Publish the signup fix");
+});
+
+it("drops a line that differs from the command only by its line breaks and spaces", () => {
+  const message = runs("printf one\nprintf  two", Date.now() + 60_000);
+  show({ ...message, card: { ...message.card!, subtitle: "printf one printf two" } });
+  expect(summaryText()).not.toContain("printf");
 });

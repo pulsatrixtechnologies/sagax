@@ -21,6 +21,9 @@ export interface OptionCardData {
   factsAt?: number;
   /** ask_choice `facts`: label / value rows, a compact table above the sentence. */
   facts?: import("../../../shared/ask-question").AskFact[];
+  /** #2909: what each option does, same order as `options` (undefined where
+   * none): drawn under each row (#10167). */
+  details?: (string | undefined)[];
   /** #4438: a server card's raw words (a tool's own error), under Details. */
   technicalDetails?: string;
   /** #4438: what the server did at once with the answer, in one line. */
@@ -91,9 +94,11 @@ export interface OptionCardData {
   /** 2026-10-14 (bot owner permissions): the rule "Always allow" or
    * "Always deny" would save for the bot's owner: the tool, its target
    * read from the arguments, the destructive kind and plain words. */
-  ownerRule?: { tool: string; scope: Record<string, string>; destructive?: "delete" | "bulk" | "external-message"; description: string; from?: "admin" | "hold" | "origin" };
+  ownerRule?: { tool: string; scope: Record<string, string>; destructive?: "delete" | "bulk" | "external-message"; description: string; from?: "admin" | "hold" | "origin" | "unproven" };
   /** 2026-10-26 (#1065): the second "Always allow", the whole folder of the file this card reads (and its subfolders). */
-  ownerRuleFolder?: { tool: string; scope: Record<string, string>; destructive?: "delete" | "bulk" | "external-message"; description: string; writes?: boolean; from?: "admin" | "hold" | "origin" };
+  ownerRuleFolder?: { tool: string; scope: Record<string, string>; destructive?: "delete" | "bulk" | "external-message"; description: string; writes?: boolean; from?: "admin" | "hold" | "origin" | "unproven" };
+  /** The second "Always allow" of a request that came by email: that whole tool, by email only (shared/wire-confined.ts). */
+  ownerRuleTool?: { tool: string; scope: Record<string, string>; description: string; from?: "unproven" };
   /** The person's own "Ask first" rule that kept this card (shared/wire.ts). */
   heldRule?: { description: string };
   /** The owner's rule saved when answering this card. */
@@ -141,6 +146,7 @@ export interface OptionCardData {
   pageTargetChoice?: import("../../../shared/page-targets.ts").PageTargetChoiceCardData;
   /** A bot action waiting for this person's Allow. The id matches requestId. */
   botActRequest?: { id: string };
+  wholeText?: import("../../../shared/wire").OptionCardData["wholeText"];
   /** Shell terminal: opened only after the person taps Ouvrir un terminal. */
   terminalRequest?: import("../../../shared/terminal-request").TerminalRequestCardData;
   /** A meeting the bot asks to join as a notetaker (join_meeting). */

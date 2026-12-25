@@ -114,21 +114,21 @@ public enum SkinID: String, CaseIterable, Identifiable, Sendable, Codable {
     /// for the phone's own skins). English: the app localizes it.
     public var tagline: String {
         switch self {
-        case .black: "The phone's own look. Near-black, quiet greys."
-        case .dim: "The phone's own look, lifted to a softer grey."
-        case .sagaxDark: "Warm charcoal lit in amber, the colours of the Pulsatrix website."
-        case .sagaxLight: "Linen and ochre, the colours of the Pulsatrix website by day."
-        case .pulsatrix: "Pulsatrix blue. Deep navy with a soft glow from the top."
-        case .pulsatrixLight: "Pulsatrix blue on a bright ice ground, with the same soft glow from the top."
-        case .midnight: "The original. Cool and dark."
-        case .atelier: "Daylight on paper, warm and quiet."
-        case .foundry: "Night shift. Dark, warm, lit in brass."
-        case .lagoon: "Cool daylight. Porcelain and deep teal."
-        case .graphite: "Quiet charcoal and softened steel blue."
-        case .linen: "Clean daylight with a restrained navy accent."
-        case .dusk: "Muted plum after dark, calm and low-key."
-        case .daylight: "Midnight in reverse. Near-white, ink-black bubbles."
-        case .retro98: "Bevelled grey windows on a teal desktop, straight out of the late 90s."
+        case .black: String(localized: "The phone's own look. Near-black, quiet greys.")
+        case .dim: String(localized: "The phone's own look, lifted to a softer grey.")
+        case .sagaxDark: String(localized: "Warm charcoal lit in amber, the colours of the Pulsatrix website.")
+        case .sagaxLight: String(localized: "Linen and ochre, the colours of the Pulsatrix website by day.")
+        case .pulsatrix: String(localized: "Pulsatrix blue. Deep navy with a soft glow from the top.")
+        case .pulsatrixLight: String(localized: "Pulsatrix blue on a bright ice ground, with the same soft glow from the top.")
+        case .midnight: String(localized: "The original. Cool and dark.")
+        case .atelier: String(localized: "Daylight on paper, warm and quiet.")
+        case .foundry: String(localized: "Night shift. Dark, warm, lit in brass.")
+        case .lagoon: String(localized: "Cool daylight. Porcelain and deep teal.")
+        case .graphite: String(localized: "Quiet charcoal and softened steel blue.")
+        case .linen: String(localized: "Clean daylight with a restrained navy accent.")
+        case .dusk: String(localized: "Muted plum after dark, calm and low-key.")
+        case .daylight: String(localized: "Midnight in reverse. Near-white, ink-black bubbles.")
+        case .retro98: String(localized: "Bevelled grey windows on a teal desktop, straight out of the late 90s.")
         }
     }
 

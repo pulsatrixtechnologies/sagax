@@ -39,6 +39,16 @@ function requestOf(botId: string, requesterId: string, question: string, deps: T
   return addressedTo(question, deps.name(requesterId));
 }
 
+/** The coordinator's host ports for a teammate's question: whose it is, and
+ * closing its cards once the requester answered it (#9796). */
+export function teammateQuestionHooks(deps: TeammateDeps, settle: (threadId: string, how: "answered", question: string) => void) {
+  return {
+    forRequester: (node: TeammateNode, parent: { botId: string; groupId?: string } | undefined, question: string) =>
+      requestForRequester(node, parent, question, deps),
+    answeredByRequester: (node: { threadId: string }, question: string) => settle(node.threadId, "answered", question),
+  };
+}
+
 /** A child's question that names the bot of the same person that handed it
  * the work: that bot's request, never the person's question. Never in a room
  * (a room's work answers in the room) and never on the person's own cards. */

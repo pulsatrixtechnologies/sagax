@@ -11,12 +11,13 @@ import type { RoomPostBudget } from "../rooms/room-post-budget.ts";
 import type { HandedOver } from "../runtime/coordinator-types.ts";
 import type { RelayEngine } from "../run-with-engine.ts";
 import type { Message } from "../store.ts";
+import type { WorkingFolderRule } from "../people/working-folder.ts";
 import type { InternalCapabilityView, InternalRouteContext } from "./internal-route.ts";
 import type { PASS } from "./table.ts";
 
 export const MAX_COMMS_DEPTH = 1;
 export const MAX_CREATED_BOTS_PER_TURN = 15;
-export const MAX_WORKSPACE_BOTS = 100;
+export { MAX_WORKSPACE_BOTS } from "../bots/workspace-bot-limit.ts";
 export const ROOM_POST_MAX_CHARS = 4_000;
 export const BOTS_READ_ONLY = { error: "org_bots_read_only", message: "Your administrator lets you use shared bots only." } as const;
 
@@ -134,6 +135,8 @@ export interface InternalRoomsDeps {
   pollOnlyCaller(capability: InternalCapabilityView): boolean;
   peerSpeaker(fromBotId: string, fromThreadId?: string): unknown;
   cloudGuestDriven(threadId: string): boolean;
+  /** What a confined turn writes waits for the person's yes. */
+  confinedWrites: Pick<import("../approvals/confined-writes.ts").ConfinedWrites, "waits" | "ask">;
   botmailConfined: ((threadId: string) => boolean) & { setOff(by: import("../index-leaves/botmailConfined.ts").SetOffBy): import("../index-leaves/botmailConfined.ts").SetOff };
   relayEnginesFor(bot: InternalRoomsBot, speaker: unknown, confined?: boolean): readonly RelayEngine[];
   approvalModeForBot(bot: InternalRoomsBot): ApprovalMode;
@@ -202,7 +205,8 @@ export interface InternalRoomsDeps {
   hostedModelsAllows(selection: ModelSelection): boolean;
   hostedModelsError(): string;
   memberOwnedInOrg(bot: InternalRoomsBot): boolean;
-  memberFolderRefusal(ownerId: string | undefined, folder: string | null | undefined): { error: string; code?: string } | null;
+  /** the one check of a folder a bot names (server/people/working-folder.ts) */
+  workingFolder: Pick<WorkingFolderRule, "forBot">;
   settleMemberAutoLevels(botIds: readonly string[]): void;
   isPerspicax(): boolean;
   internalCapabilityIsActive(capability: InternalCapabilityView): boolean;
@@ -257,6 +261,7 @@ export interface InternalRoomsCall {
   peerSpeaker: InternalRoomsDeps["peerSpeaker"];
   cloudGuestDriven: InternalRoomsDeps["cloudGuestDriven"];
   botmailConfined: InternalRoomsDeps["botmailConfined"];
+  confinedWrites: InternalRoomsDeps["confinedWrites"];
   relayEnginesFor: InternalRoomsDeps["relayEnginesFor"];
   openedThreadOwner: InternalRoomsDeps["openedThreadOwner"];
   openerFrom: InternalRoomsDeps["openerFrom"];
@@ -285,7 +290,7 @@ export interface InternalRoomsCall {
   newBotSelection: InternalRoomsDeps["newBotSelection"];
   checkedModelSelection: InternalRoomsDeps["checkedModelSelection"];
   memberOwnedInOrg: InternalRoomsDeps["memberOwnedInOrg"];
-  memberFolderRefusal: InternalRoomsDeps["memberFolderRefusal"];
+  workingFolder: InternalRoomsDeps["workingFolder"];
   settleMemberAutoLevels: InternalRoomsDeps["settleMemberAutoLevels"];
   createChannel: InternalRoomsDeps["createChannel"];
   updateChannel: InternalRoomsDeps["updateChannel"];

@@ -3,7 +3,7 @@ import { admit } from "../admission.ts";
 import { cloudThreadRefusal } from "../cloud-thread-refusal.ts";
 import type { SteerOutcome } from "../contracts.ts";
 import { writtenOf } from "../messages/written-by.ts";
-import { promptWithReply } from "../messages/replies.ts";
+import { promptWithReply, withQuotedWriters } from "../messages/replies.ts";
 import { cancelChannelMessage, channelMessagePending, headChannelGroup, holdChannelQueue, resolveHeldReplyTarget, restoreHeldChannelQueue, settleHeldChannelQueueHead } from "../rooms/channel-queue.ts";
 import { channelViewerId } from "../rooms/channel-visibility.ts";
 import { extractTurnImages } from "../turns/turn-images.ts";
@@ -138,10 +138,11 @@ export async function postGroupQueueSteer(deps: GroupsHttpDeps, ctx: RouteContex
   const speakerName = profileName();
   let foldedPrompt: string;
   try {
+    const quotable = new Map(store.messagesFor(targetThreadId).map((message) => [message.id, message]));
     foldedPrompt = headGroup
       .map((item, index) =>
         promptWithReply(
-          attachments[index]!.text,
+          withQuotedWriters(attachments[index]!.text, quotable),
           index === 0
             ? replyTo
             : item.replyToId
@@ -158,11 +159,17 @@ export async function postGroupQueueSteer(deps: GroupsHttpDeps, ctx: RouteContex
   const images = attachments.flatMap((resolved) => resolved.images);
   // steer was offered only when a live speaker instance could take it;
   // the check carries that invariant to the type system.
-  const steered: SteerOutcome = instance?.adapter.steer
-    ? await instance.adapter
+  let steered: SteerOutcome = "refused";
+  if (instance?.adapter.steer) {
+    // The marks of the words count while the engine takes them. No await
+    // between its answer and the lines written below.
+    const joined = botmailConfined.joining(targetThreadId, headGroup);
+    try {
+      steered = await instance.adapter
         .steer(targetThreadId, foldedPrompt, images.length > 0 ? { images } : undefined)
-        .catch((): SteerOutcome => "indeterminate")
-    : "refused";
+        .catch((): SteerOutcome => "indeterminate");
+    } finally { joined(); }
+  }
   // A confirmed or uncertain delivery must never replay, even if another
   // speaker took over while the adapter was answering.
   const after = store.group(current.id);

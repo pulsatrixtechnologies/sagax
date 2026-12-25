@@ -271,7 +271,8 @@ export function ComposeToPicker({ onClose, startInGroup = false }: { onClose: ()
 
   return (
     <div ref={rootRef} data-compose-to className="pointer-events-none absolute inset-x-0 top-0 z-20 text-ink">
-      <div className="pointer-events-auto flex min-h-12 items-center gap-3 border-b border-hairline/40 bg-app px-4 py-2" style={dragStyle}>
+      {/* The phone drawer disc owns x=12..48 (#10001). Same inset as the other headers. */}
+      <div className="pointer-events-auto flex min-h-12 items-center gap-3 border-b border-hairline/40 bg-app px-4 py-2 max-drawer:gap-2 max-drawer:pl-13" style={dragStyle}>
         <span className="shrink-0 text-[15px] text-ink-secondary" style={noDragStyle}>{t("compose.to")}</span>
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5" style={noDragStyle}>
           {mode === "group" && [...picked].map((id) => {
@@ -327,7 +328,7 @@ export function ComposeToPicker({ onClose, startInGroup = false }: { onClose: ()
             role="combobox"
             aria-expanded="true"
             aria-autocomplete="list"
-            className="min-w-[10rem] flex-1 bg-transparent py-1 text-[15px] text-ink placeholder:text-ink-secondary focus:outline-none"
+            className="min-w-[10rem] flex-1 text-ellipsis bg-transparent py-1 text-[15px] text-ink placeholder:text-ink-secondary focus:outline-none"
           />
         </div>
         <button

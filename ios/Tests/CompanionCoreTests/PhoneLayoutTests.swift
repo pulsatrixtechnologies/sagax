@@ -54,40 +54,29 @@ final class PhoneLayoutTests: XCTestCase {
         XCTAssertTrue(fade.contains("Color.clear.frame(height: 0).background(background.ignoresSafeArea(edges: .top))"))
     }
 
-    func testTheAppsMenuIsOpaqueAndSaysConnectApps() throws {
+    /// M-20261222-108: the apps button opens the system's menu, not a card
+    /// the app draws over a dimmed home.
+    func testTheAppsMenuIsTheSystemMenuAndSaysConnectApps() throws {
         let home = try source("App/HomeRoster.swift")
         let button = try declaration(home, from: "struct HomeAppsButton: View {")
-        // not the system menu, whose glass let the list read through
-        XCTAssertFalse(button.contains("Menu {"))
-        let menu = try declaration(home, from: "struct HomeAppsMenu: View {")
+        XCTAssertTrue(button.contains("Menu {"))
+        XCTAssertTrue(button.contains("HomeAppsMenuItems("))
+        let menu = try declaration(home, from: "struct HomeAppsMenuItems: View {")
         // #4103: the desktop's Plugins window is Connect Apps (#4153), and
         // the phone takes the same name
         XCTAssertTrue(menu.contains("String(localized: \"Connections\")"))
         XCTAssertFalse(menu.contains("String(localized: \"Plugins\")"))
-        XCTAssertFalse(home.contains("Label(String(localized: \"Connections\")"))
-        // a dimmed home under an opaque card: the one card both menus share
-        XCTAssertTrue(menu.contains("HomeMenuCard("))
-        let card = try declaration(home, from: "struct HomeMenuCard<Content: View>: View {")
-        XCTAssertTrue(card.contains("Theme.dim"))
-        XCTAssertTrue(card.contains(".background(HomeMenuStyle.surface, in:"))
+        XCTAssertFalse(home.contains("HomeMenuCard"), "no card of the app's own")
     }
 
-    // #4066: the "+" menu drew over a nearly transparent layer, so the list
-    // read through it, and the apps menu carried its own copy of the card.
-    func testThePlusMenuIsTheSameOpaqueCardOverTheDimmedHome() throws {
-        let home = try source("App/HomeRoster.swift")
-        let plus = try declaration(home, from: "struct HomePlusMenu: View {")
-        XCTAssertTrue(plus.contains("HomeMenuCard("))
-        XCTAssertFalse(plus.contains("Color.black.opacity(0.001)"))
-        XCTAssertFalse(plus.contains(".themeGlass("))
-        let apps = try declaration(home, from: "struct HomeAppsMenu: View {")
-        // one card, one divider: neither menu draws its own
-        for menu in [plus, apps] {
-            XCTAssertFalse(menu.contains("Theme.dim"))
-            XCTAssertFalse(menu.contains("RoundedRectangle(cornerRadius: 24"))
-            XCTAssertFalse(menu.contains("Rectangle()\n"))
-            XCTAssertTrue(menu.contains("HomeMenuDivider()"))
-        }
+    /// The composer's + and the bot panel's "..." are the system's menus too.
+    func testTheComposerAndBotPanelMenusAreTheSystemMenus() throws {
+        let composer = try source("App/Features/Chat/ChatComposer.swift")
+        let plus = try declaration(composer, from: "    var composerPlusButton: some View {")
+        XCTAssertTrue(plus.contains("Menu {"))
+        XCTAssertTrue(plus.contains("plusActionList"))
+        XCTAssertFalse(try source("App/Features/Chat/PlusActions.swift").contains("var plusSheet"))
+        XCTAssertFalse(try source("App/Profile/ProfileComponents.swift").contains("struct GlassMenuPanel"))
     }
 
     // #4437: the working line never draws the bot's words: every text it

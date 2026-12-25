@@ -186,8 +186,8 @@ final class RecordCardTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let sheet = try String(contentsOf: root.appendingPathComponent("App/Cards/ApprovalDetailSheet.swift"), encoding: .utf8)
-        let plain = try XCTUnwrap(sheet.range(of: "if let line = ApprovalHeading.plainLine(card) {"), "the sheet reads the plain line on its own")
-        let fallback = try XCTUnwrap(sheet.range(of: "} else if let cardTitle = titleLine {", range: plain.upperBound..<sheet.endIndex))
+        let plain = try XCTUnwrap(sheet.range(of: "if !review, let line = ApprovalHeading.plainLine(card) {"), "the sheet reads the plain line on its own")
+        let fallback = try XCTUnwrap(sheet.range(of: "} else if !review, let cardTitle = titleLine {", range: plain.upperBound..<sheet.endIndex))
         let drawn = String(sheet[plain.upperBound..<fallback.lowerBound])
         XCTAssertTrue(drawn.contains("Text(verbatim: line)"), "the plain line is drawn whole")
         XCTAssertTrue(drawn.contains("CardRecordRefs(text: line)"), "a record it names is a chip under it")
@@ -279,7 +279,7 @@ final class RecordCardTests: XCTestCase {
             ("App/Cards/ApprovalDock.swift", "Text(verbatim: Self.plainLine(card, risk: risk))", "CardRecordRefs(text: Self.plainLine(card, risk: risk))"),
             ("App/Cards/ApprovalDock.swift", "Text(text)\n                    .font(Theme.mono(12))", "CardRecordRefs(text: text)"),
             ("App/Cards/ApprovalDock.swift", "DesktopApprovalFold(text: Self.desktopDetail(card)", "CardRecordRefs(text: Self.desktopDetail(card))"),
-            ("App/Cards/ApprovalReceiptViews.swift", "Text(text)\n                            .font(Theme.mono(12))", "CardRecordRefs(text: text)"),
+            ("App/Cards/ApprovalReceiptViews.swift", "Text(text)\n                        .font(Theme.mono(12))", "CardRecordRefs(text: text)"),
             ("App/Cards/ApprovalDetailSheet.swift", "descriptionBox(Text(verbatim: line))", "CardRecordRefs(text: line)"),
             ("App/Cards/ApprovalDetailSheet.swift", "Text(verbatim: detail)", "CardRecordRefs(text: detail)"),
             ("App/Cards/ApprovalDetailSheet.swift", "Text(verbatim: arguments)", "CardRecordRefs(text: arguments)"),

@@ -152,11 +152,57 @@ final class DesktopBotPanelTests: XCTestCase {
         XCTAssertEqual(list.of(botId: "b1"), [WebhookListing(id: "w1", name: "Build", botId: "b1", enabled: true, deliveryCount: 3, endpointId: "e")])
     }
 
-    func testPlacementDocksFrom1024() {
-        XCTAssertEqual(DesktopPanelPlacement.at(windowWidth: 834), .overlay)
-        XCTAssertEqual(DesktopPanelPlacement.at(windowWidth: 1023.5), .overlay)
-        XCTAssertEqual(DesktopPanelPlacement.at(windowWidth: 1024), .docked)
-        XCTAssertEqual(DesktopPanelPlacement.at(windowWidth: 1366), .docked)
+    /// The bot panel (308 to 720) beside the chat at every window width the
+    /// desktop shell draws, 768 to the 13-inch landscape.
+    private func withPanel(_ window: Double, sidebar: Double = 280, panel: Double = 308) -> DesktopColumns {
+        DesktopColumns.at(window: window, sidebar: sidebar, pane: panel, paneMin: DesktopPanelPlacement.minWidth)
+    }
+
+    func testTheThreeColumnsAlwaysFillTheWindowAndNeverOverlap() {
+        for window in stride(from: 768.0, through: 1376, by: 4) {
+            for sidebar in [88.0, 240, 280, 400] {
+                for panel in [0.0, 308, 480, 720] {
+                    let columns = withPanel(window, sidebar: sidebar, panel: panel)
+                    XCTAssertEqual(columns.sidebar + columns.content + columns.pane, window, accuracy: 0.001)
+                    XCTAssertGreaterThanOrEqual(columns.content, min(DesktopColumns.minContent, window - 88 - 308))
+                    XCTAssertTrue(panel == 0 ? columns.pane == 0 : columns.pane >= 308)
+                }
+            }
+        }
+    }
+
+    func testAPortraitWindowFoldsTheSidebarOnlyWhileThePanelIsOpen() {
+        XCTAssertEqual(withPanel(820, panel: 0), DesktopColumns(sidebar: 280, content: 540, pane: 0, folded: false))
+        XCTAssertEqual(withPanel(820), DesktopColumns(sidebar: 88, content: 424, pane: 308, folded: true))
+        XCTAssertEqual(withPanel(768), DesktopColumns(sidebar: 88, content: 372, pane: 308, folded: true))
+        // the person's own rail is theirs, not the window's
+        XCTAssertFalse(withPanel(820, sidebar: 88).folded)
+    }
+
+    func testAWideWindowKeepsTheThreeWidths() {
+        XCTAssertEqual(withPanel(1024), DesktopColumns(sidebar: 280, content: 436, pane: 308, folded: false))
+        XCTAssertEqual(withPanel(1194), DesktopColumns(sidebar: 280, content: 606, pane: 308, folded: false))
+        XCTAssertEqual(withPanel(1366, sidebar: 400, panel: 480), DesktopColumns(sidebar: 400, content: 486, pane: 480, folded: false))
+    }
+
+    func testAWideSidebarOrPanelGivesWayToTheContent() {
+        XCTAssertEqual(withPanel(1024, sidebar: 400), DesktopColumns(sidebar: 316, content: 400, pane: 308, folded: false))
+        XCTAssertEqual(withPanel(1024, panel: 720), DesktopColumns(sidebar: 280, content: 400, pane: 344, folded: false))
+        XCTAssertEqual(withPanel(768, sidebar: 400, panel: 0), DesktopColumns(sidebar: 368, content: 400, pane: 0, folded: false))
+    }
+
+    func testAFixedPaneDocksOnlyWhereTheContentStaysReadable() {
+        // the Inspector (460) and a routine (476)
+        XCTAssertFalse(DesktopColumns.docks(pane: 460, window: 820))
+        XCTAssertFalse(DesktopColumns.docks(pane: 476, window: 834))
+        XCTAssertTrue(DesktopColumns.docks(pane: 476, window: 1024))
+        // a page's own rail (280) from the narrowest desktop window
+        XCTAssertTrue(DesktopColumns.docks(pane: 280, window: 768))
+    }
+
+    func testAnUnmeasuredWindowKeepsWhatThePersonChose() {
+        XCTAssertEqual(DesktopColumns.at(window: 0, sidebar: 300, pane: 308, paneMin: 308),
+                       DesktopColumns(sidebar: 300, content: 0, pane: 308, folded: false))
     }
 
     func testWidthIsHeldToTheDesktopRange() {

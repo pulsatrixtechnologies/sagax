@@ -11,7 +11,6 @@ const open: AppState = {
   personPanelId: "person-1",
   panelOwner: {botId: "bot-1"} as AppState["panelOwner"],
   inspectorOpen: true,
-  activityOpen: true,
   appSettingsOpen: true,
   artifactPanel: { botId: "bot-1", artifactId: "art_1", title: "Live table" },
 };
@@ -32,7 +31,6 @@ function expectClosed(next: AppState | undefined) {
     personPanelId: null,
     panelOwner: null,
     inspectorOpen: false,
-    activityOpen: false,
     appSettingsOpen: false,
     artifactPanel: null,
   });
@@ -66,7 +64,6 @@ describe("openArtifactPanel", () => {
       personPanelId: null,
       panelOwner: null,
       inspectorOpen: false,
-      activityOpen: false,
       appSettingsOpen: false,
     });
   });

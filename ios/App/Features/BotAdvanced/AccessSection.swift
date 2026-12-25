@@ -67,6 +67,7 @@ struct BotAccessSection: View {
                                 save(BotAccessPatch(mcpServers: AccessRules.toggledMcp(servers, own: current.mcpServers, name: server.name)))
                             })) { EmptyView() }
                                 .labelsHidden()
+                                .toggleStyle(.switchOnly)
                                 .tint(Theme.toggleOn)
                                 .disabled(server.enabled == false || current.busy == true || saving)
                         } else {

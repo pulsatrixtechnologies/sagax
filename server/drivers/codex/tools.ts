@@ -1,4 +1,5 @@
 /** Server-request (tools / approvals) handler for a Codex app-server session. */
+import { argumentsDigest } from "../../approvals/unproven-rule.ts";
 import { mcpForm, mcpFormReply, personFormAnswer } from "../mcp-form.ts";
 import { rejectedEncryptedHistory } from "./encrypted-history.ts";
 import { codexHostToolRequest } from "../host-tools.ts";
@@ -12,6 +13,7 @@ import {
 } from "./approvals.ts";
 import type { CodexSession } from "./session-types.ts";
 import { newId } from "../../contracts.ts";
+import { tellCallArguments } from "../../harness/call-arguments.ts";
 import { askInputDetail, commandSummary } from "../../tools/tool-summary.ts";
 import { CODEX_MISSING_CREDENTIALS, codexContextFull, codexSignInExpired, codexSignInRefused, codexUserError } from "../codex-errors.ts";
 import { classifyError, needsReconnect, RETRY_MAX_ATTEMPTS } from "../retry.ts";
@@ -22,6 +24,16 @@ import { codexQuestionReply } from "./questions.ts";
 
 export const DENY_TIMEOUT_NOTE =
   "Sagax: nobody answered this permission request in time. Skip this action and finish what you can without it.";
+
+/** Where a change writes: its files, by path or as a list (`path`, and `move_path` when it moves one). Undefined: not said. */
+function changedFiles(changes: unknown): { paths: string[] } | undefined {
+  const list = Array.isArray(changes) ? changes.map((change) => [change?.path, change]) : changes && typeof changes === "object" ? Object.entries(changes) : [];
+  const paths = list.flatMap(([path, change]: any) => [path, change?.kind?.move_path, change?.move_path, change?.update?.move_path].filter((one) => one !== undefined && one !== null));
+  return paths.length && paths.every((path) => typeof path === "string") ? { paths } : undefined;
+}
+/** A command Codex gives as a list of words, or with the folder it runs in. */
+const commandArguments = ({ command, cwd, additionalPermissions }: any): unknown => typeof command === "string" || (Array.isArray(command) && command.length)
+  ? { command, ...(typeof cwd === "string" ? { cwd } : {}), ...(additionalPermissions != null ? { additionalPermissions } : {}) } : undefined;
 
 export function attachCodexTools(s: CodexSession): void {
   const turn = s.input;
@@ -193,6 +205,11 @@ s.handleServerRequest = (msg: any) => {
   );
   timer.unref?.();
   s.asks.set(requestId, finish);
+  // what it would really do, whole: an ask of Codex's own names a change by its item, and a tool by its name alone
+  if (isPermission) tellCallArguments(s.threadId, requestId, isAdditionalPermission ? params.permissions
+    : isLegacyMcpPermission ? (runs ? params._meta?.tool_params?.arguments : params._meta?.tool_params)
+      : method === "applyPatchApproval" ? changedFiles(params.fileChanges) : method === "item/fileChange/requestApproval" ? changedFiles(params.changes ?? s.fileChanges?.get(params.itemId))
+        : isMcpPermission ? params._meta?.tool_params : commandArguments(params));
   s.emit({
     ...s.base(s.threadId, s.turnId),
     type: "request.opened",
@@ -213,6 +230,8 @@ s.handleServerRequest = (msg: any) => {
       ? { mcpTool: `${params.serverName}__${runs ?? mcpTool}` } : {}),
     ...(remoteArgs ? { mcpTool: "agents__remote_session_exec", input: askInputDetail(remoteArgs, 50_000) }
       : runs ? { input: JSON.stringify(params._meta?.tool_params?.arguments ?? {}) } : {}),
+    ...(isLegacyMcpPermission && params._meta?.tool_params && typeof params._meta.tool_params === "object"
+      ? { inputDigest: argumentsDigest(tool, runs ? params._meta.tool_params.arguments ?? {} : params._meta.tool_params) } : {}),
     command: method === "execCommandApproval" || method === "item/commandExecution/requestApproval"
       ? permissionCommand(params.command, params.cwd ?? (
         // Helpers may have a different workspace from their parent.

@@ -53,6 +53,8 @@ export type PrimaryCard = {
   where?: string;
   /** the bot that asked for the work, on a bot-to-bot card */
   askedBy?: string;
+  /** itself the card of an answer that a text asked for */
+  answers?: true;
   kind: "permission" | "question" | "proposal";
   /** an Allow asks for one of the person's security keys */
   needsKey: boolean;
@@ -81,11 +83,15 @@ export type PrimaryWaiting = {
 };
 
 export type PrimaryResult = { status: number; body: Record<string, unknown> };
+/** The card a request is about, or why there is none. `unclear`: which one is meant is not known; the cards that wait. */
+export type PrimaryApprovalsAim = { card: PrimaryCard; ref: string } | (PrimaryResult & { unclear?: readonly PrimaryCard[] });
 
 export type PrimaryApprovalsDeps = {
   /** The gate: a bot the person owns, in a turn they started. Settings stay
    * with the Primary Bot (purpose "settings" on the same gate). */
   turn: (botId: string, threadId: string, generation: string) => PrimaryTurn | { status: number; code: string; error: string };
+  /** The same for `aim`, which answers nothing. */
+  aims?: PrimaryApprovalsDeps["turn"];
   /** The cards waiting on this person that they may answer. */
   pending: (turn: PrimaryTurn) => PrimaryCard[];
   /** The rest of the Today box: needs-you cards and proactive offers. */
@@ -146,6 +152,9 @@ const SPEAKS_OF_A_CARD = /(?:^| )(?:cartes?|cards?|approb|approv|autoris|celle|c
  * the person meant: a bare yes then asks which (security review 2026-10-20). */
 const JUST_RAISED_MS = 3_000;
 
+/** Refusals that say which card is meant is not known. */
+const NOT_CLEAR: ReadonlySet<string> = new Set(["card_required", "no_card", "card_not_named", "card_after_request"]);
+
 /** Answers per message of the person: one "yes to all" covers a handful. */
 const ANSWERS_PER_MESSAGE = 20;
 
@@ -200,8 +209,7 @@ export function createPrimaryApprovals(deps: PrimaryApprovalsDeps) {
     ].join("\n").slice(0, 8000);
   }
 
-  function find(turn: PrimaryTurn, ref: unknown): { card: PrimaryCard; others: PrimaryCard[] } | PrimaryResult {
-    const cards = deps.pending(turn);
+  function find(turn: PrimaryTurn, ref: unknown, cards = deps.pending(turn)): { card: PrimaryCard; others: PrimaryCard[] } | PrimaryResult {
     const wanted = typeof ref === "string" ? ref.trim() : "";
     if (!wanted) {
       // no card named: the latest one the person saw (2026-10-20)
@@ -292,7 +300,7 @@ export function createPrimaryApprovals(deps: PrimaryApprovalsDeps) {
     // keeps the engine's allow for this session only: never say a rule is saved
     const rule = decision === "always_allow" && card.always === "session" ? ", for the rest of this session only (the engine keeps it, no rule is saved)"
       : decision === "always_allow" || decision === "always_allow_this" ? ", and the rule is saved in their Settings > Security" : decision === "always_deny" ? ", and the deny rule is saved" : "";
-    return ok(`${done} for the person: ${cardWords(card)}${rule}. The card reads "via ${turn.botName}". Tell the person which card it was.`);
+    return ok(`${done} for the person: ${cardWords(card)}${rule}. The card reads "via ${turn.botName}". Tell the person which card it was.${typeof result.body.notice === "string" ? ` Tell them this too, once: ${result.body.notice}` : ""}`);
   }
 
   async function handle(input: { args: Record<string, unknown>; botId: string; threadId: string; generation: string }): Promise<PrimaryResult> {
@@ -300,27 +308,45 @@ export function createPrimaryApprovals(deps: PrimaryApprovalsDeps) {
     if ("error" in gate) return refused(gate.status, gate.code, gate.error);
     const action = input.args.action;
     if (action === "list") return ok(listText(deps.pending(gate), gate.message.at, deps.waiting?.(gate) ?? []));
-    if (action !== "answer" && action !== "cancel") return refused(400, "action", "action is list, answer or cancel.");
-    const found = find(gate, input.args.card);
-    if ("status" in found && "body" in found) return found;
-    const { card, others } = found as { card: PrimaryCard; others: PrimaryCard[] };
-    if (action === "cancel") {
-      const refusal = proved(gate, card, others, "cancel", input.args.quote);
-      if (refusal) return refusal;
+    const picked = pick(gate, input.args);
+    if ("status" in picked) return picked;
+    const { card, decision } = picked;
+    if (decision === "cancel") {
       const result = await deps.cancel(gate, card);
       if (result.status >= 400) return result;
       note(gate, card);
       deps.audit(gate, card, "cancel");
       return ok(`Stopped ${card.botName}'s turn for the person: ${cardWords(card)}.`);
     }
-    const decision = input.args.decision;
-    if (typeof decision !== "string" || !(PRIMARY_DECISIONS as readonly string[]).includes(decision)) {
-      return refused(400, "decision", `decision is one of ${PRIMARY_DECISIONS.join(", ")} (or action cancel).`);
-    }
-    const refusal = proved(gate, card, others, decision as PrimaryDecision, input.args.quote);
-    if (refusal) return refusal;
-    return answer(gate, card, decision as PrimaryDecision, input.args.text);
+    return answer(gate, card, decision, input.args.text);
   }
 
-  return { handle };
+  /** The card that request answers or cancels, once the person's words ask for it. */
+  function pick(turn: PrimaryTurn, args: Record<string, unknown>, cards?: PrimaryCard[]): { card: PrimaryCard; others: PrimaryCard[]; decision: PrimaryDecision | "cancel" } | PrimaryResult {
+    if (args.action !== "answer" && args.action !== "cancel") return refused(400, "action", "action is list, answer or cancel.");
+    const found = find(turn, args.card, cards);
+    if ("status" in found) return found;
+    const decision = args.action === "cancel" ? "cancel" : args.decision;
+    if (decision !== "cancel" && !(PRIMARY_DECISIONS as readonly unknown[]).includes(decision) || (args.action === "answer" && decision === "cancel")) {
+      return refused(400, "decision", `decision is one of ${PRIMARY_DECISIONS.join(", ")} (or action cancel).`);
+    }
+    return proved(turn, found.card, found.others, decision as PrimaryDecision | "cancel", args.quote) ?? { ...found, decision: decision as PrimaryDecision | "cancel" };
+  }
+
+  /** What a text asks to answer or cancel, found before the person is asked about it and answering nothing: the checks of
+   * `handle`, and a line that names another bot than the card's is not clear either (D-20261222-102). */
+  function aim(input: { args: Record<string, unknown>; botId: string; threadId: string; generation: string }): PrimaryApprovalsAim {
+    const gate = (deps.aims ?? deps.turn)(input.botId, input.threadId, input.generation);
+    if ("error" in gate) return refused(gate.status, gate.code, gate.error);
+    const cards = deps.pending(gate).filter((card) => !card.answers);
+    const picked = pick(gate, input.args, cards);
+    if ("status" in picked) return NOT_CLEAR.has(String(picked.body.code)) ? { ...picked, unclear: cards } : picked;
+    const { card, others, decision } = picked;
+    if (decision !== "cancel" && !card.options.includes(decision)) return refused(400, "option_unknown", `This card's options: ${[...card.options, "cancel"].join(", ")}.`);
+    const names = (one: PrimaryCard) => messageNamesCard(gate.message.text, [one.botName, one.askedBy]);
+    if (!names(card) && others.some(names)) return { ...refused(403, "card_not_named", "The words name another bot than this card's."), unclear: cards };
+    return { card, ref: cardRef(card.threadId, card.requestId) };
+  }
+
+  return { handle, aim };
 }

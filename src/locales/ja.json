@@ -1579,6 +1579,8 @@
   "approval.rule.added": "許可ルールに追加しました",
   "approval.rule.edit": "ルールを編集",
   "approval.details.viewFull": "リクエスト全体を表示",
+  "approval.review.open": "リクエストを表示",
+  "approval.review.continue": "続きを読む",
   "approval.details.hideFull": "リクエスト全体を隠す",
   "whop.description": "Whop の公式連携で、商品、支払いリンク、会員登録、決済を扱えます。",
   "whop.otherAppsSetup": "Whop は接続済みです。他のアプリを使うには、接続サービスを設定または復旧してください。",
@@ -3734,5 +3736,16 @@
   "knowledge.document.bytes": "{maxBytes} 中 {bytes}",
   "knowledge.document.lines": "{maxLines} 行中 {lines} 行",
   "needsYou.failed": "作業に失敗したとボットが報告しました。",
-  "needsYou.partial": "作業の一部のみが完了したとボットが報告しました。"
+  "needsYou.partial": "作業の一部のみが完了したとボットが報告しました。",
+  "approval.ruleCard.titleAdd": "この承認ルールを追加しますか？",
+  "approval.ruleCard.titleChange": "この承認ルールを変更しますか？",
+  "approval.ruleCard.titleRemove": "この承認ルールを削除しますか？",
+  "approval.ruleCard.everyBot": "すべてのボット",
+  "approval.ruleCard.why": "理由: {reason}",
+  "approval.ruleCard.was": "変更前: {scope} がこうしたいとき: {sentence}",
+  "approval.ruleCard.when": "{scope} がこうしたいとき: {sentence}",
+  "approval.ruleCard.itShould": "動作: {behavior}",
+  "approval.ruleCard.confirmSave": "確定するとこのルールが保存されます。組織の「先に確認」と「拒否」ルールは引き続き優先されます。",
+  "approval.ruleCard.confirmRemove": "確定するとこのルールが削除されます。組織の「先に確認」と「拒否」ルールは引き続き適用されます。",
+  "approval.ruleCard.now": "変更後: {scope} が次を行うとき: {sentence}"
 }

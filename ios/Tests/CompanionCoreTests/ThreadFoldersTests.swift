@@ -86,6 +86,9 @@ final class ThreadFoldersTests: XCTestCase {
 
     func testThreadLinkMatchesTheDesktopsThreadRefUrl() {
         XCTAssertEqual(ThreadLink.url(ownerId: "bot-1", threadId: "t_9"), "sagax://thread/t_9?bot=bot-1")
+        XCTAssertEqual(ThreadLink.url(ownerId: "bot-1", threadId: "t_9", serverId: "server-one"), "sagax://thread/t_9?bot=bot-1&server=server-one")
+        XCTAssertEqual(ThreadLink.url(ownerId: "bot-1", threadId: "t_9", serverId: "server-two"), "sagax://thread/t_9?bot=bot-1&server=server-two")
+        XCTAssertEqual(ThreadLink.botUrl(botId: "bot-1", serverId: "server-one"), "sagax://bot/bot-1?server=server-one")
         // encodeURIComponent keeps !~*'() and escapes the rest
         XCTAssertEqual(ThreadLink.url(ownerId: "a b", threadId: "x/y?z"), "sagax://thread/x%2Fy%3Fz?bot=a%20b")
         XCTAssertEqual(ThreadLink.encodeURIComponent("it's(ok)!~*"), "it's(ok)!~*")

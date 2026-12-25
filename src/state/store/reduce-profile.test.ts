@@ -32,14 +32,14 @@ describe("showProfile", () => {
 
   it("opens the profile as a full page: every right panel and window over the chat closes", () => {
     const open: AppState = {
-      ...on, settingsOpen: true, computerOpen: true, personPanelId: "p1", inspectorOpen: true, activityOpen: true, appSettingsOpen: true,
+      ...on, settingsOpen: true, computerOpen: true, personPanelId: "p1", inspectorOpen: true, appSettingsOpen: true,
       artifactPanel: { botId: "ada", artifactId: "a1", title: "Table" }, pluginsOpen: true, memoryManagerOpen: true, botWizard: { botId: null },
     };
     const next = reducer(open, { type: "showProfile" });
     expect(next.activeView).toBe("profile");
     expect(next.profileView).toMatchObject({ view: "profile", nonce: 1 });
     expect(next).toMatchObject({
-      settingsOpen: false, computerOpen: false, personPanelId: null, inspectorOpen: false, activityOpen: false, appSettingsOpen: false,
+      settingsOpen: false, computerOpen: false, personPanelId: null, inspectorOpen: false, appSettingsOpen: false,
       artifactPanel: null, pluginsOpen: false, memoryManagerOpen: false, botWizard: null,
     });
     expect(currentProfileView(next)).toBe("profile");
@@ -213,9 +213,9 @@ describe("the profile's tabs (My profile v2, lot 1, M-20261207-034)", () => {
   const profile = reducer(on, { type: "showProfile" });
 
   it("a tab switches in place and leaves the right panels alone, as a bot page's tabs do", () => {
-    const withPanels: AppState = { ...profile, settingsOpen: true, personPanelId: "p1", activityOpen: true };
+    const withPanels: AppState = { ...profile, settingsOpen: true, personPanelId: "p1" };
     const routines = reducer(withPanels, { type: "showProfileTab", tab: "routines" });
-    expect(routines).toMatchObject({ activeView: "profile", settingsOpen: true, personPanelId: "p1", activityOpen: true });
+    expect(routines).toMatchObject({ activeView: "profile", settingsOpen: true, personPanelId: "p1" });
     expect(routines.profileView).toMatchObject({ view: "profile", tab: "routines" });
     expect(currentProfileView(routines)).toBe("profile");
     // General is the first tab: kept as no tab at all

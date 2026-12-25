@@ -80,6 +80,15 @@ const STATUS_PREFIX = /^(?:[\w-]+ ){0,2}(?:API Error|HTTP|status(?: code)?)[:\s]
 /** An HTTP reason phrase on its own: "Bad Gateway", "Service Unavailable". */
 const REASON_PHRASE = /^(?:[A-Z][a-z]+ ?){1,4}\.?$/;
 
+/** The provider's overload, rate limit and server trouble, as the server
+ * words them: "<provider> <what> (HTTP …; … says: …). <what to do>". */
+const PROVIDER_PASSING = /^([^.\n]{1,60}?) (is overloaded right now|hit a rate limit|had a temporary server problem)(?: \([\s\S]*\))?\. (?:This is usually temporary, so try again|Wait a minute, then run it again|Try again)[^.]*\.$/;
+const PROVIDER_PASSING_KEYS: Record<string, LocaleKey> = {
+  "is overloaded right now": "chat.error.providerOverloaded",
+  "hit a rate limit": "chat.error.providerRateLimit",
+  "had a temporary server problem": "chat.error.providerServer",
+};
+
 /** One plain line for a technical error, or undefined when `raw` already
  * reads as a sentence and should be shown as it is. A sentence behind a
  * status code ("API Error: 400 Claude Code 2.1.268 does not support this
@@ -98,6 +107,10 @@ export function plainErrorLine(raw: string): string | undefined {
   // ("spawn npm ENOENT") would read as "not found"; the raw words stay
   // under Details.
   if (isEngineExitedBeforeReply(raw)) return t("chat.error.engineExited");
+  // #10169: the provider's passing trouble (server/drivers/engine-errors.ts),
+  // one line in the app's language; its code and words stay under Details.
+  const passing = PROVIDER_PASSING.exec(raw.trim());
+  if (passing) return t(PROVIDER_PASSING_KEYS[passing[2]!]!, { provider: passing[1]! });
   if (!isTechnicalError(raw)) return undefined;
   const text = raw.trim();
   const rest = text.replace(STATUS_PREFIX, "").trim();

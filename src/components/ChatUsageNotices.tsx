@@ -1,7 +1,8 @@
-import { useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 
 import { connectedPlanRows, keepLastFigures, PLAN_USAGE_REFRESH_MS, type KnownRow, type PlanRow, type PlanUsageReport } from "@/lib/plan-usage";
 import { rowsForEngine, weeklyLimitNotice } from "@/lib/usage-notices";
+import type { ReadState } from "@/lib/usage-pill";
 import { PlanReports } from "@/state/plan-reports";
 import { usePlanUsageReader } from "./usePlanUsageReader";
 
@@ -23,21 +24,33 @@ const noSubscribe = () => () => {};
  * it, and an account whose read failed keeps its last good figures, so the
  * usage pill no longer disappears until the next good read. */
 export function usePlanRows(detailOpen = false, initial: PlanRow[] = NO_ROWS, keep: (report: PlanUsageReport | null) => PlanRow[] = connectedPlanRows): PlanRow[] {
+  return usePlanRead(detailOpen, initial, keep).rows;
+}
+
+/** The same rows, with what a place that lists the accounts must also know:
+ * `reading`, why there is no report to show (null: there is one), and
+ * `again`, which asks the providers anew ("Try again"). */
+export function usePlanRead(detailOpen: boolean, initial: PlanRow[] = NO_ROWS, keep: (report: PlanUsageReport | null) => PlanRow[] = connectedPlanRows): { rows: PlanRow[]; reading: ReadState | null; again: () => Promise<void> } {
   const readPlans = usePlanUsageReader();
   const reports = useContext(PlanReports);
   const shared = useSyncExternalStore(reports?.subscribe ?? noSubscribe, reports?.latest ?? noReport, noReport);
   // with no viewer store (a surface drawn alone), this reader's own reports, by the same rule
   const known = useRef(new Map<string, KnownRow>());
   const [own, setOwn] = useState<PlanUsageReport | null>(null);
+  const [failed, setFailed] = useState(false);
+  const load = useCallback((refresh = false) => readPlans(refresh).then((report) => {
+    setFailed(false);
+    if (!reports) setOwn(report ? keepLastFigures(report, known.current) : null);
+  }, () => setFailed(true)), [readPlans, reports]);
   useEffect(() => {
-    let alive = true;
-    const load = () => { void readPlans().then((report) => { if (alive && !reports) setOwn(report ? keepLastFigures(report, known.current) : null); }, () => {}); };
-    load();
-    const timer = window.setInterval(load, detailOpen ? OPEN_REFRESH_MS : PLAN_USAGE_REFRESH_MS);
-    return () => { alive = false; window.clearInterval(timer); };
-  }, [detailOpen, readPlans, reports]);
+    void load();
+    const timer = window.setInterval(() => void load(), detailOpen ? OPEN_REFRESH_MS : PLAN_USAGE_REFRESH_MS);
+    return () => window.clearInterval(timer);
+  }, [detailOpen, load]);
+  const again = useCallback(() => load(true), [load]);
   const report = shared ?? own;
-  return useMemo(() => (report ? keep(report) : initial), [report, keep, initial]);
+  const rows = useMemo(() => (report ? keep(report) : initial), [report, keep, initial]);
+  return { rows, reading: report ? null : failed ? "failed" : "pending", again };
 }
 
 /** The plan rows the bot's engine reads its limits from. Scoped to the given

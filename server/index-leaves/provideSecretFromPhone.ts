@@ -1,6 +1,7 @@
 // @ts-nocheck
 /** provideSecretFromPhone (#1388). Pure move from server/index.ts. */
 import { isCredentialTargetId, credentialIsConfigured } from "../../shared/credential-request.ts";
+import { isCustomSecret } from "../host/custom-secrets.ts";
 import { PhoneSecretError, assertPhoneSecretRequestMatches, phoneSecretOperationId } from "../phone/phone-secret.ts";
 export type Host = Record<string, any>;
 
@@ -8,8 +9,15 @@ export function createProvideSecretFromPhone(getHost: () => Host): any {
 async function provideSecretFromPhone(
   context: PhoneSecretContext,
   authenticatedDeviceId: string,
+  /** Keeps a secret the bot named itself behind its card (saveCustomSecret, as the person who answers). */
+  saveCustom?: (input: { value: string; phoneOperationId: string }) => Promise<{ status: number; body: Record<string, unknown> }>,
 ): Promise<{ provided: boolean; resumed: boolean }> {
   const host = getHost();
+  // Where the value lives once kept: behind the card for a secret the bot
+  // named, in Settings for a provider's key.
+  const kept = (secret) => isCustomSecret(secret)
+    ? secret.savedAt !== undefined
+    : isCredentialTargetId(secret.target) && credentialIsConfigured(host.cfg, secret.target);
   const owner = host.connectorThread(context.botId, context.threadId);
   const message = host.secretMessage(context.botId, context.threadId, context.messageId);
   if (!owner || !message?.secret) throw new PhoneSecretError("No such credential request", 404);
@@ -31,7 +39,7 @@ async function provideSecretFromPhone(
   // card, so the exact retry can repair that tiny window without writing the
   // credential again. A different randomized envelope was rejected above.
   if (message.secret.phoneOperationId === operationId && !message.secret.provided) {
-    if (!(isCredentialTargetId(message.secret.target) && credentialIsConfigured(host.cfg, message.secret.target))) {
+    if (!kept(message.secret)) {
       throw new PhoneSecretError(`${message.secret.label} is no longer configured`, 409);
     }
     if (!host.resumeSecretCard(context.botId, context.threadId, context.messageId, "provided")) {
@@ -48,7 +56,7 @@ async function provideSecretFromPhone(
         409,
       );
     }
-    if (!(isCredentialTargetId(message.secret.target) && credentialIsConfigured(host.cfg, message.secret.target))) {
+    if (!kept(message.secret)) {
       throw new PhoneSecretError(`${message.secret.label} is no longer configured`, 409);
     }
     // A crash or older build may have committed the credential and marked
@@ -74,6 +82,14 @@ async function provideSecretFromPhone(
     threadId: context.threadId,
     ...(owner.group ? { groupId: owner.group.id } : {})
   }, operationId, async () => {
+    if (isCustomSecret(message.secret)) {
+      if (!saveCustom) throw new PhoneSecretError("custom secrets are unavailable on this server", 501);
+      // The save checks the card again, keeps the value, records this
+      // operation on the card and resumes the task, in that order.
+      const saved = await host.phoneSecrets.provideCustom(context, (value) => saveCustom({ value, phoneOperationId: operationId }));
+      if (saved.status !== 200) throw new PhoneSecretError(String(saved.body.error ?? "The secret could not be kept safely. Nothing was saved."), saved.status);
+      return;
+    }
     await host.phoneSecrets.provide(context);
     const current = host.secretMessage(context.botId, context.threadId, context.messageId);
     if (!current?.secret || current.secret.requestKey !== context.requestKey) {
@@ -91,7 +107,7 @@ async function provideSecretFromPhone(
     // Electron acknowledges only after credentials.bin and the server's
     // external-secret config update both commit. Keep this assertion at the
     // boundary so a future parent handler cannot accidentally resume first.
-    if (!(isCredentialTargetId(current.secret.target) && credentialIsConfigured(host.cfg, current.secret.target))) {
+    if (!kept(current.secret)) {
       throw new PhoneSecretError(`${current.secret.label} was not saved yet`, 409);
     }
     // Persist the winning randomized envelope id before completing the card.

@@ -122,7 +122,7 @@ describe("sidebar head row height", () => {
     const callPad = styles.match(/--call-header-pad: calc\(([\d.]+) \* var\(--spacing\)\);/);
     expect(Number(callPad?.[1]) * 4).toBe(px(pad));
     const header = "[data-chat-header-bar]:has([data-voice-pill])";
-    const buttons = '.app-shell-row:has([data-call-bar-place="header"]) [data-sidebar-head] > div:has(button)';
+    const buttons = '.app-shell-row:has([data-call-bar-place="header"]) [data-sidebar-head] > [data-sidebar-head-row]:has(button)';
     expect(styles).toContain(`${header},\n${buttons} {\n  min-height: calc(${px(row)}px + 2 * var(--call-header-pad));`);
     const detached = styles.split(`.bot-chat-window ${header} {`)[1]?.split("}")[0];
     expect(detached).toContain("padding-block: var(--call-header-pad)");

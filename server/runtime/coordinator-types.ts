@@ -281,6 +281,9 @@ export interface CoordinatorHost {
    * (server/turns/teammate-request.ts): it is that bot's request, so the
    * turn ends with its reply instead of parking on the person. */
   forRequester?(node: HandoffView, parent: HandoffView | undefined, question: string): boolean;
+  /** The requesting bot answered this node's `question` (#9796): the cards
+   * of that question, and no other, read as answered. */
+  answeredByRequester?(node: HandoffView, question: string): void;
   /** Still parked (runtime inputRemindMs, then daily): the same question
    * again, in full, where the person reads. The work keeps waiting. */
   remind?(node: HandoffView, question: string, waitedMs: number): void;
@@ -339,7 +342,7 @@ export interface Coordinator {
   enqueue(source: RoomAddress, generation: string, parentId: string | undefined, target: RoomAddress, key: string, text: string,
     approvalGranted?: boolean, rework?: boolean, sourceText?: string, requestBatchKey?: string, origin?: WorkOrigin,
     mode?: "work" | "consult" | "notify" | "auto", person?: string, relay?: boolean, doneWhen?: string, request?: string,
-    extra?: { priority?: "now"; defaultAnswer?: string; work?: TeamWorkLabel; fanOut?: string }): { node: HandoffView; duplicate: boolean; joined?: boolean };
+    extra?: { priority?: "now"; defaultAnswer?: string; work?: TeamWorkLabel; fanOut?: string; answers?: boolean }): { node: HandoffView; duplicate: boolean; joined?: boolean; answered?: boolean };
   /** One assignment with its children and inbox (assignment_status). */
   status(id: string): StatusView | undefined;
   /** The whole text of a long report held under `id` (holdReport), rebuilt

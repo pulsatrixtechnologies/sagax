@@ -10,8 +10,8 @@ struct FinishUntilEditor: View {
     @EnvironmentObject private var session: Session
     let bot: Bot
     /// The ink of the surrounding page (the phone's or the iPad panel's).
-    var ink: Color = .primary
-    var inkSecondary: Color = .secondary
+    var ink: Color = Theme.textPrimary
+    var inkSecondary: Color = Theme.textSecondary
 
     @State private var draft = ""
     @State private var saving = false
@@ -33,7 +33,7 @@ struct FinishUntilEditor: View {
                 .foregroundStyle(inkSecondary)
             TextField(String(localized: "For example: the tests pass and the branch is pushed"), text: $draft, axis: .vertical)
                 .lineLimit(1...4)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.themedBorder)
                 .accessibilityIdentifier("finish-until-condition")
                 .onValueChange(of: draft) { value in
                     if value.count > 400 { draft = String(value.prefix(400)) }
@@ -55,7 +55,7 @@ struct FinishUntilEditor: View {
                 Button(String(localized: "Save")) {
                     Task { await save(BotProfilePatch(finishUntil: cleaned)) }
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.themedProminent)
                 .disabled(!changed || saving)
                 .accessibilityIdentifier("finish-until-save")
                 if !stored.isEmpty {
@@ -90,7 +90,7 @@ struct FinishUntilRow: View {
             Image(systemName: line.status == "relaunch" ? "arrow.clockwise" : line.status == "met" ? "checkmark.circle" : "pause.circle")
         }
         .font(.footnote)
-        .foregroundStyle(.secondary)
+        .foregroundStyle(Theme.textSecondary)
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.vertical, 2)
         .accessibilityIdentifier("finish-until-row")

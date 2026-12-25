@@ -355,7 +355,7 @@ describe("a phone call speaks with its bot's own voice", () => {
     const auth: boolean[] = [];
     const w = await world({ auth, phrase: "code 12-34 56" });
     const call = await line(w.port, w.ticket("pr_cal")) as Line;
-    call.send({ type: "start", checks: true, bot: "bot_realtime" });
+    call.send({ type: "start", checks: true, identifiedBy: "attested", bot: "bot_realtime" });
     await call.until((frame) => frame.type === "ready");
     expect(auth).toEqual([true]);
     speak(call);
@@ -365,11 +365,30 @@ describe("a phone call speaks with its bot's own voice", () => {
     expect(JSON.stringify(call.frames)).not.toMatch(/12-34|987654/);
   });
 
+  it("takes the call of a proven caller only: any other is left to the line's own voice, nothing heard, run or answered", async () => {
+    const w = await world();
+    for (const identifiedBy of [undefined, "", "caller_id", "something", true, "constructor"]) {
+      const call = await line(w.port, w.ticket("pr_cal")) as Line;
+      call.send({ type: "start", checks: true, bot: "bot_realtime", ...(identifiedBy === undefined ? {} : { identifiedBy }) });
+      expect(await call.until((frame) => frame.type === "refused"), String(identifiedBy)).toEqual({ type: "refused", code: "caller_unproven" });
+      speak(call);
+      await call.closed;
+      expect(call.audio().length, "its bot's voice says nothing").toBe(0);
+    }
+    expect(w.asked, "no words reached the bot").toEqual([]);
+    expect(w.vendor.opened).toEqual([]);
+    for (const identifiedBy of ["attested", "pin"]) {
+      const call = await line(w.port, w.ticket("pr_cal")) as Line;
+      call.send({ type: "start", checks: true, bot: "bot_realtime", identifiedBy });
+      expect(await call.until((frame) => frame.type === "ready" || frame.type === "refused"), identifiedBy).toMatchObject({ type: "ready" });
+    }
+  });
+
   it("does not retry a refused account on a paid key without consent", async () => {
     const w = await world({ paid: false });
     w.vendor.refused.add("demo-account-cal");
     const call = await line(w.port, w.ticket("pr_cal")) as Line;
-    call.send({ type: "start", checks: true, bot: "bot_auto" });
+    call.send({ type: "start", checks: true, identifiedBy: "attested", bot: "bot_auto" });
     await call.until((frame) => frame.type === "refused");
     expect(w.vendor.opened).toEqual(["demo-account-cal"]);
   });
@@ -378,7 +397,7 @@ describe("a phone call speaks with its bot's own voice", () => {
     const options = { auth: [] as boolean[], capped: false };
     const w = await world(options);
     const call = await line(w.port, w.ticket("pr_ada")) as Line;
-    call.send({ type: "start", checks: true, bot: "bot_computer" });
+    call.send({ type: "start", checks: true, identifiedBy: "attested", bot: "bot_computer" });
     await call.until((frame) => frame.type === "ready");
     options.capped = true;
     speak(call);
@@ -391,7 +410,7 @@ describe("a phone call speaks with its bot's own voice", () => {
     const auth: boolean[] = [];
     const w = await world({ auth, capped });
     const call = await line(w.port, w.ticket("pr_ada")) as Line;
-    call.send({ type: "start", checks: true, bot: "bot_computer" });
+    call.send({ type: "start", checks: true, identifiedBy: "attested", bot: "bot_computer" });
     await call.until((frame) => frame.type === "ready");
     speak(call);
     await allow(call);
@@ -402,7 +421,7 @@ describe("a phone call speaks with its bot's own voice", () => {
   it("a bot on a declared server: the line's mu-law is heard and answered by that server, with the bot's voice", async () => {
     const w = await world();
     const call = await line(w.port, w.ticket("pr_ada")) as Line;
-    call.send({ type: "start", checks: true, bot: "bot_server", language: "en" });
+    call.send({ type: "start", checks: true, identifiedBy: "attested", bot: "bot_server", language: "en" });
     expect(await call.until((frame) => frame.type === "ready")).toMatchObject({ provider: "server:lab", sampleRate: 8_000, encoding: "mulaw" });
     // the greeting came from that server, in that bot's voice, and reached the line as mu-law at 8 kHz
     expect(w.lab.said).toEqual([{ input: "Hi, this is Nimbus server. I’m listening.", voice: "warm", bearer: true }]);
@@ -436,7 +455,7 @@ describe("a phone call speaks with its bot's own voice", () => {
   it("a bot on the person's computer: the same line, that bot's own provider and voice", async () => {
     const w = await world();
     const call = await line(w.port, w.ticket("pr_ada")) as Line;
-    call.send({ type: "start", checks: true, bot: "bot_computer", language: "fr" });
+    call.send({ type: "start", checks: true, identifiedBy: "attested", bot: "bot_computer", language: "fr" });
     expect(await call.until((frame) => frame.type === "ready")).toMatchObject({ provider: "computer" });
     expect(w.computer.said[0]).toEqual({ input: "Bonjour, ici Nimbus computer. Je t’écoute.", voice: "calm", bearer: true });
     speak(call);
@@ -453,7 +472,7 @@ describe("a phone call speaks with its bot's own voice", () => {
   it("a bot on the realtime vendor: that vendor hears and speaks with the bot's voice, and the bot's own turn writes the reply", async () => {
     const w = await world();
     const call = await line(w.port, w.ticket("pr_cal")) as Line;
-    call.send({ type: "start", checks: true, bot: "bot_realtime", language: "en" });
+    call.send({ type: "start", checks: true, identifiedBy: "attested", bot: "bot_realtime", language: "en" });
     expect(await call.until((frame) => frame.type === "ready")).toMatchObject({ provider: "xai", sampleRate: 8_000, encoding: "mulaw" });
     // Cal's own account opened it, first in the line's order; the session is
     // that bot's voice, and the vendor's model never answers by itself
@@ -488,7 +507,7 @@ describe("a phone call speaks with its bot's own voice", () => {
   it("a bot on Auto follows the app's call: the realtime vendor when it serves the person, with the bot's own turn", async () => {
     const w = await world();
     const call = await line(w.port, w.ticket("pr_cal")) as Line;
-    call.send({ type: "start", checks: true, bot: "bot_auto" });
+    call.send({ type: "start", checks: true, identifiedBy: "attested", bot: "bot_auto" });
     expect(await call.until((frame) => frame.type === "ready")).toMatchObject({ provider: "xai" });
     // no language known: greeted in both, French first, as the line's own voice does
     expect(w.vendor.sessions).toMatchObject([{ createResponse: false, rate: 24_000 }]);
@@ -500,7 +519,7 @@ describe("a phone call speaks with its bot's own voice", () => {
     w.vendor.refused.add("demo-account-cal");
     w.vendor.unknownVoices.add("eve");
     const call = await line(w.port, w.ticket("pr_cal")) as Line;
-    call.send({ type: "start", checks: true, bot: "bot_realtime", language: "fr" });
+    call.send({ type: "start", checks: true, identifiedBy: "attested", bot: "bot_realtime", language: "fr" });
     expect(await call.until((frame) => frame.type === "ready")).toMatchObject({ provider: "xai" });
     // the account refused: Cal's own key; the name refused: the same key once more, on its default voice
     expect(w.vendor.opened).toEqual(["demo-account-cal", "demo-key-cal", "demo-key-cal"]);
@@ -514,7 +533,7 @@ describe("a phone call speaks with its bot's own voice", () => {
     const w = await world();
     // Ada's bot names that vendor, and this server holds no credential of hers for it
     const call = await line(w.port, w.ticket("pr_ada")) as Line;
-    call.send({ type: "start", checks: true, bot: "bot_vendor" });
+    call.send({ type: "start", checks: true, identifiedBy: "attested", bot: "bot_vendor" });
     expect(await call.until((frame) => frame.type === "refused")).toEqual({ type: "refused", code: "not_selected" });
     expect(await call.closed).toBe(4000);
     expect(w.vendor.opened).toEqual([]);
@@ -524,13 +543,13 @@ describe("a phone call speaks with its bot's own voice", () => {
     expect(w.released).toEqual(["pr_ada"]);
     // her bot on Auto: Auto never names her computer by itself, as in the app
     const plain = await line(w.port, w.ticket("pr_ada")) as Line;
-    plain.send({ type: "start", checks: true, bot: "bot_plain" });
+    plain.send({ type: "start", checks: true, identifiedBy: "attested", bot: "bot_plain" });
     expect(await plain.until((frame) => frame.type === "refused")).toEqual({ type: "refused", code: "not_selected" });
     expect(w.computer.said).toEqual([]);
     // every credential of Cal's refused: not taken either, and Ada's computer is never asked for him
     w.vendor.refused.add("demo-account-cal").add("demo-key-cal");
     const other = await line(w.port, w.ticket("pr_cal")) as Line;
-    other.send({ type: "start", checks: true, bot: "bot_realtime" });
+    other.send({ type: "start", checks: true, identifiedBy: "attested", bot: "bot_realtime" });
     expect(await other.until((frame) => frame.type === "refused")).toEqual({ type: "refused", code: "voice_unreachable" });
     expect(w.notices).toEqual([]);
     expect(w.computer.said).toEqual([]);
@@ -539,7 +558,7 @@ describe("a phone call speaks with its bot's own voice", () => {
   it("a computer chosen as the backup speaks the call when the realtime vendor serves nothing for the person (D-20261215-007)", async () => {
     const w = await world();
     const call = await line(w.port, w.ticket("pr_ada")) as Line;
-    call.send({ type: "start", checks: true, bot: "bot_adabackup", language: "fr" });
+    call.send({ type: "start", checks: true, identifiedBy: "attested", bot: "bot_adabackup", language: "fr" });
     expect(await call.until((frame) => frame.type === "ready")).toMatchObject({ provider: "computer" });
     expect(w.computer.said[0]).toEqual({ input: "Bonjour, ici Nimbus adabackup. Je t’écoute.", voice: "calm", bearer: true });
     expect(w.vendor.opened).toEqual([]);
@@ -552,7 +571,7 @@ describe("a phone call speaks with its bot's own voice", () => {
   it("a computer chosen as the backup takes the call when every credential of the realtime vendor refuses it, and only then (D-20261215-007)", async () => {
     const w = await world({ calComputer: true });
     const first = await line(w.port, w.ticket("pr_cal")) as Line;
-    first.send({ type: "start", checks: true, bot: "bot_backup", language: "en" });
+    first.send({ type: "start", checks: true, identifiedBy: "attested", bot: "bot_backup", language: "en" });
     // the vendor serves: the primary speaks, the computer is not asked
     expect(await first.until((frame) => frame.type === "ready")).toMatchObject({ provider: "xai" });
     expect(w.computer.said).toEqual([]);
@@ -561,13 +580,13 @@ describe("a phone call speaks with its bot's own voice", () => {
     // no credits left on any of Cal's credentials: his computer takes the same call
     w.vendor.refused.add("demo-account-cal").add("demo-key-cal");
     const call = await line(w.port, w.ticket("pr_cal")) as Line;
-    call.send({ type: "start", checks: true, bot: "bot_backup", language: "en" });
+    call.send({ type: "start", checks: true, identifiedBy: "attested", bot: "bot_backup", language: "en" });
     expect(await call.until((frame) => frame.type === "ready")).toMatchObject({ provider: "computer" });
     expect(call.frames[0]).toMatchObject({ type: "ready" });
     expect(w.computer.said[0]).toMatchObject({ input: "Hi, this is Nimbus backup. I’m listening." });
     // his bot on the vendor alone keeps today's answer
     const plain = await line(w.port, w.ticket("pr_cal")) as Line;
-    plain.send({ type: "start", checks: true, bot: "bot_realtime" });
+    plain.send({ type: "start", checks: true, identifiedBy: "attested", bot: "bot_realtime" });
     expect(await plain.until((frame) => frame.type === "refused")).toEqual({ type: "refused", code: "voice_unreachable" });
     expect(w.computer.said).toHaveLength(1);
   });
@@ -576,7 +595,7 @@ describe("a phone call speaks with its bot's own voice", () => {
     const w = await world();
     for (let attempt = 0; attempt < 2; attempt += 1) {
       const call = await line(w.port, w.ticket("pr_ada")) as Line;
-      call.send({ type: "start", checks: true, bot: "bot_gone" });
+      call.send({ type: "start", checks: true, identifiedBy: "attested", bot: "bot_gone" });
       expect(await call.until((frame) => frame.type === "refused")).toEqual({ type: "refused", code: "voice_unreachable" });
       await call.closed;
       expect(call.audio().length).toBe(0);
@@ -591,7 +610,7 @@ describe("a phone call speaks with its bot's own voice", () => {
   it("a voice that gives way during the call ends the socket, so the line goes on as today, and the person is told once", async () => {
     const w = await world();
     const call = await line(w.port, w.ticket("pr_ada")) as Line;
-    call.send({ type: "start", checks: true, bot: "bot_server", language: "en" });
+    call.send({ type: "start", checks: true, identifiedBy: "attested", bot: "bot_server", language: "en" });
     await call.until((frame) => frame.type === "ready");
     w.lab.down = true;
     speak(call);
@@ -601,20 +620,20 @@ describe("a phone call speaks with its bot's own voice", () => {
     expect(w.released).toEqual(["pr_ada"]);
     // the same state again: refused before any audio, and not told a second time
     const again = await line(w.port, w.ticket("pr_ada")) as Line;
-    again.send({ type: "start", checks: true, bot: "bot_server" });
+    again.send({ type: "start", checks: true, identifiedBy: "attested", bot: "bot_server" });
     expect(await again.until((frame) => frame.type === "refused")).toEqual({ type: "refused", code: "voice_unreachable" });
     expect(w.notices).toHaveLength(1);
     // it serves again: the call is taken, and a later failure would be told again
     w.lab.down = false;
     const back = await line(w.port, w.ticket("pr_ada")) as Line;
-    back.send({ type: "start", checks: true, bot: "bot_server" });
+    back.send({ type: "start", checks: true, identifiedBy: "attested", bot: "bot_server" });
     expect(await back.until((frame) => frame.type === "ready")).toMatchObject({ provider: "server:lab" });
   });
 
   it("the line's own check comes before each request: the bot is not asked and the line is not heard while it is awaited", async () => {
     const w = await world();
     const call = await line(w.port, w.ticket("pr_cal")) as Line;
-    call.send({ type: "start", bot: "bot_realtime", language: "en", checks: true });
+    call.send({ type: "start", bot: "bot_realtime", language: "en", checks: true, identifiedBy: "attested" });
     // the line asked for its checks, and the server says it keeps them
     expect(await call.until((frame) => frame.type === "ready")).toMatchObject({ provider: "xai", checks: true });
     await call.until((frame) => frame.type === "transcript" && frame.who === "bot");
@@ -658,7 +677,7 @@ describe("a phone call speaks with its bot's own voice", () => {
     await plain.closed;
     // the line said it checks and then says nothing: the request is never run unchecked
     const silent = await line(w.port, w.ticket("pr_cal")) as Line;
-    silent.send({ type: "start", bot: "bot_auto", language: "en", checks: true });
+    silent.send({ type: "start", bot: "bot_auto", language: "en", checks: true, identifiedBy: "attested" });
     await silent.until((frame) => frame.type === "ready");
     speak(silent);
     await silent.until((frame) => frame.type === "request");
@@ -669,7 +688,7 @@ describe("a phone call speaks with its bot's own voice", () => {
   it("a line that checks before an operation: the words are talk, and each operation of the call's requests is shown to it with its request before it runs", async () => {
     const w = await world({ shown: true, said: "m-said" });
     const call = await line(w.port, w.ticket("pr_cal")) as Line;
-    call.send({ type: "start", bot: "bot_realtime", language: "en", checks: true, v: 2 });
+    call.send({ type: "start", bot: "bot_realtime", language: "en", checks: true, identifiedBy: "attested", v: 2 });
     // the line said what it does, and the server says it does its part
     const ready = await call.until((frame) => frame.type === "ready");
     expect(ready).toMatchObject({ provider: "xai", checks: true, v: 2 });
@@ -723,7 +742,7 @@ describe("a phone call speaks with its bot's own voice", () => {
     // no word that the bot's engine shows this server every operation: the older check, on every request
     const w = await world();
     const call = await line(w.port, w.ticket("pr_cal")) as Line;
-    call.send({ type: "start", bot: "bot_realtime", language: "en", checks: true, v: 2 });
+    call.send({ type: "start", bot: "bot_realtime", language: "en", checks: true, identifiedBy: "attested", v: 2 });
     const ready = await call.until((frame) => frame.type === "ready");
     await call.until((frame) => frame.type === "transcript" && frame.who === "bot");
     speak(call);
@@ -746,7 +765,7 @@ describe("a phone call speaks with its bot's own voice", () => {
   it("a line that checks before an operation is asked before the person's spoken yes to a card counts", async () => {
     const w = await world({ card: true, phrase: "Allow once.", shown: true });
     const call = await line(w.port, w.ticket("pr_cal")) as Line;
-    call.send({ type: "start", bot: "bot_realtime", language: "en", checks: true, v: 2 });
+    call.send({ type: "start", bot: "bot_realtime", language: "en", checks: true, identifiedBy: "attested", v: 2 });
     await call.until((frame) => frame.type === "ready");
     await call.until((frame) => frame.type === "transcript" && frame.who === "bot");
     speak(call);
@@ -772,7 +791,7 @@ describe("a phone call speaks with its bot's own voice", () => {
     const w = await world({ shown: true });
     for (const v of [undefined, 1, "2"]) {
       const call = await line(w.port, w.ticket("pr_cal")) as Line;
-      call.send({ type: "start", bot: "bot_realtime", language: "en", checks: true, ...(v === undefined ? {} : { v }) });
+      call.send({ type: "start", bot: "bot_realtime", language: "en", checks: true, identifiedBy: "attested", ...(v === undefined ? {} : { v }) });
       const ready = await call.until((frame) => frame.type === "ready");
       expect(ready).not.toHaveProperty("v");
       await call.until((frame) => frame.type === "transcript" && frame.who === "bot");
@@ -792,7 +811,7 @@ describe("a phone call speaks with its bot's own voice", () => {
   /** A call this server carried for Cal and his bot, over: the id it gave that part of the call. */
   async function carried(w: World): Promise<string> {
     const call = await line(w.port, w.ticket("pr_cal")) as Line;
-    call.send({ type: "start", bot: "bot_realtime", language: "en", checks: true, v: 2 });
+    call.send({ type: "start", bot: "bot_realtime", language: "en", checks: true, identifiedBy: "attested", v: 2 });
     const callId = (await call.until((frame) => frame.type === "ready")).callId as string;
     call.send({ type: "hangup" });
     await call.closed;
@@ -871,7 +890,7 @@ describe("a phone call speaks with its bot's own voice", () => {
     const w = await world({ hold: new Promise(() => {}), answerMs: 300 });
     const started = Date.now();
     const call = await line(w.port, w.ticket("pr_ada")) as Line;
-    call.send({ type: "start", checks: true, bot: "bot_computer" });
+    call.send({ type: "start", checks: true, identifiedBy: "attested", bot: "bot_computer" });
     expect(await call.until((frame) => frame.type === "refused")).toEqual({ type: "refused", code: "voice_unreachable" });
     expect(Date.now() - started).toBeLessThan(2_000);
     expect(w.notices).toEqual(["Voice: a phone call was left to the phone line's own voice after This computer (not reachable)"]);
@@ -882,7 +901,7 @@ describe("a phone call speaks with its bot's own voice", () => {
     const w = await world();
     // Ben's bot names his computer, and no computer of his is connected
     const call = await line(w.port, w.ticket("pr_ben")) as Line;
-    call.send({ type: "start", checks: true, bot: "bot_ben", language: "en" });
+    call.send({ type: "start", checks: true, identifiedBy: "attested", bot: "bot_ben", language: "en" });
     expect(await call.until((frame) => frame.type === "refused")).toEqual({ type: "refused", code: "voice_unreachable" });
     expect(w.notices).toEqual(["Voice: a phone call was left to the phone line's own voice after This computer (not reachable). The selected provider is not reachable. Check its connection."]);
     // Ada's computer was never asked for him
@@ -893,7 +912,7 @@ describe("a phone call speaks with its bot's own voice", () => {
     const w = await world();
     // Ada's ticket on Ben's bot: the app's own check hides it
     const other = await line(w.port, w.ticket("pr_ada")) as Line;
-    other.send({ type: "start", checks: true, bot: "bot_ben" });
+    other.send({ type: "start", checks: true, identifiedBy: "attested", bot: "bot_ben" });
     expect(await other.until((frame) => frame.type === "refused")).toEqual({ type: "refused", code: "no_such_bot" });
     expect(w.asked).toEqual([]);
     // a forged ticket, and one cut short, never reach the socket
@@ -909,7 +928,7 @@ describe("a phone call speaks with its bot's own voice", () => {
     expect(w.voice.offer("pr_off")).toBeUndefined();
     // Cal's ticket on Ada's bot: hidden the same way, and her computer is not asked
     const cal = await line(w.port, w.ticket("pr_cal")) as Line;
-    cal.send({ type: "start", checks: true, bot: "bot_computer" });
+    cal.send({ type: "start", checks: true, identifiedBy: "attested", bot: "bot_computer" });
     expect(await cal.until((frame) => frame.type === "refused")).toEqual({ type: "refused", code: "no_such_bot" });
     expect(w.computer.said).toEqual([]);
   });

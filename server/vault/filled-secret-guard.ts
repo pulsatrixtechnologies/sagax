@@ -8,6 +8,7 @@
 // parallel list of scrubbers.
 import { addHeldSecretScrubber, openValueAt, type OpenValue } from "../../shared/redact.ts";
 import { REDACTED_CREDENTIAL, variants } from "./credential-fill.ts";
+import { maskHeldValues } from "./held-values.ts";
 
 // A value is kept while it was used within the last day, whoever filled it:
 // the list is shared by every person and bot of a server, so a count bound of
@@ -55,19 +56,13 @@ export function setFilledSecretClock(now: (() => number) | null): void {
 }
 
 /** Replace a filled value, and the encodings a page or a log would show, with
- * the same marker the browser result uses. */
+ * the same marker the browser result uses. A short value that is only part of
+ * another word leaves that word whole (held-values.ts). */
 export function redactFilledSecrets(text: string): string {
   if (!text) return text;
   expire(clock());
   if (noted.size === 0) return text;
-  let out = text;
-  for (const value of noted.keys()) {
-    for (const variant of formsOf(value)) {
-      if (!variant || !out.includes(variant)) continue;
-      out = out.split(variant).join(REDACTED_CREDENTIAL);
-    }
-  }
-  return out;
+  return maskHeldValues(text, Array.from(noted.keys(), (value) => ({ value, forms: formsOf(value) })), REDACTED_CREDENTIAL);
 }
 
 /** Tests only. */

@@ -22,6 +22,10 @@ export interface TrayApproval {
   detail: string;
   /** The card's message. The shared rule reads the question off it. Absent: the row is never grouped. */
   message?: unknown;
+  /** Its card is allowed only where its whole text is shown (lib/request-review.ts readInChat): else Allow opens the chat. */
+  readInChat?: (shows: string) => boolean;
+  /** How much of its text the answer has to say was shown (OptionCardData.wholeText). */
+  wholeText?: number;
 }
 
 function trayFace(approval: TrayApproval, botId: string): WaitingCardFace {
@@ -43,7 +47,7 @@ function similarNote(count: number): string {
 
 /** What a row stands for, kept by the brain. */
 export type TrayTarget =
-  | { kind: "approval"; botId: string; threadId: string; requestId: string }
+  | { kind: "approval"; botId: string; threadId: string; requestId: string; review?: boolean; shown?: number }
   | { kind: "running"; botId: string; threadId: string | null; canStop: boolean };
 
 const cut = (text: string, max = DETAIL_MAX) => {
@@ -74,9 +78,12 @@ export function buildTray({ botId, list, approvals, loading, now, title }: {
     const id = `a${index}`;
     // The count of folded cards is never cut: the card's own detail gives it the room.
     const note = similarNote(group.folded.length);
-    const detail = note ? [cut(approval.detail, Math.max(1, DETAIL_MAX - note.length - 3)), note].filter(Boolean).join(" · ") : cut(approval.detail);
-    items.push({ id, kind: "approval", title: cut(title(approval.tool), 80), detail, canStop: true, canOpen: true });
-    targets.set(id, { kind: "approval", botId, threadId: approval.threadId, requestId: approval.requestId });
+    const said = cut(approval.detail, note ? Math.max(1, DETAIL_MAX - note.length - 3) : DETAIL_MAX);
+    const detail = [said, note].filter(Boolean).join(" · ");
+    const review = approval.readInChat?.(said) ? { review: true } : {};
+    const whole = approval.wholeText !== undefined && !review.review;
+    items.push({ id, kind: "approval", title: cut(title(approval.tool), 80), detail, canStop: true, canOpen: true, ...review, ...(whole ? { whole } : {}) });
+    targets.set(id, { kind: "approval", botId, threadId: approval.threadId, requestId: approval.requestId, ...review, ...(whole ? { shown: approval.wholeText } : {}) });
   });
   if (list) {
     const seen = new Set<string>();

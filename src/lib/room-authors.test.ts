@@ -24,6 +24,8 @@ describe("room authors", () => {
     expect(personInitials("Sam Taylor")).toBe("ST");
     expect(personInitials("marie.l")).toBe("ML");
     expect(personInitials("")).toBe("?");
+    expect(personInitials("Telegram · Eve")).toBe("TE");
+    expect(personInitials("Telegram · Sam Taylor")).toBe("TS");
   });
 
   it("places the viewer's own lines as self, whoever the viewer is", () => {
@@ -43,6 +45,17 @@ describe("room authors", () => {
     expect(roomAuthor({ role: "user", sender: { name: "mlogin", id: "PR_LOGIN" } }, member, people)).toMatchObject({ name: "marie.l", initials: "ML" });
     expect(roomAuthor({ role: "user", sender: { name: "guest@example.test", id: "g1" } }, operator, people)).toMatchObject({ kind: "person", name: "guest", key: "person:g1" });
     expect(roomAuthor({ role: "user" }, member, people)).toMatchObject({ kind: "person", name: "Operator Jo", key: "person:operator" });
+  });
+
+  it("reads an outside writer behind the origin, and never takes them for a person of the directory", () => {
+    const line = (name: string, id?: string) => ({ role: "outside" as const, sender: { name, ...(id ? { id } : {}) } });
+    expect(roomAuthor(line("Sam Example@x"), member, people)).toEqual({
+      kind: "person", key: "outside:telegram · sam example\uff20x", name: "Telegram · Sam Example\uff20x", initials: "TS",
+    });
+    const claimed = roomAuthor(line("Eve", SAM), member, people);
+    expect(claimed).toMatchObject({ name: "Telegram · Eve", key: "outside:telegram · eve" });
+    expect(claimed).not.toHaveProperty("personId");
+    expect(roomAuthor({ role: "user", via: "api", sender: { name: "Sam Example@x", id: "g1" } }, member, people)).toMatchObject({ name: "Sam Example@x" });
   });
 
   it("keys bots by member id", () => {

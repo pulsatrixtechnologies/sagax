@@ -6,6 +6,9 @@ import { createHash } from "node:crypto";
 import type { TurnSpeaker } from "./engines/engine-access.ts";
 import type { RequestAuth } from "./auth/request-auth.ts";
 import type { SessionRecord } from "./auth/sessions.ts";
+import { routineNotice, sessionWritesThrough, withheldNotice, withheldRunMark } from "./routines/routine-origin.ts";
+
+export { routineNotice, sessionWritesThrough, withheldNotice, withheldRunMark };
 
 /** Who a request's turn speaks for (engine access): the signed-in person, or
  * the operator at this computer. A reduced-trust loopback caller (a bot's own

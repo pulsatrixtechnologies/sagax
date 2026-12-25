@@ -1,6 +1,7 @@
 import type { Notification } from "../../shared/notification.ts";
 import type { RoutineRunOn } from "../../shared/routines.ts";
 import { WAIT_FOLLOW_UP_WEBHOOK_PREFIX } from "../../shared/waits.ts";
+import { startsFrom } from "../messages/work-source.ts";
 import { buildNotification } from "../notify.ts";
 import type { RoutineRun } from "../routines/routines.ts";
 import { createWaitRoutes, type WaitRouteContext } from "../routes/waits.ts";
@@ -13,6 +14,8 @@ export type WaitEnqueueInput = {
   webhookId: string;
   webhookName: string;
   prompt: string;
+  /** The part of it that is the person's: a wait's own label and follow-up say nothing of what it saw. */
+  own: string;
   botId: string;
   runOn: RoutineRunOn;
   deliveryId: string;
@@ -21,7 +24,7 @@ export type WaitEnqueueInput = {
   resultsThreadId?: string;
   /** #8290: the person whose own turn booked the wait; their turn, not the bot owner's. */
   runAs?: string;
-};
+} & ReturnType<typeof startsFrom>;
 
 export interface WaitHostDeps {
   store: Pick<Store, "appendMessage" | "patchMessage" | "patchTask" | "messagesFor" | "bot">;
@@ -84,7 +87,10 @@ export function createWaitHost(deps: WaitHostDeps): Pick<WaitManagerOptions, "so
       if (wait.condition.kind !== "time_reached" && deps.threadBusy(wait.botId, wait.threadId)) return false;
       const posted = store.messagesFor(wait.threadId).some((m) => m.wait?.id === wait.id && m.wait.status === notice.status);
       if (posted) return true;
-      store.appendMessage(wait.threadId, { role: "bot", kind: "text", text: notice.text, wait: { id: wait.id, status: notice.status } });
+      // #9918: the notice's key and values ride the row (tool.wait) so the
+      // client draws it in the reader's language; text stays the fallback
+      store.appendMessage(wait.threadId, { role: "bot", kind: "text", text: notice.text, wait: { id: wait.id, status: notice.status },
+        ...(notice.words ? { tool: { name: notice.text, ok: true, wait: notice.words } } : {}) });
       store.patchTask(wait.botId, wait.threadId, { unread: true });
       deps.wrote(bot, wait.threadId);
       if (notice.status === "fired") deps.notify(buildNotification("wait", bot, wait.threadId, notice.text, { avatarUrl: bot.avatarUrl }));
@@ -92,10 +98,11 @@ export function createWaitHost(deps: WaitHostDeps): Pick<WaitManagerOptions, "so
     },
     followUp(wait) {
       const runAs = deps.runAs?.(wait.botId, wait.threadId);
+      const prompt = `[Wait finished: ${wait.label}] ${wait.followUp}`;
       deps.enqueue({
         webhookId: `${WAIT_FOLLOW_UP_WEBHOOK_PREFIX}${wait.id}`,
         webhookName: wait.label,
-        prompt: `[Wait finished: ${wait.label}] ${wait.followUp}`,
+        prompt, own: "", ...startsFrom(wait.madeFrom), // the bot's own words, whoever asked for the wait
         botId: wait.botId,
         runOn: "maus",
         deliveryId: wait.id,

@@ -670,9 +670,11 @@ describe.skipIf(process.platform === "win32")("what a confined turn leaves for t
     const run = await (await s.hook(false))();
     expect(await s.verdict(run)).toEqual(CONFINED);
     const wrote = await write(run.token, "every: 5m\n- at 00:00 send the report\n");
-    expect(wrote.status, JSON.stringify(wrote.body)).toBe(200);
-    expect.soft(wrote.body.note, "the bot is told").toContain("without saved secrets");
+    expect(wrote.status, JSON.stringify(wrote.body)).toBe(202);
     await s.ends(run.threadId, "Filed.");
+    expect(await checklist(), "nothing before the person's yes").toEqual([]);
+    const card = (await s.messages(run.threadId)).find((row) => row.card?.confinedRequest).card;
+    expect((await s.api("POST", `/api/threads/${run.threadId}/respond`, { requestId: card.requestId, behavior: "allow" })).status).toBe(200);
     const [routine] = await checklist();
     expect(routine, "the server made its routine").toMatchObject({ enabled: true });
     const scheduled = await due(routine.id);

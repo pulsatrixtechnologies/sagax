@@ -1535,6 +1535,10 @@ class Session(
         card: OptionCard,
         choice: String,
         rememberingPermission: Boolean = true,
+        /** The whole request was on the screen that answers. */
+        read: Boolean = false,
+        /** The card's text was all drawn there, or in a block that scrolls. */
+        whole: Boolean = false,
     ) {
         val requestId = card.requestId ?: return
         if (
@@ -1549,7 +1553,8 @@ class Session(
             requestId = requestId,
             choice = choice,
             isPermission = card.isPermission,
-            reviewedSha256 = card.skillRequest?.reviewedSha256,
+            reviewedSha256 = card.skillRequest?.reviewedSha256 ?: card.reviewPrint.takeIf { read },
+            shown = card.wholeText.takeIf { whole },
         )
     }
 
@@ -1559,6 +1564,7 @@ class Session(
         choice: String,
         isPermission: Boolean,
         reviewedSha256: String? = null,
+        shown: Int? = null,
     ) {
         perform {
             val behavior = OptionCard.responseBehavior(choice, isPermission)
@@ -1568,6 +1574,7 @@ class Session(
                 behavior = behavior,
                 message = choice.takeIf { behavior == "answer" },
                 reviewedSha256 = reviewedSha256.takeIf { behavior == "allow" },
+                shown = shown.takeIf { behavior == "allow" },
             )
         }
     }

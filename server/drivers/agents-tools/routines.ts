@@ -57,6 +57,12 @@ export const DEF_EVENT_SUBSCRIPTIONS = {
     },
   };
 
+/** The card the owner answers by hand: only a routine confirmed that way uses the bot's saved logins and keys on an email's run (server/routines/routine-origin.ts). */
+const OWNER_CONFIRMS = {
+  type: "boolean",
+  description: "true: owner confirms a card; email-woken runs then keep saved logins and keys.",
+} as const;
+
 export const DEF_PROPOSE_ROUTINE = {
     name: "propose_routine",
     description:
@@ -98,6 +104,7 @@ export const DEF_PROPOSE_ROUTINE = {
             "ANOTHER bot in your section only: its id from list_bots; the routine belongs to it and runs with its permissions. Omit for yourself.",
         },
         quote: PERSON_QUOTE,
+        owner_confirms: OWNER_CONFIRMS,
       },
       required: ["name", "instructions"],
     },
@@ -160,6 +167,7 @@ export const DEF_PROPOSE_ROUTINE_ACTION = {
           description: "update only: the fields to change.",
         },
         quote: PERSON_QUOTE,
+        owner_confirms: OWNER_CONFIRMS,
       },
       required: ["routine_id", "action"],
     },
@@ -247,6 +255,7 @@ export async function callRoutinesTool(name: string, args: Json, context: ToolCa
         // JSON.stringify drops the key entirely when no target was named
         forBotId: forBotId || undefined,
         ...(typeof args.quote === "string" ? { quote: args.quote } : {}),
+        ...(args.owner_confirms === true ? { ownerConfirms: true } : {}),
       }),
     });
     return confirmationResult(r, `the new routine “${routine.name}”`);
@@ -266,6 +275,7 @@ export async function callRoutinesTool(name: string, args: Json, context: ToolCa
       // JSON.stringify drops the key entirely when no target was named
       ...(forBotId ? { forBotId } : {}),
       ...(typeof args.quote === "string" ? { quote: args.quote } : {}),
+      ...(args.owner_confirms === true ? { ownerConfirms: true } : {}),
     };
     if (action === "update") {
       if (!jsonRecord(args.changes)) {

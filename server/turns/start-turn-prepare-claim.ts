@@ -4,6 +4,7 @@ import type { Message } from "../store.ts";
 import { randomUUID } from "node:crypto";
 import type { StartTurnHost } from "./start-turn-types.ts";
 import { notePersonWrote } from "../team-work/person-note.ts";
+import { routineTurnOrigins } from "../routines/routine-origin.ts";
 import type { TurnState, PrepareResult } from "./start-turn-state.ts";
 
 export function createPrepareClaimStartTurn(host: StartTurnHost) {
@@ -88,7 +89,7 @@ export function createPrepareClaimStartTurn(host: StartTurnHost) {
       if (!state.userMessage.relayed) {
         store.setTaskAskedAt(state.bot.id, state.threadId, state.userMessage.at);
         // #3461: the bot that opened this thread is told what the person wrote
-        notePersonWrote({ botId: state.bot.id, threadId: state.threadId, text: state.userMessage.text ?? "", at: state.userMessage.at });
+        if (!state.userMessage.unproven) notePersonWrote({ botId: state.bot.id, threadId: state.threadId, text: state.userMessage.text ?? "", at: state.userMessage.at });
       }
       // A background thread the server archived on its own is the person's
       // again once they write in it (server/threads/background-sweep.ts).
@@ -120,9 +121,15 @@ export function createPrepareClaimStartTurn(host: StartTurnHost) {
   }
   // Guest-driven for as long as it runs, wherever it runs (cloudGuestDriven).
   if (state.guestConfined) guestDrivenTurns.set(state.threadId, state.dispatchClaimId);
+  if (state.unprovenBy) host.unprovenTurns?.set(state.threadId, { generation: state.dispatchClaimId, source: state.unprovenBy });
   state.resourceOwner= { threadId: state.threadId, generation: state.dispatchClaimId };
   turnResourceOwners.set(state.threadId, state.resourceOwner);
   directTurnGenerationByThread.set(state.threadId, state.dispatchClaimId);
+  // The run whose trigger started this very turn (server/routines/routine-origin.ts):
+  // never a card's continuation, a warm-up, or a turn that names no run.
+  if (!state.warmOnly && !state.opts?.cardContinuation && typeof state.opts?.routineTriggerRunId === "string") {
+    routineTurnOrigins.record(state.dispatchClaimId, { runId: state.opts.routineTriggerRunId, botId: state.bot.id, threadId: state.threadId });
+  }
   state.requestMessageId = state.opts?.cardContinuation ? state.opts.requestMessageId : state.userMessage.id;
   const previousRequest = directRequestOwners.get(state.threadId);
   // This request replaces the thread's last one, which may have finished a

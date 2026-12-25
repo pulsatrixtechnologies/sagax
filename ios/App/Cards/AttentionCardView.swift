@@ -48,7 +48,7 @@ struct AttentionCardView: View {
     private var origin: String {
         if let routine = card.routineName, !routine.isEmpty { return String(localized: "From the routine \(routine)") }
         if let opener = card.openedBy { return String(localized: "From work \(opener.name) handed over") }
-        return String(localized: "From \(card.threadTitle ?? card.botName)")
+        return String(localized: "From \(card.threadTitle.map(ThreadTitle.shown) ?? card.botName)")
     }
 
     var body: some View {

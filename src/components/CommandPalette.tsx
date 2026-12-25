@@ -22,7 +22,6 @@ import {
   Puzzle,
   ScrollText,
   Search,
-  SearchX,
   Settings,
   SlidersHorizontal,
   SquarePen,
@@ -39,6 +38,10 @@ import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { isPaletteToggle } from "@/lib/layout-chords";
 import { useInterfaceLayout } from "@/lib/interface-layout";
+import { useModalDialog } from "@/hooks/use-modal-dialog";
+import { usePiecePosition } from "./ui-customize/UiCustomizeMode";
+import { filteredSections, messageTitle, SearchFilters, SearchDate, SearchPreview, type Filter } from "./CommandPalette.tsx-parts/SearchFilters";
+import { PaletteEmpty } from "./CommandPalette.tsx-parts/PaletteEmpty";
 import { usePaletteTranscriptSearch } from "@/components/CommandPalette.tsx-parts/usePaletteTranscriptSearch";
 import { landOnSearchHit } from "@/lib/focus-message";
 import { navigate } from "@/lib/view-transitions";
@@ -51,6 +54,7 @@ import { openArtifact } from "@/lib/artifact-events";
 import { viewerActorId, viewerCanCreateBots } from "@/lib/viewer";
 import { requestBotHistory } from "@/lib/panel-visibility";
 import { readableError } from "@/lib/plain-error";
+import { hitPlace, type SearchHit } from "@/lib/search-hit";
 import { peopleDmPeer, personInitials } from "@/lib/people-dm";
 import { useOrgPeople } from "@/lib/perspicax-org";
 import {
@@ -96,6 +100,7 @@ const ICONS: Record<PaletteAction["kind"], LucideIcon> = {
 };
 
 const AVATAR = 28;
+const NO_DIALOG: { current: HTMLElement | null } = { current: null };
 
 function focusComposer(): void {
   requestAnimationFrame(() => document.querySelector<HTMLTextAreaElement>('[data-tour="composer"] textarea')?.focus());
@@ -136,24 +141,69 @@ function RoomLeading({
   viewerId,
   people,
   bots,
+  size = AVATAR,
 }: {
   group: Group;
   viewerId: string;
   people: ReturnType<typeof useOrgPeople>;
   bots: Bot[];
+  size?: number;
 }) {
   const peer = peopleDmPeer(group, viewerId, people);
   if (peer) {
-    return <PersonAvatar avatarUrl={peer.avatarUrl} initials={peer.initials} size={AVATAR} />;
+    return <PersonAvatar avatarUrl={peer.avatarUrl} initials={peer.initials} size={size} />;
   }
   const members = group.memberIds
     .map((id) => bots.find((bot) => bot.id === id))
     .filter((bot): bot is Bot => Boolean(bot));
   // M-20261207-033: the group's own picture first, drawn by the group's avatar
   if (members.length > 0 || groupPictureUrl(group)) {
-    return <GroupAvatarStack members={members} size={AVATAR} picture={group.avatarUrl} />;
+    return <GroupAvatarStack members={members} size={size} picture={group.avatarUrl} />;
   }
-  return <InitialsAvatar initials={personInitials(group.name)} size={AVATAR} />;
+  return <InitialsAvatar initials={personInitials(group.name)} size={size} />;
+}
+
+function MessageResult({ hit }: { hit: SearchHit }) {
+  return <>
+    <span className="flex items-center gap-2 truncate text-[13px] font-medium text-ink">
+      <IconChip icon={MessageSquare} />
+      {hitPlace(hit)}
+      {hit.task ? <span className="font-normal text-ink-secondary"> · {hit.task}</span> : null}
+    </span>
+    <span className="line-clamp-2 pl-10 text-[12.5px] text-ink-secondary">
+      {hit.snippet.slice(0, hit.matchStart)}
+      <mark className="rounded-sm bg-accent/25 px-0.5 text-ink">
+        {hit.snippet.slice(hit.matchStart, hit.matchStart + hit.matchLength)}
+      </mark>
+      {hit.snippet.slice(hit.matchStart + hit.matchLength)}
+    </span>
+  </>;
+}
+
+function leading(item: PaletteItem, viewerId: string, orgPeople: ReturnType<typeof useOrgPeople>, bots: Bot[], groups?: Group[], size = AVATAR) {
+  if (groups && item.action.kind === "message") {
+    const { botId, groupId } = item.action.hit;
+    const bot = bots.find(candidate => candidate.id === botId);
+    if (bot) return <BotAvatar bot={bot} size={size} animated={false} motion="none" />;
+    const group = groups.find(candidate => candidate.id === groupId);
+    if (group) return <RoomLeading group={group} viewerId={viewerId} people={orgPeople} bots={bots} size={size} />;
+  }
+  const Icon = ICONS[item.action.kind];
+  // Recent rows keep the bot's or conversation's own avatar (not a generic chip).
+  if (item.action.kind === "bot") {
+    return <BotAvatar bot={item.action.bot} size={AVATAR} animated={false} motion="none" />;
+  }
+  if (item.action.kind === "room") {
+    return (
+      <RoomLeading
+        group={item.action.group}
+        viewerId={viewerId}
+        people={orgPeople}
+        bots={bots}
+      />
+    );
+  }
+  return <IconChip icon={Icon} />;
 }
 
 export function CommandPalette({
@@ -164,13 +214,22 @@ export function CommandPalette({
   /** ⌘N's "new conversation" picker lives in App.tsx. */
   onNewConversation?: () => void;
 }) {
-  const state = useStoreFields("config", "activeView", "groups", "selectedId", "bots");
+  const state = useStoreFields("config", "activeView", "groups", "selectedId", "bots", "routines");
   const dispatch = useStoreDispatch();
   const showThreads = useShowThreads();
   const advanced = useAdvancedMode();
   const orgPeople = useOrgPeople();
   const viewerId = viewerActorId(state.config);
-  const split = useInterfaceLayout().search === "split";
+  const layout = useInterfaceLayout();
+  const split = layout.search === "split";
+  const filterPosition = usePiecePosition("searchFilters");
+  const filters = filterPosition !== "hidden" && split;
+  const tiles = usePiecePosition("searchTiles");
+  const dates = usePiecePosition("searchDates");
+  const [filter, setFilter] = useState<Filter>("all");
+  // hidden filters narrow nothing; they never change what the search finds
+  const category = filters ? filter : "all";
+  const input = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [scope, setScope] = useState<PaletteScope>("all");
   const scopeNow = useRef<PaletteScope>("all");
@@ -180,6 +239,10 @@ export function CommandPalette({
   const [cursor, setCursor] = useState(0);
   const selectedRef = useRef<HTMLButtonElement>(null);
   const searchOrigin = useRef<HTMLElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  // the split search keeps Tab inside and hears Escape from anywhere in it;
+  // the other layouts hand the hook nothing and keep their keyboard
+  useModalDialog(open && split ? dialogRef : NO_DIALOG, () => setOpen(false));
 
   // The chord fires from anywhere: Shell's app-wide shortcuts (⌘N, ⌘1 to ⌘9)
   // set the precedent of not guarding against focused inputs, and a
@@ -214,6 +277,7 @@ export function CommandPalette({
     // the transcript search resets itself when the palette closes or the
     // scope changes (its effect watches open, q and scope)
     if (!open) return;
+    setFilter("all");
     setQuery("");
     setCursor(0);
     setRecents(loadPaletteRecents());
@@ -235,7 +299,7 @@ export function CommandPalette({
   const q = query.trim().toLowerCase();
 
   // transcript hits, older-messages cursor and searchOlder live in the part hook
-  const { messageHits, older, searching, searchOlder } = usePaletteTranscriptSearch(open, q, scope);
+  const { messageHits, older, searching, searchOlder } = usePaletteTranscriptSearch(open && (category === "all" || category === "messages"), q, scope);
 
   useEffect(() => setCursor(0), [q]);
 
@@ -252,7 +316,7 @@ export function CommandPalette({
   // Favorites of every bot, fetched while the palette is open.
   const { artifacts } = useAllArtifacts(open);
 
-  const sections = useMemo(
+  const baseSections = useMemo(
     () =>
       open
         ? buildPaletteSections({
@@ -277,6 +341,10 @@ export function CommandPalette({
         : [],
     [open, state.bots, state.groups, artifacts, query, q, messageHits, recents, isMac, advanced, selectedBot, goalGroup, scope, split, older, searching],
   );
+
+  const sections = useMemo(() => split && open && scope === "all"
+    ? filteredSections(baseSections, category, q, state.bots, state.groups, state.routines)
+    : baseSections, [baseSections, split, category, open, scope, q, state.bots, state.groups, state.routines]);
 
   if (!open) return null;
 
@@ -314,7 +382,7 @@ export function CommandPalette({
         dispatch({ type: "openBotWizard" });
         return;
       case "routines":
-        dispatch({ type: "showRoutines" });
+        dispatch(action.routineId ? { type: "showRoutines", routineId: action.routineId, botId: action.botId } : { type: "showRoutines" });
         return;
       case "teamMap":
         dispatch({ type: "showTeamMap" });
@@ -364,10 +432,12 @@ export function CommandPalette({
   const activate = (item: PaletteItem) => {
     // going on into older messages keeps the palette open, on the same rows
     if (item.action.kind === "olderMessages") {
+      // its row leaves the list while it searches: keep the focus in the dialog
+      input.current?.focus();
       void run(item.action);
       return;
     }
-    setRecents(rememberPaletteRecent(item.id));
+    if (!item.id.startsWith("file:") && !item.id.startsWith("routine:")) setRecents(rememberPaletteRecent(item.id));
     setOpen(false);
     void run(item.action);
   };
@@ -378,6 +448,8 @@ export function CommandPalette({
       // shield the window listeners other modals hang their own Esc on
       e.stopPropagation();
       setOpen(false);
+    } else if (split && e.target !== input.current) {
+      return;
     } else if (e.key === "ArrowDown") {
       e.preventDefault();
       setCursor(entries.length ? (selected + 1) % entries.length : 0);
@@ -391,28 +463,18 @@ export function CommandPalette({
     }
   };
 
-  const leading = (item: PaletteItem) => {
-    const Icon = ICONS[item.action.kind];
-    // Recent rows keep the bot's or conversation's own avatar (not a generic chip).
-    if (item.action.kind === "bot") {
-      return <BotAvatar bot={item.action.bot} size={AVATAR} animated={false} motion="none" />;
-    }
-    if (item.action.kind === "room") {
-      return (
-        <RoomLeading
-          group={item.action.group}
-          viewerId={viewerId}
-          people={orgPeople}
-          bots={state.bots}
-        />
-      );
-    }
-    return <IconChip icon={Icon} />;
-  };
-
   const row = (item: PaletteItem, index: number, recent: boolean) => {
     const hit = item.action.kind === "message" ? item.action.hit : null;
+    const action = item.action;
+    const at = !split || dates === "hidden" ? undefined : action.kind === "message" ? action.hit.at
+      : action.kind === "bot" ? action.bot.messages.at(-1)?.at
+      : action.kind === "room" ? action.group.messages.at(-1)?.at
+      : action.kind === "artifact" ? artifacts?.find(file => file.id === action.artifactId)?.updatedAt
+      : action.kind === "routines" ? action.at : undefined;
     const label = recent ? paletteCategoryLabel(item) : item.label;
+    // A message hit of the split search: the mascot alone fills the tile's
+    // slot and a sent message names the bot's role (reference).
+    const mascot = hit !== null && item.group === "messages";
     // Bots: name + role. Actions: title + where it acts. Recent keeps the
     // "Category: Command" line alone with the entity's own avatar.
     const stackDetail = !recent && item.detail ? item.detail : undefined;
@@ -434,30 +496,29 @@ export function CommandPalette({
         onMouseMove={() => setCursor(index)}
         className={cn(
           "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left",
-          hit && "flex-col items-stretch gap-0.5",
+          hit && !split && "flex-col items-stretch gap-0.5",
           // raised-hover contrasts with card on every skin (raised equals card
           // on the two default skins, so a raised band was invisible)
           index === selected ? "bg-raised-hover" : "hover:bg-raised-hover/50",
         )}
       >
-        {hit ? (
+        {split ? (
           <>
-            <span className="flex items-center gap-2 truncate text-[13px] font-medium text-ink">
-              <IconChip icon={MessageSquare} />
-              {hit.name}
-              {hit.task ? <span className="font-normal text-ink-secondary"> · {hit.task}</span> : null}
+            {dates === "start" && <SearchDate at={at} />}
+            {/* a mascot is a drawing of its own: hundreds of rows only pay for those on screen */}
+            {tiles !== "hidden" && <span className={cn(tiles === "end" && "order-1", "flex size-[47px] shrink-0 items-center justify-center rounded-xl [content-visibility:auto] [overflow-clip-margin:16px] [&_[data-palette-icon-chip]]:bg-transparent [&_[data-palette-icon-chip]_svg]:size-5", !mascot && "bg-ink/[0.08]")}>{leading(item, viewerId, orgPeople, state.bots, state.groups, mascot ? 47 : AVATAR)}</span>}
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-[14px] font-medium text-ink">{mascot ? messageTitle(hit, state.bots.find(bot => bot.id === hit.botId)?.title) : label}</span>
+              <span className="truncate text-[13px] text-ink-secondary">{hit && item.group === "messages" ? <SearchPreview hit={hit} /> : item.detail}</span>
             </span>
-            <span className="line-clamp-2 pl-10 text-[12.5px] text-ink-secondary">
-              {hit.snippet.slice(0, hit.matchStart)}
-              <mark className="rounded-sm bg-accent/25 px-0.5 text-ink">
-                {hit.snippet.slice(hit.matchStart, hit.matchStart + hit.matchLength)}
-              </mark>
-              {hit.snippet.slice(hit.matchStart + hit.matchLength)}
-            </span>
+            {dates === "end" && <SearchDate at={at} />}
+            {item.shortcut && <Keys keys={item.shortcut} />}
           </>
+        ) : hit ? (
+          <MessageResult hit={hit} />
         ) : (
           <>
-            {leading(item)}
+            {leading(item, viewerId, orgPeople, state.bots)}
             {stacked ? (
               <span
                 data-palette-row-stack={item.action.kind === "bot" ? "bot" : "action"}
@@ -481,21 +542,24 @@ export function CommandPalette({
   let index = 0;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-6 pt-[14vh]"
+      className={cn("fixed inset-0 z-50 flex items-start justify-center bg-black/50 p-6 pt-[14vh]", split && "max-sm:items-end max-sm:p-3")}
       onMouseDown={(e) => e.target === e.currentTarget && setOpen(false)}
       onKeyDown={onKeyDown}
     >
       <div
+        ref={dialogRef}
+        tabIndex={split ? -1 : undefined}
         role="dialog"
         aria-modal="true"
         aria-label={t(scope === "bots" ? "palette.bots.aria" : "palette.aria")}
         data-command-palette=""
         data-palette-scope={scope}
-        className="flex max-h-[min(560px,78vh)] w-full max-w-[640px] flex-col overflow-hidden rounded-2xl border border-hairline/50 bg-card shadow-2xl shadow-black/60"
+        className={cn("flex max-h-[min(560px,78vh)] w-full max-w-[640px] flex-col overflow-hidden rounded-2xl border border-hairline/50 bg-card shadow-2xl shadow-black/60", split && "outline-none max-sm:max-h-full")}
       >
-        <div className="flex items-center gap-3 border-b border-hairline/40 px-5 py-4">
+        <div className={cn("flex items-center gap-3 border-hairline/40 px-5 py-4", split ? "order-last border-t" : "border-b")}>
           <Search size={20} className="shrink-0 text-ink-secondary" aria-hidden="true" />
           <input
+            ref={input}
             autoFocus
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -506,24 +570,17 @@ export function CommandPalette({
             className="w-full bg-transparent text-[16px] leading-6 text-ink placeholder:text-ink-secondary focus:outline-none"
           />
         </div>
+        {filters && scope === "all" && <SearchFilters bottom={filterPosition === "end"} value={filter} onChange={next => {
+          setFilter(next);
+          setCursor(0);
+          input.current?.focus();
+        }} />}
         <div id="command-palette-list" role="listbox" aria-label={t(scope === "bots" ? "palette.bots.aria" : "palette.aria")} className="min-h-0 flex-1 overflow-y-auto p-2 pb-3">
           {entries.length === 0 && (
-            <div className="flex flex-col items-center gap-1.5 px-3 py-8 text-center">
-              {q && searching ? (
-                <span className="text-[13px] text-ink-secondary">{t("palette.searching")}</span>
-              ) : (
-                <>
-                  <SearchX size={20} className="text-ink-secondary" aria-hidden="true" />
-                  <span className="text-[13px] text-ink">
-                    {q ? t("palette.empty.query", { query: query.trim() }) : t("palette.empty.none")}
-                  </span>
-                  {q && scope !== "bots" && <span className="text-[12px] text-ink-secondary">{t("palette.empty.hint")}</span>}
-                </>
-              )}
-            </div>
+            <PaletteEmpty query={query} searching={searching} hint={scope !== "bots" && category === "all"} />
           )}
           {sections.map((section, sectionIndex) => (
-            <div key={section.group} role="group" aria-label={section.label}>
+            <div key={`${section.group}:${section.label}`} role="group" aria-label={section.label}>
               <div
                 className={cn(
                   // sentence-case section labels (reference); no uppercase

@@ -7,6 +7,7 @@
 import type { Message } from "../store.ts";
 import type { VoiceCallMeta } from "../voice/voice-call-prompt.ts";
 import { newEventId } from "../contracts.ts";
+import { writtenOf, type Declared } from "../messages/written-by.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { attachmentsInText } from "../models/model-auto.ts";
 import { notePersonWrote } from "../team-work/person-note.ts";
@@ -51,7 +52,7 @@ const OTHER_SEND_WAIT_MS = 5_000;
 /** How long a line given back waits for a turn another path is ending. */
 const GIVE_BACK_IDLE_WAIT_MS = 10_000;
 
-export interface CallBrainSend {
+export interface CallBrainSend extends Declared {
   botId: string;
   threadId: string;
   text: string;
@@ -143,7 +144,7 @@ export function createStartCallBrainTurn(getHost: () => Host) {
     if (read && callLineIsHeavy(undefined, read)) {
       const beside: Receipt | null = await host.startParallelTask({
         botId, threadId, text, sendId: input.sendId, sender: input.sender, trigger: input.trigger, speaker: input.speaker,
-        voiceCall: input.voiceCall, besideCall: true, auth: input.auth, ...(input.principalId ? { principalId: input.principalId } : {}),
+        voiceCall: input.voiceCall, besideCall: true, auth: input.auth, ...writtenOf(input), ...(input.principalId ? { principalId: input.principalId } : {}),
       }).catch(() => null);
       if (beside) return beside;
       stopCallBrainTurn(host, botId, threadId, await callBrainTurns.settle(threadId, OTHER_SEND_WAIT_MS));
@@ -166,7 +167,7 @@ export function createStartCallBrainTurn(getHost: () => Host) {
       // Admission owns the transcript and sendId. A refusal must be retryable.
       const message = await host.startTurn(botId, text, {
         threadId, sendId: input.sendId, sender: input.sender, trigger: input.trigger, speaker: input.speaker,
-        voiceCall: input.voiceCall, callBrainFallback: true,
+        voiceCall: input.voiceCall, callBrainFallback: true, ...writtenOf(input),
       });
       if (!message) throw Object.assign(new Error("Call turn was not admitted"), { status: 409 });
       return { ok: true, threadId, message };
@@ -176,6 +177,7 @@ export function createStartCallBrainTurn(getHost: () => Host) {
       ...(input.sendId ? { sendId: input.sendId } : {}),
       ...(input.sender ? { sender: input.sender } : {}),
       voiceCall: input.voiceCall,
+      ...writtenOf(input),
     });
     // what startTurn writes for a person's own line
     host.store.setTaskAskedAt(botId, threadId, userMessage.at);

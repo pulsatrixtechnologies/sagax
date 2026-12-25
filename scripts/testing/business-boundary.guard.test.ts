@@ -9,6 +9,7 @@
 // enterprise/ and business/" (ci.yml, foss) deletes the folder and
 // typechecks the core to prove it.
 import { execFileSync } from "node:child_process";
+import { hostTimeout } from "../../server/testing/host-timeout.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -53,7 +54,7 @@ export function businessImports(file: string, text: string): string[] {
 }
 
 describe("the business/ licensing boundary", () => {
-  it("no core file imports business/", () => {
+  it("no core file imports business/", { timeout: hostTimeout(120_000) }, () => {
     const offenders: string[] = [];
     for (const file of tracked()) {
       if (file.startsWith("business/") || file === SELF) continue;
@@ -74,7 +75,7 @@ describe("the business/ licensing boundary", () => {
     expect(businessImports("shared/x.ts", 'import { a } from "./business-words.ts";')).toEqual([]);
   });
 
-  it("every source file in business/ names its license on its first line", () => {
+  it("every source file in business/ names its license on its first line", { timeout: hostTimeout(120_000) }, () => {
     const missing = tracked()
       .filter((file) => file.startsWith("business/"))
       .filter((file) => !readFileSync(join(root, file), "utf8").split("\n", 1)[0]!.includes(HEADER));

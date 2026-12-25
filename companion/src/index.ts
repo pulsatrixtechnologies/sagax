@@ -185,6 +185,7 @@ const proxy = createProxyHandler({
     // list has to be right.
     hosts: () => hostCandidates(),
     endpoints: () => companionEndpointCandidates(COMPANION_PORT, undefined, undefined, hostedUrl),
+    secretPublicKey: () => SECRET_PUBLIC_KEY,
     connected: connectedDevices.open,
   });
 const companion = createServer(proxy);

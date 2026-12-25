@@ -10,6 +10,7 @@ import { misuseRefusal } from "../safety/misuse-guardrails.ts";
 import { boundToolResult, readOnHint, type BoundToolTextOptions } from "../tools/tool-output-bound.ts";
 import type { InternalRouteContext } from "./internal-route.ts";
 import { PASS } from "./table.ts";
+import { runWithProjectFolder } from "./internal-environments-project-folder.ts";
 import { lentComputers, machineList, type InternalEnvironmentsDeps } from "./internal-environments-handlers.ts";
 
 type EnvironmentAnswer = typeof PASS | Promise<void>;
@@ -28,6 +29,16 @@ export function copyProgressPatch(
     return { id: row.id, tool: { ...row.tool, step: { key: "writeFile", detail } } };
   }
   return null;
+}
+
+/** A listing's sizes and dates serve the project folder, not the bot. */
+function withoutStats(operation: { action: string }, result: unknown): unknown {
+  const answer = result as { isError?: boolean; content?: Array<{ type?: string; text?: string }> } | null;
+  if (operation.action !== "list_files" || answer?.isError || typeof answer?.content?.[0]?.text !== "string") return result;
+  try {
+    const { stats: _stats, ...listed } = JSON.parse(answer.content[0].text) as Record<string, unknown>;
+    return { ...answer, content: [{ ...answer.content[0], text: JSON.stringify(listed) }, ...answer.content.slice(1)] };
+  } catch { return result; }
 }
 
 function boundSharedComputerResult(
@@ -74,6 +85,43 @@ const copyEndpoint = z.object({
 }).strict();
 const copyBody = z.object({ from: copyEndpoint, to: copyEndpoint }).strict();
 
+/** The safety hold on a file path, the same one for a copy between computers
+ * and for a project folder that follows a bot. */
+function fileHold(deps: InternalEnvironmentsDeps, capability: InternalRouteContext["capability"], principal: string | null, tool: string) {
+  const actor = {
+    ...deps.misuseActor(principal),
+    surface: "file" as const,
+    botId: capability.botId,
+    threadId: capability.threadId,
+    tool,
+  };
+  const who = deps.safetyPrincipal(capability.threadId);
+  return async (text: string) => {
+    const misuse = deps.misuseRefusal(text, actor);
+    if (misuse) return misuse;
+    // full-access: safety-review
+    const held = await deps.safetyToolHold({
+      text,
+      surface: "file",
+      tool,
+      known: true,
+      triage: who.triage || actor.triage,
+      threadId: capability.threadId,
+      botId: capability.botId,
+      review: deps.safetyReviewer(capability.botId),
+    });
+    return held ? { status: 403, message: held, code: "safety_blocked" as const } : null;
+  };
+}
+
+/** One operation on the person's computer, whichever kind of server this is. */
+function computerRequest(deps: InternalEnvironmentsDeps, capability: InternalRouteContext["capability"], principal: string | null, active: () => boolean): CopyComputerRequest {
+  const perspicax = deps.isPerspicax() ? deps.userComputerSpeaking(principal, capability) : null;
+  return perspicax
+    ? operation => deps.userComputersRequest(perspicax.speaker, operation, active, perspicax.context)
+    : operation => deps.sharedComputersRequest(operation, principal, active);
+}
+
 export function routeCopyBetweenComputers(deps: InternalEnvironmentsDeps, ctx: InternalRouteContext): EnvironmentAnswer {
   const { path, method } = ctx;
   if (!(method === "POST" && path === "/api/internal/copy-between-computers" && deps.lendingEnabled())) return PASS;
@@ -90,38 +138,12 @@ async function handleCopyBetweenComputers(deps: InternalEnvironmentsDeps, ctx: I
   }
   const principal = deps.sharedComputerPrincipal(capability);
   const active = () => deps.lendingEnabled() && deps.isActive(capability);
-  const actor = {
-    ...deps.misuseActor(principal),
-    surface: "file" as const,
-    botId: capability.botId,
-    threadId: capability.threadId,
-    tool: "copy_between_computers",
-  };
-  const who = deps.safetyPrincipal(capability.threadId);
-  const hold = async (text: string) => {
-    const misuse = deps.misuseRefusal(text, actor);
-    if (misuse) return misuse;
-    // full-access: safety-review
-    const held = await deps.safetyToolHold({
-      text,
-      surface: "file",
-      tool: "copy_between_computers",
-      known: true,
-      triage: who.triage || actor.triage,
-      threadId: capability.threadId,
-      botId: capability.botId,
-      review: deps.safetyReviewer(capability.botId),
-    });
-    return held ? { status: 403, message: held, code: "safety_blocked" as const } : null;
-  };
+  const hold = fileHold(deps, capability, principal, "copy_between_computers");
   const paths = [from.path, to.path].join("\n");
   const misuse = await hold(paths);
   if (misuse) return json(res, misuse.status, { error: misuse.message, code: misuse.code });
   const seen = new Set<string>([paths]);
-  const perspicax = deps.isPerspicax() ? deps.userComputerSpeaking(principal, capability) : null;
-  const request: CopyComputerRequest = perspicax
-    ? operation => deps.userComputersRequest(perspicax.speaker, operation, active, perspicax.context)
-    : operation => deps.sharedComputersRequest(operation, principal, active);
+  const request = computerRequest(deps, capability, principal, active);
   try {
     return json(res, 200, { result: await copyBetweenComputers({
       request, from, to, active,
@@ -226,21 +248,30 @@ async function handleSharedComputersPost(deps: InternalEnvironmentsDeps, ctx: In
   });
   if (terminalHeld) return json(res, 403, { error: terminalHeld, code: "safety_blocked" });
   const holdCut: BoundToolTextOptions["hold"] = (full) => deps.saveToolResult(capability, full, true);
-  if (deps.isPerspicax()) {
-    const { speaker: computerSpeaker, context: computerContext } = deps.userComputerSpeaking(principal, capability);
+  const request = computerRequest(deps, capability, principal, active);
+  // The bot's own action: on an organization server, as the proven speaker.
+  const perspicax = deps.isPerspicax() ? deps.userComputerSpeaking(principal, capability) : null;
+  const computerSpeaker = perspicax?.speaker;
+  const computerContext = perspicax?.context;
+  const own = () => perspicax
+    ? deps.userComputersRequest(computerSpeaker, parsed.data, active, computerContext)
+    : deps.sharedComputersRequest(parsed.data, principal, active);
+  const hold = fileHold(deps, capability, principal, "shared_computer");
+  const operation = parsed.data;
+  try {
     return json(res, 200, {
-      result: boundSharedComputerResult(
-        parsed.data,
-        await deps.userComputersRequest(computerSpeaker, parsed.data, active, computerContext),
-        holdCut,
-      ),
+      result: await runWithProjectFolder(deps, capability, {
+        principal, operation, request, active,
+        beforeWrite: async (path) => {
+          const refused = await hold(path);
+          if (refused) throw Object.assign(new Error(refused.message), { status: refused.status, code: refused.code });
+        },
+        run: async () => boundSharedComputerResult(operation, withoutStats(operation, await own()), holdCut),
+      }),
     });
+  } catch (error) {
+    const failure = error as { status?: number; message: string };
+    if (operation.action !== "project_folder" || !failure.status) throw error;
+    return json(res, failure.status, { error: failure.message });
   }
-  return json(res, 200, {
-    result: boundSharedComputerResult(
-      parsed.data,
-      await deps.sharedComputersRequest(parsed.data, principal, active),
-      holdCut,
-    ),
-  });
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { discoverMcpAuth, isAllowedAuthUrl, resourceMetadataUrl } from "./mcp-oauth-discovery.ts";
+import { discoveredAuth, discoverMcpAuth, isAllowedAuthUrl, resourceMetadataUrl } from "./mcp-oauth-discovery.ts";
 
 const AS = {
   issuer: "https://auth.example.com",
@@ -67,6 +67,15 @@ describe("discoverMcpAuth", () => {
       resource: "https://mcp.example.com/mcp",
       source: "protected-resource",
     });
+  });
+
+  it.each([[true, true], [false, undefined], ["true", undefined], [undefined, undefined]])("reads client identity support written %s as %s", async (supported, expected) => {
+    const { impl } = stubFetch({
+      "https://mcp.example.com/.well-known/oauth-protected-resource/mcp": { authorization_servers: ["https://auth.example.com"] },
+      "https://auth.example.com/.well-known/oauth-authorization-server": { ...AS, client_id_metadata_document_supported: supported },
+    });
+    const meta = await discoverMcpAuth("https://mcp.example.com/mcp", null, { fetch: impl });
+    expect(discoveredAuth(meta!).clientIdMetadata).toBe(expected);
   });
 
   it("falls back to the well-known protected-resource path, then the origin", async () => {

@@ -15,13 +15,14 @@ export type LiveCardKind = "approval" | "review" | "question";
  * meeting to join) too: the spoken answer goes to that proposal, and a card
  * the person protects with a security key is still answered on screen
  * (respondToCard asks the step-up gate first).
- * "review": a skill to enable or update, whose whole content is reviewed on
+ * "review": a skill to enable or update, or what a turn from an email wants
+ * to write or install, whose whole content is reviewed on
  * screen (its Allow carries the digest of what the person read).
  * "question": a provider question. An expired proposal is settled: nothing
  * can answer it any more. */
 export function liveCardKind(card: OptionCardData | undefined): LiveCardKind | null {
   if (!card?.requestId || card.answered || card.dismissed || card.expired) return null;
-  if (card.skillRequest) return "review";
+  if (card.skillRequest || card.confinedRequest) return "review";
   if (liveProposal(card)) return "approval";
   return card.tool ? "approval" : "question";
 }

@@ -28,7 +28,7 @@ export const policyKey = (p: { method: string; kind: string; route: string }): s
 const plain = (route: string) => route.replace(/\\\//g, "/").replace(/\\(.)/g, "$1");
 const ADMIN_AREA = /^\^?\/api\/(org|admin|business|billing|usage|license|fleet|operator|engines|providers|keys|sso|scim|audit)(\b|[-/])/;
 const ADMIN_PART = /\/(admin|billing|rights|roles|members|invites?|secrets?|keys?|tokens?|credentials?|wipe|reset|purge|export|import|transfer|owner)(\b|\/|\$|\)|$)/;
-const DEVICE_SESSIONS = /^\^?\/api\/me\/sessions(?:\/|$)/;
+const DEVICE_SESSIONS = /^\^?\/api\/me\/(?:sessions|applications)(?:\/|$)/;
 const DESTRUCTIVE = /\/(delete|remove|wipe|purge|reset|revoke|archive)(\b|\/|\$|\)|$)/;
 const BILLING = /\/(billing|usage|spend-cap|invoices?|subscription|payments?|checkout|credits)(\b|\/|\$|\)|$)/;
 

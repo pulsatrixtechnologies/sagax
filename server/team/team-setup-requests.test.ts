@@ -7,6 +7,7 @@ import { TeamSetupError, TeamSetupRequestService, teamSetupDirectApply, teamSetu
 import { canAccessTeam } from "../peers/peer-roster.ts";
 import type { BotRecord, OptionCardData } from "../store.ts";
 import type { TeamSetupRequest, TeamSetupResult } from "../../shared/team-setup.ts";
+import { anyWorkingFolder } from "../testing/any-working-folder.ts";
 
 function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean }>, extra: Record<string, unknown> = {}) {
   const bots: BotRecord[] = [];
@@ -45,7 +46,7 @@ function harness(caps?: Record<string, { driverKind: string; agentsMcp: boolean 
   const targetBusy = vi.fn((id: string, _sourceThreadId?: string) => Boolean(store.bot(id)?.busy));
   const validateChange = vi.fn();
   const canPersist = vi.fn((): { ok: true } | { ok: false; status: number; error: string } => ({ ok: true }));
-  const service = new TeamSetupRequestService({ store, teams: (_owner) => teams, maxBots: 100, canAccessTeam,
+  const service = new TeamSetupRequestService({ checkFolder: anyWorkingFolder.forBot, store, teams: (_owner) => teams, maxBots: 100, canAccessTeam,
     canPersist, ownsThread: () => sourceExists, targetBusy, deleteBot, autoApply, validateChange,
     validateModel: (selection, current) => {
       if (!(catalog[selection.instanceId]?.includes(selection.model))) return "Model is not in the current catalog";
@@ -221,7 +222,7 @@ describe("reviewed Chief team setup", () => {
     add("AliceOps", alice, { section: "Ops" }); // another person's Ops must not block Bob
     const messages: Array<{ id: string; card?: OptionCardData }> = [];
     const owned = (owner: string) => [...new Set(["", ...bots.filter((bot) => (bot.ownerUserId ?? "").toLowerCase() === owner).map((bot) => bot.section?.trim() || "").filter(Boolean)])];
-    const service = new TeamSetupRequestService({
+    const service = new TeamSetupRequestService({ checkFolder: anyWorkingFolder.forBot,
       store: {
         bots,
         bot: (id: string) => bots.find((item) => item.id === id),
@@ -736,7 +737,7 @@ describe("one new bot asked for by a bot that is not a Primary Bot (2026-10-17)"
         return { state: "applied", newTeams: [], bots: request.operations.map((op) => ({ id: op.botId, name: op.fields.name ?? "", action: "created" as const })) };
       },
     };
-    const service = new TeamSetupRequestService({ store, teams: (_owner) => ["", "Work", "Engineering"], maxBots: 100, canAccessTeam,
+    const service = new TeamSetupRequestService({ checkFolder: anyWorkingFolder.forBot, store, teams: (_owner) => ["", "Work", "Engineering"], maxBots: 100, canAccessTeam,
       canPersist: () => ({ ok: true }), ownsThread: () => true, targetBusy: () => false, deleteBot: async () => {}, autoApply: () => false,
       validateModel: () => null, mayCreateBots: (bot) => mayCreateBots && !bot.chiefOfStaff });
     const submit = (operations: unknown[], extra: Record<string, unknown> = {}) => service.submit({ botId: maker.id, threadId: maker.threadId,

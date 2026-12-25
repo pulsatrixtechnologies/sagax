@@ -243,8 +243,8 @@ export function GroupRoomTranscriptPane({
       <ComposerWaitingOverlay targetRef={waitingOverlay.targetRef} />
       {/* JC 2026-11-06: the working line sits just above the composer, on the
           message column, whatever the scroll (as in ChatView). */}
-      <div data-turn-presence-slot="" data-composer-waiting-gap="" className="relative px-4 [&:not(:has(.turn-presence))>div]:hidden">
-        <div className={cn(chatColumnClassName, "pb-1.5")}>
+      <div data-turn-presence-slot="" data-composer-waiting-gap="" className="relative px-4 [&:not(:has(.turn-presence))>[data-turn-presence-host]]:hidden">
+        <div data-turn-presence-host="" className={cn(chatColumnClassName, "pb-1.5")}>
           {(speaker || presenceVisible) && (
             <TurnPresence
               // the speaker's colour and mascot, as in ChatView

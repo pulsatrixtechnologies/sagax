@@ -333,7 +333,7 @@ export function RemoteSessionsAdminPage({ profile }: {
     );
   }
   return (
-    <main data-remote-sessions-admin="" data-remote-tab-active={tab} className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-app text-ink">
+    <main data-remote-sessions-admin="" data-frame-main="" data-remote-tab-active={tab} className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-app text-ink">
       <PageTopStrip />
       {header}
       <div className="content-card-body flex min-h-0 flex-1">

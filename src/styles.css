@@ -233,6 +233,29 @@
     min-height: 36px;
   }
 }
+/* The form wizard's keyboard hint (#10167) is for a keyboard: on a touch
+   screen there are no keys to press, so the line is noise. */
+@media (pointer: coarse) {
+  [data-wizard-hint] {
+    display: none;
+  }
+}
+/* The compact bar's one row (#10143, composer-one-row.ts): the model chip as
+   its icon alone, its name kept for a screen reader. */
+[data-chip-fit="icon"] button > .truncate {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+[data-chip-fit="icon"] [data-composer-model-chevron] {
+  display: none;
+}
+[data-chip-fit="icon"] [data-composer-model-icon] {
+  display: block;
+}
 /* The visible input's intrinsic size stays inside the editor. */
 .mention-editor {
   --mention-editor-pad-y: 0.375rem;
@@ -2950,7 +2973,7 @@
 /* The absolute call center cannot size the row. Keep the header's inset
    around CallBarRow and align the sidebar buttons with its center. */
 [data-chat-header-bar]:has([data-voice-pill]),
-.app-shell-row:has([data-call-bar-place="header"]) [data-sidebar-head] > div:has(button) {
+.app-shell-row:has([data-call-bar-place="header"]) [data-sidebar-head] > [data-sidebar-head-row]:has(button) {
   min-height: calc(68px + 2 * var(--call-header-pad));
 }
 @media (min-width: 1024px) {
@@ -2994,11 +3017,13 @@
   overflow: visible;
   background: var(--color-sidebar);
 }
-/* `<main>` still paints its own `bg-app`; once the frame around it has
-   gone navy, that has to go navy too, so the strip/header sit on it
-   without a square of light showing through behind them. `.content-card-
-   body`'s own opaque ground repaints the actual card over that. */
-[data-skin="pulsatrix-light"] .app-content-frame:has(.content-card-body) > main {
+/* The frame's own `<main>` (named `data-frame-main` so this rule stays off
+   the plain-tag watch list) still paints its own `bg-app`; once the frame
+   around it has gone navy, that has to go navy too, so the strip/header sit
+   on it without a square of light showing through behind them.
+   `.content-card-body`'s own opaque ground repaints the actual card over
+   that. */
+[data-skin="pulsatrix-light"] .app-content-frame:has(.content-card-body) > [data-frame-main] {
   background: var(--color-sidebar);
 }
 
@@ -3022,6 +3047,25 @@
 }
 [data-skin="pulsatrix-light"] .content-topbar-strip {
   background: var(--color-sidebar);
+}
+/* The status dots sit on that navy too: the page's dark green and amber
+   measured 1.4 and 1.8:1 there, so the dots take the dark skin's pair.
+   A custom mood, and a custom colour at full intensity, repaint this
+   sidebar light. The bright pair fades out there, so those two keep the
+   page's own dark green and amber. */
+[data-skin="pulsatrix-light"]:not([data-skin-tint="custom-mood"]):not([data-skin-tint="custom"][data-skin-depth="full"]) :is([data-sidebar-surface], [data-icon-rail]) [data-status-dot] {
+  --color-success: #38d591;
+  --color-warning: #ff9800;
+}
+/* On a phone the drawer button (36px at top 10px) sits in this band. A page
+   with no header row under it (My profile's banner) has nothing to continue
+   the band, so the strip takes a header's height and holds the whole disc
+   (#10001). */
+@media (max-width: 419.98px) {
+  .app-shell-row:has([data-sidebar-logo]) :not(:has(.content-topbar)) > .content-topbar-strip,
+  [data-skin="pulsatrix-light"] .app-shell-row :not(:has(.content-topbar)) > .content-topbar-strip {
+    height: var(--app-topbar-height);
+  }
 }
 /* Pulsatrix Light, no logo: the title-bar row sits under the same 36px band
    the chat draws, so its circles land at 46px like the rest (#5379). */
@@ -3060,13 +3104,19 @@
   --color-raised: var(--color-sidebar-hover);
 }
 /* The phone drawer button sits on that navy band whenever the page has one,
-   so it takes the band's ink, not the light page's (#3039). */
-[data-skin="pulsatrix-light"] .app-shell-row:has(.content-topbar) > [data-drawer-button] {
-  color: var(--color-sidebar-ink-secondary);
-}
-[data-skin="pulsatrix-light"] .app-shell-row:has(.content-topbar) > [data-drawer-button]:hover {
-  color: var(--color-sidebar-ink);
-  background: var(--color-sidebar-hover);
+   so it takes the band's ink, not the light page's (#3039). Since #10001 the
+   button wears a disc of its own, so the band hands it the rail's whole circle
+   set (fill, ring, glyph): repainting only its colour left the pale
+   rail ink on the light frame's white disc (1.61:1), where the rail's own
+   circle reads light-on-navy at every skin's contrast. The three `--circle-*`
+   names are the ones the utilities inline (`@theme inline`), so they are the
+   ones a subtree can repaint.
+   New message and an open page lay a light header over that band, so the
+   button keeps the page's circle set there. */
+[data-skin="pulsatrix-light"] .app-shell-row:has(.content-topbar):not(:has([data-compose-to], [data-page-surface])) > [data-drawer-button] {
+  --circle-fill: var(--sidebar-circle-fill);
+  --circle-ring: var(--sidebar-circle-ring);
+  --circle-glyph: var(--sidebar-circle-glyph);
 }
 /* Chat's banner stack still reserves the 52px its floating header used to
    float over; the header is a normal block now, so that reservation would
@@ -3319,6 +3369,10 @@
 .chat-md {
   line-height: 1.75;
   font-family: "omb-chat", var(--font-sans);
+  /* anywhere, not break-word: a fit-content bubble sizes to the longest
+     unspaced word, then the transcript clips whatever sticks out. anywhere
+     counts those breaks in the minimum size, so the word stays in the bubble. */
+  overflow-wrap: anywhere;
 }
 /* A chat bubble's prose keeps the bubble's 22px line (#4093, the
    reference's transcript: 15px on 22px; CHAT_BUBBLE_TEXT_CLASS). */
@@ -3748,13 +3802,16 @@ body {
    does a modal of the bot page when it opens (#4470), and the mascot picker
    under the mascot (#5369), and the side panel of an open page's mode.
    The Inbox tray takes focus as a whole on a keyboard open: its open
-   request wears the ring instead (D-20261212-052). */
+   request wears the ring instead (D-20261212-052). The work review sheet
+   takes it so Escape answers there, and fills the column: its ring showed as
+   one line on its edge. */
 [data-page-side]:focus-visible,
 [data-bot-profile-page]:focus-visible,
 [data-bot-page-modal]:focus-visible,
 [data-mascot-picker-popover]:focus-visible,
 [data-inbox-tray]:focus-visible,
-[data-shortcut-columns]:focus-visible {
+[data-shortcut-columns]:focus-visible,
+[data-work-review]:focus-visible {
   outline: none;
 }
 
@@ -3823,6 +3880,10 @@ body {
   --mascot-filter: none;
   filter: drop-shadow(0 2px 6px rgb(0 0 0 / 0.3));
 }
+/* one shadow: the profile's own, not also the owl's drawn one */
+.profile-mascot-shadow [data-owl-shadow] {
+  display: none;
+}
 /* The account button's own pill carries the keyboard ring, so the square
    outline around the button is always off. */
 button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
@@ -3881,12 +3942,32 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 
     /* The parts are named, never `:not([data-turn-stop])`: a rule that goes on
        after :has() to an element nothing names makes the browser restyle the
-       whole app at every change of the page (scripts/testing/has-subject-cost.test.ts). */
+       whole app at every change of the page (scripts/testing/has-subject-cost.test.ts).
+       #10232: the line between the floating card and the composer stays
+       readable or gone; a blurred half-opaque line read as a rendering fault. */
     .turn-presence > div:not(:hover, :focus-within) > :is(.bot-activity, .turn-line-part),
     [data-page-bot-status]:not(:hover, :focus-within) > [role="status"] {
-      @apply opacity-50 blur-xs;
+      @apply invisible;
     }
   }
+}
+
+/* A request read whole before it is confirmed (RequestText), in a floating
+   card. Where the pane leaves less than 20rem above the composer, the card
+   takes the pane under its header, the composer's place included, so each
+   press moves by a real screen of text. Elsewhere nothing moves. */
+[data-composer-waiting-overlay]:has([data-approval-fallback] [data-request-text]) {
+  --above-composer: calc(100cqh - 100% - 6rem);
+  --too-low: calc((20rem - var(--above-composer)) * 999);
+  bottom: calc(100% - clamp(0px, var(--too-low), 100% - 0.5rem));
+  max-height: max(var(--above-composer), min(var(--too-low), 100cqh - 4.5rem));
+  z-index: 5;
+}
+/* While the request is open the pill would stand on its lines or on its
+   answers: covered answers send the card to its floating copy, and the
+   reading begins again there. */
+[data-approval-column]:has([data-request-text]) [data-jump-pill] {
+  visibility: hidden;
 }
 
 @supports not (backdrop-filter: blur(1px)) {
@@ -4006,6 +4087,12 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 @keyframes composer-movable-jiggle {
   0%, 100% { transform: rotate(-1.1deg) translateY(-0.5px); }
   50% { transform: rotate(1.1deg) translateY(0.5px); }
+}
+/* #10232: while customizing, the floating trays (search, hidden, save bar)
+   reserve their measured height at the foot of the app shell, so they cover
+   no row of the app: the shell lifts instead (UiCustomizeChrome measures). */
+[data-ui-customize-active] #root > :first-child {
+  padding-bottom: var(--ui-customize-chrome, 0px);
 }
 [data-composer-customize="1"] .composer-movable,
 [data-ui-customize="1"] .ui-movable {
@@ -4143,6 +4230,52 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
 [data-ui-customize="1"] [data-ui-customize-zone][data-ui-zone-selected=""] {
   outline: 2px solid var(--color-accent);
   outline-offset: -2px;
+}
+
+/* #9989: in Customize mode, a conversation header with no readable room for
+   its title beside the controls gives the title a row of its own, on the chat
+   ground so no bubble passes under it (ChatViewHeader measures). */
+[data-ui-customize="1"] [data-chat-header-bar][data-title-second-row] {
+  flex-wrap: wrap;
+  /* Each row's outline stands 3px outside its box. 4px let the two edges
+     cross; 10px leaves a few pixels between them. */
+  row-gap: 10px;
+  height: auto;
+  background: var(--color-app);
+}
+/* The Dots mascot is drawn 8px above its title, so the shared gap still
+   lands it on the controls' outline. */
+[data-ui-customize="1"] [data-chat-header-bar][data-title-second-row]:has([data-dots-thread-head]) {
+  row-gap: 16px;
+}
+[data-ui-customize="1"] [data-chat-header-bar][data-title-second-row] > [data-chat-header-center] {
+  position: static;
+  order: 1;
+  flex-basis: 100%;
+  min-width: 0;
+  margin: 0;
+  max-width: 100% !important;
+  justify-content: center;
+}
+[data-ui-customize="1"] [data-chat-header-bar][data-title-second-row] > [data-chat-header-align="start"] {
+  justify-content: flex-start;
+}
+[data-ui-customize="1"] [data-chat-header-bar][data-title-second-row] > [data-chathead-controls] {
+  margin-left: auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+/* In the mode the crumb's thread title gives way first, then the name. */
+[data-ui-customize="1"] [data-chat-breadcrumb] > [data-crumb-name] {
+  flex-shrink: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+[data-ui-customize="1"] [data-chat-breadcrumb] > [data-crumb-title] {
+  flex-shrink: 1000;
+  min-width: 3em;
 }
 
 /* Drop zones above/below while rearranging the usage pill. */
@@ -5571,6 +5704,8 @@ select optgroup {
      shoulder (104.8, 131.7) on the near wing and its rim.
    Still off screen; the hidden window pauses every animation (above). */
 svg[data-owl-motion="breath"] {
+  /* the breath stays continuous: the cost that mattered was the blurred filter
+     around it (#10188), and that is gone with the still shadow element */
   animation: owl-breathe 3.4s linear var(--owl-motion-delay, 0s) infinite;
 }
 svg[data-owl-motion="working"] {
@@ -5858,8 +5993,11 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 /* ── Mascot shadow ───────────────────────────────────────────────────────
    Every character root (shape, owl, Bunbu, Shiba, Grump, Ogre, Frog, Trombi) takes the skin's drop
    shadow, which is "none" on dark skins. It follows the silhouette, so a white
-   character reads on a light surface without any disc or tile behind it. */
-:is(.shape-mascot, [data-owl], .bunbu-mascot, .shiba-mascot, .grump-mascot, .ogre-mascot, .frog-mascot, .crab-mascot, .trombi-avatar) {
+   character reads on a light surface without any disc or tile behind it.
+   The owl is not in this list (#10188): its svg breathes, and a blurred filter
+   around a moving child is blurred again on every frame. Its shadow is a still
+   element under it (src/components/OwlShadow.tsx). */
+:is(.shape-mascot, .bunbu-mascot, .shiba-mascot, .grump-mascot, .ogre-mascot, .frog-mascot, .crab-mascot, .trombi-avatar) {
   filter: var(--mascot-filter, none);
 }
 
@@ -6967,6 +7105,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 /* Read-aloud highlights follow the audio clock. Both motion settings collapse
    the shared transition duration while keeping the current word visible. */
 .read-aloud-text [data-read-aloud-word] {
+  overflow-wrap: anywhere;
   border-radius: var(--radius-sm);
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
@@ -7022,7 +7161,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   :is([data-transcript-viewport], [data-exchange-chrome]) .justify-end:has(> [data-chat-bubble]) {
     align-items: flex-end;
   }
-  [data-exchange-chrome] [data-side] > :has(> [data-chat-bubble]) > span,
+  [data-exchange-chrome] [data-side] [data-exchange-time],
   [data-transcript-viewport] :is([data-message-bar], [data-room-message-bar]) {
     order: 1;
     align-self: auto;
@@ -7032,7 +7171,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 }
 
 /* The composer's controls share the voice preview's touch target. */
-[data-chat-column]:has([data-voice-review]) :is(
+[data-chat-column][data-voice-review-state] :is(
   [data-composer-plus], [data-composer-send], [data-call-target], [data-jump-pill],
   [data-message-bar] button, [data-chathead-controls] button, [data-chat-bubble] section[aria-label] button
 ) {
@@ -7044,11 +7183,11 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   min-width: 44px;
   min-height: 44px;
 }
-[data-chat-column]:has([data-voice-review]) [data-message-bar] {
+[data-chat-column][data-voice-review-state] [data-message-bar] {
   max-width: 100%;
   flex-wrap: wrap;
 }
-[data-chat-column]:has([data-voice-review]) button:focus-visible {
+[data-chat-column][data-voice-review-state] button:focus-visible {
   outline: 2px solid var(--color-focus);
   outline-offset: 2px;
 }
@@ -7078,7 +7217,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
     &[data-layout-left="places"] { --mac-header-inset: 128px; }
     /* Customize widens the window's sidebar button. */
     [data-ui-customize="1"] &[data-layout-left="places"] { --mac-header-inset: 152px; }
-    & .app-content-frame :is(.content-topbar, [data-page-header], [data-code-run] > header, [data-window-drag]:not([data-window-drag-strip])) {
+    & .app-content-frame :is(.content-topbar, [data-page-header], [data-code-run] > [data-code-run-head], [data-window-drag]:not([data-window-drag-strip])) {
       padding-left: var(--mac-header-inset, 44px);
     }
   }
@@ -7205,16 +7344,21 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
     overflow-x: auto;
     & [data-code-copy] { position: static; }
   }
-  &:not(:has(.ui-movable)):not([data-filtered]):not(:hover, :has(:focus-visible), :has([aria-expanded="true"])) > [data-block-tools] {
-    pointer-events: none;
-    background: transparent;
-    border-color: transparent;
-    /* Every tool but Copy wears data-block-part. The parts are named for the
-       same reason as the pinned card's: nothing unnamed after :has(). */
-    & > [data-block-part],
-    & > [data-ui-movable],
-    & [data-ui-movable] > [data-block-part] {
-      opacity: 0;
+  /* Only a mouse can reveal them: on a touch screen the tools stay in their
+     row, or nothing says they exist and a tap on their place does nothing
+     (#10175). */
+  @media (hover: hover) and (pointer: fine) {
+    &:not(:has(.ui-movable)):not([data-filtered]):not(:hover, :has(:focus-visible), :has([aria-expanded="true"])) > [data-block-tools] {
+      pointer-events: none;
+      background: transparent;
+      border-color: transparent;
+      /* Every tool but Copy wears data-block-part. The parts are named for the
+         same reason as the pinned card's: nothing unnamed after :has(). */
+      & > [data-block-part],
+      & > [data-ui-movable],
+      & [data-ui-movable] > [data-block-part] {
+        opacity: 0;
+      }
     }
   }
 }

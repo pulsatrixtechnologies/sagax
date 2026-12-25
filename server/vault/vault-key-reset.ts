@@ -49,6 +49,7 @@ export const VAULT_SEALED_FILES: ReadonlySet<string> = new Set([
   "grok-bridge-secrets.enc",
   "reach-me-secrets.enc",
   "web-bot-auth-key.json",
+  "contact-keys.enc",
 ]);
 
 export const VAULT_KEY_RESET_MARKER = "vault-key-reset.json";

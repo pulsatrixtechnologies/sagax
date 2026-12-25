@@ -29,6 +29,7 @@ import { MENU_FIT_ROW, MENU_ROW, MENU_ROW_DANGER, MENU_SURFACE } from "@/compone
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { serverModeBridge } from "@/lib/launch";
+import { forgetAllQuestionDrafts } from "@/lib/question-drafts";
 import { clearAnimatedAvatar } from "@/lib/achievements";
 import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { managedProfile } from "@/lib/profile-management";
@@ -219,6 +220,7 @@ function SignOutButton({ onFailed }: { onFailed: (failed: boolean) => void }) {
     if (!bridge || busy) return;
     setBusy(true);
     onFailed(false);
+    forgetAllQuestionDrafts();
     void bridge.leave().catch(() => onFailed(true)).finally(() => setBusy(false));
   };
   return (

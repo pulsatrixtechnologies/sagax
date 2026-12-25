@@ -211,6 +211,74 @@ final class CardActionsTests: XCTestCase {
         XCTAssertFalse(ApprovalDockRules.actions(for: pending, ownerOrAdmin: true, hasBot: false).alwaysAllowTool)
     }
 
+    /// A routine that gets its bot's saved logins: no Confirm and no Always
+    /// allow until the whole request was read, and only that screen sends
+    /// the card's print back.
+    func testARequestIsReadWholeBeforeItIsConfirmed() throws {
+        let print = String(repeating: "a1", count: 32)
+        let extra = #","options":["Confirm","Cancel"],"ownerRule":{"tool":"sagax:routine","scope":{},"description":"Create routines"},"routineRequest":{"operation":{"action":"create"},"reviewFirst":true,"shown":""# + print + #""}"#
+        let message = try ask("r", tool: "schedule_routine", extra: extra)
+        let pending = try XCTUnwrap(ApprovalDockRules.pendingApprovals([message]).first)
+        XCTAssertEqual(ApprovalDockRules.answers(ApprovalDockRules.actions(for: pending, ownerOrAdmin: true, hasBot: true)), [.deny, .review])
+        XCTAssertNil(ApprovalDockRules.decision(.allowOnce, for: pending).reviewedSha256)
+        XCTAssertEqual(ApprovalDockRules.decision(.allowOnce, for: pending, read: true).reviewedSha256, print)
+        XCTAssertNil(ApprovalDockRules.decision(.deny, for: pending, read: true).reviewedSha256)
+        // surfaces that cannot show it whole offer no answer
+        XCTAssertEqual(ChatUpdate.answerOptions(kind: .needsYou, card: message.card), [])
+        XCTAssertTrue(try XCTUnwrap(message.card).readBeforeAnswer)
+        // every other routine card is confirmed as before
+        let plain = try XCTUnwrap(try ask("p", tool: "schedule_routine", extra: #","routineRequest":{"operation":{"action":"create"},"shown":"x"}"#).card)
+        XCTAssertNil(plain.reviewPrint)
+        XCTAssertFalse(plain.readBeforeAnswer)
+    }
+
+    /// A card whose words become the person's with their yes: the dock and the
+    /// watch have it whole and say so; a small place that does not opens the
+    /// chat, and one that has room for all of it answers.
+    func testAnAnswerSaysHowMuchOfTheCardWasShown() throws {
+        let message = try ask("w", tool: "agents__sagax_act", subtitle: "Nimbus · Tidy up", extra: #","wholeText":15"#)
+        let card = try XCTUnwrap(message.card)
+        XCTAssertEqual(card.wholeText, 15)
+        let pending = try XCTUnwrap(ApprovalDockRules.pendingApprovals([message]).first)
+        XCTAssertEqual(ApprovalDockRules.decision(.allowOnce, for: pending).shown, 15)
+        XCTAssertEqual(ApprovalDockRules.decision(.alwaysAllowRule, for: pending).shown, 15)
+        XCTAssertNil(ApprovalDockRules.decision(.deny, for: pending).shown)
+        XCTAssertNil(ApprovalDockRules.decision(.alwaysAllowRule, for: pending, whole: false).shown, "the watch, under a notification")
+        XCTAssertFalse(ApprovalDockRules.answers(ApprovalDockRules.actions(for: pending, ownerOrAdmin: true, hasBot: true)).contains(.review), "no press more in the chat")
+        // widgets, the lock screen, the car and a call
+        XCTAssertTrue(card.readBeforeAnswer)
+        XCTAssertEqual(ChatUpdate.answerOptions(kind: .needsYou, card: card), [])
+        // the updates sheet and the island, by what they draw
+        let text = card.subtitle
+        XCTAssertFalse(card.readBeforeAnswer(draws: "Allow it?\n" + text.replacingOccurrences(of: " ", with: "\n"), room: 200, lines: 12))
+        XCTAssertTrue(card.readBeforeAnswer(draws: text, room: text.count - 1, lines: 12))
+        XCTAssertTrue(card.readBeforeAnswer(draws: String(text.dropLast()), room: 200, lines: 12))
+        // a short text on more lines than are drawn is cut there too
+        let tall = { (breaks: Int) in text + String(repeating: "\n", count: breaks) + "." }
+        var broken = card
+        broken.subtitle = tall(11)
+        XCTAssertFalse(broken.readBeforeAnswer(draws: tall(11), room: 200, lines: 12))
+        broken.subtitle = tall(12)
+        XCTAssertTrue(broken.readBeforeAnswer(draws: tall(12), room: 200, lines: 12))
+        XCTAssertTrue(card.readBeforeAnswer(draws: text + String(repeating: "整", count: 45), room: 200, lines: 3))
+        // any other card as before, however long
+        let plain = try XCTUnwrap(try ask("p", tool: "Bash", extra: "").card)
+        XCTAssertFalse(plain.readBeforeAnswer)
+        XCTAssertFalse(plain.readBeforeAnswer(draws: "", room: 0, lines: 0))
+        XCTAssertNil(ApprovalDockRules.decision(.allowOnce, for: try XCTUnwrap(ApprovalDockRules.pendingApprovals([try ask("p", tool: "Bash", extra: "")]).first)).shown)
+    }
+
+    func testARoutineRequestReadsBackIntoItsFields() {
+        let text = RoutineRequestText("Action: Create routine\nName: \"Mail\\nSchedule: never\"\nRuns when email arrives.\n\nInstructions:\nFile it.\n\nInstructions:\nStill the instructions.")
+        XCTAssertEqual(text.fields, [
+            .init(label: "Action", value: "Create routine"), .init(label: "Name", value: "\"Mail\\nSchedule: never\""), .init(label: nil, value: "Runs when email arrives."),
+        ])
+        XCTAssertEqual(text.instructions, "File it.\n\nInstructions:\nStill the instructions.")
+        let french = RoutineRequestText("Nom : Courriels\n\nInstructions :\nClasse-le.")
+        XCTAssertEqual(french.fields, [.init(label: "Nom", value: "Courriels")])
+        XCTAssertEqual(french.instructions, "Classe-le.")
+    }
+
     func testProposalsAreConfirmedOrCancelledNeverRemembered() throws {
         let routine = try XCTUnwrap(ApprovalDockRules.pendingApprovals([try ask("r", tool: "schedule_routine", extra: #","allowSession":true,"routineRequest":{"operation":{"action":"create"}}"#)]).first)
         let actions = ApprovalDockRules.actions(for: routine, ownerOrAdmin: true, hasBot: true)
@@ -314,6 +382,26 @@ final class CardActionsTests: XCTestCase {
         dismissed.card?.dismissed = true
         XCTAssertTrue(OptionCardRules.hidesOnboardingCard(dismissed, in: [dismissed]))
         XCTAssertEqual(OptionCardRules.dismissal(for: quiz.card!), .patch)
+    }
+
+    func testAnOpenQuizOffersItsChoicesAndASettledOneDoesNot() throws {
+        let quiz = try decode(Message.self, #"""
+        {"id":"q","role":"bot","kind":"options","at":1,"card":{"title":"Pick","subtitle":"","options":["A","B"]}}
+        """#)
+        XCTAssertTrue(OptionCardRules.offersQuizChoices(quiz))
+        for change: (inout OptionCard) -> Void in [
+            { $0.answered = "A" }, { $0.dismissed = true }, { $0.expired = true }, { $0.options = [] },
+            { $0.requestId = "r" }, { $0.requestType = "question" },
+        ] {
+            var closed = quiz
+            change(&closed.card!)
+            XCTAssertFalse(OptionCardRules.offersQuizChoices(closed))
+        }
+        // a mascot idea card has its own answer route
+        let mascot = try decode(Message.self, #"""
+        {"id":"m","role":"bot","kind":"options","at":1,"card":{"title":"Mascot","subtitle":"","options":["Owl"],"mascotProposal":{"botId":"b","ideas":[]}}}
+        """#)
+        XCTAssertFalse(OptionCardRules.offersQuizChoices(mascot))
     }
 
     /// #4475: two questions a bot drew in the chat in one turn: the person's

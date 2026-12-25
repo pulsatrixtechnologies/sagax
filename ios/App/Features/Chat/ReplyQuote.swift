@@ -26,6 +26,9 @@ struct ReplyQuote: View {
     var fallbackName: String?
     /// The small version inside a bubble.
     var compact = false
+    /// The ink of the coloured bubble it sits in (the reader's own): the
+    /// quote is drawn in it, the skin's accent and greys do not read there.
+    var ink: Color? = nil
     var onJump: (() -> Void)?
     var onClear: (() -> Void)?
 
@@ -68,11 +71,11 @@ struct ReplyQuote: View {
         .padding(.vertical, 6)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Theme.inset.opacity(0.7))
+                .fill(ink?.opacity(0.14) ?? Theme.inset.opacity(0.7))
         )
         .overlay(alignment: .leading) {
             Rectangle()
-                .fill(Theme.accent.opacity(0.6))
+                .fill((ink ?? Theme.accent).opacity(0.6))
                 .frame(width: 2)
         }
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
@@ -82,15 +85,15 @@ struct ReplyQuote: View {
         HStack(spacing: 8) {
             Image(systemName: "arrowshape.turn.up.left")
                 .font(.system(size: compact ? 11 : 13, weight: .medium))
-                .foregroundStyle(Theme.accent)
+                .foregroundStyle(ink ?? Theme.accent)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Replying to \(author)")
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Theme.accent)
+                    .foregroundStyle(ink ?? Theme.accent)
                     .lineLimit(1)
                 Text(snippet)
                     .font(.system(size: 12))
-                    .foregroundStyle(Theme.textSecondary)
+                    .foregroundStyle(ink ?? Theme.textSecondary)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }

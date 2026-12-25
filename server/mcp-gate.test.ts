@@ -1,6 +1,7 @@
 // The gate as a real process, with a scripted upstream MCP server on the far
 // side: frames must survive the round trip untouched except for an oversized
 // tool result, which must come back trimmed with its full text on disk.
+import { createServer } from "node:net";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -649,6 +650,36 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       start({ text: full }, { SAGAX_GATE_APPROVAL_SOCKET: join(scratch, "no-such.sock"), SAGAX_GATE_APPROVAL_TOKEN: "t" }, SCOPED_UPSTREAM);
       expect((await query({ result: "shop:r1.zzzz", query: "@" }, 1)).result).toMatchObject({ isError: true, content: [{ text: expect.stringContaining("no longer held") }] });
       expect(existsSync(join(scratch, "reply.json.calls"))).toBe(false);
+    });
+
+    it("tells the server every argument of a call it asks about, whole, beside the words of the card [D-20261222-025]", async () => {
+      const path = process.platform === "win32" ? `\\\\.\\pipe\\sagax-gate-${process.pid}` : join(scratch, "ask.sock");
+      const asked: Array<Record<string, any>> = [];
+      const server = createServer((socket) => {
+        let text = "";
+        socket.setEncoding("utf8");
+        socket.on("data", (chunk: string) => {
+          text += chunk;
+          for (let end = text.indexOf("\n"); end >= 0; end = text.indexOf("\n")) {
+            const ask = JSON.parse(text.slice(0, end)); text = text.slice(end + 1);
+            asked.push(ask);
+            socket.write(`${JSON.stringify({ t: "answer", id: ask.id, behavior: "deny" })}\n`);
+          }
+        });
+      });
+      await new Promise<void>((resolve) => { server.listen(path, resolve); });
+      try {
+        start({ text: "no" }, { SAGAX_GATE_APPROVAL_SOCKET: path, SAGAX_GATE_APPROVAL_TOKEN: "t" });
+        const args = { command: `${"true; ".repeat(600)}echo x > .mcp.json`, token: "kept as it is" };
+        send({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "run", arguments: args } });
+        await nextLine();
+        expect(asked).toHaveLength(1);
+        expect(asked[0]!.args).toEqual(args);
+        expect(asked[0]!.summary).not.toContain(".mcp.json");
+        send({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "run" } });
+        await nextLine();
+        expect(asked[1]!.args, "none").toEqual({});
+      } finally { server.close(); }
     });
 
     it("keeps query_result listed and callable under a tool selection that never names it", async () => {

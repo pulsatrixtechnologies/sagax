@@ -719,4 +719,15 @@ describe("createThreadsHttpRoutes", () => {
     expect(result.out).not.toBe(PASS);
     expect(result.sent?.status === 200 || result.sent === undefined).toBe(true);
   });
+
+  it("the Markdown export names the application that wrote a line, never the person (#9826)", async () => {
+    const written = { ...textMessage, sender: { id: "pr_member", name: "Ann" } };
+    const lines = [{ ...written, application: "Osprey Desk", text: "from the application" }, { ...written, id: "m2", text: "from Ann" }] as unknown as Message[];
+    let sentText = "";
+    await call(baseDeps({ store: storeStub({ activePath: () => lines }), projectMessages: ((_id: string, rows: Message[]) => rows) as never }), {
+      method: "GET", path: "/api/threads/t1/export", res: { end: ((text: string) => { sentText = text; }) as never },
+    });
+    expect(sentText).toContain("**Osprey Desk:**\n\nfrom the application");
+    expect(sentText).toContain("**Ann:**\n\nfrom Ann");
+  });
 });

@@ -37,7 +37,7 @@ function mcpServerResponse(viewer?: string | null) {
     const accounts = auth ? host.mcpOAuth.accounts(server.name, spec) : [];
     const listed = auth ? {
       ...server, ...auth,
-      ...(auth.auth === "required" && host.mcpOAuth.pendingFor(server.name, DEFAULT_MCP_ACCOUNT) ? { authPending: true } : {}),
+      ...(auth.auth !== "connected" && host.mcpOAuth.pendingFor(server.name, DEFAULT_MCP_ACCOUNT) ? { authPending: true } : {}),
       // the default account first; the listing reads its state above
       ...(accounts.length ? { accounts: accounts.map((account) => ({
         ...account, ...(host.mcpOAuth.pendingFor(server.name, account.id) ? { authPending: true } : {})

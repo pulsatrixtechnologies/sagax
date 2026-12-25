@@ -1,3 +1,5 @@
+import type { ConfinedBy } from "../../shared/confined-by.ts";
+import type { WorkSource } from "../../shared/line-provenance.ts";
 import type { PartPair, RoutinePart } from "../packages/package-parts.ts";
 import type { SignalLevel } from "../../shared/signal-levels.ts";
 import type { EffortLevel } from "../../shared/model-selection.ts";
@@ -45,8 +47,15 @@ export interface RoutineRun {
   routineId: string;
   routineName: string;
   phoneLine?: string;
-  /** Started again by the server in place of a run that was confined (index-leaves/botmailConfined.ts setOff). */
-  confined?: true;
+  /** Started again by the server in place of a run that was confined (index-leaves/botmailConfined.ts setOff), or woken by a text
+   * or a call that shows its owner's number and proves nothing: confined whatever its trigger or its owner allow. */
+  confined?: ConfinedBy;
+  /** Its routine was made or rewritten from what came in from outside: its words are not the person's (messages/work-source.ts). */
+  provenance?: Extract<WorkSource, "unproven">;
+  /** The part of what it is told that is the person's own: the instructions, without what the event that started it says,
+   * what its watch saw or what an earlier run wrote (Message.own). Said for every run an event starts; one that
+   * does not say it (an older one) has none. */
+  own?: string;
   /** Failed run whose investigation requested this verification. */
   verifiesRunId?: string;
   verifiedByRunId?: string;

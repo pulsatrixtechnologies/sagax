@@ -636,6 +636,24 @@ export class DesktopBridges {
     return { id, name: label };
   }
 
+  /** Account deletion: every computer remembered for this person, its names,
+   * apps, power record and order. A live bridge of theirs is dropped. */
+  forgetPerson(person: string): void {
+    const who = normalize(person);
+    if (!who) return;
+    for (const [bridgeKey, entry] of this.bridges) if (entry.person === who) this.drop(bridgeKey, entry, DESKTOP_BRIDGE_MESSAGES.offline);
+    const prefix = `${who}\n`;
+    for (const map of [this.labels, this.known, this.macApps, this.macAppToolNames]) {
+      for (const key of map.keys()) if (key.startsWith(prefix)) map.delete(key);
+    }
+    this.removals.delete(who);
+    this.saveLabels();
+    this.saveDevices();
+    this.saveMacApps();
+    this.power.forgetPerson(who);
+    this.orders.forgetPerson(who);
+  }
+
   /** Take a computer off the person's list. Refused while it is online (it
    * would be back on its next poll), and at most 10 a minute. */
   remove(person: string | null, which: string): { id: string } {

@@ -38,6 +38,7 @@ import { separateTranscripts } from "@/lib/thread-preferences";
 import { isViewersPrimaryBot } from "@/lib/primary-bot";
 import { viewerActorId } from "@/lib/viewer";
 import { clearWritingLive, setWritingLive } from "@/lib/writing-live";
+import { forgetClosedQuestionDraft } from "@/lib/question-drafts";
 
 export type FoldLiveFrameCtx = {
   rawDispatch: (action: Action) => void;
@@ -78,6 +79,7 @@ export function foldLiveFrame(frame: ServerFrame, ctx: FoldLiveFrameCtx): void {
           break;
         case "message": {
           rawDispatch({ type: "messageAdded", threadId: frame.threadId, message: frame.message as Message });
+          forgetClosedQuestionDraft(frame.threadId, (frame.message as Message).card);
           // a new line: the thread's next read may change something again
           botReadPoster.noteLine(frame.threadId);
           if (frame.message?.role === "user" && typeof frame.message.queueId === "string") {
@@ -111,6 +113,8 @@ export function foldLiveFrame(frame: ServerFrame, ctx: FoldLiveFrameCtx): void {
         }
         case "message.patch":
           rawDispatch({ type: "messagePatched", threadId: frame.threadId, message: frame.message as Message });
+          // #10167: answered elsewhere, skipped or expired, loaded or not
+          forgetClosedQuestionDraft(frame.threadId, (frame.message as Message).card);
           break;
         case "message.removed":
           rawDispatch({ type: "messageRemoved", threadId: frame.threadId, messageId: frame.messageId });

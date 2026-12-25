@@ -87,9 +87,11 @@ struct DesktopContentPageHeader<Primary: View, Actions: View>: View {
                 }
                 .foregroundStyle(theme.inkSecondary)
                 .accessibilityIdentifier("desktop-page-section")
+                // the section shortens before the title, never the buttons
+                .layoutPriority(-1)
             }
         }
-        .fixedSize()
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 

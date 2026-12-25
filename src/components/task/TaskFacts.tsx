@@ -4,11 +4,12 @@
 // the fold's closed line says the two most useful ones and the rest is one
 // click away.
 import { useState } from "react";
-import { ChevronRight, FileText } from "lucide-react";
+import { ChevronRight } from "lucide-react";
 
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { GROUP_CARD } from "../SettingsPrimitives";
+import { ActivityFileButton } from "./ActivityFileButton";
 
 export interface TaskFact {
   key: string;
@@ -43,13 +44,30 @@ export function taskFacts({ startedAt, endedAt, duration, startedBy, botName, en
   return facts;
 }
 
-export function TaskFacts({ facts, files = [], defaultOpen = false, className }: {
+/** A file the task touched: the chat's own file link when the app can open it
+ * (the conversation serves it, or it is on this computer), else a click that
+ * says so. The name is a path this list came from, not prose, so the chat's
+ * prose filter is skipped: a listed name with no extension links too. The
+ * label is the human path, never an id on screen; the full path is the tooltip
+ * and Copy path. */
+function TaskFile({ path, threadId }: { path: string; threadId?: string }) {
+  return <ActivityFileButton threadId={threadId} path={path} />;
+}
+
+export function TaskFacts({ facts, files = [], threadId, defaultOpen = false, ongoing = false, className }: {
   facts: readonly TaskFact[];
   files?: readonly string[];
+  /** The task's conversation, which serves its files. */
+  threadId?: string;
   defaultOpen?: boolean;
+  /** The task is still going: what it is working on stays in sight. */
+  ongoing?: boolean;
   className?: string;
 }) {
   const [open, setOpen] = useState(defaultOpen);
+  // An ongoing task's files show with the facts folded, and stay once it ends.
+  const [wasOngoing, setWasOngoing] = useState(ongoing);
+  if (ongoing && !wasOngoing) setWasOngoing(true);
   const closedLine = facts.filter((fact) => fact.key === "startedBy" || fact.key === "engine").map((fact) => fact.value).join(" · ")
     || facts.find((fact) => fact.key === "started")?.value || "";
   return (
@@ -75,19 +93,18 @@ export function TaskFacts({ facts, files = [], defaultOpen = false, className }:
               </div>
             ))}
           </dl>
-          {files.length > 0 && (
-            <div>
-              <h4 className="mb-1 px-1 text-[12px] text-ink-secondary">{t("botPanel.activity.files")}</h4>
-              <ul className="flex flex-col gap-0.5">
-                {files.map((file) => (
-                  <li key={file} className="flex min-w-0 items-center gap-2 px-1 text-[12px] text-ink">
-                    <FileText size={12} aria-hidden="true" className="shrink-0 text-ink-secondary" />
-                    <span className="min-w-0 truncate font-mono" title={file}>{file}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+        </div>
+      )}
+      {files.length > 0 && (open || wasOngoing) && (
+        <div className="mt-3">
+          <h4 className="mb-1 px-1 text-[12px] text-ink-secondary">{t("botPanel.activity.files")}</h4>
+          <ul className="flex flex-col gap-0.5">
+            {files.map((file) => (
+              <li key={file} className="flex min-w-0 items-start gap-2 px-1 text-[12px] text-ink">
+                <TaskFile path={file} threadId={threadId} />
+              </li>
+            ))}
+          </ul>
         </div>
       )}
     </section>

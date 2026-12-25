@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ChevronDown, ChevronUp, Search, X } from "lucide-react";
 
+import { focusComposer } from "@/lib/composer-focus";
 import { landOnSearchHit } from "@/lib/focus-message";
 import { t } from "@/lib/i18n";
 import { useInterfaceLayout } from "@/lib/interface-layout";
@@ -39,6 +40,13 @@ export function ChatFindBar({ threadId, threadIds, onClose }: { threadId: string
     inputRef.current?.focus();
     inputRef.current?.select();
   }, []);
+
+  // Closing the bar (#10176): the focus goes back to the composer, never to
+  // the page body, so the next keystroke is the person's again.
+  const close = () => {
+    onClose();
+    focusComposer();
+  };
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -120,7 +128,7 @@ export function ChatFindBar({ threadId, threadIds, onClose }: { threadId: string
           onKeyDown={(event) => {
             if (event.key === "Escape") {
               event.preventDefault();
-              onClose();
+              close();
             } else if (event.key === "Enter") {
               event.preventDefault();
               move(event.shiftKey ? -1 : 1);
@@ -144,7 +152,7 @@ export function ChatFindBar({ threadId, threadIds, onClose }: { threadId: string
           onClick={() => move(-1)}
           disabled={!hits.length}
           aria-label={t("chat.find.previous")}
-          className="rounded-md p-1 text-ink-secondary hover:bg-raised hover:text-ink disabled:opacity-30"
+          className="flex size-6 max-md:size-11 shrink-0 items-center justify-center rounded-md text-ink-secondary hover:bg-raised hover:text-ink disabled:opacity-30"
         >
           <ChevronUp size={15} />
         </button>
@@ -153,15 +161,15 @@ export function ChatFindBar({ threadId, threadIds, onClose }: { threadId: string
           onClick={() => move(1)}
           disabled={!hits.length}
           aria-label={t("chat.find.next")}
-          className="rounded-md p-1 text-ink-secondary hover:bg-raised hover:text-ink disabled:opacity-30"
+          className="flex size-6 max-md:size-11 shrink-0 items-center justify-center rounded-md text-ink-secondary hover:bg-raised hover:text-ink disabled:opacity-30"
         >
           <ChevronDown size={15} />
         </button>
         <button
           type="button"
-          onClick={onClose}
+          onClick={close}
           aria-label={t("chat.find.close")}
-          className="rounded-md p-1 text-ink-secondary hover:bg-raised hover:text-ink"
+          className="flex size-6 max-md:size-11 shrink-0 items-center justify-center rounded-md text-ink-secondary hover:bg-raised hover:text-ink"
         >
           <X size={15} />
         </button>

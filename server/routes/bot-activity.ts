@@ -305,6 +305,20 @@ interface ThreadScan {
   turnAt?: number;
   /** The newest message this scan read. */
   lastId?: string;
+  /** Files the newest tool of this turn named. Absent when that tool named none. */
+  files?: string[];
+}
+
+/** The files the newest tool of the turn named, when it named any.
+ * An earlier tool's files stay out: the row is about the call in flight. */
+export function filesNamedByNewestTool(rows: readonly { tool?: { files?: string[]; setup?: boolean } }[], start: number): string[] | undefined {
+  for (let index = rows.length - 1; index > start; index--) {
+    const tool = rows[index]?.tool;
+    if (!tool || tool.setup) continue;
+    const named = [...new Set((tool.files ?? []).map((file) => file.trim()).filter(Boolean))];
+    return named.length > 0 ? named : undefined;
+  }
+  return undefined;
 }
 
 /** The sub-agents of the newest turn: those it started, never a teammate an
@@ -482,6 +496,7 @@ function activityListMethods(state: BotActivityState) {
       ...(scan.coding ? { coding: true } : {}),
       ...(scan.code ? { code: scan.code } : {}),
       ...(current ? { currentStep: current } : {}),
+      ...(scan.files ? { files: scan.files } : {}),
       ...(active && deps.threadWritable(bot.id, task.threadId, viewerId) ? { canStop: true } : {}),
       ...(task.parallelOf ? { parallel: true } : {}),
     };
@@ -548,6 +563,7 @@ function activityListMethods(state: BotActivityState) {
       : undefined;
     const request = newestRequest(rows);
     const lastId = rows.at(-1)?.id;
+    const namedFiles = filesNamedByNewestTool(rows, start);
     const scan: ThreadScan = {
       coding,
       everCoding,
@@ -555,6 +571,7 @@ function activityListMethods(state: BotActivityState) {
       ...(request ? { request } : {}),
       ...(request ? { turnAt: request.at } : task.busy && task.turnStartedAt ? { turnAt: task.turnStartedAt } : {}),
       ...(lastId ? { lastId } : {}),
+      ...(namedFiles ? { files: namedFiles } : {}),
     };
     if (scanCache.size > 2_000) scanCache.clear();
     scanCache.set(task.threadId, { at, scannedAt: now(), scan });

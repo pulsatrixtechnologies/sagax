@@ -3,6 +3,7 @@
 // Leaf modules take TurnState plus host deps; they must not close over
 // orchestrator locals or Object.assign partial contexts.
 import type { TurnClock } from "./turn-clock.ts";
+import type { EngineConfinement } from "./unproven-turn.ts";
 
 export type StartTurnFn = (botId: string, text: string, opts?: any) => Promise<any>;
 
@@ -35,6 +36,10 @@ export type TurnState = {
   contextWindow: any;
   engine: any;
   guestConfined: any;
+  /** How the engine runs a confined turn (unproven-turn.ts). */
+  engineConfinement: EngineConfinement;
+  /** Where the line came from, when nothing proves its sender (botmailConfined.unprovenBy). */
+  unprovenBy: string | null;
   instance: any;
   instanceId: any;
   levels: any;
@@ -230,6 +235,8 @@ export function createTurnState(init: {
     contextWindow: undefined,
     engine: undefined,
     guestConfined: undefined,
+    engineConfinement: "none",
+    unprovenBy: null,
     instance: undefined,
     instanceId: undefined,
     levels: undefined,

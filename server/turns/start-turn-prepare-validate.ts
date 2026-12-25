@@ -9,6 +9,7 @@ import { TURN_NOT_RESUMED } from "../../shared/restart-words.ts";
 import { unknownPerson } from "./thread-speakers.ts";
 import { autoModelRecord } from "../models/model-auto.ts";
 import { callLineIsHeavy } from "../voice/voice-call-auto-model.ts";
+import { confineTurn } from "./unproven-turn.ts";
 import { VOICE_TURN_WARM_JOIN_MS } from "../voice/voice-call-warmup.ts";
 
 export function createPrepareValidateStartTurn(
@@ -16,7 +17,6 @@ export function createPrepareValidateStartTurn(
   admit: (state: TurnState) => Promise<PrepareResult>,
 ) {
   const {
-    BOTMAIL_ENGINE_REFUSAL,
     DATA_DIR,
     IDENTITY,
     activeRoutineRunForThread,
@@ -38,7 +38,6 @@ export function createPrepareValidateStartTurn(
     engineReference,
     extractTurnImages,
     guestDrivenTurns,
-    guestEngineRefusal,
     healBotEngine,
     healOrgRefusedThreadModel,
     healThreadModel,
@@ -467,15 +466,10 @@ export function createPrepareValidateStartTurn(
   // refused, in one plain line, before anything is recorded.
   // (The thread is idle here: a mark a turn that never started left is stale.)
   guestDrivenTurns.delete(state.threadId);
-  // A mail-woken routine run (bot email, S2) is confined the same way: no
-  // shell, no reads outside its folder. The turn's options: its own line
-  // (the answer to a card, a new one) is written only once admitted.
-  const mailConfined = botmailConfined(state.threadId, state.opts, state.text);
-  state.guestConfined = cloudGuestDriven(state.threadId) || cloudGuestDrivenHandoff(state.opts?.coordination?.id) || mailConfined;
-  if (state.guestConfined && state.instance.adapter.capabilities.guestTurns !== "confined") {
-    if (mailConfined && !cloudGuestDriven(state.threadId)) throw Object.assign(new Error(BOTMAIL_ENGINE_REFUSAL), { status: 409, code: "botmail_engine" });
-    throw Object.assign(new Error(guestEngineRefusal(state.threadId)), { status: 409, code: "guest_engine" });
-  }
+  host.unprovenTurns?.delete(state.threadId);
+  // A mail-woken routine run (bot email, S2) is confined the same way, and a
+  // text's turn asks before each action (server/turns/unproven-turn.ts).
+  confineTurn(host, state);
   // The admission check has run; the unattended note goes before the turn
   // dispatches (start-turn.ts runs setup after this returns), never after.
   const prepared = await admit(state);

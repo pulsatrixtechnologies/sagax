@@ -19,7 +19,8 @@ const jobs: UsageJobTrace[] = Array.from({ length: 37 }, (_, n) => ({
   jobId: `j${n}`, threadId: `t${n}`, botId: `b${n % 7}`, botName: NAMES[n % 7]!,
   triggerKey: "user", triggerLabel: "Ada Exemple", triggerKind: "user",
   firstAt: "2026-10-22T12:00:00.000Z", lastAt: `2026-10-22T12:${String(59 - n).padStart(2, "0")}:00.000Z`,
-  turns: 2 + (n % 4), timedTurns: 2, durationMs: 4_000 + n * 900, input: 1000, output: 200, cachedInput: 600,
+  // &firstOne=1 (#10407): the first job has a single turn, the singular line
+  turns: params.has("firstOne") && n === 0 ? 1 : 2 + (n % 4), timedTurns: 2, durationMs: 4_000 + n * 900, input: 1000, output: 200, cachedInput: 600,
   costUsd: 0.01 + n * 0.003, estimatedUsd: null, unpriced: 0, models: ["claude-sonnet-5"], steps: [],
 }));
 const sum = jobs.reduce((a, j) => ({ d: a.d + j.durationMs, c: a.c + (j.costUsd ?? 0), t: a.t + j.turns }), { d: 0, c: 0, t: 0 });

@@ -16,6 +16,7 @@ import { effortForTurn } from "./turn-effort.ts";
 import { questionWithBrowserPage } from "../attached-browser-page.ts";
 import { armTitleAfterReply, shouldArmTitle } from "../threads/title-after-reply.ts";
 import { openingChanges } from "../index-leaves/botmailConfined.ts";
+import { unprovenLineText } from "../messages/written-by.ts";
 import type { Store, Message } from "../store.ts";
 import type { StartTurnHost } from "./start-turn-types.ts";
 import type { TurnState, PrepareResult } from "./start-turn-state.ts";
@@ -392,6 +393,7 @@ export function createPrepareAdmitStartTurn(
   if (!state.warmOnly && !state.opts.cardContinuation && !state.opts.commsDepth && !state.opts.automationSource && !state.userMessage.peerAsk && !routineLineage(state.speaker)) {
     state.providerText = listeningSoFarFor(state.threadId, orgSpeakerPrincipal(state.bot, state.speaker), state.providerText);
   }
+  if (state.userMessage.unproven && !state.opts.cardContinuation) state.providerText = unprovenLineText(state.providerText, state.userMessage.application); // nothing proves who sent it: the model is told so
   // Each call turn's words carry the call mark themselves: a live session
   // gets the volatile call section only when it changed, so from the second
   // call turn on the section alone never reached the engine.
@@ -556,8 +558,11 @@ function chooseTurnModelAndEffort(host: StartTurnHost, state: TurnState): void {
   const askedEffort = effortForEngine(state.routineEffort ?? state.bot.modelSelection.effort, state.instance.adapter.capabilities.effortLevels);
   state.variant = state.routineModel || state.routineEffort ? undefined : state.bot.modelSelection.variant;
   // What this turn runs on, kept for the bot text it writes (a quiet line
-  // under the reply shows it). A warm-up writes no reply.
-  if (!state.warmOnly) turnRunByThread.set(state.threadId, turnRunFor({ ...state.bot.modelSelection, model: state.model, effort: askedEffort, variant: state.variant }, turnModelRequested.get(state.threadId)));
+  // under the reply shows it). The stamped effort is the one that runs: a
+  // remembered level this model does not take (D-20261222-004) is filtered
+  // here too, the model's own default runs and the stamp stays true.
+  const stampedEffort = effortForModel(askedEffort, state.instance.models.options.find((option: any) => option.id === state.model), state.instance.adapter.capabilities.effortLevels);
+  if (!state.warmOnly) turnRunByThread.set(state.threadId, turnRunFor({ ...state.bot.modelSelection, model: state.model, effort: stampedEffort, variant: state.variant }, turnModelRequested.get(state.threadId)));
   assertModelVariantSupported({ variant: state.variant, effort: askedEffort }, state.instance.adapter.capabilities);
   // A selection can be persisted while its engine is offline. Re-check when
   // the engine returns so an old or unsupported value never reaches a CLI.
@@ -585,11 +590,11 @@ function chooseTurnModelAndEffort(host: StartTurnHost, state: TurnState): void {
 }
 
 /** The person's own line: not a continuation, a wake, a routine, a peer hop,
- * an edit, nor (0.8.46) a line a bot's act wrote as the person, which must
+ * an edit, a line nothing proves they sent (`unproven`), nor (0.8.46) a line a bot's act wrote as the person, which must
  * never answer a question parked on the person (2026-11-04). */
-export function isPersonOwnLine(state: { opts?: { coordination?: unknown; cardContinuation?: unknown; automationSource?: unknown; compactOnly?: unknown; computerSelectionContinuation?: unknown; editedMessageId?: unknown; peerAsk?: unknown; sendId?: string }; warmOnly?: unknown; commsDepth?: unknown; userMessage: { peerAsk?: unknown } },
+export function isPersonOwnLine(state: { opts?: { coordination?: unknown; cardContinuation?: unknown; automationSource?: unknown; compactOnly?: unknown; computerSelectionContinuation?: unknown; editedMessageId?: unknown; peerAsk?: unknown; unproven?: unknown; sendId?: string }; warmOnly?: unknown; commsDepth?: unknown; userMessage: { peerAsk?: unknown; unproven?: unknown } },
   isBotActSend: (sendId: string | undefined) => boolean): boolean {
   return !state.opts?.coordination && !state.opts?.cardContinuation && !state.opts?.automationSource && !state.opts?.compactOnly
     && !state.opts?.computerSelectionContinuation && !state.opts?.editedMessageId && !state.warmOnly && !state.commsDepth && !state.opts?.peerAsk && !state.userMessage.peerAsk
-    && !isBotActSend(state.opts?.sendId);
+    && !state.opts?.unproven && !state.userMessage.unproven && !isBotActSend(state.opts?.sendId);
 }

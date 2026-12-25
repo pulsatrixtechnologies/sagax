@@ -270,3 +270,22 @@ describe("a plugin's agents as one team (I1)", () => {
     expect(byKey.get("px-docs")!.teamOverrides ?? []).toEqual([]);
   });
 });
+
+describe("the configured bot limit (SAGAX_MAX_BOTS)", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("refuses an import that would pass the limit, before anything is created", async () => {
+    vi.stubEnv("SAGAX_MAX_BOTS", "2");
+    const app = await installation();
+    app.store.createBot({ name: "Ada" }, { seedMessages: false });
+    const { parseTeamManifest } = await import("../team/team-manifest.ts");
+    const member = (key: string) => ({ key, name: key.toUpperCase(), title: "", description: "", appearance: { color: "blue" } });
+    const manifest = parseTeamManifest({ format: "openmaus.team", version: 2, team: { name: "Imp", members: [member("a"), member("b")] } });
+    expect(() => app.importer.importTeamManifest(manifest, { mode: "add" }, app.deps))
+      .toThrow(expect.objectContaining({ status: 409, message: "this workspace is limited to 2 bots" }));
+    expect(() => app.importer.importPackageDocument(app.parsePackageDocument(fixture("full-team.v2.json")), { trust: "file", mode: "add" }, app.deps))
+      .toThrow("this workspace is limited to 2 bots");
+    expect(app.store.bots).toHaveLength(1);
+    expect(app.store.sections).toEqual([]);
+  });
+});

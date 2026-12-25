@@ -4,7 +4,7 @@
 // (GET /api/threads/:id/files: what the bot wrote, linked or attached), plus,
 // in the desktop app on its own computer, a check that the path exists here
 // (a file on ~/Desktop sits outside the workspace the server serves).
-import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 
 import type { ThreadFile } from "@/lib/chat-files";
 import { api } from "@/state/store/api";
@@ -60,6 +60,19 @@ function refresh(threadId: string) {
   if (!entry) return;
   entries.set(threadId, { ...entry, loading: false });
   void load(threadId);
+}
+
+/** An activity's detail moved (a write ended, the run changed status): read
+ * its conversation's cached list again, so a file just written links without
+ * reopening. A first read still in flight is left to land. */
+export function useRereadThreadFiles(threadId: string | undefined, revision: string) {
+  const seen = useRef("");
+  useEffect(() => {
+    if (!threadId || !revision) return;
+    const moved = seen.current !== "";
+    seen.current = revision;
+    if (moved || !entries.get(threadId)?.loading) refresh(threadId);
+  }, [threadId, revision]);
 }
 
 function refreshAll() {
@@ -194,9 +207,10 @@ export function resolveThreadFileLink(threadId: string, text: string, entry: Pic
 
 /** The file link a code span or href means, or null to render it as is.
  * Fetches the thread's list on first use; a miss refetches (throttled) so a
- * file written this turn links as soon as the message shows. */
-export function useThreadFileLink(threadId: string | undefined, text: string): ThreadFileLink | null {
-  const candidate = Boolean(threadId) && looksLikeFileName(text);
+ * file written this turn links as soon as the message shows. `known` skips
+ * the prose filter for a text already known to be a file's path. */
+export function useThreadFileLink(threadId: string | undefined, text: string, known = false): ThreadFileLink | null {
+  const candidate = Boolean(threadId) && (known || looksLikeFileName(text));
   const entry = useThreadFilesEntry(candidate ? threadId : undefined);
   const link = candidate ? resolveThreadFileLink(threadId!, text, entry) : null;
   useEffect(() => {

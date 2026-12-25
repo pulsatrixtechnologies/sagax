@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react
 import { createPortal } from "react-dom";
 import { ChevronLeft, ChevronRight, Download, ExternalLink, ImageOff, LoaderCircle, RotateCcw, X, ZoomIn, ZoomOut } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { OutsideImage } from "./OutsideImage";
 import { contentReferrerPolicy } from "@/lib/content-referrer";
 import { t } from "@/lib/i18n";
 import { canonicalDownloadFilename } from "@/lib/message-file";
@@ -14,11 +15,15 @@ export function AttachmentPreviewDialog({
   images,
   initialIndex = 0,
   onClose,
+  workPreview,
 }: {
   image: PreviewImage;
   images?: PreviewImage[];
   initialIndex?: number;
   onClose: () => void;
+  /** Set only for the finished-work preview, whose touch-target rule reads
+      the state off the dialog (#10180). */
+  workPreview?: "image";
 }) {
   const items = images?.length ? images : [image];
   const [index, setIndex] = useState(() => Math.min(Math.max(initialIndex, 0), items.length - 1));
@@ -114,6 +119,7 @@ export function AttachmentPreviewDialog({
       <div
         ref={dialogRef}
         role="dialog"
+        data-work-preview={workPreview}
         aria-modal="true"
         aria-label={t("attach.previewAria", { name: current.name })}
         tabIndex={-1}
@@ -196,7 +202,7 @@ export function AttachmentPreviewDialog({
             </button>
           </div>
         </header>
-        <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-4 sm:p-8">
+        <div className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-4 [container-type:size] sm:p-8">
           {current.media === "video" || current.media === "audio" ? (
             <div className="relative flex min-h-[160px] w-full items-center justify-center">
               {failed ? (
@@ -244,7 +250,7 @@ export function AttachmentPreviewDialog({
             {!loaded && !failed && (
               <div className="absolute inset-4 flex animate-pulse items-center justify-center rounded-xl bg-white/[0.055] sm:inset-8" role="status">
                 <span className="flex items-center gap-2 text-[13px] text-white/55">
-                  <LoaderCircle size={17} className="animate-spin" /> Loading image…
+                  <LoaderCircle size={17} className="animate-spin" /> {t("attach.imageLoading")}
                 </span>
               </div>
             )}
@@ -257,11 +263,12 @@ export function AttachmentPreviewDialog({
                   onClick={retry}
                   className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-[12px] text-white hover:bg-white/15"
                 >
-                  <RotateCcw size={13} /> Retry
+                  <RotateCcw size={13} /> {t("chat.retry")}
                 </button>
               </div>
             ) : (
-              <img
+              <OutsideImage
+                sizing="contain"
                 key={`${current.src}:${attempt}`}
                 src={current.src}
                 referrerPolicy={contentReferrerPolicy(current.src)}

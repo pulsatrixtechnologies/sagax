@@ -10,6 +10,10 @@ import { VideoPlayerWidget } from "./VideoPlayerWidget";
  * proxied player rows; this draws the ones still in a message's text (older
  * messages, a reply while it streams in). A card that cannot be read keeps a
  * message and its link, never raw JSON and never an empty box.
+ *
+ * The card's addresses are the message's words, so it follows the rule of a
+ * media link (ChatMediaLink): nothing loads before the person presses Play,
+ * and no poster or channel picture is drawn from them.
  */
 export const SagaxVideoFenceView = memo(function SagaxVideoFenceView({
   fence,
@@ -34,7 +38,7 @@ export const SagaxVideoFenceView = memo(function SagaxVideoFenceView({
   return (
     <div className="flex flex-col gap-2" data-video-fence>
       {fence.videos.map((emit, index) => {
-        const { url, poster: _poster, duration: _duration, ...details } = emit;
+        const { url, poster: _poster, posterUrl: _posterUrl, avatarUrl: _avatarUrl, duration: _duration, ...details } = emit;
         const expiresAt = emit.expiresAt ?? shareLinkExpiresAt(url);
         const video: WireVideoWidget = {
           ...details,
@@ -42,7 +46,7 @@ export const SagaxVideoFenceView = memo(function SagaxVideoFenceView({
           playbackUrl: url,
           ...(expiresAt ? { expiresAt } : {}),
         };
-        return <VideoPlayerWidget key={`${emit.url}:${index}`} video={video} onRequestRefresh={onRequestRefresh} />;
+        return <VideoPlayerWidget key={`${emit.url}:${index}`} video={video} resolveSource={() => Promise.resolve(video)} onRequestRefresh={onRequestRefresh} />;
       })}
     </div>
   );

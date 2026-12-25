@@ -12,6 +12,7 @@
 // pending are handed to the runtime once at boot (legacyPendingAsides).
 
 import { chatFollowups, settleChatFollowups } from "../messages/message-db.ts";
+import { workSource } from "../messages/work-source.ts";
 import { escapeNotes } from "./peer-provenance.ts";
 import { peerName } from "./peer-roster.ts";
 import type { Message } from "../store.ts";
@@ -44,6 +45,8 @@ export function recordInjectedAside(
     kind: "text",
     text: prompt,
     aside: true,
+    // handed over only from a turn that no text or call confines (routes/internal-bot-chat-handlers.ts)
+    provenance: workSource() ? "unproven" : "handed",
     peerAsk: { botId: from.botId, name: from.name, ...(from.unattended ? { unattended: true } : {}) },
   });
 }

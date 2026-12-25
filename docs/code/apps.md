@@ -17,6 +17,22 @@ universal plugin. The macOS sign hooks sign that bundle before sealing the
 app. `scripts/mac-dock-tile.test.mjs` verifies the bundle and exercises the
 reader without a running Dock.
 
+## iPhone and iPad app icon
+
+Settings > Appearance > App icon offers the desktop's choices
+(`src/lib/app-icon-choices.ts`) as alternate app icons. iOS only shows icons
+that ship in the app, so the Primary Bot look and an uploaded picture are not
+offered. `scripts/generate-ios-app-icons.mjs` draws each choice with the
+desktop's own renderer on a square, opaque canvas (iOS masks the corners) and
+writes the icon sets and thumbnails
+(`ios/App/Assets.xcassets/AppIconChoices`), the Swift list
+(`AppIconCatalog.swift`), the names (`AppIcons.xcstrings`) and the build
+setting in `ios/project.yml`; run it after the desktop list or a mascot
+changes (`scripts/ios-app-icons.test.ts`). The system keeps the choice
+(`alternateIconName`), and a locked icon follows the desktop's rule
+(`AppIconRules.swift`). Views: `ios/App/Features/Settings/AppIconSettings.swift`;
+native test: `AppIconUITests`.
+
 ## Desktop store subscriptions
 
 Shell selects routing and chrome; BotSurface and GroupSurface subscribe to
@@ -421,9 +437,12 @@ rules, each covered by `shared/achievements-catalog.test.ts`,
 
 Every release has `docs/releases/<version>.md`: the French part first, then a
 `## English` section (`scripts/check-release-notes.mjs` refuses a release
-without it). The `pulsa-vX.Y.Z` tag itself must be an ancestor of `main`:
-squash-merge the release PR first, then tag that squash commit
-(`scripts/check-release-tag.mjs`, docs/releasing.md; issue #1709). Every pull
+without it). The `pulsa-vX.Y.Z` tag points at a commit on `main`, or at the
+pushed head of a short `release/<version>` or `release/<version>-<word>` branch
+(`scripts/check-release-tag.mjs`, docs/releasing.md; issue #1709). After a
+short branch is tagged, that branch is merged into `main` before the next
+cut, so the repair commits and the tag are ancestors of `main`. Copying only
+the version files and the notes does not. Every pull
 request merged since the previous tag also needs a line in both parts:
 `scripts/check-release-notes-coverage.mjs` refuses a note that forgot one
 (issue #5774, because 0.8.178 shipped the Watch pill #5630 with no line). A

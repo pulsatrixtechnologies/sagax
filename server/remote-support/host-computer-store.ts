@@ -87,6 +87,13 @@ export function createHostComputerStore(deps: { dataDir: string; now?: () => num
   };
 
   return {
+    /** Account deletion: their hosts, placements and pending asks. */
+    forgetPerson(principalId: string): void {
+      if (!(norm(principalId) in people)) return;
+      delete people[norm(principalId)];
+      persist();
+    },
+
     /** Every host this person set something on. */
     hosts(principalId: string): Record<string, HostComputerSettings> {
       return { ...people[norm(principalId)]?.hosts };

@@ -73,6 +73,14 @@ describe("sub-page navigation", () => {
     // #4376: a name being renamed cancels its own edit with Escape
     const renaming = { closest: (selector: string) => (selector.includes("[data-keeps-escape]") ? {} : null) };
     expect(subPageKeyAction({ key: "Escape", defaultPrevented: false, target: renaming as never })).toBeNull();
+    // #9970: a pushed page (the memory editor) and the confirmation dialog
+    // own Escape; the sub-page does not go back a level under them
+    const pushed = { closest: (selector: string) => (selector.includes("[data-panel-page]") ? {} : null) };
+    expect(subPageKeyAction({ key: "Escape", defaultPrevented: false, target: pushed as never })).toBeNull();
+    const prompt = { closest: (selector: string) => (selector.includes("[role='alertdialog']") ? {} : null) };
+    expect(subPageKeyAction({ key: "Escape", defaultPrevented: false, target: prompt as never })).toBeNull();
+    const overlay = { closest: (selector: string) => (selector.includes("[data-modal-overlay]") ? {} : null) };
+    expect(subPageKeyAction({ key: "Escape", defaultPrevented: false, target: overlay as never })).toBeNull();
     const inEditor = { closest: () => null };
     expect(subPageKeyAction({ key: "Escape", defaultPrevented: false, target: inEditor as never })).toBe("back");
   });

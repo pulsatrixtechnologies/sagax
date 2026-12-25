@@ -60,3 +60,12 @@ export function importedHostComputerPatch(input: {
     ...(host.mcpServers ? { mcpServers: host.mcpServers } : {}),
   };
 }
+
+/** Each folder asked once: a folder the system guards may ask the person. */
+export function askedOnce(usable: (path: string) => boolean): (path: string) => boolean {
+  const known = new Map<string, boolean>();
+  return (path) => {
+    if (!known.has(path)) known.set(path, usable(path));
+    return known.get(path)!;
+  };
+}

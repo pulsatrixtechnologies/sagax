@@ -17,6 +17,7 @@
 // stop-then-steer (queue a correction, hit Stop, the correction runs) is
 // the feature.
 
+import { lineSource } from "../messages/work-source.ts";
 import { queuedLineMarks, writtenOf } from "../messages/written-by.ts";
 import { newId } from "../contracts.ts";
 import { chatFollowups, saveChatFollowup, settleChatFollowups, type FollowupPayload } from "../messages/message-db.ts";
@@ -26,6 +27,7 @@ import { spokenLineFields } from "../voice/live-call-record.ts";
 import { workOriginSchema, type WorkOrigin } from "../peers/peer-provenance.ts";
 import { voiceQueuePrompt } from "../voice/voice-turn.ts";
 import type { ResolvedSender, SteerQueueReason } from "../../shared/wire.ts";
+import type { ConfinedBy } from "../../shared/confined-by.ts";
 import type { BotRecord, Message } from "../store.ts";
 import type { TurnSpeaker } from "../engines/engine-access.ts";
 import type { UsageTrigger } from "../usage/usage-ledger.ts";
@@ -97,8 +99,15 @@ interface QueueEntry {
     typed?: boolean;
     /** The message a press was made on (Message.pressedOn). */
     pressedOn?: Message["pressedOn"];
+    /** Nothing proves who sent the words (Message.unproven). */
+    unproven?: true;
+    unprovenBy?: string;
+    /** The application that wrote them (Message.application). */
+    application?: string;
+    /** Whose words they are (Message.provenance). */
+    provenance?: Message["provenance"];
     /** Set off by a confined turn, with no gesture of the person (index-leaves/botmailConfined.ts setOff). */
-    confined?: true;
+    confined?: ConfinedBy;
   }>;
 }
 
@@ -205,7 +214,7 @@ export function queueSteeredMessage(
   botId: string,
   threadId: string,
   text: string,
-  options: { prompt?: string; replyToId?: string; sendId?: string; dataContext?: Message["dataContext"]; reason?: SteerQueueReason; unattended?: boolean; peerAsk?: Message["peerAsk"]; origin?: WorkOrigin; sender?: ResolvedSender; trigger?: UsageTrigger; speaker?: TurnSpeaker; voiceCall?: Message["voiceCall"]; callId?: string; via?: "call" | "sms"; existingMessageId?: string; front?: boolean; aiClient?: boolean; typed?: boolean; pressedOn?: Message["pressedOn"]; confined?: true } = {},
+  options: { prompt?: string; replyToId?: string; sendId?: string; dataContext?: Message["dataContext"]; reason?: SteerQueueReason; unattended?: boolean; peerAsk?: Message["peerAsk"]; origin?: WorkOrigin; sender?: ResolvedSender; trigger?: UsageTrigger; speaker?: TurnSpeaker; voiceCall?: Message["voiceCall"]; callId?: string; via?: "call" | "sms"; existingMessageId?: string; front?: boolean; aiClient?: boolean; typed?: boolean; pressedOn?: Message["pressedOn"]; unproven?: true; unprovenBy?: string; application?: string; provenance?: Message["provenance"]; confined?: ConfinedBy } = {},
 ): QueuedSteer {
   const id = newId();
   const entry = queues.get(threadId) ?? { botId, items: [] };
@@ -232,7 +241,9 @@ export function queueSteeredMessage(
     ...(options.existingMessageId ? { existingMessageId: options.existingMessageId } : {}),
     ...(options.aiClient ? { aiClient: true } : {}),
     ...writtenOf(options),
-    ...(options.confined ? { confined: true as const } : {}),
+    // no client of the person's sent it: a turn that works from what came in from outside hands it on (botmailConfined.opening)
+    ...(options.provenance !== "person" && !options.existingMessageId && lineSource() ? { provenance: "unproven" as const } : {}),
+    ...(options.confined ? { confined: options.confined } : {}),
   };
   const placed: PlacedPayload = options.front ? { ...item, front: true } : item;
   saveChatFollowup({ id, kind: "bot", ownerId: botId, threadId, payload: placed });
@@ -453,6 +464,8 @@ function joinQueuedPrompts(prompts: string[]): string {
 function coalesceIdentity(item: QueueEntry["items"][number]): string {
   // #2575: one AI client prompt, one turn, one reply
   if (item.aiClient === true) return `ai-client:${item.messageId}`;
+  // a line nothing proves the sender of never joins the person's own words
+  if (item.unproven || item.provenance === "unproven") return `unproven:${item.messageId}`;
   // a line set off by a confined turn opens its own: never the end of another's
   if (item.confined) return `confined:${coalesceIdentity({ ...item, confined: undefined })}`;
   if (item.peerAsk?.incident) return "incident";

@@ -155,13 +155,10 @@ function checkedModelSelection(
   if (target && selection.effort !== undefined && !host.effortAcceptedByEngine(selection.effort, allowed)) {
     return { ok: false, status: 400, error: `effort "${selection.effort}" is not offered by this bot's engine` };
   }
-  // A level the engine takes but this model does not (grok-4.5 and xhigh):
-  // the model's own default runs instead. A client from before per-model
-  // levels keeps the level across a model change; refusing would strand it.
-  if (target && selection.effort !== undefined &&
-    !host.effortAcceptedByModel(selection.effort, target.models.options.find((option) => option.id === selection.model), allowed)) {
-    delete selection.effort;
-  }
+  // D-20261222-004: a level the engine takes but this model does not (grok-4.5
+  // and xhigh) is remembered, not dropped: the model's own default runs while
+  // it is in use (the turn filters the level when it starts) and a model that
+  // takes it again finds the level active.
   if (target && selection.variant !== undefined && !target.adapter.capabilities.modelVariants) {
     return { ok: false, status: 400, error: "model variants are not offered by this bot's engine" };
   }

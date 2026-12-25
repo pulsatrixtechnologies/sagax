@@ -160,8 +160,11 @@ describe("lot S1: receipts dropped with what they name", () => {
     setCommandReceipt(kind, "bot:owned|bot|three", { thread_id: "other" });
     setCommandReceipt(kind, "person:adam|bot|four", { thread_id: "other" });
     expect(forgetConversationSendReceipts("gone")).toBe(1);
-    expect(forgetCallerSendReceipts("ada", new Set(["owned"]))).toBe(2);
+    setCommandReceipt(kind, "person:ada#app|bot|five", { thread_id: "other" });
+    setCommandReceipt(kind, "person:adam#app|bot|six", { thread_id: "other" });
+    expect(forgetCallerSendReceipts("ada", new Set(["owned"]))).toBe(3);
     expect(commandReceipt(kind, "person:adam|bot|four")?.result).toEqual({ thread_id: "other" });
+    expect(commandReceipt(kind, "person:adam#app|bot|six")?.result).toEqual({ thread_id: "other" });
   });
   it("drops the receipts a key or a result names, and only those", () => {
     setCommandReceipt("member.new_thread", "pr_bob|sb|send-0000000000000001", { threadId: "t1" });

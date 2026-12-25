@@ -5,6 +5,7 @@ import { speaker } from "@/lib/tts";
 import type { Action, Bot, Group, Message } from "@/state/store";
 import { DENIED_BY_THE_USER_WORDS } from "../../../shared/refused-call-notes";
 import { isRoutineApproval, isSkillApproval, spokenApprovalPrompt, type Pending } from "../PendingApproval";
+import { readInChat } from "@/lib/request-review";
 import { spokenDecision } from "@/lib/voice-mode/answers";
 import { spokenAnswer, spokenReply } from "@/lib/voice-mode/answer-budget";
 import { activeLocale, t, tIn } from "@/lib/i18n";
@@ -21,6 +22,8 @@ type AskedApproval = {
   member?: Bot;
   routine: boolean;
   skill: boolean;
+  /** confirmed on screen only, once the whole request was read */
+  review: boolean;
   submitted: boolean;
 };
 
@@ -102,6 +105,11 @@ export function useGroupCallTurnEffects(args: {
         const decision = spokenDecision(said);
         if (decision) {
           const allow = decision === "allow";
+          if (allow && openApproval.review) {
+            setHeard("");
+            enqueueSpeech(t("voiceMode.requestReview"), openApproval.member, true);
+            return;
+          }
           if (allow && openApproval.skill) {
             setHeard("");
             enqueueSpeech(
@@ -233,6 +241,7 @@ export function useGroupCallTurnEffects(args: {
         member,
         routine: isRoutineApproval(approval),
         skill: isSkillApproval(approval),
+        review: readInChat(approval.message.card),
         submitted: false,
       };
       spokenIds.current.add(approval.message.id);

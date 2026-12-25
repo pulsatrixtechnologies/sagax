@@ -20,7 +20,12 @@ same page in the same skin at the same width, so the comparison is exact.
 | `before/before-usage-one-en-light-1280.png` | `after/after-usage-one-en-light-1280.png` |
 
 `before-neighbour-models-*` and `after-neighbour-models-*` are the neighbouring
-Models page, shot by the same run as a control.
+Models page, shot by the same run as a control:
+
+- `before/before-neighbour-models-en-dark-1280.png`
+- `before/before-neighbour-models-en-light-1280.png`
+- `after/after-neighbour-models-en-dark-1280.png`
+- `after/after-neighbour-models-en-light-1280.png`
 
 The read on return is covered by `src/components/PlanUsage.visibility.test.ts`,
 which counts the requests the page sends.

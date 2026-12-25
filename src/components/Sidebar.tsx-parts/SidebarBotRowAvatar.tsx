@@ -59,12 +59,13 @@ export function SidebarBotRowAvatar({ bot, primary, mascot, size, iconOnly, slot
     // picture is hidden, so that expression is the same failure mark.
     const failed = !working && !waiting && !teammateWait && !queued
       && (failedStep || mascot.state === "alerting");
-    // in the row, no ring to cut it from a picture: the whole disc shows
-    const inline = { ringClassName: "border-transparent", sizeClassName: "size-2" };
+    // in the row, no ring to cut it from a picture: the whole disc shows. A
+    // contrast theme drops fills, so there a clear border draws the dot
+    const inline = { ringClassName: "border-0 border-transparent forced-colors:border-2", sizeClassName: "size-2" };
     return (
       <span data-sidebar-row-dot="" className="flex w-2.5 shrink-0 items-center justify-center">
         {working && <StatusDot tone="success" testId="working-dot" {...inline} />}
-        {waiting && <StatusDot tone="warning" testId="waiting-dot" role="status" label={t("sidebar.preview.waiting")} {...inline} />}
+        {waiting && <StatusDot tone="warning" testId="waiting-dot" hollow role="status" label={t("sidebar.preview.waiting")} {...inline} />}
         {teammateWait && <StatusDot tone="accent" testId="teammate-wait-dot" role="status" label={teammateLabel} {...inline} />}
         {!teammateWait && !waiting && !working && queued && <StatusDot tone="queued" testId="queued-dot" role="status" label={t("task.queued")} {...inline} />}
         {failed && (
@@ -85,7 +86,7 @@ export function SidebarBotRowAvatar({ bot, primary, mascot, size, iconOnly, slot
           reads on both a photo and the mascot. Also the only activity
           signal in icons-only density, where the text is hidden. */}
       {working && <StatusDot tone="success" testId="working-dot" className={corner} sizeClassName={dotSize} />}
-      {waiting && <StatusDot tone="warning" testId="waiting-dot" role="status" label={t("sidebar.preview.waiting")} className={corner} sizeClassName={dotSize} />}
+      {waiting && <StatusDot tone="warning" testId="waiting-dot" hollow role="status" label={t("sidebar.preview.waiting")} className={corner} sizeClassName={dotSize} />}
       {sharer && !primary && <SidebarSharerBadge sharer={sharer} avatarSize={size} />}
       {teammateWait && <StatusDot tone="accent" testId="teammate-wait-dot" role="status" label={teammateLabel} className={corner} sizeClassName={dotSize} />}
       {!teammateWait && !waiting && !working && queued && <StatusDot tone="queued" testId="queued-dot" role="status" label={t("task.queued")} className={corner} sizeClassName={dotSize} />}

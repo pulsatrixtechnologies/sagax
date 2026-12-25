@@ -45,4 +45,14 @@ describe("videoMessagesFromText", () => {
     expect(out.messages[0]!.video!.playbackUrl.startsWith("/api/media/proxy/")).toBe(true);
     expect(videoMessagesFromText("plain", "t")).toEqual({ text: "plain", messages: [] });
   });
+
+  it("keeps no picture address the reply wrote", () => {
+    initMediaProxy(mkdtempSync(join(tmpdir(), "vw-text-")));
+    const pictures = { posterUrl: "https://pictures.example.test/p.png", thumbnail: "https://pictures.example.test/t.png", avatar: "https://pictures.example.test/a.png" };
+    const card = JSON.stringify({ sagaxVideos: [{ url: "https://media.example.test/clip.mp4", title: "Clip", ...pictures }] });
+    const [message] = videoMessagesFromText("```video\n" + card + "\n```", "thread-1").messages;
+    expect(message!.video).toMatchObject({ title: "Clip" });
+    expect(message!.video!.posterUrl).toBeUndefined();
+    expect(message!.video!.avatarUrl).toBeUndefined();
+  });
 });

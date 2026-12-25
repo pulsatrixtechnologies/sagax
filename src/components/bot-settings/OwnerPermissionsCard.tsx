@@ -20,29 +20,10 @@ import { api, type Bot } from "@/state/store";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { FoldRow, HelpTip, PILL, PillSelect, PLAIN_FIELD, PRIMARY_PILL, SettingsGroup, useSettingsSurface } from "../SettingsPrimitives";
 import { readableError } from "@/lib/plain-error";
+import { OutsideRuleSwitch } from "../settings/OutsideRuleSwitch";
 
-export type RuleBehavior = "allow" | "ask" | "deny";
-
-export interface OwnerRuleRow {
-  id: string;
-  botId: string | null;
-  tool: string;
-  scope: Record<string, string>;
-  destructive?: "delete" | "bulk" | "external-message";
-  behavior: RuleBehavior;
-  description: string;
-  legacy?: true;
-  /** 2026-10-19: the situation the rule also answers (an admin's card, a
-   * held card, a turn that is not the person's own) and the bot's name. */
-  from?: "admin" | "hold" | "origin";
-  botName?: string;
-  /** 2026-10-21: an Always allow someone else saved on an admin's card
-   * of this bot (an admin, or its owner holding host.commands): shown to
-   * the owner and an admin, removed but never edited here. */
-  byOther?: true;
-  /** That person's name, never an id. */
-  savedBy?: string;
-}
+import type { OwnerRuleRow, RuleBehavior } from "./owner-rule-row";
+export type { OwnerRuleRow, RuleBehavior } from "./owner-rule-row";
 
 export const BEHAVIOR_LABEL: Record<RuleBehavior, LocaleKey> = {
   allow: "botPanel.rules.allow",
@@ -138,7 +119,7 @@ function RuleEditor({ rule, botId, onCancel, onSave }: {
           ]}
         />
       </div>
-      {scoped && !rule.legacy && (
+      {scoped && !rule.legacy && rule.from !== "unproven" && (
         <label className="flex items-center gap-2 text-[12px] text-ink-secondary">
           <input type="checkbox" checked={anyTarget} onChange={(event) => setAnyTarget(event.target.checked)} />
           {t("botPanel.rules.anyTarget")}
@@ -232,6 +213,7 @@ export function OwnerPermissionsCard({ bot, leading }: { bot: Pick<Bot, "id" | "
                             {rule.legacy && <span>{t("botPanel.rules.migrated")}</span>}
                             {rule.byOther && <span data-rule-saved-by="">{savedByLabel(rule)}</span>}
                           </div>
+                          <OutsideRuleSwitch rule={rule} onSaved={loadRules} onError={setError} />
                         </div>
                         <span className={cn("whitespace-nowrap text-[12px]", rule.behavior === "deny" ? "text-danger" : rule.behavior === "allow" ? "text-success" : "text-ink-secondary")}>
                           {t(BEHAVIOR_LABEL[rule.behavior])}

@@ -6,8 +6,9 @@
 import type { Message } from "@/state/store";
 import { isStatusActivity } from "@/lib/activity-runs";
 import { activityRowShown } from "@/lib/tool-activity-rows";
-import { peerLine } from "@/lib/peer-message";
+import { peerLine, peerName } from "@/lib/peer-message";
 import { t } from "@/lib/i18n";
+import { isOutsideLine } from "../../shared/outside-line";
 import { localDay } from "@/lib/transcript-derivations";
 import { firstSentence } from "@/lib/soul";
 
@@ -49,6 +50,9 @@ export interface CollapseOptions {
   members?: readonly ExchangeMember[];
   /** Full transcript so a reply can see a request that sits above the window. */
   lookup?: readonly Message[];
+  /** Threads off: an application's request is an "Asked by" line of the chat
+   * (lib/incoming-line) and the bot's answer a plain reply (#9826). */
+  applicationsInline?: boolean;
 }
 
 type WireBits = {
@@ -77,7 +81,7 @@ function blocksExchange(message: Message): boolean {
   if (message.threadRef || message.comm) return true;
   if (isStatusActivity(message)) return true;
   if (message.kind === "activity" && message.tool?.name.startsWith("error:")) return true;
-  if (message.role === "user" && !peerLine(message)) return true;
+  if (isOutsideLine(message) || (message.role === "user" && !peerLine(message))) return true;
   return false;
 }
 
@@ -100,9 +104,10 @@ function absorbable(message: Message): boolean {
 /** Who the line is for, when the line itself is bot-to-bot. No request walk. */
 function audienceParty(message: Message, options: CollapseOptions): ExchangeParty | null {
   if (blocksExchange(message) || quietRow(message)) return null;
+  if (options.applicationsInline && message.application) return null;
   const peer = peerLine(message);
   // #291: a person's AI client: its exchange folds like a bot's
-  if (peer?.delivery === "ai_client") return { name: t("chat.peer.aiClientName") };
+  if (peer?.delivery === "ai_client") return { name: peerName(peer, t("chat.peer.aiClientName")) };
   if (peer) return { id: peer.botId, name: peer.name };
   const extra = wire(message);
   if (options.pairChannel && message.role === "bot" && message.from?.name) {

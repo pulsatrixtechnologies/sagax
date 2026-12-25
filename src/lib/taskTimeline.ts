@@ -1,12 +1,13 @@
 import { liveToolIds, type LiveToolRun } from "./tool-liveness.js";
 import { failedTurnCause } from "../../shared/failed-turn.js";
 import { redactSecretsInText } from "../../shared/redact.js";
+import type { MessageRole } from "../../shared/outside-line.js";
 
 /** The persisted message fields this pure projection needs. Keeping this
  * structural avoids pulling the renderer's TSX store into server tests. */
 export interface TimelineMessage {
   id: string;
-  role: "bot" | "user";
+  role: MessageRole;
   kind: "text" | "options" | "activity" | "screen" | "video" | "secret" | "productKey" | "signin" | "routine.run" | "goal.run" | "digest" | "compaction" | "access" | "nudge" | "call" | "widget" | "app" | "routines" | "roster";
   text?: string;
   tool?: { name: string; summary?: string; ok?: boolean };

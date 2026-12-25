@@ -159,7 +159,7 @@ describe("CodingChatSheet", () => {
     expect(panel.querySelector("[data-coding-glyph] [data-coding-spinner]")).not.toBeNull();
     expect(panel.querySelector("[data-coding-glyph]")?.textContent).toBe("");
     expect(panel.querySelector("[data-coding-state]")?.textContent).toMatch(/Checking types/);
-    expect(panel.querySelector("[data-coding-elapsed]")?.textContent).toBe("4m");
+    expect(panel.querySelector("[data-coding-elapsed]")?.textContent).toBe("4 m");
     expect(header.querySelector("[data-coding-stop-header]")).not.toBeNull();
     // one status only: no "Working:" line, no branch repeated in the band
     expect(sheet.querySelector("[data-coding-working]")).toBeNull();
@@ -185,7 +185,7 @@ describe("CodingChatSheet", () => {
     expect(panel.querySelector("[data-coding-glyph] [data-activity-icon=finished]")).not.toBeNull();
     expect(panel.querySelector("[data-coding-glyph]")?.textContent).toBe("");
     expect(panel.querySelector("[data-coding-state]")?.textContent).toMatch(/Finished/);
-    expect(panel.querySelector("[data-coding-elapsed]")?.textContent).toBe("3m");
+    expect(panel.querySelector("[data-coding-elapsed]")?.textContent).toBe("3 m");
     expect(header.querySelector("[data-coding-stop-header]")).toBeNull();
   });
 
@@ -209,7 +209,7 @@ describe("CodingChatSheet", () => {
     const bash = lines()[2]!;
     expect(bash.querySelector("[data-step-row]")?.getAttribute("data-phase")).toBe("failed");
     expect(bash.querySelector("[data-coding-tests]")?.textContent).toMatch(/11 passed.*1 failed/);
-    expect(bash.querySelector("[data-step-duration]")?.textContent).toBe("4s");
+    expect(bash.querySelector("[data-step-duration]")?.textContent).toBe("4 s");
     // folded: nothing of the command or its output on the row
     expect(bash.querySelector("[data-tool-output]")).toBeNull();
     flushSync(() => toggleOf(bash).click());

@@ -31,7 +31,7 @@ struct TransientNoticeBanner: View {
                     .accessibilityLabel(Text("Close"))
                 }
                 .padding(10)
-                .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .themedNotice(in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                 .padding(.horizontal, 12)
                 .transition(.move(edge: .top).combined(with: .opacity))
                 .accessibilityIdentifier("transient-notice-\(active.id)")

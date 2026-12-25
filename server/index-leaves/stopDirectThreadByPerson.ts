@@ -30,10 +30,21 @@ async function stopDirectThreadByPerson(botId: string, threadId: string, utteran
   // nothing runs for (or a setup that never returns) is freed once
   // interrupted; a turn an engine has ends on its own.
   const free = host.idleThreads.stopping(botId, threadId);
+  const liveTurnId = host.liveTurnByThread?.get?.(threadId);
   await host.stopDirectThread(botId, threadId, utteranceId);
   free();
   // the bot's own sub-agents of this conversation stop with it
   await host.stopOwnSubagents(botId, threadId);
+  // #10178: a stopped reply keeps what it had written. The interrupted turn
+  // never delivers its final text, so without this the streamed words are
+  // lost at the stop, and after a reload, nothing having been stored. The
+  // member API's buffer is the only copy (server/people/member-live-text.ts).
+  // Read after the interrupt: words the engine still delivered cleared the
+  // buffer, so a reply that completed is never kept twice.
+  const written = host.memberLiveText?.take?.(threadId);
+  if (written) {
+    host.store.appendMessage(threadId, { role: "bot", kind: "text", text: written, ...(liveTurnId ? { turnId: liveTurnId } : {}) });
+  }
 
 }
   return stopDirectThreadByPerson;

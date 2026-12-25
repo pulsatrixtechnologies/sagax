@@ -83,6 +83,34 @@ export function loadBrand(options: { file?: string; isEntitled?: (feature: strin
   return { brand: parsed.data, source: "file", file };
 }
 
+/** An https tab icon as the server read it, and when. */
+const favicons = new Map<string, { at: number; icon: string }>();
+const FAVICON_FRESH_MS = 60 * 60_000;
+
+/** The brand as the web page reads it: an https:// tab icon comes inline. The
+ * page loads pictures from a fixed list of hosts (shared/page-policy.ts), and a
+ * tab icon cannot be drawn in a frame like the logo. An icon that cannot be
+ * read stays an address, and the page keeps the app's own. */
+export async function brandForPage(status: BrandStatus = loadBrand(), fetcher: typeof fetch = fetch, now = Date.now()): Promise<BrandStatus> {
+  const address = status.brand.favicon;
+  if (!address?.startsWith("https://")) return status;
+  let kept = favicons.get(address);
+  if (!kept || now - kept.at > FAVICON_FRESH_MS) {
+    let icon = kept?.icon ?? address;
+    try {
+      const response = await fetcher(address, { signal: AbortSignal.timeout(3_000) });
+      const type = response.headers.get("content-type")?.split(";")[0]!.trim() ?? "";
+      const inline = `data:${type};base64,${Buffer.from(await response.arrayBuffer()).toString("base64")}`;
+      if (response.ok && /^image\/[\w.+-]+$/.test(type) && inline.length <= MAX_FAVICON_CHARS) icon = inline;
+    } catch {
+      // out of reach for now: asked again in an hour
+    }
+    favicons.clear();
+    favicons.set(address, kept = { at: now, icon });
+  }
+  return { ...status, brand: { ...status.brand, favicon: kept.icon } };
+}
+
 /** One line for the startup log. */
 export function describeBrand(status: BrandStatus): string {
   if (status.source === "file") return `brand: ${status.brand.name} (from ${status.file})`;

@@ -41,7 +41,7 @@ private struct CardRecordSheet: ViewModifier {
     @Environment(\.recordAsk) private var recordAsk
 
     func body(content: Content) -> some View {
-        content.sheet(item: $sheet) { item in
+        content.themedSheet(item: $sheet) { item in
             RecordCardSheet(start: item)
                 .environmentObject(session)
                 .environment(\.recordAsk, recordAsk)

@@ -1,10 +1,11 @@
 // @ts-nocheck
 /** sendPeopleDmMessage (#1388). Pure move from server/index.ts. */
+import type { Declared } from "../messages/written-by.ts";
 import { parseSendId } from "../messages/send-idempotency.ts";
 export type Host = Record<string, any>;
 
 export function createSendPeopleDmMessage(getHost: () => Host): any {
-function sendPeopleDmMessage(group: GroupRecord, auth: RequestAuth, text: string, rawSendId: unknown, rawReplyTo: unknown, rawThreadId?: unknown) {
+function sendPeopleDmMessage(group: GroupRecord, auth: RequestAuth, text: string, rawSendId: unknown, rawReplyTo: unknown, rawThreadId: unknown, wrote: Declared) {
   const host = getHost();
   const { acceptedSendMatch, channelViewerId, personAvatarUrl, summarize } = host;
 
@@ -17,7 +18,7 @@ function sendPeopleDmMessage(group: GroupRecord, auth: RequestAuth, text: string
     if (accepted.kind === "match") return { ok: true as const, threadId, message: accepted.message };
   }
   const sender = host.messageSender(auth);
-  const message = host.store.appendMessage(threadId, { role: "user", kind: "text", text, replyToId: replyTo?.id, sendId, sender });
+  const message = host.store.appendMessage(threadId, { role: "user", kind: "text", text, replyToId: replyTo?.id, sendId, sender, ...wrote });
   // A new thread is named after its first message, like a bot's; "General"
   // and a thread the person titled keep their name.
   host.store.titleGroupTaskFromFirstMessage(group.id, text, threadId);

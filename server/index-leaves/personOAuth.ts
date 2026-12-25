@@ -31,7 +31,7 @@ function personOAuth(principalId: string) {
       throughTheirNode: throughTailnetRoute(principalId),
       shared: () => host.IDENTITY?.kind === "perspicax",
     };
-    manager = new McpOAuthManager({ vault: new McpOAuthVault(principalDir(DATA_DIR, principalId), host.vaultKeySource), fetch: personalMcpFetch(theirs) });
+    manager = new McpOAuthManager({ vault: new McpOAuthVault(principalDir(DATA_DIR, principalId), host.vaultKeySource), fetch: personalMcpFetch(theirs), publicUrl: host.publicUrl, asksClientId: false });
     host.personOAuthManagers.set(principalId, manager);
   }
   return manager;

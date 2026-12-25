@@ -9,8 +9,13 @@ import { interBotWaiting } from "../approvals/inter-bot-approvals.ts";
 import { teammateWaits, waitingOnCard } from "../approvals/waiting-on.ts";
 import type { KeepWarmStatus } from "../cache-keepwarm.ts";
 import type { Coordinator } from "../coordinator.ts";
+import { readLastAutoPlace } from "../messages/message-db.ts";
 import { interBotConversations } from "../peers/inter-bot-conversations.ts";
 import { toWireTask, type BotRecord, type Store, type TaskRecord } from "../store.ts";
+
+/** A folder on the bot's connected computer (BotRecord.remoteCwd) reads as
+ * the bot's working folder on every client, for display only. */
+const shownFolder = (remoteCwd: string | undefined) => remoteCwd ? { cwd: remoteCwd } : {};
 
 interface BotWireViewDeps {
   externalRuntime?(botId: string): boolean;
@@ -70,7 +75,11 @@ export function createBotWireViews({
     const { snoozedUntil, ...base } = toWireTask(task, botModel);
     const keepWarm = cacheKeepWarmStatus(task.threadId);
     const closed = Boolean(task.closedBy);
-    const wired = { ...base, ...pictures(task.modelSelection ?? botModel, owner, task), ...(closed ? { activity: "idle" as const, busy: false } : {}), waitingForTeammates: !closed && coordinated.has(task.threadId) && !task.busy, ...(keepWarm ? { cacheKeepWarm: keepWarm } : {}),
+    const lastAutoPlace = readLastAutoPlace(task.threadId);
+    const autoStartPreference = task.autoWorkspace ?? owner?.temporary?.workspace;
+    const wired = { ...base,
+      ...(lastAutoPlace ? { lastAutoPlace } : autoStartPreference ? { autoStartPreference } : {}),
+      ...pictures(task.modelSelection ?? botModel, owner, task), ...(closed ? { activity: "idle" as const, busy: false } : {}), waitingForTeammates: !closed && coordinated.has(task.threadId) && !task.busy, ...(keepWarm ? { cacheKeepWarm: keepWarm } : {}),
       ...(!closed && !task.busy && turnContinuationPending(task.threadId) ? HELD_ACTIVITY : {}) };
     const asleep = snoozedUntil === 0 || (snoozedUntil !== undefined && snoozedUntil > Date.now());
     return asleep ? { ...wired, snoozedUntil } : wired;
@@ -94,7 +103,8 @@ export function createBotWireViews({
 
   /** A bot's public view omits provider session bookkeeping. */
   const wireBot = (bot: BotRecord): WireBot => {
-    const { resumeCursors: _resumeCursors, tasks: allTasks, approvalModeFallback: _approvalModeFallback, approvalGrant, lastProfileRequestId: _lastProfileRequestId, lastTeamSetupReceipt: _lastTeamSetupReceipt, packageBase: _packageBase, perspicax: _perspicax, perspicaxActAs: _perspicaxActAs, assignedSkills: _assignedSkills, temporary: _temporary, createdByBot: _createdByBot, ...rest } = bot;
+    const { resumeCursors: _resumeCursors, tasks: allTasks, approvalModeFallback: _approvalModeFallback, approvalGrant, lastProfileRequestId: _lastProfileRequestId, lastTeamSetupReceipt: _lastTeamSetupReceipt, packageBase: _packageBase, perspicax: _perspicax, perspicaxActAs: _perspicaxActAs, assignedSkills: _assignedSkills, temporary: _temporary, createdByBot: _createdByBot, remoteCwd, ...stored } = bot;
+    const rest = { ...stored, ...shownFolder(remoteCwd) };
     const tasks = allTasks ? listedTasks(bot.threadId, allTasks) : undefined;
     // The aggregate only: a record projected onto one thread already carries
     // that thread's own activity.
@@ -173,7 +183,8 @@ export function createBotWireViews({
   /** The correlated private response carries the requested value so Electron
    * can validate it before sending the confirmation that makes it effective. */
   const wireTrustedApprovalBot = (bot: NonNullable<ReturnType<typeof store.bot>>) => {
-    const { resumeCursors: _resumeCursors, tasks: allTasks, approvalModeFallback: _approvalModeFallback, approvalGrant: _approvalGrant, lastProfileRequestId: _lastProfileRequestId, lastTeamSetupReceipt: _lastTeamSetupReceipt, packageBase: _packageBase, perspicax: _perspicax, assignedSkills: _assignedSkills, temporary: _temporary, createdByBot: _createdByBot, ...rest } = bot;
+    const { resumeCursors: _resumeCursors, tasks: allTasks, approvalModeFallback: _approvalModeFallback, approvalGrant: _approvalGrant, lastProfileRequestId: _lastProfileRequestId, lastTeamSetupReceipt: _lastTeamSetupReceipt, packageBase: _packageBase, perspicax: _perspicax, assignedSkills: _assignedSkills, temporary: _temporary, createdByBot: _createdByBot, remoteCwd, ...stored } = bot;
+    const rest = { ...stored, ...shownFolder(remoteCwd) };
     const tasks = allTasks ? listedTasks(bot.threadId, allTasks) : undefined;
     const coordinated = threadsWithActiveCoordination();
     return { ...rest, ...wireApprovalFields(bot), mainThreadId: botMainThread(bot.id), avatarUrl: rest.avatarUrl ?? null, ...(tasks ? { tasks: tasks.map((task) => wireTask(task, bot.modelSelection, coordinated)) } : {}) };

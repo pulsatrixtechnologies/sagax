@@ -26,6 +26,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AppWindow, CopyPlus, Loader2, Maximize2, MonitorDown, MonitorX, Settings2, Share, Trash2 } from "lucide-react";
 
 import { isBackShortcut } from "@/lib/back-shortcut";
+import { historyTakesBack } from "@/lib/place-history";
 import { activeLocale, t } from "@/lib/i18n";
 import { installApp, useBrowserInstall, useInstallState } from "@/lib/browser-app-install";
 import { syncInstalledAppName } from "@/lib/installed-apps";
@@ -307,6 +308,7 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
       ref={mainRef}
       tabIndex={-1}
       data-published-pages-page=""
+      data-frame-main=""
       className="relative flex h-full min-w-0 flex-1 flex-col overflow-hidden bg-app text-ink outline-none"
       onKeyDown={(event) => {
         // Escape closes what is open on the page first (an app, a sample, a
@@ -316,7 +318,7 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
         if (event.defaultPrevented || opened || gallery.opened) return;
         if (event.key === "Escape" && document.querySelector("[data-published-pages-page] [role=menu], [data-published-pages-page] [role=dialog]")) return;
         if (managed) return;
-        if (event.key === "Escape" || isBackShortcut(event)) { event.preventDefault(); back(); }
+        if (event.key === "Escape" || isBackShortcut(event)) { event.preventDefault(); if (!historyTakesBack(event.nativeEvent)) back(); }
       }}
     >
       <PageTopStrip />

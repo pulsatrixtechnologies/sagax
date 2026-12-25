@@ -2678,6 +2678,36 @@ describe("Store task working folder", () => {
     expect(store.pinTaskCwd(bot.id, next.threadId)).toBe("/tmp/project-b");
   });
 
+  it("keeps a folder of the bot's connected computer beside the folder a turn runs in, never as it", () => {
+    const store = new Store(selection);
+    const bot = store.createBot({ cwd: "/tmp/on-this-server" });
+    const shown = (threadId: string) => toWireTask(store.taskByThread(bot.id, threadId)!, bot.modelSelection).cwd;
+    // one folder per bot: the computer's replaces this server's, and back
+    store.patchBot(bot.id, { cwd: undefined, remoteCwd: "/home/ada/site" });
+    const first = store.createTask(bot.id, "On the computer")!;
+    expect(store.pinTaskCwd(bot.id, first.threadId, "/private/one")).toBe("/private/one");
+    expect(store.taskByThread(bot.id, first.threadId)).toMatchObject({ cwd: "/private/one", remoteCwd: "/home/ada/site" });
+    expect(shown(first.threadId)).toBe("/home/ada/site");
+    store.patchBotProfile(bot.id, { cwd: "/tmp/on-this-server" });
+    expect(bot.remoteCwd).toBeUndefined();
+    // the conversation that started keeps its own, a new one takes the bot's
+    expect(store.pinTaskCwd(bot.id, first.threadId, "/private/one")).toBe("/private/one");
+    const second = store.createTask(bot.id, "Here")!;
+    expect(store.pinTaskCwd(bot.id, second.threadId, "/private/two")).toBe("/tmp/on-this-server");
+    expect(shown(second.threadId)).toBe("/tmp/on-this-server");
+    // a conversation's own, chosen when it opens
+    const own = store.createTask(bot.id, "Chosen", false, undefined, undefined, undefined, undefined, undefined, false, undefined, false, undefined, undefined, "C:\\work")!;
+    expect(own.cwd).toBeUndefined();
+    expect(shown(own.threadId)).toBe("C:\\work");
+    expect(store.pinTaskCwd(bot.id, own.threadId, "/private/three")).toBe("/tmp/on-this-server");
+    expect(shown(own.threadId)).toBe("C:\\work");
+    // a confidential conversation works in its own folder only
+    store.patchBot(bot.id, { cwd: undefined, remoteCwd: "/home/ada/site" });
+    const secret = store.createTask(bot.id, "Private")!;
+    expect(store.pinTaskCwd(bot.id, secret.threadId, "/private/four", { privateOnly: true })).toBe("/private/four");
+    expect(store.taskByThread(bot.id, secret.threadId)?.remoteCwd).toBeUndefined();
+  });
+
   it("persists a new task's explicit folder before its first turn without changing the bot default", () => {
     const store = new Store(selection);
     const bot = store.createBot({ cwd: "/tmp/default-project" });

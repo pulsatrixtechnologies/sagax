@@ -24,6 +24,7 @@ import { writeFileAtomic } from "../atomic.ts";
 import { plainSizeFor, readAtRestTextSync } from "../encryption/content-at-rest.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { noteOfflineBriefWrite } from "../bots/offline-brief-note.ts";
+import { memoryLineCount } from "./memory-entries.ts";
 import {
   DOCS_DIR,
   MEMORY_FILE_MAX_BYTES,
@@ -199,8 +200,8 @@ export function hashMemoryText(text: string): string {
 }
 
 export interface MemoryCapacity {
-  /** Lines and bytes on disk. A trailing newline counts as a line, the
-   * same way the load budget counts it. */
+  /** Lines and bytes on disk. A trailing newline is not an extra line,
+   * the same way memoryLineCount and the load budget count it. */
   lines: number;
   bytes: number;
   maxLines: number;
@@ -233,7 +234,7 @@ export interface MemoryOverview {
  * loads that does not: first MEMORY_MAX_LINES lines, then MEMORY_MAX_BYTES
  * bytes, whichever cuts first. */
 export function memoryCapacity(raw: string): MemoryCapacity {
-  const lines = raw === "" ? 0 : raw.split("\n").length;
+  const lines = memoryLineCount(raw);
   let loaded = raw;
   let truncated = false;
   if (lines > MEMORY_MAX_LINES) {
@@ -249,7 +250,7 @@ export function memoryCapacity(raw: string): MemoryCapacity {
     bytes: Buffer.byteLength(raw, "utf8"),
     maxLines: MEMORY_MAX_LINES,
     maxBytes: MEMORY_MAX_BYTES,
-    loadedLines: loaded === "" ? 0 : loaded.split("\n").length,
+    loadedLines: memoryLineCount(loaded),
     loadedBytes: Buffer.byteLength(loaded, "utf8"),
     truncated,
     hash: hashMemoryText(raw),

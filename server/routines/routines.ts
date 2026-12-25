@@ -34,11 +34,12 @@ export {
 export { routineClaimsCard, routineClaimedCardChoice, routineClaimedCardChoices, routineClaimedCardWaiting, routineAsksInText } from "./routine-card-claims.ts";
 import { routineLoopStopNotice, routinePreflightNotice } from "./loop-stop-notice.ts";
 import { loadRoutineReadiness } from "./routine-readiness.ts";
+import { STORED_RUNS_PER_SLICE, cleanAttachments, cleanTimeoutMinutes, cloneSchedule, finishedOrder, isRoutineRequestAction, loadAttachments, loadGroupId, loadRunAs, loadStoredRun, loadTarget, loadTimeoutMinutes, persistedSourceThreadId } from "./routine-stored-data.ts";
 import { noteEngineRefusal, clearEngineRefusal } from "../engines/engine-refusals.ts";
 import type { RoutineRequirements, RoutineReadinessAnswer, RoutineReadinessResult } from "../../shared/routine-readiness.ts";
 import type { GroupGoalRunStatus } from "../../shared/group-goal-run.ts";
 import { type RoutineTargetLookup, targetState, targetMissing, missingTargetMessage } from "./routine-target.ts";
-import type { RoutinePackageStamp, RoutineRun, RoutineContextAttachment, RoutineTarget, RoutineGoalStatus, RoutineRunOn, RoutineRunStatus, RoutineRunProactive, ProactiveDryRunEntry } from "./routine-run-types.ts";
+import type { RoutinePackageStamp, RoutineRun, RoutineContextAttachment, RoutineTarget, RoutineRunOn, RoutineRunStatus, RoutineRunProactive, ProactiveDryRunEntry } from "./routine-run-types.ts";
 export type { RoutinePackageStamp, RoutineRun, RoutineContextAttachment, RoutineTarget, RoutineGoalStatus, RoutineRunOn, RoutineRunStatus, RoutineRunTrigger, RoutineMemoryHint, RoutineRunProactive, ProactiveDryRunEntry } from "./routine-run-types.ts";
 import { randomUUID } from "node:crypto";
 import { readableRoutineProblems } from "../../shared/routine-problems.ts";
@@ -54,16 +55,18 @@ import type { RuntimeEvent } from "../contracts.ts";
 import { OwnedFile } from "../atomic.ts";
 import { elapsedOccurrences, lastSeenRunSlot, trimSettledRuns } from "./routine-run-window.ts";
 import { SaveStretches, saveSoon } from "../save-batch.ts";
-import { updateRoutineRequests, type RoutineRequest } from "./routine-request-waits.ts";
+import { updateRoutineRequests } from "./routine-request-waits.ts";
 export { routineAskAction, routineWaitingLine } from "./routine-request-waits.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { flowRunBlockedReason, routineProblemStreakNote, routineReportOutcome, routineRepeatingRule } from "./routine-report.ts";
 import { ROUTINE_PROBLEM_STREAK_TOLD, routineProblemToldAt, routineReportsByStreak, routineRunsSeveralTimesADay } from "../../shared/routine-repeat.ts";
 import { problemReason } from "../org/org-problem-log.ts";
-import { clipReadable, failureDetail, ROUTINE_STATUS_MARKER } from "../../shared/routine-result.ts";
+import { clipReadable, failureDetail } from "../../shared/routine-result.ts";
 import { stopCause } from "../drivers/engine-errors.ts";
 import { routineFailureText, routineRefusedStepsProblem, routineStepFailure, routineStepProblem } from "./routine-step-failure.ts";
 import { runHeldById } from "./routine-lookup.ts";
+import { startsFrom } from "../messages/work-source.ts";
+import { adoptShownRoutine, noteRoutineApproval, routineAdoptionView, routineDefinitionPrint, routineOriginAtCreate, routineOriginView, routineRunDefinitions, watchRoutineWrite, withholdRoutineSecrets, type RoutineApprovalFacts, type RoutineOrigin, type RoutineWithheld, type RoutineWriteOrigin } from "./routine-origin.ts";
 import {
   evaluateRoutinePrecheck,
   isCodePrecheck,
@@ -90,7 +93,7 @@ import { canonicalJson } from "../../shared/canonical-json.ts";
 import { createRunGate } from "./routine-run-gate.ts";
 import { cloneAttachments, cloneRun, routineRunStartedByPerson, type RoutineContinuityCarry, type RoutineStartHooks } from "./routine-start.ts";
 export { cloneRun, routineRunStartedByPerson, type RoutineContinuityCarry } from "./routine-start.ts";
-import { BUSY_START, composeExecutionPrompt, RoutinePassStarts } from "./routine-pass-commit.ts";
+import { BUSY_START, RoutinePassStarts } from "./routine-pass-commit.ts";
 import { awayDecision, awayReportDue, loadAwaySkips, recordAwaySkip, type AwayVerdict, type RoutineAwaySkips } from "./routine-away.ts";
 import type { RoutineRequestOperation } from "../../shared/routine-request.ts";
 import {
@@ -98,10 +101,7 @@ import {
   flexibleStartAt,
   isFlexibleSchedule,
   planFlexibleStart,
-  storedTiming,
 } from "../../shared/routine-timing.ts";
-import { cleanGithubEventSchedule } from "../../shared/routine-github.ts";
-import { cleanProductEventSchedule } from "../../shared/routine-product-event.ts";
 import { ROUTINE_WAITING_ON_TEAMMATES, waitsOnTeammates, isRoutineProblemRun, isTriggerSchedule, scheduleHasKnownEnd, type RoutineAccess, type RoutineRunHandoff } from "../../shared/routines.ts";
 import { cleanRoutineAutoPauseAfter, routineAutoPauseDue, type RoutineAutoPause } from "../../shared/routine-auto-pause.ts";
 import {
@@ -144,13 +144,13 @@ import { ROUTINE_DEFERRAL_NOTICE_MS, ROUTINE_FLEXIBLE_WINDOW_CLOSED, ROUTINE_SCH
 import { reportBackgroundError } from "../background-error.ts";
 import { wakeStreakOf } from "./routine-run-card.ts";
 import { cancelUnfinishedRuns, interruptRunTurns, type RoutineRunInterruptions } from "./routine-stops.ts";
+import { NATIVE_TOOL_CONTINUE_RETRY_MS, NATIVE_TOOL_CONTINUE_TRIES, ROUTINE_FINAL_MESSAGE_LOST, nativeToolKey, nativeToolMisroute, routineFinalMessagePrompt, routineLoopStopProblem, routineNativeToolPrompt, troubleToolKey, type RunTrouble } from "./routine-run-trouble.ts";
 
+export { troubleToolKey, nativeToolMisroute, routineNativeToolPrompt, routineFinalMessagePrompt, ROUTINE_FINAL_MESSAGE_LOST, routineLoopStopProblem };
 export type { RoutineAccess };
 
 /** A driver stop reason that is a code, not a sentence (rpc_error, auth_required). */
 const ROUTINE_STOP_CODE = /^[a-z][a-z0-9_]*$/;
-
-const persistedSourceThreadId = z.string().trim().min(1).optional().catch(undefined);
 
 export interface Routine {
   requires?: RoutineRequirements;
@@ -216,6 +216,8 @@ export interface Routine {
   /** Slice 6: the principal this routine runs as (who wrote its work).
    * Absent: the target bot's owner (the coordinator for a room goal). */
   runAs?: string;
+  /** Server-private, never on the wire: who created it, who else changed it, its definition as the creator left it, the request they last approved on a card, and the write out of the app since which its runs read no saved secret (server/routines/routine-origin.ts). */
+  createdBy?: string; changedBy?: string; registered?: string; approved?: string; withheld?: RoutineWithheld; /** whose words its work is, when not the person's: its runs are so too */ madeFrom?: RoutineOrigin["madeFrom"];
   /** Slice 6: why the routine creates no runs until its person acts. */
   suspended?: RoutineSuspension;
   /** 2026-10-16: runs only while its person is there (server/routines/routine-away.ts).
@@ -279,10 +281,6 @@ export interface RoutineSuspension { reason: RoutineSuspendReason; at: number }
 /** The reasons a fresh delegation of the person clears. */
 const CONSENT_REASONS: ReadonlySet<RoutineSuspendReason> = new Set(["person_out"]);
 
-function loadRunAs(value: unknown): string | undefined {
-  return typeof value === "string" && value.length > 0 && value.length <= 64 ? value : undefined;
-}
-
 function loadSuspension(value: unknown): RoutineSuspension | undefined {
   if (!value || typeof value !== "object") return undefined;
   const { reason, at } = value as { reason?: unknown; at?: unknown };
@@ -317,101 +315,6 @@ export const ROUTINE_UNREACHABLE_SKIPPED = "Perspicax stayed unreachable for sev
  * Retry-After and 60 s doubling per attempt, at most 10 minutes. */
 export function routineAdmitDelayMs(retryAfterMs: number, attempts: number): number {
   return Math.min(ROUTINE_ADMIT_MAX_MS, Math.max(retryAfterMs, ROUTINE_ADMIT_BASE_MS * 2 ** attempts));
-}
-
-/** One tool however an engine titled the call: without the `mcp__` prefix
- * Claude-style titles carry, and with every run of `_` as one, so a
- * connector name (`cw_psa__query`) and the Grok alias the gate registers
- * for it (`cw_psa_query`, server/mcp/mcp-tool-names.ts) are the same tool. */
-export function troubleToolKey(title: string): string {
-  return title.replace(/^mcp__/, "").replace(/_{2,}/g, "_");
-}
-
-/** Grok's refusal of `use_tool` naming one of its own native tools
- * ("search_tool is a native tool, not an MCP integration tool"): a routing
- * slip the bot recovers from by calling that native tool directly (#2970).
- * Returns the native tool's key (lowercase, words joined by `_`), or
- * undefined when the output is not such a refusal. */
-export function nativeToolMisroute(output: string): string | undefined {
-  const name = /\b`?(\w+)`? is a native tool\b/i.exec(output)?.[1];
-  return name ? nativeToolKey(name) : undefined;
-}
-
-/** #3065: the turn that continues a run whose turn ended on Grok refusing
- * use_tool for its own native tools: call them directly this time. */
-export function routineNativeToolPrompt(tools: readonly string[]): string {
-  const names = tools.join(", ");
-  const one = tools.length === 1;
-  return `use_tool refused ${names} because ${one ? "it is one of your own native tools" : "they are your own native tools"}, not an MCP integration tool. This turn continues the same routine run: call ${names} directly by ${one ? "its" : "their"} own name, never through use_tool, then finish the routine and report as usual. Do not redo steps that already succeeded.`;
-}
-
-/** #4877: the turn that continues a run whose turn ended without its final
- * message (tool steps after its last words, or tools and no words at all).
- * It finishes the run, or ends it saying what failed, why and what to do;
- * a failure that trying again cannot change is said, never retried. */
-export function routineFinalMessagePrompt(failedSteps: number): string {
-  const said = failedSteps > 0
-    ? `This routine run ended without its final message: ${failedSteps} tool ${failedSteps === 1 ? "step" : "steps"} failed after your last words.`
-    : "This routine run ended without its final message: your last tool steps ended with nothing said after them.";
-  return [
-    `[Sagax note, not from the person] ${said} This turn continues the same run, in the same role.`,
-    "Read the latest tool results first and do not redo steps that already succeeded. Finish the work the routine needs, then write your final message as the report contract says.",
-    `A failure that trying again cannot change (a tool you do not have, a permission the account was refused, a saved result handle that expired) is not retried as is: begin your final message with the line ${ROUTINE_STATUS_MARKER} failed: <what failed, why, what to do> (or partial when the rest was done).`,
-    "Never answer a question or an approval for the person, and never pick a choice they did not make.",
-  ].join(" ");
-}
-
-/** #4877: a run whose turn ended without its final message twice (the
- * second time after being asked for it): what failed, why, what to do. */
-export const ROUTINE_FINAL_MESSAGE_LOST = "The run ended without its final message, even after one more turn asked for it, so nothing it did was reported. Open the run's log to see its last steps, then use Run now; if it ends the same way again, the routine's instructions or its tools need a fix.";
-
-/** Tries of the continuation's start while the run's turn is still settling. */
-const NATIVE_TOOL_CONTINUE_TRIES = 10;
-const NATIVE_TOOL_CONTINUE_RETRY_MS = 1_000;
-
-/** A tool title as a native tool key: "Search tool" and "search_tool" match. */
-function nativeToolKey(title: string): string {
-  return title.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
-}
-
-interface RunTrouble {
-  /** Tool item id to its title, for the completion that follows. */
-  tools: Map<string, string>;
-  /** A tool (by title) whose last calls failed: how often in a row since its
-   * last success, and the first line of the latest failure. */
-  unresolved: Map<string, { title: string; count: number; output: string; misrouted?: string }>;
-  /** An engine error the turn went past. */
-  engine?: string;
-  /** Flow refused run init / unknown routine: first matching tool output. */
-  flowBlocked?: string;
-  asks?: RoutineRequest[];
-  /** Actions whose approval nobody answered in time: they did not run. */
-  unanswered?: string[];
-  /** Steps the gate refused beside the reply the bot had already written: they did not run, the reply stands. */
-  refused?: string[];
-  /** #3009: tool steps that failed in the run, settled later or not. */
-  failedSteps?: number;
-  /** #3009: tool steps that failed after the bot's last words: those words
-   * were a progress line, not the run's final message. */
-  failedAfterText?: number;
-  /** #4877: tool steps ended after the bot's last words (or with no words
-   * at all), failed or not: nothing was said after them. */
-  toolsAfterText?: boolean;
-  /** Tool steps started and not yet ended, by item id. */
-  open?: Set<string>;
-  /** Tool steps already running when the bot last spoke: their failure
-   * landing after those words does not make them a progress line. */
-  openAtText?: Set<string>;
-  /** #3009: the loop guard stopped the run (its reason, as recorded). */
-  loopStop?: string;
-  /** #4839: a tool step completed successfully during this run. */
-  stepSucceeded?: boolean;
-}
-
-/** #3009: the loop guard's stop reason in words a person reads. */
-export function routineLoopStopProblem(reason: string): string {
-  const why = humanizeToolIds(reason.replace(/^\s*stuck-loop:\s*/i, "").trim());
-  return `The loop guard stopped the run before it finished${why ? `: ${why}` : ""}`;
 }
 
 export interface RoutineHandedOutOutcome {
@@ -815,7 +718,7 @@ export const ROUTINE_MEMORY_HINT_MAX_MS = 2_000;
 /** Slice 6: who writes a routine. `actorPrincipalId`: the signed-in person
  * (D5: whoever rewrites the work runs it); `runAs`: the person chosen in the
  * routine modal, already authorized by the route, which wins. */
-export interface RoutineWriteMeta {
+export interface RoutineWriteMeta extends RoutineWriteOrigin {
   actorPrincipalId?: string;
   runAs?: string;
   /** 2026-10-15: the conversation this change was made from (the person's
@@ -964,152 +867,6 @@ export const ROUTINE_RESUME_PROMPT = "Sagax restarted while this routine run was
 /** How many times one run is resumed after a restart before it fails. */
 const ROUTINE_RESTART_RESUMES = 1;
 const MAX_RUNS = 2_000;
-const MAX_ATTACHMENTS = 50;
-const attachmentSchema = z.object({
-  id: z.string().trim().min(1).max(200),
-  kind: z.enum(["file", "image"]),
-  name: z.string().trim().min(1).max(255),
-  path: z.string().trim().min(1).max(4_096),
-  size: z.number().finite().nonnegative(),
-});
-const ROUTINE_REQUEST_ACTIONS = new Set<RoutineRequestOperation["action"]>([
-  "create",
-  "update",
-  "pause",
-  "resume",
-  "run_now",
-  "delete",
-  "rotate_webhook_key",
-]);
-
-function isRoutineRequestAction(value: unknown): value is RoutineRequestOperation["action"] {
-  return typeof value === "string" && ROUTINE_REQUEST_ACTIONS.has(value as RoutineRequestOperation["action"]);
-}
-
-function cleanAttachments(value: unknown): RoutineContextAttachment[] {
-  if (value == null) return [];
-  if (!Array.isArray(value) || value.length > MAX_ATTACHMENTS) {
-    throw new Error(`Add no more than ${MAX_ATTACHMENTS} attachments`);
-  }
-  const ids = new Set<string>();
-  return value.map((candidate) => {
-    const parsed = attachmentSchema.safeParse(candidate);
-    if (!parsed.success || parsed.data.name.includes("\0") || parsed.data.path.includes("\0")) {
-      throw new Error("Choose a valid attachment");
-    }
-    if (ids.has(parsed.data.id)) throw new Error("Each attachment must be unique");
-    ids.add(parsed.data.id);
-    return { ...parsed.data };
-  });
-}
-
-function cleanTimeoutMinutes(value: unknown): number | undefined {
-  if (value == null) return undefined;
-  if (typeof value !== "number" || !Number.isInteger(value) || value < 5 || value > 240) {
-    throw new Error("Run limit must be a whole number from 5 to 240 minutes");
-  }
-  return value;
-}
-
-function loadTimeoutMinutes(value: unknown): number | undefined {
-  try {
-    return cleanTimeoutMinutes(value);
-  } catch {
-    return undefined;
-  }
-}
-
-/** A malformed legacy metadata field must not make the scheduler forget the
- * otherwise valid routine or run that owns it. New writes still fail closed. */
-function loadAttachments(value: unknown): RoutineContextAttachment[] {
-  try {
-    return cleanAttachments(value);
-  } catch {
-    return [];
-  }
-}
-
-/** How many stored settled runs one slice after a start loads (#3563). */
-const STORED_RUNS_PER_SLICE = 200;
-
-/** One run as the routines file stored it, cleaned for the scheduler. */
-function loadStoredRun(run: RoutineRun): RoutineRun {
-  const target = loadTarget(run.target);
-  const loaded: RoutineRun = {
-    ...run,
-    readiness: loadRoutineReadiness(run.readiness),
-    target,
-    goalStatus: loadGoalStatus(run.goalStatus, target),
-    groupId: loadGroupId(run.groupId, target),
-    runOn: run.runOn ?? "maus",
-    timeoutMinutes: loadTimeoutMinutes(run.timeoutMinutes),
-    attachments: loadAttachments(run.attachments),
-    sourceThreadId: persistedSourceThreadId.parse(run.sourceThreadId),
-    resultsThreadId: persistedSourceThreadId.parse(run.resultsThreadId),
-    runAs: loadRunAs(run.runAs),
-    access: run.access === "read-and-draft" ? "read-and-draft" as const : undefined,
-    eventSource: run.eventSource === "app" || run.eventSource === "wait" ? run.eventSource : undefined,
-    sameConversation: run.sameConversation === true ? true : undefined,
-    checkKey: typeof run.checkKey === "string" && run.checkKey ? run.checkKey.slice(0, 200) : undefined,
-    claimCardAt: typeof run.claimCardAt === "number" && Number.isFinite(run.claimCardAt) ? run.claimCardAt : undefined,
-  };
-  if (loaded.timeoutMinutes === undefined) delete loaded.timeoutMinutes;
-  if (loaded.runAs === undefined) delete loaded.runAs;
-  if (loaded.access === undefined) delete loaded.access;
-  if (loaded.eventSource === undefined) delete loaded.eventSource;
-  if (loaded.sameConversation === undefined) delete loaded.sameConversation;
-  if (loaded.checkKey === undefined) delete loaded.checkKey;
-  if (loaded.claimCardAt === undefined) delete loaded.claimCardAt;
-  return loaded;
-}
-
-function cloneSchedule(schedule: RoutineSchedule): RoutineSchedule {
-  if (schedule.type === "webhook") return { type: "webhook" };
-  if (schedule.type === "event") {
-    if (schedule.source === "perspicax") return cleanProductEventSchedule(schedule);
-    return schedule.source === "github" ? cleanGithubEventSchedule(schedule) : { type: "event", source: "email" };
-  }
-  if (schedule.type === "once") return { type: "once", at: schedule.at };
-  if (schedule.type === "limit_reset") return { type: "limit_reset", engine: schedule.engine, repeat: schedule.repeat, at: schedule.at };
-  if (schedule.type === "cron") return { ...schedule };
-  if (schedule.type === "interval") {
-    return {
-      type: "interval",
-      everyMinutes: schedule.everyMinutes,
-      anchorAt: schedule.anchorAt,
-      ...(schedule.weekdays ? { weekdays: [...schedule.weekdays] } : {}),
-      ...(schedule.window ? { window: { ...schedule.window } } : {}),
-      ...(schedule.endsAt === undefined ? {} : { endsAt: schedule.endsAt }),
-      ...storedTiming(schedule),
-    };
-  }
-  return { type: "daily", time: schedule.time, weekdays: [...schedule.weekdays], ...storedTiming(schedule) };
-}
-
-function loadTarget(value: unknown): RoutineTarget {
-  return value === "room-goal" ? "room-goal" : "bot";
-}
-
-const ROUTINE_GOAL_STATUSES = new Set<RoutineGoalStatus>([
-  "completed",
-  "needs-input",
-  "blocked",
-  "limit-reached",
-  "paused",
-  "stopped",
-  "failed",
-]);
-
-function loadGoalStatus(value: unknown, target: RoutineTarget): RoutineGoalStatus | undefined {
-  return target === "room-goal" && typeof value === "string" && ROUTINE_GOAL_STATUSES.has(value as RoutineGoalStatus)
-    ? value as RoutineGoalStatus
-    : undefined;
-}
-
-function loadGroupId(value: unknown, target: RoutineTarget): string | undefined {
-  if (target !== "room-goal" || typeof value !== "string") return undefined;
-  return value.trim() || undefined;
-}
 
 function cloneRoutine(routine: Routine): Routine {
   return {
@@ -1141,10 +898,6 @@ function goalOfLines(prompt: string, previous: RoutineGoal | undefined): Routine
   const parsed = routineGoalOfLines(prompt, previous);
   if (!parsed.ok) throw new RoutineInputError(parsed.error);
   return parsed.goal ?? null;
-}
-
-function finishedOrder(run: RoutineRun): number {
-  return run.finishedAt ?? run.createdAt;
 }
 
 /** A routine the caller described wrongly (no room for a room goal, no
@@ -1374,8 +1127,8 @@ export class RoutineManager {
     paused: () => this.paused,
     hooks: () => this.options,
     storedPrompt: (run) => run.prompt ?? this.routines.find((routine) => routine.id === run.routineId)?.prompt,
-    executionPrompt: (run, prompt) => composeExecutionPrompt(prompt, run.attachments, this.continuityCarry(run),
-      run.retried, run.watchNote, this.goalBlockFor(run), this.problemsNote(run), this.answersNote(run)),
+    reads: (run) => { const now = this.now(); return { carry: () => this.continuityCarry(run), goal: (own) => this.goalBlockFor(run, now, own),
+      problems: (own) => this.problemsNote(run, own), answers: () => this.answersNote(run) }; },
     memoryNote: (run, prompt) => this.memoryNote(run, prompt),
     noteEngine: (run, engine) => { this.readinessEngines.set(run.id, engine); },
     show: (run) => this.showRun(run),
@@ -1428,7 +1181,7 @@ export class RoutineManager {
   /** The file existed but could not be read (corrupt JSON or a schema
    * failure). Saves are refused while set so a fresh empty state can never
    * overwrite whatever is on disk. Missing means a first run. */
-  private unreadable = false;
+  unreadable = false;
   /** A file from before frozenResultsCleared: clearFrozenResultsThreads has
    * not run on it yet, and no save says it has. */
   private frozenPending = false;
@@ -2103,15 +1856,15 @@ export class RoutineManager {
    * nothing, only its earlier problems. #4051: a run in the person's own
    * chat (a wait_until follow-up, a heartbeat) reads none of it either: its
    * prompt is saved there as the person's line, and its job is to answer
-   * them. */
-  private problemsNote(run: RoutineRun): string | undefined {
+   * them. `ruleOnly`: not the earlier problems, in the bot's words. */
+  private problemsNote(run: RoutineRun, ruleOnly = false): string | undefined {
     if (!routineReportsByStreak(run) || !this.inBackground(run)) return undefined;
     const earlier = this.problemStreakBefore(run).reverse()
       .map((entry) => ({ finishedAt: entry.finishedAt!, said: redactSecretsInText((entry.status === "completed" ? entry.problems : entry.error) ?? "") }));
     const told = this.problemToldAt(run);
     const said = [
       ...(this.options.postsEachResult?.(run) ? [] : [routineRepeatingRule(told)]),
-      ...(earlier.length ? [routineProblemStreakNote(earlier, told)] : []),
+      ...(earlier.length && !ruleOnly ? [routineProblemStreakNote(earlier, told)] : []),
     ];
     return said.length ? said.join("\n") : undefined;
   }
@@ -2187,7 +1940,7 @@ export class RoutineManager {
 
   private routineWithHealth(routine: Routine, runs: readonly RoutineRun[] = this.runsOfRoutine(routine.id)): Routine {
     const failures = this.failureStreakOf(routine, runs);
-    const { installedPackage: _installedPackage, ...visible } = cloneRoutine(routine);
+    const { installedPackage: _installedPackage, createdBy: _createdBy, changedBy: _changedBy, registered: _registered, approved: _approved, withheld: _withheld, madeFrom: _madeFrom, ...visible } = cloneRoutine(routine);
     const week = weekRuns(runs, routine.id, this.now());
     return { ...visible, ...(failures ? { failureStreak: failures } : {}), ...(week ? { weekRuns: week } : {}) };
   }
@@ -2456,10 +2209,10 @@ export class RoutineManager {
     const id = randomUUID();
     const placed = clean.enabled ? this.placeInitial(id, clean.schedule, at, clean) : { start: null as number | null };
     if (clean.schedule.type === "cron" && clean.schedule.endDate && clean.enabled && placed.start === null) {
-      throw new Error("This schedule has no future runs. Choose a later end date or turn it off.");
+      throw new RoutineInputError("This schedule has no future runs. Choose a later end date or turn it off.");
     }
     if (clean.schedule.type === "interval" && clean.enabled && placed.start === null) {
-      throw new Error("This interval has no future runs. Choose a later end date or turn it off.");
+      throw new RoutineInputError("This interval has no future runs. Choose a later end date or turn it off.");
     }
     const routine: Routine = {
       id,
@@ -2468,12 +2221,15 @@ export class RoutineManager {
       // API cannot choose an arbitrary transcript as a reporting target.
       sourceThreadId: request?.threadId,
       ...(meta?.runAs || meta?.actorPrincipalId ? { runAs: meta.runAs || meta.actorPrincipalId } : {}),
+      ...routineOriginAtCreate(meta?.actorPrincipalId, meta?.fromFile === true, meta?.through),
       nextRunAt: placed.start,
       ...(placed.nominal != null ? { nominalRunAt: placed.nominal } : {}),
       createdAt: at,
       updatedAt: at,
     };
     const discardResults = this.applyResultsInput(routine, input.resultsThreadId);
+    if (routine.createdBy) { routine.registered = routineDefinitionPrint(routine); noteRoutineApproval(routine, meta?.approval); }
+    withholdRoutineSecrets(routine, { ...meta?.outside, request: request?.requestId });
     let foldersChanged = false;
     this.commitMutation(() => {
       this.routines.unshift(routine);
@@ -2594,10 +2350,10 @@ export class RoutineManager {
       nominalTouched = true;
     }
     if (clean.schedule.type === "cron" && clean.schedule.endDate && clean.enabled && nextRunAt === null) {
-      throw new Error("This schedule has no future runs. Choose a later end date or turn it off.");
+      throw new RoutineInputError("This schedule has no future runs. Choose a later end date or turn it off.");
     }
     if (clean.schedule.type === "interval" && clean.enabled && nextRunAt === null) {
-      throw new Error("This interval has no future runs. Choose a later end date or turn it off.");
+      throw new RoutineInputError("This interval has no future runs. Choose a later end date or turn it off.");
     }
     const destination = { ...routine, ...clean };
     if (destination.botId !== routine.botId) delete destination.resultsThreadId;
@@ -2608,6 +2364,8 @@ export class RoutineManager {
     // over the editor; the route checked who may make it.
     const actor = meta?.runAs || (workChanged ? meta?.actorPrincipalId : undefined);
     const discardResults = this.applyResultsInput(destination, patch.resultsThreadId);
+    // What the routine was, to tell any change of it, whatever the field (server/routines/routine-origin.ts).
+    const noteWrite = watchRoutineWrite(routine);
     let stopped: ReturnType<typeof cancelUnfinishedRuns> | undefined;
     let foldersChanged = false;
     this.commitMutation(() => {
@@ -2668,6 +2426,7 @@ export class RoutineManager {
         // route checked it): a pause of the previous person no longer holds.
         if (meta?.runAs && moved) delete routine.suspended;
       }
+      noteWrite({ actorPrincipalId: meta?.actorPrincipalId, through: meta?.through, approval: meta?.approval, outside: meta?.outside, request: request?.requestId, saved: patch.prompt !== undefined && Boolean(request || meta) });
       if (patch.enabled === false) stopped = cancelUnfinishedRuns(this.runs, routine.id, this.now(), "paused");
       if (request) this.rememberRoutineRequest(request, routine.id, now);
     }, discardResults);
@@ -2843,7 +2602,7 @@ export class RoutineManager {
    * run_routine from their conversation): its card shows from the start.
    * A request's run is the person's unless `startedBy` is null (#4201: a
    * run_now that applied on its own in a turn the person did not start). */
-  runNow(id: string, request?: RoutineRequestCommitFor<"run_now">, startedBy?: "person" | null, verifiesRunId?: string, setOff?: { confined?: true }): RoutineRun | null {
+  runNow(id: string, request?: RoutineRequestCommitFor<"run_now">, startedBy?: "person" | null, verifiesRunId?: string, setOff?: { confined?: RoutineRun["confined"] }): RoutineRun | null {
     if (request) {
       const receipt = this.matchingRoutineRequestReceipt(request);
       if (receipt) {
@@ -2861,7 +2620,7 @@ export class RoutineManager {
       // Preserve the invoking chat as provenance/fallback for this run.
       // The routine's results destination continues to win.
       if (verifiesRunId) run.verifiesRunId = verifiesRunId;
-      if (setOff?.confined || this.options.startsConfined?.(routine)) run.confined = true;
+      if (setOff?.confined || this.options.startsConfined?.(routine)) run.confined = setOff?.confined ?? true;
       if (request) run.sourceThreadId = request.threadId;
       if (startedBy === "person" || (request && startedBy !== null)) run.startedBy = "person";
       if (request) this.rememberRoutineRequest(request, run.id, this.now());
@@ -2922,6 +2681,7 @@ export class RoutineManager {
     resultsThreadId?: string;
     /** #8290: who the run is for when no routine owns it (a wait's follow-up: the person who booked it). */
     runAs?: string;
+    /** What woke it confines it, whatever its trigger or its owner allow. */ confined?: RoutineRun["confined"]; provenance?: RoutineRun["provenance"]; /** the part of `prompt` that is the person's (RoutineRun.own); not said, none of it is */ own?: string;
   }): { id: string } {
     this.assertWritable();
     const existing = this.webhookRunReceipt(input.webhookId, input.deliveryId);
@@ -2936,8 +2696,7 @@ export class RoutineManager {
       ...(owned?.requires ? { requires: structuredClone(owned.requires) } : {}),
       routineId: input.routineId ?? input.webhookId,
       routineName: input.webhookName,
-      prompt: input.prompt,
-      target: "bot",
+      prompt: input.prompt, own: input.own ?? "", target: "bot",
       botId: input.botId,
       runOn: input.runOn,
       scheduledFor: input.receivedAt,
@@ -2952,7 +2711,7 @@ export class RoutineManager {
       ...(owned?.subagentModel ? { subagentModel: owned.subagentModel } : {}),
       ...(owned?.target === "bot" && owned.actAs !== undefined ? { actAs: owned.actAs } : {}),
       ...(owned?.effort ? { effort: owned.effort } : {}),
-      ...(input.eventSource ? { eventSource: input.eventSource } : {}),
+      ...(input.eventSource ? { eventSource: input.eventSource } : {}), ...(input.provenance ? { provenance: input.provenance } : {}), ...startsFrom(owned?.madeFrom), ...(input.confined ? { confined: input.confined } : {}),
       ...(input.sameConversation || owned?.sameConversation ? { sameConversation: true as const } : {}),
       ...(input.resultsThreadId ? { resultsThreadId: input.resultsThreadId } : {}),
       createdAt: this.now(),
@@ -2967,6 +2726,8 @@ export class RoutineManager {
     receipts.push({ webhookId: input.webhookId, deliveryId: input.deliveryId, runId: run.id, acceptedAt: this.now() });
     const previousRuns = this.runs.slice();
     this.runs.push(run);
+    // the definition this run's instructions were just read from (server/routines/routine-origin.ts)
+    if (owned) routineRunDefinitions.record(run.id, routineDefinitionPrint(owned));
     this.webhookRunReceipts = receipts;
     try { this.save(); }
     catch (error) {
@@ -4322,10 +4083,10 @@ export class RoutineManager {
    * failing, an engine error the turn went past, or a teammate whose work
    * failed completes it with `problems` (never quiet, always told). True
    * when the run failed (already saved and emitted). */
-  /** #2696: the goal block of an active goal routine's run. */
-  private goalBlockFor(run: RoutineRun): string | undefined {
+  /** #2696: the goal block of an active goal routine's run. `own`: without the note the bot left on it. */
+  private goalBlockFor(run: RoutineRun, now: number, own: boolean): string | undefined {
     const goal = this.routines.find((candidate) => candidate.id === run.routineId)?.goal;
-    return goal?.status === "active" ? routineGoalBlock(goal, this.now()) : undefined;
+    return goal?.status === "active" ? routineGoalBlock(own ? { ...goal, progress: undefined } : goal, now) : undefined;
   }
 
   /** #2696: past its deadline, an active goal never starts another run. The
@@ -5031,6 +4792,12 @@ export class RoutineManager {
     return true;
   }
 
+  /** Adoption (server/routines/routine-origin.ts): what the bot's owner is shown, then their gesture on that view. */
+  adoptionView(id: string, owner: string) { return routineAdoptionView(this.routines.find((candidate) => candidate.id === id), owner); }
+  adopt(id: string, owner: string, seen: string) { return adoptShownRoutine(this.routines.find((candidate) => candidate.id === id), owner, seen, (work) => this.commitMutation(work)); }
+  /** What a routine card is bound to: the stored definition's print, whether the routine is still as its creator left it, and whether it still is the request they approved. */
+  originOf(id: string, facts?: RoutineApprovalFacts) { const routine = this.routines.find((candidate) => candidate.id === id); return routine ? routineOriginView(routine, facts) : undefined; }
+
   /** Slice 6: the person consented again. Their delegation and person-out
    * suspensions clear, and recurring routines resume from now. */
   resumeFor(principalId: string, ownerOf: (routine: Routine) => string | undefined): Routine[] {
@@ -5409,7 +5176,7 @@ export class RoutineManager {
       routineId: routine.id,
       routineName: routine.name,
       ...(routine.phoneLine ? { phoneLine: routine.phoneLine } : {}),
-      prompt: routine.prompt,
+      prompt: routine.prompt, ...startsFrom(routine.madeFrom),
       ...(routine.requires ? { requires: structuredClone(routine.requires) } : {}),
       durationMinutes: routine.durationMinutes,
       ...(routine.timeoutMinutes === undefined ? {} : { timeoutMinutes: routine.timeoutMinutes }),

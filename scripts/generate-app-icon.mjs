@@ -10,8 +10,9 @@
 //    build/icon.icon/Assets/ (the macOS 26 Liquid Glass icon).
 // 2. Rasterises:
 //    macOS grid (824 tile inset 100, soft shadow): build/icon-1024.png,
-//      electron/resources/app-icon.png (Dock in dev, startup screen, tray),
+//      electron/resources/app-icon.png (Dock in dev, startup screen, Windows tray),
 //      build/icon.iconset/*.png and build/icon.icns (iconutil, macOS only);
+//    no tile: electron/resources/menuBarMarkTemplate.png and @2x (menu bar);
 //    full bleed: build/icon.ico (16 to 256), public/app-icon-192.png and
 //      app-icon-512.png (web manifest);
 //    square and opaque, RGB without alpha: public/apple-touch-icon.png and
@@ -26,7 +27,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { ICO_SIZES, ICONSET, IOS_VARIANTS, SMALL_MAX, buildIco, composeIconSvg, encodeRgbPng, readMark, syncSources } from "./app-icon.mjs";
+import { ICO_SIZES, ICONSET, IOS_VARIANTS, MENU_BAR, SMALL_MAX, buildIco, composeIconSvg, composeMenuBarSvg, encodeRgbPng, readMark, syncSources } from "./app-icon.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -37,14 +38,14 @@ const MAC_GRID = { inset: 100, tile: 824, shadow: { color: "rgba(0, 0, 0, 0.31)"
 
 // Draws the SVG into a canvas at `size` and returns a PNG buffer, or the raw
 // RGBA pixels with `raw` (for the opaque RGB PNGs).
-async function rasterise(win, svg, size, { grid = null, raw = false } = {}) {
+async function rasterise(win, svg, size, { grid = null, raw = false, height = size } = {}) {
   const src = `data:image/svg+xml;base64,${Buffer.from(svg).toString("base64")}`;
   const result = await win.webContents.executeJavaScript(`new Promise((resolve, reject) => {
-    const img = new Image(${size}, ${size});
+    const img = new Image(${size}, ${height});
     img.onload = () => {
       const canvas = document.createElement("canvas");
       canvas.width = ${size};
-      canvas.height = ${size};
+      canvas.height = ${height};
       const ctx = canvas.getContext("2d");
       ctx.imageSmoothingQuality = "high";
       const grid = ${JSON.stringify(grid)};
@@ -55,7 +56,7 @@ async function rasterise(win, svg, size, { grid = null, raw = false } = {}) {
         ctx.shadowOffsetY = grid.shadow.offsetY * k;
         ctx.drawImage(img, grid.inset * k, grid.inset * k, grid.tile * k, grid.tile * k);
       } else {
-        ctx.drawImage(img, 0, 0, ${size}, ${size});
+        ctx.drawImage(img, 0, 0, ${size}, ${height});
       }
       if (${raw}) {
         const data = ctx.getImageData(0, 0, ${size}, ${size}).data;
@@ -95,6 +96,11 @@ async function main() {
     out.set("build/icon-1024.png", mac.get(1024));
     out.set("electron/resources/app-icon.png", mac.get(1024));
     for (const [name, size] of ICONSET) out.set(`build/icon.iconset/${name}`, mac.get(size));
+
+    for (const scale of [1, 2]) {
+      const png = await rasterise(page, composeMenuBarSvg(mark), MENU_BAR.width * scale, { height: MENU_BAR.height * scale });
+      out.set(`electron/resources/${MENU_BAR.name}${scale === 1 ? "" : "@2x"}.png`, png);
+    }
 
     const ico = [];
     for (const size of ICO_SIZES) ico.push({ size, png: await rasterise(page, svgFor(size), size) });

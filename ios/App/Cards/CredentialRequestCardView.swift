@@ -3,8 +3,10 @@ import SwiftUI
 import CompanionCore
 import UIKit
 
-/// A credential entered here is encrypted for the exact computer whose
-/// public key was pinned by the pairing QR. Password AutoFill remains
+/// A credential entered here is encrypted for the exact computer this phone
+/// is paired with (its key comes from the pairing QR, or from the computer
+/// itself over Tailscale: SecureEntry.swift). A phone paired with a server
+/// saves it there, as the web page does. Password AutoFill remains
 /// provider-neutral: Apple Passwords works without another subscription,
 /// while 1Password, Bitwarden and other enabled providers work as usual.
 struct CredentialRequestCardView: View {
@@ -38,18 +40,24 @@ struct CredentialRequestCardView: View {
 
     private var tint: Color { MausPalette.color(message.from?.color ?? chat.color) }
     private var requester: String { message.from?.name ?? chat.name }
-    private var label: String { visible(secret.label) ?? "API credential" }
+    private var label: String { visible(secret.label) ?? String(localized: "API credential") }
     private var accessibilityStatus: Text {
         if secret.provided == true {
             return secret.resumed == true
             ? Text("Saved securely. The task resumed.")
-            : Text("Saved securely on your computer.")
+            : onServer ? Text("Saved securely on your server.") : Text("Saved securely on your computer.")
         }
         if secret.dismissed == true { return Text("Not provided.") }
-        if submitted { return Text("Encrypted and sent to your computer.") }
+        if submitted { return onServer ? Text("Saved securely on your server.") : Text("Encrypted and sent to your computer.") }
         if canEnterOnPhone { return Text("Enter it securely on this phone.") }
-        if !hasSecurePairing { return Text("Pair again by QR code, or finish on your computer.") }
-        return Text("Use secure phone access or Tailscale, or finish on your computer.")
+        switch entry {
+        case .preparing: return Text("Getting secure entry ready…")
+        case .needsTailscaleOrCode: return Text("This device was paired before secure entry existed. Connect it once over Tailscale, or scan a new code from Remote access in your computer's settings.")
+        case .computerNotReady: return Text("Update Sagax on your computer, then come back to this card. You can also finish there.")
+        case .serverNotReady: return Text("Update Sagax on your server, then come back to this card. You can also finish there.")
+        case .adminOnly: return Text("Only an administrator of this server can provide this key.")
+        default: return Text("Use secure phone access or Tailscale, or finish on your computer.")
+        }
     }
 
     private func visible(_ value: String?) -> String? {
@@ -68,20 +76,18 @@ struct CredentialRequestCardView: View {
         return url
     }
 
-    private var hasSecurePairing: Bool {
-        guard secret.isPending,
-              visible(secret.target) != nil,
-              visible(secret.requestKey) != nil,
-              let connection = session.connection
-        else { return false }
-        return connection.secretPublicKey != nil && connection.companionDeviceId != nil
-    }
+    private var entry: SecretCardEntry { session.secretCardEntry(secret) }
+
+    /// Paired with a server itself: the value is kept there, not on a computer.
+    private var onServer: Bool { session.connection?.pairedWithServer == true }
 
     private var hasProtectedTransport: Bool {
         session.phoneCredentialTransportIsProtected
     }
 
-    private var canEnterOnPhone: Bool { hasSecurePairing && hasProtectedTransport }
+    private var canEnterOnPhone: Bool {
+        secret.isPending && (entry == .sealed || entry == .server)
+    }
 
     private var placeholder: String { visible(secret.placeholder) ?? label }
 
@@ -167,7 +173,8 @@ struct CredentialRequestCardView: View {
             } else if secret.provided == true {
                 VStack(alignment: .leading, spacing: 8) {
                     Label(
-                        secret.resumed == true ? "Saved securely. The task resumed." : "Saved securely on your computer.",
+                        secret.resumed == true ? "Saved securely. The task resumed."
+                            : onServer ? "Saved securely on your server." : "Saved securely on your computer.",
                         systemImage: "checkmark.shield.fill"
                     )
                     .foregroundStyle(Theme.success)
@@ -188,7 +195,7 @@ struct CredentialRequestCardView: View {
                 Label("Continuing without this credential failed", systemImage: "xmark.circle")
                     .foregroundStyle(Theme.danger)
             } else if submitted {
-                Label("Encrypted and saved on your computer", systemImage: "checkmark.shield.fill")
+                Label(onServer ? "Saved securely on your server." : "Encrypted and saved on your computer", systemImage: "checkmark.shield.fill")
                     .foregroundStyle(Theme.success)
             } else if canEnterOnPhone {
                 VStack(alignment: .leading, spacing: 5) {
@@ -215,7 +222,7 @@ struct CredentialRequestCardView: View {
                             .accessibilityLabel(label)
                     } else {
                         Label(
-                            submitting ? "Encrypted and saving…" : "Encrypted and ready to retry",
+                            submitting ? String(localized: "Encrypted and saving…") : String(localized: "Encrypted and ready to retry"),
                             systemImage: "lock.fill"
                         )
                         .font(.system(size: 13))
@@ -234,8 +241,8 @@ struct CredentialRequestCardView: View {
                             Image(systemName: "lock.fill")
                             Text(
                                 submitting
-                                    ? "Saving securely…"
-                                    : preparedSubmission == nil ? "Save securely" : "Try again securely"
+                                    ? String(localized: "Saving securely…")
+                                    : preparedSubmission == nil ? String(localized: "Save securely") : String(localized: "Try again securely")
                             )
                         }
                         .font(.system(size: 14, weight: .semibold))
@@ -252,20 +259,9 @@ struct CredentialRequestCardView: View {
                         .font(.system(size: 13, weight: .medium))
                     }
 
-                    Text("Use Apple Passwords, 1Password, Bitwarden, or paste. The value is encrypted for your computer and never added to chat.")
-                        .font(.system(size: 13))
-                        .foregroundStyle(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(11)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
-            } else if !hasSecurePairing {
-                VStack(alignment: .leading, spacing: 5) {
-                    Label("Pair again to enter here", systemImage: "qrcode")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Theme.readable(tint))
-                    Text("This pairing predates secure phone entry. Scan a fresh QR from Sagax, or finish this request on your computer.")
+                    Text(onServer
+                        ? "Use Apple Passwords, 1Password, Bitwarden, or paste. The value goes to your server over an encrypted connection and is never added to chat."
+                        : "Use Apple Passwords, 1Password, Bitwarden, or paste. The value is encrypted for your computer and never added to chat.")
                         .font(.system(size: 13))
                         .foregroundStyle(Theme.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -274,18 +270,7 @@ struct CredentialRequestCardView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
             } else {
-                VStack(alignment: .leading, spacing: 5) {
-                    Label("Secure connection required", systemImage: "lock.shield.fill")
-                        .font(.system(size: 14, weight: .semibold))
-                        .foregroundStyle(Theme.readable(tint))
-                    Text("Switch to Secure phone access (HTTPS) or Tailscale, then try again. You can still finish this request on your computer.")
-                        .font(.system(size: 13))
-                        .foregroundStyle(Theme.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .padding(11)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+                blockedNotice
             }
 
             if let submissionError = visible(submissionError) {
@@ -349,6 +334,7 @@ struct CredentialRequestCardView: View {
         )
         .accessibilityLabel("\(label). \(accessibilityStatus)")
         .onAppear {
+            completeEntryIfNeeded()
             preparedSubmission = session.preparedCredential(
                 chat: chat,
                 message: message,
@@ -368,7 +354,7 @@ struct CredentialRequestCardView: View {
             suspendSensitiveEntry()
         }
         .onValueChange(of: session.status) { status in
-            if status != .live { suspendSensitiveEntry() }
+            if status != .live { suspendSensitiveEntry() } else { completeEntryIfNeeded() }
         }
         .onValueChange(of: scenePhase) { phase in
             // Password AutoFill and its Face ID sheet temporarily make the
@@ -376,6 +362,7 @@ struct CredentialRequestCardView: View {
             // the very fill operation the user requested. A true background
             // transition (including locking the phone) still scrubs it.
             if phase == .background { suspendSensitiveEntry() }
+            if phase == .active { completeEntryIfNeeded() }
         }
         .onDisappear {
             // The async request owns only ciphertext and is safe to finish.
@@ -386,9 +373,61 @@ struct CredentialRequestCardView: View {
         }
     }
 
+    /// Why nothing can be typed here, and the shortest way out.
+    @ViewBuilder private var blockedNotice: some View {
+        switch entry {
+        case .preparing:
+            HStack(spacing: 8) {
+                ProgressView()
+                Text("Getting secure entry ready…")
+            }
+            .font(.system(size: 13))
+            .foregroundStyle(Theme.textSecondary)
+        case .needsTailscaleOrCode:
+            notice("One more step on this device", icon: "lock.shield.fill",
+                   "This device was paired before secure entry existed. Connect it once over Tailscale, or scan a new code from Remote access in your computer's settings.")
+        case .computerNotReady:
+            notice("Your computer can't take this yet", icon: "desktopcomputer",
+                   "Update Sagax on your computer, then come back to this card. You can also finish there.")
+        case .serverNotReady:
+            notice("Your server can't take this yet", icon: "server.rack",
+                   "Update Sagax on your server, then come back to this card. You can also finish there.")
+        case .adminOnly:
+            notice("An administrator's key", icon: "person.badge.key.fill",
+                   "Only an administrator of this server can provide this key.")
+        case .sealed, .server, .needsProtectedRoute:
+            notice("Secure connection required", icon: "lock.shield.fill",
+                   "Switch to Secure phone access (HTTPS) or Tailscale, then try again. You can still finish this request on your computer.")
+        }
+    }
+
+    private func notice(_ title: LocalizedStringKey, icon: String, _ text: LocalizedStringKey) -> some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Label(title, systemImage: icon)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Theme.readable(tint))
+            Text(text)
+                .font(.system(size: 13))
+                .foregroundStyle(Theme.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+    }
+
+    /// This card cannot take a value yet: ask the computer for what is missing.
+    private func completeEntryIfNeeded() {
+        if secret.isPending, !canEnterOnPhone { session.completeSecureEntry() }
+    }
+
     private func submit() {
         guard canSubmit else { return }
         submissionError = nil
+        if entry == .server {
+            saveOnServer()
+            return
+        }
         if let preparedSubmission {
             send(preparedSubmission)
             return
@@ -413,7 +452,23 @@ struct CredentialRequestCardView: View {
         }
     }
 
+    private func saveOnServer() {
+        do {
+            let requests = try session.prepareServerSecret(value, chat: chat, message: message, secret: secret)
+            clearPlaintext()
+            run { try await session.saveServerSecret(requests) }
+        } catch {
+            clearPlaintext()
+            submissionError = error.localizedDescription
+            Haptics.notification(.error)
+        }
+    }
+
     private func send(_ prepared: PreparedPhoneCredential) {
+        run { try await session.provideCredential(prepared) }
+    }
+
+    private func run(_ save: @escaping () async throws -> Void) {
         submissionTask?.cancel()
         let submissionID = UUID()
         activeSubmissionID = submissionID
@@ -422,7 +477,7 @@ struct CredentialRequestCardView: View {
 
         submissionTask = Task { @MainActor in
             do {
-                try await session.provideCredential(prepared)
+                try await save()
                 guard !Task.isCancelled, activeSubmissionID == submissionID else { return }
                 submitted = true
                 Haptics.success()

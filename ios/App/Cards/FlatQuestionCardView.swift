@@ -19,13 +19,15 @@ struct FlatQuestionCardView: View {
     @State private var sent: String?
     @FocusState private var fieldFocused: Bool
 
-    /// Which cards this view draws: a live ask (the first-run quiz, which has
-    /// no request, keeps `CardView`), no tool, no proposal (the same rule as
-    /// `isPersistentQuestionCard` in shared/ask-question.ts).
-    static func draws(_ card: OptionCard) -> Bool {
+    /// Which cards this view draws: a live ask or an open first-run quiz, no
+    /// tool, no proposal (the same rule as `isPersistentQuestionCard` in
+    /// shared/ask-question.ts).
+    static func draws(_ message: Message) -> Bool {
+        guard let card = message.card else { return false }
         // a proactive proposal (2026-10-30): its two choices, no Other row
         if ProactiveProposalRules.isProposal(card) { return true }
-        return card.requestId != nil && card.tool == nil && card.questions.isEmpty && card.skillRequest == nil && card.routineRequest == nil
+        return (card.requestId != nil || OptionCardRules.offersQuizChoices(message))
+            && card.tool == nil && card.questions.isEmpty && card.skillRequest == nil && card.routineRequest == nil
             && card.profileRequest == nil && card.modelRequest == nil && card.ruleRequest == nil && card.teamSetupRequest == nil
             && card.tighteningRequest == nil && card.held == nil && card.adminApproval != true
     }
@@ -51,10 +53,12 @@ struct FlatQuestionCardView: View {
             let reading = AskQuestionAnswer.picks(in: given, labels: card.options)
             // #3471: the one quiet × skips a waiting question or proposal
             // (never a refusal): it folds into "Skipped, no answer"
+            let quiz = OptionCardRules.isOnboardingCard(message)
             QuestionSheet(
                 colors: colors, title: card.title,
-                onDismiss: !settled && WaitingCardSkip.waits(card) && !answering ? { skip() } : nil,
-                dismissLabel: WaitingCardWords.skip, dismissId: "card-skip-\(message.id)"
+                onDismiss: !settled && (quiz || WaitingCardSkip.waits(card)) && !answering ? { quiz ? putAway() : skip() } : nil,
+                dismissLabel: quiz ? String(localized: "Dismiss") : WaitingCardWords.skip,
+                dismissId: quiz ? "card-dismiss-\(message.id)" : "card-skip-\(message.id)"
             ) {
                 if !card.subtitle.isEmpty {
                     CardMarkdown(source: card.subtitle)
@@ -107,6 +111,17 @@ struct FlatQuestionCardView: View {
         }
     }
 
+    /// A first-run quiz is closed, not skipped: nothing waits on it.
+    private func putAway() {
+        guard sent == nil, !answering else { return }
+        answering = true
+        fieldFocused = false
+        Task {
+            await session.dismissOptionCard(message, in: chat)
+            answering = false
+        }
+    }
+
     private func answer(_ card: OptionCard, _ choice: String) {
         let text = choice.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !answering, sent == nil else { return }
@@ -114,7 +129,12 @@ struct FlatQuestionCardView: View {
         answering = true
         fieldFocused = false
         Task {
-            await session.answer(chat: chat, card: card, choice: text)
+            if OptionCardRules.isOnboardingCard(message) {
+                // no request behind a quiz: the pick goes out as a message
+                await session.answerChatQuestion(message, in: chat, pick: text)
+            } else {
+                await session.answer(chat: chat, card: card, choice: text)
+            }
             answering = false
         }
     }

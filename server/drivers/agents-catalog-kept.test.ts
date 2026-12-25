@@ -94,10 +94,12 @@ const KEPT_BASELINE = {
   // propose_page takes a source and list_pages, delete_page join: each
   // "before" down to its measured wire, as the wire test's BUDGET_BASELINE.
   // Each "after" stays (measured 61,171 and 61,164, inside its 2% band).
+  // #9743: list_org_members joins the whole list: each "before" to its
+  // measured wire; it is left out when unused, so each "after" stays.
   // ACP engines, Muse Code, Pi on a cloud model, the chat-completions engines
-  plain: { before: 105574, after: 60549 },
+  plain: { before: 107802, after: 60549 },
   // Codex: each family of what it lists is one tool
-  merged: { before: 104520, after: 60542 },
+  merged: { before: 106617, after: 60542 },
 } as const;
 
 let leftOut: string[] = [];

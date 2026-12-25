@@ -113,7 +113,7 @@ final class RoutinesUITests: XCTestCase {
         // Routines opens from My profile, which the account menu's header opens (#6476)
         XCTAssertTrue(app.buttons["home-apps"].waitForExistence(timeout: 30))
         app.buttons["home-apps"].tap()
-        let header = app.buttons["account-menu.header"]
+        let header = app.menuRow("account-menu.header")
         XCTAssertTrue(header.waitForExistence(timeout: 5))
         header.tap()
         let row = app.buttons["my-profile-entry.routines"]

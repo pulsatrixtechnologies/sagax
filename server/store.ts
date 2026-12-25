@@ -11,7 +11,7 @@ import { existsSync, readFileSync, mkdirSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { tightenOwnerOnlyFile } from "./owner-only-acl.ts";
-import type { BotRecord, TaskRecord, TaskWireDerivedKeys } from "./store-records.ts";
+import { lastAutoCompactMark, type BotRecord, type TaskRecord, type TaskWireDerivedKeys } from "./store-records.ts";
 export type { BotRecord, TaskRecord, TaskWireDerivedKeys } from "./store-records.ts";
 import { ConversationSaveNames, persistedBotTask, persistedPin } from "./conversation-save-names.ts";
 import { botRegistry } from "./bots/bot-registry.ts";
@@ -33,7 +33,7 @@ import { createOrphanTranscriptSweep, messagesFile, ownedConversationIds, thread
 import type { SoulWrite, SoulWriteActor, SoulWriteMode } from "./bots/soul-sort.ts";
 import { cleanTemporaryAgent, type TemporaryAgent } from "./temporary-agents.ts";
 import { createdByBotMark } from "./bots/bot-creation.ts";
-import { folderWhenPinIsGone } from "./bots/bot-cwd.ts";
+import { firstFolders, folderWhenPinIsGone, oneFolder } from "./bots/bot-cwd.ts";
 import type { BotProfilePatch } from "./bots/bot-profile.ts";
 import { peerAllowKey, type PeerAction } from "./peers/peer-approval-key.ts";
 import { DATA_DIR, loadBrowserProfileIdAliases } from "./config.ts";
@@ -139,7 +139,7 @@ export const ENGINE_SESSIONS_KEPT = 64;
 /** TaskRecord fields no client may see. Everything else must be on WireTask:
  * the exactness assertion below fails to compile when either side drifts,
  * so a new server field forces a decision — wire-visible or private here. */
-export type TaskWirePrivateKeys = "resumeCursors" | "lastInstanceId" | "handedMessages" | "appliedCompactionId" | "contextSummaries" | "contextFloor" | "lastContextModel" | "surfaceSource" | "askedAt" | "autoWorkspace" | "streamSegment" | "segmentDigest" | "engineSessions" | "carriedThreads" | "forgetSessionsAtNextTurn" | "speaker" | "stagedFiles" | "toolScope" | "heavyExpert" | "progress";
+export type TaskWirePrivateKeys = "resumeCursors" | "lastInstanceId" | "handedMessages" | "appliedCompactionId" | "contextSummaries" | "contextFloor" | "engineCompactAt" | "lastContextModel" | "surfaceSource" | "askedAt" | "autoWorkspace" | "streamSegment" | "segmentDigest" | "engineSessions" | "carriedThreads" | "forgetSessionsAtNextTurn" | "speaker" | "stagedFiles" | "toolScope" | "heavyExpert" | "progress" | "remoteCwd";
 export type TaskWireProjection = Pick<TaskRecord, Exclude<keyof TaskRecord, TaskWirePrivateKeys>> & Pick<WireTask, TaskWireDerivedKeys>;
 type AssertExact<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
 type AssertSameKeys<A, B> = [keyof A] extends [keyof B] ? ([keyof B] extends [keyof A] ? true : never) : never;
@@ -157,8 +157,8 @@ export function toWireTask(task: TaskRecord, botModel: ModelSelection): WireTask
     appliedCompactionId: _appliedCompactionId, contextSummaries: _contextSummaries, contextFloor: _contextFloor, lastContextModel: _lastContextModel,
     surfaceSource, askedAt: _askedAt, autoWorkspace: _autoWorkspace, streamSegment: _streamSegment, segmentDigest: _segmentDigest,
     engineSessions: _engineSessions, carriedThreads: _carriedThreads, forgetSessionsAtNextTurn: _forgetSessionsAtNextTurn, speaker: _speaker,
-    stagedFiles: _stagedFiles, toolScope: _toolScope, heavyExpert: _heavyExpert, progress: _progress, ...stored } = task;
-  const wire: WireTask = { ...stored, modelSelection: structuredClone(task.modelSelection ?? botModel), followsBotModel: task.modelSelection === undefined,
+    stagedFiles: _stagedFiles, toolScope: _toolScope, heavyExpert: _heavyExpert, progress: _progress, engineCompactAt: _engineCompactAt, remoteCwd, ...stored } = task;
+  const wire: WireTask = { ...stored, ...lastAutoCompactMark(task), ...(remoteCwd ? { cwd: remoteCwd } : {}), modelSelection: structuredClone(task.modelSelection ?? botModel), followsBotModel: task.modelSelection === undefined,
     // only the fact, never when (shared/background-threads.ts)
     ...(task.askedAt !== undefined ? { personWrote: true as const } : {}) };
   // Who pinned stays private. A client learns only whether the pin is the
@@ -169,7 +169,7 @@ export function toWireTask(task: TaskRecord, botModel: ModelSelection): WireTask
 const TASK_PATCH_FIELDS = [
   "title", "projectId", "modelSelection", "approvalMode", "autoApprove", "alwaysAllow", "approvalOwn",
   "unread", "lastReadMessageId", "rewound", "archivedAt", "pinned", "pinnedMessageId", "resumeCursors", "lastInstanceId", "cwd",
-  "routineRunId", "routineResults", "surface", "surfaceSource", "snoozedUntil", "followUpMinutes", "followUpSetAt", "link", "linkAuto", "appliedCompactionId", "contextSummaries", "contextFloor", "lastContextModel",
+  "routineRunId", "routineResults", "surface", "surfaceSource", "snoozedUntil", "followUpMinutes", "followUpSetAt", "link", "linkAuto", "appliedCompactionId", "contextSummaries", "contextFloor", "engineCompactAt", "lastContextModel",
   "autoModel", "autoWorkspace", "streamSegment", "segmentDigest", "turnTiming", "connectors", "autoArchived", "accountPick", "credentialServed", "progress",
 ] as const satisfies readonly (keyof TaskRecord)[];
 export type TaskPatch = Partial<Pick<TaskRecord, typeof TASK_PATCH_FIELDS[number]>>;
@@ -404,7 +404,7 @@ export { UNTITLED_TASK, UNTITLED_THREAD, threadTitleFrom, titleFromMessage, titl
  * WireTask[], avatarUrl is coerced to always-present). The exactness
  * assertion fails to compile when either side drifts, so a new server
  * field forces a decision — wire-visible or private here. */
-export type BotWirePrivateKeys = "resumeCursors" | "tasks" | "avatarUrl" | "approvalGrant" | "approvalModeFallback" | "lastProfileRequestId" | "lastTeamSetupReceipt" | "packageBase" | "perspicax" | "perspicaxActAs" | "assignedSkills" | "temporary" | "createdByBot";
+export type BotWirePrivateKeys = "resumeCursors" | "tasks" | "avatarUrl" | "approvalGrant" | "approvalModeFallback" | "lastProfileRequestId" | "lastTeamSetupReceipt" | "packageBase" | "perspicax" | "perspicaxActAs" | "assignedSkills" | "temporary" | "createdByBot" | "remoteCwd";
 export type BotWireProjection = Pick<BotRecord, Exclude<keyof BotRecord, BotWirePrivateKeys>>;
 export type BotWireProjectionIsExact = AssertExact<Omit<WireBot, "avatarUrl" | "tasks">, BotWireProjection> & AssertSameKeys<Omit<WireBot, "avatarUrl" | "tasks">, BotWireProjection>;
 export const botWireProjectionIsExact: BotWireProjectionIsExact = true;
@@ -632,9 +632,9 @@ export class Store {
   /** bots.json existed but could not be read or was not an array. Saves and
    * first-run seed refuse while set so an empty in-memory list never replaces
    * whatever is still on disk (#1712). Missing means a first run. */
-  private botsUnreadable = false;
+  botsUnreadable = false;
   /** Same guard for groups.json (#1712). */
-  private groupsUnreadable = false;
+  groupsUnreadable = false;
   /** Room turns and old callers have their own activity slot. Clearing
    * that slot must not clear a concurrently running independent task. */
   private legacyActivities = new Map<string, BotActivity>();
@@ -2439,9 +2439,9 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       ...(sender ? { sender } : {}),
       ...(dataContext ? { dataContext } : {}),
     };
+    mdb.appendMessage(threadId, full); // #10558: durable before shown; a refused write leaves memory and subscribers untouched.
     t.messages.push(full);
     t.activeLeafId = full.id;
-    mdb.appendMessage(threadId, full);
     this.noteThreadActivity(threadId, full.at);
     this.emit({ type: "message", threadId, message: full });
     // The message frame alone leaves every client on the OLD branch: a
@@ -2465,8 +2465,8 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       if (!children.length) break;
       cur = children.reduce((a, b) => (b.at >= a.at ? b : a)).id;
     }
+    mdb.setActiveLeaf(threadId, cur); // #10558: durable before shown, like appendMessage.
     t.activeLeafId = cur;
-    mdb.setActiveLeaf(threadId, cur);
     this.emit({ type: "thread", threadId, activeLeafId: cur });
     return cur;
   }
@@ -2754,7 +2754,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       } else {
         if (at < 0) throw new Error("A setup target no longer exists");
         const previous = nextBots[at];
-        next = { ...previous, ...operation.fields };
+        next = { ...previous, ...oneFolder<Partial<BotRecord>>(operation.fields) };
         if (operation.fields.modelSelection) next.tasks = this.withDefaultModel(previous);
         nextBots[at] = next;
       }
@@ -2945,7 +2945,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     // Runtime revocations must become effective in memory even when disk is
     // unavailable. Profile edits use the separate atomic path below.
     if ("tasks" in patch) forgetOwners(this);
-    Object.assign(bot, patch);
+    Object.assign(bot, oneFolder(patch));
     if (levelChanged) {
       // #4200: one level per bot. It reaches every conversation of the bot,
       // whoever opened it (an earlier pass kept the level of a conversation
@@ -3001,7 +3001,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
    * runtime revocation, a failed user edit must leave the old profile intact. */
   patchBotProfile(
     id: string,
-    patch: BotProfilePatch & Partial<Pick<BotRecord, "cwd" | "lastProfileRequestId">>,
+    patch: BotProfilePatch & Partial<Pick<BotRecord, "cwd" | "remoteCwd" | "lastProfileRequestId">>,
     /** #5019: how a soul in the patch is treated (server/bots/soul-sort.ts):
      * sorted right after (the default), a draft the person is typing, sorted
      * already by the caller, or a restore written as it was. */
@@ -3010,7 +3010,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     const bot = this.bot(id);
     if (!bot) return null;
     const soulBefore = bot.soul ?? "";
-    const next = { ...bot, ...patch };
+    const next = { ...bot, ...oneFolder(patch) };
     if (patch.soul !== undefined) {
       // soul write: noted after the save below
       next.soulHash = soulHash(patch.soul);
@@ -3704,7 +3704,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     const bot = this.botByThread(threadId);
     const task = bot ? this.taskByThread(bot.id, threadId) : undefined;
     if (!bot || !task || task.cwd === undefined) return false;
-    this.commitBotChange(bot, "the thread's folder", () => { delete task.cwd; }, undefined, true);
+    this.commitBotChange(bot, "the thread's folder", () => { delete task.cwd; delete task.remoteCwd; }, undefined, true);
     this.emit({ type: "bot", botId: bot.id });
     return true;
   }
@@ -3738,10 +3738,10 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       }
     }
     if (task.cwd !== undefined) return task.cwd;
-    const cwd = Object.keys(task.resumeCursors).length === 0 ? (opts.projectFolder ?? bot.cwd ?? fallbackCwd ?? null) : null; // a project's folder first (server/projects/project-turn.ts)
-    this.commitBotChange(bot, "the thread's folder", () => { task.cwd = cwd; }, undefined, true);
+    const first = firstFolders(task, bot, opts.projectFolder, fallbackCwd);
+    this.commitBotChange(bot, "the thread's folder", () => { Object.assign(task, first); }, undefined, true);
     this.emit({ type: "bot", botId });
-    return cwd;
+    return first.cwd;
   }
 
   /** The folder a room's member turns run in. Pins on the first turn that
@@ -3925,12 +3925,12 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   /** The thread `fromBotId` opened on this bot from its conversation
    * `fromThreadId` with coordinate_bots: one per conversation and teammate,
    * so whatever that conversation sends later continues it. A thread the
-   * person archived is left alone. */
-  workThread(botId: string, fromBotId: string, fromThreadId: string): TaskRecord | undefined {
+   * person archived is left alone. `confined`: a text's turn has its own, not to confine the ordinary work after it. */
+  workThread(botId: string, fromBotId: string, fromThreadId: string, confined?: TaskOpenedBy["confined"]): TaskRecord | undefined {
     // A work thread its person made confidential takes no more work: the
     // next request opens a new one (docs/confidential-threads.md).
     return this.tasks(botId).find((t) => t.openedBy?.kind === "work" && t.openedBy.botId === fromBotId &&
-      t.openedBy.threadId === fromThreadId && t.archivedAt === undefined && t.confidential !== true);
+      t.openedBy.threadId === fromThreadId && t.openedBy.confined === confined && t.archivedAt === undefined && t.confidential !== true);
   }
 
   /** A turn gets an independent snapshot without changing the selected task
@@ -4217,7 +4217,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
    * another of this bot's threads keeps the model a person picked there. */
   createTask(botId: string, title?: string, activate = true, projectId?: string, openedBy?: TaskOpenedBy, approvalMode?: "ask" | "full",
     ownerPrincipalId?: string, modelSelection?: ModelSelection, hidden = false, cwd?: string, confidential = false, approvalOwn?: ApprovalException,
-    routineRunId?: string): TaskRecord | null {
+    routineRunId?: string, /** a folder of the bot's connected computer (TaskRecord.remoteCwd) */ remoteCwd?: string): TaskRecord | null {
     const bot = this.bot(botId);
     if (!bot) return null;
     if (projectId !== undefined && !this.project(botId, projectId)) return null;
@@ -4228,7 +4228,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
     // for one frame, it is the newest plain thread, which the one
     // conversation rule takes for the person's conversation (the chat
     // followed it and came back, 2026-11-03).
-    if (routineRunId) task.routineRunId = routineRunId;
+    Object.assign(task, routineRunId ? { routineRunId } : {}, remoteCwd ? { remoteCwd } : {});
     // A new thread is a record its messages, links and owner point to: on disk before it is used.
     this.commitBotChange(bot, "the new thread", () => {
       bot.tasks = [task, ...(bot.tasks ?? [])];

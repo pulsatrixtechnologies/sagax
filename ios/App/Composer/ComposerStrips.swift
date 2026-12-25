@@ -74,7 +74,7 @@ struct SuggestionStrip: View {
                 Text(verbatim: "@\(choice.name)")
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(Theme.textPrimary)
-                Text(choice.isEveryone ? "Group chat" : choice.isPerson ? "Person · Gets a notification" : "Agent")
+                Text(choice.isEveryone ? String(localized: "Group chat") : choice.isPerson ? String(localized: "Person · Gets a notification") : String(localized: "Agent"))
                     .font(.system(size: 11))
                     .foregroundStyle(Theme.textSecondary)
             case let .thread(thread, showsBot):

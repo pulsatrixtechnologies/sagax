@@ -291,13 +291,13 @@ struct PersonaPermissionsPage: View {
         } message: {
             Text("Auto mode will let this bot click, type, and run tools on this computer without asking first. Destructive and sensitive actions still stop. Continue only if you are watching.")
         }
-        .sheet(isPresented: $allowlist) {
+        .themedSheet(isPresented: $allowlist) {
             NavigationStack { CommandAllowlistPage(bot: bot) }
                 .environmentObject(session)
         }
-        .sheet(isPresented: $toolAccess) {
+        .themedSheet(isPresented: $toolAccess) {
             NavigationStack {
-                Form { MyToolAccessSections(botId: bot.id) }
+                ThemedForm(ink: false) { MyToolAccessSections(botId: bot.id) }
                     .navigationTitle("Tool access")
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { toolAccess = false } } }
@@ -308,7 +308,7 @@ struct PersonaPermissionsPage: View {
             let instances = await DesktopModelCatalog.shared.instances(session)
             engineKind = instances.first { $0.instanceId == bot.modelSelection.instanceId }?.driverKind
         }
-        .sheet(isPresented: $grants) {
+        .themedSheet(isPresented: $grants) {
             NavigationStack { ApprovalGrantsPage(botId: bot.id, showsDone: true) }
                 .environmentObject(session)
         }
@@ -373,7 +373,7 @@ struct PersonaPermissionsPage: View {
                 ) {
                     Menu {
                         ForEach(PageTargetDefaultChoice.all, id: \.id) { choice in
-                            Button {
+                            MenuChoice((bot.pageTargetDefault ?? "") == choice.id, choose: {
                                 let current = bot.pageTargetDefault ?? ""
                                 guard choice.id != current else { return }
                                 Task {
@@ -382,12 +382,8 @@ struct PersonaPermissionsPage: View {
                                         bot: bot, session: session
                                     )
                                 }
-                            } label: {
-                                if (bot.pageTargetDefault ?? "") == choice.id {
-                                    Label(choice.label, systemImage: "checkmark")
-                                } else {
-                                    Text(choice.label)
-                                }
+                            }) {
+                                Text(choice.label)
                             }
                         }
                     } label: {
@@ -452,12 +448,12 @@ struct PersonaPermissionsPage: View {
                                 identifier: "parallelThreads") {
                 Menu {
                     ForEach(1...16, id: \.self) { value in
-                        Button {
+                        MenuChoice(value == threads, choose: {
                             guard value != threads, let client = session.settingsClient else { return }
                             let botId = bot.id
                             Task { if (try? await client.setBotMaxConcurrentThreads(botId: botId, value)) != nil { maxThreads = value } }
-                        } label: {
-                            if value == threads { Label(String(value), systemImage: "checkmark") } else { Text(verbatim: String(value)) }
+                        }) {
+                            Text(verbatim: String(value))
                         }
                     }
                 } label: {
@@ -726,6 +722,7 @@ struct PersonaVoicePage: View {
     /// installation, the first time nothing is stored, the installation's
     /// voice becomes the person's (what "Same as my settings" names).
     private func seedInstalledVoice() async {
+        if let client = session.settingsClient { await VoicePreferenceSync.reconcile(client) }
         guard voiceRaw.isEmpty, let config = try? await session.settingsClient?.desktopSettingsConfig(),
               config.personalSettings != true, let tts = config.tts, voiceRaw.isEmpty else { return }
         voiceRaw = VoiceModeSettings.installed(provider: tts.provider, voice: tts.voice).encoded
@@ -745,6 +742,8 @@ struct PersonaVoicePage: View {
         }
         voices = nil
         voices = (try? await client.voiceModeVoices(botId: bot.id, provider: speaking)) ?? []
+        // a provider picked here follows the person to their computer
+        await VoicePreferenceSync.reconcile(client)
     }
 
     private func test() async {

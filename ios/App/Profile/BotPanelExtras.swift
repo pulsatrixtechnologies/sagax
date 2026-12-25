@@ -154,7 +154,7 @@ struct PrimaryBotSection: View {
                 }
             }
             .listRowBackground(Theme.card)
-            .sheet(isPresented: $picking) {
+            .themedSheet(isPresented: $picking) {
                 PrimaryBotPicker(currentId: current.id, viewerId: viewerId) { made = $0 }
             }
         }
@@ -198,7 +198,7 @@ struct PrimaryBotPicker: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            ThemedList(ink: false) {
                 Section {
                     if choices.isEmpty {
                         Text(search.isEmpty ? String(localized: "You have no other bot to choose.") : String(localized: "No bot matches this search."))

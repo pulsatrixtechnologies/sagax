@@ -65,6 +65,19 @@ data class SkillRequestCardData(
         }
 }
 
+/** What the phone reads of a routine card (shared/routine-request.ts). */
+@Serializable
+data class RoutineRequestCardData(
+    /** The print of what the card shows, sent back by a screen that had the whole request in view. */
+    val shown: String? = null,
+    /** Confirmed only once the whole request was read: the routine gets its bot's saved logins and keys. */
+    val reviewFirst: Boolean? = null,
+    val operation: Operation? = null,
+) {
+    @Serializable
+    data class Operation(val action: String? = null)
+}
+
 @Serializable
 data class OptionCard(
     val title: String,
@@ -78,6 +91,7 @@ data class OptionCard(
     val allowKey: String? = null,
     /** Learned skills require a complete, hash-bound review before approval. */
     val skillRequest: SkillRequestCardData? = null,
+    val routineRequest: RoutineRequestCardData? = null,
     /**
      * The model's own questions and options (Claude's `AskUserQuestion`).
      * Present only on a structured ask; every other card leaves it null.
@@ -94,10 +108,32 @@ data class OptionCard(
      * options and nothing can answer it; a fresh proposal is needed.
      */
     val expired: Boolean? = null,
+    /**
+     * On a card whose words become the person's with their yes: how many characters of its text that
+     * yes covers. The answer says it showed them (`shown`), else the computer takes it for none of them.
+     */
+    val wholeText: Int? = null,
 ) {
     val isPending: Boolean get() =
         requestId != null && answered == null && dismissed != true && expired != true
     val isPermission: Boolean get() = tool != null
+
+    /**
+     * What this card needs read whole before it is confirmed: its print, empty when the computer
+     * sent none (it then refuses the answer). Null on every other card.
+     */
+    val reviewPrint: String?
+        get() = routineRequest?.takeIf { it.reviewFirst == true }?.let { it.shown.orEmpty() }
+
+    /** A surface that cannot show the whole request opens the chat instead of answering. */
+    val readBeforeAnswer: Boolean get() = readBeforeAnswer(draws = null)
+
+    /** The same for a surface that [draws] some text whole: it answers when that holds all that a yes covers. */
+    fun readBeforeAnswer(draws: String?): Boolean =
+        skillRequest != null || reviewPrint != null ||
+            (wholeText != null && (draws == null || !draws.onOneLine().contains(subtitle.onOneLine())))
+
+    private fun String.onOneLine(): String = trim().replace(Regex("\\s+"), " ")
 
     /**
      * A structured ask draws its own card: the model posed real questions with
@@ -215,7 +251,8 @@ data class CommChip(
 @Serializable
 data class Message(
     val id: String,
-    val role: Role,
+    /** A line that lost its role is nobody's of this server. */
+    val role: Role = Role.OUTSIDE,
     val kind: Kind,
     val at: Double,
     val text: String? = null,
@@ -258,12 +295,19 @@ data class Message(
     val via: String? = null,
     /** Items only the person can do. Present: a routine row stays (#3990). */
     val attention: JsonElement? = null,
+    /** Who sent a user line. Read its name through [authorName]. */
+    val sender: MessageAuthor? = null,
 ) {
     @Serializable(with = MessageKindSerializer::class)
     enum class Kind { TEXT, OPTIONS, ACTIVITY, SCREEN, DIGEST, COMPACTION, ROUTINE_RUN, UNKNOWN }
 
     @Serializable(with = MessageRoleSerializer::class)
-    enum class Role { BOT, USER }
+    enum class Role {
+        BOT, USER,
+
+        /** Nobody of this server wrote it ([OutsideLine]). */
+        OUTSIDE,
+    }
 }
 
 object MessageKindSerializer : KSerializer<Message.Kind> {
@@ -290,7 +334,9 @@ object MessageRoleSerializer : KSerializer<Message.Role> {
 
     override fun deserialize(decoder: Decoder): Message.Role = when (decoder.decodeString()) {
         "user" -> Message.Role.USER
-        else -> Message.Role.BOT
+        "bot" -> Message.Role.BOT
+        // one this app cannot place is neither yours nor the bot's
+        else -> Message.Role.OUTSIDE
     }
 
     override fun serialize(encoder: Encoder, value: Message.Role) {
@@ -627,7 +673,7 @@ data class SearchHit(
     val threadId: String,
     val messageId: String,
     val at: Double,
-    val role: Message.Role,
+    val role: Message.Role = Message.Role.OUTSIDE,
     val kind: Message.Kind,
     val snippet: String,
     val matchStart: Int,
@@ -637,6 +683,8 @@ data class SearchHit(
     val name: String,
     val task: String? = null,
     val onActivePath: Boolean,
+    /** Who said it, when the computer names them. */
+    val from: String? = null,
 ) {
     val id: String get() = "$threadId:$messageId"
 }

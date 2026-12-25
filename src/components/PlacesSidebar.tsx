@@ -1,5 +1,5 @@
 // The places column uses the shared project dialog, thread rows and destinations.
-import { AppWindow, ArrowLeft, ChevronDown, Code2, Compass, Files, Folder, Library, MessageSquare, PanelLeft, Plus, SlidersHorizontal, SquarePen } from "lucide-react";
+import { AppWindow, ArrowLeft, ChevronDown, Code2, Compass, Files, Folder, FolderPlus, Library, MessageSquare, PanelLeft, Plus, SlidersHorizontal, SquarePen } from "lucide-react";
 import { SidebarInboxBell } from "./SidebarInboxBell";
 import { SidebarRoutinesBadge } from "./SidebarRoutinesBadge";
 import { SidebarUpdatePill } from "./SidebarUpdatePill";
@@ -83,7 +83,7 @@ export function PlacesSidebar({ rail, onCollapse, onCompose, pinnedBots, renderB
       {library && <RailLibrary back={back}>
         <div ref={column} data-virtual-root="" className="max-h-[65vh] overflow-y-auto">
           <LibraryHeader onBack={back} />
-          <ConversationHistory library showAll={() => showLibrary(true)} />
+          <ConversationHistory library titled showAll={() => showLibrary(true)} />
         </div>
       </RailLibrary>}
     </>;
@@ -141,7 +141,7 @@ function CreationRows({ startNew, rail = false }: { startNew: () => void; rail?:
       ...(available ? [{ key: "create", label: t("sidebar.places.create"), icon: Plus, expanded, onSelect: () => setExpanded(!expanded) }] : []),
     ]} />
     {available && expanded && <div className={rail ? undefined : "ml-5 border-l border-sidebar-hairline pl-2"}>
-      <SidebarPlaces iconOnly={rail} divider={false} places={[{ key: "project", label: t("sidebar.places.project"), icon: Folder, onSelect: () => setCreating(true) }]} />
+      <SidebarPlaces iconOnly={rail} divider={false} places={[{ key: "project", label: t("sidebar.places.project"), icon: FolderPlus, onSelect: () => setCreating(true) }]} />
     </div>}
     {available && creating && <NewProjectDialog onClose={() => setCreating(false)} onCreated={(botId, projectId) => {
       setCreating(false);
@@ -272,9 +272,12 @@ const DAY = 86_400_000;
 const ranges = ["latest", "day", "week", "all"] as const;
 type Range = typeof ranges[number];
 
-function ConversationHistory({ library, showAll }: { library: boolean; showAll: () => void }) {
+function ConversationHistory({ library, titled = false, showAll }: { library: boolean; /** the window around the list already shows its name (#10521) */ titled?: boolean; showAll: () => void }) {
   const bots = useStoreSelector((state) => state.bots);
   const groups = useStoreSelector((state) => state.groups);
+  // #10229: before the store is hydrated an empty list is not yet an answer;
+  // the column says it is loading instead of "no conversations yet".
+  const hydrated = useStoreSelector((state) => state.hydrated === true);
   const now = useRelativeNow();
   const [range, setRange] = useState<Range>("latest");
   const [expanded, setExpanded] = useState(false);
@@ -289,8 +292,8 @@ function ConversationHistory({ library, showAll }: { library: boolean; showAll: 
   const visible = full ? matches : matches.slice(0, expanded ? 12 : 3);
 
   return <section data-recent-threads="" aria-label={title}>
-    <div className="flex h-8 items-center justify-between px-3 text-xs text-sidebar-ink-secondary">
-      <h3 className="min-w-0 truncate">{title}</h3>
+    {(!titled || customizing) && <div className="flex h-8 items-center justify-between px-3 text-xs text-sidebar-ink-secondary">
+      <h3 className="min-w-0 truncate">{titled ? null : title}</h3>
       {/* One control for the names on every row: they repeat, so each row carries none. */}
       {customizing && <UiMovable zoneId="sidebar" id="threadOwner" className="min-w-0" list={["threadOwner"]} label={t("ui.customize.item.threadOwner")}>
         <span className="max-w-24 truncate px-1">{t("ui.customize.item.threadOwner")}</span>
@@ -298,14 +301,15 @@ function ConversationHistory({ library, showAll }: { library: boolean; showAll: 
       {!library && <SidebarPopoverMenu restoreOnSelect ariaLabel={t("sidebar.places.filter")} placement="below-start"
         items={ranges.map((key) => ({ key, label: labels[key], active: range === key, onSelect: () => { setRange(key); setExpanded(false); } }))}
         renderTrigger={() => <span className="flex size-7 items-center justify-center rounded-md hover:bg-sidebar-hover"><SlidersHorizontal size={14} /></span>} />}
-    </div>
+    </div>}
     {visible.map((entry, index) => {
       const key = `${entry.kind === "bot" ? entry.botId : entry.groupId}:${entry.task.threadId}`;
       return <VirtualRow key={key} rowKey={`places:${key}`} eager={index < 24} estimate={32}>
         <ConversationRow entry={entry} bots={bots} groups={groups} now={now} />
       </VirtualRow>;
     })}
-    {!visible.length && <p className="px-3 py-2 text-sm text-sidebar-ink-secondary">{entries.length ? t("sidebar.places.emptyPeriod") : t("sidebar.places.empty")}</p>}
+    {!visible.length && !hydrated && <p data-places-loading="" className="px-3 py-2 text-sm text-sidebar-ink-secondary">{t("botPanel.loading")}</p>}
+    {!visible.length && hydrated && <p className="px-3 py-2 text-sm text-sidebar-ink-secondary">{entries.length ? t("sidebar.places.emptyPeriod") : t("sidebar.places.empty")}</p>}
     {!full && matches.length > 3 && <button type="button" data-recent-view-all="" aria-expanded={expanded} className={placeRowClass(false, false)}
       onClick={() => setExpanded(!expanded)}>
       <ChevronDown size={16} className={expanded ? "rotate-180" : undefined} /><span className="text-sm">{expanded ? t("sidebar.places.less") : t("sidebar.places.more")}</span>

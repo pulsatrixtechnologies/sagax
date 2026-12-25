@@ -1,6 +1,24 @@
 import { describe, expect, it, vi } from "vitest";
-import { callRoutinesTool, DEF_RUN_ROUTINE } from "./routines.ts";
+import { callRoutinesTool, DEF_PROPOSE_ROUTINE, DEF_PROPOSE_ROUTINE_ACTION, DEF_RUN_ROUTINE } from "./routines.ts";
 import type { ToolCallContext } from "../agents-call-types.ts";
+describe("the card the owner confirms by hand", () => {
+  it("owner_confirms on a new routine and on a change asks the server for that card; nothing else does", async () => {
+    const api = vi.fn(async (_path: string, _options?: { body?: string }) => ({ state: "pending" }));
+    const context = { botId: "bot", threadId: "thread", client: { api } } as unknown as ToolCallContext;
+    const body = (index: number) => JSON.parse(api.mock.calls[index]![1]!.body as string);
+    await callRoutinesTool("propose_routine", { name: "Invoices", instructions: "File the invoice", trigger: { type: "email" }, owner_confirms: true }, context);
+    expect(body(0)).toMatchObject({ action: "create", ownerConfirms: true });
+    await callRoutinesTool("propose_routine_action", { routine_id: "r1", action: "update", changes: { name: "Invoices, sorted" }, owner_confirms: true }, context);
+    expect(body(1)).toMatchObject({ action: "update", ownerConfirms: true });
+    await callRoutinesTool("propose_routine", { name: "Invoices", instructions: "File the invoice", trigger: { type: "email" } }, context);
+    await callRoutinesTool("propose_routine", { name: "Invoices", instructions: "File the invoice", trigger: { type: "email" }, owner_confirms: "yes" }, context);
+    await callRoutinesTool("propose_routine_action", { routine_id: "r1", action: "pause", owner_confirms: false }, context);
+    for (const index of [2, 3, 4]) expect(body(index)).not.toHaveProperty("ownerConfirms");
+    // both tools offer it
+    for (const def of [DEF_PROPOSE_ROUTINE, DEF_PROPOSE_ROUTINE_ACTION]) expect(def.inputSchema.properties.owner_confirms).toMatchObject({ type: "boolean" });
+  });
+});
+
 describe("routine effort tools", () => {
   it("forwards low effort on create and a null reset on update", async () => {
     const api = vi.fn(async (_path: string, _options?: { body?: string }) => ({ state: "applied" }));

@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
 import { AGENT_TOOL_NAMES } from "../agent-api.ts";
+import type { ConfinedWriteKind } from "../approvals/confined-writes.ts";
 import { botmailConfinedInternalRefusal } from "../mail/bot-inbound-mail.ts";
 
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
@@ -25,10 +26,17 @@ const FOLLOWED = [
   "agent-api/send_prompt", // botRequestConversation.ts, startAgentPrompt.ts, agentReplyWakes.ts
   "run-with-engine", "compare-engines", // a conversation opened confined
   "route-message", // the person's words, queued, or a parallel task opened confined
-  "workspace/docs", // the lines of the checklist, one by one (heartbeat/heartbeat.ts)
   "claude-artifact", // the comments of a published page (claude-artifacts/tracked.ts)
   "phone-call", "phone-call/owner", "place-call", // the end of the call wakes the bot (dispatchSecretResume.ts)
 ];
+
+/** Installs or writes for later turns: nothing before the person's yes on a card (approvals/confined-writes.ts, asked by
+ * internal-memory-writes.ts, internal-rooms-threads.ts and internal-integrations-confined.ts). A checklist line approved so
+ * still starts confined runs (heartbeat/heartbeat.ts). */
+const AFTER_YES: Record<string, ConfinedWriteKind[]> = {
+  memory: ["memory"], "memory/log": ["memory-log"], "memory/record/add": ["memory-record"], "team-memory": ["team-memory"], "group-memory": ["group-memory"],
+  "workspace/rules": ["rules"], "workspace/docs": ["docs"], "thread-title": ["thread-title"], "mcp-servers": ["service", "mcp-server"],
+};
 
 /** Shows the person something to answer: the store marks it as it is written, and the answer is confined. */
 const SHOWN = [
@@ -40,16 +48,16 @@ const SHOWN = [
 /** Calls a tool of the person's places and accounts, under the turn's own approval level (confined: Ask). */
 const TOOLS = [
   "browser/mcp", "computer/mcp", "computer-control", "computer/journal", "sandbox/mcp", "desktop/mcp", "workplace/mcp", "messages/mcp", "personal-mcp", "perspicax/mcp", "perspicax/tool", "connectors/mcp",
-  "call-connector", "data/mcp", "vm-exec", "host-computer", "shared-computers", "copy-between-computers", "remote-sessions/exec", "remote-sessions/snapshot", "mcp-servers",
+  "call-connector", "data/mcp", "vm-exec", "host-computer", "shared-computers", "copy-between-computers", "remote-sessions/exec", "remote-sessions/snapshot",
 ];
 
 /** Writes to a person of the organization: a line marked as shown to them (shownFor). A button they press on it is confined,
  * their own words are not. */
 const PEOPLE = ["message-person", "message-user"];
 
-/** The bot's notes, lists and leases, the title of a room thread it opened: starts nothing by itself, nothing to press. */
+/** The person's lists, the notes on a page and leases: starts nothing by itself, nothing to press. */
 const NOTES = [
-  "thread-title", "memory", "memory/log", "memory/record", "memory/record/add", "team-memory", "group-memory", "workspace/rules", "task-list", "page-comments", "page-records", "phone-line-contact", "perspicax/claims",
+  "memory/record", "task-list", "page-comments", "page-records", "phone-line-contact", "perspicax/claims",
 ];
 
 /** Belongs to the turn under way and ends with it, or stops something. */
@@ -60,7 +68,7 @@ const HERE = [
 
 /** Only reads. */
 const READS = [
-  "agents", "assignment-status", "connectors", "recall-topic", "room-targets", "rooms", "routines", "self-knowledge", "send-status", "session-read", "session-search", "skills", "skills-find",
+  "agents", "assignment-status", "connectors", "org-members", "recall-topic", "room-targets", "rooms", "routines", "self-knowledge", "send-status", "session-read", "session-search", "skills", "skills-find",
   "team-setup-catalog", "terminal/resources", "workspace/read", "workspace/search",
 ];
 
@@ -86,7 +94,7 @@ function routes(): string[] {
 const refused = (route: string, action?: unknown) => botmailConfinedInternalRefusal(`${PREFIX}${route}`, "POST", action)?.code === "botmail_confined";
 
 it("knows every internal route of the server, and what becomes of a confined turn's mark there", () => {
-  const known = [...Object.keys(REFUSED), ...FOLLOWED, ...SHOWN, ...TOOLS, ...PEOPLE, ...NOTES, ...HERE, ...READS, ...FAMILIES];
+  const known = [...Object.keys(REFUSED), ...FOLLOWED, ...Object.keys(AFTER_YES), ...SHOWN, ...TOOLS, ...PEOPLE, ...NOTES, ...HERE, ...READS, ...FAMILIES];
   expect(new Set(known).size, "each in one group").toBe(known.length);
   expect([...new Set([...routes(), "agent-api/send_prompt"])].sort()).toEqual(known.filter((route) => route !== "").concat("").sort());
 });
@@ -96,7 +104,7 @@ it("refuses a confined turn what it says it refuses, and nothing else", () => {
     expect(refused(route, action), route).toBe(true);
     if (action) expect(refused(route), `${route}, any other action`).toBe(false);
   }
-  for (const route of [...FOLLOWED, ...SHOWN, ...TOOLS, ...PEOPLE, ...NOTES, ...HERE, ...READS]) expect(refused(route), route).toBe(false);
+  for (const route of [...FOLLOWED, ...Object.keys(AFTER_YES), ...SHOWN, ...TOOLS, ...PEOPLE, ...NOTES, ...HERE, ...READS]) expect(refused(route), route).toBe(false);
 });
 
 it("knows every tool of the agents' API", () => {
@@ -104,4 +112,14 @@ it("knows every tool of the agents' API", () => {
   // refused to every bot by the host (server/index.ts): a person's AI client only
   const persons = ["update_agent_model", "update_agent_settings", "create_routine", "update_routine", "delete_routine"];
   expect([...AGENT_TOOL_NAMES].sort()).toEqual([...reads, ...persons, "send_prompt", "create_agent", "delete_agent"].sort());
+});
+
+it("holds each of those writes for the person's yes, and carries out no other kind", () => {
+  const source = (path: string) => readFileSync(join(ROOT, "server", path), "utf8");
+  const asked = ["routes/internal-memory.ts", "routes/internal-rooms-threads.ts", "routes/internal-integrations-confined.ts"].map(source).join("\n");
+  const kinds = [...source("approvals/confined-writes.ts").split("export type ConfinedWriteKind =")[1]!.split(";")[0]!.matchAll(/"([\w-]+)"/g)].map(([, kind]) => kind!);
+  expect(Object.values(AFTER_YES).flat().sort()).toEqual([...kinds].sort());
+  for (const kind of kinds) expect(asked.includes(`write(capability, "${kind}"`) || asked.includes(`kind: "${kind}"`), kind).toBe(true);
+  // no route of the memory writes around it
+  expect(source("routes/internal-memory.ts")).not.toMatch(/deps\.(?:updateMemory|updateGroupMemory|appendMemoryLog|updateRules|updateDoc|saveTeamMemory)\(/);
 });

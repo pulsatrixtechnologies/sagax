@@ -10,6 +10,7 @@ export interface RoutineRunCardData {
   readiness?: RoutineReadinessCheck[];
   runId: string;
   routineId: string;
+  missedCount?: number;
   routineName: string;
   scheduledFor?: number;
   status: "queued" | "running" | "waiting" | "completed" | "failed" | "blocked" | "cancelled" | "missed" | "nothing_to_report";

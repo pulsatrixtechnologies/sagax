@@ -11,6 +11,7 @@
 import { useLayoutEffect, useEffect, useRef } from "react";
 import { Menu, PanelLeft } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { CIRCLE_BUTTON, CIRCLE_ICON } from "@/lib/circle-button";
 import { t } from "@/lib/i18n";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
@@ -69,9 +70,16 @@ export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onComp
         aria-label={t("app.openBotList")}
         aria-expanded={drawerOpen}
         onClick={() => onDrawerOpenChange(true)}
-        className="absolute left-3 top-3 z-30 rounded-md p-1.5 text-ink-secondary hover:bg-raised hover:text-ink drawer:hidden"
+        // The round ground of every top control (#10001): on a banner page this
+        // button sits over the banner's colour, and a bare stroke takes whatever
+        // contrast the banner gives; the disc keeps the glyph at its own contrast.
+        // top-2.5 is the phone headers' centre line (y=28). The focus ring is
+        // two colours, the glyph's inside the disc's fill: a banner can match
+        // one of them, never both. The app's own accent outline would paint over
+        // the outer colour, so it is transparent here (still drawn in forced colours).
+        className={cn(CIRCLE_BUTTON, "absolute left-3 top-2.5 z-30 drawer:hidden focus-visible:outline-transparent! focus-visible:ring-2 focus-visible:ring-circle focus-visible:ring-offset-2 focus-visible:ring-offset-circle-glyph")}
       >
-        <Menu size={18} />
+        <Menu {...CIRCLE_ICON} aria-hidden="true" />
       </button>
       {drawerOpen && (
         <div
@@ -85,7 +93,11 @@ export function AppSidebar({ drawerOpen, onDrawerOpenChange, composeOpen, onComp
       {listShown && <Sidebar
         open={drawerOpen}
         composeOpen={composeOpen}
-        onCompose={onCompose}
+        // the picker opens in the conversation's column: the phone drawer gets out of its way (#10220)
+        onCompose={() => {
+          if (drawerOpen) onDrawerOpenChange(false);
+          onCompose();
+        }}
         onClose={() => {
           onDrawerOpenChange(false);
           menuButtonRef.current?.focus();

@@ -83,13 +83,13 @@ struct VaultSettingsView: View {
             filterPills
             if filter == .all || filter == .logins {
                 Button("vault.new.login") { loginEditor = .new }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.themedProminent)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.horizontal, 24)
                     .accessibilityIdentifier("vault-new-login")
             }
             if let error {
-                Text(verbatim: error).font(.footnote).foregroundStyle(.red).padding(.horizontal, 24)
+                Text(verbatim: error).font(.footnote).foregroundStyle(Theme.danger).padding(.horizontal, 24)
             }
             switch filter {
             case .all:
@@ -118,7 +118,7 @@ struct VaultSettingsView: View {
                 SettingsFooter(text: "The bot never sees a card number. Face ID shows it to you.")
             }
         }
-        .sheet(item: $loginEditor, onDismiss: { Task { await load() } }) { target in
+        .themedSheet(item: $loginEditor, onDismiss: { Task { await load() } }) { target in
             VaultLoginEditor(target: target)
         }
         .task {
@@ -143,13 +143,8 @@ struct VaultSettingsView: View {
                 }
                 Menu {
                     ForEach(Filter.more) { tab in
-                        Button {
-                            filter = tab
-                        } label: {
-                            HStack {
-                                Text(verbatim: "\(tab.title) \(count(for: tab))")
-                                if filter == tab { Image(systemName: "checkmark") }
-                            }
+                        MenuChoice(filter == tab, choose: { filter = tab }) {
+                            Text(verbatim: "\(tab.title) \(count(for: tab))")
                         }
                         .accessibilityIdentifier("vault-filter-\(tab.rawValue)")
                     }
@@ -299,17 +294,17 @@ struct VaultSettingsView: View {
                     if allowance.mayPay {
                         VaultField(
                             text: limitBinding(bot.id, draft, \.perPurchase),
-                            prompt: String(localized: "Per purchase"),
+                            prompt: "Per purchase",
                             identifier: "vault-bot-purchase-\(bot.id)"
                         )
                         VaultField(
                             text: limitBinding(bot.id, draft, \.perMonth),
-                            prompt: String(localized: "Per month"),
+                            prompt: "Per month",
                             identifier: "vault-bot-month-\(bot.id)"
                         )
                         VaultField(
                             text: limitBinding(bot.id, draft, \.merchants),
-                            prompt: String(localized: "Merchants"),
+                            prompt: "Merchants",
                             identifier: "vault-bot-merchants-\(bot.id)"
                         )
                         SettingsRow(title: "Save limits", accessory: .none, style: .action, identifier: "vault-bot-save-\(bot.id)") {
@@ -331,7 +326,7 @@ struct VaultSettingsView: View {
                     if index > 0 { CardHairline(leadingInset: SettingsMetrics.rowInset) }
                     VStack(alignment: .leading, spacing: 8) {
                         Text(purchase.title).font(.body)
-                        Text(purchase.line).font(.footnote).foregroundStyle(.secondary)
+                        Text(purchase.line).font(.footnote).foregroundStyle(Theme.textSecondary)
                         HStack {
                             Button("Cancel") { Task { await answer(purchase, "deny") } }
                             Button("Pay") { Task { await answer(purchase, "once") } }
@@ -399,7 +394,7 @@ struct VaultSettingsView: View {
             SettingsCard {
                 Text(verbatim: OnePasswordSettings.subtitle(status))
                     .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Theme.textSecondary)
                     .padding(.horizontal, SettingsMetrics.rowInset)
                     .padding(.vertical, 8)
                 if !status.available {
@@ -608,7 +603,7 @@ struct VaultSettingsView: View {
 
     private func reveal(_ item: VaultItemPublic, field: String = "pan") async {
         guard !busy, let client = session.settingsClient else { return }
-        guard await VaultRevealGate.confirm(reason: field == "pan" ? "Show the card number saved in Sagax" : "Show the secret saved in Sagax") else { return }
+        guard await VaultRevealGate.confirm(reason: field == "pan" ? String(localized: "Show the card number saved in Sagax") : String(localized: "Show the secret saved in Sagax")) else { return }
         busy = true
         defer { busy = false }
         do {
@@ -620,7 +615,7 @@ struct VaultSettingsView: View {
 
     private func addCard() async {
         guard let client = session.settingsClient else { return }
-        guard let month = Int(expMonth), let year = Int(expYear) else { error = "The expiry is a month and a year."; return }
+        guard let month = Int(expMonth), let year = Int(expYear) else { error = String(localized: "The expiry is a month and a year."); return }
         do {
             try await client.addVaultCard(name: cardName, holder: holder, pan: pan, cvv: cvv, expMonth: month, expYear: year)
             cardName = ""; holder = ""; pan = ""; cvv = ""; expMonth = ""; expYear = ""
@@ -697,7 +692,7 @@ struct VaultSettingsView: View {
 
 private struct VaultField: View {
     @Binding var text: String
-    var prompt: String
+    var prompt: LocalizedStringKey
     var identifier: String
     var secure = false
 
@@ -728,7 +723,7 @@ struct SecurityKeysSettingsView: View {
     var body: some View {
         SettingsPage(title: "Security keys") {
             if let error {
-                Text(verbatim: error).font(.footnote).foregroundStyle(.red).padding(.horizontal, 24)
+                Text(verbatim: error).font(.footnote).foregroundStyle(Theme.danger).padding(.horizontal, 24)
             }
             SettingsCard {
                 if keys.isEmpty {
@@ -765,7 +760,7 @@ struct SecurityKeysSettingsView: View {
         do {
             let start = try await client.beginSecurityKey(name: "iPhone")
             guard let page = client.stepUpPageURL(start) else {
-                error = "A security key needs this server on https."
+                error = String(localized: "A security key needs this server on https.")
                 return
             }
             _ = try await SecurityKeyStepUp.shared.open(page: page, ceremonyId: start.ceremonyId)

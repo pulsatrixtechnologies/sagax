@@ -5,7 +5,7 @@ import { createRoot } from "react-dom/client";
 import { AttachmentGallery } from "../components/AttachmentGallery";
 import { ComposerAttachments } from "../components/ComposerAttachments";
 import { handoffAttachmentImagePreview, type Attachment } from "../lib/composer-attachments";
-import { loadLocale } from "../lib/i18n";
+import { loadLocale, t } from "../lib/i18n";
 import { applySkin, prefersDarkScheme, type SkinId } from "../lib/skins";
 import "../styles.css";
 
@@ -20,7 +20,7 @@ const Chips = params.has("before")
 function Gallery() {
   const [items, setItems] = useState<Attachment[]>([
     { kind: "file", id: "clip", name: "synthetic-demo.mp4", path: "", size: 600 * 1024 ** 2, uploading: true, uploadProgress: 58 },
-    { kind: "file", id: "retry", name: "synthetic-report.pdf", path: "", size: 120 * 1024 ** 2, uploading: false, uploadError: "Connection interrupted" },
+    { kind: "file", id: "retry", name: "synthetic-report.pdf", path: "", size: 120 * 1024 ** 2, uploading: false, uploadError: t("composer.upload.interrupted") },
   ]);
   return <main className="min-h-screen bg-panel p-6 text-ink">
     <div className="mx-auto max-w-[760px] rounded-2xl border border-hairline bg-panel p-4">

@@ -4,7 +4,7 @@ import { soulDiffLines } from "../../shared/line-diff.ts";
 import { newId, type ModelSelection } from "../contracts.ts";
 import { fitsOnOneLine, parseBotProfilePatch } from "../bots/bot-profile.ts";
 import { profileSnapshot } from "../profiles/profile-revision.ts";
-import { validateBotCwd } from "../bots/bot-cwd.ts";
+import type { WorkingFolderCheck } from "../people/working-folder.ts";
 import { harnessCapabilityLines, type DriverCapabilities } from "../capabilities/harness-capabilities.ts";
 import { redactSecretsInText } from "../redact.ts";
 import type { BotRecord, OptionCardData } from "../store.ts";
@@ -176,6 +176,10 @@ interface Options {
   /** Per-driver capability resolver for engine-switch warnings on the card. */
   driverCapabilities?(instanceId: string): DriverCapabilities | undefined;
   validateChange?(before: BotRecord, fields: TeamSetupFields): void;
+  /** The one check of a working folder (server/people/working-folder.ts): the
+   * new bot belongs to the requesting bot's person. Asked at proposal, when a
+   * setup applies directly and when its card is confirmed (`confirmed`). */
+  checkFolder(requestingBotId: string, folder: unknown, source: { threadId: string; confirmed?: boolean }): WorkingFolderCheck;
   maxBots: number;
   /** 2026-10-17 (server/bots/bot-creation.ts): a bot that is not a Primary Bot
    * may still ask for exactly one new bot in its own team (create_bot);
@@ -251,7 +255,7 @@ export class TeamSetupRequestService {
 
   /** `refused`: when given, a model or effort the server refuses is noted there under `refused.who` instead of
    * thrown, so a plan's answer lists every one of them together. */
-  private fields(input: z.infer<typeof fieldsSchema>, current?: BotRecord, refused?: { who: string; lines: string[] }): TeamSetupFields {
+  private fields(source: { botId: string; threadId: string; confirmed?: boolean }, input: z.infer<typeof fieldsSchema>, current?: BotRecord, refused?: { who: string; lines: string[] }): TeamSetupFields {
     const { section: targetSection, modelSelection, chiefOfStaff, cwd: rawCwd, soulAppend: _soulAppend, ...profile } = input;
     const safe = Object.fromEntries(Object.entries(profile).map(([key, value]) => [key, redactSecretsInText(value!)]));
     const parsed = parseBotProfilePatch(safe, true);
@@ -261,11 +265,11 @@ export class TeamSetupRequestService {
     if (chiefOfStaff !== undefined) result.chiefOfStaff = chiefOfStaff;
     if (rawCwd !== undefined) {
       // Create-only, and the exact check the profile path runs: absolute,
-      // exists, is a folder. An existing bot's folder keeps going through
+      // exists, is a folder its person may name. An existing bot's folder keeps going through
       // propose_profile, which re-checks the folder at confirm time.
       if (current) throw new TeamSetupError("A working folder can only be chosen when creating a bot; propose_profile changes it later");
-      const checked = validateBotCwd(rawCwd);
-      if (!checked.ok) throw new TeamSetupError(checked.error);
+      const checked = this.options.checkFolder(source.botId, rawCwd, { threadId: source.threadId, ...(source.confirmed ? { confirmed: true } : {}) });
+      if (!checked.ok) throw new TeamSetupError(checked.error, checked.status);
       result.cwd = checked.cwd ?? "";
     }
     if (modelSelection) {
@@ -316,7 +320,7 @@ export class TeamSetupRequestService {
         if (this.options.targetBusy(target.id, sourceThreadId) && (confirming || target.id !== chief.id)) throw new TeamSetupError(`Stop @${target.name}'s work before changing its setup`, 409);
       }
       // The checks above passed, so the bot is this Primary Bot's to name.
-      const fields = this.fields(operation.fields, target ?? undefined, { who: target ? `@${target.name}` : `New bot ${JSON.stringify(operation.fields.name?.trim() ?? "")}`, lines: refusedModels });
+      const fields = this.fields({ botId: request.botId, threadId: request.threadId, confirmed: confirming && !immediate }, operation.fields, target ?? undefined, { who: target ? `@${target.name}` : `New bot ${JSON.stringify(operation.fields.name?.trim() ?? "")}`, lines: refusedModels });
       if (confirming && target) this.options.validateChange?.(target, fields);
       const destination = fields.section ?? target?.section ?? chief.section;
       if (!allowed(destination)) throw new TeamSetupError("The destination team is outside this Primary Bot's authorized scope", 403);
@@ -381,7 +385,7 @@ export class TeamSetupRequestService {
           requested.soul = joined;
         }
       }
-      const fields = this.fields({ ...requested, section: requested.section ?? named?.section ?? chief.section ?? "" }, named, { who, lines: refusedModels });
+      const fields = this.fields(args, { ...requested, section: requested.section ?? named?.section ?? chief.section ?? "" }, named, { who, lines: refusedModels });
       // A Primary Bot on Auto creates its specialists on Auto (the card
       // reads "Auto, on <engine/model>"); the model it named stays the base.
       if (operation.action === "create" && chief.modelSelection.auto === true && fields.modelSelection) {

@@ -622,6 +622,24 @@ describe("botmailConfinedInternalRefusal (second review, S2 through delegation):
     expect(botmailConfinedInternalRefusal(path, "POST", "grok_send")).toEqual({ error: BOTMAIL_CONFINED_PEER_REFUSED, code: "botmail_confined" });
     for (const tool of [undefined, "bridge_claim", "bridge_release", "bridge_list_leases"]) expect(botmailConfinedInternalRefusal(path, "POST", tool)).toBeNull();
   });
+  // #10062: the refusals are read from tables; each keeps its own condition, and none leaks to another route
+  it.each([
+    ["/api/internal/cloud-agents/launch", [undefined, null, "", "list", "grok_send", "create"], []],
+    ["/api/internal/cloud-agents/follow_up", [undefined, null, "", "list", "grok_send", "create"], []],
+    ["/api/internal/waits", ["", "Send it.", "create", "grok_send", 0, false, {}], [undefined, null]],
+    ["/api/internal/grok-bridge", ["grok_send"], [undefined, null, "", " grok_send ", "GROK_SEND", "create", "Send it.", ["grok_send"], {}]],
+    ["/api/internal/event-subscriptions", ["create", " create "], [undefined, null, "", "Create", "grok_send", "Send it.", ["create"], {}]],
+    ["/api/internal/waits/cancel", [], [undefined, "Send it.", "create", "grok_send"]],
+    ["/api/internal/cloud-agents/list", [], [undefined, "Send it.", "create", "grok_send"]],
+  ] as Array<[string, unknown[], unknown[]]>)("refuses %s for its own actions only, and only a POST", (path, refused, served) => {
+    for (const action of refused) {
+      expect(botmailConfinedInternalRefusal(path, "POST", action), JSON.stringify(action)).toEqual({ error: BOTMAIL_CONFINED_PEER_REFUSED, code: "botmail_confined" });
+    }
+    for (const action of served) expect(botmailConfinedInternalRefusal(path, "POST", action), JSON.stringify(action)).toBeNull();
+    for (const method of ["GET", "PUT", "PATCH", "DELETE"]) for (const action of [...refused, ...served]) {
+      expect(botmailConfinedInternalRefusal(path, method, action), method).toBeNull();
+    }
+  });
   it("leaves reads and the run's own tools alone", () => {
     // what it starts is confined, so it is served (startAgentPrompt.ts)
     expect(botmailConfinedInternalRefusal("/api/internal/agent-api/send_prompt", "POST")).toBeNull();

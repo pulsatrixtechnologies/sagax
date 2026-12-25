@@ -2,7 +2,7 @@ import { chatResponseJson } from "./chat-response-body.ts";
 // Transcript-replay driver for OpenRouter, Groq, Together, llama.cpp, and
 // other endpoints that speak the OpenAI chat-completions contract.
 import type { ModelCatalog, ProviderDriver } from "../contracts.ts";
-import { lmStudioV1Catalog, localHost } from "./local-inject.ts";
+import { lmStudioV1Catalog, savedLocalHost } from "./local-inject.ts";
 import { discoverModelCatalog, sharedModelPort } from "../../electron/local-models.mjs";
 import { fetchLocalModel } from "./local-model-fetch.ts";
 import { hostOnThisNetwork, localServerAlias, normalizeEndpointBase } from "../../shared/desktop-local-models.ts";
@@ -251,7 +251,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
     const extra: Record<string, string> = encoded ? JSON.parse(encoded) : {};
     const ownKeyVariable = config.apiKeyEnv !== DEFAULT_KEY_ENV;
     const aliasKey = () => {
-      const host = config.localEndpoint && localHost(config.localEndpoint);
+      const host = config.localEndpoint && savedLocalHost(config.localEndpoint);
       if (!host || host.baseUrl !== normalizeEndpointBase(config.url, true)?.replace("http://localhost:", "http://127.0.0.1:")) return "";
       return host.apiKey || "local";
     };

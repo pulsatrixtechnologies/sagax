@@ -13,7 +13,7 @@ struct AppliedLevelNote: View {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Image(systemName: "exclamationmark.triangle")
                     .font(.system(size: 12))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(Theme.warning)
                 Text(verbatim: AppliedLevelWords.line(applied, words: .app))
                     .font(.system(size: 13))
                     .fixedSize(horizontal: false, vertical: true)

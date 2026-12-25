@@ -1,0 +1,18 @@
+<!doctype html>
+<!-- One picture from outside, drawn by src/components/OutsideImage.tsx: it puts
+     the picture here, because the app page's own policy (shared/page-policy.ts)
+     refuses it. This page runs no script and takes no address from its URL, so a
+     frame that navigates itself here loads nothing. -->
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src http: https: data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Picture</title>
+    <style>
+      html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: transparent; }
+      body > img, body > svg { display: block; width: 100% !important; height: 100% !important; max-width: none !important; }
+    </style>
+  </head>
+  <body></body>
+</html>

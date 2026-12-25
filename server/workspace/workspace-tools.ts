@@ -20,6 +20,7 @@ import {
   measureRules,
   planNewRuleSet,
   rulesOverBudget,
+  type RuleSet,
   totalOverBudget,
   writeRuleSets,
 } from "../rules/rule-sets.ts";
@@ -97,10 +98,14 @@ export function applyRulesUpdate(current: string, update: RulesUpdate, file = RU
   return { ok: true, next, entry };
 }
 
-/** rules_update: read, apply, write through the journal as the bot's. The
- * set is named by `update.set` (its name or id); without one, the first
- * set. A bot with no set at all gets the default one (RULES.md) back. */
-export function updateRules(botId: string, update: RulesUpdate, opts: { threadId?: string; actor?: MemoryActor; via?: string } = {}): WorkspaceWriteResult {
+/** The read-only half of updateRules: the same set resolution and the same
+ * validation, with nothing written. A card must not open on a request that
+ * cannot apply, and a write that lost its race still answers the same. */
+type RulesPreviewFailure = { ok: false; code: "invalid" | "conflict" | "over-budget" | "exists" | "missing"; error: string };
+
+function rulesPreview(botId: string, update: RulesUpdate):
+  | { ok: true; sets: readonly RuleSet[]; set: RuleSet; created: boolean; current: { text: string; hash: string }; applied: { next: string; entry?: string } }
+  | RulesPreviewFailure {
   const sets = listRuleSets(botId);
   let set = findRuleSet(sets, update.set);
   if (!set && sets.length === 0 && (update.set === undefined || !update.set.trim())) {
@@ -138,6 +143,27 @@ export function updateRules(botId: string, update: RulesUpdate, opts: { threadId
         };
       }
     }
+    return { ok: true, sets, set, created, current, applied };
+  } catch (error) {
+    return storeRefusal(error) as RulesPreviewFailure;
+  }
+}
+
+/** The check behind updateRules with nothing written: the verdict a card
+ * shows before it opens, and the verdict a late write gets. */
+export function previewRulesUpdate(botId: string, update: RulesUpdate): { ok: true; entry?: string } | RulesPreviewFailure {
+  const preview = rulesPreview(botId, update);
+  return preview.ok ? { ok: true, entry: preview.applied.entry } : preview;
+}
+
+/** rules_update: read, apply, write through the journal as the bot's. The
+ * set is named by `update.set` (its name or id); without one, the first
+ * set. A bot with no set at all gets the default one (RULES.md) back. */
+export function updateRules(botId: string, update: RulesUpdate, opts: { threadId?: string; actor?: MemoryActor; via?: string } = {}): WorkspaceWriteResult {
+  const preview = rulesPreview(botId, update);
+  if (!preview.ok) return preview;
+  const { sets, set, created, current, applied } = preview;
+  try {
     const { doc, entry } = journalMemoryWrite(botId, set.file, applied.next, {
       actor: opts.actor ?? "bot",
       via: opts.via ?? "tool",
@@ -178,14 +204,21 @@ export interface DocUpdate {
   oldText?: string;
 }
 
+/** Why a change to a document is refused whatever the document holds, or null. */
+export function docRefusal(update: { action?: unknown; path?: unknown; text?: unknown; oldText?: unknown }): { ok: false; code: "invalid"; error: string } | null {
+  if (!docPath(update.path)) return { ok: false, code: "invalid", error: "path must be docs/<name>.md or HEARTBEAT.md: letters, digits, spaces, dots, dashes or underscores, ending in .md, no folders." };
+  if (!["write", "append", "replace", "delete"].includes(update.action as string)) return { ok: false, code: "invalid", error: "action is write, append, replace or delete." };
+  if (update.action === "delete") return null;
+  if (typeof update.text !== "string" || (update.action !== "write" && !update.text.trim())) return { ok: false, code: "invalid", error: `${update.action} needs text.` };
+  return update.action === "replace" && (typeof update.oldText !== "string" || !update.oldText) ? { ok: false, code: "invalid", error: "replace needs old_text." } : null;
+}
+
 /** docs_update: write a whole document (create or overwrite), append to
  * it, replace an exact unique passage, or delete it. */
 export function updateDoc(botId: string, update: DocUpdate, opts: { threadId?: string; actor?: MemoryActor; via?: string } = {}): WorkspaceWriteResult {
-  const path = docPath(update.path);
-  if (!path) return { ok: false, code: "invalid", error: "path must be docs/<name>.md or HEARTBEAT.md: letters, digits, spaces, dots, dashes or underscores, ending in .md, no folders." };
-  if (!["write", "append", "replace", "delete"].includes(update.action)) {
-    return { ok: false, code: "invalid", error: "action is write, append, replace or delete." };
-  }
+  const refused = docRefusal(update);
+  if (refused) return refused;
+  const path = docPath(update.path)!;
   const journal = { actor: opts.actor ?? "bot", via: opts.via ?? "tool", threadId: opts.threadId } as const;
   try {
     const current = readMemoryDoc(botId, path);
@@ -194,22 +227,19 @@ export function updateDoc(botId: string, update: DocUpdate, opts: { threadId?: s
       const entry = journalMemoryDelete(botId, path, journal);
       return { ok: true, path, journal: entry };
     }
-    if (typeof update.text !== "string" || (update.action !== "write" && !update.text.trim())) {
-      return { ok: false, code: "invalid", error: `${update.action} needs text.` };
-    }
+    const text = update.text!;
     let next: string;
-    if (update.action === "write") next = update.text.endsWith("\n") ? update.text : `${update.text}\n`;
+    if (update.action === "write") next = text.endsWith("\n") ? text : `${text}\n`;
     else if (update.action === "append") {
       if (!current.exists) return { ok: false, code: "missing", error: `${path} does not exist; create it with action write.` };
-      next = `${current.text}${current.text && !current.text.endsWith("\n") ? "\n" : ""}${update.text.endsWith("\n") ? update.text : `${update.text}\n`}`;
+      next = `${current.text}${current.text && !current.text.endsWith("\n") ? "\n" : ""}${text.endsWith("\n") ? text : `${text}\n`}`;
     } else {
-      const oldText = update.oldText;
-      if (typeof oldText !== "string" || !oldText) return { ok: false, code: "invalid", error: "replace needs old_text." };
+      const oldText = update.oldText!;
       const index = current.text.indexOf(oldText);
       if (index === -1 || current.text.indexOf(oldText, index + 1) !== -1) {
         return { ok: false, code: "conflict", error: `old_text must match exactly once in ${path}. Read it again with workspace_read and retry.` };
       }
-      next = current.text.slice(0, index) + update.text + current.text.slice(index + oldText.length);
+      next = current.text.slice(0, index) + text + current.text.slice(index + oldText.length);
     }
     if (Buffer.byteLength(next, "utf8") > MEMORY_FILE_MAX_BYTES) {
       return { ok: false, code: "over-budget", error: `${path} would be over ${Math.round(MEMORY_FILE_MAX_BYTES / 1024)} KB; split it into several documents.` };

@@ -30,6 +30,7 @@ import { OrgRuleBadge, RISK_LABEL, RuleTextDiff, riskList } from "../CustomRuleN
 import { PaneEmpty, PaneSection } from "./PaneSection";
 import { PILL, PillSelect, PLAIN_CARD, PLAIN_FIELD, useSettingsSurface } from "../SettingsPrimitives";
 import { RuleTestButton } from "../approvals/RuleTest";
+import { OutsideWordRuleSwitch } from "../settings/OutsideRuleSwitch";
 import { readableError } from "@/lib/plain-error";
 
 export type CustomRuleRow = CustomRule & { compiled?: { recognized: boolean } };
@@ -370,7 +371,7 @@ export function CustomRulesCard({ bot }: { bot?: Pick<Bot, "id" | "name"> & Part
   const note = plain ? "px-4 py-2.5 text-[12px] leading-[18px] text-ink-secondary" : "mb-2 rounded-lg bg-inset px-3 py-2 text-[12px] text-ink-secondary";
   const ruleText = plain ? "break-words text-[14px] leading-5 text-ink" : "break-words text-[13px] text-ink";
   const ruleMeta = plain ? "mt-0.5 flex flex-wrap gap-1.5 text-[12px] leading-4" : "mt-0.5 flex flex-wrap gap-1.5 text-[12px]";
-  const behaviorText = plain ? "whitespace-nowrap text-[13px]" : "whitespace-nowrap text-[12px]";
+  const behaviorText = plain ? "sm:whitespace-nowrap text-[13px]" : "sm:whitespace-nowrap text-[12px]";
   const iconButton = plain ? "rounded-full p-1.5 text-ink-secondary hover:bg-hover hover:text-ink" : "rounded-md p-1 text-ink-secondary hover:bg-control hover:text-ink";
 
   const notes = (
@@ -418,7 +419,8 @@ export function CustomRulesCard({ bot }: { bot?: Pick<Bot, "id" | "name"> & Part
         />
       ) : (
         <div className={cn("grid grid-cols-[minmax(0,1fr)_auto_auto] items-start gap-3", (!rule.enabled || (!alwaysAllow && rule.behavior === "allow")) && "opacity-60")}>
-          <div className="min-w-0">
+          {/* on a phone the rule's words take the whole row */}
+          <div className="min-w-0 max-sm:col-span-3">
             <span className={ruleText}>{rule.when}</span>
             <div className={cn(ruleMeta, plain ? "text-ink-secondary" : "text-ink-tertiary")}>
               {rule.botId === null && <span>{t("customRules.form.allBots")}</span>}
@@ -428,37 +430,41 @@ export function CustomRulesCard({ bot }: { bot?: Pick<Bot, "id" | "name"> & Part
               {rule.compiled && !rule.compiled.recognized && <span className="text-ink-secondary" data-custom-rule-model="">{t("customRules.unrecognizedShort")}</span>}
             </div>
           </div>
-          <span className={cn(behaviorText, rule.behavior === "deny" ? "text-danger" : rule.behavior === "allow" ? "text-success" : "text-ink-secondary")}>
-            {t(CUSTOM_BEHAVIOR_LABEL[rule.behavior])}
-          </span>
-          <div className="flex items-center gap-0.5">
-            <label className="flex items-center gap-1 px-1 text-[12px] text-ink-secondary" title={t("customRules.toggle")}>
-              <input
-                type="checkbox"
-                aria-label={t("customRules.toggle")}
-                checked={rule.enabled}
-                onChange={(event) => update(rule, { enabled: event.target.checked })}
-              />
-            </label>
-            <button
-              type="button"
-              aria-label={t("customRules.edit")}
-              title={t("customRules.edit")}
-              onClick={() => setEditing(rule.id)}
-              className={iconButton}
-            >
-              <Pencil size={14} />
-            </button>
-            <button
-              type="button"
-              aria-label={t("customRules.remove")}
-              title={t("customRules.remove")}
-              onClick={() => remove(rule)}
-              className={cn(iconButton, "hover:bg-danger/10 hover:text-danger")}
-            >
-              <Trash2 size={14} />
-            </button>
+          {/* there, the controls go under the choice when the two do not fit side by side */}
+          <div className="flex flex-wrap items-start gap-x-3 max-sm:col-span-3 sm:contents">
+            <span className={cn(behaviorText, rule.behavior === "deny" ? "text-danger" : rule.behavior === "allow" ? "text-success" : "text-ink-secondary")}>
+              {t(CUSTOM_BEHAVIOR_LABEL[rule.behavior])}
+            </span>
+            <div className="flex items-center gap-0.5 max-sm:ml-auto">
+              <label className="flex items-center gap-1 px-1 text-[12px] text-ink-secondary" title={t("customRules.toggle")}>
+                <input
+                  type="checkbox"
+                  aria-label={t("customRules.toggle")}
+                  checked={rule.enabled}
+                  onChange={(event) => update(rule, { enabled: event.target.checked })}
+                />
+              </label>
+              <button
+                type="button"
+                aria-label={t("customRules.edit")}
+                title={t("customRules.edit")}
+                onClick={() => setEditing(rule.id)}
+                className={iconButton}
+              >
+                <Pencil size={14} />
+              </button>
+              <button
+                type="button"
+                aria-label={t("customRules.remove")}
+                title={t("customRules.remove")}
+                onClick={() => remove(rule)}
+                className={cn(iconButton, "hover:bg-danger/10 hover:text-danger")}
+              >
+                <Trash2 size={14} />
+              </button>
+            </div>
           </div>
+          <div className="col-span-3 -mt-2 empty:hidden"><OutsideWordRuleSwitch rule={rule} onSaved={load} onError={setError} /></div>
         </div>
       )}
     </div>

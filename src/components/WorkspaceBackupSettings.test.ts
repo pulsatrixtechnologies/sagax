@@ -130,12 +130,12 @@ describe("Settings full backups", () => {
     view = render();
     const link = { href: "", download: "", click: vi.fn(), remove: vi.fn() };
     vi.stubGlobal("document", { createElement: () => link, body: { append: vi.fn() } });
-    fixture.api.mockResolvedValueOnce({ id: "download-id", filename: "fixture.sagaxbackup" });
+    fixture.api.mockResolvedValueOnce({ state: "ready", id: "download-id", filename: "fixture.sagaxbackup" });
     const form = view.nodes.find((node) => node.type === "form")!;
     submit(form); submit(form); await flush();
     expect(fixture.api).toHaveBeenCalledTimes(2); // one status, one export
     const [path, init] = fixture.api.mock.calls[1];
-    expect(path).toBe("/api/workspace-backup/export");
+    expect(path).toMatch(/^\/api\/workspace-backup\/export-jobs\/[a-f0-9-]{36}$/);
     expect(JSON.parse(init.body)).toEqual({ password: "correct horse battery", clientState: { "omb-drafts": "private draft" } });
     expect(link.href).toBe("/api/workspace-backup/download/download-id");
     expect(link.download).toBe("fixture.sagaxbackup");

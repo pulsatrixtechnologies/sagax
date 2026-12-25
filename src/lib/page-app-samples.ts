@@ -57,15 +57,17 @@ export function pageAppSampleFacts(sample: PageAppSample): PageAppSampleFacts {
 }
 
 /** The title a copy gets: "<title> (copy)", then "(copy 2)", while a page of
- * this person already carries that name. Pure. */
-export function sampleCopyTitle(title: string, taken: readonly string[]): string {
-  const base = title.replace(/\s*\((?:copy(?: \d+)?)\)\s*$/i, "");
+ * this person already carries that name. `word` is the suffix in the person's
+ * language ("copy", "copie" #10224); a suffix in either language is stripped
+ * before counting, so a French copy of a French copy still numbers up. Pure. */
+export function sampleCopyTitle(title: string, taken: readonly string[], word = "copy"): string {
+  const base = title.replace(/\s*\((?:copy|copie)(?: \d+)?\)\s*$/i, "");
   const used = new Set(taken.map((entry) => entry.trim().toLowerCase()));
-  const first = `${base} (copy)`;
+  const first = `${base} (${word})`;
   if (!used.has(first.toLowerCase())) return first;
   let n = 2;
-  while (used.has(`${base} (copy ${n})`.toLowerCase())) n += 1;
-  return `${base} (copy ${n})`;
+  while (used.has(`${base} (${word} ${n})`.toLowerCase())) n += 1;
+  return `${base} (${word} ${n})`;
 }
 
 /** One sample: its id is a name, never a uuid on screen. Pure. */

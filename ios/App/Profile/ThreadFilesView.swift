@@ -86,15 +86,15 @@ struct ThreadFilesView: View {
             let botId = bot.id
             links.loadFirst { cursor, limit in try await client.botLinks(botId: botId, cursor: cursor, limit: limit) }
         }
-        .sheet(item: $previewing) { item in ProfileQuickLook(url: item.url).ignoresSafeArea() }
-        .sheet(item: $sharing) { item in ProfileShareSheet(items: [item.url]) }
-        .sheet(item: $opened) { artifact in BotArtifactSheet(artifact: artifact) }
-        .fullScreenCover(item: $openedPage) { page in
+        .themedSheet(item: $previewing) { item in ProfileQuickLook(url: item.url).ignoresSafeArea() }
+        .themedSheet(item: $sharing) { item in ProfileShareSheet(items: [item.url]) }
+        .themedSheet(item: $opened) { artifact in BotArtifactSheet(artifact: artifact) }
+        .themedFullScreenCover(item: $openedPage) { page in
             PageFullScreen(pageId: page.id, title: page.title) { library.replace($0) }
                 .environmentObject(session)
                 .modifier(CardZoomNavigation(sourceID: LibraryEntry.page(page).id, namespace: pageZoom))
         }
-        .sheet(item: $sharingPage) { page in
+        .themedSheet(item: $sharingPage) { page in
             if let version = PageViewRules.versionToShow(page: page, asked: nil) {
                 PageShareSheet(page: page, version: version, policy: pagesPolicy) { library.replace($0) }
                     .environmentObject(session)

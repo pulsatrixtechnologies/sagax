@@ -12,6 +12,7 @@ import { useRef, type KeyboardEvent, type ReactNode } from "react";
 import { ChevronLeft } from "lucide-react";
 
 import { isBackShortcut, pageKeyAction } from "@/lib/back-shortcut";
+import { historyTakesBack } from "@/lib/place-history";
 import { CIRCLE_CLOSE_BUTTON, CIRCLE_ICON } from "@/lib/circle-button";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -73,6 +74,8 @@ export function ProfileFrame({ view, label, backToProfile = false, onBack, onPro
     }
     // the view's own step is asked once, and only when no menu took the key
     const action = pageKeyAction(event.nativeEvent, { depth: banner ? 0 : 1, innerBack });
+    // a view's parent is a place like any other: the window's history goes first (#9858)
+    if (action !== "inner" && historyTakesBack(event.nativeEvent)) { event.preventDefault(); event.stopPropagation(); return; }
     if (!action) return;
     event.preventDefault();
     event.stopPropagation();
@@ -86,6 +89,7 @@ export function ProfileFrame({ view, label, backToProfile = false, onBack, onPro
       tabIndex={-1}
       aria-label={label}
       data-profile-frame=""
+      data-frame-main=""
       data-profile-view={view}
       onKeyDown={onKeyDown}
       className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col bg-app text-ink outline-none"

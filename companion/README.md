@@ -36,7 +36,7 @@ upstream hardened its loopback gate.
 | **The allowlist** | Default deny, per method and path (`src/routes.ts`) — the list is every request the app makes, and nothing else. General bot/room PATCH routes stay closed; read state and approval grants use narrow verbs. A route that appears in the harness later is closed to devices until someone adds it here on purpose. |
 | **Scrubbing** | `resumeCursors` — the harness's own provider session ids — never reach a device, whether or not the harness still sends them. |
 | **Discovery** | Bonjour, so a phone finds the computer by name instead of by typed address. |
-| **Secure credential relay** | Carries an HPKE envelope for one pending, allowlisted credential card. The sidecar never receives the desktop private key or plaintext. |
+| **Secure credential relay** | Carries an HPKE envelope for one pending credential card, and tells a paired phone the computer's public key (`secureEntry` in the endpoint snapshot). The sidecar never receives the desktop private key or plaintext. |
 
 ## Transport security
 
@@ -77,7 +77,7 @@ trusted-network-only rather than described as something it is not.
   which allows loopback origins.
 - **Hold credentials, settings, or the Local VM's lifecycle.** Credential plaintext
   remains transient on the phone and desktop only: the sidecar can carry one
-  QR-keyed HPKE envelope for an exact pending card, but cannot open or retain
+  HPKE envelope for an exact pending card, but cannot open or retain
   it. General credential/configuration routes, settings, and the Local VM's
   lifecycle remain unavailable; driving the Local VM goes through the same
   per-device viewer relay as a VPS desktop. See `src/routes.ts` for the exact boundary.

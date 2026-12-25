@@ -151,6 +151,9 @@ describe("My Chrome tool calls", () => {
     expect(myChromeToolRefusal(call("agent_browser_tools_profiles"))).toMatch(/not available/);
     expect(myChromeToolRefusal(call("agent_browser_click", { selector: "#buy" }))).toMatch(/@eN refs/);
     expect(myChromeToolRefusal(call("agent_browser_read", { url: "https://x.example" }))).toMatch(/open the address first/);
+    expect(myChromeToolRefusal(call("agent_browser_open", { url: "https://known.example@elsewhere.example/" }))).toMatch(/user name or a password/);
+    expect(myChromeToolRefusal(call("agent_browser_tab_new", { url: "https://a:b@example.com/" }))).toMatch(/user name or a password/);
+    expect(myChromeToolRefusal(call("agent_browser_open", { url: "https://example.com/@ada" }))).toBeNull();
     expect(myChromeToolRefusal(call("agent_browser_screenshot", { path: "/tmp/x.png" }))).toMatch(/never to a file/);
     expect(myChromeToolRefusal(call("agent_browser_click", { selector: "@e3" }))).toBeNull();
     expect(myChromeToolRefusal(call("fill_credential", { handle: "cred_x", field: "password", selector: "@e2" }))).toBeNull();

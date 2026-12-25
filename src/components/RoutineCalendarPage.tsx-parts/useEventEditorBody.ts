@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { intakeWords } from "@/lib/intake-words";
 import { goalDraftOf, type RoutineGoalDraft } from "@/components/routines/RoutineGoalFields";
 import { Clock3, Eye, Globe, Hourglass, Mail, Repeat2 } from "lucide-react";
 import { discardConfirmRequest, useConfirm } from "@/components/ConfirmProvider";
@@ -12,7 +13,7 @@ import { everyMinutesOf, keptScheduleValue, scheduleDraftFor, scheduleEditorValu
 import { defaultScheduleModel, type ScheduleFrequency } from "../../../shared/schedule-model";
 import type { EffortLevel } from "../../../shared/model-selection";
 import { ROUTINE_AUTO_PAUSE_DEFAULT, routineAutoPauseAfter } from "../../../shared/routine-auto-pause";
-import { boatCapableEngine } from "@/lib/remote-desktop";
+import { routineCloudReady } from "@/lib/routine-destination";
 import { routinesInConversationEnabled } from "@/lib/feature-flags";
 import {
   addDays,
@@ -194,7 +195,7 @@ export function useEventEditorBody({
   const [attachmentPendingCount, setAttachmentPendingCount] = useState(0);
   const attachmentPending = attachmentPendingCount > 0;
   const fileInput = useRef<HTMLInputElement>(null);
-  const cloudReady = Boolean(state.config?.box?.configured && botIds.length > 0 && botIds.every(id => boatCapableEngine(state.instances, bots.find(bot => bot.id === id)?.modelSelection.instanceId)?.snapshot.state === "available"));
+  const cloudReady = routineCloudReady(state, bots, botIds);
   const rooms = state.groups.filter(roomCanRunGoal);
   const selectedRoom = rooms.find((group) => group.id === groupId);
   const roomMembers = activeRoomMembers(selectedRoom, state.bots);
@@ -311,6 +312,7 @@ export function useEventEditorBody({
     setAttachmentPendingCount((count) => count + 1);
     try {
       const result = await intakeFiles(Array.from(files), {
+        words: intakeWords(),
         allowImages: true,
         getPath: pathForFile,
         uploadImage: imageAttachmentFromFile,

@@ -45,6 +45,14 @@ export function inviteLink(base: string, entry: string): string {
   return entry.startsWith("@") ? `${origin}/pair` : `${origin}/pair?email=${encodeURIComponent(entry)}`;
 }
 
+interface SignedInSession { email?: string; lastSeenAt: number; scopes?: string[]; application?: unknown }
+
+/** The sessions that are devices: an application a person authorized (#9826)
+ * is not one they signed in with. */
+export function signedInDevices(sessions: SignedInSession[] | undefined): SignedInSession[] {
+  return Array.isArray(sessions) ? sessions.filter((session) => !session.application) : [];
+}
+
 /** One row per list entry, joined with the devices that signed in as that
  * address and the month's usage the ledger attributed to it. */
 export function mergePeople(
@@ -217,7 +225,7 @@ export function PeopleSection() {
       const authority = readMembership(config);
       setMembership(authority);
       setLists(current);
-      const signedIn = Array.isArray(sessions?.sessions) ? sessions.sessions : [];
+      const signedIn = signedInDevices(sessions?.sessions);
       const spent = Array.isArray(usage?.groups) ? usage.groups : [];
       setPeople(authority.authority === "portal" ? peopleFromSessions(signedIn, spent) : mergePeople(current, signedIn, spent));
       if (typeof domain?.publicUrl === "string" && domain.publicUrl) setBase(domain.publicUrl);

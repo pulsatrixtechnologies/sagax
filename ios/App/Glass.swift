@@ -72,7 +72,7 @@ struct GlassButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: size * 0.42, weight: weight))
+                .font(.system(size: size * 0.42, weight: weight, design: .default))
                 .foregroundStyle(Theme.textPrimary)
                 .frame(width: size, height: size)
                 .contentShape(Circle())
@@ -86,12 +86,13 @@ struct GlassButton: View {
 
 /// Soft blur and dimming behind the floating bottom bar, so bots scrolling
 /// under it stay out of the way of its controls. It starts a little above the
-/// bar and strengthens toward the bottom edge, like an iOS material. The bar
-/// itself is untouched. With Reduce Transparency on, it is an opaque fade to
+/// bar and strengthens toward the bottom edge, like an iOS material, in the
+/// skin's own ground: the bare material and its white veil drew a grey strip
+/// across a coloured page (#10146). The bar itself is untouched. With Reduce Transparency on, it is an opaque fade to
 /// the page background instead.
 private struct BottomBarScrim: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.themePalette) var themePalette
 
     /// How far the fade reaches above the bar.
     private static let reach: CGFloat = 44
@@ -117,8 +118,7 @@ private struct BottomBarScrim: ViewModifier {
         } else {
             ZStack {
                 Rectangle().fill(.ultraThinMaterial)
-                // darker in dark mode, a light veil in light mode
-                (colorScheme == .dark ? Color.black.opacity(0.45) : Color.white.opacity(0.35))
+                Theme.bg.opacity(0.88)
             }
             .mask(fade)
         }
@@ -126,6 +126,19 @@ private struct BottomBarScrim: ViewModifier {
 }
 
 extension View {
+    /// A bar whose first control sits in the window's top leading corner. In
+    /// a window that is not full screen, iPadOS 26 and later draw the
+    /// window's own controls there: the bar starts past them. Elsewhere, and
+    /// on an iPhone, it does not move.
+    @ViewBuilder
+    func clearsWindowControls() -> some View {
+        if #available(iOS 26.0, *), UIDevice.current.userInterfaceIdiom == .pad {
+            containerCornerOffset(.leading, sizeToFit: true)
+        } else {
+            self
+        }
+    }
+
     /// Blur and dim whatever scrolls under a floating bottom bar.
     func bottomBarScrim() -> some View { modifier(BottomBarScrim()) }
 }

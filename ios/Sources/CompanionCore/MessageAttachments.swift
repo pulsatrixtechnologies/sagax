@@ -104,7 +104,7 @@ public enum AttachmentPolicyError: Error, LocalizedError, Equatable, Sendable {
         case .totalTooLarge:
             return String(localized: "Those images are larger than 200 MB together.")
         case .invalidName:
-            return "That file doesn't have a valid filename."
+            return String(localized: "That file doesn't have a valid filename.")
         case let .unsupportedType(name):
             return String(localized: "\(name) isn't a supported file. Try an image, document, archive, audio, or video file.")
         case let .itemTooLarge(name, limitMB):

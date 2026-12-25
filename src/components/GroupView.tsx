@@ -25,6 +25,7 @@ import { ExportTranscriptMenu } from "./ExportTranscriptMenu";
 import { AccessCard } from "./AccessCard";
 import { TransientNotice } from "./TransientNotice";
 import { isRoutineAutoPausedNotice } from "../../shared/transient-notices";
+import { byRole, lineAuthorName } from "../../shared/outside-line";
 import { autoPausedRoutineToResume, routineAutoPauseSettled } from "@/lib/transient-notice";
 import { RoutineRunCard } from "./RoutineRunCard";
 import { GoalRunHeaderChip } from "./GoalRunCard";
@@ -186,7 +187,7 @@ export function GroupView({ group: stored, pane }: { group: Group; pane?: SideCh
     // (src/lib/view-transitions.ts), it opens in place like a 1:1.
     // data-room-bubble: my bubble keeps the skin's accent, or the brand's when
     // the skin's is a neutral (src/styles/skin-bubble.css, roomBubbleColors).
-    <Root data-room-view="" data-room-bubble="" data-approval-column="" className="app-glow relative flex h-full min-w-0 flex-1 bg-app" aria-label={pane?.label} data-side-chat={pane ? "" : undefined}>
+    <Root data-room-view="" data-room-bubble="" data-approval-column="" {...(!pane && { "data-frame-main": "" })} className="app-glow relative flex h-full min-w-0 flex-1 bg-app" aria-label={pane?.label} data-side-chat={pane ? "" : undefined}>
       <ExchangeColumnProvider node={exchangeColumnNode}>
       <div ref={exchangeColumnRef} className="relative isolate flex min-w-0 flex-1 flex-col">
       {!pane && <GroupCallOverlay group={group} members={members} />}
@@ -286,7 +287,7 @@ export function GroupView({ group: stored, pane }: { group: Group; pane?: SideCh
         const pinned = group.messages.find((m) => m.id === pin.id && m.kind === "text");
         const text = pinned ? citationPreviewText(pinned.text ?? "").replace(/\s+/g, " ").trim() : "";
         if (!pinned || !text) return null;
-        const sender = pinned.role === "user" ? t("chat.you") : (pinned.from?.name ?? t("room.aBot"));
+        const sender = byRole(pinned, { user: () => t("chat.you"), bot: () => pinned.from?.name ?? t("room.aBot"), outside: () => lineAuthorName(pinned) });
         return (
           <div className="w-full px-4">
             <div className="mb-2 flex items-center gap-2 rounded-lg border border-accent/25 bg-accent/[0.07] px-3 py-1.5">

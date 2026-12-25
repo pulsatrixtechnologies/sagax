@@ -1,6 +1,7 @@
 // @ts-nocheck
 /** scopeChannelApproval (#1388). Pure move from server/index.ts. */
 import { approvalAudience, receivesApprovalCard } from "../approvals/approval-audience.ts";
+import { parentSkippingWithheld } from "./projectMessages.ts";
 export type Host = Record<string, any>;
 
 export function createScopeChannelApproval(getHost: () => Host): any {
@@ -18,10 +19,39 @@ function scopeChannelApproval(
     if (host.privateRowHidden(message, viewer)) return { action: "drop" };
     const toggle = host.routineToggleForApprovalViewer(message, viewer);
     if (toggle === null) return { action: "drop" };
-    if (toggle !== message) return { action: "replace", payload: { ...payload, message: toggle } };
+    // A row that is not sent still leaves the next row's parentId pointing at
+    // it. Skip that gap on the way out. One indexed read per hop, never a
+    // full transcript load, and the withheld row is not copied.
+    const deliver = (body: Record<string, unknown>) => {
+      const parentId = body.parentId;
+      // Bound: a detached Store method loses `this` and throws mid-broadcast,
+      // which would cut the frame off from every viewer.
+      const lookup = typeof host.store?.messageById === "function" ? host.store.messageById.bind(host.store) : undefined;
+      if (typeof parentId === "string" && typeof lookup === "function") {
+        const withheld = (row: { id?: unknown; kind?: unknown }) => host.privateRowHidden(row, viewer)
+          || (row?.kind === "routines" && host.routineToggleForApprovalViewer(row, viewer) === null);
+        const chain: { id?: unknown; parentId?: unknown }[] = [];
+        const seen = new Set<string>();
+        let cursor: unknown = parentId;
+        while (typeof cursor === "string" && !seen.has(cursor)) {
+          const row = lookup(threadId, cursor);
+          if (!row || typeof row !== "object") break;
+          chain.push(row);
+          if (!withheld(row)) break;
+          seen.add(cursor);
+          cursor = row.parentId;
+        }
+        if (chain.length > 0 && withheld(chain[0])) {
+          const linked = parentSkippingWithheld(chain, parentId, withheld);
+          if (linked !== parentId) body = { ...body, parentId: linked };
+        }
+      }
+      if (body === message) return { action: "same" as const };
+      return { action: "replace" as const, payload: { ...payload, message: body } };
+    };
+    if (toggle !== message) return deliver(toggle);
     const next = host.scopeApprovalMessage(threadId, message, viewer);
-    if (next === message) return { action: "same" };
-    return { action: "replace", payload: { ...payload, message: next } };
+    return deliver(next);
   }
   if (kind === "group") {
     const group = payload.group;

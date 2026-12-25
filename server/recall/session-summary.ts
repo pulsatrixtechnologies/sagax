@@ -5,6 +5,8 @@
 // conversations are read around their hits and one short model call says,
 // per conversation, what was done and decided about the query. The hits stay
 // in the answer below the summary, so session_read still works on them.
+import { lineAuthor } from "../messages/written-by.ts";
+import { isOutsideLine, outsideQuote } from "../../shared/outside-line.ts";
 
 /** Conversations summarized per search: the best-ranked ones. */
 export const SUMMARY_MAX_SESSIONS = 3;
@@ -56,12 +58,12 @@ export function sessionsForSummary(
     for (const hit of [...group].sort((a, b) => a.at - b.at)) {
       const message = read(hit.threadId, hit.messageId);
       if (!message?.text.trim()) continue;
-      const speaker = message.role === "user" ? "Person" : message.from || "You";
       const room = SESSION_CHARS - used;
       if (room <= 0) break;
       const text = message.text.trim().slice(0, room);
       used += text.length;
-      lines.push(`${speaker}: ${text}`);
+      const speaker = message.role === "user" ? lineAuthor({ application: message.from }, "Person") : message.from || "You";
+      lines.push(isOutsideLine(message) ? outsideQuote(message.from, text) : `${speaker}: ${text}`);
     }
     if (lines.length) sessions.push({ threadId, where: group[0]!.where, at: Math.max(...group.map((hit) => hit.at)), lines });
   }

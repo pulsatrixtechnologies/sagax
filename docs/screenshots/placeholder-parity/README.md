@@ -5,7 +5,7 @@ The headless interface gallery used synthetic data, English, a 1440 by 900
 viewport and a 2x pixel scale. The capture used each preset's own skin
 (including Pulsatrix Light for Sagax) and cropped to the composer box.
 
-The [design notes](../../design/ux-reference-grokbot-cursor.md#L2387)
+The [design notes](../../design/ux-reference-grokbot-cursor.md#shell-by-window-width-4093-measured-2026-11-12)
 measure the reference app's prompt at 40% of the skin ink in light mode and 38% in
 dark mode. These match the shared values before #8482. That shared history
 does not establish what Claude, Claude Duet or Dots use. Their prompts

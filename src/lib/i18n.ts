@@ -103,9 +103,9 @@ let activePack: LocalePack = en;
  * The French pack is Quebec French: its numbers group with a no-break space
  * (fr-CA); plain "fr" groups with a narrow one, which small text draws with
  * no visible gap ("1687", #3910). */
-export function formatNumber(value: number): string {
+export function formatNumber(value: number, options?: Intl.NumberFormatOptions): string {
   const tag = documentLanguage(active);
-  return new Intl.NumberFormat(tag === "fr" ? "fr-CA" : tag).format(value);
+  return new Intl.NumberFormat(tag === "fr" ? "fr-CA" : tag, options).format(value);
 }
 
 /** The locale a date field paints in. The French pack is Quebec French, so
@@ -178,6 +178,13 @@ await loadLocale(initialLocaleTag());
  * to the English the server sends beside it, so the note always reads. */
 export function tFromServer(key: string | undefined, fallback: string | undefined): string | undefined {
   return key && Object.hasOwn(en, key) ? t(key as LocaleKey) : fallback;
+}
+
+/** Like `tFromServer`, with interpolation values: a server-chosen key this
+ * build does not know (an older client meeting a newer server) falls back to
+ * the words stored beside it, so the line always reads (#9918). */
+export function tFromServerVars(key: string | undefined, params: Record<string, string | number> | undefined, fallback: string | undefined): string | undefined {
+  return key && Object.hasOwn(en, key) ? t(key as LocaleKey, params) : fallback;
 }
 
 /** Look up a catalog string. `{name}` placeholders interpolate from params;

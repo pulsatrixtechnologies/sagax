@@ -46,7 +46,8 @@ import { pageRoom } from "./page-room.ts";
 export { botMayRevisePage, pagePrivateToPerson, pageSharedWithOthers } from "./page-reach.ts";
 export { PAGE_SOURCE_READ_BYTES, pageSourceDigest, pageSourceRange, pageSourceSlice, type PageSourceChange, type PageSourceDigest, type PageSourceRead } from "./page-source.ts";
 import { pageAudienceOf, samePageAudience, type PageAudience } from "../../shared/page-audience.ts";
-import { openAddress, pageSummary, publishedReadingVersion, setPageSlug, type PageAddressStore } from "./page-slug.ts";
+import { openAddress, pageSummary, publicLinkReachable, publishedReadingVersion, setPageSlug, type PageAddressStore } from "./page-slug.ts";
+import { commonOriginOf } from "./page-common-domain.ts";
 import { inheritedActionConsent, publishPageVersion, type PagePublicationInput } from "./page-action-consent.ts";
 import { pageActionDeclarationValid, pageCapabilitiesOf, pageCapabilitiesPersonal, type PageCapabilities } from "../../shared/page-capabilities.ts";
 import { PAGE_DELETE_WITHOUT_TEXT, PAGE_NOT_DELETED, type PageDataRefreshRecord, type PageDropped, type PageError, type PageLiveSessions, type PageRecord, type PageVersionRecord } from "./page-record-types.ts";
@@ -435,6 +436,19 @@ export class PublishedPages {
 
   /** The pages one person may manage: theirs, or every page (`ownerId`
    * undefined: the owner of a one-person server). */
+  /** Account deletion: their pages (reading links with them) and their look. */
+  forgetPerson(ownerId: string): void {
+    const who = ownerId.trim().toLowerCase();
+    if (!who) return;
+    for (const page of this.list(who)) this.remove(page.id);
+    this.designs.forgetPerson(who);
+    const all = { ...this.looks() };
+    if (!(who in all)) return;
+    delete all[who];
+    writeFileAtomic(this.looksFile, JSON.stringify({ version: 1, looks: all }), { mode: 0o600 });
+    this.looksCache = all;
+  }
+
   list(ownerId: string | undefined): PageRecord[] {
     return this.snapshot()
       .filter((page) => ownerId === undefined || sameOwner(page.ownerId, ownerId))
@@ -1169,7 +1183,11 @@ export class PublishedPages {
     }
   }
 
+  /** The common domain of link-shared pages in force (#6380), or null. */
+  commonDomain: () => string | null = () => null;
+
   summary(page: PageRecord, origin: string, reachable: boolean): PublishedPageSummary {
-    return pageSummary(page, (linkId) => this.path(linkId), this.clock(), origin, reachable);
+    const common = commonOriginOf(page, this.policy(), this.commonDomain());
+    return pageSummary(page, (linkId) => this.path(linkId), this.clock(), common ?? origin, common ? publicLinkReachable(common) : reachable);
   }
 }

@@ -10,7 +10,7 @@ import path from "node:path";
 // the chords of electron/bot-roster.mjs HOTKEY_MODIFIERS
 const HOTKEY_MODIFIER_NAMES = ["cmd-shift", "cmd-alt", "ctrl-alt"];
 const FILE = "desktop-shell-preferences.json";
-export const DEFAULT_SHELL_PREFERENCES = Object.freeze({ hardwareAcceleration: true, spellcheck: true, botHotkeys: true, botHotkeyModifier: "cmd-shift", usageInMenuBar: true, menuBarIcon: "bot" });
+export const DEFAULT_SHELL_PREFERENCES = Object.freeze({ hardwareAcceleration: true, spellcheck: true, botHotkeys: true, botHotkeyModifier: "cmd-shift", usageInMenuBar: true, menuBarIcon: "bot", openPrograms: false });
 
 /** Only recognized desktop preferences; anything else is dropped. */
 export function normalizeShellPreferences(value) {
@@ -22,6 +22,8 @@ export function normalizeShellPreferences(value) {
     // the usage icon of the menu bar or of the notification area (usage-tray.mjs)
     if (typeof value.usageInMenuBar === "boolean") out.usageInMenuBar = value.usageInMenuBar;
     if (value.menuBarIcon === "usage" || value.menuBarIcon === "bot") out.menuBarIcon = value.menuBarIcon;
+    // a click on a program a message names (save-file.mjs openLocalFile)
+    if (typeof value.openPrograms === "boolean") out.openPrograms = value.openPrograms;
     if (HOTKEY_MODIFIER_NAMES.includes(value.botHotkeyModifier)) out.botHotkeyModifier = value.botHotkeyModifier;
   }
   return out;

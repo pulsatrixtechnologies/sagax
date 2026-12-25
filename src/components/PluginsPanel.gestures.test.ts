@@ -725,6 +725,8 @@ describe("Plugins, driven like the owner does", () => {
     expect(installedNames(plugins)).toEqual(["Code Review", "Frontend Design", "GitHub", "Ops Flow"]);
     const mark = (name: string) => {
       const row = rows.find((candidate) => candidate.querySelector("span.truncate")?.textContent === name)!;
+      const framed = row.querySelector("iframe[data-outside-picture]");
+      if (framed) return framed.getAttribute("data-outside-picture");
       const img = row.querySelector("img");
       return img ? img.getAttribute("src") : row.querySelector("svg.lucide-puzzle") ? "puzzle" : "other";
     };
@@ -747,7 +749,11 @@ describe("Plugins, driven like the owner does", () => {
     expect(selected()).toBe("installed");
     expect($("[data-plugins-back]")?.getAttribute("aria-label")).toBe("Back to Plugins");
     expect($("[data-plugins-detail-name]")?.textContent).toBe("GitHub");
-    expect($("[data-plugins-detail-head] img")).not.toBeNull();
+    // the real mark, not the generic plugin piece: since #10462 the domain's
+    // mark comes from this server (data-plugin-site-icon), not an outside
+    // picture service; a mark this server cannot give stays the server's ask,
+    // then falls back to the tile (PluginParts.dom.test.ts)
+    expect($("[data-plugins-detail-head] img[data-plugin-site-icon]")).not.toBeNull();
     expect($("[data-plugins-detail-meta]")?.textContent).toMatch(/^from anthropics\/claude-plugins-official/);
     expect([...document.querySelectorAll("[data-install-state]")].map((node) => node.textContent)).toEqual(["Installed for everyone", "Not installed on Rocket"]);
     // back to the list: the focus returns to the row that opened the page

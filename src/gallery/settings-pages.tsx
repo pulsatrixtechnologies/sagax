@@ -18,6 +18,7 @@
  * &accounts=claude|claude-one|claude-removed|openai|openai-solo|xai (#4415, #4426, M-20261215-004): a provider's Accounts in each state (with subPage=providers.provider:<id>), &member=1 as an organization member (#4435)
  * &moves=1|none (2026-11-18): Remove and Sign out list where each bot on the account goes; none: no other engine
  * &firstKey=1 (#4360): Security with no key and no recent proof; &vault=unpaired|noperson: the vault refused
+ * &logconflict=append|rewrite: saving the per-bot daily log meets a bot that appended a line, or rewrote one
  * ?picker=1: the models window (ModelManager); ?picker=bar: the composer's chip and menu; ?picker=chip: the chat head's chip
  * scripts/capture/settings-pages.mjs shoots each page in light and dark. */
 import { StrictMode, useEffect } from "react";
@@ -90,6 +91,12 @@ if (params.get("keys") === "unreadable") {
 }
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+// The per-bot card lists these logs; opening one reads and saves the file here.
+const galleryLogs: Record<string, { text: string; hash: string }> = {
+  "memory/log/2026-11-06.md": { text: "# 2026-11-06\n\n- Monday standup.\n- Reviewed the deploy plan.\n", hash: "h-1106" },
+  "memory/log/2026-11-05.md": { text: "# 2026-11-05\n\n- Friday wrap-up.\n", hash: "h-1105" },
+};
+const galleryLogDoc = (path: string) => galleryLogs[path] ?? { text: "# log\n\n- nothing yet.\n", hash: "h-empty" };
 const realFetch = window.fetch.bind(window);
 window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, location.href);
@@ -116,6 +123,23 @@ window.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       });
     }
     return json({ moves: [], noEngine: false });
+  }
+  if (url.pathname === "/api/bots/bot-0/memory/file") {
+    const path = url.searchParams.get("path") ?? "";
+    const method = (init?.method ?? "GET").toUpperCase();
+    const doc = galleryLogDoc(path);
+    if (method !== "PUT") return json({ path, text: doc.text, hash: doc.hash, exists: true });
+    const sent = JSON.parse(String(init?.body ?? "{}")) as { text?: string; expectedHash?: string; path?: string };
+    const putPath = sent.path ?? path;
+    const doc2 = galleryLogDoc(putPath);
+    const mode = params.get("logconflict");
+    if (mode && sent.expectedHash === doc2.hash) {
+      if (mode === "append") return json({ error: "conflict", current: doc2.text + "- Bot note: vault checked.\n", currentHash: "h-append" }, 409);
+      if (mode === "rewrite") return json({ error: "conflict", current: "# 2026-11-06\n\n- Rewritten by the bot.\n", currentHash: "h-rewrite" }, 409);
+    }
+    doc2.text = sent.text ?? doc2.text;
+    doc2.hash = "h-saved";
+    return json({ path: putPath, text: doc2.text, hash: doc2.hash, exists: true, overview: API["/api/bots/bot-0/memory"] });
   }
   // #4376: a rename, a model switch, a key change the page's data in memory
   const written = answerGalleryWrite(API, url, init);

@@ -58,9 +58,11 @@ async function delegateOnRuntime(from: BotRecord, target: BotRecord, message: st
     if (!sender || !current || !canReachPeer(sender, current)) return refused("that bot is no longer available to this bot");
     approvalGranted = true;
   }
-  const continued = host.store.workThread(target.id, from.id, address.threadId);
+  // work a text's turn hands on asks the person before each action too (botmailConfined.verdict)
+  const confined = host.botmailConfined?.verdict?.(address.threadId);
+  const continued = host.store.workThread(target.id, from.id, address.threadId, confined);
   const task = continued ?? host.store.createTask(target.id, `@${from.name} · work`, false, undefined,
-    { botId: from.id, name: from.name, kind: "work", threadId: address.threadId, at: Date.now() });
+    { botId: from.id, name: from.name, kind: "work", threadId: address.threadId, at: Date.now(), ...(confined ? { confined } : {}) });
   if (!task) return refused("no such bot", 404);
   if (continued) host.adoptReservedWorkThread(target.id, task.threadId);
   host.applyDelegatedLevel(

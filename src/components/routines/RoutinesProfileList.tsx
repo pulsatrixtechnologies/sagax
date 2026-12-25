@@ -7,6 +7,7 @@
 // Overview tab's (useRoutineOverviewData), and the bot and folder groupings
 // are the Routines table's own (RoutineGroupedTable), so folders, drag and
 // drop and every menu behave as they do there.
+import { RoutineStatistics, useStatisticsBelow } from "./RoutineListControls";
 import { useCallback, useState, useMemo, useRef, type ReactNode } from "react";
 import { api } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
@@ -152,8 +153,14 @@ export function RoutinesProfileList(props: RoutinesProfileListProps) {
       </div>
     </PageSection>
   );
+  const below = useStatisticsBelow();
+  const statistics = (
+    <RoutineStatistics>
+      <RoutineFigures runs={runs} now={now} period={period} loading={loadingFigures} onFailedRuns={props.onFailedRuns} />
+    </RoutineStatistics>
+  );
   return <>
-    <RoutineFigures runs={runs} now={now} period={period} loading={loadingFigures} onFailedRuns={props.onFailedRuns} />
+    {!below && statistics}
     <div data-routines-table="" data-routines-grouping={groupBy} className="flex min-w-0 flex-col gap-3">
       {(shown.length > 0 || undo) && <div className="flex flex-wrap justify-end gap-2">
         {shown.some(row => row.enabled) && <button type="button" className="ui-button ui-button-sm" disabled={busy} onClick={() => void change(shown, false)}>{t("routines.pauseShown")}</button>}
@@ -173,6 +180,7 @@ export function RoutinesProfileList(props: RoutinesProfileListProps) {
           ? <EmptyState pageEmpty art="routine" title={t("routines.empty")} action={{ label: t("routinesOverview.new"), onClick: onCreate, className: PAGE_PRIMARY_SMALL_BUTTON, "data-routines-empty-new": "" }}>{t("routinesProfile.emptyLine")}</EmptyState>
           : <PageEmpty title={t("routinesOverview.noMatch")}>{t("routinesProfile.noMatchLine")}</PageEmpty>)}
     </div>
+    {below && statistics}
     {calls.length > 0 && <div data-routines-calls=""><ProfileCard title={t("routineCalendar.scheduledCalls")} groupId="routines-calls">
       {calls.map((call) => <CardRow key={call.id} rowId={call.id} icon={<Video />} label={call.name} onOpen={() => props.onOpenCall(call)}
         state={[scheduleLabel(call.schedule), call.botIds.map((id) => bots.find((bot) => bot.id === id)?.name).filter(Boolean).join(", ")].filter(Boolean).join(" · ")} />)}

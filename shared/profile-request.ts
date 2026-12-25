@@ -25,6 +25,9 @@ export interface ProfileRequestCardData {
   reason: string;
   changes: ProfileRequestChanges;
   before: ProfileRequestChanges;
+  /** `before.cwd` is a folder of the bot's connected computer, which Undo
+   * puts back as one, never as a path of the server. */
+  beforeCwdOnComputer?: true;
   expectedRevision: string;
   appliedAt?: number;
   /** Written when the change applied without a person: the profile's

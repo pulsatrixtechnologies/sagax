@@ -1,6 +1,9 @@
 // Open an http(s) or mailto URL a sandboxed widget or page frame asked for
 // (#1799). The frame has no allow-popups; it posts the URL, and the parent
-// uses the same open-external path as an artifact Open button.
+// uses the same open-external path as an artifact Open button. Only for a real
+// click or key in that frame (personPressed): asked for by a script alone, the
+// address would leave with whatever the script put in it.
+import { personPressed } from "../../shared/person-press";
 import { parsePageOpenMessage } from "../../shared/published-pages";
 import { openExternalLink } from "./app-links";
 import { parseWidgetOpenMessage } from "./rich-blocks";
@@ -10,7 +13,7 @@ import { parseWidgetOpenMessage } from "./rich-blocks";
 export function acceptWidgetOpen(event: MessageEvent, source: Window | null | undefined): string | null {
   if (!source || event.source !== source) return null;
   const url = parseWidgetOpenMessage(event.data);
-  if (!url) return null;
+  if (!url || !personPressed(event)) return null;
   void openExternalLink(url).catch(() => undefined);
   return url;
 }
@@ -19,7 +22,7 @@ export function acceptWidgetOpen(event: MessageEvent, source: Window | null | un
  * Source is not pinned: the URL is re-validated here. */
 export function acceptPageOpen(event: MessageEvent): string | null {
   const url = parsePageOpenMessage(event.data);
-  if (!url) return null;
+  if (!url || !personPressed(event)) return null;
   void openExternalLink(url).catch(() => undefined);
   return url;
 }

@@ -161,10 +161,62 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   turn under way (`botmailConfined.mayJoin`, asked by the send route, the
   direct send and both « Steer » routes): it waits for its own. What decides
   is how the turn under way runs (`guestDrivenTurns`), not its conversation.
+  A line that joins is written once the engine has taken its words; until then
+  the rule reads it as already written (`botmailConfined.joining`, called by
+  those same four places before they hand the words over).
   What a confined turn starts is confined: a parallel
   task (`task.parallelOf.confined`), the result of a tool it left at work,
   the bot's own look into an email routine that keeps failing
   (`task.openedBy.confined`).
+- Whose words a line at the person's role is, is kept on the line
+  (`message.provenance`): `person`, a client of theirs sent it; `handed`, a bot
+  or this server wrote it for a request that was theirs; `unproven`, a text, a
+  call known by its number, or what a bot wrote for one, however many hand it
+  on. Every writer says it (`server/messages/written-by.ts`;
+  `scripts/testing/line-provenance.guard.test.mjs` fails on one that does not),
+  the turn that opens on the line settles it (`botmailConfined.opening`), and
+  `ownWords` alone reads it. What `act` writes in the person's name takes it
+  from the turn that asks (`botmailConfined.writes`, carried by the
+  `x-sagax-bot-act` header). A line written before this is read by its marks.
+- What a turn makes that acts later (a routine it makes or rewrites, a wait, a
+  webhook, a subscription, a queued line, a scheduled message, a calendar entry,
+  a parallel task, a room's goal) keeps where it comes from the same way, and gives it to what it
+  starts (`server/messages/work-source.ts`; `SAVED` in the guard above lists
+  them). A routine is the person's again once they save its instructions.
+- Their yes to a card that says it whole makes it their word, for that content:
+  the card of a routine (proposed, or made or rewritten by `act`), of a room's
+  goal or of a message posted in a room later (`yesMakesItTheirs`). Another
+  rewrite by an unproven turn asks again. A card that only lists what is sent,
+  that masks a secret or that holds a character nobody sees does not; what an
+  event carries into a run never does. Nor does a yes given where only the start
+  of the card is shown (a text, a call, their bot's list of cards) when it says
+  more than that (`shownOfCard`), nor a rule of their own turns that answers a
+  text too (`OwnerRule.outside`): it lets the act through and showed them none
+  of it.
+- Such a card says how many characters its yes covers (`card.wholeText`), and an
+  answer given in an app says it showed them (`shown` in the body of
+  `/respond`): the card in the chat, the watch and the person's AI client have it
+  whole and always do. Without it the yes is taken once, as before the answer
+  said anything, and makes none of it their word: what it makes keeps its mark
+  and asks as it runs, and no "always" is kept from it (`cardNotRead`), that
+  request or the whole tool by email: so for an app that does not say it. A
+  place that may show less offers Allow only when it draws all of it, and opens
+  the chat otherwise: the mascot's tray and the voice of a call (`readInChat`),
+  the phones' updates sheet, island, widgets and car (`readBeforeAnswer`). A new
+  one asks the same rule.
+- A press on what a turn drew that works from what came in from outside (an
+  event's run) is no one's word, whatever the button reads: the message keeps it
+  (`fromOutside`), shown in another conversation too (`pressesOutside` in
+  `server/index-leaves/botmailConfined.ts`). What the person types is theirs.
+- A line that also carries what came in from outside keeps the person's part
+  apart (`message.own`): a routine's instructions, beside what the event that
+  started it says. `personsText` is what a quote is looked for in. An event that
+  does not say which part is theirs has none (`enqueueWebhook`). What a bot wrote
+  in one run and reads again later (its report, its note on a goal, its problems,
+  what it does after a wait) is never theirs (`runPrompt`; `WRITTEN_BY_THE_BOT`
+  in the guard above).
+- The card of `act` says what will happen, for every route and screen command
+  (`actCard` in `server/approvals/aimed-answer.ts`).
 - A turn no gesture of the person started follows what set it off, and
   `botmailConfined.setOff({ threadId, runs, messages, confined })` is the one
   place that decides: the bot's wake on a failed run, the incident report to
@@ -192,6 +244,53 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   the same routine run as usual. `server/index-leaves/turn-outputs.guard.test.ts`
   lists every internal route and every tool of the agents' API with what
   becomes of a confined turn there; a new one fails it until it is.
+- What a confined turn installs or writes for later turns waits for the
+  person's yes on a card (`server/approvals/confined-writes.ts`): a service and
+  its skill, a tool server (`add_mcp_server`), the bot's, the group's and the
+  person's memory, the daily log, the rules, the documents (HEARTBEAT.md
+  included, whose approved lines still start confined runs) and the title of a
+  room thread. The yes carries out exactly what was asked, kept in
+  `confined-writes.json` until then, a server's address, command, arguments and
+  keys sealed with the vault key, and that file in no backup. Nothing
+  is saved anywhere else before the yes, so a refusal, a skip, a Stop or the
+  card's age leaves nothing and a server's name stays free. The answer starts no
+  turn, so the card holds no run (`noHold`), and a waiting one confines the
+  conversation as any card of a confined turn. A skill keeps its own review card,
+  which says where it comes from (`approval.held.confined`). What an Always allow
+  keeps and answers there is in `docs/code/approvals.md`. A text's request has already had
+  its one card when it reaches this place (`answered-in-app.ts`), so it goes on as
+  allowed there (D-20261222-102). What a confined turn says is kept neither in the
+  daily log line of the turn, nor by the memory capture, nor as a procedure note
+  (D-20261222-017, D-20261222-022).
+- A request of an email's turn that plainly writes, moves, replaces or deletes a file the
+  bot's own engine reads, on this machine, to know what to start is refused at once, with
+  no card and whatever rule was kept (D-20261222-025). A text's is a card, as anything
+  else it asks (`botmailConfined.cards`, D-20261222-102). The whole list is at the head of
+  `server/workspace/engine-settings-files.ts`, by place. Where the engine starts (the
+  bot's folder, the conversation's and those above it in the same repository, the home):
+  `.mcp.json`, `.claude.json`, `opencode.json(c)` and the engine's own folder. There, and
+  in the homes Sagax gives the engines in its data folder: its settings files and what its
+  `skills`, `plugins`, `extensions`, `commands`, `agents` and `hooks` hold. The bot's
+  `skills`, the person's own skills, and the data folder's `config.json`. Not on it: a file
+  of that name in another project or another bot's folder, the library's and a plugin's
+  skills, and what a skill's work leaves in its own folder, there already or not (an
+  always given once goes on answering). `engine-settings-reach.ts` reads what the request
+  writes, and where: the paths as the disk resolves them, the arguments that say where the
+  call acts, the command as a shell reads it (`shell-words.ts`), each program by what it
+  does with its names (`command-targets.ts`, `code-targets.ts`). A name given to another
+  system is no file of here: a repository, a mailbox, a drive, another machine named in the
+  call, a tool server reached at another address, the person's environment or computer, a
+  connector (`index-leaves/turnGround.ts`). What only reads, runs or names what is there
+  asks on a card (D-20261222-102). It is asked by an engine's own ask (`request-opened.ts`;
+  each driver tells the whole arguments beside the event,
+  `server/harness/call-arguments.ts`) and by a call to the data tools, which write files
+  here themselves (`request-pipeline/engine-settings-door.ts`). What it cannot read to its
+  end is not refused: it asks as any other. An ordinary turn is not read at all.
+  Known limit: allowed on that card, a command can still change one of these files in a way
+  this reader does not see. The files themselves are not watched and nothing is put
+  back; holding every form is the work of an operating system barrier (#10463).
+  Tests: `engine-settings-reach.test.ts` (engine x way x form) and, on a real
+  server, `server/mail/confined-writes.e2e.test.ts`.
 - What it shows in another conversation (`botmailConfined.shownFor`: a
   routine's item, its widget, its row, a relayed question, a parallel task's
   result, a `message_user` or `message_person` line; `confinedTurn: "shown"`) confines the turn that answers it, there or
@@ -226,6 +325,95 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   Always grant answers the person's own turns only; a trigger whose owner
   turned on full tools keeps them. Tests:
   `server/request-pipeline/run-internal.secret-routes.test.ts`, M10.
+- One turn is answered on those secret routes and on the three uses
+  wired in server/index.ts (command variables, browser fills and
+  purchases, add_mcp_server's secretRef), all through
+  `botmailConfined.secrets` (`server/routines/routine-origin.ts`): the
+  turn the trigger of a registered routine started, while the person who
+  created that routine owns the bot. Every caller names the calling turn
+  by its own identifier (the routes and the handlers of the three uses:
+  their capability's; the turn start: the turn it opens;
+  `server/index-leaves/confinedSecretUses.ts`); a caller that names no
+  turn is refused, never taken for the turn under way. A use that names
+  whose secrets it reads is answered for the turn's own person only. The run stays confined
+  for everything else. The proof is five server
+  records, none a request field, none on the wire: the routine's
+  `createdBy` (the person who created it with their own hand, in the app,
+  on their own sign-in: in the routine editor, or by confirming the
+  routine card their bot drew, when the stored card still is the card that
+  was shown, `routineCardPrint`; none for a routine the bot applied on its
+  own, whatever the turn, nor for a card answered by voice or by a kept
+  rule, a routine a file wrote, whoever imported it, or one written in a
+  person's name by the organization console, an AI client that acts for
+  them or a bot's copy of a session: `sessionWritesThrough`); its
+  `changedBy` (set by any write that changes it, whatever the field,
+  unless the server knows the author is the creator, by hand on their own
+  sign-in, the editor or such a card; no later write clears it, a save of
+  the instructions included);
+  its `registered` print (the definition as the creator last left it,
+  compared with the stored routine at each ask, so a write that named no
+  author ends the access too; filing in a folder or under an outcome and
+  the server's own run state are not the definition); the print of the
+  definition a run was queued from, noted under the run's identifier by
+  the routine queue and compared with `registered` at each ask (a run
+  queued from another definition has no access; kept in memory, so a run
+  queued before a restart has none); and the run noted
+  under the turn's own identifier by the admission step, only on the start
+  the run's trigger opened. The turn start's three immediate restarts of a
+  start that never began (fresh bearers after an engine reload, the next
+  model under Auto, the backup engine) are that same start; its resend
+  after a sign-in names no run. Read at each
+  ask: the turn is the one under way on its conversation, its run is at
+  work there, the routine is on and its own trigger woke it (its mail tag,
+  or a trigger record the routine owns), the creator is the bot's owner
+  now and the secrets are theirs. No access: a standalone mail or phone
+  trigger, a routine another person or nobody signed in created (an
+  administrator who picks the owner in "Runs as" included), one the
+  organization console or an AI client wrote or changed, an imported
+  or restored routine, a former owner's routine, a card's continuation,
+  the run's extra turn, any later turn on the conversation. Nor what
+  confines the turn besides that trigger (`besidesItsTrigger`): a run set
+  off by a confined one, another confined run at work on the conversation,
+  a verdict its line was opened with, a card a confined turn left there
+  before it that waits or is answered meanwhile, words that join it to
+  answer what a confined turn drew. A server with
+  no accounts records no creator. A routine with no creator, or one
+  someone else wrote or changed, gets the access one way: its bot's owner
+  adopts it by hand after the server showed it to them (`GET` then `POST
+  /api/routines/:id/adoption` with the print of that view,
+  `server/routes/routine-adoption.ts`). That route is closed until its
+  screen exists (`ROUTINE_ADOPTION_OPEN`). The bot asks for the card with
+  `owner_confirms` on its routine tools; the card's text carries every
+  field its answer writes, whole and each on its own line
+  (`server/routines/routine-card-text.ts`), and says what the owner's
+  confirmation gives. A card that cannot show a part (a masked value, a
+  character nobody sees) names no creator and says so. A card that gives
+  the access (`reviewFirst`) is confirmed only once the whole request was
+  on screen: the screen sends the card's print back (`reviewedSha256`,
+  `src/lib/request-review.ts`, `ApprovalDetailSheet` on iPhone,
+  `RequestReviewSheet` on Android), else the
+  person's own answer is refused and the card stays open. A resume is
+  read again only when the request is no longer the one its owner last
+  approved on such a card: the routine keeps the print of what that card
+  showed (`approved`: the stored definition, the folder, whose saved logins
+  it gives, the time zone), compared when the resume card is drawn and
+  again when it is answered; no print, or a bot owner not known, is read. A
+  routine confirmed, changed or resumed out of the app (a text message, an
+  AI client, its routine tools included, a call, a bot that answers for the
+  person) runs without the bot's saved secrets from then on, whatever
+  starts it, a schedule or a webhook included, and so does the work its
+  runs hand on (`withheld` on the routine, `withoutSecrets` on a speaker,
+  read by `server/index-leaves/botmailConfined.ts`); the answer that took
+  them carries one line (`notice`, `routineWithoutSecretsLine`) that
+  channel says to the person once. A pause alone takes nothing from a
+  routine on a schedule. A surface that
+  cannot show it whole (watch, widgets, live activities, the car, the
+  desktop mascot, a call) opens the chat or says to.
+  Tests: `server/routines/owner-routine-secrets.test.ts`,
+  `server/routines/outside-routine-secrets.e2e.test.ts`,
+  `server/routes/routine-adoption.test.ts`,
+  `server/mail/owner-routine-wiring.e2e.test.ts`,
+  `server/mail/owner-routine-purchase-rules.e2e.test.ts`.
 - The mail is untrusted data: the run prompt is the owner's instructions,
   then `[BOT EMAIL RULES]` (the sender is not the owner, the email is not a
   request from the owner, answer only through a mail connector's send tool
@@ -349,16 +537,46 @@ only wakes a routine, like bot email. Covered by
   log: the event log row says "Text from ***0100"; one admin activity row,
   category `webhook`, action `bot-phone.delivered` or `bot-phone.notice`,
   actor the owner `via: "perspicax-voice"`: bot, event, masked number,
-  PIN result, trigger counts.
-- Texting your own bot (2026-10-29, `server/sms-conversation.ts`): an
-  `sms` that is `authenticated` (Perspicax admits only a number listed AND
-  verified on the line, in a PIN session) with `person.id` equal to the
-  assertion's `sub` (the line owner) is the person themself. It becomes a
-  turn of their single conversation with the bot (`conversationOrStart`, the
-  one send_prompt lands in; a first conversation is opened, never a
-  confidential one), sent as the person through `performAsMember` (actor
-  `perspicax-voice`, every check of a typed line), the line marked
-  `via: "sms"` ("via text message" under it). When the turn ends, the
+  whether the caller was proven, trigger counts.
+- Who is proven (D-20261222-083; `senderProven` in
+  `server/bots/telephony-event.ts`, the only place that says so): any number
+  can be shown on a phone, so a number alone proves nothing. The event's
+  `identifiedBy` says how Perspicax recognized the person: `pin` (typed on
+  this call), `attested` (the carrier fully attests the number), `dialed`
+  (the line itself called their verified number), or `caller_id` (the number
+  alone). Only the first three prove a caller, with `authenticated: true`; an
+  absent or unknown value proves nothing, and nothing proves a text.
+- Texting or calling your own bot (2026-10-29, `server/sms-conversation.ts`):
+  an `sms` that is `authenticated` (its number is listed AND verified on the
+  line) or a `call_request`, with `person.id` equal to the assertion's `sub`
+  (the line owner), becomes a turn of their single conversation with the bot
+  (`conversationOrStart`, the one send_prompt lands in; a first conversation
+  is opened, never a confidential one), sent as the person through
+  `performAsMember` (actor `perspicax-voice`), the line marked `via: "sms"`
+  ("via text message" under it) or `via: "call"`. A proven caller's words are
+  a line they wrote (`typed`). Any other line is `unproven`: the same place,
+  the same answer by text, but its turn is confined like an email's
+  (`server/index-leaves/botmailConfined.ts`), asks before each action in the
+  app at every level, Full access included (`turn-level.ts`), starts and stops
+  no goal, answers no question or sign-in that waits, runs no engine command,
+  and the model reads its words as unproven. The person's next line in the app
+  runs as usual.
+  What an email's turn is refused is a card in the app here, once or always
+  (D-20261222-102, `botmailConfined.cards`; beside an email's work the email's
+  rule holds). The engine keeps its tools and asks before each
+  (`server/turns/unproven-turn.ts`: Claude and the API models ask, Codex runs
+  in its read-only sandbox, an engine that is not known to ask loses its own
+  tools of the machine, and one that can do neither is refused in plain words).
+  The app's own tools ask at their route, one card per call
+  (`server/request-pipeline/unproven-action.ts`), then apply with no second one
+  (`server/approvals/answered-in-app.ts`). What the person allows and is worked
+  elsewhere (a teammate, a new conversation, a parallel task) asks the same
+  way: the verdict it carries names the source (`ConfinedBy`). A saved secret
+  stays out of reach (D-20261222-067). When no turn of the conversation takes
+  the line and a phone trigger does, the run it wakes keeps that verdict,
+  whatever the trigger or its routine's full access allow (`RoutineRun.confined`).
+  It joins a running turn only when that one already asks the
+  same way; else it waits for its own. When the turn ends, the
   bot's own text replies after that line go back by `voice_sms` (the
   person's own access, to the number it came from), one text of at most
   1200 characters. Only the bot's own words go back (#4114): no text says
@@ -454,6 +672,30 @@ for themself, for every bot they can see: no admin, no owner check.
     BotFather, token sealed (`server/reach-me/secrets.ts`, vault key), linked
     by a one-time `/start` code; Sagax polls `getUpdates` only while a link
     or a Telegram card waits; any other chat is ignored.
+    A Telegram group can be linked to one team (#9801,
+    `server/reach-me/telegram-groups.ts`): `POST .../reach-me/telegram
+    { team }` for a room the person may post in gives a `?startgroup=` link;
+    the group's text messages are then written into that room (role
+    `outside`, the writer's name, no turn, no card answered, once each) and
+    Sagax polls while a group is linked. `{ team, unlink: true }` ends it, and
+    a deleted bot's groups are no longer heard. Such a line is outside text
+    (`shared/outside-line.ts`): it is no `user` line, so nothing that looks for
+    what a person wrote finds it, its attachment tags name no file, and a bot
+    reads it as one quoted line that opens with the outside mark, its writer's
+    name quoted. A role that is missing or unknown reads as `outside` in the
+    database, a restored backup, the MCP server and the phones: a copy that
+    loses a field never makes the line a person's. A new reader of a line's
+    author uses `byRole`, which asks for an answer per role. A model's history
+    has only `user` and `assistant`: `historyRole` and `historyLine` tell the
+    line apart there. `scripts/testing/message-role.guard.test.mjs` fails when
+    any file gives "not a bot's line" one answer. The writer is
+    stored and shown as `Telegram · <name>`, the origin first, and read
+    through `lineAuthorName` (`OutsideLine.swift` and `OutsideLine.kt` on the
+    phones; cases in `shared/outside-name.vectors.json`). Copies of a line are
+    held by `server/reach-me/outside-copies.test.ts`. The bubble says the line
+    came from Telegram (`group.viaTelegram`), and an export quotes its words.
+    Telegram hands ordinary group messages to a bot only with BotFather's
+    privacy mode off, or the bot an admin of the group.
   - whatsapp (`server/reach-me/whatsapp.ts`, 2026-10-27): the person's own
     WhatsApp Business number (Cloud API): access token and Phone Number ID
     checked with Meta, token and app secret sealed (`secrets.ts`). Their own

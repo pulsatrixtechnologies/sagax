@@ -17,6 +17,9 @@ export interface RoutineStartHooks {
     onDispatchError: (message: string) => void,
     /** Slice 6: the run being dispatched (its runAs snapshot). */
     run?: RoutineRun,
+    /** "trigger": the turn the run's own start opens, never its extra turn
+     * in the same thread (server/routines/routine-origin.ts). */
+    start?: "trigger",
   ) => Promise<void>;
   startGoal?: (
     groupId: string,

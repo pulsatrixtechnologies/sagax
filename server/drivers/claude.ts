@@ -42,6 +42,7 @@ import {
   resolveInjectId,
 } from "./local-inject.ts";
 import { permissionCommand, permissionPaths, withAbsolutePaths } from "./permission-command.ts";
+import { LineReader } from "./line-reader.ts";
 import { extractMcpImages } from "../mcp/mcp-tool-images.ts";
 import { availableTools, catalogProfileFromEnv } from "./agents-catalog.ts";
 import {
@@ -80,6 +81,7 @@ export {
   type ClaudeCostSnapshot,
 } from "./claude/cost.ts";
 import {
+  CLAUDE_DISABLE_1M_ENV,
   DRIVER_KIND,
   STATIC_CLAUDE_MODELS,
   decodeConfig,
@@ -311,14 +313,25 @@ function projectMcpServers(cwd: string): Record<string, unknown> {
  * SAGAX_CLAUDE_AUTOCOMPACT takes a token count, "auto" to hand the decision
  * back to the CLI, or "off" to pass nothing at all. The CLI rejects a window
  * outside 100k-1M as a hard argument error, so a configured value is clamped
- * rather than passed through: a mistyped setting must not fail every turn. */
-export function autoCompactWindow(env: NodeJS.ProcessEnv): string | null {
+ * rather than passed through: a mistyped setting must not fail every turn.
+ *
+ * The unset default is 1M for native Claude Opus 5.6 (#10563, decision
+ * D-20261224-021) and 200K for every other model. Native means nothing
+ * points the CLI at a gateway (the caller passes the effective environment)
+ * and this turn has not turned the 1M window off (#4417). */
+export function autoCompactWindow(env: NodeJS.ProcessEnv, model?: string | null): string | null {
   const raw = (env.SAGAX_CLAUDE_AUTOCOMPACT ?? "").trim().toLowerCase();
   if (raw === "off") return null;
   if (raw === "auto") return "auto";
-  const parsed = raw ? Number(raw) : DEFAULT_AUTOCOMPACT_TOKENS;
-  if (!Number.isFinite(parsed) || parsed <= 0) return String(DEFAULT_AUTOCOMPACT_TOKENS);
+  const fallback = defaultCompactWindow(env, model), parsed = raw ? Number(raw) : fallback;
+  if (!Number.isFinite(parsed) || parsed <= 0) return String(fallback);
   return String(Math.min(1_000_000, Math.max(100_000, Math.floor(parsed))));
+}
+
+function defaultCompactWindow(env: NodeJS.ProcessEnv, model?: string | null): number {
+  const nativeOpus = (model ?? "").toLowerCase() === "claude-opus-5-6"
+    && !env.ANTHROPIC_BASE_URL && env[CLAUDE_DISABLE_1M_ENV] !== "1";
+  return nativeOpus ? 1_000_000 : DEFAULT_AUTOCOMPACT_TOKENS;
 }
 
 /** Generous for real work, and still a third of where a 1M-window session
@@ -616,13 +629,9 @@ export async function createPermissionBroker(opts: {
     // An ask carries the whole tool input (a Write's file content), so one
     // line spans many reads. Decode as a stream so no character is split.
     conn.setEncoding("utf8");
-    let buf = "";
-    conn.on("data", (chunk) => {
-      buf += chunk;
-      let nl;
-      while ((nl = buf.indexOf("\n")) !== -1) {
-        const line = buf.slice(0, nl);
-        buf = buf.slice(nl + 1);
+    const lines = new LineReader();
+    conn.on("data", (chunk: string) => {
+      for (const line of lines.lines(chunk)) {
         let msg: any;
         try {
           msg = JSON.parse(line);
@@ -818,6 +827,9 @@ export async function createPermissionBroker(opts: {
     /** Where the broker actually listens — argv for the proxy child must
      * use this, not the deterministic base, when a fallback was bound. */
     socketPath: boundPath,
+    /** The wait actually armed on every ask (#10228: the card's countdown
+     * must say this, not the inbox policy's days). */
+    timeoutMs,
   };
 }
 

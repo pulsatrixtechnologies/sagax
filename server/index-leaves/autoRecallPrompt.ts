@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** autoRecallPrompt (#1388). Pure move from server/index.ts. */
+import { lineAuthor } from "../messages/written-by.ts";
 import { cardsFor, fitRecordLines, isViewersOwnRecord, stitchRecall } from "../person-memory/record-lean.ts";
 import { noteTurnLean } from "../person-memory/turn-lean.ts";
 import { turnIsRecordsOwners } from "../person-memory/turn-records.ts";
@@ -70,7 +71,7 @@ function autoRecallPrompt(bot: BotRecord, threadId: string, message: string, opt
         if (task) return `chat ${JSON.stringify(task.title)}`;
         return id === bot.threadId ? "your main chat" : "an earlier chat";
       },
-      author: (hit) => (hit.role === "user" ? hit.peer ?? opts.userName : hit.from ?? bot.name),
+      author: (hit) => (hit.role === "user" ? hit.peer ?? lineAuthor({ application: hit.from }, opts.userName) : hit.from ?? bot.name),
       ...(budget ? { budget } : {}),
       ...(opts.audience ? { audience: opts.audience } : {}),
       ...(opts.memoryExcerptBytes ? { memoryExcerptBytes: opts.memoryExcerptBytes } : {}),

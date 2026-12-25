@@ -21,6 +21,7 @@ import { heavyUsage } from "../heavy-team.ts";
 import { silentTurnCause } from "../turns/silent-turn.ts";
 import { personLanguageCode, personWord } from "../people/person-words.ts";
 import { settledTurnUsageFields } from "../usage/usage-turn-fields.ts";
+import { effectiveCompactPoint } from "../context/context-budget.ts";
 /** Whether a finished routine run rings "done": a completed result the
  * routine posts, never a quiet one, never one whose items for the person
  * rang "needs you" from its card. #3695, #3990: any other run of a routine
@@ -466,6 +467,13 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
     const promptBytes = host.turnPromptBytes.get(event.threadId);
     const promptSize = promptBytes ? promptBytes.stable + promptBytes.volatile : 0;
     const buckets = host.turnContextBuckets.get(event.threadId);
+    // #10414: the conversation's fold point ("Auto"'s value), banked with the reading
+    const contextWindow = lastContext?.window ?? host.modelContextWindow(contextModel);
+    const compactPoint = effectiveCompactPoint({
+      botCompactAt: bot.compactAt, serverCompactAt: host.cfg.context?.compactAt,
+      driverKind: host.registry.get((host.directTurnBots.get(event.threadId)?.modelSelection ?? bot.modelSelection).instanceId)?.driverKind ?? "",
+      window: contextWindow,
+    });
     // #5089: a Heavy turn's experts spent too: their cost reads in this turn's usage
     const heavy = heavyUsage.take(event.threadId);
     const plus = (own: number | undefined, extra: number | undefined) => (heavy ? (own ?? 0) + (extra ?? 0) : own);
@@ -476,9 +484,10 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
       costUsd: heavy?.costUsd != null ? (event.cost ?? 0) + heavy.costUsd : event.cost ?? null,
       context: {
         tokens: lastContext?.tokens,
-        window: lastContext?.window ?? host.modelContextWindow(contextModel),
+        window: contextWindow,
         ...(promptSize > 0 ? { promptBytes: promptSize } : {}),
-        ...(buckets ? { buckets } : {})
+        ...(buckets ? { buckets } : {}),
+        ...(compactPoint ? { compactAt: compactPoint } : {})
       }
     });
     // and write the same figures to the month's ledger, which outlives

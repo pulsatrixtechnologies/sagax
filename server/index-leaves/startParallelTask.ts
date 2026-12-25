@@ -1,6 +1,6 @@
 // @ts-nocheck
 /** startParallelTask (#1388). Pure move from server/index.ts. */
-import { writtenOf } from "../messages/written-by.ts";
+import { handedOnBy, writtenOf } from "../messages/written-by.ts";
 import { join } from "node:path";
 import { parallelAdmission, parallelBrief, parallelResourceBlocked, parallelTaskTitle, prepareParallelWorkspace } from "../parallel-tasks.ts";
 export type Host = Record<string, any>;
@@ -127,9 +127,9 @@ async function startParallelTask(input: {
   const anchorId = request?.id ?? card.id;
   if (!request) host.patchParallelCard(input.threadId, card.id, { requestMessageId: card.id });
   // it reads the last lines of the conversation it leaves: from a confined one it starts confined (botmailConfined.ts)
-  const confined = host.botmailConfined(input.threadId);
+  const confined = host.botmailConfined.verdict(input.threadId);
   host.store.setTaskParallelOf(bot.id, child.threadId, {
-    threadId: input.threadId, messageId: anchorId, cardMessageId: card.id, at: now, ...(confined ? { confined: true } : {}),
+    threadId: input.threadId, messageId: anchorId, cardMessageId: card.id, at: now, ...(confined ? { confined } : {}),
     ...(input.principalId ? { principalId: input.principalId } : {}),
     ...(input.byBot ? { byBot: true } : {}),
     ...(input.resources?.length ? { resources: input.resources } : {}),
@@ -148,7 +148,7 @@ async function startParallelTask(input: {
     .filter((message) => message.id !== anchorId && message.kind === "text" && message.text?.trim()
       && (message.role === "user" || message.role === "bot") && !message.parallelTask)
     .slice(-6)
-    .map((message) => ({ role: message.role === "user" ? "user" as const : "bot" as const, text: message.text!, ...(message.sender?.name ? { name: message.sender.name } : {}) }));
+    .map((message) => ({ role: message.role === "user" ? "user" as const : "bot" as const, text: message.text!, ...(message.application || message.sender?.name ? { name: message.application ?? message.sender!.name } : {}) }));
   const brief = parallelBrief({
     request: host.promptWithReply(`${input.browserPageBlock ?? ""}${input.text}`, input.replyTo, input.sender?.name || host.cfg.profile?.name?.trim() || "User"),
     conversationTitle: parentTask.title,
@@ -173,15 +173,17 @@ async function startParallelTask(input: {
   // resource's line (parallelResourceBlocked), and the drain starts it after.
   const resourceBusy = parallelResourceBlocked({ task: host.store.taskByThread(bot.id, child.threadId)!, tasks: host.store.tasks(bot.id), busy: (id) => host.threadBusy(bot.id, id) });
   const mustQueue = admission.action === "queue" || resourceBusy || host.botAtThreadCapacity(bot.id) || Boolean(host.activeGroupTurnForBot(bot.id));
+  // the person's own request, or one the bot makes itself
+  const wrote = request ? writtenOf(request) : handedOnBy(confined);
   if (mustQueue) {
     queueSteeredMessage(bot.id, child.threadId, input.text, {
-      prompt: brief, reason: "capacity", sender: input.sender, trigger: input.trigger, speaker: input.speaker,
+      prompt: brief, reason: "capacity", sender: input.sender, trigger: input.trigger, speaker: input.speaker, ...wrote,
       ...(input.byBot ? { unattended: host.isUnattended(bot.id, input.threadId) } : {})
     });
     return reply("queued");
   }
   const userMessage = host.store.appendMessage(child.threadId, {
-    role: "user", kind: "text", text: input.text, ...(input.sender ? { sender: input.sender } : {})
+    role: "user", kind: "text", text: input.text, ...(input.sender ? { sender: input.sender } : {}), ...wrote
   });
   try {
     await host.startTurn(bot.id, brief, {

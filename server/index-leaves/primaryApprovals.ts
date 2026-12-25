@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** primaryApprovals (#1388). Pure move from server/index.ts. */
+import { ANSWER_TOOL, SHOWN_ELSEWHERE } from "../approvals/aimed-answer.ts";
 export type Host = Record<string, any>;
 
 export function createIndexPrimaryApprovals(getHost: () => Host): any {
@@ -31,6 +32,7 @@ function primaryApprovals() {
   };
   host.primaryApprovalService ??= host.createPrimaryApprovals({
     turn: host.primaryTurnGate,
+    aims: (botId, threadId, generation) => host.primaryTurnGate(botId, threadId, generation, "aim"),
     pending: (turn) => {
       const auth = host.primaryListAuth(actorOf(turn));
       if (!auth) return [];
@@ -54,12 +56,13 @@ function primaryApprovals() {
         out.push({
           threadId: item.threadId, requestId: item.requestId, botId: item.botId, botName: item.botName, at: item.at,
           title: String(card.plain?.title ?? card.title ?? "Approval").slice(0, 200),
-          line: String(card.plain?.line ?? card.subtitle ?? "").replace(/\s+/g, " ").slice(0, 240),
+          line: String(card.plain?.line ?? card.subtitle ?? "").replace(/\s+/g, " ").slice(0, SHOWN_ELSEWHERE),
           ...(item.roomName ?? item.threadTitle ? { where: String(item.roomName ?? item.threadTitle) } : {}),
           ...(openedBy?.name ? { askedBy: openedBy.name } : {}),
           kind: item.kind === "question" ? "question" : item.kind === "proposal" ? "proposal" : "permission",
           needsKey: item.needsKey === true,
           ...(host.store.isConfidentialThread(item.threadId) ? { confidential: true } : {}),
+          ...(card.tool === ANSWER_TOOL ? { answers: true } : {}),
           options,
           ...(always ? { always } : {}),
           ...(card.ownerRule?.description ? { alwaysScope: card.ownerRule.description } : {})

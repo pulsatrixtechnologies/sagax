@@ -52,6 +52,12 @@ const messages: Message[] = [
     comm: { groupId: `dm-${r.id}`, withBotId: r.id, withName: r.name, withColor: r.color, direction: "sent", text: fr ? "Bonjour!" : "Hello!" },
   }) as Message),
   line("b2", "bot", fr ? "C'est fait, le bonjour est parti." : "Done, the hello went out.", 40),
+  // #9918: a wait's end notice as the server stores it (English words, the key
+  // and the values); the bubble reads the key, so it follows the language.
+  line("b3", "bot", "Coder's review: done. Coder finished.", 60, {
+    wait: { id: "w-b3", status: "fired" },
+    tool: { name: "Coder's review: done. Coder finished.", ok: true, wait: { key: "chat.wait.botIdle", vars: { label: "Coder's review", bot: "Coder" } } },
+  } as Partial<Message>),
 ];
 // one branch: each line answers the one above it
 messages.forEach((message, i) => { if (i > 0) message.parentId = messages[i - 1]!.id; });

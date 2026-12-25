@@ -12,6 +12,8 @@ struct VideoWidgetChrome<Stage: View, Drawer: View>: View {
     var loading: Bool = false
     var error: String?
     var onRetry: (() -> Void)?
+    /// Set while nothing is loaded: the Play button in the middle of the stage.
+    var onPlay: (() -> Void)?
     /// Player details (shared/video-widget.ts): avatar, category, tags, REC,
     /// and the live start the uptime counts from.
     var avatarURL: URL?
@@ -122,6 +124,25 @@ struct VideoWidgetChrome<Stage: View, Drawer: View>: View {
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 }
+                if let onPlay, error == nil {
+                    Color.clear
+                        .aspectRatio(16 / 9, contentMode: .fit)
+                        .overlay {
+                            Button(action: onPlay) {
+                                Image(systemName: "play.fill")
+                                    .font(.system(size: 28))
+                                    .foregroundStyle(.white)
+                                    .offset(x: 2)
+                                    .frame(width: 76, height: 76)
+                                    .background(Circle().fill(.white.opacity(0.16)))
+                                    .overlay(Circle().strokeBorder(.white.opacity(0.38), lineWidth: 1))
+                                    .contentShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(Text("Play"))
+                            .accessibilityIdentifier("video-play")
+                        }
+                }
                 if loading {
                     RoundedRectangle(cornerRadius: 16, style: .continuous)
                         .fill(Theme.card.opacity(0.35))
@@ -152,7 +173,7 @@ struct VideoWidgetChrome<Stage: View, Drawer: View>: View {
                                                 systemImage: "arrow.clockwise"
                                             )
                                         }
-                                        .buttonStyle(.borderedProminent)
+                                        .buttonStyle(.themedProminent)
                                         .disabled(refreshRequested)
                                         .accessibilityIdentifier("video-request-new-link")
                                     }
@@ -163,7 +184,7 @@ struct VideoWidgetChrome<Stage: View, Drawer: View>: View {
                                                 .tint(.white)
                                         } else {
                                             Button(String(localized: "Try again"), action: onRetry)
-                                                .buttonStyle(.borderedProminent)
+                                                .buttonStyle(.themedProminent)
                                         }
                                     }
                                 }

@@ -120,6 +120,13 @@ describe("the work review sheet under the app's chord listener (#8717)", () => {
     expect(dispatched).toEqual([]);
   });
 
+  it("draws no ring around the whole sheet that takes focus", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { fileURLToPath } = await import("node:url");
+    const css = readFileSync(fileURLToPath(new URL("../styles.css", `file://${__filename}`)), "utf8");
+    expect(css).toMatch(/\[data-work-review\]:focus-visible\s*\{\s*outline:\s*none;/);
+  });
+
   it("lists the main bot's delivered files", async () => {
     await drawSheet();
     await act(async () => { window.dispatchEvent(new Event(DOTS_WORK_REVIEW_EVENT)); });

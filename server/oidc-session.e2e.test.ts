@@ -469,7 +469,7 @@ posixOnly("Sign in with Pulsatrix, slice 2: the session lives on the provider's 
     expect(code).toMatch(/^omb_pair_[A-Za-z0-9_-]{43}$/);
     // the browser follows without the fragment, gets the page, and its script posts the fragment back
     const page = await fetch(listener.returnTo);
-    expect(await page.text()).toContain("Connexion réussie, vous pouvez revenir à Sagax");
+    expect(await page.text()).toContain("Connexion réussie, tu peux revenir à Sagax");
     const posted = await fetch(listener.returnTo, {
       method: "POST",
       headers: { "content-type": "application/x-www-form-urlencoded", origin: new URL(listener.returnTo).origin },

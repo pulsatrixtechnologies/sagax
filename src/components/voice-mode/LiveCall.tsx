@@ -95,7 +95,7 @@ export function LiveCallEngine({ bot, route, onLocalUnavailable }: {
     for (const m of messages) spokenIds.current.add(m.id);
     failure.current = new CallFailure(messages);
   }
-  const askedApproval = useRef<{ requestId: string; skill: boolean; routine: boolean; submitted: boolean } | null>(null);
+  const askedApproval = useRef<{ requestId: string; skill: boolean; review: boolean; routine: boolean; submitted: boolean } | null>(null);
   const askedQuestion = useRef<{ requestId: string; messageId: string } | null>(null);
   /** after a barge-in: the old turn's words are not spoken across the next send */
   const fence = useRef<SpeechFence>(createSpeechFence());

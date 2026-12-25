@@ -29,6 +29,7 @@ export function createWaitingCardSkip(getHost: () => Host): any {
         host.pendingCommandRules.delete(`${id}:${request}`);
         host.withdrawApprovalNotice(id, request, "answered");
         host.settleWaitingActivity(id);
+        host.confinedWrites?.forgetClosed();
       },
       localeFor,
     }, threadId, requestId);

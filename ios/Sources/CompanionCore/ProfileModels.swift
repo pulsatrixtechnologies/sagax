@@ -204,10 +204,10 @@ public struct BotLink: Decodable, Hashable, Identifiable, Sendable {
     public var readableAddress: String { LinkAddress.readable(url) }
 
     /// The row's title before a page preview names it: the Markdown link's
-    /// text, else the domain.
+    /// text, else its address (two pages of one site stay apart).
     public var fallbackTitle: String {
         if let title, !title.isEmpty { return title }
-        return domain
+        return readableAddress
     }
 }
 

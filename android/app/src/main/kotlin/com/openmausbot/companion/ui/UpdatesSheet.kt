@@ -257,6 +257,9 @@ private fun UpdateRow(update: ChatUpdate, face: MausState, onOpen: () -> Unit) {
     val haptics = rememberHaptics()
     var answering by remember(update.id) { mutableStateOf(false) }
     val card = update.card
+    val drawn = localizedUpdateLine(update.line)
+    // nothing of the line is cut, as it is laid out on this phone
+    var drawnWhole by remember(update.id, drawn) { mutableStateOf(false) }
 
     Row(
         modifier = Modifier
@@ -282,17 +285,26 @@ private fun UpdateRow(update: ChatUpdate, face: MausState, onOpen: () -> Unit) {
                 overflow = TextOverflow.Ellipsis,
             )
             Text(
-                text = localizedUpdateLine(update.line),
+                text = drawn,
                 fontSize = 14.sp,
                 color = secondaryTint,
                 maxLines = if (update.kind == UpdateKind.NEEDS_YOU) 3 else 1,
                 overflow = TextOverflow.Ellipsis,
+                onTextLayout = { drawnWhole = !it.hasVisualOverflow },
             )
 
             if (update.kind == UpdateKind.NEEDS_YOU && card != null && card.isPending) {
                 if (card.skillRequest != null) {
                     Text(
                         stringResource(R.string.mobile_open_the_chat_to_review_skill_md_6225775b),
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = secondaryTint,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                } else if (card.readBeforeAnswer(draws = drawn.takeIf { drawnWhole })) {
+                    Text(
+                        stringResource(R.string.mobile_open_the_chat_to_review_request),
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Medium,
                         color = secondaryTint,
@@ -312,7 +324,7 @@ private fun UpdateRow(update: ChatUpdate, face: MausState, onOpen: () -> Unit) {
                                     haptics.play(TactileAction.CHOOSE_APPROVAL)
                                     answering = true
                                     scope.launch {
-                                        ApprovalAnswers.choose(session, update.chat, card, option)
+                                        ApprovalAnswers.choose(session, update.chat, card, option, whole = drawnWhole)
                                         answering = false
                                     }
                                 },

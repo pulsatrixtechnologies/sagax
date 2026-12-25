@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** runPreAuth (#1388). Pure move from server/index.ts. */
+import { handleMcpClientIdentity } from "../mcp/mcp-client-identity.ts";
 import { handlePublishedPagePublic, isPagesPath } from "../routes/published-pages.ts";
 import { dispatchPreAuthRoutes } from "../routes/table.ts";
 export type Host = Record<string, any>;
@@ -15,6 +16,8 @@ async function runPreAuth(req: IncomingMessage, res: ServerResponse, url: URL, p
   if (await dispatchPreAuthRoutes(PRE_AUTH_ROUTES, {
     req, res, url, path, method, auth: null, json, readBody,
   })) return true;
+  // This server's identity for MCP apps that read one (mcp/mcp-client-identity.ts).
+  if (handleMcpClientIdentity(host.publicUrl, req, res, path, method)) return true;
   // Published pages (/pages/...) are never the UI: the SPA fallback would
   // answer a page's address with the app itself, framed in the page's card
   // or opened from its link. handlePublishedPagePublic answers them below,

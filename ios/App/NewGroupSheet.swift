@@ -100,6 +100,7 @@ struct NewGroupSheet: View {
         }
         .padding(.horizontal, Theme.Metric.screenEdge)
         .padding(.top, 80 - SearchSheet.top)
+        .clearsWindowControls()
     }
 
     private var nextButton: some View {

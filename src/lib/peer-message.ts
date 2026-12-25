@@ -12,8 +12,9 @@
 // still open with the note, so the note is read as the fallback.
 // The wire shape, so server code and tests can read peer lines too.
 import type { WireMessage as Message } from "../../shared/wire.ts";
+import { isOutsideLine, lineAuthorName } from "../../shared/outside-line.ts";
 
-export type PeerDelivery = "ask_bot" | "delegate_bot" | "start_thread" | "coordinate_bots" | "ai_client" | "relayed_reply";
+export type PeerDelivery = "ask_bot" | "delegate_bot" | "start_thread" | "coordinate_bots" | "ai_client" | "relayed_reply" | "outside";
 
 export interface PeerLine {
   /** The bot that wrote it; absent on rows older than Message.peerAsk. */
@@ -26,8 +27,13 @@ export interface PeerLine {
 }
 
 /** The party an AI client's line names (its chip and its sheet): the
- * renderer shows the localized label for it. */
+ * renderer shows the localized label for it (`peerName`). */
 export const AI_CLIENT_PARTY = "AI client";
+
+/** Who a line's chip names: an application by its name, an AI client by the
+ * app's own word (`aiClient`), a bot by its name. */
+export const peerName = (peer: PeerLine, aiClient: string): string =>
+  peer.delivery === "ai_client" && peer.name === AI_CLIENT_PARTY ? aiClient : peer.name;
 
 // The note is one bracketed line with a fixed opening; the wording after
 // the workspace clause varies by delivery and is not needed here.
@@ -40,10 +46,13 @@ const DELIVERY: Record<string, PeerDelivery> = {
   "Thread opened by": "start_thread",
 };
 
-/** Who wrote a user-role line, when it was not the person; null when it was. */
-export function peerLine(message: Pick<Message, "role" | "text" | "peerAsk" | "aiClient">): PeerLine | null {
-  if (message.role !== "user") return null;
+/** Who wrote a line that is neither the person's nor this bot's; null when it is. */
+export function peerLine(message: Pick<Message, "role" | "text" | "peerAsk" | "aiClient" | "application" | "sender">): PeerLine | null {
   const text = message.text ?? "";
+  if (isOutsideLine(message)) return { name: lineAuthorName(message)!, delivery: "outside", body: text };
+  if (message.role !== "user") return null;
+  // #9826: an application the person authorized wrote it: named, never as them
+  if (message.application && !message.peerAsk) return { name: message.application, delivery: "ai_client", body: text };
   // #291: a person's AI client (send_prompt) wrote it, not the person typing
   if (message.aiClient === true && !message.peerAsk) return { name: AI_CLIENT_PARTY, delivery: "ai_client", body: text };
   const note = PROVENANCE_NOTE.exec(text);

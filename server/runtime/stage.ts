@@ -76,6 +76,7 @@ export const STAGE_DETAIL = {
   toReview: "to_review",
   humanMessage: "human_message",
   blocked: "blocked",
+  requesterAnswer: "requester_answer",
 } as const;
 
 function detailOf(event: StageEvent): string {
@@ -100,7 +101,7 @@ function latest(events: readonly StageEvent[], pred: (event: StageEvent) => bool
 export function hasHumanMessageSince(events: readonly StageEvent[], since: number): boolean {
   return events.some((event) => {
     if (event.at < since) return false;
-    if (event.kind === "answered") return true;
+    if (event.kind === "answered") return !hasDetail(event, STAGE_DETAIL.requesterAnswer);
     return hasDetail(event, STAGE_DETAIL.humanMessage);
   });
 }

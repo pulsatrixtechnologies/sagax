@@ -69,7 +69,10 @@ export function ChatHeaderBar({
         "@container/chathead absolute inset-x-0 top-0 z-[3] flex min-h-[52px] items-center justify-end gap-2 px-5 py-2.5",
         // Room for the drawer button, which overlays this corner below the
         // drawer boundary (#5985: max-drawer / drawer, ~420px).
-        "pl-11 drawer:pl-5",
+        "pl-13 drawer:pl-5",
+        // Its 40px name pill must not push the phone's centre line under the
+        // other headers' (y=28, where the drawer button sits).
+        "max-drawer:py-2",
         // A left title sits on the chat ground, so message text cannot show through it.
         align === "start" && "bg-app",
         className,
@@ -94,7 +97,9 @@ export function ChatHeaderBar({
         // Reserve the same width on both sides to keep the title centered.
         // The second term keeps the pill off the right controls (#8498).
         style={align === "start" ? centerStyle : {
-          maxWidth: "min(60%, calc(100% - 2 * var(--pinned-trigger-reserve, 0px)), calc(100% - 2 * var(--header-controls-reserve, 0px)))",
+          // The last term is the Customize mode's tight title (#9989): the
+          // start slot plus the controls' width it keeps clear of, 0 outside.
+          maxWidth: "min(60%, calc(100% - 2 * var(--pinned-trigger-reserve, 0px)), calc(100% - 2 * var(--header-controls-reserve, 0px)), calc(100% - var(--header-title-inset, 0px)))",
           ...centerStyle,
         }}
       >

@@ -208,7 +208,7 @@ struct CompactBotEntry: View {
         .buttonStyle(.plain)
         .disabled(searching)
         .accessibilityLabel("\(bot.name)'s threads")
-        .accessibilityValue(listed ? "Expanded, \(count) threads" : "Collapsed, \(count) threads")
+        .accessibilityValue(listed ? String(localized: "Expanded, \(count) threads") : String(localized: "Collapsed, \(count) threads"))
         .accessibilityIdentifier("threads-toggle.\(bot.id)")
     }
 

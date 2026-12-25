@@ -93,6 +93,20 @@ export class ReachMeSecrets {
     this.cached = document;
   }
 
+  /** Account deletion: this person's tokens for every bot named (the slots
+   * are hashes of the person and the bot). */
+  forgetPerson(person: string, botIds: Iterable<string>): void {
+    const document = structuredClone(this.read());
+    const whatsapp = { ...document.whatsapp };
+    let changed = false;
+    for (const botId of botIds) {
+      const key = slot(person, botId);
+      if (key in document.telegram) { delete document.telegram[key]; changed = true; }
+      if (key in whatsapp) { delete whatsapp[key]; changed = true; }
+    }
+    if (changed) this.write({ ...document, whatsapp });
+  }
+
   telegramToken(person: string, botId: string): string | undefined {
     try {
       return this.read().telegram[slot(person, botId)];

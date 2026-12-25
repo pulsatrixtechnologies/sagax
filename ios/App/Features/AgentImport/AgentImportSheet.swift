@@ -30,7 +30,7 @@ struct AgentImportSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm(ink: false) {
                 if let staged {
                     preview(staged)
                 } else if marketplaceSlug != nil {
@@ -72,7 +72,7 @@ struct AgentImportSheet: View {
                     }
                 }
                 if let failure {
-                    Section { Text(verbatim: failure).foregroundStyle(.red) }
+                    Section { Text(verbatim: failure).foregroundStyle(Theme.danger) }
                 }
             }
             .navigationTitle(marketplaceSlug == nil ? String(localized: "Import an agent") : XaiMarketplaceRules.label)

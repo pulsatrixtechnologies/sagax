@@ -185,14 +185,8 @@ struct RoomSectionMenu: View {
         let current = room.section?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         Menu {
             ForEach(RoomSections.names(session.state), id: \.self) { name in
-                Button {
-                    if name != current { actions.move(room, to: name, session) }
-                } label: {
-                    if name == current {
-                        Label(name, systemImage: "checkmark")
-                    } else {
-                        Text(verbatim: name)
-                    }
+                MenuChoice(name == current, choose: { if name != current { actions.move(room, to: name, session) } }) {
+                    Text(verbatim: name)
                 }
             }
             Button {
@@ -335,7 +329,7 @@ struct RoomActionsPresenter: ViewModifier {
                         .font(.subheadline.weight(.medium))
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
-                        .background(.regularMaterial, in: Capsule())
+                        .themedNotice(in: Capsule())
                         .padding(.bottom, 24)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                         .accessibilityIdentifier("room-action-notice")

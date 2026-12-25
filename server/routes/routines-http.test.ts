@@ -137,6 +137,19 @@ describe("routine effort HTTP", () => {
   });
 });
 
+describe("a routine a person's AI client makes on the route", () => {
+  it("is written as out of the app and answers the line once; the person's own, the console's and a copy's are not", async () => {
+    for (const [through, outside] of [["client", { through: "client" }], [undefined, undefined], ["console", undefined], ["copy", undefined]] as const) {
+      const create = vi.fn((_body: unknown, _request: unknown, _meta: unknown) => routine as never);
+      const route = createRoutinesHttpRoutes(deps({ create, routineActor: () => ({ actorPrincipalId: "pr_member", ...(through ? { through } : {}) }), withheldNotice: (_auth, id) => through === "client" && id === "r1" ? "the line" : undefined }));
+      const { sent, run } = call(route, { method: "POST", body: { botId: "b1" } });
+      await run();
+      expect((create.mock.calls[0]![2] as { outside?: unknown }).outside, String(through)).toEqual(outside);
+      expect((sent[0]!.body as { notice?: string }).notice, String(through)).toBe(outside ? "the line" : undefined);
+    }
+  });
+});
+
 describe("routine readiness HTTP", () => {
   it("keeps the run-as options route ahead of generic routine detail", async () => {
     const route = createRoutinesHttpRoutes(deps());

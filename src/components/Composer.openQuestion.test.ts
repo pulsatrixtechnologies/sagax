@@ -62,6 +62,8 @@ describe("sending while a question waits", () => {
   });
 
   afterEach(() => {
+    // #10167: an unsent draft is kept per request; each test starts without one
+    globalThis.sessionStorage?.clear();
     flushSync(() => root.unmount());
     container.remove();
     restoreComposerDraft(draftId, { text: "", attachments: [] });

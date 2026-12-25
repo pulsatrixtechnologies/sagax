@@ -67,6 +67,7 @@ import { FORM_MAX_QUESTIONS, formatQuestionAnswers, MAX_CUSTOM_ANSWER, MAX_OPTIO
 import { meetingRequestBehavior } from "../../shared/meeting-request.ts";
 import { APPROVAL_EN, type ApprovalTranslate } from "../../shared/approval-describe.ts";
 import { buildNotificationContext } from "../../shared/notification-context.ts";
+import { jsonLineSender, readMessageRole, type MessageRole } from "../../shared/outside-line.ts";
 import { can, permissionLabel, type PermissionKey, type PermissionPrincipal } from "../../shared/permissions.ts";
 import { parseToolScope, type ToolScope } from "../../shared/tool-scope.ts";
 import { mask, redactSecretsInText } from "../../shared/redact.ts";
@@ -530,7 +531,7 @@ function readSmallJson(req: IncomingMessage, max = MAX_BODY_BYTES): Promise<unkn
  * input or output. */
 export interface MemberMessage {
   id: string;
-  role: "user" | "bot";
+  role: MessageRole;
   kind: string;
   text: string;
   at: number | null;
@@ -978,9 +979,8 @@ export function readThreadPage(threadId: string, raw: unknown, since: string | n
     // person's language; a run's card already says how it ended: never twice
     const status = m.role === "bot" && kind !== "routine.run" ? runStatusOf(m.runStatus) : undefined;
     const text = status ? botTextIn(language, said ?? "", status) : said;
-    if (MEMBER_TEXT_KINDS.has(kind) && text !== null && (m.role === "user" || m.role === "bot")) {
-      const sender = objectOf(m.sender);
-      messages.push({ id: m.id as string, role: m.role, kind, text, at: typeof m.at === "number" ? m.at : null, sender: str(sender?.name) ? { name: sender!.name as string } : null, ...(str(m.queueId) ? { queueId: m.queueId as string } : {}) });
+    if (MEMBER_TEXT_KINDS.has(kind) && text !== null) {
+      messages.push({ id: m.id as string, role: readMessageRole(m.role), kind, text, at: typeof m.at === "number" ? m.at : null, sender: str(m.application) ? { name: m.application as string } : jsonLineSender(m), ...(str(m.queueId) ? { queueId: m.queueId as string } : {}) });
     }
   }
   // Pending cards are read from the whole page: a card raised before the
@@ -1082,8 +1082,8 @@ export function summarizeTurn(raw: unknown, anchor: string | null, threadUrl: st
         usage.turns += 1;
         if (cost !== null) usage.costUsd = Math.round(((usage.costUsd ?? 0) + cost) * 1e6) / 1e6;
       }
-    } else if ((kind === "text" || kind === "nudge" || kind === "access") && typeof m.text === "string" && (m.role === "user" || m.role === "bot")) {
-      texts.push({ id: m.id as string, role: m.role, kind, text: m.text, at: null, sender: null });
+    } else if ((kind === "text" || kind === "nudge" || kind === "access") && typeof m.text === "string") {
+      texts.push({ id: m.id as string, role: readMessageRole(m.role), kind, text: m.text, at: null, sender: null });
     }
     const card = objectOf(m.card);
     const requestId = str(card?.requestId);
@@ -1540,7 +1540,7 @@ function memberRouteTools(deps: OrgMemberRouteDeps) {
       : input.decision ? { ok: true as const, decision: input.decision, picked: null, via: "decision" as const, body: { behavior: input.decision } }
         : { ok: false as const, status: 400, code: "decision_required", message: "Send decision allow or deny." };
     if (!plan.ok) return fail(plan.status, plan.code, plan.message, plan.extra);
-    const reply = await deps.perform(person, { method: "POST", path: `/api/threads/${encodeURIComponent(threadId)}/respond`, body: { requestId, ...plan.body } });
+    const reply = await deps.perform(person, { method: "POST", path: `/api/threads/${encodeURIComponent(threadId)}/respond`, body: { requestId, ...plan.body, ...(found && plan.body.behavior === "allow" && found.card.wholeText ? { shown: found.card.wholeText } : {}) } }); // the client was given its text whole (describeMemberApproval)
     if (!okStatus(reply)) return passThrough(reply, "This card cannot be answered.");
     // Answered means closed: Sagax said yes, now the card must say so too.
     const deadline = now() + APPROVAL_CLOSE_WAIT_MS;
@@ -1564,7 +1564,7 @@ function memberRouteTools(deps: OrgMemberRouteDeps) {
       closed: true,
       decision: plan.decision,
       state,
-      ...(plan.picked ? { option: plan.picked } : {}),
+      ...(plan.picked ? { option: plan.picked } : {}), ...(typeof objectOf(reply.body)?.notice === "string" ? { message: objectOf(reply.body)!.notice } : {}),
       ...(state === "unavailable" ? { message: "The approval closed, but the bot's turn had already ended: the answer did not reach it. Send it a new prompt if the work still matters." } : {}),
     });
   };
@@ -2155,7 +2155,7 @@ function memberRoutesWrite(deps: OrgMemberRouteDeps, tools: MemberRouteTools): M
             ? { ...owned, ...updated, ...(typeof updated.prompt === "string" ? { prompt: updated.prompt } : {}), ...(Object.hasOwn(patch, "prompt") ? { prompt: patch.prompt } : {}) }
             : { ...owned, ...patch, ...(Object.hasOwn(patch, "prompt") ? { prompt: patch.prompt } : {}) };
           deps.versionReads?.wrote(reader, target, routineVersion(row as Record<string, unknown>));
-          return answer({ routine: projectRoutine(row, rows.runs, true) });
+          return answer({ routine: projectRoutine(row, rows.runs, true), ...(typeof objectOf(reply.body)?.notice === "string" ? { message: objectOf(reply.body)!.notice } : {}) });
         });
       },
     },

@@ -9,7 +9,7 @@ import fr from "../../src/locales/fr.json" with { type: "json" };
 import { productsIn, rawProductWidget, spokenProducts } from "../../shared/spoken-products.ts";
 import { turnLanguage } from "../turns/turn-language.ts";
 import { liveCardKind, spokenApprovalPrompt, spokenQuestionText } from "../../shared/live-approval.ts";
-import type { RealtimeSocket, RealtimeWorkResult } from "./realtime-call.ts";
+import type { RealtimeCardAnswer, RealtimeSocket, RealtimeWorkResult } from "./realtime-call.ts";
 import type { Message, StoreChange } from "../store.ts";
 
 /** The realtime route links a voice socket to one authenticated conversation. */
@@ -18,7 +18,7 @@ export interface RealtimeVoiceMode<Target, Auth> {
   session(target: Target, auth: Auth, callId: string): {
     onBotEnd?(end: () => void): () => void;
     work(request: string, signal: AbortSignal): Promise<RealtimeWorkResult>;
-    respond(requestId: string, behavior: "allow" | "deny"): Promise<boolean>;
+    respond(requestId: string, behavior: "allow" | "deny"): Promise<boolean | RealtimeCardAnswer>;
   };
 }
 

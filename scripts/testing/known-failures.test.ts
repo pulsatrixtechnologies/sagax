@@ -1185,7 +1185,9 @@ describe("maskPrivateDetails (#5911)", () => {
   it("matches scripts/ci/leak-guard.py on the same cases (parity)", () => {
     const python = execFileSync("python3", [fileURLToPath(new URL("../ci/leak-guard.py", import.meta.url)), "--mask"], {
       input: JSON.stringify([...leaky, ...clean]),
-      env: { ...process.env, ...env },
+      // Windows Python otherwise decodes the pipe as the ANSI code page, so
+      // accented letters in the fixture no longer match the same patterns.
+      env: { ...process.env, ...env, PYTHONUTF8: "1" },
       encoding: "utf8",
     });
     const fromPython = JSON.parse(python.trim().split("\n").pop() ?? "[]");

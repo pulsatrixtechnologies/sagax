@@ -165,7 +165,7 @@ export function MascotTray({ tray, name, onEvent, hover, style }: { tray: Floati
                   )}
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[13px] leading-[18px] text-ink">{item.title}</span>
-                    {item.detail && <span className="block truncate text-[11.5px] leading-[16px] text-ink-tertiary">{item.detail}</span>}
+                    {item.detail && <span className={cn("block text-[11.5px] leading-[16px] text-ink-tertiary", item.whole ? "break-words" : "truncate")} data-tray-detail={item.whole ? "whole" : undefined}>{item.detail}</span>}
                   </span>
                   {item.canOpen && <ExternalLink size={12} className="mt-0.5 shrink-0 text-ink-tertiary" aria-hidden="true" />}
                 </button>
@@ -189,8 +189,8 @@ export function MascotTray({ tray, name, onEvent, hover, style }: { tray: Floati
                         onClick={() => onEvent({ type: "work", action: "allow", id: item.id })}
                         className="flex items-center gap-1 rounded-full bg-accent px-2.5 py-0.5 text-[12px] text-accent-ink hover:brightness-110"
                       >
-                        <Check size={11} aria-hidden="true" />
-                        {t("floatingBots.tray.allow")}
+                        {!item.review && <Check size={11} aria-hidden="true" />}
+                        {t(item.review ? "approval.review.open" : "floatingBots.tray.allow")}
                       </button>
                     )}
                   </div>

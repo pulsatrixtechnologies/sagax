@@ -11,6 +11,7 @@ import type { HarnessClient } from "../agents-client.ts";
 import { boundedAgentResult } from "../agents-result.ts";
 import type { ToolCallContext } from "../agents-call-types.ts";
 import { renderPeerDeliveryReceipts, type PeerDeliveryOutcome, type PeerDeliveryReceipt } from "../../peers/peer-delivery.ts";
+import { isOutsideLine, outsideSpeaker } from "../../../shared/outside-line.ts";
 
 export const WEEKDAYS = [
   "monday",
@@ -746,7 +747,9 @@ export function confirmationResult(r: Json, fallback: string, noun = "routine"):
  * prevent. */
 export function recallSpeaker(hit: Json): string {
   if (typeof hit.peer === "string" && hit.peer) return `@${hit.peer} (another bot, via ask_bot, not your user)`;
-  if (typeof hit.from === "string" && hit.from) return hit.from;
+  const from = typeof hit.from === "string" && hit.from ? hit.from : undefined;
+  if (isOutsideLine(hit)) return outsideSpeaker(from);
+  if (from) return hit.role === "user" ? `${from} (an application, not your user)` : from;
   return hit.role === "user" ? "user" : "you";
 }
 

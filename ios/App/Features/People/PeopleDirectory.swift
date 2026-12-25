@@ -340,7 +340,7 @@ private struct PersonSheetPresenter: ViewModifier {
     @ObservedObject private var people = PeopleDirectory.shared
 
     func body(content: Content) -> some View {
-        content.sheet(item: Binding(
+        content.themedSheet(item: Binding(
             get: { people.sheetPersonId.map(PersonRef.init) },
             set: { people.sheetPersonId = $0?.id }
         )) { ref in

@@ -1,159 +1,129 @@
-// The composer's "+" sheet and its action list: the one registry new chat
-// actions are added to, drawn exactly as before the split. WP3 adds Paste,
-// the real "/" menu, Compact and a room's Interrupt.
+// The composer's "+" menu and its action list: the one registry new chat
+// actions are added to. WP3 adds Paste, the real "/" menu, Compact and a
+// room's Interrupt. The menu is the system's (M-20261222-108).
 import SwiftUI
 import CompanionCore
 import UIKit
 
 extension ChatView {
-    // MARK: - The + sheet
+    // MARK: - The + menu
 
-    /// What the composer's + opens: a glass sheet of the things you can do
-    /// here, each with a line saying what it does. Rises above the composer;
-    /// tapping anywhere else, or the × the + became, puts it away.
+    /// What the composer's + opens: the system's menu, growing from the
+    /// button, with the things you can do here, grouped; each line's second
+    /// sentence is its VoiceOver hint. Interrupt, the one destructive line,
+    /// comes last.
     @ViewBuilder
-    var plusSheet: some View {
-        if showingPlus {
-            ZStack(alignment: .bottom) {
-                Color.black.opacity(Theme.palette.isDark ? 0.35 : 0.2)
-                    .ignoresSafeArea()
-                    .onTapGesture { withAnimation(.snappy(duration: 0.28)) { showingPlus = false } }
-
-                // Every action fits on a tall phone; on a shorter one (or with
-                // larger text) the list scrolls instead of leaving the screen.
-                // The reference app's composer menu (2026-11-01): a compact glass
-                // popover over the +, one line per action; what each does is
-                // its VoiceOver hint.
-                ViewThatFits(in: .vertical) {
-                    plusActionList
-                    ScrollView(showsIndicators: false) { plusActionList }
-                }
-                .padding(.vertical, 6)
-                .frame(width: PlusMenuMetrics.width)
-                .glassSheet(cornerRadius: PlusMenuMetrics.radius)
-                .frame(maxWidth: CompanionLayout.chatWidth, alignment: .leading)
-                .padding(.horizontal, Theme.Chat.composerMargin)
-                // above the composer row (30 pt bottom inset, 44 pt tall)
-                .padding(.bottom, Theme.Chat.composerBottom + Theme.Metric.glassLarge + 8)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .transition(.scale(scale: 0.6, anchor: .bottomLeading).combined(with: .opacity))
-            }
-            .transition(.opacity)
-        }
-    }
-
     var plusActionList: some View {
         let actions = plusActions
-        return VStack(spacing: 0) {
-            plusRows(actions)
-            plusModelRow
-        }
-        .task {
-            guard let client = session.settingsClient else { return }
-            promptPins = (try? await client.promptPins()) ?? []
+        let kept = actions.filter { !$0.destructive }
+        plusRows(kept.filter { PlusMenuGroups.isAttachment($0.id) })
+        plusModelRow
+        plusRows(kept.filter { !PlusMenuGroups.isAttachment($0.id) })
+        // "Customize" was a long press on the +, a menu of one action
+        Section { customizeComposerButton }
+        plusRows(actions.filter(\.destructive))
+    }
+
+    /// The model in the bar (D-20261222-089): the glyph the mode sheet gives
+    /// it; a tap opens that sheet. Customize's "Model choice" hides it, and
+    /// the + menu keeps its row.
+    @ViewBuilder
+    var composerModelButton: some View {
+        if case let .bot(bot) = current, let label = composerModelLabel, !voiceNote.isActive {
+            let live = session.state.bot(bot.id)?.projected(forThread: threadId) ?? bot
+            Button(action: openModelSheet) {
+                Image(systemName: ComposerModes.mode(of: live.currentTaskModelSelection)?.symbolName ?? "slider.horizontal.3")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(Theme.composerMic)
+                    .frame(width: 32, height: Theme.Metric.glassLarge)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(preparingAttachments || sendingMessage)
+            .contextMenu { customizeComposerButton }
+            .accessibilityLabel(Text("Model: \(label)"))
+            .accessibilityIdentifier("composer-model")
         }
     }
 
     /// The + menu's Model row (ComposerControls.tsx `ComposerModelRow`):
     /// the desktop folds its model chip into it at phone width, and the
-    /// iPhone has no chip (D-20261202-012). After a hairline, at the foot:
-    /// the brain, "Model", what the chip would say, a chevron; it opens
-    /// the mode menu.
+    /// iPhone has no chip (D-20261202-012): the brain, "Model", and under it
+    /// what the chip would say; it opens the mode menu. It follows the
+    /// attachments: the system's menu scrolls on a phone, and its foot, where
+    /// the desktop has the row, is out of sight there.
     @ViewBuilder
     var plusModelRow: some View {
         if case .bot = current, let label = composerModelLabel {
-            Rectangle()
-                .fill(Theme.textPrimary.opacity(0.12))
-                .frame(height: 0.5)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 4)
-            Button {
-                withAnimation(.snappy(duration: 0.28)) { showingPlus = false }
-                dictation.stop()
-                composerFocused = false
-                showingModelMenu = true
-            } label: {
-                HStack(spacing: 12) {
-                    Image(systemName: "brain")
-                        .font(.system(size: 15, weight: .regular))
-                        .foregroundStyle(Theme.textSecondary)
-                        .frame(width: 22)
-                    Text("Model")
-                        .font(.system(size: 15))
-                        .foregroundStyle(Theme.textPrimary)
-                        .lineLimit(1)
-                        .layoutPriority(1)
-                    Spacer(minLength: 4)
-                    // #5422: the room the menu has; a long name shrinks a
-                    // little before it is cut (VoiceOver reads it whole)
-                    HStack(spacing: 4) {
-                        Text(verbatim: label)
-                            .font(.system(size: 15))
-                            .foregroundStyle(Theme.textTertiary)
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                            .truncationMode(.tail)
-                        Image(systemName: "chevron.right")
-                            .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Theme.textTertiary)
-                    }
-                }
-                .padding(.horizontal, 16)
-                .frame(minHeight: PlusMenuMetrics.row)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text("Model: \(label)"))
-            .accessibilityAddTraits(.isButton)
-            .accessibilityIdentifier("plus-model")
-        }
-    }
-
-    private func plusRows(_ actions: [PlusAction]) -> some View {
-        VStack(spacing: 0) {
-            ForEach(Array(actions.enumerated()), id: \.element.id) { index, action in
-                if index > 0, PlusMenuMetrics.attachmentIds.contains(actions[index - 1].id), !PlusMenuMetrics.attachmentIds.contains(action.id) {
-                    Rectangle()
-                        .fill(Theme.textPrimary.opacity(0.12))
-                        .frame(height: 0.5)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 4)
-                }
+            Section {
                 Button {
-                    withAnimation(.snappy(duration: 0.28)) { showingPlus = false }
-                    action.run()
+                    openModelSheet()
                 } label: {
-                    HStack(spacing: 12) {
-                        Image(systemName: action.systemImage)
-                            .font(.system(size: 15, weight: .regular))
-                            .foregroundStyle(action.destructive ? Theme.destructiveMenu : Theme.textSecondary)
-                            .frame(width: 22)
-                        Text(action.title)
-                            .font(.system(size: 15))
-                            .foregroundStyle(action.destructive ? Theme.destructiveMenu : Theme.textPrimary)
-                            .lineLimit(1)
-                        Spacer(minLength: 0)
-                    }
-                    .padding(.horizontal, 16)
-                    .frame(height: PlusMenuMetrics.row)
-                    .contentShape(Rectangle())
+                    // a menu draws the second Text as the grey line
+                    Image(systemName: "brain")
+                    Text("Model")
+                    Text(verbatim: label)
                 }
-                .buttonStyle(.plain)
-                .disabled(action.disabled)
-                .opacity(action.disabled ? 0.45 : 1)
-                .accessibilityHint(Text(action.subtitle))
-                .accessibilityIdentifier("plus-\(action.id)")
+                .accessibilityLabel(Text("Model: \(label)"))
+                .accessibilityIdentifier("plus-model")
             }
         }
     }
 
-    enum PlusMenuMetrics {
-        static let width: CGFloat = 268
-        static let radius: CGFloat = 22
-        static let row: CGFloat = 42
-        /// The attachment group, set apart from the rest by a line.
-        static let attachmentIds: Set<String> = ["photos", "camera", "files", "voiceNote", "paste"]
+    func openModelSheet() {
+        dictation.stop()
+        composerFocused = false
+        showingModelMenu = true
+    }
+
+    /// Attachments, what the conversation offers, what the bot or the group
+    /// offers, then sharing: one section each.
+    private func plusRows(_ actions: [PlusAction]) -> some View {
+        let groups = PlusMenuGroups.split(actions)
+        return ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
+            Section {
+                ForEach(group) { action in
+                    Button(role: action.destructive ? .destructive : nil) {
+                        action.run()
+                    } label: {
+                        Label(action.title, systemImage: action.systemImage)
+                    }
+                    .disabled(action.disabled)
+                    .accessibilityHint(Text(action.subtitle))
+                    .accessibilityIdentifier("plus-\(action.id)")
+                }
+            }
+        }
+    }
+
+    /// Paste is offered only while the pasteboard holds something. Read on
+    /// opening and when the app or the pasteboard changes, never on every
+    /// redraw of the chat.
+    func refreshPasteAvailability() {
+        canPasteNow = UIPasteboard.general.hasImages || UIPasteboard.general.hasStrings || AttachmentSource.hasFiles(.general)
+    }
+
+    func loadPromptPins() async {
+        guard let client = session.settingsClient else { return }
+        promptPins = (try? await client.promptPins()) ?? []
+    }
+
+    enum PlusMenuGroups {
+        private static let attachments: Set<String> = ["photos", "camera", "files", "voiceNote", "paste"]
+        private static let share: Set<String> = ["share", "share-json"]
+        private static let owner: Set<String> = ["task", "tasks", "settings", "compact", "computer", "voice", "room-info"]
+
+        static func isAttachment(_ id: String) -> Bool { attachments.contains(id) }
+
+        static func split(_ actions: [PlusAction]) -> [[PlusAction]] {
+            func rank(_ id: String) -> Int {
+                if attachments.contains(id) { return 0 }
+                if owner.contains(id) { return 2 }
+                if share.contains(id) { return 3 }
+                return 1
+            }
+            return (0...3).map { wanted in actions.filter { rank($0.id) == wanted } }.filter { !$0.isEmpty }
+        }
     }
 
     struct PlusAction: Identifiable {
@@ -194,8 +164,7 @@ extension ChatView {
             subtitle: LocalizedStringKey(String(localized: "Or touch and hold the microphone")),
             disabled: !canAddAttachment || voiceNote.isActive
         ) { startVoiceNote(mode: .toggle) })
-        if session.surfaceGate.allows(.pasteAttachment),
-            UIPasteboard.general.hasImages || UIPasteboard.general.hasStrings || AttachmentSource.hasFiles(.general) {
+        if session.surfaceGate.allows(.pasteAttachment), canPasteNow {
             out.append(PlusAction(
                 id: "paste", systemImage: "doc.on.clipboard", title: "Paste",
                 subtitle: "Add the copied file, image or text", disabled: !canAddAttachment
@@ -210,7 +179,7 @@ extension ChatView {
                 : LocalizedStringKey(String(localized: "Engine commands, /setup and more")),
             disabled: preparingAttachments || sendingMessage
         ) {
-            withAnimation(.spring(response: 0.3, dampingFraction: 0.75)) { openCommandMenu() }
+            openCommandMenu()
         })
         let text = draft
         if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {

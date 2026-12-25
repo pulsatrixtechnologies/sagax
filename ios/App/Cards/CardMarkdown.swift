@@ -24,7 +24,7 @@ struct CardMarkdown: View {
             return .handled
         }, inert: inert)
         .fixedSize(horizontal: false, vertical: true)
-        .sheet(item: $sheet) { item in
+        .themedSheet(item: $sheet) { item in
             RecordCardSheet(start: item)
                 .environmentObject(session)
                 .environment(\.recordAsk, recordAsk)

@@ -294,14 +294,14 @@ struct DesktopMcpServersPage: View {
             }
             Button("Cancel", role: .cancel) {}
         }
-        .sheet(item: $editing) { item in
+        .themedSheet(item: $editing) { item in
             DesktopMCPServerEditor(existing: item.server) { servers in
                 adminServers = servers
                 editing = nil
             }
             .environmentObject(session)
         }
-        .sheet(isPresented: $pasting) {
+        .themedSheet(isPresented: $pasting) {
             DesktopMCPImport { servers in
                 adminServers = servers
                 pasting = false
@@ -497,7 +497,7 @@ struct DesktopMCPServerEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm(ink: false) {
                 Section {
                     TextField("Server name", text: $draft.name)
                         .textInputAutocapitalization(.never)
@@ -562,7 +562,7 @@ struct DesktopMCPServerEditor: View {
                     }
                 }
                 if let error {
-                    Section { Text(verbatim: error).foregroundStyle(.red) }
+                    Section { Text(verbatim: error).foregroundStyle(Theme.danger) }
                 }
             }
             .navigationTitle(existing.map { Text(verbatim: pluginsFormat("Edit %@", $0.name)) } ?? Text("Add MCP server"))
@@ -615,7 +615,7 @@ struct DesktopMCPImport: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm(ink: false) {
                 Section {
                     TextEditor(text: $text)
                         .font(.system(.footnote, design: .monospaced))
@@ -627,7 +627,7 @@ struct DesktopMCPImport: View {
                     Text("Paste the {\"mcpServers\": {…}} block from Claude Code, Cursor, or Claude Desktop. Servers are added switched off; test each one, then turn it on.")
                 }
                 if let error {
-                    Section { Text(verbatim: error).foregroundStyle(.red) }
+                    Section { Text(verbatim: error).foregroundStyle(Theme.danger) }
                 }
             }
             .navigationTitle("Paste config")

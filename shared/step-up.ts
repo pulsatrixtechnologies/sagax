@@ -15,6 +15,9 @@ import { routineExecutionSettingsOnly } from "./routine-model.ts";
 import { canonicalJson } from "./canonical-json.ts";
 import { readShell, type RiskClass } from "./custom-rules.ts";
 import type { OptionCardData } from "./wire.ts";
+// The durable rules-change card payload merges itself into OptionCardData
+// here (wire.ts is at its size pin); importing it keeps the field in view.
+import "./rules-change-request.ts";
 
 export { canonicalJson };
 
@@ -250,9 +253,12 @@ const CARD_CONTENT_FIELDS = [
   "skillRequest",
   "botActRequest",
   "confidentialMemoryRequest",
+  "confinedRequest",
+  "ownerRuleTool",
   "terminalRequest",
   "cwActionRequest",
   "customRuleCandidate",
+  "rulesChangeRequest",
 ] as const satisfies ReadonlyArray<keyof OptionCardData>;
 
 /** The text whose hash binds a step-up to a card's content. */

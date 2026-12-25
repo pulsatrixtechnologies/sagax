@@ -8,7 +8,8 @@
 //                                        (the words a rule may name a product by)
 //   POST   /api/custom-rules          { when | text, behavior?, botId, riskScope?, startedBy?, fromCard? }
 //                                     -> { rule }   (201)
-//   PATCH  /api/custom-rules/:id      { when?, behavior?, botId?, riskScope?, enabled?, startedBy? }
+//   PATCH  /api/custom-rules/:id      { when?, behavior?, botId?, riskScope?, enabled?, startedBy?, outside? }
+//                                     (`outside`: an allow also answers requests that come by email or by text)
 //   DELETE /api/custom-rules/:id
 //   GET    /api/custom-rules/policy   -> { alwaysAllow, orgRules }: the organization's
 //                                        approval policy (server/rules/custom-rules-org.ts)
@@ -259,13 +260,14 @@ export function createCustomRuleRoutes(deps: CustomRuleRouteDeps): RouteHandler 
       if (!start.ok) return json(res, 400, STARTED_BY_REFUSAL);
       if (body.when !== undefined && (typeof body.when !== "string" || !body.when.trim())) return json(res, 400, { error: "A rule needs words." });
       if (body.enabled !== undefined && typeof body.enabled !== "boolean") return json(res, 400, { error: "enabled must be true or false" });
+      if (body.outside !== undefined && typeof body.outside !== "boolean") return json(res, 400, { error: "outside must be true or false" });
       if (body.botId !== undefined && body.botId !== null && !ownsBot(me, body.botId)) return json(res, 400, { error: "a rule applies to one of your bots, or to all of them" });
       const riskScope = body.riskScope === undefined ? undefined : riskScopeOf(body.riskScope);
       if (riskScope === null) return json(res, 400, { error: "riskScope lists destructive, irreversible, money or external-send" });
       const nextBehavior = isCustomRuleBehavior(body.behavior) ? body.behavior : before.behavior;
       // an allow rule saved or turned on while the organization keeps
       // approvals one at a time
-      if (nextBehavior === "allow" && !deps.store.orgPolicy().alwaysAllow && (before.behavior !== "allow" || body.enabled === true || body.when !== undefined || body.botId !== undefined || body.riskScope !== undefined)) {
+      if (nextBehavior === "allow" && !deps.store.orgPolicy().alwaysAllow && (before.behavior !== "allow" || body.enabled === true || body.when !== undefined || body.botId !== undefined || body.riskScope !== undefined || body.outside === true)) {
         return json(res, 403, ORG_ALWAYS_ALLOW_OFF);
       }
       if (guarding && nextBehavior !== "allow" && deps.stepUp && (
@@ -296,7 +298,9 @@ export function createCustomRuleRoutes(deps: CustomRuleRouteDeps): RouteHandler 
         return json(res, 400, { error: "An exact command is allowed for the bot that asked it only.", code: "exact_command_one_bot" });
       }
       // a rule that allows after this change: the person's key, when chosen
-      if (nextBehavior === "allow" && deps.stepUp) {
+      // (never to have it answer less: outside turned off, and nothing else)
+      const onlyNarrows = body.outside === false && Object.keys(body).every((key) => key === "outside" || key === "stepUp");
+      if (nextBehavior === "allow" && deps.stepUp && !onlyNarrows) {
         const refused = deps.stepUp(auth, me, "custom-rules.allow", {
           op: "update", id,
           ...(typeof body.when === "string" ? { when: body.when } : {}),
@@ -304,6 +308,7 @@ export function createCustomRuleRoutes(deps: CustomRuleRouteDeps): RouteHandler 
           ...(body.botId !== undefined ? { botId: body.botId } : {}),
           ...(riskScope !== undefined ? { riskScope } : {}),
           ...(typeof body.enabled === "boolean" ? { enabled: body.enabled } : {}),
+          ...(body.outside === true ? { outside: true } : {}),
         }, body.stepUp);
         if (refused) return json(res, refused.status, refused.body);
       }
@@ -322,6 +327,7 @@ export function createCustomRuleRoutes(deps: CustomRuleRouteDeps): RouteHandler 
             return products ? { products } : {};
           })(),
           ...(start.value !== undefined ? { startedBy: start.value } : {}),
+          ...(typeof body.outside === "boolean" ? { outside: body.outside } : {}),
         });
       } catch (error) {
         const status = (error as { status?: number }).status ?? 500;
@@ -331,7 +337,7 @@ export function createCustomRuleRoutes(deps: CustomRuleRouteDeps): RouteHandler 
       deps.audit({
         action: "custom_rule.update", personId: me, botId: updated.botId,
         before: { when: before.when, botId: before.botId, behavior: before.behavior, riskScope: before.riskScope, enabled: before.enabled },
-        after: { rule: updated.id, when: updated.when, botId: updated.botId, behavior: updated.behavior, riskScope: updated.riskScope, enabled: updated.enabled },
+        after: { rule: updated.id, when: updated.when, botId: updated.botId, behavior: updated.behavior, riskScope: updated.riskScope, enabled: updated.enabled, ...(typeof body.outside === "boolean" ? { outside: updated.outside === true } : {}) },
       }, auth);
       return json(res, 200, { rule: view(updated, me) });
     }

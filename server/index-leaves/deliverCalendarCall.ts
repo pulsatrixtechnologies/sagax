@@ -1,5 +1,7 @@
 // @ts-nocheck
 /** deliverCalendarCall (#1388). Pure move from server/index.ts. */
+import { BOT_ACT_HANDED, BOT_ACT_ROUTE_HEADER } from "../../shared/agent-tool-headers.ts";
+import { unprovenSource, writtenBy } from "../messages/written-by.ts";
 import { escapeAttribute } from "../../src/lib/composer-attachments.ts";
 export type Host = Record<string, any>;
 
@@ -17,7 +19,7 @@ function deliverCalendarCall(call: CalendarCall, scheduledFor: number) {
         botId, source: "calendar", key: `calendar:${call.id}:${scheduledFor}`,
         label: "Calendar entry due", summary: call.name,
         detail: [`Entry: ${call.name}`, `Starts: ${new Date(scheduledFor).toISOString()}`, `Length: ${call.durationMinutes} minutes`, call.description.trim() ? `Description: ${call.description.trim()}` : ""].filter(Boolean).join("\n"),
-        hops: 0
+        hops: 0, ...(unprovenSource(call.madeFrom) ? { confined: true } : {})
       });
     }
     return;
@@ -39,7 +41,8 @@ function deliverCalendarCall(call: CalendarCall, scheduledFor: number) {
   const threadIds = new Set([group.threadId, ...(group.tasks ?? []).map((task) => task.threadId)]);
   const messages = [...threadIds].flatMap((threadId) => host.store.messagesFor(threadId));
   if (messages.some((message) => message.sendId === sendId)) return;
-  host.startGroupTurn(group.id, text, undefined, sendId);
+  // as the line that whoever booked it would have written then
+  host.startGroupTurn(group.id, text, undefined, sendId, undefined, undefined, writtenBy({}, { [BOT_ACT_ROUTE_HEADER]: call.madeFrom ?? BOT_ACT_HANDED }));
 
 }
   return deliverCalendarCall;

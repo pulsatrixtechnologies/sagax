@@ -34,7 +34,7 @@ async function startMcpSignIn(req: IncomingMessage, auth: RequestAuth, name: str
       redirectUri, ...client, ...(returnTo ? { returnTo } : {}),
       ...(account ? { account } : {}), ...(newAccount ? { label: newAccount.label } : {})
     }, AbortSignal.timeout(15_000));
-    return { status: 200, body: { ...started, redirectUri, ...(account ? { account } : {}) } };
+    return { status: 200, body: { redirectUri, ...started, ...(account ? { account } : {}) } };
   } catch (error) {
     if (error instanceof McpOAuthError) {
       return { status: 400, body: { error: error.message, ...(error.code ? { code: error.code } : {}), ...(error.code === "client_required" ? { redirectUri } : {}) } };

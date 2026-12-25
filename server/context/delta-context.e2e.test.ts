@@ -1204,6 +1204,10 @@ it("gives an engine switched in while a teammate works the full assignment when 
   await expect.poll(async () => (await f.messages()).some((m: any) => m.role === "bot" && m.text === "On Codex now"), { timeout: 10_000 }).toBe(true);
   f.open(f.gate("lead"));
   await f.wait();
+  // The returned turn's evidence lands when its engine exits, after the
+  // conversation has already settled; wait for the turn that carries the
+  // report rather than reading the last one the moment wait returns (#10354).
+  await expect.poll(() => f.turns().at(-1) === undefined ? -1 : count(f.prompt(f.turns().at(-1)), "SWITCH_RESULT"), { timeout: hostTimeout(30_000) }).toBe(1);
   const returned = f.turns().at(-1);
   expect(returned.resumedThread).toBeTruthy();
   expect(count(f.prompt(returned), "SWITCH_RESULT")).toBe(1);

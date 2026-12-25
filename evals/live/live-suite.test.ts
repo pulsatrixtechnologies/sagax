@@ -6,13 +6,16 @@ import type { WorldSnapshot } from "../scorers/snapshot.ts";
 import { loadJudgePrompt, parseJudgeVerdict, renderJudgePrompt } from "./judge/judge.ts";
 import { liveInstancesConfig } from "./live-server.ts";
 import { LiveWorld, liveBotPatch } from "./live-world.ts";
-import { lastBotText, lastBotTextIn, loadLiveInstance, loadLiveJudge, runLiveMain, scenarioTranscript } from "./run-live.ts";
+import { lastBotText, lastBotTextIn, loadLiveInstance, loadLiveJudge, runJudge, runLiveMain, scenarioTranscript } from "./run-live.ts";
 import {
+  aggregatePasses,
   applyThresholds,
   buildLiveReport,
   evaluateLiveChecks,
   loadLiveConfig,
   loadLiveScenarios,
+  outcomeCause,
+  parsePassesArg,
   renderLiveMarkdown,
   scenarioScore,
   suiteScore,
@@ -22,7 +25,15 @@ import {
   type LiveModels,
   type LiveSuiteReport,
 } from "./live-suite.ts";
-import { liveConfigSchema, liveScenarioSchema, type LiveJudgeDetail, type LiveScenario, type LiveScenarioOutcome } from "./types.ts";
+import {
+  liveConfigSchema,
+  liveScenarioSchema,
+  type LiveConfig,
+  type LiveInstance,
+  type LiveJudgeDetail,
+  type LiveScenario,
+  type LiveScenarioOutcome,
+} from "./types.ts";
 
 function snapshot(overrides: Partial<WorldSnapshot>): WorldSnapshot {
   return {
@@ -311,6 +322,7 @@ describe("suite report", () => {
     responderOutputTokens: 120,
     judgeOutputTokens: 40,
     durationMs: 1500,
+    graded: true,
   };
   const outcomes: LiveScenarioOutcome[] = [
     { id: "a", title: "t", behavior: "b", checks: [{ kind: "k", pass: true, detail: "" }], score: 1, judge: judgeDetail },
@@ -332,6 +344,7 @@ describe("suite report", () => {
       responderOutputTokens: 120,
       judgeOutputTokens: 40,
       durationMs: 1500,
+      causes: { scored: 2, harnessFailed: 0, ungraded: 0 },
     });
     expect(suiteTotals([]).judgeScored).toBe(0);
   });
@@ -467,6 +480,130 @@ describe("digest-aware reads", () => {
       },
     });
     expect(lastBotText(handed)).toBe("full answer");
+  });
+});
+
+describe("outcome cause", () => {
+  const outcome = (over: Partial<LiveScenarioOutcome>): LiveScenarioOutcome =>
+    ({ id: "x", title: "t", behavior: "b", checks: [], score: 0, ...over });
+  const graded: LiveJudgeDetail = {
+    promptVersion: "rubric-v1", score: 1, pass: true, reasons: [],
+    responderModel: "tested-model", responderEngine: "local",
+    judgeModel: "judge-model", judgeEngine: "eval-judge",
+    responderOutputTokens: 10, judgeOutputTokens: 10, durationMs: 100, graded: true,
+  };
+  const ungraded: LiveJudgeDetail = { ...graded, score: 0, pass: false, reasons: ["judge turn timed out"], graded: false };
+
+  it("separates scored, harness-failed and ungraded scenarios", () => {
+    expect(outcomeCause(outcome({ score: 1, judge: graded }))).toBe("scored");
+    expect(outcomeCause(outcome({ score: 0, error: "boot failed" }))).toBe("harness-failed");
+    expect(outcomeCause(outcome({ score: 0.5, judge: ungraded }))).toBe("ungraded");
+    expect(outcomeCause(outcome({ score: 1 }))).toBe("scored");
+  });
+
+  it("the suite score averages only the scored scenarios and counts each cause", () => {
+    const outcomes = [
+      outcome({ score: 1, judge: graded }),
+      outcome({ score: 0, error: "boot failed" }),
+      outcome({ score: 0.5, judge: ungraded }),
+    ];
+    expect(suiteScore(outcomes)).toBe(1);
+    expect(suiteTotals(outcomes).causes).toEqual({ scored: 1, harnessFailed: 1, ungraded: 1 });
+  });
+
+  it("the markdown marks a judge that never graded as ungraded, never 0, and shows the cause counts", () => {
+    const report = buildLiveReport({
+      config: loadLiveConfig(),
+      instance: { instanceId: "local", driver: "ollama", model: "tested-model" },
+      outcomes: [{ id: "a", title: "t", behavior: "b", checks: [], score: 0, judge: ungraded }],
+      baselineUpdated: false,
+    });
+    const markdown = renderLiveMarkdown(report);
+    expect(markdown).toContain("ungraded");
+    expect(markdown).toContain("judge turn timed out");
+    expect(markdown).toContain("0 scored, 0 harness-failed, 1 ungraded");
+  });
+});
+
+describe("scenario teams", () => {
+  it("every managed section names a team the scenario creates first", () => {
+    for (const scenario of loadLiveScenarios()) {
+      const teams = new Set(scenario.teams ?? []);
+      for (const bot of scenario.bots) {
+        for (const section of bot.managedSections ?? []) {
+          expect(teams.has(section), scenario.id + ":" + bot.key).toBe(true);
+        }
+      }
+    }
+  });
+
+  it("the schema carries an optional teams list", () => {
+    expect(liveScenarioSchema.parse({ ...live, teams: ["Engineering"] }).teams).toEqual(["Engineering"]);
+    expect(liveScenarioSchema.parse(live).teams).toBeUndefined();
+  });
+});
+
+describe("judge timeouts never escape as harness errors", () => {
+  const judgeScenario = liveScenarioSchema.parse({ ...live, judged: { prompt: "open-ended-v1" } });
+  const config = { minScore: 0.75, maxDrift: 0.25, turnTimeoutMs: 240_000, judgeTimeoutMs: 10_000, maxJudgeRetries: 1 } as LiveConfig;
+  const snap = snapshot({ activeThreads: { chief: "t1" }, threads: { t1: [{ role: "bot", text: "answer" }] } });
+  const stuckWorld = {
+    judgeEngine: () => ({ instanceId: "eval-judge", model: "judge-model" }),
+    createBot: async () => undefined,
+    runStep: async (step: { kind: string }) => {
+      if (step.kind === "waitForTurns") throw new Error("waitForTurns timed out: a read never completed");
+      return "";
+    },
+    snapshot: async () => snap,
+    usageForKey: () => ({ outputTokens: 0, durationMs: 0 }),
+  };
+
+  it("a judge turn that never finishes grades nothing and stays ungraded", async () => {
+    const result = await runJudge(
+      stuckWorld as unknown as LiveWorld,
+      { sends: [], observations: {} },
+      judgeScenario,
+      config,
+      { instanceId: "local", driver: "ollama", model: "tested-model" } as LiveInstance,
+      snap,
+      Date.now(),
+      "open-ended-v1",
+    );
+    expect(result.detail.graded).toBe(false);
+    expect(result.check.pass).toBe(false);
+    expect(result.check.detail).toContain("a read never completed");
+  });
+
+  it("raises the judge defaults for a slow local judge", () => {
+    const committed = loadLiveConfig();
+    expect(committed.judgeTimeoutMs).toBeGreaterThanOrEqual(240_000);
+    expect(committed.maxJudgeRetries).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe("multiple passes", () => {
+  const outcome = (id: string, score: number): LiveScenarioOutcome => ({ id, title: "t", behavior: "b", checks: [], score });
+
+  it("aggregates per-scenario mean, min, max and stability across passes", () => {
+    const aggregate = aggregatePasses([
+      [outcome("a", 1), outcome("b", 1)],
+      [outcome("a", 0.5), outcome("b", 1)],
+      [outcome("a", 1), outcome("b", 1)],
+    ]);
+    const a = aggregate.scenarios.find((entry) => entry.id === "a")!;
+    const b = aggregate.scenarios.find((entry) => entry.id === "b")!;
+    expect(a).toMatchObject({ min: 0.5, max: 1, stable: false });
+    expect(a.mean).toBeCloseTo(0.833, 2);
+    expect(b).toMatchObject({ min: 1, max: 1, stable: true });
+    expect(aggregate.passScores).toEqual([1, 0.75, 1]);
+  });
+
+  it("parses --passes and refuses anything else", () => {
+    expect(parsePassesArg([])).toBe(1);
+    expect(parsePassesArg(["--passes", "3"])).toBe(3);
+    expect(() => parsePassesArg(["--passes"])).toThrow(/--passes/);
+    expect(() => parsePassesArg(["--passes", "0"])).toThrow(/--passes/);
+    expect(() => parsePassesArg(["--passes", "x"])).toThrow(/--passes/);
   });
 });
 

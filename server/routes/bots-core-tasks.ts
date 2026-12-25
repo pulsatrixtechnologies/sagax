@@ -3,7 +3,7 @@
  * Own match scratch. The collection path is matched before the thread path.
  * Never imports server/index.ts.
  */
-import { validateBotCwdFor } from "../bots/bot-cwd.ts";
+import { workingFolderRefusalBody } from "../people/working-folder.ts";
 import { newThreadConfidential } from "../threads/confidential-threads.ts";
 import { folderAdmitsThread } from "../threads/thread-folders.ts";
 import { newConversationFullAllowed } from "../org/org-full-access.ts";
@@ -26,8 +26,7 @@ export function createBotsCoreTasksRoutes(deps: BotsCoreRouteDeps): RouteHandler
       wireTask,
       messagePage,
       viewerForApproval,
-      memberFolderRefusal,
-      memberFolderPrincipal,
+      workingFolder,
       projectBotTranscript,
       publicBot,
       viewerBotLevel,
@@ -63,6 +62,7 @@ export function createBotsCoreTasksRoutes(deps: BotsCoreRouteDeps): RouteHandler
       const bot = store.bot(m[1]);
       if (!bot) return json(res, 404, { error: "no such bot" });
       let cwd: string | undefined;
+      let remoteCwd: string | undefined;
       if (body.cwd !== undefined) {
         // Opening a conversation is client-scoped, choosing where its file
         // tools run has the same authority as editing the bot's folder: an
@@ -72,12 +72,11 @@ export function createBotsCoreTasksRoutes(deps: BotsCoreRouteDeps): RouteHandler
         if (!auth.scopes.includes("admin") && !(IDENTITY.kind === "perspicax" && ownerOrAdminOf(auth, bot) && callerCan(auth, folderPermission))) {
           return json(res, 403, { error: "Choosing a working folder needs the right to choose your bots' working folder.", ...(IDENTITY.kind === "perspicax" ? permissionRefusal(folderPermission) : {}) });
         }
-        const checked = await validateBotCwdFor(body.cwd, { principalId: terminalPrincipalId(auth), botId: bot.id, sessions: remoteSessions });
-        if (!checked.ok) return json(res, 400, { error: checked.error });
-        if (!checked.cwd) return json(res, 400, { error: "Choose an existing working folder, or omit cwd to use the bot's default" });
-        const outside = checked.remote ? null : memberFolderRefusal(memberFolderPrincipal(auth), checked.cwd);
-        if (outside) return json(res, 403, { ...outside, field: "cwd" });
-        cwd = checked.cwd;
+        const checked = await workingFolder.forRequestOn(auth, body.cwd, { principalId: terminalPrincipalId(auth), botId: bot.id, sessions: remoteSessions });
+        if (!checked.ok) return json(res, checked.status, workingFolderRefusalBody(checked));
+        if (!checked.cwd && !checked.remoteCwd) return json(res, 400, { error: "Choose an existing working folder, or omit cwd to use the bot's default" });
+        cwd = checked.cwd ?? undefined;
+        remoteCwd = checked.remoteCwd;
       }
       if (body.approvalMode !== undefined && body.approvalMode !== "ask" && body.approvalMode !== "full") {
         return json(res, 400, { error: "new task approvalMode must be ask or full" });
@@ -133,12 +132,12 @@ export function createBotsCoreTasksRoutes(deps: BotsCoreRouteDeps): RouteHandler
       // folder, so no other working folder is taken with it.
       const confidentialChoice = newThreadConfidential(body.confidential, confidentialThreadsByDefault());
       if (!confidentialChoice.ok) return json(res, 400, { error: confidentialChoice.error });
-      if (confidentialChoice.confidential && cwd !== undefined) {
+      if (confidentialChoice.confidential && body.cwd !== undefined) {
         return json(res, 400, { error: "A confidential thread works in its own folder: omit cwd", code: "confidential_thread" });
       }
       // "New topic" over a conversation nobody wrote in yet: that one already
       // is a new topic (no empty segments pile up, on any device).
-      if (body.stream === true && !hidden && !confidentialChoice.confidential && cwd === undefined) {
+      if (body.stream === true && !hidden && !confidentialChoice.confidential && body.cwd === undefined) {
         const current = conversationThreadFor(bot, creator);
         const task = current ? store.taskByThread(bot.id, current) : undefined;
         if (task && store.messagesFor(task.threadId).length === 0) {
@@ -149,7 +148,7 @@ export function createBotsCoreTasksRoutes(deps: BotsCoreRouteDeps): RouteHandler
         }
       }
       const ownerCreates = !creator || viewerBotLevel(auth, bot) === "owner";
-      const task = store.createTask(bot.id, typeof body.title === "string" ? body.title : undefined, ownerCreates && !startedAside, body.projectId, undefined, body.approvalMode, creator && isPrincipalId(creator) ? creator : undefined, undefined, hidden, cwd, confidentialChoice.confidential);
+      const task = store.createTask(bot.id, typeof body.title === "string" ? body.title : undefined, ownerCreates && !startedAside, body.projectId, undefined, body.approvalMode, creator && isPrincipalId(creator) ? creator : undefined, undefined, hidden, cwd, confidentialChoice.confidential, undefined, undefined, remoteCwd);
       if (!task) return json(res, 500, { error: "couldn't create that task" });
       // #4200: a new conversation runs at its bot's level. The auto-review
       // default no longer writes a level of its own on it (that wrote Approve

@@ -30,6 +30,7 @@ struct RoutineTitleBar<Trailing: View>: View {
         }
         .padding(.horizontal, Theme.Metric.screenEdge)
         .padding(.top, 6)
+        .clearsWindowControls()
     }
 }
 
@@ -50,7 +51,8 @@ struct RoutineScreen<Content: View, Trailing: View>: View {
                     .padding(.bottom, 40)
             }
             .ignoresSafeArea()
-            ProfileTopFade().ignoresSafeArea()
+            // the title bar's own band: 6 pt, then its 44 pt controls
+            ThemedTopBand(height: 6 + Theme.Metric.glassLarge)
             RoutineTitleBar(title: title, back: { dismiss() }, trailing: trailing)
         }
         .toolbar(.hidden, for: .navigationBar)
@@ -194,10 +196,10 @@ struct RoutineDetailView: View {
         // captures only (`-parityOpenRoutineEditor YES`): the editor open
         .task { if UserDefaults.standard.bool(forKey: "parityOpenRoutineEditor") { try? await Task.sleep(nanoseconds: 1_500_000_000); editing = true } }
 #endif
-        .sheet(isPresented: $editing) {
+        .themedSheet(isPresented: $editing) {
             RoutineEditorView(routine: routine) { await reload() }
         }
-        .sheet(isPresented: $duplicating) {
+        .themedSheet(isPresented: $duplicating) {
             RoutineEditorView(routine: nil, copyOf: routine) { await onChange() }
         }
         .confirmationDialog(

@@ -6,6 +6,10 @@ team talks to a bot. Design only. Building starts after the feature freeze
 Slack and Teams stay removed from every surface that offered them (#3398,
 `shared/team-chat-channels.ts`, `TEAM_CHAT_CHANNELS_OFFERED = false`).
 
+**Status.** The [team channel flag](../../shared/team-chat-channels.ts)
+remains off. [Personal Teams notifications](../../server/reach-me/teams.ts)
+use a separate connector path.
+
 ## What the two reference projects do
 
 Both were read before this note (their public documentation, 2026-11-14).

@@ -134,9 +134,9 @@ public enum ComputerError: Error, Equatable, Sendable, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .noControl: "Take control of this computer first."
-        case .controlHeldElsewhere: "Someone else holds control of this computer."
-        case .noComputer: "This bot has no computer."
+        case .noControl: String(localized: "Take control of this computer first.")
+        case .controlHeldElsewhere: String(localized: "Someone else holds control of this computer.")
+        case .noComputer: String(localized: "This bot has no computer.")
         case let .offline(detail): detail
         case let .other(_, message): message
         }

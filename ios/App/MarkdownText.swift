@@ -66,7 +66,13 @@ struct MarkdownText: View {
     /// Find in conversation: the landed hit's words in this message.
     @Environment(\.desktopFindHighlight) private var findHighlight
 
-    private var bodyFont: Font { desktop?.font(DesktopChatMetrics.textSize) ?? Theme.Font.body }
+    /// The phone follows the system's text size; the iPad's desktop shell has
+    /// the desktop's own.
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var typeScale: CGFloat { desktop == nil ? ChatTextScale.of(typeSize) : 1 }
+    private var bodySize: CGFloat { desktop == nil ? Theme.Font.bodySize * typeScale : DesktopChatMetrics.textSize }
+
+    private var bodyFont: Font { desktop?.font(DesktopChatMetrics.textSize) ?? Theme.font(bodySize) }
     private var bodyLineSpacing: CGFloat { desktop.map(DesktopChatMetrics.lineSpacing) ?? Theme.bodyLineSpacing }
 
     private static func isListItem(_ block: MarkdownBlock) -> Bool {
@@ -220,8 +226,8 @@ struct MarkdownText: View {
         case let .heading(level, text):
             // Three sizes, not six. A chat bubble is not a document, and an
             // h4 that looks exactly like body text is a heading that failed.
-            inline(text, tail: tail)
-                .font(.system(size: level <= 1 ? 17 : level == 2 ? 15.5 : 14, weight: .semibold))
+            inline(text, tail: tail, face: .ambient)
+                .font(.system(size: (level <= 1 ? 17 : level == 2 ? 15.5 : 14) * typeScale, weight: .semibold))
                 .lineSpacing(bodyLineSpacing)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 2)
@@ -238,7 +244,7 @@ struct MarkdownText: View {
         case let .table(table):
             RichTableView(
                 table: table, tail: tail, scrollIdentifier: scrollIdentifier, identifier: identifier,
-                inline: { inline($0, tail: $1) }, plain: renderedInline
+                inline: { inline($0, tail: $1, face: tableFace) }, plain: renderedInline
             )
 
         case let .quote(text):
@@ -276,7 +282,7 @@ struct MarkdownText: View {
             }
 
         case let .footnotes(notes):
-            FootnotesView(notes: notes, inline: { inline($0) }, identifier: identifier)
+            FootnotesView(notes: notes, inline: { inline($0, face: .ambient) }, identifier: identifier)
         }
     }
 
@@ -319,11 +325,11 @@ struct MarkdownText: View {
                 WidgetFrameView(code: code, pending: pending, identifier: identifier)
             }
         } else if kind == .chart {
-            ChartBlockView(code: code, pending: pending, identifier: identifier, inline: { inline($0, tail: $1) }, plain: renderedInline)
+            ChartBlockView(code: code, pending: pending, identifier: identifier, inline: { inline($0, tail: $1, face: tableFace) }, plain: renderedInline)
         } else if let csv, !csv.headers.isEmpty {
             RichTableView(
                 table: csv, tail: tail, literal: true, identifier: identifier,
-                inline: { inline($0, tail: $1) }, plain: renderedInline
+                inline: { inline($0, tail: $1, face: tableFace) }, plain: renderedInline
             )
         } else {
             CodeBlockView(language: language, code: code, pending: pending, caret: caretText(tail), identifier: identifier)
@@ -368,7 +374,7 @@ struct MarkdownText: View {
             Text(symbol)
                 .font(bodyFont)
                 .foregroundStyle(desktop?.ink ?? Theme.bulletDot)
-                .frame(width: (desktop == nil ? Theme.Chat.bulletIndent : DesktopChatMetrics.listIndent) - 6, alignment: .trailing)
+                .frame(width: (desktop == nil ? Theme.Chat.bulletIndent * typeScale : DesktopChatMetrics.listIndent) - 6, alignment: .trailing)
                 .padding(.trailing, 6)
             inline(text, tail: tail)
                 .font(bodyFont)
@@ -433,14 +439,43 @@ struct MarkdownText: View {
     /// Falling back to the raw string on a parse failure is the point: a
     /// half-typed link mid-stream should show as the characters the model has
     /// sent so far, not vanish until it closes the bracket.
-    private func inline(_ text: String, tail: Bool = false) -> Text {
+    private func inline(_ text: String, tail: Bool = false, face: InlineFace = .body) -> Text {
         let rendered: Text
-        if let attributed = styledInline(text, cacheable: !tail) {
+        if let attributed = styledInline(text, cacheable: !tail, face: face) {
             rendered = Text(attributed)
         } else {
             rendered = Text(text)
         }
         return rendered + caretText(tail)
+    }
+
+    /// Which font the text around an inline run is set in. Bold and italic
+    /// come out of the markdown as an intent, which SwiftUI draws by asking
+    /// the font for that trait: the system face has it, the bundled variable
+    /// Geist has not (nothing changed on screen), so on Geist the run carries
+    /// the weight and the slant itself, at the size of the text around it.
+    enum InlineFace: Hashable {
+        /// The bubble's own text.
+        case body
+        /// A Geist text of another size (the iPad's table cells).
+        case geist(CGFloat)
+        /// The caller's system font (headings, footnotes, the phone's tables).
+        case ambient
+    }
+
+    private var tableFace: InlineFace { desktop == nil ? .ambient : .geist(12.5) }
+
+    /// The face's upright font at a weight, nil where the intent is enough.
+    private func emphasisFont(_ face: InlineFace, _ weight: Font.Weight) -> UIFont? {
+        let size: CGFloat
+        switch face {
+        case .ambient: return nil
+        case .body: size = bodySize
+        case let .geist(points): size = points
+        }
+        if let desktop { return desktop.uiFont(size, weight) }
+        guard ThemeRuntime.typeface == .system, DesktopFonts.available else { return nil }
+        return DesktopFonts.uiGeist(size, weight)
     }
 
     /// The parsed and styled run for `text`, or nil when Foundation cannot
@@ -453,7 +488,7 @@ struct MarkdownText: View {
         return text.replacingOccurrences(of: #"\[(`[^`\]]+`)\]\(([^)\s]*`[^)\s]*)\)"#, with: "$1", options: .regularExpression)
     }
 
-    private func styledInline(_ text: String, cacheable: Bool) -> AttributedString? {
+    private func styledInline(_ text: String, cacheable: Bool, face: InlineFace) -> AttributedString? {
         // The key holds everything the styling reads: on the iPad desktop
         // shell its theme and the find highlight too (#3017 L07).
         let findKey = findHighlight.map { needle in "\(needle)|\(source.hashValue)" } ?? ""
@@ -462,7 +497,7 @@ struct MarkdownText: View {
         }
         let hasAttachmentScope = attachmentScope != nil
         let key = cacheable
-            ? MarkdownParseCache.styleKey(text, mentions: mentions, everyone: mentionEveryone, revealed: revealed, hasAttachmentScope: hasAttachmentScope, desktop: desktopKey)
+            ? MarkdownParseCache.styleKey(text, mentions: mentions, everyone: mentionEveryone, revealed: revealed, hasAttachmentScope: hasAttachmentScope, face: face, scale: typeScale, desktop: desktopKey)
             : nil
         if let key, let hit = MarkdownParseCache.styled(key) { return hit.value }
         // the desktop drops a link whose address holds a raw backtick (not a
@@ -473,29 +508,20 @@ struct MarkdownText: View {
         let styled = parsed.map { parsed -> AttributedString in
             var attributed = parsed
             LocalMessageLink.linkCodePaths(in: &attributed, hasAttachmentScope: hasAttachmentScope)
-            if let desktop {
-                // a custom face takes no bold or italic from the intent: set
-                // the weight and the slant on the run (Geist has no italic;
-                // the browser slants it, as `.italic()` does here)
-                for run in attributed.runs {
-                    guard let intent = run.inlinePresentationIntent else { continue }
-                    let bold = intent.contains(.stronglyEmphasized), italic = intent.contains(.emphasized)
-                    guard bold || italic else { continue }
-                    var font = desktop.font(DesktopChatMetrics.textSize, bold ? .bold : .regular)
-                    if italic {
-                        // Geist has no italic face and `.italic()` does not
-                        // slant a custom font: skew it, as the browser's
-                        // synthesized oblique does
-                        let upright = desktop.uiFont(DesktopChatMetrics.textSize, bold ? .bold : .regular)
-                        font = MarkdownParseCache.slanted(upright)
-                    }
-                    attributed[run.range].font = font
-                }
+            // a custom face takes no bold or italic from the intent: set the
+            // weight and the slant on the run
+            for run in attributed.runs {
+                guard let intent = run.inlinePresentationIntent, !intent.contains(.code) else { continue }
+                let bold = intent.contains(.stronglyEmphasized), italic = intent.contains(.emphasized)
+                guard bold || italic, let upright = emphasisFont(face, bold ? .bold : .regular) else { continue }
+                // Geist has no italic face and `.italic()` does not slant a
+                // custom font: skew it, as the browser's synthesized oblique does
+                attributed[run.range].font = italic ? MarkdownParseCache.slanted(upright) : Font(upright as CTFont)
             }
             // Code spans: the mono face on the bubble itself, no chip; on the
             // desktop shell at 0.92 em of the text (`.ui-code-chip`).
             for run in attributed.runs where run.inlinePresentationIntent?.contains(.code) == true {
-                attributed[run.range].font = desktop != nil ? Theme.mono(DesktopChatMetrics.codeSize) : Theme.Font.code
+                attributed[run.range].font = desktop != nil ? Theme.mono(DesktopChatMetrics.codeSize) : Theme.mono(12 * typeScale)
                 if desktop != nil { attributed[run.range].tracking = DesktopChatMetrics.monoTracking(DesktopChatMetrics.codeSize) }
                 if let desktop { attributed[run.range].backgroundColor = desktop.inset }
             }
@@ -585,11 +611,13 @@ struct MarkdownText: View {
                 hide.font = .system(size: 11)
                 attributed.insert(hide, at: range.upperBound)
             } else {
-                // the words become figure spaces on a raised chip: nothing to
+                // the words become figure spaces on a grey chip: nothing to
                 // read until the tap, whatever colour the link takes
                 var mask = AttributedString(String(repeating: "\u{2007}", count: max(2, key.count)))
                 mask.link = url
-                mask.backgroundColor = Theme.cardRaised
+                // over any bubble: the raised surface is the bubble's own
+                // colour on some skins, and the hidden word was a blank gap
+                mask.backgroundColor = Theme.textSecondary.opacity(0.3)
                 mask.inlinePresentationIntent = intent
                 if let font = attributed[range].font { mask.font = font }
                 attributed.replaceSubrange(range, with: mask)
@@ -724,8 +752,10 @@ enum MarkdownParseCache {
 
     /// The text plus everything the phone's styling reads: the skin (its
     /// colours and face), the mentions, and which spoilers are open.
-    static func styleKey(_ text: String, mentions: [MentionPeer], everyone: Bool, revealed: Set<String>, hasAttachmentScope: Bool, desktop: String? = nil) -> NSString {
+    static func styleKey(_ text: String, mentions: [MentionPeer], everyone: Bool, revealed: Set<String>, hasAttachmentScope: Bool, face: MarkdownText.InlineFace = .body, scale: CGFloat = 1, desktop: String? = nil) -> NSString {
         var style = Hasher()
+        style.combine(scale)
+        style.combine(face)
         style.combine(hasAttachmentScope)
         style.combine(desktop)
         style.combine(ThemeRuntime.palette.id)

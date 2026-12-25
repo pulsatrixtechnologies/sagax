@@ -8,6 +8,7 @@ import { mailIsCalendarInvite } from "../../shared/direct-triggers.ts";
 import { listedRoutine } from "../routines/routine-lookup.ts";
 import { normalizePhone } from "../../shared/allowed-recipients.ts";
 import { personLanguageCode } from "../people/person-words.ts";
+import { unprovenSourceOf } from "../messages/written-by.ts";
 import { personActive } from "../index-leaves/botMailOwner.ts";
 import { createBotInboundMailReadRoutes } from "../routes/bot-inbound-mail.ts";
 import { BOT_MAIL_ASSERTION_ACTORS, botmailEvent, botmailTaggedPrompt, createBotInboundMailRoute, senderDomain } from "./bot-inbound-mail.ts";
@@ -100,7 +101,7 @@ const inboundMail = createBotInboundMailRoute({
     const run = host().routines!.enqueueWebhook({
       webhookId,
       webhookName: routine.name,
-      prompt: botmailTaggedPrompt(routine.prompt, event, now, dedupeKey),
+      prompt: botmailTaggedPrompt(routine.prompt, event, now, dedupeKey), own: routine.prompt,
       botId: routine.botId,
       runOn: routine.runOn,
       deliveryId: dedupeKey,
@@ -140,7 +141,7 @@ const inboundMail = createBotInboundMailRoute({
 /** The bot's words after a line of the person's, as one text: its own text
  * replies only (no tool row, no other bot's line). */
 const smsConversation = new SmsConversation({
-  send: async ({ person, sub, botId, text, label, via }) => {
+  send: async ({ person, sub, botId, from, text, label, via, proven }) => {
     const bot = host().store.bot(botId);
     if (!bot) return { ok: false, error: "no such bot" };
     const directoryName = host().personDisplayName(host().principals.byId(person)) || "";
@@ -151,7 +152,8 @@ const smsConversation = new SmsConversation({
     const threadId = host().conversationOrStart(bot, person);
     if (!threadId) return { ok: false, error: "no conversation" };
     if (host().store.isConfidentialThread(threadId)) return { ok: false, error: "confidential conversation" };
-    const sent = await host().performAsMember(member, { method: "POST", path: `/api/bots/${encodeURIComponent(botId)}/messages`, body: { text, threadId, typed: true } });
+    const sent = await host().performAsMember(member, { method: "POST", path: `/api/bots/${encodeURIComponent(botId)}/messages`, // a proven person wrote it; a line known by the number shown alone never says so (server/messages/written-by.ts)
+      body: { text, threadId, ...(proven ? { typed: true } : { unproven: via, unprovenBy: unprovenSourceOf(from, via) }) } });
     if (sent.status >= 300) return { ok: false, error: String((sent.body as { error?: unknown })?.error ?? `refused (${sent.status})`) };
     const message = (sent.body as { message?: { id?: unknown; sender?: { id?: unknown; name?: unknown } } })?.message;
     const messageId = message?.id;
@@ -198,7 +200,7 @@ const publicReception = new PublicReceptionTurns({
   start: async ({ botId, threadId, person, prompt, settled }) => {
     let refused = false;
     await host().startTurn(botId, prompt, {
-      threadId, cardContinuation: true, speaker: { origin: "person", principalId: person },
+      threadId, cardContinuation: true, provenance: "unproven", speaker: { origin: "person", principalId: person },
       onDispatchError: () => { refused = true; },
       onTurnSettled: settled,
     });
@@ -234,7 +236,7 @@ const inboundTelephony = createBotInboundTelephonyRoute({
   },
   owner: (id) => host().botMailOwner(id),
   triggers: (botId) => host().webhooks.list().filter((hook) => hook.enabled && hook.botId === botId && hook.source?.type === "telephony").map((hook) => hook.id),
-  ingest: (id, event, key) => host().webhooks.ingest(id, event, key),
+  ingest: (id, event, key, delivery) => host().webhooks.ingest(id, event, key, delivery),
   callResult: (input) => {
     const outcome = host().outbound.callResult(input);
     // a finished call's commitments wait for the next capture (lot 4); a
@@ -263,6 +265,7 @@ const inboundTelephony = createBotInboundTelephonyRoute({
     text: input.text,
     label: input.label,
     via: input.via,
+    proven: input.proven,
   }),
   // #2194: allowlisted SMS contact persona + owner notices in the unified chat.
   allowlistedContact: (ownerPrincipalId, from) => {

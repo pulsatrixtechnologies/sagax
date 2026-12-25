@@ -1013,6 +1013,38 @@ describe("live companion endpoint refresh", () => {
   });
 });
 
+describe("completing a pairing made without the credential key", () => {
+  const snapshot = async (key: string | null, device: { id?: string } | null) => {
+    const server = createServer(createProxyHandler({
+      harnessPort: 1,
+      authenticate: (token) => token === TOKEN && device ? { ...device, cloudDesktopAccess: false, browserControlAccess: false } : null,
+      redeem: () => ({ error: "not used" }),
+      serverName: () => "Test computer",
+      secretPublicKey: () => key,
+    }));
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const { port } = server.address() as { port: number };
+      const res = await fetch(`http://127.0.0.1:${port}/api/companion/endpoints`, { headers: { authorization: `Bearer ${TOKEN}` } });
+      return { status: res.status, body: await res.json() as { secureEntry?: unknown } };
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  };
+
+  it("tells an authenticated phone its own identity here and the computer's public key", async () => {
+    const answer = await snapshot("public-point", { id: "phone-1" });
+    expect(answer).toMatchObject({ status: 200, body: { secureEntry: { deviceId: "phone-1", publicKey: "public-point" } } });
+  });
+
+  it("offers nothing to a stranger, nor on a computer that could not open what a phone seals", async () => {
+    const stranger = await snapshot("public-point", null);
+    expect(stranger.status).toBe(401);
+    expect(stranger.body.secureEntry).toBeUndefined();
+    expect((await snapshot(null, { id: "phone-1" })).body.secureEntry).toBeUndefined();
+  });
+});
+
 // The whole loop, with the real registry rather than a stub: open a pairing
 // window on the control surface, redeem its QR credential the way the phone
 // does, and

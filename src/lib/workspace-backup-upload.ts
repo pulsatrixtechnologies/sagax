@@ -1,6 +1,6 @@
 // A backup file sent to the server in parts, and checked there by a job this page asks after: no request stays open for
 // as long as a multi-GB file takes (server/backup/workspace-backup-transfer.ts says what cuts one that does).
-import type { WorkspaceBackupPreviewStatus, WorkspaceBackupSummary } from "../../shared/workspace-backup";
+import type { WorkspaceBackupExportStatus, WorkspaceBackupPreviewStatus, WorkspaceBackupSummary } from "../../shared/workspace-backup.ts";
 
 /**
  * A random v4 UUID. `crypto.randomUUID` exists only in secure contexts (https
@@ -136,6 +136,38 @@ export async function previewUploadedBackup(uploadId: string, password: string, 
     }
     await wait(POLL_MS);
   }
+}
+
+/** A full backup made by the server as a job asked after, so waiting for writes in progress times out no request.
+ * Giving up (`signal`) tells the server to drop it. */
+export async function followBackupExport(input: { password: string; clientState: Record<string, string> }, { api, signal, wait = pause, now = Date.now }: BackupTransferOptions): Promise<{ id: string; filename: string }> {
+  const path = `/api/workspace-backup/export-jobs/${randomUuid()}`;
+  const cancel = () => {
+    try { void Promise.resolve(api(path, { method: "DELETE", timeoutMs: 30_000, keepalive: true })).catch(() => {}); } catch {}
+  };
+  signal?.addEventListener("abort", cancel, { once: true });
+  let started = false, lostSince: number | null = null;
+  try {
+    for (;;) {
+      signal?.throwIfAborted();
+      try {
+        // A first ask whose answer was lost is sent again: the server answers for the same job.
+        const job = await api<WorkspaceBackupExportStatus>(path, started ? { timeoutMs: 30_000, signal }
+          : { method: "POST", body: JSON.stringify(input), timeoutMs: PART_TIMEOUT_MS, signal });
+        started = true;
+        lostSince = null;
+        if (job.state === "ready") return { id: job.id, filename: job.filename };
+        if (job.state === "failed") throw Object.assign(new Error(job.error), { failed: job });
+        if (job.state !== "waiting" && job.state !== "running") throw Object.assign(new Error("Invalid backup export status."), { failed: true });
+      } catch (cause) {
+        signal?.throwIfAborted();
+        if ((cause as { failed?: unknown }).failed || !passing(cause)) throw cause;
+        lostSince ??= now();
+        if (now() - lostSince >= UNANSWERED_MS) { cancel(); throw cause; }
+      }
+      await wait(POLL_MS);
+    }
+  } finally { signal?.removeEventListener("abort", cancel); }
 }
 
 function pause(ms: number): Promise<void> {

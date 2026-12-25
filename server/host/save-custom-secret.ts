@@ -38,6 +38,9 @@ export interface SaveCustomSecretDeps {
 export interface SaveCustomSecretInput {
   value?: unknown;
   itemId?: string;
+  /** The paired phone's sealed submission this value was opened from. Kept on
+   * the card with the value, so an exact retry of it is answered as saved. */
+  phoneOperationId?: string;
 }
 
 export type SaveCustomSecretResult = { status: number; body: Record<string, unknown> };
@@ -48,7 +51,7 @@ export function createSaveCustomSecret(deps: SaveCustomSecretDeps) {
     if (!message?.secret) return { status: 404, body: { error: "no such credential request" } };
     const secret = message.secret;
     if (!isCustomSecret(secret)) return { status: 400, body: { error: "this card saves a key in Settings" } };
-    if (deps.phoneSubmissionInFlight(threadId, message.id, secret.requestKey)) {
+    if (!input.phoneOperationId && deps.phoneSubmissionInFlight(threadId, message.id, secret.requestKey)) {
       return { status: 409, body: { error: "this secret is currently being saved from a phone" } };
     }
     if (secret.dismissed) return { status: 409, body: { error: "this request was declined" } };
@@ -89,7 +92,10 @@ export function createSaveCustomSecret(deps: SaveCustomSecretDeps) {
         deps.keepInVault({ principal: vault, botId, threadId, label: secret.label, value });
         keptInVault = true;
       }
-      deps.keepCardSecret({ botId, threadId, messageId: message.id, secret, value });
+      deps.keepCardSecret({
+        botId, threadId, messageId: message.id, value,
+        secret: input.phoneOperationId ? { ...secret, phoneOperationId: input.phoneOperationId } : secret,
+      });
     } catch (error) {
       deps.warn(`secret card: could not keep a secret: ${error instanceof Error ? error.message : String(error)}`);
       return { status: 500, body: { error: keptInVault

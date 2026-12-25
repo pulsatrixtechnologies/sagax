@@ -14,6 +14,7 @@ import { useAdvancedMode } from "@/lib/interface-mode";
 import { simpleHidesSettingsSection } from "@/lib/interface-visibility";
 import { applySettingsSearch, clearSettingsSearch, settingsSearchLabels } from "@/lib/settings-search";
 import { requestSettingsCard, takeRequestedSettingsCard } from "@/components/SettingsPrimitives";
+import { runAfterSettingsLeave } from "@/lib/settings-leave-guard";
 import { type AppSettingsSection } from "@/state/store";
 import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { useRetroSkin } from "../RetroChromeHost";
@@ -50,7 +51,11 @@ export function useSettingsModal() {
   const paneRef = useRef<HTMLDivElement>(null);
   const [searchLabels, setSearchLabels] = useState<string[]>([]);
   // Closing fades the dialog out, then goes back out of Settings (#2791).
-  const closeSettings = () => navigate(() => dispatch({ type: "toggleAppSettings", open: false }), "back", "page", dialogRef.current);
+  // An editor inside Settings holding an unsaved draft asks first (#9970).
+  const confirmLeave = useCallback((leave: () => void) => {
+    runAfterSettingsLeave(leave);
+  }, []);
+  const closeSettings = () => confirmLeave(() => navigate(() => dispatch({ type: "toggleAppSettings", open: false }), "back", "page", dialogRef.current));
   const openAbout = useCallback(() => {
     dispatch({ type: "toggleAppSettings", open: false });
     requestAbout();
@@ -158,16 +163,18 @@ export function useSettingsModal() {
   // A sub-page this viewer may not see draws its page instead.
   const subPage = subPageId && resolved?.section === section && (!resolved.gate || allowed(resolved.gate)) ? resolved : null;
   const closeSubPage = useCallback(() => {
-    const from = subPageId;
-    dispatch({ type: "toggleAppSettings", open: true, section });
-    // Back where the person left: the row that opened the page.
-    if (from && typeof requestAnimationFrame === "function") {
-      requestAnimationFrame(() => {
-        const row = [...document.querySelectorAll<HTMLElement>("[data-settings-card]")].find((node) => node.dataset.settingsCard === from);
-        row?.querySelector<HTMLElement>("button")?.focus();
-      });
-    }
-  }, [dispatch, section, subPageId]);
+    confirmLeave(() => {
+      const from = subPageId;
+      dispatch({ type: "toggleAppSettings", open: true, section });
+      // Back where the person left: the row that opened the page.
+      if (from && typeof requestAnimationFrame === "function") {
+        requestAnimationFrame(() => {
+          const row = [...document.querySelectorAll<HTMLElement>("[data-settings-card]")].find((node) => node.dataset.settingsCard === from);
+          row?.querySelector<HTMLElement>("button")?.focus();
+        });
+      }
+    });
+  }, [dispatch, section, subPageId, confirmLeave]);
   const nextVisibleSection = visibleSections.some((entry) => entry.id === section) ? undefined : visibleSections[0]?.id;
 
   useEffect(() => {
@@ -175,6 +182,7 @@ export function useSettingsModal() {
   }, [q]);
 
   // Searching shows the matching sections, not the page that was open.
+  // The search box asks before it sets a query while a draft is open.
   useEffect(() => {
     if (q && subPage) dispatch({ type: "toggleAppSettings", open: true, section });
   }, [q, subPage, section, dispatch]);
@@ -234,7 +242,7 @@ export function useSettingsModal() {
       if (event.target instanceof Element && event.target.closest("[data-dialog-layer]")) return;
       if (event.key === "Escape") {
         event.preventDefault();
-        navigate(() => dispatch({ type: "toggleAppSettings", open: false }), "back", "page", dialogRef.current);
+        confirmLeave(() => navigate(() => dispatch({ type: "toggleAppSettings", open: false }), "back", "page", dialogRef.current));
         return;
       }
       if (event.key !== "Tab" || !dialog) return;
@@ -280,6 +288,7 @@ export function useSettingsModal() {
     paneRef,
     searchLabels,
     closeSettings,
+    confirmLeave,
     openAbout,
     query,
     setQuery,

@@ -62,6 +62,36 @@ export function isRuleRequestAction(value: unknown): value is RuleRequestAction 
   return (RULE_REQUEST_ACTIONS as readonly string[]).includes(String(value));
 }
 
+/** The rule a card offers, in the pieces the interface names in its own
+ * language (#10168). The server's English copy stays on the wire for the
+ * other clients and the decision log; the card reads these. */
+export function ruleRequestParts(rule: RuleRequestCardData): {
+  action: RuleRequestAction;
+  /** the rule is about every bot of the person, or the one bot named */
+  allBots: boolean;
+  scopeBotName: string;
+  sentence: string;
+  behavior: CustomRuleBehavior;
+  reason: string;
+  /** a change keeps the rule it replaces, to show both */
+  beforeWhen?: string;
+} {
+  const operation = rule.operation;
+  return {
+    action: operation.action,
+    allBots: rule.scopeBotId === null,
+    scopeBotName: rule.scopeBotName,
+    sentence: rule.sentence,
+    behavior: operation.action === "add"
+      ? operation.behavior
+      : operation.action === "change"
+        ? (operation.changes.behavior ?? operation.before.behavior)
+        : operation.before.behavior,
+    reason: rule.reason,
+    ...(operation.action === "change" ? { beforeWhen: operation.before.when } : {}),
+  };
+}
+
 const BEHAVIOR_LABEL: Record<CustomRuleBehavior, string> = {
   allow: "Allow automatically",
   ask: "Ask first",

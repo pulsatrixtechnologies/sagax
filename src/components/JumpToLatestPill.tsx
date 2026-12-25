@@ -1,14 +1,49 @@
 // "Jump to latest": one tap back to the end of a transcript read in
 // scrollback. Drawn over the transcript above the composer, so it steps
 // aside from any chip marked `data-jump-pill-avoid` (the stacked
-// "N conversations with ..." chip): beside it when there is room, hidden
-// while it would cover it. Shared by bot chats and rooms.
+// "N conversations with ..." chip) and from the controls of a card that
+// waits for the person (#10155): beside them when there is room, hidden
+// while it would cover one, or when a lifted card leaves it no room under
+// the conversation header. Under the composer dock (z-[3]), so a menu, a
+// sheet or a card the dock opens passes in front of it. Shared by bot
+// chats and rooms.
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { ArrowDown } from "lucide-react";
 import { t } from "@/lib/i18n";
 import { CTA_DEFAULT } from "@/lib/voice-cta";
 import { cn } from "@/lib/cn";
 import { placeJumpPill, type JumpPillPlace } from "@/lib/jump-pill-place";
+import { useInterfaceLayout } from "@/lib/interface-layout";
+import { usePiecePosition } from "./ui-customize/UiCustomizeMode";
+
+/** How far from the pane's side the button sits when Customize puts it there (left-4, right-4). */
+const HOME_INSET = 16;
+
+const PENDING_CARD = ':is([data-inline-approval], [data-ask-card="pending"], [data-proposal-card])';
+const AVOID = `[data-jump-pill-avoid], ${PENDING_CARD} :is(button, input, select, textarea, a, label, summary)`;
+
+/** How far from the pane's bottom the pill must rest to stay above what the
+ * composer dock, drawn over it, paints above its own measured height: a
+ * floating approval (lifted over the lines it would cut) and the backdrop
+ * band over a pinned card. 0 when neither is there. */
+function clearOfDock(pane: Element): number {
+  const floor = pane.getBoundingClientRect().bottom;
+  const approval = pane.querySelector("[data-approval-fallback]");
+  const pinned = pane.querySelector("[data-pinned-waiting]")?.closest("[data-composer-waiting-overlay]");
+  return Math.max(
+    0,
+    approval ? floor - approval.getBoundingClientRect().top + 16 : 0,
+    pinned ? floor - pinned.getBoundingClientRect().top + (parseFloat(getComputedStyle(pinned, "::before").height) || 0) : 0,
+  );
+}
+
+/** The lowest the conversation header reaches over the pane, or the pane's
+ * own top: above that line the pill can be neither seen nor clicked. */
+function ceilingOf(pane: Element): number {
+  let header: Element | null = null;
+  for (let node: Element | null = pane; node && !header; node = node.parentElement) header = node.querySelector("[data-chat-header-bar]");
+  return Math.max(pane.getBoundingClientRect().top, header?.getBoundingClientRect().bottom ?? 0);
+}
 
 export function JumpToLatestPill({
   onClick,
@@ -24,7 +59,12 @@ export function JumpToLatestPill({
   scrollRef: RefObject<HTMLElement | null>;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
+  // Grok Bot (#9901): a neutral round button, where Customize put it
+  const round = useInterfaceLayout().jumpToLatest === "round";
+  const chosen = usePiecePosition("jumpLatest");
+  const home = round ? chosen : "center";
   const [place, setPlace] = useState<JumpPillPlace>({ mode: "center" });
+  const [floor, setFloor] = useState(0);
 
   useLayoutEffect(() => {
     let frame = 0;
@@ -33,17 +73,27 @@ export function JumpToLatestPill({
       const pill = ref.current;
       const scroller = scrollRef.current;
       if (!pill || !scroller) return;
-      const chips = scroller.querySelectorAll<HTMLElement>("[data-jump-pill-avoid]");
+      const pane = pill.offsetParent;
+      const lift = pane ? Math.round(clearOfDock(pane)) : 0;
+      setFloor(lift);
+      // a short pane: the dock reaches so high that the pill would leave the
+      // view while staying focusable
+      if (pane && lift > bottom && pane.getBoundingClientRect().bottom - lift - pill.offsetHeight < ceilingOf(pane)) {
+        setPlace((current) => current.mode === "hidden" ? current : { mode: "hidden" });
+        return;
+      }
+      const chips = scroller.querySelectorAll<HTMLElement>(AVOID);
       if (!chips.length) {
         setPlace((current) => current.mode === "center" ? current : { mode: "center" });
         return;
       }
-      const pane = pill.offsetParent;
       if (!(pane instanceof HTMLElement)) return;
       const paneBox = pane.getBoundingClientRect();
       const box = pill.getBoundingClientRect();
       const width = pill.offsetWidth || box.width;
-      const left = paneBox.left + paneBox.width / 2 - width / 2;
+      const left = home === "start" ? paneBox.left + HOME_INSET
+        : home === "end" ? paneBox.right - HOME_INSET - width
+          : paneBox.left + paneBox.width / 2 - width / 2;
       const view = scroller.getBoundingClientRect();
       const obstacles = [...chips]
         .map((node) => node.getBoundingClientRect())
@@ -67,15 +117,20 @@ export function JumpToLatestPill({
     scroller?.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule);
     const mutations = typeof MutationObserver === "function" && scroller ? new MutationObserver(schedule) : null;
-    if (mutations && scroller) mutations.observe(scroller, { childList: true, subtree: true });
+    // the pane, not the transcript alone: the dock's floating cards are
+    // beside it, and grow by an inline style
+    if (mutations && scroller) {
+      mutations.observe(ref.current?.offsetParent ?? scroller, { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["style"] });
+    }
     return () => {
       if (frame) window.cancelAnimationFrame(frame);
       scroller?.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
       mutations?.disconnect();
     };
-  }, [scrollRef, bottom]);
+  }, [scrollRef, bottom, floor, home]);
 
+  if (home === "hidden") return null;
   return (
     <button
       ref={ref}
@@ -85,17 +140,18 @@ export function JumpToLatestPill({
       data-jump-pill={place.mode}
       aria-hidden={place.mode === "hidden" || undefined}
       tabIndex={place.mode === "hidden" ? -1 : undefined}
+      title={round ? t("chat.jumpToLatest") : undefined}
       className={cn(
-        "animate-pop-in absolute z-10 flex items-center gap-1.5 rounded-full border border-hairline/40 px-3 py-1.5 text-[12.5px] shadow-lg",
-        room
-          ? `${CTA_DEFAULT} active:brightness-95`
-          : "jump-pill-bot",
-        place.mode === "beside" ? "" : "left-1/2 -translate-x-1/2",
+        "animate-pop-in absolute z-[2] flex items-center rounded-full border",
+        round
+          ? "size-8 touch:size-11 justify-center border-hairline bg-raised text-ink shadow-md hover:bg-raised-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+          : cn("gap-1.5 border-hairline/40 px-3 py-1.5 text-[12.5px] shadow-lg", room ? `${CTA_DEFAULT} active:brightness-95` : "jump-pill-bot"),
+        place.mode === "beside" ? "" : home === "start" ? "left-4" : home === "end" ? "right-4" : "left-1/2 -translate-x-1/2",
         place.mode === "hidden" && "invisible",
       )}
-      style={{ bottom, ...(place.mode === "beside" ? { left: place.left } : {}) }}
+      style={{ bottom: Math.max(bottom, floor), ...(place.mode === "beside" ? { left: place.left } : {}) }}
     >
-      <ArrowDown size={13} /> {t("chat.jumpToLatest")}
+      {round ? <ArrowDown size={16} aria-hidden="true" /> : <><ArrowDown size={13} /> {t("chat.jumpToLatest")}</>}
     </button>
   );
 }

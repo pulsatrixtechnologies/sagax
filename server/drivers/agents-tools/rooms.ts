@@ -67,7 +67,14 @@ export const DEF_MESSAGE_PERSON = {
     },
   };
 
-export const ROOMS_TOOL_NAMES: ReadonlySet<string> = new Set(['list_rooms', 'post_to_room', 'rename_thread', 'message_user', 'message_person'] as const);
+export const DEF_LIST_ORG_MEMBERS = {
+    name: "list_org_members",
+    description:
+      "List organization members the directory shows (name, login, email, role, teams). Bots: list_bots.",
+    inputSchema: { type: "object", additionalProperties: false, properties: {} },
+  };
+
+export const ROOMS_TOOL_NAMES: ReadonlySet<string> = new Set(['list_rooms', 'post_to_room', 'rename_thread', 'message_user', 'message_person', 'list_org_members'] as const);
 
 export const DEF_RENAME_THREAD = {
     name: "rename_thread",
@@ -82,6 +89,20 @@ export const DEF_RENAME_THREAD = {
       required: ["title"],
     },
   };
+
+/** One person of list_org_members, on one line whatever their name holds. */
+function orgMemberLine(person: Json): string {
+  const word = (value: unknown) => String(value ?? "").replace(/\s+/g, " ").trim();
+  const teams = (Array.isArray(person.teams) ? person.teams.filter(jsonRecord) : [])
+    .map((team) => `${word(team.name)}${team.manager === true ? " (manager)" : ""}`);
+  const facts = [
+    person.service === true ? "service account" : word(person.role),
+    person.you === true ? "the person you are talking with" : "",
+    person.label ? `labelled ${word(person.label)}` : "",
+    person.disabled === true ? "account disabled" : "",
+  ].filter(Boolean).join(", ");
+  return `- ${word(person.name)} (${[person.login, person.email].map(word).filter(Boolean).join(", ")}): ${facts}${teams.length ? `; teams: ${teams.join(", ")}` : ""}`;
+}
 
 /** Handle a tool of this family, or return null when the name is not ours. */
 export async function callRoomsTool(name: string, args: Json, context: ToolCallContext): Promise<ToolCallResult | null> {
@@ -111,6 +132,14 @@ export async function callRoomsTool(name: string, args: Json, context: ToolCallC
     return {
       text: `Rooms you can post into:\n${lines.join("\n")}\n\nUse post_to_room with one of these ids. A post adds one message to the room; it does not start anyone's turn, so nobody replies to it automatically.${blocked}`,
     };
+  }
+  if (name === "list_org_members") {
+    const query = new URLSearchParams({ fromBotId: BOT_ID, fromThreadId: THREAD_ID });
+    const r = await api(`/api/internal/org-members?${query.toString()}`);
+    if (r.error) return { text: String(r.error), isError: true };
+    const people = Array.isArray(r.people) ? r.people.filter(jsonRecord) : [];
+    if (!people.length) return { text: "The organization's directory lists nobody right now." };
+    return { text: `People of the organization (${people.length}):\n${people.map(orgMemberLine).join("\n")}` };
   }
   if (name === "post_to_room") {
     const groupId = String(args.group_id ?? "").trim();

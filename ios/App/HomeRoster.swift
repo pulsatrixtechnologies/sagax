@@ -88,6 +88,15 @@ enum HomeMetrics {
 
     static var font12: Font { Theme.font(12) }
     static var name: Font { Theme.font(14, .medium) }
+
+    /// The rows' text at the system's text size (1 at the default, where
+    /// every measured value above holds).
+    static func scale(_ size: DynamicTypeSize) -> CGFloat { ChatTextScale.of(size, most: 1.9) }
+
+    /// What a row grows by when its three lines do, so they never clip.
+    static func rowGrowth(_ scale: CGFloat) -> CGFloat {
+        max(0, (nameLine + roleLine + previewLine) * (scale - 1))
+    }
     static var chevron: Color { Theme.parity(Color(hex: 0x3C3C3D), Theme.chevron) }
 }
 
@@ -191,7 +200,7 @@ struct HomeAccountButton: View {
     }
 
     private var displayName: String {
-        session.account?.name ?? session.account?.email ?? session.connection?.name ?? "You"
+        session.account?.name ?? session.account?.email ?? session.connection?.name ?? String(localized: "You")
     }
 }
 
@@ -211,6 +220,16 @@ struct HomePinnedCell: View {
 
     private var overflow: CGFloat { max(0, (mascot - HomeMetrics.pinnedMascot) / 2) }
     private var isLead: Bool { mascot > HomeMetrics.pinnedMascot }
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var scale: CGFloat { HomeMetrics.scale(typeSize) }
+    private var showsUnread: Bool { chat.unread && !chat.busy }
+
+    private var unreadDot: some View {
+        Circle()
+            .fill(Theme.unreadDot)
+            .frame(width: HomeMetrics.unreadDot, height: HomeMetrics.unreadDot)
+            .accessibilityLabel(Text("Unread"))
+    }
 
     @EnvironmentObject private var session: Session
     @ObservedObject private var people = PeopleDirectory.shared
@@ -249,32 +268,33 @@ struct HomePinnedCell: View {
                 // the quiet name
                 let lines = isLead ? HomeChatRow.nameAndRole(chat, name: people.name(chat, session: session)) : (name: people.name(chat, session: session), role: nil)
                 VStack(spacing: 1) {
-                    Text(verbatim: lines.name)
-                        .font(.system(size: isLead ? 13 : 11.65))
-                        .foregroundStyle(isLead ? Theme.textPrimary : Theme.textSecondaryHome)
-                        .lineLimit(1)
+                    HStack(spacing: HomeMetrics.unreadGap) {
+                        // the lead's dot is against its name, and the same
+                        // room before it keeps the name under the mascot
+                        if isLead, showsUnread { Color.clear.frame(width: HomeMetrics.unreadDot, height: 0) }
+                        Text(verbatim: lines.name)
+                            .font(.system(size: (isLead ? 13 : 11.65) * scale))
+                            .foregroundStyle(isLead ? Theme.textPrimary : Theme.textSecondaryHome)
+                            .lineLimit(1)
+                        if isLead, showsUnread { unreadDot }
+                    }
                     if let role = lines.role {
                         Text(verbatim: role)
-                            .font(.system(size: 11))
+                            .font(.system(size: 11 * scale))
                             .foregroundStyle(Theme.textSecondaryHome)
                             .lineLimit(1)
                     }
                 }
                 .frame(maxWidth: isLead ? HomeMetrics.leadLabelMax : nil)
                 .fixedSize(horizontal: !isLead, vertical: false)
-                if chat.unread && !chat.busy {
-                    Circle()
-                        .fill(Theme.unreadDot)
-                        .frame(width: HomeMetrics.unreadDot, height: HomeMetrics.unreadDot)
-                        .accessibilityLabel(Text("Unread"))
-                }
+                if !isLead, showsUnread { unreadDot }
             }
             .padding(.top, HomeMetrics.pinnedLabelGap)
             .padding(.horizontal, 6)
             Spacer(minLength: 0)
         }
         .padding(.top, overflow)
-        .frame(width: isLead ? HomeMetrics.leadLabelMax + 12 : HomeMetrics.pinnedColumn, height: HomeMetrics.pinnedRowHeight + overflow, alignment: .top)
+        .frame(width: isLead ? HomeMetrics.leadLabelMax + 12 : HomeMetrics.pinnedColumn, height: HomeMetrics.pinnedRowHeight + overflow + max(0, 28 * (scale - 1)), alignment: .top)
         .contentShape(Rectangle())
     }
 }
@@ -327,15 +347,17 @@ struct HomeSectionHeader: View {
     let title: String
     let collapsed: Bool
     let toggle: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
+        let scale = HomeMetrics.scale(typeSize)
         Button {
             Haptics.selection()
             withAnimation(.snappy(duration: 0.22)) { toggle() }
         } label: {
             HStack(spacing: 9) {
                 Text(verbatim: title)
-                    .font(.system(size: 12.33))
+                    .font(.system(size: 12.33 * scale))
                     .foregroundStyle(Theme.textSecondaryHome)
                     .lineLimit(1)
                 Image(systemName: "chevron.down")
@@ -344,10 +366,10 @@ struct HomeSectionHeader: View {
                     .rotationEffect(.degrees(collapsed ? -90 : 0))
                 Spacer(minLength: 0)
             }
-            .frame(height: 14.32)
+            .frame(height: 14.32 * scale)
             .padding(.top, HomeMetrics.sectionHeaderTextTop)
             .padding(.leading, HomeMetrics.sectionLeading)
-            .frame(height: HomeMetrics.sectionHeaderHeight, alignment: .top)
+            .frame(height: HomeMetrics.sectionHeaderHeight + 14.32 * (scale - 1), alignment: .top)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -381,6 +403,10 @@ struct HomeChatRow: View {
     @ObservedObject private var prefs = SidebarPrefsModel.shared
 
     struct Selection: Equatable { var selected: Bool }
+
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var scale: CGFloat { HomeMetrics.scale(typeSize) }
+    private var rowHeight: CGFloat { HomeMetrics.rowHeight + HomeMetrics.rowGrowth(scale) }
 
     @EnvironmentObject private var session: Session
     @ObservedObject private var people = PeopleDirectory.shared
@@ -421,28 +447,28 @@ struct HomeChatRow: View {
                     SharerBadge(sharer: sharer, avatarSize: HomeMetrics.rowMascotDrawn)
                 }
             }
-            .padding(.top, (HomeMetrics.rowHeight - HomeMetrics.rowMascot) / 2)
+            .padding(.top, (rowHeight - HomeMetrics.rowMascot) / 2)
             .padding(.leading, HomeMetrics.rowLeading)
 
             VStack(alignment: .leading, spacing: 0) {
-                nameLine.frame(height: HomeMetrics.nameLine)
+                nameLine.frame(height: HomeMetrics.nameLine * scale)
                 if let roleText {
                     // the role on its own line under the name (the owner 2026-11-06)
                     Text(verbatim: roleText)
-                        .font(HomeMetrics.font12)
+                        .font(Theme.font(12 * scale))
                         .foregroundStyle(Theme.textSecondaryHome)
                         .lineLimit(1)
-                        .frame(height: HomeMetrics.roleLine)
+                        .frame(height: HomeMetrics.roleLine * scale)
                         .padding(.top, HomeMetrics.roleGap)
                 }
-                previewLine.frame(height: HomeMetrics.previewLine)
+                previewLine.frame(height: HomeMetrics.previewLine * scale)
                     .padding(.top, HomeMetrics.previewGap)
             }
             .padding(.top, roleText == nil ? HomeMetrics.nameTop : HomeMetrics.nameTopWithRole)
             .padding(.leading, HomeMetrics.textColumn - HomeMetrics.rowLeading - HomeMetrics.rowMascot)
             .padding(.trailing, HomeMetrics.rowTrailing)
         }
-        .frame(maxWidth: .infinity, minHeight: HomeMetrics.rowHeight, maxHeight: HomeMetrics.rowHeight, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: rowHeight, maxHeight: rowHeight, alignment: .topLeading)
         .background(selection?.selected == true ? Color.accentColor.opacity(0.12) : Color.clear)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
@@ -470,7 +496,7 @@ struct HomeChatRow: View {
         HStack(spacing: 7.5) {
             // the name alone: the role sits on its own line below
             Text(verbatim: people.name(chat, session: session))
-                .font(HomeMetrics.name)
+                .font(Theme.font(14 * scale, .medium))
                 .foregroundStyle(Theme.textPrimary)
                 .lineLimit(1)
                 .layoutPriority(2)
@@ -499,7 +525,7 @@ struct HomeChatRow: View {
                     .accessibilityLabel(Text("Working"))
             } else if !stamp.isEmpty {
                 Text(verbatim: stamp)
-                    .font(Theme.Font.time)
+                    .font(Theme.font(11.5 * scale))
                     .foregroundStyle(Theme.textTertiary)
             }
         }
@@ -516,7 +542,7 @@ struct HomeChatRow: View {
                     .padding(.trailing, HomeMetrics.previewIconGap)
             }
             Text(verbatim: previewText)
-                .font(Theme.Font.preview)
+                .font(Theme.font(12.5 * scale))
                 .foregroundStyle(Theme.textSecondaryHome)
                 .lineLimit(1)
             Spacer(minLength: 8)
@@ -602,17 +628,18 @@ enum HomeApp: String, CaseIterable {
 }
 
 /// The apps button at the bottom leading corner (reference app's grid with a
-/// +): it opens `HomeAppsMenu`, the places the account menu lists, then
-/// Templates, Connect apps and Updates.
+/// +): the system's pull-down menu, growing from the button, with the places
+/// the account menu lists, then Templates, Connections and Updates.
 struct HomeAppsButton: View {
     @Environment(\.themePalette) var themePalette
     @EnvironmentObject private var session: Session
-    let open: () -> Void
+    let openProfile: () -> Void
+    let select: (AccountMenuItem) -> Void
+    let openApp: (HomeApp) -> Void
 
     var body: some View {
-        Button {
-            Haptics.selection()
-            open()
+        Menu {
+            HomeAppsMenuItems(openProfile: openProfile, select: select, openApp: openApp)
         } label: {
             AppsGridGlyph()
                 .frame(width: 20, height: 20)
@@ -620,9 +647,13 @@ struct HomeAppsButton: View {
                 .frame(width: HomeMetrics.bottomControl, height: HomeMetrics.bottomControl)
                 .contentShape(Circle())
         }
+        // top to bottom as written: the button sits at the bottom, so the
+        // app places end up under the thumb
+        .menuOrder(.fixed)
         .buttonStyle(.plain)
         .themeGlass(Circle())
         .chatGlassRim(Circle())
+        .simultaneousGesture(TapGesture().onEnded { Haptics.selection() })
         .overlay(alignment: .topTrailing) {
             if !session.state.updates.isEmpty {
                 Circle()
@@ -638,155 +669,42 @@ struct HomeAppsButton: View {
     }
 }
 
-/// What the apps button opens (#4041): an opaque card over a dimmed home,
-/// growing up from the button, so nothing of the list reads through it and
-/// the bottom bar stays whole under the dim. My profile and the account
-/// menu's groups above, then Templates, Connect apps (the desktop's Connect
-/// Apps, #4103) and Updates nearest the button. A long list scrolls inside
-/// the card.
-struct HomeAppsMenu: View {
+/// The apps menu (#4041): My profile and the account menu's groups above,
+/// then Templates, Connect apps (the desktop's Connect Apps, #4103) and
+/// Updates nearest the button.
+struct HomeAppsMenuItems: View {
     let openProfile: () -> Void
-    @Environment(\.themePalette) var themePalette
-    @EnvironmentObject private var session: Session
     let select: (AccountMenuItem) -> Void
     let openApp: (HomeApp) -> Void
-    let dismiss: () -> Void
-
-    static let width: CGFloat = 268
-    static let row: CGFloat = 44
+    @EnvironmentObject private var session: Session
 
     var body: some View {
-        HomeMenuCard(
-            alignment: .bottomLeading,
-            cornerRadius: 24,
-            // above the apps button, which stays in its place under the dim
-            insets: EdgeInsets(top: 8, leading: HomeMetrics.bottomInset - 8, bottom: HomeMetrics.bottomControl + 14, trailing: 0),
-            scale: 0.6,
-            id: "home-apps",
-            dismiss: dismiss
-        ) {
-            ViewThatFits(in: .vertical) {
-                entries
-                ScrollView { entries }
-            }
-            .frame(width: Self.width)
-        }
-    }
-
-    private var entries: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // My profile (#6129, #6476): the photo and the name open it
-            AccountMenuHeader {
-                dismiss()
-                openProfile()
-            }
-            .buttonStyle(.plain)
-            .foregroundStyle(HomeMenuStyle.ink)
-            .padding(.horizontal, 14)
-            HomeMenuDivider()
-            // the order the system menu showed from this button: the first
-            // entry nearest the button, so the groups read bottom up
-            let groups = HomeAccountMenuItems.groups(session: session).reversed().map { Array($0.reversed()) }
-            ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
-                if index > 0 { HomeMenuDivider() }
+        // My profile (#6129, #6476): the photo and the name open it
+        Section { AccountMenuHeader(openProfile: openProfile) }
+        // the first entry nearest the button, so the groups read bottom up
+        let groups = HomeAccountMenuItems.groups(session: session).reversed().map { Array($0.reversed()) }
+        ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
+            Section {
                 ForEach(group, id: \.self) { item in
                     row(HomeAccountMenuItems.title(item), symbol: HomeAccountMenuItems.symbol(item), id: "account-menu.\(item.rawValue)") { select(item) }
                 }
             }
-            if !groups.isEmpty { HomeMenuDivider() }
+        }
+        Section {
             row(String(localized: "Templates"), symbol: "square.on.square", id: "home-apps.templates") { openApp(.templates) }
             row(String(localized: "Connections"), symbol: "puzzlepiece.extension", id: "home-apps.connectApps") { openApp(.connectApps) }
             let count = session.state.updates.count
-            row(count > 0 ? String(localized: "Updates (\(count))") : String(localized: "Updates"), symbol: "tray", id: "home-apps.updates") {
+            row(count > 0 ? String(localized: "Updates (\(count))") : String(localized: "updates.inbox", defaultValue: "Updates"), symbol: "tray", id: "home-apps.updates") {
                 openApp(.updates)
             }
         }
-        .padding(.vertical, 8)
     }
 
     private func row(_ title: String, symbol: String, id: String, action: @escaping () -> Void) -> some View {
-        Button {
-            dismiss()
-            action()
-        } label: {
-            HStack(spacing: 14) {
-                Image(systemName: symbol)
-                    .font(.system(size: 17, weight: .regular))
-                    .frame(width: 24)
-                Text(verbatim: title)
-                    .font(Theme.Font.body)
-                    .lineLimit(1)
-                Spacer(minLength: 0)
-            }
-            .foregroundStyle(HomeMenuStyle.ink)
-            .padding(.horizontal, 20)
-            .frame(height: Self.row)
-            .contentShape(Rectangle())
+        Button(action: action) {
+            Label(title, systemImage: symbol)
         }
-        .buttonStyle(.plain)
         .accessibilityIdentifier(id)
-    }
-}
-
-/// The colours both home menus draw with (#4066).
-enum HomeMenuStyle {
-    static var surface: Color { Theme.parity(Color(hex: 0x323232), Theme.menuGlass) }
-    static var ink: Color { Theme.parity(Color(hex: 0xF9F9F9), Theme.textPrimary) }
-}
-
-/// The hairline between two groups of a home menu.
-struct HomeMenuDivider: View {
-    @Environment(\.themePalette) var themePalette
-
-    var body: some View {
-        Rectangle()
-            .fill(HomeMenuStyle.ink.opacity(0.14))
-            .frame(height: 0.5)
-            .padding(.horizontal, 20)
-            .frame(height: 9)
-    }
-}
-
-/// The one card both home menus open in (#4041, #4066): an opaque card over
-/// a dimmed home, so nothing of the list reads through it. A tap on the
-/// dim closes it.
-struct HomeMenuCard<Content: View>: View {
-    @Environment(\.themePalette) var themePalette
-    let alignment: Alignment
-    let cornerRadius: CGFloat
-    let insets: EdgeInsets
-    /// How small the card grows from, toward its button.
-    let scale: CGFloat
-    let id: String
-    let dismiss: () -> Void
-    @ViewBuilder let content: Content
-
-    private var anchor: UnitPoint { alignment == .bottomLeading ? .bottomLeading : .topTrailing }
-
-    var body: some View {
-        ZStack(alignment: alignment) {
-            // the home under the card, dimmed so it never reads through
-            Theme.dim
-                .ignoresSafeArea()
-                .contentShape(Rectangle())
-                .onTapGesture(perform: dismiss)
-                .accessibilityElement()
-                .accessibilityLabel(Text("Close"))
-                .accessibilityAddTraits(.isButton)
-                .accessibilityAction { dismiss() }
-                .accessibilityIdentifier("\(id).dismiss")
-            content
-                .background(HomeMenuStyle.surface, in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).strokeBorder(Theme.hairline, lineWidth: 0.5))
-                .shadow(color: .black.opacity(0.35), radius: 24, y: 10)
-                .padding(insets)
-                .transition(.scale(scale: scale, anchor: anchor).combined(with: .opacity))
-                .accessibilityElement(children: .contain)
-                .accessibilityAddTraits(.isModal)
-                .accessibilityIdentifier("\(id)-menu")
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
-        .accessibilityAction(.escape) { dismiss() }
     }
 }
 
@@ -811,78 +729,5 @@ struct AppsGridGlyph: View {
             context.stroke(plus, with: .foreground, style: stroke)
         }
         .accessibilityHidden(true)
-    }
-}
-
-// MARK: - "+" popover
-
-/// The card that grows out of the "+" button: New, the desktop's compose-to
-/// picker (Create new Bot, Create group chat, then every bot and the
-/// organization's people), 14 pt rows on a 35.8 pt pitch with about 10 pt
-/// of padding. The same opaque card over the dimmed home as the apps menu
-/// (#4066): the list never reads through it. A long list scrolls inside.
-struct HomePlusMenu: View {
-    @Environment(\.themePalette) var themePalette
-    let groups: [[NewMenuItem]]
-    let title: (NewMenuItem) -> String
-    let select: (NewMenuItem) -> Void
-    /// How far down the card opens, under the "+" button.
-    var topInset: CGFloat = 0
-    let dismiss: () -> Void
-
-    private static let row: CGFloat = 35.83
-    private static let divider: CGFloat = 9
-
-    private var contentHeight: CGFloat {
-        let rows = CGFloat(groups.reduce(0) { $0 + $1.count })
-        let dividers = CGFloat(max(0, groups.count - 1))
-        return rows * Self.row + dividers * Self.divider + 10.08 + 9.59
-    }
-
-    var body: some View {
-        HomeMenuCard(
-            alignment: .topTrailing,
-            cornerRadius: Theme.continuous(31.5),
-            insets: EdgeInsets(top: topInset, leading: 0, bottom: 0, trailing: 7.7),
-            scale: 0.4,
-            id: "home-plus",
-            dismiss: dismiss
-        ) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    ForEach(Array(groups.enumerated()), id: \.offset) { index, group in
-                        if index > 0 { HomeMenuDivider() }
-                        ForEach(group, id: \.self) { entry in
-                            item(Text(verbatim: title(entry))) { select(entry) }
-                                .accessibilityIdentifier(NewMenuLabels.identifier(entry))
-                        }
-                    }
-                }
-                // item centres 28 and 63.8 pt down (reference 18, measured on
-                // the text)
-                .padding(.top, 10.08)
-                .padding(.bottom, 9.59)
-            }
-            .scrollDisabled(contentHeight <= 440)
-            .frame(width: 250.67, height: min(contentHeight, 440), alignment: .topLeading)
-        }
-    }
-
-    private func item(_ title: Text, action: @escaping () -> Void) -> some View {
-        Button {
-            Haptics.selection()
-            action()
-        } label: {
-            title
-                .font(Theme.Font.body)
-                .foregroundStyle(HomeMenuStyle.ink)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, 28.4)
-                .padding(.trailing, 18)
-                .frame(height: 35.83)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
     }
 }

@@ -15,6 +15,7 @@ import type { ReachChannel, ReachOutbound } from "./channel.ts";
 import { composeReachText } from "./channel.ts";
 import { CARD_REMINDER_AFTER_MS, ReachMe, type ReachAuditRow, type ReachCard, type ReachRespondBody } from "./service.ts";
 import { createReachCodeStore, createReachMeStore } from "./store.ts";
+import { routineWithoutSecretsLine } from "../routines/routine-origin.ts";
 import { SignalLedger, signalLedgerDirStorage } from "../proactive/signal-ledger.ts";
 
 const dirs: string[] = [];
@@ -23,7 +24,7 @@ afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: tru
 const CARD: ReachCard = { threadId: "t1", requestId: "r1", botId: "b1", botName: "Nimbus", kind: "approval", title: "Run a command?", line: "npm test", confidential: false, needsKey: false };
 const PUSH: PushMessage = { kind: "approval", personId: "pr_a", title: "Nimbus", body: "Run a command?", threadId: "t1", botId: "b1", requestId: "r1", prompt: "approval", at: 1 };
 
-function setup(settings: ReachMeSettings | null, options: { card?: ReachCard | null; respondStatus?: number; now?: number; quiet?: QuietHours | null; channels?: LevelChannels; signals?: SignalLedger; dir?: string; ledger?: (now: () => number) => SignalLedger; cards?: Map<string, ReachCard>; timeZone?: string; refuse?: Array<"sms" | "telegram" | "teams"> } = {}) {
+function setup(settings: ReachMeSettings | null, options: { card?: ReachCard | null; respondStatus?: number; respondBody?: Record<string, unknown>; now?: number; quiet?: QuietHours | null; channels?: LevelChannels; signals?: SignalLedger; dir?: string; ledger?: (now: () => number) => SignalLedger; cards?: Map<string, ReachCard>; timeZone?: string; refuse?: Array<"sms" | "telegram" | "teams"> } = {}) {
   const dir = options.dir ?? mkdtempSync(join(tmpdir(), "sagax-reach-"));
   if (!options.dir) dirs.push(dir);
   let now = options.now ?? Date.parse("2026-10-26T13:00:00Z");
@@ -50,7 +51,7 @@ function setup(settings: ReachMeSettings | null, options: { card?: ReachCard | n
     answerer: () => "pr_a",
     respond: async (person, _card, body, via) => {
       responses.push({ person, body, channel: via });
-      return { status: options.respondStatus ?? 200, body: {} };
+      return { status: options.respondStatus ?? 200, body: options.respondBody ?? {} };
     },
     push: (message) => pushed.push(message),
     language: () => "fr",
@@ -224,6 +225,27 @@ describe("Reach me: back", () => {
     expect(responses).toEqual([{ person: "pr_a", body: { behavior: "allow" }, channel: "sms" }]);
     expect(codes.forCard("t1", "r1")).toBeUndefined();
     expect(audit.at(-1)).toMatchObject({ action: "answered", outcome: "allowed", channel: "sms" });
+  });
+
+  it("what the answer has to say goes back once, by the channel the person answered from", async () => {
+    const { reach, sent, pushed, code, audit } = await raised(SMS_AND_TELEGRAM, { respondBody: { ok: true, notice: "Open the app for the rest." } });
+    const before = sent.length;
+    expect(await reach.handleReply({ channel: "sms", person: "pr_a", from: "+15145550123", text: `${code} oui` })).toEqual({ handled: true, outcome: "allowed" });
+    await reach.drain();
+    expect(sent.slice(before).map((row) => row.channel)).toEqual(["sms"]);
+    expect(composeReachText(sent.at(-1)!.out)).toBe("Nimbus : Open the app for the rest.");
+    expect(audit.at(-1)).toMatchObject({ action: "sent", channel: "sms" });
+    await reach.handleReply({ channel: "sms", person: "pr_a", from: "+15145550123", text: `${code} oui` });
+    await reach.drain();
+    expect(sent.length).toBe(before + 1);
+    expect(pushed).toEqual([]);
+  });
+
+  it("the line about a routine created without the saved logins reads whole, in both languages", () => {
+    for (const language of ["en", "fr"] as const) {
+      const line = routineWithoutSecretsLine(language);
+      expect(composeReachText({ person: "pr_a", botId: "b1", botName: "Nimbus", code: "N1", kind: "notice", title: line, line: "", confidential: false, needsKey: false, language })).toBe(`Nimbus : ${line}`);
+    }
   });
 
   it("never any text from that number: another number, another channel, another code", async () => {

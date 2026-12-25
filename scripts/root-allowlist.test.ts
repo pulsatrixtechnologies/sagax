@@ -22,6 +22,7 @@ export const ROOT_ALLOWLIST = [
   ".oxlintrc.json",
   "AGENTS.md",
   "CLA.md",
+  "CLAUDE.md",
   "CODE_OF_CONDUCT.md",
   "CONTRIBUTING.md",
   "Dockerfile",

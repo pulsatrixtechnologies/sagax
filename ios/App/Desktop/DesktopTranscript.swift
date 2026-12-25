@@ -16,8 +16,16 @@ private struct DesktopWideCapKey: EnvironmentKey {
     static let defaultValue: CGFloat? = nil
 }
 
-private struct DesktopMessageActionsKey: EnvironmentKey {
-    static let defaultValue: DesktopMessageActions? = nil
+/// One value for the whole row: each `.environment` around a row's content nests
+/// the layout of everything under it one level deeper, and the main thread's stack
+/// is short of room when a chat opens (`scripts/check-ios-chat-stack.sh`).
+struct MessageRowContext {
+    var hoverActions: DesktopMessageActions?
+    var pressed: PressedMessage?
+}
+
+struct MessageRowContextKey: EnvironmentKey {
+    static let defaultValue = MessageRowContext()
 }
 
 extension EnvironmentValues {
@@ -34,11 +42,17 @@ extension EnvironmentValues {
         set { self[DesktopWideCapKey.self] = newValue }
     }
 
-    /// The hover row of the message being drawn (set by MessageRow on iPad).
-    var desktopMessageActions: DesktopMessageActions? {
-        get { self[DesktopMessageActionsKey.self] }
-        set { self[DesktopMessageActionsKey.self] = newValue }
+    /// What a row says to the blocks it draws, in one write (see MessageRowContext).
+    var messageRow: MessageRowContext {
+        get { self[MessageRowContextKey.self] }
+        set { self[MessageRowContextKey.self] = newValue }
     }
+
+    /// The hover row of the message being drawn (set by MessageRow on iPad).
+    var desktopMessageActions: DesktopMessageActions? { messageRow.hoverActions }
+
+    /// The message a button in the transcript is on.
+    var pressedMessage: PressedMessage? { messageRow.pressed }
 }
 
 /// The transcript's numbers: 15/22 text (`CHAT_BUBBLE_TEXT_CLASS`,
@@ -169,12 +183,12 @@ struct DesktopChatTopFade: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Rectangle().fill(ground).frame(height: 56)
+            // up behind the status bar too
+            Rectangle().fill(ground).frame(height: 56).background(ground, ignoresSafeAreaEdges: .top)
             LinearGradient(colors: [ground, ground.opacity(0)], startPoint: .top, endPoint: .bottom)
                 .frame(height: 24)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .ignoresSafeArea(edges: .top)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -863,10 +877,10 @@ struct DesktopRiskChip: View {
     }
 }
 
-/// PendingApproval.tsx (2026-10-20): one short line of what runs on an
-/// inset row (`rounded-lg bg-inset px-2.5 py-1.5 text-[12px]`), a 13 pt
-/// chevron turned right while folded; open, the whole text on its block and
-/// the technical details under it, already open.
+/// What runs, written whole on its block (long text scrolls, it is never
+/// cut); under it "Details" on an inset row (`rounded-lg bg-inset px-2.5
+/// py-1.5 text-[12px]`), a 13 pt chevron turned right while folded; open,
+/// the technical details, already open.
 struct DesktopApprovalFold: View {
     let text: String?
     let card: OptionCard
@@ -875,21 +889,13 @@ struct DesktopApprovalFold: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if let text { DesktopApprovalBlock(text: text, size: 12, theme: theme, saysMore: true).padding(.top, -2) }
             Button { withAnimation(.easeOut(duration: 0.15)) { open.toggle() } } label: {
                 HStack(spacing: 6) {
                     DesktopLucideGlyph(paths: DesktopLucide.chevronDown, size: 13)
                         .rotationEffect(.degrees(open ? 0 : -90))
                         .foregroundStyle(theme.inkSecondary)
-                    if let text, !open {
-                        Text(verbatim: text.split(whereSeparator: \.isWhitespace).joined(separator: " "))
-                            .font(.system(size: 12, design: .monospaced))
-                            .tracking(DesktopChatMetrics.monoTracking(12))
-                            .foregroundStyle(theme.ink)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    } else {
-                        Text("Details").font(theme.font(12)).foregroundStyle(theme.inkSecondary)
-                    }
+                    Text("Details").font(theme.font(12)).foregroundStyle(theme.inkSecondary)
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 10)
@@ -900,10 +906,9 @@ struct DesktopApprovalFold: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Approval details to review"))
-            .accessibilityValue(text.map { Text(verbatim: $0) } ?? Text(verbatim: ""))
             .accessibilityIdentifier("approval-dock-fold")
+            .padding(.top, text == nil ? 0 : 6)
             if open {
-                if let text { DesktopApprovalBlock(text: text, size: 12, theme: theme).padding(.top, -2) }
                 if card.tool?.isEmpty == false { DesktopTechnicalDetails(card: card, theme: theme, defaultOpen: true) }
             }
         }
@@ -918,26 +923,36 @@ struct DesktopApprovalBlock: View {
     let size: CGFloat
     let theme: DesktopTheme
     var maxHeight: CGFloat = 160
+    /// Say under a long text that it goes on (the closed card of what runs).
+    var saysMore = false
 
     var body: some View {
-        let font = UIFont.monospacedSystemFont(ofSize: size, weight: .regular)
-        ScrollView(.vertical) {
-            Text(verbatim: text)
-                .font(.system(size: size, design: .monospaced))
-                .tracking(DesktopChatMetrics.monoTracking(size))
-                .lineSpacing(max(0, size * 1.625 - font.lineHeight))
-                .foregroundStyle(theme.ink)
-                .textSelection(.enabled)
-                .padding(.vertical, max(0, size * 1.625 - font.lineHeight) / 2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityIdentifier("approval-dock-detail")
+        Group {
+            if saysMore {
+                ApprovalTextScroll(maxHeight: maxHeight, ink: theme.inkSecondary) { words }
+            } else {
+                ScrollView(.vertical) { words }
+                    .frame(maxHeight: maxHeight)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
-        .frame(maxHeight: maxHeight)
-        .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(theme.inset, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
         .padding(.top, 8)
+    }
+
+    private var words: some View {
+        let leading = max(0, size * 1.625 - UIFont.monospacedSystemFont(ofSize: size, weight: .regular).lineHeight)
+        return Text(verbatim: text)
+            .font(.system(size: size, design: .monospaced))
+            .tracking(DesktopChatMetrics.monoTracking(size))
+            .lineSpacing(leading)
+            .foregroundStyle(theme.ink)
+            .textSelection(.enabled)
+            .padding(.vertical, leading / 2)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityIdentifier("approval-dock-detail")
     }
 }
 

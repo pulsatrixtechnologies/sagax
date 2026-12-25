@@ -191,6 +191,8 @@ function askApproval(server: string, tool: string, args: unknown): Promise<{ beh
     const ask: GateAsk = {
       t: "ask", id: randomUUID(), token: APPROVAL_TOKEN, server, tool,
       summary: gateArgsSummary(args), review: gateArgsSummary(args, 2000),
+      // under what the server reads of one line; a longer call is asked with no arguments told
+      ...(JSON.stringify(args ?? {}).length < 500_000 ? { args: args ?? {} } : {}),
     };
     approvalWaiting.set(ask.id, resolve);
     conn.write(`${JSON.stringify(ask)}\n`);

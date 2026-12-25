@@ -13,6 +13,8 @@
 // shared/desktop-appearance.test.ts keeps them equal.
 
 import { parseCustomTint } from "../src/lib/custom-tint.ts";
+import { MAX_PREFERENCE_VALUE } from "./user-preferences.ts";
+import { VOICE_MODE_STORAGE_KEY } from "./voice-mode.ts";
 
 export const DESKTOP_APPEARANCE_PATH = "/api/me/appearance";
 
@@ -54,7 +56,10 @@ export const APPEARANCE_FONT_IDS = ["skin", "system", "inter", "poppins", "serif
 // `sagax.hdMascots.v1` ("on" | "off", absent is on; src/lib/hd-mascots-preference.ts):
 // Settings > Appearance > Mascots > HD mascots, so the phone's switch and the
 // desktop's follow each other on a personal computer as on an organization server.
-export const DESKTOP_APPEARANCE_KEYS = ["omb-skin", "omb-skin-mode", "omb-skin-tint", "omb-skin-depth", "omb-skin-texture", "omb-font", "omb.retro98.on", "omb.retro98.unlocked", "sagax.hdMascots.v1"] as const;
+// `omb.voiceMode.v1` (shared/voice-mode.ts): who speaks and who listens. A
+// personal computer keeps it in the desktop's own page, so the phone never
+// knew the provider chosen there and called on Auto (#10208).
+export const DESKTOP_APPEARANCE_KEYS = ["omb-skin", "omb-skin-mode", "omb-skin-tint", "omb-skin-depth", "omb-skin-texture", "omb-font", "omb.retro98.on", "omb.retro98.unlocked", "sagax.hdMascots.v1", VOICE_MODE_STORAGE_KEY] as const;
 
 export type DesktopAppearanceKey = (typeof DESKTOP_APPEARANCE_KEYS)[number];
 export type DesktopAppearance = Partial<Record<DesktopAppearanceKey, string>>;
@@ -63,6 +68,15 @@ const SKINS: ReadonlySet<string> = new Set([...APPEARANCE_SKIN_IDS, ...APPEARANC
 const FONTS: ReadonlySet<string> = new Set(APPEARANCE_FONT_IDS);
 const TINTS: ReadonlySet<string> = new Set(APPEARANCE_TINT_IDS);
 const TEXTURES: ReadonlySet<string> = new Set(APPEARANCE_TEXTURE_IDS);
+
+function jsonObject(value: string): boolean {
+  try {
+    const parsed: unknown = JSON.parse(value);
+    return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed);
+  } catch {
+    return false;
+  }
+}
 
 function validValue(key: DesktopAppearanceKey, value: unknown): value is string {
   if (typeof value !== "string") return false;
@@ -73,6 +87,7 @@ function validValue(key: DesktopAppearanceKey, value: unknown): value is string 
   if (key === "omb-skin-depth") return value === "full";
   if (key === "omb-skin-texture") return TEXTURES.has(value);
   if (key === "sagax.hdMascots.v1") return value === "on" || value === "off";
+  if (key === VOICE_MODE_STORAGE_KEY) return value.length <= MAX_PREFERENCE_VALUE && jsonObject(value);
   return value === "1";
 }
 

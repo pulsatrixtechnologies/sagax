@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
-// The Inspector and Activity panels follow the app's one live stream. They
-// open no stream of their own: runtime events reach them from the stream the
-// store already holds, and a gap the stream could not replay reloads them.
+// The Inspector follows the app's one live stream. It opens no stream of its
+// own: runtime events reach it from the stream the store already holds, and a
+// gap the stream could not replay reloads it.
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
@@ -15,7 +15,6 @@ vi.mock("./DesktopCapabilities", async (importOriginal) => ({
 }));
 
 const { InspectorPanel } = await import("./InspectorPanel");
-const { ActivityPanel } = await import("./ActivityPanel");
 const { BotEditorStore, initialState } = await import("@/state/store");
 const { publishLiveFrame, publishMissedFrames } = await import("@/lib/live-events");
 
@@ -43,7 +42,7 @@ const missed = () => publishMissedFrames();
 const fetched: string[] = [];
 let root: Root;
 const settle = async () => { for (let i = 0; i < 5; i++) await new Promise((resolve) => setTimeout(resolve, 0)); };
-async function mount(panel: typeof InspectorPanel | typeof ActivityPanel) {
+async function mount(panel: typeof InspectorPanel) {
   const state: AppState = { ...initialState, bots: [bot], selectedId: bot.id };
   const value = { state, dispatch: vi.fn(), flushBotPatches: async () => null, refreshInstances: async () => {}, refreshModels: async () => {} };
   const container = document.createElement("div");
@@ -91,25 +90,5 @@ describe("Inspector on the app's live stream", () => {
     missed();
     await settle();
     expect(fetched).toEqual(["/api/threads/thread/events?limit=400", "/api/threads/thread/events?limit=400"]);
-  });
-});
-
-describe("Activity on the app's live stream", () => {
-  it("reloads when one of the bot's turns settles, with no stream of its own", async () => {
-    await mount(ActivityPanel);
-    expect(fetched).toEqual(["/api/bots/bot/activity?limit=300"]);
-    frame(runtime("e3", { type: "turn.completed", ok: true }, "other-thread"));
-    frame(runtime("e4", { type: "turn.completed", ok: true }));
-    await new Promise((resolve) => setTimeout(resolve, 450));
-    await settle();
-    expect(fetched).toEqual(["/api/bots/bot/activity?limit=300", "/api/bots/bot/activity?limit=300"]);
-    expect(opened).not.toHaveBeenCalled();
-  });
-
-  it("reloads when the stream missed frames it could not replay", async () => {
-    await mount(ActivityPanel);
-    missed();
-    await settle();
-    expect(fetched).toHaveLength(2);
   });
 });

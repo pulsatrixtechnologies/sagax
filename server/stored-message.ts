@@ -1,11 +1,12 @@
 import type { RunStatusNote } from "../shared/person-attention.ts";
 import type { RoutineRunCardData } from "../shared/routine-run.ts";
 import type { LimitFailoverLine } from "../shared/limit-failover.ts";
+import type { MessageRole } from "../shared/outside-line.ts";
 
 /** One stored message, as the dependencies hand it over. */
 export interface StoredMessage {
   id: string;
-  role: string;
+  role: MessageRole;
   kind?: string;
   text?: string;
   at: number;

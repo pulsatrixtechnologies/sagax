@@ -236,6 +236,7 @@ export function createUsageTray({
   platform = process.platform,
   appName = "Sagax",
   appIcon,
+  menuBarMark,
   onClick = () => {},
   requestFigures = () => {},
   displayScale = () => 1,
@@ -260,7 +261,15 @@ export function createUsageTray({
   const image = (values) => {
     if (botMode) {
       const art = botIcon && nativeImage.createFromDataURL(botIcon);
-      return faceImage(nativeImage, art && !art.isEmpty() ? art : appIcon(), platform, scaleNow());
+      const drawn = art && !art.isEmpty() ? art : null;
+      // The app icon is a tile: as a template it would be a box with the mark
+      // inside (#10044). With no face yet the menu bar wears the mark alone.
+      if (!drawn && platform === "darwin") {
+        const mark = menuBarMark();
+        mark.setTemplateImage(true);
+        return mark;
+      }
+      return faceImage(nativeImage, drawn ?? appIcon(), platform, scaleNow());
     }
     if (platform === "win32") {
       // Electron's Windows tray builds its icon from the image's 1x bitmap

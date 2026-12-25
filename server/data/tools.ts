@@ -9,7 +9,6 @@
 import { existsSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { homedir } from "node:os";
 import { basename, dirname, extname, isAbsolute, join, resolve, sep } from "node:path";
 import type { ValidateFunction } from "ajv";
 
@@ -26,6 +25,7 @@ import {
 } from "../../shared/data-surface.ts";
 import { compileToolSchema, schemaProblems } from "../mcp/mcp-schema-validator.ts";
 import { downloadGuarded } from "./download.ts";
+import { localPath, refuseSecretSelection, refuseSecretSource, REMOTE_SOURCE } from "./secret-source.ts";
 import type { DataSheetStore } from "./sheet.ts";
 import { materialiseTableCard } from "./table-card.ts";
 import { atExportPath } from "./export-path.ts";
@@ -467,6 +467,9 @@ export interface LoadPlan {
   stem: string;
   /** A relation expression (`read_csv(…)`) for file-like sources. */
   reader?: string;
+  /** For a folder or a glob: the patterns `reader` resolves, so the files
+   * they select are known before any is read (refuseSecretSelection). */
+  patterns?: string[];
   extensions?: DataExtension[];
   /** For databases: ATTACH options and which tables to snapshot. */
   attach?: { type: "postgres" | "mysql" | "sqlite"; connection: string; table?: string };
@@ -552,6 +555,8 @@ export function planLoad(input: LoadInput, confinedRoots: readonly string[] | nu
   const { source } = input;
   if (confinedRoots) confinedSourceCheck(source, input.kind ?? "auto", confinedRoots);
   const kind = input.kind ?? "auto";
+  const database = kind === "postgres" || kind === "mysql" || (kind === "auto" && /^(postgres(ql)?|mysql):\/\//i.test(source));
+  if (!database) refuseSecretSource(source);
   const warnings: string[] = [];
   const gsheet = /^https?:\/\/docs\.google\.com\/spreadsheets\/d\/([A-Za-z0-9_-]+)/.exec(source);
   if (kind === "gsheet" || (kind === "auto" && gsheet)) {
@@ -562,12 +567,11 @@ export function planLoad(input: LoadInput, confinedRoots: readonly string[] | nu
     if (confinedRoots) return [{ kind: "gsheet", source: stripCredentials(source), stem: input.name ?? "sheet", download: { url: exportUrl, reader: "csv", suffix: ".csv" }, warnings }];
     return [{ kind: "gsheet", source: stripCredentials(source), stem: input.name ?? "sheet", reader: `read_csv(${quoteLiteral(exportUrl)}${csvOptions(input.options)})`, extensions: ["httpfs"], warnings }];
   }
-  const database = /^(postgres(ql)?|mysql):\/\//i.exec(source);
-  if (kind === "postgres" || kind === "mysql" || (kind === "auto" && database)) {
+  if (database) {
     const type = kind === "mysql" || /^mysql/i.test(source) ? "mysql" : "postgres";
     return [{ kind: type, source: stripCredentials(source), stem: input.name ?? type, attach: { type, connection: source, table: input.sheet }, warnings }];
   }
-  if (/^(https?|s3|gs|az|azure|r2|hf):\/\//i.test(source) || kind === "url") {
+  if (REMOTE_SOURCE.test(source) || kind === "url") {
     const pathname = (() => { try { return new URL(source).pathname; } catch { return source; } })();
     const reader = readerFor(extensionOf(pathname), kind === "url" ? undefined : kind);
     if (!reader || reader === "sqlite") throw fail("source_unsupported", `No reader for ${extensionOf(pathname) || "a URL without a file extension"}.`, { hint: "Pass kind: csv, tsv, json, parquet or xlsx." });
@@ -581,11 +585,11 @@ export function planLoad(input: LoadInput, confinedRoots: readonly string[] | nu
     if (reader === "xlsx") extensions.push("excel");
     return [{ kind: "url", source: stripCredentials(source), stem: input.name ?? (stemOf(pathname) || "download"), reader: readerExpression(reader, source, input, false), extensions, warnings }];
   }
-  const local = source.startsWith("~/") || source === "~" ? join(homedir(), source.slice(1)) : source;
+  const local = localPath(source);
   if (GLOB_CHARS.test(local) || (kind === "folder" && !existsSync(local))) {
     const reader = readerFor(extensionOf(local), kind === "folder" ? undefined : kind);
     if (!reader || reader === "sqlite" || reader === "xlsx") throw fail("source_unsupported", "A glob needs a file extension DuckDB reads many of: *.csv, *.parquet, *.json.", { hint: "Pass kind: csv, json or parquet with the glob." });
-    return [{ kind: "folder", source: local, stem: input.name ?? (basename(dirname(local)) || "files"), reader: readerExpression(reader, local, input, true), warnings }];
+    return [{ kind: "folder", source: local, stem: input.name ?? (basename(dirname(local)) || "files"), reader: readerExpression(reader, local, input, true), patterns: [local], warnings }];
   }
   let stat;
   try { stat = statSync(local); } catch { throw fail("source_not_found", `${local} does not exist.`); }
@@ -608,7 +612,7 @@ export function planLoad(input: LoadInput, confinedRoots: readonly string[] | nu
       // One case-independent pattern per suffix avoids both missing .CSV on
       // Linux and overlapping .csv/.CSV patterns on case-insensitive filesystems.
       const globs = [...exts].map((ext) => `${folder}/**/*${ext.replace(/[a-z]/g, (letter) => `[${letter}${letter.toUpperCase()}]`)}`);
-      return { kind: "folder" as const, source: local, stem: families.size === 1 ? stem : `${stem}_${reader}`, reader: readerExpression(reader, globs.length === 1 ? globs[0]! : globs, input, true), warnings };
+      return { kind: "folder" as const, source: local, stem: families.size === 1 ? stem : `${stem}_${reader}`, reader: readerExpression(reader, globs.length === 1 ? globs[0]! : globs, input, true), patterns: globs, warnings };
     });
   }
   const reader = readerFor(extensionOf(local), kind);
@@ -659,6 +663,7 @@ export interface LoadOutput { tables: LoadedTable[]; warnings: string[]; elapsed
 export async function loadData(ctx: DataContext, input: LoadInput): Promise<LoadOutput> {
   const started = Date.now();
   const plans = planLoad(input, ctx.confinedRoots?.() ?? null);
+  await refuseSecretSelection(plans.flatMap((plan) => plan.patterns ?? []), (sql) => ctx.database.run(sql, runOptions(ctx)));
   const replace = input.replace !== false;
   const existing = new Set((await ctx.database.listTables()).map((table) => table.name.toLowerCase()));
   const tables: LoadedTable[] = [];

@@ -67,7 +67,7 @@ struct PairingView: View {
             discovery.stop()
         }
         .onValueChange(of: session.pairingInvite) { invite in accept(invite) }
-        .fullScreenCover(isPresented: $showingScanner) {
+        .themedFullScreenCover(isPresented: $showingScanner) {
             PairingScannerSheet { payload in
                 guard let url = URL(string: payload), let invite = PairingInvite.parse(url) else {
                     return "That isn't a Sagax pairing QR code."

@@ -14,6 +14,7 @@ extension CompanionClient {
         var body: [String: Any] = ["requestId": decision.requestId, "behavior": decision.behavior]
         if let message = decision.message { body["message"] = message }
         if let hash = decision.reviewedSha256 { body["reviewedSha256"] = hash }
+        if let shown = decision.shown { body["shown"] = shown }
         if decision.always { body["always"] = true }
         if decision.rememberCommand { body["rememberCommand"] = true }
         if let rule = decision.rule { body["rule"] = rule }

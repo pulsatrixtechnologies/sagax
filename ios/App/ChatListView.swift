@@ -64,9 +64,6 @@ struct ChatListView: View {
     /// The bot row menu's prompts (rename, archive, delete, Primary Bot).
     @StateObject private var botActions = BotRowActions()
     @ObservedObject private var people = PeopleDirectory.shared
-    @State private var showingPlusMenu = false
-    /// The apps button's menu (#4041), an opaque card over a dimmed home.
-    @State private var showingAppsMenu = false
     @State private var showingSearch = false
     /// The "+": the search sheet as New chat (bots and members).
     @State private var showingNewChat = false
@@ -139,7 +136,7 @@ struct ChatListView: View {
                 session.consumePendingWidgetDestination()
                 Task { await openWidgetDestination(destination) }
             }
-            .sheet(item: $openedWidgetRoutine) { routine in
+            .themedSheet(item: $openedWidgetRoutine) { routine in
                 NavigationStack {
                     RoutineDetailView(routine: routine)
                         .environmentObject(session)
@@ -165,30 +162,30 @@ struct ChatListView: View {
             // that normally require a paired computer and a tap.
             .task { await openPreviewRoute() }
 #endif
-            .sheet(isPresented: $showingUpdates) {
+            .themedSheet(isPresented: $showingUpdates) {
                 UpdatesSheet { chat in
                     showingUpdates = false
                     path.append(chat)
                 }
             }
-            .sheet(isPresented: $showingNewSection) {
+            .themedSheet(isPresented: $showingNewSection) {
                 NewSectionSheet()
             }
-            .sheet(isPresented: $showingAutomations) {
+            .themedSheet(isPresented: $showingAutomations) {
                 AutomationsSheet()
             }
-            .sheet(isPresented: $showingTeamMap) {
+            .themedSheet(isPresented: $showingTeamMap) {
                 TeamMapSheet { chat in
                     showingTeamMap = false
                     path.append(chat)
                 }
             }
-            .sheet(isPresented: $showingConnectedApps) {
+            .themedSheet(isPresented: $showingConnectedApps) {
                 // the desktop's Connect apps panel (#203, #218)
                 ConnectAppsPage(initialTab: connectAppsTab)
                     .environmentObject(session)
             }
-            .sheet(isPresented: $showingTemplates) {
+            .themedSheet(isPresented: $showingTemplates) {
                 DesktopTemplatesSheet { showingTemplates = false }
                     .environmentObject(session)
             }
@@ -202,19 +199,19 @@ struct ChatListView: View {
                     showingConnectedApps = true
                 }
             }
-            .fullScreenCover(isPresented: $showingMyProfile) {
+            .themedFullScreenCover(isPresented: $showingMyProfile) {
                 phoneMyProfile
             }
-            .sheet(item: $accountSheet) { sheet in
+            .themedSheet(item: $accountSheet) { sheet in
                 HomeAccountSheetView(sheet: sheet)
                     .environmentObject(session)
             }
-            .sheet(isPresented: $botActions.newServerSection) {
+            .themedSheet(isPresented: $botActions.newServerSection) {
                 NewSectionSheet()
             }
             // the person sheet (RM21), from a room line, a row or a header
             .personSheetPresenter { chat in path.append(chat) }
-            .sheet(item: $managingThreads) { chat in
+            .themedSheet(item: $managingThreads) { chat in
                 if sidebarPrefs.threads.allows(.threadList) {
                     TaskManagerView(chat: chat) { threadId in
                         guard let bot = session.state.bot(forThread: threadId) else { return }
@@ -281,6 +278,10 @@ struct ChatListView: View {
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 0) {
                         if query.isEmpty {
+                            if rosterIsEmpty && session.computerUnanswered {
+                                // in the scroll, so a pull still retries
+                                ComputerUnreachableState().padding(.top, 80)
+                            }
                             rosterSections
                         } else {
                             if !searchHits.isEmpty {
@@ -328,7 +329,7 @@ struct ChatListView: View {
                 }
                 .accessibilityIdentifier("roster-list")
                 .overlay {
-                    if rosterIsEmpty {
+                    if rosterIsEmpty, !query.isEmpty || session.status == .live {
                         EmptyStateView(
                             query.isEmpty ? "No bots yet" : "Nothing matches",
                             systemImage: query.isEmpty ? "bubble.left.and.bubble.right" : "magnifyingglass",
@@ -433,10 +434,10 @@ struct ChatListView: View {
     private var headerSubtitle: String {
         let name = session.connection?.name ?? "Not paired"
         switch session.status {
-        case .live: return "\(name) · connected"
-        case .connecting: return "\(name) · connecting…"
-        case .offline: return "\(name) · offline"
-        case .unauthorized: return "\(name) · unpaired"
+        case .live: return String(localized: "\(name) · connected")
+        case .connecting: return String(localized: "\(name) · connecting…")
+        case .offline: return String(localized: "\(name) · offline")
+        case .unauthorized: return String(localized: "\(name) · unpaired")
         case .unpaired: return "Not paired"
         }
     }
@@ -848,7 +849,7 @@ struct ChatListView: View {
         case .archivedBots: accountSheet = .archivedBots
         case .releaseNotes: accountSheet = .releaseNotes
         case .about: accountSheet = .about
-        case .help: UIApplication.shared.open(SettingsLinks.helpCenter(french: false))
+        case .help: UIApplication.shared.open(SettingsLinks.helpCenter(french: CronDescribe.currentLanguage == .fr))
         }
     }
 
@@ -885,26 +886,6 @@ struct ChatListView: View {
                 await session.openRoutineRunInChat(run)
             } else {
                 showingAutomations = true
-            }
-        }
-    }
-
-    /// New's entries: create, or open a bot's or a person's conversation.
-    private func selectNew(_ item: NewMenuItem) {
-        showingPlusMenu = false
-        switch item {
-        case .createBot:
-            // Lot 7 (2026-11-01): Create New Bot (quick create) first;
-            // Guided / Manual / imports / drafts under Other ways to start.
-            createBotSection = nil
-            showingCreateBot = true
-        case .createGroup:
-            showingNewGroup = true
-        case let .bot(id):
-            if let bot = session.state.bot(id) { openChat(.bot(bot)) }
-        case let .person(id):
-            Task {
-                if let chat = await PeopleDirectory.shared.openConversation(with: id, session: session) { path.append(chat) }
             }
         }
     }
@@ -1206,7 +1187,7 @@ struct UpdatesPill: View {
         }
         .buttonStyle(.plain)
         .glassCapsule()
-        .accessibilityLabel("Updates")
+        .accessibilityLabel(String(localized: "updates.inbox", defaultValue: "Updates"))
         .accessibilityIdentifier("updates-button")
     }
 
@@ -1214,7 +1195,7 @@ struct UpdatesPill: View {
         guard let first = updates.first else { return "Nothing needs you" }
         let rest = updates.count - 1
         if rest == 0 { return first.line.isEmpty ? " " : first.line }
-        return rest == 1 ? "1 more update" : "\(rest) more updates"
+        return rest == 1 ? String(localized: "1 more update") : String(localized: "\(rest) more updates")
     }
 }
 
@@ -1243,6 +1224,36 @@ struct StatusBanner: View {
 
     var body: some View {
         Group {
+            if session.computerUnanswered {
+                // with no list to show, the empty state says it (#10205)
+                if session.hasKeptRoster {
+                    unansweredBanner
+                }
+            } else {
+                statusLine
+            }
+        }
+        .animation(.default, value: session.status)
+        .animation(.default, value: session.computerUnanswered)
+    }
+
+    private var unansweredBanner: some View {
+        HStack(spacing: 10) {
+            Label(ComputerUnreachableState.title, systemImage: "wifi.slash")
+                .foregroundStyle(Theme.parity(Color.orange, Theme.warning))
+            RetryConnectionButton()
+                .fontWeight(.semibold)
+        }
+        .font(.footnote)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .glassCapsule(interactive: false)
+        .padding(.bottom, 8)
+        .accessibilityIdentifier("computer-unreachable-banner")
+    }
+
+    private var statusLine: some View {
+        Group {
             switch session.status {
             case .live, .unpaired:
                 EmptyView()
@@ -1258,10 +1269,9 @@ struct StatusBanner: View {
             case let .offline(reason):
                 banner(reason, systemImage: "wifi.slash", tint: Theme.parity(Color.orange, Theme.warning))
             case .unauthorized:
-                banner("This device was unpaired on the computer.", systemImage: "lock.slash", tint: Theme.parity(Color.red, Theme.danger))
+                banner(String(localized: "This device was unpaired on the computer."), systemImage: "lock.slash", tint: Theme.parity(Color.red, Theme.danger))
             }
         }
-        .animation(.default, value: session.status)
     }
 
     private static func isCalmReconnect(_ reason: String) -> Bool {
@@ -1280,6 +1290,56 @@ struct StatusBanner: View {
     }
 }
 
+extension Session {
+    /// There is a list to keep on screen while the computer does not answer.
+    var hasKeptRoster: Bool { state.bots.contains { $0.hidden != true } || !state.rooms.isEmpty }
+}
+
+/// Retry now instead of at the end of the stream's backoff.
+struct RetryConnectionButton: View {
+    @EnvironmentObject private var session: Session
+    @State private var retrying = false
+
+    var body: some View {
+        Button {
+            retrying = true
+            Task {
+                await session.refresh()
+                retrying = false
+            }
+        } label: {
+            // the label keeps its width under the spinner
+            Text("Retry")
+                .opacity(retrying ? 0 : 1)
+                .overlay { if retrying { ProgressView().controlSize(.small) } }
+                .frame(minWidth: 44, minHeight: 30)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .disabled(retrying)
+        .accessibilityIdentifier("connection-retry")
+    }
+}
+
+/// The home with no list to show because the computer does not answer:
+/// never "No bots yet", which reads as the bots being gone (#10205).
+struct ComputerUnreachableState: View {
+    static var title: String { String(localized: "This computer is offline.") }
+    @EnvironmentObject private var session: Session
+
+    var body: some View {
+        EmptyStateView(
+            title: Self.title,
+            systemImage: "wifi.slash",
+            description: session.unansweredReason.flatMap { $0.isEmpty ? nil : Text(verbatim: $0) }
+        ) {
+            RetryConnectionButton()
+                .font(.body.weight(.semibold))
+        }
+        .accessibilityIdentifier("computer-unreachable")
+    }
+}
+
 struct SearchHitRow: View {
     @Environment(\.themePalette) var themePalette
     let hit: SearchHit
@@ -1293,7 +1353,7 @@ struct SearchHitRow: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack {
-                    Text(hit.name).font(.system(size: 15, weight: .semibold))
+                    Text(verbatim: hit.title).lineLimit(1).font(.system(size: 15, weight: .semibold))
                     if let task = hit.task, !task.isEmpty {
                         Text(task).font(.system(size: 12)).foregroundStyle(Theme.parity(Color.secondary, Theme.textSecondary))
                     }
@@ -1302,7 +1362,7 @@ struct SearchHitRow: View {
                         .font(.system(size: 12))
                         .foregroundStyle(Theme.parity(Color.secondary, Theme.textSecondary))
                 }
-                Text(hit.snippet)
+                Text(hit.plainSnippet)
                     .font(.system(size: 14))
                     .foregroundStyle(Theme.parity(Color.secondary, Theme.textSecondary))
                     .lineLimit(2)
@@ -1382,12 +1442,9 @@ extension ChatListView {
             if ProcessInfo.processInfo.arguments.contains("-parity-bulk-edit") { selection.editing = true }
         }
         .task {
-            // capture only (#4066): the "+" card without the parity server
-            if ProcessInfo.processInfo.arguments.contains("-home-plus-menu-preview") { showingPlusMenu = true }
-            if ProcessInfo.processInfo.arguments.contains("-home-apps-menu-preview") { showingAppsMenu = true }
             if ParityLaunch.current?.iPadScreen == .myProfileBlocks { showingMyProfile = true }
             switch ParityLaunch.current?.screen {
-            case .homePlusMenu?: showingPlusMenu = true
+            case .homePlusMenu?: showingNewChat = true
             case .search?: showingSearch = true
             case .searchTyped?: showingSearch = true
             case .newChat?: showingNewChat = true
@@ -1423,10 +1480,10 @@ extension ChatListView {
     // The home's sub-trees are type-erased: since the parity packages, their
     // concrete SwiftUI type nests deep enough that resolving it at launch
     // overflowed the main thread's stack on iPad (TestFlight build 6).
-    /// A home overlay (Settings, Search, New bot, New group, the + menu)
+    /// A home overlay (Settings, Search, New bot, New group)
     /// covers the home: the bottom chrome steps aside under it.
     private var homeOverlayOpen: Bool {
-        showingSettings || showingSearch || showingNewChat || showingCreateBot || showingNewGroup || showingPlusMenu
+        showingSettings || showingSearch || showingNewChat || showingCreateBot || showingNewGroup
     }
 
     private var standardHome: some View {
@@ -1473,6 +1530,10 @@ extension ChatListView {
                     StatusBanner()
                         .frame(maxWidth: .infinity)
                     if session.isDemo { DemoBanner() }
+                    if rosterIsEmpty && session.computerUnanswered {
+                        // in the scroll, so a pull still retries
+                        ComputerUnreachableState().padding(.top, 80)
+                    }
                     if pinnedChats.isEmpty {
                         Color.clear.frame(height: 12)
                     } else {
@@ -1530,9 +1591,13 @@ extension ChatListView {
                 publishOffscreenUnread()
             }
             .onAppear { scrollProbe.order = homeRowOrder }
-            .topScrollEdgeFade(height: headerClearance)
+            // rows are gone before they reach the photo and the + (they end
+            // 50 pt under the safe area's top), back in full where a banner
+            // or the first row rests
+            .overlay(alignment: .top) { ScrollEdgeGround(solid: 44, tail: 16) }
             .overlay {
-                if rosterIsEmpty {
+                // "none" only once the computer has answered
+                if rosterIsEmpty, session.status == .live {
                     EmptyStateView(
                         "No bots yet",
                         systemImage: "bubble.left.and.bubble.right",
@@ -1601,6 +1666,11 @@ extension ChatListView {
         }
     }
 
+    private static var hasHomeIndicator: Bool {
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.windows.first }.first
+        return (window?.safeAreaInsets.bottom ?? 0) > 0
+    }
+
     /// The bottom bar, as in the reference app: the apps button, then the Search
     /// pill within thumb's reach. With the "Updates button" switch on, the
     /// large Updates pill takes the middle and search shrinks to its circle;
@@ -1611,7 +1681,7 @@ extension ChatListView {
             HomeSelectionBar(model: selection)
         } else {
             HStack(spacing: HomeMetrics.bottomGap) {
-                HomeAppsButton { withAnimation(.spring(response: 0.3, dampingFraction: 0.86)) { showingAppsMenu = true } }
+                HomeAppsButton(openProfile: openMyProfile, select: selectAccount, openApp: openHomeApp)
                 if avatarAtTrailingCorner {
                     if showUpdatesButton { updatesButton.frame(maxWidth: .infinity) } else { Spacer(minLength: 0) }
                     standardChromeTrailing
@@ -1635,8 +1705,9 @@ extension ChatListView {
             .padding(.trailing, HomeMetrics.bottomInset)
             // The reference app sits the row 28 pt off the screen's bottom edge, a
             // little into the home indicator's band
-            .padding(.bottom, avatarAtTrailingCorner ? 8 : 1)
-            .offset(y: avatarAtTrailingCorner ? 0 : 6)
+            // a phone with a Home button has no band to sit into
+            .padding(.bottom, avatarAtTrailingCorner ? 8 : Self.hasHomeIndicator ? 1 : 12)
+            .offset(y: avatarAtTrailingCorner || !Self.hasHomeIndicator ? 0 : 6)
             .bottomBarScrim()
         }
     }
@@ -1978,23 +2049,6 @@ extension ChatListView {
                 }
                 .transition(.move(edge: .bottom))
                 .zIndex(4)
-            }
-            if showingAppsMenu {
-                HomeAppsMenu(openProfile: openMyProfile, select: selectAccount, openApp: openHomeApp) {
-                    withAnimation(.easeOut(duration: 0.18)) { showingAppsMenu = false }
-                }
-                .zIndex(5)
-            }
-            if showingPlusMenu {
-                HomePlusMenu(
-                    groups: NewMenuLabels.groups(session),
-                    title: { NewMenuLabels.title($0, session: session) },
-                    select: selectNew,
-                    topInset: HomeMetrics.headerTop - 6
-                ) {
-                    withAnimation(.easeOut(duration: 0.18)) { showingPlusMenu = false }
-                }
-                .zIndex(5)
             }
         }
         // one spring for the overlay sheets, keyed on which one is open

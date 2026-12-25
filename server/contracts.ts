@@ -233,6 +233,9 @@ export interface SendTurnInput extends Pick<WireBot, "maxReplyActions"> {
    * level for every engine. */
   approvalModeNow?: () => ApprovalMode;
   /** Works for a phone call whose line is asked before each operation (server/voice/call-line-check.ts): nothing that runs one is pre-allowed. */ callLine?: true;
+  /** Answers a line nothing proves the sender of (server/turns/unproven-turn.ts), beside `callLine`: nothing of another
+   * server is pre-allowed either, and a sandbox of the engine's own only reads, so each action is a card in the app. */
+  asksEach?: true;
   /** Fresh owner selection, independent of execution approval and resume state. */
   toolScope?: ToolScope;
   /** A guest drives this turn on an OMB Cloud home: it runs with no shell

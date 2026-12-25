@@ -25,6 +25,7 @@ function fixture() {
   let shadowed = false;
   const folders = vi.fn(() => []);
   const route = createInternalMemoryRoutes({
+    confinedWrites: { carries: () => undefined, waits: () => false, ask: () => { throw new Error("an ordinary turn asks nothing"); } },
     bot: () => ({ id: "demo" }), isPerspicax: () => true, turnSpeaker: () => person,
     skillsLibraryEnabled: () => true, personalSkillsRoot: (id: string) => skills.root(id),
     personalSkillInputs: (_bot: unknown, id: string) => skills.list(id).map(skill => ({ ...skill, shadowed })),

@@ -365,7 +365,7 @@ struct ApprovalReceiptRow: View {
             }
         }
         .frame(maxWidth: desktop != nil ? 840 : .infinity, alignment: .leading)
-        .sheet(item: $detail) { pending in
+        .themedSheet(item: $detail) { pending in
             ApprovalDetailSheet(chat: chat, pending: pending)
         }
     }
@@ -475,9 +475,9 @@ struct PhoneRiskMark: View {
     }
 }
 
-/// The raw detail folded: one inset row with a chevron and what runs on one
-/// line (or "Details"); open, the whole text on its block and the full
-/// request (the tool and its arguments) one tap away.
+/// What runs, written whole on its block (a long text scrolls and says that
+/// it goes on, it is never cut); under it "Details", folded, which holds the
+/// full request (the tool and its arguments).
 struct PhoneApprovalFold: View {
     let text: String?
     let accent: Color
@@ -486,6 +486,21 @@ struct PhoneApprovalFold: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
+            if let text {
+                ApprovalTextScroll(maxHeight: 120, ink: Theme.attentionSecondary) {
+                    Text(text)
+                        .font(Theme.mono(12))
+                        .foregroundStyle(Theme.attentionText)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityIdentifier("approval-dock-detail")
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 8)
+                .background(Theme.inset, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            }
+            // M-20261210-001: what runs is shown whole; a record it names is a chip under it
+            CardRecordRefs(text: text)
             Button {
                 Haptics.selection()
                 withAnimation(.easeOut(duration: 0.15)) { open.toggle() }
@@ -495,17 +510,9 @@ struct PhoneApprovalFold: View {
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(Theme.attentionSecondary)
                         .rotationEffect(.degrees(open ? 0 : -90))
-                    if let text, !open {
-                        Text(verbatim: text.split(whereSeparator: \.isWhitespace).joined(separator: " "))
-                            .font(Theme.mono(12))
-                            .foregroundStyle(Theme.attentionText)
-                            .lineLimit(1)
-                            .truncationMode(.tail)
-                    } else {
-                        Text("Details")
-                            .font(.system(size: 12.5))
-                            .foregroundStyle(Theme.attentionSecondary)
-                    }
+                    Text("Details")
+                        .font(.system(size: 12.5))
+                        .foregroundStyle(Theme.attentionSecondary)
                     Spacer(minLength: 0)
                 }
                 .padding(.horizontal, 10)
@@ -516,26 +523,8 @@ struct PhoneApprovalFold: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Approval details to review"))
-            .accessibilityValue(text.map { Text(verbatim: $0) } ?? Text(verbatim: ""))
             .accessibilityIdentifier("approval-dock-fold")
-            // M-20261210-001: what runs is shown whole; a record it names is a chip under it
-            CardRecordRefs(text: text)
             if open {
-                if let text {
-                    ScrollView(.vertical) {
-                        Text(text)
-                            .font(Theme.mono(12))
-                            .foregroundStyle(Theme.attentionText)
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .accessibilityIdentifier("approval-dock-detail")
-                    }
-                    .frame(maxHeight: 120)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 8)
-                    .background(Theme.inset, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                }
                 Button(action: fullRequest) {
                     Text("See the full request")
                         .font(.system(size: 12.5, weight: .medium))

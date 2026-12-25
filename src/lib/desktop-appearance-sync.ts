@@ -20,6 +20,7 @@ import {
   sameAppearance,
   type DesktopAppearance,
 } from "../../shared/desktop-appearance";
+import { VOICE_MODE_STORAGE_KEY } from "../../shared/voice-mode";
 import { followsSystem } from "./skin-families";
 
 const WATCH_MS = 1_500;
@@ -138,12 +139,13 @@ export async function syncDesktopAppearance(): Promise<void> {
   } catch {
     return;
   }
-  const [{ applySkin, applySkinDepth, applySkinTexture, prefersDarkScheme, resolveStoredSkin, storeSkin }, { isSkinTexture, isStoredTint, rememberChosenSkin, writeSkinAuto }, { applyFont, FONT_IDS }, retro, hd] = await Promise.all([
+  const [{ applySkin, applySkinDepth, applySkinTexture, prefersDarkScheme, resolveStoredSkin, storeSkin }, { isSkinTexture, isStoredTint, rememberChosenSkin, writeSkinAuto }, { applyFont, FONT_IDS }, retro, hd, voice] = await Promise.all([
     import("./skins"),
     import("./skin-families"),
     import("./fonts"),
     import("./retro98"),
     import("./hd-mascots-preference"),
+    import("./voice-mode/settings"),
   ]);
   await startDesktopAppearanceSync({
     fetch: window.fetch.bind(window),
@@ -175,6 +177,9 @@ export async function syncDesktopAppearance(): Promise<void> {
       // HD mascots: only a phone that sends the switch changes it (an older one leaves it as is)
       const hdChoice = next[hd.HD_MASCOTS_KEY];
       if (hdChoice !== undefined && hdChoice !== current[hd.HD_MASCOTS_KEY]) hd.setHdMascotsEnabled(hdChoice !== "off");
+      // the voice the same way: absent from an older phone, never cleared by it
+      const voiceChoice = next[VOICE_MODE_STORAGE_KEY];
+      if (voiceChoice !== undefined && voiceChoice !== current[VOICE_MODE_STORAGE_KEY]) voice.replaceVoiceModeSettings(voiceChoice);
     },
   });
 }

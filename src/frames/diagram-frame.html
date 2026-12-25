@@ -1,0 +1,15 @@
+<!doctype html>
+<!-- Where a Mermaid diagram is laid out (src/lib/diagram-frame.ts), out of
+     sight. Mermaid builds the diagram in the page to measure it, and a message's
+     diagram may name pictures and styles from outside: this page's policy lets
+     none of them load, whatever the diagram type. The drawing goes back to the
+     app as text. -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src data:; connect-src 'self'; base-uri 'none'; form-action 'none'" />
+    <title>Diagram</title>
+    <script type="module" src="./diagram-frame.ts"></script>
+  </head>
+  <body></body>
+</html>

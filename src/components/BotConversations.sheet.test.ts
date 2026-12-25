@@ -14,7 +14,7 @@ vi.mock("@/state/store", async (importOriginal) => ({
 
 import { setLocale } from "@/lib/i18n";
 import { setShowThreads } from "@/lib/thread-preferences";
-import { BotConversationLine } from "./BotConversations";
+import { BotConversationLine, creditedLines } from "./BotConversations";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 // the bot-to-bot line and its sheet exist only with threads on: the unified
@@ -67,6 +67,14 @@ describe("bot-to-bot conversation sheet (#1502)", () => {
     });
     expect(host.querySelector("[data-testid=bot-exchange-error]")).toBeNull();
     expect(host.textContent).toContain("Which database?");
+  });
+
+  it("credits an application's line to it, in its own conversation and beside the person's words (#9826)", () => {
+    const line = { id: "m1", role: "user", kind: "text", text: "Hello", at: 1, aiClient: true, application: "Osprey Desk", sender: { id: "pr_ada", name: "Ada" } } as never;
+    const [there] = creditedLines([line], self, { id: "agent:osprey-desk", name: "Osprey Desk" }, "in");
+    expect(there!.from).toMatchObject({ botId: "agent:osprey-desk", name: "Osprey Desk" });
+    const [here] = creditedLines([line], self, { id: "b2", name: "Quill" }, "in");
+    expect(here!.from).toMatchObject({ botId: "agent:Osprey Desk", name: "Osprey Desk" });
   });
 
   it("draws an outside agent's conversation (2026-10-29) with a neutral icon: its lines are the agent's, the replies the bot's", async () => {

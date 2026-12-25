@@ -7,10 +7,37 @@ import { describe, expect, it, vi } from "vitest";
 
 import { CAP_EVENT_MESSAGE, CAP_HELLO_MESSAGE, CAP_MESSAGE, CAP_READY_MESSAGE, CAP_RESULT_MESSAGE, CAP_TAKEN_MESSAGE, CAP_WAIT_MS, pageCapabilitiesAny, pageCapabilitiesOf, pageCapabilitiesPersonal, pageCapGranted, parsePageCapabilities, type PageCapCall, type PageCapabilities } from "../../shared/page-capabilities.ts";
 import { ARTIFACT_DATA_MESSAGE } from "../../shared/artifacts.ts";
-import { capabilityBridgeSource, pageDocument, PREVIEW_CAP_RELAY_SOURCE, STATE_BRIDGE_SOURCE, stateBridgeSource, wrapperDocument } from "./published-pages-render.ts";
+import { capabilityBridgeSource, OPEN_BRIDGE_SOURCE, pageDocument, PREVIEW_CAP_RELAY_SOURCE, STATE_BRIDGE_SOURCE, stateBridgeSource, WRAPPER_OPEN_SOURCE, wrapperDocument } from "./published-pages-render.ts";
 
 const HTML = `<!doctype html><html><head><title>t</title></head><body><h1>Board</h1><script>document.body.dataset.x="1"</script></body></html>`;
 const sha = (text: string) => createHash("sha256").update(text).digest("hex");
+
+describe("a link the page asks its wrapper to open", () => {
+  const wrapper = (browser: { MessageEvent: unknown; navigator: unknown }) => {
+    const frame = {};
+    const open = vi.fn();
+    let listen: (event: unknown) => void = () => {};
+    vm.runInNewContext(WRAPPER_OPEN_SOURCE, { URL, document: { querySelector: () => ({ contentWindow: frame }) }, window: { open }, addEventListener: (_type: string, fn: typeof listen) => { listen = fn; }, ...browser });
+    return { open, post: (userActivation?: unknown) => listen({ source: frame, userActivation, data: { type: "sagax-page-open", url: "https://example.com/a" } }) };
+  };
+  const chromium = { MessageEvent: { prototype: { userActivation: null } }, navigator: { userActivation: { isActive: true } } };
+
+  it("opens only after a real click or key in the page (perspicax#3012)", () => {
+    const { open, post } = wrapper(chromium);
+    post();
+    post({ isActive: false });
+    expect(open).not.toHaveBeenCalled();
+    post({ isActive: true });
+    expect(open).toHaveBeenCalledExactlyOnceWith("https://example.com/a", "_blank", "noopener,noreferrer");
+    expect(OPEN_BRIDGE_SOURCE.match(/includeUserActivation:true/g)).toHaveLength(2);
+  });
+
+  it.each([true, false])("follows the window's own click where the message says nothing (%s)", (isActive) => {
+    const { open, post } = wrapper({ MessageEvent: { prototype: {} }, navigator: { userActivation: { isActive } } });
+    post();
+    expect(open).toHaveBeenCalledTimes(isActive ? 1 : 0);
+  });
+});
 
 describe("page capabilities in the frame", () => {
   it("leaves a page with no block byte identical, reading frame and preview", () => {
@@ -18,8 +45,8 @@ describe("page capabilities in the frame", () => {
     expect(caps).toBeNull();
     const reading = pageDocument({ kind: "html", title: "T", content: HTML, lang: "en" }, { nonce: "n0nce", reportSize: true, font: "", capabilities: caps });
     const preview = pageDocument({ kind: "html", title: "T", content: HTML, lang: "en" }, { nonce: "n0nce", font: "", capabilities: caps });
-    expect(sha(reading)).toBe("302e67eb599a88503027bc78e0c66a1cafc9d218afe5ad97f09ad941cf11193b");
-    expect(sha(preview)).toBe("70be427469e0bcea11d696fe56629ec4064b281834b1d97a4ba81597e70ad6f0");
+    expect(sha(reading)).toBe("9d91919b7fe6efe63225bc037b17a3ad3928ec3bbb9403c749c6a4f26914d5b1");
+    expect(sha(preview)).toBe("fefe88abba43a36da1dccc2a7d827ae9a644ae5e5267eaba90c72ebc52700f4b");
     expect(stateBridgeSource(null)).toBe(STATE_BRIDGE_SOURCE);
   });
 

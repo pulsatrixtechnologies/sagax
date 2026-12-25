@@ -61,8 +61,7 @@ The sidecar route and capability checks are covered by
 `companion/test/routes.test.ts` and `companion/test/proxy-response.test.ts`;
 the join and relay rewrite by `companion/test/viewer-relay.test.ts` and
 `server/index.test.ts`; the client calls by
-`ios/Tests/CompanionCoreTests/LocalVmScreenshotClientTests.swift` and
-`LocalVmControlClientTests.swift`; and the VNC protocol, byte for byte, by
+`ios/Tests/CompanionCoreTests/LocalVmComputerTests.swift`; and the VNC protocol, byte for byte, by
 `RFBTests.swift`.
 
 ## Phones paired with the server directly

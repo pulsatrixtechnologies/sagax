@@ -24,6 +24,7 @@ export async function handleInternalThreads(call: InternalRoomsCall): Promise<ty
     json,
     internalCapability,
     readInternalBody,
+    confinedWrites,
     req,
     store,
     coordinator,
@@ -72,6 +73,10 @@ export async function handleInternalThreads(call: InternalRoomsCall): Promise<ty
     const title = typeof body?.title === "string" ? body.title.replace(/\s+/g, " ").trim() : "";
     if (!title) return json(res, 400, { error: "rename_thread needs a title: one short line" });
     if (title.length > 80) return json(res, 400, { error: "title must be at most 80 characters" });
+    if (confinedWrites.waits(internalCapability.threadId)) {
+      const waits = confinedWrites.ask({ botId: internalSender.id, threadId: internalCapability.threadId }, { kind: "thread-title", payload: { groupId: room.id, threadId: internalCapability.threadId, title }, exact: { groupId: room.id, title }, text: title, input: { title } });
+      if (waits) return json(res, waits.status, waits.body);
+    }
     const renamed = store.renameGroupTask(room.id, internalCapability.threadId, title);
     if (!renamed) return json(res, 404, { error: "this room thread is gone" });
     return json(res, 200, { renamed: true, title: renamed.title });
@@ -225,7 +230,7 @@ export async function handleInternalThreads(call: InternalRoomsCall): Promise<ty
   if (target.id === from.id) {
     const inherited = parentThreadModel(from.id, fromThreadId);
     // a thread a confidential conversation opens is confidential, its owner's
-    const task = store.createTask(from.id, title, false, projectId, { botId: from.id, name: from.name, at: Date.now() },
+    const task = store.createTask(from.id, title, false, projectId, { botId: from.id, name: from.name, at: Date.now(), ...call.botmailConfined?.setOff({ threadId: fromThreadId }) },
       readOnly ? "ask" : inherited.approvalMode, openedThreadOwner(from, fromThreadId, from), inherited.modelSelection, false, undefined, store.isConfidentialThread(fromThreadId));
     if (!task) return json(res, 500, { error: "couldn't create that thread" });
     if (autoWorkspace) store.patchTask(from.id, task.threadId, { autoWorkspace });
@@ -271,7 +276,7 @@ export async function handleInternalThreads(call: InternalRoomsCall): Promise<ty
   }
   // nothing of a confidential conversation is handed to another bot
   if (store.isConfidentialThread(fromThreadId)) return json(res, 403, { error: CONFIDENTIAL_PEER_REFUSED, code: "confidential_thread" });
-  const task = store.createTask(target.id, title, false, projectId, { botId: from.id, name: from.name, at: Date.now() }, undefined, openedThreadOwner(from, fromThreadId, target));
+  const task = store.createTask(target.id, title, false, projectId, { botId: from.id, name: from.name, at: Date.now(), ...call.botmailConfined?.setOff({ threadId: fromThreadId }) }, undefined, openedThreadOwner(from, fromThreadId, target));
   if (!task) return json(res, 500, { error: "couldn't create that thread" });
   // The work is still for the person whose request the opener is on.
   threadStarters.set(task.threadId, openerFrom(fromThreadId));

@@ -22,6 +22,7 @@ import { RoutineScheduleNote } from "@/components/RoutineScheduleNote";
 import { MarkdownEditor } from "@/components/markdown/MarkdownEditor";
 import { PillSelect } from "@/components/SettingsPrimitives";
 import { PICKER_FREQUENCIES } from "@/components/routines/schedule-editor";
+import { routineDestinationOptions } from "@/lib/routine-destination";
 import { boatComputerEnabled } from "@/lib/feature-flags";
 import { toLocalDateInput } from "@/lib/routine-calendar";
 import { dayNames, durationLabel } from "@/lib/schedule-label";
@@ -144,7 +145,7 @@ export function EventEditorRoutineForm({ m }: { m: EventEditorModel }) {
               <PanelRow data-routine-run-on="" label={t("routineEditor.runsOn")} help={t("routineCalendar.runsHereHelp")}><PanelValue>{t("routineCalendar.runsHere")}</PanelValue></PanelRow>
             ) : runOnChoice ? (
               <PanelSelect<RoutineRunOn> data-routine-run-on="" label={t("routineEditor.runsOn")} hint={runOn === "cloud" ? t("routineCalendar.boatAgentHelp") : t("routineCalendar.botSetupHelp")} viewing={viewing} value={runOn} onChange={setRunOn} below={runPlace || undefined}
-                options={[{ value: "maus", label: t("routineCalendar.botSetup") }, { value: "cloud", label: t("routineCalendar.boatAgent"), disabled: !cloudReady || attachments.length > 0 }]} />
+                options={routineDestinationOptions(cloudReady, attachments.length > 0)} />
             ) : runPlace;
   const modelRows = !isRoomGoal && (() => {
               // Only the bot's own engine's models apply (shared/routine-model.ts).

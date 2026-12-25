@@ -892,7 +892,7 @@ private struct OutboundRecordingPlayer: View {
             .padding(.vertical, 8)
             .background(ink.inset.opacity(0.6), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
             .accessibilityIdentifier("outbound-recording-player")
-            .sheet(item: $shareFile) { file in
+            .themedSheet(item: $shareFile) { file in
                 ActivityShareSheet(items: [file.url])
             }
         }

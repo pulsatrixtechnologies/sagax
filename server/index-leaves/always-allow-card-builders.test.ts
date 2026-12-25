@@ -80,7 +80,7 @@ const BUILDERS: Array<{ name: string; ownerRule: (switchOn: boolean) => Promise<
     ownerRule: async () => {
       const { host, cards } = fixture({ sharedComputersEnabled: () => false, cfg: {}, IDENTITY: { kind: "solo" }, STEP_UP_CLASSES: [], ruleCoversExactScope: () => false });
       createBotActs(() => host)();
-      captured.deps.postCard({ threadId: "t1", botId: "bot1", botName: "Osprey", botColor: "#123456", requestId: "r1", summary: "Change a setting", rule });
+      captured.deps.postCard({ threadId: "t1", botId: "bot1", botName: "Osprey", botColor: "#123456", requestId: "r1", summary: "Change a setting", target: { kind: "route", method: "PATCH", path: "/api/bots/bot1" }, rule });
       return cards[0]?.card.ownerRule;
     },
   },

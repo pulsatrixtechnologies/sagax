@@ -200,6 +200,31 @@ describe("createInternalRequestsRoutes", () => {
     expect(input.explicitConfirm).toBeUndefined();
   });
 
+  it("the bot asks for its owner's confirmation: the card stays for the person, no grant applies it and no kept rule settles it", async () => {
+    const submitRoutine = vi.fn(async (_input: Record<string, unknown>) => ({
+      requestId: "req-r", messageId: "msg-r", state: "pending" as const, summary: "Create", detail: "Create",
+    }));
+    const settleProposalByRule = vi.fn(() => ({ result: { claimed: true, state: "applied" } }));
+    const route = createInternalRequestsRoutes(baseDeps({ submitRoutine, settleProposalByRule: settleProposalByRule as never }));
+    const routine = { name: "Invoices", instructions: "File the invoice.", trigger: { type: "email" } };
+    const asked = await call(route, { path: "/api/internal/routine-requests", method: "POST", body: { fromBotId: BOT.id, fromThreadId: "t-1", action: "create", routine, ownerConfirms: true } });
+    expect(asked.sent[0]?.status).toBe(201);
+    expect(asked.sent[0]?.body).toMatchObject({ state: "pending" });
+    expect(submitRoutine.mock.calls[0]![0].explicitConfirm).toBe(true);
+    expect(settleProposalByRule).not.toHaveBeenCalled();
+    // a change asks the same way
+    await call(route, { path: "/api/internal/routine-requests", method: "POST", body: { fromBotId: BOT.id, fromThreadId: "t-1", action: "update", routineId: "r1", changes: { name: "Renamed" }, ownerConfirms: true } });
+    expect(submitRoutine.mock.calls[1]![0].explicitConfirm).toBe(true);
+    expect(settleProposalByRule).not.toHaveBeenCalled();
+    // without it, as before: a grant may apply it and a kept rule may settle its card
+    await call(route, { path: "/api/internal/routine-requests", method: "POST", body: { fromBotId: BOT.id, fromThreadId: "t-1", action: "create", routine } });
+    expect(submitRoutine.mock.calls[2]![0].explicitConfirm).toBeUndefined();
+    expect(settleProposalByRule).toHaveBeenCalledTimes(1);
+    // only `true` asks; any other value is not a routine proposal
+    const wrong = await call(route, { path: "/api/internal/routine-requests", method: "POST", body: { fromBotId: BOT.id, fromThreadId: "t-1", action: "create", routine, ownerConfirms: "yes" } });
+    expect(wrong.sent[0]?.status).toBe(400);
+  });
+
   it("lot S1, #4920: a surface bot holds its own routine like any bot, and may propose one for a bot of its person", async () => {
     const submitRoutine = vi.fn(async (_input: Record<string, unknown>) => ({
       requestId: "req-r", messageId: "msg-r", state: "pending" as const, summary: "Create", detail: "Create",

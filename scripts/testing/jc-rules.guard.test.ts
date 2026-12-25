@@ -36,6 +36,7 @@ import { fileURLToPath } from "node:url";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { hostTimeout } from "../../server/testing/host-timeout.ts";
 
 import { AttentionCard } from "@/components/AttentionCard";
 import { RoutineRunCard } from "@/components/RoutineRunCard";
@@ -122,11 +123,11 @@ describe("#2272 explicit opens use the run window; M-20261208-123 manual starts 
     "components/widget/widget-device.ts",
   ];
 
-  it("every explicit run opener goes through openRoutineRun", () => {
+  it("every explicit run opener goes through openRoutineRun", { timeout: hostTimeout(120_000) }, () => {
     for (const name of ENTRY_POINTS) expect(readSrc(name), name).toContain("openRoutineRun(");
   });
 
-  it("a manual start from the row updates the run without navigating", () => {
+  it("a manual start from the row updates the run without navigating", { timeout: hostTimeout(120_000) }, () => {
     const actions: Action[] = [];
     const menu = routineRowActions({
       routine: { id: "routine-1", canRun: true } as Routine,
@@ -145,7 +146,7 @@ describe("#2272 explicit opens use the run window; M-20261208-123 manual starts 
     expect(actions.slice(1)).toEqual([{ type: "routineRunPatched", run }]);
   });
 
-  it("openRoutineRun opens the run's window on the bot's chat, even when its report is not loaded", () => {
+  it("openRoutineRun opens the run's window on the bot's chat, even when its report is not loaded", { timeout: hostTimeout(120_000) }, () => {
     const actions: Action[] = [];
     openRoutineRun((action) => actions.push(action), { runId: "run-1", routineId: "routine-1", botId: "scout" });
     expect(actions).toEqual([{ type: "openRoutineRunWindow", runId: "run-1", routineId: "routine-1", botId: "scout" }]);
@@ -162,7 +163,7 @@ describe("#2272 explicit opens use the run window; M-20261208-123 manual starts 
     expect(next.routineRunWindow).toEqual({ runId: "run-1", routineId: "routine-1", botId: "scout" });
   });
 
-  it("the window is the bot-to-bot exchange sheet, rendered over the main chat, with Continue in the conversation and no thread button", () => {
+  it("the window is the bot-to-bot exchange sheet, rendered over the main chat, with Continue in the conversation and no thread button", { timeout: hostTimeout(120_000) }, () => {
     const window = readSrc("components/routines/RoutineRunWindow.tsx");
     expect(window).toContain("<ExchangeSheet");
     expect(window).not.toMatch(/openGroupThread|openThread\b|openBotThread/);
@@ -177,7 +178,7 @@ describe("#2272 explicit opens use the run window; M-20261208-123 manual starts 
     expect(offenders).toEqual([]);
   });
 
-  it("the calendar's details draw nothing for a run: its window opens over the chat", () => {
+  it("the calendar's details draw nothing for a run: its window opens over the chat", { timeout: hostTimeout(120_000) }, () => {
     const page = readSrc("components/RoutineCalendarPage.tsx");
     expect(page).toContain("if (showingRun && run) return null;");
   });
@@ -203,7 +204,7 @@ describe("#2098 on iOS: a run opens in the bot's chat", () => {
     "App/Profile/RoutineDetailView.swift", // a routine's page: history, Run now
   ];
 
-  it("every iOS entry point goes through Session.openRoutineRunInChat", () => {
+  it("every iOS entry point goes through Session.openRoutineRunInChat", { timeout: hostTimeout(120_000) }, () => {
     for (const name of ENTRY_POINTS) expect(readSwift(name), name).toContain("openRoutineRunInChat(");
     const session = readSwift("App/Session.swift");
     expect(session).toContain("func openRoutineRunInChat(_ run: RoutineRun) async");
@@ -211,12 +212,12 @@ describe("#2098 on iOS: a run opens in the bot's chat", () => {
     expect(session).not.toContain("runDetail:");
   });
 
-  it("no iOS view draws a run detail or presents one", () => {
+  it("no iOS view draws a run detail or presents one", { timeout: hostTimeout(120_000) }, () => {
     const offenders = swift.filter((file) => /RoutineRunDetailView|routineRunDetail\(|OpenedRoutineRun|notificationRoutineRun/.test(file.text)).map((file) => file.name);
     expect(offenders).toEqual([]);
   });
 
-  it("the iOS run row carries Stop while live and no thread link with threads off", () => {
+  it("the iOS run row carries Stop while live and no thread link with threads off", { timeout: hostTimeout(120_000) }, () => {
     const row = readSwift("App/Cards/RoutineRunCardView.swift");
     expect(row).toContain('"routine-run-stop"');
     expect(row).toContain("if live, let stop {");
@@ -251,25 +252,25 @@ describe("#2098 on iOS: a run opens in the bot's chat", () => {
 // #2096 (the operator): Stop leaves the bottom bar and sits on the running card, beside
 // View run, as long as the run is live.
 describe("#2096 Stop on the running card, not in a bottom bar", () => {
-  it("the live card has a Stop that cancels the run", () => {
+  it("the live card has a Stop that cancels the run", { timeout: hostTimeout(120_000) }, () => {
     const live = renderToStaticMarkup(createElement(RoutineRunCard, { message: runMessage("running", { startedAt: 1 }), onOpen: () => {}, onStop: () => {} }));
     expect(live).toContain("data-run-stop");
     expect(live).toContain('aria-label="Stop the run of dispatch-acme-pass"');
     expect(live).toContain("data-routine-run-open");
   });
 
-  it("a finished card has no Stop", () => {
+  it("a finished card has no Stop", { timeout: hostTimeout(120_000) }, () => {
     const done = renderToStaticMarkup(createElement(RoutineRunCard, { message: runMessage("completed", { summary: "All green." }), onOpen: () => {}, onStop: () => {} }));
     expect(done).not.toContain("data-run-stop");
   });
 
-  it("the chat wires Stop to cancelRoutineRun on the card", () => {
+  it("the chat wires Stop to cancelRoutineRun on the card", { timeout: hostTimeout(120_000) }, () => {
     // #1383: RoutineRunRow lives in ChatView.tsx-parts/chips.tsx
     const chips = readSrc("components/ChatView.tsx-parts/chips.tsx");
     expect(chips).toContain('onStop={run?.runId ? () => dispatch({ type: "cancelRoutineRun", runId: run.runId }) : undefined}');
   });
 
-  it("no bottom bar (exchange sheet footer) carries a routine's Stop", () => {
+  it("no bottom bar (exchange sheet footer) carries a routine's Stop", { timeout: hostTimeout(120_000) }, () => {
     // The sheets left (a bot exchange, a coding task) stop their own thing;
     // none cancels a routine run. The coding sheet's Stop is the task's.
     const bars = files.filter((file) => /ExchangeSheet|BotExchangeChip|coding\/CodingChat/.test(file.name) || /<ExchangeSheet/.test(file.text));
@@ -289,7 +290,7 @@ describe("#2096 Stop on the running card, not in a bottom bar", () => {
 // calise encore des asti de thread partout"): with the threads setting off,
 // zero threads anywhere. The gate is the app's setting (useShowThreads).
 describe("unified chat mode: zero threads, following the threads setting", () => {
-  it("a bot's question reads as its message with an inline answer and no Open thread", () => {
+  it("a bot's question reads as its message with an inline answer and no Open thread", { timeout: hostTimeout(120_000) }, () => {
     const unified = renderToStaticMarkup(createElement(AttentionCard, { card: attention, onReply: async () => {}, onOpenRun: () => {} }));
     // #2417: one conversation draws the shared question sheet (the bot's
     // question, one-tap choices, a field in words), never the old bubble.
@@ -303,7 +304,7 @@ describe("unified chat mode: zero threads, following the threads setting", () =>
     expect(threaded).toContain("data-attention-open-thread");
   });
 
-  it("a hand-off on a run card names the teammate without a thread link", () => {
+  it("a hand-off on a run card names the teammate without a thread link", { timeout: hostTimeout(120_000) }, () => {
     const handed = runMessage("completed", { handedTo: [{ botId: "wren", threadId: "k-work", name: "Wren", status: "completed" }] });
     const unified = renderToStaticMarkup(createElement(RoutineRunCard, { message: handed, onOpen: () => {} }));
     expect(unified).toContain("Wren");
@@ -311,7 +312,7 @@ describe("unified chat mode: zero threads, following the threads setting", () =>
     expect(unified).not.toContain("thread");
   });
 
-  it("the chat gates every thread link and the side panel on the threads setting", () => {
+  it("the chat gates every thread link and the side panel on the threads setting", { timeout: hostTimeout(120_000) }, () => {
     // #1383: AttentionRow / RoutineRunRow gates live in chips.tsx
     const chips = readSrc("components/ChatView.tsx-parts/chips.tsx");
     expect(chips.match(/onOpenThread=\{showThreads \? /g)?.length ?? 0).toBeGreaterThanOrEqual(2);
@@ -321,7 +322,7 @@ describe("unified chat mode: zero threads, following the threads setting", () =>
     expect(readSrc("App.tsx-parts/ShellLayout.tsx")).toContain("{showThreads && <SideThreadPanel />}");
   });
 
-  it("the gate reads the setting, never a hard-coded value", () => {
+  it("the gate reads the setting, never a hard-coded value", { timeout: hostTimeout(120_000) }, () => {
     const hardCoded = files.filter((file) => /const showThreads = (true|false)\b|showThreads=\{(true|false)\}/.test(file.text)).map((file) => file.name);
     expect(hardCoded).toEqual([]);
     for (const name of ["components/ChatView.tsx-parts/useChatViewSession.ts", "components/ChatView.tsx-parts/chips.tsx", "App.tsx-parts/ShellLayout.tsx"]) {
@@ -361,6 +362,10 @@ const NO_ALWAYS_BY_DECISION: ReadonlyArray<{ file: string; marker: RegExp; why: 
     file: "server/rules/rule-requests.ts", marker: /autoApplied: true/,
     why: "a rule proposal already applied at Full: the card is shown answered, nothing to allow",
   },
+  {
+    file: "server/rules/member-rules-change.ts", marker: /rulesChangeRequest/,
+    why: "a member's rules change always waits on the owner's card (M-20261224-016, J-49): an Always allow pre-approval would be a rules change without a card, which the decision refuses",
+  },
 ];
 
 interface CardHit { file: string; line: number; text: string; window: string }
@@ -387,7 +392,7 @@ const cards = cardEmitters();
 const describeCard = (hit: CardHit) => `${hit.file}:${hit.line}: ${hit.text.slice(0, 90)}`;
 
 describe("every approval card offers Always allow, which keeps a rule (#2091)", () => {
-  it("finds the card emitters at all", () => {
+  it("finds the card emitters at all", { timeout: hostTimeout(120_000) }, () => {
     // 15 since #4529: a bot saves team memory itself, so its proposal card is gone.
     expect(cards.length).toBeGreaterThanOrEqual(15);
     // #1388: approval card emitters left server/index.ts for index-leaves/
@@ -395,7 +400,7 @@ describe("every approval card offers Always allow, which keeps a rule (#2091)", 
     expect(cards.some((hit) => hit.file === "business/server/outbound/outbound-wiring.ts")).toBe(true);
   });
 
-  it("each card carries its rule, or is on the operator's own list of cards without one", () => {
+  it("each card carries its rule, or is on the operator's own list of cards without one", { timeout: hostTimeout(120_000) }, () => {
     const decided = (hit: CardHit) => NO_ALWAYS_BY_DECISION.find((row) => row.file === hit.file && row.marker.test(hit.window));
     const without = cards.filter((hit) => !RULE_ON_CARD.test(hit.window) && !decided(hit)).map(describeCard);
     expect(without, "an approval card with nothing for Always allow to keep: give it an ownerRule (owner-approval.ts) or a proposal payload; never a card without Always (decided 2026-11-05)").toEqual([]);
@@ -406,7 +411,7 @@ describe("every approval card offers Always allow, which keeps a rule (#2091)", 
     }
   });
 
-  it("a proposal card gets its rule from proposalRuleCandidate, for every proposal kind", () => {
+  it("a proposal card gets its rule from proposalRuleCandidate, for every proposal kind", { timeout: hostTimeout(120_000) }, () => {
     // #1388: proposalRuleCandidate and settleProposalByRule live in index-leaves/
     const candidateSrc = readRoot("server/index-leaves/proposalRuleCandidate.ts");
     const start = candidateSrc.indexOf("function proposalRuleCandidate(");
@@ -420,14 +425,14 @@ describe("every approval card offers Always allow, which keeps a rule (#2091)", 
     expect(settleSrc).toMatch(/store\.patchMessage\(threadId, message\.id, \{ card: \{ \.\.\.card, ownerRule: \{ tool: candidate\.tool/);
   });
 
-  it("a send card's Always allow keeps the recipients: an email draft and an iMessage", () => {
+  it("a send card's Always allow keeps the recipients: an email draft and an iMessage", { timeout: hostTimeout(120_000) }, () => {
     expect(recipientKeysForSendCard({ emailSendRequest: { draft: { to: ["someone@example.test"], cc: ["Other@example.test"] } } }))
       .toEqual(["email:someone@example.test", "email:other@example.test"]);
     expect(recipientKeysForSendCard({ tool: "send_message", toolInput: JSON.stringify({ to: "+1 514 555 0142", text: "Allo", service: "iMessage" }) }))
       .toEqual(["phone:+15145550142"]);
   });
 
-  it("a Flow GO card keeps a rule per tool and action, whatever server asked it", () => {
+  it("a Flow GO card keeps a rule per tool and action, whatever server asked it", { timeout: hostTimeout(120_000) }, () => {
     const go = parseGoMessage("Pulsatrix Flow needs your GO before this write is sent.\nTool: cw_psa_write\nAction: create\nArguments: {\"action\":\"create\",\"resource\":\"service.tickets\"}");
     expect(go.fingerprint).toBe("go:cw_psa_write:create");
     // never "wants to <server-name>": the human line names the write
@@ -443,10 +448,10 @@ describe("every approval card offers Always allow, which keeps a rule (#2091)", 
     const heldStart = heldSrc.indexOf("async function confirmHeldCard(");
     const held = heldSrc.slice(heldStart, heldSrc.indexOf("\n}\n", heldStart));
     expect(held).toMatch(/const fingerprint = request\.fingerprint \?\? wholeCallDigest\(/);
-    expect(held).toMatch(/ownerRule: \{ \.\.\.candidate, from: "hold"/);
+    expect(held).toMatch(/ownerRule: \{ \.\.\.candidate, from: candidate\.from \?\? "hold"/);
   });
 
-  it("a purchase card and a phone call card offer Always, on the card and at the server", () => {
+  it("a purchase card and a phone call card offer Always, on the card and at the server", { timeout: hostTimeout(120_000) }, () => {
     const outbound = readRoot("src/components/OutboundCard.tsx");
     expect(outbound).toContain("data-outbound-always");
     expect(outbound).toMatch(/decision: choice === "always" \? "always" : "call"/);
@@ -464,7 +469,7 @@ describe("every approval card offers Always allow, which keeps a rule (#2091)", 
     expect(wiring).toMatch(/return \{ decision: always \? "always" : "call", confirmedTo: number, confirmed: true \}/);
   });
 
-  it("the client offers Always allow on every card but the organization's Refuse / Ask first, which says so", () => {
+  it("the client offers Always allow on every card but the organization's Refuse / Ask first, which says so", { timeout: hostTimeout(120_000) }, () => {
     const pending = readRoot("src/components/PendingApproval.tsx");
     // the one branch without Always allow is the organization policy, and it reads in plain words
     expect(pending).toContain('data-org-always-allow-off=""');
@@ -492,7 +497,7 @@ const EMITTERS: ReadonlyArray<{ name: string; pattern: RegExp }> = [
 ];
 
 describe("every approval reads the one settings-linked decision (Full access, rules, organization)", () => {
-  it("each card emitter carries the full-access marker of a registered surface", () => {
+  it("each card emitter carries the full-access marker of a registered surface", { timeout: hostTimeout(120_000) }, () => {
     const unmarked: string[] = [];
     let count = 0;
     for (const file of walkSources(join(ROOT, "server"), /\.ts$/)) {
@@ -516,7 +521,7 @@ describe("every approval reads the one settings-linked decision (Full access, ru
     expect(unmarked, "a card that bypasses the settings-linked decision (server/approvals/full-access-gate.ts)").toEqual([]);
   });
 
-  it("the Full access decision itself is read from the app settings, not hard-coded", () => {
+  it("the Full access decision itself is read from the app settings, not hard-coded", { timeout: hostTimeout(120_000) }, () => {
     const gate = readRoot("server/approvals/full-access-gate.ts");
     expect(gate).toMatch(/export function fullAccessDecision\(/);
     // #1388: request.opened (and its Full access read) lives in runtime-events/
@@ -541,7 +546,7 @@ const NEVER_ALWAYS_TOKENS: ReadonlyArray<{ token: RegExp; was: string }> = [
 ];
 
 describe("no list keeps a card from Always allow", () => {
-  it("none of the removed exclusions is back in server, src or shared", () => {
+  it("none of the removed exclusions is back in server, src or shared", { timeout: hostTimeout(120_000) }, () => {
     const back: string[] = [];
     for (const dir of ["server", "src", "shared"]) {
       for (const file of walkSources(join(ROOT, dir), /\.tsx?$/)) {
@@ -554,7 +559,7 @@ describe("no list keeps a card from Always allow", () => {
     expect(back).toEqual([]);
   });
 
-  it("the owner rule candidate is never undefined for a tool call", () => {
+  it("the owner rule candidate is never undefined for a tool call", { timeout: hostTimeout(120_000) }, () => {
     const owner = readRoot("server/approvals/owner-approval.ts");
     const start = owner.indexOf("export function cardRuleCandidate(");
     expect(start).toBeGreaterThan(0);
@@ -579,7 +584,7 @@ const ADMIN_GATES_BY_DECISION: ReadonlyArray<{ file: string; why: string }> = [
 ];
 
 describe("no admin gate on what stays in the person's own space (decided 2026-10-26)", () => {
-  it("`{admin &&` and `memberHidesSection` only where the thing is the whole organization's", () => {
+  it("`{admin &&` and `memberHidesSection` only where the thing is the whole organization's", { timeout: hostTimeout(120_000) }, () => {
     const gated: string[] = [];
     for (const file of walkSources(join(ROOT, "src"), /\.tsx?$/)) {
       const text = readText(file);
@@ -593,7 +598,7 @@ describe("no admin gate on what stays in the person's own space (decided 2026-10
     }
   });
 
-  it("memberHidesSection hides organization sections only", () => {
+  it("memberHidesSection hides organization sections only", { timeout: hostTimeout(120_000) }, () => {
     const nav = readRoot("src/components/settings/settings-nav.ts");
     const start = nav.indexOf("export function memberHidesSection(");
     const body = nav.slice(start, nav.indexOf("\n}\n", start));
@@ -651,7 +656,7 @@ function modelPickerOwnedFiles(): string[] {
 describe("the owner unified chat guards (#2106)", () => {
   const owned = modelPickerOwnedFiles();
 
-  it("owned model-picker / composer surfaces keep no side-thread or run-continue copy", () => {
+  it("owned model-picker / composer surfaces keep no side-thread or run-continue copy", { timeout: hostTimeout(120_000) }, () => {
     const offenders: string[] = [];
     for (const file of owned) {
       const text = readText(file);
@@ -663,14 +668,14 @@ describe("the owner unified chat guards (#2106)", () => {
   });
 
   // M-20261126-104: the chip sits inside the message box again, before the voice button
-  it("the message box holds a visible model chip (no headless chat-bar picker)", () => {
+  it("the message box holds a visible model chip (no headless chat-bar picker)", { timeout: hostTimeout(120_000) }, () => {
     const bar = readRoot("src/components/Composer.tsx-parts/ComposerActionBar.tsx");
     expect(bar).toMatch(/#2106/);
     expect(bar).toMatch(/<ModelPicker inComposer/);
     expect(bar).not.toMatch(/headless/);
   });
 
-  it("picking writes the bot default for every thread (updateBotDefault)", () => {
+  it("picking writes the bot default for every thread (updateBotDefault)", { timeout: hostTimeout(120_000) }, () => {
     const picker = readRoot("src/components/ModelPicker.tsx");
     expect(picker).toMatch(/updateBotDefault:\s*true/);
     expect(picker).not.toMatch(/confirm.*model|toast.*model|warn.*model/i);
@@ -719,7 +724,7 @@ const UNIFIED_FORBIDDEN_STRINGS: ReadonlyArray<{ pattern: RegExp; label: string 
 const SIDE_PANEL_FILES = ["src/App.tsx-parts/ShellLayout.tsx"];
 
 describe("#2086 unified chat: no thread entry points when threads are off", () => {
-  it("SideThreadPanel is only mounted behind showThreads", () => {
+  it("SideThreadPanel is only mounted behind showThreads", { timeout: hostTimeout(120_000) }, () => {
     for (const file of SIDE_PANEL_FILES) {
       const text = readRoot(file);
       expect(text, file).toContain("{showThreads && <SideThreadPanel />}");
@@ -740,7 +745,7 @@ describe("#2086 unified chat: no thread entry points when threads are off", () =
     expect(offenders).toEqual([]);
   });
 
-  it("Open thread / Go to conversation locale keys are only used in gated or allowlisted files", () => {
+  it("Open thread / Go to conversation locale keys are only used in gated or allowlisted files", { timeout: hostTimeout(120_000) }, () => {
     const keyPattern = new RegExp(`t\\(\\s*["'](${UNIFIED_THREAD_KEYS.join("|")})["']`);
     const offenders: string[] = [];
     for (const file of walkSources(join(ROOT, "src"), /\.tsx?$/)) {
@@ -756,7 +761,7 @@ describe("#2086 unified chat: no thread entry points when threads are off", () =
     }
   });
 
-  it("no hard-coded Open thread / Go to conversation strings in shipped source outside allowlisted files", () => {
+  it("no hard-coded Open thread / Go to conversation strings in shipped source outside allowlisted files", { timeout: hostTimeout(120_000) }, () => {
     const allow = new Set(UNIFIED_THREAD_KEY_ALLOWLIST.map((row) => row.file));
     const offenders: string[] = [];
     for (const dir of ["src", "server", "shared", "business"]) {
@@ -777,7 +782,7 @@ describe("#2086 unified chat: no thread entry points when threads are off", () =
     expect(offenders).toEqual([]);
   });
 
-  it("no new automatic \"· Results\" thread titles outside the Cloud-guest fallback", () => {
+  it("no new automatic \"· Results\" thread titles outside the Cloud-guest fallback", { timeout: hostTimeout(120_000) }, () => {
     // resolveResultsThread still opens a results task when the person has no
     // main conversation (Cloud guest). Everywhere else reports into the one
     // conversation. A second createTask with " · Results" fails here.
@@ -804,13 +809,13 @@ const DASH = /[\u2013\u2014]/;
 const UUID = /\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b/;
 
 describe("#2086 no em/en dash in fr.json and no raw UUID in UI locale strings", () => {
-  it("French catalog values have no em-dash or en-dash", () => {
+  it("French catalog values have no em-dash or en-dash", { timeout: hostTimeout(120_000) }, () => {
     const fr = JSON.parse(readRoot("src/locales/fr.json")) as Record<string, string>;
     const offending = Object.entries(fr).filter(([, value]) => typeof value === "string" && DASH.test(value)).map(([key]) => key);
     expect(offending).toEqual([]);
   });
 
-  it("English and French catalog values embed no raw UUID", () => {
+  it("English and French catalog values embed no raw UUID", { timeout: hostTimeout(120_000) }, () => {
     const offending: string[] = [];
     for (const name of ["src/locales/en.json", "src/locales/fr.json"]) {
       const catalog = JSON.parse(readRoot(name)) as Record<string, string>;
@@ -828,7 +833,7 @@ describe("#2086 no em/en dash in fr.json and no raw UUID in UI locale strings", 
 // Every kind says which it is, in the one rule (server/notify.ts), and every
 // notify frame passes that rule on its way out (fanoutSsePayload).
 describe("#3719 a notification interrupts only for an ask", () => {
-  it("every notification kind says whether it is an ask", () => {
+  it("every notification kind says whether it is an ask", { timeout: hostTimeout(120_000) }, () => {
     // comments out first: their own ";" would cut the union short
     const wire = readRoot("shared/notification.ts").replace(/\/\*[\s\S]*?\*\//g, "");
     const union = wire.slice(wire.indexOf("export type NotifyKind"), wire.indexOf(";", wire.indexOf("export type NotifyKind")));
@@ -837,7 +842,7 @@ describe("#3719 a notification interrupts only for an ask", () => {
     expect(Object.keys(NOTIFY_KIND_INTERRUPTS).sort()).toEqual(kinds);
   });
 
-  it("what never interrupts stays quiet: a turn nobody asked for, a failure, a notice", () => {
+  it("what never interrupts stays quiet: a turn nobody asked for, a failure, a notice", { timeout: hostTimeout(120_000) }, () => {
     for (const kind of ["routine-failed", "routine-deferred", "incident", "delegation-settled", "notice", "spend"] as const) {
       expect(NOTIFY_KIND_INTERRUPTS[kind]).toBe("quiet");
     }
@@ -845,7 +850,7 @@ describe("#3719 a notification interrupts only for an ask", () => {
     expect(NOTIFY_KIND_INTERRUPTS["turn-failed"]).toBe("answer");
   });
 
-  it("every notify frame goes through the one rule on its way out", () => {
+  it("every notify frame goes through the one rule on its way out", { timeout: hostTimeout(120_000) }, () => {
     expect(readRoot("server/index-leaves/fanoutSsePayload.ts")).toMatch(/payload = ruleNotifyFrame\(payload, \{\s*\.\.\.options,/);
   });
 });

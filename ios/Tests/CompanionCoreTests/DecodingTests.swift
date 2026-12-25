@@ -825,12 +825,12 @@ final class DecodingTests: XCTestCase {
         XCTAssertTrue(message.compaction?.chipText.hasSuffix("345 tokens summarised") == true)
     }
 
-    func testAnUnknownRoleIsNotAttributedToYou() throws {
+    func testAnUnknownRoleIsNobodysOfThisServer() throws {
         let json = """
         {"id":"m1","role":"system","kind":"text","at":1,"text":"hello"}
         """
         let message = try JSONDecoder().decode(Message.self, from: Data(json.utf8))
-        XCTAssertEqual(message.role, .bot)
+        XCTAssertEqual(message.role, .outside)
     }
 
     /// The one that matters. `kind` is not optional, so before this a single

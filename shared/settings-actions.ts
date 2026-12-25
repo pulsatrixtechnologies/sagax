@@ -707,7 +707,7 @@ add({
   },
 });
 add({
-  key: "rules.customUpdate", family: "rules", target: "rule", value: "object", label: "Change a custom rule ({when?, behavior?, enabled?, riskScope?})", where: "Bot editor > Permissions > Custom rules",
+  key: "rules.customUpdate", family: "rules", target: "rule", value: "object", label: "Change a custom rule ({when?, behavior?, enabled?, riskScope?, outside?: an allow also answers requests by email or text})", where: "Bot editor > Permissions > Custom rules",
   read: () => ({ path: "/api/custom-rules", list: "rules", match: "id" }),
   write: (ids, v) => ({ method: "PATCH", path: `/api/custom-rules/${enc(ids.target!)}`, body: v }),
   classes: always("rule-change"),
@@ -718,7 +718,7 @@ add({
   classes: always("delete", "rule-change"),
 });
 add({
-  key: "rules.owner", family: "rules", target: "rule", value: "object", label: "Change an owner rule ({behavior, botId?})", where: "Bot editor > Permissions > Owner permissions",
+  key: "rules.owner", family: "rules", target: "rule", value: "object", label: "Change an owner rule ({behavior?, botId?, outside?: an allow also answers requests by email or text})", where: "Bot editor > Permissions > Owner permissions",
   read: () => ({ path: "/api/approval-rules" }),
   write: (ids, v) => ({ method: "PATCH", path: `/api/approval-rules/${enc(ids.target!)}`, body: v }),
   classes: always("rule-change"),
@@ -769,7 +769,7 @@ add({
 });
 add({
   key: "notifications.reachMeTelegram", family: "notifications", target: "bot", value: "object",
-  label: "Reach me by Telegram: connect your own bot ({ token } from BotFather; the answer gives the t.me link to press Start), or { disconnect: true }",
+  label: "Reach me by Telegram: connect your own bot ({ token } from BotFather; the answer gives the t.me link to press Start), link a Telegram group to one team with { team: room id } (the answer gives the t.me link that adds your bot to the group) or { team, unlink: true }, or { disconnect: true }",
   where: "Bot panel > Overview > Reach me > Telegram",
   write: (ids, v) => (v && typeof v === "object" && (v as { disconnect?: unknown }).disconnect === true)
     ? { method: "DELETE", path: `/api/bots/${enc(ids.target!)}/reach-me/telegram` }
@@ -861,16 +861,16 @@ pref("appearance.chatWidth", "appearance", "sagax.chatWidth.v1", "enum:reading|w
 pref("appearance.messageBar", "appearance", "sagax.messageBar.v1", "enum:compact|expanded", "Message bar for Pulsatrix, Studio and Atelier (compact by default, expanded for two rows)", "Settings > General > Appearance > More appearance > Conversation");
 pref("appearance.composerBottomSpace", "appearance", "sagax.composerBottomSpace.v1", "enum:small|standard|large", "Space under the composer (small 16px; standard 48px, the default; large 80px)", "Settings > General > Appearance > More appearance > Conversation");
 pref("appearance.conversationHeader", "appearance", "sagax.conversationHeader.v1", "enum:pill|title", "Conversation header (pill: the bot's name in a centred pill, the default; title: a plain title at the top left)", "Settings > General > Appearance > More appearance > Conversation");
-pref("appearance.usagePillInBar", "appearance", "sagax.usagePillInBar.v1", "enum:on|off", "Usage in the message bar (on, the default; off hides the usage pill)", "Settings > General > Appearance > More appearance > Conversation");
-pref("appearance.usagePillPlacement", "appearance", "sagax.usagePillPlacement.v1", "enum:inBar|above|below", "Where the usage pill sits when shown (inBar: in the message bar after the model choice, the default; above: above the bar at the right; below: under the bar at the right)", "Settings > General > Appearance > More appearance > Conversation");
-pref("appearance.usagePillShape", "appearance", "sagax.usagePillShape.v1", "enum:bars|circles|battery|dots|text", "Usage pill shape in the message bar (bars: three bars; circles: three circles, the default; battery; dots: three dots; text: text only)", "Settings > General > Appearance > More appearance > Conversation");
+pref("appearance.usagePillInBar", "appearance", "sagax.usagePillInBar.v1", "enum:on|off", "The plan's limits in the message bar (on, the default; off hides them, until the engine in use is held by a refusal or every account is at its limit)", "Settings > General > Appearance > More appearance > Conversation");
+pref("appearance.usagePillPlacement", "appearance", "sagax.usagePillPlacement.v1", "enum:inBar|above|below", "Where the plan's limits sit when shown (inBar: in the message bar, the default; above: above the bar at the right; below: under the bar at the right); where one ring stands for the context and the plan, it goes along", "Settings > General > Appearance > More appearance > Conversation");
 pref("appearance.usagePillShapeAccountMenu", "appearance", "sagax.usagePillShape.accountMenu.v1", "enum:bars|circles|battery|dots|text", "Usage pill shape in the account menu (bars: three bars; circles: three circles, the default; battery; dots: three dots; text: text only)", "Settings > General > Appearance > More appearance > Conversation");
 pref("appearance.usagePillShapeMenuBar", "appearance", "sagax.usagePillShape.menuBar.v1", "enum:bars|circles|battery|dots|text", "Usage pill shape for the menu bar or notification area place (bars: three bars, the default; circles; battery; dots; text). The native tray icon itself stays two small bars", "Settings > General > Appearance > More appearance > Conversation");
-pref("appearance.contextIndicator", "appearance", "sagax.contextIndicator.v1", "enum:on|off", "Context indicator of the conversation (on, the default; off hides the share of the model's context the conversation uses)", "Settings > General > Appearance > More appearance > Conversation");
+pref("appearance.contextIndicator", "appearance", "sagax.contextIndicator.v1", "enum:on|off", "Context indicator of the conversation (on, the default; off hides the share of the model's context the conversation uses, until it is nearly full)", "Settings > General > Appearance > More appearance > Conversation");
 pref("appearance.composerBarLayout", "appearance", "sagax.composerBarLayout.v1", "object", "Order of the message bar's movable buttons ({order: plus|model|usage|voice[], left: how many sit left of the text field})", "Settings > General > Appearance > More appearance > Conversation; right-click the message bar > Customize");
 pref("appearance.uiLayout", "appearance", "sagax.uiLayout.v1", "object", "Whole-app interface layout by zone ({version:1, zones:{composerBar,sidebar,conversationHeader,botPage,botPanelSections,botPanelButtons}}; each zone {order, hidden}: the message bar's buttons, the bot panel's Activity sections and its gear, share and close buttons)", "Right click (or a long press) on the message bar, the sidebar, the conversation header, the bot page or the bot panel > Customize; Settings > General > Appearance > More appearance > Sidebar > Bot panel layout, and > Conversation > Message bar buttons");
 pref("models.composerVoiceMode", "models", "sagax.composerVoiceMode.v1", "enum:dictation|conversation", "What a click on the chat bar's voice button starts (dictation, the default; conversation: the voice conversation)", "The chat bar > the voice button's arrow");
 pref("models.dictationLanguage", "models", "sagax.dictationLanguage.v1", "string", "The dictation's language (auto, the default: detected; or a language code such as fr, en)", "The chat bar > the voice button's arrow");
+pref("computer.openPrograms", "computer", "sagax.openPrograms.v1", "boolean", "Open programs from chat links (desktop app; off, the default: a program, a script or a shortcut is shown in its folder)", "Settings > Permissions > This computer", always("rule-change"));
 pref("notifications.sounds", "notifications", "omb-notification-sounds", "boolean", "Notification sounds", "Settings > General > Notifications");
 pref("notifications.soundChoice", "notifications", "sagax.notificationSound.v1", "enum:system|tick|double-tick|chime-a|chime-b|blip", "Notification sound (the system's, Tick, Double tick, Chime A, Chime B, Blip)", "Settings > General > Notifications");
 pref("notifications.soundVolume", "notifications", "sagax.notificationSoundVolume.v1", "string", "Notification sound volume (0 to 100; 40 is the default, quieter than full; the tones share it)", "Settings > General > Notifications");

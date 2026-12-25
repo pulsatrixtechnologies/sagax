@@ -166,6 +166,7 @@ struct ProfileRow<Trailing: View>: View {
     var height: CGFloat = Theme.Profile.row
     var textInset: CGFloat = Theme.Profile.textInset
     var subtitleLines = 1
+    var titleLines = 1
     /// Sub-point optical offset of the text against the measured rows.
     var textOffset: CGFloat?
     @ViewBuilder var trailing: () -> Trailing
@@ -181,12 +182,13 @@ struct ProfileRow<Trailing: View>: View {
                 title
                     .font(Theme.Font.body)
                     .foregroundStyle(titleColor)
-                    .lineLimit(1)
+                    .lineLimit(titleLines)
                 if let subtitle {
                     subtitle
                         .font(Theme.Profile.labelFont)
                         .foregroundStyle(Theme.textSecondary)
                         .lineLimit(subtitleLines)
+                        .fixedSize(horizontal: false, vertical: subtitleLines > 1)
                         .lineSpacing(0.4)
                 }
             }
@@ -194,7 +196,8 @@ struct ProfileRow<Trailing: View>: View {
             Spacer(minLength: 12)
             trailing()
         }
-        .frame(height: height)
+        .padding(.vertical, subtitleLines > 1 ? 8 : 0)
+        .frame(minHeight: height, maxHeight: subtitleLines > 1 || titleLines > 1 ? nil : height)
         .contentShape(Rectangle())
     }
 }
@@ -241,28 +244,6 @@ struct ShowMoreButton: View {
 
 // MARK: - Screen chrome
 
-/// The content scrolled under the top buttons fades into the background
-/// (04: the card reads #1C1C1C at y 112, #181818 at y 64, gone by y 40).
-struct ProfileTopFade: View {
-    @Environment(\.themePalette) var themePalette
-    var body: some View {
-        LinearGradient(
-            stops: [
-                .init(color: Theme.bg, location: 0),
-                .init(color: Theme.bg, location: 40 / 150),
-                .init(color: Theme.bg.opacity(0.67), location: 64 / 150),
-                .init(color: Theme.bg.opacity(0.33), location: 112 / 150),
-                .init(color: Theme.bg.opacity(0), location: 1),
-            ],
-            startPoint: .top, endPoint: .bottom
-        )
-        .frame(height: 150)
-        .frame(maxWidth: .infinity)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
 /// A pushed screen's back circle (chevron ink 8.7 x 15.3 pt).
 struct ProfileBackButton: View {
     @Environment(\.themePalette) var themePalette
@@ -277,90 +258,6 @@ struct ProfileBackButton: View {
         )
         .chatGlassRim(Circle())
         .accessibilityIdentifier(identifier)
-    }
-}
-
-// MARK: - Glass menu (07)
-
-/// One item of the "..." menu.
-struct GlassMenuItem: Identifiable {
-    let id: String
-    let title: Text
-    let systemImage: String
-    var destructive = false
-    var disabled = false
-    /// A hairline above the item, and an optional small heading under it
-    /// (the desktop's divider and its "Export conversation" heading).
-    var dividerBefore = false
-    var heading: Text? = nil
-    let action: () -> Void
-}
-
-/// The "..." menu as reference 07 draws it: a 250 pt glass panel that grows
-/// from the button, 6 pt above its top and 8.3 pt from the screen edge, with
-/// a 36 pt row pitch and no separators.
-struct GlassMenuPanel: View {
-    @Environment(\.themePalette) var themePalette
-    let items: [GlassMenuItem]
-    let close: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(items) { item in
-                if item.dividerBefore {
-                    Rectangle().fill(Theme.hairline.opacity(0.6)).frame(height: 0.5)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 4)
-                }
-                if let heading = item.heading {
-                    heading
-                        .font(.footnote)
-                        .foregroundStyle(Theme.textSecondary)
-                        .padding(.leading, Theme.Profile.menuIconColumn - 3)
-                        .frame(height: 24)
-                }
-                Button {
-                    Haptics.selection()
-                    close()
-                    item.action()
-                } label: {
-                    HStack(spacing: 0) {
-                        Image(systemName: item.systemImage)
-                            .font(.system(size: 16, weight: .regular))
-                            .foregroundStyle(item.destructive ? Theme.destructiveMenu : Theme.parity(Color(hex: 0xFAF9FC), Theme.textPrimary))
-                            .frame(width: 20)
-                            .padding(.leading, Theme.Profile.menuIconColumn - 3)
-                        item.title
-                            .font(Theme.Font.body)
-                            .foregroundStyle(item.destructive ? Theme.destructiveMenu : Theme.parity(Color(hex: 0xFAF9FC), Theme.textPrimary))
-                            .padding(.leading, Theme.Profile.menuTextColumn - Theme.Profile.menuIconColumn - 17)
-                        Spacer(minLength: 8)
-                    }
-                    .frame(height: Theme.Profile.menuRowPitch)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .disabled(item.disabled)
-                .opacity(item.disabled ? 0.4 : 1)
-                .accessibilityIdentifier("profile-menu.\(item.id)")
-            }
-        }
-        .padding(.vertical, 9.4)
-        .frame(width: Theme.Profile.menuWidth, alignment: .leading)
-        .background {
-            let shape = RoundedRectangle(cornerRadius: Theme.Profile.menuRadius, style: .continuous)
-            ZStack {
-                shape.fill(.ultraThinMaterial)
-                shape.fill(Theme.menuGlass.opacity(0.82))
-                shape.strokeBorder(
-                    LinearGradient(colors: [Theme.parity(Color(hex: 0x767676), Theme.hairline), Theme.parity(Color(hex: 0x3A3A3A).opacity(0.4), Theme.hairline.opacity(0.4))], startPoint: .top, endPoint: .bottom),
-                    lineWidth: 0.8
-                )
-            }
-        }
-        .shadow(color: .black.opacity(Theme.palette.isDark ? 0.25 : 0.12), radius: 18, y: 6)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("profile-menu")
     }
 }
 

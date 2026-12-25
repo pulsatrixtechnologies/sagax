@@ -53,6 +53,7 @@ export const WHOLE_TREE_TESTS = new Set([
   "scripts/testing/business-boundary.guard.test.ts",
   "scripts/testing/docs-media.guard.test.ts",
   "scripts/testing/jc-rules.guard.test.ts",
+  "scripts/testing/message-role.guard.test.mjs",
 ]);
 
 const TYPE_ONLY = /\b(?:import|export)\s+type\s+[^;]*?\bfrom\s*["'][^"']+["']/g;

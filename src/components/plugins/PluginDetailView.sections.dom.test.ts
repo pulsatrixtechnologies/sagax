@@ -218,3 +218,35 @@ describe("the plugin page's stacked cards and its quiet Details block (#4453)", 
     expect(block.textContent).toContain("1.0.0 → 1.1.0");
   });
 });
+
+// How the row wraps is visual: docs/screenshots/mcp-sign-in-resume shows it.
+describe("an account row with an action", () => {
+  it("keeps the action and Sign out together, apart from the name", () => {
+    const listed: McpServerListing[] = [{
+      name: "notes", type: "http", url: "https://notes.example.test/mcp", headerKeys: [], enabled: true, auth: "connected",
+      accounts: [{ id: "default", auth: "connected" }, { id: "acct-work01", label: "Work account", auth: "required", authPending: true }],
+    }];
+    const page = detail(mcpItem("notes"), { mcp: mcp({}, { servers: listed }) });
+    const row = [...page.querySelectorAll("[data-plugin-accounts] > li")][1]!;
+    const [name, trailing] = [...row.children] as HTMLElement[];
+    expect(name!.textContent).toContain("Work account");
+    expect(name!.querySelector("button")).toBeNull();
+    const [resume, signOut] = [...trailing!.querySelectorAll("button")];
+    expect(resume!.textContent).toBe("Resume sign-in");
+    expect(signOut!.parentElement).toBe(resume!.parentElement);
+    expect(resume!.parentElement).not.toBe(trailing);
+  });
+});
+
+// A row with only a status (a first account that still needs a sign-in) holds
+// nothing after it, so the status sits on the card's edge.
+describe("an account row with neither an action nor Sign out", () => {
+  it("does not render an empty action slot after the status", () => {
+    const page = detail(mcpItem("tickets"));
+    const row = page.querySelector("[data-plugin-accounts] > li")!;
+    const cluster = row.children[1] as HTMLElement;
+    expect(cluster.textContent).toContain("Needs sign-in");
+    expect(cluster.querySelector("button")).toBeNull();
+    expect(cluster.children).toHaveLength(1);
+  });
+});

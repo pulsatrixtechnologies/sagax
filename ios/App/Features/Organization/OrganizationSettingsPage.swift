@@ -105,7 +105,7 @@ struct OrganizationSettingsPage: View {
         }
         // reloads live when an admin approval arrives or settles (#213)
         .task(id: approvals.generation) { await model.load(client) }
-        .sheet(item: Binding(get: { link.map(IdentifiedURL.init) }, set: { link = $0?.url })) { item in
+        .themedSheet(item: Binding(get: { link.map(IdentifiedURL.init) }, set: { link = $0?.url })) { item in
             SafariSheet(url: item.url).ignoresSafeArea()
         }
         .confirmationDialog(

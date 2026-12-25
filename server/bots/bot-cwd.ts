@@ -9,7 +9,11 @@ import { safeRemoteDir } from "../../shared/remote-files.ts";
 import type { RemoteSessionOs } from "../../shared/remote-session.ts";
 import type { ListResult } from "../remote-support/remote-session-files.ts";
 
-export type CwdValidation = { ok: true; cwd: string | null; /** checked on the bot's own computer, not this server */ remote?: true } | { ok: false; error: string };
+/** `cwd` is a folder of this server, null for none. A folder the bot's
+ * connected computer answered for is only ever `remoteCwd`, with `cwd` null:
+ * a caller that reads `cwd` alone never takes that computer's word for a path
+ * of this disk. */
+export type CwdValidation = { ok: true; cwd: string | null; remoteCwd?: string } | { ok: false; error: string };
 
 export function validateBotCwd(input: unknown): CwdValidation {
   if (input === null) return { ok: true, cwd: null };
@@ -36,6 +40,12 @@ export function folderWhenPinIsGone(pinned: string | null | undefined, botCwd: s
   if (privateConversation || typeof pinned !== "string" || !pinned || !botCwd || botCwd === pinned) return undefined;
   if (existsSync(pinned) || !existsSync(botCwd)) return undefined;
   return botCwd;
+}
+
+/** A bot has one working folder, on this server (`cwd`) or on its connected
+ * computer (`remoteCwd`): a patch that sets the first ends the second. */
+export function oneFolder<T extends { cwd?: string; remoteCwd?: string }>(patch: T): T {
+  return Object.hasOwn(patch, "cwd") && !Object.hasOwn(patch, "remoteCwd") ? { ...patch, remoteCwd: undefined } : patch;
 }
 
 /** What the remote validation needs from the Tailcat service. */
@@ -72,5 +82,28 @@ export async function validateBotCwdFor(input: unknown, remote: RemoteCwdDeps): 
     if (listed.status === 400) return { ok: false, error: "that path is not a folder on the bot's computer" };
     return { ok: false, error: listed.error };
   }
-  return { ok: true, cwd: listed.listing.path, remote: true };
+  return { ok: true, cwd: null, remoteCwd: listed.listing.path };
+}
+
+/** The folder of the bot's connected computer a conversation works in: its
+ * own, or the bot's while it has not started anywhere yet. For that
+ * computer's tools and for showing it, never a path of this server. */
+export function remoteFolderOf(task: { cwd?: string | null; remoteCwd?: string } | null | undefined, bot: { remoteCwd?: string } | null | undefined): string | undefined {
+  return task?.remoteCwd ?? (task?.cwd === undefined ? bot?.remoteCwd : undefined);
+}
+
+/** What a conversation's first turn pins (store.ts pinTaskCwd). `cwd`, where
+ * it runs on this server: a project's folder first
+ * (server/projects/project-turn.ts), then the bot's, then its private one;
+ * null when it already ran before folders existed. Beside it, for that
+ * computer's tools only, the folder chosen on the connected computer. */
+export function firstFolders(
+  task: { cwd?: string | null; remoteCwd?: string; resumeCursors: Record<string, unknown> },
+  bot: { cwd?: string; remoteCwd?: string },
+  projectFolder: string | undefined,
+  privateFolder: string | undefined,
+): { cwd: string | null; remoteCwd?: string } {
+  if (Object.keys(task.resumeCursors).length > 0) return { cwd: null };
+  const remoteCwd = projectFolder ? undefined : remoteFolderOf(task, bot);
+  return { cwd: projectFolder ?? bot.cwd ?? privateFolder ?? null, ...(remoteCwd ? { remoteCwd } : {}) };
 }

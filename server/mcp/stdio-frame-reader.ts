@@ -17,6 +17,8 @@
 //     frame completed at end() is reported the same way, before onClose.
 //     Nothing is swallowed silently, nothing is delivered twice.
 
+import { MessageEnvelope, type SkippedMessage } from "./oversize-message.ts";
+
 /** A string and the error it carried when a handler threw on it. */
 export interface FrameError {
   frame: string;
@@ -32,6 +34,9 @@ export interface StdioFrameReaderOptions {
   /** Forward an empty LF or CRLF line after assembling its bytes. */
   onBlankLine?: (ending: string) => void;
   onFrameTooLarge?: () => void;
+  /** #9768: skip a frame over the cap and keep reading, instead of closing:
+   * told who the skipped message was for once it is over. */
+  onOversizedFrame?: (message: SkippedMessage) => void;
 }
 
 export interface StdioFrameReader {
@@ -59,6 +64,16 @@ export function createStdioFrameReader(options: StdioFrameReaderOptions): StdioF
     }
   };
 
+  let skipped: MessageEnvelope | undefined;
+  const endSkipped = () => {
+    const message = skipped!.result();
+    skipped = undefined;
+    pending = "";
+    held = 0;
+    decoder.decode();
+    options.onOversizedFrame!(message);
+  };
+
   return {
     write(chunk) {
       if (closed) return;
@@ -70,6 +85,19 @@ export function createStdioFrameReader(options: StdioFrameReaderOptions): StdioF
         const lf = bytes.indexOf(10, start);
         const end = lf === -1 ? bytes.length : lf;
         held += end - start;
+        if (!skipped && options.onOversizedFrame && options.maxFrameBytes !== undefined && held > options.maxFrameBytes) {
+          skipped = new MessageEnvelope();
+          skipped.push(pending);
+          pending = "";
+        }
+        if (skipped) {
+          // latin1: only the ASCII structure and ids are read.
+          skipped.push(bytes.toString("latin1", start, end));
+          if (lf === -1) return;
+          start = lf + 1;
+          endSkipped();
+          continue;
+        }
         if (options.maxFrameBytes !== undefined && held > options.maxFrameBytes) {
           pending = "";
           closed = true;
@@ -97,6 +125,7 @@ export function createStdioFrameReader(options: StdioFrameReaderOptions): StdioF
     end() {
       if (closed) return;
       closed = true;
+      if (skipped) endSkipped();
       const frame = pending + decoder.decode();
       pending = "";
       if (frame) deliver(frame.endsWith("\r") ? frame.slice(0, -1) : frame);
@@ -125,7 +154,9 @@ export function attachStdioFrameReader(
   input: FrameStream,
   onFrame: (frame: string) => void,
   onClose?: () => void,
-  options?: { maxFrameBytes: number; onFrameTooLarge: () => void } | { onBlankLine: (ending: string) => void },
+  options?: { maxFrameBytes: number; onFrameTooLarge: () => void }
+    | { maxFrameBytes: number; onOversizedFrame: (message: SkippedMessage) => void }
+    | { onBlankLine: (ending: string) => void },
 ): AttachedStdioFrames {
   let stopped = false;
   const reader = createStdioFrameReader({

@@ -1,6 +1,6 @@
 // @ts-nocheck
 /** acceptDirectSend (#1388). Pure move from server/index.ts. */
-import { writtenOf } from "../messages/written-by.ts";
+import { unprovenLineText, writtenOf } from "../messages/written-by.ts";
 import { queuedSteeredMessage } from "../turns/steer-queue.ts";
 import { notePersonWrote } from "../team-work/person-note.ts";
 import { callBusyMode, parallelOrWait } from "../busy-routing.ts";
@@ -16,7 +16,7 @@ async function acceptDirectSend(
     replyTo?: Message;
     sender?: ResolvedSender;
     trigger: UsageTrigger;
-    via?: "call";
+    via?: "call" | "sms";
     voiceCall?: Message["voiceCall"];
     /** Who speaks (org payer and join rules); absent: from `sender`'s auth. */
     speaker?: TurnSpeaker;
@@ -34,6 +34,15 @@ async function acceptDirectSend(
     typed?: boolean;
     /** The message a press was made on (Message.pressedOn). */
     pressedOn?: Message["pressedOn"];
+    /** Nothing proves who sent the words (Message.unproven): a turn of their own, or one that already asks before each action. */
+    unproven?: true;
+    unprovenBy?: string;
+    /** The application that wrote the words (Message.application). */
+    application?: string;
+    /** Sent through the agent API: a busy conversation keeps it for a turn and a reply of its own. */
+    aiClient?: true;
+    /** Whose words they are (Message.provenance). */
+    provenance: Message["provenance"];
   },
   guardedStart?: (currentAtStart: BotRecord) => Promise<DirectSendReceipt>,
 ): Promise<DirectSendReceipt> {
@@ -113,7 +122,7 @@ async function acceptDirectSend(
       // callBusyMode); a correction or a follow-up steers it below, and one
       // that needs its result waits in the queue, as does a request past the
       // bot's parallel limit.
-      const callMode = currentAtStart.busy && via === "call" && host.autoRoutableThread(botId, threadId) && !host.isInternalTurn(threadId)
+      const callMode = currentAtStart.busy && via === "call" && !input.unproven && host.autoRoutableThread(botId, threadId) && !host.isInternalTurn(threadId)
         ? callBusyMode({ text, running: host.runningRequestText(threadId) })
         : undefined;
       // `capacity`: the bot's parallel limit refused a task for it (#4216);
@@ -131,6 +140,7 @@ async function acceptDirectSend(
           via,
           voiceCall,
           callId,
+          ...(input.aiClient ? { aiClient: true } : {}),
           ...wrote
         });
         return { ok: true as const, queued: true as const, queueId: queued.id, threadId, ...(reason ? { reason } : {}) };
@@ -142,7 +152,7 @@ async function acceptDirectSend(
         }), () => queueAfter("capacity"));
       }
       // what a confined turn drew is answered in a turn of its own (botmailConfined.mayJoin)
-      if (callMode === "after" || (currentAtStart.busy && !host.botmailConfined.mayJoin(threadId, { replyTo, ...wrote }, text))) return queueAfter();
+      if (callMode === "after" || (currentAtStart.busy && (input.aiClient || !host.botmailConfined.mayJoin(threadId, { replyTo, ...wrote }, text)))) return queueAfter();
       if (currentAtStart.busy) {
         const instance = host.runningTurnInstance(currentAtStart, threadId);
         let steered: SteerOutcome = "refused";
@@ -169,10 +179,15 @@ async function acceptDirectSend(
         // the second check carries that fact to the type system.
         const steerId = host.randomUUID();
         if (busyAdmission.action === "steer" && instance?.adapter.steer) {
-          const prompt = host.promptWithReply(host.promptWithDataContext(steerInput.text, dataContext), replyTo, host.cfg.profile?.name?.trim() || "User");
-          steered = await instance.adapter
-            .steer(threadId, prompt, { steerId, ...(steerInput.images.length > 0 ? { images: steerInput.images } : {}) })
-            .catch((): SteerOutcome => "indeterminate");
+          const words = host.promptWithReply(host.promptWithDataContext(steerInput.text, dataContext), replyTo, host.cfg.profile?.name?.trim() || "User");
+          const prompt = input.unproven ? unprovenLineText(words, input.application) : words;
+          // its marks count while the engine takes the words; no await between the answer and the line written below
+          const joined = host.botmailConfined.joining(threadId, [{ text, replyTo, ...wrote }]);
+          try {
+            steered = await instance.adapter
+              .steer(threadId, prompt, { steerId, ...(steerInput.images.length > 0 ? { images: steerInput.images } : {}) })
+              .catch((): SteerOutcome => "indeterminate");
+          } finally { joined(); }
         }
         // steer() is awaited adapter work. The turn can settle, the task can
         // switch, or the whole bot can be deleted before its acknowledgement
@@ -219,7 +234,7 @@ async function acceptDirectSend(
           // Written here, as the words that start a turn are (startTurn).
           host.store.setTaskAskedAt(botId, threadId, message.at);
           // #3461: the bot that opened this thread is told what the person wrote
-          notePersonWrote({ botId, threadId, text, at: message.at });
+          if (!input.unproven) notePersonWrote({ botId, threadId, text, at: message.at });
           if (host.store.taskByThread(botId, threadId)?.openedBy?.kind !== "agent") host.store.restoreAutoArchived(botId, threadId);
           // Durable while the engine process holds them: a crash or stop can
           // resume them once (held-steers.ts).
@@ -231,7 +246,7 @@ async function acceptDirectSend(
           // Offered to the next turn again unless the person stops this one.
           host.handoffs.steered(threadId, steerTarget, instance?.instanceId, message.id, steerId);
           // A line steered into a running turn answers its open sign-in requests too (#3305).
-          host.answerSignInsInChat(botId, threadId);
+          if (!input.unproven) host.answerSignInsInChat(botId, threadId);
           return { ok: true as const, steered: true as const, threadId, message };
         }
         if (!current.busy) {

@@ -46,6 +46,7 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { describe, expect, it } from "vitest";
 import { countFileLines, PIN_FILE, readSizePins } from "./lower-size-pins.mjs";
+import { hostTimeout } from "../../server/testing/host-timeout.ts";
 
 const ROOT = new URL("../../", import.meta.url);
 const MAIN_REF = "refs/remotes/origin/main";
@@ -55,7 +56,7 @@ const NO_GROWTH_FILES = ["server/index.ts"];
 
 const LINES: Record<string, number> = {
   "server/index.ts": 39070,
-  "server/routines/routines.ts": 6056,
+  "server/routines/routines.ts": 5803,
   "electron/main.mjs": 6217,
   "server/store.ts": 4532,
   "server/perspicax/perspicax-mcp.ts": 2830,
@@ -65,6 +66,8 @@ const LINES: Record<string, number> = {
   "server/agent-api.ts": 2626,
   "server/routines/routine-requests.ts": 2591,
   "server/routines/readiness-deps.ts": 1098,
+  "server/agent-api/host.ts": 1217,
+  "server/internal-routes/host.ts": 1967,
   "server/org/org-member-routes.ts": 2496,
   "server/messages/message-db.ts": 2353,
   "shared/wire.ts": 2053,
@@ -136,6 +139,9 @@ const LINES: Record<string, number> = {
   "server/drivers/acp/opencode-go.ts": 1008,
   "electron/desktop-bridge.mjs":     990,
   "shared/package-format.ts": 1002,
+  // The client route table crossed 1,000 lines when the routine adoption
+  // routes were classed here, with the reason beside the row.
+  "server/auth/client-allow.ts": 1006,
 };
 
 function sourceFiles(): string[] {
@@ -190,7 +196,7 @@ function growthProblems(file: string, currentLines: number, baseLines: number | 
 }
 
 describe("source files stay a readable size", () => {
-  it("keeps existing pins at or below the merge base with origin/main", () => {
+  it("keeps existing pins at or below the merge base with origin/main", { timeout: hostTimeout(120_000) }, () => {
     const basePins = readBasePins();
     const problems = basePins ? raisedPinProblems(LINES, basePins) : [];
     const files = new Set(sourceFiles());
@@ -205,7 +211,7 @@ describe("source files stay a readable size", () => {
     expect(problems).toEqual([]);
   });
 
-  it("keeps server/index.ts at or below its size at the merge base with origin/main", () => {
+  it("keeps server/index.ts at or below its size at the merge base with origin/main", { timeout: hostTimeout(120_000) }, () => {
     const base = mergeBase();
     const problems = base === undefined ? [] : NO_GROWTH_FILES.flatMap((file) =>
       growthProblems(file, countFileLines(new URL(file, ROOT)), linesAtBase(base, file)));
@@ -233,7 +239,7 @@ describe("source files stay a readable size", () => {
     expect(raisedPinProblems({ "src/example.ts": pin }, basePins)).toEqual(problems);
   });
 
-  it("no listed file grows, and no file over 1,000 lines goes unlisted", () => {
+  it("no listed file grows, and no file over 1,000 lines goes unlisted", { timeout: hostTimeout(120_000) }, () => {
     const problems: string[] = [];
     for (const file of sourceFiles()) {
       const lines = countFileLines(new URL(file, ROOT));

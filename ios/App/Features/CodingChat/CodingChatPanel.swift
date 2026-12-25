@@ -344,7 +344,7 @@ struct CodingPodsStack: View {
                     if let state = data.state {
                         HStack(spacing: 6) {
                             Circle()
-                                .fill(state == .ready ? Color.green : Color.orange)
+                                .fill(state == .ready ? Theme.success : Theme.warning)
                                 .frame(width: 6, height: 6)
                             Text(state == .ready ? String(localized: "Ready") : String(localized: "Connecting"))
                                 .font(Theme.font(12))
@@ -364,7 +364,7 @@ struct CodingPodsStack: View {
                         .lineLimit(1)
                         .truncationMode(.middle)
                     Spacer(minLength: 8)
-                    copyMenu(DevPodsStrings.copyPath, value: folder, label: DevPodsStrings.folderActions)
+                    copyButton(DevPodsStrings.copyPath, value: folder)
                 } else {
                     Text(verbatim: DevPodsStrings.ownFolder).foregroundStyle(Theme.textSecondary)
                     Spacer(minLength: 0)
@@ -397,26 +397,24 @@ struct CodingPodsStack: View {
                         .truncationMode(.middle)
                         .accessibilityLabel(Text(verbatim: "\(DevPodsStrings.branch), \(branch)"))
                     Spacer(minLength: 8)
-                    copyMenu(DevPodsStrings.copyBranch, value: branch, label: DevPodsStrings.copyBranch)
+                    copyButton(DevPodsStrings.copyBranch, value: branch)
                 }
                 .accessibilityIdentifier("coding.pod.environment.branch")
             }
         }
     }
 
-    private func copyMenu(_ title: String, value: String, label: String) -> some View {
-        Menu {
-            Button { UIPasteboard.general.string = value } label: {
-                Label(title, systemImage: "doc.on.doc")
-            }
-        } label: {
-            Image(systemName: "ellipsis")
+    private func copyButton(_ title: String, value: String) -> some View {
+        // one action: a button, never a menu of one entry
+        Button { UIPasteboard.general.string = value } label: {
+            Image(systemName: "doc.on.doc")
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(Theme.textSecondary)
                 .frame(width: 24, height: 24)
                 .contentShape(Rectangle())
         }
-        .accessibilityLabel(Text(verbatim: label))
+        .buttonStyle(.borderless)
+        .accessibilityLabel(Text(verbatim: title))
     }
 
     // MARK: Connectors
@@ -451,7 +449,7 @@ struct CodingPodsStack: View {
                         if let auth = server.auth, auth != "connected", auth != "none" {
                             Text(verbatim: DevPodsStrings.authenticate)
                                 .font(Theme.font(12))
-                                .foregroundStyle(Color.orange)
+                                .foregroundStyle(Theme.warning)
                         }
                     }
                     .accessibilityElement(children: .combine)
@@ -489,7 +487,7 @@ struct CodingPodsStack: View {
     // MARK: Context
 
     private func contextPod(_ share: DevContextShare) -> some View {
-        let tint: Color = share.tone == .quiet ? Theme.textTertiary : .orange
+        let tint: Color = share.tone == .quiet ? Theme.textTertiary : Theme.warning
         let tokens = BotUsageTotal.formatTokens(share.tokens)
         let detail: String
         if let window = share.window, let percent = share.percent {
@@ -501,7 +499,7 @@ struct CodingPodsStack: View {
             VStack(alignment: .leading, spacing: 8) {
                 if let percent = share.percent {
                     ProgressView(value: Double(min(100, percent)), total: 100)
-                        .tint(share.tone == .quiet ? Theme.textSecondary : .orange)
+                        .tint(share.tone == .quiet ? Theme.textSecondary : Theme.warning)
                         .accessibilityLabel(Text(verbatim: DevPodsStrings.context))
                 }
                 Text(verbatim: detail)

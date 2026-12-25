@@ -15,6 +15,7 @@ import { cardRefusalText, nativeCardRuleBreak } from "../../shared/card-rules.ts
 import { cardRefusalTurns } from "../approvals/card-refusal-turns.ts";
 import { formatQuestionAnswers, parseAskFacts, type AskQuestion } from "../../shared/ask-question.ts";
 import { questionNotificationWords } from "./question-notification-words.ts";
+import { keepWaitingCall } from "../approvals/unproven-rule.ts";
 import { repeatsWaitingCard } from "../approvals/repeats-waiting-card.ts";
 import { argumentRecordTexts } from "../../shared/card-record-texts.ts";
 import { CALL_LINE_REFUSAL, callLineCheck } from "../voice/call-line-check.ts";
@@ -54,7 +55,7 @@ import {
 /** The answer half of request.opened: an automatic answer, a hold, or the card the person sees. */
 export function presentRequestOpened(event: any, ctx: any, host: any, s: any): void {
   const { bot, pushMessage, routineRun } = ctx;
-  const { adminApproval, adminReason, asker, cardAnswerer, command, customCall, customDecision, customNotice, customReview, destinationAnswerer, effectiveApprovalMode, emailDraftRequest, foreignDestination, gateAllowKey, gateGrantBlocked, grantsOffered, guestDriven, ownSandboxCall, owner, ownerCall, ownerOriginRefused, alwaysHolds, ownerRuleCandidate, ownerRuleFolderCandidate, ownerStepUp, permission, safetyEffect, safetyWho, serverCommandHolder, strictCard, toolAllowKey, unattended, verdict } = s;
+  const { adminApproval, adminReason, asker, cardAnswerer, command, customCall, customDecision, customNotice, customReview, destinationAnswerer, effectiveApprovalMode, emailDraftRequest, foreignDestination, gateAllowKey, gateGrantBlocked, grantsOffered, guestDriven, ownSandboxCall, owner, ownerCall, ownerOriginRefused, alwaysHolds, ownerRuleCandidate, ownerRuleFolderCandidate, ownerRuleToolCandidate, ownerStepUp, permission, safetyEffect, safetyWho, serverCommandHolder, strictCard, toolAllowKey, unattended, verdict, outsideWordRules } = s;
       if (verdict?.approve && asker && event.requestId) {
         const instance = event.providerInstanceId
           ? host.registry.get(event.providerInstanceId)
@@ -310,6 +311,7 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
           ...(permission && event.mcpTool ? { mcpTool: event.mcpTool } : {}),
           ...(ownerRuleCandidate ? { ownerRule: ownerRuleCandidate } : {}),
           ...(ownerRuleFolderCandidate ? { ownerRuleFolder: ownerRuleFolderCandidate } : {}),
+          ...(ownerRuleToolCandidate ? { ownerRuleTool: ownerRuleToolCandidate } : {}),
           // the person's own "Ask first" rule held it: the line names it
           ...(permission && owner?.kind === "card" && owner.reason === "ask-rule" && owner.rule ? { heldRule: { description: owner.rule.description.slice(0, 200) } } : {}),
           // the rule notice: an ask rule held this card, or an allow rule
@@ -326,6 +328,11 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
           ...(hiddenApproval
             ? { expiresAt: Date.now() + hiddenApprovalTtl }
             : (() => {
+              // #10228: an engine that arms its own wait (the Claude broker's
+              // 15 minutes) says so; the card counts down to the deadline
+              // that really applies, not the inbox policy's days.
+              const armed = typeof event.approvalTimeoutMs === "number" && Number.isFinite(event.approvalTimeoutMs) && event.approvalTimeoutMs > 0 ? event.approvalTimeoutMs : null;
+              if (armed !== null) return { expiresAt: Date.now() + armed };
               // #1940: every inbox card carries expiresAt so clients see when it leaves.
               const days = host.pendingExpireDaysForThread(event.threadId);
               const at = host.pendingApprovalExpiresAt(Date.now(), days);
@@ -334,6 +341,7 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
         }
       });
       if (event.requestId) host.askMessageByRequest.set(`${event.threadId}:${event.requestId}`, message.id);
+      if (permission && event.requestId) keepWaitingCall(event.threadId, event.requestId, { tool: event.mcpTool ?? event.tool ?? "", input: event.input, cwd: event.command?.cwd, inputDigest: event.inputDigest });
       // A repeat gets its own banner and answer. Only its sound is redundant.
       const silentRepeat = asker && repeatsWaitingCard(host, asker, event.threadId, message);
       // 2026-10-19: a card in a bot-to-bot conversation refreshes the bot's
@@ -384,11 +392,12 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
       const modelReview = Boolean(asker && event.requestId && customReview && customDecision && modelReviewCardEligible({
         permission, requestId: true, reviewed: true,
         decision: customDecision.kind === "none" && customDecision.riskBlocked ? "blocked" : customDecision.kind,
-        questions: Boolean(questions), strictCard, guest: guestDriven, adminApproval,
+        questions: Boolean(questions), strictCard, guest: guestDriven && !outsideWordRules, adminApproval,
         hold: safetyEffect?.kind === "hold", explicitApproval: event.requiresExplicitApproval === true,
         ownerCall: Boolean(ownerCall), stepUp: ownerStepUp.length > 0, originRefused: ownerOriginRefused,
         emailDraft: Boolean(emailDraftRequest),
-        ...(owner ? { owner: { kind: owner.kind, ...("reason" in owner ? { reason: owner.reason } : {}) } } : {})
+        // asked by email or by text, with a rule in words that says it answers there: read as in the person's own turn
+        ...(owner ? { owner: { kind: owner.kind, ...("reason" in owner ? { reason: outsideWordRules && owner.reason === "unproven" ? "no-rule" : owner.reason } : {}) } } : {})
       }));
       if (asker) {
         const card = host.store.messagesFor(event.threadId).find((candidate) => candidate.id === message.id)?.card;
@@ -470,8 +479,8 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
             void host.customRulesModel.reviewCard({
               threadId: event.threadId, requestId: event.requestId, botId: asker.id,
               instanceId: event.providerInstanceId ?? asker.modelSelection.instanceId,
-              rules: host.customRules.rulesOf(cardAnswerer, asker.id), local: customDecision, facts: customReview.facts,
-              startedBy: host.turnStartFor(event.threadId),
+              rules: outsideWordRules ?? host.customRules.rulesOf(cardAnswerer, asker.id), local: customDecision, facts: customReview.facts,
+              ...(outsideWordRules ? {} : { startedBy: host.turnStartFor(event.threadId) }),
               call: { tool: event.mcpTool ?? event.tool, ...(typeof event.input === "string" ? { input: event.input } : {}), summary: event.summary },
               language: host.languageOfPerson(cardAnswerer)
             }).then(finishReview, () => finishReview({ kind: "none" }));

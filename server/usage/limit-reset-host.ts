@@ -10,6 +10,7 @@
 // subscription or key pays their turns has a clock of their own
 // (`person:<principalId>`), read from their own sign-in. A refusal is noted
 // on the clock of the turn's payer, and a turn that succeeds there clears it.
+import { rmSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { join } from "node:path";
 
@@ -177,6 +178,14 @@ export function createLimitResetHost(options: LimitClockOptions & {
     noteSuccess(engine: string | undefined, scope = SERVER_LIMIT_SCOPE): void {
       if (!engine) return;
       clocks.get(scope || SERVER_LIMIT_SCOPE)?.noteSuccess(engine);
+    },
+    /** Account deletion: a person's clock stops and its holds file goes. */
+    forgetScope(scope: string): void {
+      if (scope === SERVER_LIMIT_SCOPE) return;
+      clocks.get(scope)?.stop();
+      clocks.delete(scope);
+      const file = options.holdsFile?.(scope);
+      if (file) rmSync(file, { force: true });
     },
     start(): void {
       started = true;

@@ -170,7 +170,7 @@ export function createArtifactStore(options: {
   file: string;
   now?: () => number;
   onChange?: (frame: ArtifactsFrame) => void;
-}): ArtifactStore {
+}): ArtifactStore & { forgetPerson(ownerPrincipalId: string): void } {
   const now = options.now ?? Date.now;
   const artifacts = new Map<string, Artifact>();
   const history = new Map<string, ArtifactVersion[]>();
@@ -284,6 +284,17 @@ export function createArtifactStore(options: {
       history.delete(id);
       changed(current, current.botId, true);
       return true;
+    },
+    forgetPerson(ownerPrincipalId) {
+      const who = ownerPrincipalId.trim().toLowerCase();
+      const bots = new Set<string>();
+      for (const artifact of Array.from(artifacts.values())) {
+        if (artifact.ownerPrincipalId?.trim().toLowerCase() !== who) continue;
+        artifacts.delete(artifact.id);
+        history.delete(artifact.id);
+        bots.add(artifact.botId);
+      }
+      for (const botId of bots) changed(null, botId);
     },
     removeBot(botId) {
       let removed = 0;

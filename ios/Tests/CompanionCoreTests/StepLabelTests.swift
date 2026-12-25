@@ -115,9 +115,9 @@ final class StepLabelTests: XCTestCase {
     }
 
     func testDurationsAndDetail() {
-        XCTAssertEqual(StepLabel.duration(400, words: en), "<1s")
+        XCTAssertEqual(StepLabel.duration(400, words: en), "<1 s")
         XCTAssertEqual(StepLabel.duration(15_000, words: fr), "15 s")
-        XCTAssertEqual(StepLabel.duration(65_000, words: en), "1m 05s")
+        XCTAssertEqual(StepLabel.duration(65_000, words: en), "1 m 05 s")
         let args = StepLabel.arguments(#"{"path":"/a","count":3,"nested":{"x":1},"list":["a","b"],"empty":""}"#, words: en)
         XCTAssertEqual(args.map(\.key), ["path", "count", "nested", "list"])
         XCTAssertEqual(args.map(\.value), ["/a", "3", "1 fields", "a, b"])

@@ -181,6 +181,14 @@ export class ProactiveChoices {
     return moved;
   }
 
+  /** Account deletion: this person's choices. */
+  forgetPerson(person: string): void {
+    const key = personKey(person);
+    if (!(key in this.people)) return;
+    delete this.people[key];
+    this.save();
+  }
+
   save(): void {
     if (!this.file) return;
     try {

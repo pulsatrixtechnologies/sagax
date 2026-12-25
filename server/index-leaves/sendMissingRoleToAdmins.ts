@@ -20,7 +20,7 @@ function sendMissingRoleToAdmins(input: { actor: string; botId: string; missing:
     const text = host.missingRoleMessage(host.languageOfPerson(to), { person: fromName, bot: botName, missing: input.missing });
     const group = host.findPeopleDm(host.store.groups, from, to)
       ?? host.store.createGroup(`${fromName}, ${personDisplayName(admin) || admin.login || ""}`, [], false, undefined, { defaultResponder: { kind: "mentions" } }, [from, to], { peopleDm: true, createdBy: from });
-    host.store.appendMessage(group.threadId, { role: "user", kind: "text", text, ...(fromName ? { sender: { name: fromName, id: from } } : {}) });
+    host.store.appendMessage(group.threadId, { role: "user", kind: "text", provenance: "handed", text, ...(fromName ? { sender: { name: fromName, id: from } } : {}) });
     host.store.patchGroup(group.id, host.peopleDmThreadUnreadPatch(group, to, true, group.threadId));
     reached += 1;
   }

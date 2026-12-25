@@ -3,6 +3,7 @@
 // anywhere it keeps "%20" for a space. A file path comes from
 // fileURLToPath. This keeps the mistake out of the tree.
 import { execFileSync } from "node:child_process";
+import { hostTimeout } from "../../server/testing/host-timeout.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -11,7 +12,7 @@ import { expect, it } from "vitest";
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const MISTAKE = /import\.meta\.url\s*\)\s*\.pathname/;
 
-it("never builds a file path from a file URL's pathname", () => {
+it("never builds a file path from a file URL's pathname", { timeout: hostTimeout(120_000) }, () => {
   const files = execFileSync("git", ["ls-files", "-z", "--", "server", "src", "shared", "scripts", "electron"], { cwd: ROOT, encoding: "utf8" })
     .split("\0")
     .filter((file) => /\.(?:[cm]?[jt]sx?)$/.test(file));

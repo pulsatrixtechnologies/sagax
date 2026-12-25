@@ -7,7 +7,8 @@
 //   GET    /api/approval-rules?botId=        -> { rules }: the caller's rules
 //                                               (and their bots' earlier
 //                                               per-bot Allow keys, `legacy`)
-//   PATCH  /api/approval-rules/:id           { behavior?, description?, botId?, anyTarget? }
+//   PATCH  /api/approval-rules/:id           { behavior?, description?, botId?, anyTarget?, outside? }
+//                                            (`outside`: it also answers requests that come by email or by text)
 //   DELETE /api/approval-rules/:id           (also an Always allow someone
 //                                               else saved on an admin's card
 //                                               of a bot the caller owns or
@@ -204,6 +205,7 @@ export function createOwnerApprovalRoutes(deps: OwnerApprovalRouteDeps): RouteHa
       if (body.botId !== undefined && body.botId !== null && (typeof body.botId !== "string" || !deps.ownedBots(me).some((bot) => bot.id === body.botId))) {
         return json(res, 400, { error: "a rule applies to one of your bots, or to all of them" });
       }
+      if (body.outside !== undefined && typeof body.outside !== "boolean") return json(res, 400, { error: "outside must be true or false" });
       const id = rule[1]!;
       const legacy = parseLegacyRuleId(id);
       if (legacy) {
@@ -211,8 +213,8 @@ export function createOwnerApprovalRoutes(deps: OwnerApprovalRouteDeps): RouteHa
         if (!bot || !(bot.alwaysAllow ?? []).includes(legacy.key)) return json(res, 404, { error: "no such rule" });
         let converted: OwnerRule | null = null;
         // an earlier per-bot Allow made a rule for every bot widens it
-        if (method === "PATCH" && body.botId === null && deps.stepUp) {
-          const refused = deps.stepUp(auth, me, "approval-rules.allow", { id, behavior: isRuleBehavior(body.behavior) ? body.behavior : "allow", botId: null, legacy: true }, body.stepUp);
+        if (method === "PATCH" && (body.botId === null || body.outside === true) && deps.stepUp) {
+          const refused = deps.stepUp(auth, me, "approval-rules.allow", { id, behavior: isRuleBehavior(body.behavior) ? body.behavior : "allow", ...(body.botId === null ? { botId: null } : {}), ...(body.outside === true ? { outside: true } : {}), legacy: true }, body.stepUp);
           if (refused) return json(res, refused.status, refused.body);
         }
         // 2026-10-21: no allow rule is made while the organization turned
@@ -228,6 +230,7 @@ export function createOwnerApprovalRoutes(deps: OwnerApprovalRouteDeps): RouteHa
             scope: {},
             behavior: isRuleBehavior(body.behavior) ? body.behavior : "allow",
             description: typeof body.description === "string" && body.description.trim() ? body.description.trim() : deps.describeLegacy(legacy.key, me),
+            ...(body.outside === true ? { outside: true as const } : {}),
           });
         }
         deps.revokeLegacy(bot.id, legacy.key);
@@ -270,7 +273,7 @@ export function createOwnerApprovalRoutes(deps: OwnerApprovalRouteDeps): RouteHa
       const widensScope = (body.anyTarget === true && Object.keys(current?.scope ?? {}).length > 0)
         || (body.botId !== undefined && body.botId !== current?.botId);
       const widens = (body.behavior ?? current?.behavior) === "allow"
-        && (current?.behavior !== "allow" || widensScope);
+        && (current?.behavior !== "allow" || widensScope || (body.outside === true && !current?.outside));
       if (current && widens && !standingGrantsAllowed()) return json(res, 403, ORG_ALWAYS_ALLOW_OFF);
       if (current && widens && deps.stepUp) {
         const refused = deps.stepUp(auth, me, "approval-rules.allow", {
@@ -278,6 +281,7 @@ export function createOwnerApprovalRoutes(deps: OwnerApprovalRouteDeps): RouteHa
           ...(isRuleBehavior(body.behavior) ? { behavior: body.behavior } : {}),
           ...(body.botId !== undefined ? { botId: body.botId } : {}),
           ...(body.anyTarget === true ? { anyTarget: true } : {}),
+          ...(body.outside === true ? { outside: true } : {}),
         }, body.stepUp);
         if (refused) return json(res, refused.status, refused.body);
       }
@@ -286,9 +290,10 @@ export function createOwnerApprovalRoutes(deps: OwnerApprovalRouteDeps): RouteHa
         ...(typeof body.description === "string" ? { description: body.description } : {}),
         ...(body.botId !== undefined ? { botId: body.botId as string | null } : {}),
         ...(body.anyTarget === true ? { anyTarget: true } : {}),
+        ...(typeof body.outside === "boolean" ? { outside: body.outside } : {}),
       });
       if (!updated) return json(res, 404, { error: "no such rule" });
-      deps.audit({ action: "approval.rule.update", personId: me, after: { rule: updated.id, behavior: updated.behavior } }, auth);
+      deps.audit({ action: "approval.rule.update", personId: me, after: { rule: updated.id, behavior: updated.behavior, ...(typeof body.outside === "boolean" ? { outside: updated.outside === true } : {}) } }, auth);
       if (updated.manual && updated.behavior !== "allow" && (updated.behavior !== current?.behavior || widensScope)) {
         await deps.blockingRuleChanged?.(updated);
       }

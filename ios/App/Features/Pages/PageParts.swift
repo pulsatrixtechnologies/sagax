@@ -159,6 +159,9 @@ struct PageWebView: UIViewRepresentable {
         view.allowsLinkPreview = false
         view.scrollView.contentInsetAdjustmentBehavior = .never
         apply(view)
+        // a card's still thumbnail shows once it is drawn: the frame inside
+        // the page is white until then, a hole in a sand card
+        if !interactive { view.alpha = 0 }
         context.coordinator.load(source, drawID: drawID, into: view)
         return view
     }
@@ -267,7 +270,15 @@ struct PageWebView: UIViewRepresentable {
             }
         }
 
+        private func show(_ webView: WKWebView) {
+            guard webView.alpha < 1 else { return }
+            UIView.animate(withDuration: UIAccessibility.isReduceMotionEnabled ? 0 : 0.2) { webView.alpha = 1 }
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { show(webView) }
+
         func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            show(webView)
             // the broker listens: the frame's queued calls go now
             if case .request = loaded { capabilities?.start() }
             // the demo's document keeps its place itself (no frame script)

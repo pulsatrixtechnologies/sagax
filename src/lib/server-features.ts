@@ -16,6 +16,7 @@
 import { useSyncExternalStore } from "react";
 
 import { fetchEnvironmentDescriptor } from "@/lib/environment-descriptor";
+import { setLinkServerId } from "@/lib/thread-refs";
 import { isServerFeature, type ServerFeature } from "../../shared/server-features";
 
 export type ServerFeatureState = "yes" | "no" | "unknown";
@@ -43,6 +44,7 @@ export function applyServerDescriptor(descriptor: unknown): void {
   const capabilities = descriptor && typeof descriptor === "object" ? Reflect.get(descriptor, "capabilities") : undefined;
   const features = capabilities && typeof capabilities === "object" ? Reflect.get(capabilities, "features") : undefined;
   listed = Array.isArray(features) ? new Set(features.filter(isServerFeature)) : null;
+  setLinkServerId(descriptor && typeof descriptor === "object" ? Reflect.get(descriptor, "environmentId") : undefined);
   changed();
 }
 

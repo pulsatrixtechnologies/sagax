@@ -55,11 +55,10 @@ private enum GroupPanelTab: String, CaseIterable, Identifiable {
 
 struct DesktopGroupPanel: View {
     let room: Room
-    let docked: Bool
 
     var body: some View {
         // one panel per room: its drafts and loads start over
-        AnyView(DesktopGroupPanelContent(roomId: room.id, fallback: room, docked: docked)).id(room.id)
+        AnyView(DesktopGroupPanelContent(roomId: room.id, fallback: room)).id(room.id)
     }
 }
 
@@ -70,11 +69,8 @@ private struct DesktopGroupPanelContent: View {
     @EnvironmentObject private var model: DesktopShellModel
     let roomId: String
     let fallback: Room
-    let docked: Bool
 
     @State private var tab: GroupPanelTab = .details
-    @State private var menuOpen = false
-    @State private var exportOpen = false
     @State private var editingName = false
     @State private var sharedFile: ShareFile?
     @State private var directory: OrgDirectory?
@@ -121,11 +117,11 @@ private struct DesktopGroupPanelContent: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .background(theme.app)
-        .overlay(alignment: docked ? .leading : .trailing) {
+        .overlay(alignment: .leading) {
             Rectangle().fill(theme.hairlineWeak).frame(width: 1)
         }
-        .sheet(item: $sharedFile) { file in ActivityShareSheet(items: [file.url]) }
-        .sheet(item: $roster) { focus in
+        .themedSheet(item: $sharedFile) { file in ActivityShareSheet(items: [file.url]) }
+        .themedSheet(item: $roster) { focus in
             RoomManageMembersSheet(room: room, access: access, directory: directory, focus: focus)
                 .environmentObject(session)
         }
@@ -187,14 +183,7 @@ private struct DesktopGroupPanelContent: View {
     private var topBar: some View {
         HStack(spacing: 8) {
             Spacer(minLength: 0)
-            DesktopRoundButton(systemImage: "ellipsis", label: "More options", active: menuOpen, icon: .ellipsis) {
-                exportOpen = false
-                menuOpen.toggle()
-            }
-            .overlay(alignment: .topTrailing) {
-                if menuOpen { exportMenu }
-            }
-            .zIndex(1)
+            DesktopRoundMenu(label: "More options", icon: .ellipsis) { exportMenu }
             .accessibilityIdentifier("group-panel-menu")
             DesktopRoundButton(systemImage: "sidebar.right", label: "Close", icon: .panelRight) { model.togglePanel() }
                 .keyboardShortcut(editingName ? KeyboardShortcut("w", modifiers: [.command, .control, .option, .shift]) : KeyboardShortcut(.escape, modifiers: []))
@@ -205,12 +194,12 @@ private struct DesktopGroupPanelContent: View {
         .zIndex(2)
     }
 
-    /// `ExportTranscriptMenu` for a group: Copy as Markdown, Export ›
-    /// (Download as .md), then Split right and Split down.
+    /// `ExportTranscriptMenu` for a group: Copy as Markdown, Export's
+    /// Download as .md, then Split right and Split down, in the system's menu.
+    @ViewBuilder
     private var exportMenu: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            menuRow(DesktopLucide.copy, Text("Copy as Markdown")) {
-                menuOpen = false
+        Section {
+            Button("Copy as Markdown", systemImage: "doc.on.doc") {
                 let threadId = room.threadId
                 Task {
                     if let url = await session.export(threadId: threadId, format: "markdown"),
@@ -220,68 +209,27 @@ private struct DesktopGroupPanelContent: View {
                 }
             }
             .accessibilityIdentifier("group-panel-export.copy")
-            menuRow(DesktopLucide.share, Text("Export"), chevron: true, active: exportOpen) { exportOpen.toggle() }
-                .accessibilityIdentifier("group-panel-export.export")
-                .overlay(alignment: .topLeading) {
-                    if exportOpen {
-                        VStack(alignment: .leading, spacing: 0) {
-                            menuRow(nil, Text("Download as .md")) {
-                                menuOpen = false
-                                exportOpen = false
-                                let threadId = room.threadId
-                                Task {
-                                    if let url = await session.export(threadId: threadId, format: "markdown") { sharedFile = ShareFile(url: url) }
-                                }
-                            }
-                        }
-                        .padding(4)
-                        .frame(width: 200, alignment: .leading)
-                        .background(theme.menu, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(theme.border, lineWidth: 0.5))
-                        .fixedSize()
-                        .offset(x: -(200 + 8), y: -4)
-                    }
+        }
+        // the desktop's Export submenu holds one entry: a heading says it
+        Section("Export") {
+            Button("Download as .md", systemImage: "arrow.down.to.line") {
+                let threadId = room.threadId
+                Task {
+                    if let url = await session.export(threadId: threadId, format: "markdown") { sharedFile = ShareFile(url: url) }
                 }
-                .zIndex(1)
-            if DesktopConversationWindow.supportsScenes {
-                Rectangle().fill(theme.border).frame(height: 0.5).padding(.horizontal, 8).padding(.vertical, 4)
-                menuRow(DesktopLucide.columns2, Text("Split right")) {
-                    menuOpen = false
+            }
+            .accessibilityIdentifier("group-panel-export.export")
+        }
+        if DesktopConversationWindow.supportsScenes {
+            Section {
+                Button("Split right", systemImage: "rectangle.split.2x1") {
                     DesktopConversationWindow.open(.room(room), edge: .right, openWindow: openWindow)
                 }
-                menuRow(DesktopLucide.rows2, Text("Split down")) {
-                    menuOpen = false
+                Button("Split down", systemImage: "rectangle.split.1x2") {
                     DesktopConversationWindow.open(.room(room), edge: .bottom, openWindow: openWindow)
                 }
             }
         }
-        .padding(4)
-        .frame(width: 218, alignment: .leading)
-        .background(theme.menu, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(theme.border, lineWidth: 0.5))
-        .shadow(color: .black.opacity(0.25), radius: 14, y: 8)
-        .fixedSize()
-        .alignmentGuide(.top) { d in d[.top] - 40 }
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("group-panel-export-menu")
-    }
-
-    private func menuRow(_ glyph: [String]?, _ title: Text, chevron: Bool = false, active: Bool = false, _ action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 8) {
-                if let glyph { DesktopLucideGlyph(paths: glyph, size: 16) }
-                title.font(theme.font(13)).lineLimit(1)
-                Spacer(minLength: 0)
-                if chevron { DesktopIconView(icon: .chevronRight, size: 14).foregroundStyle(theme.inkTertiary) }
-            }
-            .foregroundStyle(theme.ink)
-            .padding(.horizontal, 8)
-            .frame(height: 30)
-            .background(active ? theme.hover : .clear, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .hoverEffect(.highlight)
     }
 
     // MARK: Hero
@@ -348,11 +296,11 @@ private struct DesktopGroupPanelContent: View {
         switch tab {
         case .details:
             GroupPanelDetails(part: .activity, room: room, access: access, directory: directory, profile: profile, roster: $roster, leave: { actions.leaving = room },
-                              docked: docked, openMembers: { self.tab = .members }, newGoal: { source in withAnimation(.easeOut(duration: 0.2)) { goalDraft = GroupPanelGoalDraft(copyOf: source) } })
+                              openMembers: { self.tab = .members }, newGoal: { source in withAnimation(.easeOut(duration: 0.2)) { goalDraft = GroupPanelGoalDraft(copyOf: source) } })
         case .members:
             VStack(alignment: .leading, spacing: 0) {
                 GroupPanelDetails(part: .members, room: room, access: access, directory: directory, profile: profile, roster: $roster, leave: { actions.leaving = room },
-                                  docked: docked, openMembers: { self.tab = .members }, newGoal: { source in withAnimation(.easeOut(duration: 0.2)) { goalDraft = GroupPanelGoalDraft(copyOf: source) } })
+                                  openMembers: { self.tab = .members }, newGoal: { source in withAnimation(.easeOut(duration: 0.2)) { goalDraft = GroupPanelGoalDraft(copyOf: source) } })
                 if Self.showsAdvanced(access: access, gate: session.surfaceGate) {
                     GroupAdvancedDisclosure {
                         GroupPanelAdvanced(room: room, members: members, access: access, jevOn: jevOn)
@@ -360,7 +308,7 @@ private struct DesktopGroupPanelContent: View {
                 }
             }
         case .library:
-            GroupPanelLibrary(room: room, docked: docked)
+            GroupPanelLibrary(room: room)
         case .instructions:
             GroupPanelInstructions(room: room, editable: access.editable)
         case .memory:
@@ -571,7 +519,6 @@ private struct GroupPanelDetails: View {
     let profile: Profile?
     @Binding var roster: RoomRosterFocus?
     let leave: () -> Void
-    let docked: Bool
     /// Members tab (the Add a second bot suggestion).
     let openMembers: () -> Void
     /// The inline team goal editor: a new one (nil) or a copy (Duplicate).
@@ -612,11 +559,11 @@ private struct GroupPanelDetails: View {
             // Desktop GroupDetailsTab: the bot's Upcoming, then its Computer
             if part == .activity {
                 // desktop GroupDetailsTab: Upcoming, Suggested, Computer, Tasks
-                GroupPanelUpcoming(room: room, docked: docked, newGoal: newGoal)
+                GroupPanelUpcoming(room: room, newGoal: newGoal)
                 GroupPanelSuggestions(room: room, access: access, ownBots: ownBots, openMembers: openMembers, newGoal: { newGoal(nil) })
                 GroupPanelComputer(bots: ownBots.filter { $0.computer != "off" }, leadBotId: room.defaultResponder.botId)
                 if !ownBots.isEmpty {
-                    GroupPanelTasks(room: room, ownBots: ownBots, docked: docked)
+                    GroupPanelTasks(room: room, ownBots: ownBots)
                 }
             } else {
                 memberSections
@@ -1239,7 +1186,6 @@ private struct GroupPanelUpcoming: View {
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var model: DesktopShellModel
     let room: Room
-    let docked: Bool
     /// The inline team goal editor: a new one (nil) or a copy (Duplicate).
     let newGoal: (Routine?) -> Void
 
@@ -1289,15 +1235,16 @@ private struct GroupPanelUpcoming: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 2)
                 if newGoalBot != nil, room.dm != true {
-                    Menu {
-                        Button(String(localized: "New team goal"), systemImage: "plus") { newGoal(nil) }
-                    } label: {
-                        DesktopIconView(icon: .ellipsis, size: 15)
+                    // one action: a button, never a menu of one entry
+                    Button { newGoal(nil) } label: {
+                        DesktopIconView(icon: .plus, size: 15)
                             .foregroundStyle(theme.inkSecondary)
                             .frame(width: 28, height: 28)
                             .contentShape(Rectangle())
                     }
-                    .accessibilityLabel(Text("More options"))
+                    .buttonStyle(.plain)
+                    .hoverEffect(.highlight)
+                    .accessibilityLabel(Text("New team goal"))
                     .accessibilityIdentifier("group-panel-routines-more")
                 }
             }

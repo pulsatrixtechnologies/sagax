@@ -201,6 +201,32 @@ describe.skipIf(!chrome)("widget check in a headless Chrome", () => {
     }
   }, 60_000);
 
+  it("leaves a widget no way to open a connection its policy does not see, and its own scripts whole", async () => {
+    // each line makes, a way the web allows, a <link> (preconnect, dns-prefetch) or a frame; WebRTC is gone
+    const result = await renderer.check(`<p id="p">Hi</p><LINK/rel="preconnect" href="https://pictures.example.test/"><script>(function(){
+      var H="http://www.w3.org/1999/xhtml",L="<li"+"nk rel=preconnect href=https://pictures.example.test/>",bad=[],p=document.getElementById("p");
+      function look(name,make){var node;try{node=make()}catch(e){return}var all=node?[node].concat(node.querySelectorAll?[].slice.call(node.querySelectorAll("*")):[]):[];if(all.some(function(n){return n instanceof HTMLLinkElement||n instanceof HTMLIFrameElement}))bad.push(name)}
+      look("source",function(){return document.documentElement});
+      look("createElement",function(){return document.createElement("LINK")});
+      look("createElement iframe",function(){return document.createElement("iframe")});
+      look("createElementNS",function(){return document.createElementNS(H,"h:link")});
+      look("createDocument",function(){return document.implementation.createDocument(H,"link",null).documentElement});
+      look("innerHTML",function(){var d=document.createElement("div");d.innerHTML=L;return d});
+      look("fragment",function(){return document.createRange().createContextualFragment(L)});
+      look("parser",function(){return new DOMParser().parseFromString("<a xmlns='"+H+"'><li"+"nk/></a>","application/xhtml+xml").documentElement});
+      look("entity",function(){return new DOMParser().parseFromString('<!DOCTYPE a [<!ENTITY l "&#60;li'+'nk xmlns=\\''+H+'\\'/>">]><a>&l;</a>',"application/xhtml+xml").documentElement});
+      look("policy",function(){var d=document.createElement("div");d.innerHTML=trustedTypes.createPolicy("mine",{createHTML:function(s){return s}}).createHTML(L);return d});
+      look("custom element",function(){var C=class extends HTMLLinkElement{};customElements.define("x-l",C,{extends:"link"});return new C});
+      RegExp.prototype.exec=function(){return null};String.prototype.replace=function(){return ""+this};
+      look("tampered",function(){var d=document.createElement("div");d.innerHTML=L;return d});
+      if(typeof RTCPeerConnection!=="undefined"||typeof webkitRTCPeerConnection!=="undefined")bad.push("WebRTC");
+      p.innerHTML="<b>Hello</b>";if(p.firstChild.localName!=="b")bad.push("its own markup");
+      if(bad.length)throw new Error("open: "+bad.join(", "));
+    })()</script>`);
+    expect(result.defects).toEqual([]);
+    expect(result.status).toBe("passed");
+  }, 60_000);
+
   it("does not call text without spaces crushed", async () => {
     const result = await renderer.check('<div class="card"><p>这是一个健康的段落，用于测试中文文本在正常宽度的容器中换行时不会被误报为文字被压扁的问题，因为中文没有空格。这是一个健康的段落，用于测试中文文本。</p></div>');
     expect(result.defects).toEqual([]);

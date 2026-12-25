@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer } from "node:http";
@@ -21,7 +22,11 @@ describe("execStream end detail", () => {
       return Buffer.concat([header, payload]);
     };
     const dir = mkdtempSync(join(tmpdir(), "sagax-docker-"));
-    const socketPath = join(dir, "docker.sock");
+    // Windows refuses listen() on a filesystem path (EACCES). Docker's own
+    // API there is a named pipe, which is what request({ socketPath }) accepts.
+    const socketPath = process.platform === "win32"
+      ? `\\\\.\\pipe\\sagax-docker-${randomBytes(6).toString("hex")}`
+      : join(dir, "docker.sock");
     const server = createServer((req, res) => {
       req.resume();
       res.end(req.method === "POST" ? JSON.stringify({ Id: "a".repeat(64) }) : '{"Running":false,"ExitCode":127}');

@@ -52,6 +52,15 @@ export class OfflineReturnStore {
     return { ...current, conversation: [...current.conversation], notes: [...current.notes] };
   }
 
+  /** Account deletion: this person's proposals, conversation text included. */
+  forgetPerson(principalId: string): void {
+    const who = principalId.trim().toLowerCase();
+    const kept = this.proposals.filter((proposal) => proposal.ownerUserId.trim().toLowerCase() !== who);
+    if (kept.length === this.proposals.length) return;
+    this.proposals = kept;
+    this.persist();
+  }
+
   private persist(): void {
     mkdirSync(dirname(this.path), { recursive: true });
     writeFileAtomic(this.path, `${JSON.stringify({ version: 1, proposals: this.proposals }, null, 2)}\n`, { mode: 0o600 });

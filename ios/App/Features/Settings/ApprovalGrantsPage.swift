@@ -75,7 +75,7 @@ struct ApprovalGrantsPage: View {
     }
 
     private var list: some View {
-        List {
+        ThemedList(ink: false) {
             if botId == nil {
                 Section {
                     if bots.isEmpty {
@@ -122,10 +122,10 @@ struct ApprovalGrantsPage: View {
                 ProgressView().tint(Theme.textSecondary)
             }
             if !alwaysAllow {
-                note("Your organization requires an approval each time: Always allow is off and your \"Allow automatically\" rules are paused. \"Ask first\" and \"Refuse\" rules still apply.")
+                note(String(localized: "Your organization requires an approval each time: Always allow is off and your \"Allow automatically\" rules are paused. \"Ask first\" and \"Refuse\" rules still apply."))
             }
             if alwaysAllow, hasAllow, bot.approvalMode == "full" {
-                note("Full access: this bot already acts without asking, so \"Allow automatically\" rules change nothing here. \"Ask first\" and \"Refuse\" rules still apply.")
+                note(String(localized: "Full access: this bot already acts without asking, so \"Allow automatically\" rules change nothing here. \"Ask first\" and \"Refuse\" rules still apply."))
             }
             if shown.isEmpty, editor != .new, rules != nil {
                 Text("No custom rule yet. Example: \"always allow reading files in ~/Documents\".")
@@ -203,6 +203,7 @@ struct ApprovalGrantsPage: View {
                         Task { await setEnabled(rule, on) }
                     }))
                     .labelsHidden()
+                    .toggleStyle(.switchOnly)
                     .tint(Theme.toggleOn)
                     .disabled(saving)
                     .accessibilityLabel("Turn this rule on or off")
@@ -391,8 +392,8 @@ struct ApprovalGrantsPage: View {
             Text("Allowed recipients")
         } footer: {
             Text(bot.approvePeerComms == true
-                 ? "It writes to these people and bots without a card. For anyone else, an approval card shows. An email or a text goes without a card when every recipient is on this list. A bot on the list is reached without the confirmation step. Payments, invitations, shares, posts and replies always ask for an approval."
-                 : "It writes to these people and bots without a card. For anyone else, an approval card shows. An email or a text goes without a card when every recipient is on this list. Bots on the list count once \"Ask me before contacting other bots\" is on. Payments, invitations, shares, posts and replies always ask for an approval.")
+                 ? String(localized: "It writes to these people and bots without a card. For anyone else, an approval card shows. An email or a text goes without a card when every recipient is on this list. A bot on the list is reached without the confirmation step. Payments, invitations, shares, posts and replies always ask for an approval.")
+                 : String(localized: "It writes to these people and bots without a card. For anyone else, an approval card shows. An email or a text goes without a card when every recipient is on this list. Bots on the list count once \"Ask me before contacting other bots\" is on. Payments, invitations, shares, posts and replies always ask for an approval."))
         }
     }
 

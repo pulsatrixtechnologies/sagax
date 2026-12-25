@@ -14,6 +14,7 @@ import { ASK_FIELD, ASK_PRIMARY_BUTTON, ASK_QUIET_BUTTON, AskCard, AskSettledLin
 import { VaultRequestCard } from "./VaultRequestCard";
 import { ProductKeyCard } from "./ProductKeyCard";
 import { readableError } from "@/lib/plain-error";
+import { secretCardWords } from "@/lib/secret-card-words";
 
 // The key a bot asked for. It waits in the shared ask card with a masked
 // field, and once saved folds into one line that names the key and never
@@ -72,6 +73,9 @@ function ApiKeyRequestCard({
   const viewerId = useStoreSelector((state) => state.config?.viewer?.principalId ?? null);
   const savedMenuId = useId();
   const secret = message.secret!;
+  const botName = useStoreSelector((state) => message.from?.name ?? state.bots?.find((bot) => bot.id === botId)?.name);
+  // the card's own words in the person's language (the bot's reason stays its own)
+  const words = secretCardWords(secret, botName);
   const custom = secret.target === CUSTOM_SECRET_TARGET;
   const helpUrl = safeHttpUrl(secret.helpUrl);
   const target = secret.target as CredentialTargetId;
@@ -115,74 +119,25 @@ function ApiKeyRequestCard({
   // saved afterwards (the key is kept, as it says).
   const stopped = secret.stopped === true;
   const description = superseded
-    ? "This request was replaced by a newer one for the same key. Use the newest card to provide it."
+    ? t("secretCard.supersededHint")
     : provided
     ? stopped
-      ? "Saved securely."
+      ? t("secretCard.saved")
       : secret.resumed
-      ? "Saved securely. Your bot is continuing the task."
-      : "Saved securely. Your bot will continue when its current turn settles."
+      ? t("secretCard.savedContinuing")
+      : t("secretCard.savedWaiting")
     : declined
-      ? "You chose not to provide this credential. Sagax could not resume the bot yet."
-      : custom && secret.reason ? secret.reason : secret.description;
+      ? t("secretCard.declinedHint")
+      : words.description;
   const footerLabel = stopped
-    ? "Stopped"
+    ? t("secretCard.stopped")
     : declined
-    ? "Continuing without this credential failed"
+    ? t("secretCard.declineFailed")
     : secret.resumed
-      ? custom && secret.delivery === "file" ? t("secretCard.resumed") : "Bot resumed without seeing the key"
+      ? custom && secret.delivery === "file" ? t("secretCard.resumed") : t("secretCard.resumedUnseen")
       : error
-        ? "The key is safe; resuming failed"
-        : "Waiting to resume safely";
-
-  // A successful decline has no durable card to show. If its continuation
-  // failed, bring the card back with the same retry affordance as a saved key.
-  if (declined && (secret.resumed || !error)) return null;
-
-  const notifyProvided = async () => {
-    await api(`${endpoint}/provided`, {
-      method: "POST",
-      body: JSON.stringify({ threadId }),
-    });
-  };
-
-  const retryResume = async () => {
-    if (saving) return;
-    setSaving(true);
-    setLocalError(null);
-    try {
-      await api(`${endpoint}/resume`, {
-        method: "POST",
-        body: JSON.stringify({ threadId }),
-      });
-    } catch (error) {
-      setLocalError(readableError(error));
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  // Kept behind the card on the server, never in Settings; saving it resumes
-  // the bot. A picked saved key posts its item id: the server copies the
-  // value from the vault, the card never holds it.
-  const saveCustom = async () => {
-    if (saving || (!picked && !value.trim())) return;
-    setSaving(true);
-    setLocalError(null);
-    try {
-      await api(`${endpoint}/save`, {
-        method: "POST",
-        body: JSON.stringify(picked ? { threadId, itemId: picked.id } : { threadId, value: value.trim() }),
-      });
-      setValue("");
-      setPicked(null);
-      returnFocusToComposer();
-    } catch (error) {
-      setLocalError(readableError(error));
-    } finally {
-      setSaving(false);
-    }
-  };
+        ? t("secretCard.resumeFailed")
+        : t("secretCard.waiting");
 
   // #8306: the short menu lists this bot's saved keys, by name only; the
   // listing never carries a key value. It loads when the pending card opens
@@ -230,6 +185,57 @@ function ApiKeyRequestCard({
     valueRef.current?.focus();
   }, [picked]);
 
+  // A successful decline has no durable card to show. If its continuation
+  // failed, bring the card back with the same retry affordance as a saved key.
+  // Every hook stays above this return: closing the card must not render
+  // fewer hooks than the open card did.
+  if (declined && (secret.resumed || !error)) return null;
+
+  const notifyProvided = async () => {
+    await api(`${endpoint}/provided`, {
+      method: "POST",
+      body: JSON.stringify({ threadId }),
+    });
+  };
+
+  const retryResume = async () => {
+    if (saving) return;
+    setSaving(true);
+    setLocalError(null);
+    try {
+      await api(`${endpoint}/resume`, {
+        method: "POST",
+        body: JSON.stringify({ threadId }),
+      });
+    } catch (error) {
+      setLocalError(readableError(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Kept behind the card on the server, never in Settings; saving it resumes
+  // the bot. A picked saved key posts its item id: the server copies the
+  // value from the vault, the card never holds it.
+  const saveCustom = async () => {
+    if (saving || (!picked && !value.trim())) return;
+    setSaving(true);
+    setLocalError(null);
+    try {
+      await api(`${endpoint}/save`, {
+        method: "POST",
+        body: JSON.stringify(picked ? { threadId, itemId: picked.id } : { threadId, value: value.trim() }),
+      });
+      setValue("");
+      setPicked(null);
+      returnFocusToComposer();
+    } catch (error) {
+      setLocalError(readableError(error));
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const save = async (event?: FormEvent) => {
     event?.preventDefault();
     if (custom) return saveCustom();
@@ -267,18 +273,21 @@ function ApiKeyRequestCard({
 
   if (superseded) {
     return (
-      <AskSettledLine icon={<X size={13} />} ariaLabel={secret.label}>
-        <span className="text-ink-secondary" title={description}>{secret.label}</span>
-        <span> · Superseded by a newer request</span>
+      <AskSettledLine icon={<X size={13} />} ariaLabel={words.label}>
+        <span className="text-ink-secondary" title={description}>{words.label}</span>
+        <span> · {t("secretCard.superseded")}</span>
       </AskSettledLine>
     );
   }
 
   if (stopped && !provided) {
     return (
-      <AskSettledLine icon={<X size={13} />} ariaLabel={secret.label}>
-        <span className="text-ink-secondary" title={secret.description}>{secret.label}</span>
-        <span> · Stopped</span>
+      <AskSettledLine icon={<X size={13} />} ariaLabel={words.label}>
+        {/* a long name is cut, never what happened to the request */}
+        <span className="flex min-w-0">
+          <span className="min-w-0 truncate text-ink-secondary" title={words.description}>{words.label}</span>
+          <span className="shrink-0 whitespace-pre"> · {t("secretCard.stopped")}</span>
+        </span>
       </AskSettledLine>
     );
   }
@@ -292,7 +301,7 @@ function ApiKeyRequestCard({
     ) : undefined;
     return (
       <AskSettledLine
-        ariaLabel={secret.label}
+        ariaLabel={words.label}
         icon={secret.resumed || stopped
           ? undefined
           : declined
@@ -309,7 +318,7 @@ function ApiKeyRequestCard({
           </>
         ) : undefined}
       >
-        <span className="text-ink-secondary" title={description}>{provided ? `${secret.label} saved securely` : secret.label}</span>
+        <span className="text-ink-secondary" title={description}>{provided ? t("secretCard.savedNamed", { label: words.label }) : words.label}</span>
         <span className={declined ? "text-danger" : undefined}> · {footerLabel}</span>
       </AskSettledLine>
     );
@@ -317,12 +326,12 @@ function ApiKeyRequestCard({
 
   return (
     <AskCard
-      ariaLabel={secret.label}
+      ariaLabel={words.label}
       icon={<KeyRound size={15} />}
-      title={secret.label}
+      title={words.label}
       explanation={description}
       onDismiss={dismiss}
-      dismissLabel="Not now"
+      dismissLabel={t("approval.action.notNow")}
     >
       {onlyOnHost ? (
         <div className="text-[12.5px] leading-relaxed text-ink-secondary">
@@ -351,15 +360,15 @@ function ApiKeyRequestCard({
                 dir="ltr"
                 value={value}
                 onChange={(event) => setValue(event.target.value)}
-                placeholder={secret.placeholder}
+                placeholder={words.placeholder}
                 disabled={saving || savedLocally}
-                aria-label={secret.label}
+                aria-label={words.label}
                 className={cn(ASK_FIELD, "min-w-[10rem] flex-1")}
               />
             )}
             <button type="submit" disabled={saving || (!picked && !value.trim() && !savedLocally)} className={ASK_PRIMARY_BUTTON}>
               {saving ? <Loader2 size={14} className="animate-spin" /> : <LockKeyhole size={14} />}
-              {savedLocally ? "Continue task" : "Save securely"}
+              {savedLocally ? t("secretCard.continueTask") : t("secretCard.save")}
             </button>
           </div>
           {custom && (
@@ -421,9 +430,9 @@ function ApiKeyRequestCard({
           )}
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-ink-tertiary">
             <span className="flex items-center gap-1">
-              <LockKeyhole size={11} />{" "}
+              <LockKeyhole size={11} className="shrink-0" />{" "}
               {!custom
-                ? "Stored securely by Sagax and never added to chat."
+                ? t("secretCard.storedBySagax")
                 : secret.delivery === "file" ? t("secretCard.file") : t("secretCard.ref")}
             </span>
             {helpUrl ? (
@@ -433,7 +442,7 @@ function ApiKeyRequestCard({
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 text-accent-text hover:underline"
               >
-                Where to get this key <ExternalLink size={11} />
+                {t("secretCard.whereToGet")} <ExternalLink size={11} />
               </a>
             ) : null}
           </div>

@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import type { MyDevice } from "@/lib/desktop-bridge";
 import { setLocale } from "@/lib/i18n";
+import { deviceKind } from "./MyDevicesList";
 import { THIS_COMPUTER_ROW, companionPhones, deviceRowsModel, sessionRowKey, type ServerSession } from "./my-device-rows";
 
 const NOW = Date.UTC(2026, 11, 2, 12, 0, 0);
@@ -71,6 +72,26 @@ describe("the rows of the one device list", () => {
     // this window's session is this device's row whatever its label, and is not ended from there
     expect(model.signedInOn).toEqual({ desk: "s-desk", [sessionRowKey("s-web")]: "s-web" });
     expect(model.devices.at(-1)).toMatchObject({ kind: "session", name: "Tablet browser", subtitle: "Chat and approvals only", current: false, online: false, lastSeenAt: NOW - 60_000 });
+  });
+
+  it("words an application by its team and its actions, and never as a device of the same name", () => {
+    setLocale("en");
+    const application = (actions: string[]) => ({ space: { name: "Support" }, actions });
+    const model = deviceRowsModel({
+      listed: [computer, other],
+      phones: [],
+      sessions: [
+        session("s-app", "Office desktop", { scopes: ["client"], application: application(["agents.read"]) }),
+        session("s-both", "Nimbus", { scopes: ["client"], application: application(["agents.read", "agents.send"]) }),
+        session("s-desk", "Office desktop"),
+      ],
+    });
+    expect(model.signedInOn).toEqual({ desk: "s-desk", [sessionRowKey("s-app")]: "s-app", [sessionRowKey("s-both")]: "s-both" });
+    const row = (key: string) => model.devices.find((device) => device.key === key)!;
+    expect(row("desk").subtitle).toBe("Full access");
+    expect(row(sessionRowKey("s-app"))).toMatchObject({ kind: "application", name: "Office desktop", subtitle: "Support team · Read bots and conversations" });
+    expect(row(sessionRowKey("s-both")).subtitle).toBe("Support team · Read bots and conversations · Send requests to bots");
+    expect(deviceKind(row(sessionRowKey("s-app")))).toBe("Application");
   });
 
   it("attaches a session to the visible computer when two installs share a name", () => {

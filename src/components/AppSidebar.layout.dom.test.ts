@@ -352,6 +352,14 @@ describe("the sidebar at 390 px (a phone)", () => {
     expect(drawerButton().getAttribute("aria-expanded")).toBe("false");
   });
 
+  it("gives the menu button its own round ground, like the banner's round buttons (#10001)", async () => {
+    viewport.width = 390;
+    await draw();
+    // On a banner page the button sits over the banner's colour, so its stroke alone
+    // takes whatever contrast the banner gives; the round ground keeps it readable.
+    expect(classes(drawerButton())).toEqual(expect.arrayContaining(["rounded-full", "bg-circle", "text-circle-glyph"]));
+  });
+
   it("is a drawer: menu button, scrim, Escape closes it and gives focus back", async () => {
     prefs.setSidebarDensity("comfortable");
     viewport.width = 390;

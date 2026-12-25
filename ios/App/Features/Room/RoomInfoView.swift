@@ -45,6 +45,7 @@ struct RoomInfoSheet: View {
         .padding(.horizontal, Theme.Metric.screenEdge)
         .padding(.top, 6)
         .padding(.bottom, 4)
+        .clearsWindowControls()
         .background(Theme.bg)
     }
 }
@@ -184,7 +185,7 @@ struct RoomInfoView: View {
             }
         }
         .accessibilityIdentifier("room-info")
-        .sheet(item: $roster) { focus in
+        .themedSheet(item: $roster) { focus in
             RoomManageMembersSheet(room: room, access: access, directory: directory, focus: focus).environmentObject(session)
         }
     }

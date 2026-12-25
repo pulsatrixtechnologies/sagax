@@ -31,6 +31,15 @@ final class DesktopOnboardingModel: ObservableObject {
         // `welcomeDue`: only a session that may save the record (admin scope)
         let canSave = session.surfaceGate.allows(.experimentalSettings)
         if !firstRunOpen, FirstRun.due(record, configLoaded: configLoaded, canSave: canSave) {
+            // the roster lands a moment after the connection
+            for _ in 0..<30 where session.state.bots.isEmpty { try? await Task.sleep(nanoseconds: 100_000_000) }
+            let bots = session.state.bots.filter { $0.hidden != true }
+            let instances = (try? await session.profileClient?.instances()) ?? []
+            guard FirstRun.worthOpening(
+                engineReady: !FirstRun.engines(instances).ready.isEmpty,
+                botExists: !bots.isEmpty,
+                hasConversation: bots.contains { !session.visibleTranscript(forThread: $0.threadId).isEmpty }
+            ) else { return }
             firstRunStep = nil
             firstRunOpen = true
         }
@@ -236,7 +245,7 @@ struct DesktopGuidedFirstRun: View {
         .ignoresSafeArea()
         .background(DesktopEscapeKey(action: { finish(completed: false) }))
         .task { await refresh() }
-        .sheet(isPresented: $importing) {
+        .themedSheet(isPresented: $importing) {
             AgentImportSheet(close: { importing = false }, imported: { bot in
                 importing = false
                 if let bot { createdBotId = bot.id; step = .message }
@@ -271,8 +280,7 @@ struct DesktopGuidedFirstRun: View {
             FirstRunQuietButton(title: Text("Skip tour"), identifier: "first-run-skip") { finish(completed: false) }
                 .padding(.top, 16).padding(.trailing, 16)
         }
-        .shadow(color: .black.opacity(0.45), radius: 40, y: 30)
-        .shadow(color: .black.opacity(0.25), radius: 12, y: 8)
+        .floatingShadow(corner: 16, 0.45, radius: 40, y: 30)
     }
 
     private var title: Text {
@@ -832,7 +840,7 @@ struct DesktopGuidedTour: View {
         .padding(14)
         .background(theme.panel, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(theme.hairline.opacity(0.5), lineWidth: 1))
-        .shadow(color: .black.opacity(0.6), radius: 30, y: 24)
+        .floatingShadow(corner: 16, 0.6, radius: 30, y: 24)
         .background(DesktopEscapeKey(action: finish))
     }
 

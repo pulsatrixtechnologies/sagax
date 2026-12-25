@@ -3,7 +3,7 @@ import { fitsOnOneLine } from "../../shared/bot-profile.ts";
 import type { ModelSelection } from "../../shared/model-selection.ts";
 import { createdByBotMark } from "../bots/bot-creation.ts";
 import { createBotFields } from "../bots/create-bot-fields.ts";
-import { validateBotCwd } from "../bots/bot-cwd.ts";
+import { workingFolderRefusalBody } from "../people/working-folder.ts";
 import { recordedBotOwner } from "../bots/bot-owner.ts";
 import { appendDecision } from "../decision-log.ts";
 import { sectionKey } from "../store.ts";
@@ -26,8 +26,7 @@ export async function handleCreateBot(call: InternalRoomsCall): Promise<typeof P
     defaultSelection,
     newBotSelection,
     checkedModelSelection,
-    memberOwnedInOrg,
-    memberFolderRefusal,
+    workingFolder,
     effectiveBotOwner,
     IDENTITY,
     hostedModels,
@@ -94,11 +93,9 @@ export async function handleCreateBot(call: InternalRoomsCall): Promise<typeof P
   // folder. Creation names where the specialist works; nothing looser.
   let cwd: string | undefined;
   if (body.cwd !== undefined) {
-    const checkedCwd = validateBotCwd(body.cwd);
-    if (!checkedCwd.ok) return json(res, 400, { error: checkedCwd.error });
     // #1098 (isolation): a member's bot names a folder of its owner's own roots
-    const outside = memberOwnedInOrg(chief) ? memberFolderRefusal(effectiveBotOwner(chief), checkedCwd.cwd) : null;
-    if (outside) return json(res, 403, { ...outside, field: "cwd" });
+    const checkedCwd = workingFolder.forBot(chief.id, body.cwd, { threadId: fromThreadId });
+    if (!checkedCwd.ok) return json(res, checkedCwd.status, workingFolderRefusalBody(checkedCwd));
     cwd = checkedCwd.cwd ?? undefined;
   }
   // Discovery can yield; check current authority and capacity again before writing.

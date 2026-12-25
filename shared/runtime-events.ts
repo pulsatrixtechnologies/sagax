@@ -254,6 +254,9 @@ export type RuntimeEvent = RuntimeEventBase &
         /** Provider asks to widen its configured sandbox. Only explicit Full
          * access may answer this automatically; Auto/remembered grants may not. */
         requiresExplicitApproval?: boolean;
+        /** Every argument of the call, as a digest the driver takes of them whole (server/approvals/unproven-rule.ts
+         * argumentsDigest): `input` is what a card may show of them, masked and cut. */
+        inputDigest?: string;
         /** Raised by Sagax's own MCP approval gate (grok-approval-gate). Only a
          * person's explicit allow runs the call, so no mode (not even Full)
          * may answer it for them: it always shows as a card. */

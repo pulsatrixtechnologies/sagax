@@ -7,6 +7,7 @@ import {
   reservedSlotAdmission,
   shouldDeliverInput,
   wakeKind,
+  hasHumanMessageSince,
 } from "./hold.ts";
 import { STAGE_DETAIL, type StageAssignment, type StageEvent } from "./stage.ts";
 
@@ -153,11 +154,24 @@ describe("wakeKind", () => {
       requester: { kind: "bot_turn", botId: "chief", threadId: "chat" },
       answer: "go ahead",
     })).toBe("person");
+    // a requesting bot's answer (#9796) never takes the person's slot
+    expect(wakeKind({
+      requester: { kind: "bot_turn", botId: "chief", threadId: "chat" },
+      answer: "March 3",
+      answerFromRequester: true,
+    })).toBe("automatic");
     expect(wakeKind({
       requester: { kind: "routine_run", botId: "chief", runId: "r1" },
     })).toBe("automatic");
     expect(wakeKind({
       requester: { kind: "bot_turn", botId: "chief", threadId: "chat" },
     })).toBe("automatic");
+  });
+});
+
+describe("a requesting bot's answer (#9796)", () => {
+  it("is not a human message: a hold stays", () => {
+    expect(hasHumanMessageSince([{ at: 2, kind: "answered", detail: "queued: answered" }], 1)).toBe(true);
+    expect(hasHumanMessageSince([{ at: 2, kind: "answered", detail: STAGE_DETAIL.requesterAnswer }], 1)).toBe(false);
   });
 });

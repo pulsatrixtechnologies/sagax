@@ -99,10 +99,12 @@ final class AchievementToastUITests: XCTestCase {
         shot(app, "4-banner-over-the-home")
         toast.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.5)).tap()
         XCTAssertFalse(accountMenu.waitForExistence(timeout: 2), "a touch on the card stays on the card")
+        XCTAssertFalse(app.menuRow("account-menu.settings").exists, "a touch on the card opens no menu")
         XCTAssertTrue(toast.exists, "a touch on the card keeps the banner")
         app.buttons["achievement-toast-dismiss"].tap()
         XCTAssertTrue(waitGone(toast, timeout: 5), "the close button closes the banner")
         XCTAssertFalse(accountMenu.exists, "the close button's touch reached nothing under it")
+        XCTAssertFalse(app.menuRow("account-menu.settings").exists, "the close button's touch opened no menu")
         XCTAssertFalse(app.buttons["chat-name"].exists)
 
         // a touch outside the card closes it and goes no further

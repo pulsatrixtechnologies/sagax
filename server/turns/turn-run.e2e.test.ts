@@ -43,10 +43,11 @@ it("stores the model and effort a turn ran on, and none when the effort was the 
   }
 }, 90_000);
 
-// Owner, 2026-10-13: each model takes only its own levels. Claude Haiku 4.5 takes
-// none (Claude Code's initialize), so a client from before per-model levels
-// that keeps "high" across the switch has it dropped, and the turn sends none.
-it("drops a level the picked model does not take, so its own default runs", async () => {
+// Owner, 2026-10-13: each model takes only its own levels. D-20261222-004:
+// the chosen level is remembered across a model change, not dropped, so
+// Claude Haiku 4.5 (takes none) keeps the stored "high" but its own default
+// runs: the turn filters the level when it starts and sends none.
+it("remembers a level the picked model does not take, and its own default runs", async () => {
   const fixture = await launchVerificationServer();
   try {
     const control = (args: string[]) => runControlOmb([...args, "--url", fixture.info.url]) as Promise<any>;
@@ -68,7 +69,7 @@ it("drops a level the picked model does not take, so its own default runs", asyn
     });
     const { bots } = await api("GET", "/api/bots?messages=0");
     const saved = (bots as any[]).find((candidate) => candidate.id === bot.id);
-    expect(saved.modelSelection).toEqual({ instanceId: "claude", model: "claude-haiku-4-5" });
+    expect(saved.modelSelection).toEqual({ instanceId: "claude", model: "claude-haiku-4-5", effort: "high" });
     await control(["send", "--bot", bot.id, "--task", bot.threadId, "--text", "On Haiku 4.5."]);
     expect((await control(["wait", "--bot", bot.id, "--task", bot.threadId, "--timeout", "30"])).status).toBe("settled");
     const { messages } = await api("GET", `/api/threads/${bot.threadId}/messages?limit=100`);

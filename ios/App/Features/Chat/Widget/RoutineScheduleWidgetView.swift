@@ -26,7 +26,7 @@ struct RoutineScheduleWidgetView: View {
         .task(id: scenePhase) {
             if scenePhase == .active { await reload() }
         }
-        .sheet(item: $editing) { routine in
+        .themedSheet(item: $editing) { routine in
             RoutineEditorView(routine: routine) { await reload() }
         }
     }

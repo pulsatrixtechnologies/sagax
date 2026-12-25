@@ -50,7 +50,7 @@ export function useGroupRoomModel(group: Group) {
   const orgPeople = useOrgPeople();
   const viewerId = viewerActorId(state.config);
   const viewerEmail = state.config?.profile?.email?.trim().toLowerCase() || "";
-  const viewerName = state.config?.profile?.name?.trim() || viewerEmail || "Vous";
+  const viewerName = state.config?.profile?.name?.trim() || viewerEmail || t("chat.you");
   const viewer = state.config?.viewer;
   const ownsRoom = viewerOwnsGroup(group, state.config);
   const editable = !remoteClient && ownsRoom;

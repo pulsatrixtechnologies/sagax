@@ -246,7 +246,7 @@ export function createClaimRoomMemberTurn(host: GroupMemberTurnHost) {
       isCancelled, bot, group, instance, threadId, orchestration, preparedApprovalMode, preparedSelection,
       setupRetry, runGroupMemberTurn, groupId, botId, hop, spoken, cardContinuation, onDispatchError,
       onProviderHandshakeStarted, onProviderHandshakeSettled, skillAuthoringClaim, operation,
-      internalGeneration, roomTurnSelection, roomPlace, integrations, roomSpeakerId, roomGuestConfined,
+      internalGeneration, roomTurnSelection, roomPlace, integrations, roomSpeakerId, roomEngineConfinement,
     } = ctx;
     let roomSpeaker = ctx.roomSpeaker;
   // Connected-app discovery is intentionally awaited before a provider owns
@@ -451,7 +451,7 @@ export function createClaimRoomMemberTurn(host: GroupMemberTurnHost) {
     // whose, computed once here and read by the prompt and the dispatch
     // (server/connectors/turn-plan.ts), for the person the turn answers.
     const roomConnectorSpeaker = roomSpeakerId ? { origin: "person", principalId: roomSpeakerId, groupId } : roomRoutineSpeaker(threadId) ?? { origin: "operator" };
-    ctx.roomConnectorPlan = connectorPlanForTurn(readyBot, instance, roomConnectorSpeaker, threadId, undefined, { guestConfined: roomGuestConfined === true });
+    ctx.roomConnectorPlan = connectorPlanForTurn(readyBot, instance, roomConnectorSpeaker, threadId, undefined, { guestConfined: roomEngineConfinement === "confined" });
     ctx.readyGroup = readyGroup;
     ctx.roomToolScope = roomToolScope;
     ctx.roomTeamComputer = roomTeamComputer;

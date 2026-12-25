@@ -186,11 +186,22 @@ export function rosterForCopy(root: string): BotRecord[] | undefined {
   return bots;
 }
 
+// Every connection a registry has handed out, so a test can close them all:
+// Windows refuses to rename or delete a sqlite file a connection still holds.
+const OPEN_REGISTRIES = new Set<RegistryConnection>();
+
+/** Test/shutdown hook — closes every open registry connection, like
+ * closeMessageDb does for the message database. The next transaction reopens. */
+export function closeBotRegistry(): void {
+  for (const connection of OPEN_REGISTRIES) connection.close();
+}
+
 export function botRegistry(file: string): OwnedFile {
   const path = join(dirname(file), REGISTRY_DB);
   const connection = new RegistryConnection();
+  OPEN_REGISTRIES.add(connection);
   return new OwnedFile(path, { mode: 0o600 }, {
-    close: () => connection.close(),
+    close: () => { OPEN_REGISTRIES.delete(connection); connection.close(); },
     read: () => loadRoster(connection, path, file),
     write: (text) => connection.transaction(path, (db) => save(db, text)),
   });

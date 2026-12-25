@@ -110,6 +110,7 @@ export function routineRunCard(run: RoutineRun, cardThreadId?: string, fullRepor
     // message was already posted while it waited on them reads as such.
     status: run.status === "completed" && run.quiet ? "nothing_to_report" : run.status,
   };
+  if (run.missedCount) card.missedCount = run.missedCount;
   if (run.goalStatus) card.goalStatus = run.goalStatus;
   // #3990: a run the person started stays theirs in the chat (shared/routine-repeat.ts routineRunRowOutOfChat)
   if (run.startedBy === "person") card.startedBy = "person";

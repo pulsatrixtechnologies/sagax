@@ -34,6 +34,7 @@ export interface StoredMessage extends FlowMessage, Omit<ChatMessageLike, "feedb
   at: number;
   sendId?: string;
   sender?: unknown;
+  provenance?: "person";
 }
 
 interface BotLike {
@@ -126,6 +127,15 @@ export function createFeedbackService(deps: FeedbackDeps) {
   const save = () => {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     writeFileAtomic(reportsFile, JSON.stringify(records.slice(-2000), null, 1), { mode: 0o600 });
+  };
+  /** Account deletion: the reports this person sent from here (an issue
+   * already filed lives in GitHub, not on this server). */
+  const forgetPerson = (principalId: string) => {
+    const who = principalId.trim().toLowerCase();
+    const kept = records.filter((record) => record.owner?.trim().toLowerCase() !== who);
+    if (kept.length === records.length) return;
+    records = kept;
+    save();
   };
   const byId = (id: string) => records.find((record) => record.id === id);
   /** No words to guess from (text null): French, as before. */
@@ -353,7 +363,7 @@ export function createFeedbackService(deps: FeedbackDeps) {
     const text = input.text.trim();
     const messages = store.activePath(input.threadId);
     const userMessage = () => (settleCards(input.threadId, text), store.appendMessage(input.threadId, {
-      role: "user", kind: "text", text, ...(input.sendId ? { sendId: input.sendId } : {}), ...(input.sender ? { sender: input.sender } : {}),
+      role: "user", kind: "text", provenance: "person", text, ...(input.sendId ? { sendId: input.sendId } : {}), ...(input.sender ? { sender: input.sender } : {}),
     }));
 
     const command = isFeedbackCommand(text);
@@ -438,6 +448,7 @@ export function createFeedbackService(deps: FeedbackDeps) {
     tick: queue.tick,
     list,
     flush: async () => { await Promise.all(pending); },
+    forgetPerson,
   };
 }
 

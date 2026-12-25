@@ -77,6 +77,7 @@ export function ModelPickerMenu({
   runsWith,
   contextSize,
   modeMenu,
+  note,
 }: {
   menuRef: RefObject<HTMLDivElement | null>;
   menuAt: { left?: number; right?: number; top?: number; bottom?: number } | null;
@@ -125,6 +126,8 @@ export function ModelPickerMenu({
   /** #4900, #5088, M-20261126-104: the chat bar's mode menu (Auto, Fast,
    * Expert, Heavy, Custom, Effort), the model panel's short view. */
   modeMenu?: ModelPanelProps["modes"];
+  /** What opening the menu just changed (a turned-off model). */
+  note?: string | null;
 }) {
   // M-20261126-104: the chat bar's mode menu has its own width (ModeMenu.tsx)
   const width = modeMenu ? MODE_MENU_WIDTH : MENU_WIDTH;
@@ -171,6 +174,7 @@ export function ModelPickerMenu({
     : undefined;
   const content = (
     <>
+      {note && <p role="status" data-model-moved="" className="shrink-0 border-b border-popover-hairline px-3 pb-2 pt-1 text-[12px] leading-4 text-popover-ink-secondary">{note}</p>}
       <ModelPanel
         sections={menuSections}
         onPick={onRow}

@@ -25,6 +25,7 @@ services:
       OMB_DATA_DIR: ${OMB_DATA_ROOT}/.openmausbot
       OMB_STATIC_DIR: /app/dist
       CONTAINER_HOST: unix:///run/omb-podman.sock
+      SAGAX_MAX_BOTS: ${SAGAX_MAX_BOTS:-}
       OMB_PORT: ${OMB_PORT:-8799}
       OMB_WEBHOOK_PORT: ${OMB_WEBHOOK_PORT:-8800}
       OMB_PUBLIC_URL: ${OMB_PUBLIC_URL:-http://localhost:8080}

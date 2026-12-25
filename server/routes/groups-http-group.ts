@@ -1,7 +1,7 @@
 // PATCH /api/groups/:id, POST /api/groups/:id/leave, POST /api/groups/:id/read, DELETE /api/groups/:id (#1383). Each handler matches its own path and returns PASS otherwise.
 import { permissionRefusal } from "../../shared/permissions.ts";
 import { clientGroupPatchViolation } from "../auth/request-auth.ts";
-import { validateBotCwd } from "../bots/bot-cwd.ts";
+import { workingFolderRefusalBody } from "../people/working-folder.ts";
 import { cloudThreadRefusal } from "../cloud-thread-refusal.ts";
 import { groupLeftLine, planGroupLeave } from "../groups/group-leave.ts";
 import { changesGroupPicture } from "../groups/group-picture.ts";
@@ -42,8 +42,7 @@ export async function patchGroup(deps: GroupsHttpDeps, ctx: RouteContext, _scrat
     roomSectionMoveRefusal,
     recordRoomMove,
     updateChannel,
-    memberFolderRefusal,
-    memberFolderPrincipal,
+    workingFolder,
     broadcast,
   } = deps;
   const m = path.match(/^\/api\/groups\/([\w-]+)$/);
@@ -110,12 +109,11 @@ export async function patchGroup(deps: GroupsHttpDeps, ctx: RouteContext, _scrat
   // #1098 (isolation): a member's room folder stays in their own roots
   const roomFolder = (body as { cwd?: unknown } | null)?.cwd;
   if (typeof roomFolder === "string" && roomFolder.trim()) {
-    const checkedRoom = validateBotCwd(roomFolder);
-    const outside = checkedRoom.ok ? memberFolderRefusal(memberFolderPrincipal(auth), checkedRoom.cwd) : null;
-    if (outside) return json(res, 403, { ...outside, field: "cwd" });
+    const checkedRoom = workingFolder.forRequest(auth, roomFolder);
+    if (!checkedRoom.ok && checkedRoom.status === 403) return json(res, 403, workingFolderRefusalBody(checkedRoom));
   }
   const fromSectionId = typeof existingGroup?.sectionId === "string" ? existingGroup.sectionId : undefined;
-  let group = updateChannel(m[1], body);
+  let group = roomFolder === undefined ? updateChannel(m[1], body) : updateChannel(m[1], body, (folder) => workingFolder.forRequest(auth, folder));
   if (movesSection) {
     const toSectionId = typeof group.sectionId === "string" ? group.sectionId : undefined;
     recordRoomMove(group.id, fromSection, sectionKey(group.section), fromSectionId, toSectionId);

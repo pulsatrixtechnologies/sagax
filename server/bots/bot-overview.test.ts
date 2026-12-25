@@ -251,3 +251,23 @@ describe("setupSteps", () => {
     expect(byId.schedule).toBe(false);
   });
 });
+
+describe("buildBotOverview in French", () => {
+  it("words the lines and the 24-hour times in French when the reader asks", () => {
+    const facts = baseFacts({
+      language: "fr",
+      routines: [
+        { id: "r1", name: "Revue", enabled: true, schedule: { type: "daily", time: "16:30", weekdays: [1, 3, 5] } as never, nextRunAt: Date.UTC(2026, 0, 5, 16, 30) },
+        { id: "r2", name: "Bilan", enabled: false, schedule: { type: "interval", everyMinutes: 60 } as never, nextRunAt: null },
+      ],
+    });
+    const overview = buildBotOverview(facts);
+    expect(overview.does).toEqual([
+      "Lundi, mercredi, vendredi à 16 h 30 : Revue. Prochaine exécution à 16 h 30.",
+      "En pause : Bilan.",
+    ]);
+    expect(overview.wont).toContain("Ne peut pas utiliser d'ordinateur.");
+    expect(overview.reaches).toContain("Travaille dans son espace privé.");
+    expect(overview.setup[0]!.label).toBe("Donne-lui un nom et un rôle");
+  });
+});

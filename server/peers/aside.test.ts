@@ -1,5 +1,6 @@
 // The aside lane's envelope, its transcript line, and the one-time hand-over
 // of the asides an older release left queued (server/peers/aside.ts).
+import { workingFor } from "../messages/work-source.ts";
 import { describe, expect, it } from "vitest";
 
 import { asideEnvelope, legacyPendingAsides, recordInjectedAside } from "./aside.ts";
@@ -32,6 +33,12 @@ describe("aside", () => {
     recordInjectedAside({ appendMessage: (_threadId, message) => { appended.push(message); return { ...message, id: "m1", at: 1 } as Message; } },
       "thread-1", asideEnvelope("Planner", "fyi"), { botId: "planner", name: "Planner", unattended: true });
     expect(appended).toEqual([expect.objectContaining({ role: "user", aside: true, peerAsk: { botId: "planner", name: "Planner", unattended: true } })]);
+  });
+
+  it("says whose words an aside is: the person's bots' between them, or no one's when its sender works from what came in from outside", () => {
+    const wrote = () => { let line: unknown; recordInjectedAside({ appendMessage: (_threadId, message) => { line = message; return { ...message, id: "m1", at: 1 } as Message; } }, "thread-1", "fyi", { botId: "planner", name: "Planner" }); return line; };
+    expect(wrote()).toMatchObject({ provenance: "handed" });
+    expect(workingFor("unproven", wrote)).toMatchObject({ provenance: "unproven" });
   });
 
   it("hands an older release's queued asides over once, retiring those its transcript shows ran", () => {

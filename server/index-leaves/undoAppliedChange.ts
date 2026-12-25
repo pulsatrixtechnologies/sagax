@@ -3,7 +3,7 @@
 export type Host = Record<string, any>;
 
 export function createUndoAppliedChange(getHost: () => Host): any {
-function undoAppliedChange(res: ServerResponse, threadId: string, requestId: string) {
+function undoAppliedChange(res: ServerResponse, threadId: string, requestId: string, actorPrincipalId?: string) {
   const host = getHost();
   const { DATA_DIR, appendDecision, json } = host;
   const message = host.store.messagesFor(threadId).find((candidate) => candidate.card?.requestId === requestId);
@@ -15,7 +15,7 @@ function undoAppliedChange(res: ServerResponse, threadId: string, requestId: str
   if (!botId) return json(res, 400, { error: "this change has no valid owner" });
   let result: UndoResult = { claimed: false };
   if (card.routineRequest) {
-    const undone = host.routineRequests.undo({ botId, threadId, requestId });
+    const undone = host.routineRequests.undo({ botId, threadId, requestId, actorPrincipalId });
     // On a Cloud home a routine Undo removed is forgotten, and one it put
     // back is the owner's only if it was theirs before the change.
     if (undone.claimed && undone.state === "undone") {

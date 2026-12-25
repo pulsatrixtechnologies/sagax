@@ -775,12 +775,15 @@ class CompanionClient(
         behavior: String,
         message: String? = null,
         reviewedSha256: String? = null,
+        /** How much of the card's text was shown ([OptionCard.wholeText]). */
+        shown: Int? = null,
     ) {
         val body = buildJsonObject {
             put("requestId", requestId)
             put("behavior", behavior)
             message?.let { put("message", it) }
             reviewedSha256?.let { put("reviewedSha256", it) }
+            shown?.let { put("shown", it) }
         }
         sendUnit(makeRequest("POST", "/api/threads/${segment(threadId)}/respond", body = body))
     }

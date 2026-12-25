@@ -37,6 +37,7 @@ const { BotEditorStore, initialState, reducer } = await import("@/state/store");
 const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
 const prefs = await import("@/lib/sidebar-preferences");
 const { setLocale } = await import("@/lib/i18n");
+const { setShowThreads } = await import("@/lib/thread-preferences");
 setLocale("en");
 
 const bot = (id: string, name: string, extra: Partial<Bot>): Bot => ({
@@ -99,6 +100,7 @@ afterEach(async () => {
   projectsSwitch.set("off");
   interfaceLayoutChoice.set("sagax");
   prefs.setSidebarDensity("comfortable");
+  setShowThreads(false);
 });
 
 describe("the Dots layout's left column", () => {
@@ -203,6 +205,7 @@ describe("the Dots layout's left column", () => {
   it("draws the two groups in place of the roster, which waits in a folded Bots and rooms", async () => {
     interfaceLayoutChoice.set("dots");
     state.bots[1].unread = true;
+    state.bots[0].tasks![1].lastAutoPlace = "cloud";
     await draw();
     expect(list()!.querySelectorAll("[data-dots-work]")).toHaveLength(2);
     expect(list()!.querySelector("[data-sidebar-bot-row], [data-sidebar-section-id='section:Ops']")).toBeNull();
@@ -229,13 +232,40 @@ describe("the Dots layout's left column", () => {
     expect(host.querySelector("[data-dots-roster], [data-sidebar-bot-row]")).toBeNull();
   });
 
-  it("claims no empty group while a conversation is open", async () => {
+  it("shows only populated groups and keeps the last Auto place for inactive threads", async () => {
     interfaceLayoutChoice.set("dots");
-    state.bots[0].messages = [{ id: "m1", role: "bot", kind: "text", text: "Done.", at: 1 }] as never;
+    const owner = state.bots[0];
+    for (const task of owner.tasks!) task.lastAutoPlace = "cloud";
     await draw();
-    expect(list()!.querySelectorAll("[data-dots-work]")).toHaveLength(2);
-    expect(list()!.textContent).not.toContain("No tasks on this computer yet.");
-    expect(list()!.textContent).not.toContain("No cloud conversations yet.");
+    expect(list()!.querySelector('[data-dots-work="local"]')).toBeNull();
+    expect(list()!.querySelectorAll('[data-dots-work="cloud"] button')).toHaveLength(2);
+    owner.messages = [{ id: "move", role: "bot", kind: "activity", at: 2,
+      tool: { name: "sagax-computer__computer_select", input: '{"target":"this_computer"}', ok: true } }];
+    await draw();
+    expect(list()!.querySelector('[data-dots-work="local"] button')?.textContent).toContain("This week's tickets");
+    expect(list()!.querySelector('[data-dots-work="cloud"] button')?.textContent).toContain("Server move");
+    owner.tasks = [];
+    await draw();
+    expect(list()!.querySelector("[data-dots-work]")).toBeNull();
+  });
+
+  it("uses the engine order only before the first Auto run", async () => {
+    const { dotsWork } = await import("./DotsWorkList");
+    const owner = state.bots[0];
+    const [first, second] = owner.tasks!;
+    second.lastAutoPlace = "cloud";
+    const status = { connected: true, desktops: [{ id: "first", online: true, name: "Desk" }] } as DesktopBridgeStatus;
+    expect(dotsWork(owner, status, "viewer", true)).toEqual({ local: [first], cloud: [second] });
+    first.autoStartPreference = "cloud";
+    expect(dotsWork(owner, status, "viewer", true).cloud).toEqual([first, second]);
+    delete first.autoStartPreference;
+    expect(dotsWork(owner, { ...status, order: ["cloud", "computer:desk"] }, "viewer", true).cloud).toEqual([first, second]);
+    owner.computerOrder = ["cloud"];
+    expect(dotsWork(owner, status, "viewer", true).cloud).toEqual([first, second]);
+    second.lastAutoPlace = "local_vm";
+    expect(dotsWork(owner, null, "viewer", true)).toEqual({ local: [second], cloud: [first] });
+    second.surface = "cloud";
+    expect(dotsWork(owner, null, "viewer", true).cloud).toEqual([first, second]);
   });
 
   it("shows the selected bot's work and resumes its cloud thread", async () => {
@@ -250,8 +280,65 @@ describe("the Dots layout's left column", () => {
     expect(host.querySelector('[data-dots-work="local"] [aria-current]')?.textContent).toContain("Active");
     const cloud = host.querySelector<HTMLButtonElement>('[data-dots-work="cloud"] button')!;
     expect(cloud.textContent).toContain("Server move");
+    // #10050: a title sits on the sidebar, so it takes the sidebar's ink, not the page's
+    const titles = [...host.querySelectorAll("[data-dots-work] h3")];
+    expect(titles.map((title) => title.classList.contains("text-sidebar-ink"))).toEqual([true, true]);
     await act(async () => { cloud.click(); });
-    expect(dispatched).toContainEqual({ type: "switchTask", botId: "atlas", threadId: "t-atlas-2" });
+    expect(dispatched).toContainEqual({ type: "focusMessage", threadId: "t-atlas-2", messageId: "", segment: true });
+  });
+
+  const rowOf = (title: string) => [...host.querySelectorAll<HTMLButtonElement>("[data-dots-work] button")].find(row => row.textContent?.includes(title))!;
+  const marked = () => [...host.querySelectorAll("[data-dots-work] [aria-current]")].map(row => row.textContent);
+
+  it("opens an earlier topic inside the one conversation and marks its row", async () => {
+    interfaceLayoutChoice.set("dots");
+    await draw();
+    await act(async () => { rowOf("Server move").click(); });
+    await draw();
+    // The conversation scrolls back to the topic; the live thread stays.
+    expect(dispatched.filter(action => action.type === "switchTask")).toEqual([]);
+    expect(state.focusMessage).toMatchObject({ threadId: "t-atlas-2", segment: true });
+    expect(state.bots[0].threadId).toBe("t-atlas");
+    expect(marked()).toEqual(["Server move"]);
+
+    await act(async () => { rowOf("This week's tickets").click(); });
+    await draw();
+    expect(state.focusMessage).toMatchObject({ threadId: "t-atlas", segment: true });
+    expect(marked()).toEqual(["This week's tickets"]);
+  });
+
+  it("marks the live conversation again once the person writes or leaves", async () => {
+    interfaceLayoutChoice.set("dots");
+    await draw();
+    await act(async () => { rowOf("Server move").click(); });
+    await draw();
+    state.bots[0].messages = [...state.bots[0].messages!, { id: "asked", role: "user", kind: "text", text: "Go on.", at: 40 }] as never;
+    await draw();
+    expect(marked()).toEqual(["This week's tickets"]);
+
+    await act(async () => { rowOf("Server move").click(); });
+    state = { ...state, activeView: "routines" };
+    await draw();
+    state = { ...state, activeView: "chat" };
+    await draw();
+    expect(marked()).toEqual(["This week's tickets"]);
+  });
+
+  it("switches to the thread of a row when threads are shown", async () => {
+    interfaceLayoutChoice.set("dots");
+    setShowThreads(true);
+    await draw();
+    await act(async () => { rowOf("Server move").click(); });
+    expect(dispatched).toEqual([{ type: "switchTask", botId: "atlas", threadId: "t-atlas-2" }]);
+  });
+
+  it("keeps the status on one line beside a long title", async () => {
+    interfaceLayoutChoice.set("dots");
+    state.bots[0].tasks![0].busy = true;
+    await draw();
+    const label = [...rowOf("This week's tickets").querySelectorAll("span")].at(-1)!;
+    expect(label.textContent).toBe("Active");
+    expect(label.classList.contains("shrink-0") && label.classList.contains("whitespace-nowrap")).toBe(true);
   });
 
   it("filters by connected computer and keeps independent cloud work available", async () => {
@@ -271,12 +358,12 @@ describe("the Dots layout's left column", () => {
     expect(dotsWork(owner, status, "viewer", true).cloud).toEqual([]);
   });
 
-  it("keeps unplaced work out of both groups", async () => {
+  it("groups new solo conversations on this computer without a cloud heading", async () => {
     interfaceLayoutChoice.set("dots");
     state.bots[0].messages = [];
     await draw();
-    expect(list()!.textContent).toContain("No tasks on this computer yet.");
-    expect(list()!.textContent).toContain("No cloud conversations yet.");
+    expect(list()!.querySelectorAll('[data-dots-work="local"] button')).toHaveLength(2);
+    expect(list()!.querySelector('[data-dots-work="cloud"]')).toBeNull();
   });
 
   it("the rail's toggle folds the list into the rail, and Home brings it back on the conversation", async () => {
@@ -303,6 +390,46 @@ describe("the Dots layout's left column", () => {
     expect(rail()).toBeNull();
     expect(list()!.dataset.sidebarLayout).toBe("drawer");
     expect(list()!.querySelector("[data-dots-list-head]")).toBeNull();
+  });
+
+  it("the rail takes New and Search once the list that heads them is gone (#10220)", async () => {
+    interfaceLayoutChoice.set("dots");
+    await draw();
+    expect(places(rail())).toEqual(["home", "pages", "routines"]);
+    await resize(700);
+    expect(places(rail())).toEqual(["home", "new", "search", "pages", "routines"]);
+    await act(async () => { rail()!.querySelector<HTMLElement>('[data-sidebar-place="new"]')!.click(); });
+    expect(compose).toHaveBeenCalledTimes(1);
+    await resize(1338);
+    await act(async () => { toggle().click(); });
+    expect(places(rail())).toEqual(["home", "new", "search", "pages", "routines"]);
+  });
+
+  it("a phone drawer draws the rail's places above the list, and More (#10220)", async () => {
+    interfaceLayoutChoice.set("dots");
+    state = { ...state, activeView: "routines" };
+    viewport.width = 390;
+    await draw();
+    const drawn = () => host.querySelector<HTMLElement>("[data-dots-drawer-places]")!;
+    expect(places(drawn())).toEqual(["home", "pages", "routines"]);
+    await act(async () => { drawn().querySelector<HTMLElement>('[data-sidebar-place="home"]')!.click(); });
+    await act(async () => { drawn().querySelector<HTMLElement>('[data-sidebar-place="pages"]')!.click(); });
+    expect(dispatched).toEqual([{ type: "showChat" }, { type: "showPublishedPages" }]);
+    await act(async () => { drawn().querySelector<HTMLElement>("[data-places-more]")!.closest("button")!.click(); });
+    expect([...document.querySelectorAll<HTMLElement>('[role="menu"] [data-menu-key]')].map((item) => item.dataset.menuKey)).toEqual(["team-map", "memory", "achievements"]);
+  });
+
+  it("the places of the rail and of its list head are hidden from Customize (#10220)", async () => {
+    interfaceLayoutChoice.set("dots");
+    await draw();
+    act(() => customize.begin());
+    const hide = (id: string) => host.querySelector<HTMLButtonElement>(`[data-ui-movable-hide="${id}"]`)!;
+    for (const id of ["pages", "routines", "capabilities", "new", "search"]) expect(hide(id), id).not.toBeNull();
+    expect(host.querySelector('[data-ui-movable="home"]')).toBeNull();
+    act(() => hide("pages").click());
+    expect(places(rail())).toEqual(["home", "routines"]);
+    act(() => hide("search").click());
+    expect(host.querySelector("[data-dots-list-search]")).toBeNull();
   });
 
   it("the default layout draws no rail and the sidebar as before", async () => {

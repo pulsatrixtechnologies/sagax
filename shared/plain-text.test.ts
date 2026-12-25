@@ -71,6 +71,10 @@ describe("a table flattened on a line of its own", () => {
     expect(markdownToPlainText("| a | b | | --- | --- | | x | y |")).toBe("x : y");
     expect(markdownToPlainText("**Publier ?**\n| a | b | | --- | --- | | x | y |")).toBe("Publier ? x : y");
   });
+  it("counts a column centred with one dash", () => {
+    expect(markdownToPlainText("Le budget : | Poste | Montant | Note | | --- | ---: | :-: | | Loyer | 1200 | a | | Logiciels | 340"))
+      .toBe("Le budget : Loyer : 1200, a; Logiciels : 340");
+  });
 });
 
 describe("replaceAttachmentTags", () => {

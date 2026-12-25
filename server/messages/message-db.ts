@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { DatabaseSync, type StatementSync } from "node:sqlite";
 import { setImmediate as yieldLoop } from "node:timers/promises";
 
+import { createAutoPlaceCache } from "./auto-place-cache.ts";
+import type { StoredRow } from "./stored-row.ts";
 import { DATA_DIR } from "../config.ts";
 import { CARD_REPLY_PREFIX } from "../../shared/waiting-items.ts";
 import { ContentSealError, fieldAad, messageAad, openField, openText, seal, sealField, sealedFieldKeyId } from "../encryption/content-crypto.ts";
@@ -15,18 +17,22 @@ import { setAsideStoresSealedBeforeReset } from "../vault/vault-key-reset.ts";
 import { blindSnippet, indexColumns, indexSourcesOf, recallHolds, recallMatch, recallTermsFor, skeletonOf, SKELETON_VERSION, type RecallTerm } from "../encryption/message-sealing.ts";
 import { peerProvenanceAuthor, WEBHOOK_AUTHOR, type WorkOrigin } from "../peers/peer-provenance.ts";
 import type { ResolvedSender, SteerQueueReason, WireMessage as Message } from "../../shared/wire.ts";
+import { readMessageRole, type MessageRole } from "../../shared/outside-line.ts";
 import { withoutRunMarkersIn } from "../../shared/routine-result.ts";
 import type { UsageTrigger } from "../usage/usage-ledger.ts";
 import { MessageSearchWorker } from "../message-search-worker.ts";
-import { messageThreadIdsInDatabase, newestAtsInDatabase, searchMessagesInDatabase, type SealedKeyMaterial, type SearchHit } from "./message-search-query.ts";
+import { authorNameSql, recalledAuthor, messageThreadIdsInDatabase, newestAtsInDatabase, searchMessagesInDatabase, type SealedKeyMaterial, type SearchHit } from "./message-search-query.ts";
 import { cjkSearchText, cjkTokenParts, ftsPhrase, hasCjk, withoutSearchMarks } from "./cjk-search.ts";
 import { reportBackgroundError } from "../background-error.ts";
+import { ensureMessageSchema, probeDatabase } from "./message-db-schema.ts";
 import { ensureMemoryIndex } from "./message-db-memory-index.ts";
 import { countThreadRowsUpTo, deleteThreadRows, deleteThreadRowsInRange } from "./thread-rows-delete.ts";
 import { createAttachmentNameIndex } from "./message-db-attachment-names.ts";
 export type { SearchHit } from "./message-search-query.ts";
 import { CHECK_RUN_CARD, ensureRecallIndex, ensureSealedSchema, OPEN_WAITING_ROW, SEALED_UNPROJECTED } from "./message-db-sealed-schema.ts";
 export { describeMissingFts5 } from "./message-db-sealed-schema.ts";
+
+export const probeMessageDb = () => probeDatabase(db());
 
 const DB_FILE = () => join(DATA_DIR, "messages.db");
 
@@ -54,55 +60,7 @@ function open(): DatabaseSync {
   const db = new DatabaseSync(file);
   db.exec("PRAGMA journal_mode = WAL");
   db.exec("PRAGMA synchronous = NORMAL");
-  db.exec(`
-    CREATE TABLE IF NOT EXISTS messages (
-      thread_id TEXT NOT NULL,
-      id TEXT NOT NULL,
-      at INTEGER NOT NULL,
-      role TEXT NOT NULL,
-      kind TEXT NOT NULL,
-      text TEXT,
-      json TEXT NOT NULL,
-      PRIMARY KEY (thread_id, id)
-    );
-    CREATE INDEX IF NOT EXISTS messages_thread ON messages(thread_id);
-    -- at is not part of the primary key, so newest-per-thread reads cannot
-    -- walk these rows in time order on messages_thread. Created on every
-    -- open, including a database that already has messages.
-    CREATE INDEX IF NOT EXISTS messages_thread_at ON messages(thread_id, at);
-    -- kind-filtered scans: working goal runs and similar.
-    CREATE INDEX IF NOT EXISTS messages_kind ON messages(kind);
-    CREATE TABLE IF NOT EXISTS thread_state (
-      thread_id TEXT PRIMARY KEY,
-      active_leaf_id TEXT
-    );
-    CREATE TABLE IF NOT EXISTS thread_reads (
-      thread_id TEXT NOT NULL,
-      participant_id TEXT NOT NULL,
-      message_id TEXT NOT NULL,
-      at INTEGER NOT NULL,
-      PRIMARY KEY (thread_id, participant_id)
-    );
-    CREATE TABLE IF NOT EXISTS chat_followups (
-      id TEXT PRIMARY KEY,
-      kind TEXT NOT NULL,
-      owner_id TEXT NOT NULL,
-      thread_id TEXT NOT NULL,
-      send_id TEXT,
-      status TEXT NOT NULL,
-      payload TEXT NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS chat_followups_receipt ON chat_followups(kind, owner_id, thread_id, send_id);
-    -- deleteThread / rebind followups by thread alone (receipt index is kind-led).
-    CREATE INDEX IF NOT EXISTS chat_followups_thread ON chat_followups(thread_id);
-    CREATE TABLE IF NOT EXISTS command_receipts (
-      kind TEXT NOT NULL,
-      key TEXT NOT NULL,
-      at INTEGER NOT NULL,
-      result TEXT NOT NULL,
-      PRIMARY KEY (kind, key)
-    );
-  `);
+  ensureMessageSchema(db);
   ensureRecallIndex(db);
   ensureMemoryIndex(db);
   ensureSealedSchema(db);
@@ -345,6 +303,7 @@ export async function unlockContentKeys(): Promise<{ unlocked: number; failed: n
 }
 
 function forgetSealingState(): void {
+  autoPlaces.clear();
   ring?.reset();
   bindings.clear();
   pendingIndex.clear();
@@ -444,6 +403,11 @@ export function onMessageChange(listener: MessageListener): () => void {
   messageListeners.add(listener);
   return () => messageListeners.delete(listener);
 }
+
+const autoPlaces = createAutoPlaceCache(cached, decodeRow);
+onMessageChange(autoPlaces.invalidate);
+export const { readLastAutoPlace } = autoPlaces;
+
 function tellMessageListeners(threadId: string, messageId: string | null): void {
   for (const listener of messageListeners) {
     try { listener(threadId, messageId); } catch { /* never fails a write */ }
@@ -479,19 +443,20 @@ export function flushContentIndex(budgetMs = Infinity): void {
   for (const [rowid, entry] of entries.slice(done)) if (!pendingIndex.has(rowid)) pendingIndex.set(rowid, entry);
 }
 
-interface StoredRow {
-  thread_id?: string;
-  id?: string;
-  json: string;
-  sealed?: Uint8Array | null;
-  key_id?: string | null;
-}
-
 /** Test seam (#3662): how many stored rows were decoded since the process
  * started, so a test bounds a read by rows decoded rather than wall time. */
 let decodedRows = 0;
 export function decodedRowCount(): number {
   return decodedRows;
+}
+
+/** A message read back: a role it lost, or one no reader knows, is outside,
+ * and an outside line names no person of this server. */
+function storedMessage(json: string): Message {
+  const message = JSON.parse(json) as Message;
+  message.role = readMessageRole(message.role);
+  if (message.role === "outside" && message.sender?.id !== undefined) message.sender = { name: message.sender.name };
+  return message;
 }
 
 /** A stored row as the message it holds. Null: its key was destroyed
@@ -500,14 +465,14 @@ export function decodedRowCount(): number {
  * caller never mistakes a locked transcript for an empty one. */
 function decodeRow(row: StoredRow, threadId?: string): Message | null {
   decodedRows += 1;
-  if (!row.sealed) return JSON.parse(row.json) as Message;
+  if (!row.sealed) return storedMessage(row.json);
   const key = keyring().key(row.key_id ?? "");
   if (key === "destroyed") return null;
   if (!key) throw new ContentKeyUnavailable();
   const thread = threadId ?? row.thread_id ?? "";
   const id = row.id ?? (JSON.parse(row.json) as { id?: string }).id ?? "";
   try {
-    return JSON.parse(openText(key.dek, row.sealed, messageAad(key.keyId, key.owner, thread, id))) as Message;
+    return storedMessage(openText(key.dek, row.sealed, messageAad(key.keyId, key.owner, thread, id)));
   } catch (error) {
     if (!(error instanceof ContentSealError) && !(error instanceof SyntaxError)) throw error;
     if (!unreadableWarned) {
@@ -988,8 +953,8 @@ export function runContentMigration(budgetMs = 8): { done: boolean } {
   return { done: false };
 }
 
-export interface FollowupPayload extends Pick<Message, "typed" | "pressedOn"> {
-  text: string; confined?: true; // set off by a confined turn (index-leaves/botmailConfined.ts setOff)
+export interface FollowupPayload extends Pick<Message, "typed" | "pressedOn" | "unproven" | "unprovenBy" | "application" | "provenance"> {
+  text: string; confined?: import("../../shared/confined-by.ts").ConfinedBy; // set off by a confined turn (index-leaves/botmailConfined.ts setOff)
   prompt?: string;
   replyToId?: string;
   sendId?: string;
@@ -1020,7 +985,7 @@ export interface FollowupPayload extends Pick<Message, "typed" | "pressedOn"> {
   /** When the words were queued (epoch ms), so drain-time coalescing can
    * tell a contiguous burst from hours-apart texts. Rows written before
    * this existed read as queued at restore time. */
-  queuedAt?: number;
+  queuedAt?: number; scheduled?: { at: number; authorId: string; session: boolean; email?: string; listed: boolean; key?: string }; // kind "scheduled": due time and author (#9810)
   /** Aside-lane rows (kind "aside"): the peer whose words these are. The
    * prompt carries the non-steering envelope; text stays the raw words. */
   aside?: {
@@ -1035,7 +1000,7 @@ export interface FollowupPayload extends Pick<Message, "typed" | "pressedOn"> {
 export type FollowupStatus = "pending" | "dispatching" | "interrupted" | "cancelled";
 export interface ChatFollowup {
   id: string;
-  kind: "bot" | "channel" | "aside";
+  kind: "bot" | "channel" | "aside" | "scheduled";
   ownerId: string;
   threadId: string;
   status: FollowupStatus;
@@ -1717,12 +1682,12 @@ export interface RecallHit {
   threadId: string;
   messageId: string;
   at: number;
-  role: string;
+  role: MessageRole;
   /** "digest" for a work-digest row; absent for ordinary text. */
   kind?: "digest";
   /** the matched text, with each matched term wrapped in [brackets] */
   snippet: string;
-  /** room messages: which member said it */
+  /** room messages: which member said it; on a user-role line, the application that wrote it (#9826) */
   from?: string;
   /** a user-role line another bot delivered with ask_bot: that bot's name.
    * The stored text opens with a note saying so, but the snippet windows
@@ -1835,10 +1800,10 @@ export function readLatestMessageText(threadId: string): ReturnType<typeof readM
 export function readMessageText(
   threadId: string,
   messageId: string,
-): { threadId: string; messageId: string; at: number; role: string; text: string; from?: string; peer?: string; webhook?: true } | null {
+): { threadId: string; messageId: string; at: number; role: MessageRole; text: string; from?: string; peer?: string; webhook?: true } | null {
   const row = db()
     .prepare(
-      "SELECT id, at, role, text, json, sealed, key_id, json_extract(json, '$.from.name') AS from_name, " +
+      `SELECT id, at, role, text, json, sealed, key_id, ${authorNameSql("")} AS from_name, ` +
         "json_extract(json, '$.peerAsk.name') AS peer_name, json_extract(json, '$.webhookPost') AS webhook_post FROM messages " +
         `WHERE thread_id = ? AND id = ? AND kind = 'text' AND ${HAS_TEXT}`,
     )
@@ -1853,9 +1818,9 @@ export function readMessageText(
     threadId,
     messageId,
     at: row.at,
-    role: row.role,
+    ...recalledAuthor(row),
     text,
-    ...(row.webhook_post ? { from: WEBHOOK_AUTHOR, webhook: true as const } : row.from_name ? { from: row.from_name } : {}),
+    ...(row.webhook_post ? { from: WEBHOOK_AUTHOR, webhook: true as const } : {}),
     ...(peer ? { peer } : {}),
   };
 }
@@ -1969,7 +1934,7 @@ function sealedRecall(query: string, threadIds: readonly string[], limit: number
   const window = rangeClause(range, "m.at");
   const rows = db()
     .prepare(
-      "SELECT m.thread_id, m.id, m.at, m.role, m.kind, m.json, m.sealed, m.key_id, json_extract(m.json, '$.from.name') AS from_name, " +
+      `SELECT m.thread_id, m.id, m.at, m.role, m.kind, m.json, m.sealed, m.key_id, ${authorNameSql("m.")} AS from_name, ` +
         "json_extract(m.json, '$.peerAsk.name') AS peer_name, json_extract(m.json, '$.webhookPost') AS webhook_post, " +
         "bm25(messages_sealed_fts, 1.0, 0.5) AS score " +
         "FROM messages_sealed_fts JOIN messages m ON m.rowid = messages_sealed_fts.rowid " +
@@ -1991,10 +1956,10 @@ function sealedRecall(query: string, threadIds: readonly string[], limit: number
       threadId: row.thread_id,
       messageId: row.id,
       at: row.at,
-      role: row.role,
+      ...recalledAuthor(row),
       ...(row.kind === "digest" ? { kind: "digest" as const } : {}),
       snippet: blindSnippet(text, terms, SNIPPET_TOKENS).replace(/\s+/g, " ").trim(),
-      ...(row.webhook_post ? { from: WEBHOOK_AUTHOR } : row.from_name ? { from: row.from_name } : {}),
+      ...(row.webhook_post ? { from: WEBHOOK_AUTHOR } : {}),
       ...(peer ? { peer } : {}),
       score: row.score,
       digest: row.kind === "digest",
@@ -2008,7 +1973,7 @@ function plainRecall(match: string, threadIds: readonly string[], limit: number,
   const window = rangeClause(range, "m.at");
   const rows = db()
     .prepare(
-      "SELECT m.thread_id, m.id, m.at, m.role, m.kind, json_extract(m.json, '$.from.name') AS from_name, " +
+      `SELECT m.thread_id, m.id, m.at, m.role, m.kind, ${authorNameSql("m.")} AS from_name, ` +
         `json_extract(m.json, '$.peerAsk.name') AS peer_name, json_extract(m.json, '$.webhookPost') AS webhook_post, substr(m.text, 1, ${PEER_NOTE_HEAD_CHARS}) AS head, ` +
         `snippet(messages_fts, 0, '[', ']', '…', ${SNIPPET_TOKENS}) AS snippet, bm25(messages_fts) AS score ` +
         "FROM messages_fts JOIN messages m ON m.rowid = messages_fts.rowid " +
@@ -2036,12 +2001,12 @@ function plainRecall(match: string, threadIds: readonly string[], limit: number,
       threadId: row.thread_id,
       messageId: row.id,
       at: row.at,
-      role: row.role,
+      ...recalledAuthor(row),
       ...(row.kind === "digest" ? { kind: "digest" as const } : {}),
       snippet: withoutSearchMarks(row.snippet).replace(/\s+/g, " ").trim(),
       score: row.score,
       digest: row.kind === "digest",
-      ...(row.webhook_post ? { from: WEBHOOK_AUTHOR } : row.from_name ? { from: row.from_name } : {}),
+      ...(row.webhook_post ? { from: WEBHOOK_AUTHOR } : {}),
       ...(peer ? { peer } : {}),
     };
   });
@@ -2061,7 +2026,7 @@ export function recentMessages(threadIds: readonly string[], range: RecallRange,
   const window = rangeClause(range, "m.at");
   const rows = db()
     .prepare(
-      "SELECT m.thread_id, m.id, m.at, m.role, m.json, m.sealed, m.key_id, json_extract(m.json, '$.from.name') AS from_name, " +
+      `SELECT m.thread_id, m.id, m.at, m.role, m.json, m.sealed, m.key_id, ${authorNameSql("m.")} AS from_name, ` +
         `json_extract(m.json, '$.peerAsk.name') AS peer_name, json_extract(m.json, '$.webhookPost') AS webhook_post, substr(m.text, 1, ${Math.max(PEER_NOTE_HEAD_CHARS, RECENT_HEAD_CHARS)}) AS head ` +
         `FROM messages m WHERE m.kind = 'text' AND ${HAS_TEXT_M} AND m.thread_id IN (${placeholders})${window.sql} ` +
         "ORDER BY m.at DESC LIMIT ?",
@@ -2085,9 +2050,9 @@ export function recentMessages(threadIds: readonly string[], range: RecallRange,
       threadId: row.thread_id,
       messageId: row.id,
       at: row.at,
-      role: row.role,
+      ...recalledAuthor(row),
       snippet: folded.length > RECENT_HEAD_CHARS ? `${folded.slice(0, RECENT_HEAD_CHARS)}…` : folded,
-      ...(row.webhook_post ? { from: WEBHOOK_AUTHOR } : row.from_name ? { from: row.from_name } : {}),
+      ...(row.webhook_post ? { from: WEBHOOK_AUTHOR } : {}),
       ...(peer ? { peer } : {}),
     };
   });

@@ -105,7 +105,7 @@ function JobRow({ job, nameOf }: { job: UsageJobTrace; nameOf?: StepNameOf }) {
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[13px] text-ink">{nameOf?.(job.botId) ?? job.botName}</span>
             <span className="block truncate text-[11px] text-ink-secondary">
-              {t("usage.trace.turns", { count: String(job.turns) })}
+              {t(job.turns === 1 ? "usage.trace.turnsOne" : "usage.trace.turns", { count: String(job.turns) })}
             </span>
           </span>
           <span className="min-w-0 flex-1 truncate text-[12px] text-ink-secondary">{triggerLabelOf(job)}</span>

@@ -1,5 +1,6 @@
-// A voice call as one realtime session (desktop src/lib/voice-mode/realtime-call.ts,
-// decision 2026-11-02): never text to speech. The phone holds the microphone and
+// A voice call as one realtime session (desktop src/lib/voice-mode/realtime-call.ts):
+// the default call. A call on a provider the person chose is not one of these
+// (VoiceCallRoute, D-20261130-012). The phone holds the microphone and
 // the speaker; the server bridges them to xAI's Voice Agent API
 // (GET /api/bots/<id>/voice/realtime). PCM16 at 24 kHz both ways, ~40 ms frames.
 // The bot's work runs as its own turns on the thread.
@@ -23,7 +24,8 @@ public enum RealtimeFrame: Equatable, Sendable {
     case firstAudio(ms: Double)
     case transcript(id: String, who: String, text: String, interrupted: Bool)
     case error(String)
-    case refused(code: String?, error: String?)
+    /// `backupTakes`: the voice the person chose as backup may take the call.
+    case refused(code: String?, error: String?, backupTakes: Bool = false)
     case ended(by: String, reason: String?)
     case unknown
 
@@ -62,7 +64,7 @@ public enum RealtimeFrame: Equatable, Sendable {
             )
         case "error": return .error((json["message"] as? String) ?? "")
         case "refused":
-            return .refused(code: json["code"] as? String, error: json["error"] as? String)
+            return .refused(code: json["code"] as? String, error: json["error"] as? String, backupTakes: json["backupTakes"] as? Bool == true)
         case "ended":
             return .ended(by: String(describing: json["by"] ?? ""), reason: json["reason"] as? String)
         default: return .unknown
@@ -149,16 +151,16 @@ public func resampleRealtime(_ samples: [Float], from rate: Double, to target: D
     return out
 }
 
-/// Whether a non-demo non-room bot call must refuse (never Apple/TTS).
+/// Whether a non-demo non-room bot call must refuse (never Apple to pretend).
 public enum CallStartGate {
     /// True when the call may open `/voice/realtime`.
     public static func realtimeReady(status: VoiceModeStatus?, demo: Bool, room: Bool) -> Bool {
-        !demo && !room && status?.realtimeCallReady == true
+        !demo && !room && status?.callRoute?.isRealtime == true
     }
 
     /// True when start must set `unavailable` and not open devices or a TTS player.
     public static func mustRefuse(status: VoiceModeStatus?, demo: Bool, room: Bool) -> Bool {
-        !demo && !room && status?.realtimeCallReady != true
+        !demo && !room && status?.callRoute == nil
     }
 }
 
@@ -187,6 +189,9 @@ public struct RealtimeCallCallbacks {
     public var onClear: (() -> Void)?
     public var onEnded: ((String) -> Void)?
     public var onFirstAudio: ((Double) -> Void)?
+    /// The realtime voice refused a call another voice may take: true when the
+    /// person's backup takes it, and this call then ends without a word.
+    public var onBackup: (() -> Bool)?
 
     public init(
         onState: ((CallState) -> Void)? = nil,
@@ -196,7 +201,8 @@ public struct RealtimeCallCallbacks {
         onPlay: ((Data) -> Void)? = nil,
         onClear: (() -> Void)? = nil,
         onEnded: ((String) -> Void)? = nil,
-        onFirstAudio: ((Double) -> Void)? = nil
+        onFirstAudio: ((Double) -> Void)? = nil,
+        onBackup: (() -> Bool)? = nil
     ) {
         self.onState = onState
         self.onTranscript = onTranscript
@@ -206,6 +212,7 @@ public struct RealtimeCallCallbacks {
         self.onClear = onClear
         self.onEnded = onEnded
         self.onFirstAudio = onFirstAudio
+        self.onBackup = onBackup
     }
 }
 
@@ -363,7 +370,8 @@ public final class RealtimeVoiceCall {
             callbacks.onTranscript?(RealtimeTranscriptLine(id: id, who: who, text: text, interrupted: interrupted))
         case let .error(message):
             if !message.isEmpty { callbacks.onNote?(message, "voice") }
-        case let .refused(code, error):
+        case let .refused(code, error, backupTakes):
+            if backupTakes, callbacks.onBackup?() == true { return }
             let words = error?.isEmpty == false ? error! : String(localized: "The call could not start on the realtime voice.")
             callbacks.onNote?(words, code)
             refused = true

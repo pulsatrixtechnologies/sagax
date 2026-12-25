@@ -1,3 +1,5 @@
+import { markdownLabel, markdownWords } from "../../shared/markdown-line.ts";
+import { byRole, lineAuthorName } from "../../shared/outside-line.ts";
 import { isResultLink } from "../tools/long-result.ts";
 import { workspaceDir } from "../workspace/workspace.ts";
 /**
@@ -485,12 +487,14 @@ export function createThreadsHttpRoutes(deps: ThreadsHttpRouteDeps): RouteHandle
       const userName = cfg.profile?.name?.trim() || "User";
       const lines: string[] = [`# ${title}`, ""];
       for (const msg of messages) {
-        const sentBy = msg.sender?.name ?? userName;
-        const who = msg.role === "user"
-          ? msg.via === "api" ? `${sentBy} (via the local API)` : sentBy
-          : (msg.from?.name ?? bot?.name ?? "Bot");
+        const sentBy = msg.application ?? msg.sender?.name ?? userName;
+        const who = byRole(msg, {
+          user: () => msg.via === "api" ? `${sentBy} (via the local API)` : sentBy,
+          bot: () => msg.from?.name ?? bot?.name ?? "Bot",
+          outside: () => lineAuthorName(msg)!,
+        });
         // A widget exports as its text fallback (shared/widget.ts widgetToText).
-        if ((msg.kind === "text" || msg.kind === "widget") && msg.text) lines.push(`**${who}:**`, "", msg.text, "");
+        if ((msg.kind === "text" || msg.kind === "widget") && msg.text) lines.push(`**${markdownLabel(who)}:**`, "", markdownWords(msg, msg.text), "");
         else if (msg.kind === "activity" && msg.tool) lines.push(`> ${msg.tool.name}`, "");
         else if (msg.kind === "screen") lines.push("> [screen capture]", "");
         else if (msg.kind === "options" && msg.card) {

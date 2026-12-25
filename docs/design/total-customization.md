@@ -1,9 +1,9 @@
 # Total customization: the model
 
-The owner's instruction (M-20261129-028): « every page, every element...
-literally everything needs to be personalisable », including the person's
-own bots adjusting the UI for them, and the same custom theme for the app.
-This note is the model the eleven lots of #5728 build on. The customize
+The interface must make every page and every element personalisable,
+including the person's own bots adjusting the UI for them, and the same
+custom theme for the app (M-20261129-028). This note is the model the
+eleven lots of #5728 build on. The customize
 mode that exists today (D-20261127-004: zones of movable and hideable
 components) is extended, never replaced by a second system; the zone
 model becomes the special case where every element keeps its page and
@@ -12,11 +12,12 @@ order.
 Two decisions shape it (cards of 2026-11-29, which replace the
 zone-by-zone scope of D-20261127-004):
 
-- D-20261129-005, « les deux, au choix »: a 12-column magnetic grid by
+- D-20261129-005 (both placements, chosen per person): a 12-column
+  magnetic grid by
   default, drag an element anywhere and pull its edges for width and
   height, plus a per-page « free position » switch for pixel placement
   with overlap allowed.
-- D-20261129-006, « aperçu, puis appliquer »: a bot shows a preview of a
+- D-20261129-006 (preview, then apply): a bot shows a preview of a
   layout or theme change first; the person touches Apply to keep it.
 
 ## Page map
@@ -61,10 +62,9 @@ where they are dropped and may overlap, exactly as on a desktop.
 
 One theme document per person, applied app-wide: colours, type, spacing,
 corner radii, the skins and accents the app already ships, and the
-person's own values. The theme is the same document a bot edits, so «
-un clone de telle app » (a look cloned from any reference app, a
-character theme, a club of bots) is one artifact the person can keep,
-share, or hand back to a bot.
+person's own values. The theme is the same document a bot edits, so a
+look cloned from any reference app, a character theme, or a club of
+bots is one artifact the person can keep, share, or hand back to a bot.
 
 ## Bot tools
 

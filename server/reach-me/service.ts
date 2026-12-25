@@ -552,6 +552,16 @@ export class ReachMe {
     if (!sent.length) this.deps.codes.dropCard(card.threadId, card.requestId);
   }
 
+  /** One line on what the person just answered, by the channel they answered from. */
+  private async tellBack(person: string, card: ReachCard, channel: ReachChannelId, line: string): Promise<void> {
+    const tag = `N${randomBytes(4).toString("hex").toUpperCase()}`;
+    const result = await this.deps.channels[channel]?.send({
+      person, botId: card.botId, botName: card.botName, code: tag, kind: "notice", title: line, line: "", confidential: false, needsKey: false, language: this.deps.language(person),
+    }).catch((error: unknown) => ({ ok: false as const, reason: error instanceof Error ? error.message : "error" }));
+    if (!result) return;
+    this.deps.audit({ person, botId: card.botId, threadId: card.threadId, channel, ...(result.ok ? { action: "sent" as const } : { action: "send_failed" as const, reason: result.reason.slice(0, 200) }) });
+  }
+
   private failed(person: string, channel: ReachChannelId): boolean {
     const key = `${person}\u0000${channel}`;
     const at = this.now();
@@ -615,6 +625,7 @@ export class ReachMe {
       }
       this.deps.codes.dropCard(card.threadId, card.requestId);
       this.deps.audit({ person, botId: card.botId, threadId: card.threadId, channel: inbound.channel, action: "answered", outcome: done });
+      if (typeof answer.body.notice === "string") this.track(this.tellBack(person, card, inbound.channel, answer.body.notice));
       return { handled: true, outcome: done };
     } catch (error) {
       this.log(`reach-me: a reply could not be read (${error instanceof Error ? error.message : "error"})`);

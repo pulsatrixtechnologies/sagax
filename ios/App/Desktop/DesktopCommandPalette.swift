@@ -20,6 +20,7 @@ enum DesktopPaletteAction: Sendable {
 
 struct DesktopCommandPalette: View {
     @Environment(\.desktopTheme) private var theme
+    @ObservedObject private var keyboard = DesktopKeyboard.shared
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var model: DesktopShellModel
     @State private var query = DesktopCommandPalette.parityQuery
@@ -76,7 +77,7 @@ struct DesktopCommandPalette: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .background(theme.card, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(theme.hairline.opacity(0.5), lineWidth: 1))
-                .shadow(color: .black.opacity(0.6), radius: 25, y: 25)
+                .floatingShadow(corner: 16, 0.6, radius: 25, y: 25)
                 .padding(.top, geometry.size.height * 0.14)
                 // keyboard: arrows move, return opens, ⌘K and esc close
                 .background {
@@ -124,14 +125,22 @@ struct DesktopCommandPalette: View {
                 if entries.indices.contains(cursor) { activate(entries[cursor]) }
             }
             .accessibilityIdentifier("desktop-palette-field")
-            // Visible close on iPad (no keyboard footer): esc chip closes.
+            // Visible close on iPad (no keyboard footer): the esc chip with a
+            // keyboard, an x without one.
             Button(action: close) {
-                Text(verbatim: "esc")
-                    .font(theme.font(11))
-                    .foregroundStyle(theme.inkSecondary)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 3)
-                    .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(theme.hairline.opacity(0.4), lineWidth: 1))
+                if keyboard.present {
+                    Text(verbatim: "esc")
+                        .font(theme.font(11))
+                        .foregroundStyle(theme.inkSecondary)
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 3)
+                        .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(theme.hairline.opacity(0.4), lineWidth: 1))
+                } else {
+                    DesktopIconView(icon: .x, size: 16)
+                        .foregroundStyle(theme.inkSecondary)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text("Close"))
@@ -194,7 +203,7 @@ struct DesktopCommandPalette: View {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 8) {
                             iconChip(.messageSquare)
-                            Text(verbatim: hit.name).font(theme.font(13, .medium)).foregroundStyle(theme.ink)
+                            Text(verbatim: hit.title).font(theme.font(13, .medium)).foregroundStyle(theme.ink)
                             if let task = hit.task { Text(verbatim: "· \(task)").font(theme.font(13)).foregroundStyle(theme.inkSecondary) }
                         }
                         .lineLimit(1)
@@ -222,7 +231,7 @@ struct DesktopCommandPalette: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .frame(height: 21)
                         }
-                        if !item.shortcut.isEmpty {
+                        if !item.shortcut.isEmpty, keyboard.present {
                             HStack(spacing: 4) { ForEach(item.shortcut, id: \.self) { keycap($0) } }
                                 .padding(.leading, 12)
                         }
@@ -244,15 +253,14 @@ struct DesktopCommandPalette: View {
     }
 
     private func snippet(_ hit: SearchHit) -> some View {
-        let text = hit.snippet
-        let start = text.index(text.startIndex, offsetBy: min(max(hit.matchStart, 0), text.count))
-        let end = text.index(start, offsetBy: min(max(hit.matchLength, 0), text.distance(from: start, to: text.endIndex)))
-        var attributed = AttributedString(String(text[..<start]))
-        var match = AttributedString(String(text[start..<end]))
+        let text = hit.plainSnippet
+        let range = SearchCatalog.highlightRange(in: hit, shown: text, query: query) ?? text.startIndex..<text.startIndex
+        var attributed = AttributedString(String(text[..<range.lowerBound]))
+        var match = AttributedString(String(text[range]))
         match.backgroundColor = theme.accent.opacity(0.25)
         match.foregroundColor = theme.ink
         attributed.append(match)
-        attributed.append(AttributedString(String(text[end...])))
+        attributed.append(AttributedString(String(text[range.upperBound...])))
         // 12.5/18.75 measured on the face that is drawn: the system face's
         // line height made each line 1.5 pt taller than the Mac's
         return DesktopText(Text(attributed), size: 12.5, line: 18.75, color: \.inkSecondary)

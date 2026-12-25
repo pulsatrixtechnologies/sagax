@@ -67,7 +67,7 @@ import { createDesktopAttention } from "./desktop-attention.mjs";
 import { unreadBadgeIcon } from "./color-dot.mjs";
 import { createAllWindowsClosedQuit } from "./window-all-closed.mjs";
 import { createPageContexts, isAccountHome } from "./page-contexts.mjs";
-import { APP_ICON, createLoadRecovery, isAppPage, loadErrorPage, loadingPage, loadOutcome, recoveryIconDataUrl, uiBundleState, waitForUiBundle } from "./load-recovery.mjs";
+import { APP_ICON, MENU_BAR_MARK, createLoadRecovery, isAppPage, loadErrorPage, loadingPage, loadOutcome, recoveryIconDataUrl, uiBundleState, waitForUiBundle } from "./load-recovery.mjs";
 import { confirmLanguage } from "./update-confirm.mjs";
 import { normalizeBotHotkeyConfig, normalizeRoster, slotAccelerator } from "./bot-roster.mjs";
 import { collisionFreeDownloadPath, defaultSaveName, registerChatFileIpc, revealDownloadWhenDone, revealInFolder, withSavableFile, writePrivateFile } from "./save-file.mjs";
@@ -1676,7 +1676,7 @@ function publishCompanyBackupState(value) {
 }
 
 function localBackupRequest(proc, route, init = {}) {
-  if (!proc || proc !== serverProc || !serverReady || !/^\/api\/workspace-backup\/(?:status|export|upload|preview|restore|download\/[A-Za-z0-9_-]+)$/.test(route)) {
+  if (!proc || proc !== serverProc || !serverReady || !/^\/api\/workspace-backup\/(?:status|export|export-jobs\/[A-Za-z0-9_-]+|upload|preview|restore|download\/[A-Za-z0-9_-]+)$/.test(route)) {
     throw new Error("This installation changed. Start this backup operation again.");
   }
   return fetch(`http://127.0.0.1:${SERVER_PORT}${route}`, { ...init, redirect: "error", credentials: "omit",
@@ -2630,12 +2630,12 @@ async function bridgeBrowse(url, screenshot, signal) {
 async function confirmBridgeLocalVm({ runtime, needsImage, signal }) {
   const env = serverModeEnvironment(environmentsState);
   const french = /^fr\b/i.test(app.getLocale());
-  const server = env?.name ?? (french ? "votre serveur" : "your server");
+  const server = env?.name ?? (french ? "ton serveur" : "your server");
   const detail = french
     ? [
-      `Un robot de ${server}, qui travaille pour vous, veut un bureau Linux (Local VM) sur cet ordinateur, avec ${runtime}.`,
+      `Un robot de ${server}, qui travaille pour toi, veut un bureau Linux (Local VM) sur cet ordinateur, avec ${runtime}.`,
       needsImage ? "Sagax télécharge et construit d'abord l'image du bureau (quelques Go, plusieurs minutes)." : "L'image du bureau est déjà prête.",
-      "Le Local VM utilise jusqu'à 4 Go de mémoire et 2 processeurs, n'est joignable que depuis cet ordinateur et garde ses fichiers dans le dossier de Sagax. Vous pourrez le supprimer plus tard.",
+      "Le Local VM utilise jusqu'à 4 Go de mémoire et 2 processeurs, n'est joignable que depuis cet ordinateur et garde ses fichiers dans le dossier de Sagax. Tu pourras le supprimer plus tard.",
     ]
     : [
       `A bot on ${server}, working for you, wants a Linux desktop (Local VM) on this computer, with ${runtime}.`,
@@ -4532,6 +4532,7 @@ const usageTray = createUsageTray({
   platform: process.platform,
   appName: DISPLAY_NAME,
   appIcon: () => nativeImage.createFromPath(savedAppIcon()?.png ?? APP_ICON),
+  menuBarMark: () => nativeImage.createFromPath(MENU_BAR_MARK),
   onClick: (tray, figure) => quickBar.click(tray, figure),
   requestFigures: () => mainPage()?.send("usage-tray:refresh"),
   displayScale: () => screen.getPrimaryDisplay().scaleFactor,
@@ -4594,7 +4595,7 @@ ipcMain.handle("desktop:reveal-file", desktopUiOnly("desktop:reveal-file", async
 
 registerChatFileIpc({
   ipcMain, desktopUiOnly, localOnly, BrowserWindow, dialog, app, shell,
-  home: os.homedir(), isRemote: () => Boolean(desktopRemoteAccess),
+  home: os.homedir(), isRemote: () => Boolean(desktopRemoteAccess), opensPrograms: () => readShellPreferences(app.getPath("userData")).openPrograms,
 });
 
 // The renderer owns the skin, including the Windows caption buttons it draws

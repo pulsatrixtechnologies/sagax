@@ -7,6 +7,7 @@
 // (Messenger, Teams), a quiet "Seen" caption in a 1:1 with a bot. The
 // viewer's own position is never drawn.
 import { t } from "@/lib/i18n";
+import { isOutsideLine } from "../../shared/outside-line";
 import type { ThreadReadPosition } from "../../shared/wire";
 
 export type ThreadReads = Record<string, ThreadReadPosition>;
@@ -32,6 +33,7 @@ const same = (a: string | null | undefined, b: string | null | undefined) =>
 /** Who wrote a message, as a participant id: the bot that said it, or the
  * person whose session sent it. Null when the line names nobody. */
 export function messageParticipant(message: { role: string; from?: { botId: string }; sender?: { id?: string } }, soloBotId?: string): string | null {
+  if (isOutsideLine(message)) return null;
   if (message.role === "user") return message.sender?.id?.trim().toLowerCase() || null;
   const botId = message.from?.botId ?? soloBotId;
   return botId ? `${BOT_PREFIX}${botId}` : null;

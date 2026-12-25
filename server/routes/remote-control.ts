@@ -140,7 +140,7 @@ export function createRemoteControlRoutes(deps: RemoteControlRouteDeps): RouteHa
       },
       onClose() {
         if (liveness) clearInterval(liveness);
-        handle?.close("closed");
+        handle?.viewerLeft();
       },
     }, WS_MAX_BYTES);
 

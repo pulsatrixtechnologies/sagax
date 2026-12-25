@@ -2,6 +2,7 @@
   "id": "live-delegation-lane",
   "title": "Live smoke: a chief delegates one micro-task and reports the settled result",
   "behavior": "Against a real model, a chief still routes one concrete task through exactly one coordinate_bots call to the Engineering maker, the maker replies in its own node thread, and both handoff nodes complete.",
+  "teams": ["Engineering"],
   "bots": [
     {
       "key": "chief",

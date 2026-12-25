@@ -81,9 +81,12 @@ describe("ChatMarkdown sagaxVideos card", () => {
     expect(host.textContent).toContain("Enjoy.");
   });
 
-  it("plays a live HLS card through hls.js in a video element", async () => {
+  it("plays a live HLS card through hls.js in a video element, once Play is pressed", async () => {
     await mount(`\`\`\`video\n${ENVELOPE}\n\`\`\``);
     expect(host.querySelector("video")).not.toBeNull();
+    expect(hlsCalls.loadSource).toEqual([]);
+    await act(async () => host.querySelector<HTMLButtonElement>(".vpc-play")!.click());
+    await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
     expect(hlsCalls.loadSource).toEqual([LIVE_URL]);
   });
 

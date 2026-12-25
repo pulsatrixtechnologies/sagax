@@ -11,6 +11,8 @@ import { turnFiles } from "../spawn-contract.ts";
 import { UNDELIVERED_VOLATILE } from "./messages.ts";
 import { PERM_PROXY_PATH, removePrivateTempDir } from "./helpers.ts";
 import { resolveClaudeConfigDir } from "./config.ts";
+import { argumentsDigest } from "../../approvals/unproven-rule.ts";
+import { tellCallArguments } from "../../harness/call-arguments.ts";
 import { launchFolderRead, readToolPaths } from "../../own-file-reads.ts";
 import { claudeElicitations } from "./elicitation.ts";
 import { claudeCanUseTool } from "./can-use-tool.ts";
@@ -87,16 +89,22 @@ try {
         // Approve for me no longer runs the CLI's reviewer (see
         // requestedMode), so an ask never reports one.
         const questions = askQuestions(ask);
+        if (ask.kind === "permission") tellCallArguments(threadId, ask.id, ask.input);
         emit({
           ...base(threadId, eventTurnId),
           type: "request.opened",
           requestId: ask.id,
           requestType: ask.kind,
+          // #10228: the wait the broker armed, so the card's countdown says
+          // the deadline that really applies, not the inbox policy's days.
+          // Questions keep their open card: the timeout never closes one.
+          ...(ask.kind === "permission" && broker ? { approvalTimeoutMs: broker.timeoutMs } : {}),
           // the call row the ask holds, when the ask carries its id (can-use-tool.ts)
           ...(ask.kind === "permission" && ask.heldItemId ? { heldItemId: ask.heldItemId as string } : {}),
           tool: ask.tool,
           summary: askSummary(ask),
           input: ask.kind === "permission" ? askInputDetail(withAbsolutePaths(ask.tool, ask.input, cwd) as typeof ask.input, ask.tool === "mcp__agents__remote_session_exec" ? 50_000 : undefined) : undefined,
+          ...(ask.kind === "permission" && ask.input && typeof ask.input === "object" ? { inputDigest: argumentsDigest(ask.tool, ask.input as Record<string, unknown>) } : {}),
           command: ask.kind === "permission" && ask.tool === "Bash"
             ? permissionCommand(ask.input.command, commandCwd) : undefined,
           paths: ask.kind === "permission" ? permissionPaths(ask.tool, ask.input, cwd) : undefined,

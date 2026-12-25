@@ -488,6 +488,25 @@ describe("the Claude layout's left column", () => {
     expect(actions.at(-1)).toEqual({ type: "showTeamMap" });
   });
 
+  it("draws one icon per destination on the medium rail, and names the library window once (#10521)", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: Number(/min-width:\s*(\d+)px/.exec(query)?.[1]) <= 700,
+      addEventListener() {}, removeEventListener() {},
+    }));
+    projectsSwitch.set("on");
+    await draw();
+    // icons alone there: creating a project cannot look like opening Projects
+    const icon = (key: string) => q(`[data-places-rail] [data-sidebar-place='${key}'] svg`)!.getAttribute("class")!;
+    const shape = (key: string) => icon(key).split(" ").find((name) => name.startsWith("lucide-"))!;
+    expect(shape("project")).not.toBe(shape("projects"));
+    await act(async () => q("[data-places-rail] [data-sidebar-place='library']")!.click());
+    const dialog = document.querySelector<HTMLElement>("[role='dialog']")!;
+    const named = [...dialog.querySelectorAll("h1, h2, h3")].filter((heading) => heading.textContent === t("botPanel.tab.library"));
+    expect(named).toHaveLength(1);
+    // the list keeps its name for a screen reader
+    expect(dialog.querySelector("[data-recent-threads]")!.getAttribute("aria-label")).toBe(t("botPanel.tab.library"));
+  });
+
   it("filters rolling periods, including empty results and all time", async () => {
     vi.setSystemTime(at(20));
     await draw();
@@ -505,6 +524,19 @@ describe("the Claude layout's left column", () => {
     expect(all("[data-recent-threads] [data-sidebar-thread-row]")).toHaveLength(4);
     await choose("latest");
     expect(all("[data-recent-threads] [data-sidebar-thread-row]")).toHaveLength(3);
+  });
+
+  it("shows a loading state instead of an empty list while the bots are still loading", async () => {
+    const { hydrated: _loaded, ...waiting } = state;
+    state = { ...waiting, bots: [], groups: [] };
+    await draw();
+    const recent = q("[data-recent-threads]")!;
+    expect(recent.textContent).not.toContain(t("sidebar.places.empty"));
+    expect(recent.querySelector("[data-places-loading]")!.textContent).toContain(t("botPanel.loading"));
+    state = { ...state, hydrated: true } as AppState;
+    await draw();
+    expect(q("[data-places-loading]")).toBeNull();
+    expect(q("[data-recent-threads]")!.textContent).toContain(t("sidebar.places.empty"));
   });
 
   it("leaves today's sidebar unchanged in the default layout", async () => {

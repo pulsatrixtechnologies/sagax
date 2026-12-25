@@ -1,6 +1,5 @@
 // iPad I4/I4b: the bot panel (`BotSettingsDialog.tsx`), docked at the
-// trailing edge from 1024 pt, over the leading edge below
-// (`max-lg:absolute`). Its tabs are the current desktop's
+// trailing edge at every width (`DesktopColumns`). Its tabs are the current desktop's
 // (`bot-settings/panel-tabs.ts`): Activity | Library. Edit bot is a
 // pencil on the mascot and the first entry of the bot's actions menu
 // (`BotActionsMenu.tsx`, #518), which also holds Rename, the Primary Bot,
@@ -55,11 +54,10 @@ extension DesktopPanelTab: Identifiable {
 
 struct BotPanel: View {
     let bot: Bot
-    let docked: Bool
 
     var body: some View {
         // one panel per bot: its loads and drafts start over
-        AnyView(BotPanelContent(bot: bot, docked: docked)).id(bot.id)
+        AnyView(BotPanelContent(bot: bot)).id(bot.id)
     }
 }
 
@@ -69,7 +67,6 @@ private struct BotPanelContent: View {
     @EnvironmentObject private var model: DesktopShellModel
     @ObservedObject private var prefs = SidebarPrefsModel.shared
     let bot: Bot
-    let docked: Bool
 
     /// The opening (#6357): true only when this panel's slot was free at its
     /// first render, so a bot switch in an open panel replays nothing (#5228).
@@ -154,10 +151,10 @@ private struct BotPanelContent: View {
         .onValueChange(of: model.panelOpen) { open in
             if !open { model.panelRoutineId = nil }
         }
-        .overlay(alignment: docked ? .leading : .trailing) {
+        .overlay(alignment: .leading) {
             Rectangle().fill(theme.hairlineWeak).frame(width: 1)
         }
-        .sheet(item: $sharedFile) { file in ActivityShareSheet(items: [file.url]) }
+        .themedSheet(item: $sharedFile) { file in ActivityShareSheet(items: [file.url]) }
         .task(id: session.connection?.id) {
             async let config = session.configStatus()
             if session.surfaceGate.allows(.botSlack) {
@@ -165,8 +162,8 @@ private struct BotPanelContent: View {
             }
             viewerId = PrimaryBotRules.viewerId(config: await config)
         }
-        .sheet(isPresented: $exportingZip) { BotZipExportSheet(bot: current) { exportingZip = false }.environmentObject(session) }
-        .sheet(isPresented: $pickingPrimary) {
+        .themedSheet(isPresented: $exportingZip) { BotZipExportSheet(bot: current) { exportingZip = false }.environmentObject(session) }
+        .themedSheet(isPresented: $pickingPrimary) {
             PrimaryBotPicker(currentId: current.id, viewerId: viewerId ?? "local-owner") { _ in }
                 .environmentObject(session)
         }
@@ -231,7 +228,7 @@ private struct BotPanelContent: View {
             DesktopRoundButton(systemImage: "square.and.arrow.up", label: "Share", icon: .share) {
                 if session.surfaceGate.allows(.botSharing) {
                     model.showPersona(.sharing)
-                } else if let url = URL(string: "sagax://bot/\(current.id)") {
+                } else if let url = URL(string: ThreadLink.botUrl(botId: current.id, serverId: session.connection?.serverEnvironmentId)) {
                     sharedFile = ShareFile(url: url)
                 }
             }
@@ -391,7 +388,7 @@ private struct BotPanelContent: View {
         case .activity, .computer:
             AnyView(BotPanelDetails(bot: current))
         case .library:
-            AnyView(BotPanelLibrary(bot: current, docked: docked))
+            AnyView(BotPanelLibrary(bot: current))
         case .coding:
             AnyView(CodingPanelTab(bridge: model.codingPanel))
         }

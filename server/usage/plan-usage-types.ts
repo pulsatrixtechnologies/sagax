@@ -67,6 +67,9 @@ export interface PlanWindows {
   weekly: PlanWindow;
   extra: PlanExtra[];
   models: PlanModelUsage[];
+  /** #9728: the ChatGPT credit balance (Codex only). 0 is an empty balance,
+   * null one the provider did not return. */
+  creditBalance?: number | null;
 }
 
 /** windows: the plan answered. no-windows: an API key, or a plan that
@@ -100,6 +103,8 @@ export interface PlanProviderRow {
   weekly: PlanWindow;
   extra: PlanExtra[];
   models: PlanModelUsage[];
+  /** PlanWindows.creditBalance; absent when no answer was read. */
+  creditBalance?: number | null;
 }
 
 export interface PlanUsageReport {

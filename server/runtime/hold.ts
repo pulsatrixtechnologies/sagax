@@ -65,8 +65,8 @@ export type WakeKind = "person" | "automatic";
  * requester, or the turn carries their answer. Bot-to-bot and unattended
  * work stay on the ordinary slots.
  */
-export function wakeKind(assignment: Pick<Assignment, "requester" | "answer">): WakeKind {
-  if (assignment.answer !== undefined) return "person";
+export function wakeKind(assignment: Pick<Assignment, "requester" | "answer" | "answerFromRequester">): WakeKind {
+  if (assignment.answer !== undefined && !assignment.answerFromRequester) return "person";
   if (assignment.requester.kind === "person") return "person";
   return "automatic";
 }

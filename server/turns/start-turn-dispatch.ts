@@ -21,6 +21,7 @@ import { toolKeepBindTurn } from "../tools/tool-keep.ts";
 import { effortForTurn } from "./turn-effort.ts";
 import { personOwnAccount } from "../usage/limit-failover.ts";
 import { callLineMarksTurn } from "../voice/call-line-check.ts";
+import { confinementInput } from "./unproven-turn.ts";
 
 export function createDispatchStartTurn(host: StartTurnHost) {
   const {
@@ -99,8 +100,8 @@ export function createDispatchStartTurn(host: StartTurnHost) {
     if (!state.warmOnly) turnTrace(state.threadId, "access");
     // An engine slash command typed by a person (or set in a routine)
     // reaches the engine verbatim (server/harness-commands.ts); a peer hop
-    // or a card continuation never runs one.
-    const typedCommand = !state.opts?.cardContinuation && state.commsDepth === 0
+    // or a card continuation never runs one, nor a line nothing proves they sent.
+    const typedCommand = !state.opts?.cardContinuation && state.commsDepth === 0 && !state.userMessage.unproven
       ? await typedCommandForTurn(state.resolvedImages.text, harnessCommandSource(state.bot, state.threadId, {
         scope: {
           botId: state.bot.id,
@@ -206,7 +207,7 @@ export function createDispatchStartTurn(host: StartTurnHost) {
       // operation, or that call's warm, whose process its turns then take (voice/call-line-check.ts)
       ...(callLineMarksTurn(host, state.threadId, Boolean(state.warmOnly)) ? { callLine: true } : {}),
       toolScope: state.toolScope,
-      ...(state.guestConfined ? { guestConfined: true, confinedWhy: confinedWhy(state.threadId) } : {}),
+      ...confinementInput(state.engineConfinement, () => confinedWhy(state.threadId)),
       model: state.model,
       ...(subagentModel ? { subagentModel } : {}),
       ...(state.routineEffort ? { subagentEffort: turnEffort } : {}),
@@ -235,7 +236,7 @@ export function createDispatchStartTurn(host: StartTurnHost) {
       integrations: state.integrations,
       // #5089: a Heavy expert gets no shell, file or fetch tool of its own, as on an organization server
       ...(withholdHostToolsFor(state.instance) || (heavyExpert && state.instance.adapter?.capabilities?.withholdsHostTools === true) ? { withholdHostTools: true } : {}),
-      ...turnCommandEnvironment(state.instance, state.bot.id, state.threadId),
+      ...turnCommandEnvironment(state.instance, state.bot.id, state.threadId, state.dispatchClaimId),
       maxReplyActions: state.bot.maxReplyActions,
       toolErrorCorrectiveRounds: toolErrorCorrectiveRoundsFor(cfg, process.env, { botEnabled: state.bot.loopGuard }),
       // Auto may leave their computer mid-turn: the engine's own traffic
@@ -260,7 +261,7 @@ export function createDispatchStartTurn(host: StartTurnHost) {
         return { claudeAiConnectors: plan.claudeAi, grokCloudConnectors: plan.grokCloud };
       })(),
       ...pluginDirsFor(state.bot, state.instance, orgSpeakerPrincipal(state.bot, state.speaker)),
-      ...(host.deliverMcpResult ? { onMcpResult: host.deliverMcpResult.bind(null, state.bot.id, state.threadId, state.speaker, host.botmailConfined(state.threadId)) } : {}),
+      ...(host.deliverMcpResult ? { onMcpResult: host.deliverMcpResult.bind(null, state.bot.id, state.threadId, state.speaker, host.botmailConfined.verdict(state.threadId)) } : {}),
       mcpCallTimeoutMs: mcpCallTimeoutMinutes(cfg) * 60_000,
       ...(() => { const approvalWaitMs = routineApprovalWaitMs?.(state.threadId); return approvalWaitMs ? { approvalWaitMs } : {}; })(),
       cwd: state.cwd,
@@ -270,7 +271,7 @@ export function createDispatchStartTurn(host: StartTurnHost) {
     // wait above (workspace, engine slot, a replay that fell back), not the
     // time the person's message arrived (server/turns/turn-clock.ts).
     }, (input: any) => state.instance.adapter.sendTurn(clockAtHandoff(input, new Date())));
-    }), undefined, beginDeviceAskTurn(state.bot.id, state.threadId, payingOwner)), () => !directTurnClaimExists(state.bot.id, state.dispatchClaimId, state.threadId), async () => {
+    }), undefined, beginDeviceAskTurn(state.bot.id, state.threadId, payingOwner, host.effectiveBotOwner(state.bot))), () => !directTurnClaimExists(state.bot.id, state.dispatchClaimId, state.threadId), async () => {
       // #3703: a warm runs no turn of its own. Its claim is gone because the
       // person's message took the thread over (or the warm was cancelled):
       // the turn running there now is that message's, never the warm's to

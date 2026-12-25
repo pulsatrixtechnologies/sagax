@@ -120,6 +120,28 @@ if (params.get("rooms") === "1") dmGroups.push(
   { id: "dm-sam", threadId: "dm-sam-t", name: "Sam", memberIds: [], peopleDm: true, humanIds: ["pr_me", "pr_sam"], defaultResponder: { kind: "mentions" }, bulletin: "", unread: false, createdAt: minutes(800),
     messages: [message("dm3", "Parfait, merci.", minutes(35))] } as never,
 );
+// #9918 &waitnotice=file|expired|nonfile: a wait's end notice as the server
+// stores it (the English words, the key and the values); the bot preview ends
+// on it and the room's row too. "1" is the file notice this gallery has always
+// shown; "expired" and "nonfile" cover the rest of the waits (#9918 review).
+const waitNoticeKind = params.get("waitnotice");
+if (waitNoticeKind && waitNoticeKind !== "0") {
+  const kind = waitNoticeKind === "1" ? "file" : waitNoticeKind;
+  const notice = (id: string, text: string, at: number, status: "fired" | "expired", words: { key: string; vars: Record<string, string> }) =>
+    ({ id, role: "bot", kind: "text", text, at, wait: { id: `w-${id}`, status }, tool: { name: text, ok: true, wait: words } }) as unknown as Message;
+  const cases: Record<string, { text: string; status: "fired" | "expired"; words: { key: string; vars: Record<string, string> } }> = {
+    file: { text: "the build: done. the build report is there now.", status: "fired", words: { key: "chat.wait.exists", vars: { label: "the build", path: "the build report" } } },
+    expired: { text: "Stopped waiting for the build after 24 hours.", status: "expired", words: { key: "chat.wait.expired", vars: { label: "the build", hours: "24" } } },
+    nonfile: { text: "Coder's review: done. Coder finished.", status: "fired", words: { key: "chat.wait.botIdle", vars: { label: "Coder's review", bot: "Coder" } } },
+  };
+  const scenario = cases[kind];
+  if (scenario) {
+    const atlas = team.find((entry) => entry.id === "atlas")!;
+    atlas.messages = [...atlas.messages.slice(0, -1), notice("m-atlas-wait", scenario.text, minutes(3), scenario.status, scenario.words)];
+    const room = dmGroups.find((entry) => (entry as { id?: string }).id === "room-ops") as { messages?: Message[] } | undefined;
+    if (room) room.messages = [...(room.messages ?? []).slice(0, -1), notice("m-room-wait", scenario.text, minutes(2), scenario.status, scenario.words)];
+  }
+}
 // &botthreads=1 (#5239): a conversation between two bots, which the sidebar
 // lists under "Bot threads" only when Settings > Appearance > Sidebar says so
 if (params.get("botthreads") === "1") dmGroups.push(

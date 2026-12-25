@@ -212,7 +212,7 @@ export function useCompactTitle(paneRef: RefObject<HTMLElement | null>, key: str
 export function SettingsModal() {
   const {
     state, dispatch, advanced, retroSkin, remoteActive, organization, dialogRef, paneRef,
-    searchLabels, closeSettings, query, setQuery, q, changedOnly, setChangedOnly,
+    searchLabels, closeSettings, confirmLeave, query, setQuery, q, changedOnly, setChangedOnly,
     lockedServer, allowed, memoryShown, availableSections, section, visibleSections,
     pagesHit, sectionLabelKey, sectionIntroKey, subPageId, subPage, closeSubPage,
     pageScope,
@@ -265,12 +265,15 @@ export function SettingsModal() {
         {/* M-20261211-002: the reference's left column, its six pages and Invite teammates (D-20261211-005) */}
         <SettingsRail
           query={query}
-          onQuery={setQuery}
+          onQuery={(next) => {
+            if (next.trim() && subPage) confirmLeave(() => setQuery(next));
+            else setQuery(next);
+          }}
           changedOnly={changedOnly}
           onChangedOnly={() => setChangedOnly((on) => !on)}
           sections={visibleSections}
           section={section}
-          onSelect={(id) => dispatch({ type: "toggleAppSettings", open: true, section: id })}
+          onSelect={(id) => confirmLeave(() => dispatch({ type: "toggleAppSettings", open: true, section: id }))}
           searchLabels={searchLabels}
           onSearchLabel={(label) => { if (paneRef.current) focusSettingsSearchLabel(paneRef.current, label); }}
           pagesHit={pagesHit}
@@ -294,7 +297,7 @@ export function SettingsModal() {
               value={section}
               onChange={(event) => {
                 setQuery("");
-                dispatch({ type: "toggleAppSettings", open: true, section: event.target.value as AppSettingsSection });
+                confirmLeave(() => dispatch({ type: "toggleAppSettings", open: true, section: event.target.value as AppSettingsSection }));
               }}
               className="w-full min-w-0 rounded-lg border border-border bg-ink/[0.03] px-2.5 py-1.5 text-[13px] leading-[18px] text-ink focus:border-border-strong focus:outline-none sm:hidden"
             >
@@ -383,7 +386,7 @@ export function SettingsModal() {
               so OK simply closes, like the other skins' close box. */}
           {retroSkin && (
             <div className="r98-dialog-footer">
-              <button type="button" className="r98-dialog-ok" onClick={() => dispatch({ type: "toggleAppSettings", open: false })}>
+              <button type="button" className="r98-dialog-ok" onClick={closeSettings}>
                 {t("retro.button.ok")}
               </button>
             </div>

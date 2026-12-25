@@ -53,7 +53,7 @@ struct SagaxWelcomeView: View {
             }
             Footer(text: "Your data stays on your computer or your organization's server. This phone keeps only a sign-in, in the Keychain.")
         }
-        .sheet(isPresented: $showingSettings) {
+        .themedSheet(isPresented: $showingSettings) {
             SettingsView(onConnect: {
                 showingSettings = false
                 onComputer()

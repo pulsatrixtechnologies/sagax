@@ -94,6 +94,32 @@ queued). `SAGAX_HEADLESS_TASK_WAIT_MS` (1 h) bounds one task's turn. Tests:
 `server/cli/headless-cli.test.ts`, `server/headless-task-runner.test.ts`,
 `server/headless-tasks.e2e.test.ts` (fake engine).
 
+## Schedules between teams: sagax schedules export / apply (#9812)
+
+`sagax schedules export --team NAME --output FILE` and `sagax schedules apply
+FILE --team NAME` (server/cli/schedule-files.ts) read and write through the
+running server's routine routes (`--port`), so its checks apply; a server that
+does not treat this computer as its owner refuses both. The file is a team
+file (`openmaus.team`): each bot's name and its routines' name, prompt and
+schedule (cron, interval or one-time), and what holds its runs back (read and
+draft only, time limit, only while the person is there, required computer,
+skills and MCP servers); no grant, model or person. Apply adds or tightens
+those limits and never lifts one. A goal travels as its line in the
+instructions. A cloud run, attached files, the role it acts as and its other
+settings are not carried and are noted. A daily schedule is written as cron in
+the zone the server reads it in; a flexible
+start window is not carried and is noted. Listed as skipped: event and
+limit-reset triggers, watch and room goal routines, another person's routine
+and a one-time date already past (at export or apply). A team is named
+exactly; another case is taken only when one team matches. Apply finds each
+bot by name in the target team (all of them before writing), then matches a
+routine by bot and name: a new one is created paused, a changed one is
+updated and stays on or off. A same-named trigger routine there is left as
+it is. A routine
+the server refuses (an ended schedule on a copy that is on) is listed as
+skipped with its words, and the others are still applied. Tests:
+`server/cli/schedule-files.test.ts`, `server/schedule-files.e2e.test.ts`.
+
 ## Show a task in my Chrome (2026-10-29)
 
 The person shows a task once in their own Chrome and a bot replays it.
@@ -505,6 +531,52 @@ that named one never works on another.
   add the background helper that holds the bridge with no app window, waking
   a sleeping machine when their words ask for it, and the one list of places
   a bot can work on.
+
+## A project folder follows the bot between computers (#9624, D-20261209-025)
+
+The bot names one folder inside a folder the person lent (`shared_computer`,
+action `project_folder`). From then on the shared_computer route
+(`server/routes/internal-environments-project-folder.ts`) brings the computer
+in step before `list_files`, `read_file`, `write_file` and `run_command`,
+saves after a write or a command, and says in the tool result what moved.
+Another computer is matched by the lent folder's name; `project_folder` there
+names one that differs, saying with `name` whether it is the same project or
+`new`. The engine is `server/computer/project-folder.ts`, on
+the same verified reads and writes as `copy_between_computers`.
+
+- The saved copy is per bot and per person, under
+  `<data dir>/project-folders/`, sealed at rest, left out of workspace
+  backups, and removed with the bot.
+- Dependencies, build outputs and caches (`DEPENDENCY_AND_BUILD_DIRS`,
+  `server/checkpoints.ts`) and version control folders do not travel.
+- Changed on two computers since the last save (D-20261222-048): the most
+  recent copy becomes the folder, the other is written beside it with its
+  date (inside it, as `Other copy (...)`, when the project is a whole lent
+  folder), and the bot tells the person. A desktop app that sends no file
+  dates counts as older.
+- Only files both sides touched compete. A file one side alone has joins the
+  folder, system metadata (`.DS_Store`, `Thumbs.db`, `desktop.ini`) is
+  ignored, and a kept copy never goes into a folder that already exists.
+- Nothing is deleted on a computer. A file removed on one stays where it
+  already is elsewhere and is not brought back into the saved copy; one that
+  comes back is followed again.
+- A restore overwrites only the version the comparison saw, never a later
+  edit or a file it did not list. A kept copy never overwrites either: a
+  name that holds something else gets a free one beside it.
+- The saved copies go with their bot, and with the person's account on every
+  bot; a workspace backup never carries them.
+- A write of the bot is saved at once only when this computer was in step for
+  that file; else the next comparison keeps both.
+- A restore stopped halfway finishes at the next action, without counting what
+  it had written as a change.
+- Not followed, and said so: files over 256 KiB (one read of the desktop),
+  links, protected files, and in a folder of more than 200 entries the ones its
+  listing does not answer. A
+  confidential thread saves and restores nothing.
+- The desktop bridge of an organization server (`sagax-desktop` paths) is not
+  followed; only lent folders are.
+
+Test: `server/computer/project-folder.e2e.test.ts` (two paired desktops).
 
 ## Where a project's conversation starts (2026-12-17, M-20261216-012)
 
@@ -1572,6 +1644,8 @@ the stage (`panelBrowserViewport`, action `viewport`): a tall narrow panel is
 a tall narrow page, not a 1280x720 picture letterboxed in the middle (#5021).
 My Chrome and a headed window keep the size the person set. Width: own key, 360 to 960.
 Esc or the round X closes it. One top row for every place (`ScreenPanelBar`, src/components/ScreenPanelChrome.tsx, M-20261127-181): the place's own part on the left (the browser's page tabs through `LiveBrowserDocked.bar`, the VM's or remote computer's name), then Take control (`ControlSwitch`, the one switch of the browser, the VM and the remote; left of the places so a place without it, a Local VM, moves nothing), place selector (`PillTabs`), Mark up, Detach, Expand, Close, in that order; the browser's second row keeps only back, forward, reload, the address, profiles and its menu. A narrow bar folds labels (`ScreenBar`, the `FOLD_*` classes), never the order. The VM's and remote computer's screen fits the column (`ScreenFit` in ScreenPlaces.tsx, `fitScreen` in src/lib/screen-places.ts): the dark frame is exactly the picture, the whole width or height of the room at the picture's proportions, at the top, refitted on every resize; it fills the room until the picture shows. Mark up (the pen button, `ScreenMarks.tsx`, `src/lib/screen-marks.ts`): highlight, arrow, circle and freehand over the frame in frame coordinates, plus a note; Send makes one message (the frame with the marks as a PNG, the element under each mark from the browser live action `describe`, the note) through the ordinary send, `busyMode` steer while the bot works. A later lot adds the VM and remote tabs.
+Page dialogs (#9885): the live view's stream carries a `dialog` event, `{ url }`, the address of the frame that opened a JavaScript dialog, without credentials, query or fragment (empty when it has none to show). The engine's stream reports no dialog, so `server/browser/browser-dialogs.ts` listens on the browser's own DevTools socket; never for a preview or the person's own Chrome, and not to a view while another one holds the browser. After Chrome is relaunched under an open view, the view attaches again when the stream reports the browser connected. A dialog already open when the view connects is not reported.
+
 States of the bar (M-20261127-180, #5480): the marks overlay sits in the page's stage only (`LiveBrowserDocked.stageOverlay`, `data-screen-stage` for the VM and remote), so the pen, Detach, Expand, Close and the two rows stay usable; the pen, Done in the marks bar and Escape (from the panel, the note, or no focus) end marking before Escape closes anything; an open menu, dialog or `details` menu takes Escape first. The address field is `BrowserPanel.tsx-parts/useAddressBar.ts`: read-only only when the person cannot open a page (view-only, not connected, another window holds it); Enter while a take or an action runs keeps the latest address and opens it when the browser is free; the invalid message is for an empty entry or a scheme the panel does not open, and typing or the field becoming read-only clears it; the field follows the page until the person edits it, and Enter, leaving the field or Escape hands it back to the page's address. A refused take drops a Take control held on purpose (`onRefused` of `createBrowserControl`), so the next automatic take goes back after idle time. A `url` event moves the active tab (`src/lib/browser-page.ts`, `followActiveUrl`): a new document's title is dropped until the engine lists the tabs again, and the tab reads as its host meanwhile. The server replays the tabs and url it withheld while another view held the browser, with the frame, on release. Detach and Expand open the place's own window (`ScreenPanelWindowHost`: the browser's, the server environment's desktop, a drivable remote session's); a Local VM or a remote session it cannot drive offers neither; while the place's window is open from Expand, the column draws no second live view. The ⋯ menu closes on Escape or a press outside (`useLiveBrowserMenu`).
 Tests: `src/components/ScreenPanel.dom.test.ts` (the same buttons in the same order in every place), `src/components/ScreenPlaces.fit.dom.test.ts`, `src/components/BrowserPanel.address.dom.test.ts`, `src/components/ScreenPanelWindowHost.dom.test.ts`, `src/lib/browser-page.test.ts`, `src/lib/screen-panel.test.ts`,
 `src/lib/keyboard-shortcuts.test.ts`, `src/lib/screen-marks.test.ts`, `src/components/ScreenMarks.dom.test.ts`, `server/browser/browser-live.test.ts`. Capture: `scripts/capture/screen-panel.mjs`, `scripts/capture/screen-panel-parity.mjs` (both modes stacked and the VM at three widths, against the gallery's stand-in VNC server); the bar's states with a stand-in browser that answers take, navigate and release: `src/gallery/screen-panel-states.html`.

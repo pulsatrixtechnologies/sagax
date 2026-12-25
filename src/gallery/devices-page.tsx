@@ -128,6 +128,8 @@ const status: DesktopBridgeStatus = {
 
 const sessions = [
   { id: "s-1", label: browser ? "Browser on Travel laptop" : "Sagax on this computer", scopes: member ? ["client"] : ["admin", "client"], lastSeenAt: now, expiresAt: now + 30 * 86_400_000 },
+  // an application with the name of a device keeps a row of its own (#9826)
+  { id: "s-3", label: "Office desktop", scopes: ["client"], lastSeenAt: now - 3_600_000, expiresAt: now + 30 * 86_400_000, application: { space: { name: "Support" }, actions: ["agents.read"] } },
   { id: "s-2", label: "Tablet browser", scopes: ["client"], lastSeenAt: now - 2 * 86_400_000, expiresAt: now + 30 * 86_400_000 },
 ];
 

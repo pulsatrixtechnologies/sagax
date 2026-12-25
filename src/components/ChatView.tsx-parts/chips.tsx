@@ -8,7 +8,7 @@ import { GreetingHome } from "./GreetingHome";
 import { useGreetingHome } from "@/lib/greeting-home";
 import { readableError } from "@/lib/plain-error";
 import { plainPreviewText } from "@/lib/plain-preview";
-import type { PeerLine } from "@/lib/peer-message";
+import { peerName, type PeerLine } from "@/lib/peer-message";
 import { autoWorkerLine } from "@/lib/auto-model";
 import { toolPlace, type EffectivePlace } from "@/lib/place";
 import { StepRow } from "../StepRow";
@@ -49,6 +49,8 @@ export function PeerLabel({ peer, autoModel }: { peer: PeerLine; autoModel?: Mes
           ? t("chat.peer.requested")
           : peer.delivery === "relayed_reply"
             ? t("chat.peer.replied")
+          : peer.delivery === "outside"
+            ? t("group.viaTelegram")
           : t("chat.peer.asked");
   return (
     <div className="mb-1 flex items-center gap-1.5 pl-0.5" data-testid="peer-label">
@@ -60,7 +62,7 @@ export function PeerLabel({ peer, autoModel }: { peer: PeerLine; autoModel?: Mes
         motionKey={0}
         animated={false}
       />
-      <span className="text-[11px] font-medium text-ink-secondary">{peer.delivery === "ai_client" ? t("chat.peer.aiClientName") : peer.name}</span>
+      <span className="text-[11px] font-medium text-ink-secondary">{peerName(peer, t("chat.peer.aiClientName"))}</span>
       <span className="text-[11px] text-ink-tertiary">· {how}</span>
       {/* Auto: the model this delegated work runs on, and its class. */}
       {autoModel?.role === "worker" && (

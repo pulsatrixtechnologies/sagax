@@ -1,5 +1,7 @@
 // @ts-nocheck
 /** readWorkerTurn (#1388). Pure move from server/index.ts. */
+import { unprovenLineText } from "../messages/written-by.ts";
+import { isOutsideLine, outsideHistory } from "../../shared/outside-line.ts";
 import { workerKey } from "../worker-lifecycle.ts";
 import {
   deviceHasModel,
@@ -9,6 +11,15 @@ import {
   machineTurnActivity,
 } from "../workers.ts";
 export type Host = Record<string, any>;
+
+/** The conversation a computer's turn starts from, less the prompt itself. */
+export function workerHistory(messages: readonly Message[], promptId: string): Array<{ role: "user" | "assistant"; text: string }> {
+  return messages.filter((message) => message.kind === "text" && message.text && message.id !== promptId).slice(-12).map((message) => {
+    const text = message.text.slice(0, 4_000);
+    if (isOutsideLine(message)) return outsideHistory({ ...message, text });
+    return { role: message.role === "user" ? "user" : "assistant", text: message.application ? unprovenLineText(text, message.application) : text };
+  });
+}
 
 export function createReadWorkerTurn(getHost: () => Host): any {
 function readWorkerTurn(input: {
@@ -72,10 +83,7 @@ function readWorkerTurn(input: {
   const messages = host.store.messagesFor(threadId);
   const current = messages.find((message) => message.id === input.messageId);
   const prompt = (current?.text ?? host.machinePrompts.get(input.messageId) ?? "").slice(0, 100_000);
-  const history = messages.filter((message) => message.kind === "text" && message.text && message.id !== input.messageId).slice(-12).map((message) => ({
-    role: message.role === "user" ? "user" as const : "assistant" as const,
-    text: message.text!.slice(0, 4_000)
-  }));
+  const history = workerHistory(messages, input.messageId);
   const approvals = [...machineApprovals.values()].filter((row) => row.threadId === threadId).map((row) => ({
     requestId: row.requestId,
     tool: row.tool,

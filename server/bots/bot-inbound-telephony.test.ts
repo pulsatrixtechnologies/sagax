@@ -3,7 +3,7 @@
 // trigger catalog, the delivery route `POST /api/org/telephony/inbound` with
 // a fake assertion verifier and a real WebhookManager behind it, the fence,
 // the directives, dedupe on the event id, notices, and what logs keep.
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -94,7 +94,8 @@ describe("parseTelephonyEvent and telephonyTriggerEvent", () => {
     expect(event!.text).toContain("Caller: Alex Example");
     expect(event!.text).toContain("From: +15145550100");
     expect(event!.text).toContain("Line: +15145550199");
-    expect(event!.text).toContain("Caller authenticated: yes");
+    expect(event!.text).toContain("Caller authenticated: no");
+    expect(telephonyTriggerEvent(parseTelephonyEvent(voice({ event: "call_request", eventId: `call_request:CA${"3".repeat(32)}`, identifiedBy: "pin" }))!)!.text).toContain("Caller authenticated: yes");
     expect(event!.text).toContain("Rappelle le fournisseur");
     expect(event!.text).not.toContain("u_123");
   });
@@ -173,7 +174,7 @@ describe("parseTelephonyEvent and telephonyTriggerEvent", () => {
       senderLabel: "Osprey",
       fields: { sender: "+15145550100", senderKind: "owner_mobile" },
     });
-    expect(knownSms.text).toContain("Sender: Owner's own verified mobile");
+    expect(knownSms.text).toContain("Sender: The owner's own mobile number (nothing proves who sent it)");
     expect(knownSms.text).toContain("Caller: Osprey");
     expect(knownSms.text).not.toContain("u_123");
 
@@ -339,7 +340,7 @@ let owners: Map<string, { principalId: string; sub: string | null; active: boole
 let rows: Array<Record<string, unknown>>;
 let identity: "solo" | "perspicax" = "perspicax";
 /** The person texting their own bot (server/sms-conversation.ts); absent: refused, the triggers as before. */
-let ownTexts: Array<{ ownerPrincipalId: string; sub: string; botId: string; from: string; text: string; label: string; via: "sms" | "call" }> | null = null;
+let ownTexts: Array<{ ownerPrincipalId: string; sub: string; botId: string; from: string; text: string; label: string; via: "sms" | "call"; proven: boolean }> | null = null;
 /** #2194 allowlisted contact lookup and owner notices. */
 let contacts: Map<string, { number: string; label?: string; persona: string; language: "fr" | "en"; hideOwnerName: boolean; summarizeToOwner: boolean }> = new Map();
 let noticeUnknown = false;
@@ -365,7 +366,7 @@ const deps: TelephonyRouteDeps = {
   bot: (id) => (owners.has(id) ? { id, name: id === "bot_abc" ? "Helper" : "Other" } : null),
   owner: (id) => owners.get(id) ?? null,
   triggers: (botId) => state.hooks.list().filter((hook) => hook.enabled && hook.botId === botId && hook.source?.type === "telephony").map((hook) => hook.id),
-  ingest: (id, event, key) => state.hooks.ingest(id, event, key),
+  ingest: (id, event, key, delivery) => state.hooks.ingest(id, event, key, delivery),
   ownText: async (input) => {
     if (!ownTexts) return false;
     ownTexts.push(input);
@@ -511,7 +512,7 @@ describe(`POST ${TELEPHONY_PATH}`, () => {
     expect(state.queued[0]!.prompt).toContain("Rappelle le fournisseur");
     expect(rows).toEqual([{
       botId: "bot_abc", botName: "Helper", ownerPrincipalId: "pr_owner", event: "sms", notice: false,
-      caller: "***0100", authenticated: true, triggers: 2, delivered: 1, duplicate: 0, ignored: 1,
+      caller: "***0100", authenticated: false, triggers: 2, delivered: 1, duplicate: 0, ignored: 1,
     }]);
     const audit = JSON.stringify(rows);
     expect(audit).not.toContain("fournisseur");
@@ -586,7 +587,7 @@ describe("the person texting or speaking to their own bot (#2194)", () => {
     expect(state.queued).toHaveLength(0);
     expect(ownTexts).toEqual([{
       ownerPrincipalId: "pr_owner", sub: "u_123", botId: "bot_abc", from: "+15145550100",
-      text: "Rappelle le fournisseur pour la livraison de jeudi.", label: "+1 514 555 0100", via: "sms",
+      text: "Rappelle le fournisseur pour la livraison de jeudi.", label: "+1 514 555 0100", via: "sms", proven: false,
     }]);
     expect(JSON.stringify(rows)).not.toContain("fournisseur");
     // the same text twice: once
@@ -602,15 +603,42 @@ describe("the person texting or speaking to their own bot (#2194)", () => {
     const callSid = `CA${"c".repeat(32)}`;
     const got = await post(fresh("call_request", {
       eventId: `call_request:${callSid}`,
-      person: { id: "u_123", name: "Alex Example" },
+      person: { id: "u_123", name: "Alex Example" }, identifiedBy: "attested",
       content: { trust: "caller", text: "Quel est le statut du billet 4421 ?" },
     }), token("u_123"));
     expect(got).toMatchObject({ status: 202, body: { event: "call_request", delivered: 1, triggers: 0, conversation: true } });
     expect(state.queued).toHaveLength(0);
     expect(ownTexts).toEqual([{
       ownerPrincipalId: "pr_owner", sub: "u_123", botId: "bot_abc", from: "+15145550100",
-      text: "Quel est le statut du billet 4421 ?", label: "+1 514 555 0100", via: "call",
+      text: "Quel est le statut du billet 4421 ?", label: "+1 514 555 0100", via: "call", proven: true,
     }]);
+  });
+
+  it("says whether the person is proven to be there: the number shown alone never proves it, on a call or a text", async () => {
+    const request = (extra: Record<string, unknown>) => fresh("call_request", { eventId: `call_request:CA${randomUUID().replaceAll("-", "")}`, ...extra });
+    const texted = (extra: Record<string, unknown>) => fresh("sms", { sender: "owner_mobile", ...extra });
+    const cases: Array<[Record<string, unknown>, boolean]> = [
+      [request({ identifiedBy: "attested" }), true],
+      [request({ identifiedBy: "pin" }), true],
+      [request({ identifiedBy: "dialed" }), true],
+      [request({ identifiedBy: "caller_id" }), false],
+      [request({ identifiedBy: "caller_id", authenticated: false }), false],
+      [request({ identifiedBy: "attested", authenticated: false }), false],
+      [request({}), false],
+      [request({ identifiedBy: "toString" }), false],
+      [request({ identifiedBy: 1 }), false],
+      [request({ identifiedBy: "x".repeat(500) }), false],
+      [texted({ identifiedBy: "caller_id" }), false],
+      [texted({ identifiedBy: "pin" }), false],
+      [texted({}), false],
+    ];
+    for (const [body, proven] of cases) {
+      ownTexts = [];
+      rows.length = 0;
+      expect((await post(body, token("u_123"))).body, JSON.stringify(body)).toMatchObject({ conversation: true });
+      expect(ownTexts.map((one) => one.proven), JSON.stringify(body)).toEqual([proven]);
+      expect(rows, "the activity row says the same").toEqual([expect.objectContaining({ authenticated: proven })]);
+    }
   });
 
   it("someone else on the line, allowlisted SMS, unauthenticated call, or a carrier keyword: the triggers as before", async () => {
@@ -636,13 +664,30 @@ describe("the person texting or speaking to their own bot (#2194)", () => {
     expect(state.queued).toHaveLength(1);
   });
 
+  it("a line that shows the owner's number and proves nothing stays confined in the run a trigger gives it; a proven one is theirs", async () => {
+    state.hooks.create(phoneTrigger());
+    const confinedBy = async (event: Parameters<typeof fresh>[0], extra: Record<string, unknown>) => {
+      state.queued.length = 0;
+      expect((await post(fresh(event, extra), token("u_123"))).body).toMatchObject({ delivered: 1 });
+      return (state.queued[0] as { confined?: string }).confined;
+    };
+    const text = await confinedBy("sms", { sender: "owner_mobile" });
+    expect(text).toMatch(/^unproven:[0-9a-f]{32}$/);
+    expect(await confinedBy("sms", { sender: "owner_mobile", identifiedBy: "attested" }), "nothing proves a text").toBe(text);
+    const call = await confinedBy("call_request", { identifiedBy: "caller_id" });
+    expect(call).toMatch(/^unproven:/);
+    expect(call, "a call from that number is another source").not.toBe(text);
+    expect(await confinedBy("call_request", { identifiedBy: "pin" })).toBeUndefined();
+    expect((state.queued[0] as { prompt: string }).prompt).not.toContain("unproven:");
+  });
+
   it("own SMS carries the number it came from as the label, never the owner's name nor a raw id (#4112)", async () => {
     ownTexts = [];
     expect((await post(fresh("sms", { sender: "owner_mobile", person: { id: "u_123", name: "Osprey" } }), token("u_123"))).body)
       .toMatchObject({ conversation: true, delivered: 1 });
     expect(ownTexts).toEqual([{
       ownerPrincipalId: "pr_owner", sub: "u_123", botId: "bot_abc", from: "+15145550100",
-      text: "Rappelle le fournisseur pour la livraison de jeudi.", label: "+1 514 555 0100", via: "sms",
+      text: "Rappelle le fournisseur pour la livraison de jeudi.", label: "+1 514 555 0100", via: "sms", proven: false,
     }]);
     expect(ownTexts![0]!.label).not.toBe("Osprey");
     expect(ownTexts![0]!.label).not.toBe("u_123");
@@ -831,9 +876,9 @@ describe("a live call handed from one of the person's bots to another (#4236)", 
   it("call_request to a shared bot from the person: a turn of their conversation with it, via call, never the owner's triggers", async () => {
     state.hooks.create(phoneTrigger());
     ownTexts = [];
-    const got = await post(fresh("call_request", { eventId: `call_request:${callSid()}`, person: guest, content: { trust: "caller", text: "Envoie-moi le rapport." } }), token("u_guest"));
+    const got = await post(fresh("call_request", { eventId: `call_request:${callSid()}`, person: guest, identifiedBy: "pin", content: { trust: "caller", text: "Envoie-moi le rapport." } }), token("u_guest"));
     expect(got).toMatchObject({ status: 202, body: { event: "call_request", delivered: 1, conversation: true } });
-    expect(ownTexts).toEqual([{ ownerPrincipalId: "pr_guest", sub: "u_guest", botId: "bot_abc", from: "+15145550100", text: "Envoie-moi le rapport.", label: "+1 514 555 0100", via: "call" }]);
+    expect(ownTexts).toEqual([{ ownerPrincipalId: "pr_guest", sub: "u_guest", botId: "bot_abc", from: "+15145550100", text: "Envoie-moi le rapport.", label: "+1 514 555 0100", via: "call", proven: true }]);
     expect(state.queued).toHaveLength(0);
   });
 

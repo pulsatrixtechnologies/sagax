@@ -75,14 +75,14 @@ struct AccountOwnPhotoRows: View {
                 cropping = CropSource(image: image)
             }
         }
-        .fullScreenCover(isPresented: $showingCamera) {
+        .themedFullScreenCover(isPresented: $showingCamera) {
             CameraCapture { image in
                 showingCamera = false
                 if let image { cropping = CropSource(image: image) }
             }
             .ignoresSafeArea()
         }
-        .sheet(item: $cropping) { source in
+        .themedSheet(item: $cropping) { source in
             OwnPhotoCropView(image: source.image) { cropped in
                 cropping = nil
                 guard let cropped else { return }

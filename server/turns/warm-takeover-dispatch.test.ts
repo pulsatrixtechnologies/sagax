@@ -19,6 +19,7 @@ function warmDispatch(claims: Map<string, unknown>, driverKind = "claudeAgent") 
   const noOp = vi.fn();
   const values: Record<string, unknown> = {
     IDENTITY: { kind: "solo" }, cfg: {}, voiceLatency: { mark: noOp },
+    botmailConfined: Object.assign(() => false, { verdict: () => undefined }),
     store: new Proxy({ activePath: () => [], taskByThread: () => undefined } as Record<string, unknown>, { get: (target, key: string) => target[key] ?? noOp }),
     connectorPlanForTurn: () => ({}), resolveEngineTurnEffort: () => undefined,
     handoffs: { dispatching: noOp }, directTurnClaimIsCurrent: () => true,

@@ -96,6 +96,12 @@ describe("SecretRequestCard ask card", () => {
     expect(html).toContain('autoComplete="new-password"');
   });
 
+  it("keeps the note lock from shrinking when the line is narrow", () => {
+    const html = view({});
+    const note = html.match(/<span class="flex items-center gap-1">([\s\S]*?)<\/span>/);
+    expect(note?.[1] ?? "").toContain("shrink-0");
+  });
+
   it("folds into one line that names the key once it is saved and the bot resumed", () => {
     const html = view({ provided: true, resumed: true });
     expect(html).toContain('data-ask-card="settled"');

@@ -1,6 +1,6 @@
 // Model picker chip / trigger (extracted from ModelPicker.tsx, #1383).
 import { type RefObject } from "react";
-import { ChevronDown, type LucideIcon } from "lucide-react";
+import { Brain, ChevronDown, type LucideIcon } from "lucide-react";
 import type { Bot, InstanceInfo, ModelSelection } from "@/state/store";
 import { InstanceProviderMark } from "../ProviderIcons";
 import { cn } from "@/lib/cn";
@@ -135,9 +135,12 @@ export function ModelPickerTrigger({
       accountHeld && "opacity-60 ring-1 ring-inset ring-current",
     )}
   >
-    {ChipGlyph && <ChipGlyph size={15} strokeWidth={1.75} aria-hidden="true" data-composer-model-glyph="" className="shrink-0" />}
+    {/* Auto has no glyph: a chip cut to its icon (composer-one-row.ts) still draws one. */}
+    {ChipGlyph
+      ? <ChipGlyph size={15} strokeWidth={1.75} aria-hidden="true" data-composer-model-glyph="" className="shrink-0" />
+      : <Brain size={15} strokeWidth={1.75} aria-hidden="true" data-composer-model-icon="" className="hidden shrink-0" />}
     <span className="truncate">{composerLabel}</span>
-    <ChevronDown size={14} className={cn("shrink-0 transition-transform", menu && "rotate-180")} />
+    <ChevronDown size={14} data-composer-model-chevron="" className={cn("shrink-0 transition-transform", menu && "rotate-180")} />
   </button>
 ) : listChip ? (
   // Settings > Models list cell: the engine mark and the whole model name

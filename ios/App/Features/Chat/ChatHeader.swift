@@ -47,7 +47,18 @@ extension ChatView {
             ChatNameCapsule(chat: current, state: mascotState) { openProfile() }
                 // narrower beside the dev pods or threads button, so they never meet
                 .frame(maxWidth: devPodsAvailable || headerThreadCount != nil ? 170 : 230)
-                .contextMenu { nameCapsuleMenu }
+                // a menu of one action is none: a plain tap already does it
+                .contextMenu { if nameCapsuleHasMenu { nameCapsuleMenu } }
+                .overlay {
+                    // a conversation with nothing to open: the name opens
+                    // the same actions as the composer's +
+                    if nameOpensActions {
+                        Menu { plusActionList } label: { Color.clear.contentShape(Capsule()) }
+                            .menuOrder(.fixed)
+                            .accessibilityLabel(Text(PeopleDirectory.shared.name(current, session: session)))
+                            .accessibilityIdentifier("chat-name-actions")
+                    }
+                }
                 .accessibilityLabel(Text(PeopleDirectory.shared.name(current, session: session)))
                 // The thread is no longer drawn in the header; VoiceOver
                 // (and the UI tests) still hear which one is open.
@@ -59,6 +70,7 @@ extension ChatView {
         }
         .padding(.horizontal, Theme.Metric.screenEdge)
         .padding(.top, 6)
+        .clearsWindowControls()
         .frame(maxWidth: CompanionLayout.headerWidth)
         .frame(maxWidth: .infinity)
     }
@@ -265,8 +277,22 @@ extension ChatView {
         }
     }
 
+    /// The name capsule's long press holds the threads and the profile; it
+    /// has at least two entries only while the threads are listed there.
+    var nameCapsuleHasMenu: Bool {
+        current.supportsTasks && threadPrefs.threads.nameMenuThreads(isBot: current.isBot)
+    }
+
+    /// A conversation between two bots without threads: nothing to open from
+    /// its name but the actions.
+    var nameOpensActions: Bool {
+        guard case let .room(room) = current, room.dm == true else { return false }
+        if room.peopleDm == true, PeopleDirectory.shared.peer(room, session: session) != nil { return false }
+        return !(current.supportsTasks && threadPrefs.threads.allows(.roomThreads))
+    }
+
     /// The name capsule opens the profile (rooms: their threads or the +
-    /// sheet). `ChatProfileRoute` decides what the profile is and how it is
+    /// menu). `ChatProfileRoute` decides what the profile is and how it is
     /// presented.
     func openProfile() {
         // iPad desktop shell: the bot's profile is the docked panel.
@@ -286,8 +312,6 @@ extension ChatView {
                 showingRoomInfo = true
             } else if current.supportsTasks, threadPrefs.threads.allows(.roomThreads) {
                 showingTasks = true
-            } else {
-                showingPlus = true
             }
             return
         }

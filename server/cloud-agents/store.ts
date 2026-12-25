@@ -138,6 +138,16 @@ export class CloudAgentStore {
     if (perspicax.length || existsSync(this.perspicaxFile)) this.write(this.perspicaxFile, perspicax);
   }
 
+  /** Account deletion: the runs this person started (both record files). */
+  forgetPerson(principalId: string): void {
+    const who = principalId.trim().toLowerCase();
+    const doc = this.load();
+    const kept = doc.agents.filter((agent) => agent.principalId.trim().toLowerCase() !== who);
+    if (kept.length === doc.agents.length) return;
+    doc.agents = kept;
+    this.save();
+  }
+
   listForBot(botId: string): CloudAgentRecord[] {
     return this.load().agents.filter((a) => a.botId === botId);
   }

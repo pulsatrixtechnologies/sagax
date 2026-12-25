@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { ChatMarkdown, CODE_COLLAPSE_LINES } from "./ChatMarkdown";
 import { EmailCard } from "./EmailCard";
-import { widgetFrameAttributes } from "./WidgetFrame";
+import { widgetSandboxAttributes } from "./WidgetHost";
 import { ChartBlock, chartTableModel, CHART_PALETTE } from "./ChartBlock";
 import { RichTable, tableModelFromDelimited, FILTER_THRESHOLD } from "./RichTable";
 import { parseChartSpec, parseEmailBlock, WIDGET_CSP } from "@/lib/rich-blocks";
@@ -61,7 +61,7 @@ describe("widget", () => {
     expect(iframe).not.toContain("allow-forms");
     expect(iframe).not.toContain("allow-top-navigation");
     expect(iframe).toMatch(/referrerpolicy="no-referrer"/i);
-    const srcdoc = /srcdoc="([^"]*)"/i.exec(iframe)?.[1] ?? "";
+    const srcdoc = /data-widget-document="([^"]*)"/i.exec(iframe)?.[1] ?? "";
     expect(srcdoc).not.toBe("");
     expect(srcdoc.indexOf("Content-Security-Policy")).toBeLessThan(srcdoc.indexOf("onclick"));
     expect(html).toContain("View source");
@@ -69,7 +69,7 @@ describe("widget", () => {
   });
 
   it("exposes the exact frame attributes", () => {
-    expect(widgetFrameAttributes("<p>x</p>", "Widget")).toMatchObject({ sandbox: "allow-scripts", referrerPolicy: "no-referrer", allow: "" });
+    expect(widgetSandboxAttributes("Widget")).toMatchObject({ sandbox: "allow-scripts", referrerPolicy: "no-referrer", allow: "" });
     expect(WIDGET_CSP).toContain("connect-src 'none'");
   });
 
@@ -114,6 +114,18 @@ describe("chart", () => {
     const html = renderToStaticMarkup(createElement(ChartBlock, { code: "{oops" }));
     expect(html).toContain('role="alert"');
     expect(html).toContain("{oops");
+  });
+
+  it("keeps the plot's place while its fence is still being written (#10178)", () => {
+    // the live reply's chart fence, open: the block reserves the exact box
+    // the finished SVG takes (640x280 aspect, full width), so the chart
+    // lands with no jump under the reader's eyes
+    const live = render('```chart\n{"type":"bar","labels":["Mon"],');
+    expect(live).toContain("aspect-[640/280]");
+    // and the finished chart is that same box: same aspect, no one-line flash
+    const done = render('```chart\n{"type":"bar","labels":["Mon","Tue"],"series":[{"name":"A","data":[1,2]}]}\n```');
+    expect(done).toContain('viewBox="0 0 640 280"');
+    expect(done).not.toContain("aspect-[640/280]");
   });
 
   it("offers the same numbers as a table", () => {

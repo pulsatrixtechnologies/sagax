@@ -2,7 +2,7 @@
  * floats over the transcript (Grok Bot style): the messages scroll under the
  * pill, and a long group name ends in an ellipsis with the chevron kept.
  * Answers /api itself with made-up people and bots; nothing reaches a
- * server. Not shipped in the app. ?skin=<id>&lang=<code>&long=1&bot=1 */
+ * server. Not shipped in the app. ?skin=<id>&lang=<code>&long=1&bot=1&customize=1 */
 import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { loadLocale } from "../lib/i18n";
@@ -11,6 +11,7 @@ import { StoreProvider, useStore, type Bot } from "../state/store";
 import { DesktopCapabilitiesProvider } from "../components/DesktopCapabilities";
 import { GroupView } from "../components/GroupView";
 import { ChatView } from "../components/ChatView";
+import { UiCustomizeProvider, useUiCustomize } from "../components/ui-customize/UiCustomizeMode";
 import "../styles.css";
 
 const params = new URLSearchParams(location.search);
@@ -21,6 +22,8 @@ const owner = true;
 const longName = params.get("long") === "1";
 // ?bot=1: the 1:1 chat of a bot (ChatView), the reference the other chat views match.
 const botChat = params.get("bot") === "1";
+// ?customize=1: open customize mode on load (#9989 captures).
+const customize = params.get("customize") === "1";
 
 const bot = (id: string, name: string, color: string, ownerUserId: string, title = ""): Bot =>
   ({ id, threadId: `t-${id}`, name, title, description: "", notifications: true, color, unread: false, ownerUserId, modelSelection: { instanceId: "fake", model: "test" }, messages: [], tasks: [] }) as unknown as Bot;
@@ -84,6 +87,14 @@ class SilentEventSource {
 }
 (window as unknown as { EventSource: unknown }).EventSource = SilentEventSource;
 
+function CustomizeBegin() {
+  const ui = useUiCustomize();
+  useEffect(() => {
+    if (customize && !ui.active) ui.begin();
+  }, [customize, ui]);
+  return null;
+}
+
 function Room() {
   const { state, dispatch } = useStore();
   useEffect(() => {
@@ -98,6 +109,6 @@ function Room() {
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <StoreProvider><DesktopCapabilitiesProvider><Room /></DesktopCapabilitiesProvider></StoreProvider>
+    <StoreProvider><DesktopCapabilitiesProvider><UiCustomizeProvider><CustomizeBegin /><Room /></UiCustomizeProvider></DesktopCapabilitiesProvider></StoreProvider>
   </StrictMode>,
 );

@@ -97,11 +97,12 @@ async function fixture(t, overrides = {}) {
     tempRoot: root,
     availableBytes: overrides.availableBytes ?? (async () => 1_000_000_000_000),
     allowLoopbackForTests: overrides.allowLoopbackForTests ?? false,
+    exportPollMs: 5,
     async localRequest(route, options = {}) {
       localCalls.push({ route, options });
       const result = await overrides.local?.(route, options, f);
       if (result !== undefined) return result;
-      if (route === "/api/workspace-backup/export") return Response.json({ id: EXPORT_ID, bytes: size, summary: SUMMARY });
+      if (route.startsWith("/api/workspace-backup/export-jobs/")) return Response.json({ state: "ready", id: EXPORT_ID, bytes: size, summary: SUMMARY });
       if (route === `/api/workspace-backup/download/${EXPORT_ID}`) return f.archiveResponse();
       if (route === "/api/workspace-backup/upload") {
         uploaded.push(await inspectBody(options.body));
@@ -167,7 +168,7 @@ test("backup generates a native key, sends it only to Admin, and never exposes i
   assert.equal(ready.status, "ready");
   const password = jsonBody(f.localCalls[0].options).password;
   assert.match(password, /^[A-Za-z0-9_-]{43}$/);
-  assert.deepEqual(jsonBody(f.localCalls[0].options), { password, clientState });
+  assert.deepEqual(jsonBody(f.localCalls[0].options), { password, clientState, purpose: "cloud" });
   const create = f.portalCalls.find(call => call.route === "/api/desktop/backups");
   assert.deepEqual(jsonBody(create.options), { sizeBytes: f.size, sha256: f.sha256, appVersion: "0.0.0-fixture", unlockKey: password });
   assert(!JSON.stringify(ready).includes(password));
@@ -263,7 +264,7 @@ for (const corruption of ["short", "long", "hash", "magic"]) {
 for (const bytes of [59, MAX_BYTES + 1, -1, 2.5]) {
   test(`invalid export size ${bytes} is rejected before fetching bytes or creating cloud state`, async t => {
     const f = await fixture(t, {
-      local: route => route.endsWith("/export") ? Response.json({ id: EXPORT_ID, bytes, summary: SUMMARY }) : undefined,
+      local: route => route.includes("/export-jobs/") ? Response.json({ state: "ready", id: EXPORT_ID, bytes, summary: SUMMARY }) : undefined,
     });
     await assert.rejects(f.backup());
     assert.equal(f.localCalls.length, 1);
@@ -277,7 +278,7 @@ test("local export JSON responses are bounded before parsing", async t => {
   let readBytes = 0;
   let cancelled = false;
   const f = await fixture(t, {
-    local: route => route.endsWith("/export") ? new Response(archiveStream(8 * 1024 * 1024, {
+    local: route => route.includes("/export-jobs/") ? new Response(archiveStream(8 * 1024 * 1024, {
       transform: chunk => Buffer.alloc(chunk.length, 0x20),
       onRead: bytes => { readBytes += bytes; }, onCancel: () => { cancelled = true; },
     }), { headers: { "content-type": "application/json" } }) : undefined,
@@ -482,7 +483,7 @@ for (const operation of ["backup", "restore"]) {
 test("space is rechecked after export size is known and before downloading its bytes", async t => {
   const f = await fixture(t, { availableBytes: async () => PART_BYTES + 100 });
   await assert.rejects(f.backup());
-  assert.equal(f.localCalls.filter(call => call.route.endsWith("/export")).length, 1);
+  assert.equal(f.localCalls.filter(call => call.route.includes("/export-jobs/")).length, 1);
   assert(!f.localCalls.some(call => call.route.includes("/download/")));
   assert.deepEqual(f.portalCalls, []);
   await f.clean();
@@ -572,4 +573,43 @@ test("progress callback exceptions cannot prevent successful transfer or private
   const ready = await f.client.backup({ password: PASSWORD }, undefined, () => { throw new Error("Fixture UI closed"); });
   assert.equal(ready.status, "ready");
   await f.clean();
+});
+
+test("a backup follows its export job while writes finish, with no request held open", async t => {
+  let polls = 0;
+  const f = await fixture(t, {
+    local(route) {
+      if (!route.startsWith("/api/workspace-backup/export-jobs/")) return;
+      if (++polls < 5) return Response.json({ state: "waiting" }, { status: polls === 1 ? 202 : 200 });
+      return Response.json({ state: "ready", id: EXPORT_ID, bytes: f.size, summary: SUMMARY });
+    },
+  });
+  await f.client.backup({});
+  const asked = f.localCalls.filter(call => call.route.includes("/export-jobs/"));
+  assert.deepEqual(asked.map(call => call.options.method), ["POST", "GET", "GET", "GET", "GET"]);
+  assert.equal(new Set(asked.map(call => call.route)).size, 1);
+  assert.equal(jsonBody(asked[0].options).purpose, "cloud");
+  await f.clean();
+});
+
+test("a cancelled or refused export job is dropped on the server", async t => {
+  const controller = new AbortController();
+  const waiting = await fixture(t, {
+    local(route, options) {
+      if (!route.startsWith("/api/workspace-backup/export-jobs/")) return;
+      if (options.method === "GET") controller.abort();
+      return Response.json({ state: "waiting" });
+    },
+  });
+  await assert.rejects(waiting.client.backup({}, controller.signal), { code: "cancelled" });
+  assert.equal(waiting.localCalls.at(-1).options.method, "DELETE");
+  await waiting.clean();
+
+  const refused = await fixture(t, {
+    local(route) {
+      if (route.startsWith("/api/workspace-backup/export-jobs/")) return Response.json({ state: "failed", status: 503, error: "restore ready" });
+    },
+  });
+  await assert.rejects(refused.client.backup({}), { code: "workspace_busy" });
+  await refused.clean();
 });

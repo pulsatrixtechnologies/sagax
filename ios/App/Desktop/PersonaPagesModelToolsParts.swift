@@ -37,12 +37,8 @@ struct PersonaApprovalPill: View {
     var body: some View {
         Menu {
             ForEach([ApprovalLevel.ask, .edits, .auto, .full], id: \.self) { option in
-                Button { choose(option) } label: {
-                    if option == level {
-                        Label { Text(DesktopApprovalButton.label(option)) } icon: { Image(systemName: "checkmark") }
-                    } else {
-                        Label { Text(DesktopApprovalButton.label(option)) } icon: { Image(systemName: DesktopApprovalButton.icon(option)) }
-                    }
+                MenuChoice(option == level, choose: { choose(option) }) {
+                    Label { Text(DesktopApprovalButton.label(option)) } icon: { Image(systemName: DesktopApprovalButton.icon(option)) }
                 }
             }
         } label: {

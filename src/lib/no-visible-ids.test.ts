@@ -67,6 +67,7 @@ const TASK_FOLDER = `/Users/ann/Library/Application Support/Sagax/task-workspace
 /** The text a person sees: markup without tags or attributes. */
 function visibleText(element: ReactElement): string {
   return renderToStaticMarkup(element)
+    .replace(/<wbr[^>]*\/>/g, "") // a break opportunity, not a space
     .replace(/<[^>]*>/g, " ")
     .replace(/&#x27;|&#39;/g, "'")
     .replace(/&quot;/g, "\"")
@@ -132,6 +133,23 @@ describe("no UUID on screen", () => {
     expect(folderLabel(TASK_FOLDER)).toBe(t("folder.conversation"));
     expect(folderLabel(`${TASK_FOLDER}/web`)).toBe("web");
     expect(folderLabel("/Users/ann/sagax")).toBe("sagax");
+  });
+
+  it("an activity file row names the folder, and the id stays in the tooltip", async () => {
+    const { TaskFacts } = await import("@/components/task/TaskFacts");
+    const file = `${TASK_FOLDER}/notes.md`;
+    const element = createElement(TaskFacts, {
+      facts: [{ key: "started", label: "Started", value: "now" }],
+      files: [file],
+      defaultOpen: true,
+    });
+    const text = visibleText(element);
+    expectNoUuid(text);
+    expect(text).toContain(`${t("folder.conversation")}/notes.md`);
+    const markup = renderToStaticMarkup(element);
+    expect(markup).toContain(`title="${file}"`);
+    expect(markup).not.toContain("break-all");
+    expect(markup).toContain("<wbr");
   });
 
   it("the Environment card names the folder and the branch, the id only in tooltips", () => {

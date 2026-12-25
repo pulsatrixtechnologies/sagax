@@ -3,7 +3,7 @@
  * Never imports server/index.ts.
  */
 import { withTeamDefaultsForCreate } from "../team/team-defaults.ts";
-import { validateBotCwd } from "../bots/bot-cwd.ts";
+import { workingFolderRefusalBody } from "../people/working-folder.ts";
 import { parseBotProfilePatch } from "../bots/bot-profile.ts";
 import { parseVisibility } from "../bots/bot-visibility.ts";
 import { mcpServerNameError } from "../mcp/mcp-registry.ts";
@@ -47,8 +47,7 @@ export function createBotsCoreCreateRoutes(deps: BotsCoreRouteDeps): RouteHandle
       creatingBotOwnerId,
       storedAvatarExists,
       personalProfileOf,
-      memberFolderRefusal,
-      memberFolderPrincipal,
+      workingFolder,
       checkedModelSelection,
       hostedModels,
       ownerChosenVisibility,
@@ -156,11 +155,9 @@ export function createBotsCoreCreateRoutes(deps: BotsCoreRouteDeps): RouteHandle
           return json(res, 409, { error: "Stop running bots before granting access to another team" });
         }
       }
-      const checkedCwd = validateBotCwd(settings.cwd ?? null);
-      if (!checkedCwd.ok) return json(res, 400, { error: checkedCwd.error });
       // #1098 (isolation): a member's new bot works in their own roots
-      const outsideCwd = memberCreate ? memberFolderRefusal(memberFolderPrincipal(auth), checkedCwd.cwd) : null;
-      if (outsideCwd) return json(res, 403, { ...outsideCwd, field: "cwd" });
+      const checkedCwd = workingFolder.forRequest(auth, settings.cwd ?? null);
+      if (!checkedCwd.ok) return json(res, checkedCwd.status, workingFolderRefusalBody(checkedCwd));
       if (body.requireAvailableModel !== undefined && typeof body.requireAvailableModel !== "boolean") {
         return json(res, 400, { error: "requireAvailableModel must be true or false" });
       }

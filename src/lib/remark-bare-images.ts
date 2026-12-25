@@ -1,7 +1,8 @@
-// A bare GIF / picture URL on a line of its own becomes an image node that the
-// chat draws as the picture (the same MemeImage a person's sent GIF uses),
-// keeping the text around it. `data-bare-image` tells the img renderer to use
-// that look, not the gated "Load image" frame an author-written `![](url)` gets.
+// A bare GIF / picture URL on a line of its own becomes an image node, keeping
+// the text around it. `data-bare-image` tells the img renderer the address was
+// bare: a GIF host's own file (isGifHostFile) is drawn at once with the look of
+// a GIF a person sends; any other address gets the gated "Load image" frame an
+// author-written `![](url)` gets.
 //
 // A link to a playable file (an `.m3u8` stream, a video, an audio clip:
 // shared/bare-image-urls.ts `bareMediaKind`) gets a player the same way: an

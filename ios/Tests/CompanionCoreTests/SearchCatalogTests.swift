@@ -112,6 +112,53 @@ final class SearchCatalogTests: XCTestCase {
         XCTAssertNil(SearchCatalog.highlightRange(in: text, query: "  "))
     }
 
+    /// #10147: an extract showed its table's bars and its back quotes.
+    func testAnExtractReadsWithoutItsMarkdownAndKeepsItsHighlight() throws {
+        let raw = "Le budget : | Poste | Montant | | --- | --- | | Loyer | `900 $` |"
+        let found = hit(raw, start: 3, length: 6)
+        XCTAssertEqual(found.plainSnippet, "Le budget : Loyer : 900 $")
+        let shown = found.plainSnippet
+        let range = try XCTUnwrap(SearchCatalog.highlightRange(in: found, shown: shown, query: "budget"))
+        XCTAssertEqual(String(shown[range]), "budget")
+        // a column centred with one dash is a column too
+        let centred = hit("Le budget : | Poste | Montant | Note | | --- | ---: | :-: | | Loyer | 1200 | a | | Logiciels | 340", start: 3, length: 6)
+        XCTAssertEqual(centred.plainSnippet, "Le budget : Loyer : 1200, a; Logiciels : 340")
+        // nothing to clean: the server's own match stays
+        let plain = hit("mon réseau", start: 4, length: 6)
+        XCTAssertEqual(plain.plainSnippet, "mon réseau")
+        let kept = try XCTUnwrap(SearchCatalog.highlightRange(in: plain, shown: plain.plainSnippet, query: "zzz"))
+        XCTAssertEqual(String(plain.snippet[kept]), "réseau")
+        // results of the keystroke before: the word typed is marked whole
+        let stale = hit("Envoie-moi le budget.", start: 14, length: 5)
+        let whole = try XCTUnwrap(SearchCatalog.highlightRange(in: stale, shown: stale.plainSnippet, query: "budget"))
+        XCTAssertEqual(String(stale.snippet[whole]), "budget")
+    }
+
+    /// The server cuts an extract anywhere, a link or a table included.
+    func testAnExtractCutInsideItsMarkdownReadsAsWords() {
+        XCTAssertEqual(hit("…e du fournisseur](https://example.com/fournisseur) et dans `budget-t4.csv`.", start: 0, length: 0).plainSnippet,
+                       "…e du fournisseur et dans budget-t4.csv.")
+        XCTAssertEqual(hit("Le budget sur [la page du fournisseur](https://exam…", start: 3, length: 6).plainSnippet,
+                       "Le budget sur la page du fournisseur…")
+        XCTAssertEqual(hit("Le budget sur [la page du four…", start: 3, length: 6).plainSnippet, "Le budget sur la page du four…")
+        XCTAssertEqual(hit("Voici **le budget**, *à jour* : | Poste | Budget prévu | Dép…", start: 9, length: 6).plainSnippet,
+                       "Voici le budget, à jour : Poste, Budget prévu, Dép…")
+        // cut after the line that makes it a table: read as one, never its dashes
+        XCTAssertEqual(hit("Le budget : | Poste | Montant | Note | | --- | ---: | :-: | | Loyer | 1200 | a | | Logiciels | 340…", start: 3, length: 6).plainSnippet,
+                       "Le budget : Loyer : 1200, a; Logiciels : 340…")
+        // cut inside that line, wherever it falls, or before the first row: the header's words
+        for cut in ["| -", "| --", "| ---", "| --- |", "| --- | --", "| --- | ---", "| --- | --- |", "| --- | --- | ", "| :", "| :-: | -", "| :--- | ---:"] {
+            XCTAssertEqual(hit("Le budget : | Poste | Montant | \(cut)…", start: 3, length: 6).plainSnippet, "Le budget : Poste, Montant…", cut)
+            XCTAssertEqual(hit("## Le budget\n\n| Poste | Montant |\n\(cut)…", start: 6, length: 6).plainSnippet, "Le budget Poste, Montant…", "on its lines, \(cut)")
+        }
+        XCTAssertEqual(hit("Voici le budget | Poste | --…", start: 9, length: 6).plainSnippet, "Voici le budget | Poste | --…", "one bar before the dashes is a cell")
+        // a row whose value is a dash is not the line of dashes
+        XCTAssertEqual(hit("Le budget : | Loyer | - | 12…", start: 3, length: 6).plainSnippet, "Le budget : Loyer, -, 12…")
+        // a bracket, a pipe or a whole link that nothing cut stays as written
+        XCTAssertEqual(hit("…le budget [1] et cat a | grep b | wc…", start: 3, length: 6).plainSnippet, "…le budget [1] et cat a | grep b | wc…")
+        XCTAssertEqual(hit("…voir [la page](https://example.com/a) du budget", start: 41, length: 6).plainSnippet, "…voir la page du budget")
+    }
+
     func testDesktopComposeListsPeopleAfterTheBotsInBrowseModeOnly() {
         let bots = [bot("a", name: "Aurora")]
         XCTAssertEqual(

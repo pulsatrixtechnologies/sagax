@@ -9,6 +9,7 @@ import { useState } from "react";
 import { api, type Bot, type Message } from "@/state/store";
 import type { ExchangeRun } from "@/lib/bot-exchange";
 import { t } from "@/lib/i18n";
+import { AGENT_OPENER_PREFIX } from "../../shared/agent-conversation";
 import { ConversationLink } from "./ConversationLink";
 import { ExchangeSheet, avatarBot } from "./BotExchangeChip";
 import { isAgentParty } from "./PartyAvatar";
@@ -26,6 +27,7 @@ export function creditedLines(messages: readonly Message[], self: Pick<Bot, "id"
   // an AI client's (#291); here they are that agent's, named after it.
   const agentLines = isAgentParty(other.id);
   return messages.map((message) => {
+    if (message.application && !message.peerAsk) return { ...message, aiClient: undefined, application: undefined, from: { ...party(other), ...(agentLines ? {} : { botId: `${AGENT_OPENER_PREFIX}${message.application}` }), name: message.application } };
     if (agentLines && message.aiClient === true && !message.peerAsk) return { ...message, aiClient: undefined, from: party(other) };
     return message.from ? message : { ...message, from: party(message.role === "user" ? origin : destination) };
   });

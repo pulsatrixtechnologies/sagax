@@ -1,6 +1,8 @@
 # TODO
 
-Backlog of requests not started yet. One entry per item: the request, who asked, the date, and what is known. An item leaves this file when its pull request is merged.
+These October requests record the state at the time of each report.
+For current priorities see the [roadmap](../ROADMAP.md). For account
+switching see the [multi-account proposal](plans/several-accounts.md).
 
 ## A desktop local model on an organization server needs no provider key (2026-10-08)
 
@@ -83,4 +85,4 @@ Request: the Plugins panel works like the "Connect Apps" screens of Claude Deskt
 - One marketplace list, two install scopes (done 2026-10-09): Connect apps installs a marketplace plugin for everyone (its MCP servers and skills) or, with "For <bot>" beside the workspace scope, whole on that one bot (agents, commands and skills, `server/bots/bot-plugins.ts`). The per-bot store reads the panel's marketplaces; the boot migration (`migrateBotMarketplaces`) moved each bot's own marketplaces into that list, renaming a clash, and kept every install (a bot zip restored on a new bot takes its marketplaces in the same way). Library > Plugins is gone: the Library's link and the bot panel open Connect apps on that bot. Left: a member without `apps.marketplaces` reads the list only through a bot they may change, and removing a marketplace from a bot takes it off the list only for a workspace manager or the person who added it, once nothing uses it; anyone else leaves it listed for the workspace's managers to remove.
 - Done 2026-10-09: updating an installed marketplace plugin in place. Update shows on its row and detail page when the marketplace offers another version or other files (`POST /api/marketplaces/:name/plugins/:plugin/update`): its MCP servers keep their names, switches, headers, env and sign-in, its skills are rewritten, and the change is audited (`plugin.update`). "For <bot>" shows Update by the same rule (`updateAvailable` in the bot listing, the plugin's `revision` kept per bot); installing again updates the bot's copy in place, its switch kept.
 - A marketplace added by the address of its marketplace.json (not a repository) installs a plugin's MCP servers (`.mcp.json`, plugin.json) read over https, not its skills (a folder listing needs a repository). A bot install from such a marketplace is refused (422 `manifest_only`): it needs the plugin's files.
-- Providers other than Claude: Plugins > Manage > Providers lists every engine account, but only a Claude subscription brings its connectors to bots. ChatGPT connectors need Codex backend auth (see `server/harness-connectors.ts`); Grok and Gemini have no known path, and no "Manage on" address is shown for them until one is known.
+- The [connector matrix](../server/connectors/connector-matrix.e2e.test.ts) now covers Claude, Grok and ChatGPT connectors. Provider availability depends on the connected accounts.

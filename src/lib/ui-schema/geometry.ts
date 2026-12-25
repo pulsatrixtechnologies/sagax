@@ -4,6 +4,7 @@
 export type Box = readonly [x: number, y: number, width: number, height: number];
 
 export const boxes = {
+  routineNotice: { count: [0, 4, 51, 16], destination: [59, 0, 158, 24] },
   tableTools: {
     filter: [372, 6, 173, 28], csv: [549, 7, 45, 26], markdown: [598, 7, 77, 26], fullscreen: [679, 12, 19, 15],
   },
@@ -12,7 +13,7 @@ export const boxes = {
   },
   composerBar: {
     plus: [9, 9, 28, 28], research: [45, 7, 115, 32], model: [346, 9, 127, 28],
-    usage: [480, 11, 139, 24], voice: [627, 9, 48, 28],
+    context: [480, 9, 28, 28], usage: [516, 9, 28, 28], voice: [627, 9, 48, 28],
   },
   conversationHeader: {
     historyArrows: [20, 10, 76, 36],
@@ -35,6 +36,7 @@ export const boxes = {
     "card:settings": [17, 93, 686, 38], "card:notifications": [17, 143, 686, 38],
     "card:channels": [17, 192, 686, 38], "card:accounts": [17, 242, 686, 38],
     "card:more": [17, 291, 686, 38], "panel:activity": [13, 401, 69, 28],
+    "memory:pressure": [0, 0, 512, 18], "memory:meters": [0, 26, 512, 44],
     "panel:library": [86, 401, 65, 28], "panel:coding": [154, 401, 52, 28],
   },
   botPanelButtons: {
@@ -49,6 +51,12 @@ export const boxes = {
     taskList: [16, 521, 275, 62], coding: [16, 603, 275, 62],
     remoteSessions: [16, 685, 275, 174], permissions: [16, 879, 275, 62],
     provenance: [16, 961, 275, 62],
+  },
+  appearanceChoices: {
+    skinMode: [0, 0, 638, 119], chatAccent: [0, 119, 638, 119], botAccent: [0, 237, 638, 44],
+  },
+  reviewChoices: {
+    reviewMode: [0, 0, 640, 279], exceptions: [0, 291, 640, 278],
   },
   places: {
     new: [8, 60, 263, 36], search: [8, 98, 263, 36], "team-map": [8, 136, 263, 36],

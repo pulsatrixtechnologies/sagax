@@ -67,6 +67,8 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  // #10167: an unsent draft is kept per request; each test starts without one
+  globalThis.sessionStorage?.clear();
   act(() => root.unmount());
   host.remove();
   setLocale("en");
@@ -84,6 +86,14 @@ describe("a form card is answered one question at a time (#4910)", () => {
     expect(host.textContent).toContain("Step 1 of 7");
     expect(wizard("back")).toBeNull();
     expect(wizard("next")!.disabled).toBe(true);
+  });
+
+  it("#10167: a form whose rows name no chip label names its steps by their question", () => {
+    mount([
+      { question: "Which room?", kind: "choice", options: [{ label: "North" }, { label: "South" }] } as AskQuestion,
+      { question: "At what time?", kind: "time", options: [] } as AskQuestion,
+    ]);
+    expect(chips().map((chip) => chip.textContent)).toEqual(["Which room?", "At what time?", "Review"]);
   });
 
   it("draws a numbered vertical list with Other, specify as its last row", () => {

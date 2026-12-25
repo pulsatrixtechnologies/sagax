@@ -20,6 +20,7 @@ import type { Bot } from "@/state/store";
 import { useDataWindowItem } from "./DataWindowButton";
 import { CIRCLE_BUTTON } from "@/lib/circle-button";
 import { reportAchievement } from "@/lib/achievements";
+import { trackFeatureUsed } from "@/lib/insights";
 import { cn } from "@/lib/cn";
 import { useDockedPanelEntrance } from "@/lib/docked-panel-entrance";
 import { useOpenMotion } from "@/lib/open-motion";
@@ -73,6 +74,7 @@ import { useReducedMotion } from "@/components/skin-fx/skin-fx";
 import { useBotPanelHeadAlign } from "@/lib/bot-panel-head-align";
 import { SIDE_PANEL_LIBRARY } from "@/lib/personalize-preferences";
 import { useCompactPanelHead } from "@/lib/compact-panel-head";
+import { PanelHeadBand } from "./PanelHeadBand";
 
 /** #2149: the panel body's scroll per bot and tab, put back when the header
  * pill reopens the panel it closed. */
@@ -102,6 +104,9 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   const { padClass, dragProps } = useCaptionChrome();
   const { macInset, browser } = useMacInsetChrome();
   const section = state.botSettingsSection;
+  // The Skills section on screen: the product entry point, noted when it is
+  // the section the panel shows, never when the card mounts elsewhere.
+  useEffect(() => { if (section === "skills") trackFeatureUsed("skills"); }, [section]);
   const dialogRef = useRef<HTMLElement | null>(null);
   const [panelHost, setPanelHost] = useState<HTMLElement | null>(null);
   const asideRef = useCallback((node: HTMLElement | null) => { dialogRef.current = node; setPanelHost(node); }, []);
@@ -190,7 +195,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   useEffect(() => registerBotPanelHost(bot.id), [bot.id]);
   const reading = useSideReading(bot.id);
   // Compact head: once the in-flow tabs reach the top bar, they move into it.
-  const { bodyRef, tabsRef, compact, onBodyScroll } = useCompactPanelHead();
+  const { bodyRef, tabsRef, compact, covered, onBodyScroll } = useCompactPanelHead();
   const codingHost = useCallback((element: HTMLDivElement | null) => setCodingPanelHost(bot.id, element), [bot.id]);
   // #2149: reopened by the header pill, the panel scrolls back where it was.
   const restoredScroll = useRef(state.botPanelRestored ? panelScroll.get(`${bot.id}:${tab}`) : undefined);
@@ -233,7 +238,10 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   useEffect(() => {
     const previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const dialog = dialogRef.current;
-    dialog?.focus();
+    // The sheet is still translated off to the side on the first frames.
+    // A bare focus() scrolls the page to chase it (phone width: the whole
+    // viewport; desktop: a few dozen pixels), then the scroll snaps back.
+    dialog?.focus({ preventScroll: true });
 
     const onKey = (event: KeyboardEvent) => {
       // A dialog opened from inside this one (the routine editor, a skill
@@ -261,7 +269,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
     window.addEventListener("keydown", onKey);
     return () => {
       window.removeEventListener("keydown", onKey);
-      previousFocus?.focus();
+      previousFocus?.focus({ preventScroll: true });
     };
   }, [dispatch]);
 
@@ -309,6 +317,7 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
             showCompact ? "bg-[var(--bot-panel-bg)]" : "bg-transparent!",
           )}
         >
+          <PanelHeadBand shown={covered} />
           {showCompact && <div className="pointer-events-none absolute inset-x-14 flex justify-center [&>*]:pointer-events-auto">{renderPanelTabs(panelTabs, tab, chooseTab, true)}</div>}
           {/* M-20261203-037: the person orders and hides these buttons; a
               hidden Close leaves Escape and the conversation's panel button. */}

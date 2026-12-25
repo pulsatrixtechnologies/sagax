@@ -2,9 +2,15 @@
 /** runInternal (#1388). Pure move from server/index.ts. */
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
+import { flushOwnedFilesSync } from "../atomic.ts";
 import { json, readBody } from "../harness/http.ts";
-import { botmailConfinedInternalRefusal } from "../mail/bot-inbound-mail.ts";
+import { answeredInApp, goOnAnswered } from "../approvals/answered-in-app.ts";
+import { BOTMAIL_CONFINED_SECRET_REFUSED, botmailConfinedInternalRefusal } from "../mail/bot-inbound-mail.ts";
+import { closeMessageDb } from "../messages/message-db.ts";
+import { confinedInternalAction, confinedInternalCall, waitPassed } from "./unproven-action.ts";
+import { ROUTINE_WITHHELD_REFUSED } from "../routines/routine-origin.ts";
 import { reachablePeers } from "../peers/peer-roster.ts";
+import { serveWork } from "../messages/work-source.ts";
 import { PASS, dispatchRoutes } from "../routes/table.ts";
 import { createInternalSignInRoutes } from "../routes/sign-in.ts";
 import { COMPUTER_JOURNAL_PATH } from "../saved-steps/journal-tap.ts";
@@ -14,6 +20,7 @@ import { COMPUTER_SELECT_TOOL } from "../computer/auto-computer.ts";
 import { DESKTOP_BRIDGE_TOOLS } from "../desktop/desktop-bridge-tools.ts";
 import { isLoopbackAddress } from "../people/personal-mcp-path.ts";
 import { USER_SANDBOX_TOOLS } from "../sandbox/user-sandbox-tools.ts";
+import { engineSettingsRefusal, passesSettingsDoor } from "./engine-settings-door.ts";
 import { isToolListRequest, noteTurnServed, turnServedMount } from "../turns/turn-trace.ts";
 import { callLineToolRefusal } from "../voice/call-line-check.ts";
 export type Host = Record<string, any>;
@@ -186,6 +193,28 @@ async function runTestingHeldRequest(host: Host, req: IncomingMessage, res: Serv
   return true;
 }
 
+/** POST /api/testing/close-stores: closes this process's databases so a test
+ * can rename or remove their files: Windows refuses that while a connection
+ * still holds one, and the stores live here, in the server process, not in
+ * the test worker that made the request. The next write reopens them. Behind
+ * the internal capability test key, like the two testing routes above. */
+async function runTestingCloseStores(_host: Host, req: IncomingMessage, res: ServerResponse) {
+  const expected = Buffer.from(process.env.SAGAX_TEST_INTERNAL_CAPABILITY_KEY ?? "");
+  const header = req.headers["x-openmausbot-test-capability"];
+  const actual = Buffer.from(Array.isArray(header) ? "" : String(header ?? ""));
+  if (expected.length < 32 || actual.length !== expected.length || !timingSafeEqual(actual, expected)) {
+    json(res, 404, { error: "not found" });
+    return true;
+  }
+  await readBody(req);
+  closeMessageDb();
+  // Last: the flush hands a deferred registry write to the connection, which
+  // closes with it; nothing writes after this point (see closeImportedStores).
+  flushOwnedFilesSync();
+  json(res, 200, { closed: true });
+  return true;
+}
+
 export function createRunInternal(getHost: () => Host): any {
 async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, path: string, method: string, auth: RequestAuth) {
   const host = getHost();
@@ -193,6 +222,7 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
   if (method === "POST" && path === "/api/testing/org-library") return runTestingOrgLibrary(host, req, res);
   if (method === "POST" && path === "/api/testing/internal-capability") return runTestingInternalCapability(host, req, res);
   if (method === "POST" && path === "/api/testing/held-request") return runTestingHeldRequest(host, req, res);
+  if (method === "POST" && path === "/api/testing/close-stores") return runTestingCloseStores(host, req, res);
   // ── internal peer-agent comms (localhost + bot capability only) ───
   // The agents-proxy (spawned inside a bot's agent process) calls these to
   // discover peers and hand a message to one. Not part of the public API.
@@ -235,14 +265,18 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
         return true;
       }
     }
-    // A confined mail-woken run cannot pass its confinement on to derived work.
-    const mailConfined = host.botmailConfined(internalCapability.threadId);
-    if (mailConfined) {
-      const mailRefusal = botmailConfinedInternalRefusal(path, method);
-      if (mailRefusal) {
-        json(res, 403, mailRefusal);
-        return true;
-      }
+    // A routine confirmed, changed or resumed out of the app runs without the
+    // saved secrets, whatever starts it (server/routines/routine-origin.ts).
+    if (host.botmailConfined.withheld?.(internalCapability.threadId) && botmailConfinedInternalRefusal(path, method)?.error === BOTMAIL_CONFINED_SECRET_REFUSED) {
+      json(res, 403, { error: ROUTINE_WITHHELD_REFUSED, code: "routine_without_secrets" });
+      return true;
+    }
+    // A confined mail-woken run cannot pass its confinement on to derived work, and a text's turn is asked instead: one
+    // card in the app for each action (unproven-action.ts).
+    const confined = confinedInternalCall(host, internalCapability, path, method);
+    if (confined.refusal) {
+      json(res, 403, confined.refusal);
+      return true;
     }
     if (internalCapability.generation === host.EXTERNAL_RUNTIME_GENERATION && !host.externalRuntimeMayCall(method, path)) {
       json(res, 403, { error: "an external runtime can only list, ask, delegate to and coordinate its peers and read its delegations and assignments" });
@@ -338,15 +372,15 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
       }
       return body;
     };
-    // Only creation, a wait's follow-up, or a message to a linked Grok hands off work. Use the same validated body as the route.
-    if (mailConfined && method === "POST" && (path === "/api/internal/event-subscriptions" || path === "/api/internal/waits" || path === "/api/internal/grok-bridge")) {
-      const body = await readInternalBody();
-      const refusal = botmailConfinedInternalRefusal(path, method, path === "/api/internal/waits" ? body?.follow_up : path === "/api/internal/grok-bridge" ? body?.tool : body?.action);
-      if (refusal) {
-        json(res, 403, refusal);
-        return true;
-      }
+    const reaches = confined.confined && !confined.asksInApp && passesSettingsDoor(path, method) ? engineSettingsRefusal({ botId: internalSender.id, body: await readInternalBody(), readsOnly: host.isReadOnlyCommand }) : null;
+    if (reaches) { json(res, reaches.status, reaches.body); return true; }
+    if (confined.readsBody) {
+      const answer = await confinedInternalAction(host, { ...confined, capability: internalCapability, headers: req.headers, path, method, body: await readInternalBody() ?? {} });
+      if (answer === "allowed") goOnAnswered(internalCapability.threadId, res);
+      else if (answer) { json(res, answer.status, answer.body); return true; }
     }
+    // whose words the turn answers, for what its tools make here that acts later
+    if (internalCapability.kind === "agents" && method !== "GET") serveWork(host.botmailConfined.writes?.(internalCapability.threadId), res);
     const requireActiveInternalCapability = () => {
       if (!host.internalCapabilityIsActive(internalCapability)) {
         throw Object.assign(new Error("the internal turn capability has expired"), { status: 401 });
@@ -397,7 +431,7 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
         sourceThreadId: internalCapability.threadId,
         depth: internalCapability.depth,
         // read once, as the bot asks: an approval card may hold the request while its conversation changes
-        ...host.botmailConfined.setOff({ threadId: internalCapability.threadId, confined: mailConfined }),
+        ...host.botmailConfined.setOff({ threadId: internalCapability.threadId, ...(confined.confined && !confined.asksInApp ? { confined: true } : {}) }),
         // the person the source turn speaks for: its completion turn speaks
         // for them too, so their Perspicax connectors stay mounted (production
         // 2026-10-12: unknown_speaker on the a2a wake). Never a routine's.
@@ -442,14 +476,16 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
         sourceRefusal: () => {
           const source = host.connectorThread(internalSender.id, internalCapability.threadId);
           const origin = host.turnOrigin(internalCapability);
+          // what a text asked is theirs once they allowed it in the app, and so is a wait that only tells
+          const theirs = answeredInApp(internalCapability.threadId) || waitPassed(confined, path);
           return host.waitSourceRefusal({
             owned: source !== null,
             room: Boolean(source?.group),
             depth: internalCapability.depth,
             handedOff: Boolean(internalCapability.roomHandoffId),
             routineRun: Boolean(host.activeRoutineRunForThread(internalCapability.threadId)),
-            outsideDriven: origin.kind === "outside" || Boolean(internalCapability.externalRuntime),
-            personStarted: origin.kind === "user",
+            outsideDriven: (origin.kind === "outside" && !theirs) || Boolean(internalCapability.externalRuntime),
+            personStarted: origin.kind === "user" || theirs,
             guest: host.cloudGuestDriven(internalCapability.threadId)
           });
         },

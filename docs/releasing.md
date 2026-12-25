@@ -12,7 +12,13 @@ Every version note in `docs/releases/` has two sections, in this order, in Frenc
 > version everyone should get (starting with 0.4.0) as a full release, not a
 > pre-release (`gh release create` without `--prerelease`, step 5 below).
 
-For a normal release, run **Actions → Prepare next release → Run workflow** and
+For Sagax use the [local release procedure](#sagax-local-release-no-github-actions).
+Desktop packages use `forkVersion`. The server image and npm jobs have their
+own triggers described below.
+
+## Legacy base-version automation
+
+The following workflow describes the base version only. To prepare that version, run **Actions → Prepare next release → Run workflow** and
 choose a patch, minor, or custom version. It opens a tiny version-bump PR;
 merging that PR automatically starts **Release** and assembles a draft from the
 exact merge commit. Review and publish the draft when it is ready.
@@ -49,6 +55,17 @@ vitest jobs on that SHA have succeeded. A green push or merge-group run
 only ran Ubuntu, and the release job's CI gate does not check those
 platforms. `ship_without_ci` does not replace that dispatch.
 
+Then dispatch **Desktop install smoke** (Actions → Desktop install smoke → Run
+workflow) from `main`, or from the `pulsa-vX.Y.Z` tag once cut, with the
+candidate's `version`, `sha512` and `publisher_hash`. It installs the published
+reference first, then the candidate, on both Windows runners, and both must
+pass before the tag. The job runs in the `desktop-install-smoke` environment,
+and `CANDIDATE_READ_URL` stays an environment secret there. If a dispatch from
+a `pulsa-vX.Y.Z` tag is skipped, the environment's deployment rule must allow
+that tag: repository settings, Environments, `desktop-install-smoke`,
+Deployment rules, which refs may deploy to it. Only the repository owner can
+change that setting.
+
 The workflow refuses to overwrite an already-published version. Manual Release
 runs still require `package.json`'s version to be bumped on the selected ref.
 A release is rejected if any installer, stable download
@@ -63,7 +80,7 @@ refreshes it.
 
 ## Sagax local release (no GitHub Actions)
 
-Sagax releases are built on a Mac, not by the workflows above.
+The desktop release is built locally. Publishing it triggers the server image job.
 
 The engine versions a release is tested with (`engines.lock.json`) are kept
 current (M-20261124-042, #5699). `.github/workflows/engines-lock-bump.yml`
@@ -131,21 +148,37 @@ decision, the result the host's reader takes, the refusal under
 line of the measures note. The live connector check of step 4 still runs the
 product path on every cut.
 
-### Tag on main's squash commit
+### Where the tag points
 
-PRs are squash-merged into `main`. The `pulsa-vX.Y.Z` tag must point at that
-squash commit on `main`, not at the tip of the release branch before the
-merge. A tag on the branch tip is not an ancestor of `main` (see
-`pulsa-v0.8.17`). Tools that walk commits or pull requests since the previous
-tag then attribute every PR merged into `main` in the meantime to the next
-version (issue #1709).
+`node scripts/check-release-tag.mjs` accepts two commits, and only these two.
+Run it after `git fetch origin`, immediately before `gh release create`.
 
-Order: open the release PR, build and gate from that tree, squash-merge into
-`main`, check out the squash commit, then create the tag on it. Packaging may
-still run on the release branch; only the tag placement is constrained.
-`node scripts/check-release-tag.mjs` refuses to continue when `HEAD` (or the
-sha you pass) is not an ancestor of `origin/main`. Run it after
-`git fetch origin main`, immediately before `gh release create`.
+From `main`. Squash-merge the release pull request, check out that squash
+commit, and tag it. The commit is an ancestor of `origin/main`, and the
+previous published tag is an ancestor of that commit.
+
+From a short release branch. Only repairs go on a branch named
+`release/<version>` or `release/<version>-<word>`. `<version>` is `forkVersion`
+at that commit. Push the branch. The tag points at its head, and that head
+descends from the previous published tag (`pulsa-v<previous>` is an ancestor).
+Other work keeps merging to `main` during the cut.
+
+After the tag is published, merge that short branch into `main` before the
+next cut. The merge brings the repair commits back and makes the tagged
+commit an ancestor of `main`. The version files and the notes come back in
+that same merge, so `main` knows the version. Copying only those files is
+not enough. The tag and the repairs would stay off `main`, the next short
+branch cut from `main` would be refused, a cut made on `main` would ship
+without the repairs, and the notes check would start at the older tag and
+ask again for pull requests the short release already covered.
+
+The next cut, from `main` or from a new short branch, starts only after that
+merge. On `main`, the tag check refuses a commit that does not descend from
+the previous published tag. The notes coverage check refuses to skip a
+published short-branch tag that is still outside the history being cut. A
+stray tag that is not on a short release branch is still skipped, as before.
+
+Any other commit is refused. The script says which of the two to use.
 
 0. Before cutting the release branch, check for an open engines lock pull
    request from `chore/engines-lock-bump` (linked to #5967). If it is ready,
@@ -210,8 +243,7 @@ sha you pass) is not an ancestor of `origin/main`. Run it after
    `docs:`, `chore:`, `ci:`, `build:` or `style:` is internal work and needs no
    line, and any other one that ships no user surface is marked in the notes by
    a hidden line GitHub does not draw: `<!-- internal: #5665 #5686 -->`. The
-   same check runs again in step 5, on the squash commit, where those
-   mid-flight merges are finally visible.
+   same check runs again in step 5, on the commit that gets tagged.
    The version cut itself needs no line. The check knows it by its `release:`
    subject, or by what it changes when the merge queue lands it under a batch
    subject (0.8.205 landed as "Integrate approved Sagax changes (#7919)
@@ -224,8 +256,8 @@ sha you pass) is not an ancestor of `origin/main`. Run it after
    The notes of a version cover everything since the last official release
    (M-20261214-007).
    The app shows only the notes of the version it installs, and a pre-release
-   is offered to nobody, so what a pre-release shipped is never read unless
-   the next official version says it again. When the previous release was a
+   reaches only people who opted in, so the next official version must repeat
+   the changes for everyone else. When the previous release was a
    pre-release that was not promoted, the cut adds one hidden line right after
    the date line, `<!-- since: X.Y.Z -->`, with the last official version
    (at most one such line). The coverage check then starts at the
@@ -297,18 +329,24 @@ sha you pass) is not an ancestor of `origin/main`. Run it after
    in `docs/verification/connectors-live.md`.
 5. Dispatch CI on the release candidate SHA (Actions → CI → Run workflow) and
    wait until the Windows and macOS vitest jobs on that SHA have succeeded. A
-   green push only ran Ubuntu. Squash-merge the release PR into `main`, then
-   `git fetch origin main` and check out the squash commit (the merge commit
-   sha on `main`, not the release branch tip). Then
+   green push only ran Ubuntu. Check out the commit the tag will use (see
+   "Where the tag points"): the squash commit on `main`, or the pushed head
+   of the short release branch. Then
    `node scripts/check-release-notes.mjs`,
    `node scripts/check-release-notes-coverage.mjs` (lists the pull requests
    merged between the previous `pulsa-v` tag, or the tag the notes name with
    `<!-- since: X.Y.Z -->`, and this commit and refuses one
-   with no line in the notes; it needs the squash commit, where a merge that
-   landed after the release branch was cut is inside the range, so run it
-   here and not on the release branch),
-   `node scripts/check-release-tag.mjs` (refuses when this commit is not an
-   ancestor of `origin/main`),
+   with no line in the notes; on a squash onto `main` the range includes a
+   merge that landed after the cut, and on a short release branch it is the
+   repairs on that branch. The next cut on `main` starts only after that
+   short branch has been merged back, so the previous tag is in `main`'s
+   history. Until that merge, the coverage check stops and names the branch
+   to merge. It does not fall back to an older tag),
+   `node scripts/check-release-tag.mjs` (accepts only an ancestor of
+   `origin/main` that descends from the previous published tag, or the
+   pushed head of `release/<version>` or `release/<version>-<word>`. A
+   commit on `main` that misses that tag is refused until the short branch
+   is merged back),
    `node scripts/embed-feed-release-notes.mjs --check release/latest-mac.yml release/latest.yml`
    (fails when either updater manifest is missing on disk, or when a feed does
    not carry exactly `docs/releases/X.Y.Z.md`; both `latest-mac.yml` and
@@ -318,8 +356,7 @@ sha you pass) is not an ancestor of `origin/main`. Run it after
    files), and
    `gh release create pulsa-vX.Y.Z --target "$(git rev-parse HEAD)" --notes-file docs/releases/X.Y.Z.md`
    with every installer, zip, blockmap and both feeds, as a full release.
-   `--target` pins the tag to this squash commit on `main`. Do not tag the
-   release branch tip and do not omit `--target` while still on that branch.
+   `--target` pins the tag to this commit. Do not omit `--target`.
    The release body is the notes file. Do not write a different body: the
    desktop updater shows it as the notes for the version.
    This repository has immutable releases: once a release is published, no
@@ -449,16 +486,10 @@ or credentials file.
 
 ## Updater migration invariant
 
-`app-update.yml` is baked into every packaged desktop app. Builds through
-0.1.46 point to `milind-soni/openmausbot-releases`; newer builds point to
-`pulsatrixtechnologies/sagax`. For that reason:
-
-1. Every new release is published byte-for-byte to both repositories during
-   the bridge period.
-2. `openmausbot-releases` must stay public. Do not delete its final bridge
-   release, feeds, or assets.
-3. README and docs downloads point at the canonical repo, while the legacy
-   mirror exists only for installed updater clients and historical releases.
+The desktop updater reads [the Sagax feed](../electron/update-feed.mjs).
+Keep the historical mirror available for older clients. Only the legacy
+automation above stages mirror drafts. Use the canonical Sagax releases
+for download links and publish both platform feeds with the installers.
 
 The npm package is published separately (below). It is not a desktop
 updater artifact and is not attached to the GitHub release: releases are

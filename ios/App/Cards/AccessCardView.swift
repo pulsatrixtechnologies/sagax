@@ -59,7 +59,7 @@ struct AccessCardView: View {
                     }
                     .buttonStyle(.borderless)
                     .accessibilityIdentifier("access-choose-model")
-                    .sheet(isPresented: $choosingModel) {
+                    .themedSheet(isPresented: $choosingModel) {
                         ModelMenuSheet(bot: bot, close: { choosingModel = false })
                     }
                 }

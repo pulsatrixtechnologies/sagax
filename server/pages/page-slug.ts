@@ -78,10 +78,10 @@ export function publicLinkReachable(origin: string): boolean {
 }
 
 /** Extract a reading address for this server without fetching the link. */
-export function pageAddressFromLink(link: string, origin: string): string {
+export function pageAddressFromLink(link: string, origin: string, common?: string | null): string {
   try {
     const url = new URL(link, origin);
-    if (url.origin !== new URL(origin).origin || !url.pathname.startsWith(PAGE_VIEW_PREFIX)) return "";
+    if ((url.origin !== new URL(origin).origin && url.origin !== common) || !url.pathname.startsWith(PAGE_VIEW_PREFIX)) return "";
     return decodeURIComponent(url.pathname.slice(PAGE_VIEW_PREFIX.length));
   } catch {
     return "";

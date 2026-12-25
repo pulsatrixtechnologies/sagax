@@ -1587,6 +1587,8 @@
   "approval.rule.added": "आपके अनुमति नियमों में जोड़ा गया",
   "approval.rule.edit": "नियम संपादित करें",
   "approval.details.viewFull": "पूरा अनुरोध देखें",
+  "approval.review.open": "अनुरोध देखें",
+  "approval.review.continue": "आगे पढ़ें",
   "approval.details.hideFull": "पूरा अनुरोध छिपाएँ",
   "attach.imageUnavailable": "छवि उपलब्ध नहीं है",
   "attach.imageOutsideWorkspace": "यह तस्वीर इस चैट के कार्य फ़ोल्डर से बाहर है, इसलिए इसे यहाँ नहीं दिखाया जा सकता",
@@ -1960,5 +1962,16 @@
   "knowledge.document.bytes": "{maxBytes} में से {bytes}",
   "knowledge.document.lines": "{maxLines} में से {lines} पंक्तियाँ",
   "needsYou.failed": "बॉट ने बताया कि काम विफल रहा।",
-  "needsYou.partial": "बॉट ने बताया कि काम सिर्फ़ आंशिक रूप से पूरा हुआ।"
+  "needsYou.partial": "बॉट ने बताया कि काम सिर्फ़ आंशिक रूप से पूरा हुआ।",
+  "approval.ruleCard.titleAdd": "यह अनुमोदन नियम जोड़ें?",
+  "approval.ruleCard.titleChange": "यह अनुमोदन नियम बदलें?",
+  "approval.ruleCard.titleRemove": "यह अनुमोदन नियम हटाएँ?",
+  "approval.ruleCard.everyBot": "आपके सभी बॉट",
+  "approval.ruleCard.why": "क्यों: {reason}",
+  "approval.ruleCard.was": "पहले: जब {scope} चाहे: {sentence}",
+  "approval.ruleCard.when": "जब {scope} चाहे: {sentence}",
+  "approval.ruleCard.itShould": "यह होना चाहिए: {behavior}",
+  "approval.ruleCard.confirmSave": "पुष्टि इस नियम को आपके लिए सहेजती है। संगठन के «पहले पूछें» और «अस्वीकार» नियम अब भी आगे रहते हैं।",
+  "approval.ruleCard.confirmRemove": "पुष्टि इस नियम को हटाती है। संगठन के «पहले पूछें» और «अस्वीकार» नियम अब भी लागू रहते हैं।",
+  "approval.ruleCard.now": "अब: जब {scope} यह करना चाहे: {sentence}"
 }

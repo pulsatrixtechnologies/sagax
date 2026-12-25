@@ -1,3 +1,5 @@
+import { SettingsChoiceBlocks } from "./SettingsChoiceBlocks";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { useEffect, useId, useState } from "react";
 import { Check, Minus, Pause, Plus, Trash2 } from "lucide-react";
 import { botLabel } from "@/lib/human-label";
@@ -10,6 +12,7 @@ import { PillSelect, SettingsGroup, SettingsNotice } from "../SettingsPrimitives
 import type { OwnerRuleRow } from "../bot-settings/OwnerPermissionsCard";
 import { ApprovalRuleDraft } from "./ApprovalRuleDraft";
 import { myRulesInOrder } from "./MyApprovalRules";
+import { OutsideRuleSwitch } from "./OutsideRuleSwitch";
 
 const MODE_LABELS = {
   ask: "approvalRules.mode.ask",
@@ -31,6 +34,8 @@ const SECTIONS = [
 ] as const;
 
 function DefaultApprovalMode() {
+  const rows = useInterfaceLayout().settingsChoices === "tiles";
+  const name = useId();
   // D-20261208-051, D-20261208-054: a person-level default with three modes.
   // The server leaves each bot's explicit setting in place.
   const [mode, setMode] = useState<PersonApprovalMode | null>();
@@ -62,17 +67,56 @@ function DefaultApprovalMode() {
   }
 
   return (
-    // the reference's Approvals: a Review mode row, its grey line, the dropdown pill
     <SettingsGroup title={t("approvalRules.mode.title")} groupId="approval-mode">
       <div data-approval-mode="" className="flex min-w-0 flex-wrap items-center justify-between gap-3 px-3.5 py-3">
-        <div className="min-w-0 flex-1 basis-48">
-          <h4 className="text-[13px] text-ink">{t("approvalRules.mode.row")}</h4>
-          {mode && <p className="text-[13px] text-ink-secondary">{t(MODE_HINTS[mode])}</p>}
-        </div>
-        <PillSelect value={mode ?? undefined} ariaLabel={t("approvalRules.mode.title")} disabled={mode === undefined || busy}
-          emptyLabel={t(mode === undefined ? error ? "approvalRules.mode.unavailable" : "common.checking" : "approvalRules.mode.unset")}
-          onChange={(next) => void save(next)}
-          options={PERSON_APPROVAL_MODES.map((value) => ({ value, label: t(MODE_LABELS[value]) }))} />
+        {rows ? (
+          <fieldset className="min-w-0 w-full" disabled={mode === undefined} aria-disabled={busy} aria-busy={busy}>
+            <legend className="text-[13px] text-ink">{t("approvalRules.mode.row")}</legend>
+            {mode == null && <p role="status" className="text-[13px] text-ink-secondary">
+              {t(mode === null ? "approvalRules.mode.unset" : error ? "approvalRules.mode.unavailable" : "common.checking")}
+            </p>}
+            {PERSON_APPROVAL_MODES.map((value, index) => (
+              <label key={value} className="flex min-h-[65px] cursor-pointer items-center gap-3 border-t border-border px-3 py-2 first-of-type:border-t-0 hover:bg-hover active:bg-selected has-disabled:cursor-default has-focus-visible:ring-2 has-focus-visible:ring-focus">
+                <input type="radio" className="sr-only" name={name} value={value} checked={mode === value}
+                  aria-label={t(MODE_LABELS[value])} aria-describedby={name + value}
+                  onChange={() => { if (!busy) void save(value); }}
+                  onKeyDown={event => {
+                    // Native radio arrows would immediately grant the highlighted mode.
+                    const { key, currentTarget } = event;
+                    if (key === "Enter") {
+                      event.preventDefault();
+                      if (!busy) currentTarget.click();
+                      return;
+                    }
+                    const step = key === "ArrowUp" || key === "ArrowLeft" ? -1
+                      : key === "ArrowDown" || key === "ArrowRight" ? 1 : 0;
+                    // Escape is left to Settings, which closes.
+                    if (!step) return;
+                    event.preventDefault();
+                    event.stopPropagation();
+                    const choices = currentTarget.closest("fieldset")!.querySelectorAll("input");
+                    choices[(index + step + choices.length) % choices.length]?.focus();
+                  }} />
+                <span className="flex-1 text-[14px] text-ink">
+                  {t(MODE_LABELS[value])}
+                  <span id={name + value} className="block text-[13px] text-ink-secondary">{t(MODE_HINTS[value])}</span>
+                </span>
+                {mode === value && <Check aria-hidden="true" size={18} className="shrink-0 text-accent-text" />}
+              </label>
+            ))}
+          </fieldset>
+        ) : <>
+          <div className="min-w-0 flex-1 basis-48">
+            <h4 className="text-[13px] text-ink">{t("approvalRules.mode.row")}</h4>
+            {mode && <p className="text-[13px] text-ink-secondary">{t(MODE_HINTS[mode])}</p>}
+          </div>
+          <PillSelect value={mode ?? undefined} ariaLabel={t("approvalRules.mode.title")} disabled={mode === undefined || busy}
+            // #10232: the closed pill must say no default is chosen, not sit empty; the same text is the empty-list line.
+            placeholder={t(mode === undefined ? error ? "approvalRules.mode.unavailable" : "common.checking" : "approvalRules.mode.unset")}
+            emptyLabel={t(mode === undefined ? error ? "approvalRules.mode.unavailable" : "common.checking" : "approvalRules.mode.unset")}
+            onChange={(next) => void save(next)}
+            options={PERSON_APPROVAL_MODES.map((value) => ({ value, label: t(MODE_LABELS[value]) }))} />
+        </>}
         {error && <p role="alert" className="basis-full text-[13px] text-danger">{error}</p>}
       </div>
     </SettingsGroup>
@@ -82,6 +126,7 @@ function DefaultApprovalMode() {
 // M-20261208-100, M-20261208-101, D-20261208-053: show saved rules directly
 // in Permissions, with Always refuse following Always ask and Allow without asking.
 export function ApprovalRulesSections() {
+  const inlineAdd = useInterfaceLayout().settingsChoices === "tiles";
   const headingId = useId();
   const store = useStoreOptional();
   const bots = store?.state.bots ?? [];
@@ -120,9 +165,7 @@ export function ApprovalRulesSections() {
   }
   const ordered = myRulesInOrder(rules ?? [], botName);
 
-  return (
-    <div data-settings-card="security.rules" data-approval-rules-sections="" className="flex min-w-0 flex-col gap-3">
-      <DefaultApprovalMode />
+  const exceptions = (<>
       {error && <SettingsNotice tone="danger">{error}</SettingsNotice>}
       {!error && !rules && <p className="px-3.5 text-[13px] text-ink-secondary" role="status">{t("common.checking")}</p>}
       {rules && (
@@ -134,13 +177,19 @@ export function ApprovalRulesSections() {
               return (
                 <SettingsGroup key={behavior} groupId={`approval-rules-${behavior}`}>
                   <div data-exception-head={behavior} className="flex min-w-0 items-center gap-3 px-3.5 py-3">
-                    <span aria-hidden="true" className={`flex size-5 shrink-0 items-center justify-center rounded-full text-app ${dot}`}>
+                    {!inlineAdd && <span aria-hidden="true" className={`flex size-5 shrink-0 items-center justify-center rounded-full text-app ${dot}`}>
                       <Glyph size={11} strokeWidth={3} />
-                    </span>
+                    </span>}
                     <div className="min-w-0">
                       <h4 id={`${headingId}-${behavior}`} className="text-[14px] leading-5 text-ink">{t(title)}</h4>
                       <p className="text-[13px] leading-[18px] text-ink-secondary">{t(hint)}</p>
                     </div>
+                    {inlineAdd && adding !== behavior && (
+                      <button type="button" aria-describedby={`${headingId}-${behavior}`} data-add-rule={behavior} aria-expanded={false} disabled={adding !== undefined}
+                        onClick={() => setAdding(behavior)} className="ui-button ml-auto min-h-11 shrink-0 disabled:opacity-50 md:min-h-0">
+                        {t("approvalRules.section.add")}
+                      </button>
+                    )}
                   </div>
                   {rows.length > 0 && (
                     <ul aria-labelledby={`${headingId}-${behavior}`} className="m-0 max-h-[340px] list-none overflow-y-auto p-0">
@@ -150,6 +199,8 @@ export function ApprovalRulesSections() {
                           <div className="min-w-0 flex-1 break-words text-[13px] leading-[18px] text-ink">
                             {rule.description}
                             {rule.botId !== null && <span className="block text-ink-secondary">{botName(rule.botId)}</span>}
+                            <OutsideRuleSwitch rule={rule} onError={setError}
+                              onSaved={(saved) => setRules((previous) => previous?.map((row) => (row.id === rule.id ? { ...saved, botName: row.botName } : row)))} />
                           </div>
                           <button type="button" aria-label={t("botPanel.rules.remove")} title={t("botPanel.rules.remove")} onClick={() => setRemoving(rule)}
                             className="flex size-7 shrink-0 items-center justify-center rounded-full text-ink-tertiary hover:bg-hover hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 opacity-0 focus-visible:opacity-100 group-hover/rule:opacity-100 touch:opacity-100">
@@ -161,7 +212,7 @@ export function ApprovalRulesSections() {
                   )}
                   {adding === behavior
                     ? <ApprovalRuleDraft key={behavior} inline behavior={behavior} bots={ownBots} onClose={() => setAdding(undefined)} onSaved={add} />
-                    : (
+                    : !inlineAdd && (
                       <div className="px-1.5 py-1">
                         <button type="button" data-add-rule={behavior} aria-expanded={false} disabled={adding !== undefined} onClick={() => setAdding(behavior)}
                           className="flex min-h-[44px] items-center gap-2 rounded-full px-2 text-[14px] leading-5 text-ink transition-colors hover:bg-ink/[0.05] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 disabled:text-ink-tertiary disabled:hover:bg-transparent motion-reduce:transition-none md:min-h-9">
@@ -176,6 +227,12 @@ export function ApprovalRulesSections() {
           </div>
         </section>
       )}
+  </>);
+  return (
+    <div data-settings-card="security.rules" data-approval-rules-sections="" className="flex min-w-0 flex-col gap-3">
+      {inlineAdd ? <SettingsChoiceBlocks zoneId="reviewChoices" items={{
+        reviewMode: <DefaultApprovalMode />, exceptions,
+      }} /> : <><DefaultApprovalMode />{exceptions}</>}
       <ConfirmDialog open={Boolean(removing)} title={t("botPanel.rules.removeTitle")} body={removing?.description ?? ""}
         confirmLabel={t("botPanel.rules.remove")} tone="danger" onCancel={() => setRemoving(undefined)}
         onConfirm={() => { if (removing) void remove(removing); setRemoving(undefined); }} />

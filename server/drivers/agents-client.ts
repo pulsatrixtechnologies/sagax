@@ -8,6 +8,8 @@ import { readFileSync } from "node:fs";
 
 import { AGENT_TOOL_CALL_HEADER, AGENT_TOOL_HEADER } from "../../shared/agent-tool-headers.ts";
 
+import { APPROVAL_WAITING_CODE, APPROVAL_WAITING_STATUS } from "../../shared/approval-waiting.ts";
+
 export type Json = Record<string, unknown>;
 
 export interface HarnessClient {
@@ -19,6 +21,10 @@ export interface HarnessClient {
   apiResponse(path: string, init?: RequestInit): Promise<{ ok: boolean; status: number; body: Json }>;
 }
 
+/** What a confined turn asked to write or install waits for the person's yes (server/approvals/confined-writes.ts):
+ * the tool answers these words, whatever it says of a write that was made. */
+export class WaitsForPerson extends Error {}
+
 export function createHarnessClient(baseUrl: string, token: string | (() => string)): HarnessClient {
   async function api(path: string, init?: RequestInit): Promise<Json> {
     const { ok, status, body } = await apiResponse(path, init);
@@ -26,7 +32,16 @@ export function createHarnessClient(baseUrl: string, token: string | (() => stri
     return body;
   }
 
+  // The request waits for a card in the app (shared/approval-waiting.ts): the same one is sent again until it is answered,
+  // or until the turn that asked is over and its token with it.
   async function apiResponse(path: string, init?: RequestInit): Promise<{ ok: boolean; status: number; body: Json }> {
+    for (;;) {
+      const answer = await once(path, init);
+      if (answer.status !== APPROVAL_WAITING_STATUS || answer.body.code !== APPROVAL_WAITING_CODE) return answer;
+    }
+  }
+
+  async function once(path: string, init?: RequestInit): Promise<{ ok: boolean; status: number; body: Json }> {
     const res = await fetch(baseUrl + path, {
       ...init,
       signal: init?.signal ?? AbortSignal.timeout(120_000),
@@ -36,6 +51,7 @@ export function createHarnessClient(baseUrl: string, token: string | (() => stri
     const valid = parsed !== null && typeof parsed === "object" && !Array.isArray(parsed);
     if (res.ok && !valid) throw new Error(`Invalid harness response (HTTP ${res.status}). Expected a JSON object.`);
     const body = valid ? parsed as Json : {};
+    if (res.status === 202 && body.code === "waits_for_person") throw new WaitsForPerson(String(body.text));
     return { ok: res.ok, status: res.status, body };
   }
 

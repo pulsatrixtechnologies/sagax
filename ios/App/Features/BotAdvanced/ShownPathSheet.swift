@@ -19,7 +19,7 @@ struct ShownPathSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm(ink: false) {
                 Section {
                     TextField(String(localized: "Name"), text: $title)
                     TextField(String(localized: "What it is for"), text: $detail)

@@ -137,6 +137,15 @@ export function clearSignedOut(engine: string, accounts: (account: string | unde
   if (ended) save();
   return ended;
 }
+/** Account deletion: every refusal held for one of this person's accounts
+ * (an account key holds their principal id). */
+export function forgetPersonRefusals(person: string): void {
+  const needle = JSON.stringify(person.trim().toLowerCase());
+  let changed = false;
+  for (const [id, refusal] of refusals) if (refusal.account?.toLowerCase().includes(needle)) { refusals.delete(id); changed = true; }
+  if (changed) save();
+}
+
 /** A new turn on this account goes to another engine: a sign-out it refused
  * within SIGNED_OUT_RECHECK_MS, or one whose status still reads signed out. */
 export function signedOutHeld(engine: string, account: string | undefined, now: number, statusSignedOut = false): boolean {

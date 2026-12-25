@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { DEFAULT_BRAND, describeBrand, loadBrand } from "./brand.ts";
+import { brandForPage, DEFAULT_BRAND, describeBrand, loadBrand } from "./brand.ts";
 
 const dirs: string[] = [];
 // What the gate answers: every feature on (the source-available edition, or a layer
@@ -92,5 +92,29 @@ describe("the brand's favicon", () => {
     expect(brandSchema.safeParse({ name: "Agent Ada", favicon: "http://agentada.cc/icon.png" }).success).toBe(false);
     expect(brandSchema.safeParse({ name: "Agent Ada", favicon: "/icon.png" }).success).toBe(false);
     expect(brandSchema.safeParse({ name: "Agent Ada", favicon: `data:image/png;base64,${"A".repeat(130_000)}` }).success).toBe(false);
+  });
+});
+
+describe("the brand as the web page reads it", () => {
+  const status = (favicon?: string) => ({ brand: { name: "Acme", ...(favicon ? { favicon } : {}) }, source: "file" as const, file: "brand.json" });
+  const icon = (type = "image/png", body = "icon") => async () => new Response(body, { headers: { "content-type": type } });
+
+  it("carries an https tab icon inline, read once an hour", async () => {
+    let reads = 0;
+    const read = async () => { reads += 1; return icon()(); };
+    const at = "https://acme.example.test/icon.png";
+    const inline = `data:image/png;base64,${Buffer.from("icon").toString("base64")}`;
+    expect((await brandForPage(status(at), read as typeof fetch, 0)).brand.favicon).toBe(inline);
+    expect((await brandForPage(status(at), read as typeof fetch, 1_000)).brand.favicon).toBe(inline);
+    expect(reads).toBe(1);
+  });
+
+  it("keeps the address when it answers no picture, and leaves the rest alone", async () => {
+    const at = "https://acme.example.test/other.png";
+    expect((await brandForPage(status(at), icon("text/html") as typeof fetch, 0)).brand.favicon).toBe(at);
+    const refused = async () => { throw new Error("offline"); };
+    expect((await brandForPage(status(`${at}?2`), refused as typeof fetch, 0)).brand.favicon).toBe(`${at}?2`);
+    expect(await brandForPage(status("data:image/png;base64,AAAA"), refused as typeof fetch)).toEqual(status("data:image/png;base64,AAAA"));
+    expect(await brandForPage(status())).toEqual(status());
   });
 });

@@ -94,7 +94,7 @@ private struct DesktopGeneralMainSettings: View {
             DesktopSubPageRowBare(title: Text("About me"), summary: aboutMeSummary, action: Text("Edit"),
                                   identifier: "desktop-settings.about-me") { editingAboutMe = true }
         }
-        .sheet(isPresented: $editingAboutMe) {
+        .themedSheet(isPresented: $editingAboutMe) {
             DesktopAboutMeEditor(initial: config?.profile?.aboutMe ?? "")
                 .environmentObject(model)
         }
@@ -458,7 +458,7 @@ struct DesktopAboutMeEditor: View {
                     accessibilityLabel: String(localized: "About me"), identifier: "desktop-settings.about-me-text"
                 )
                 if let error {
-                    Text(verbatim: error).font(.footnote).foregroundStyle(.red)
+                    Text(verbatim: error).font(.footnote).foregroundStyle(Theme.danger)
                 }
                 Text("Every bot reads this before it answers you.")
                     .font(.footnote)
@@ -1015,7 +1015,7 @@ struct DesktopBackupsSettings: View {
                 if open == "import" { restoreForm.padding(.top, 8) }
             }
         }
-        .sheet(item: $shared) { file in
+        .themedSheet(item: $shared) { file in
             DesktopShareSheet(url: file.url)
         }
         .fileImporter(isPresented: $choosing, allowedContentTypes: [.data]) { result in

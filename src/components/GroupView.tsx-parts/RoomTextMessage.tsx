@@ -1,6 +1,7 @@
 import { pressedOn } from "@/lib/pressed-message";
 import { useBotReplyBubbleClass } from "@/lib/bot-reply-bubbles";
 import { recordTextOf } from "../../../shared/record-cards";
+import { isOutsideLine } from "../../../shared/outside-line";
 import type { OrgDirectoryPerson } from "@/lib/perspicax-org";
 import { useEffect, useRef, useState } from "react";
 import { t, activeLocale } from "@/lib/i18n";
@@ -104,7 +105,9 @@ export function RoomTextMessage({
   const focus = useStoreSelector((current) => current.focusMessage);
   const tts = useStoreSelector((current) => current.config?.tts);
   const localVoice = useLocalSystemVoice();
-  const user = m.role === "user";
+  // a person's bubble: ours, or somebody outside (shared/outside-line.ts)
+  const user = m.role !== "bot";
+  const outside = isOutsideLine(m);
   // Emoji reactions (src/components/Reactions.tsx): the smiley of the hover
   // row and the head of its "…" menu; the chips sit under the bubble.
   const toggleReactionOn = useToggleReaction(group.threadId, dispatch);
@@ -113,8 +116,8 @@ export function RoomTextMessage({
   const requestId = m.id.startsWith("optimistic-") ? undefined : m.id;
   // a bot's leaked internal system lines never reach the reader
   const rawText = user ? (m.text ?? "") : stripLeakedSystemHarnessMessages(m.text ?? "");
-  const cited = user && m.text ? splitTranscriptCitations(m.text) : null;
-  const attachments = user && m.text ? splitTranscriptAttachments(cited?.display ?? m.text) : null;
+  const cited = user && !outside && m.text ? splitTranscriptCitations(m.text) : null;
+  const attachments = user && !outside && m.text ? splitTranscriptAttachments(cited?.display ?? m.text) : null;
   const display = attachments?.display ?? rawText;
   // A person's line that is only a picture or a GIF has no bubble: the media
   // is the message and sets its own width (iMessage / Grok Bot), never a
@@ -310,8 +313,8 @@ export function RoomTextMessage({
                   return highlightCitationSource(citation);
                 }}
               />}
-              {m.via === "api" && (
-                <div className="mt-1 text-[11px] text-ink-secondary">{t("group.viaApi")}</div>
+              {(outside || m.via === "api") && (
+                <div className="mt-1 text-[11px] text-ink-secondary">{t(outside ? "group.viaTelegram" : "group.viaApi")}</div>
               )}
               {collapsible && (
                 <button type="button" onClick={() => setExpanded(true)} className="mt-1 text-[12.5px] text-ink-secondary hover:text-ink">

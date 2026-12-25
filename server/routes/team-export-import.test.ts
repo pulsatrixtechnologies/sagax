@@ -4,6 +4,7 @@ import type { RequestAuth } from "../auth/request-auth.ts";
 import type { BotRecord } from "../store.ts";
 import { createPluginTeamImporter, createTeamExportImportRoutes, type TeamExportImportRouteDeps } from "./team-export-import.ts";
 import { PASS, type RouteContext } from "./table.ts";
+import { anyWorkingFolder } from "../testing/any-working-folder.ts";
 
 // I1: the plugin import's package and options, seen where the importer gets them.
 const imports = vi.hoisted(() => ({ calls: [] as Array<{ document: any; options: any }> }));
@@ -48,6 +49,7 @@ function deps(over: Partial<TeamExportImportRouteDeps> = {}): TeamExportImportRo
     collectExportSkills: () => new Map(),
     createBackup: (name) => ({ format: "openmaus.backup", name }),
     isPerspicax: () => false,
+    workingFolder: anyWorkingFolder,
     creatingBotOwnerId: () => "p1",
     botCreationAllowed: () => true,
     personBotsReadOnly: () => false,
@@ -265,5 +267,16 @@ describe("createTeamExportImportRoutes", () => {
       const done = await route(member, { marketplace: "pulsatrix", plugin: "pulsatrix-dev" }, { ownerPrincipalId: "p1" });
       expect(done.status).toBe(201);
     });
+  });
+});
+
+describe("a backup restore past the bot limit", () => {
+  it("answers 409 with the limit's sentence", async () => {
+    const route = createTeamExportImportRoutes(deps({
+      importBackup: () => { throw Object.assign(new Error("this workspace is limited to 100 bots"), { status: 409 }); },
+    }));
+    const call = ctx("/api/teams/import", "POST", { format: "openmaus.backup" });
+    await route(call.context);
+    expect(call.sent[0]).toMatchObject({ status: 409, body: { error: "this workspace is limited to 100 bots" } });
   });
 });

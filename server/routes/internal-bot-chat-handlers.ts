@@ -33,6 +33,7 @@ import { coordinateTooLong } from "../too-long.ts";
 import type { InternalCapabilityView, InternalRouteContext } from "./internal-route.ts";
 import { PASS } from "./table.ts";
 import type { TaskOpenedBy } from "../../shared/wire.ts";
+import type { ConfinedBy } from "../../shared/confined-by.ts";
 import { isSettledSend } from "../../shared/send-receipt.ts";
 import { peerRefusalError } from "../../shared/refused-call-notes.ts";
 import type {
@@ -122,6 +123,8 @@ export interface InternalBotChatDeps {
     parent?: { groupId?: string; threadId: string; botId: string },
   ): string | undefined;
   turnOrigin(capability: InternalCapabilityView): unknown;
+  /** What confines the conversation work is handed on from, or undefined (botmailConfined.verdict): the work asks the same way. */
+  confinedVerdict?(threadId: string): ConfinedBy | undefined;
   joinPerson(threadId: string): string | undefined;
   applyDelegatedLevel(from: InternalBotChatBot, fromThreadId: string, target: InternalBotChatBot, threadId: string, fromNodeId?: string): void;
   adoptReservedWorkThread(botId: string, threadId: string): void;
@@ -190,7 +193,7 @@ export function openInternalBotChat(deps: InternalBotChatDeps, ctx: InternalRout
     connectorThread, pollOnlyCaller, delegateOnRuntime, peerThreadFor, threadBusy,
     runningTurnInstance, orgJoinsRunningTurn, peerSpeaker, isUnattended,
     peerReviewRequired, cloudGuestDriven, idempotencyKeyOf, runtimeDelegationStatus,
-    openPersonCard, roomHandoffProblem, turnOrigin, joinPerson, applyDelegatedLevel,
+    openPersonCard, roomHandoffProblem, turnOrigin, joinPerson, applyDelegatedLevel, confinedVerdict: deps.confinedVerdict,
     adoptReservedWorkThread, openerFrom, latestFailedTurnCause, internalSender, url,
     requireActiveInternalCapability, delegatedThisTurn, beginExternalRoot,
   };
@@ -291,6 +294,8 @@ export async function handleAskBot(opened: OpenedBotChat): Promise<typeof PASS |
   // seam that refuses go to the runtime consultation below instead.
   const tryAsideDelivery = async (): Promise<Record<string, unknown> | null> => {
     if (peerReviewRequired(from, fromThreadId) || cloudGuestDriven(fromThreadId)) return null;
+    // work of a request nothing proves is the person's asks where it goes: never folded into a turn of theirs
+    if (opened.confinedVerdict?.(fromThreadId)) return null;
     // never folded into a confidential thread (peerThreadFor)
     if (peerThreadFor(target) !== target.threadId || !threadBusy(toBotId, target.threadId)) return null;
     const instance = runningTurnInstance(target, target.threadId);
@@ -512,6 +517,7 @@ export async function handleRoomCoordination(opened: OpenedBotChat, pinned?: { t
     return json(res, 403, { error: "Coordination requires an active chat turn. Finish together already manages its own teammate turns." });
   }
   const address = { groupId: source?.id, threadId: internalCapability.threadId, botId: internalSender.id };
+  const confined = opened.confinedVerdict?.(address.threadId);
   const problem = roomHandoffProblem(address);
   if (problem) return json(res, 403, { error: ownPlaceRefusal(problem) });
   if (method === "GET" && path === "/api/internal/room-targets") {
@@ -603,7 +609,7 @@ export async function handleRoomCoordination(opened: OpenedBotChat, pinned?: { t
     // thread is checked again when the work is queued.
     const directThread = (botId: string): string => {
       if (pinned) return pinned.threadId;
-      const work = store.workThread(botId, internalSender.id, address.threadId);
+      const work = store.workThread(botId, internalSender.id, address.threadId, confined);
       if (work) return work.threadId;
       const bot = store.bot(botId);
       const tasks = (bot?.tasks ?? []) as ReadonlyArray<{ threadId: string; confidential?: boolean; archivedAt?: number }>;
@@ -689,10 +695,10 @@ export async function handleRoomCoordination(opened: OpenedBotChat, pinned?: { t
         // thread "new" opens one more, named by the call.
         const continued = destination || fresh ? undefined
           : pinned ? store.taskByThread(target.botId, pinned.threadId) ?? undefined
-          : store.workThread(target.botId, internalSender.id, address.threadId);
+          : store.workThread(target.botId, internalSender.id, address.threadId, confined);
         if (pinned && !continued) throw new Error("no such thread on that bot");
         if (!destination) {
-          const opened = { botId: internalSender.id, name: internalSender.name, threadId: address.threadId, at: Date.now() };
+          const opened = { botId: internalSender.id, name: internalSender.name, threadId: address.threadId, at: Date.now(), ...(confined ? { confined } : {}) };
           const task = continued ?? (fresh
             ? store.createTask(target.botId, parsed.data.title ?? (parsed.data.message.replace(/\s+/g, " ").trim().slice(0, 60) || `From ${internalSender.name}`), false, parsed.data.projectId, opened)
             : store.createTask(target.botId, `@${internalSender.name} · work`, false, undefined, { ...opened, kind: "work" }));
@@ -715,7 +721,7 @@ export async function handleRoomCoordination(opened: OpenedBotChat, pinned?: { t
           : parsed.data.message;
         // No mode: a question to the bot that sent this work (an
         // ancestor) is a consultation, anything else is work.
-        const { node, duplicate, joined } = coordinator.enqueue(address, generation, EXTERNAL ? undefined : internalCapability.roomHandoffId,
+        const { node, duplicate, joined, answered } = coordinator.enqueue(address, generation, EXTERNAL ? undefined : internalCapability.roomHandoffId,
           target, target.botId, handedMessage, approvalGranted, parsed.data.rework, [...store.messagesFor(address.threadId)].reverse().find(m => m.role === "user" && m.kind === "text")?.text ?? "",
           requestBatchKey, origin, mode ?? "auto", joinPerson(address.threadId),
           // One teammate, outside a room: several replies need combining.
@@ -723,7 +729,7 @@ export async function handleRoomCoordination(opened: OpenedBotChat, pinned?: { t
           parsed.data.doneWhen,
           // The request the root answers: one request, one root (I11).
           coordinationRequestId?.(address.threadId) ?? directRequestOwners.get(address.threadId)?.messageId,
-          { ...(parsed.data.defaultAnswer ? { defaultAnswer: parsed.data.defaultAnswer } : {}), ...(label ? { work: label } : {}), ...(fanOut ? { fanOut } : {}) });
+          { ...(parsed.data.defaultAnswer ? { defaultAnswer: parsed.data.defaultAnswer } : {}), ...(label ? { work: label } : {}), ...(fanOut ? { fanOut } : {}), answers: true });
         // A repeat lands on the request already made, possibly in a
         // thread the person archived meanwhile; a thread opened for it
         // is never used.
@@ -758,7 +764,7 @@ export async function handleRoomCoordination(opened: OpenedBotChat, pinned?: { t
           botId: node.botId,
           botName: shownFor(target),
           outcome: notSent ? "failed" : !duplicate || node.status === "queued" ? "queued" : "injected",
-          detail: notSent ?? (joined
+          detail: notSent ?? (answered ? "your answer reached its open question: it goes on and its result will resume you" : joined
             ? "the same request from another conversation is already with this teammate: joined it, its result will resume you"
             : duplicate
             ? `already sent: it is ${node.status === "queued" ? "queued" : "under way"} and ${oneWay ? "nothing comes back from it" : "its result will resume you"}`

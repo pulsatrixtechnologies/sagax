@@ -19,7 +19,7 @@ vi.mock("@/lib/drafts", async (importOriginal) => ({
 
 import { RoutineRunCard } from "@/components/RoutineRunCard";
 import { closeSideThread, currentSideThread } from "@/lib/side-thread";
-import { continueRoutineRunInConversation, initialState, openBotThread, openNotificationTarget, openRoutineRun, openThread, reducer, routineRunOfThread, type Action, type Message } from "./store";
+import { BotEditorStore, continueRoutineRunInConversation, initialState, openBotThread, openNotificationTarget, openRoutineRun, openThread, reducer, routineRunOfThread, type Action, type Message } from "./store";
 
 const bot = {
   id: "scout",
@@ -43,6 +43,37 @@ function report(): Message {
 }
 
 describe("opening a routine run", () => {
+  it("reopens a stored card and offers a destination without moving the routine", () => {
+    const actions: Action[] = [];
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    const message = JSON.parse(JSON.stringify({ ...report(), routineRun: { ...report().routineRun, missedCount: 3 } }));
+    const state = {
+      ...initialState,
+      config: { features: { boatComputer: true }, box: { configured: true } },
+      routines: [{ id: "routine-1", botId: bot.id, runOn: "maus" }],
+      bots: [{ ...bot, modelSelection: { instanceId: "engine" } }],
+      instances: [{ instanceId: "engine", capabilities: { computerMcp: true }, snapshot: { state: "available" } }],
+    };
+    try {
+      flushSync(() => root.render(createElement(BotEditorStore, {
+        value: { state, dispatch: (action: Action) => actions.push(action) } as never,
+        children: createElement(RoutineRunCard, { message }),
+      })));
+      expect(host.textContent).toContain("Missed: 3");
+      flushSync(() => host.querySelector<HTMLButtonElement>('button[aria-label="Change where it runs"]')!.click());
+      expect(document.body.textContent).toContain("Boat-hosted agent");
+      expect(actions).toEqual([]);
+      const cloud = [...document.querySelectorAll<HTMLElement>('[role="option"]')].find(item => item.textContent?.includes("Boat-hosted agent"));
+      flushSync(() => cloud!.click());
+      expect(actions).toEqual([{ type: "updateRoutine", routineId: "routine-1", patch: { runOn: "cloud" } }]);
+    } finally {
+      root.unmount();
+      host.remove();
+    }
+  });
+
   it("View run opens the run's window over the bot's chat", () => {
     const actions: Action[] = [];
     const host = document.createElement("div");

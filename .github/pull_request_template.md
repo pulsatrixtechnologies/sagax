@@ -3,6 +3,11 @@ Please read CONTRIBUTING.md first — it's short. One concern per PR;
 big changes should have an issue agreeing on the approach before code.
 -->
 
+## Issue
+
+<!-- One PR per issue. Use "Refs #n" when part of the issue is left to do. -->
+Closes #
+
 ## What changed
 
 ## Why

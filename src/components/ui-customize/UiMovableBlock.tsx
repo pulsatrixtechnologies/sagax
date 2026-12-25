@@ -2,7 +2,9 @@
 // section of the bot panel. Outside the mode it draws no box and only wears
 // the element's two ids (UiMovable's rule). In the mode it is framed, and a
 // small bar sits on its top right corner, over the section's own title row:
-// the handle to drag it, Move up, Move down and the eye that hides it. The
+// the handle to drag it, Move up, Move down and the eye that hides it. In the
+// sidebar and in Settings, where an element has no title row to spare, the bar
+// takes a row of its own above it, so it covers no label and no choice. The
 // section is shown as it is, but takes no click and no focus until the
 // person leaves the mode, so the bar's buttons are the only stops of the
 // keyboard, in the order the sections stand. A section with nothing to show
@@ -55,7 +57,9 @@ export function UiMovableBlock({ zoneId, id, label, list, visibility, nestedCont
       <span data-ui-movable-empty="" className="px-1 py-1 text-[13px] leading-[18px] text-ink-tertiary">{label}</span>
       <div data-ui-movable-bar="" className={zoneId === "sidebar"
         ? "order-first flex flex-wrap items-center justify-end gap-0.5 [&>*]:text-sidebar-ink! [&>button:enabled:hover]:bg-sidebar-hover!"
-        : "absolute right-1 top-1 flex items-center gap-0.5 rounded-full bg-[var(--bot-panel-bg)] pl-1.5 shadow-sm"}>
+        : zoneId === "appearanceChoices" || zoneId === "reviewChoices"
+          ? "order-first flex flex-wrap items-center justify-end gap-0.5"
+          : "absolute right-1 top-1 flex items-center gap-0.5 rounded-full bg-[var(--bot-panel-bg)] pl-1.5 shadow-sm"}>
         <GripVertical size={14} strokeWidth={2} aria-hidden="true" data-ui-movable-handle="" className="ui-movable-handle shrink-0" />
         <button type="button" data-ui-movable-step="up" disabled={at <= 0} onClick={() => step(-1)}
           aria-label={t("ui.customize.moveUpItem", { name: label })} title={t("ui.customize.moveUp")} className={button}>

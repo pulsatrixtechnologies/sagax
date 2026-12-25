@@ -29,6 +29,7 @@
 import type { ApprovalMode } from "../../../shared/approval-mode.ts";
 import { myChromeNotApproved } from "../../../shared/refused-call-notes.ts";
 import { fullAccessDecision, type FullAccessFacts } from "../../approvals/full-access-gate.ts";
+import { NAMED_ADDRESS_REFUSAL, namesUser } from "../browser-tool-shape.ts";
 
 export const MY_CHROME_PROFILE = "my-chrome";
 
@@ -84,6 +85,7 @@ export function myChromeToolRefusal(params: unknown): string | null {
   if (name === "agent_browser_read" && call.url !== undefined && call.url !== "") {
     return "In My Chrome, open the address first, then read the page.";
   }
+  if (typeof call.url === "string" && namesUser(call.url)) return NAMED_ADDRESS_REFUSAL;
   if (name === "agent_browser_screenshot" && call.path !== undefined) {
     return "In My Chrome a screenshot comes back in the result, never to a file.";
   }

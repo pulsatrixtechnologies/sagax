@@ -30,14 +30,10 @@ CUA supply-chain work is tracked in [issue #113](https://github.com/pulsatrixtec
 
 ## Download packages
 
-Choose one Ubuntu 24.04 x86_64 package from the latest release:
-
-- [Debian package (`Pulsa Bot-amd64.deb`)](https://github.com/pulsatrixtechnologies/sagax/releases/latest/download/Pulsa Bot-amd64.deb) — recommended; APT installs its desktop dependencies and configures the bundled bot browser's sandbox.
-- [Portable AppImage (`Pulsa Bot.AppImage`)](https://github.com/pulsatrixtechnologies/sagax/releases/latest/download/Pulsa Bot.AppImage) — does not install system files.
-- [SHA-256 checksums](https://github.com/pulsatrixtechnologies/sagax/releases/latest/download/SHA256SUMS-ubuntu-x64.txt)
-
-Versioned packages and previous releases remain available on the
-[releases page](https://github.com/pulsatrixtechnologies/sagax/releases).
+Check the [release assets](https://github.com/pulsatrixtechnologies/sagax/releases)
+for a Debian package or AppImage for Ubuntu 24.04 x86_64. If the release
+has no Linux assets, build from source below. The commands assume a single
+build in `release/`. For a download, substitute the exact file path.
 
 ## Build packages
 
@@ -57,8 +53,8 @@ pnpm package:linux
 
 The build creates:
 
-- `release/Pulsa Bot-<version>-amd64.deb`
-- `release/Pulsa Bot-<version>-x86_64.AppImage`
+- `release/Sagax-<version>-<arch>.deb`
+- `release/Sagax-<version>-<arch>.AppImage`
 
 The AppImage uses a static runtime and does not require the legacy `libfuse2` package.
 
@@ -67,23 +63,23 @@ The AppImage uses a static runtime and does not require the legacy `libfuse2` pa
 Install a downloaded Debian package with APT so its desktop dependencies are resolved:
 
 ```sh
-sudo apt install ./Pulsa Bot-amd64.deb
+sudo apt install ./release/Sagax-*.deb
 ```
 
 Then open **Sagax** from the GNOME application launcher. To remove it:
 
 ```sh
-sudo apt remove openmausbot
+sudo apt remove "$(dpkg-deb -f ./release/Sagax-*.deb Package)"
 ```
 
 The portable AppImage does not install system files:
 
 ```sh
-chmod +x release/Pulsa Bot-*-x86_64.AppImage
-./release/Pulsa Bot-*-x86_64.AppImage
+chmod +x release/Sagax-*.AppImage
+./release/Sagax-*.AppImage
 ```
 
-For a downloaded release AppImage, use `Pulsa Bot.AppImage` in place of the versioned path above.
+For a downloaded AppImage, use the same path for both commands.
 
 ### Bundled bot browser on Ubuntu 24.04
 
@@ -136,7 +132,7 @@ It also probes the login shell in the background. If a CLI still is not detected
 path before launching the app from a terminal and verify it there:
 
 ```sh
-SAGAX_EXTRA_PATH=/your/custom/bin ./release/Pulsa Bot-*-x86_64.AppImage
+SAGAX_EXTRA_PATH=/your/custom/bin ./release/Sagax-*.AppImage
 ```
 
 Restart Sagax after installing or signing in to a CLI.
@@ -213,7 +209,7 @@ defenses remain necessary, but none substitutes for the real-seat acceptance evi
 
 ```sh
 pnpm typecheck
-pnpm test
+pnpm exec vitest run scripts/verify/release/verify-linux-package.test.ts
 pnpm check:electron
 pnpm build:cua:linux          # networked, checksum-pinned staging
 dbus-run-session -- xvfb-run -a pnpm smoke:cua-x11-input
@@ -275,8 +271,8 @@ or one with client isolation, which stops devices on the same Wi-Fi from reachin
 Confirm the executable bit and architecture:
 
 ```sh
-chmod +x Pulsa Bot-*-x86_64.AppImage
-file Pulsa Bot-*-x86_64.AppImage
+chmod +x Sagax-*.AppImage
+file Sagax-*.AppImage
 ```
 
 Run it from a terminal once to collect the startup output. Do not install `libfuse2` just for this AppImage; the

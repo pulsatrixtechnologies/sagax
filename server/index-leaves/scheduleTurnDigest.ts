@@ -70,7 +70,7 @@ async function scheduleTurnDigest(input: {
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
     const capture = async () => {
-      return checkpoints.diffWorkingTree(input.botId, checkpoint.cwd, checkpoint.hash, controller.signal);
+      return checkpoints.diffWorkingTree(input.botId, checkpoint.cwd, checkpoint.hash, controller.signal, { thread: input.threadId, turn: input.turnId, pin: checkpoint.pin });
     };
     let files: Awaited<ReturnType<typeof capture>>;
     try {

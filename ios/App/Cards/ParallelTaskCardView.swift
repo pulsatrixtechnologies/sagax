@@ -178,6 +178,7 @@ struct RelayViaLabel: View {
         case "routine": return ("Routine", "repeat")
         case "proactive": return ("Proactive", "bell.badge")
         case "teammate": return ("Teammate", "person.2")
+        case "telegram": return ("Telegram", "paperplane")
         default: return nil
         }
     }

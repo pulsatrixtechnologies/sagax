@@ -106,6 +106,52 @@ export function chatRoomFitClass(width: ChatWidth = "reading"): string {
   }
 }
 
+/** A live bubble's cap while the speak control sits beside the settled reply.
+ * The quiet row is three 24px buttons, 2px apart, plus the 6px gap before
+ * the bubble: 82px. The speak control is one more button and one more gap,
+ * 26px, so the settled reply spends 108px. Reserving that here keeps the
+ * live bubble at the width the settled one has, and the reply does not
+ * narrow when it lands (#10178). A layout that puts the bar under the last
+ * reply does not spend that width, and keeps the shared 82px cap. Classes
+ * are full literals so Tailwind keeps them. */
+export function chatLiveWideClass(width: ChatWidth = "reading", barBeside = true): string {
+  if (!barBeside) return chatBubbleWidthClasses(width).wide;
+  switch (width) {
+    case "wide":
+      return "w-full max-w-[min(94%,1040px,calc(100%-108px))]";
+    case "full":
+      return "w-full max-w-[min(94%,calc(100%-108px))]";
+    default:
+      return "w-full max-w-[min(94%,780px,calc(100%-108px))]";
+  }
+}
+
+/** The live prose bubble, same gutter as chatLiveWideClass. */
+export function chatLiveFitClass(width: ChatWidth = "reading", barBeside = true): string {
+  if (!barBeside) return chatBubbleWidthClasses(width).fit;
+  switch (width) {
+    case "wide":
+      return "w-fit max-w-[min(80%,747px,calc(100%-108px))]";
+    case "full":
+      return "w-fit max-w-[min(80%,960px,calc(100%-108px))]";
+    default:
+      return "w-fit max-w-[min(80%,560px,calc(100%-108px))]";
+  }
+}
+
+/** A room's live reply that is not a wide block, same gutter. */
+export function chatLiveRoomFitClass(width: ChatWidth = "reading", barBeside = true): string {
+  if (!barBeside) return chatRoomFitClass(width);
+  switch (width) {
+    case "wide":
+      return "w-fit max-w-[min(94%,1040px,calc(100%-108px))]";
+    case "full":
+      return "w-fit max-w-[min(94%,calc(100%-108px))]";
+    default:
+      return "w-fit max-w-[min(94%,780px,calc(100%-108px))]";
+  }
+}
+
 export function chatBubbleWidth({ terminal, wide }: { terminal: boolean; wide: boolean }): ChatBubbleWidth {
   if (terminal) return "column";
   return wide ? "wide" : "fit";

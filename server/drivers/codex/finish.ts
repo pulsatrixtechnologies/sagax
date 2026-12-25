@@ -195,6 +195,9 @@ try {
   if (s.withholdHostTools) {
     approvalParams = structuredClone(s.approvalMode === "full" ? CODEX_WITHHELD_FULL_APPROVAL : CODEX_WITHHELD_APPROVAL) as unknown as CodexApprovalParams;
   }
+  // A turn nothing proves the sender of: its sandbox only reads, so every change and every reach out is an ask the
+  // person answers in the app (server/turns/unproven-turn.ts).
+  if (turn.asksEach && !s.withholdHostTools) approvalParams = structuredClone(CODEX_WITHHELD_APPROVAL) as unknown as CodexApprovalParams;
   // Codex's `never` means "do not ask to escalate", not "grant every
   // requested permission". Only the user's explicit Sagax Full
   // mode may synthesize approvals; Custom must preserve the sandbox
@@ -239,8 +242,12 @@ try {
     rebuiltFromReplay = true;
   }
   if (cursor) {
+    // A resume reply that carries the thread's whole past runs to hundreds of MB
+    // on a long conversation, past the request timeout, so the next message never
+    // starts. The driver reads only the thread id, the path and the sandbox from
+    // it. A Codex without the field ignores it.
     const resumeThread = () => s.request("thread/resume", {
-      ...s.selectionConfig, threadId: cursor,
+      ...s.selectionConfig, threadId: cursor, excludeTurns: true,
       developerInstructions,
       model: selection.model,
       ...(selection.modelProvider ? { modelProvider: selection.modelProvider } : {}),

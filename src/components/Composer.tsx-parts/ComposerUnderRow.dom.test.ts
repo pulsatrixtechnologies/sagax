@@ -1,7 +1,7 @@
 // The chat bar's shape (owner 2026-11-25, M-20261125-071, #5372; 2026-11-26,
 // M-20261126-104): the message box holds the +, the field, the model chip and
 // the voice button, the chip just before the voice button; the quiet row
-// under the box keeps the context and usage meter only.
+// under the box holds the plan's ring where the person put it there.
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -16,8 +16,10 @@ describe("the chat bar: the model chip inside the box, the meter by placement", 
     expect(bar.slice(chip)).toMatch(/<ModelPicker inComposer/);
     // a narrow box folds it into the + menu's Model row, as before (#4093)
     expect(bar).toContain("COMPOSER_WIDE_ONLY");
-    // D-20261127-001: the meter can sit in the action bar after the model
-    expect(bar).toMatch(/meter|ComposerMeter/);
+    // D-20261127-001, #10385: the context and the plan can sit in the action bar after the model
+    // (#10518 A: the plan draws its seat only when the plan has one)
+    expect(bar).toMatch(/wrap\("context", context\)/);
+    expect(bar).toMatch(/wrap\("usage", planSeat \? plan : null\)/);
   });
 
   it("the row under the box holds no model picker; the meter only when placement is below", () => {

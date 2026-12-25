@@ -1,3 +1,5 @@
+import { removeProjectFolders } from "../computer/project-folder.ts";
+import { DATA_DIR } from "../config.ts";
 import { dataEngine } from "../data/deps.ts";
 import { forgetDataScopes } from "../data/scope.ts";
 import type { DataSheetRegistry } from "../data/sheet.ts";
@@ -14,6 +16,7 @@ export async function finishBotResourceDeletion(host: BotResources, botId: strin
     : await host.forgetTemporaryBrowser(botId, temporaryBrowser);
   host.dataSheets.delete(botId);
   forgetDataScopes(botId);
+  removeProjectFolders(DATA_DIR, botId);
   try {
     // Removing files and closing already-open handles does not load the engine.
     await dataEngine.deleteBot(botId);

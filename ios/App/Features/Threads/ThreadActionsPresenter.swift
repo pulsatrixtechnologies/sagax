@@ -56,11 +56,11 @@ struct ThreadActionsPresenter: ViewModifier {
             } message: {
                 Text("This is permanent: only deleting the thread ends it. Nothing in it will be remembered, exported or shared beyond you. To work normally, open a new thread.")
             }
-            .sheet(item: $actions.editingFolder) { target in
+            .themedSheet(item: $actions.editingFolder) { target in
                 FolderEditorSheet(target: target, actions: actions)
                     .environmentObject(session)
             }
-            .sheet(item: $actions.orderingFolders) { target in
+            .themedSheet(item: $actions.orderingFolders) { target in
                 FolderOrderSheet(botId: target.botId, actions: actions)
                     .environmentObject(session)
             }
@@ -78,7 +78,7 @@ struct ThreadActionsPresenter: ViewModifier {
                         .font(.subheadline.weight(.medium))
                         .padding(.horizontal, 16)
                         .padding(.vertical, 10)
-                        .background(.regularMaterial, in: Capsule())
+                        .themedNotice(in: Capsule())
                         .padding(.bottom, 24)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                         .accessibilityIdentifier("thread-action-notice")

@@ -262,6 +262,7 @@ struct PluginsView: View {
                 Spacer(minLength: 8)
                 installedCapsule
             }
+            .clearsWindowControls()
             HStack(spacing: 8) {
                 SettingsSearchField(prompt: "Search plugins", text: $model.query, identifier: "plugins-search")
                 filterButton

@@ -47,6 +47,12 @@
 # Exit 0 when every check passed or was skipped, 1 when one failed, 2 on a
 # usage error. The logs stay in $FAST_GATE_LOG_DIR (default a temporary
 # directory, printed at the end).
+#
+# FAST_GATE_CHECK_TIMEOUT (#10606): seconds past which a check is stopped for
+# good (its whole process group: SIGTERM, then SIGKILL 5 s later, the child
+# steps ignore the terminate signal), default 3600, well above a normal
+# check. The summary names the check and how long it ran, and the gate is
+# red, which releases the push lane.
 set -u
 
 BASE="${FAST_GATE_BASE:-}"
@@ -104,7 +110,7 @@ fi
 
 TOUCHED="$LOG_DIR/touched.txt"
 # (a reused log folder keeps no cut list of an earlier run)
-rm -f "$LOG_DIR/related-cut.txt" "$LOG_DIR/related-skip.txt" "$LOG_DIR/direct-cut.txt"
+rm -f "$LOG_DIR/related-cut.txt" "$LOG_DIR/related-skip.txt" "$LOG_DIR/direct-cut.txt" "$LOG_DIR"/*.timeout "$LOG_DIR"/*.kill
 {
   [ -n "$SINCE" ] && git diff --name-only --diff-filter=ACMR "$SINCE" HEAD
   git diff --name-only --diff-filter=ACMR HEAD 2>/dev/null
@@ -450,7 +456,13 @@ if [ -f package.json ]; then
     if [ -n "$BESIDE_ONLY" ] && [ -s "$BESIDE" ] && [ -x "$BIN/vitest" ]; then
       BESIDE_KNOWN="$(known_skip "$BESIDE")"
       [ -n "$BESIDE_KNOWN" ] && BESIDE_KNOWN=" -t $(q "$BESIDE_KNOWN")"
-      add_check beside "$(q "$BIN/vitest") run --reporter=dot$BESIDE_KNOWN$(qlist < "$BESIDE")"
+      # SAGAX_GATE_RUNNER: the same files, run through a runner on another
+      # machine, here when it cannot (scripts/gate-runner.mjs has the contract).
+      if [ -n "${SAGAX_GATE_RUNNER:-}" ] && [ -f scripts/gate-runner.mjs ]; then
+        add_check beside "node scripts/gate-runner.mjs $(q "$BESIDE")$BESIDE_KNOWN"
+      else
+        add_check beside "$(q "$BIN/vitest") run --reporter=dot$BESIDE_KNOWN$(qlist < "$BESIDE")"
+      fi
     fi
     if [ -s "$TESTS" ] && [ -x "$BIN/vitest" ]; then
       TESTS_KNOWN="$(known_skip "$TESTS")"
@@ -561,9 +573,29 @@ fi
 export FAST_GATE_FILES
 FAST_GATE_FILES="$(cat "$TOUCHED")"
 
+# Each check has a time limit (#10606): a type check that stopped making
+# progress held a push lane for 97 minutes with no bound. Checks run in
+# their own process group (set -m while they start); past
+# FAST_GATE_CHECK_TIMEOUT seconds the group is stopped for good (SIGTERM,
+# then SIGKILL 5 s later: the child steps ignore the terminate signal), the
+# summary names the check and how long it ran, and the gate is red, which
+# releases the push lane. A gate that itself is stopped leaves no check
+# running behind it (EXIT trap).
+CHECK_TIMEOUT="${FAST_GATE_CHECK_TIMEOUT:-3600}"
+case "$CHECK_TIMEOUT" in ''|*[!0-9]*) echo "fast-gate: FAST_GATE_CHECK_TIMEOUT takes a number of seconds" >&2; exit 2 ;; esac
+set -m
 PIDS=""
+RUNNING=""
+kill_groups() { local pair; for pair in $RUNNING; do kill -KILL "-${pair%%:*}" 2>/dev/null; done; }
+trap kill_groups EXIT
+# A terminate on the gate itself runs the EXIT trap, so the checks (which
+# may ignore the terminate signal) are stopped with it.
+trap 'exit 1' INT TERM HUP
 running() { local n=0 p; for p in $PIDS; do kill -0 "$p" 2>/dev/null && n=$((n + 1)); done; echo "$n"; }
 for n in $NAMES; do
+  # A reused log folder keeps no status of an earlier run: the clock below
+  # waits for these files, and an old one would end the wait at once.
+  rm -f "$LOG_DIR/$n.status" "$LOG_DIR/$n.timeout" "$LOG_DIR/$n.kill"
   while [ "$(running)" -ge "$JOBS" ]; do sleep 0.2; done
   (
     start=$(date +%s)
@@ -572,8 +604,39 @@ for n in $NAMES; do
     echo "$code $(( $(date +%s) - start ))" > "$LOG_DIR/$n.status"
   ) &
   PIDS="$PIDS $!"
+  RUNNING="$RUNNING $!:$n:$(date +%s)"
 done
-for p in $PIDS; do wait "$p" 2>/dev/null; done
+set +m
+# The clock: past the limit, stop the check for good and record when. A job
+# is done when its status file is there; one stopped by KILL may leave it
+# missing (its shell died first), so the stop is recorded then.
+while :; do
+  pending=""
+  for pair in $RUNNING; do
+    rest="${pair#*:}"; n="${rest%%:*}"
+    [ -s "$LOG_DIR/$n.status" ] || pending="$pending $pair"
+  done
+  [ -z "$pending" ] && break
+  now=$(date +%s)
+  for pair in $pending; do
+    pid="${pair%%:*}"; rest="${pair#*:}"; n="${rest%%:*}"; s="${rest#*:}"
+    if [ ! -f "$LOG_DIR/$n.timeout" ]; then
+      if [ $((now - s)) -ge "$CHECK_TIMEOUT" ]; then
+        echo "$now" > "$LOG_DIR/$n.timeout"
+        echo "fast-gate: $n exceeded its $CHECK_TIMEOUT s time limit: stopping it for good"
+        kill -TERM "-$pid" 2>/dev/null
+      fi
+    elif [ ! -f "$LOG_DIR/$n.kill" ]; then
+      if [ $((now - $(cat "$LOG_DIR/$n.timeout"))) -ge 5 ]; then
+        echo "$now" > "$LOG_DIR/$n.kill"
+        kill -KILL "-$pid" 2>/dev/null
+      fi
+    elif [ ! -s "$LOG_DIR/$n.status" ] && [ $((now - $(cat "$LOG_DIR/$n.kill"))) -ge 1 ]; then
+      echo "124 $(( $(cat "$LOG_DIR/$n.timeout") - s ))" > "$LOG_DIR/$n.status"
+    fi
+  done
+  sleep 0.3
+done
 
 # The summary names what ran and what did not (#4316): the test files each
 # test check ran, an extra check whose files the lot does not touch as
@@ -588,7 +651,11 @@ for n in $NAMES; do
   if [ "$n" = tests ] || [ "$n" = related ]; then
     what="  ($(wc -l < "$LOG_DIR/$n.txt" | tr -d ' ') test files)"
   fi
-  if [ "$code" = 0 ] && grep -q '^fast-gate: skip' "$LOG_DIR/$n.log" 2>/dev/null; then
+  if [ -e "$LOG_DIR/$n.timeout" ]; then
+    printf '  TIME  %-14s %4ss  (exceeded its %ss limit and was stopped, %s)%s\n' "$n" "$secs" "$CHECK_TIMEOUT" "$LOG_DIR/$n.log" "$what"
+    FAILED="$FAILED $n"
+    RAN="$RAN $n"
+  elif [ "$code" = 0 ] && grep -q '^fast-gate: skip' "$LOG_DIR/$n.log" 2>/dev/null; then
     printf '  skip  %-14s %4ss  (%s)\n' "$n" "$secs" "$(grep -m1 '^fast-gate: skip' "$LOG_DIR/$n.log" | sed 's/^fast-gate: skip[: ]*//')"
     SKIPPED="$SKIPPED $n"
   elif [ "$code" = 0 ]; then
@@ -609,6 +676,7 @@ DIRECT_CUT="$LOG_DIR/direct-cut.txt"
 if [ -s "$DIRECT_CUT" ]; then
   echo "fast-gate: not run here: $(wc -l < "$DIRECT_CUT" | tr -d ' ') test file(s) that import a touched source past the time ceiling (listed in $DIRECT_CUT), they run after the merge"
 fi
+[ -n "${SAGAX_GATE_RUNNER:-}" ] && [ -f "$LOG_DIR/beside.log" ] && grep '^gate-runner: ' "$LOG_DIR/beside.log" | sed 's/^/  /'
 for n in $FAILED; do
   echo "--- $n (last 40 lines) ---"
   tail -n 40 "$LOG_DIR/$n.log"

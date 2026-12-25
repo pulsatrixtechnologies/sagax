@@ -38,7 +38,7 @@ struct PairingScannerSheet: View {
                             guard let url = URL(string: UIApplication.openSettingsURLString) else { return }
                             UIApplication.shared.open(url)
                         }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.themedProminent)
                     }
                 } else if !DataScannerViewController.isSupported || !DataScannerViewController.isAvailable {
                     EmptyStateView(

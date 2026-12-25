@@ -44,18 +44,28 @@ afterEach(() => {
   host.remove();
 });
 
+const propsOf = (message: Message) => ({
+  message, run: { author: { kind: "bot", key: theirs.id }, joinsAbove: true, joinsBelow: false }, newDay: false, divider: null,
+  group: { id: "room-1", threadId: "room-thread", memberIds: [theirs.id] } as unknown as Group, members: [theirs], mentionPeers: [], transcript: [message],
+  onReply: () => {}, reactionSelf: [], seen: new Map(), retryRequest: null, roomBusy: false, liveTools: new Set<string>(),
+  retryRoom: () => {}, stopGoalRun: () => {}, runGoalAgain: () => {}, showToolCalls: true,
+  memberOf: (id?: string) => (id === theirs.id ? theirs : undefined),
+  // the viewer owns no bot of the room
+  state: { bots: [], routines: [], config: {} } as never, dispatch: () => {},
+}) as unknown as Parameters<typeof RoomMessageItem>[0];
+
+it("loads a video card of the room on Play, not when it is drawn", async () => {
+  const url = "https://media.example.test/clip.mp4";
+  const card = { ...message, id: "card", kind: "video", tool: undefined, requested: true, video: { kind: "vod", format: "mp4", playbackUrl: url, title: "Clip" } } as Message;
+  await act(async () => root.render(createElement(RoomMessageItem, propsOf(card))));
+  expect(host.querySelector("video")!.getAttribute("src")).toBeNull();
+  await act(async () => host.querySelector<HTMLButtonElement>(".vpc-play")!.click());
+  expect(host.querySelector("video")!.getAttribute("src")).toBe(url);
+});
+
 describe("a Heavy run in a room", () => {
   it("draws every expert as the room's bot that ran it, even a bot another member owns", () => {
-    const props = {
-      message, run: { author: { kind: "bot", key: theirs.id }, joinsAbove: true, joinsBelow: false }, newDay: false, divider: null,
-      group: { id: "room-1", threadId: "room-thread", memberIds: [theirs.id] } as unknown as Group, members: [theirs], mentionPeers: [], transcript: [message],
-      onReply: () => {}, reactionSelf: [], seen: new Map(), retryRequest: null, roomBusy: false, liveTools: new Set<string>(),
-      retryRoom: () => {}, stopGoalRun: () => {}, runGoalAgain: () => {}, showToolCalls: true,
-      memberOf: (id?: string) => (id === theirs.id ? theirs : undefined),
-      // the viewer owns no bot of the room
-      state: { bots: [], routines: [], config: {} } as never, dispatch: () => {},
-    } as unknown as Parameters<typeof RoomMessageItem>[0];
-    act(() => root.render(createElement(RoomMessageItem, props)));
+    act(() => root.render(createElement(RoomMessageItem, propsOf(message))));
     expect([...host.querySelectorAll<HTMLElement>("[data-heavy-pile] [data-heavy-expert-avatar] [data-avatar-bot]")].map((avatar) => avatar.dataset.avatarBot)).toEqual(["Nimbus/brown", "Nimbus/brown", "Nimbus/brown"]);
   });
 });

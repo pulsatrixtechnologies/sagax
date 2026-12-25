@@ -1605,6 +1605,8 @@
   "approval.rule.added": "Zu deinen Erlaubnisregeln hinzugefügt",
   "approval.rule.edit": "Regel bearbeiten",
   "approval.details.viewFull": "Vollständige Anfrage ansehen",
+  "approval.review.open": "Anfrage ansehen",
+  "approval.review.continue": "Weiterlesen",
   "approval.details.hideFull": "Vollständige Anfrage ausblenden",
   "attach.imageUnavailable": "Bild nicht verfügbar",
   "attach.imageOutsideWorkspace": "Dieses Bild liegt außerhalb des Arbeitsordners dieses Chats und kann hier nicht angezeigt werden",
@@ -1988,5 +1990,16 @@
   "knowledge.document.bytes": "{bytes} von {maxBytes}",
   "knowledge.document.lines": "{lines} von {maxLines} Zeilen",
   "needsYou.failed": "Der Bot meldet, dass die Arbeit fehlgeschlagen ist.",
-  "needsYou.partial": "Der Bot meldet, dass die Arbeit nur teilweise erledigt wurde."
+  "needsYou.partial": "Der Bot meldet, dass die Arbeit nur teilweise erledigt wurde.",
+  "approval.ruleCard.titleAdd": "Diese Genehmigungsregel hinzufügen?",
+  "approval.ruleCard.titleChange": "Diese Genehmigungsregel ändern?",
+  "approval.ruleCard.titleRemove": "Diese Genehmigungsregel entfernen?",
+  "approval.ruleCard.everyBot": "jeder deiner Bots",
+  "approval.ruleCard.why": "Warum: {reason}",
+  "approval.ruleCard.was": "Zuvor: Wenn {scope} möchte: {sentence}",
+  "approval.ruleCard.when": "Wenn {scope} möchte: {sentence}",
+  "approval.ruleCard.itShould": "Sie soll: {behavior}",
+  "approval.ruleCard.confirmSave": "Bestätigen speichert diese Regel für dich. Die Org-Regeln „Zuerst fragen“ und „Ablehnen“ haben weiterhin Vorrang.",
+  "approval.ruleCard.confirmRemove": "Bestätigen entfernt diese Regel. Die Org-Regeln „Zuerst fragen“ und „Ablehnen“ gelten weiterhin.",
+  "approval.ruleCard.now": "Jetzt: Wenn {scope} möchte: {sentence}"
 }

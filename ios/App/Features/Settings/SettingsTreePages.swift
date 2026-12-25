@@ -150,9 +150,9 @@ struct SettingsTreeRow: View {
                 identifier: "settings-time-zone-auto")
         case .timeZone:
             if model.timeZoneAuto {
-                SettingsRow(title: "Time Zone", accessory: .value(model.timeZone ?? ""), identifier: "settings-time-zone")
+                SettingsRow(title: "Time Zone", accessory: .value(model.timeZone.map { TimeZoneLabel.human($0) } ?? ""), identifier: "settings-time-zone")
             } else {
-                SettingsRow(title: "Time Zone", accessory: .valueChevron(model.timeZone ?? ""), identifier: "settings-time-zone") {
+                SettingsRow(title: "Time Zone", accessory: .valueChevron(model.timeZone.map { TimeZoneLabel.human($0) } ?? ""), identifier: "settings-time-zone") {
                     navigator.push(.timeZone)
                 }
             }

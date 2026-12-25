@@ -313,6 +313,27 @@ describe("server-owned browser MCP runtime", () => {
     expect(reads.isError).not.toBe(true);
   });
 
+  it("never hands the engine an address with a user name or a password in it", async () => {
+    const value = runtime();
+    const daemon = daemonSpec();
+    try {
+      for (const [name, url] of [
+        ["agent_browser_open", "https://user:pass@example.com"],
+        ["agent_browser_open", "https://known.example@elsewhere.example/x"],
+        ["agent_browser_tab_new", "http://ada@example.com/"],
+      ] as const) {
+        const refused = await value.agentRpc("named", daemon.spec, "tools/call", { name, arguments: { url } }) as { isError?: boolean; content: Array<{ text?: string }> };
+        expect(refused.isError, url).toBe(true);
+        expect(refused.content[0]!.text, url).toMatch(/user name or a password/);
+        expect(JSON.stringify(refused)).not.toContain("pass@");
+      }
+      expect(daemon.calls()).toEqual([]);
+      const opened = await value.agentRpc("named", daemon.spec, "tools/call", { name: "agent_browser_open", arguments: { url: "https://example.com/@ada?to=ada@example.com" } }) as { isError?: boolean };
+      expect(opened.isError).not.toBe(true);
+      expect(daemon.calls().length).toBeGreaterThan(0);
+    } finally { daemon.cleanup(); }
+  });
+
   it("does not turn a failed navigation or failed observation into success", async () => {
     const value = runtime();
     await expect(value.agentRpc("refused", spec(), "tools/call", {

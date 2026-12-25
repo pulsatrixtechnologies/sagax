@@ -33,7 +33,8 @@ function sendRoutineResolution(   res: ServerResponse,   result: ReturnType<Rout
     outcome: "allowed-once",
     routineAction: result.action,
     resultId: result.resultId,
-    ...(webhookKey ? { webhookKey } : {})
+    ...(webhookKey ? { webhookKey } : {}),
+    ...(result.notice ? { notice: result.notice } : {})
   });
   return true;
 

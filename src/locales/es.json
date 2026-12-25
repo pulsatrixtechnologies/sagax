@@ -1587,6 +1587,8 @@
   "approval.rule.added": "Añadido a tus reglas de permiso",
   "approval.rule.edit": "Editar regla",
   "approval.details.viewFull": "Ver la solicitud completa",
+  "approval.review.open": "Ver la solicitud",
+  "approval.review.continue": "Seguir leyendo",
   "approval.details.hideFull": "Ocultar la solicitud completa",
   "attach.imageUnavailable": "Imagen no disponible",
   "attach.imageOutsideWorkspace": "Esta imagen está fuera de la carpeta de trabajo de este chat, así que no se puede mostrar aquí",
@@ -1970,5 +1972,16 @@
   "knowledge.document.bytes": "{bytes} de {maxBytes}",
   "knowledge.document.lines": "{lines} de {maxLines} líneas",
   "needsYou.failed": "El bot informó que el trabajo falló.",
-  "needsYou.partial": "El bot informó que solo se completó una parte del trabajo."
+  "needsYou.partial": "El bot informó que solo se completó una parte del trabajo.",
+  "approval.ruleCard.titleAdd": "¿Añadir esta regla de aprobación?",
+  "approval.ruleCard.titleChange": "¿Cambiar esta regla de aprobación?",
+  "approval.ruleCard.titleRemove": "¿Quitar esta regla de aprobación?",
+  "approval.ruleCard.everyBot": "cada uno de tus bots",
+  "approval.ruleCard.why": "Por qué: {reason}",
+  "approval.ruleCard.was": "Antes: Cuando {scope} quiera: {sentence}",
+  "approval.ruleCard.when": "Cuando {scope} quiera: {sentence}",
+  "approval.ruleCard.itShould": "Debe: {behavior}",
+  "approval.ruleCard.confirmSave": "Confirmar guarda esta regla para ti. Las reglas de la organización «Preguntar primero» y «Rechazar» siguen teniendo prioridad.",
+  "approval.ruleCard.confirmRemove": "Confirmar quita esta regla. Las reglas de la organización «Preguntar primero» y «Rechazar» siguen aplicándose.",
+  "approval.ruleCard.now": "Ahora: cuando {scope} quiera: {sentence}"
 }

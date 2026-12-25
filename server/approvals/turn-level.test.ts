@@ -9,7 +9,7 @@ import { turnApprovalLevel, type TurnLevelFacts } from "./turn-level.ts";
 
 const full: TurnLevelFacts = {
   level: "full", orgDeniesFull: false, memberOwned: false, memberLevelAllowed: true,
-  guest: false, mail: false, peerInitiated: false, engineRuns: () => true,
+  guest: false, mail: false, unproven: false, peerInitiated: false, engineRuns: () => true,
 };
 
 // What each way a turn starts brings to the judgment.
@@ -17,8 +17,7 @@ const SOURCES: Array<[string, Partial<TurnLevelFacts>]> = [
   ["the person in the chat", {}],
   ["a routine", {}],
   ["a routine woken by an email", { mail: true }],
-  ["a text message", {}],
-  ["a phone call", {}],
+  ["a phone call of a proven person", {}],
   ["the organization link (an AI client)", {}],
   ["another bot's hand-off", { peerInitiated: true }],
   ["a member's own bot on an organization server", { memberOwned: true }],
@@ -36,7 +35,12 @@ describe("turn level at Full access (#4200)", () => {
     expect(fullAccessDecision("full", { orgRule: "deny" })).toMatchObject({ acts: false, hold: "org-rule" });
   });
 
-  it("moves only for the organization's policy, a guest's turn or the engine", () => {
+  it.each(["full", "auto", "edits", "custom"] as const)("asks at %s for a text, or a call known only by the number it shows (D-20261222-083)", (level) => {
+    expect(turnApprovalLevel({ ...full, level, mail: true, unproven: true })).toBe("ask");
+    expect(fullAccessActs(turnApprovalLevel({ ...full, level, unproven: true }))).toBe(false);
+  });
+
+  it("moves otherwise only for the organization's policy, a guest's turn or the engine", () => {
     expect(turnApprovalLevel({ ...full, orgDeniesFull: true })).toBe("ask");
     expect(turnApprovalLevel({ ...full, guest: true })).toBe("ask");
     expect(turnApprovalLevel({ ...full, engineRuns: () => false })).toBe("ask");

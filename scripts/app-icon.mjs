@@ -113,6 +113,26 @@ export function composeLayerSvg(mark, layer) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">${markPaths(mark, LARGE, { outline: layer === "outline", accent: layer === "accent" })}</svg>`;
 }
 
+/** The menu bar's own mark (macOS): 22 by 18 points, drawn at 1x and 2x. */
+export const MENU_BAR = Object.freeze({ width: 22, height: 18, name: "menuBarMarkTemplate" });
+
+/**
+ * The mark alone, black on nothing and as large as the menu bar item allows,
+ * half a point of room around it: a template image, which macOS colours for
+ * the bar it sits on. No tile, so it never reads as a picture in a box.
+ */
+export function composeMenuBarSvg(mark) {
+  const { width, height } = MENU_BAR;
+  const drawn = { width: MARK_BOX.width + SMALL.outlineStroke, height: MARK_BOX.height + SMALL.outlineStroke };
+  const scale = Math.min((width - 1) / drawn.width, (height - 1) / drawn.height);
+  const path = (d, stroke) => `<path fill="#000" fill-rule="evenodd" stroke="#000" stroke-width="${stroke}" stroke-linejoin="round" d="${d}"/>`;
+  return (
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" width="${width}" height="${height}">` +
+    `<g transform="translate(${width / 2} ${height / 2}) scale(${round(scale)}) translate(${-MARK_BOX.width / 2} ${-MARK_BOX.height / 2})">` +
+    `${path(mark.outline, SMALL.outlineStroke)}${path(mark.accent, SMALL.accentStroke)}</g></svg>`
+  );
+}
+
 /** iOS appearances: the default, dark (deeper ground) and tinted (grayscale, the system tints it). */
 export const IOS_VARIANTS = Object.freeze({
   "icon-1024.png": { tile: TILE, colors: COLORS },

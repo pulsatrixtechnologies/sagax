@@ -77,7 +77,7 @@ describe("a command's details", () => {
     open(bash("a", "pnpm lint", { ok: true, output: JSON.stringify({ output: "clean", exitCode: 0 }), durationMs: 2_400, autoApproval: { source: "command-allowlist" } }));
     const facts = host.querySelector("[data-command-facts]")!;
     expect(facts.querySelector("[data-command-folder]")!.textContent).toBe("In web");
-    expect(facts.querySelector("[data-command-duration]")!.textContent).toBe("2s");
+    expect(facts.querySelector("[data-command-duration]")!.textContent).toBe("2 s");
     expect(facts.querySelector("[data-command-exit-code]")!.textContent).toBe("Exit 0");
     expect(facts.querySelector("[data-command-decision]")!.textContent).toBe("Always allowed: a saved command");
   });

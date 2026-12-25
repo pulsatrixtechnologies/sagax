@@ -40,7 +40,7 @@ function world(options: {
     selection: { ...A } as ModelSelection,
     lines: [] as Array<{ threadId: string; line: LimitFailoverLine; replaced?: string }>,
     resent: [] as Array<{ messageId: string; on: ModelSelection }>,
-    setOff: [] as Array<{ confined?: true } | undefined>, reruns: [] as string[],
+    setOff: [] as Array<{ confined?: import("../../shared/confined-by.ts").ConfinedBy } | undefined>, reruns: [] as string[],
     superseded: [] as string[],
     cleared: [] as string[],
     request: { messageId: "m1", turnId: "turn-1", origin: { kind: "user" } } as LimitRequest | undefined,

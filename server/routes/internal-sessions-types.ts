@@ -65,6 +65,9 @@ export interface InternalSessionsDeps {
   awaitingAnswer(threadId: string): boolean;
   activeDirect(threadId: string): boolean;
   appendMessage(threadId: string, message: unknown): unknown;
+  /** The app language of a thread's person, so a server-worded chip reads in
+   * their language (#10231). Absent: the English default. */
+  languageOfThread?(threadId: string): string | undefined;
   patchAttachment(threadId: string, messageId: string, patch: Partial<import("../store.ts").Message>): boolean;
   attachmentWords(principal: string, state: import("../../shared/attachment-delivery.ts").AttachmentDelivery): string;
   patchTask(botId: string, threadId: string, patch: { unread?: boolean }): void;
@@ -85,7 +88,8 @@ export interface InternalSessionsDeps {
   isActive(capability: InternalCapabilityView & { localVmTarget?: InternalSessionsVm }): boolean;
   requireActive(capability: InternalCapabilityView): void;
   computerHeld(botId: string): boolean;
-  commandVariables(botId: string, threadId: string): Record<string, string>;
+  /** `turn`: the calling turn's own identifier (its capability's). */
+  commandVariables(botId: string, threadId: string, turn: string): Record<string, string>;
   touchVmIdle(vm: InternalSessionsVm): void;
   containerRuntime(): Promise<string | undefined>;
   containerExec(
@@ -122,6 +126,7 @@ export interface InternalSessionsDeps {
   appendSkillRequestCard(args: {
     botId: string;
     threadId: string;
+    askedIn?: string;
     staged: {
       id: string;
       action: "create" | "update";

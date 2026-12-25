@@ -29,6 +29,8 @@ public enum People {
     public static func authorInitials(_ label: String) -> String {
         let parts = label.trimmingCharacters(in: .whitespacesAndNewlines)
             .split(whereSeparator: { " \t\n@._-".contains($0) })
+            // a part that opens with punctuation is no name: "Telegram · Eve" is TE
+            .filter { !($0.first?.isPunctuation ?? true) }
         let letters = parts.prefix(2).compactMap(\.first).map(String.init).joined()
         return letters.isEmpty ? "?" : letters.uppercased()
     }
@@ -107,6 +109,11 @@ public enum RoomAuthor: Hashable, Sendable {
     /// (`message.sender`). A line with no sender is the viewer's own: the
     /// operator's name for a member's session is not on the phone.
     public static func of(_ message: Message, viewer: RoomViewer, directory: OrgDirectory?) -> RoomAuthor {
+        // written outside: the name as it is, never the viewer nor a person
+        // of the directory
+        if message.isOutsideLine, let name = message.authorName {
+            return .person(key: "outside:\(name.lowercased())", name: name, initials: People.authorInitials(name), personId: nil)
+        }
         if message.role == .user {
             guard let sender = message.sender else { return .me }
             let id = People.norm(sender.id)
@@ -115,7 +122,7 @@ public enum RoomAuthor: Hashable, Sendable {
             let other = sender.name.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !other.isEmpty else { return .me }
             let person = id.isEmpty ? nil : directory?.person(id)
-            let local = People.emailLocalPart(other)
+            let local = message.via == "api" ? other : People.emailLocalPart(other)
             let name = person.map(People.displayName).flatMap { $0.isEmpty ? nil : $0 } ?? (local.isEmpty ? other : local)
             return .person(
                 key: "person:\(id.isEmpty ? other.lowercased() : id)",

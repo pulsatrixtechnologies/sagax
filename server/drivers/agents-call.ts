@@ -36,7 +36,7 @@ import { SETTINGS_TOOL_NAMES } from "./agents-settings-tools.ts";
 import { APPROVALS_TOOL_NAMES } from "./agents-approvals-tools.ts";
 import { callWaitTool, WAIT_TOOL_NAMES } from "./agents-wait-tools.ts";
 import { catalogProfileFromEnv, everyAgentToolName } from "./agents-catalog.ts";
-import { clientForTool, harnessClientFromEnv } from "./agents-client.ts";
+import { WaitsForPerson, clientForTool, harnessClientFromEnv } from "./agents-client.ts";
 import type { Json } from "./agents-client.ts";
 import type { ToolCallContext, ToolCallResult } from "./agents-call-types.ts";
 import { remoteSupportFromEnv } from "../remote-support/remote-support-local.ts";
@@ -234,9 +234,14 @@ export async function callTool(calledName: string, rawArgs: Json, base: ToolCall
     callChatPostTool,
     callExtrasTool,
   ];
-  for (const handler of familyHandlers) {
-    const result = await handler(name, args, context);
-    if (result) return result;
+  try {
+    for (const handler of familyHandlers) {
+      const result = await handler(name, args, context);
+      if (result) return result;
+    }
+  } catch (error) {
+    if (error instanceof WaitsForPerson) return { text: error.message };
+    throw error;
   }
 
   if (isOpenApiTool(name)) {

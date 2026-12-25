@@ -272,8 +272,15 @@ final class Session: ObservableObject {
     @Published private(set) var status: Status = .unpaired {
         didSet {
             if oldValue == .unauthorized || status == .unauthorized { watchPublisher.scheduleUpdate() }
+            // a session the server ended keeps no roster on this device
+            if status == .unauthorized, let id = connection?.id { removeRoster(of: id) }
         }
     }
+    /// Non-nil while the computer is not answering, with the advice for it
+    /// (empty when an attempt is still hanging). `status` flips back to
+    /// `.connecting` at each retry; this holds until a stream is live again.
+    @Published private(set) var unansweredReason: String?
+    var computerUnanswered: Bool { unansweredReason != nil && status != .live && status != .unauthorized }
     /// Transient, user-facing failures from an action they just took.
     @Published var actionError: String?
     /// Uploads outlive a ChatView and stay bound to the connection captured
@@ -406,7 +413,7 @@ final class Session: ObservableObject {
     /// The captures: the pinned card opens on this item (`-waiting-cards-item`).
     var previewPinnedAt: Int?
     /// `GET /voice/status` per bot, kept a minute (voiceModeStatus).
-    private var voiceStatusCache: [String: (status: VoiceModeStatus, at: Date)] = [:]
+    private var voiceStatusCache: [String: (status: VoiceModeStatus, choice: String?, at: Date)] = [:]
     /// Why the last voice status could not be read (voiceModeStatus).
     private(set) var voiceStatusError: String?
     /// The live client, for the Settings sheet's own reads and writes
@@ -510,7 +517,19 @@ final class Session: ObservableObject {
 
     /// The exact route the current client will use for a credential write.
     var phoneCredentialTransportIsProtected: Bool {
-        client?.connection.activeEndpoint?.protectsCredentials == true
+        client?.connection.dialsProtectedRoute == true
+    }
+
+    /// How completing this pairing for secret cards last ended (SecureEntry.swift).
+    @Published private(set) var secureEntryUpgrade: SecureEntryUpgrade = .running
+    private var secureEntryTask: Task<Void, Never>?
+
+    /// What a waiting secret card can offer on this phone now.
+    func secretCardEntry(_ secret: SecretRequestCardData) -> SecretCardEntry {
+        SecretCardEntry.of(
+            secret, connection: connection,
+            routeIsProtected: phoneCredentialTransportIsProtected, upgrade: secureEntryUpgrade
+        )
     }
 
     private struct AttachmentDraftKey: Hashable {
@@ -950,7 +969,7 @@ final class Session: ObservableObject {
             restorePending = true
             status = .offline(
                 (error as? KeychainError)?.isLocked == true
-                    ? "Unlock this device to reach your computer."
+                    ? String(localized: "Unlock this device to reach your computer.")
                     : error.localizedDescription
             )
             return
@@ -1151,6 +1170,7 @@ final class Session: ObservableObject {
             if let existing = existingRecord(for: stored) {
                 stored.id = existing.id
             }
+            await resolveNotificationAuthorization()
             try commitPairing(stored, token: paired.token)
             return
         }
@@ -1183,6 +1203,7 @@ final class Session: ObservableObject {
         if let existing = existingRecord(for: stored) {
             stored.id = existing.id
         }
+        await resolveNotificationAuthorization()
         try commitPairing(stored, token: paired.token, winner: winner)
     }
 
@@ -1272,7 +1293,7 @@ final class Session: ObservableObject {
         // sign-in sheet that started it, not to pairing.
         if url.scheme?.lowercased() == PluginSignIn.callbackScheme { return }
         guard let link = CompanionDeepLink.parse(url) else {
-            actionError = "That pairing invitation is not valid. Start pairing again on your computer."
+            actionError = String(localized: "That pairing invitation is not valid. Start pairing again on your computer.")
             return
         }
         switch link {
@@ -1567,12 +1588,12 @@ final class Session: ObservableObject {
             stored = try Keychain.token(for: id)
         } catch {
             actionError = (error as? KeychainError)?.isLocked == true
-                ? "Unlock this device, then try switching computers again."
+                ? String(localized: "Unlock this device, then try switching computers again.")
                 : error.localizedDescription
             return
         }
         guard let stored else {
-            actionError = "This saved connection is no longer available on this device. Remove it and pair again."
+            actionError = String(localized: "This saved connection is no longer available on this device. Remove it and pair again.")
             return
         }
 
@@ -1591,7 +1612,7 @@ final class Session: ObservableObject {
             sendBadge(state.unreadCount)
         }
         connect()
-        log.info("switched accounts in \(Int(Date().timeIntervalSince(started) * 1000), privacy: .public) ms (\(parked == nil ? "first visit" : "its last state shown", privacy: .public))")
+        log.info("switched accounts in \(Int(Date().timeIntervalSince(started) * 1000), privacy: .public) ms (\(parked == nil ? String(localized: "first visit") : String(localized: "its last state shown"), privacy: .public))")
     }
 
     // MARK: - Each account's last state
@@ -1645,6 +1666,7 @@ final class Session: ObservableObject {
         if !wasActive { resetAvatarCache() }
         preparedPhoneCredentials = preparedPhoneCredentials.filter { $0.value.connectionID != id }
         Keychain.remove(id)
+        removeRoster(of: id)
         BrandMascotCache.forget(id)
         AccountPhotoStore.shared.forget(id)
         AccountNameStore.shared.forget(id)
@@ -1738,6 +1760,8 @@ final class Session: ObservableObject {
         cancelAuthRecovery()
         sessionEndCode = nil
         status = .connecting
+        unansweredReason = nil
+        restoreRoster(of: saved.id, token: stored)
     }
 
     /// `keepingAvatars`: a switch between accounts keeps each account's
@@ -1760,6 +1784,7 @@ final class Session: ObservableObject {
         client = nil
         token = nil
         state = CompanionState()
+        unansweredReason = nil
         ScreenStore.shared.clear()
         HandoffQuestions.shared.clear()
         if keepingAvatars { cancelAvatarFetches() } else { resetAvatarCache() }
@@ -1784,6 +1809,45 @@ final class Session: ObservableObject {
         connection = updated
         connections = registry.connections
         persistRegistry()
+    }
+
+    // MARK: - The roster kept for a launch offline (#10205)
+
+    private static let rosterQueue = DispatchQueue(label: "sagax.roster-cache", qos: .utility)
+    private static var rosterDirectory: URL {
+        URL.applicationSupportDirectory.appending(path: "RosterCache", directoryHint: .isDirectory)
+    }
+
+    /// The demo and the screenshot harness keep nothing.
+    private var keepsRoster: Bool {
+        #if DEBUG
+        if ParityLaunch.current != nil { return false }
+        #endif
+        return !isDemo
+    }
+
+    /// Only a hydrated state is written (`cursor` set), never a restored one.
+    private func saveRoster() {
+        guard keepsRoster, state.cursor != nil, status != .unauthorized,
+              let id = connection?.id, let token else { return }
+        let snapshot = state
+        let directory = Self.rosterDirectory
+        Self.rosterQueue.async {
+            try? RosterCache(state: snapshot, token: token).write(connectionID: id, in: directory)
+        }
+    }
+
+    private func restoreRoster(of id: String, token: String) {
+        guard keepsRoster, state.bots.isEmpty else { return }
+        let directory = Self.rosterDirectory
+        // after any write still queued for this connection
+        let kept = Self.rosterQueue.sync { RosterCache.read(connectionID: id, token: token, in: directory) }
+        if let kept { state = kept.state() }
+    }
+
+    private func removeRoster(of id: String) {
+        let directory = Self.rosterDirectory
+        Self.rosterQueue.async { RosterCache.remove(connectionID: id, in: directory) }
     }
 
     // MARK: - Lifecycle
@@ -1878,7 +1942,9 @@ final class Session: ObservableObject {
         // Nothing follows the bots any more: say so (the Live Activities
         // mark their cards stale on it), and the return reads "Connecting…"
         // rather than a live status that is not true.
+        saveRoster()
         if status == .live { status = .connecting }
+        unansweredReason = nil
         endpointRefreshTask?.cancel()
         endpointRefreshTask = nil
         endLinger()
@@ -1886,6 +1952,9 @@ final class Session: ObservableObject {
 
     private func resetCredentialEntry() {
         credentialEntryResetGeneration &+= 1
+        secureEntryTask?.cancel()
+        secureEntryTask = nil
+        if secureEntryUpgrade != .running { secureEntryUpgrade = .running }
     }
 
     private var lingerTask: UIBackgroundTaskIdentifier = .invalid
@@ -1898,6 +1967,7 @@ final class Session: ObservableObject {
     /// the cursor is written down at a known point.
     func linger() {
         if isDemo { return }
+        saveRoster()
         guard streamTask != nil, lingerTask == .invalid else { disconnect(); return }
         // A previous request can leave a sleeper behind when iOS refuses the
         // background assertion. Never let it outlive the assertion it belongs
@@ -1932,6 +2002,16 @@ final class Session: ObservableObject {
         while !Task.isCancelled {
             guard let client else { return }
             status = .connecting
+            // A computer that neither answers nor refuses (asleep, off the
+            // network) says nothing for a minute and more: say it for it.
+            let watchdog = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(Int(ConnectionNoticeMachine.blipMs)))
+                guard !Task.isCancelled, let self, self.streamGeneration == generation,
+                      self.status == .connecting else { return }
+                if self.unansweredReason == nil { self.unansweredReason = "" }
+                ConnectionNoticeCenter.shared.streamDisconnected()
+            }
+            defer { watchdog.cancel() }
             // A server connection first checks it is still the same server.
             // The descriptor is public, so this spends no credential; a
             // changed environment id (the address now belongs to another
@@ -1962,6 +2042,7 @@ final class Session: ObservableObject {
                     reconnectDelay = 0
 
                     if case let .hello(cursor, resumed) = frame.frame {
+                        watchdog.cancel()
                         log.info("stream live, resumed=\(resumed, privacy: .public)")
                         // false means the server could not replay the gap —
                         // the one case that costs a full hydrate. Commit the
@@ -1975,6 +2056,8 @@ final class Session: ObservableObject {
                             state.resetCursor(cursor)
                         }
                         status = .live
+                        unansweredReason = nil
+                        saveRoster()
                         ConnectionNoticeCenter.shared.streamConnected()
                         resumeNativeAttachmentTransfers(using: client)
                         // this server pushes to the phone while the app is closed
@@ -2075,7 +2158,7 @@ final class Session: ObservableObject {
                 }
                 // the stream ended without an error — the harness went away
                 log.notice("stream ended without an error")
-                status = .offline("Lost the connection.")
+                status = .offline(String(localized: "Lost the connection."))
                 ConnectionNoticeCenter.shared.streamDisconnected()
             } catch let error as APIError where error.isUnauthorized {
                 // A 401 is not a sign-out by itself (a server restart, a
@@ -2107,7 +2190,10 @@ final class Session: ObservableObject {
                     return
                 }
                 log.error("stream failed: \(error.localizedDescription, privacy: .public)")
-                status = .offline(failureMessage(for: error))
+                let reason = failureMessage(for: error)
+                status = .offline(reason)
+                // a deploy restart at the edge stays the calm "Reconnecting…"
+                if reason != String(localized: "Reconnecting…") { unansweredReason = reason }
                 ConnectionNoticeCenter.shared.streamDisconnected()
             }
 
@@ -2206,7 +2292,7 @@ final class Session: ObservableObject {
         endpointRefreshTask?.cancel()
         endpointRefreshTask = Task { [weak self] in
             do {
-                let metadata = try await sourceClient.connectionMetadata()
+                let (metadata, insideTailnet) = try await sourceClient.connectionMetadata()
                 try Task.checkCancellation()
                 guard let self,
                       self.connection?.id == connectionID,
@@ -2215,6 +2301,7 @@ final class Session: ObservableObject {
                 else { return }
 
                 updated.reconcile(metadata)
+                if let entry = metadata.secureEntry { updated.adopt(entry, insideTailnet: insideTailnet) }
                 self.persistActiveConnection(updated)
 
                 // Keep the currently live route first until this stream ends.
@@ -2231,6 +2318,41 @@ final class Session: ObservableObject {
             } catch {
                 log.debug("endpoint refresh unavailable: \(error.localizedDescription, privacy: .public)")
             }
+        }
+    }
+
+    /// A secret card is on screen and this pairing has no credential key: ask
+    /// the computer for it over its Tailscale address, the route in use first,
+    /// then any other one the person agreed to. Nothing to scan, nothing to
+    /// confirm. One try at a time; coming back to the card tries again.
+    func completeSecureEntry() {
+        guard !isDemo, let connection, !connection.pairedWithServer, !connection.hasSecureEntry,
+              let token, status == .live, secureEntryTask == nil
+        else { return }
+        let connectionID = connection.id
+        let live = client?.connection.activeEndpoint?.url
+        let all = connection.secureEntryRoutes
+        let routes = all.filter { $0.url == live } + all.filter { $0.url != live }
+        guard !routes.isEmpty else {
+            secureEntryUpgrade = .untrustedRoute
+            return
+        }
+        secureEntryUpgrade = .running
+        secureEntryTask = Task { [weak self] in
+            var outcome = SecureEntryUpgrade.untrustedRoute
+            for route in routes {
+                let asking = CompanionClient(connection: connection.dialing(route), token: token, requestTimeout: 8)
+                guard let answer = try? await asking.connectionMetadata(), answer.insideTailnet else { continue }
+                guard let entry = answer.metadata.secureEntry else { outcome = .notOffered; continue }
+                guard let self, !Task.isCancelled, self.connection?.id == connectionID, var updated = self.connection else { break }
+                updated.adopt(entry, insideTailnet: true)
+                self.persistActiveConnection(updated)
+                break
+            }
+            // Cancelled: the connection changed, and its own try owns the state.
+            guard let self, !Task.isCancelled else { return }
+            self.secureEntryTask = nil
+            self.secureEntryUpgrade = outcome
         }
     }
 
@@ -2356,7 +2478,7 @@ final class Session: ObservableObject {
             try AttachmentPolicy.validate(attachments, sharedHost: surfaceGate.organization)
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty || !attachments.isEmpty else {
-                actionError = "Write a message or attach a file first."
+                actionError = String(localized: "Write a message or attach a file first.")
                 return false
             }
 
@@ -2365,7 +2487,7 @@ final class Session: ObservableObject {
                 do {
                     capable = try await client.imageCapableInstanceIDs()
                 } catch APIError.status(code: 404, message: _) {
-                    actionError = "Update Sagax on this computer before sending images."
+                    actionError = String(localized: "Update Sagax on this computer before sending images.")
                     return false
                 }
                 guard imageSupported(by: chat, capableInstances: capable) else {
@@ -2579,9 +2701,9 @@ final class Session: ObservableObject {
     private func imageCompatibilityMessage(for chat: Chat) -> String {
         switch chat {
         case let .bot(bot):
-            return "\(bot.name)'s current model doesn't support images. Choose another model or remove the image."
+            return String(localized: "\(bot.name)'s current model doesn't support images. Choose another model or remove the image.")
         case .room:
-            return "Every bot that may answer in this channel must use a model that supports images."
+            return String(localized: "Every bot that may answer in this channel must use a model that supports images.")
         }
     }
 
@@ -2777,9 +2899,10 @@ final class Session: ObservableObject {
     }
 
     /// #3465: false when a proactive proposal's answer did not reach the
-    /// server, so the card can come back for another try.
+    /// server, so the card can come back for another try. `shown`: the
+    /// card's `wholeText`, from a place that drew all of its text.
     @discardableResult
-    func answer(chat: Chat, card: OptionCard, choice: String, rememberingPermission: Bool = true, watchSwitches: [String: Bool] = [:]) async -> Bool {
+    func answer(chat: Chat, card: OptionCard, choice: String, rememberingPermission: Bool = true, watchSwitches: [String: Bool] = [:], shown: Int? = nil) async -> Bool {
         // 2026-10-30: a proactive proposal answers on its own route
         if let proposal = card.proactiveProposal {
             guard case let .bot(bot) = chat else { return false }
@@ -2805,7 +2928,8 @@ final class Session: ObservableObject {
             requestId: requestId,
             choice: choice,
             isPermission: card.isPermission,
-            reviewedSha256: card.skillRequest?.reviewedSha256
+            reviewedSha256: card.skillRequest?.reviewedSha256,
+            shown: shown
         )
         return true
     }
@@ -2827,7 +2951,7 @@ final class Session: ObservableObject {
               let target = secret.target,
               let requestKey = secret.requestKey
         else { throw PhoneSecretError.unavailable }
-        guard client.connection.activeEndpoint?.protectsCredentials == true else {
+        guard client.connection.dialsProtectedRoute else {
             throw PhoneSecretError.insecureTransport
         }
 
@@ -2938,6 +3062,30 @@ final class Session: ObservableObject {
         ].joined(separator: "\u{0}")
     }
 
+    /// On a phone paired with a server itself: the requests that save the
+    /// value there, built before anything is sent so the card can clear its
+    /// field at once.
+    func prepareServerSecret(
+        _ value: String, chat: Chat, message: Message, secret: SecretRequestCardData
+    ) throws -> [URLRequest] {
+        guard let client else { throw APIError.transport("This computer is offline.") }
+        guard secretCardEntry(secret) == .server, let target = secret.target else { throw PhoneSecretError.insecureTransport }
+        return try client.secretCardSaveRequests(
+            botId: credentialBotID(chat: chat, message: message), messageId: message.id,
+            threadId: chat.threadId, target: target, value: value
+        )
+    }
+
+    func saveServerSecret(_ requests: [URLRequest]) async throws {
+        guard let client else { throw APIError.transport("This computer is offline.") }
+        do {
+            try await client.saveSecretCard(requests)
+        } catch let error as APIError where error.isUnauthorized {
+            handleUnauthorized()
+            throw error
+        }
+    }
+
     /// Send one already-sealed operation. A retry deliberately reuses the
     /// same HPKE envelope; the desktop derives its idempotency key from these
     /// bytes, so a lost response cannot cause a second provider save.
@@ -2950,7 +3098,7 @@ final class Session: ObservableObject {
               let publicKey = connection.secretPublicKey,
               (try? PhoneSecretCrypto.publicKeyId(publicKey)) == prepared.envelope.keyId
         else { throw PhoneSecretError.unavailable }
-        guard client.connection.activeEndpoint?.protectsCredentials == true else {
+        guard client.connection.dialsProtectedRoute else {
             throw PhoneSecretError.insecureTransport
         }
 
@@ -2975,13 +3123,14 @@ final class Session: ObservableObject {
         requestId: String,
         choice: String,
         isPermission: Bool,
-        reviewedSha256: String? = nil
+        reviewedSha256: String? = nil,
+        shown: Int? = nil
     ) async -> Bool {
         // A Live Activity button can wake the app before the saved pairing
         // is restored: restore it rather than drop the answer silently.
         if client == nil, restorePending { restore() }
         guard client != nil else {
-            actionError = "Unlock iPhone, then answer again."
+            actionError = String(localized: "Unlock iPhone, then answer again.")
             return false
         }
         var accepted = false
@@ -2994,7 +3143,8 @@ final class Session: ObservableObject {
                     threadId: threadId,
                     requestId: requestId,
                     behavior: behavior,
-                    reviewedSha256: behavior == "allow" ? reviewedSha256 : nil
+                    reviewedSha256: behavior == "allow" ? reviewedSha256 : nil,
+                    shown: behavior == "allow" ? shown : nil
                 )
             } else {
                 try await $0.respond(threadId: threadId, requestId: requestId, behavior: "answer", message: choice)
@@ -3344,10 +3494,9 @@ final class Session: ObservableObject {
         try? await client?.image(threadId: threadId, messageId: messageId)
     }
 
+    /// The address of something on the person's own server, never on another.
     func absoluteAPIURL(path: String) -> URL? {
-        guard let base = client?.connection.baseURL else { return nil }
-        let normalized = path.hasPrefix("/") ? path : "/\(path)"
-        return URL(string: normalized, relativeTo: base)?.absoluteURL
+        client?.connection.baseURL.flatMap { ServerAddress.url(path: path, base: $0) }
     }
 
     // claude.ai artifact cards (#2018): the person's own session, never another account.
@@ -3849,10 +3998,14 @@ final class Session: ObservableObject {
     /// when the server could not be asked (`voiceStatusError` says why).
     func voiceModeStatus(botId: String) async -> VoiceModeStatus? {
         guard let client, !isDemo else { return nil }
-        if let cached = voiceStatusCache[botId], Date().timeIntervalSince(cached.at) < 60 { return cached.status }
+        // the answer is about the choice it was asked with: a new one asks again
+        let choice = { UserDefaults.standard.string(forKey: VoiceModeSettings.storageKey).flatMap { $0.isEmpty ? nil : $0 } }
+        if let cached = voiceStatusCache[botId], cached.choice == choice(), Date().timeIntervalSince(cached.at) < 60 { return cached.status }
+        await VoicePreferenceSync.reconcile(client)
+        let asked = choice()
         do {
-            let status = try await client.voiceModeStatus(botId: botId)
-            voiceStatusCache[botId] = (status, Date())
+            let status = try await client.voiceModeStatus(botId: botId, settings: asked.map { VoiceModeSettings.decode($0) })
+            voiceStatusCache[botId] = (status, asked, Date())
             voiceStatusError = nil
             return status
         } catch {
@@ -3935,7 +4088,7 @@ final class Session: ObservableObject {
 
     func previewVoice(_ voiceId: String, for bot: Bot) async -> Data? {
         guard let client else { return nil }
-        do { return try await client.previewVoice(text: "Hello, I'm \(bot.name).", voiceId: voiceId) }
+        do { return try await client.previewVoice(text: String(localized: "Hello, I'm \(bot.name)."), voiceId: voiceId) }
         catch { actionError = error.localizedDescription; return nil }
     }
 
@@ -4398,7 +4551,7 @@ final class Session: ObservableObject {
                 pendingNotification = target
                 connect()
             } else {
-                actionError = "Pair this device with your computer to open that task."
+                actionError = String(localized: "Pair this device with your computer to open that task.")
             }
             return
         }
@@ -4492,7 +4645,7 @@ final class Session: ObservableObject {
     func openThread(_ ref: ThreadRef, shownBotId: String?) async -> String? {
         guard !Task.isCancelled else { return nil }
         guard let client else {
-            actionError = "Pair this device with your computer to open that thread."
+            actionError = String(localized: "Pair this device with your computer to open that thread.")
             return nil
         }
         let generation = streamGeneration
@@ -4527,7 +4680,7 @@ final class Session: ObservableObject {
                     // The thread may be gone (deleted since the chip was
                     // written). The bot's current thread, and a word about
                     // it, beats a dead tap.
-                    actionError = "That thread is no longer on your computer."
+                    actionError = String(localized: "That thread is no longer on your computer.")
                 }
             }
             guard requestIsCurrent() else { return nil }
@@ -4689,6 +4842,12 @@ final class Session: ObservableObject {
         }
     }
 
+    /// The first pairing asks about notifications right after it, so iOS's
+    /// answer must be known by then, not in the middle of later use.
+    private func resolveNotificationAuthorization() async {
+        if !notificationAuthorizationResolved { await refreshNotificationAuthorization() }
+    }
+
     func refreshNotificationAuthorization() async {
         notificationAuthorization = await NotificationCoordinator.shared.authorizationStatus()
         notificationAuthorizationResolved = true
@@ -4708,12 +4867,12 @@ final class Session: ObservableObject {
 
     var notificationStatusText: String {
         switch notificationAuthorization {
-        case .authorized: return "On"
-        case .provisional: return "Quietly on"
-        case .ephemeral: return "Temporarily on"
-        case .denied: return "Off in Settings"
-        case .notDetermined: return "Not enabled"
-        @unknown default: return "Unknown"
+        case .authorized: return String(localized: "On")
+        case .provisional: return String(localized: "Quietly on")
+        case .ephemeral: return String(localized: "Temporarily on")
+        case .denied: return String(localized: "Off in Settings")
+        case .notDetermined: return String(localized: "Not enabled")
+        @unknown default: return String(localized: "Unknown")
         }
     }
 

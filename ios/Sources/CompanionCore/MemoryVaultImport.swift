@@ -941,18 +941,18 @@ public enum VaultReadError: Error, Equatable, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .notAZip: "This is not a zip file."
-        case .zip64: "ZIP64 archives are not read here."
-        case .encrypted: "Encrypted zips are not read here."
-        case .unsupportedCompression: "The zip uses a compression this import does not read."
-        case .tooManyFiles(let n): "The zip holds more than \(n) files."
-        case .damagedDirectory: "The zip's directory is damaged."
-        case .damagedEntry: "The zip's entries are damaged."
-        case .duplicate: "The zip holds the same file twice."
-        case .tooLarge(let path): "\(path) is too large."
-        case .sizeMismatch: "A file in the zip is not the size it says."
-        case .notInVault(let path): "\(path) is not in the vault."
-        case .unreadable: "This folder could not be read."
+        case .notAZip: String(localized: "This is not a zip file.")
+        case .zip64: String(localized: "ZIP64 archives are not read here.")
+        case .encrypted: String(localized: "Encrypted zips are not read here.")
+        case .unsupportedCompression: String(localized: "The zip uses a compression this import does not read.")
+        case .tooManyFiles(let n): String(localized: "The zip holds more than \(n) files.")
+        case .damagedDirectory: String(localized: "The zip's directory is damaged.")
+        case .damagedEntry: String(localized: "The zip's entries are damaged.")
+        case .duplicate: String(localized: "The zip holds the same file twice.")
+        case .tooLarge(let path): String(localized: "\(path) is too large.")
+        case .sizeMismatch: String(localized: "A file in the zip is not the size it says.")
+        case .notInVault(let path): String(localized: "\(path) is not in the vault.")
+        case .unreadable: String(localized: "This folder could not be read.")
         }
     }
 }

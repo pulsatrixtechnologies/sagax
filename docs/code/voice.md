@@ -242,9 +242,22 @@ waits for its mockups (D-20261212-122). Tests: `shared/voice-mode.test.ts`,
 `server/voice/voice-mode.test.ts`, `server/voice/phone-call-voice.test.ts`,
 `src/components/voice-mode/VoiceModeCallButton.test.ts`.
 
-Choosing a different provider for live calls is deferred to #5742 and #5992
-(D-20261130-012). The call surfaces on iPhone and iPad can read the same contract as the
-desktop. `GET /api/voice/status` reports the person's choices.
+A call runs on the provider the person chose, on every app (D-20261130-012).
+One rule decides, `voiceCallRoute` in `shared/voice-call-route.ts`: the web
+and the desktop apply it to their own settings (`callVoiceRoute`), and the
+bot's status answers it as `call` (with `chosen`, what was picked) for the
+iPhone, the iPad and the car, which keep no rule of their own (#10208). A
+native call on a source uploads each turn (`POST /voice/transcribe`) and
+speaks the bot's reply a sentence at a time (`POST /voice/stream`), both with
+`localCall`; the source going away moves the call to the realtime voice with
+a notice that names the source, and a `refused` frame with `backupTakes`
+moves it to the backup. The choice reaches the phone through
+`VoicePreferenceSync.swift`: the person's record on an organization server,
+`/api/me/appearance` on a personal computer (the desktop keeps
+`omb.voiceMode.v1` there beside its look). Tests:
+`CallVoiceRouteTests.swift`, `CallVoiceProviderUITests.swift` with
+`PARITY_VOICE=1` (`ios/parity/voice-lab.mjs`).
+`GET /api/voice/status` reports the person's choices.
 `GET /api/bots/<id>/voice/status` applies that person's bot override. The
 `providers.tts` and `providers.stt` lists contain the connections offered for
 each role. Named servers expose their display name through `providers.labels`.
@@ -301,7 +314,7 @@ back (`place_phone_call` mode `conversation`). Spec: section 10 of
   call, Perspicax refuses `no_realtime_voice` before dialing with the reason
   in words (`sidecar_state` off, not_live or out_of_credits, and what fixes
   it), which the bot is given as it is said. Tests:
-  `server/outbound/outbound-calls.test.ts`.
+  `business/server/outbound/outbound-calls.test.ts`.
 - Before dialing, the call card explains an organization exclusion or a
   recipient's request to stop. A line preview that rules out voicemail
   replaces the message preview with a warning. Failed placements and failed
@@ -317,7 +330,7 @@ back (`place_phone_call` mode `conversation`). Spec: section 10 of
   do-not-call list. A dry run and the harness's own call go as they are.
   `voice_sms` is a text like a Twilio Messages create
   (`shared/outbound.ts`): the same card and allowed recipients. Tests:
-  `business/server/outbound/voice-call-redirect-parity.test.ts`.
+  `business/server/outbound/outbound-voice-call-parity.test.ts`.
 
 ## A phone call speaks with its bot's own voice: the audio bridge (2026-12-13)
 
@@ -345,6 +358,10 @@ back (`place_phone_call` mode `conversation`). Spec: section 10 of
   bridge, and the socket decides anyway. The ticket names one person; the
   socket acts as that person, on a bot the app's own `target` check lets
   them use.
+- The socket takes a proven caller only: its `start` says how the line
+  recognized the person (`identifiedBy`, `docs/code/reach.md`); without a
+  proof it answers `caller_unproven` and the line goes on with its own voice,
+  whose requests are confined.
 - The socket is answered in time: a `ready` or a refusal within
   `ANSWER_MS` of its `start`, under the wait of the service that owns the
   line. A voice slow to show (sources that do not list, a greeting that

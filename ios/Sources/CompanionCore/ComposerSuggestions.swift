@@ -221,9 +221,11 @@ public enum ThreadRefs {
         let threadId = String(components.path.dropFirst())
         guard !threadId.isEmpty, !threadId.contains("/"), threadId.count <= 256 else { return nil }
         let items = components.queryItems ?? []
-        guard items.allSatisfy({ $0.name == "bot" }), items.count <= 1 else { return nil }
-        if let bot = items.first {
-            guard let value = bot.value, !value.isEmpty else { return nil }
+        guard items.allSatisfy({ ($0.name == "bot" || $0.name == "server") && $0.value?.isEmpty == false }),
+              Set(items.map(\.name)).count == items.count
+        else { return nil }
+        if let bot = items.first(where: { $0.name == "bot" }) {
+            guard let value = bot.value else { return nil }
             return (threadId, value)
         }
         return (threadId, nil)

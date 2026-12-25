@@ -13,6 +13,7 @@ function revokeInternalCapabilityGeneration(threadId: string, generation: string
   if (host.standInRoots.delete(generation)) host.coordinator.endTurn(generation, { ok: true, text: "" });
   host.endForeignTurns(threadId, generation);
   if (host.guestDrivenTurns.get(threadId) === generation) host.guestDrivenTurns.delete(threadId);
+  if (host.unprovenTurns?.get(threadId)?.generation === generation) host.unprovenTurns.delete(threadId);
   for (const [token, capability] of host.internalCapabilities) {
     if (capability.threadId === threadId && capability.generation === generation) {
       host.internalCapabilities.delete(token);

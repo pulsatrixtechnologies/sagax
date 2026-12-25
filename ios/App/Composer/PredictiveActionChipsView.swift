@@ -1,4 +1,5 @@
 import SwiftUI
+import CompanionCore
 
 public struct ActionChipItem: Identifiable {
     /// A stable id, not a fresh UUID per instance: the row is rebuilt from
@@ -19,6 +20,9 @@ public struct ActionChipItem: Identifiable {
 
 public struct PredictiveActionChipsView: View {
     @Environment(\.themePalette) var themePalette
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// The message field's own scale: the chips sit on it.
+    private var typeScale: CGFloat { ChatTextScale.of(typeSize, most: 1.8) }
     public let chips: [ActionChipItem]
     public let accentColor: Color
     public let onSelectChip: (ActionChipItem) -> Void
@@ -29,12 +33,11 @@ public struct PredictiveActionChipsView: View {
     public var edgeInset: CGFloat = 14
 
     
-    public static let defaultChips: [ActionChipItem] = [
-        ActionChipItem(title: "Show diff", icon: "arrow.triangle.pull", prompt: "Show latest git diff"),
-        ActionChipItem(title: "Run tests", icon: "checkmark.seal", prompt: "Run all automated tests"),
-        ActionChipItem(title: "Explain steps", icon: "text.bubble", prompt: "Explain the changes in detail"),
-        ActionChipItem(title: "What's next?", icon: "sparkles", prompt: "What should we do next?")
-    ]
+    public static var defaultChips: [ActionChipItem] {
+        QuickReply.defaults.map(\.localized).map {
+            ActionChipItem(id: $0.id, title: $0.title, icon: $0.icon, prompt: $0.prompt)
+        }
+    }
     
     public init(
         chips: [ActionChipItem] = PredictiveActionChipsView.defaultChips,
@@ -50,7 +53,7 @@ public struct PredictiveActionChipsView: View {
     
     public var body: some View {
         
-        ScrollView(.horizontal, showsIndicators: false) {
+        OverflowScroll {
             HStack(spacing: 6) {
                 ForEach(chips) { chip in
                     Button {
@@ -59,11 +62,11 @@ public struct PredictiveActionChipsView: View {
                     } label: {
                         HStack(spacing: 4) {
                             Image(systemName: chip.icon)
-                                .font(.system(size: 10, weight: .bold))
+                                .font(.system(size: 10 * typeScale, weight: .bold))
                                 .foregroundColor(accentColor)
                             
                             Text(chip.title)
-                                .font(.caption2.weight(.semibold))
+                                .font(Theme.font(11 * typeScale, .semibold))
                                 .foregroundColor(Theme.textPrimary)
                         }
                         .padding(.horizontal, 9)

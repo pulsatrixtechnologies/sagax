@@ -11,6 +11,7 @@
 // say what the session holds, the turn replays as it would without records.
 
 import type { WireMessage as Message } from "../../shared/wire.ts";
+import { historyLine } from "../../shared/outside-line.ts";
 import type { RuntimeEvent } from "../contracts.ts";
 
 /** One active-branch message as a provider would read it. */
@@ -133,7 +134,10 @@ export function renderUnseen(unseen: readonly UnseenMessage[]): { block: string;
       "",
       ...(deferred > 0 ? [`(${deferred} older unseen message${deferred === 1 ? " is" : "s are"} not shown in this turn.)`, ""] : []),
       ...(earlier > 0 ? [`(The first ${earlier === 1 ? "message is" : `${earlier} messages are`} older than messages you have already seen.)`, ""] : []),
-      ...shown.map((m) => `${m.role === "user" ? "User" : "Assistant"}${m.spoken ? " (said on the phone call)" : ""}${m.steered ? " (sent while an earlier turn was running; you may already have it)" : ""}: ${m.text}`),
+      ...shown.map((m) => {
+        const how = `${m.spoken ? " (said on the phone call)" : ""}${m.steered ? " (sent while an earlier turn was running; you may already have it)" : ""}`;
+        return historyLine(m, `User${how}`, `Assistant${how}`);
+      }),
     ].join("\n");
   };
   let taken = 0;

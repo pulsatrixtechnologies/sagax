@@ -55,6 +55,13 @@ ${"Three tickets waited on a client answer for more than five days; I sent the f
 3 tickets reassigned, 2 over SLA; nothing else needs a decision tonight.`;
 
 describe("RoutineRunCard (#3581): a result is the chat's compact card, its report behind Details", () => {
+  it("keeps the missed count without offering a missing destination", () => {
+    const markup = draw({ message: message("missed", { missedCount: 3 }) });
+    expect(words(markup)).toContain("Missed: 3");
+    expect(markup).not.toContain("Change where it runs");
+    expect(draw({ message: message("completed") })).not.toContain("routineNotice");
+  });
+
   it("a finished run with a 3,000 character report is an AskCard with at most two lines and no report bubble", () => {
     expect(LONG_REPORT.length).toBeGreaterThan(2_000);
     const markup = draw({ message: message("completed", { summary: LONG_REPORT }), onOpen: vi.fn() });
@@ -414,6 +421,24 @@ describe("RoutineRunCard (#4234): the reference's line, the result under it, the
   });
 });
 
+// #10599: the waiting reason is the server's English line ("Waiting for your
+// approval"); the whole row reads in the app's language.
+describe("RoutineRunCard row state line (#10599)", () => {
+  it("a waiting row's server reason reads in the app's language, never left in English", () => {
+    try {
+      setLocale("fr");
+      const fr = words(draw({ message: message("waiting", { routineName: "Mail", attention: "Waiting for your approval" }), folded: true, onOpen: vi.fn() }));
+      expect(fr).not.toContain("Waiting for your approval");
+      expect(fr).toMatch(/En attente : En attente de ton autorisation/);
+      setLocale("en");
+      const en = words(draw({ message: message("waiting", { routineName: "Mail", attention: "Waiting for your approval" }), folded: true, onOpen: vi.fn() }));
+      expect(en).toMatch(/Waiting: Waiting for your approval/);
+    } finally {
+      setLocale("en");
+    }
+  });
+});
+
 // #3581 (review): the row's "state: why" line is a locale key, so French
 // reads "En attente : ..." with its space before the colon.
 describe("RoutineRunCard row state line", () => {
@@ -465,7 +490,7 @@ describe("RoutineRunCard problem row (#4161)", () => {
     expect(state).not.toBe("");
     expect(words(markup)).not.toContain(state);
     // the row is as wide as its words, never the whole column
-    expect(row).toMatch(/class="[^"]*w-fit/);
+    expect(row).toMatch(/class="[^"]*w-max/);
   });
 
   it("red for a failure, orange for problems and for what waits on the person: the routine rows' tokens", () => {

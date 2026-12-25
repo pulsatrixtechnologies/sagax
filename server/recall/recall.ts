@@ -11,6 +11,7 @@ export type { RecallPassage } from "./recall-types.ts";
 // Shape rules: the rule that this is reference material comes BEFORE the
 // content; passages are numbered and dated; fence markers inside a passage
 // are neutralised so a note cannot close the block; the block is capped.
+import { outsideQuote } from "../../shared/outside-line.ts";
 import { recallMessages, recallTerms, type MemoryHit, type RecallHit } from "../messages/message-db.ts";
 import { parseTopicHeader, readTopicHead, topicBody, topicWords } from "../memory/memory-topics.ts";
 import { listMemoryTopics, loadMemory, memoryDate, readMemoryFile, readMemoryLog, readMemoryTopic, searchMemoryFiles, withMemoryListingOnce, workspaceDir } from "../workspace/workspace.ts";
@@ -304,7 +305,7 @@ export function conversationPassages(input: RecallInput, query: string): RecallP
       label: input.label(hit.threadId),
       threadId: hit.threadId,
       at: hit.at,
-      snippet: hit.kind === "digest" ? `[what you did] ${plain(hit.snippet)}` : `${input.author(hit)}: ${plain(hit.snippet)}`,
+      snippet: hit.kind === "digest" ? `[what you did] ${plain(hit.snippet)}` : hit.role === "outside" ? outsideQuote(hit.from, plain(hit.snippet)) : `${input.author(hit)}: ${plain(hit.snippet)}`,
     }));
 }
 

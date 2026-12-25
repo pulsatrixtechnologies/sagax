@@ -296,7 +296,7 @@ function world(options: {
       if (patch.name !== undefined) routine.name = patch.name;
       if (patch.instructions !== undefined) routine.instructions = patch.instructions;
       if (patch.requiresComputer !== undefined) (routine as Record<string, unknown>).requiresComputer = patch.requiresComputer;
-      return { routine: { ...routine } };
+      return { routine: { ...routine }, ...(patch.name === "told" ? { message: "the line" } : {}) };
     },
     async deleteAgent(caller, agentId, mode) {
       if (caller.admin !== true && owners.get(agentId) !== key(caller)) return { status: 403, code: "forbidden_owner", message: "Only this agent's owner or an organization admin can delete it." };
@@ -318,7 +318,7 @@ function world(options: {
       const id = `r-${++ids}`;
       routines.set(id, { id, name: input.name, enabled: input.enabled ?? true, instructions: input.instructions, owner: key(caller) });
       routineCreates.push({ agentId, input: { ...input } });
-      return { routine: { id, name: input.name, botId: agentId } };
+      return { routine: { id, name: input.name, botId: agentId }, ...(input.name === "told" ? { message: "the line" } : {}) };
     },
     async deleteRoutine(caller, routineId) {
       const routine = routines.get(routineId);
@@ -1629,6 +1629,31 @@ describe("send_prompt / await_turn", () => {
     expect(JSON.stringify(stranger.body)).not.toContain("t-old");
   });
 
+  // #9826: an application that was not given agents.read
+  it("a caller held to its own handles waits on what it sent and on nothing else, expired or not", async () => {
+    const w = world();
+    const sender: AgentCaller = { ...person("pr_1"), application: "app-1", ownHandlesOnly: true };
+    const user = w.add("t-person", { role: "user", kind: "text", text: "private question" });
+    w.add("t-person", { role: "bot", kind: "text", text: "private answer" });
+    w.threads.set("t-person", { agentId: "bot-a", owner: "person:pr_1", title: "Person", hidden: false });
+    w.state.set("t-person", "idle");
+    const handle = (c: string, i: number, a = "bot-a") => signHandle(SECRET, { a, t: "t-person", m: user.id, i, c });
+    const old = user.at - HANDLE_TTL_MS - 60_000;
+    for (const other of ["person:pr_1", "person:pr_1#app-2"]) {
+      for (const given of [handle(other, user.at), handle(other, old), handle(other, user.at, "bot-b")]) {
+        const r = await w.api.call(sender, "await_turn", { agent_id: "bot-a", handle: given, timeout_ms: 0 });
+        expect(r).toMatchObject({ status: 403, body: { code: "application_scope" } });
+        expect(JSON.stringify(r.body)).not.toMatch(/private|t-person/);
+      }
+    }
+    for (const none of [undefined, null, ""]) {
+      expect(await w.api.call(sender, "await_turn", { agent_id: "bot-a", handle: none, timeout_ms: 0 })).toMatchObject({ status: 403, body: { code: "application_scope" } });
+    }
+    // its own, still answered once expired
+    const own = await w.api.call(sender, "await_turn", { agent_id: "bot-a", handle: handle("person:pr_1#app-1", old), timeout_ms: 0 });
+    expect(own).toMatchObject({ status: 200, body: { reply: "private answer", recovered_from: "handle_expired" } });
+  });
+
   it("a live handle from another session of a caller who reads the conversation is recovered", async () => {
     const w = world();
     const user = w.add("t-mine", { role: "user", kind: "text", text: "q" });
@@ -2069,6 +2094,17 @@ describe("fleet tools (#1944)", () => {
     expect(cleared.status).toBe(200);
     expect(cleared.body.changed).toEqual(["primary"]);
     expect(w.primaryByOwner.has("person:pr_1")).toBe(false);
+  });
+
+  it("update_routine and create_routine hand on the line their route answered with, and nothing when there is none", async () => {
+    const w = world();
+    const schedule = { type: "daily", time: "08:00" };
+    for (const [name, message] of [["told", "the line"], ["plain", undefined]] as const) {
+      const made = await w.api.call(person("pr_1"), "create_routine", { agent_id: "bot-a", name, instructions: "Work.", schedule });
+      expect(made.status, JSON.stringify(made.body)).toBe(200);
+      expect((made.body as { message?: string }).message).toBe(message);
+      expect(((await w.api.call(person("pr_1"), "update_routine", { routine_id: "r-own", name })).body as { message?: string }).message).toBe(message);
+    }
   });
 
   it("update_routine accepts and clears routine model and effort", async () => {

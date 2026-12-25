@@ -13,23 +13,28 @@ export const ZONE_IDS = [
   "botPage",
   "botPanelSections",
   "botPanelButtons",
+  "routineNotice",
   // a layout's own list of places (src/lib/places.ts, #8300)
   "places",
+  "appearanceChoices",
+  "reviewChoices",
 ] as const;
 export type ZoneId = (typeof ZONE_IDS)[number];
 
 /** Movable composer bar items (text field and Send stay fixed outside). The
  * bar has no Stop: the activity line above it holds it (D-20261204-015). */
 export const COMPOSER_BAR_COMPONENT_IDS = ["plus", "model", "usage", "voice"] as const;
-/** Every id the bar's zone keeps: Research joins the four only where the
- * layout's + menu offers it (Inspired by Claude, #8701). A saved order without
- * it draws it beside the +, and no other layout has to step over it. */
-export const COMPOSER_BAR_KNOWN_IDS = [...COMPOSER_BAR_COMPONENT_IDS, "research"] as const;
+/** Every id the bar's zone keeps. "context" is the conversation's ring, apart
+ * from the plan's ("usage") since #10385: a saved order without it draws it
+ * where the layout seats it (src/lib/composer-meter-seats.ts). Research joins
+ * only where the layout's + menu offers it (Inspired by Claude, #8701): a
+ * saved order without it draws it beside the +, and no other layout has to
+ * step over it. */
+export const COMPOSER_BAR_KNOWN_IDS = [...COMPOSER_BAR_COMPONENT_IDS, "context", "research"] as const;
 export type ComposerBarComponentId = (typeof COMPOSER_BAR_KNOWN_IDS)[number];
 /** Only list and step through controls the preset offers. Keep all saved ids. */
 export function composerBarIds(composer: InterfaceLayout["composer"]): readonly string[] {
-  const ids = composer.plus === "connections" ? COMPOSER_BAR_KNOWN_IDS : COMPOSER_BAR_COMPONENT_IDS;
-  return composer.model === "none" ? ids.filter((id) => id !== "model") : ids;
+  return COMPOSER_BAR_KNOWN_IDS.filter((id) => (id !== "research" || composer.plus === "connections") && (id !== "model" || composer.model !== "none"));
 }
 
 export const USAGE_PLACEMENTS = ["inBar", "above", "below"] as const;
@@ -69,6 +74,7 @@ export const CONVERSATION_HEADER_COMPONENT_IDS = [
 export type ConversationHeaderComponentId = (typeof CONVERSATION_HEADER_COMPONENT_IDS)[number];
 
 /** Bot page (profile tabs + General cards) and bot panel tab pills. */
+export const MEMORY_GAUGE_IDS = ["memory:pressure", "memory:meters"] as const;
 export const BOT_PAGE_COMPONENT_IDS = [
   "tab:general",
   "tab:outcomes",
@@ -82,6 +88,7 @@ export const BOT_PAGE_COMPONENT_IDS = [
   "panel:activity",
   "panel:library",
   "panel:coding",
+  ...MEMORY_GAUGE_IDS,
 ] as const;
 export type BotPageComponentId = (typeof BOT_PAGE_COMPONENT_IDS)[number];
 
@@ -118,6 +125,21 @@ export const BOT_PANEL_BUTTON_IDS = ["gear", "share", "close"] as const;
 export const PANEL_BUTTONS = [...BOT_PANEL_BUTTON_IDS, "dotsAvatar", "dotsCall", "dotsChannels"] as const;
 export type BotPanelButtonId = (typeof PANEL_BUTTONS)[number];
 
+/** composerBar: what the person saw of the context's ring and the plan's that
+ * the saved order no longer says, after another button was moved or hidden
+ * (src/lib/composer-meter-seats.ts). Absent or null: the order says it all. */
+export type RingPins = {
+  /** A layout with two rings draws the plan against the field, not at its place. */
+  planStart?: boolean;
+  /** The context stands with the model (under the box where the model is). */
+  contextUnder?: boolean;
+  /** The two are drawn as one ring in a layout that has one. */
+  joined?: boolean;
+  /** The order holds the context where a layout with one ring left it; the
+   * person never placed it, so a layout with two rings seats it by the model. */
+  contextByModel?: boolean;
+};
+
 export type ZoneLayout = {
   /** Visible components in left-to-right / top-to-bottom order. */
   order: string[];
@@ -125,7 +147,10 @@ export type ZoneLayout = {
   hidden: string[];
   /** composerBar: how many of the first order items sit left of the text field. */
   left?: number;
-  /** composerBar: where the usage pill sits when shown. */
+  ringPins?: RingPins | null;
+  /** composerBar: the writer knows the context (shared/ui-layout.ts, `markContext`). */
+  contextKept?: boolean | null;
+  /** composerBar: where the plan's limits sit when shown. */
   usagePlacement?: UsagePlacement;
 };
 

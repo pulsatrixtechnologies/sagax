@@ -158,6 +158,16 @@ describe("agentPendingForCaller: what this caller answers (#2922)", () => {
     expect(got).toMatchObject({ approvals: [], blockedElsewhere: true });
   });
 
+  // #9826: an application is held to the conversation it asked for; its turn
+  // reads as running while a teammate's card waits for the person.
+  it("an application gets the conversation's own card, never a child's", () => {
+    const application = { ...person, via: "application" };
+    const child = createAgentPendingForCaller(() => host([row("c1", "req_c")], { answerer: "bob" }))(application, "b1", "root");
+    expect(child).toMatchObject({ approvals: [], blockedElsewhere: true });
+    const own = createAgentPendingForCaller(() => host([row("root", "req_a")]))(application, "b1", "root");
+    expect(own.approvals.map((a: { id: string }) => a.id)).toEqual(["req_a"]);
+  });
+
   it("engineBusy follows the engine", () => {
     expect(createAgentPendingForCaller(() => host([], { busy: true }))(person, "b1", "root").engineBusy).toBe(true);
     expect(createAgentPendingForCaller(() => host([]))(person, "b1", "root").engineBusy).toBe(false);
@@ -210,6 +220,8 @@ describe("cards of a finished turn (QA 0.8.67 G5)", () => {
       prompt("p", 1),
       msg("m1", 2, held("req_dead")),
       msg("m2", 3, held("req_live")),
+      // one an email's turn drew: its rule is that request's own
+      msg("m5", 3, held("req_mail", { ownerRule: { tool: "safety:perspicax-role", from: "unproven" } })),
       msg("m3", 4, held("origin:mx", { approvalOrigin: { threadId: "c1", messageId: "mx", requestId: "req_dead_child" } })),
       msg("m4", 5, card("req_native", { heldCode: "approval.held.native" })),
     ] }), safetyHoldOpen: (id: string) => live.has(id) };

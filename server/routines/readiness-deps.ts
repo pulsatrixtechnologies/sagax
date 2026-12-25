@@ -31,7 +31,7 @@ import { HeartbeatManager, HEARTBEAT_CHECK, HEARTBEAT_PATH, isHeartbeatRoutine }
 import { createToolRefusalGuard } from "../host/tool-refusal-guard.ts";
 import { checkMediaDestination } from "../media/media-proxy-guard.ts";
 import { listedRoutine } from "./routine-lookup.ts";
-import { startRoutineTurn } from "./routine-turn-options.ts";
+import { routineLine, startRoutineTurn } from "./routine-turn-options.ts";
 import { wireTurnBudget } from "../host/turn-budget-wiring.ts";
 import { roomIncidentAudience } from "../index-leaves/roomIncidentAudience.ts";
 
@@ -644,7 +644,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
         goalCoordinatorBotId: coordinatorBotId,
         goalRunId: runId,
         // The goal reads in the room as written by the person it runs as.
-        ...(run ? host().routineGoalSender(run) : {})
+        ...(run ? host().routineGoalSender(run) : {}), ...routineLine(run, prompt)
       });
     },
     interruptTurn: async (botId, threadId) => {
@@ -955,7 +955,7 @@ export function createRoutineReadinessArea(getHost: () => Host): any {
     muted: (botId) => host().backgroundBriefs.wakeMuted(botId, "heartbeat"),
     setMuted: (botId, muted) => { host().backgroundBriefs.setWakeMuted(botId, "heartbeat", muted); },
     settle: (botId) => settleOpenTurnFile(botId, HEARTBEAT_PATH),
-    writtenConfined: (threadId) => host().botmailConfined.setOff({ threadId }).confined === true,
+    writtenConfined: (threadId) => host().botmailConfined.setOff({ threadId }).confined !== undefined, writtenForOther: (botId, threadId) => host().turnWorksForOther(botId, threadId),
   });
   // an edit of HEARTBEAT.md makes or moves its routine at once
   onMemoryChange((botId, path, written) => { if (path === HEARTBEAT_PATH) heartbeat.written(botId, written); });

@@ -83,7 +83,7 @@ extension WidgetSnapshot {
               row.kind == .needsYou,
               let card = row.card,
               card.isPending,
-              card.skillRequest == nil,
+              !card.readBeforeAnswer,
               card.requestId == requestId,
               card.options.contains(choice),
               card.isPermission == isPermission

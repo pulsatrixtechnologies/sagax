@@ -36,7 +36,7 @@ function world(options: { reading?: () => Promise<string | undefined> | undefine
     computerSelectionMoves: new Map(),
     hostedModels: undefined,
     namesEngine: () => true,
-    guestDrivenTurns: new Map(),
+    guestDrivenTurns: new Map(), unprovenTurns: new Map(),
     registry: { get: (id: string) => instances.find(({ instanceId }) => instanceId === id), instances: () => instances, access: () => "subscription" },
     extractTurnImages: (text: string) => ({ text, images: [] }),
     autoPickForTurn: Object.assign(pick, { readTaskClass, photoDetour: () => null }),

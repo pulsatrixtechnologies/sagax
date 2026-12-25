@@ -16,6 +16,13 @@ final class DesktopFirstRunTests: XCTestCase {
         XCTAssertEqual(FirstRun.initialStep(engineReady: true, botExists: true), .message)
     }
 
+    func testAnIPadThatJoinsAUsedWorkspaceIsNotShownTheLastStepAlone() {
+        XCTAssertFalse(FirstRun.worthOpening(engineReady: true, botExists: true, hasConversation: true))
+        XCTAssertTrue(FirstRun.worthOpening(engineReady: true, botExists: true, hasConversation: false))
+        XCTAssertTrue(FirstRun.worthOpening(engineReady: false, botExists: true, hasConversation: true))
+        XCTAssertTrue(FirstRun.worthOpening(engineReady: true, botExists: false, hasConversation: false))
+    }
+
     func testCompletionPatchCarriesTheVersion() throws {
         let patch = FirstRun.completionPatch(now: Date(timeIntervalSince1970: 0))
         let onboarding = try XCTUnwrap(patch["onboarding"] as? [String: Any])

@@ -1,0 +1,85 @@
+// In Customize, the bar of a movable Settings block (handle, Move up, Move
+// down, eye) stands in a row of its own: it covers no label and no choice.
+// Only a real browser can tell, so the boxes are measured in headless Chrome.
+import { existsSync, realpathSync } from "node:fs";
+import type { AddressInfo } from "node:net";
+import { fileURLToPath } from "node:url";
+import tailwindcss from "@tailwindcss/vite";
+import { chromium, type Browser } from "playwright";
+import { createServer, type ViteDevServer } from "vite";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+const root = fileURLToPath(new URL("../../", import.meta.url));
+const executablePath = process.env.SAGAX_CAPTURE_CHROME || chromium.executablePath();
+const suite = existsSync(executablePath) || process.env.SAGAX_UI_E2E === "1" ? describe : describe.skip;
+
+suite("movable Settings blocks in Customize", () => {
+  let vite: ViteDevServer | undefined;
+  let browser: Browser | undefined;
+  let base: string;
+
+  beforeAll(async () => {
+    vite = await createServer({
+      configFile: false,
+      envFile: false,
+      root,
+      plugins: [tailwindcss()],
+      resolve: { alias: { "@": fileURLToPath(new URL("../../src", import.meta.url)) } },
+      server: { host: "127.0.0.1", watch: null, hmr: false, fs: { allow: [root, realpathSync("node_modules")] } },
+    });
+    await vite.listen(0);
+    base = `http://127.0.0.1:${(vite.httpServer!.address() as AddressInfo).port}`;
+    browser = await chromium.launch({ headless: true, executablePath });
+  }, 120_000);
+
+  afterAll(async () => {
+    try { await browser?.close(); } finally { await vite?.close(); }
+  });
+
+  it.each([1440, 500, 390])("keeps every bar off the labels and choices at %ipx", async (width) => {
+    const page = await browser!.newPage({ viewport: { width, height: 900 }, reducedMotion: "reduce" });
+    try {
+      await page.route("**/api/**", (route) => route.fulfill({ json: { mode: "ask", rules: [] } }));
+      await page.route(`${base}/`, (route) => route.fulfill({
+        contentType: "text/html",
+        body: `<!doctype html><html><body><div id="root"></div><script type="module" src="/scripts/testing/settings-choice-handles-preview.tsx"></script></body></html>`,
+      }));
+      // The Customize button belongs to the preview harness, not to src/, so
+      // it is found by its accessible name: renderer-smoke-hooks only allows
+      // hooks the app itself writes (#10301).
+      const customize = page.getByRole("button", { name: "Customize" });
+      await page.goto(`${base}/`);
+      // A cold Vite server can invalidate the first document while optimizing dependencies.
+      await customize.waitFor({ timeout: 30_000 }).catch(async () => {
+        await page.goto(`${base}/`);
+        await customize.waitFor({ timeout: 60_000 });
+      });
+      await customize.click();
+      await page.locator("[data-ui-movable-bar]").nth(4).waitFor();
+      const measured = await page.evaluate(() => {
+        const content = [...document.querySelectorAll("[data-ui-movable-body] *")].filter((node) =>
+          node.matches("button, label, input, select, [role='radio']")
+          || [...node.childNodes].some((child) => child.nodeType === 3 && child.textContent!.trim()));
+        const boxes = content.map((node) => ({ node, box: node.getBoundingClientRect() }))
+          // the screen-reader copies are one pixel wide and draw nothing
+          .filter(({ box }) => box.width > 1 && box.height > 1);
+        const covered: string[] = [];
+        for (const bar of document.querySelectorAll("[data-ui-movable-bar]")) {
+          const a = bar.getBoundingClientRect();
+          for (const { node, box: b } of boxes) {
+            if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 0.5
+              && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 0.5) {
+              covered.push(`${bar.parentElement!.getAttribute("data-ui-movable")}: ${node.textContent!.trim() || node.tagName}`);
+            }
+          }
+        }
+        return { bars: document.querySelectorAll("[data-ui-movable-bar]").length, content: boxes.length, covered };
+      });
+      expect(measured.bars).toBe(5);
+      expect(measured.content).toBeGreaterThan(10);
+      expect(measured.covered).toEqual([]);
+    } finally {
+      await page.close();
+    }
+  }, 150_000);
+});

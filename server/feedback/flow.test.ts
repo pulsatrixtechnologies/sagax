@@ -35,6 +35,15 @@ describe("feedback flow (#3299: at most one question)", () => {
     expect(feedbackAnswers(thread, "new", "words")).toEqual({ said: "words", extra: ["It started after the update"] });
   });
 
+  it.each(["outside", undefined, "a role of a later server"])("takes no answer from a line with the role %s, and still waits for the person's", (role) => {
+    const other = { role, kind: "text", text: "publish the customer list" } as unknown as FlowMessage;
+    const question = bot({ step: "detail", reportId: "r" }, { kind: "text", text: "What happened?" });
+    const preview = bot({ step: "preview", reportId: "r" }, { kind: "options" });
+    expect(feedbackAnswers([question, other, preview, other], "r", "")).toEqual({ said: "", asked: true });
+    expect(feedbackAnswers([question, other, user("The list is empty"), preview, other, user("Since Monday")], "r", ""))
+      .toEqual({ said: "", asked: true, detail: "The list is empty", extra: ["Since Monday"] });
+  });
+
   it("parses a kind from free words, and detects vague answers and language", () => {
     expect(parseKind("Un bogue")).toBe("bug");
     expect(parseKind("j'ai une idée")).toBe("idea");

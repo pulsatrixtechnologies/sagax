@@ -18,7 +18,9 @@ import { useBotReplyBubbleClass } from "@/lib/bot-reply-bubbles";
 // phases at the top of the bubble (LiveWritingPhases); they go with the turn.
 import { useContext, useLayoutEffect, useMemo, type MutableRefObject } from "react";
 import { cn } from "@/lib/cn";
-import { useChatBubbleWidthClasses, useChatRoomFitClass } from "@/lib/chat-bubble-width";
+import { chatLiveFitClass, chatLiveRoomFitClass, chatLiveWideClass } from "@/lib/chat-bubble-width";
+import { useChatWidth } from "@/lib/chat-width-preference";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { splitLiveMarkdown } from "@/lib/live-markdown-blocks";
 import { prefersReducedMotion } from "@/lib/motion";
 import { prefersWideBubble } from "@/lib/rich-blocks";
@@ -120,8 +122,14 @@ export function LiveReply({
   const blocks = useMemo(() => (visible ? splitLiveMarkdown(text) : []), [visible, text]);
   const wide = useMemo(() => visible && prefersWideBubble(text), [visible, text]);
   const words = useMemo(() => (writing && visible ? countWords(text) : 0), [writing, visible, text]);
-  const bubbleWidths = useChatBubbleWidthClasses();
-  const roomFit = useChatRoomFitClass();
+  const chatWidth = useChatWidth();
+  const layout = useInterfaceLayout();
+  // A room's bar always sits beside the line. A 1:1 bar sits beside it too,
+  // unless the layout puts the last reply's bar underneath.
+  const barBeside = room || layout.lastReplyBar !== "beneath";
+  const liveWide = chatLiveWideClass(chatWidth, barBeside);
+  const liveFit = chatLiveFitClass(chatWidth, barBeside);
+  const roomFit = chatLiveRoomFitClass(chatWidth, barBeside);
   const replyRoot = useReplySelection(threadId, Boolean(raw));
   if (!shown) return null;
   return (
@@ -132,7 +140,7 @@ export function LiveReply({
         aria-busy="true"
         className={cn(
           "rounded-[18px] text-[13px] leading-5 text-ink", botReplyClass,
-          room && !wide ? roomFit : bubbleWidths[wide ? "wide" : "fit"],
+          room && !wide ? roomFit : wide ? liveWide : liveFit,
         )}
       >
         {writing && <LiveWritingPhases writing={writing} words={words} alone={!visible} />}
@@ -140,7 +148,7 @@ export function LiveReply({
           <div className="flex min-w-0 flex-col gap-2">
             {blocks.map((block, index) => (
               // a block's index is its identity: finished blocks never change
-              <ChatMarkdown key={index} text={block} botId={botId} mentionPeers={mentionPeers} pendingFileAccess={room} collapseCodeAfter={CODE_BUBBLE_COLLAPSE_LINES} />
+              <ChatMarkdown key={index} text={block} botId={botId} mentionPeers={mentionPeers} pendingFileAccess={room} collapseCodeAfter={CODE_BUBBLE_COLLAPSE_LINES} streaming />
             ))}
           </div>
         )}

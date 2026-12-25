@@ -8,7 +8,7 @@
 import { EventEmitter } from "node:events";
 import { vi } from "vitest";
 
-export interface Dialled { url: string; address: string; method: string; body: string }
+export interface Dialled { url: string; address: string; method: string; body: string; headers: Record<string, string> }
 export interface Answer { status: number; headers?: Record<string, string>; body?: string }
 
 type Lookup = (hostname: string, options: object, callback: (error: Error | null, address: string, family: number) => void) => void;
@@ -26,7 +26,7 @@ export function rebindingNetwork(answer: (url: URL, body: string) => Answer, pri
   }));
   vi.doMock("node:https", async (original) => ({
     ...(await original<typeof import("node:https")>()),
-    request: (url: URL, options: { method?: string; lookup?: Lookup }, onAnswer: (incoming: EventEmitter) => void) => {
+    request: (url: URL, options: { method?: string; headers?: Record<string, string>; lookup?: Lookup }, onAnswer: (incoming: EventEmitter) => void) => {
       const chunks: Buffer[] = [];
       const request = Object.assign(new EventEmitter(), {
         write: (chunk: string | Uint8Array) => { chunks.push(Buffer.from(chunk)); },
@@ -36,7 +36,7 @@ export function rebindingNetwork(answer: (url: URL, body: string) => Answer, pri
           // request with no lookup of its own would ask this host's DNS
           const dial = (address: string) => {
             const body = Buffer.concat(chunks).toString();
-            dialled.push({ url: url.href, address, method: options.method ?? "GET", body });
+            dialled.push({ url: url.href, address, method: options.method ?? "GET", body, headers: options.headers ?? {} });
             const out = answer(url, body);
             const incoming = Object.assign(new EventEmitter(), { headers: out.headers ?? {}, statusCode: out.status, destroy() {}, pause() {}, resume() {} });
             onAnswer(incoming);

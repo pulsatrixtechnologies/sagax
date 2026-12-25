@@ -76,7 +76,16 @@ How it works, following the MCP authorization spec (2025-06-18 and
   as the fallback. Metadata that describes another origin, or a server
   without PKCE `S256`, is refused.
 - **Client.** When the provider offers Dynamic Client Registration
-  (RFC 7591), Sagax registers itself as a public client. When it does not
+  (RFC 7591), Sagax registers itself as a public client. When it does not but
+  reads client identities (`client_id_metadata_document_supported`), a server
+  with a public HTTPS address (custom domain or `SAGAX_PUBLIC_URL`) signs in
+  with its own: the document at
+  `https://<public address>/.well-known/sagax/mcp-client`, served under that
+  host name only. The reverse proxy must pass the original `Host`, and the
+  sign-in then always returns to the public address. When that sign-in does not
+  complete (the app cannot reach the address, for example on a private
+  network), the next click on **Sign in** in Plugins on a computer asks for a
+  client ID; a refusal in the app does not count. Otherwise
   (GitHub, for example), the row asks for a **client ID** (and an optional
   secret) of an OAuth app you create with the provider, and shows the
   redirect URI to give that app.

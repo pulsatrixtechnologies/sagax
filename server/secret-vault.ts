@@ -11,6 +11,7 @@ import { join } from "node:path";
 import type { SecretDelivery } from "../shared/credential-request.ts";
 import { HELD_SECRET_MASK, openValueAt, type OpenValue } from "../shared/redact.ts";
 import { variants } from "./vault/credential-fill.ts";
+import { maskHeldValues } from "./vault/held-values.ts";
 import { inSecretFolder, SECRET_FOLDER } from "./secret-folder.ts";
 
 export { inSecretFolder, SECRET_FOLDER };
@@ -81,7 +82,7 @@ export class SecretVault {
   private readonly byCard = new Map<string, { ref: string } | { file: string; until: number }>();
   /** Keys saveByName gave: a delivery with no card to read a save time from. */
   private readonly byName = new Set<string>();
-  private held: Array<{ forms: string[]; until: number }> = [];
+  private held: Array<{ value: string; forms: string[]; until: number }> = [];
   private readonly now: () => number;
 
   constructor(now: () => number = Date.now) {
@@ -279,32 +280,8 @@ export class SecretVault {
   scrub(text: string): string {
     if (!text || this.held.length === 0) return text;
     const now = this.now();
-    // Security: every live form is found in the original text, then matches that overlap are masked as one.
-    // Masking value by value searched text an earlier mask had rewritten, so a short value ate the start of a longer
-    // one and the rest of the longer one stayed readable.
-    const spans: Array<[start: number, end: number]> = [];
-    for (const entry of this.held) {
-      if (entry.until <= now) continue;
-      for (const form of entry.forms) {
-        if (!form) continue;
-        for (let at = text.indexOf(form); at !== -1; at = text.indexOf(form, at + 1)) spans.push([at, at + form.length]);
-      }
-    }
-    if (!spans.length) return text;
-    spans.sort((a, b) => a[0] - b[0]);
-    let out = "";
-    let copied = 0;
-    let [start, end] = spans[0]!;
-    for (const [nextStart, nextEnd] of spans) {
-      if (nextStart < end) {
-        end = Math.max(end, nextEnd);
-        continue;
-      }
-      out += text.slice(copied, start) + HELD_SECRET_MASK;
-      copied = end;
-      [start, end] = [nextStart, nextEnd];
-    }
-    return out + text.slice(copied, start) + HELD_SECRET_MASK + text.slice(end);
+    // Security: one masking for every held value, a short one never torn out of another word (vault/held-values.ts).
+    return maskHeldValues(text, this.held.filter((entry) => entry.until > now), HELD_SECRET_MASK);
   }
 
   /** The save time sweep() compares against for a saveByName file (its end of
@@ -318,7 +295,7 @@ export class SecretVault {
   private hold(value: string, until: number): void {
     const forms = variants(value).sort((a, b) => b.length - a.length);
     if (!forms.length) return;
-    this.held.push({ forms, until });
+    this.held.push({ value, forms, until });
     // Security: the cap bounds memory, but a value that has not expired stays masked. Dropping the
     // oldest whatever its age showed a live one again; when every value is live the list waits for sweep().
     if (this.held.length > HELD_LIMIT) {

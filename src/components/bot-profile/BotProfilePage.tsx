@@ -61,6 +61,7 @@ import { openNotificationTarget, openRoutineRun, type Bot, type BotSettingsSecti
 import { useStoreFields, useStoreDispatch, shallowEqual, useStoreSelector } from "@/state/store-selector";
 import { botRoutineRuns } from "@/state/view-slices";
 import { useShowThreads } from "@/lib/thread-preferences";
+import { trackFeatureUsed } from "@/lib/insights";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { useAdvancedMode } from "@/lib/interface-mode";
@@ -235,6 +236,10 @@ export function BotProfilePage({ bot: propBot, section, onClose }: BotProfilePag
     knowledgeOpener.current = rootRef.current?.querySelector<HTMLElement>('[aria-haspopup="menu"][aria-expanded="true"]') ?? null;
     setKnowledgeModal(next);
   };
+  // The Skills screen opened (the folder's "..." > Skills / Write a command):
+  // a product entry point, a catalog name only. A tab that mounts the card
+  // without opening the screen notes nothing.
+  useEffect(() => { if (knowledgeModal === "skills" || knowledgeModal === "command") trackFeatureUsed("skills"); }, [knowledgeModal]);
   // Closing the Skills card reads the folder's skills again (a change made there shows on skills/).
   const [skillsRead, setSkillsRead] = useState(0);
   const closeKnowledgeModal = () => {
@@ -772,6 +777,7 @@ export function BotProfilePage({ bot: propBot, section, onClose }: BotProfilePag
       ref={rootRef}
       tabIndex={-1}
       aria-label={`${t("persona.title")}: ${bot.name}`}
+      data-frame-main=""
       data-bot-profile-page=""
       {...pageZoneProps}
       data-bot-profile-placement="main"

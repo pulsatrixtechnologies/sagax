@@ -1,6 +1,6 @@
 # Sagax: standing rules
 
-Rules only. Code descriptions (files, routes, tests, findings, history): `docs/code/<domain>.md`.
+Rules only. Code descriptions: `docs/code/<domain>.md`, listed in `docs/code/repository.md`.
 Appearance rules: `docs/design/ux-reference-grokbot-cursor.md`, section 8.
 Nested `AGENTS.md` files take precedence in their directories.
 
@@ -20,15 +20,21 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 ## Where work goes
 
-- All work stays in `pulsatrixtechnologies` repositories; never a PR, issue or push to the original upstream project or any other upstream.
+- All work stays in `pulsatrixtechnologies` repositories; never a PR, issue or push to any upstream.
 - Push only to `origin`, target PRs at it, and pass `--repo pulsatrixtechnologies/sagax` to `gh`; never add an upstream remote with push access.
 - The repository is public: neutral names in code, tests, fixtures, docs, commits and PRs (no hosting company, client, person or host name).
 - Root captures never land on `main`: put them on `pr-assets/shared` (path `captures/`) or outside the repo (2026-11-28, #5615).
 - A business feature goes in `business/` and an Apple app feature in `ios/`, each under the repository's license (`LICENSING.md`); `business/` holds only our own code and the core never imports it (D-20261203-063).
 
+## Issues, labels, milestones
+
+- Planned work is an issue first: one type label, an area label, a milestone (`docs/code/repository.md`, #9938).
+- One PR per issue; its body says `Closes #n`, or `Refs #n` when work remains. Without a labelled issue it does not merge (#9938).
+- Security reports are handled privately (#9938).
+
 ## Checks and tests
 
-- Before a merge: typecheck, lint, `check:terms` and the tests of the touched files; the full suite runs once, at the version cut (`docs/code/repository.md`, 2026-11-09).
+- Before a merge: typecheck, lint, `check:terms` and the tests of the touched files, explicit Vitest file paths; CI runs Linux tests after merges and all platforms nightly ([checks](docs/code/repository.md#checks-before-a-merge), 2026-11-09, #3482).
 - The sharded runner runs the suites; keep each e2e test on its own server, never one shared between tests (`docs/code/repository.md`).
 - Tests use neutral names (Ada, Nimbus, acme); an interop name the app really reads is allowlisted for test paths only, with its reason (#2830).
 - A red test after a merge is a regression to restore, never a test to rewrite.
@@ -42,7 +48,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 - Upstream is fetch-only; merge `upstream/main` for real (never a rebase). Procedure: `docs/code/repository.md`.
 - On an upstream conflict our behavior wins; locales and `source-hashes.json` merge as a union of keys, then `pnpm i18n:check`.
 - Port our organization rules into upstream's route files; never keep two handlers for one route (2026-10-19).
-- The legacy spellings listed in `docs/code/repository.md` ("Legacy names kept for compatibility") stay on purpose; rename through `rebrand-upstream.mjs`, never by hand.
+- The legacy spellings listed in `docs/code/repository.md` stay on purpose; rename through `rebrand-upstream.mjs`, never by hand.
 
 ## Words and language
 
@@ -55,9 +61,8 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 - Personal Appearance switches (M-20261216-012, #5964), off by default, change nothing while off and stay hidden until their lot wires them (`docs/code/chat.md`).
 - A layout dresses and places existing components, never copies one (2026-12-17, #8296).
-- The Dots layout's slots: `docs/code/interface-layouts.md` (2026-12-17, #8343 #8353 #8359).
 - Every UI change reads `docs/design/ux-reference-grokbot-cursor.md` and passes the UX gate there, with headless before and after captures beside the conforming neighbour page (2026-11-07).
-- Pulsatrix, Studio and Atelier share the Message bar choice in Appearance > Conversation. Compact is the default, with the model in +. Expanded keeps the controls below the field.
+- Pulsatrix, Studio and Atelier share the Message bar choice in Appearance > Conversation. Compact is the default, with the model in +.
 - The composer mode menu follows `docs/model-modes.md`: Auto, Fast, Expert, Heavy, Custom, then Effort (one name everywhere, never Reasoning) (2026-11-26, #5408; iPad #5529).
 - On iPhone the Custom and Effort cascades share their native menus with iPad. Custom > Manage models opens the Models page on iPhone as on iPad (#5610).
 - Under Auto the person's choice always holds: any Effort level she clicks, even "Recommended", is sent and used every turn; until then the Effort row shows no value, no level checked, Auto decides turn by turn; clicking the checked level again hands it back to Auto (D-20261126-017).
@@ -70,7 +75,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 - The chat bar's voice button does the mode the person used last; dictation before any use (2026-11-26, #5399). A `split` layout draws both (#8313). A `message` layout previews audio locally before upload and keeps a separate call control (#8711).
 - The bot panel's Activity sections and round head buttons are the person's to hide and move in the one layout: Customize in place, the same list in Settings > Appearance; a hidden Close never takes Escape away (2026-12-03, #6268).
 - A bot's title always sits under its name, plain secondary grey, never a tag, pill or outline, on every surface (2026-11-06).
-- A Heavy run's experts are the conversation's bot duplicated, drawn as its header draws it, the bot unchanged, in the row and the Thoughts panel: never a colour per expert, an owl or a generic shape, on the desktop and the phone (`docs/model-modes.md`, 2026-11-27, M-20261127-178, #5487).
+- A Heavy run's experts are the conversation's bot duplicated, the bot unchanged, in the row and the Thoughts panel: never a colour per expert, an owl or a generic shape, on the desktop and the phone (`docs/model-modes.md`, 2026-11-27, M-20261127-178, #5487).
 - A surface that was a window stays a window, and a page stays a page, unless the owner asks (2026-11-02).
 - Every record of every plugin opens in the one record window: moved, resized, size and place kept per person and per window type, each side scrolling on its own (`docs/code/perspicax.md`, M-20261127-101, M-20261127-147, #5458).
 - Never hard-code a colour in a component; fix a failing contrast pair in the skin, never in the `.tsx` (2026-10-08).
@@ -121,7 +126,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 ## Engines and models
 
 - A usage limit is transparent: the turn continues on a backup at once, no card, and the next engine is told the steps already taken; a routine on its bot's organization account waits instead (2026-10-19, 2026-10-29, D-20261207-043).
-- A caller waiting on a thread (a run_with_engine part) waits for the turn the usage-limit failover carried to the next engine and is told which engine ran it and which refused; it ends with the refusal only if no engine took it on (`docs/code/engines.md`, 2026-11-19, #4878).
+- A caller waiting on a thread waits for the turn the usage-limit failover carried to the next engine and is told which engine ran it and which refused; it ends with the refusal only if no engine took it on (`docs/code/engines.md`, 2026-11-19, #4878).
 - A model refusal holds that model only, never the whole engine, unless its plan is spent (2026-11-02).
 - Auto never picks outside the providers the admin left on, a model turned off or a model the provider refused; a refusal climbs toward a stronger model, and a pin always wins (2026-10-29, 2026-10-30).
 - A mode, Auto included, never picks or names a model whose every account is at its usage limit or cannot serve the person now; it takes the next one and keeps the person's setting. All at their limit: the turn keeps its list, the menu names no model and says when one is back (2026-11-26, #5403).
@@ -148,7 +153,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 
 - A computer or compatible server serves speech or dictation when the person selects it for that role, for themselves or their bot. Auto keeps the existing vendor and installed-voice order (D-20261119-027).
 - At the spending cap, voice from a local source goes on through the person's own computer or a computer shared with them. Paid voice stays blocked (D-20261202-015, D-20261203-023).
-- A desktop or web call with a selected computer or compatible speech server uses that source through the bot conversation; one notice if unreachable, then the realtime voice (2026-12-04, #6312).
+- A desktop, web, iPhone, iPad or car call with a selected computer or compatible speech server uses that source through the bot conversation; one notice if unreachable, then the realtime voice (2026-12-04, #6312, 2026-12-22, #10208).
 - Never show a message's content on the car's screen (2026-10-30).
 - CarPlay template changes wait for acknowledgment or visible stack changes. The voice screen is presented, never pushed. After edits, run the scene and call controller tests (`docs/ios-carplay.md`, #5989, #6008).
 - Apple Watch push-to-talk reuses the app's recorder, speech to text and read-aloud in the bot's voice; never a second voice stack on the watch (2026-11-20, #5129).
@@ -159,7 +164,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 ## People, groups and peers
 
 - A bot reaches every visible bot of the same person, whatever the sidebar section, and never a bot of another person, except work a member hands to another member inside a group the people made together: that work and its result stay in the group, on the recipient's own turn (2026-11-09, 2026-12-07, #6688).
-- One tool messages another person: `message_user` (permission `people:message`, the person's own card and level, no extra guard); `message_person` is the duplicate to retire (2026-11-06, #2118, #3292).
+- One tool messages another person: `message_user`; `message_person` is the duplicate to retire (2026-11-06, #2118, #3292).
 - A person leaves a group on their own, owner included, without an admin; a group never becomes empty (2026-11-06, #2119).
 - Every path a person reaches a bot by (the app, each AI client) reads one run state, and get_agent and the member list name the paths live now; never a status that leaves out another client's conversation (2026-11-19, #4879).
 - A conversation with a person is one conversation on screen, like a bot's (2026-11-05).
@@ -169,7 +174,6 @@ Nested `AGENTS.md` files take precedence in their directories.
 ## Organization server
 
 - During an outage, refuse organization connectors in the offline brief and keep personal connections available without temporary tokens (2026-12-20, #6583).
-
 - A member manages their own bots and settings in their own environment without an admin; an admin gate is only for what reaches others, the organization or the shared server (2026-10-26).
 - Members never see each other's endpoints or desktops (2026-10-30).
 - A refused vendor permission is reported, never bypassed through another host or credential (2026-11-04).
@@ -199,6 +203,7 @@ Nested `AGENTS.md` files take precedence in their directories.
 - Logs and feedback hide room traces from nonmembers (2026-12-12, #7701).
 - Never display, log or copy a secret; secrets never ride in tool arguments, API answers or visible text.
 - A confidential thread stays with its owner and is never relayed; never line-filter or scrub another session's transcript (2026-10-16).
+- A shown number proves nobody: a call `senderProven` does not prove, and any text, runs confined and asks (`docs/code/reach.md`, D-20261222-083).
 - A person is signed out only when the session is revoked, the account disabled or after 30 days unused; never by a deploy, an update or a failed refresh (2026-10-20).
 - New code reads content at rest through the at-rest readers, never `readFileSync` for content (2026-10-26).
 - No phone-home: no telemetry, no analytics and no call to the original upstream project's services; updates come only from our releases.
@@ -231,7 +236,3 @@ Nested `AGENTS.md` files take precedence in their directories.
 - The coordinator alone keeps `ROADMAP.md` and the README's roadmap overview current on `main`, together, at every change of state and every release cut; a feature PR never edits either (2026-12-13, #7860).
 - Updates are confirmed and visible, never silent, Windows included (2026-10-19).
 - An app older than `MINIMUM_APP_VERSION` is asked to update by the server's answer to its send; never hold an app whose version cannot be read (`docs/code/apps.md`, 2026-11-26, #5397).
-
-## Where the descriptions live
-
-- The domain files are listed in `docs/code/repository.md`.

@@ -16,7 +16,7 @@ import type { TeamWorkLabel } from "../../shared/team-work.ts";
 /** Where the work ultimately started. Immutable down the whole tree. */
 export type OriginKind = "person" | "routine" | "outside";
 /** The concrete source behind an outside origin, for framing and audit. */
-export type OriginSource = "chat" | "routine" | "webhook" | "relay" | "external_runtime" | "guest" | "peer" | "api";
+export type OriginSource = "chat" | "routine" | "webhook" | "relay" | "external_runtime" | "guest" | "peer" | "api" | "contact";
 
 export interface Origin {
   kind: OriginKind;
@@ -187,10 +187,15 @@ export interface Assignment {
   question?: string;
   /** The person's answer, harness-quoted, carried into the next turn. */
   answer?: string;
+  /** `answer` is the requesting bot's, from the person's request (#9796). */
+  answerFromRequester?: boolean;
   /** While a turn runs: the awaited children whose open questions its input
    * carries. A restart that cuts that turn reruns it with them once more; no
    * other turn carries them again. */
   carrying?: string[];
+  /** Beside `carrying`: the child's turn (`executions`) that asked each one,
+   * so an answer never lands on a question asked after it (#9796). */
+  carryingTurns?: number[];
   /** A direct request has already sent its timed progress report. */
   partialReported?: boolean;
   /** On a root only: the budget window since its last durable progress. */

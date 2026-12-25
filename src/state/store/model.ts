@@ -83,7 +83,7 @@ import type { OptionCardData, SecretRequestCardData } from "./model-cards";
 
 export interface Message extends Pick<import("../../../shared/wire").WireMessage, "peerPost" | "widget" | "app" | "routineToggle" | "pagePublish" | "artifactCard" | "requested" | "outbound" | "dataContext" | "roster" | "signIn" | "relayVia" | "relayOf" | "relayTrace" | "relayAsk" | "relayGroup" | "recordText" | "attachmentDelivery" | "chatPost" | "followUpSuggestions" | "memoryLean" | "turnSucceeded"> {
   id: string;
-  role: "bot" | "user";
+  role: import("../../../shared/outside-line").MessageRole;
   kind: "text" | "options" | "activity" | "screen" | "video" | "secret" | "productKey" | "signin" | "routine.run" | "goal.run" | "digest" | "compaction" | "access" | "nudge" | "call" | "widget" | "app" | "routines" | "roster";
   text?: string;
   /** An accepted nudge. Drawn per viewer from these names, not as a bubble.
@@ -122,7 +122,7 @@ export interface Message extends Pick<import("../../../shared/wire").WireMessage
    * narration of the same chip ("reading a file"), used by call mode. */
   /** `setup` marks an error fixed by installing something, not by retrying.
    * `summary` is the call's input on one redacted line (the shell command). */
-  tool?: { name: string; ok?: boolean; spoken?: string; setup?: boolean; claudeUpdate?: boolean; place?: PlaceRow; summary?: string; input?: string; output?: string ; durationMs?: number; /** The product the server declared for the tool, and the id its tool names start with (shared/wire.ts). */ product?: string; productId?: string; itemId?: string; /** A hand-off receipt's request id, or a failed one-way send's notice (shared/wire.ts). */ handoffId?: string; /** How a hand-off's result row ended (shared/handoff-outcome.ts). */ outcome?: import("../../../shared/handoff-outcome").HandoffOutcome; outputPath?: string; fullResult?: boolean; /** Files the call wrote (shared/wire.ts). */ files?: string[]; widget?: import("../../../shared/cw-widgets/types").CwWidget; ruleNotice?: import("../../../shared/custom-rules").CustomRuleNotice; /** What answered the call's ask with no card (shared/wire.ts). */ autoApproval?: { source: string; rule?: string }; /** 2026-11-05: the Perspicax role this call ran under (shared/perspicax-roles.ts). */ role?: import("../../../shared/perspicax-roles").ToolRole; roleNotice?: import("../../../shared/wire").RoleNotice; engineMove?: import("../../../shared/offered-engines").OrgEngineMove; limitFailover?: import("../../../shared/limit-failover").LimitFailoverLine; connectorSwitch?: { engine: string; connector: string }; soloGoal?: import("../../../shared/solo-goal-line").SoloGoalLine; /** #3400 (shared/learned-skill-line.ts). */ learnedSkill?: import("../../../shared/learned-skill-line").LearnedSkillLine; finishUntil?: import("../../../shared/finish-until-line").FinishUntilLine; /** #3296: the live state of the environment wait row (shared/sandbox-wake.ts). */ sandboxWake?: import("../../../shared/sandbox-wake").SandboxWakeLine; /** #6019: a turn on a person's computer (shared/machine-turn-line.ts). */ machineTurn?: import("../../../shared/machine-turn-line").MachineTurnLine; /** #4901: a Heavy run (shared/heavy-team.ts). */ team?: import("../../../shared/heavy-team").HeavyTeamLine; /** The step the working line names (shared/working-step.ts). */ step?: import("../../../shared/working-step").WorkingStep; /** Epoch ms when the usage limit that stopped this turn resets, when the engine said. */ limitResetsAt?: number; /** A failed MCP step's server and why (shared/mcp-failure.ts). */ mcpProblem?: import("../../../shared/mcp-failure").McpStepProblem };
+  tool?: { name: string; ok?: boolean; spoken?: string; setup?: boolean; claudeUpdate?: boolean; place?: PlaceRow; summary?: string; input?: string; output?: string ; durationMs?: number; /** The product the server declared for the tool, and the id its tool names start with (shared/wire.ts). */ product?: string; productId?: string; itemId?: string; /** A hand-off receipt's request id, or a failed one-way send's notice (shared/wire.ts). */ handoffId?: string; /** How a hand-off's result row ended (shared/handoff-outcome.ts). */ outcome?: import("../../../shared/handoff-outcome").HandoffOutcome; outputPath?: string; fullResult?: boolean; /** Files the call wrote (shared/wire.ts). */ files?: string[]; widget?: import("../../../shared/cw-widgets/types").CwWidget; ruleNotice?: import("../../../shared/custom-rules").CustomRuleNotice; /** What answered the call's ask with no card (shared/wire.ts). */ autoApproval?: { source: string; rule?: string }; /** 2026-11-05: the Perspicax role this call ran under (shared/perspicax-roles.ts). */ role?: import("../../../shared/perspicax-roles").ToolRole; roleNotice?: import("../../../shared/wire").RoleNotice; engineMove?: import("../../../shared/offered-engines").OrgEngineMove; limitFailover?: import("../../../shared/limit-failover").LimitFailoverLine; connectorSwitch?: { engine: string; connector: string }; soloGoal?: import("../../../shared/solo-goal-line").SoloGoalLine; /** #3400 (shared/learned-skill-line.ts). */ learnedSkill?: import("../../../shared/learned-skill-line").LearnedSkillLine; finishUntil?: import("../../../shared/finish-until-line").FinishUntilLine; /** #3296: the live state of the environment wait row (shared/sandbox-wake.ts). */ sandboxWake?: import("../../../shared/sandbox-wake").SandboxWakeLine; /** #6019: a turn on a person's computer (shared/machine-turn-line.ts). */ machineTurn?: import("../../../shared/machine-turn-line").MachineTurnLine; /** #4901: a Heavy run (shared/heavy-team.ts). */ team?: import("../../../shared/heavy-team").HeavyTeamLine; wait?: import("../../../shared/wait-request").WaitNoticeWords; /** The step the working line names (shared/working-step.ts). */ step?: import("../../../shared/working-step").WorkingStep; /** Epoch ms when the usage limit that stopped this turn resets, when the engine said. */ limitResetsAt?: number; /** A failed MCP step's server and why (shared/mcp-failure.ts). */ mcpProblem?: import("../../../shared/mcp-failure").McpStepProblem };
   /** user messages sent into a running turn — the model saw it mid-turn */
   steered?: boolean;
   /** a user message that did not come from typing here: through the
@@ -171,7 +171,7 @@ export interface Message extends Pick<import("../../../shared/wire").WireMessage
   peerAsk?: { botId: string; name: string; unattended?: boolean };
   /** #291: a line a person's AI client sent (send_prompt): not the person
    * typing. Folded with the bot's answer into one exchange chip. */
-  aiClient?: true;
+  aiClient?: true; /** #9826: the application that wrote the line, by name */ application?: string;
   /** #2808: a teammate's coordinate_bots reply relayed into the requester's
    * chat as it is: who wrote it, shown above the bubble. */
   relayedFrom?: { botId: string; name: string; color?: MausColor };
@@ -350,7 +350,7 @@ export interface ModelSelection {
 
 /** One of a bot's separate contexts: its own thread, transcript and
  * provider session. The bot's threadId points at the active one. */
-export interface Task {
+export interface Task extends Pick<import("../../../shared/wire").WireTask, "lastAutoPlace" | "autoStartPreference" | "lastAutoCompactedAt"> {
   waitingForTeammates?: boolean;
   threadId: string;
   /** Internal routine execution; reachable through its run receipt, not history menus. */
@@ -483,16 +483,8 @@ export interface TaskUsage {
   turns: number;
   /** the most recent settled turn on its own */
   lastTurn?: { input: number; output: number; cachedInput?: number; costUsd: number | null };
-  /** what filled the model's window on the last model call, and the window's size when known.
-   * promptBytes is the assembled system prompt, in bytes, when that turn measured it.
-   * buckets are the sizes that turn could measure (a message count, and bytes:
-   * messageBytes is the size of those messages). */
-  context?: {
-    tokens: number;
-    window?: number;
-    promptBytes?: number;
-    buckets?: Partial<Record<"messages" | "messageBytes" | "tools" | "memory" | "skills" | "agents" | "prompt", number>>;
-  };
+  /** what filled the model's window on the last model call, as the server says it (shared/wire.ts) */
+  context?: import("../../../shared/wire").TaskUsage["context"];
 }
 
 export interface Bot extends Pick<import("../../../shared/wire").WireBot, "researchUnavailable"> {
@@ -570,6 +562,9 @@ export interface Bot extends Pick<import("../../../shared/wire").WireBot, "resea
   /** #4417: the context size this bot's turns run at (shared/context-size.ts);
    * null while a clear is on its way to the server. */
   contextWindow?: number | null;
+  /** When Sagax compacts this bot's conversations: a share of the window (0
+   * to 1) or tokens. Absent, or null while a clear is on its way: the server's. */
+  compactAt?: number | null;
   /** Where this bot's turns run. Absent means the server (the fleet). */
   host?: { kind: "fleet" } | { kind: "machine"; userId: string; deviceId: string };
   /** Where this bot works. Absent means Auto. */
@@ -1396,7 +1391,6 @@ export interface AppState {
   computerWindowView: ComputerWindowView;
   /** the per-thread event inspector (runtime stream + native protocol tee) */
   inspectorOpen: boolean;
-  activityOpen: boolean;
   appSettingsOpen: boolean;
   appSettingsSection: AppSettingsSection;
   /** Where the Achievements page opens (activeView "achievements",
@@ -1750,6 +1744,8 @@ export type Action =
       message?: string;
       /** Exact proposal hash displayed by a current learned-skill client. */
       reviewedSha256?: string;
+      /** On a card with `wholeText`: how many characters of its text this place showed. */
+      shown?: number;
       /** remember this exact grant (the server's allowKey) for the bot */
       alwaysAllow?: { botId: string; key: string };
       /** "Always allow this session": the provider keeps the allow */
@@ -1760,8 +1756,9 @@ export type Action =
        * allow / Always deny), atomically with the answer. */
       rule?: "allow" | "deny";
       /** 2026-10-26 (#1065): "folder" keeps the card's folder rule (every
-       * file of the folder and its subfolders) instead of the exact path. */
-      ruleScope?: "folder";
+       * file of the folder and its subfolders) instead of the exact path.
+       * "tool" keeps the whole tool for what comes by email (ownerRuleTool). */
+      ruleScope?: "folder" | "tool";
       /** Local UI recovery hook for voice flows. Never sent to the server.
        * `settled` is true when the request was already settled elsewhere
        * (409): the card already shows the server's real outcome, so the
@@ -1880,7 +1877,6 @@ export type Action =
   /** #2149: the header pill reopens the panel it closed, as it was. */
   | { type: "restoreBotPanel"; botId?: string }
   | { type: "toggleInspector"; open?: boolean }
-  | { type: "toggleActivity"; open?: boolean }
   | FocusMessageAction
   /** Draw a fresh topic over `threadId` (null: show that topic again). */
   /** `keepAsked` on a clear: a New chat the person asked for stays (only a
@@ -2543,7 +2539,7 @@ export function closeBotCatalog(): Action {
 /** What the Computer section's screen window shows (#4208). */
 export type ComputerWindowView = "screen" | "browser" | "teach";
 
-export type ProfilePanelSnapshot = Pick<AppState, "settingsOpen" | "panelOwner" | "computerOpen" | "inspectorOpen" | "activityOpen" | "personPanelId" | "memoryRecordId" | "artifactPanel">;
+export type ProfilePanelSnapshot = Pick<AppState, "settingsOpen" | "panelOwner" | "computerOpen" | "inspectorOpen" | "personPanelId" | "memoryRecordId" | "artifactPanel">;
 
 export type PanelOwner =
   | { leafId: string; botId: string; groupId?: undefined }
@@ -2620,7 +2616,6 @@ export const initialState: AppState = {
   computerOpen: false,
   computerWindowView: "screen",
   inspectorOpen: false,
-  activityOpen: false,
   appSettingsOpen: false,
   appSettingsSection: "general", // D-20261211-004: Account is a page now; Settings opens on General
   botCatalogOpen: false,

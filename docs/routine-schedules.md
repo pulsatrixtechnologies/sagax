@@ -168,10 +168,37 @@ curl -X POST https://<your-host>/hooks/<endpoint-id> \
   or wrong one. The answer never says which part was wrong.
 - A source that fails authentication 10 times in a minute gets `429` until the
   minute has passed.
+- To have the same event create one task however often it is sent, sign it (see
+  below), or send your own `Idempotency-Key` header with an unsigned call.
 - Upgrading: a webhook created before this rule gets a new token when the
   server starts, and its old URL (the secret used to be part of the path) stops
   working. Open the webhook in the editor and copy the token once ("This
   webhook now needs a bearer token; copy it here"), then update each sender.
+
+### Signed events
+
+A sender can also sign its JSON event with the webhook's token. The body needs
+an `id` that names the event (1 to 200 characters, an emoji counting as two):
+
+```sh
+body='{"id":"build-812","task":"Check the failed build"}'
+timestamp=$(date +%s)
+signature=$(printf '%s.%s' "$timestamp" "$body" | openssl dgst -sha256 -hmac "$TOKEN" | sed 's/^.* //')
+curl -X POST https://<your-host>/hooks/<endpoint-id> \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Content-Type: application/json" \
+  -H "X-Sagax-Timestamp: $timestamp" \
+  -H "X-Sagax-Signature: v1=$signature" \
+  --data-binary "$body"
+```
+
+- The task is saved before the `202` answer, so it survives a restart. The same
+  `id` sent again to that webhook within 7 days answers `"duplicate": true` with
+  the first task's `runId` and creates nothing.
+- A signature that does not match, or a timestamp more than 5 minutes from the
+  server's clock, is refused with `401` and creates nothing. Sign a late retry
+  again with the current time and keep its `id`.
+- A signed event without a usable `id` is refused with `400`.
 
 ## Only when something changes (2026-10-26)
 

@@ -2,7 +2,7 @@ import XCTest
 
 /// Rich content in bot replies (WP14, feature parity matrix rows CA16, CA21,
 /// CA23-CA28, ST4) against the parity fixture's rich lab
-/// (`PARITY_RICH=1 node ios/parity/fixture-server.mjs`, ios/parity/rich-lab.mjs):
+/// (`PARITY_RICH=1 PARITY_LINKS=1 node ios/parity/fixture-server.mjs`, ios/parity/rich-lab.mjs):
 /// code block actions, table CSV / Markdown / sort / filter, CSV fences,
 /// charts, mermaid, the email card, callouts, spoilers, footnotes, pictures,
 /// the turn's paid-with line and the run card.
@@ -18,7 +18,11 @@ final class RichContentUITests: XCTestCase {
         let environmentId: String?
     }
 
-    private struct WireBot: Decodable { let name: String }
+    private struct WireTask: Decodable { let threadId: String }
+    private struct WireBot: Decodable {
+        let name: String
+        let tasks: [WireTask]?
+    }
     private struct Fleet: Decodable { let bots: [WireBot] }
 
     private func fixtureSession() throws -> FixtureSession {
@@ -36,21 +40,25 @@ final class RichContentUITests: XCTestCase {
         return try JSONDecoder().decode(FixtureSession.self, from: data)
     }
 
-    private func requireRichLab(_ fixture: FixtureSession) throws {
+    private func fleet(_ fixture: FixtureSession) throws -> [WireBot] {
         var request = URLRequest(url: URL(string: fixture.endpoint + "/api/bots")!)
         request.setValue("Bearer \(fixture.token)", forHTTPHeaderField: "Authorization")
         let done = expectation(description: "fleet")
-        var names: [String] = []
+        var bots: [WireBot] = []
         URLSession.shared.dataTask(with: request) { data, _, _ in
-            names = (data.flatMap { try? JSONDecoder().decode(Fleet.self, from: $0) }?.bots ?? []).map(\.name)
+            bots = data.flatMap { try? JSONDecoder().decode(Fleet.self, from: $0) }?.bots ?? []
             done.fulfill()
         }.resume()
         wait(for: [done], timeout: 30)
-        guard names.contains("Rich Lab") else { throw XCTSkip("the fixture runs without PARITY_RICH=1") }
+        return bots
+    }
+
+    private func requireRichLab(_ fixture: FixtureSession) throws {
+        guard try fleet(fixture).contains(where: { $0.name == "Rich Lab" }) else { throw XCTSkip("the fixture runs without PARITY_RICH=1") }
     }
 
     @MainActor
-    private func launch(_ extra: [String] = []) throws -> XCUIApplication {
+    private func launch(_ extra: [String] = [], chat: String = "Rich Lab", asDelivered: Bool = false) throws -> XCUIApplication {
         continueAfterFailure = false
         let fixture = try fixtureSession()
         try requireRichLab(fixture)
@@ -60,13 +68,16 @@ final class RichContentUITests: XCTestCase {
             "-parityEndpoint", fixture.endpoint,
             "-parityToken", fixture.token,
             "-parityScreen", "02-chat",
-            "-parityChat", "Rich Lab",
-            "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
+            "-parityChat", chat,
             "-companion.onboarding.welcomeSeen", "YES",
             "-companion.onboarding.notificationsSeen", "YES",
-            "-companion.prefs.activityDetail", "full",
-            "-companion.prefs.showRunCard", "YES",
-        ] + extra
+        ]
+        arguments += asDelivered
+            ? ["-AppleLanguages", "(fr-CA)", "-AppleLocale", "fr_CA"]
+            : ["-AppleLanguages", "(en)", "-AppleLocale", "en_US",
+               "-companion.prefs.activityDetail", "full", "-companion.prefs.showRunCard", "YES"]
+        // last, so that a test's own choice wins
+        arguments += extra
         if let environment = fixture.environmentId { arguments += ["-parityEnvironment", environment] }
         app.launchArguments = arguments
         app.launch()
@@ -84,6 +95,29 @@ final class RichContentUITests: XCTestCase {
             XCTAssertTrue(app.buttons["chat-name"].waitForExistence(timeout: 30))
         }
         return app
+    }
+
+    /// Pictures and files several screens above the newest message: the height
+    /// of what is not drawn yet is an estimate, and the app could freeze while
+    /// it settled on the end, most of the times the chat was opened. The scene
+    /// needs an earlier topic above the live one, which the links lab gives Ara,
+    /// and the heights of the app as delivered: with every activity drawn, it
+    /// opened each time even while the freeze was there. The freeze is a matter
+    /// of timing, so eight openings catch it two runs out of three on a phone;
+    /// BottomFollowTests holds the rule itself every time.
+    @MainActor
+    func testAConversationWithAttachedFilesOpensEveryTime() throws {
+        let fixture = try fixtureSession()
+        let ara = try fleet(fixture).first { $0.name == "Ara" }
+        try XCTSkipUnless((ara?.tasks?.count ?? 0) > 1, "the fixture runs without PARITY_LINKS=1: Ara has no earlier topic")
+        for opening in 1...8 {
+            let app = try launch(chat: "Ara", asDelivered: true)
+            // past the settles that bring the newest message on screen
+            RunLoop.current.run(until: Date().addingTimeInterval(3))
+            let plus = element(app, UIDevice.current.userInterfaceIdiom == .pad ? "desktop-composer-plus" : "composer-plus")
+            XCTAssertTrue(plus.waitForExistence(timeout: 15), "opening \(opening): the message bar answers")
+            XCTAssertTrue(plus.isHittable, "opening \(opening)")
+        }
     }
 
     private func element(_ app: XCUIApplication, _ id: String) -> XCUIElement {
@@ -370,6 +404,12 @@ final class RichContentUITests: XCTestCase {
         let card = element(app, "run-card")
         XCTAssertTrue(card.waitForExistence(timeout: 10))
         XCTAssertEqual(element(app, "run-card-summary").label, "3 steps · 2 verified · 1 failed")
+        // a phone starts it folded; the iPad draws the desktop's open card
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            XCTAssertFalse(element(app, "run-step-rich-step-1").exists, "folded until asked for")
+            element(app, "run-card-toggle").tap()
+        }
+        XCTAssertTrue(element(app, "run-step-rich-step-1").waitForExistence(timeout: 3))
         XCTAssertTrue(element(app, "run-step-rich-step-1").label.contains("doctor"))
         XCTAssertFalse(element(app, "run-step-rich-step-2").exists, "git status only looked")
         element(app, "run-card-toggle").tap()

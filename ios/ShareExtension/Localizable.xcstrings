@@ -34,7 +34,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Une pièce jointe attend la reprise. Ouvrez sa conversation pour réessayer."
+            "value": "Une pièce jointe attend la reprise. Ouvre sa conversation pour réessayer."
           }
         },
         "pt-BR": {
@@ -56,7 +56,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un fichier partagé attend son ordinateur jumelé. Ouvrez Sagax pour vous reconnecter."
+            "value": "Un fichier partagé attend son ordinateur jumelé. Ouvre Sagax pour te reconnecter."
           }
         },
         "pt-BR": {
@@ -78,7 +78,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un fichier partagé attend la reprise. Ouvrez Sagax de nouveau pour réessayer."
+            "value": "Un fichier partagé attend la reprise. Ouvre Sagax de nouveau pour réessayer."
           }
         },
         "pt-BR": {
@@ -144,13 +144,219 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Sagax envoie déjà ce partage. Vous pouvez fermer cette fenêtre."
+            "value": "Sagax envoie déjà ce partage. Tu peux fermer cette fenêtre."
           }
         },
         "pt-BR": {
           "stringUnit": {
             "state": "translated",
             "value": "O Sagax já está enviando este compartilhamento. Você pode fechar esta janela."
+          }
+        }
+      }
+    },
+    "Send to Sagax": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyer à Sagax"
+          }
+        }
+      }
+    },
+    "Reading shared content": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lecture du contenu partagé"
+          }
+        }
+      }
+    },
+    "Sharing": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partage"
+          }
+        }
+      }
+    },
+    "Computer": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ordinateur"
+          }
+        }
+      }
+    },
+    "Send to": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyer à"
+          }
+        }
+      }
+    },
+    "Bots": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bots"
+          }
+        }
+      }
+    },
+    "Channels": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salons"
+          }
+        }
+      }
+    },
+    "LAST USED": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DERNIER UTILISÉ"
+          }
+        }
+      }
+    },
+    "Instruction (optional)": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Instruction (facultative)"
+          }
+        }
+      }
+    },
+    "Couldn't send": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoi impossible"
+          }
+        }
+      }
+    },
+    "Fil confidentiel": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Confidential thread"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fil confidentiel"
+          }
+        }
+      }
+    },
+    "%lld unsupported items were left out.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld éléments non pris en charge ont été laissés de côté."
+          }
+        }
+      }
+    },
+    "1 unsupported item was left out.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 élément non pris en charge a été laissé de côté."
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuler"
+          }
+        }
+      }
+    },
+    "Cancel sending": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Annuler l'envoi"
+          }
+        }
+      }
+    },
+    "For example: summarize this and list the next steps": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Par exemple : résume ceci et liste les prochaines étapes"
+          }
+        }
+      }
+    },
+    "Send": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyer"
+          }
+        }
+      }
+    },
+    "Sending…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoi…"
+          }
+        }
+      }
+    },
+    "Try again": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réessayer"
+          }
+        }
+      }
+    },
+    "Try sending again": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Réessayer l'envoi"
           }
         }
       }

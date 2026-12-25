@@ -16,6 +16,7 @@ import { RunResultDetails, TeammateThreadLinks } from "../RoutineRunCard";
 import { ChatMarkdown } from "../ChatMarkdown";
 import { StepBoundary, stepFallbackText } from "../MessageBoundary";
 import { ActivityStepGroups } from "../task/ActivityStepGroups";
+import { ActivityFileButton } from "../task/ActivityFileButton";
 import { useWaitingNotPinned, WaitingOnYou, type WaitingNote } from "../task/WaitingOnYou";
 import { type WaitingItem } from "@/lib/use-waiting-cards";
 import { RoutineReadinessList, routineReadinessLine } from "./RoutineReadiness";
@@ -119,8 +120,8 @@ export function RunSteps({ run, detail, detailError }: { run: RoutineRun; detail
     : steps.length === 0 ? <p className="text-[12.5px] text-ink-secondary">{detail.threadId ? t("botPanel.activity.stepsEmpty") : t("routineRun.stepsUnavailable")}</p>
     : <>
         <StepBoundary stepId={run.id} fallbackText={stepFallbackText(steps[0])}>
-          <ActivityStepGroups steps={steps} truncated={detail.stepsTruncated} />
+          <ActivityStepGroups steps={steps} truncated={detail.stepsTruncated} threadId={detail.threadId} />
         </StepBoundary>
-        {detail.files.length > 0 && <ul className="mt-3 flex flex-col gap-1" aria-label={t("botPanel.activity.files")}>{detail.files.map((file) => <li key={file} className="flex min-w-0 items-center gap-2 text-[12px] text-ink"><FileText size={13} aria-hidden="true" className="shrink-0 text-ink-secondary" /><span className="min-w-0 truncate font-mono" title={file}>{file}</span></li>)}</ul>}
+        {detail.files.length > 0 && <ul className="mt-3 flex flex-col gap-1" aria-label={t("botPanel.activity.files")}>{detail.files.map((file) => <li key={file} className="flex min-w-0 items-center gap-2 text-[12px] text-ink"><FileText size={13} aria-hidden="true" className="shrink-0 text-ink-secondary" /><ActivityFileButton threadId={detail.threadId} path={file} /></li>)}</ul>}
       </>;
 }

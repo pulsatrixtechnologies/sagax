@@ -15,6 +15,7 @@ import type { CodexSession } from "./session-types.ts";
 import { homedir } from "node:os";
 import { forgetCodexVolatile } from "../codex-instructions.ts";
 import { CodexRpcError } from "./rpc.ts";
+import { LineReader } from "../line-reader.ts";
 import { reportBackgroundError } from "../../background-error.ts";
 import { openAsyncQuestion } from "./questions.ts";
 import { codexContextReading } from "./context-reading.ts";
@@ -101,6 +102,8 @@ s.handleNotification = (msg: any) => {
     }
     case "item/started": {
       const item = p.item ?? {};
+      // an approval of a change names only this item (tools.ts)
+      if (item.type === "fileChange" && typeof item.id === "string") (s.fileChanges ??= new Map()).set(item.id, item.changes);
       // call_tool on a searched server reads as the tool it runs.
       const runs = item.type === "mcpToolCall" && item.tool === CALL_TOOL && typeof item.server === "string" && s.directoryMounts.has(item.server)
         ? directoryCallTarget(CALL_TOOL, item.arguments) : undefined;
@@ -306,18 +309,16 @@ s.handleNotification = (msg: any) => {
   }
 };
 
-s.buf = s.previous?.buf ?? "";
+// A process that takes over keeps the line it half-read. Only the new chunk is
+// searched: a long reply line used to be rescanned from its start at every chunk.
+s.lines = new LineReader();
+s.lines.adopt(s.previous?.lines.partial() ?? "");
 // decode as UTF-8 across chunk boundaries — a raw `buf += chunk` splits
 // multibyte characters that straddle two reads and corrupts the text
 s.child.stdout!.setEncoding("utf8");
 const stdout = (chunk: string) => {
   if (s.abandoned) return;
-  s.buf += chunk;
-  let nl;
-  while (!s.abandoned && (nl = s.buf.indexOf("\n")) !== -1) {
-    const line = s.buf.slice(0, nl);
-    s.buf = s.buf.slice(nl + 1);
-    if (!line.trim()) continue;
+  for (const line of s.lines.lines(chunk, () => !s.abandoned)) {
     let msg: any;
     try {
       msg = JSON.parse(line);

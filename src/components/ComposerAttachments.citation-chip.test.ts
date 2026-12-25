@@ -23,8 +23,9 @@ describe("the quote chip over the scrolling transcript", () => {
     const [chip, close] = chipClasses();
     expect(chip).toBeDefined();
     expect(close).toBeDefined();
-    // a bare translucent fill is what let a chat line show through
-    expect(chip).toContain("bg-composer");
+    // a bare translucent fill is what let a chat line show through; the chip's
+    // base is the inset (#10176: it follows the surface it sits on, still opaque)
+    expect(chip).toContain("bg-inset");
     expect(chip).toContain("accent/10");
     expect(chip).not.toMatch(/(^| )bg-accent\/10( |$)/);
     expect(close).toContain("bg-composer");

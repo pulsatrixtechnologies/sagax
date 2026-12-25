@@ -194,6 +194,7 @@ const DIR = "decisions";
 // under its thread's key (docs/content-encryption.md), the fields the
 // readers filter on in the clear.
 registerSealedLog({
+  id: "decisions",
   dir: join(DATA_DIR, DIR),
   scope: (record) => (typeof record.threadId === "string" && record.threadId ? { thread: record.threadId } : { owner: WORKSPACE_OWNER }),
   projection: (record) => ({ at: record.at, threadId: record.threadId, botId: record.botId, decision: record.decision, source: record.source }),

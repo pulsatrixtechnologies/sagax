@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import type { PluginItem } from "@/lib/plugins-model";
 import { CARD_BOX, CARD_GRID } from "./plugins-style";
 
 describe("the one card grid of Yours and Discover", () => {
@@ -17,6 +18,21 @@ describe("the one card grid of Yours and Discover", () => {
     expect(CARD_GRID).toContain("*:@max-[560px]:col-span-full");
     // the card inside a transparent list item is the grid item: it follows the same rule
     expect(CARD_GRID).toContain("[&>li:not([data-item-row])>*]:@max-[560px]:col-span-full");
+  });
+  // a category section wraps each row (and what sits under it) in a `contents` div: the row inside is the grid item,
+  // and without its own rule it kept half of a phone's width, its name and line squeezed to nothing
+  it("is one column for a row inside a transparent wrapper of a category section too", async () => {
+    const { renderToStaticMarkup } = await import("react-dom/server");
+    const { createElement } = await import("react");
+    const { DiscoverView } = await import("./DiscoverView");
+    const noop = () => {};
+    const item = { key: "featured:linear", kind: "featured", source: "catalog", name: "Linear", description: "Issues", category: "code", installed: false, action: "connect" } as unknown as PluginItem;
+    const html = renderToStaticMarkup(createElement(DiscoverView, {
+      items: [item], filter: "code", onFilter: noop, type: "any", onType: noop, sourceLabel: (source: string) => source, onOpenItem: noop, renderAction: () => null,
+    }));
+    expect(html).toMatch(/<div class="contents"><div data-plugin-row="featured:linear"/);
+    expect(CARD_GRID).toContain("[&>.contents>*]:min-w-0");
+    expect(CARD_GRID).toContain("[&>.contents>*]:@max-[560px]:col-span-full");
   });
 });
 

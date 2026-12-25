@@ -84,7 +84,7 @@ import type { WireVideoWidget } from "./video-widget.ts";
 import type { ArtifactsFrame } from "./artifacts.ts";
 import type { BotTasksFrame } from "./bot-task-list.ts";
 import type { TeamNote, TeamWorkFrame } from "./team-work.ts";
-import type { WaitCardField, WaitLineField } from "./wait-request.ts";
+import type { WaitCardField, WaitLineField, WaitNoticeField } from "./wait-request.ts";
 import { EFFORT_LEVELS, isEffortLevel, type EffortLevel, type ModelSelection } from "./model-selection.ts";
 import type { CwPermission, ToolRole } from "./perspicax-roles.ts";
 import type { LiveCallState, LiveCallRecord } from "./wire-live.ts";
@@ -96,7 +96,7 @@ import type { OutboundCard } from "./wire-outbound.ts";
 export type { PurchaseLine, PurchaseFlight, OutboundCallResult, OutboundTranscriptLine, OutboundCard } from "./wire-outbound.ts";
 import type { WaitingOnCard, WireTeammateWait } from "./waiting-on.ts";
 export type { WaitingOnCard, WireTeammateWait } from "./waiting-on.ts";
-
+import "./wire-confined.ts";
 /** A role fact as a banner row (visible roles, 2026-11-05); #4451: "organization": an organization approval in an admin's chat. */
 export type RelayVia = "mcp" | "routine" | "proactive" | "teammate" | "organization";
 /** #2915: why a background turn left nothing to copy. */
@@ -176,7 +176,7 @@ export interface TaskOpenedBy {
    * Everything that conversation later sends this bot continues here. */
   threadId?: string;
   /** Opened by the server on what a confined turn left: its own turns are confined (server/index-leaves/botmailConfined.ts). */
-  confined?: true;
+  confined?: import("./confined-by.ts").ConfinedBy;
   /** send_to_bot reply "resume" (#3246): the recipient's settled turn
    * wakes the sender in `threadId` with a short return line. */
   reply?: "resume";
@@ -211,6 +211,10 @@ export interface TaskUsage {
     window?: number;
     promptBytes?: number;
     buckets?: Partial<Record<"messages" | "messageBytes" | "tools" | "memory" | "skills" | "agents" | "prompt", number>>;
+    /** #10414: where this conversation folds ("Auto"'s point): the tokens the effective compactAt lands on and
+     * its share of the window (0-100), from the bot's setting, then the server's, then the engine's default,
+     * else Sagax's floor. Absent when no window is known. */
+    compactAt?: { tokens: number; percent: number; source: "bot" | "server" | "engine" | "default" };
   };
 }
 
@@ -237,47 +241,40 @@ export interface WireTask {
   threadId: string;
   title: string;
   createdAt: number;
-  /** The first message already drove a title attempt for this thread, so a
-   * later one does not rename a thread the person may have retitled. */
+  /** The first message already drove a title attempt for this thread, so a later one does not rename a thread
+   * the person may have retitled. */
   titleFromFirstMessage?: true;
-  /** Grouping under a folder; a folder's project may add its place and
-   * content at the turn, but the id is never a directory of its own. */
+  /** Grouping under a folder; a folder's project may add its place and content at the turn, but the id is
+   * never a directory of its own. */
   projectId?: string;
   /** Filed in a folder that carries a project: a project's conversation, never
    * a segment of the one conversation (shared/single-stream.ts, D-20261216-058 B). */
   inProject?: true;
   /** Detached routine execution, reachable through its visible results card. */
   routineRunId?: string;
-  /** An automatic "<routine> · Results" thread (2026-10-22): kept and listed
-   * with threads shown, but never a segment of the single stream, never a row
-   * under the bot with threads hidden, never unread. New reports go to the
-   * person's own conversation instead. Only `true` is stored. */
+  /** An automatic "<routine> · Results" thread (2026-10-22): kept and listed with threads shown, but never a
+   * segment of the single stream, never a row under the bot with threads hidden, never unread; new reports go to
+   * the person's own conversation instead. Only `true` is stored. */
   routineResults?: true;
-  /** A hidden conversation: an AI client (the Perspicax MCP `sagax_send`,
-   * the member API) works with the bot here on the person's behalf, the way
-   * the reference design keeps its subagents' conversations out of the chat (#291). Never
-   * in the sidebar, previews, typing dots, unread or notifications; reached
+  /** A hidden conversation: an AI client (the Perspicax MCP `sagax_send`, the member API) works with the bot here
+   * on the person's behalf (#291). Never in the sidebar, previews, typing dots, unread or notifications; reached
    * from the bot's Activity panel or a thread link. Only `true` is stored. */
   hidden?: true;
-  /** A confidential thread (server/threads/confidential-threads.ts): nothing of it
-   * is remembered, exported, logged or shared beyond its owner. Permanent
-   * once set: only deleting the thread ends it. Only `true` is stored. */
+  /** A confidential thread (server/threads/confidential-threads.ts): nothing of it is remembered, exported, logged
+   * or shared beyond its owner; only deleting the thread ends it. Only `true` is stored. */
   confidential?: true;
   /** Set when a bot, not a person, opened this thread. */
   openedBy?: TaskOpenedBy;
-  /** A person wrote here from an app (TaskRecord.askedAt), so a thread a bot
-   * opened is theirs too and stays in their list (shared/background-threads.ts).
-   * Derived at projection, never stored; only `true` is sent. */
+  /** A person wrote here from an app (TaskRecord.askedAt), so a thread a bot opened is theirs too and stays in
+   * their list (shared/background-threads.ts). Derived at projection, never stored; only `true` is sent. */
   personWrote?: true;
-  /** The server archived this finished background thread on its own
-   * (server/threads/background-sweep.ts); a person's write brings it back.
-   * Only `true` is stored. */
+  /** The server archived this finished background thread on its own (server/threads/background-sweep.ts); a
+   * person's write brings it back. Only `true` is stored. */
   autoArchived?: true;
   /** A parallel task: the conversation and request it answers. */
   parallelOf?: TaskParallelOf;
-  /** Organization server: the person this 1:1 thread belongs to (who
-   * started it; a routine's runAs; else the bot owner when absent). Only
-   * they read or write it (server/threads/thread-privacy.ts). */
+  /** Organization server: the person this 1:1 thread belongs to (who started it; a routine's runAs; else the
+   * bot owner when absent). Only they read or write it (server/threads/thread-privacy.ts). */
   ownerPrincipalId?: string;
   /** Set by close_thread; absent while the thread is open. */
   closedBy?: TaskClosedBy;
@@ -291,6 +288,9 @@ export interface WireTask {
   /** Epoch ms of the newest message, or createdAt when the thread has none.
    * Server-derived. Clients must not write it. */
   updatedAt?: number;
+  /** #10414: when this conversation was last compacted without a chat row (Sagax's own fold, or the engine's
+   * own auto-compaction, the later). Server-derived, absent when neither happened yet. */
+  lastAutoCompactedAt?: number;
   /** When the person snoozed this thread. 0 means "until new activity" and
    * the store clears it the moment the thread wakes; a future epoch ms means
    * "until then" and reads treat an expired value as absent, so no timer or
@@ -365,6 +365,10 @@ export interface WireTask {
    * provenance and never stored; absent on a person's pin and on a pin from
    * before the server recorded who set it. */
   surfaceAuto?: true;
+  /** Last Auto workspace or successful switch, independent of the pin. */
+  lastAutoPlace?: import("./execution-target.ts").SelectedComputer;
+  /** Requested start before the first run, subject to availability. */
+  autoStartPreference?: import("./execution-target.ts").SelectedComputer;
   /** what this task has spent, banked once per turn */
   usage?: TaskUsage;
   /** Prompt-cache keep-warm status for this thread (server/cache-keepwarm.ts),
@@ -989,7 +993,7 @@ export interface WireMessage extends WaitLineField {
    * the durable return path offers once (#4842, #4861, #4862). */
   teamReport?: boolean;
   id: string;
-  role: "bot" | "user";
+  role: import("./outside-line.ts").MessageRole;
   kind: "text" | "options" | "activity" | "screen" | "video" | "secret" | "productKey" | "signin" | "routine.run" | "goal.run" | "digest" | "compaction" | "access" | "nudge" | "call" | "widget" | "app" | "routines" | "roster";
   text?: string;
   /** #4507: a bot's `text` with its record links
@@ -1122,7 +1126,7 @@ export interface WireMessage extends WaitLineField {
    * kind. */
   call?: LiveCallRecord;
   /** activity messages: tool name + outcome. */
-  tool?: {
+  tool?: ({
     name: string; ok?: boolean; spoken?: string; setup?: boolean; terminal?: boolean; summary?: string; input?: string; output?: string;
     /** how long the call ran, set when it settles (the step row's duration) */
     durationMs?: number;
@@ -1209,7 +1213,7 @@ export interface WireMessage extends WaitLineField {
     /** #4901: a Heavy run, the Team of Experts's agents and the Leader's
      * steps (shared/heavy-team.ts), patched in place while it runs. */
     team?: import("./heavy-team.ts").HeavyTeamLine;
-  };
+  } & WaitNoticeField);
   /** A bot line a "post" webhook wrote: whoever called the webhook chose
    * its words. On a Cloud home a conversation holding one is someone else's
    * for lending and memory (server/cloud-lending.ts reportsFromOthers). */
@@ -1298,7 +1302,7 @@ export interface WireMessage extends WaitLineField {
   /** What a confined turn (a run an email or a phone message woke) wrote for the person to act on: the turn that
    * answers it is confined too. "shown": it was put in another conversation, which it does not hold while it waits.
    * These marks are the server's alone, `typed` apart: server/index-leaves/botmailConfined.ts. */
-  confinedTurn?: true | "shown";
+  confinedTurn?: true | "shown"; /** drawn by a turn that works from what came in from outside (an event): a press on it is no one's word */ fromOutside?: true;
   /** The moment it took its answer: the conversation is confined from then on, until a line that lifts it. */
   confinedFrom?: number;
   /** The verdict taken as this line opened a turn: confined or not. "held": only by the run or the card that held the
@@ -1307,6 +1311,8 @@ export interface WireMessage extends WaitLineField {
   /** The person wrote the line (the message box, the voice, a text message, a notification's reply): the client says
    * so. false: any other send of its own (a button, a suggestion). Absent: a client that does not say, or the server. */
   typed?: boolean;
+  /** A text, a call known only by the number it shows, or an application's message: its turn is confined and asks (botmailConfined.ts). Never beside `typed`. */
+  unproven?: true; /** where it came from (a digest), also on work it handed on */ unprovenBy?: string; /** #9826: the application that wrote it, by name */ application?: string; provenance?: import("./line-provenance.ts").LineProvenance; /** the part that is the person's, beside what came from outside */ own?: string;
   /** `typed: false`: the message the button pressed is on, when the client says so. */
   pressedOn?: { threadId: string; messageId: string };
   /** A widget press the device performed itself (open_page, open_routine,
@@ -1539,14 +1545,14 @@ export interface OptionCardData extends WaitCardField, CardRecordTextsField {
     tool: string; scope: Record<string, string>; destructive?: "delete" | "bulk" | "external-message"; description: string;
     /** 2026-10-19 ("Toujours permettre" on every card): the card's
      * situation the rule also answers (server/approvals/owner-approval.ts `from`):
-     * an admin's card, a held card, a turn that is not the person's own. */
-    from?: "admin" | "hold" | "origin";
+     * an admin's card, a held card, a turn that is not the person's own, an unproven text or call. */
+    from?: "admin" | "hold" | "origin" | "unproven";
   };
   /** 2026-10-26 (#1065): the second choice of "Toujours permettre", every
    * file of the folder of the one this card reads (and its subfolders).
    * An ordinary card names the file's folder. An admin card names one
    * agent root for a read (`from: "admin"`). */
-  ownerRuleFolder?: { tool: string; scope: Record<string, string>; destructive?: "delete" | "bulk" | "external-message"; description: string; /** the folder rule covers changing files (write, delete), not only reading */ writes?: boolean; /** set when this folder rule answers an admin card */ from?: "admin" | "hold" | "origin" };
+  ownerRuleFolder?: { tool: string; scope: Record<string, string>; destructive?: "delete" | "bulk" | "external-message"; description: string; /** the folder rule covers changing files (write, delete), not only reading */ writes?: boolean; /** set when this folder rule answers an admin card */ from?: "admin" | "hold" | "origin" | "unproven" };
   /** 2026-10-28: the person's own "Ask first" rule that kept this card
    * (whatever the approval level), in its own words, so the waiting line
    * names it. An organization's or a custom rule rides `customRule`. */
@@ -1602,7 +1608,7 @@ export interface OptionCardData extends WaitCardField, CardRecordTextsField {
   /** A person undid that change. */
   undone?: boolean;
   /** A durable chat-created routine proposal. */
-  routineRequest?: RoutineRequestCardData;
+  routineRequest?: RoutineRequestCardData; /** how many characters of `subtitle` a yes to it covers: an answer says it showed them all (`shown`), or it makes none of them the person's word (server/approvals/aimed-answer.ts cardNotRead) */ wholeText?: number;
   /** A durable profile-change proposal (propose_profile). */
   profileRequest?: ProfileRequestCardData;
   /** A durable default-model proposal (propose_model). */

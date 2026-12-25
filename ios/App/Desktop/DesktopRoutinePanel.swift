@@ -178,7 +178,7 @@ struct DesktopRoutinePanel: View {
             if let week = routine.weekRuns {
                 divider
                 row(Text("This week")) {
-                    Text(week.total == 1 ? String(localized: "\(String(week.ok)) of 1 run OK this week") : String(localized: "\(String(week.ok)) of \(String(week.total)) runs OK this week"))
+                    Text(week.total == 1 ? String(localized: "\(String(week.ok)) of 1 run OK this week") : String(localized: "\(week.ok) of \(week.total) runs OK this week"))
                         .foregroundStyle(Theme.textPrimary)
                 }
             }

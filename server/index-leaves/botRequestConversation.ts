@@ -18,7 +18,7 @@ export function createBotRequestConversation(getHost: () => Host) {
       return named ?? host.conversationThreadFor(target, person)
         ?? host.store.createTask(target.id, undefined, false, undefined, undefined, undefined, person)?.threadId ?? null;
     }
-    const own = (host.store.tasks(target.id) as any[]).find((task) => task.openedBy?.botId === from.id && task.openedBy.confined
+    const own = (host.store.tasks(target.id) as any[]).find((task) => task.openedBy?.botId === from.id && task.openedBy.confined === setOff.confined
       && task.ownerPrincipalId === person && !task.closedBy && !task.confidential && (task.archivedAt === undefined || task.autoArchived));
     if (own) {
       host.store.restoreAutoArchived(target.id, own.threadId);

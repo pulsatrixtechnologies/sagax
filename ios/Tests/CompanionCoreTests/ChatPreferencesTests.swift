@@ -313,6 +313,15 @@ final class ChatPreferencesTests: XCTestCase {
         XCTAssertEqual(QuickReply.decode(QuickReply.encode([])), [])
     }
 
+    func testQuickReplyRowIsOffUntilTurnedOnOrAlreadyChanged() {
+        XCTAssertFalse(QuickReply.rowShown(choice: nil, stored: ""))
+        XCTAssertFalse(QuickReply.rowShown(choice: nil, stored: QuickReply.encode(QuickReply.defaults)))
+        let mine = QuickReply.encode([QuickReply(title: "Deploy", prompt: "Deploy to staging", icon: "paperplane")])
+        XCTAssertTrue(QuickReply.rowShown(choice: nil, stored: mine))
+        XCTAssertTrue(QuickReply.rowShown(choice: true, stored: ""))
+        XCTAssertFalse(QuickReply.rowShown(choice: false, stored: mine))
+    }
+
     func testEmptyQuickReplyIDFallsBackToDefaults() {
         let replies = [QuickReply(id: " ", title: "Deploy", prompt: "Deploy", icon: "paperplane")]
         XCTAssertEqual(QuickReply.decode(QuickReply.encode(replies)), QuickReply.defaults)

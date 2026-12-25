@@ -3,6 +3,8 @@
 // Home (the conversations), the registry's places the list does not head
 // (src/lib/places.ts), the Inbox, More, Connect apps, the person at the foot. Each
 // is the sidebar's own piece at its bare rail look, never a second copy of a place.
+// With the list folded or on a narrow window, the rail draws the list head's
+// places too (#10220). Its places are items of the Customize zone `places`.
 // The list beside it is the sidebar's own (Sidebar, DotsList.tsx).
 import { Ellipsis, House, PanelLeft } from "lucide-react";
 import { t } from "@/lib/i18n";
@@ -12,7 +14,7 @@ import { ownProfileShown } from "@/state/store/reduce-profile";
 import { shallowEqual, useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { LIST_HEAD_PLACES, useRailPlaces } from "./DotsList";
-import { PLACE_CONTEXT, placeMenuItem, usePlaceHandlers } from "./PlacesList";
+import { PLACE_CONTEXT, movablePlace, placeMenuItem, usePlaceHandlers } from "./PlacesList";
 import { archivedAccountPlaces } from "./Sidebar.tsx-parts/useSidebarRoster";
 import { FootConnectApps, SidebarFootExtras, useConnectedApps } from "./SidebarFoot";
 import { FootRoundButton } from "./SidebarFootButton";
@@ -22,6 +24,10 @@ import { SidebarPopoverMenu } from "./SidebarPopoverMenu";
 import { SidebarProfileMenu } from "./SidebarProfileMenu";
 import { SidebarRoutinesBadge } from "./SidebarRoutinesBadge";
 import { SidebarUpdatePill } from "./SidebarUpdatePill";
+import { UiMovable } from "./ui-customize";
+
+/** A movable place of the rail: its handle above and its Hide below, the rail being one icon wide. */
+const RAIL_MOVABLE = "flex w-full flex-col justify-center rounded-lg";
 
 /** The rail is this wide; the window's lights fit in it. */
 const ICON_RAIL_WIDTH = 68;
@@ -43,9 +49,12 @@ export function IconRail({ onCompose, listShown }: { onCompose: () => void; list
     key: "home", label: t("palette.group.conversations"), icon: House, active: listShown && view.activeView === "chat",
     onSelect: () => { dispatch({ type: "showChat" }); if (!listShown && viewport === "wide") toggleSidebarCollapsed(); },
   };
-  const rows = [home, ...list.filter((place) => !LIST_HEAD_PLACES.includes(place.id) && place !== capabilities).map((place): SidebarPlace => ({
+  // New and Search head the list; without it they are the rail's
+  const drawn = list.filter((place) => place !== capabilities && !(listShown && LIST_HEAD_PLACES.includes(place.id)));
+  const rows = [home, ...drawn.map((place): SidebarPlace => ({
     key: place.id, label: t(place.label), icon: place.icon, active: place.active?.(view) ?? false, onSelect: open(place),
   }))];
+  const movable = movablePlace(drawn.map((place) => place.id), RAIL_MOVABLE);
   return (
     <div data-icon-rail="" style={{ width: ICON_RAIL_WIDTH }}
       className={`relative flex h-full shrink-0 flex-col items-center bg-sidebar px-3 pb-3 pt-(--app-topbar-height) ${listShown ? "" : "border-r border-sidebar-pane-edge"}`}>
@@ -64,7 +73,7 @@ export function IconRail({ onCompose, listShown }: { onCompose: () => void; list
       </div>
       <nav aria-label={t("ui.customize.zone.places")} className="flex w-full flex-col items-center gap-1.5">
         <SidebarPlaces places={rows} iconOnly divider={false}
-          wrap={(place, row) => place.key === "home" && unread ? <span className="relative block w-full">{row}<span data-icon-rail-unread="" aria-hidden="true" className="pointer-events-none absolute right-1 top-1 size-2 rounded-full bg-unread" /></span> : row} />
+          wrap={(place, row) => place.key === "home" && unread ? <span className="relative block w-full">{row}<span data-icon-rail-unread="" aria-hidden="true" className="pointer-events-none absolute right-1 top-1 size-2 rounded-full bg-unread" /></span> : movable(place, row)} />
         <SidebarInboxBell bare />
         {more.length > 0 && (
           <SidebarPopoverMenu ariaLabel={t("chat.more")} placement="below-start"
@@ -73,7 +82,9 @@ export function IconRail({ onCompose, listShown }: { onCompose: () => void; list
         )}
         {capabilities && <>
           <span aria-hidden="true" className="my-1 h-px w-7 bg-sidebar-hairline" />
-          <FootConnectApps apps={apps} onOpen={open(capabilities)} bare />
+          <UiMovable zoneId="places" id={capabilities.id} label={t(capabilities.label)} list={[capabilities.id]} className={RAIL_MOVABLE}>
+            <FootConnectApps apps={apps} onOpen={open(capabilities)} bare />
+          </UiMovable>
         </>}
       </nav>
       <div className="mt-auto flex flex-col items-center gap-1.5">

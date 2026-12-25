@@ -178,6 +178,12 @@ export function workspaceCwdPrompt(cwd: string | undefined): string {
   return cwd ? `\n\nCurrent working folder (currentWorkingFolder) of this conversation, absolute path: ${cwd}` : "";
 }
 
+/** The folder the person chose on the bot's connected computer: that
+ * computer's own path, for its tools, never one of this server. */
+export function remoteFolderPrompt(folder: string | undefined): string {
+  return folder ? `\n\nWorking folder on the connected remote computer: ${JSON.stringify(folder)}. It is a path of that computer, for the remote session tools only; it is not a folder of this server.` : "";
+}
+
 /** File locations, not file contents or wider tool permissions. Threads keep
  * independent working directories; the same bot can find its earlier output
  * without assuming that a file absent from the current directory was lost. */

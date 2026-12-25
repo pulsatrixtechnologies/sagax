@@ -1,10 +1,10 @@
 // iPad I2: the desktop sidebar's menus. One list of entries per menu (a bot
-// row's Actions, a room row, a section header, the account, New), drawn two
-// ways: as the desktop's own popover (`BotContextMenu`, `TeamMenuItems`,
-// `SidebarProfileMenu` in Sidebar.tsx: 228 wide, radius 12, the elevated
-// fill, 30 pt rows of 13/18 with a 16 pt icon) when a pointer clicks a row's
-// "⋯", the account row or New; and as iPadOS's context menu for a long press
-// or a right click, with the same entries in the same order.
+// row's Actions, a room row, a section header, the account), drawn as
+// iPadOS's own menu: a pull-down from a row's "⋯" and from the account row,
+// a context menu for a long press or a right click, with the same entries in
+// the same order (M-20261222-108). `DesktopMenuPanel` draws the desktop's
+// popover only where the app opens a menu by itself, which the system's menu
+// cannot: the guided tour and the captures.
 //
 // The entries reuse the phone's feature logic: the WP5 thread and folder
 // actions (`ThreadActions`), the WP6 sidebar preferences and section prompts
@@ -29,6 +29,8 @@ struct DesktopMenuEntry: Identifiable {
     var icon: DesktopIcon?
     var danger = false
     var disabled = false
+    /// One choice among several: the system draws its checkmark.
+    var checked: Bool?
     /// A keycap hint at the trailing edge ("⌘ /").
     var shortcut: String?
     /// A quiet figure at the trailing edge ("44%" beside Usage).
@@ -77,6 +79,24 @@ enum DesktopMenuStyle {
         }
     }
 
+    /// The desktop's 228 is a minimum (`min-w-[228px]`): the menu grows to
+    /// its longest row, up to `maxWidth`.
+    func width(_ entries: [DesktopMenuEntry], font: UIFont, shortcuts: Bool) -> CGFloat {
+        let widest = entries.map { entry -> CGFloat in
+            func text(_ value: String) -> CGFloat { ceil((value as NSString).size(withAttributes: [.font: font]).width) }
+            var row = text(entry.title) + (entry.icon == nil ? 0 : 24)
+            if let value = entry.value { row += text(value) + 14 }
+            if shortcuts, let shortcut = entry.shortcut { row += text(shortcut) + 18 }
+            if case .submenu = entry.kind { row += 22 }
+            return row
+        }.max() ?? 0
+        // 7 pt around the rows, 8 inside each, the row's own gap before its
+        // end and a hair for the face's rounding
+        return min(Self.maxWidth, max(width, widest + 42))
+    }
+
+    static let maxWidth: CGFloat = 340
+
     // `MENU_ROW_SHAPE` (menu-look.ts, #4157): every row of the menu family is 32 pt
     var rowHeight: CGFloat { 32 }
     var iconSize: CGFloat {
@@ -118,6 +138,10 @@ struct DesktopMenuPanel: View {
     let dismiss: () -> Void
     @State private var openSubmenuId: String?
 
+    @ObservedObject private var keyboard = DesktopKeyboard.shared
+    private var width: CGFloat {
+        legacy ? style.width : style.width(entries, font: theme.uiFont(14), shortcuts: keyboard.present)
+    }
     private var rowHeight: CGFloat { legacy ? 30 : style.rowHeight }
     /// `rounded-2xl` (16) on the surface and `rounded-[10px]` on a row; a
     /// square skin (Hibou 98, radius 0) keeps its square corners.
@@ -136,7 +160,7 @@ struct DesktopMenuPanel: View {
         // 12 % on the light skins), 16 pt corners, no shadow on the dark
         // skins (`--menu-shadow: none`), three soft layers on the light ones
         .padding(7)
-        .frame(width: style.width, alignment: .leading)
+        .frame(width: width, alignment: .leading)
         .background(theme.elevated, in: RoundedRectangle(cornerRadius: surfaceRadius, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: surfaceRadius, style: .continuous)
@@ -194,7 +218,7 @@ struct DesktopMenuPanel: View {
             .overlay(alignment: .topLeading) {
                 if openSubmenuId == entry.id {
                     usageOrFlyout(entry, children)
-                        .offset(x: style.width - 7, y: -7)
+                        .offset(x: width - 7, y: -7)
                 }
             }
             .zIndex(openSubmenuId == entry.id ? 1 : 0)
@@ -233,7 +257,7 @@ struct DesktopMenuPanel: View {
             }
         }
         .padding(7)
-        .frame(width: style.width, alignment: .leading)
+        .frame(width: width, alignment: .leading)
         .background(theme.elevated, in: RoundedRectangle(cornerRadius: surfaceRadius, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: surfaceRadius, style: .continuous)
@@ -262,7 +286,7 @@ struct DesktopMenuPanel: View {
         // skins), 6 pt before the label [M-20261209-044]
         let textSize: CGFloat = legacy ? 13 : 14, lineHeight: CGFloat = legacy ? 18 : 20
         return HStack(spacing: legacy ? 8 : 6) {
-            if let icon = entry.icon {
+            if let icon = entry.checked == true ? .check : entry.icon {
                 if legacy {
                     DesktopIconView(icon: icon, size: style.iconSize)
                         .frame(width: style.iconBox, height: style.iconBox)
@@ -277,7 +301,7 @@ struct DesktopMenuPanel: View {
             if let value = entry.value {
                 DesktopLineText(text: value, size: textSize, color: theme.inkSecondary, lineHeight: lineHeight)
             }
-            if let shortcut = entry.shortcut {
+            if let shortcut = entry.shortcut, keyboard.present {
                 DesktopLineText(text: shortcut, size: 11, color: theme.inkSecondary, lineHeight: 11)
                     .padding(.horizontal, 6)
                     .frame(height: 17)
@@ -335,7 +359,8 @@ struct DesktopMenuRowStyle: ButtonStyle {
     }
 }
 
-/// The same entries as a system menu (a context menu or a submenu).
+/// The same entries as a system menu (a pull-down, a context menu or a
+/// submenu).
 struct DesktopMenuItems: View {
     let entries: [DesktopMenuEntry]
     var after: () -> Void = {}
@@ -346,35 +371,82 @@ struct DesktopMenuItems: View {
             case .divider:
                 Divider()
             case let .action(perform):
+                action(entry, perform)
+            case let .submenu(children):
+                submenu(entry, children)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func action(_ entry: DesktopMenuEntry, _ perform: @escaping @MainActor () -> Void) -> some View {
+        Group {
+            if let checked = entry.checked {
+                Toggle(isOn: Binding(get: { checked }, set: { _ in after(); perform() })) { label(entry) }
+            } else {
                 Button(role: entry.danger ? .destructive : nil) {
                     after()
                     perform()
                 } label: {
-                    if let icon = entry.icon {
-                        Label(entry.title, systemImage: icon.symbol)
-                    } else {
-                        Text(verbatim: entry.title)
-                    }
+                    label(entry)
                 }
-                .disabled(entry.disabled)
-            case let .submenu(children):
-                Menu {
-                    DesktopMenuItems(entries: children, after: after)
-                } label: {
-                    if let icon = entry.icon {
-                        Label(entry.title, systemImage: icon.symbol)
-                    } else {
-                        Text(verbatim: entry.title)
-                    }
-                }
-                .disabled(entry.disabled || children.isEmpty)
+                .keyboardShortcut(entry.shortcut == "⌘ /" ? KeyboardShortcut("/", modifiers: .command) : nil)
             }
         }
+        .disabled(entry.disabled)
+        .accessibilityIdentifier("desktop-menu.\(entry.id)")
+    }
+
+    /// A submenu of one entry is none: the entry takes its place under the
+    /// submenu's heading. Usage keeps its submenu: its accounts are in it.
+    @ViewBuilder
+    private func submenu(_ entry: DesktopMenuEntry, _ children: [DesktopMenuEntry]) -> some View {
+        if entry.id != "usage", children.count == 1, case let .action(perform) = children[0].kind {
+            Section(entry.title) { action(children[0], perform) }
+        } else {
+            Menu {
+                if entry.id == "usage", case let .action(perform) = children.first?.kind {
+                    DesktopUsageMenuItems(viewUsage: { after(); perform() })
+                } else {
+                    AnyView(DesktopMenuItems(entries: children, after: after))
+                }
+            } label: {
+                label(entry)
+            }
+            .disabled(entry.disabled || children.isEmpty)
+            .accessibilityIdentifier("desktop-menu.\(entry.id)")
+        }
+    }
+
+    /// An image, a title and, for a figure ("44%"), its grey line.
+    @ViewBuilder
+    private func label(_ entry: DesktopMenuEntry) -> some View {
+        if let icon = entry.icon {
+            Image(systemName: icon.symbol)
+        }
+        Text(verbatim: entry.title)
+        if let value = entry.value {
+            Text(verbatim: value)
+        }
+    }
+}
+
+/// A sidebar menu's entries, read when the system opens it.
+struct DesktopSidebarPullDown: View {
+    let kind: DesktopMenuRequest.Kind
+    @EnvironmentObject private var session: Session
+    @EnvironmentObject private var model: DesktopShellModel
+    @ObservedObject private var prefs = SidebarPrefsModel.shared
+
+    var body: some View {
+        DesktopMenuItems(entries: DesktopSidebarMenus(session: session, model: model, prefs: prefs).entries(for: kind).0)
     }
 }
 
 /// The shell's layer for the open popover: a tap outside closes it.
 struct DesktopMenuLayer: View {
+    @Environment(\.desktopTheme) private var theme
+    @ObservedObject private var keyboard = DesktopKeyboard.shared
     @EnvironmentObject private var session: Session
     @EnvironmentObject private var model: DesktopShellModel
     @ObservedObject private var prefs = SidebarPrefsModel.shared
@@ -384,15 +456,14 @@ struct DesktopMenuLayer: View {
             if model.menu?.kind == .new {
                 // New is the inline "To:" picker over the main column
                 let left = model.sidebarWidth
-                let right = model.panelOpen && model.panelDocked && model.selected.map({ if case .bot = $0 { true } else { false } }) == true
-                    ? model.panelWidth : 0
+                let right = model.panelShown ? CGFloat(model.columns.pane) : 0
                 AnyView(DesktopComposePicker(width: max(0, geometry.size.width - left - right), height: geometry.size.height))
                     .offset(x: left)
             } else if let request = model.menu {
                 let menus = DesktopSidebarMenus(session: session, model: model, prefs: prefs)
                 let (entries, style) = menus.entries(for: request.kind)
                 if !entries.isEmpty {
-                    let size = CGSize(width: style.width, height: style.height(entries))
+                    let size = CGSize(width: style.width(entries, font: theme.uiFont(14), shortcuts: keyboard.present), height: style.height(entries))
                     let origin = Self.origin(request, size: size, in: geometry.size)
                     ZStack(alignment: .topLeading) {
                         Color.black.opacity(0.001)
@@ -410,7 +481,10 @@ struct DesktopMenuLayer: View {
                 }
             }
         }
-        .ignoresSafeArea()
+        // the shell's own frame: its rows give a menu's place in it, and the
+        // "To:" bar starts under the status bar, as the header it covers
+        .ignoresSafeArea(.container, edges: [.horizontal, .bottom])
+        .ignoresSafeArea(.keyboard)
         // the Usage figure is read again each time the account menu opens
         // (useAccountMenuData, SidebarProfileMenu.tsx)
         .onValueChange(of: model.menu?.kind == .profile) { opened in
@@ -532,7 +606,7 @@ struct DesktopSidebarMenus {
             }))
         }
         out.append(DesktopMenuEntry(id: "share", title: String(localized: "Share"), icon: .share, kind: .action {
-            model.sharingBotLink = URL(string: "sagax://bot/\(bot.id)")
+            model.sharingBotLink = URL(string: ThreadLink.botUrl(botId: bot.id, serverId: session.connection?.serverEnvironmentId))
         }))
         out += primaryEntries(bot)
         let floating = DesktopFloatingBots.shared.isFloating(bot.id)
@@ -596,6 +670,7 @@ struct DesktopSidebarMenus {
                     model.sectionActions.error = prefs.assignPersonal(session, key: key, to: name)
                 })
             }
+            if !children.isEmpty { children.append(.divider("move")) }
             if current != nil {
                 children.append(DesktopMenuEntry(id: "move.general", title: String(localized: "Move to Unassigned"), icon: .folderInput, kind: .action {
                     model.sectionActions.error = prefs.assignPersonal(session, key: key, to: "")
@@ -614,6 +689,7 @@ struct DesktopSidebarMenus {
             })
         }
         if !current.isEmpty, gate.allows(.sectionManagement) {
+            if !children.isEmpty { children.append(.divider("move")) }
             children.append(DesktopMenuEntry(id: "move.general", title: String(localized: "Move to Unassigned"), icon: .folderInput, kind: .action {
                 Task { _ = await session.setServerSectionBots(current, add: [], remove: [bot.id]) }
             }))
@@ -648,6 +724,7 @@ struct DesktopSidebarMenus {
                     model.sectionActions.error = prefs.assignPersonal(session, key: key, to: name)
                 })
             }
+            if !children.isEmpty, current != nil { children.append(.divider("move")) }
             if current != nil {
                 children.append(DesktopMenuEntry(id: "move.general", title: String(localized: "Move to Unassigned"), icon: .folderInput, kind: .action {
                     model.sectionActions.error = prefs.assignPersonal(session, key: key, to: "")
@@ -659,6 +736,7 @@ struct DesktopSidebarMenus {
             var children = RoomSections.names(session.state).filter { $0 != current }.map { name in
                 DesktopMenuEntry(id: "move.\(name)", title: name, kind: .action { actions.move(room, to: name, session) })
             }
+            if !children.isEmpty { children.append(.divider("move")) }
             children.append(DesktopMenuEntry(id: "move.new", title: String(localized: "New section"), icon: .folderPlus, kind: .action {
                 actions.sectionDraft = ""
                 actions.newSectionFor = room
@@ -844,7 +922,7 @@ struct DesktopSidebarMenus {
         var foot: [DesktopMenuEntry] = []
         if session.connections.count > 1 {
             let targets = session.connections.map { connection in
-                DesktopMenuEntry(id: "switch.\(connection.id)", title: connection.name, icon: connection.id == session.connection?.id ? .check : nil, kind: .action {
+                DesktopMenuEntry(id: "switch.\(connection.id)", title: connection.name, checked: connection.id == session.connection?.id, kind: .action {
                     if connection.id != session.connection?.id { session.switchComputer(to: connection.id) }
                 })
             }

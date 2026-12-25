@@ -113,7 +113,8 @@ export function conversationSendReceipts(threadIds: ReadonlySet<string>): Map<st
 
 export function forgetCallerSendReceipts(person: string, botIds: ReadonlySet<string>): number {
   return dropCommandReceiptsWhere("agent.send_prompt", (key) => {
-    const caller = key.slice(0, key.indexOf("|"));
+    // an application's key adds its id to its person's (#9826)
+    const caller = key.slice(0, key.indexOf("|")).split("#", 1)[0]!;
     return caller.toLowerCase() === "person:" + person || (caller.startsWith("bot:") && botIds.has(caller.slice(4)));
   });
 }

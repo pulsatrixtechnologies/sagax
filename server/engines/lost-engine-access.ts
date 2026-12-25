@@ -53,6 +53,8 @@ const idOf = ({ person, botId, cause }: Pick<LostEngineAccess, "person" | "botId
 const same = (a: string | undefined, b: string | undefined) => (a ?? "").trim().toLowerCase() === (b ?? "").trim().toLowerCase();
 
 export interface LostEngineAccessBook {
+  /** Account deletion: every notice about this person's access. */
+  forgetPerson(person: string): void;
   /** A turn of `botId` failed for this refused access. False when the same
    * bot and cause are already said for that engine (once per stretch), or
    * when nobody is to be told. */
@@ -103,7 +105,12 @@ export function createLostEngineAccess(options: { file?: string | null; now?: ()
     if (ended) save();
     return ended;
   };
+  const forgetPerson = (person: string) => {
+    const who = person.trim().toLowerCase();
+    drop((entry) => entry.person.trim().toLowerCase() === who || (entry.account?.toLowerCase().includes(JSON.stringify(who)) ?? false));
+  };
   return {
+    forgetPerson,
     note(entry) {
       if (!entry.botId || !entry.engine || !entry.person.trim()) return false;
       const id = idOf(entry);

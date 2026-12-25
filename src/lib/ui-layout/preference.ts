@@ -3,7 +3,7 @@
 // read; mirrors them on every save so Appearance rows and old readers keep working.
 import { useSyncExternalStore } from "react";
 
-import { mergeUiLayout } from "../../../shared/ui-layout";
+import { markContext, mergeUiLayout } from "../../../shared/ui-layout";
 import { localIds, withElementIds, type LoadedLayout } from "../ui-schema/pages";
 import { fillMissingAtDefault } from "./ordered-of";
 import { defaultZoneOrder } from "./registry";
@@ -49,6 +49,9 @@ export function defaultUiLayout(): LoadedLayout {
         order: defaultZoneOrder("botPanelButtons"),
         hidden: [],
       },
+      routineNotice: { order: defaultZoneOrder("routineNotice"), hidden: [] },
+      appearanceChoices: { order: defaultZoneOrder("appearanceChoices"), hidden: [] },
+      reviewChoices: { order: defaultZoneOrder("reviewChoices"), hidden: [] },
       tableTools: { order: defaultZoneOrder("tableTools"), hidden: [] },
       codeTools: { order: defaultZoneOrder("codeTools"), hidden: [] },
       places: {
@@ -319,7 +322,8 @@ export function getUiLayout(): LoadedLayout {
 
 export function setUiLayout(next: UiLayoutV1): void {
   // A draft may predate a field added by another window or device.
-  const normalized = parseUiLayout(mergeUiLayout(JSON.stringify(read()), JSON.stringify(next)));
+  const current = read();
+  const normalized = parseUiLayout(mergeUiLayout(JSON.stringify(current), JSON.stringify(markContext(next, current))));
   session = normalized;
   const raw = JSON.stringify(normalized);
   try {
@@ -341,6 +345,9 @@ export function resetLayoutDraft(layout: UiLayoutV1): UiLayoutV1 {
   const defaults = defaultUiLayout();
   const zones = { ...layout.zones };
   for (const id of ZONE_IDS) zones[id] = { ...zones[id], ...defaults.zones[id] };
+  // the reset says the context's place goes on purpose, from a copy that
+  // predates it as well (#10518 C)
+  zones.composerBar = { ...zones.composerBar, ringPins: null, contextKept: null };
   return { ...layout, zones, pageBar: null };
 }
 

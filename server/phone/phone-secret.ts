@@ -395,12 +395,23 @@ export class PhoneSecretBridge {
   }
 
   async provide(context: PhoneSecretContext): Promise<void> {
+    await this.withinLimit(async () => this.save(context, await this.openEnvelope(context)));
+  }
+
+  /** The value of a secret the bot named itself: `keep` files it behind its
+   * card (server/host/save-custom-secret.ts), never in the desktop's store of
+   * provider keys. Same key, same checks and same limit as `provide`. */
+  async provideCustom<T>(context: PhoneSecretContext, keep: (value: string) => Promise<T>): Promise<T> {
+    return this.withinLimit(async () => keep(await this.openEnvelope(context)));
+  }
+
+  private async withinLimit<T>(work: () => Promise<T>): Promise<T> {
     if (this.active >= this.maximumPending) {
       throw new PhoneSecretError("Another secure credential is still being saved. Try again.", 429);
     }
     this.active += 1;
     try {
-      await this.provideWithinLimit(context);
+      return await work();
     } finally {
       this.active -= 1;
     }
@@ -412,7 +423,7 @@ export class PhoneSecretBridge {
       : "This server cannot take secrets from a phone. Enter it on the web or on your computer instead.";
   }
 
-  private async provideWithinLimit(context: PhoneSecretContext): Promise<void> {
+  private async openEnvelope(context: PhoneSecretContext): Promise<string> {
     if (!this.identity) {
       throw new PhoneSecretError(this.notReadyMessage(), 503);
     }
@@ -457,7 +468,10 @@ export class PhoneSecretBridge {
     if (!value || Buffer.byteLength(value) > PHONE_SECRET_MAX_BYTES) {
       throw new PhoneSecretError("The credential must be between 1 and 4096 bytes");
     }
+    return value;
+  }
 
+  private async save(context: PhoneSecretContext, value: string): Promise<void> {
     const requestId = phoneSecretOperationId(context);
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => {

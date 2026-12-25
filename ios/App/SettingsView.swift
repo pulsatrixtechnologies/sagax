@@ -63,7 +63,7 @@ struct SettingsView: View {
         .persistentSystemOverlays(ParityMode.isActive ? .hidden : .automatic)
         .environmentObject(model)
         .environmentObject(navigator)
-        .sheet(item: $navigator.sheet) { page in
+        .themedSheet(item: $navigator.sheet) { page in
             SettingsSheetPageView(page: page)
                 .environmentObject(session)
                 .environmentObject(model)

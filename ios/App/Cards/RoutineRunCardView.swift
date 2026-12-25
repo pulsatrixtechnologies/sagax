@@ -41,6 +41,12 @@ struct RoutineRunCardView: View {
     /// Threads shown only: opens the thread a teammate works in.
     var openThread: ((ThreadRef) -> Void)? = nil
 
+    /// "Missed: 3" when the receipt counts runs missed while the computer was off.
+    private var missedCountLabel: String {
+        guard let count = card.missedCount, count > 0 else { return "" }
+        return "\(String(localized: "Missed")): \(count)"
+    }
+
     private var routineName: String {
         card.routineName.isEmpty ? String(localized: "Routine") : card.routineName
     }
@@ -135,6 +141,11 @@ struct RoutineRunCardView: View {
                     .fixedSize(horizontal: false, vertical: true).padding(.leading, 14)
                     .accessibilityIdentifier("routine-run-brief")
             }
+            if !missedCountLabel.isEmpty {
+                Text(verbatim: missedCountLabel).font(ink.font(12, .regular))
+                    .foregroundStyle(ink.secondary).padding(.leading, 14)
+                    .accessibilityIdentifier("routine-run-missed-count")
+            }
             let repeatLine = repeatText.hasPrefix(" · ") ? String(repeatText.dropFirst(3)) : repeatText
             let paused = card.autoPausedAfter.map { RoutineWording.autoPaused($0) } ?? ""
             if !repeatLine.isEmpty || !paused.isEmpty {
@@ -192,6 +203,13 @@ struct RoutineRunCardView: View {
                     .lineLimit(1)
                     .fixedSize()
                     .help(Text(verbatim: triggerHint ?? ""))
+            }
+            if !missedCountLabel.isEmpty {
+                Text(verbatim: missedCountLabel)
+                    .font(ink.font(12, .regular))
+                    .foregroundStyle(ink.secondary)
+                    .accessibilityIdentifier("routine-run-missed-count")
+                    .padding(.top, 4)
             }
             if !brief.isEmpty {
                 Text(verbatim: brief)
@@ -347,6 +365,7 @@ struct RoutineRunCardView: View {
             (Text(verbatim: routineName).font(ink.font(12.5, .medium)).foregroundColor(ink.secondary)
                 + Text(verbatim: " · \(said)")
                 + Text(verbatim: card.autoPausedAfter.map { " · " + RoutineWording.autoPaused($0) } ?? "")
+                + Text(verbatim: missedCountLabel.isEmpty ? "" : " · " + missedCountLabel)
                 + Text(verbatim: live ? "" : " · ")
                 + (live ? Text(verbatim: "") : Text(at, format: .dateTime.hour().minute())))
                 .font(ink.font(12.5, .regular))

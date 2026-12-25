@@ -74,7 +74,6 @@ export function reduceUiSurfaces(
         computerOpen: false,
         personPanelId: null,
         inspectorOpen: false,
-        activityOpen: false,
         appSettingsOpen: false,
         pluginsOpen: false,
         triggersOpen: false,
@@ -109,7 +108,6 @@ export function reduceUiSurfaces(
         personPanelId: null,
         computerOpen: false,
         inspectorOpen: false,
-        activityOpen: false,
       };
     }
     case "openBotWizard":
@@ -180,7 +178,6 @@ export function reduceUiSurfaces(
         panelOwner: null,
         computerOpen: false,
         inspectorOpen: false,
-        activityOpen: false,
         personPanelId: null,
         memoryRecordId: null,
         artifactPanel: null,
@@ -244,6 +241,6 @@ export function reduceUiSurfaces(
 
 /** The right panel's state, kept while the bot's profile page covers it. */
 export function profilePanelSnapshot(state: AppState): ProfilePanelSnapshot {
-  const { settingsOpen, panelOwner, computerOpen, inspectorOpen, activityOpen, personPanelId, memoryRecordId, artifactPanel } = state;
-  return { settingsOpen, panelOwner, computerOpen, inspectorOpen, activityOpen, personPanelId, memoryRecordId, artifactPanel };
+  const { settingsOpen, panelOwner, computerOpen, inspectorOpen, personPanelId, memoryRecordId, artifactPanel } = state;
+  return { settingsOpen, panelOwner, computerOpen, inspectorOpen, personPanelId, memoryRecordId, artifactPanel };
 }

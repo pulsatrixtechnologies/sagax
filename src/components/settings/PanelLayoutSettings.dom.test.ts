@@ -14,6 +14,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { INTERFACE_LAYOUTS } from "@/lib/interface-layout";
 import { setLocale } from "@/lib/i18n";
 import { setShowPermissions, setShowSuggestions, useShowSuggestions } from "@/lib/panel-visibility";
+import { editMessageBar } from "@/lib/composer-meter-seats";
+import { stepComposerItem } from "@/lib/ui-layout/bot-panel-order";
 import { hideInZone, placeComposerResearch } from "@/lib/ui-layout/draft";
 import { defaultUiLayout, getUiLayout, resetUiLayoutStoreForTests, setUiLayout, useUiLayout } from "@/lib/ui-layout/preference";
 import { BotPanelLayoutSettings, MessageBarLayoutSettings, messageBarItems, useBotPanelLayout } from "./PanelLayoutSettings";
@@ -68,7 +70,7 @@ describe("Bot panel layout and Message bar buttons in Settings (M-20261203-037)"
     expect(names("buttons")).toEqual(["gear", "share", "close"]);
     // the message bar as one line: + left of the field, the rest right of it
     // no Stop: the activity line above the bar holds it (D-20261204-015)
-    expect(names("messageBar")).toEqual(["plus", "model", "usage", "voice"]);
+    expect(names("messageBar")).toEqual(["plus", "model", "context", "usage", "voice"]);
     const field = host.querySelector("[data-layout-field]")!;
     expect(field.textContent).toBe("Message field");
     expect(row("messageBar", "plus").compareDocumentPosition(field) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -133,8 +135,8 @@ describe("Bot panel layout and Message bar buttons in Settings (M-20261203-037)"
     expect(document.activeElement?.closest("[data-layout-item]")?.getAttribute("data-layout-item")).toBe("taskList");
     // the model chip steps over the field to its left, then the split holds + and the chip
     click(row("messageBar", "model").querySelector('[data-layout-move="up"]'));
-    expect(names("messageBar")).toEqual(["plus", "model", "usage", "voice"]);
-    expect(getUiLayout().zones.composerBar.left).toBe(2);
+    expect(names("messageBar")).toEqual(["plus", "model", "context", "usage", "voice"]);
+    expect(getUiLayout().zones.composerBar).toMatchObject({ order: ["plus", "model", "usage", "voice"], left: 2 });
     // the first row cannot go up, the last cannot go down
     expect((row("tabs", "panel:activity").querySelector('[data-layout-move="up"]') as HTMLButtonElement).disabled).toBe(true);
     expect((row("messageBar", "voice").querySelector('[data-layout-move="down"]') as HTMLButtonElement).disabled).toBe(true);
@@ -166,7 +168,10 @@ describe("Bot panel layout and Message bar buttons in Settings (M-20261203-037)"
     // the message bar keeps its own until its own Reset
     expect(getUiLayout().zones.composerBar.hidden).toEqual(["usage"]);
     click(host.querySelector('[data-settings-layout="messageBar"] [data-layout-reset]'));
-    expect(getUiLayout()).toEqual(defaultUiLayout());
+    // the message bar Reset also says the context's place goes on purpose (#10518 C)
+    const defaults = defaultUiLayout();
+    defaults.zones.composerBar = { ...defaults.zones.composerBar, contextKept: null };
+    expect(getUiLayout()).toEqual(defaults);
   });
 
   it("keeps panel controls in Layout and message bar buttons in Conversation", () => {
@@ -179,10 +184,15 @@ describe("Bot panel layout and Message bar buttons in Settings (M-20261203-037)"
 
 it("lists Research beside the + where the layout offers it, and nowhere else by default", () => {
   const ids = (layout: typeof sagax) => messageBarItems(getUiLayout(), layout.composer).map((item) => item.id);
-  expect(ids(sagax)).toEqual(["plus", "field", "model", "usage", "voice"]);
-  expect(ids(claude)).toEqual(["plus", "research", "field", "model", "usage", "voice"]);
+  expect(ids(sagax)).toEqual(["plus", "field", "model", "context", "usage", "voice"]);
+  // the plan at the start of the box, the context beside the model (#10385)
+  expect(ids(claude)).toEqual(["plus", "research", "usage", "field", "model", "context", "voice"]);
+  // the plan keeps its seat while Research passes it, and nothing of it is saved
   flushSync(() => messageBarItems(getUiLayout(), claude.composer)[1]!.down!());
-  expect(ids(claude)).toEqual(["plus", "field", "research", "model", "usage", "voice"]);
+  expect(ids(claude)).toEqual(["plus", "usage", "field", "research", "model", "context", "voice"]);
+  expect(getUiLayout().zones.composerBar).toMatchObject({ order: ["plus", "research", "model", "usage", "voice"], left: 1 });
+  flushSync(() => messageBarItems(getUiLayout(), claude.composer)[3]!.up!());
+  expect(ids(claude)).toEqual(["plus", "research", "usage", "field", "model", "context", "voice"]);
 });
 
 it.each([
@@ -191,7 +201,7 @@ it.each([
 ])("leaves a %s Research out where the layout does not offer it, and keeps it saved", (_, arrange) => {
   setUiLayout(arrange(defaultUiLayout()));
   const before = getUiLayout().zones.composerBar;
-  expect(messageBarItems(getUiLayout(), sagax.composer).map((item) => item.id)).toEqual(["plus", "field", "model", "usage", "voice"]);
+  expect(messageBarItems(getUiLayout(), sagax.composer).map((item) => item.id)).toEqual(["plus", "field", "model", "context", "usage", "voice"]);
   expect(messageBarItems(getUiLayout(), sagax.composer).filter((item) => item.hidden)).toEqual([]);
   expect(getUiLayout().zones.composerBar).toEqual(before);
 });
@@ -201,9 +211,9 @@ it("steps over a saved Research where the layout does not offer it", () => {
   const items = () => messageBarItems(getUiLayout(), sagax.composer);
   const ids = () => items().map((item) => item.id);
   flushSync(() => items().find((item) => item.id === "plus")!.down!());
-  expect(ids()).toEqual(["field", "plus", "model", "usage", "voice"]);
+  expect(ids()).toEqual(["field", "plus", "model", "context", "usage", "voice"]);
   flushSync(() => items().find((item) => item.id === "plus")!.up!());
-  expect(ids()).toEqual(["plus", "field", "model", "usage", "voice"]);
+  expect(ids()).toEqual(["plus", "field", "model", "context", "usage", "voice"]);
   expect(getUiLayout().zones.composerBar.order).toContain("research");
 });
 
@@ -212,7 +222,39 @@ it.each(["grok"] as const)("omits shown and hidden model choices in %s without l
   const layout = placeComposerResearch(defaultUiLayout());
   for (const saved of [layout, hideInZone(layout, "composerBar", "model")]) {
     const before = messageBarItems(saved, claude.composer).find((item) => item.id === "model");
-    expect(messageBarItems(saved, composer).map((item) => item.id)).toEqual(["plus", "field", "usage", "voice"]);
+    expect(messageBarItems(saved, composer).map((item) => item.id)).toEqual(["plus", "field", "context", "usage", "voice"]);
     expect(messageBarItems(saved, claude.composer).find((item) => item.id === "model")?.hidden).toBe(before?.hidden);
   }
+});
+
+it("shows, hides and moves the context and the plan apart, and writes nothing of them while both are at their seat (#10385)", () => {
+  const item = (composer: typeof claude.composer, id: string) => messageBarItems(getUiLayout(), composer).find((entry) => entry.id === id)!;
+  flushSync(() => item(claude.composer, "voice").toggle());
+  flushSync(() => item(claude.composer, "voice").toggle());
+  // Research took its place, as on any edit in this layout; the other layouts keep the plan where it was
+  expect(getUiLayout().zones.composerBar).toMatchObject({ order: ["plus", "research", "model", "usage", "voice"], hidden: [], left: 2 });
+  flushSync(() => item(claude.composer, "context").toggle());
+  expect([item(claude.composer, "context").hidden, item(claude.composer, "usage").hidden]).toEqual([true, false]);
+  flushSync(() => item(claude.composer, "context").toggle());
+  flushSync(() => item(claude.composer, "usage").toggle());
+  expect([item(claude.composer, "context").hidden, item(claude.composer, "usage").hidden]).toEqual([false, true]);
+});
+
+it("Claude: moving voice, the model or + saves that button alone, and the layouts with one ring keep the plan where it was (#10385)", () => {
+  for (const [id, move, order, left, listed] of [
+    ["voice", "up", ["plus", "research", "voice", "model", "usage"], 2, ["plus", "field", "voice", "model", "context", "usage"]],
+    // the plan stays before the voice button, where it was seen
+    ["model", "down", ["plus", "research", "usage", "voice", "model"], 2, ["plus", "field", "context", "usage", "voice", "model"]],
+    ["plus", "up", null, 0, null],
+  ] as const) {
+    flushSync(() => setUiLayout(defaultUiLayout()));
+    const item = messageBarItems(getUiLayout(), claude.composer).find((entry) => entry.id === id)!;
+    if (!order) { expect(item[move]).toBeUndefined(); continue; }
+    flushSync(() => item[move]!());
+    expect(getUiLayout().zones.composerBar).toMatchObject({ order, left, hidden: [] });
+    expect(messageBarItems(getUiLayout(), sagax.composer).map((entry) => entry.id)).toEqual(listed);
+  }
+  // the model last among the others, only the context it carries is past it: no arrow that does nothing
+  const last = editMessageBar(defaultUiLayout(), "two", "voice", (view) => stepComposerItem(view, "voice", -1));
+  expect(messageBarItems(last, claude.composer).map((entry) => [entry.id, Boolean(entry.down)]).slice(-2)).toEqual([["model", false], ["context", false]]);
 });

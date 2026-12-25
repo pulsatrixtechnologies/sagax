@@ -7,6 +7,8 @@ export const REMOTE_SESSION_ID = /^[a-f0-9]{12}$/;
 export const REMOTE_SESSION_CODE = /^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{6}$/;
 
 export type RemoteSessionOs = "windows" | "macos" | "linux";
+/** How the computer joined the session: the remote access app, or the script. */
+export type RemoteSessionClient = "app" | "script";
 export type RemoteSessionState = "connected" | "ended";
 
 export interface RemoteSessionSuggestion {
@@ -95,6 +97,9 @@ export interface RemoteSessionView {
    * injected input by design, so the session stays read-only (the same state
    * the assistant reports for a Wayland-only session). */
   screenReadOnly?: boolean;
+  /** The person at that computer accepts each viewing of its screen: it shows
+   * in the control window only, and no still picture is asked for. */
+  screenAsks?: boolean;
   /** The last bounded ping measurement of this session's tunnel, when one has
    * run (at control open, or when the card's measure button is pressed). */
   latency?: RemoteSessionLatency;
@@ -147,6 +152,10 @@ export function parseRemoteSessionEnd(value: unknown, now: number): number | nul
 
 export function parseRemoteSessionOs(value: unknown): RemoteSessionOs | null {
   return value === "windows" || value === "macos" || value === "linux" ? value : null;
+}
+
+export function parseRemoteSessionClient(value: unknown): RemoteSessionClient | null {
+  return value === "app" || value === "script" ? value : null;
 }
 
 /** "17 h 15" in the given zone (the viewer's zone when omitted). */

@@ -29,7 +29,7 @@ function world(last = "", extra: Record<string, unknown> = {}) {
     computerSelectionMoves: new Map(),
     hostedModels: undefined,
     namesEngine: () => true,
-    guestDrivenTurns: new Map(),
+    guestDrivenTurns: new Map(), unprovenTurns: new Map(),
     registry: { get: (id: string) => instances.find(({ instanceId }) => instanceId === id), instances: () => instances, access: () => "subscription" },
     extractTurnImages: (text: string) => { asked.push(text); return { text, images: text.includes("<attached-image") ? [{ path: "/data/attachments/one.png" }] : [] }; },
     // never an Auto turn here; the detour is the photo model whenever it can run

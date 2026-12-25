@@ -118,7 +118,7 @@ export async function handleInternalSessionsFiles(
       const result = await deps.containerExec(vm, typeof body.command === "string" ? body.command : "", {
         runtime,
         timeoutSeconds: typeof body.timeout_seconds === "number" ? body.timeout_seconds : undefined,
-        commandVariables: deps.commandVariables(capability.botId, threadId),
+        commandVariables: deps.commandVariables(capability.botId, threadId, capability.generation),
       });
       deps.touchVmIdle(vm);
       return json(res, 200, result);

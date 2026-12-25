@@ -16,6 +16,7 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Calendar, Check } from "lucide-react";
 import { cn } from "@/lib/cn";
+import { keepQuestionDraft, readQuestionDraft } from "@/lib/question-drafts";
 import { TimeField } from "@/components/TimeField";
 import { dateFieldLocale, formatDateField, t } from "@/lib/i18n";
 import { formatTimeOfDay, minutesOfClock } from "@/lib/time-of-day";
@@ -171,9 +172,13 @@ function RowControl({ question, draft, onChange, fieldId, canSend, onSend }: { q
 /** The id of the "Other, specify" row, never a label the bot could have written. */
 const OTHER_ROW = "\u0000other";
 
-/** A step's chip: the bot's short header, or the step's number. */
+/** A step's chip: the bot's short header, else the step's own question in
+ * small (#10167: a form from a connected server names no header, and a chip
+ * that reads "Question 3" says nothing), else the step's number. */
 function stepLabel(question: AskQuestion, step: number): string {
-  return question.header ?? t("question.tab.numbered", { index: step + 1 });
+  if (question.header) return question.header;
+  const words = plainPreviewText(question.question).replace(/\s+/g, " ").trim();
+  return words || t("question.tab.numbered", { index: step + 1 });
 }
 
 /** A row's answers as the person reads them (the review, one line each). */
@@ -189,6 +194,7 @@ function readableAnswer(question: AskQuestion, answers: readonly string[]): stri
  */
 function FormWizard({
   cardId,
+  draftKey,
   title,
   context,
   draftId,
@@ -203,6 +209,7 @@ function FormWizard({
   onCollapse,
 }: {
   cardId: string;
+  draftKey?: string;
   title: string;
   context?: string;
   draftId?: string;
@@ -217,8 +224,14 @@ function FormWizard({
   onCollapse?: () => void;
 }) {
   const steps = useMemo(() => formSteps(questions), [questions]);
-  const [drafts, setDrafts] = useState<Record<number, RowDraft>>({});
-  const [at, setAt] = useState(0);
+  // #10167: a reloaded page (or a card drawn again) comes back to the step
+  // and the answers it had
+  const [kept] = useState(() => readQuestionDraft<RowDraft>(draftKey));
+  const [drafts, setDrafts] = useState<Record<number, RowDraft>>(() => kept?.drafts ?? {});
+  const [at, setAt] = useState(() => Math.min(kept?.at ?? 0, steps.length));
+  useEffect(() => {
+    if (!readOnly && (at || Object.keys(drafts).length)) keepQuestionDraft(draftKey, { drafts, at });
+  }, [draftKey, readOnly, drafts, at]);
   const moved = useRef(false);
   const bodyRef = useRef<HTMLDivElement>(null);
   const draftOf = (index: number) => drafts[index] ?? EMPTY;
@@ -506,7 +519,9 @@ function FormWizard({
       )}
 
       {failed && <div role="alert" className="mt-2 text-[12.5px] leading-snug text-danger">{t("question.answerFailed")}</div>}
-      <div className="mt-2.5 flex items-center gap-2">
+      {/* #10167: a long form's card scrolls (the pinned card's frame, a short
+          window): its actions stay at its lower edge, never below it */}
+      <div data-wizard-actions="" className={cn("sticky bottom-0 z-10 -mb-1 mt-1 flex items-center gap-2 py-1", embedded ? "bg-composer" : "bg-card")}>
         <span data-wizard-hint="" className="min-w-0 flex-1 text-[11.5px] leading-4 text-ink-tertiary">{t("question.wizard.hint")}</span>
         <div className="-mt-2.5 shrink-0">
           <SheetSend
@@ -525,6 +540,7 @@ function FormWizard({
 
 export function QuestionForm({
   cardId,
+  draftKey,
   title,
   context,
   draftId,
@@ -544,6 +560,8 @@ export function QuestionForm({
   onCollapse,
 }: {
   cardId: string;
+  /** #10167: where the answers are kept until they are sent */
+  draftKey?: string;
   title: string;
   context?: string;
   /** M-20261119-045: the composer a record chip in the bot's words asks in */
@@ -567,12 +585,18 @@ export function QuestionForm({
 }) {
   const checklist = questions.length === 1 && Boolean(questions[0]!.actions?.length);
   const [drafts, setDrafts] = useState<Record<number, RowDraft>>(() => {
+    const kept = checklist ? readQuestionDraft<RowDraft>(draftKey) : undefined;
+    if (kept) return kept.drafts;
     const start: Record<number, RowDraft> = {};
     if (checklist) start[0] = { ...EMPTY, picked: [...(questions[0]!.checked ?? [])] };
     return start;
   });
   const draftOf = (index: number) => drafts[index] ?? EMPTY;
-  const update = (index: number, next: Partial<RowDraft>) => setDrafts((previous) => ({ ...previous, [index]: { ...(previous[index] ?? EMPTY), ...next } }));
+  const update = (index: number, next: Partial<RowDraft>) => setDrafts((previous) => {
+    const changed = { ...previous, [index]: { ...(previous[index] ?? EMPTY), ...next } };
+    if (checklist) keepQuestionDraft(draftKey, { drafts: changed, at: 0 });
+    return changed;
+  });
   const contextLine = context?.trim() && context.trim() !== questions[0]?.question.trim() ? context.trim() : checklist ? questions[0]!.question : context?.trim();
 
   if (settled) {
@@ -652,6 +676,7 @@ export function QuestionForm({
   return (
     <FormWizard
       cardId={cardId}
+      draftKey={draftKey}
       title={title}
       context={contextLine}
       draftId={draftId}

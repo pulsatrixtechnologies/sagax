@@ -1,5 +1,9 @@
 # Artifacts
 
+**Status.** The [page source store](../../../server/pages/page-source-store.ts)
+now backs the artifact interface. See [Pages](../../code/pages.md) for the
+current storage and refresh paths.
+
 ## Summary
 
 Owner (2026-10-16): "add a category in Files, which will be Artifacts, which you

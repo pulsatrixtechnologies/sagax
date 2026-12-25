@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { contentCacheEnabled, contentKey, externalReadReason, isGreenFile, mayStamp, partitionFiles, passedFiles, readsOutsideClosure, readsWholeTree, recordable, stageStep, writeGreen } from "./content-cache.mjs";
-import { areaTests, changedFiles, commitDrift, dependentTests, driftMessage, headMoved, IOS_NOT_RUN_NOTE, IOS_SKIPPED_LINE, iosPlan, paritySuites, reportBody, runIosStage, sanitizeGitEnv, stampPathFor, swiftProbe, swiftStringLiterals, swiftTestInputs } from "./verify-merge.mjs";
+import { areaTests, changedFiles, commitDrift, dependentTests, driftMessage, headMoved, IOS_NOT_RUN_NOTE, IOS_SKIPPED_LINE, iosPlan, paritySuites, queuedSeconds, reportBody, runIosStage, sanitizeGitEnv, stampPathFor, swiftProbe, swiftStringLiterals, swiftTestInputs } from "./verify-merge.mjs";
 
 describe("sanitizeGitEnv", () => {
   it("strips every GIT_* key and leaves the rest", () => {
@@ -75,7 +75,7 @@ describe("the commit the gate runs on (#5908)", () => {
     expect(source).toContain("const movedDuring = headMoved(startSha, headSha());");
     // the end check comes before the stamp, and the stamp and the report name the start commit
     expect(source.indexOf("const movedDuring")).toBeLessThan(source.indexOf("writeOkStamp(startSha, notes);"));
-    expect(source).toContain("report({ ok: true, seconds, stages: results, notes }, startSha);");
+    expect(source).toContain("report({ ok: true, seconds, stages: results, notes, queued }, startSha);");
     expect(source).not.toMatch(/writeOkStamp\(notes\)/);
   });
 });
@@ -310,6 +310,23 @@ describe("iOS stage without Swift (#3639)", () => {
   it("keeps the report unchanged when nothing was skipped", () => {
     const body = reportBody({ ok: true, seconds: "5", stages: [ok("lint")] }, "abc1234", "2026-11-11T00:00:00Z");
     expect(body).not.toContain("Not run");
+  });
+
+  // #9622: a long run says whether the wait for a lane or the gate took it.
+  it("names the wait before the gate when the hook reported one", () => {
+    const body = reportBody({ ok: true, seconds: "5", stages: [ok("lint")], queued: 612 }, "abc1234", "2026-11-11T00:00:00Z");
+    expect(body).toContain("(2026-11-11T00:00:00Z, 5s, 612s queued before the gate)");
+    const failed = reportBody({ ok: false, failed: "guard tests", seconds: "5", stages: [], queued: 612 }, "abc1234", "2026-11-11T00:00:00Z");
+    expect(failed).toContain("612s queued before the gate");
+  });
+
+  it("reads the hook's wait and nothing else", () => {
+    expect(queuedSeconds("612")).toBe(612);
+    expect(queuedSeconds("0")).toBe(0);
+    expect(queuedSeconds("")).toBeUndefined();
+    expect(queuedSeconds(undefined)).toBeUndefined();
+    expect(queuedSeconds("-3")).toBeUndefined();
+    expect(queuedSeconds("12.5")).toBeUndefined();
   });
 
   it("runs swift test and fails the gate when it is red", () => {

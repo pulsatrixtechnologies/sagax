@@ -71,6 +71,14 @@ export class ThreadStarters {
     return moved;
   }
 
+  /** Account deletion: no thread names this person any more. */
+  forgetPerson(person: string): void {
+    const who = person.trim().toLowerCase();
+    let changed = false;
+    for (const [threadId, starter] of this.starters) if (starter.trim().toLowerCase() === who) { this.starters.delete(threadId); changed = true; }
+    if (changed) writeFileAtomic(this.file, JSON.stringify(Object.fromEntries(this.starters)) + "\n", { mode: 0o600 });
+  }
+
   /** Record once; a thread keeps the person it was first opened for. */
   set(threadId: string, person: string | undefined): void {
     if (!person || !KEY.test(person) || !THREAD.test(threadId) || this.starters.has(threadId)) return;

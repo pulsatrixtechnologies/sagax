@@ -2339,6 +2339,8 @@
   "approval.rule.added": "已添加到你的允许规则",
   "approval.rule.edit": "编辑规则",
   "approval.details.viewFull": "查看完整请求",
+  "approval.review.open": "查看请求",
+  "approval.review.continue": "继续阅读",
   "approval.details.hideFull": "隐藏完整请求",
   "attach.imageUnavailable": "图片不可用",
   "attach.imageOutsideWorkspace": "这张图片不在此聊天的工作文件夹中，因此无法在这里显示",
@@ -2696,5 +2698,16 @@
   "knowledge.document.bytes": "{bytes} / {maxBytes}",
   "knowledge.document.lines": "{lines} / {maxLines} 行",
   "needsYou.failed": "机器人报告工作失败。",
-  "needsYou.partial": "机器人报告只完成了部分工作。"
+  "needsYou.partial": "机器人报告只完成了部分工作。",
+  "approval.ruleCard.titleAdd": "添加这条审批规则？",
+  "approval.ruleCard.titleChange": "修改这条审批规则？",
+  "approval.ruleCard.titleRemove": "移除这条审批规则？",
+  "approval.ruleCard.everyBot": "你的所有机器人",
+  "approval.ruleCard.why": "原因：{reason}",
+  "approval.ruleCard.was": "之前：当 {scope} 想要：{sentence}",
+  "approval.ruleCard.when": "当 {scope} 想要：{sentence}",
+  "approval.ruleCard.itShould": "应当：{behavior}",
+  "approval.ruleCard.confirmSave": "确认后将为你保存这条规则。组织的「先询问」和「拒绝」规则仍然优先。",
+  "approval.ruleCard.confirmRemove": "确认后将移除这条规则。组织的「先询问」和「拒绝」规则仍然适用。",
+  "approval.ruleCard.now": "现在：当 {scope} 想要：{sentence}"
 }

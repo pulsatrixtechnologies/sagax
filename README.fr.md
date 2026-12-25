@@ -108,11 +108,11 @@ jamais silencieuses. Le canal Nightly est optionnel, dans Réglages > Général.
 <details>
 <summary><b>Compiler à partir des sources</b></summary>
 
-Il faut : macOS ou Windows, Node 24 ou plus récent, pnpm et un moteur connecté.
+Il faut : macOS, Windows ou [Ubuntu 24.04 x64 en bêta](docs/linux-desktop.md), Node 24 ou plus récent, pnpm 10.34.6 et un moteur connecté.
 
 ```sh
 git clone https://github.com/pulsatrixtechnologies/sagax && cd sagax
-pnpm install
+pnpm install --frozen-lockfile
 
 pnpm dev:server    # serveur Sagax sur 127.0.0.1:8799
 pnpm dev           # l'app dans un navigateur, http://127.0.0.1:5199
@@ -120,7 +120,8 @@ pnpm dev:desktop   # l'app de bureau (gardez les deux commandes ci-dessus active
 ```
 
 ```sh
-pnpm typecheck && pnpm lint && pnpm test
+pnpm typecheck && pnpm lint && pnpm check:terms
+pnpm exec vitest run scripts/testing/verification-docs.test.ts  # exemple pour la doc, adapte la liste aux fichiers modifiés
 pnpm package:fork:mac   # version macOS dans release/
 pnpm package:fork:win   # version Windows dans release/
 ```

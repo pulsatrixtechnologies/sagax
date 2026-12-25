@@ -6,7 +6,7 @@ import { PASS } from "./table.ts";
 
 type Sub = { id: string; botId: string; ownerId: string; events: string[]; target: unknown };
 
-function setup(over: { speaker?: string; failDestination?: boolean } = {}) {
+function setup(over: { speaker?: string; failDestination?: boolean; mayRunNow?: (speaker: string | undefined) => boolean } = {}) {
   const subs: Sub[] = [];
   const owners: Record<string, string> = { "bot-1": "pr_owner", "bot-2": "pr_owner", "bot-x": "pr_other" };
   const routines: Record<string, { id: string; botId: string }> = { r1: { id: "r1", botId: "bot-1" }, r2: { id: "r2", botId: "bot-2" }, rx: { id: "rx", botId: "bot-x" } };
@@ -15,6 +15,7 @@ function setup(over: { speaker?: string; failDestination?: boolean } = {}) {
     speaker: () => over.speaker,
     botOwner: (botId) => owners[botId],
     routine: (id) => routines[id] as never,
+    mayRunNow: (speaker) => over.mayRunNow?.(speaker) ?? true,
     checkDestination: async () => { if (over.failDestination) throw new Error("private"); },
     store: {
       list: (botId: string) => subs.filter((s) => s.botId === botId),
@@ -57,6 +58,16 @@ describe("event_subscriptions through the internal bridge (#2700)", () => {
     expect((await h.call({ action: "delete", subscriptionId: "s1" })).sent[0]!.status).toBe(200);
     expect(h.subs).toEqual([]);
     expect((await h.call({ action: "delete", subscriptionId: "s1" })).sent[0]!.status).toBe(404);
+  });
+
+  it("points an event at a routine only for a person who may start it", async () => {
+    const h = setup({ speaker: "pr_member", mayRunNow: (speaker) => speaker === "pr_owner" });
+    expect((await h.call({ action: "create", events: ["run.reported"], routineId: "r1" })).sent[0]!.status).toBe(403);
+    expect(h.subs).toEqual([]);
+    // nor starts it through a test of the owner's own subscription
+    h.subs.push({ id: "s1", botId: "bot-1", ownerId: "pr_owner", events: ["run.reported"], target: { kind: "routine", botId: "bot-1", routineId: "r1" } });
+    expect((await h.call({ action: "test", subscriptionId: "s1" })).sent[0]!.status).toBe(403);
+    expect((await h.call({ action: "create", events: ["run.reported"], url: "https://example.com/hook" })).sent[0]!.status).toBe(201);
   });
 
   it("targets a routine of the same owner only, and needs exactly one target", async () => {

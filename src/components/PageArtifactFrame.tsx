@@ -13,7 +13,7 @@ import { widgetFontFace, type WidgetTheme } from "@/lib/widget-kit";
 import type { Artifact } from "../../shared/artifacts";
 import { PageUnavailable } from "./PageUnavailable";
 import { postSourceData } from "./PageSource";
-import { widgetFrameAttributes } from "./WidgetFrame";
+import { WidgetHost } from "./WidgetHost";
 
 type Snapshot = Pick<Artifact, "html" | "data">;
 const FONT_FACE = widgetFontFace(geistLatin);
@@ -58,8 +58,8 @@ export function PageArtifactFrame({ botId, id, history, title, look, onClose }: 
     return <div className="flex flex-1 items-center justify-center"><Loader2 size={16} className="animate-spin text-ink-secondary" /></div>;
   }
   return (
-    <iframe {...widgetFrameAttributes(srcDoc, title)} loading="eager" ref={frame} data-page-viewer-frame=""
-      onLoad={() => postSourceData(frame.current?.contentWindow, data)}
+    <WidgetHost html={srcDoc} title={title} scheme={look.scheme} loading="eager" frame={frame} data-page-viewer-frame=""
+      onLoaded={() => postSourceData(frame.current?.contentWindow, data)}
       className="min-h-0 w-full flex-1 border-0 bg-transparent" />
   );
 }

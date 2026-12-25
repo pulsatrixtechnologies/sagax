@@ -22,6 +22,10 @@ import { placeAnchored, type PlacementBounds, type PopoverAlign, type PopoverSid
 /** Above dialogs (z-50) and sidebars; below the guided tour card. */
 export const POPOVER_LAYER = "z-[70]";
 
+/** Sent to a menu's own element: it changed height and wants its place now,
+ * before this frame is painted, not on the next observer delivery. */
+export const PLACE_POPOVER = "anchored-popover-place";
+
 type Containing = { contains(target: unknown): boolean };
 
 /** The window drawn over the app that holds `anchor` (Settings, a dialog),
@@ -135,6 +139,8 @@ export function AnchoredPopover({
       node.dataset.side = result.side;
     };
     place();
+    const placed = ref.current;
+    placed?.addEventListener(PLACE_POPOVER, place);
     window.addEventListener("resize", place);
     // Capture: a scroll on any ancestor (not only the window) moves the trigger.
     const onScroll = (event: Event) => {
@@ -152,6 +158,7 @@ export function AnchoredPopover({
     }) : null;
     if (resize && ref.current) resize.observe(ref.current);
     return () => {
+      placed?.removeEventListener(PLACE_POPOVER, place);
       window.removeEventListener("resize", place);
       window.removeEventListener("scroll", onScroll, true);
       resize?.disconnect();

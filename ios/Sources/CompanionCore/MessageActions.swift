@@ -13,7 +13,7 @@ import Foundation
 /// The field wins; rows stored before `peerAsk` existed still open with the
 /// provenance note, so the note is read as the fallback.
 public struct PeerLine: Equatable, Sendable {
-    public enum Delivery: String, Sendable { case askBot = "ask_bot", delegateBot = "delegate_bot", startThread = "start_thread" }
+    public enum Delivery: String, Sendable { case askBot = "ask_bot", delegateBot = "delegate_bot", startThread = "start_thread", aiClient = "ai_client" }
 
     public var botId: String?
     public var name: String
@@ -29,6 +29,10 @@ public struct PeerLine: Equatable, Sendable {
     public static func parse(_ message: Message) -> PeerLine? {
         guard message.role == .user else { return nil }
         let text = message.text ?? ""
+        // #9826: an application's line is named by the server; its words are never read for a note
+        if message.peerAsk == nil, let application = message.application, !application.isEmpty {
+            return PeerLine(botId: nil, name: application, delivery: .aiClient, body: text)
+        }
         let range = NSRange(text.startIndex..., in: text)
         let match = note.firstMatch(in: text, range: range)
         let noteName = match.flatMap { Range($0.range(at: 2), in: text) }.map { text[$0].trimmingCharacters(in: .whitespaces) }
@@ -58,6 +62,7 @@ public enum ReplyPreview {
     /// `replyAuthor`: a user line is yours unless a peer wrote it; a bot line
     /// is its speaker, the chat's name, or "Assistant".
     public static func author(of message: Message, fallbackName: String?) -> Author {
+        if message.isOutsideLine, let name = message.authorName { return .named(name) }
         if message.role == .user {
             return PeerLine.parse(message).map { .named($0.name) } ?? .you
         }
@@ -86,10 +91,8 @@ public enum ReplyPreview {
             let kind = mutable.substring(with: match.range(at: 1))
             mutable.replaceCharacters(in: match.range, with: kind == "image" ? imageLabel : fileLabel)
         }
-        let clean = (mutable as String)
-            .components(separatedBy: .whitespacesAndNewlines)
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
+        // the quoted line is read, not drawn: no Markdown in it
+        let clean = PlainText.from(markdown: mutable as String)
         guard clean.count > limit else { return clean }
         let cut = String(clean.prefix(max(0, limit - 1)))
         return cut.replacingOccurrences(of: #"\s+$"#, with: "", options: .regularExpression) + "…"
@@ -311,7 +314,7 @@ public enum MessageActionRules {
 public struct PinnedPreview: Equatable, Sendable {
     public var messageId: String
     public var author: ReplyPreview.Author
-    /// One line: citations as their quote, whitespace folded.
+    /// One line: citations as their quote, no Markdown, whitespace folded.
     public var text: String
 
     /// The pin resolved against the loaded transcript. A pin that no longer
@@ -321,10 +324,7 @@ public struct PinnedPreview: Equatable, Sendable {
         guard let pinnedId, !pinnedId.isEmpty,
               let pinned = messages.first(where: { $0.id == pinnedId }), pinned.kind == .text
         else { return nil }
-        let text = Citations.previewText(ReplyPreview.source(of: pinned))
-            .components(separatedBy: .whitespacesAndNewlines)
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
+        let text = PlainText.from(markdown: Citations.previewText(ReplyPreview.source(of: pinned)))
         guard !text.isEmpty else { return nil }
         return PinnedPreview(
             messageId: pinned.id,

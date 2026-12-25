@@ -6,7 +6,8 @@ export function createRoutineOnWire(getHost: () => Host): any {
 function routineOnWire(routine: Routine): Omit<Routine, "runAs"> & { runAs?: { principalId: string; name: string } } {
   const host = getHost();
 
-  const { runAs: _runAs, ...fields } = routine;
+  // who created or changed it stays on the server (server/routines/routine-origin.ts)
+  const { runAs: _runAs, createdBy: _createdBy, changedBy: _changedBy, registered: _registered, approved: _approved, withheld: _withheld, madeFrom: _madeFrom, ...fields } = routine;
   // #4098: what of it waits on the person (null: nothing), from the facts
   // the chat's row gate reads (server/routines/routine-needs-person.ts)
   const rest = { ...fields, needsPerson: host.routineNeedsPersonOf?.(routine) ?? null };

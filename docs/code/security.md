@@ -171,6 +171,29 @@ remembered, exported, logged or shared beyond its owner
   `src/components/ChatView.confidential.test.ts`,
   `ios/Tests/CompanionCoreTests/ConfidentialThreadTests.swift`.
 
+## Applications a person authorized (#9826)
+
+An application's credential is a session of its person with an `application`
+grant: a space (one of their teams) and actions
+(`server/auth/application-access.ts`). `resolveRequestAuth` opens only
+`POST /api/app/agents/{tool}` to it, for the tools of its actions;
+`SessionRegistry.authenticate` refuses it to every other reader, and it is
+never picked as the person's own session (`forPrincipal`, `liveWhere`,
+`delegate`). `sessions.json` keeps these under `applications`, apart from
+`sessions`. `server/routes/applications.ts` (wired by `applications-host.ts`) holds each call to the space, before
+it and again before its answer.
+
+A line an application sends is not the person's word: it is saved `unproven`,
+with `application` (its name) and a digest of its id as the source
+(`applicationLine`, `server/messages/written-by.ts`), and takes the one verdict
+of texts and unproven calls (`server/index-leaves/botmailConfined.ts`,
+`server/request-pipeline/unproven-action.ts`). `primaryTurnGate` sets such a
+turn aside, so its words answer no card and change no setting.
+Use: `docs/application-sdk.md`. Tests:
+`server/routes/applications-invariant.e2e.test.ts`, `server/routes/applications-host.test.ts`,
+`server/auth/application-access.test.ts`, `server/routes/applications.e2e.test.ts`,
+`server/routes/applications-org.e2e.test.ts`.
+
 ## Workspace backup: no secret at all (2026-10-18)
 
 The maintainer, 15:55: « Exclure tout ». A workspace backup (`.sagaxbackup`,
@@ -261,7 +284,7 @@ parties, malware, reading the platform's files (`bots.json`, `messages.db`,
 Defensive security work (EDR triage and the like) is the permission
 `security.triage` in Perspicax. It allows that work only. It does not lift
 a block. Details, the flag, and the French refusals:
-[`docs/security/misuse-guardrails.md`](docs/security/misuse-guardrails.md).
+[`docs/security/misuse-guardrails.md`](../security/misuse-guardrails.md).
 
 - `SAGAX_MISUSE_GUARDRAILS` is `off`, `shadow`, or `enforce`. The default is
   `shadow`: classify and write `misuse.shadow` (category `security` on the
@@ -369,6 +392,61 @@ Keep these rules:
   (`logMediaProxyRefusal`), never the token, path or query.
 - Tests that proxy a local upstream allow `127.0.0.1` explicitly (policy
   option or `vi.stubEnv`). Tests: `server/media/media-proxy-guard.test.ts`.
+
+## An address a message names waits for the person (2026-12-22)
+
+A picture, a video, a page or a font that the content of a message names is
+requested only after a gesture (Load image, Play): the address itself can carry
+words out. Three locks, each on its own:
+
+- The guards of the chat. A picture: `MarkdownImagePreview` (AttachmentPreview),
+  the one exception being a GIF host's own file (`isGifHostFile`). A video card:
+  `VideoPlayerWidget` with `resolveSource` loads nothing before Play, its poster
+  and its channel's picture included. A diagram: Mermaid lays it out in
+  `src/frames/diagram-frame.html` (`src/lib/diagram-frame.ts`), whose policy
+  loads nothing from outside, and `src/lib/quiet-svg.ts` takes the outside
+  addresses out of the SVG before the app draws it.
+- The iPhone and iPad app follows the same rule with its own code. A video card
+  (`VideoPlayerModel`) loads its media and the channel's picture after Play, only
+  from the person's own server (`ServerAddress` in CompanionCore). The Links list
+  reads a page for its preview only on "Load preview" (`LinkPreviewStore`).
+- A widget (`WidgetFrame`, `AppMessage`, `PageArtifactFrame`, all through
+  `src/components/WidgetHost.tsx`) runs in a frame inside a page of the app,
+  `public/widget-frame.html`. Its own policy (`WIDGET_CSP`) refuses every
+  request; the page around it lets its frame show its document and nothing
+  else, `blob:` included; and that page is sent with `Connection-Allowlist: ()`
+  (`WIDGET_PAGE_HEADERS`, by `server/static-ui.ts` and `electron/bundled-ui.cjs`),
+  which the widget inherits: Chromium then opens no connection at all, not even
+  the one it opens before refusing a navigation, whose host name carried words
+  out. A proxy in front of the server must keep that header.
+  `src/lib/widget-guard.ts` covers the browsers that ignore it: no `<link>`, no
+  frame and no WebRTC, with Trusted Types or without.
+- A widget or a page opens a link only after a real click or key in it
+  (`shared/person-press.ts`): the browser vouches for the click, never the
+  message. Any click in the widget counts, not only one on a link. A published
+  page that calls `sagax.open` by itself gets the question card.
+- The app page's policy, `shared/page-policy.ts`, a `<meta>` of index.html so it
+  holds on the server, in the desktop app and on its bundled UI. Each exception
+  is there with its reason. An outside picture the page may not draw (one the
+  person asked for, a plugin's logo or its site's icon) is drawn by
+  `OutsideImage` in `public/outside-picture.html`: use it, never a new host in
+  the policy, and never a service that goes to an address it is given.
+
+Known limit: a Chromium that does not know `Connection-Allowlist` still opens
+the connection of a navigation it then refuses (`location.href`, a meta
+refresh), so a host name can leave there. No script or content policy stops it
+(tried: `beforeunload`, the Navigation API, `navigate-to`, the `csp` and
+`credentialless` attributes). Checked with the header: Chrome 159, Chromium 156
+and the desktop app's Electron 45. WebKit opens no such connection. Firefox was
+not checked.
+
+Tests: `src/components/ChatMarkdown.outside-address.dom.test.ts`,
+`src/lib/quiet-svg.test.ts`, `shared/page-policy.test.ts`,
+`server/widgets/widget-check.test.ts`; in a real browser, every way out of a
+widget, `scripts/testing/widget-frame.e2e.test.ts`; and in the built app,
+counting what leaves, `scripts/testing/outside-addresses-ui.e2e.test.ts`. A
+browser test of this needs a persistent profile: in a throwaway Playwright
+context Chrome never runs `preconnect`, and the count is a blind zero.
 
 ## No phone-home
 
@@ -658,6 +736,30 @@ re-seals everything of it at once. A locked key throws
 (`isAtRestRefusal`). Tests: `server/encryption/content-at-rest.test.ts`. Benchmark:
 `scripts/bench-content-at-rest.ts [--before <checkout of main>]`.
 
+## A working folder follows its person's folder rule (2026-12-22, M-20261222-110)
+
+One check, `createWorkingFolderRule` (`server/people/working-folder.ts`), judges
+every folder a bot, a conversation, a group or a project is given: its form
+(`server/bots/bot-cwd.ts`) and the member folder rule
+(`server/people/member-folders.ts`). `forRequest` judges it for the signed-in
+person, `forBot` for the bot's person and the person its turn works for,
+`forOwner` for the person a new bot will belong to. An open card is judged again
+when it is confirmed, and so is an Undo. An admin, the operator and a server of
+one person keep any existing folder. A speaker recorded for the turn whom nobody
+knows is refused, never taken for the person of the conversation; in a group a
+bot's own routine works for its owner, an automation with no person for nobody.
+Covered by `server/people/member-folder-paths.e2e.test.ts`;
+`working-folder.guard.test.ts` beside it fails on a new path that sets a folder
+without the check.
+
+A bot with a connected remote computer takes a folder of that computer, which
+alone answers for it. It is stored as `remoteCwd` (`BotRecord`, `TaskRecord`),
+never as `cwd`: `cwd` is what this server reads (the turn's folder, chat files,
+watches, skills, git), so that computer's word never opens a path here,
+connected or not. Clients still see it as the working folder (`wireBot`,
+`toWireTask`), the bot is told it is that computer's (`remoteFolderPrompt`), and
+its branches act there (`server/routes/bot-code-branches.ts`).
+
 ## A project is its person's (2026-12-17, M-20261216-012)
 
 A folder that carries a project (`project` on the folder record) is absent to
@@ -700,4 +802,11 @@ delegate_bot: server/index-leaves/agentApiSourceFile.ts), `claude_artifact`
 and `propose_page` `path` in a room. Anyone else gets "not found", never the
 bytes. Tests: PI-5, `server/messages/message-file.test.ts`,
 `server/index-leaves/messageFileRootsForThread.test.ts`.
+
+A click on a file name in a message opens it with the computer's default app
+(`openLocalFile`, electron/save-file.mjs). A program, a script the system would
+run or a shortcut, judged by its real path (electron/starts-program.mjs), is
+shown in its folder instead, with a sentence that says so. The person's switch
+"Open programs from chat links" (Settings > Permissions > This computer, off by
+default, `computer.openPrograms`) opens those too.
 

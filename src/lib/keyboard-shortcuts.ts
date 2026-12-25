@@ -31,10 +31,11 @@ const camel = (id: string) => (id === "shortcuts-cheat-sheet" ? "cheatSheet" : i
 /** A row whose description follows the interface language: read through a
  * getter, so the catalog is one constant and every read is in the language
  * chosen now (src/locales, `shortcuts.item.<camelCase id>`, the keys the
- * shortcuts window uses too). `hint`: the row has `shortcuts.hint.<id>`. */
-function row(id: string, macKeys: string[], winKeys: string[], hint = false): ShortcutItem {
+ * shortcuts window uses too). `hint`: the row has `shortcuts.hint.<id>`, or
+ * the key named. */
+function row(id: string, macKeys: string[], winKeys: string[], hint: boolean | LocaleKey = false): ShortcutItem {
   const key = `shortcuts.item.${camel(id)}` as LocaleKey;
-  const hintKey = `shortcuts.hint.${camel(id)}` as LocaleKey;
+  const hintKey = typeof hint === "string" ? hint : `shortcuts.hint.${camel(id)}` as LocaleKey;
   const item: ShortcutItem = {
     id,
     get description() {
@@ -96,6 +97,8 @@ export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
   ]),
   group("navigation", [
     row("switch-bot", ["⌘", "⇧", "[ / ]"], ["Ctrl", "Shift", "[ / ]"]),
+    // "Conversations et pages" does not fit beside its label at every width (#9858)
+    Object.assign(row("visit-history", ["⌘", "[ / ]"], ["Ctrl", "[ / ]"], "shortcuts.hint.visitPlaces"), { wrapHint: true }),
     row("new-group", ["⌘", "⇧", "N"], ["Ctrl", "Shift", "N"]),
   ]),
   group("panels", [

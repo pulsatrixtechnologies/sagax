@@ -271,7 +271,7 @@ final class ProfileLibraryClientTests: XCTestCase {
         XCTAssertEqual(BotLink(url: "http://127.0.0.1:8787/").readableAddress, "127.0.0.1:8787")
         XCTAssertEqual(BotLink(url: "https://example.com/caf%C3%A9/notes").readableAddress, "example.com/café/notes")
         XCTAssertEqual(BotLink(url: "https://example.com/a", title: "Guide").fallbackTitle, "Guide")
-        XCTAssertEqual(BotLink(url: "https://www.example.com/a", domain: "example.com").fallbackTitle, "example.com")
+        XCTAssertEqual(BotLink(url: "https://www.example.com/a", domain: "example.com").fallbackTitle, LinkAddress.readable("https://www.example.com/a"))
     }
 
     func testAPageCursorThatIsNotAnOffsetIsDropped() throws {

@@ -18,7 +18,7 @@
  * `notify`: it rings once per key and step, records what each channel
  * answered, and ends in one log line. A send that failed is not told. */
 import { createHash } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import type { SignalLevel } from "../../shared/signal-levels.ts";
@@ -122,6 +122,8 @@ function cardWords(value: unknown): SignalCardWords | undefined {
 }
 
 export interface SignalLedgerStorage {
+  /** Account deletion: the person's whole store goes. */
+  remove?(person: string): void;
   /** Every person's entries, or null when nothing was stored. */
   load(): Map<string, SignalEntry[]> | null;
   save(person: string, entries: readonly SignalEntry[]): void;
@@ -334,6 +336,14 @@ export class SignalLedger {
     return true;
   }
 
+  /** Account deletion: every entry of this person, in memory and on disk. */
+  forgetPerson(person: string): void {
+    const key = norm(person);
+    this.people.delete(key);
+    this.dirty.delete(key);
+    this.storage?.remove?.(key);
+  }
+
   /** Writes every changed person's store now (shutdown, tests). */
   flush(): void {
     this.scheduled = false;
@@ -449,6 +459,9 @@ export function signalLedgerDirStorage(dir: string): SignalLedgerStorage {
     save(person, entries) {
       mkdirSync(dir, { recursive: true, mode: 0o700 });
       writeFileAtomic(join(dir, signalLedgerFileName(person)), JSON.stringify({ version: 1, person, entries }), { mode: 0o600, durable: false });
+    },
+    remove(person) {
+      rmSync(join(dir, signalLedgerFileName(person)), { force: true });
     },
   };
 }

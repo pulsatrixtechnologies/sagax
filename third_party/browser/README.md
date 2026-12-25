@@ -11,10 +11,10 @@ The desktop application ships two separate components:
   recopied for this pin. All six official macOS/Linux binaries
   are pinned to the SHA-256 digests and sizes of GitHub's release metadata,
   read on 2026-12-12.
-- **Windows exception: agent-browser 0.36.0-omb.1** is an OpenMausBot vendor
-  build, not an official or unmodified Vercel executable. It starts from exact
+- **Windows exception: agent-browser 0.36.0-patched.1** is a vendor
+  build with changes to the Vercel executable. It starts from exact
   v0.36.0 commit `eb05921bad874cd2a1b4fa5d1149f1ed26576cae` and carries only
-  the Windows handle-inheritance fix contributed by `holny` in upstream
+  the Windows handle-inheritance fix from
   [PR1781](https://github.com/vercel-labs/agent-browser/pull/1781), commit
   `81a98c349d04195396ffae6898bd375ad64280de`. The separate MCP output-reader
   rewrite is deliberately excluded. `agent-browser-windows-stdio.patch`
@@ -23,11 +23,11 @@ The desktop application ships two separate components:
   notices remain unchanged. `scripts/build-windows-browser-vendor.mjs` pins
   the source archive, patch, Rust 1.97.1, pnpm 11.1.3 and Windows GNU target,
   builds the real upstream dashboard, and emits executable and build-input
-  digests in `provenance.json`. The candidate revision `0.36.0-omb.2` adds
-  `CREATE_NO_WINDOW` on the Chrome children (port of OpenMausBot #2891; a
-  detached daemon's flags never reach them), with a Windows-only test that
-  checks `GetConsoleWindow() == 0`; the app still resolves `0.36.0-omb.1`
-  until that build is published and its digest pinned. Native Windows cold-start and close/reopen
+  digests in `provenance.json`. The candidate in the build script adds
+  `CREATE_NO_WINDOW` on the Chrome children. A detached daemon’s flags
+  never reach them. A Windows-only test checks `GetConsoleWindow() == 0`.
+  The app still resolves `0.36.0-patched.1` until a new build is published
+  and its digest pinned. Native Windows cold-start and close/reopen
   checks are required before those executable bytes are published and pinned.
   No official release through 0.45.0 notes that fix (the pull request was closed unmerged); keep this tested Windows build
   until an updated official or backported release passes those native checks.
@@ -51,22 +51,22 @@ Chrome terms reference are retained without modification:
 
 All five archive sizes and SHA-256 digests were calculated from the vendor
 downloads on 2026-10-03 (each MD5 matched the bucket's x-goog-hash) and pinned
-in `server/browser-bundle-release.ts`.
-Engine asset pins are reused from `server/browser-engine-release.ts`.
+in `server/browser/browser-bundle-release.ts`.
+Engine asset pins are reused from `server/browser/browser-engine-release.ts`.
 Preparation checks the exact archive bytes on every run, including cached
 downloads, then records a complete file/symlink inventory. Missing, modified,
 or incomplete staged resources fail the pre-signing package check.
 
 Archives and extracted binaries are generated build output, not git content.
-Set `OMB_BROWSER_ARCHIVE_DIR` to a directory of reviewed vendor assets for an
+Set `SAGAX_BROWSER_ARCHIVE_DIR` to a directory of reviewed vendor assets for an
 offline build; cached bytes are still verified. Browser dependencies are
-updated through reviewed OpenMausBot releases, not a silent browser updater.
+updated through reviewed Sagax releases.
 
-On macOS, release signing applies OpenMausBot's Developer ID to native
+On macOS, release signing applies the publisher’s Developer ID to native
 executables and libraries after validating the upstream bytes. The original
 notices remain intact. Packaged browser profiles, cookies and downloads are
 never included here; those belong in the user's isolated bot data directory.
 
 Google, Chromium and Vercel are their owners' names; their inclusion does not
-imply endorsement of OpenMausBot. This provenance record is not legal advice
+imply endorsement of Sagax. This provenance record is not legal advice
 or a replacement for the included upstream licenses.

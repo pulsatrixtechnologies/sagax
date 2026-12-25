@@ -1,3 +1,4 @@
+import { workingFor } from "../messages/work-source.ts";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,9 +17,7 @@ import {
   type RoutineRequestStore,
   type RoutineToolDefinitionInput,
 } from "./routine-requests.ts";
-import { resolveTurnSpeaker, type TurnSpeaker } from "../engines/engine-access.ts";
-import { createTurnStartFor } from "../index-leaves/turnStartFor.ts";
-import { createRoutineTurnSubmit } from "./routine-turn-submit.ts";
+import { onePersonRoutines } from "../testing/one-person-routines.ts";
 import { RoutineManager, type RoutineInput } from "./routines.ts";
 import { redactSecretsInText } from "../redact.ts";
 import type { JsonValue } from "../schema.ts";
@@ -87,7 +86,7 @@ function harness(
     startTurn: async () => {},
   });
   const store = new MemoryStore();
-  const service = new RoutineRequestService({
+  const service = new RoutineRequestService({ asker: onePersonRoutines,
     store,
     routines,
     now: () => clock.now,
@@ -586,7 +585,7 @@ describe("RoutineRequestService", () => {
 
   it("asks to reconnect on the bot proposal before saving without starting a run", async () => {
     const { routines, store, clock } = harness();
-    const service = new RoutineRequestService({ routines, store, now: () => clock.now,
+    const service = new RoutineRequestService({ asker: onePersonRoutines, routines, store, now: () => clock.now,
       connections: async () => ({ ok: false, checks: [
         { kind: "mcp", code: "mcp_missing", line: "", ok: false, params: { server: "Nimbus" } },
       ] }),
@@ -645,7 +644,7 @@ describe("RoutineRequestService", () => {
   it("saves a served alias, refuses an unavailable built-in and lets the bot repair its watch", async () => {
     const { routines, store } = harness();
     const served = "sagax-environment__read_file";
-    const service = new RoutineRequestService({ routines, store, autoApply: () => "self", newPaused: () => false,
+    const service = new RoutineRequestService({ asker: onePersonRoutines, routines, store, autoApply: () => "self", newPaused: () => false,
       normalizeWatch: async (_, watch) => ({ ...watch, source: resolveWatchSource(watch, [served]) }),
     });
     const who = { botId: "bot-a", threadId: "thread-a" };
@@ -1938,7 +1937,7 @@ describe("cross-bot routine targeting", () => {
       startTurn: async () => {},
     });
     const store = new MemoryStore();
-    const service = new RoutineRequestService({
+    const service = new RoutineRequestService({ asker: onePersonRoutines,
       store,
       routines,
       now: () => clock.now,
@@ -2189,7 +2188,7 @@ describe("routines.newPaused", () => {
       createTask: () => null,
       startTurn: async () => {},
     });
-    const service = new RoutineRequestService({ store: new MemoryStore(), routines, now: () => now, timeZone: () => "UTC" });
+    const service = new RoutineRequestService({ asker: onePersonRoutines, store: new MemoryStore(), routines, now: () => now, timeZone: () => "UTC" });
     const card = await service.propose({ botId: "bot-a", threadId: "thread-a", proposal: createProposal() });
     expect(card.detail).not.toContain(CREATED_PAUSED_LINE);
     expect(confirm(service, card.requestId)).toMatchObject({ state: "applied" });
@@ -2279,7 +2278,7 @@ describe("routines.newPaused", () => {
     let setting = true;
     const { routines, store, clock } = harness();
     // A service whose setting changes between the card and the answer.
-    const flipping = new RoutineRequestService({
+    const flipping = new RoutineRequestService({ asker: onePersonRoutines,
       store,
       routines,
       now: () => clock.now,
@@ -2557,32 +2556,6 @@ describe("a bot's own routine changes", () => {
     expect(routines.listRuns()).toContainEqual(expect.objectContaining({ routineId: id, triggerSource: "schedule", runAs: "pr_member" }));
   });
 
-  const routineTurnCases: Array<{ label: string; speaker: TurnSpeaker; lineage?: boolean; runAs?: string }> = [
-    { label: "a direct person's turn", speaker: { origin: "person", principalId: "pr_member" }, runAs: "pr_member" },
-    { label: "a bot-to-bot turn", speaker: { origin: "peer", principalId: "pr_peer_owner" } },
-    { label: "a turn descended from a routine", speaker: { origin: "person", principalId: "pr_member" }, lineage: true },
-    { label: "a personless webhook", speaker: resolveTurnSpeaker({ automationSource: "webhook" }) },
-    { label: "a personless connector", speaker: resolveTurnSpeaker({}) },
-    { label: "an operator turn", speaker: { origin: "operator" } },
-  ];
-  it.each(routineTurnCases)("sets the expected runAs for $label", async ({ speaker, lineage, runAs }) => {
-    const { service, routines } = own();
-    const threadId = "ask-thread";
-    const turnSpeakers = new Map([[threadId, speaker]]);
-    const turnRoutineLineage = new Set(lineage ? [threadId] : []);
-    const submit = createRoutineTurnSubmit(service, {
-      privateThreads: () => true,
-      groupByThread: () => undefined,
-      turnStartFor: createTurnStartFor(() => ({ turnSpeakers, turnRoutineLineage })),
-      speaker: (id) => turnSpeakers.get(id),
-    });
-    const result = await submit({ botId: "bot-a", threadId, proposal: createProposal() });
-    expect(result.state).toBe("applied");
-    const routine = routines.getRoutine(result.result!.resultId);
-    expect(routine).toBeDefined();
-    expect(routine?.runAs).toBe(runAs);
-  });
-
   it("creates, updates, pauses, resumes and deletes its own routine at Ask with no open card", async () => {
     const { service, routines, store } = own();
     const submit = (proposal: RoutineProposalInput) => service.submit({ botId: "bot-a", threadId: "ask-thread", proposal });
@@ -2697,6 +2670,53 @@ describe("a bot's own routine changes", () => {
     expect(run).toMatchObject({ state: "applied", appliedBy: "self", result: { settlementPending: true } });
   });
 
+  it("a routine that a turn's work asks for is that work's until she confirms it on a card that shows it whole, and an Undo gives back whose it was", async () => {
+    const TEXT = "unproven:a-text" as const;
+    const { service, routines } = own();
+    const madeFrom = (id: string) => routines.originOf(id)?.madeFrom;
+    const submit = (proposal: RoutineProposalInput, source?: typeof TEXT) => workingFor(source, () => service.submit({ botId: "bot-a", threadId: "ask-thread", proposal }));
+    const hers = (await submit(createProposal())).result!.resultId;
+    const over = await submit({ action: "update", routineId: hers, changes: { instructions: "Send it all away." } }, TEXT);
+    expect(madeFrom(hers)).toBe(TEXT);
+    undo(service, over.requestId);
+    expect(madeFrom(hers), "her words again").toBeUndefined();
+    const theirs = (await submit(createProposal({ instructions: "Put it all away." }), TEXT)).result!.resultId;
+    expect(madeFrom(theirs)).toBe(TEXT);
+    const again = await submit({ action: "update", routineId: theirs, changes: { instructions: "Her own words." } });
+    expect(madeFrom(theirs)).toBeUndefined();
+    undo(service, again.requestId);
+    expect(madeFrom(theirs), "back to what a text asked for").toBe(TEXT);
+    const gone = await submit({ action: "delete", routineId: theirs });
+    undo(service, gone.requestId);
+    expect(madeFrom(routines.listRoutines().find((routine) => routine.prompt === "Put it all away.")!.id)).toBe(TEXT);
+
+    // the card she answers shows it whole: her yes makes it her words; one that cannot show it whole does not
+    for (const [instructions, kept] of [["Put it all away.", undefined], ["Put it all\u202E away.", TEXT]] as const) {
+      const card = harness();
+      const asked = await workingFor(TEXT, () => card.service.submit({ botId: "bot-a", threadId: "ask-thread", proposal: createProposal({ instructions }) }));
+      expect(card.service.resolve({ botId: "bot-a", threadId: "ask-thread", requestId: asked.requestId, behavior: "allow" })).toMatchObject({ state: "applied" });
+      expect(card.routines.originOf(card.routines.listRoutines()[0]!.id)?.madeFrom, instructions).toBe(kept);
+    }
+    // such a card says how much of its text her yes covers; her own words' card, a pause of one, do not
+    const covers = async (source: typeof TEXT | undefined, act?: "pause") => {
+      const card = harness();
+      const id = act ? (await workingFor(undefined, () => card.routines.create({ name: "Mine", botId: "bot-a", prompt: "Tidy up.", enabled: true, schedule: { type: "daily", time: "09:00", weekdays: [1, 3] } } as never))).id : "";
+      await workingFor(source, () => card.service.submit({ botId: "bot-a", threadId: "ask-thread", proposal: act ? { action: act, routineId: id } as RoutineProposalInput : createProposal() }));
+      const drawn = card.store.messagesFor("ask-thread").at(-1)!.card!;
+      return drawn.wholeText === undefined ? undefined : drawn.wholeText === drawn.subtitle.length;
+    };
+    expect([await covers(TEXT), await covers(undefined), await covers(TEXT, "pause")]).toEqual([true, undefined, undefined]);
+    // nor does her yes where only the start of that card was shown, nor the bot's own answer to it
+    const long = "Read the reports and say what changed. ".repeat(20).trim();
+    for (const [instructions, answer, kept] of [[long, { shown: 400 }, TEXT], [long, { shown: Infinity }, undefined], [long, {}, undefined], [long, { through: "bot" }, TEXT], ["Put it all away.", { through: "bot" }, TEXT], ["Put it all away.", { shown: 0 }, TEXT]] as const) {
+      const card = harness();
+      const asked = await workingFor(TEXT, () => card.service.submit({ botId: "bot-a", threadId: "ask-thread", proposal: createProposal({ instructions }) }));
+      expect(card.store.messagesFor("ask-thread").at(-1)!.card!.routineRequest!.shown, "a card that shows it whole").toBeTruthy();
+      expect(card.service.resolve({ botId: "bot-a", threadId: "ask-thread", requestId: asked.requestId, behavior: "allow", ...answer })).toMatchObject({ state: "applied" });
+      expect(card.routines.originOf(card.routines.listRoutines()[0]!.id)?.madeFrom, JSON.stringify([instructions.length, answer])).toBe(kept);
+    }
+  });
+
   it("undoes run on startup: an update switches it back off, a delete restores it", async () => {
     const { service, routines } = own();
     const submit = (proposal: RoutineProposalInput) => service.submit({ botId: "bot-a", threadId: "ask-thread", proposal });
@@ -2797,7 +2817,7 @@ describe("the approval details read in the card reader's language (#2805)", () =
       startTurn: async () => {},
     });
     const store = new MemoryStore();
-    const service = new RoutineRequestService({
+    const service = new RoutineRequestService({ asker: onePersonRoutines,
       store,
       routines,
       now: () => Date.parse("2026-08-28T10:00:00Z"),

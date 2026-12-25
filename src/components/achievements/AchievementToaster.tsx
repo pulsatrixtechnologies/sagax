@@ -7,7 +7,8 @@
 // up), with one animation and one sound (M-20261208-039), with the fanfare when the
 // person's sound switch, this computer's mute and the audio gate all allow
 // it. With the app in the background (and the setting on) the OS shows a
-// notification instead. One banner, one sound.
+// notification instead. One banner, one sound. It never sits on a modal
+// window (use-banner-place.ts).
 import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Trophy, X } from "lucide-react";
 import { ACHIEVEMENTS } from "../../../shared/achievements-catalog";
@@ -23,6 +24,7 @@ import { notificationSoundsEnabled } from "@/lib/notification-preferences";
 import { t } from "@/lib/i18n";
 import { achievementIcon } from "./icons";
 import "./achievements.css";
+import { useBannerPlace } from "./use-banner-place";
 import { webAudioAllowed } from "@/lib/audio-gate";
 import { playUnlockFanfare } from "./unlock-fanfare";
 
@@ -98,7 +100,7 @@ export function AchievementToast({ id, leaving, onDismiss, onOpen }: { id: strin
         <span className="achievement-toast-text">
           <span className="achievement-toast-kicker">
             <Trophy size={11} aria-hidden="true" />
-            {t("achievements.toast.kicker")}
+            <span className="achievement-toast-kicker-text">{t("achievements.toast.kicker")}</span>
           </span>
           <span className="achievement-toast-name">{localized(item.name)}</span>
           {line && <span className="achievement-toast-reward">{line}</span>}
@@ -140,7 +142,7 @@ export function AchievementGroupToast({ ids, leaving, onDismiss, onOpen }: { ids
         <span className="achievement-toast-text">
           <span className="achievement-toast-kicker">
             <Trophy size={11} aria-hidden="true" />
-            {t("achievements.toast.group.kicker", { count: items.length })}
+            <span className="achievement-toast-kicker-text">{t("achievements.toast.group.kicker", { count: items.length })}</span>
           </span>
           <span className="achievement-toast-name">{names}</span>
           {more > 0 && <span className="achievement-toast-reward">{t("achievements.toast.group.more", { count: more })}</span>}
@@ -198,6 +200,10 @@ export function AchievementToaster() {
   const queue = useSyncExternalStore(achievementToasts.subscribe.bind(achievementToasts), () => achievementToasts.snapshot());
   const lastTyped = useRef(0);
   const [leaving, setLeaving] = useState(false);
+  const toasterRef = useRef<HTMLDivElement>(null);
+  const { waiting, waitingNow } = useBannerPlace(toasterRef, queue.current);
+  /** The banner already announced: by the OS, or by the fanfare. */
+  const announced = useRef<string | null>(null);
 
   // the keyboard's last keystroke in a field: a toast waits for quiet
   useEffect(() => {
@@ -214,15 +220,8 @@ export function AchievementToaster() {
     const tryNext = () => {
       if (!achievementToasts.ready(Date.now(), lastTyped.current)) return false;
       const next = achievementToasts.advance();
-      if (next && inBackground() && nativeNotification(next, achievementToasts.snapshot().group)) {
-        // the OS showed it; the in-app pill still greets the person on return
-      } else if (next) {
-        playUnlockFanfare({
-          personSound: achievementsState().snapshot?.settings?.sound,
-          computerSound: notificationSoundsEnabled(),
-          audioAllowed: webAudioAllowed(),
-        });
-      }
+      // the OS showed it; the in-app pill still greets the person on return
+      if (next && inBackground() && nativeNotification(next, achievementToasts.snapshot().group)) announced.current = next;
       return true;
     };
     if (tryNext()) return;
@@ -232,10 +231,23 @@ export function AchievementToaster() {
     return () => clearInterval(timer);
   }, [queue]);
 
-  // a banner stays a few seconds (a little longer when it stands for several), then slides out
+  // the fanfare goes with the banner the person can see
+  useEffect(() => {
+    if (queue.current === null || waitingNow.current || announced.current === queue.current) return;
+    announced.current = queue.current;
+    playUnlockFanfare({
+      personSound: achievementsState().snapshot?.settings?.sound,
+      computerSound: notificationSoundsEnabled(),
+      audioAllowed: webAudioAllowed(),
+    });
+  }, [queue.current, waiting]);
+
+  // a banner stays a few seconds (a little longer when it stands for several), then slides out;
+  // one waiting for room keeps its whole time
   useEffect(() => {
     if (queue.current === null) return;
     setLeaving(false);
+    if (waiting) return;
     const stay = toastShowMs(achievementToasts.snapshot().group.length);
     const out = setTimeout(() => setLeaving(true), stay);
     const gone = setTimeout(() => achievementToasts.dismiss(), stay + 320);
@@ -243,11 +255,11 @@ export function AchievementToaster() {
       clearTimeout(out);
       clearTimeout(gone);
     };
-  }, [queue.current]);
+  }, [queue.current, waiting]);
 
   if (queue.current === null) return null;
   return (
-    <div className="achievement-toaster" data-achievement-toaster="">
+    <div ref={toasterRef} className="achievement-toaster" data-achievement-toaster="" data-waiting={waiting ? "" : undefined}>
       {queue.group.length > 1 ? (
         <AchievementGroupToast key={queue.current} ids={queue.group} leaving={leaving} onDismiss={() => achievementToasts.dismiss()} onOpen={() => {
           // the journal, on the rarest of the group

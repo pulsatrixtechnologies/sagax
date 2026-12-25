@@ -10,7 +10,7 @@ struct DigestSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            ThemedList(ink: false) {
                 ForEach(Array(summary.lines.enumerated()), id: \.offset) { _, line in
                     if let label = line.label {
                         Section(label) {

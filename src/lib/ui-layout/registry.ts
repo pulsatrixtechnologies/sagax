@@ -156,6 +156,31 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
     labelKey: "ui.customize.zone.botPanelButtons",
     components: Object.freeze(botPanelButtonComponents),
   },
+  routineNotice: {
+    id: "routineNotice",
+    labelKey: "routines.status.missed",
+    components: [
+      { id: "count", labelKey: "routines.status.missed", hideable: true, fixed: false },
+      { id: "destination", labelKey: "place.action.changeRoutine", hideable: true, fixed: false },
+    ],
+  },
+  appearanceChoices: {
+    id: "appearanceChoices",
+    labelKey: "settings.group.appearance",
+    components: [
+      { id: "skinMode", labelKey: "settings.theme.mode", fixed: false, hideable: true },
+      { id: "chatAccent", labelKey: "settings.chatAccent.title", fixed: false, hideable: true },
+      { id: "botAccent", labelKey: "settings.botAccent.title", fixed: false, hideable: true },
+    ],
+  },
+  reviewChoices: {
+    id: "reviewChoices",
+    labelKey: "approvalRules.mode.title",
+    components: [
+      { id: "reviewMode", labelKey: "approvalRules.mode.row", fixed: false, hideable: true },
+      { id: "exceptions", labelKey: "settings.permissions.exceptions", fixed: false, hideable: true },
+    ],
+  },
   tableTools: {
     id: "tableTools",
     labelKey: "rich.table.region",
@@ -223,6 +248,7 @@ export function defaultZoneOrder(zoneId: ZoneId): string[] {
   if (zoneId === "botPage") return [...BOT_PAGE_COMPONENT_IDS];
   if (zoneId === "botPanelSections") return [...PANEL_SECTIONS];
   if (zoneId === "botPanelButtons") return [...PANEL_BUTTONS];
+  if (zoneId === "routineNotice") return ZONE_REGISTRY.routineNotice.components.map(item => item.id);
   if (zoneId === "places") return [...LISTED_PLACE_IDS];
   return ZONE_REGISTRY[zoneId].components.map(item => item.id);
 }

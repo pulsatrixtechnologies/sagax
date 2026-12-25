@@ -265,7 +265,7 @@
     },
     {
       "name": "computer_sharing",
-      "description": "Computers lent to this server. Set tool to the one to run, with its own arguments beside it.\n- shared_computer: Use a desktop explicitly shared by the user. Discover computer_id and folder_id with list_shared_computers. list_files/read_file/write_file are confined to chosen folders; paths are relative. read_file returns sha256; overwriting requires expected_sha256. Binary files: base64. run_command requires a SEPARATE unrestricted terminal grant. computer_tools lists the native computer-control tools; computer_call invokes one with arguments and needs a SEPARATE computer-control grant. Never use the server's filesystem when this desktop is offline. read_copy reads the person's own stored copy of a lent folder or their Chrome reading list (kept while the computer sleeps), never another member's screen. No retries. Needs: computer_id, action.\n- list_shared_computers: List online desktop computers explicitly shared with this workspace, and their allowed folders/capabilities. These are the user's computers, not this server. An offline or unshared computer cannot be accessed. Folder paths use opaque folder IDs and relative paths.",
+      "description": "Computers lent to this server. Set tool to the one to run, with its own arguments beside it.\n- shared_computer: Use a shared desktop. Ids: list_shared_computers. list_files/read_file/write_file use relative paths in chosen folders. read_file returns sha256; overwriting needs expected_sha256. Binary: base64. run_command needs a SEPARATE unrestricted terminal grant. computer_tools lists native control tools, computer_call runs one (arguments); needs a SEPARATE computer-control grant. Desktop offline: never use the server's filesystem. read_copy reads the person's stored copy of a lent folder or Chrome reading list (kept while asleep), never another member's screen. project_folder: the folder at path follows you to their other computers; obey its notes; name: project or new, if asked. No retries. Needs: computer_id, action.\n- list_shared_computers: List online desktop computers explicitly shared with this workspace, and their allowed folders/capabilities. These are the user's computers, not this server. An offline or unshared computer cannot be accessed. Folder paths use opaque folder IDs and relative paths.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -290,7 +290,8 @@
               "run_command",
               "computer_tools",
               "computer_call",
-              "read_copy"
+              "read_copy",
+              "project_folder"
             ]
           },
           "folder_id": {
@@ -1605,6 +1606,21 @@
           "principal_id",
           "message"
         ]
+      }
+    },
+    {
+      "name": "list_org_members",
+      "description": "List organization members the directory shows (name, login, email, role, teams). Bots: list_bots.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
       }
     },
     {
@@ -3143,6 +3159,10 @@
             "type": "string",
             "maxLength": 600,
             "description": "Primary Bot: the person's own words asking this now (bot named); applies at once."
+          },
+          "owner_confirms": {
+            "type": "boolean",
+            "description": "true: owner confirms a card; email-woken runs then keep saved logins and keys."
           },
           "routine_id": {
             "type": "string",

@@ -59,3 +59,16 @@ it.each([false, true])("reconciles an answered batch on replay without installin
   expect(patchMessage).toHaveBeenCalledOnce();
   expect(host.appendDecision).not.toHaveBeenCalled();
 });
+
+it("says where a confined turn's skill comes from, a peer's included, and holds no run; nothing on an ordinary card or a receipt", () => {
+  const appendMessage = vi.fn();
+  const host = { store: { bot: vi.fn(), appendMessage }, skillReview: { noteSkillChange: vi.fn() }, skillCardCopy: createSkillCardCopy(() => ({})), botmailConfined: (threadId: string) => threadId === "mail" };
+  const staged = { id: "alpha", action: "create" as const, name: "alpha", gist: "Notes", source: "conversation", files: [{ path: "SKILL.md", content: "x" }], sha256: "0".repeat(64), warnings: [] };
+  const card = (args: Record<string, unknown>) => { createAppendSkillRequestCard(() => host)({ botId: "bot", staged, ...args }); return appendMessage.mock.lastCall![1].card; };
+  const FROM_MAIL = { heldCode: "approval.held.confined", noHold: true, options: ["Enable", "Deny"] };
+  expect(card({ threadId: "mail" })).toMatchObject(FROM_MAIL);
+  expect(card({ threadId: "peer", askedIn: "mail" })).toMatchObject(FROM_MAIL);
+  expect(card({ threadId: "own" })).not.toHaveProperty("heldCode");
+  expect(card({ threadId: "own" })).not.toHaveProperty("noHold");
+  expect(card({ threadId: "mail", applied: true })).not.toHaveProperty("heldCode");
+});

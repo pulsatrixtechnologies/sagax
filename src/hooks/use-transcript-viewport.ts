@@ -2,6 +2,7 @@
 // the pane follows the bottom, and how it holds still while rows are
 // prepended. ChatView and GroupView both use this one copy, so a viewport fix
 // lands once.
+import type { AppState } from "@/state/store";
 import {
   useCallback,
   useEffect,
@@ -10,11 +11,8 @@ import {
   useRef,
   useState,
   type DependencyList,
-  type PointerEvent,
-  type TouchEvent,
-  type WheelEvent,
 } from "react";
-import { BOTTOM_FOLLOW_THRESHOLD, haltBottomChase, shouldResumeBottomFollow, smoothBottomFollow, useBottomFollowResize } from "@/lib/bottom-follow";
+import { BOTTOM_FOLLOW_THRESHOLD, haltBottomChase, smoothBottomFollow, useBottomFollowResize } from "@/lib/bottom-follow";
 import { useFocusMessage } from "@/lib/focus-message";
 import { prefersReducedMotion, scrollMotion } from "@/lib/motion";
 import {
@@ -25,30 +23,23 @@ import {
   resolveTranscriptWindow,
   tailWindowStart,
 } from "@/lib/transcript-window";
+import { transcriptScrollHandlers, AUTO_EXPAND_TOP_THRESHOLD } from "@/hooks/transcript-scroll-handlers";
 import { useTranscriptReturn } from "@/hooks/use-transcript-return";
 import { readPlaceKept } from "@/lib/kept-read-place";
 import { useStoreDispatch, useStoreSelector, useStreamSelector } from "@/state/store-selector";
 
-export const AUTO_EXPAND_TOP_THRESHOLD = 250;
+export { AUTO_EXPAND_TOP_THRESHOLD };
 
-/** Upward wheel, in pixels, that leaves the bottom while the pane is still
- * resting there. Smaller deltas are trackpad inertia and elastic bounce:
- * they used to drop follow, then the next line grew below the fold. */
-const UPWARD_WHEEL_DETACH = 16;
-
-/** True when the gesture started inside a scrollable box nested in the
- * transcript (code block, table, pre) that can still move up: the box eats the
- * gesture, the transcript itself does not move. */
-function nestedCanScrollUp(target: EventTarget | null, root: HTMLElement | null): boolean {
-  let node = target instanceof Element ? target : null;
-  while (node && node !== root) {
-    if (node instanceof HTMLElement && node.scrollHeight > node.clientHeight + 1 && node.scrollTop > 0) {
-      const overflowY = getComputedStyle(node).overflowY;
-      if (overflowY === "auto" || overflowY === "scroll") return true;
-    }
-    node = node.parentElement;
-  }
-  return false;
+/** A topic asked for by its start (segment) that is this live one: the
+ * conversation goes to its end. Earlier topics are reached by the stream. */
+function useLiveTopicJump(threadId: string, focus: AppState["focusMessage"], jumpToLatest: () => void) {
+  const dispatch = useStoreDispatch();
+  useEffect(() => {
+    if (!focus?.segment || focus.consumed || focus.threadId !== threadId) return;
+    jumpToLatest();
+    dispatch({ type: "focusMessageConsumed", nonce: focus.nonce });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once per ask
+  }, [focus?.nonce, threadId]);
 }
 
 export function useTranscriptViewport<T extends { id: string; role?: string; sendId?: string }>({
@@ -95,6 +86,9 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
   const [follow, setFollow] = useState(true);
   const followRef = useRef(true);
   const previousScrollTop = useRef(0);
+  /** Scroll height at the last scroll event, so a row settling (the height
+   * changes) is not read as the reader scrolling up. */
+  const previousScrollHeight = useRef(0);
   const touchY = useRef(0);
 
   // Windowed transcript: only a tail of the thread mounts (screenshots make
@@ -165,7 +159,9 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
 
   // A thread switch keeps the same owner, so the key is the transcript.
   // The search-focus effect below still turns follow off for a jump.
-  useEffect(() => setBottomFollow(true), [transcriptKey, setBottomFollow]);
+  // Layout, not after paint: the pin below has to see follow on before the
+  // first frame of the thread (a link or a reload starts at the top).
+  useLayoutEffect(() => setBottomFollow(true), [transcriptKey, setBottomFollow]);
 
   // A search result may be hundreds of rows before the mounted tail. Open a
   // bounded window around it first; useFocusMessage then scrolls and flashes
@@ -211,14 +207,25 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
   // `follow` is intentionally omitted: flipping it true used to yank the
   // viewport to the end. Re-pinning only arms future content; Jump to latest
   // and this effect on new rows do the scrolling.
-  useEffect(() => {
+  // useLayoutEffect: the first painted frame of a link or a reload is already
+  // on the last message. A passive effect painted the tail at the top, then
+  // jumped (a layout shift). A search jump pending for this thread owns the
+  // position, so the pin does not fight it.
+  useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el || !followRef.current) return;
+    // A search jump that this commit has not applied yet owns the position.
+    // Once it has been applied, a later send still pins the live tail.
+    const focusPending = Boolean(
+      focusMessage && !focusMessage.consumed && focusMessage.threadId === threadId && appliedFocus.current !== focusMessage.nonce,
+    );
+    if (focusPending) return;
     haltBottomChase(el);
     el.scrollTo({ top: el.scrollHeight });
     previousScrollTop.current = el.scrollTop;
+    previousScrollHeight.current = el.scrollHeight;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- pinOn is the caller's dependency list
-  }, [transcriptKey, messages.length, ...pinOn]);
+  }, [transcriptKey, threadId, messages.length, focusMessage, ...pinOn]);
 
   // Rows prepended at the front — Show earlier widening the local window, or
   // an older page arriving from the server — would push the row under the
@@ -353,78 +360,20 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
     });
   };
 
+  useLiveTopicJump(threadId, focusMessage, jumpToLatest);
+
   // For the scrolling element, next to ref={scrollRef}.
-  const scrollHandlers = {
-    onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
-      // grabbing the scrollbar is a scroll gesture too — the lane lives
-      // past the content box (clientWidth excludes it)
-      const el = scrollRef.current;
-      if (el && e.target === el && e.nativeEvent.offsetX >= el.clientWidth) setBottomFollow(false);
-    },
-    onWheel: (e: WheelEvent<HTMLDivElement>) => {
-      // A real upward move: not a mostly horizontal swipe, not momentum noise,
-      // not a nested scroller (code block, table) that can still move up.
-      if (e.deltaY < -1 && Math.abs(e.deltaY) >= Math.abs(e.deltaX) && !nestedCanScrollUp(e.target, scrollRef.current)) {
-        // Still resting on the bottom: only a real upward move detaches.
-        // A small delta there is bounce, and follow must stay so the next
-        // line does not open above the fold.
-        if (canScrollUp() && (!atEnd() || e.deltaY <= -UPWARD_WHEEL_DETACH)) setBottomFollow(false);
-        const el = scrollRef.current;
-        // While following, only a real upward move asks for history: a
-        // thread whose page never overflows keeps following, so the bounce
-        // filter above never switched follow off, yet the reader who wants
-        // to read back must still be able to. A thread that fits the pane
-        // cannot detach follow on this gesture either (nothing moved).
-        if (el && el.scrollTop <= AUTO_EXPAND_TOP_THRESHOLD && (!followRef.current || e.deltaY <= -UPWARD_WHEEL_DETACH)) {
-          triggerAutoEarlier();
-        }
-      } else if (atEnd()) {
-        setBottomFollow(true);
-      }
-    },
-    onTouchStart: (e: TouchEvent<HTMLDivElement>) => {
-      touchY.current = e.touches[0]?.clientY ?? 0;
-    },
-    onTouchMove: (e: TouchEvent<HTMLDivElement>) => {
-      const y = e.touches[0]?.clientY ?? 0;
-      if (y > touchY.current + 4) {
-        if (canScrollUp() && !nestedCanScrollUp(e.target, scrollRef.current)) setBottomFollow(false);
-        const el = scrollRef.current;
-        // As the wheel: while following, only a real upward swipe asks for
-        // history (a tap or a resting finger is not one).
-        if (el && el.scrollTop <= AUTO_EXPAND_TOP_THRESHOLD && (!followRef.current || touchY.current - y > UPWARD_WHEEL_DETACH)) {
-          triggerAutoEarlier();
-        }
-      } else if (atEnd()) {
-        setBottomFollow(true);
-      }
-    },
-    onScroll: () => {
-      const el = scrollRef.current;
-      if (!el) return;
-      const scrollTop = el.scrollTop;
-      const prevScrollTop = previousScrollTop.current;
-      const resume = shouldResumeBottomFollow({
-        following: followRef.current,
-        previousScrollTop: previousScrollTop.current,
-        scrollTop,
-        distanceFromBottom: el.scrollHeight - scrollTop - el.clientHeight,
-      });
-      previousScrollTop.current = scrollTop;
-      // At the rest position with follow off (stale state): arm it again. No
-      // scroll is issued, so this never moves the viewport.
-      const atRest = el.scrollHeight - scrollTop - el.clientHeight < BOTTOM_FOLLOW_THRESHOLD;
-      // The pixels moved up, off the bottom. A wheel that never leaves the
-      // rest position must not detach follow; this does, once they have.
-      if (followRef.current && scrollTop + 1 < prevScrollTop && !atRest) {
-        setBottomFollow(false);
-      } else if (resume || (!followRef.current && atRest && scrollTop >= prevScrollTop)) {
-        setBottomFollow(true);
-      } else if (!followRef.current && scrollTop <= AUTO_EXPAND_TOP_THRESHOLD) {
-        triggerAutoEarlier();
-      }
-    },
-  };
+  const scrollHandlers = transcriptScrollHandlers({
+    scrollRef,
+    followRef,
+    previousScrollTop,
+    previousScrollHeight,
+    touchY,
+    setBottomFollow,
+    canScrollUp,
+    atEnd,
+    triggerAutoEarlier,
+  });
 
   return {
     scrollRef,

@@ -52,8 +52,8 @@ const STATE_LABEL: Record<CardState, () => string> = {
  * StepRow keeps its own rule (label, then a paler target) everywhere else. */
 export function wholeStepTitle(part: "label" | "target"): string {
   return part === "target"
-    ? "@container w-full [&>[data-step-row]>*>[data-step-target]]:max-w-full [&>[data-step-row]>*>[data-step-target]]:shrink-0 @max-[20rem]:[&>[data-step-row]>*>[data-step-label]]:hidden"
-    : "@container w-full [&>[data-step-row]>*>[data-step-label]]:max-w-full [&>[data-step-row]>*>[data-step-label]]:shrink-0 @max-[20rem]:[&>[data-step-row]>*>[data-step-target]]:hidden";
+    ? "@container w-full [&>[data-step-row]>[data-step-details]>[data-step-target]]:max-w-full [&>[data-step-row]>[data-step-details]>[data-step-target]]:shrink-0 @max-[20rem]:[&>[data-step-row]>*>[data-step-label]]:hidden"
+    : "@container w-full [&>[data-step-row]>*>[data-step-label]]:max-w-full [&>[data-step-row]>*>[data-step-label]]:shrink-0 @max-[20rem]:[&>[data-step-row]>[data-step-details]>[data-step-target]]:hidden";
 }
 
 export function parallelCardState(message: Message, task: { busy?: boolean; activity?: string } | undefined): CardState {

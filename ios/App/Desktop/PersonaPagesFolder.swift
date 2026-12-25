@@ -276,9 +276,9 @@ private struct PersonaBotFolderBody: View {
         .fileImporter(isPresented: $importer, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
             Task { await upload(result) }
         }
-        .sheet(item: $moving) { move in
+        .themedSheet(item: $moving) { move in
             NavigationStack {
-                List {
+                ThemedList(ink: false) {
                     Button(L("Bot folder")) { Task { await movePaths(move.paths, to: nil) } }
                         .accessibilityIdentifier("persona-folder.move-to.root")
                     ForEach(folders, id: \.self) { folder in
@@ -1155,7 +1155,7 @@ struct PersonaAccessPage: View {
         .accessibilityIdentifier("persona-access")
         .onAppear { folder = bot.cwd ?? "" }
         .onChange(of: bot.cwd) { cwd in folder = cwd ?? "" }
-        .sheet(item: $openRoutine) { routine in
+        .themedSheet(item: $openRoutine) { routine in
             NavigationStack { RoutineDetailView(routine: routine) }
         }
         .task {

@@ -136,6 +136,7 @@ fun Message.toCodingMessage(): CodingMessage = CodingMessage(
     role = when (role) {
         Message.Role.USER -> "user"
         Message.Role.BOT -> "bot"
+        Message.Role.OUTSIDE -> "outside"
     },
     kind = when (kind) {
         Message.Kind.TEXT -> "text"

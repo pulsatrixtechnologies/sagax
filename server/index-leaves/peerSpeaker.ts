@@ -35,7 +35,7 @@ function peerSpeaker(fromBotId: string, fromThreadId?: string) {
   const sourceBot = host.store.bot(fromBotId);
   const authorization = routine && sourceBot && fromThreadId ? host.routineOwnerAuthorizationFor(sourceBot, fromThreadId) : null;
   const routineOrgAccounts = followedAccounts(host, fromBotId, fromThreadId, routine);
-  return { origin: "peer", fromBotId, ...(principalId !== undefined ? { principalId } : {}), ...(routine ? { routine: true as const } : {}), ...(routinePayer ? { routinePayer } : {}), ...(routineTrigger ? { routineTrigger } : {}), ...(authorization ? { routineOwnerAuthorization: authorization } : {}), ...(routineOrgAccounts ? { routineOrgAccounts } : {}) };
+  return { origin: "peer", fromBotId, ...(principalId !== undefined ? { principalId } : {}), ...(routine ? { routine: true as const } : {}), ...(routinePayer ? { routinePayer } : {}), ...(routineTrigger ? { routineTrigger } : {}), ...(authorization ? { routineOwnerAuthorization: authorization } : {}), ...(routineOrgAccounts ? { routineOrgAccounts } : {}), ...(fromThreadId && host.botmailConfined?.withheld?.(fromThreadId) ? { withoutSecrets: true as const } : {}) };
 
 }
   return peerSpeaker;

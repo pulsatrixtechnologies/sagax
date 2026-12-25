@@ -8,6 +8,7 @@ import { beginLocalSend, claimInFlightSend, finishSend } from "@/lib/send-cancel
 import { restoreComposerDraft } from "@/lib/drafts";
 import { answerResponse, cardAnswerOpen, dismissResponse } from "@/lib/card-answer";
 import { activeLocale, t } from "@/lib/i18n";
+import { trackFeatureUsed } from "@/lib/insights";
 import { clientTurnVia } from "@/lib/turn-via";
 import { voiceCallId } from "@/lib/call";
 import { devPodsTurnField } from "@/components/dev-pods/prefs";
@@ -19,6 +20,7 @@ import { terminalRequestBehavior } from "../../../shared/terminal-request";
 import { meetingRequestBehavior } from "../../../shared/meeting-request";
 import { phoneCallConsentBehavior } from "../../../shared/phone-call-consent";
 import type { DispatchEnv } from "./dispatch-types";
+import { forgetQuestionDraft } from "@/lib/question-drafts";
 
 /** The fresh topic creations a message waits on (makeFreshTopic). */
 const freshTopicsSent = new WeakSet<Promise<string>>();
@@ -104,6 +106,8 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
           // its answer is read aloud like the rest of the call
           const liveCallId = voiceCallId(action.botId, threadId);
           const voiceCall = action.voiceCall ?? (liveCallId ? { callId: liveCallId } : undefined);
+          // a goal was set: a product entry point, a catalog name only
+          if (action.mode === "goal") trackFeatureUsed("goals");
           // on a call, words said or typed while the bot works join its turn
           const busyMode = voiceCall ? undefined : action.busyMode;
           void waitForExecutionSettings(botBeforeSend ? [botBeforeSend] : [], threadId)
@@ -188,6 +192,33 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
           }).catch(showError);
           break;
         case "decideRequest": {
+          // #10169: saying no settles the card at the click, whatever else the
+          // answer path would wait for; a server that does not take it gives
+          // the card back and says why (the bot is still waiting on it).
+          if (action.behavior === "deny") {
+            if (action.settle) {
+              rawDispatch({ type: "cardSettled", threadId: action.threadId, requestId: action.requestId, patch: action.settle });
+            }
+            api(`/api/threads/${action.threadId}/respond`, {
+              method: "POST",
+              body: JSON.stringify({
+                requestId: action.requestId,
+                behavior: "deny",
+                message: action.message,
+              }),
+            }).catch((error) => {
+              // 409: settled elsewhere, the server's own patch says how
+              if ((error as { status?: number })?.status === 409) return;
+              if (action.settle) {
+                const settle = Object.fromEntries(Object.keys(action.settle).map((key) => [key, undefined]));
+                rawDispatch({ type: "decideFailed", threadId: action.threadId, requestId: action.requestId, settle, ...(action.resumes ? { resumes: true } : {}) });
+              }
+              showError(error);
+              action.onError?.(readableError(error));
+            });
+            break;
+          }
+
           const respond = () =>
             api(`/api/threads/${action.threadId}/respond`, {
               method: "POST",
@@ -196,6 +227,7 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
                 behavior: action.behavior,
                 message: action.message,
                 reviewedSha256: action.reviewedSha256,
+                shown: action.shown,
                 always: action.always,
                 rememberCommand: action.rememberCommand,
                 rule: action.rule,
@@ -251,6 +283,19 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
         }
         case "answerCard": {
           const { host, card, inRoom } = cardTarget(action);
+          // #10169: the card folded at the click. When the server did not take
+          // the answer it gets its buttons back (409: settled elsewhere, and
+          // the server's own patch says how).
+          const reopen = (error: unknown) => {
+            const where = action.threadId ?? host?.threadId;
+            if ((error as { status?: number })?.status === 409 || !where) return;
+            if (card?.requestId) {
+              rawDispatch({ type: "decideFailed", threadId: where, requestId: card.requestId, settle: { answered: undefined }, resumes: true });
+              return;
+            }
+            const row = host?.messages.find((candidate) => candidate.id === action.messageId);
+            if (row?.card && card?.proactiveProposal) rawDispatch({ type: "messagePatched", threadId: where, message: { ...row, card: { ...row.card, answered: undefined, answeredText: undefined } } });
+          };
           // 2026-10-30: a proactive proposal answers on its own route: yes
           // starts the bot's wake, no closes the card; never a typed message
           if (card?.proactiveProposal && !inRoom) {
@@ -259,7 +304,10 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
               // #3457: a choice card's yes carries its switches, so a watch
               // turned off in the details stays off
               body: JSON.stringify(proactiveProposalBody(card, action.answer, action.proactiveWatches)),
-            }).catch(showError);
+            }).catch((error) => {
+              reopen(error);
+              showError(error);
+            });
             break;
           }
           void waitForExecutionSettings(executionBotsBeforeAction, action.threadId)
@@ -326,6 +374,8 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
                 showError(settled.text);
                 return;
               }
+              // #10169: the server did not take it: the card keeps its buttons
+              reopen(error);
               showError(error);
             });
           break;
@@ -344,8 +394,10 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
                 body: JSON.stringify({ requestId, behavior: action.tool ? "deny" : "answer", skip: true }),
               })
               : Promise.resolve();
-          request.catch((error) => {
-            if (teamMemorySettled(error) || (error as { status?: number })?.status === 409) return;
+          // #10167: skipped from any X, what was typed on it goes with it
+          const forget = () => { if (requestId) forgetQuestionDraft(`${action.threadId}:${requestId}`); };
+          request.then(forget, (error) => {
+            if (teamMemorySettled(error) || (error as { status?: number })?.status === 409) return forget();
             if (requestId) rawDispatch({ type: "cardSettled", threadId: action.threadId, requestId, patch: { answered: undefined, skipped: undefined } });
             showError(error);
           });

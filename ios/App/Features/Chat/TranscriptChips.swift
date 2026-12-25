@@ -14,12 +14,14 @@ struct ActivityChip: View {
     var outputIsProse = false
 
     var body: some View {
-        if let tool {
+        if let tool, tool.name.hasPrefix("error:"), threadRef == nil, !outputIsProse {
+            FailedTurnLine(cause: String(tool.name.dropFirst(6)).trimmingCharacters(in: .whitespaces))
+        } else if let tool {
             // Only a teammate's report expands. Ordinary tool chips also
             // carry raw output, and that log stays on the computer's side.
             let output = outputIsProse ? tool.expandableOutput : nil
             let receipt = SkillExecutionReceiptView(
-                skillName: tool.name,
+                skillName: FailedTurnWords.shown(tool.name),
                 status: tool.ok.map { $0 ? "success" : "error" } ?? "running",
                 output: output ?? "",
                 outputIsProse: outputIsProse
@@ -64,6 +66,32 @@ struct ActivityChip: View {
                 receipt
             }
         }
+    }
+}
+
+/// A turn that failed (ErrorRows.tsx `ErrorRow`): what went wrong, in the
+/// danger ink on its tint. Its Retry is drawn under it by the row.
+struct FailedTurnLine: View {
+    @Environment(\.themePalette) var themePalette
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.desktopChatText) private var desktop
+    let cause: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "exclamationmark.triangle")
+                .font(.system(size: 12, weight: .medium))
+                .accessibilityHidden(true)
+            Text(verbatim: cause)
+                .font(Theme.font(13 * (desktop == nil ? ChatTextScale.of(typeSize) : 1)))
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .foregroundStyle(Theme.danger)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .background(Theme.danger.opacity(0.1), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(Theme.danger.opacity(0.3), lineWidth: 1))
+        .accessibilityElement(children: .combine)
     }
 }
 

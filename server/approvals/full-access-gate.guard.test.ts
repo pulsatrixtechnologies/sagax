@@ -188,7 +188,8 @@ describe("every approval or choice card reads the Full access decision", () => {
     expect(route).toMatch(/answeredByLevel: [\s\S]{0,200}deps\.myChromeLevelAnswered!\(/);
     const index = readText(join(SERVER, "index.ts"));
     expect(index).toMatch(/function myChromeHeldLevel[\s\S]{0,600}approvalModeForTurn\(/);
-    expect(index).toMatch(/\n    myChromeHeldLevel,\n    myChromeLevelAnswered,\n/);
+    const host = readText(join(SERVER, "internal-routes/host.ts"));
+    expect(host).toMatch(/\n    myChromeHeldLevel, myChromeLevelAnswered,/);
   });
 
   it("the server's own connector request is marked and reaches the one request.opened decision (#3508)", () => {

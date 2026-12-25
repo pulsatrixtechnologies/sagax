@@ -93,10 +93,10 @@ const hold: Script = (node) => node.botId === "builder" ? "hold" : undefined;
 
 /** Hands work from `source` (its own node `parentId`, or a fresh root `generation`). */
 const send = (w: World, source: RoomAddress, generation: string, parentId: string | undefined, target: RoomAddress, text: string,
-  opts: { approved?: boolean; rework?: boolean; batchKey?: string; fanOut?: string; sourceText?: string } = {}) =>
+  opts: { approved?: boolean; rework?: boolean; batchKey?: string; fanOut?: string; sourceText?: string; answers?: boolean } = {}) =>
   w.coordinator.enqueue(source, generation, parentId, target, target.botId, text, opts.approved ?? false, opts.rework ?? false,
     opts.sourceText ?? "Ship the CSV export", opts.batchKey, userOrigin, "work", undefined, false, undefined, undefined,
-    opts.fanOut ? { fanOut: opts.fanOut } : {});
+    { ...(opts.fanOut ? { fanOut: opts.fanOut } : {}), ...(opts.answers === false ? {} : { answers: true }) });
 
 it("reports available answers and outstanding teammates once when a peer never answers", async () => {
   let now = 1_000;
@@ -1466,5 +1466,176 @@ describe("a teammate's request is not the person's question", () => {
     const { node } = w.coordinator.enqueue(chief, "gen-1", undefined, builder, "builder", "FYI: enter the blocks", false, false, "", undefined, userOrigin, "notify");
     w.coordinator.tick(); await flush();
     expect(w.host.parks).toEqual([expect.objectContaining({ node: expect.objectContaining({ id: node.id }), question: "Which account should I use?" })]);
+  });
+});
+
+describe("the delegating bot answers what the request already settled (#9796)", () => {
+  const request = "Publish the release notes on March 3";
+  const work = (w: World) => send(w, chief, "gen-1", undefined, builder, "Publish the release notes", { sourceText: request });
+  const turns = async (w: World) => { for (let i = 0; i < 4; i++) { w.coordinator.tick(); await flush(); } };
+  /** The requester answers, inside its question turn, with a message that opens with ANSWER:. */
+  const requester = (ask: Outcome, answer: (w: World) => void) => {
+    let childTurns = 0;
+    const w: World = world((node, text) => {
+      if (node.botId === "builder") return ++childTurns === 1 ? ask : { ok: true, text: "Publishing needs your permission.", cards: { question: "Publish the notes?", ids: ["card-1"] } } as Outcome;
+      if (node.id === "gen-1" && text.includes("[Sagax question from")) answer(w);
+      return undefined;
+    });
+    w.host.answeredByRequester = vi.fn();
+    return w;
+  };
+
+  it("answers the date from the request; the permission still goes to the person", async () => {
+    let duplicate: boolean | undefined;
+    const w = requester({ ok: true, text: "NEEDS INPUT: Which date should the notes carry?" },
+      w => { duplicate = send(w, chief, "gen-1", "gen-1", builder, "ANSWER: March 3").duplicate; });
+    const { node } = work(w);
+    w.coordinator.sourceSettled("gen-1", true);
+    await turns(w);
+    const resume = w.host.runs.find(run => run.node.id === "gen-1")!;
+    expect(resume.text).toContain("opens with `ANSWER:`");
+    expect(duplicate).toBe(true);
+    expect(w.coordinator.children("gen-1")).toHaveLength(1);
+    const again = w.host.runs.filter(run => run.node.id === node.id)[1]!;
+    expect(again.text).toContain('@chief answered from Milind\'s request: "March 3". That is not Milind\'s approval of anything.');
+    expect(again.text).not.toContain("The person answered");
+    expect(w.host.answeredByRequester).toHaveBeenCalledWith(expect.objectContaining({ id: node.id }), "Which date should the notes carry?");
+    // the card the second turn left is the person's: no bot answers it
+    expect(w.coordinator.node(node.id)).toMatchObject({ status: "waiting", cards: ["card-1"] });
+    expect(w.coordinator.answer("builder-work", "yes")).toBe(false);
+  });
+
+  it("refuses an answer to a question that asks for permission", async () => {
+    let refusal = "";
+    const w = requester({ ok: true, text: "NEEDS INPUT: May I publish the notes now?" }, w => {
+      try { send(w, chief, "gen-1", "gen-1", builder, "ANSWER: yes"); } catch (error) { refusal = (error as Error).message; }
+    });
+    const { node } = work(w);
+    w.coordinator.sourceSettled("gen-1", true);
+    await turns(w);
+    expect(w.host.runs.find(run => run.node.id === "gen-1")!.text).not.toContain("`ANSWER:`");
+    expect(refusal).toMatch(/only Milind/);
+    expect(w.coordinator.node(node.id)).toMatchObject({ status: "waiting", question: "May I publish the notes now?" });
+    expect(w.host.answeredByRequester).not.toHaveBeenCalled();
+  });
+});
+
+describe("who may answer a teammate's question, and what it counts as (#9796)", () => {
+  const turns = async (w: World) => { for (let i = 0; i < 4; i++) { w.coordinator.tick(); await flush(); } };
+  /** The requester's question turn is held open, so the test answers inside it. */
+  const asking = async (question: string, second?: Outcome) => {
+    let childTurns = 0;
+    const w = world((node, text) => {
+      if (node.botId === "builder") return ++childTurns === 1 ? { ok: true, text: `NEEDS INPUT: ${question}` } : second;
+      return node.id === "gen-1" && text.includes("[Sagax question from") ? "hold" : undefined;
+    });
+    const { node } = send(w, chief, "gen-1", undefined, builder, "Build it");
+    w.coordinator.sourceSettled("gen-1", true);
+    await turns(w);
+    return { w, node };
+  };
+
+  it("only a call that answers does: start_thread and delegate_bot never do", async () => {
+    const { w, node } = await asking("Which date should the notes carry?");
+    send(w, chief, "gen-1", "gen-1", { botId: "builder", threadId: "builder-new" }, "ANSWER: March 3", { answers: false });
+    expect(w.coordinator.node(node.id)).toMatchObject({ status: "waiting", question: "Which date should the notes carry?" });
+    expect(w.host.answeredByRequester).toBeUndefined();
+  });
+
+  it("in a turn that was not handed the question, ANSWER: is refused, never sent as new work", async () => {
+    let childTurns = 0;
+    const w = world((node) => {
+      if (node.botId === "builder") return ++childTurns === 1 ? { ok: true, text: "NEEDS INPUT: Which date should it carry?" } : undefined;
+      return node.botId === "tester" ? "hold" : undefined;
+    });
+    const { node } = send(w, chief, "gen-1", undefined, builder, "Build it");
+    await turns(w);
+    // the requester's own first turn is still running: it was handed nothing
+    expect(w.coordinator.node(node.id)).toMatchObject({ status: "waiting", question: "Which date should it carry?" });
+    expect(() => send(w, chief, "gen-1", "gen-1", builder, "ANSWER: March 3")).toThrow(/not handed to this turn/);
+    expect(w.coordinator.children("gen-1")).toHaveLength(1);
+  });
+
+  it("an older open question from the same teammate is not passed over for the one just handed", async () => {
+    const w = world((node, text) => {
+      if (node.botId === "builder") return { ok: true, text: `NEEDS INPUT: ${node.threadId === "builder-new" ? "Which account should I use?" : "Which date should it carry?"}` };
+      return node.id === "gen-1" && text.includes("[Sagax question from") ? "hold" : undefined;
+    });
+    const first = send(w, chief, "gen-1", undefined, builder, "Write the notes").node;
+    w.coordinator.sourceSettled("gen-1", true);
+    await turns(w);
+    // the question turn leaves the first one open and hands over more work
+    const second = send(w, chief, "gen-1", "gen-1", { botId: "builder", threadId: "builder-new" }, "Write the announcement").node;
+    w.coordinator.endTurn("gen-1", { ok: true, text: "" });
+    await turns(w);
+    expect(w.host.runs.filter(run => run.node.id === "gen-1").at(-1)!.asked).toEqual(["builder"]);
+    expect(() => send(w, chief, "gen-1", "gen-1", builder, "ANSWER: March 3")).toThrow(/more than one open question/);
+    for (const node of [first, second]) expect(w.coordinator.node(node.id)).toMatchObject({ status: "waiting" });
+  });
+
+  it("two open questions from one teammate are both left to the person", async () => {
+    const w = world((node, text) => {
+      if (node.botId === "builder") return { ok: true, text: "NEEDS INPUT: Which date should it carry?" };
+      return node.id === "gen-1" && text.includes("[Sagax question from") ? "hold" : undefined;
+    });
+    send(w, chief, "gen-1", undefined, builder, "Write the notes");
+    send(w, chief, "gen-1", undefined, { botId: "builder", threadId: "builder-new" }, "Write the announcement");
+    w.coordinator.sourceSettled("gen-1", true);
+    await turns(w);
+    expect(w.host.runs.find(run => run.node.id === "gen-1")!.asked).toEqual(["builder", "builder"]);
+    expect(() => send(w, chief, "gen-1", "gen-1", builder, "ANSWER: March 3")).toThrow(/more than one open question/);
+    expect(w.coordinator.children("gen-1").map(child => child.status)).toEqual(["waiting", "waiting"]);
+  });
+
+  it("leaves the card up when other work on that thread waits on the same words", async () => {
+    const w = world((node, text) => {
+      if (node.botId === "builder") return { ok: true, text: "NEEDS INPUT: Which date should it carry?" };
+      return node.id === "gen-1" && text.includes("[Sagax question from") ? "hold" : undefined;
+    });
+    w.host.answeredByRequester = vi.fn();
+    send(w, chief, "gen-0", undefined, builder, "Write the announcement");
+    w.coordinator.sourceSettled("gen-0", true);
+    await turns(w);
+    send(w, chief, "gen-1", undefined, builder, "Write the notes");
+    w.coordinator.sourceSettled("gen-1", true);
+    await turns(w);
+    expect(send(w, chief, "gen-1", "gen-1", builder, "ANSWER: March 3")).toMatchObject({ answered: true });
+    expect(w.host.answeredByRequester).not.toHaveBeenCalled();
+  });
+
+  it("never answers a question asked after the one this turn was handed", async () => {
+    let childTurns = 0;
+    const w = world((node, text) => {
+      if (node.botId === "builder") return { ok: true, text: `NEEDS INPUT: ${++childTurns === 1 ? "Which date should the notes carry?" : "Which account should I use?"}` };
+      return node.id === "gen-1" && text.includes("[Sagax question from") ? "hold" : undefined;
+    });
+    w.host.answeredByRequester = vi.fn();
+    const { node } = send(w, chief, "gen-1", undefined, builder, "Build it");
+    w.coordinator.sourceSettled("gen-1", true);
+    await turns(w);
+    // the person answers first; the teammate goes on and asks something else
+    expect(w.coordinator.answer("builder-work", "March 3")).toBe(true);
+    await turns(w);
+    expect(() => send(w, chief, "gen-1", "gen-1", builder, "ANSWER: March 3")).toThrow(/not handed to this turn/);
+    expect(w.coordinator.node(node.id)).toMatchObject({ status: "waiting", question: "Which account should I use?" });
+    expect(w.host.answeredByRequester).not.toHaveBeenCalled();
+    expect(w.coordinator.children("gen-1")).toHaveLength(1);
+  });
+
+  it("finds the question when the answer is addressed to another thread of that teammate", async () => {
+    const { w, node } = await asking("Which date should the notes carry?");
+    const answered = send(w, chief, "gen-1", "gen-1", { botId: "builder", threadId: "builder-new" }, "ANSWER: March 3");
+    expect(answered).toMatchObject({ duplicate: true, answered: true, node: { id: node.id, threadId: "builder-work" } });
+    expect(w.coordinator.children("gen-1")).toHaveLength(1);
+  });
+
+  it("never answers for a teammate that has since stopped on approval cards", async () => {
+    const { w, node } = await asking("Which date should the notes carry?",
+      { ok: true, text: "Waiting.", cards: { question: "Which account should I use?", ids: ["card-1"] } } as Outcome);
+    expect(w.coordinator.answer("builder-work", "March 3")).toBe(true);
+    await turns(w);
+    expect(w.coordinator.node(node.id)).toMatchObject({ status: "waiting", cards: ["card-1"] });
+    expect(() => send(w, chief, "gen-1", "gen-1", builder, "ANSWER: yes")).toThrow(/not handed to this turn: Milind answers it on its card/);
+    expect(w.coordinator.node(node.id)).toMatchObject({ status: "waiting", cards: ["card-1"] });
   });
 });

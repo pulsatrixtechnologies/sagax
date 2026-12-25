@@ -56,7 +56,9 @@ export const AGENTS_CATALOG_TOOL_COUNT_LIMIT = 128;
  * back (the redundant workspace example dropped, the Office formats to
  * "Office") so the widest profile measures 163,977, under the frozen ceiling.
  * 2026-12-19 (#8526): re-measured; that 163,977 figure is stale, the widest
- * profile measures 162,027 now, 1,973 bytes under the ceiling. */
+ * profile measures 162,027 now, 1,973 bytes under the ceiling.
+ * 2026-12-23 (#9743): list_org_members joins the rooms family. Its description
+ * stays short so the widest profile remains under this frozen ceiling. */
 export const AGENTS_CATALOG_BYTES_SOFT_CEILING = 164_000;
 
 /** Accidental-growth ratchet around BUDGET_BASELINE (agents-catalog-wire). */
@@ -206,7 +208,7 @@ export const AGENT_TOOL_GROUPS: readonly AgentToolGroup[] = [
   {
     id: "rooms",
     title: "Posts into rooms and messages to people from a direct chat",
-    tools: ["list_rooms", "post_to_room", "rename_thread", "message_user", "message_person", "set_reply_notify"],
+    tools: ["list_rooms", "post_to_room", "rename_thread", "message_user", "message_person", "list_org_members", "set_reply_notify"],
   },
   {
     id: "extras",

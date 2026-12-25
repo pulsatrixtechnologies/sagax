@@ -22,6 +22,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const APP_ICON = path.join(path.dirname(fileURLToPath(import.meta.url)), "resources/app-icon.png");
+/** The mark alone, a macOS template image (its @2x file sits beside it). */
+export const MENU_BAR_MARK = path.join(path.dirname(fileURLToPath(import.meta.url)), "resources/menuBarMarkTemplate.png");
 
 /** The app icon as a data URL for main's own pages, or null. */
 let recoveryIcon;
@@ -110,7 +112,7 @@ const STRINGS = {
   fr: {
     loading: "Ouverture de Sagax…",
     errorTitle: "Sagax n'a pas pu s'ouvrir",
-    errorBody: "La page de Sagax ne répond pas encore. Si une mise à jour vient de s'installer, attendez qu'elle se termine, puis réessayez.",
+    errorBody: "La page de Sagax ne répond pas encore. Si une mise à jour vient de s'installer, attends qu'elle se termine, puis réessaie.",
     retry: "Réessayer",
   },
   en: {

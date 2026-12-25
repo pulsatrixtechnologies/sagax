@@ -13,7 +13,7 @@ import { useScreenPanelOpen } from "@/lib/screen-panel";
 import { ScreenPanelWindowHost } from "@/components/ScreenPanelWindowHost";
 import { ComposeToPicker } from "@/components/ComposeToPicker";
 import {
-  ActivityPanel, ArtifactsHost, BotCatalogModal, BotSettingsDialog, BotWizard, CodePage, CommandPalette, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace,
+  ArtifactsHost, BotCatalogModal, BotSettingsDialog, BotWizard, CodePage, CommandPalette, InspectorPanel, KeyboardShortcutsModal, LocalVmWorkspace,
   MyProfileHost, OrgImportDialog, PersonaEditorModal, PersonPanel, MemoryRecordPanel, PluginsPanel, PublishedPagesPage, RemoteAgentSettingsPanel, RemoteDesktopPanel, ScreenPanel, SettingsModal, StagedOrgImport,
 } from "@/components/lazy-screens";
 import { ArchivedBotsPanel } from "@/components/Sidebar";
@@ -234,7 +234,7 @@ export function ShellLayout(shell: ShellNavigation) {
           </div>
           {!state.everConnected && (canOpenPersonalHere() ? <LaunchOpenPersonal /> : (
             <div className="text-[12px]">
-              Start it with <code className="rounded bg-raised px-1.5 py-0.5">pnpm dev:server</code>
+              {t("app.startHint")} <code className="rounded bg-raised px-1.5 py-0.5">pnpm dev:server</code>
             </div>
           ))}
           {!state.everConnected && <LaunchWaitingSends />}
@@ -277,7 +277,6 @@ export function ShellLayout(shell: ShellNavigation) {
         <BotSurface key={`computer:${bot.id}`} id={bot.id}>{(current) => <RemoteDesktopPanel bot={current} />}</BotSurface>
       )}
       {!remoteClient && state.inspectorOpen && bot && <BotSurface key={bot.threadId} id={bot.id}>{(current) => <InspectorPanel bot={current} />}</BotSurface>}
-      {!remoteClient && state.activityOpen && bot && <BotSurface key={`activity:${bot.id}`} id={bot.id}>{(current) => <ActivityPanel bot={current} />}</BotSurface>}
       </div>
       {libraryPage && <LibraryPageStage page={libraryPage} onClose={returnFromLibraryPage} />}
       </div>
@@ -329,7 +328,7 @@ export function ShellLayout(shell: ShellNavigation) {
         aria-hidden
         data-drawer-button-no-drag
         style={captionChrome.noDragStyle}
-        className="pointer-events-none absolute left-3 top-3 size-[30px] drawer:hidden"
+        className="pointer-events-none absolute left-3 top-2.5 size-9 drawer:hidden"
       />
       </div>
       <RetroChromeSlot slot="status" />

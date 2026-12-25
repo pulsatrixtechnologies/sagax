@@ -80,6 +80,7 @@ import { costOf, formatCost, personalUsagePeriods, usageQuery, type PersonalUsag
 import { requestAbout } from "@/lib/about-ui";
 import { requestReleaseNotes } from "@/lib/release-notes-ui";
 import { serverModeBridge } from "@/lib/launch";
+import { forgetAllQuestionDrafts } from "@/lib/question-drafts";
 import { canViewUsage } from "@/lib/viewer";
 import { ShortcutHint } from "./ShortcutHint";
 import { shallowEqual, useStoreDispatch, useStoreSelector } from "@/state/store-selector";
@@ -762,7 +763,9 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
       onAddOrganization: () => dispatch({ type: "toggleAppSettings", open: true, section: "organization" }),
       onSignOut: () => {
         const bridge = serverModeBridge(window.ogb);
-        if (bridge) void bridge.leave().catch(() => {});
+        if (!bridge) return;
+        forgetAllQuestionDrafts();
+        void bridge.leave().catch(() => {});
       },
       onMobile: () => openPlace(PLACES.mobile, placeHandlers, PLACE_CONTEXT),
     },

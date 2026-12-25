@@ -1,6 +1,6 @@
 // Floating mode bar + Hidden panel while customizing (D-20261127-004, #5443).
 import { createPortal } from "react-dom";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
@@ -9,7 +9,8 @@ import { ZONE_REGISTRY, zoneComponent } from "@/lib/ui-layout/registry";
 import type { ZoneId } from "@/lib/ui-layout/types";
 import { composerBarIds, ZONE_IDS } from "@/lib/ui-layout/types";
 import { useInterfaceLayout } from "@/lib/interface-layout";
-import { useUiCustomize } from "./UiCustomizeMode";
+import { pieceIds, type Piece, type Position } from "@/lib/compact-positions";
+import { useUiCustomize, usePiecePosition } from "./UiCustomizeMode";
 
 function labelFor(zoneId: ZoneId, id: string): string {
   const spec = zoneComponent(zoneId, id);
@@ -23,6 +24,33 @@ function labelFor(zoneId: ZoneId, id: string): string {
   return id;
 }
 
+// Whole keys: a key built from its family alone hides every unread key of that family from the scan.
+const PIECE_LABELS: Record<Piece, LocaleKey> = {
+  searchFilters: "settings.searchFilters",
+  searchTiles: "settings.searchTiles",
+  searchDates: "settings.searchDates",
+  routineSwitches: "settings.routineSwitches",
+  routineStatistics: "settings.routineStatistics",
+  approvalLine: "settings.approvalLine",
+  jumpLatest: "settings.jumpLatest",
+};
+
+function PiecePosition({ id }: { id: Piece }) {
+  const { position } = useUiCustomize();
+  const value = usePiecePosition(id);
+  const vertical = id === "searchFilters" || id === "routineStatistics";
+  return <label className="flex items-center justify-between gap-3 py-1 text-[13px] text-ink">
+    {t(PIECE_LABELS[id])}
+    <select className="rounded-md bg-card p-1 focus-visible:ring-2 focus-visible:ring-focus" data-piece-position={id} value={value}
+      onChange={event => position(id, event.target.value as Position)}>
+      <option value="start">{t(vertical ? "ui.position.top" : "ui.position.left")}</option>
+      {id === "jumpLatest" && <option value="center">{t("ui.position.center")}</option>}
+      <option value="end">{t(vertical ? "ui.position.bottom" : "ui.position.right")}</option>
+      <option value="hidden">{t("ui.customize.hidden")}</option>
+    </select>
+  </label>;
+}
+
 export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boolean } = {}) {
   const api = useUiCustomize();
   const layout = useInterfaceLayout();
@@ -30,6 +58,7 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
   const hiddenEntries = useMemo(() => {
     const rows: { zoneId: ZoneId; id: string; label: string; zoneLabel: string }[] = [];
     for (const zoneId of ZONE_IDS) {
+      if ((zoneId === "appearanceChoices" || zoneId === "reviewChoices") && layout.settingsChoices !== "tiles") continue;
       if ((zoneId === "tableTools" || zoneId === "codeTools") && layout.richBlockTools !== "reveal") continue;
       const zone = api.draft.zones[zoneId];
       for (const id of zone.hidden) {
@@ -43,18 +72,42 @@ export function UiCustomizeChrome({ jiggleFrame = false }: { jiggleFrame?: boole
       }
     }
     return rows;
-  }, [api.draft, composer, layout.richBlockTools]);
+  }, [api.draft, composer, layout.settingsChoices, layout.richBlockTools]);
+
+  // #10232: the trays float over the app's foot; the shell reserves their
+  // measured height while the mode is on, so they cover no row of the app.
+  const chromeRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!api.active || typeof document === "undefined") return;
+    const root = document.documentElement;
+    root.dataset.uiCustomizeActive = "";
+    const node = chromeRef.current;
+    const measure = () => root.style.setProperty("--ui-customize-chrome", `${node?.offsetHeight ?? 0}px`);
+    measure();
+    const observer = typeof ResizeObserver === "function" && node ? new ResizeObserver(measure) : null;
+    if (node && observer) observer.observe(node);
+    return () => {
+      observer?.disconnect();
+      delete root.dataset.uiCustomizeActive;
+      root.style.removeProperty("--ui-customize-chrome");
+    };
+  }, [api.active]);
 
   if (!api.active) return null;
   if (typeof document === "undefined" || !document.body) return null;
 
   return createPortal(
     <div
+      ref={chromeRef}
       data-ui-customize-chrome=""
       data-ui-customize="1"
       data-ui-jiggle-frame={jiggleFrame ? "1" : undefined}
       className="pointer-events-none fixed inset-x-0 bottom-0 z-[60] flex flex-col items-center gap-2 px-3 pb-3"
     >
+      {layout.search === "split" && <details className="pointer-events-auto max-h-[45vh] overflow-auto rounded-xl border border-hairline bg-panel px-3 py-2 shadow-lg">
+        <summary className="cursor-pointer text-[13px] text-ink">{t("settings.search")} · {t("routines.title")} · {t("settings.group.conversation")}</summary>
+        {pieceIds.map(id => <PiecePosition key={id} id={id} />)}
+      </details>}
       {hiddenEntries.length > 0 && (
         <div
           data-ui-customize-hidden=""

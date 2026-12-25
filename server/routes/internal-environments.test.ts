@@ -300,6 +300,41 @@ describe("createInternalEnvironmentsRoutes", () => {
     expect(sent[0]?.status).toBe(200);
   });
 
+  it("the browser's fills and purchases, a command and a desktop command each name the calling turn by its own identifier", async () => {
+    const fills: unknown[] = [];
+    const variables: unknown[][] = [];
+    const route = createInternalEnvironmentsRoutes(baseDeps({
+      isPerspicax: () => true,
+      fillBrowserCredentials: (input) => { fills.push({ threadId: input.threadId, turn: input.turn }); return undefined; },
+      commandVariablesFor: (...args: unknown[]) => { variables.push(args); return {}; },
+      handleUserSandboxMcp: (async (_method: string, _params: unknown, exec: { exec: (input: { argv: string[] }) => Promise<unknown> }) => {
+        await exec.exec({ argv: ["bash", "-lc", "true"] });
+        return { content: [{ type: "text", text: "ok" }] };
+      }) as unknown as InternalEnvironmentsDeps["handleUserSandboxMcp"],
+      handleDesktopBridgeMcp: (async (_method: string, _params: unknown, _run: unknown, options: { commandVariables(): unknown }) => {
+        options.commandVariables();
+        return { content: [{ type: "text", text: "ok" }] };
+      }) as unknown as InternalEnvironmentsDeps["handleDesktopBridgeMcp"],
+    }));
+    await call(route, {
+      path: "/api/internal/browser/mcp",
+      body: { method: "tools/call", params: { name: "agent_browser_snapshot", arguments: {} } },
+      capability: { botId: BOT.id, threadId: "t-1", generation: "g7", browserSession: "sess-1" },
+    });
+    expect(fills).toEqual([{ threadId: "t-1", turn: "g7" }]);
+    await call(route, {
+      path: "/api/internal/sandbox/mcp",
+      body: { method: "tools/call", params: { name: "run_command", arguments: { command: "x" } } },
+      capability: { botId: BOT.id, threadId: "t-1", generation: "g8", sandboxPrincipalId: "pr_a" },
+    });
+    await call(route, {
+      path: "/api/internal/desktop/mcp",
+      body: { method: "tools/call", params: { name: "run_command", arguments: { command: "x" } } },
+      capability: { botId: BOT.id, threadId: "t-1", generation: "g9", desktopPrincipalId: "pr_a" },
+    });
+    expect(variables).toEqual([[BOT.id, "t-1", "pr_a", "g8"], [BOT.id, "t-1", "pr_a", "g9"]]);
+  });
+
   it("sandbox/mcp gives a command the Perspicax bridge variables, a file script none (#4081)", async () => {
     const ran: Array<{ argv: string[]; env?: Record<string, string> }> = [];
     const asked: Array<{ threadId: string; ownerId: string }> = [];

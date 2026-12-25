@@ -7,7 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { AttachmentUploaders } from "../attachments/attachment-uploaders.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
-import { createAttachmentSeenBy } from "./attachmentSeenBy.ts";
+import { attachmentInUse, createAttachmentSeenBy } from "./attachmentSeenBy.ts";
 import { createThreadsUsingAttachment } from "./threadsUsingAttachment.ts";
 
 const dirs: string[] = [];
@@ -161,4 +161,41 @@ it("can decide visible pictures before scanning conversation references", () => 
   host.cfg.newBotDefaults = { profile: { avatarUrl: "/api/attachments/paper.jpg" } };
   expect(seen("paper.jpg", "reader", false)).toBe(true);
   expect(seen("other.jpg", "reader", false)).toBe(false);
+});
+
+describe("attachmentInUse: what account deletion keeps", () => {
+  const url = (name: string) => `/api/attachments/${name}`;
+  const leaving = { person: "pr_ann", botIds: new Set(["bot-ann"]) };
+
+  it("every object that names the file keeps it, whoever sees it", () => {
+    const w = world();
+    const used = (name: string) => attachmentInUse(w.host, name, leaving);
+    expect(used("a.png")).toBe(false);
+    w.uses.set("a.png", ["t-room"]);
+    w.host.store.bots = [{ id: "bot-shared", avatarUrl: url("face.png"), bannerUrl: url("wide.png") }];
+    w.host.store.groups = [{ id: "room", avatarUrl: url("room.png") }];
+    w.host.cfg.newBotDefaults = { profile: { avatarUrl: url("template.png") } };
+    w.routines.push({ id: "r-ben", botId: "bot-shared", attachments: [{ path: "/data/attachments/brief.pdf" }] } as never);
+    for (const name of ["a.png", "face.png", "wide.png", "room.png", "template.png", "brief.pdf"]) expect([name, used(name)]).toEqual([name, true]);
+    expect(used("other.png")).toBe(false);
+  });
+
+  it("the card and the routines of the person who leaves hold nothing", () => {
+    const w = world();
+    const cards = new Map([["pr_ann", "hers.png"], ["pr_ben", "his.png"]]);
+    w.host.achievementStore = { cardImageUsed: (image: string, except?: string) => [...cards].some(([person, name]) => person !== except && url(name) === image) };
+    w.routines.push({ id: "r-ann", botId: "bot-ann", attachments: [{ path: "/data/attachments/mine.pdf" }] } as never);
+    expect(["hers.png", "his.png", "mine.pdf"].map((name) => attachmentInUse(w.host, name, leaving))).toEqual([false, true, false]);
+    expect(["hers.png", "his.png", "mine.pdf"].map((name) => attachmentInUse(w.host, name))).toEqual([true, true, true]);
+  });
+
+  it("a list that could not be read keeps every file", () => {
+    const w = world();
+    for (const [holder, flag] of [[w.host.routines, "unreadable"], [w.host.store, "botsUnreadable"], [w.host.store, "groupsUnreadable"]] as const) {
+      holder[flag] = true;
+      expect([flag, attachmentInUse(w.host, "a.png", leaving)]).toEqual([flag, true]);
+      holder[flag] = false;
+    }
+    expect(attachmentInUse(w.host, "a.png", leaving)).toBe(false);
+  });
 });

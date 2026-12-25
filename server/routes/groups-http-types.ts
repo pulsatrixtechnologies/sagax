@@ -4,9 +4,11 @@ import type { ApprovalViewer } from "../approvals/approval-audience.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import type { SteerOutcome, TurnImageInput } from "../contracts.ts";
 import type { TurnSpeaker } from "../engines/engine-access.ts";
+import type { Declared } from "../messages/written-by.ts";
 import type { GroupActor } from "../groups/group-ownership.ts";
 import type { HarnessCommandCatalog, HarnessCommandSource } from "../harness-commands.ts";
 import type { BotRecord, GroupRecord, Message } from "../store.ts";
+import type { WorkingFolderCheck, WorkingFolderRule } from "../people/working-folder.ts";
 import type { UsageTrigger } from "../usage/usage-ledger.ts";
 import type { GroupCommandRoute } from "../../shared/harness-commands.ts";
 import type { ResolvedSender } from "../../shared/wire.ts";
@@ -41,7 +43,10 @@ export interface GroupsHttpDeps {
   followUpPreference?: ReturnType<typeof import("../messages/follow-up-suggestions.ts").followUpPreferenceAccess>;
   store: GroupsHttpStore;
   /** Whether words may join the turn under way (server/index-leaves/botmailConfined.ts). */
-  botmailConfined: { mayJoin(threadId: string, turn: { replyToId?: string } & import("../messages/written-by.ts").WrittenBy, text: string): boolean };
+  botmailConfined: {
+    mayJoin(threadId: string, turn: { replyToId?: string } & import("../messages/written-by.ts").WrittenBy, text: string): boolean;
+    joining(threadId: string, turns: ReadonlyArray<{ text: string; replyToId?: string } & import("../messages/written-by.ts").WrittenBy>): () => void;
+  };
   visibleFor(auth: RequestAuth, path: string): GroupsHttpVisible;
   viewerId(auth: RequestAuth): string | undefined;
   groupVisible(group: { id?: unknown; humanIds?: string[]; section?: unknown; peopleDm?: boolean; archivedAt?: number }, viewerId: string | undefined): boolean;
@@ -81,9 +86,9 @@ export interface GroupsHttpDeps {
   callerCan(auth: RequestAuth, key: string): boolean;
   roomSectionMoveRefusal(auth: RequestAuth, group: GroupRecord, next: unknown): string | null;
   recordRoomMove(groupId: string, from: string, to: string, fromId?: string | null, toId?: string | null): void;
-  updateChannel(groupId: string, body: unknown): GroupRecord;
-  memberFolderRefusal(principal: string | null, folder: string | null | undefined): { error: string; code?: string } | null;
-  memberFolderPrincipal(auth: RequestAuth): string | null;
+  updateChannel(groupId: string, body: unknown, checkFolder?: (folder: unknown) => WorkingFolderCheck): GroupRecord;
+  /** the one check of a folder someone names (server/people/working-folder.ts) */
+  workingFolder: WorkingFolderRule;
   botGrants(bot: { grants?: unknown; directGrants?: unknown; ownerUserId?: unknown; createdAt?: unknown }): unknown[];
   principalById(id: string): { name?: string; email?: string; login?: string } | null | undefined;
   channelTurnOpen(group: GroupRecord): boolean;
@@ -132,7 +137,7 @@ export interface GroupsHttpDeps {
     options: Record<string, unknown>,
   ): Message;
   resolveReplyTarget(threadId: string, value: unknown): Message | undefined;
-  sendPeopleDmMessage(group: GroupRecord, auth: RequestAuth, text: string, rawSendId: unknown, rawReplyTo: unknown, rawThreadId?: unknown): unknown;
+  sendPeopleDmMessage(group: GroupRecord, auth: RequestAuth, text: string, rawSendId: unknown, rawReplyTo: unknown, rawThreadId: unknown, wrote: Declared): unknown;
   groupSpeakerBotId(threadId: string): string | undefined;
   runningTurnInstance(bot: BotRecord, threadId: string): { adapter: { capabilities: { queueing?: boolean }; steer?: (threadId: string, prompt: string, options?: { images?: readonly TurnImageInput[] }) => Promise<SteerOutcome> } } | null | undefined;
   /** The engine takes pictures with a mid-turn steer (capabilities.steerImages). */

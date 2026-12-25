@@ -197,13 +197,22 @@ export function StreamEarlierTopics({ bot, rows, place, engine, scrollRef, follo
     onReached();
   }, [reach?.nonce, reach?.threadId, bot.tasks, bot.threadId, onReached]);
   useEffect(() => {
-    if (!pendingReach || !loaded.has(pendingReach)) return;
-    const frame = requestAnimationFrame(() => {
-      document.querySelector(`[data-stream-segment="${CSS.escape(pendingReach)}"]`)?.scrollIntoView({ block: "start" });
-      setPendingReach(null);
+    if (!pendingReach) return;
+    // the topics between it and the live one too: each one arriving later
+    // would move the view off the topic just scrolled to
+    const down = above.slice(0, segmentsToReach(bot.tasks, bot.threadId, pendingReach));
+    if (!loaded.has(pendingReach) || !down.every((task) => loaded.has(task.threadId))) return;
+    // Two frames: the topics just drawn are measured, and the reader anchored
+    // on their growth (useStreamAnchor), after the first one's callbacks. A
+    // scroll made in that first one is then moved by the topic's whole height.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        document.querySelector(`[data-stream-segment="${CSS.escape(pendingReach)}"]`)?.scrollIntoView({ block: "start" });
+        setPendingReach(null);
+      });
     });
     return () => cancelAnimationFrame(frame);
-  }, [pendingReach, loaded]);
+  }, [pendingReach, loaded, above, bot.tasks, bot.threadId]);
   const next = above[count];
   const oldestShown = above[Math.min(count, above.length) - 1]?.threadId;
   const oldestReady = !oldestShown || loaded.has(oldestShown);

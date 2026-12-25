@@ -1,5 +1,5 @@
-/** Isolated gallery for headless captures of the usage pill in the message
- * bar (#8292): the real ComposerMeter, in a viewer's plan reports
+/** Isolated gallery for headless captures of the plan's ring in the message
+ * bar (#8292): the real rings, in a viewer's plan reports
  * (PlanReports), with a mocked server. The plan reads answer (the week at
  * 44%) until another conversation opens; from then on Claude limits the plan
  * read (HTTP 429), as the vendor often does. `step=first`: the bar as it
@@ -11,7 +11,7 @@ import { StrictMode, useCallback, useEffect, useMemo, useReducer, useState } fro
 import { createRoot } from "react-dom/client";
 import { ArrowUp, Mic, Plus } from "lucide-react";
 import { COMPOSER_PILL } from "../components/Composer.tsx-parts/ComposerEditor";
-import { ComposerMeter } from "../components/ComposerMeter";
+import { ComposerMeterScope, ContextMeter, PlanMeter } from "../components/ComposerMeter";
 import { SECONDARY_CIRCLE, SECONDARY_GLYPH } from "../components/ComposerControls";
 import { loadLocale, t } from "../lib/i18n";
 import { applySkin, readSkin, SKIN_IDS, type SkinId } from "../lib/skins";
@@ -65,7 +65,7 @@ function Bar() {
         <span className="min-w-0 flex-1 truncate px-1 py-1.5 text-ink-secondary">{t("composer.placeholder.bot", { name: bot.name })}</span>
         <div className="ml-auto flex items-center gap-2">
           <span className="whitespace-nowrap rounded-full px-2 text-[13px] text-ink-secondary">Claude Opus 5.5</span>
-          <span data-composer-meter-slot=""><ComposerMeter bot={bot} threadId="t-1" /></span>
+          <ComposerMeterScope bot={bot} threadId="t-1" places={{ context: true, plan: true, paired: false }}><ContextMeter /><PlanMeter /></ComposerMeterScope>
           <span className={SECONDARY_CIRCLE}><Mic size={SECONDARY_GLYPH} aria-hidden="true" /></span>
           <span className="flex size-7 items-center justify-center rounded-full bg-ink text-app"><ArrowUp size={16} aria-hidden="true" /></span>
         </div>

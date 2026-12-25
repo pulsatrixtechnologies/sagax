@@ -87,10 +87,10 @@ public enum OrgConnectError: Error, Equatable, Sendable {
                 case 401, 410: return .credentialExpired
                 case 404: return .notAServer(host: host)
                 case 403:
-                    return .refused(message: message ?? "The server refused this phone. Ask an administrator.")
+                    return .refused(message: message ?? String(localized: "The server refused this phone. Ask an administrator."))
                 case 502, 503, 504: return .unreachable(host: host)
                 default:
-                    return .refused(message: message ?? "The server answered with an error (\(code)).")
+                    return .refused(message: message ?? String(localized: "The server answered with an error (\(code))."))
                 }
             }
         }
@@ -111,34 +111,34 @@ public enum OrgConnectError: Error, Equatable, Sendable {
     public var message: String {
         switch self {
         case let .unreachable(host):
-            return "Can't reach \(host). Check the address and your connection, then try again."
+            return String(localized: "Can't reach \(host). Check the address and your connection, then try again.")
         case let .notAServer(host):
             return "\(host) isn't a Sagax server. Check the address and try again."
         case let .refused(message):
             return message
         case .needsSignIn:
-            return "This server signs people in with Pulsatrix. Tap Sign in with Pulsatrix."
+            return String(localized: "This server signs people in with Pulsatrix. Tap Sign in with Pulsatrix.")
         case .signInCancelled:
-            return "Sign-in was cancelled. Tap Continue with Pulsatrix to try again."
+            return String(localized: "Sign-in was cancelled. Tap Continue with Pulsatrix to try again.")
         case let .signInRefused(code):
             switch code {
             case "role":
-                return "Your Pulsatrix account can't use this server. Ask an administrator."
+                return String(localized: "Your Pulsatrix account can't use this server. Ask an administrator.")
             case "unavailable":
-                return "The server can't reach Pulsatrix right now. Try again in a moment."
+                return String(localized: "The server can't reach Pulsatrix right now. Try again in a moment.")
             case "binding", "state", "expired":
-                return "The sign-in took too long or was opened elsewhere. Try again."
+                return String(localized: "The sign-in took too long or was opened elsewhere. Try again.")
             case "access_denied":
-                return "Pulsatrix did not allow the sign-in."
+                return String(localized: "Pulsatrix did not allow the sign-in.")
             default:
-                return "The server refused the sign-in (\(code)). Try again, or ask an administrator."
+                return String(localized: "The server refused the sign-in (\(code)). Try again, or ask an administrator.")
             }
         case .signInUnexpected:
-            return "The sign-in ended unexpectedly. Try again."
+            return String(localized: "The sign-in ended unexpectedly. Try again.")
         case let .deviceStorage(detail):
-            return "Signed in, but this phone couldn't keep the session securely (\(detail)). Builds without signing can't save it; use a signed build."
+            return String(localized: "Signed in, but this phone couldn't keep the session securely (\(detail)). Builds without signing can't save it; use a signed build.")
         case .credentialExpired:
-            return "The sign-in expired before the phone could use it. Sign in again."
+            return String(localized: "The sign-in expired before the phone could use it. Sign in again.")
         }
     }
 

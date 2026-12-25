@@ -20,23 +20,21 @@ makes a PR easy to merge. Read it once before opening anything; it's short on pu
 
 ## Dev setup
 
-Requirements: **Node 24+**, **pnpm**, and for actually chatting with a bot, at least one agent CLI
+Requirements: **Node 24+**, **pnpm 10.34.6**, and for actually chatting with a bot, at least one agent CLI
 ([`claude`](https://claude.com/claude-code) or [`codex`](https://github.com/openai/codex)) installed
 and logged in. macOS is the primary release platform and Ubuntu 24.04 x64 is the Linux desktop beta;
 the harness server itself is portable Node and the test suite runs on macOS, Linux, and Windows.
 
 ```sh
 git clone https://github.com/pulsatrixtechnologies/sagax && cd sagax
-pnpm install
+pnpm install --frozen-lockfile
 
 pnpm dev:server    # harness server → 127.0.0.1:8799
 pnpm dev           # app → http://127.0.0.1:5199
 pnpm dev:desktop   # Electron shell (macOS/Ubuntu; keep server + Vite running)
 
 pnpm typecheck     # app + server
-pnpm test          # vitest suite (server unit + driver contract + API smoke)
-pnpm test:watch    # same, in watch mode
-pnpm exec vitest run --shard=1/4   # one CI shard, exactly the files CI ran in it
+pnpm exec vitest run scripts/testing/verification-docs.test.ts  # example for docs changes
 pnpm check:electron # syntax-check the plain JS Electron entrypoints
 
 pnpm package:mac   # DMG + ZIP; requires Swift/Xcode tools
@@ -362,20 +360,20 @@ ran in the PR body. Never put a result in the PR that you did not run.
 - `pnpm typecheck`
 - `pnpm lint`
 - `pnpm i18n:check`
-- `pnpm test:unit` (about 2.5 minutes) and, for server or conversation changes, `pnpm test:e2e`
-  (about 11 minutes). `pnpm test:shards` runs both. See `docs/code/repository.md` ("Tests") for the sharded runner.
+- `pnpm check:terms` and targeted tests with explicit file names. See [repository checks](docs/code/repository.md#checks-before-a-merge).
 - `pnpm test:electron` for desktop-shell changes (also `pnpm check:electron`).
 - `pnpm build` for anything that touches the UI or the server bundle.
 
 A `pre-push` hook installed by `pnpm install` runs the light gate before a working push: lint,
 typecheck, locale catalogs, source terms, and the tests of the changed files (a changed test, and
-the tests beside a changed source). It does not run the guard tests, and it writes no OK stamp. The
+the tests beside a changed source). It also runs the standing rules and file size guards, and writes no OK stamp. The
 merge queue's push is a working push, so it runs that same light gate. A rebase that changes no
 patch runs lint, typecheck, catalogs and terms only, and leaves no OK stamp. On the whole gate,
 tests that directly import a changed file stay under the same 150 s ceiling as the related tests.
 A push to `main` or to a `release/*` branch runs the whole gate (`pnpm verify:merge`).
-`SAGAX_GATE=merge` still selects that whole gate, and nothing sets it. `pnpm verify:merge` by hand
-is that whole gate. `git push --no-verify` skips the hook once; `SAGAX_SKIP_HOOKS=1` skips it for a session.
+`SAGAX_GATE=merge` also selects the whole gate, and nothing sets it. `git push --no-verify` skips the hook once; `SAGAX_SKIP_HOOKS=1` skips it for a session.
+`SAGAX_GATE_RUNNER` (unset by default) runs the light gate's test files on another machine of yours; see
+`scripts/gate-runner.mjs`. Keep the hook enabled.
 
 Verify behavior against the isolated fixture described in
 [`docs/verification/README.md`](docs/verification/README.md) (`node --experimental-strip-types
@@ -389,7 +387,7 @@ dies at link time. `server/testing/fakes-self-contained.test.ts` enforces it.
 ## Before you open the PR
 
 - [ ] `pnpm typecheck` and `pnpm lint` pass
-- [ ] `pnpm test:unit` passes (and `pnpm test:e2e` for server changes)
+- [ ] Tests for touched files pass, including relevant server scenarios
 - [ ] Locale changes pass `pnpm i18n:check`, keep `source-hashes.json` in step, and en, fr and pt-br are all updated
 - [ ] Verified on the isolated fixture, never on live data
 - [ ] `pnpm check:electron` passes for desktop-shell changes

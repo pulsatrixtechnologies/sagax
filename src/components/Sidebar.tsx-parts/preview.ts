@@ -5,6 +5,7 @@ import { peerLine } from "@/lib/peer-message";
 import { activityPreview, botEngine } from "@/lib/failed-turn";
 import { handoffOutcomePreview } from "@/lib/handoff-outcome-words";
 import { t } from "@/lib/i18n";
+import { waitNoticeSentence } from "@/lib/wait-notice";
 import { questionCardTitle } from "@/lib/question-card-title";
 import { lastSpokenLine } from "@/lib/receipts";
 import { citationPreviewText } from "@/lib/citations";
@@ -15,6 +16,14 @@ import { sidebarGoalRunPreview } from "@/lib/sidebar-layout";
 import { roomSpeakerIds } from "@/lib/room-threads";
 import { isClientCancellation } from "../../../shared/client-cancel";
 import type { Bot, ConfigStatus, Group, InstanceInfo, Message } from "@/state/store";
+
+/** #9918: a wait's end notice (wait_until) reads in the reader's language,
+ * the way the conversation itself draws it, from the key and the values the
+ * server stored with it; a row from an older server keeps its words. */
+function waitNoticeText(last: Message): string | null {
+  const notice = last.kind === "text" ? last.tool?.wait : undefined;
+  return notice ? waitNoticeSentence(notice, last.text ?? "") : null;
+}
 
 function cardPreview(last: Message): string {
   // a settled approval card says what happened, as the card itself does;
@@ -44,8 +53,10 @@ export function groupPreview(group: Group, bots: Bot[], config: ConfigStatus | n
   // the bot's last words, never a silent run receipt (#2081)
   const last = lastSpokenLine(group.messages);
   if (!last) return t("sidebar.preview.noMessages");
+  const notice = waitNoticeText(last);
+  if (notice) return notice;
   if (last.kind === "nudge" && last.nudge) return nudgeLineText(last.nudge, viewerId);
-  if (last.kind === "text" && last.role !== "user" && isClientCancellation(last.text ?? "")) {
+  if (last.kind === "text" && last.role === "bot" && isClientCancellation(last.text ?? "")) {
     const stopped = t("chat.turnStopped");
     return last.from ? `${last.from.name}: ${stopped}` : stopped;
   }
@@ -59,7 +70,7 @@ export function groupPreview(group: Group, bots: Bot[], config: ConfigStatus | n
           ? last.attention.items[0]!.text
           : cardPreview(last) || (last.text ?? "");
   const readable = plainPreviewText(citationPreviewText(text));
-  if (last.role === "user") {
+  if (last.role !== "bot") {
     // Someone else's words (src/lib/viewer.ts): a direct conversation's row
     // already names them, a room's line says who.
     const author = otherAuthorName(last, config);
@@ -120,6 +131,9 @@ export function preview(bot: Bot, visible: Message[], instances: InstanceInfo[])
   // bot's last words, never "Routine ... failed"
   const last = lastSpokenLine(visible);
   if (!last) return "";
+  // #9918: a wait's end notice reads in the reader's language
+  const notice = waitNoticeText(last);
+  if (notice) return notice;
   // a finished run's report is the bot's message (#2081): its first line
   if (last.kind === "routine.run" && last.routineRun?.summary) return plainPreviewText(citationPreviewText(last.routineRun.summary));
   // what the bot left for the person reads as the bot's own words, never
@@ -136,6 +150,6 @@ export function preview(bot: Bot, visible: Message[], instances: InstanceInfo[])
   // (`**[repo](https://…)**` reads as "repo")
   const peer = peerLine(last);
   if (peer) return `${peer.name}: ${plainPreviewText(peer.body)}`;
-  if (last.role !== "user" && isClientCancellation(last.text ?? "")) return t("chat.turnStopped");
+  if (last.role === "bot" && isClientCancellation(last.text ?? "")) return t("chat.turnStopped");
   return plainPreviewText(citationPreviewText(last.text ?? ""));
 }

@@ -9,6 +9,7 @@
 // (system + turn text), which pins both what a drained turn was sent (the
 // queued texts separated by a blank line, in ONE turn) and what it was not (the
 // webhook untrusted-data paragraph an attended turn must never get).
+import { workingFor } from "../messages/work-source.ts";
 import { spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -357,6 +358,49 @@ describe("steer-queue module", () => {
       ["first prompt", true],
       ["second prompt", true],
     ]);
+  });
+
+  it("never merges a line nothing proves the sender of with the person's own words, through a restart too", () => {
+    const bot = fakeBot("bot-unproven-drain", "thread-unproven-drain", false);
+    const store = fakeStore([bot]);
+    const run = vi.fn();
+    const sender = { name: "Ada", id: "pr_ada" };
+    queueSteeredMessage(bot.id, bot.threadId, "a text", { sender, via: "sms", unproven: true });
+    queueSteeredMessage(bot.id, bot.threadId, "her own words", { sender, typed: true });
+    queueSteeredMessage(bot.id, bot.threadId, "another text", { sender, via: "sms", unproven: true });
+    restoreSteeredMessages();
+    for (let turn = 0; turn < 3; turn += 1) drainSteeredMessages(store, run);
+    expect(run.mock.calls.map((call) => call[2])).toEqual(["a text", "her own words", "another text"]);
+    expect(store.messages.map((message) => [message.unproven, message.typed, message.via])).toEqual([[true, undefined, "sms"], [undefined, true, undefined], [true, undefined, "sms"]]);
+  });
+
+  it("keeps the application that wrote a line on the message it drains, through a restart too (#9826)", () => {
+    const bot = fakeBot("bot-application-drain", "thread-application-drain", false);
+    const store = fakeStore([bot]);
+    const run = vi.fn();
+    const marks = { unproven: true as const, unprovenBy: "a".repeat(32), application: "Osprey Desk" };
+    queueSteeredMessage(bot.id, bot.threadId, "from the application", { sender: { name: "Ada", id: "pr_ada" }, aiClient: true, ...marks });
+    restoreSteeredMessages();
+    drainSteeredMessages(store, run);
+    expect(store.messages[0]).toMatchObject({ text: "from the application", aiClient: true, ...marks });
+    expect(run.mock.calls[0][3]).toMatchObject(marks);
+  });
+
+  it("a line queued by the work of what came in from outside is no one's word, apart from the person's own", () => {
+    const bot = fakeBot("bot-outside-drain", "thread-outside-drain", false);
+    const store = fakeStore([bot]);
+    const run = vi.fn();
+    const sender = { name: "Ada", id: "pr_ada" };
+    queueSteeredMessage(bot.id, bot.threadId, "before", { sender, provenance: "person" });
+    workingFor("unproven", () => {
+      queueSteeredMessage(bot.id, bot.threadId, "handed on", { sender, provenance: "handed" });
+      queueSteeredMessage(bot.id, bot.threadId, "said by nobody", { sender });
+      queueSteeredMessage(bot.id, bot.threadId, "sent by her meanwhile", { sender, provenance: "person" });
+    });
+    restoreSteeredMessages();
+    for (let turn = 0; turn < 4; turn += 1) drainSteeredMessages(store, run);
+    expect(run.mock.calls.map((call) => call[2])).toEqual(["before", "handed on", "said by nobody", "sent by her meanwhile"]);
+    expect(store.messages.map((message) => message.provenance)).toEqual(["person", "unproven", "unproven", "person"]);
   });
 
   it("keeps whether the person wrote a line on the message it drains, through a restart too", () => {

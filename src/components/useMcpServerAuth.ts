@@ -47,6 +47,8 @@ export function useMcpServerAuth(args: {
   const whopCheck = useRef<AbortController | null>(null);
   const [whopLoading, setWhopLoading] = useState(false);
   const afterSignIn = useRef<(name: string) => Promise<void>>(async () => {});
+  /** A test the sign-in interrupted runs again once it lands. */
+  const testAfterSignIn = useRef<(name: string) => Promise<void>>(async () => {});
 
   useEffect(() => {
     const pending = waiters.current;
@@ -103,10 +105,12 @@ export function useMcpServerAuth(args: {
             }
             setNotice({ key: "mcp.oauth.done", params: { name } });
             await reloadQuietly();
+            await testAfterSignIn.current(name);
           } else if (!status.pending) {
             stopWaiting(name);
             enableAfterSignIn.current.delete(name);
-            if (status.authError) setOauthError((current) => ({ ...current, [name]: String(status.authError) }));
+            // Still needed and no reason given: the waiting sign-in expired.
+            if (status.auth !== "none") setOauthError((current) => ({ ...current, [name]: status.authError ? String(status.authError) : { key: "mcp.oauth.timedOut" } }));
             await reloadQuietly();
           }
         } catch {
@@ -116,6 +120,11 @@ export function useMcpServerAuth(args: {
     }, SIGN_IN_POLL_MS);
     waiters.current.set(name, { timer, until });
   }, [reloadQuietly, stopWaiting]);
+
+  /** Watch a waiting sign-in this panel did not start (a reload, another window). */
+  const followSignIn = (name: string) => {
+    if (!waiters.current.has(name)) waitForSignIn(name, "default");
+  };
 
   // The callback page tells same-origin windows the outcome at once.
   useEffect(() => {
@@ -290,7 +299,7 @@ export function useMcpServerAuth(args: {
 
   return {
     oauthError, waiting, signingIn, clientDraft, setClientDraft, forgetClientDraft,
-    stopWaiting, reloadQuietly, waitForSignIn, signIn, signOut,
+    stopWaiting, reloadQuietly, waitForSignIn, signIn, signOut, testAfterSignIn, followSignIn,
     whopServer, whopConnected, whopLoading, connectWhop, cancelWhop,
   };
 }

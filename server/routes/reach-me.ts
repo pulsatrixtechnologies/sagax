@@ -7,6 +7,9 @@
 //   POST   /api/bots/:id/reach-me/telegram  { token }  the person's own bot from
 //                                            BotFather: checked, sealed, and a
 //                                            t.me link to press Start in
+//                                           { team } a link that adds that bot
+//                                            to a Telegram group for one team;
+//                                            { team, unlink: true } unlinks it
 //   DELETE /api/bots/:id/reach-me/telegram  forget that bot and chat
 //   POST   /api/bots/:id/reach-me/whatsapp  { accessToken, phoneNumberId,
 //                                            appSecret?, templateName?,
@@ -38,14 +41,14 @@ import type { ReachTelegram } from "../reach-me/telegram.ts";
 import type { ReachWhatsApp, WhatsAppView } from "../reach-me/whatsapp.ts";
 import { PASS, type RouteHandler } from "./table.ts";
 
-export type ReachChannelView = { ready: boolean; reason?: string; devices?: number; connected?: boolean; username?: string; linking?: boolean } & Partial<Omit<WhatsAppView, "connected" | "linking">>;
+export type ReachChannelView = { ready: boolean; reason?: string; devices?: number; connected?: boolean; username?: string; linking?: boolean; groups?: Array<{ team: string; name: string; title: string }> } & Partial<Omit<WhatsAppView, "connected" | "linking">>;
 
 export interface ReachMeRouteDeps {
   person(auth: RequestAuth): string | undefined;
   bot(id: string): { id: string } | null | undefined;
   settings: ReachMeStore;
   channelStatus(person: string, botId: string): Record<ReachChannelId, ReachChannelView>;
-  telegram: Pick<ReachTelegram, "connect" | "disconnect">;
+  telegram: Pick<ReachTelegram, "connect" | "disconnect"> & { groups?: Pick<NonNullable<ReachTelegram["groups"]>, "link" | "unlink"> | null };
   whatsapp: Pick<ReachWhatsApp, "connect" | "update" | "disconnect" | "renewLink" | "sendCode" | "confirm">;
 }
 
@@ -108,7 +111,16 @@ export function createReachMeRoutes(deps: ReachMeRouteDeps): RouteHandler {
     }
     if (m[2]) {
       if (method === "POST") {
-        const body = await readBody(req) as { token?: unknown } | null;
+        const body = await readBody(req) as { token?: unknown; team?: unknown; unlink?: unknown } | null;
+        if (typeof body?.team === "string" && deps.telegram.groups) {
+          if (body.unlink === true) {
+            deps.telegram.groups.unlink(person, bot.id, body.team);
+            return json(res, 200, { ok: true, ...view(person, bot.id) });
+          }
+          const linked = deps.telegram.groups.link(person, bot.id, body.team);
+          if (!linked.ok) return json(res, linked.status, { error: linked.error });
+          return json(res, 200, { ok: true, link: linked.link, ...view(person, bot.id) });
+        }
         const token = typeof body?.token === "string" ? body.token : "";
         if (!token.trim()) return json(res, 400, { error: "Paste your bot's token from BotFather." });
         const result = await deps.telegram.connect(person, bot.id, token);

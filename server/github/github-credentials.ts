@@ -261,6 +261,21 @@ export class GithubCredentials {
   // ── each marketplace's choice ──────────────────────────────────────────
 
   /** The credential `scope` (a bot id or `workspace`) picks for `source`. */
+  /** Account deletion: their own credentials and what named them. */
+  forgetPerson(owner: string): void {
+    const who = owner.trim().toLowerCase();
+    if (!who || who === ORG_OWNER || who === LOCAL_OWNER) return;
+    const document = this.read();
+    const theirs = new Set(document.credentials.filter((entry) => entry.owner.trim().toLowerCase() === who).map((entry) => entry.id));
+    if (!theirs.size) return;
+    this.write({
+      ...document,
+      credentials: document.credentials.filter((entry) => !theirs.has(entry.id)),
+      choices: document.choices.filter((entry) => !(entry.credential && theirs.has(entry.credential))),
+      used: document.used.filter((entry) => !(entry.credential && theirs.has(entry.credential))),
+    });
+  }
+
   chosen(scope: string, source: string): string | undefined {
     return this.read().choices.find((choice) => choice.scope === scope && choice.source === source)?.credential;
   }

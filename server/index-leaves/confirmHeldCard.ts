@@ -2,14 +2,16 @@
 /** confirmHeldCard (#1388). Pure move from server/index.ts. */
 import { alwaysAllowHolds } from "../approvals/always-allow-holds.ts";
 import { randomUUID } from "node:crypto";
-import { wholeCallDigest } from "../approvals/owner-approval.ts";
+import { destructiveKindOf, wholeCallDigest } from "../approvals/owner-approval.ts";
 import { openSafetyHold } from "../safety/safety-review.ts";
 import { HELD_NOTE } from "../approvals/auto-approve.ts";
 import { argumentRecordTexts } from "../../shared/card-record-texts.ts";
 export type Host = Record<string, any>;
 
 export function createConfirmHeldCard(getHost: () => Host): any {
-async function confirmHeldCard(request: { threadId?: string; botId?: string; tool?: string; summary: string; allowKey?: string; fingerprint?: string; toolInput?: string; ruleDescription?: string; toolHints?: { product: string; productId: string } }) {
+async function confirmHeldCard(request: { threadId?: string; botId?: string; tool?: string; summary: string; allowKey?: string; fingerprint?: string; toolInput?: string; ruleDescription?: string; toolHints?: { product: string; productId: string };
+  /** How long the card waits, when not the safety review's own time; all that is asked, for a rule that keeps it exactly; the card's plain words. */
+  waitMs?: number; proposed?: unknown; /** what is asked is not known whole: no rule can be kept for it, and none answers it */ once?: boolean; plain?: NonNullable<Message["card"]>["plain"] }) {
   const host = getHost();
   const { DATA_DIR, appendDecision, deliverableNotification } = host;
 
@@ -22,15 +24,18 @@ async function confirmHeldCard(request: { threadId?: string; botId?: string; too
   // and the journal names the rule
   // #2091: a held action without a fingerprint keeps the digest of its summary
   const fingerprint = request.fingerprint ?? wholeCallDigest(summary || request.tool || "action");
-  const candidate = { tool: `safety:${request.tool ?? "action"}`, scope: { action: fingerprint }, description: request.ruleDescription ?? (summary || "This exact action") };
-  const kept = bot ? host.keptCardRule(bot, threadId, candidate, host.autoAnswerStepUp(bot, threadId, { tool: request.tool ?? "action", summary })) : undefined;
+  // on a turn nothing proves the sender of, only a rule kept for this very request from that source answers (D-20261222-102)
+  const destructive = destructiveKindOf({ tool: request.tool ?? "", ...(request.toolInput ? { input: request.toolInput } : {}) });
+  const offered = { tool: `safety:${request.tool ?? "action"}`, scope: { action: fingerprint }, description: request.ruleDescription ?? (summary || "This exact action"), ...(destructive ? { destructive } : {}) };
+  const candidate = host.exactRule?.(threadId, offered, request.proposed ?? { summary, tool: request.tool, input: request.toolInput, fingerprint }) ?? offered;
+  const kept = bot && !request.once ? host.keptCardRule(bot, threadId, candidate, host.autoAnswerStepUp(bot, threadId, { tool: request.tool ?? "action", summary })) : undefined;
   if (bot && kept) {
     appendDecision(DATA_DIR, { threadId, requestId: `safety-rule-${randomUUID()}`, botId: bot.id, botName: bot.name, tool: request.tool ?? "action", summary, decision: "auto-approved", source: "owner-rule", rule: kept.id });
     return "allow";
   }
   // QA 0.8.67 G5: the hold belongs to this conversation's turn; when the
   // turn ends (turn.completed) it is retired and the card marked expired.
-  const held = openSafetyHold(undefined, { threadId, ...(bot?.id ? { botId: bot.id } : {}) });
+  const held = openSafetyHold(request.waitMs, { threadId, ...(bot?.id ? { botId: bot.id } : {}) });
   // never reached at Full (safety-review.ts reads the turn's level);
   // full-access: safety-confirm
   const message = host.store.appendMessage(threadId, {
@@ -49,7 +54,8 @@ async function confirmHeldCard(request: { threadId?: string; botId?: string; too
       ...(request.allowKey ? { allowKey: request.allowKey } : {}),
       held: HELD_NOTE["approval.held.native"],
       heldCode: "approval.held.native",
-      ...(bot && alwaysAllowHolds({}) ? { ownerRule: { ...candidate, from: "hold" as const } } : {})
+      ...(bot && !request.once && alwaysAllowHolds({}) ? { ownerRule: { ...candidate, from: candidate.from ?? "hold" as const } } : {}),
+      ...(request.plain ? { plain: request.plain } : {})
     }
   });
   const holdNeedsKey = Boolean(bot && host.autoAnswerStepUp(bot, threadId, { tool: request.tool ?? "action", summary }).length);

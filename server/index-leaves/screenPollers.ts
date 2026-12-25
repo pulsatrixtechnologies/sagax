@@ -3,6 +3,7 @@
  * stopScreenPoller, settledScreenHashes, shownScreenHash). Pure move from
  * server/index.ts (issue #5799, lot L2). */
 import { screenFrameHash } from "../computer/screen-frame-gate.ts";
+import type { ScreenPoller } from "./screenPoller.ts";
 export type Host = Record<string, any>;
 
 export function createScreenPollers(getHost: () => Host): any {

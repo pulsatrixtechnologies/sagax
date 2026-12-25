@@ -100,7 +100,7 @@ export interface ModelPanelProps {
   // M-20261216-012 lot L4b: `light` draws the one-level menu (LightModelMenu,
   // mockup E5 A), `modelsOnly` without its modes (#8701); `onClose` closes it
   // when a choice is made inside it.
-  modes?: Pick<ModeMenuProps, "current" | "resolutions" | "onPick"> & { pinnedLabel?: string; pinnedTitle?: string; heldReason?: string; light?: boolean; modelsOnly?: boolean; onClose?: () => void };
+  modes?: Pick<ModeMenuProps, "current" | "resolutions" | "onPick"> & { pinnedLabel?: string; pinnedTitle?: string; heldReason?: string; unchecked?: boolean; light?: boolean; modelsOnly?: boolean; onClose?: () => void };
 }
 
 /** The provider the "All models" list opens on: the one that holds the current
@@ -756,7 +756,7 @@ export function ModelPanel(props: ModelPanelProps) {
             <ModeMenu current={modes.current} resolutions={modes.resolutions} onPick={modes.onPick} disabled={disabled}
               onModeRest={(event) => restOn(event, { panel: "root" }, false)}
               effort={showSettings ? { row: reasoningState, label: reasoningLabel, open: at.panel === "reasoning", onOpen: () => go({ panel: "reasoning" }), onRest: reasoningState.disabled ? (event) => restOn(event, { panel: "root" }, false) : (event) => restOn(event, { panel: "reasoning" }, true) } : undefined}
-              custom={{ label: modes.pinnedLabel, title: modes.pinnedTitle, heldReason: modes.heldReason, open: inAll, onOpen: () => go({ panel: "providers" }), onRest: (event) => restOn(event, { panel: "providers" }, true) }} />
+              custom={{ label: modes.pinnedLabel, title: modes.pinnedTitle, heldReason: modes.heldReason, unchecked: modes.unchecked, open: inAll, onOpen: () => go({ panel: "providers" }), onRest: (event) => restOn(event, { panel: "providers" }, true) }} />
           )
         ) : !all ? (
           <>

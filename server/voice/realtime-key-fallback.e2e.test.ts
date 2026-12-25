@@ -358,6 +358,8 @@ describe("a voice the provider does not know", () => {
     const call = await placeCall("p-ben", "eve");
     expect(call.type).toBe("refused");
     expect(call.code).toBe("realtime_voice_unknown");
+    // a name to change, not a voice that gave way: no backup is offered the call
+    expect(call.backupTakes).toBeUndefined();
     // the call is in French: the person's own language, the words of the voice
     // for the credential closest to them, then one line for the organization's
     // key behind it (M-20261126-145)
@@ -401,6 +403,8 @@ describe("a voice the provider does not know", () => {
     const call = await placeCall("p-ben", "eve");
     expect(call.type).toBe("refused");
     expect(call.code).toBe("realtime_key_refused");
+    // the client's backup voice, when the person chose one, may take this call (D-20261215-007)
+    expect(call.backupTakes).toBe(true);
     expect(call.error).not.toContain("ne connaît pas cette voix");
     // no second attempt: the name was never the problem
     expect(asked).toEqual([BEN_KEY, ORG_KEY]);

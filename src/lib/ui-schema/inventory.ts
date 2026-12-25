@@ -25,8 +25,6 @@ export const inventory: Partial<Record<Area, Item[]>> = {
     ["close", "common.close", [638, 12, 28, 28], true],
   ],
   "settings.general": [
-    ["skinMode", "settings.skin.title", [33, 117, 616, 60]],
-    ["botAccent", "settings.botAccent.title", [33, 177, 616, 60]],
     ["language", "settings.language.title", [33, 237, 616, 60]],
     ["sendKey", "settings.sendKey.title", [33, 419, 616, 68]],
     ["microphone", "settings.microphone.title", [33, 487, 616, 68]],
@@ -44,6 +42,8 @@ export const inventory: Partial<Record<Area, Item[]>> = {
     ["link:mascots", "settings.mascotsCard.title", [33, 1077, 616, 68]],
     ["link:shortcuts", "settings.sub.shortcuts", [33, 1145, 616, 68]],
   ],
+  // The first row of This computer, drawn in the desktop app only.
+  "settings.security": [["openPrograms", "settings.openPrograms.title", [33, 617, 616, 68]]],
   "work.routines": [
     ["title", "routines.title", [24, 16, 1133, 46]],
     ["running", "routines.status.running", [1169, 16, 36, 36]],

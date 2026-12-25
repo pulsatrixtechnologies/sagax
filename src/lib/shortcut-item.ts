@@ -11,6 +11,9 @@ export interface ShortcutItem {
   description: string;
   /** The grey words beside the label, when a few words need a precision. */
   hint?: string;
+  /** The hint goes under the label when both do not fit on the line, at any
+   * width, instead of being cut. */
+  wrapHint?: boolean;
   /** Keys displayed on macOS (e.g. ["⌘", "K"]). */
   macKeys: string[];
   /** Keys displayed on Windows and Linux (e.g. ["Ctrl", "K"]); empty when

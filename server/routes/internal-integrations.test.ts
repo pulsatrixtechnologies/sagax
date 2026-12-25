@@ -33,6 +33,7 @@ function deps(over: Partial<InternalIntegrationsDeps> = {}): InternalIntegration
     addPersonalMcpServer: async () => undefined,
     sourceApprovalMode: () => "auto",
     setPersonalMcpEnabled: () => undefined,
+    confinedWrites: { carries: () => undefined, waits: () => false, ask: () => { throw new Error("an ordinary turn asks nothing"); } },
     closePersonalStdio: () => undefined,
     tryBeginMcpConfigUpdate: () => true,
     endMcpConfigUpdate: () => undefined,
@@ -167,10 +168,11 @@ describe("createInternalIntegrationsRoutes", () => {
 
   it("POST /mcp-servers (perspicax) adds a personal remote server (201)", async () => {
     const addPersonalMcpServer = vi.fn(async () => undefined);
+    const redeemed: unknown[][] = [];
     const route = createInternalIntegrationsRoutes(deps({
       isPerspicax: () => true,
       addPersonalMcpServer,
-      redeemMcpBody: <T>(body: T) => ({ ok: true, value: { ...body, headers: { Authorization: "demo" } }, commit: vi.fn() }),
+      redeemMcpBody: <T>(body: T, ...asked: unknown[]) => { redeemed.push(asked); return { ok: true, value: { ...body, headers: { Authorization: "demo" } }, commit: vi.fn() }; },
       sourceApprovalMode: () => "auto",
     }));
     const { sent, run } = call(route, {
@@ -179,6 +181,8 @@ describe("createInternalIntegrationsRoutes", () => {
     });
     await run();
     expect(addPersonalMcpServer).toHaveBeenCalledWith(expect.any(String), expect.objectContaining({ token: "demo" }));
+    // the reference is spent for the calling turn, named by its own identifier
+    expect(redeemed).toEqual([[expect.any(String), "t-1", "g-1"]]);
     expect(JSON.stringify(sent)).not.toContain("demo");
     expect(sent[0]?.status).toBe(201);
     expect(sent[0]?.body).toMatchObject({ name: "tools", personal: true, enabled: true });
@@ -196,13 +200,17 @@ describe("createInternalIntegrationsRoutes", () => {
   it("POST /mcp-servers (shared) adds a disabled server (201)", async () => {
     const persistMcpServers = vi.fn();
     const endMcpConfigUpdate = vi.fn();
+    const redeemed: unknown[][] = [];
     const route = createInternalIntegrationsRoutes(deps({
       persistMcpServers,
       endMcpConfigUpdate,
+      redeemMcpBody: <T>(body: T, ...asked: unknown[]) => { redeemed.push(asked); return { ok: true, value: body, commit: () => undefined }; },
       sourceApprovalMode: () => "ask",
     }));
     const { sent, run } = call(route, { path: "/api/internal/mcp-servers", body: { name: "tools", command: "npx" } });
     await run();
+    // the reference is spent for the calling turn, named by its own identifier
+    expect(redeemed).toEqual([[expect.any(String), "t-1", "g-1"]]);
     expect(persistMcpServers).toHaveBeenCalledOnce();
     expect(endMcpConfigUpdate).toHaveBeenCalledOnce();
     expect(sent[0]?.status).toBe(201);

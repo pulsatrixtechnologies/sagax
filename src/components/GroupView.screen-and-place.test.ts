@@ -123,7 +123,9 @@ describe("GroupView: computer/browser session visibility", () => {
       expect(markup).not.toContain('data-mid="bad"');
       expect(markup).toContain("1Password");
       expect(markup).toContain("boom");
-      expect(markup).toContain("Messaged Ada");
+      // #10445: the label's last word carries the chevron: two text runs.
+      expect(markup).toContain("Messaged ");
+      expect(markup).toContain(">Ada<");
       expect(markup).toContain("hello there");
     } finally {
       vi.stubGlobal("navigator", previous ?? { userAgent: "", maxTouchPoints: 0 });

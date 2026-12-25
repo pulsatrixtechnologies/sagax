@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BUILT_IN_BROWSER_SYSTEM_PROMPT } from "./browser-engine.ts";
-import { aroundBrowserRefusal, DEFAULT_BROWSER_RESULT_BUDGET, describePageChange, FLOWS_UNAVAILABLE, HARNESS_OWNED_BROWSER_PARAMS, parsePageState, READ_OPEN_PAGE_ONLY, readsAroundBrowser, scrubBrowserResult, shapeBrowserToolResult, slimBrowserToolList, stripHarnessOwnedArguments, withoutLifecycle } from "./browser-tool-shape.ts";
+import { aroundBrowserRefusal, DEFAULT_BROWSER_RESULT_BUDGET, describePageChange, FLOWS_UNAVAILABLE, HARNESS_OWNED_BROWSER_PARAMS, NAMED_ADDRESS_REFUSAL, parsePageState, READ_OPEN_PAGE_ONLY, readsAroundBrowser, scrubBrowserResult, shapeBrowserToolResult, slimBrowserToolList, stripHarnessOwnedArguments, withoutLifecycle } from "./browser-tool-shape.ts";
 
 const snapshotTool = {
   name: "agent_browser_snapshot",
@@ -55,6 +55,16 @@ describe("browser tool shaping", () => {
     expect(aroundBrowserRefusal({ name: "agent_browser_open", arguments: { url: "https://example.com" } })).toBeNull();
     const listed = slimBrowserToolList({ tools: ["agent_browser_open", "agent_browser_flow_run", "agent_browser_flow_save", "agent_browser_click"].map((name) => ({ name, inputSchema: { type: "object", properties: {} } })) }) as { tools: Array<{ name: string }> };
     expect(listed.tools.map((tool) => tool.name)).toEqual(["agent_browser_open", "agent_browser_click"]);
+  });
+
+  it("reads an address as the browser does when it looks for a user name in it", () => {
+    const refusal = (url: string) => aroundBrowserRefusal({ name: "agent_browser_open", arguments: { url } });
+    for (const url of ["https://a:b@example.com", "HTTPS://a@example.com", "https:a@example.com", "https:\\\\a@example.com", "https:///a@example.com", " \thttps://a@example.com", "ht\ntps://a@example.com", "a:b@example.com", "a@example.com/x", "view-source:https://a@example.com", "https://known.example%2F@example.com"]) {
+      expect(refusal(url), url).toBe(NAMED_ADDRESS_REFUSAL);
+    }
+    for (const url of ["https://example.com", "example.com", "example.com:8080/a", "https://example.com/@ada", "https://example.com?to=a@example.com", "https://example.com#a@b", "about:blank", "data:text/plain,a@b"]) {
+      expect(refusal(url), url).toBeNull();
+    }
   });
 
   it("drops harness-owned arguments from a call and leaves ordinary calls identical", () => {

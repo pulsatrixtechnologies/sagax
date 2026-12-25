@@ -18,7 +18,7 @@ import { llmThreadTitlesEnabled } from "@/lib/feature-flags";
 import { moveFolder } from "@/lib/folder-order";
 import { folderUnreadThreadIds, markFolderRead, markGroupFolderRead } from "@/lib/folder-read";
 import { personPickerThreads } from "@/lib/person-threads";
-import { threadRefUrl } from "@/lib/thread-refs";
+import { copiedThreadUrl } from "@/lib/thread-refs";
 import { cn } from "@/lib/cn";
 import { CIRCLE_BUTTON } from "@/lib/circle-button";
 import { roomThreadsWorkingElsewhere } from "@/lib/room-threads";
@@ -723,7 +723,7 @@ export function TaskPicker({ bot, initialOpen = false, anchor }: { bot: Bot; ini
   const threadActions: PickerThreadActions = {
     onCopyLink: (threadId) => {
       // a refused write leaves the link available to copy again
-      void copyText(threadRefUrl({ botId: bot.id, threadId }));
+      void copyText(copiedThreadUrl({ botId: bot.id, threadId }));
     },
     onMakeConfidential: (threadId) => dispatch({ type: "makeTaskConfidential", botId: bot.id, threadId }),
     onRegenerateTitle: llmThreadTitlesEnabled(config)
@@ -841,7 +841,7 @@ export function PersonThreadPicker({ group, initialOpen = false }: { group: Grou
   const projectIds = projects.map((project) => project.id);
   const update = (threadId: string, patch: GroupTaskUpdatePatch) => dispatch({ type: "updateGroupTask", groupId: group.id, threadId, patch });
   const threadActions: PickerThreadActions = {
-    onCopyLink: (threadId) => { void copyText(threadRefUrl({ botId: group.id, threadId })); },
+    onCopyLink: (threadId) => { void copyText(copiedThreadUrl({ botId: group.id, threadId })); },
     onArchive: (threadId, archivedAt) => update(threadId, { archivedAt }),
     onSnooze: (threadId, snoozedUntil) => update(threadId, { snoozedUntil }),
   };

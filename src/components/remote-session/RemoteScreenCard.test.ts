@@ -3,15 +3,19 @@
 // comportement voulu"): the bot computer's own screen card and window, with
 // a remote session as their source. Take control never opens the Computer
 // tab; the window drives #950's live control WebSocket.
-import { act, createElement } from "react";
+import { Fragment, act, createElement, useEffect } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { RemoteSessionView } from "../../../shared/remote-session";
 import { setLocale, t } from "@/lib/i18n";
+import { useFocusedRemoteSession } from "@/lib/remote-session-focus";
 import { StoreProvider } from "@/state/store";
+import { toAdminRow } from "../../../shared/remote-session-admin";
 import { RemoteSessionCard } from "./RemoteSessionCard";
+import { viewFromRow } from "./RemoteSessionsTable";
 import {
+  RemoteLiveScreen,
   RemoteScreenCard,
   remoteControllable,
   remoteHasScreen,
@@ -307,6 +311,68 @@ describe("Take control: the bot computer's window over the live control socket",
   });
 });
 
+describe("a computer whose person accepts each viewing", () => {
+  const asks: RemoteSessionView = { ...view, screenAsks: true };
+  const pictures = () => requests.filter((request) => request.url.endsWith("/screen")).length;
+  const window_ = () => act(() => root.render(createElement(RemoteLiveScreen, { botId: "wren", view: asks, control: true })));
+  const say = (message: unknown) => act(async () => { FakeSocket.last!.onmessage?.({ data: JSON.stringify(message) }); });
+
+  it("draws nothing in the window until the stream's first frame, and nothing after its end", async () => {
+    window_();
+    await flush();
+    await act(async () => { FakeSocket.last!.open(); });
+    expect($("[data-remote-session-shot]")).toBeNull();
+    expect(document.body.textContent).toContain(t("remoteSession.screenLoading"));
+    await act(async () => { FakeSocket.last!.onmessage?.({ data: new Uint8Array([255, 216]).buffer }); });
+    expect($("[data-remote-session-shot]")).not.toBeNull();
+    await say({ t: "closed", reason: "host_closed" });
+    await flush();
+    expect($("[data-remote-session-shot]")).toBeNull();
+    expect(document.body.textContent).toContain(t("remoteControl.ended"));
+    expect(document.body.textContent).not.toContain(t("remoteSession.screenLoading"));
+    expect(pictures()).toBe(0);
+  });
+
+  it("draws nothing after a refusal", async () => {
+    window_();
+    await act(async () => { FakeSocket.last!.open(); });
+    await say({ t: "closed", reason: "host_closed" });
+    await flush();
+    expect($("[data-remote-session-shot]")).toBeNull();
+    expect(pictures()).toBe(0);
+  });
+
+  it("keeps Take control on the card without a picture, and opens the window with it", async () => {
+    act(() => root.render(createElement(RemoteScreenCard, { botId: "wren", view: asks })));
+    await flush();
+    expect($("[data-computer-screen]")!.dataset.computerScreen).toBe("running");
+    expect($("[data-remote-session-shot]")).toBeNull();
+    await act(async () => { button(t("remoteSession.takeControl"))!.click(); });
+    await flush();
+    expect($("[data-sandbox-takeover]")).not.toBeNull();
+    expect(pictures()).toBe(0);
+  });
+
+  it("opens the same window from the Remote sessions page", () => {
+    const row = toAdminRow({
+      id: view.id, code: view.code, os: "windows", elevated: false, endAt: view.endAt, state: "connected",
+      createdAt: 0, ownerId: "a", botId: "wren", reachable: true, screenAsks: true,
+    }, { botLabel: "Wren", now: 0 });
+    expect(viewFromRow(row).screenAsks).toBe(true);
+  });
+
+  it("still has the computer read again while its facts are missing, and draws no picture from it", async () => {
+    act(() => root.render(createElement(RemoteScreenCard, { botId: "wren", view: { ...asks, inventory: "no-answer" } })));
+    await flush();
+    expect(pictures()).toBe(1);
+    expect($("[data-remote-session-shot]")).toBeNull();
+    act(() => root.render(createElement(RemoteScreenCard, { botId: "wren", view: asks })));
+    await flush();
+    expect(pictures()).toBe(1);
+    expect($("[data-computer-screen]")!.dataset.computerScreen).toBe("running");
+  });
+});
+
 describe("the chat card for a remote session", () => {
   it("puts the screen card first and the facts card under it", async () => {
     act(() => root.render(createElement(StoreProvider, null, createElement(RemoteSessionCard, { botId: "wren", threadId: "thread-1", view }))));
@@ -339,5 +405,90 @@ describe("the chat card for a remote session", () => {
     await click("[data-remote-os=macos]");
     await flush();
     expect(requests).toContainEqual({ url: `/api/bots/wren/remote-sessions/${view.id}/os`, method: "POST" });
+  });
+});
+
+describe("the replacement session (review of #9131)", () => {
+  const REPLACEMENT = "111111111111";
+  const focused: (string | null)[] = [];
+  function Probe() {
+    const id = useFocusedRemoteSession("wren");
+    useEffect(() => { focused.push(id); }, [id]);
+    return null;
+  }
+  /** Mount the card the same way every time (one Fragment child, never a bare
+   * card), so a second mount hands the SAME instance another session. */
+  async function mount(next: RemoteSessionView = view) {
+    act(() => root.render(createElement(Fragment, null, createElement(Probe), createElement(RemoteScreenCard, { botId: "wren", view: next }))));
+    await flush();
+  }
+  /** One card with its window open while the link drops and recovery renews
+   * the session: the replacement is live and the shared choice followed it. */
+  async function renewToReplacement() {
+    focused.length = 0;
+    const statuses: unknown[] = [
+      { renewable: true },
+      { session: null },
+      { session: { id: REPLACEMENT, state: "connected" } },
+    ];
+    vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      requests.push({ url, method: init?.method ?? "GET" });
+      if (url.endsWith("/screen")) return new Response(new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], { type: "image/png" }), { status: 200 });
+      if (url.endsWith("/resume")) return new Response(JSON.stringify({ session: REPLACEMENT, botId: "wren" }), { status: 200 });
+      if (url.endsWith("/close")) return new Response(JSON.stringify({ session: { ...view, state: "ended" } }), { status: 200 });
+      if (init?.method === undefined && /remote-sessions\/[a-f0-9]{12}$/.test(url)) {
+        const next = statuses.shift();
+        return new Response(JSON.stringify(next ?? { session: null }), { status: 200 });
+      }
+      return new Response("{}", { status: 200 });
+    }));
+    await mount();
+    await click("[data-take-control]");
+    const socket = FakeSocket.last!;
+    await act(async () => { socket.open(); socket.onmessage?.({ data: new Uint8Array([255, 216]).buffer }); });
+    // the link drops: recovery renews into the replacement session
+    await act(async () => { socket.onclose?.(); await new Promise((resolve) => setTimeout(resolve, 2600)); });
+    expect(FakeSocket.last!.url).toContain(`/${REPLACEMENT}/control`);
+    await act(async () => { FakeSocket.last!.open(); FakeSocket.last!.onmessage?.({ data: new Uint8Array([255, 216]).buffer }); });
+    // the shared choice followed the replacement
+    expect(focused.at(-1)).toBe(REPLACEMENT);
+  }
+
+  it("Stop, the shared choice and the reopened window all follow the replacement", async () => {
+    await renewToReplacement();
+    // Stop closes the replacement, never the original
+    await click("[data-takeover-close]");
+    await act(async () => { button(t("computerScreen.stop"))!.click(); });
+    await act(async () => { button(t("computerScreen.stop"))!.click(); });
+    await flush();
+    expect(requests.some((request) => request.url.endsWith(`/remote-sessions/${REPLACEMENT}/close`) && request.method === "POST")).toBe(true);
+    expect(requests.some((request) => request.url.endsWith(`/remote-sessions/${view.id}/close`))).toBe(false);
+    // a window reopened on the card streams the replacement
+    await click("[data-take-control]");
+    expect(FakeSocket.last!.url).toContain(`/${REPLACEMENT}/control`);
+  });
+
+  it("follows the owner to another session handed to the same card (review of #10502)", async () => {
+    await renewToReplacement();
+    await click("[data-takeover-close]");
+    // the Computer tab keeps one card and switches hosts on it: the view is now
+    // an unrelated session, so the replacement identity ends here
+    const OTHER = "222222222222";
+    const before = requests.length;
+    await mount({ ...view, id: OTHER, code: "2G4HKM", hostname: "POSTE-03" });
+    const polled = requests.slice(before).filter((request) => request.url.endsWith("/screen"));
+    expect(polled.map((request) => request.url)).toEqual([`/api/bots/wren/remote-sessions/${OTHER}/screen`]);
+    expect(polled.some((request) => request.url.includes(REPLACEMENT))).toBe(false);
+    expect($("figcaption")!.textContent).toBe("Écran de POSTE-03");
+    // Stop closes the session the card shows, never the replacement
+    await act(async () => { button(t("computerScreen.stop"))!.click(); });
+    await act(async () => { button(t("computerScreen.stop"))!.click(); });
+    await flush();
+    expect(requests.some((request) => request.url.endsWith(`/remote-sessions/${OTHER}/close`) && request.method === "POST")).toBe(true);
+    expect(requests.some((request) => request.url.endsWith(`/remote-sessions/${REPLACEMENT}/close`))).toBe(false);
+    // a window reopened on the card is the shown session, not the replacement
+    await click("[data-take-control]");
+    expect(FakeSocket.last!.url).toContain(`/${OTHER}/control`);
   });
 });

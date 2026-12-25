@@ -5,7 +5,7 @@
 // body is a conditional (`@ViewBuilder` with `if #available`, `if` or
 // `switch` around `content` or `self`) makes its result a dynamic list, and
 // the next modifier wraps it in an implicit VStack. `.onValueChange` was one,
-// and the chat screen chains it 33 times: 33 nested stacks between the
+// and the chat screen chains it 32 times: 32 nested stacks between the
 // screen's root and the transcript, each walked twice (size, then geometry)
 // when the navigation push reads the new screen's preferences.
 //
@@ -34,6 +34,7 @@ export const ALLOWED_CONDITIONAL_HELPERS = [
   "scrollAnchorCompat", // defaultScrollAnchor is iOS 17
   "scrollClipDisabledCompat", // scrollClipDisabled is iOS 17
   "topScrollEdgeEffectHiddenCompat", // scrollEdgeEffectHidden is iOS 26
+  "clearsWindowControls", // containerCornerOffset is iOS 26, for an iPad window that is not full screen
   "onHardwareReturn", // onKeyPress is iOS 17
   "DesktopMenuTourAnchor", // the guided tour's anchor, iPad only
   "desktopPopoverOnCompact", // iPad shell only
@@ -53,7 +54,7 @@ export const MAX_CONDITIONAL_CALLS_PER_FILE = 3;
 /** One screen chains the observer helpers this many times at most. They are
  * unary, so each one costs far less than a conditional, but it is still one
  * more body and one more modifier for the main thread to walk above the
- * transcript: the chat screen carries 33 today, and the measure
+ * transcript: the chat screen carries 32 today, and the measure
  * (ios/UITests/ChatOpenStackUITests.swift) stays the real budget. This only
  * catches a runaway chain before an archive does (#5159). */
 export const MAX_OBSERVER_CALLS_PER_FILE = 40;
@@ -252,7 +253,7 @@ describe("iOS modifier chains stay flat (main thread stack, #5159)", () => {
 
   it("keeps onValueChange and onValueChangePair unary", () => {
     const branching = helpers.filter((helper) => ALWAYS_UNARY.includes(helper.name));
-    expect(branching, "a branch here nests one stack per call: the chat screen chains it 33 times").toEqual([]);
+    expect(branching, "a branch here nests one stack per call: the chat screen chains it 32 times").toEqual([]);
     const compat = stripSwift(readFileSync(join(root, "ios/App/BackDeployCompat.swift"), "utf8"));
     const onValueChange = /struct\s+OnValueChange<[^{]*\{/.exec(compat);
     expect(onValueChange, "OnValueChange is still a ViewModifier").not.toBeNull();
@@ -276,23 +277,26 @@ describe("iOS modifier chains stay flat (main thread stack, #5159)", () => {
   // peaks in ios/TESTING.md are unchanged: this does not move a threshold.
   // The first-read call sites went from ten to twelve with #6763 (a desktop
   // menu and a sidebar geometry read); no threshold moved, only the count.
+  // They went from twelve to fourteen with #10189 (the iPad shell reads its
+  // window width and the width it reports to its columns), outside the chat
+  // screen: the chain above the transcript is unchanged.
   it("names the chat-open budget and the modifier chain as they are", () => {
     const chat = files.find((file) => file.file === "ios/App/ChatView.swift");
     expect(chat, "ChatView.swift").toBeTruthy();
     const stripped = stripSwift(chat!.source);
     const valueChanges = stripped.match(/\.onValueChange\(/g)?.length ?? 0;
     const pairs = stripped.match(/\.onValueChangePair\(/g)?.length ?? 0;
-    expect(valueChanges).toBe(33);
+    expect(valueChanges).toBe(32);
     expect(pairs).toBe(3);
-    expect(observerCalls(chat!.source)).toBe(36);
+    expect(observerCalls(chat!.source)).toBe(35);
 
     const compat = readFileSync(join(root, "ios/App/BackDeployCompat.swift"), "utf8");
-    expect(compat).toContain("33 times");
+    expect(compat).toContain("32 times");
     expect(compat).not.toContain("25 times");
-    expect(compat).toContain("twelve today");
+    expect(compat).toContain("fourteen today");
     expect(compat).not.toMatch(/two call sites/);
     const initials = files.reduce((total, file) => total + initialOnValueChangeCalls(file.source), 0);
-    expect(initials).toBe(12);
+    expect(initials).toBe(14);
 
     const ui = readFileSync(join(root, "ios/UITests/ChatOpenStackUITests.swift"), "utf8");
     expect(ui).toContain("static let budget = deviceStack / 10 * 9");

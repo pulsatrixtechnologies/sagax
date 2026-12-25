@@ -51,7 +51,7 @@ function followUpRun(person?: string): RoutineRun {
 function levelOf(run: RoutineRun, level: ApprovalMode, guest: boolean): ApprovalMode {
   return turnApprovalLevel({
     level, orgDeniesFull: false, memberOwned: false, memberLevelAllowed: true, guest,
-    mail: botmailRunConfined(run, () => null), peerInitiated: false, engineRuns: () => true,
+    mail: botmailRunConfined(run, () => null), unproven: false, peerInitiated: false, engineRuns: () => true,
   });
 }
 

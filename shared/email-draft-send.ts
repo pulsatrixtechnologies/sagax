@@ -47,6 +47,9 @@ export interface EmailDraftToSend {
   bcc: string[];
   subject: string;
   body: string;
+  /** The sender address the draft names. Kept on a card only when the
+   * account verified it (server/mail/gmail-senders.ts). */
+  from?: string;
   /** Preserved through the draft card and the one-shot send pass. */
   attachments?: EmailDraftAttachment[];
 }
@@ -84,6 +87,9 @@ export interface EmailSendRequestCard {
   /** The principal who asked to send. */
   by: string;
   status: EmailSendStatus;
+  /** The sender the draft asked for, empty when it named none. Absent on a
+   * send recorded before this was kept. */
+  sender?: string;
   /** A readable reason, on `failed`. Never a secret. */
   error?: string;
   /** Addresses that already received this draft (a partial send), so a
@@ -118,6 +124,13 @@ function addressOf(value: string): string | null {
   }
   const plain = `${local}@${domain.toLowerCase()}`;
   return ADDRESS.test(plain) ? plain : null;
+}
+
+/** A draft's From as it is kept and compared: the plain address, or what
+ * was written when it is not one (no list verifies that). */
+export function senderOfDraft(value: unknown): string {
+  const written = typeof value === "string" ? value.replace(/[\r\n]+/g, " ").trim().slice(0, 320) : "";
+  return written ? addressOf(written) ?? written : "";
 }
 
 function addressList(value: unknown, field: string, problems: string[]): string[] {
@@ -191,10 +204,12 @@ export function normalizeDraftForSend(value: unknown): { draft: EmailDraftToSend
   if (body.length > MAX_BODY) problems.push(`body is longer than ${MAX_BODY} characters`);
   if (!subject && !body.trim()) problems.push("an email needs a subject or a body");
   const attachments = attachmentList(input.attachments, problems);
+  const from = senderOfDraft(input.from);
   if (problems.length) return { problems };
   return {
     draft: {
       to, cc, bcc, subject, body,
+      ...(from ? { from } : {}),
       ...(attachments?.length ? { attachments } : {}),
     },
   };
@@ -218,8 +233,8 @@ export function emailSendSummary(draft: EmailDraftToSend, connector: EmailConnec
   const subject = draft.subject || (fr ? "(sans objet)" : "(no subject)");
   const recipients = [...draft.to, ...draft.cc].join(", ");
   return fr
-    ? `Envoyer le courriel « ${subject} » à ${recipients} avec ${connector.label}`
-    : `Send the email "${subject}" to ${recipients} with ${connector.label}`;
+    ? `Envoyer le courriel « ${subject} » à ${recipients} avec ${connector.label}${draft.from ? ` depuis ${draft.from}` : ""}`
+    : `Send the email "${subject}" to ${recipients} with ${connector.label}${draft.from ? ` from ${draft.from}` : ""}`;
 }
 
 /** What the person's Allow asks their bot: send exactly this, once. */
@@ -228,6 +243,7 @@ export function emailSendInstruction(draft: EmailDraftToSend, connector: EmailCo
   const lines = fr
     ? [
       `J'ai approuvé l'envoi de ce courriel. Envoie-le maintenant, une seule fois, tel quel, avec ton connecteur ${connector.label}. Ne change ni les destinataires, ni l'objet, ni le corps. Si l'envoi échoue, dis-moi pourquoi sans réessayer.`,
+      ...(draft.from ? [`De (adresse d'expédition, obligatoire) : ${draft.from}`] : []),
       `À : ${draft.to.join(", ")}`,
       ...(draft.cc.length ? [`Cc : ${draft.cc.join(", ")}`] : []),
       ...(draft.bcc.length ? [`Cci : ${draft.bcc.join(", ")}`] : []),
@@ -237,6 +253,7 @@ export function emailSendInstruction(draft: EmailDraftToSend, connector: EmailCo
     ]
     : [
       `I approved sending this email. Send it now, once, exactly as is, with your ${connector.label} connector. Do not change the recipients, the subject or the body. If sending fails, tell me why and do not retry.`,
+      ...(draft.from ? [`From: ${draft.from}`] : []),
       `To: ${draft.to.join(", ")}`,
       ...(draft.cc.length ? [`Cc: ${draft.cc.join(", ")}`] : []),
       ...(draft.bcc.length ? [`Bcc: ${draft.bcc.join(", ")}`] : []),
@@ -256,6 +273,8 @@ const RECIPIENT_FIELD: Record<string, RecipientField> = {
 /** Keys an address may sit under inside a recipient (Microsoft Graph's
  * `{ emailAddress: { address, name } }`). */
 const ADDRESS_KEYS = new Set(["emailaddress", "address", "email", "name"]);
+/** The sender's key on a send call, allowed only when the draft names one. */
+const SENDER_KEYS = new Set(["from", "fromemail", "fromaddress", "fromalias", "sendas"]);
 const BODY_KEYS = new Set(["body", "content", "text", "html", "bodytext", "bodyhtml", "message"]);
 /** Every other key a send call may carry. Anything not here (attachments,
  * reply-to, from, sender, headers, an extra field) is not the approved draft. */
@@ -287,6 +306,7 @@ interface CallReading {
   recipients: Record<RecipientField, Set<string>>;
   subjects: string[];
   bodies: string[];
+  senders: unknown[];
   /** a key or a value outside the approved shape */
   extra: boolean;
   /** the call says its body is HTML */
@@ -335,7 +355,7 @@ function readAddresses(value: unknown, into: Set<string>, reading: CallReading):
   }
 }
 
-function readCall(value: unknown, reading: CallReading): void {
+function readCall(value: unknown, reading: CallReading, sender = false): void {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
     reading.extra = true;
     return;
@@ -343,14 +363,16 @@ function readCall(value: unknown, reading: CallReading): void {
   for (const [rawKey, item] of Object.entries(value)) {
     const key = keyOf(rawKey);
     const field = RECIPIENT_FIELD[key];
-    if (field) {
+    if (sender && SENDER_KEYS.has(key)) {
+      reading.senders.push(item);
+    } else if (field) {
       readAddresses(item, reading.recipients[field], reading);
     } else if (key === "subject") {
       if (typeof item === "string") reading.subjects.push(item.trim());
       else reading.extra = true;
     } else if (BODY_KEYS.has(key)) {
       if (typeof item === "string") reading.bodies.push(item);
-      else readCall(item, reading);
+      else readCall(item, reading, sender);
     } else if (NEUTRAL_KEYS.has(key) || NEUTRAL_KEYS.has(rawKey.toLowerCase())) {
       if (item !== null && typeof item === "object") reading.extra = true;
       if ((key === "contenttype" || key === "mimetype" || key === "format") && typeof item === "string" && /html/i.test(item)) reading.html = true;
@@ -370,7 +392,8 @@ function sameSet(have: Set<string>, want: readonly string[]): boolean {
  * connector: an outbound tool of that connector whose To, Cc and Bcc are
  * exactly the draft's, whose subject is the draft's, whose body is the
  * approved body (same normalized hash), and which carries no other field
- * (no attachment, reply-to, from, sender or header). Anything else keeps
+ * (no attachment, reply-to, sender or header, and a From only when it is the
+ * draft's, which the call must then name). Anything else keeps
  * its card. */
 export function emailSendCallMatches(draft: EmailDraftToSend, tool: string, input: string | undefined, connector?: EmailConnector): boolean {
   const qualified = tool.startsWith("mcp__") || !tool.includes("__") ? tool : `mcp__${tool}`;
@@ -381,9 +404,12 @@ export function emailSendCallMatches(draft: EmailDraftToSend, tool: string, inpu
   if (!actionWords.includes("send") || actionWords.some((word) => ["forward", "reply", "replyall", "respond", "draft"].includes(word))) return false;
   const args = parseArgs(input);
   if (!args) return false;
-  const reading: CallReading = { recipients: { to: new Set(), cc: new Set(), bcc: new Set() }, subjects: [], bodies: [], extra: false, html: false };
-  readCall(args, reading);
+  const reading: CallReading = { recipients: { to: new Set(), cc: new Set(), bcc: new Set() }, subjects: [], bodies: [], senders: [], extra: false, html: false };
+  readCall(args, reading, Boolean(draft.from));
   if (reading.extra) return false;
+  // without its sender the call would leave from the account's own address
+  const from = draft.from?.toLowerCase();
+  if (from && (!reading.senders.length || !reading.senders.every((item) => typeof item === "string" && item.trim().toLowerCase() === from))) return false;
   if (!sameSet(reading.recipients.to, draft.to) || !sameSet(reading.recipients.cc, draft.cc) || !sameSet(reading.recipients.bcc, draft.bcc)) return false;
   if (reading.subjects.length > 1 || (reading.subjects[0] ?? "") !== draft.subject.trim()) return false;
   if (draft.body.trim() && !reading.bodies.length) return false;

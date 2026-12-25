@@ -2,7 +2,8 @@
 // player (src/components/video/VideoPlayerWidget.tsx): AVPlayerViewController
 // for the controls, fullscreen, Picture in Picture and AirPlay; a live DVR
 // window with "Back to live"; stall recovery with backoff; VOD resume; chapter
-// chips; an expired share link asks the bot for a new one.
+// chips; an expired share link asks the bot for a new one. Nothing of the video
+// loads before the person presses Play, the channel's picture included.
 import AVKit
 import Combine
 import SwiftUI
@@ -28,8 +29,9 @@ struct VideoWidgetView: View {
             viewerCount: video.viewerCount,
             loading: model.loading && model.player != nil,
             error: model.expired ? String(localized: "This video link has expired.") : model.error,
-            onRetry: { model.load(video: video, url: playbackURL) },
-            avatarURL: video.avatarUrl.flatMap { session.absoluteAPIURL(path: $0) },
+            onRetry: { model.play(video, url: playbackURL) },
+            onPlay: model.waitsForPlay ? { model.play(video, url: playbackURL) } : nil,
+            avatarURL: model.asked ? video.avatarUrl.flatMap { session.absoluteAPIURL(path: $0) } : nil,
             category: video.category,
             tags: video.tags ?? [],
             recording: video.recording == true,
@@ -58,8 +60,8 @@ struct VideoWidgetView: View {
             },
             drawer: { EmptyView() }
         )
-        .onAppear { model.load(video: video, url: playbackURL) }
-        .onDisappear { model.teardown() }
+        .onAppear { model.appear(video) }
+        .onDisappear { model.leave() }
     }
 
     private var playbackURL: URL? { session.absoluteAPIURL(path: video.playbackUrl) }
@@ -78,7 +80,7 @@ struct VideoWidgetView: View {
                             HStack(spacing: 4) {
                                 Text(verbatim: VideoPlayerPolicy.clock(chapter.startMs / 1000))
                                     .font(.system(size: 11, weight: .semibold).monospacedDigit())
-                                    .foregroundStyle(.secondary)
+                                    .foregroundStyle(Theme.textSecondary)
                                 Text(chapter.title)
                                     .font(.system(size: 12, weight: .medium))
                                     .lineLimit(1)
@@ -125,7 +127,9 @@ private struct NativePlayerView: UIViewControllerRepresentable {
 @MainActor
 final class VideoPlayerModel: ObservableObject {
     @Published private(set) var player: AVPlayer?
-    @Published private(set) var loading = true
+    @Published private(set) var loading = false
+    /// The person pressed Play on this card: its video may load.
+    @Published private(set) var asked = false
     @Published private(set) var error: String?
     @Published private(set) var expired = false
     @Published var refreshRequested = false
@@ -136,17 +140,43 @@ final class VideoPlayerModel: ObservableObject {
     private var url: URL?
     private var attempts = 0
     private var resumed = false
+    /// Play was pressed and the video has not started yet.
+    private var starting = false
+    /// A chapter picked before Play: where the video starts.
+    private var startAt: Double?
     private var timeObserver: Any?
     private var observers: [AnyCancellable] = []
     private var retryTask: Task<Void, Never>?
 
     private var isLive: Bool { video?.kind == "live" }
 
-    func load(video: WireVideoWidget, url: URL?) {
+    /// The card shows its Play button: nothing loads until it is pressed.
+    var waitsForPlay: Bool { !asked && !expired }
+
+    /// The card is on screen. It says when its link expired and loads nothing.
+    func appear(_ video: WireVideoWidget) {
+        expired = VideoPlayerPolicy.isExpired(expiresAt: video.expiresAt)
+    }
+
+    /// The person pressed Play (or Try again).
+    func play(_ video: WireVideoWidget, url: URL?) {
         self.video = video
         self.url = url
         attempts = 0
+        resumed = false
+        asked = true
+        starting = true
         start()
+        player?.play()
+    }
+
+    /// The card left the screen: it stops, and waits for Play again.
+    func leave() {
+        teardown()
+        asked = false
+        starting = false
+        loading = false
+        error = nil
     }
 
     private func start() {
@@ -184,6 +214,7 @@ final class VideoPlayerModel: ObservableObject {
                     self.loading = false
                     self.attempts = 0
                     self.resumeIfNeeded(p)
+                    self.starting = false
                 case .failed:
                     self.handleFailure()
                 default:
@@ -220,21 +251,23 @@ final class VideoPlayerModel: ObservableObject {
     private func resumeIfNeeded(_ p: AVPlayer) {
         guard !resumed, !isLive, let video else { return }
         resumed = true
-        if let at = VideoPlayerPolicy.loadResumePosition(key: VideoPlayerPolicy.resumeKey(video)) {
+        if let at = startAt ?? VideoPlayerPolicy.loadResumePosition(key: VideoPlayerPolicy.resumeKey(video)) {
             p.seek(to: CMTime(seconds: at, preferredTimescale: 600))
         }
+        startAt = nil
     }
 
     /// A failed item: an expired link (401/403/410 on a probe) or a reload
     /// with backoff, then the error panel.
     private func handleFailure() {
-        guard let url else { return }
+        guard let url, let failed = player else { return }
         Task { [weak self] in
             var request = URLRequest(url: url)
             request.setValue("bytes=0-0", forHTTPHeaderField: "Range")
             let status = (try? await URLSession.shared.data(for: request))
                 .flatMap { ($0.1 as? HTTPURLResponse)?.statusCode }
-            guard let self else { return }
+            // the card left the screen, or loaded again, while this was asked
+            guard let self, self.player === failed else { return }
             if VideoPlayerPolicy.isExpiredStatus(status) {
                 self.teardown()
                 self.expired = true
@@ -259,7 +292,7 @@ final class VideoPlayerModel: ObservableObject {
             guard let self, !Task.isCancelled else { return }
             self.retryTask = nil
             let tries = self.attempts
-            let wasPlaying = (self.player?.rate ?? 0) != 0 || self.isLive
+            let wasPlaying = (self.player?.rate ?? 0) != 0 || self.isLive || self.starting
             let at = self.player?.currentTime()
             self.start()
             self.attempts = tries
@@ -283,6 +316,7 @@ final class VideoPlayerModel: ObservableObject {
     }
 
     func seek(to seconds: Double) {
+        startAt = player == nil ? seconds : nil
         player?.seek(to: CMTime(seconds: seconds, preferredTimescale: 600))
         position = seconds
     }

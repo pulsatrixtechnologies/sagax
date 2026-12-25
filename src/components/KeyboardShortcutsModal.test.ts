@@ -65,6 +65,24 @@ describe("KeyboardShortcutsModal", () => {
     expect(keys(html, "switch-bot")).toEqual(["Ctrl", "Shift", "[", "]"]);
   });
 
+  // #9858: "Conversations et pages" was cut at 768 wide
+  it("lets the back and forward hint wrap instead of cutting it", () => {
+    const hintClass = (html: string, id: string) =>
+      /class="([^"]*)" data-shortcut-hint=""/.exec(html.slice(html.indexOf(`data-shortcut="${id}"`)).split("</li>")[0]!)![1]!;
+    const html = render();
+    expect(hintClass(html, "visit-history")).not.toContain("truncate");
+    // the other rows stay on one line
+    expect(hintClass(html, "dictate")).toContain("md:truncate");
+  });
+
+  // #8717: a long label ran under its keys in a narrow window
+  it("keeps a label from wrapping only where the sheet has two columns", () => {
+    const html = render();
+    const row = html.slice(html.indexOf('data-shortcut="find-conversation"')).split("</li>")[0]!;
+    expect(row).toContain('<span class="md:shrink-0">');
+    expect(row).not.toContain('<span class="shrink-0">');
+  });
+
   // D-20261214-002 (#7927): Tab in the empty message box sends the first
   // follow-up suggestion; the sheet says so with the other chat keys.
   it("lists Tab for the first suggestion in the Chat group", () => {
@@ -180,7 +198,10 @@ describe("KeyboardShortcutsModal", () => {
       expect(keys(own, "send-message")).toEqual(["Enter"]);
       expect(own).not.toContain('data-shortcut="settings"');
       expect(own).not.toContain("data-shortcut-or");
-      for (const id of ["cycle-bots", "visit-history", "conversation-details", "connect-apps"]) expect(own, id).not.toContain(`data-shortcut="${id}"`);
+      for (const id of ["cycle-bots", "conversation-details", "connect-apps"]) expect(own, id).not.toContain(`data-shortcut="${id}"`);
+      // back and forward through chats and pages (#9858)
+      expect(keys(own, "visit-history")).toEqual(["Ctrl", "[", "]"]);
+      expect(hint(own, "visit-history")).toBe("Chats and pages");
     });
   });
 

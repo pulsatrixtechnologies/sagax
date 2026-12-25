@@ -45,6 +45,8 @@ export function sumTurnModels(a: TurnModelUsage[] | undefined, b: TurnModelUsage
 /** Minimal broker surface the session bag needs (createPermissionBroker). */
 export type ClaudePermissionBroker = {
   socketPath: string;
+  /** The wait armed on every ask (#10228). */
+  timeoutMs: number;
   close: () => void;
   pause: () => void;
   answer: (id: string, behavior: "allow" | "deny" | "answer", message?: string, always?: boolean, source?: "auto") => boolean;

@@ -160,7 +160,7 @@ public extension Message {
         }
         return CodingMessage(
             id: id,
-            role: role == .user ? "user" : "bot",
+            role: role.rawValue,
             kind: kindName,
             text: text,
             at: at,

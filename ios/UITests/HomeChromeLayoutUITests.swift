@@ -233,7 +233,7 @@ final class HomeChromeLayoutUITests: XCTestCase {
         let app = launch()
         let reference = assertPillAtBottom(app, "home")
         app.buttons["home-apps"].tap()
-        let settings = app.buttons["account-menu.settings"]
+        let settings = app.menuRow("account-menu.settings")
         XCTAssertTrue(settings.waitForExistence(timeout: 5))
         settings.tap()
         XCTAssertTrue(app.descendants(matching: .any)["settings-appearance"].waitForExistence(timeout: 10))

@@ -43,9 +43,11 @@ export async function deliverLatePermission(host: Host, input: {
   const text = host.store.groupByThread?.(threadId) ? `@${owner.name}: ${verdict}` : verdict;
   const sendId = `late-permission-${createHash("sha256").update(`${threadId}:${requestId}`).digest("hex").slice(0, 32)}`;
 
+  // what a text asked passes once to the letter, not by the line its card shows (runtime-events/request-opened.ts)
+  const exact = (cardMessage as { unprovenBy?: string }).unprovenBy ? `\0${card.toolInput ?? ""}` : "";
   // the pass is there before the turn it starts asks again
   const pass = behavior === "allow" && namedTool
-    ? { threadId, tool: namedTool, summary: typeof card.subtitle === "string" ? card.subtitle : "" }
+    ? { threadId, tool: namedTool, summary: `${typeof card.subtitle === "string" ? card.subtitle : ""}${exact}` }
     : null;
   if (pass) savePermissionPass(host, pass);
   try {

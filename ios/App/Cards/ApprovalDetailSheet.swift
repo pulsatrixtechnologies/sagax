@@ -28,6 +28,10 @@ struct ApprovalDetailSheet: View {
         return .useTool
     }
 
+    /// A request confirmed only once it was read whole [D-20261221-130]: its
+    /// text runs down the sheet uncut, and Confirm stands after its last line.
+    private var review: Bool { card.reviewPrint != nil }
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
@@ -45,7 +49,7 @@ struct ApprovalDetailSheet: View {
                 status
                     .padding(.top, 6)
 
-                if let line = ApprovalHeading.plainLine(card) {
+                if !review, let line = ApprovalHeading.plainLine(card) {
                     // M-20261210-001: the plain line may be what runs (a shell
                     // command's line is the command itself): its words whole,
                     // character for character, and a record it names as a chip
@@ -54,12 +58,12 @@ struct ApprovalDetailSheet: View {
                     CardRecordRefs(text: line)
                         .padding(.horizontal, Theme.Profile.textInset)
                         .padding(.top, 8)
-                } else if let cardTitle = titleLine {
+                } else if !review, let cardTitle = titleLine {
                     // the card's own title: its words, a record in them as a chip
                     descriptionBox(CardRecordText(text: cardTitle))
                 }
 
-                HStack(spacing: 12) {
+                if !review { HStack(spacing: 12) {
                     Text("Runs on")
                         .font(Theme.Font.body)
                         .foregroundStyle(Theme.textPrimary)
@@ -74,9 +78,11 @@ struct ApprovalDetailSheet: View {
                 .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.Metric.cardRadius, style: .continuous))
                 .padding(.top, 16)
                 .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("approval-detail-place")
+                .accessibilityIdentifier("approval-detail-place") }
 
-                if let detail = ApprovalHeading.detail(card) {
+                if review {
+                    RequestTextView(text: card.subtitle).padding(.top, 22)
+                } else if let detail = ApprovalHeading.detail(card) {
                     Text(action == .runCommand ? LocalizedStringKey("Command") : LocalizedStringKey("Details"))
                         .font(Theme.Profile.labelFont)
                         .foregroundStyle(Theme.textTertiary)
@@ -104,7 +110,7 @@ struct ApprovalDetailSheet: View {
 
                 // issue #426: the whole request, arguments included (a
                 // teammate ask's `<tool> {json}` never shows on the card)
-                if let arguments = DesktopApprovalText.arguments(card), arguments != ApprovalHeading.detail(card) {
+                if !review, let arguments = DesktopApprovalText.arguments(card), arguments != ApprovalHeading.detail(card) {
                     Text("Full request")
                         .font(Theme.Profile.labelFont)
                         .foregroundStyle(Theme.textTertiary)
@@ -149,6 +155,10 @@ struct ApprovalDetailSheet: View {
     /// The server's plain question in English, else "Allow <bot> to run a
     /// command?" in the phone's language.
     private var title: String {
+        if review {
+            return card.routineRequest?.operation?.action == "create"
+                ? String(localized: "Confirm this routine") : String(localized: "Confirm this routine change")
+        }
         // a teammate ask names who it writes to (#426)
         if TeammateAsk.parse(card) != nil { return ApprovalWords.wantsTo(card, name: botName, session: session) }
         return ApprovalHeading.plainTitle(card)
@@ -209,12 +219,12 @@ struct ApprovalDetailSheet: View {
 
     private var buttons: some View {
         HStack(spacing: 10) {
-            answer(String(localized: "Deny"), primary: false, id: "approval-detail-deny") {
+            answer(review ? String(localized: "Cancel") : String(localized: "Deny"), primary: false, id: "approval-detail-deny") {
                 await session.decide(.deny, on: pending, in: chat)
                 outcome = .denied
             }
-            answer(String(localized: "Allow once"), primary: true, id: "approval-detail-allow") {
-                await session.decide(.allowOnce, on: pending, in: chat)
+            answer(review ? String(localized: "Confirm") : String(localized: "Allow once"), primary: true, id: "approval-detail-allow") {
+                await session.decide(.allowOnce, on: pending, in: chat, read: review)
                 outcome = .allowed
             }
         }
@@ -240,5 +250,56 @@ struct ApprovalDetailSheet: View {
         .buttonStyle(.plain)
         .disabled(answering)
         .accessibilityIdentifier(id)
+    }
+}
+
+/// The whole request of a routine card. The server writes each field on one
+/// line (server/routines/routine-card-text.ts), then the instructions after
+/// the first blank line: each field is its own row and the instructions a box
+/// of their own, so nothing written in one reads as another. Never cut.
+private struct RequestTextView: View {
+    @Environment(\.themePalette) var themePalette
+    let text: String
+
+    var body: some View {
+        let parts = RoutineRequestText(text)
+        VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: 10) {
+                ForEach(Array(parts.fields.enumerated()), id: \.offset) { _, field in
+                    VStack(alignment: .leading, spacing: 2) {
+                        if let label = field.label {
+                            Text(verbatim: label)
+                                .font(Theme.Profile.labelFont)
+                                .foregroundStyle(Theme.textTertiary)
+                        }
+                        Text(verbatim: field.value)
+                            .font(Theme.Font.body)
+                            .foregroundStyle(Theme.textPrimary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(Theme.Profile.textInset)
+            .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.Metric.cardRadius, style: .continuous))
+            .accessibilityIdentifier("approval-detail-fields")
+            if let instructions = parts.instructions {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(verbatim: parts.instructionsLabel)
+                        .font(Theme.Profile.labelFont)
+                        .foregroundStyle(Theme.textTertiary)
+                    Text(verbatim: instructions)
+                        .font(Theme.Font.body)
+                        .foregroundStyle(Theme.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(Theme.Profile.textInset)
+                .background(Theme.card, in: RoundedRectangle(cornerRadius: Theme.Metric.cardRadius, style: .continuous))
+                .accessibilityIdentifier("approval-detail-instructions")
+            }
+        }
+        .textSelection(.enabled)
     }
 }

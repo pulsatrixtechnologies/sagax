@@ -142,7 +142,7 @@ final class DemoReviewUITests: XCTestCase {
         XCTAssertTrue(account.waitForExistence(timeout: 10))
         account.tap()
         // Routines lives in My profile, which the account menu's header opens (#6476)
-        let header = app.buttons["account-menu.header"]
+        let header = app.menuRow("account-menu.header")
         if !header.waitForExistence(timeout: 3) { account.tap() }
         XCTAssertTrue(header.waitForExistence(timeout: 5))
         header.tap()

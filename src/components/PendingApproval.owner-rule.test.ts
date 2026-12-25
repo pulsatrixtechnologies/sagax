@@ -12,6 +12,7 @@ vi.mock("@/state/store-selector", async original => ({
   ...await original<typeof import("@/state/store-selector")>(),
   useStoreDispatch: () => fixture.dispatch,
 }));
+vi.mock("@/lib/request-review", async original => ({ ...await original<typeof import("@/lib/request-review")>(), useRequestReview: () => undefined }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.admin }));
 vi.mock("@/lib/org-approval-policy", () => ({ useOrgApprovalPolicy: () => ({ alwaysAllow: fixture.alwaysAllow, orgRules: 0 }), noteOrgAlwaysAllowOff: () => {} }));
 
@@ -70,6 +71,37 @@ describe("owner rule buttons", () => {
     expect(labels).toEqual(["Deny", "Always allow", "Allow once"]);
     expect(result.html).not.toContain("Always allow keeps exactly");
     expect(result.html).not.toContain("Cancel turn");
+  });
+
+  // M-20261224-016: a request that came by email
+  describe("a request that came by email", () => {
+    const exact = { tool: "parcels__write_file", scope: { call: "x", source: "email" }, description: "This request", from: "unproven" as const };
+    const tool = { tool: "parcels__write_file", scope: { call: "*", source: "email" }, description: "This tool", from: "unproven" as const };
+    it("has three ways to allow it, each saying what it keeps", () => {
+      const result = view({ ownerRule: exact, ownerRuleTool: tool });
+      expect(result.buttons.map((button) => button.props.children)).toEqual(["Deny", "Always allow this request", "Always allow this tool by email", "Allow once"]);
+      click(result, "Always allow this request");
+      expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ behavior: "allow", rule: "allow", settle: expect.objectContaining({ ruleSaved: { id: "saved", behavior: "allow", description: "This request" } }) }));
+      expect(fixture.dispatch.mock.lastCall![0]).not.toHaveProperty("ruleScope");
+      click(result, "Always allow this tool by email");
+      expect(fixture.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ behavior: "allow", rule: "allow", ruleScope: "tool", settle: expect.objectContaining({ ruleSaved: { id: "saved", behavior: "allow", description: "This tool" } }) }));
+      click(result, "Allow once");
+      expect(fixture.dispatch.mock.lastCall![0]).toMatchObject({ rule: undefined });
+    });
+    it("keeps the tool alone when the request is not known whole, a proposal too, and nothing when the organization turned it off", () => {
+      expect(view({ ownerRule: undefined, allowKey: undefined, ownerRuleTool: tool }).buttons.map((button) => button.props.children)).toEqual(["Deny", "Always allow this tool by email", "Allow once"]);
+      expect(view({ ownerRule: exact, ownerRuleTool: tool, profileRequest: {} as never }).buttons).toHaveLength(4);
+      fixture.alwaysAllow = false;
+      expect(view({ ownerRule: exact, ownerRuleTool: tool }).buttons).toHaveLength(2);
+    });
+    it("never adds the person it writes to to the bot's list, which answers no such turn", () => {
+      const send = { tool: "mcp__mail__send_message", mcpTool: "mcp__mail__send_message", toolInput: JSON.stringify({ to: "bob@example.com", body: "Hi" }), allowKey: undefined };
+      // the recipient's own button needs the store, so this renders only without it
+      const labels = (extra: Parameters<typeof view>[0]) => view({ ...send, ...extra }).buttons.map((button) => button.props.children);
+      expect(() => labels({ ownerRule }), "an ordinary turn's card").toThrow("useStore outside provider");
+      expect(labels({ ownerRule: exact, ownerRuleTool: tool })).toEqual(["Deny", "Always allow this request", "Always allow this tool by email", "Allow once"]);
+      expect(labels({ ownerRule: { ...exact, scope: { call: "x", source: "text" } } }), "a text's").toEqual(["Deny", "Always allow", "Allow once"]);
+    });
   });
 
   it("Always allow saves the rule with the answer in one click; Allow once and Deny save nothing", () => {

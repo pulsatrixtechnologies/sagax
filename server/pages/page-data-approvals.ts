@@ -106,6 +106,15 @@ export class PageDataApprovals {
     renameSync(temp, this.file);
   }
 
+  /** Account deletion: what this person allowed. */
+  forgetPerson(person: string): void {
+    const who = person.trim().toLowerCase();
+    const map = this.alwaysMap();
+    let changed = false;
+    for (const [key, row] of map) if (row.person.trim().toLowerCase() === who) { map.delete(key); changed = true; }
+    if (changed) this.saveAlways();
+  }
+
   /** The reader answered yes for this read (once, still valid, or always). */
   allowed(ask: PageDataAsk): boolean {
     if (this.keptAlways(ask)) return true;

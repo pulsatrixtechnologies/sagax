@@ -119,6 +119,18 @@ describe("bots-mutate routes", () => {
     expect((await run([...names(20), "shared0"])).stopped, "a name sent twice counts once").toBe(false);
   });
 
+  it("keeps every peer of the bots already there when the bot limit is lower (SAGAX_MAX_BOTS)", async () => {
+    const run = async (existing: number, sent: number) => {
+      const env = new Proxy({ json: vi.fn(), res: {}, auth: { kind: "loopback" }, MAX_WORKSPACE_BOTS: 10, store: { bots: Array(existing).fill(bot), sections: [] } } as Record<string, unknown>,
+        { get: (target, key: string) => key in target ? target[key] : vi.fn(() => undefined) });
+      const state = { ...createBotPatchState(["/api/bots/osprey", "osprey"] as unknown as RegExpMatchArray), body: { peers: Array.from({ length: sent }, (_, i) => `b${i}`) }, existingBot: bot } as unknown as BotPatchState;
+      await buildBotPatchAccess(env as unknown as BotsMutateEnv, state);
+      return (state.patch as { peers?: string[] }).peers?.length;
+    };
+    expect(await run(101, 15)).toBe(15);
+    expect(await run(150, 149)).toBe(149);
+  });
+
   it("#4359: a products patch merges this bot's switches and refuses anything but product ids with booleans", async () => {
     const run = async (body: Record<string, unknown>, existing: Record<string, unknown> = { products: { psa: false } }) => {
       const json = vi.fn();

@@ -649,8 +649,8 @@ struct BotPanelSkills: View {
             model.client = session.profileClient
             await model.refresh(first: true)
         }
-        .sheet(item: $model.reviewing) { sheet in SkillReviewSheet(sheet: sheet, model: model) }
-        .sheet(item: $model.viewing) { sheet in SkillTextSheet(sheet: sheet, model: model) }
+        .themedSheet(item: $model.reviewing) { sheet in SkillReviewSheet(sheet: sheet, model: model) }
+        .themedSheet(item: $model.viewing) { sheet in SkillTextSheet(sheet: sheet, model: model) }
         .confirmationDialog(
             removing.map { String(localized: "Remove the learned skill “\($0.name)”?") } ?? "",
             isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),

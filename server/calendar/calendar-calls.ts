@@ -5,6 +5,8 @@ import { z } from "zod";
 
 import { writeFileAtomic } from "../atomic.ts";
 import { DATA_DIR } from "../config.ts";
+import type { WorkSource } from "../../shared/line-provenance.ts";
+import { keptSource, storedWorkSource, workSource } from "../messages/work-source.ts";
 import { nextOccurrence } from "../routines/routines.ts";
 
 export type CalendarCallSchedule =
@@ -34,6 +36,8 @@ export interface CalendarCall {
   nextRunAt: number | null;
   createdAt: number;
   updatedAt: number;
+  /** Server-private: whose words it is, when not the person's (messages/work-source.ts). Given to `onDue` only. */
+  madeFrom?: WorkSource;
 }
 
 export interface CalendarCallInput {
@@ -91,6 +95,7 @@ const callSchema = z.object({
   nextRunAt: z.number().finite().nonnegative().nullable().optional(),
   createdAt: z.number().finite().nonnegative(),
   updatedAt: z.number().finite().nonnegative(),
+  madeFrom: storedWorkSource,
 });
 const fileSchema = z.object({
   version: z.literal(1),
@@ -116,6 +121,12 @@ function cloneCall(call: CalendarCall): CalendarCall {
     schedule: cloneSchedule(call.schedule),
     attachments: call.attachments.map((attachment) => ({ ...attachment })),
   };
+}
+
+/** An entry as an app or a route reads it. */
+function publicCall(call: CalendarCall): CalendarCall {
+  const { madeFrom: _whose, ...shown } = cloneCall(call);
+  return shown;
 }
 
 function cleanSchedule(value: CalendarCallSchedule): CalendarCallSchedule {
@@ -147,7 +158,7 @@ function cleanAttachments(value: CalendarCallAttachment[] | undefined): Calendar
 function cleanInput(
   input: CalendarCallInput,
   botExists: CalendarCallManagerOptions["botExists"],
-): Omit<CalendarCall, "id" | "roomId" | "nextRunAt" | "createdAt" | "updatedAt"> {
+): Omit<CalendarCall, "id" | "roomId" | "nextRunAt" | "createdAt" | "updatedAt" | "madeFrom"> {
   const name = String(input.name ?? "").trim().slice(0, 120);
   const description = String(input.description ?? "").trim().slice(0, 20_000);
   if (!name) throw new Error("Give the call a title");
@@ -184,8 +195,9 @@ export class CalendarCallManager {
   private ticking = false;
   /** The file existed but could not be read (corrupt JSON or a row that
    * fails validation). Saves are refused while set so a fresh empty state
-   * can never overwrite whatever is on disk (#1712). Missing means a first run. */
-  private unreadable = false;
+   * can never overwrite whatever is on disk (#1712). Missing means a first run.
+   * Read by account deletion too: a list that could not be read may name a file. */
+  unreadable = false;
 
   constructor(options: CalendarCallManagerOptions) {
     this.file = options.file ?? join(DATA_DIR, "calendar-calls.json");
@@ -230,28 +242,30 @@ export class CalendarCallManager {
   }
 
   list(): CalendarCall[] {
-    return this.calls.map(cloneCall);
+    return this.calls.map(publicCall);
   }
 
   get(id: string): CalendarCall | null {
     const call = this.calls.find((candidate) => candidate.id === id);
-    return call ? cloneCall(call) : null;
+    return call ? publicCall(call) : null;
   }
 
   create(input: CalendarCallInput): CalendarCall {
     this.assertWritable();
     const clean = cleanInput(input, this.botExists);
     const timestamp = this.now();
+    const madeFrom = workSource();
     const call: CalendarCall = {
       id: randomUUID(),
       ...clean,
       nextRunAt: this.initialOccurrence(clean.schedule, timestamp, clean),
       createdAt: timestamp,
       updatedAt: timestamp,
+      ...(madeFrom ? { madeFrom } : {}),
     };
     this.commit(() => this.calls.push(call));
     if (this.timer) queueMicrotask(() => this.tickInBackground());
-    return cloneCall(call);
+    return publicCall(call);
   }
 
   update(id: string, patch: CalendarCallPatch): CalendarCall {
@@ -267,6 +281,10 @@ export class CalendarCallManager {
       durationMinutes: patch.durationMinutes ?? previous.durationMinutes,
       attachments: patch.attachments ?? previous.attachments,
     }, this.botExists);
+    // the person's own save of its words makes them theirs again; work that is not theirs takes only what it rewrites
+    const [from, words] = [workSource(), patch.name !== undefined || patch.description !== undefined];
+    const rewritten = clean.name !== previous.name || clean.description !== previous.description;
+    const madeFrom = from ? (rewritten ? keptSource(from, previous.madeFrom) : previous.madeFrom) : words ? undefined : previous.madeFrom;
     const updated: CalendarCall = {
       id: previous.id,
       ...clean,
@@ -274,23 +292,24 @@ export class CalendarCallManager {
       nextRunAt: this.initialOccurrence(clean.schedule, this.now(), clean),
       createdAt: previous.createdAt,
       updatedAt: this.now(),
+      ...(madeFrom ? { madeFrom } : {}),
     };
     this.commit(() => {
       this.calls[index] = updated;
     });
     if (this.timer) queueMicrotask(() => this.tickInBackground());
-    return cloneCall(updated);
+    return publicCall(updated);
   }
 
   linkRoom(id: string, roomId: string): CalendarCall {
     this.assertWritable();
     const call = this.calls.find((candidate) => candidate.id === id);
     if (!call) throw new Error("Call not found");
-    if (call.roomId === roomId) return cloneCall(call);
+    if (call.roomId === roomId) return publicCall(call);
     this.commit(() => {
       call.roomId = roomId;
     });
-    return cloneCall(call);
+    return publicCall(call);
   }
 
   remove(id: string): boolean {

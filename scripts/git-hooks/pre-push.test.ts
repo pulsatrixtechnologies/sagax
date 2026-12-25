@@ -18,7 +18,7 @@
 // (SAGAX_GATE_LANES=1), and every test answers memory questions from a
 // stand-in sysctl, never the host's own.
 import { type ChildProcess, execFileSync, spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -73,10 +73,47 @@ const ticketDir = () => join(queueDir(), "queue.tickets");
 
 // Processes a test starts: stopped by exact pid after each test.
 let started: ChildProcess[] = [];
+// A live holder's reported pid (`$$`, the one a shell can `kill -0`) back to
+// the process Node spawned: on Windows the MSYS `$$` is not signalable from
+// Node, so the ChildProcess is the fallback when the shell kill misses.
+const liveHolders = new Map<number, ChildProcess>();
 function live(): number {
-  const p = spawn("sleep", ["120"], { stdio: "ignore" });
-  started.push(p);
-  return p.pid as number;
+  // The hook decides a holder is alive with `kill -0` inside the shell. A
+  // Win32 `sleep` pid is not a shell pid, so that check says the holder is
+  // already dead and the hook removes the lock. The pid written here is the
+  // shell's own `$$`, the same pid a hook writes for itself.
+  const name = `.live-pid-${process.pid}-${Math.random().toString(16).slice(2)}`;
+  const child = spawn("sh", ["-c", 'echo $$ > "$1"; exec sleep 120', "live", name], { cwd: repo, stdio: "ignore" });
+  started.push(child);
+  const file = join(repo, name);
+  const end = Date.now() + 5_000;
+  while (Date.now() < end) {
+    try {
+      const pid = Number(readFileSync(file, "utf8").trim());
+      if (Number.isInteger(pid) && pid > 0) {
+        liveHolders.set(pid, child);
+        return pid;
+      }
+    } catch { /* the shell has not written it yet */ }
+  }
+  throw new Error("live holder did not report its pid");
+}
+async function stopLive(pid: number) {
+  const child = liveHolders.get(pid);
+  liveHolders.delete(pid);
+  if (!child) throw new Error("unknown live holder");
+  // Let MSYS finish handling TERM. Node cannot report the exit until we
+  // yield, so checking exitCode immediately would always race it with KILL.
+  if (stopHook(pid) !== 0 && child.exitCode === null && child.signalCode === null) {
+    child.kill("SIGKILL");
+  }
+  await until(() => child.exitCode !== null || child.signalCode !== null);
+}
+// Node's kill on Windows is TerminateProcess: the hook's trap never runs and
+// its ticket stays. `kill` from another git shell delivers the real signal
+// on every platform. A hook's own pid is the last field of its ticket name.
+function stopHook(pid: number) {
+  return spawnSync("sh", ["-c", 'kill -TERM "$1"', "kill", String(pid)], { encoding: "utf8" }).status;
 }
 function deadPid(): number {
   const r = spawnSync("sh", ["-c", "echo $$"], { encoding: "utf8" });
@@ -127,7 +164,7 @@ beforeEach(() => {
   write("scripts/fast-gate.sh", recorder("fast-gate"), 0o755);
   write(
     ".fake-bin/pnpm",
-    '#!/bin/sh\necho "pnpm $*" >> "$FAKE_DIR/calls"\necho "$SAGAX_VERIFY_SHA" >> "$FAKE_DIR/verify-sha"\n'
+    '#!/bin/sh\necho "pnpm $*" >> "$FAKE_DIR/calls"\necho "$SAGAX_VERIFY_SHA" >> "$FAKE_DIR/verify-sha"\necho "$SAGAX_VERIFY_QUEUED_SECS" >> "$FAKE_DIR/queued-secs"\n'
       + 'if [ -n "$GATE_SLEEP" ]; then echo "start $(date +%s)" >> "$FAKE_DIR/windows"; sleep "$GATE_SLEEP"; echo "end $(date +%s)" >> "$FAKE_DIR/windows"; fi\n'
       + 'exit "$GATE_EXIT"\n',
     0o755,
@@ -154,6 +191,7 @@ beforeEach(() => {
 afterEach(() => {
   for (const p of started) if (p.exitCode === null && p.signalCode === null) p.kill("SIGKILL");
   started = [];
+  liveHolders.clear();
   rmSync(repo, { recursive: true, force: true });
 });
 
@@ -280,6 +318,26 @@ describe("light push and the one whole gate (#6438)", () => {
     expect(out).toContain("pnpm verify:merge");
   });
 
+  // #9622: the reports could not say whether a long run waited for a lane or
+  // ran slow. The hook now hands the gate the seconds it waited, and the
+  // report on the pull request names them.
+  it("hands the whole gate the seconds this push waited for a lane", () => {
+    const head = git("rev-parse", "HEAD");
+    const main = push(1, `refs/heads/main ${head} refs/heads/main ${ZERO}\n`);
+    expect(main.calls).toBe(WHOLE);
+    const waited = readFileSync(join(fakeBin, "queued-secs"), "utf8").trim();
+    expect(waited).toMatch(/^\d+$/);
+  });
+
+  it("gives the light gate no wait to name", () => {
+    const head = git("rev-parse", "HEAD");
+    const { code, out } = push(0, `refs/heads/work ${head} refs/heads/work ${ZERO}\n`);
+    expect(code, out).toBe(0);
+    let waited = "";
+    try { waited = readFileSync(join(fakeBin, "queued-secs"), "utf8").trim(); } catch { /* never written */ }
+    expect(waited).toBe("");
+  });
+
   it("runs the whole gate on a push to main or to a release branch", () => {
     const head = git("rev-parse", "HEAD");
     const main = push(1, `refs/heads/main ${head} refs/heads/main ${ZERO}\n`);
@@ -360,6 +418,14 @@ describe("pre-push stamp before the queue (#4392)", () => {
 });
 
 describe("pre-push queue (#4377)", () => {
+  it("stops a holder in the same shell PID space the queue checks", async () => {
+    const pid = live();
+    const alive = () => spawnSync("sh", ["-c", 'kill -0 "$1"', "kill", String(pid)]).status;
+    expect(alive()).toBe(0);
+    await stopLive(pid);
+    expect(alive()).toBe(1);
+  });
+
   it("serves the oldest live waiter first, even once the lock is free", async () => {
     const holder = live();
     holdLock(holder);
@@ -374,7 +440,7 @@ describe("pre-push queue (#4377)", () => {
     expect(readCalls()).toBe("");
     expect(existsSync(lockDir())).toBe(false);
     // the older waiter leaves: we are first and take the lock
-    process.kill(older, "SIGKILL");
+    await stopLive(older);
     expect(await hook.done, hook.out()).toBe(0);
     expect(readCalls()).toBe(LIGHT);
     expect(readdirSync(ticketDir()).filter((t) => t.endsWith(`-${hook.child.pid}`))).toEqual([]);
@@ -404,7 +470,11 @@ describe("pre-push queue (#4377)", () => {
     const hook = pushAsync();
     await until(() => hook.out().includes("queue position 1"));
     expect(readdirSync(ticketDir())).toHaveLength(1);
-    hook.child.kill("SIGTERM");
+    // Stop it with a real signal: Node's kill is TerminateProcess on Windows,
+    // where the trap that removes the ticket would never run. The hook's pid
+    // is the last field of its own ticket name.
+    const name = readdirSync(ticketDir())[0];
+    stopHook(Number(name.slice(name.lastIndexOf("-") + 1)));
     expect(await hook.done).not.toBe(0);
     expect(readdirSync(ticketDir())).toEqual([]);
     expect(existsSync(join(lockDir(), "pid"))).toBe(true);
@@ -451,7 +521,7 @@ describe("pre-push: what already passed, and a release (#4480)", () => {
     rmSync(lockDir(), { recursive: true, force: true });
     expect(await hook.done, hook.out()).toBe(0);
     expect(readCalls()).toContain("pnpm verify:merge");
-    process.kill(earlier, "SIGKILL");
+    await stopLive(earlier);
   }, 30000);
 });
 
@@ -591,7 +661,7 @@ describe("pre-push lanes on the machine that pushes (#5908, D-20261130-004)", ()
     rmSync(lockDir(), { recursive: true, force: true });
     expect(await hook.done, hook.out()).toBe(0);
     expect(readCalls()).toBe(LIGHT);
-    process.kill(older, "SIGKILL");
+    await stopLive(older);
   }, 30000);
 
   it("never opens more than four lanes, and reads a value that is not a count as two", async () => {
@@ -609,6 +679,170 @@ describe("pre-push lanes on the machine that pushes (#5908, D-20261130-004)", ()
     expect(r.code, r.out).toBe(0);
     expect(r.out).toContain("in lane 2 of 2");
   }, 30000);
+});
+
+// A lock folder with no pid file (#10083): a hook stopped between creating the
+// folder and writing its pid, or an older hook. Nothing names a holder to
+// check, so its age decides: past SAGAX_GATE_LOCK_GRACE seconds (120 by
+// default) it is stale and cleared; younger, it is a lane being taken.
+describe("pre-push: a lane lock left without its pid file (#10083)", () => {
+  function emptyLock(ageSeconds: number, dir = lockDir()) {
+    mkdirSync(dir, { recursive: true });
+    const at = Date.now() / 1000 - ageSeconds;
+    utimesSync(dir, at, at);
+  }
+
+  it("clears an empty lock older than the grace delay, says so, and takes the lane", () => {
+    emptyLock(3600);
+    const r = push();
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain("removing stale verify:merge lock (no pid file, older than 120 s)");
+    expect(r.calls).toBe(LIGHT);
+    expect(existsSync(lockDir())).toBe(false);
+  });
+
+  it("clears an empty second lane the same way, and reads SAGAX_GATE_LOCK_GRACE for the delay", () => {
+    holdLock(live());
+    emptyLock(30, `${lockDir()}.2`);
+    const r = push(0, "", { ...LANES2, ...memory(50), SAGAX_GATE_LOCK_GRACE: "10" });
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain("removing stale verify:merge lock (no pid file, older than 10 s)");
+    expect(r.calls).toBe(LIGHT);
+    expect(existsSync(lockDir())).toBe(true);
+  });
+
+  it("does not steal a lock just created, its pid about to be written", async () => {
+    emptyLock(0);
+    const hook = pushAsync();
+    await until(() => hook.out().includes("queue position 1"));
+    await pause(1500);
+    expect(hook.out()).not.toContain("removing stale");
+    expect(readCalls()).toBe("");
+    expect(existsSync(lockDir())).toBe(true);
+    // the holder finishes and gives the lane back: the push goes on
+    rmSync(lockDir(), { recursive: true, force: true });
+    expect(await hook.done, hook.out()).toBe(0);
+    expect(readCalls()).toBe(LIGHT);
+  }, 30000);
+
+  it("leaves a lock with a live pid alone, however old", async () => {
+    const holder = live();
+    holdLock(holder);
+    const old = Date.now() / 1000 - 3600;
+    utimesSync(lockDir(), old, old);
+    const hook = pushAsync();
+    await until(() => hook.out().includes("queue position 1"));
+    await pause(1500);
+    expect(hook.out()).not.toContain("removing stale");
+    expect(readCalls()).toBe("");
+    expect(readFileSync(join(lockDir(), "pid"), "utf8").trim()).toBe(String(holder));
+    hook.child.kill("SIGTERM");
+    await hook.done;
+  }, 30000);
+
+  // An `rm` for one push only: its first removal of the lane folder waits until
+  // the file `go` appears, so another push can act between that push judging
+  // the lock stale and removing it.
+  function slowRm() {
+    const bin = join(fakeBin, "slow");
+    write(
+      ".fake-bin/slow/rm",
+      '#!/bin/sh\ncase "$2" in\n  */queue.lock)\n    if [ ! -e "$FAKE_DIR/slow-rm" ]; then\n      : > "$FAKE_DIR/slow-rm"\n'
+        + '      while [ ! -e "$FAKE_DIR/go" ]; do sleep 0.1; done\n    fi ;;\nesac\nexec /bin/rm "$@"\n',
+      0o755,
+    );
+    return { PATH: `${bin}:${fakeBin}:${process.env.PATH}` };
+  }
+
+  it.each([
+    ["without a pid file", () => emptyLock(3600)],
+    ["with a dead pid", () => holdLock(deadPid())],
+  ])("never removes a lane another waiter has just taken (stale lock %s)", async (_name, stale) => {
+    stale();
+    const slow = pushAsync("", { ...slowRm(), GATE_SLEEP: "3" });
+    await until(() => existsSync(join(fakeBin, "slow-rm")));
+    // a release push is head of the line: it sees the same stale lock
+    const head = git("rev-parse", "HEAD");
+    const release = pushAsync(`refs/heads/release/9.9.9 ${head} refs/heads/release/9.9.9 ${ZERO}\n`, { GATE_SLEEP: "3" });
+    await until(() => windows().length > 0 || release.out().includes("waiting for another"));
+    await pause(500);
+    writeFileSync(join(fakeBin, "go"), "");
+    expect(await slow.done, slow.out()).toBe(0);
+    expect(await release.done, release.out()).toBe(0);
+    expect(windows()).toEqual(["start", "end", "start", "end"]);
+  }, 30000);
+
+  // The hook's perl, which takes the clearing lock, waits here between judging
+  // the folder stale and removing it: the window in which a hook of an older
+  // checkout (it removes a lock with no clearing lock) can remove the folder
+  // and take the lane. The re-read under the clearing lock must see the taken
+  // lane and keep it.
+  it("keeps a lane an older hook took while the hook judged the lock stale", async () => {
+    emptyLock(3600);
+    write(".fake-bin/perl", '#!/bin/sh\nif [ ! -e "$FAKE_DIR/perl-go" ]; then : > "$FAKE_DIR/perl-wait"; while [ ! -e "$FAKE_DIR/perl-go" ]; do sleep 0.1; done; fi\nexit 0\n', 0o755);
+    const hook = pushAsync();
+    await until(() => existsSync(join(fakeBin, "perl-wait")));
+    // an older hook: removes the folder, takes the lane, writes its pid
+    rmSync(lockDir(), { recursive: true, force: true });
+    const holder = live();
+    holdLock(holder);
+    writeFileSync(join(fakeBin, "perl-go"), "");
+    await until(() => hook.out().includes("queue position"));
+    expect(existsSync(lockDir()), hook.out()).toBe(true);
+    expect(readFileSync(join(lockDir(), "pid"), "utf8").trim()).toBe(String(holder));
+    hook.child.kill("SIGTERM");
+    await hook.done;
+  }, 30000);
+
+  it("clears the lock although the push that was clearing it was killed", async () => {
+    emptyLock(3600);
+    const first = spawn("sh", [HOOK], { cwd: repo, env: hookEnv(0, slowRm()), detached: true, stdio: "ignore" });
+    started.push(first);
+    await until(() => existsSync(join(fakeBin, "slow-rm")));
+    const gone = new Promise((ok) => first.on("exit", ok));
+    process.kill(-(first.pid as number), "SIGKILL"); // the hook and its rm
+    await gone;
+    const r = push();
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toContain("removing stale verify:merge lock (no pid file");
+    expect(r.calls).toBe(LIGHT);
+  }, 30000);
+
+  it("waits, and does not end the push, when the stale lock cannot be removed", async () => {
+    write(".fake-bin/rm", '#!/bin/sh\ncase "$2" in */queue.lock) if [ ! -e "$FAKE_DIR/mine" ]; then echo "rm: Permission denied" >&2; exit 1; fi ;; esac\nexec /bin/rm "$@"\n', 0o755);
+    emptyLock(3600);
+    const hook = pushAsync();
+    await until(() => hook.out().includes("queue position 1") || hook.child.exitCode !== null);
+    await pause(1500);
+    expect(hook.child.exitCode, hook.out()).toBeNull();
+    expect(hook.out()).not.toContain("removing stale");
+    expect(readCalls()).toBe("");
+    // its owner removes it; the lane taken next is ours to give back
+    writeFileSync(join(fakeBin, "mine"), "");
+    rmSync(lockDir(), { recursive: true, force: true });
+    expect(await hook.done, hook.out()).toBe(0);
+  }, 30000);
+
+  it("takes a delay too large for the shell as a very long one", async () => {
+    emptyLock(3600);
+    const hook = pushAsync("", { SAGAX_GATE_LOCK_GRACE: "99999999999999999999" });
+    await until(() => hook.out().includes("queue position 1"));
+    await pause(1500);
+    expect(hook.out()).not.toContain("Illegal number");
+    expect(hook.out()).not.toContain("integer expression");
+    expect(hook.out()).not.toContain("removing stale");
+    hook.child.kill("SIGTERM");
+    await hook.done;
+  }, 30000);
+
+  it("still clears a lock whose pid is dead, as before", () => {
+    holdLock(deadPid());
+    const r = push();
+    expect(r.code, r.out).toBe(0);
+    expect(r.out).toMatch(/removing stale verify:merge lock \(pid \d+\)/);
+    expect(r.calls).toBe(LIGHT);
+    expect(existsSync(lockDir())).toBe(false);
+  });
 });
 
 describe("pre-push: the commit gated is the one pushed (#5908)", () => {
@@ -632,4 +866,28 @@ describe("pre-push: the commit gated is the one pushed (#5908)", () => {
     expect(readCalls()).toBe("");
     expect(existsSync(lockDir())).toBe(false); // the lane is given back
   }, 30000);
+});
+
+// #10606: a check that hung stopped making progress and held a push lane
+// for 97 minutes; the hook's child steps ignore the terminate signal. Every
+// step of the gate has a time limit (FAST_GATE_CHECK_TIMEOUT, twice that
+// for the fast-gate and verify:merge calls): past it the step's whole
+// process group is stopped for good, the hook names the step, says to push
+// again, and gives the lane back.
+describe("pre-push: a hung step is stopped for good (#10606)", () => {
+  it("stops the light gate past its time limit, names it, says to push again, and frees the lane", () => {
+    write("scripts/fast-gate.sh", "#!/bin/sh\ntrap '' TERM\nsleep 30\ntouch \"$FAKE_DIR/survived\"\n", 0o755);
+    const r = push(0, "", { FAST_GATE_CHECK_TIMEOUT: "1" });
+    expect(r.code, r.out).not.toBe(0);
+    expect(r.out).toContain("light-gate exceeded its 2 s time limit");
+    expect(r.out).toContain("push again");
+    expect(existsSync(join(fakeBin, "survived"))).toBe(false);
+    expect(existsSync(lockDir())).toBe(false);
+  }, 30000);
+
+  it("keeps a normal push green with a time limit set", () => {
+    const r = push(0, "", { FAST_GATE_CHECK_TIMEOUT: "120" });
+    expect(r.code, r.out).toBe(0);
+    expect(r.calls).toBe(LIGHT);
+  });
 });

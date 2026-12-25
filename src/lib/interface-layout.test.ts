@@ -39,7 +39,7 @@ const SAGAX: Omit<InterfaceLayout, "id"> = {
   panelIcon: "panel",
   // #8701: the model control opens on the modes and a model chosen stays in the conversation
   // #8694 added `voiceWithDraft` to every row: the voice conversation's button stays with a draft everywhere but the grok layout
-  composer: { row: "stacked", voice: "menu", voiceWithDraft: "kept", model: "bar", modelMenu: "modes", modelChange: "here", note: false, placeholder: null, plus: "full" },
+  composer: { row: "stacked", voice: "menu", voiceWithDraft: "kept", model: "bar", modelMenu: "modes", modelChange: "here", meter: "one", note: false, placeholder: null, plus: "full" },
   lastReplyBar: "hover",
   pageCard: "preview",
   page: { opens: "stage", side: "left", header: "pill", tools: "menu" },
@@ -94,7 +94,7 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       // #8701 (was voice "menu", plus "full"): the reference's box has the waves at its end start the
       // spoken conversation, a model control that lists models and opens a new conversation once a
       // message was sent, and a + menu of files, connections and the conversation's memory switch
-      composer: { row: "inline", voice: "split", voiceWithDraft: "kept", model: "under", modelMenu: "models", modelChange: "newChat", note: true, placeholder: "composer.placeholder.reply", plus: "connections" },
+      composer: { row: "inline", voice: "split", voiceWithDraft: "kept", model: "under", modelMenu: "models", modelChange: "newChat", meter: "two", note: true, placeholder: "composer.placeholder.reply", plus: "connections" },
       lastReplyBar: "beneath",
       pageCard: "file",
       page: { opens: "beside", side: "right", header: "tab", tools: "menu" },
@@ -108,12 +108,19 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       ...SAGAX,
       id: "grok",
       pinnedAs: "rows",
+      settingsChoices: "tiles",
+      confirmActions: "equal",
+      // #9889: the floating approval is one compact line
+      floatingApproval: "line",
+      // #9901: a neutral round button brings the latest message back
+      jumpToLatest: "round",
       panelIcon: "gear",
       // #8693: the reference app picks the model itself, so this layout's box holds no model control
       // #8694: its reference shows the live voice control only while the box is empty; dictation stays with a draft
       composer: { ...SAGAX.composer, row: "inline", voice: "split", voiceWithDraft: "emptyOnly", model: "none", hideZeroContext: true },
       richBlockTools: "reveal",
       search: "split",
+      routineList: "compact",
       // #8697: this layout wears the desktop chords its reference app publishes (src/lib/layout-chords.ts)
       chords: "grok",
     });
@@ -204,7 +211,7 @@ describe("the message bar preference", () => {
 
   function Probe() {
     const layout = useInterfaceLayout();
-    return createElement("span", { "data-row": layout.composer.row }, layout.id);
+    return createElement("span", { "data-row": layout.composer.row, "data-model": layout.composer.model }, layout.id);
   }
   function mount() {
     host = document.createElement("div");
@@ -216,9 +223,13 @@ describe("the message bar preference", () => {
   it("defaults to compact, updates live and remembers the choice without changing presets", () => {
     mount();
     const row = () => host.querySelector("span")!.dataset.row;
+    const model = () => host.querySelector("span")!.dataset.model;
     expect(row()).toBe("inline");
+    // #10143: neither bar moves the model out of its row
+    expect(model()).toBe("bar");
     act(() => messageBar.set("expanded"));
     expect(row()).toBe("stacked");
+    expect(model()).toBe("bar");
     expect(localStorage.getItem(messageBar.key)).toBe("expanded");
     act(() => root.unmount());
     mount();

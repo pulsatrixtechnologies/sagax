@@ -39,7 +39,7 @@ try {
   browser = await chromium.launch({ headless: true, channel: process.env.SAGAX_CAPTURE_CHANNEL ?? "chrome" });
   const pill = (page) => page.evaluate(() => {
     const half = document.querySelector('[data-composer-meter-half="usage"]');
-    return half ? `pill "${half.querySelector("[data-usage-pill-text]")?.textContent ?? ""}"` : "no pill";
+    return half ? `ring "${half.getAttribute("aria-label") ?? ""}"` : "no ring";
   });
   for (const step of ["first", "switch"]) {
     const page = await browser.newPage({ viewport: { width: 720, height: 360 }, deviceScaleFactor: 2 });

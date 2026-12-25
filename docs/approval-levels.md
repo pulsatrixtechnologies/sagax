@@ -459,7 +459,9 @@ configuration. DuckDB then refuses every other file (the server's data,
 another person's attachments) and every remote source from SQL, `https://`
 included, as well as database connections (`postgres://`, `mysql://`), on
 the bot's and the panel's connections alike; `data_load` says so first
-(`confinedSourceCheck`). An https `data_load` (or a Google Sheet's CSV
+(`confinedSourceCheck`). On every server, a local `data_load` reads no key,
+credential store or private secret folder, by name, by link or among the files
+of a folder or glob (`server/data/secret-source.ts`). An https `data_load` (or a Google Sheet's CSV
 export) is downloaded by the server instead (`server/data/download.ts`):
 the media proxy's private-address guard with an empty allow list, every
 hop checked and the socket pinned to the checked address, redirects by
@@ -597,7 +599,7 @@ silently substitute unrestricted access when a mode is rejected.
 
 Sagax's built-in agents MCP server describes its scoped reads with
 explicit read-only, non-destructive, idempotent, closed-world metadata:
-`list_bots`, `list_rooms`, `list_threads`, `assignment_status`,
+`list_bots`, `list_rooms`, `list_org_members`, `list_threads`, `assignment_status`,
 `session_search`, `session_read`, `list_routines`, and `skills_list`.
 Session recall still enforces own-bot access and records its existing room
 disclosure audit. These hints do not grant access to another bot's conversations.

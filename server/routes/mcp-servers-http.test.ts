@@ -1,7 +1,12 @@
+import { mkdtempSync, rmSync } from "node:fs";
 import type { ServerResponse } from "node:http";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import type { RequestAuth } from "../auth/request-auth.ts";
+import { McpOAuthManager, McpOAuthVault } from "../mcp/mcp-oauth.ts";
+import { startFakeOAuthMcp } from "../testing/fake-oauth-mcp-server.ts";
 import {
   createMcpServersHttpRoutes,
   type McpServersHttpDeps,
@@ -169,6 +174,38 @@ describe("createMcpServersHttpRoutes", () => {
     expect(sent?.body).toEqual({ ok: true });
     expect(probe.mock.calls.map(([server]) => server.headers["x-key"])).toEqual(["demo", "demo"]);
     expect(h.servers().notes).toMatchObject({ headers: { "x-key": pointer } });
+  });
+
+  it("DELETE drops the server and its sign-in", async () => {
+    const h = harness();
+    const { sent } = await h.call("DELETE", "/api/mcp/servers/notes");
+    expect(sent?.status).toBe(200);
+    expect(h.servers()).toEqual({});
+    expect(h.forgotten).toEqual(["notes"]);
+  });
+
+  it("DELETE leaves no account's sign-in to reach the connector with", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "mcp-delete-"));
+    const fake = await startFakeOAuthMcp();
+    try {
+      const oauth = new McpOAuthManager({ vault: new McpOAuthVault(dir, () => ({ kind: "key", key: Buffer.alloc(32, 7) })) });
+      const server = { type: "http" as const, url: fake.mcpUrl, headers: {} };
+      await oauth.probe("notes", server);
+      for (const account of ["default", "work"]) {
+        const { authorizationUrl } = await oauth.start("notes", server, { redirectUri: "http://127.0.0.1:65000/api/mcp-oauth/callback", account });
+        await oauth.callback((await fake.authorize(authorizationUrl)).searchParams);
+      }
+      expect(oauth.withAuthHeaders({ notes: server }).notes?.headers).toHaveProperty("Authorization");
+      const h = harness({ mcpOAuth: oauth });
+      await h.call("DELETE", "/api/mcp/servers/notes");
+      expect(oauth.vault.accounts("notes")).toEqual([]);
+      for (const account of ["default", "work"]) {
+        expect(oauth.withAuthHeaders({ notes: server }, () => account).notes?.headers ?? {}).not.toHaveProperty("Authorization");
+      }
+    } finally {
+      await fake.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("PASSes foreign paths and /rename", async () => {

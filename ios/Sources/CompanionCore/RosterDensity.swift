@@ -42,16 +42,16 @@ public enum RosterDensity: String, CaseIterable, Codable, Sendable {
     public var label: String {
         switch self {
         case .standard: "Standard"
-        case .comfortable: "Comfortable"
-        case .compact: "Compact"
+        case .comfortable: String(localized: "Comfortable")
+        case .compact: String(localized: "Compact")
         }
     }
 
     public var caption: String {
         switch self {
-        case .standard: "Pinned bots up top, then each section with every bot’s latest message."
-        case .comfortable: "Larger faces, with each bot’s latest message under its name."
-        case .compact: "One line per bot. Bots with more than one active thread show how many; tap the number to list them."
+        case .standard: String(localized: "Pinned bots up top, then each section with every bot’s latest message.")
+        case .comfortable: String(localized: "Larger faces, with each bot’s latest message under its name.")
+        case .compact: String(localized: "One line per bot. Bots with more than one active thread show how many; tap the number to list them.")
         }
     }
 }

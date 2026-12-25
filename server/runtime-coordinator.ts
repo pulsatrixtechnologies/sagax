@@ -15,7 +15,7 @@ import { needsInputText } from "../shared/person-attention.ts";
 import type { BeginTurnRequest, Coordinator, CoordinatorHost, CoordinatorOptions, HandedOutOutcome, HandedOver, HandoffCount, HandoffView, HostTurnResult, LiveHandoffEdge, RoomAddress } from "./runtime/coordinator-types.ts";
 import type { WorkOrigin } from "./peers/peer-provenance.ts";
 import type { TeamWorkEnded, TeamWorkLabel } from "../shared/team-work.ts";
-import { composeEnvelope, composeQuestion, composeReport, composeResume, composeRootTurn, continuationLine, envelopeNote, reportHeldText } from "./runtime/envelope.ts";
+import { composeEnvelope, composeQuestion, composeReports, composeResume, composeRootTurn, continuationLine, envelopeNote, reportHeldText } from "./runtime/envelope.ts";
 import { readableReport, resumeReports } from "./runtime/report-access.ts";
 import { Runtime } from "./runtime/runtime.ts";
 import { importLegacyDelegations, importLegacyHandoffs, type LegacyThreadResolver } from "./runtime/import-legacy.ts";
@@ -25,6 +25,7 @@ import { reservedSlotAdmission, wakeKind } from "./runtime/hold.ts";
 import { externalRuntimeRunId } from "./external-runtime.ts";
 import { handedOutChanges } from "./team-work/frames.ts";
 import type { Assignment, EndResult, Mode, Origin, Owner, Reply, Requester, RunInput, RunResult, StatusView, TurnRunner } from "./runtime/types.ts";
+import { answerTeammate } from "./runtime/requester-answer.ts";
 import { address, ancestorOf, hostFirstTurn, kindOf, legacyOrigin, runtimeOrigin, sameSpeaker } from "./runtime-coordinator-address.ts";
 
 /** A teammate's work as one short title: the brief's first line, without
@@ -335,13 +336,14 @@ export class RuntimeCoordinator implements Coordinator {
   enqueue(source: RoomAddress, generation: string, parentId: string | undefined, target: RoomAddress, _key: string, text: string,
     approvalGranted = false, rework = false, sourceText = "", requestBatchKey?: string, origin?: WorkOrigin,
     mode: "work" | "consult" | "notify" | "auto" = "work", person?: string, relay = false, doneWhen?: string, request?: string,
-    extra: { priority?: "now"; defaultAnswer?: string; work?: TeamWorkLabel; fanOut?: string } = {}): { node: HandoffView; duplicate: boolean; joined?: boolean } {
+    extra: { priority?: "now"; defaultAnswer?: string; work?: TeamWorkLabel; fanOut?: string; answers?: boolean } = {}): { node: HandoffView; duplicate: boolean; joined?: boolean; answered?: boolean } {
     this.ready();
     // Prefer a continued root, then the generation, then create a parent.
     let parent = parentId ? this.store.get(parentId) : this.store.get(this.continuing.get(generation) ?? generation);
     if (parentId && !parent) throw new Error(NOT_RUNNING);
     if (parent && parent.status !== "running") throw new Error(NOT_RUNNING);
     if (parent && !sameSpeaker(parent, source)) throw new Error(WRONG_SPEAKER);
+    const answered = parent && extra.answers && mode !== "notify" ? answerTeammate({ store: this.store, runtime: this.runtime, host: this.host, view }, parent, target, text) : undefined; if (answered) return answered;
     const brief = clip(text, BRIEF_MAX);
     const kind: HandoffView["kind"] = target.groupId !== undefined && target.groupId === source.groupId ? "assignment" : "work";
     if (!parent) {
@@ -981,7 +983,7 @@ export class RuntimeCoordinator implements Coordinator {
       : undefined;
     const body = resumed
       ? composeResume(a, this.host.names(node, parent && this.project(parent)),
-        reports.map(child => composeReport(child, this.host.names(view(child, a), node), hold(child))),
+        composeReports(reports.map(child => ({ assignment: child, names: this.host.names(view(child, a), node), hold: hold(child) }))),
         asked.map(child => composeQuestion(this.readable(child, a, node), this.host.names(view(child, a), node))))
       : root
         ? composeRootTurn(a, { turn: input.turn === "resume" ? "first" : input.turn, restartNote: "", ...(input.answer !== undefined ? { answer: input.answer } : {}),

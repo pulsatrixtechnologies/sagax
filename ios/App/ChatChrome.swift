@@ -80,47 +80,40 @@ struct ChatNameCapsule: View {
 
 // MARK: - Top edge
 
-/// Content scrolled under the top bar blurs and fades into the background:
-/// gone above about y 36, about 60% through the bar, clear below it.
+/// Content scrolled under the top bar is gone before it reaches the status
+/// bar, the back button, the name or the menu, then fades back in just under
+/// them (the desktop's rule, ChatEdgeFade.tsx). `below` adds what is pinned
+/// under the bar.
 struct ChatTopEdgeFade: View {
-    @Environment(\.themePalette) var themePalette
-    var background: Color = Theme.bg
+    /// The controls end 50 pt under the safe area's top; the first row of a
+    /// conversation read back to its start rests at 68.
+    static let solid: CGFloat = 50
+    static let tail: CGFloat = 18
+    var below: CGFloat = 0
 
     var body: some View {
-        // Place it in a full-screen layer that ignores the safe area, so y is
-        // measured from the screen's top edge.
-        let height = Theme.Chat.edgeFadeEnd
-        let stop = { (y: CGFloat) in min(1, max(0, y / height)) }
-        ZStack(alignment: .top) {
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .mask(
-                    LinearGradient(
-                        stops: [
-                            .init(color: .black, location: 0),
-                            .init(color: .black, location: stop(100)),
-                            .init(color: .clear, location: 1),
-                        ],
-                        startPoint: .top, endPoint: .bottom
-                    )
-                )
-                .opacity(0.35)
-            LinearGradient(
-                stops: [
-                    .init(color: background, location: 0),
-                    .init(color: background, location: stop(36)),
-                    .init(color: background.opacity(0.5), location: stop(50)),
-                    .init(color: background.opacity(0.42), location: stop(58)),
-                    .init(color: background.opacity(0.42), location: stop(110)),
-                    .init(color: background.opacity(0), location: 1),
-                ],
-                startPoint: .top, endPoint: .bottom
-            )
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: height)
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        ScrollEdgeGround(solid: Self.solid + below, tail: Self.tail)
+    }
+}
+
+/// The end of the visible transcript, above the message bar: content fades
+/// out instead of being cut on a line. While the reader is away from the end
+/// the fade is deeper, and the jump button rests on it at the right, so it
+/// never sits on words.
+struct ChatBottomEdge: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let showsJump: Bool
+    let jump: () -> Void
+
+    var body: some View {
+        ScrollEdgeGround(edge: .bottom, solid: showsJump ? 34 : 0, tail: showsJump ? 34 : 14)
+            .overlay(alignment: .bottomTrailing) {
+                if showsJump {
+                    JumpToLatestButton(action: jump)
+                        .padding(.trailing, Theme.Chat.composerMargin)
+                }
+            }
+            .animation(Motion.animation(.snappy(duration: 0.2), reduce: reduceMotion), value: showsJump)
     }
 }
 

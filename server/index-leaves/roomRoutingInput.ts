@@ -1,4 +1,5 @@
 // @ts-nocheck
+import { isOutsideLine, lineAuthorName, outsideSpeaker } from "../../shared/outside-line.ts";
 /** roomRoutingInput (#1388). Pure move from server/index.ts. */
 export type Host = Record<string, any>;
 
@@ -11,6 +12,7 @@ function roomRoutingInput(   roomName: string,   text: string,   members: readon
   const humans = new Set<string>([userName]);
   const recent = history.flatMap((m) => {
     if (m.kind !== "text" || !m.text) return [];
+    if (isOutsideLine(m)) return [{ from: outsideSpeaker(lineAuthorName(m)), text: clean(m.text) }];
     if (m.role === "user") {
       const person = m.sender?.name ?? userName;
       humans.add(person);

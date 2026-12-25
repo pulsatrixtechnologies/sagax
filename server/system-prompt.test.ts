@@ -442,6 +442,11 @@ describe("RICH_OUTPUT_PROMPT", () => {
     expect(RICH_OUTPUT_PROMPT).toContain("never inside a ```widget or a show_widget card");
   });
 
+  it("tells the bot how to name the sender of an email draft", () => {
+    expect(richOutputPrompt()).toContain("From:");
+    expect(richOutputPrompt(false)).not.toContain("From:");
+  });
+
   it("tells the bot a bare YouTube link plays inline, outside any fence", () => {
     expect(RICH_OUTPUT_PROMPT).toContain("To show a YouTube video the person wants to watch, put its link alone on its own line: it plays inline (any other time, keep the link inside a sentence); never wrap it in an ```artifact or ```widget fence.");
     expect(RICH_OUTPUT_PROMPT).toContain("Views only on request");

@@ -13,7 +13,7 @@ import { PASS } from "./table.ts";
 // #2702: session_read reads real rows; here, one message per thread
 vi.mock("../messages/message-db.ts", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../messages/message-db.ts")>()),
-  readMessageText: (threadId: string, messageId: string) => (messageId === "m1" ? { threadId, messageId, text: `report in ${threadId}`, at: 1, role: "bot" } : null),
+  readMessageText: (threadId: string, messageId: string) => messageId === "m-app" ? { threadId, messageId, text: "send the report", at: 1, role: "user", from: "Osprey Desk" } : (messageId === "m1" ? { threadId, messageId, text: `report in ${threadId}`, at: 1, role: "bot" } : null),
   readLatestMessageText: (threadId: string) => ({ threadId, messageId: "m-last", text: `latest in ${threadId}`, at: 2, role: "bot" }),
   recallMessages: (_q: string, threadIds: readonly string[]) => threadIds.filter((id) => id !== "t-1").map((threadId) => ({ threadId, messageId: "m1", at: 1, role: "bot", kind: "text", snippet: `[harbour] in ${threadId}` })),
 }));
@@ -260,17 +260,22 @@ describe("createInternalSessionsRoutes", () => {
 
   it("POST /vm-exec runs a command when a Local VM is claimed (happy)", async () => {
     const exec = vi.fn(async () => ({ stdout: "hi", exitCode: 0 }));
+    const commandVariables = vi.fn(() => ({}));
     const route = createInternalSessionsRoutes(baseDeps({
       attachmentVm: async () => ({ workspaceDir: "/tmp/vm" }),
       containerExec: exec,
+      commandVariables,
     }));
     const { sent } = await call(route, {
       path: "/api/internal/vm-exec",
       method: "POST",
       body: { command: "printf hi" },
+      capability: { botId: BOT.id, threadId: "t-1", generation: "g7" },
     });
     expect(sent).toEqual([{ status: 200, body: { stdout: "hi", exitCode: 0 } }]);
     expect(exec).toHaveBeenCalledOnce();
+    // the command variables are asked for the calling turn, by its own identifier
+    expect(commandVariables.mock.calls).toEqual([[BOT.id, "t-1", "g7"]]);
   });
 
   it("GET /rooms refuses a foreign source (403)", async () => {
@@ -314,6 +319,11 @@ describe("createInternalSessionsRoutes", () => {
       query: `fromBotId=${BOT.id}&q=hello`,
     });
     expect(sent).toEqual([{ status: 403, body: { error: "source conversation does not belong to sender" } }]);
+  });
+
+  it("#9826: session_read gives an application's line back as the application's words", async () => {
+    const read = await call(createInternalSessionsRoutes(baseDeps()), { path: "/api/internal/session-read", method: "GET", query: `fromBotId=${BOT.id}&threadId=t-main&messageId=m-app` });
+    expect(read.sent[0]).toMatchObject({ status: 200, body: { from: "Osprey Desk", text: expect.stringContaining('The application "Osprey Desk" sent this') } });
   });
 
   it("#4407: session_search and session_read note the threads they bring into this conversation", async () => {

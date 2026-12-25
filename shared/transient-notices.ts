@@ -20,6 +20,11 @@
 // chat keeps until the routine works again, and that same row then says so.
 // A row of an auto-paused summary carries Resume itself.
 //
+// A receipt that counts runs missed while the computer was off or asleep
+// (`routineRun.missedCount`) is a row the chat keeps, so the count and the
+// choice of where the routine runs are still there after a reload. A missed
+// or failed run with no count stays a passing banner.
+//
 // Desktop (src/components/TransientNotice.tsx) and iOS
 // (ios/Sources/CompanionCore/TransientNotices.swift) read the same rule; the
 // iOS copy is checked against ios/Tests/CompanionCoreTests/Fixtures/
@@ -45,6 +50,7 @@ type NoticeMessage = {
     goalStatus?: string | null;
     autoPausedAfter?: number | null;
     repeat?: { streak?: boolean | null } | null;
+    missedCount?: number | null;
   } | null;
   access?: { routine?: boolean | null; reason?: string } | null;
 };
@@ -69,7 +75,7 @@ function autoPausedRoutineRun(message: NoticeMessage): boolean {
 
 /** A routine run that failed or was missed (not a streak's summary). */
 export function isFailedRoutineRunNotice(message: NoticeMessage): boolean {
-  return failedRoutineRun(message) && !isRoutineStreakSummary(message);
+  return failedRoutineRun(message) && !isRoutineStreakSummary(message) && !((message.routineRun?.missedCount ?? 0) > 0);
 }
 
 /** The failure that paused its routine: the banner offers Resume (not a

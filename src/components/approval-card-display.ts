@@ -4,6 +4,9 @@ import { outboundSummary } from "@/lib/approval-summary";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import type { OptionCardData } from "@/state/store";
+import type { CustomRuleBehavior } from "../../shared/custom-rules.ts";
+import { ruleRequestParts, type RuleRequestCardData } from "../../shared/rule-request";
+import { redactSecretsInText } from "../../shared/redact";
 import { humanizeToolIds } from "../../shared/tool-display-name";
 
 interface ToolLabels {
@@ -61,6 +64,15 @@ export function toolLabel(tool?: string, input?: string, hints?: ToolHints): str
     stage_skill: "approval.tool.enableSkill",
     update_skill: "approval.tool.updateSkill",
     update_profile: "approval.tool.updateProfile",
+    memory_update: "approval.tool.writeMemory",
+    memory_log: "approval.tool.writeMemory",
+    memory_record_add: "approval.tool.writeMemory",
+    save_team_memory: "approval.tool.writeMemory",
+    group_memory_update: "approval.tool.writeMemory",
+    rules_update: "approval.tool.changeRules",
+    docs_update: "approval.tool.changeDocs",
+    rename_thread: "approval.tool.renameConversation",
+    add_mcp_server: "approval.tool.installService",
     propose_rule: "approval.tool.propose_rule",
     // An ACP driver can know the protocol's toolCall kind but not the
     // tool's name, and sends the kind as the card's tool
@@ -105,7 +117,51 @@ export interface ToolApprovalView {
   args?: string;
 }
 
-export function toolApprovalView(card: OptionCardData, botName?: string): ToolApprovalView {
+/** What a card writes of a call, waiting or settled, goes through the one mask
+ * of shared/redact (#10168). The input is masked before anything reads it, so a
+ * shortened line never keeps the start of a secret; a JSON input is also masked
+ * string by string, the way its command reads once decoded. Display only: an
+ * answer sends none of this back. */
+function maskedInput(input: string): string {
+  const flat = redactSecretsInText(input);
+  let changed = false;
+  const walk = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(walk);
+    if (value && typeof value === "object") return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, walk(item)]));
+    if (typeof value !== "string") return value;
+    const next = redactSecretsInText(value);
+    changed ||= next !== value;
+    return next;
+  };
+  try {
+    const walked = walk(JSON.parse(flat));
+    return changed ? JSON.stringify(walked, null, 2) : flat;
+  } catch {
+    return flat; // a command or a sentence as it is
+  }
+}
+
+export function maskedCard(card: OptionCardData): OptionCardData {
+  return {
+    ...card,
+    ...(typeof card.subtitle === "string" ? { subtitle: maskedInput(card.subtitle) } : {}),
+    ...(card.toolInput === undefined ? {} : { toolInput: maskedInput(card.toolInput) }),
+  };
+}
+
+/** The mask's stored shape (shared/redact), matched here so the line can
+ * show it in the app's language. */
+const REDACTION_MARKER = /«redacted (\d+) chars»/g;
+
+/** Display only (#10607): the stored mask stays «redacted N chars» whatever
+ * the language (persisted payloads, the server's own scrub), but the words a
+ * settled line shows follow the catalogs. Nothing about what is masked moves. */
+export function localizedMasked(text: string): string {
+  return text.replace(REDACTION_MARKER, (_match, count: string) => t("approval.line.redactedChars", { count: Number(count) }));
+}
+
+export function toolApprovalView(raw: OptionCardData, botName?: string): ToolApprovalView {
+  const card = maskedCard(raw);
   const input = card.toolInput ?? card.subtitle;
   // the engine's own `<server>__<tool>` when `tool` is only a kind ("other")
   const tool = card.mcpTool ?? card.tool;
@@ -145,8 +201,40 @@ export function toolApprovalView(card: OptionCardData, botName?: string): ToolAp
   };
 }
 
+/** The rule a card offers, named in the app's language (#10168). The server
+ * writes its copy in English on the wire, for the other clients and the
+ * decision log; the card reads the catalog, piece by piece. */
+const RULE_BEHAVIOR_KEY: Record<CustomRuleBehavior, LocaleKey> = {
+  allow: "customRules.behavior.allow",
+  ask: "customRules.behavior.ask",
+  deny: "customRules.behavior.deny",
+};
+
+export function ruleRequestTitle(rule: RuleRequestCardData): string {
+  return t(rule.operation.action === "add"
+    ? "approval.ruleCard.titleAdd"
+    : rule.operation.action === "change" ? "approval.ruleCard.titleChange" : "approval.ruleCard.titleRemove");
+}
+
+/** One line per piece of the rule, each whole: nothing is cut before the
+ * person confirms what the rule covers (#10168). */
+export function ruleRequestLines(rule: RuleRequestCardData): string[] {
+  const parts = ruleRequestParts(rule);
+  const scope = parts.allBots ? t("approval.ruleCard.everyBot") : parts.scopeBotName;
+  const lines = [t("approval.ruleCard.why", { reason: parts.reason })];
+  if (parts.action === "change" && parts.beforeWhen && parts.beforeWhen !== parts.sentence) {
+    lines.push(t("approval.ruleCard.was", { scope, sentence: parts.beforeWhen }));
+  }
+  const changed = parts.action === "change" && parts.beforeWhen && parts.beforeWhen !== parts.sentence;
+  lines.push(t(changed ? "approval.ruleCard.now" : "approval.ruleCard.when", { scope, sentence: parts.sentence }));
+  lines.push(t("approval.ruleCard.itShould", { behavior: t(RULE_BEHAVIOR_KEY[parts.behavior]) }));
+  lines.push(parts.action === "remove" ? t("approval.ruleCard.confirmRemove") : t("approval.ruleCard.confirmSave"));
+  return lines.map(redactSecretsInText);
+}
+
 export function approvalProposalTitle(card: OptionCardData, name?: string) {
-  if (card.teamSetupRequest || (card.ruleRequest && card.title)) return card.title;
+  if (card.teamSetupRequest) return card.title;
+  if (card.ruleRequest) return ruleRequestTitle(card.ruleRequest);
   const profile = card.profileRequest;
   if (profile) return profile.targetBotId === profile.botId
     ? t("approval.card.profileWantsToOwn", { name: name ?? t("approval.someone") })

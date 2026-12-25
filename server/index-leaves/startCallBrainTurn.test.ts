@@ -94,7 +94,7 @@ function setup(over: Record<string, unknown> = {}, botOver: Record<string, unkno
   const say = (text: string, extra: Record<string, unknown> = {}) => {
     const utteranceId = `utt-${threadCount}-${++utterance}-000000`;
     voiceLatency.received(threadId, utteranceId, { endpointMs: 450 });
-    return start({ botId: bot.id, threadId, text, voiceCall: { callId: CALL, utteranceId, ...extra }, sendId: `send-${utterance}-00000000`, sender: { name: "Grace Hopper" }, trigger: { kind: "owner" }, speaker: { origin: "person" } });
+    return start({ provenance: "person", botId: bot.id, threadId, text, voiceCall: { callId: CALL, utteranceId, ...extra }, sendId: `send-${utterance}-00000000`, sender: { name: "Grace Hopper" }, trigger: { kind: "owner" }, speaker: { origin: "person" } });
   };
   const replies = () => rows.filter((row) => row.role === "bot" && row.id !== "m1");
   const streamed = () => (host.broadcast as ReturnType<typeof vi.fn>).mock.calls.map(([frame]) => frame.event.delta).join("");
@@ -219,7 +219,7 @@ describe("startCallBrainTurn", () => {
   it("propagates an admission refusal without consuming the sendId", async () => {
     const t = setup({ autoEnginesFor: () => [] });
     const start = createStartCallBrainTurn(() => t.host);
-    const input = { botId: t.bot.id, threadId: t.threadId, text: "hello", sendId: "retry-00000000",
+    const input = { provenance: "person" as const, botId: t.bot.id, threadId: t.threadId, text: "hello", sendId: "retry-00000000",
       voiceCall: { callId: CALL, utteranceId: "utt-retry-00000000" } };
     const refused = Object.assign(new Error("provider changing"), { status: 409 });
     t.host.startTurn.mockRejectedValueOnce(refused);
@@ -508,7 +508,7 @@ describe("startCallBrainTurn", () => {
     const start = createStartCallBrainTurn(() => t.host);
     const text = (change as { text?: string }).text ?? "how's the week looking";
     const voiceCall = "voiceCall" in change ? undefined : { callId: CALL, utteranceId: "utt-typed-00000" };
-    expect(await start({ botId: "b1", threadId: t.threadId, text, voiceCall })).toBeNull();
+    expect(await start({ provenance: "person", botId: "b1", threadId: t.threadId, text, voiceCall })).toBeNull();
     expect(t.rows).toHaveLength(2);
   });
 
@@ -581,7 +581,7 @@ describe("startCallBrainTurn", () => {
     const t = setup();
     await t.say("how's the week looking");
     const start = createStartCallBrainTurn(() => t.host);
-    expect(await start({ botId: "b1", threadId: t.threadId, text: "typed meanwhile", voiceCall: { callId: CALL } })).toBeNull();
+    expect(await start({ provenance: "person", botId: "b1", threadId: t.threadId, text: "typed meanwhile", voiceCall: { callId: CALL } })).toBeNull();
     expect(t.replies()).toHaveLength(1);
     expect(t.replies()[0]!.text).toBe("Oh, nice. It went well, thanks.");
     expect(t.busy()).toBe(false);
@@ -613,7 +613,7 @@ it("includes the desktop person's typed request and reply in the spoken turn", a
   t.rows[0]!.sender = { id: "person", name: "Ada" };
   t.rows[1]!.requestMessageId = "m0";
   const start = createStartCallBrainTurn(() => t.host);
-  await start({ botId: t.bot.id, threadId: t.threadId, text: "continue", auth: { kind: "loopback" },
+  await start({ provenance: "person", botId: t.bot.id, threadId: t.threadId, text: "continue", auth: { kind: "loopback" },
     voiceCall: { callId: CALL, utteranceId: "utt-desktop-000000" } });
   await vi.waitFor(() => expect(t.replies()).toHaveLength(1));
   expect(fake.requests[0]!.messages!.slice(1).map(row => row.content))
@@ -627,7 +627,7 @@ it.each([["solo", ["Morning Ada", "Morning! What can I do?", "continue"]], ["per
     t.rows[0]!.sender = { id: "p_phone", name: "Phone" };
     t.rows[1]!.requestMessageId = "m0";
     const start = createStartCallBrainTurn(() => t.host);
-    await start({ botId: t.bot.id, threadId: t.threadId, text: "continue", auth: { kind: "loopback" },
+    await start({ provenance: "person", botId: t.bot.id, threadId: t.threadId, text: "continue", auth: { kind: "loopback" },
       voiceCall: { callId: CALL, utteranceId: "utt-paired-0000000" } });
     await vi.waitFor(() => expect(t.replies()).toHaveLength(1));
     expect(fake.requests[0]!.messages!.slice(1).map(row => row.content)).toEqual(heard);

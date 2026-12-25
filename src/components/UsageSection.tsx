@@ -426,7 +426,9 @@ export function UsageBreakdown({ usage, cycle = "current", onCycle, detail = nul
   const offered = (["provider", "bot", "model", "project"] as const).filter((id) => lists[id] !== null);
   const active: UsageSegment = lists[segment] ? segment : "bot";
   // the most turns first: the card counts turns (M-20261208-071)
-  const groups = [...(lists[active] ?? [])].sort((x, y) => y.turns - x.turns).map((group) => active === "provider" ? { ...group, label: engineGroupLabel(group, engineName) } : group);
+  // #10224: the server's "unassigned" bucket key carries its label in the
+  // reader's language, like the engine groups above
+  const groups = [...(lists[active] ?? [])].sort((x, y) => y.turns - x.turns).map((group) => active === "provider" ? { ...group, label: engineGroupLabel(group, engineName) } : active === "project" && group.key === "unassigned" ? { ...group, label: t("usage.project.unassigned") } : group);
   const range = previousCycle ? previousCyclePeriod() : personalUsagePeriods().days30;
   const days = rangeDays(range);
   // One period for the headline and the chart (#6016): the days the chart plots.

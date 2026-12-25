@@ -1,6 +1,7 @@
 // Rooms, session-search and session-read for internal session routes (#1383).
 import { recallMessages, recentMessages, readMessageText, readLatestMessageText } from "../messages/message-db.ts";
 import type { MemoryDestination } from "../memory/memory-audience.ts";
+import { unprovenLineText } from "../messages/written-by.ts";
 import { webhookPostText } from "../peers/peer-provenance.ts";
 import { claimRecallCrossings, recallCrossingLabel } from "../recall/recall-disclosure.ts";
 import { sessionMemoryHitFor } from "../recall/recall.ts";
@@ -21,7 +22,8 @@ function discloseRecall(deps: InternalSessionsDeps, bot: InternalSessionsBot, ro
     role: "bot",
     kind: "activity",
     from: { botId: bot.id, name: bot.name, color: bot.color },
-    tool: { name: recallCrossingLabel(bot.name, crossing.count), ok: true },
+    // The chip reads in the room's person's app language (#10231).
+    tool: { name: recallCrossingLabel(bot.name, crossing.count, deps.languageOfThread?.(roomThreadId)), ok: true },
   });
 }
 
@@ -200,10 +202,12 @@ export async function handleInternalSessionsRecall(
     deps.noteCarriedThreads(from.id, fromThreadId, [threadId]);
     // An outside app wrote a webhook line: read back with its note, never as the bot's own words.
     const readText = message.webhook ? webhookPostText(from.name, message.text) : message.text;
+    const shownText = readText.length > SESSION_READ_MAX_CHARS ? `${readText.slice(0, SESSION_READ_MAX_CHARS)}…` : readText;
     return json(res, 200, {
       ...message,
       crossed: readCrossed,
-      text: readText.length > SESSION_READ_MAX_CHARS ? `${readText.slice(0, SESSION_READ_MAX_CHARS)}…` : readText,
+      // #9826: an application's words read back as in the conversation itself
+      text: message.role === "user" && message.from ? unprovenLineText(shownText, message.from) : shownText,
       task: readRoom
         ? (readRoom.tasks ?? []).find((task) => task.threadId === threadId)?.title
         : deps.taskByThread(from.id, threadId)?.title,

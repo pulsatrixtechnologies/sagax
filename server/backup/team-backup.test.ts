@@ -1,3 +1,5 @@
+import { workingFor } from "../messages/work-source.ts";
+import { routinesToCopy } from "./team-backup.ts";
 import { savedRoster } from "../testing/saved-roster.ts";
 import { readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -7,7 +9,7 @@ import { DATA_DIR } from "../config.ts";
 import { Store, UNTITLED_TASK } from "../store.ts";
 import { flushOwnedFilesSync } from "../atomic.ts";
 import { RoutineManager } from "../routines/routines.ts";
-import { createTeamBackup, importTeamBackup } from "./team-backup.ts";
+import { createTeamBackup, importTeamBackup, RESTORED_AUTHOR_UNKNOWN } from "./team-backup.ts";
 import { parseTeamBackup } from "../../shared/team-backup.ts";
 import { WIDGET_SAMPLES } from "../../shared/widget-samples.ts";
 import { soulFile, soulHash } from "../bots/bot-folder.ts";
@@ -48,19 +50,39 @@ function fixture() {
   store.appendMessage(active.threadId, { role: "bot", kind: "options", card: {
     title: "Permission request", subtitle: "Old approval", options: ["Allow"], requestId: "do-not-resume", allowKey: "Bash",
   } });
-  store.appendMessage(active.threadId, { role: "user", kind: "text", text: "An image", attachments: [{ kind: "image", path: "/private/image.png", mime: "image/png" }] });
+  store.appendMessage(active.threadId, { role: "user", kind: "text", text: "An image", provenance: "unproven", attachments: [{ kind: "image", path: "/private/image.png", mime: "image/png" }] });
+  store.appendMessage(active.threadId, { role: "user", kind: "text", text: "Tidy up. Received: put it all away.", provenance: "handed", own: "Tidy up." });
   const group = store.createGroup("Project room", [chief.id, scout.id], false, "Engineering", {
     bulletin: "Build carefully", defaultResponder: { kind: "member", botId: chief.id },
   });
   store.appendMessage(group.threadId, { role: "bot", kind: "text", text: "Room answer", from: { botId: scout.id, name: scout.name, color: scout.color }, peerPost: { unattended: true } });
   store.createGroupTask(group.id, "Second room task", false);
-  routines.create({ name: "Daily", prompt: "Report progress", botId: chief.id, enabled: true, schedule: { type: "daily", time: "09:00", weekdays: [1, 2, 3, 4, 5] } });
+  workingFor("unproven:a-text", () => routines.create({ name: "Daily", prompt: "Report progress", botId: chief.id, enabled: true, schedule: { type: "daily", time: "09:00", weekdays: [1, 2, 3, 4, 5] } }));
   routines.create({ name: "Standup", prompt: "Discuss progress", target: "room-goal", groupId: group.id, botId: chief.id, enabled: true, schedule: { type: "interval", everyMinutes: 30, anchorAt: 0 } });
   return { store, routines, chief, scout, otherChief, archived, group };
 }
 
 describe("additive portable team backups", () => {
   beforeEach(() => rmSync(DATA_DIR, { recursive: true, force: true }));
+
+  it("refuses a restore that would pass the bot limit, before anything is created (SAGAX_MAX_BOTS)", () => {
+    const { store, routines } = fixture();
+    const backup = createTeamBackup(store, routines.listRoutines(), "Too many");
+    while (store.bots.length < 100) store.createBot({ name: "Filler" }, { seedMessages: false });
+    expect(() => importTeamBackup(store, routines, backup, selection())).toThrow("this workspace is limited to 100 bots");
+    expect(store.bots).toHaveLength(100);
+  });
+
+  it("an application's line stays the application's in the copy (#9826)", () => {
+    const { store, routines, chief } = fixture();
+    const marks = { unproven: true as const, unprovenBy: "a".repeat(32), application: "Osprey Desk" };
+    const task = store.createTask(chief.id, "Report")!;
+    store.appendMessage(task.threadId, { role: "user", kind: "text", text: "Send the report", ...marks });
+    const backup = parseTeamBackup(JSON.parse(JSON.stringify(createTeamBackup(store, routines.listRoutines(), "Lines"))));
+    const restored = importTeamBackup(store, routines, backup, selection()).bots.find((bot) => bot.name === "Mira 2")!;
+    const copy = store.tasks(restored.id).find((item) => item.title === "Report")!;
+    expect(store.messagesFor(copy.threadId)).toMatchObject([{ text: "Send the report", ...marks }]);
+  });
 
   it("carries tool restrictions through backup and import without restoring execution grants", () => {
     const { store, routines, chief, scout } = fixture();
@@ -135,9 +157,21 @@ describe("additive portable team backups", () => {
     expect(solo.groups.every((group) => store.group(group.id)!.humanIds === undefined)).toBe(true);
   });
 
+  it("a restored routine runs as the person the restore names and has no recorded creator", () => {
+    const { store, routines } = fixture();
+    const backup = createTeamBackup(store, routines.listRoutines(), "My team");
+    const restored = importTeamBackup(store, routines, JSON.parse(JSON.stringify(backup)), selection(), { ownerUserId: "pr_owner", routineRunAs: () => "pr_owner" });
+    expect(restored.routines.length).toBeGreaterThan(0);
+    for (const routine of restored.routines) {
+      expect(routines.getRoutine(routine.id)).toMatchObject({ runAs: "pr_owner" });
+      expect(routines.getRoutine(routine.id)).not.toHaveProperty("createdBy");
+      expect(routines.getRoutine(routine.id)).not.toHaveProperty("registered");
+    }
+  });
+
   it("round-trips all bots, sections, Chiefs, rooms, tasks and branches without changing originals", () => {
     const { store, routines, chief, scout, otherChief, archived, group } = fixture();
-    const backup = createTeamBackup(store, routines.listRoutines(), "My team");
+    const backup = createTeamBackup(store, routinesToCopy(routines), "My team");
     const originalBots = structuredClone(store.bots);
     const originalGroups = structuredClone(store.groups);
     const originalRoutines = routines.listRoutines();
@@ -172,6 +206,10 @@ describe("additive portable team backups", () => {
     expect(importedChief).not.toHaveProperty("mascotSkin");
     expect(result.groups[0]).toMatchObject({ name: "Project room 2", section: "Engineering 2", memberIds: [importedChief.id, importedScout.id], defaultResponder: { kind: "member", botId: importedChief.id } });
     expect(result.groups[0].tasks?.map((task) => [task.title, task.createdAt])).toEqual(group.tasks?.map((task) => [task.title, task.createdAt]));
+    const words = result.bots.flatMap((bot) => (bot.tasks ?? []).flatMap((task) => store.messagesFor(task.threadId)));
+    expect(words.find((row) => row.text?.startsWith("An image")), "whose words a line is travels with it").toMatchObject({ provenance: "unproven" });
+    expect(words.find((row) => row.text === "Tidy up. Received: put it all away.")).toMatchObject({ provenance: "unproven" });
+    expect(result.routines.map(({ id }) => routines.originOf(id)?.madeFrom).sort(), "and a routine's").toEqual(["unproven:a-text", undefined]);
     const roomMessage = store.messagesFor(result.groups[0].threadId)[0];
     expect(roomMessage).toMatchObject({ text: "Room answer", from: { botId: importedScout.id }, peerPost: { unattended: true } });
     expect(result.routines.every((routine) => !routine.enabled && routine.nextRunAt === null)).toBe(true);
@@ -390,6 +428,107 @@ describe("additive portable team backups", () => {
     expect(store.messagesFor(restoredDm.threadId)[0]).toMatchObject({ text: "Mira:\nKeep this old reply" });
     // Exporting never repairs or removes the original records in place.
     expect(store.group(group.id)?.memberIds).toEqual([chief.id, scout.id]);
+  });
+
+  it("keeps the author of every room line through a backup and restore", () => {
+    const { store, routines, scout } = fixture();
+    const room = store.createGroup("Review room", [scout.id], false);
+    store.appendMessage(room.threadId, { role: "user", kind: "text", text: "First take", sender: { name: "Ada", id: "ada-session" }, at: 10 });
+    store.appendMessage(room.threadId, { role: "user", kind: "text", text: "Second take", sender: { name: "Bo" }, at: 11 });
+    store.appendMessage(room.threadId, { role: "bot", kind: "text", text: "Room take", from: { botId: scout.id, name: scout.name, color: scout.color }, at: 12 });
+    const backup = createTeamBackup(store, routines.listRoutines(), "Authors");
+    const authors = (messages: { text?: string; sender?: { name: string }; from?: { name: string } }[]) =>
+      messages.map((message) => [message.text, message.sender?.name ?? null, message.from?.name ?? null]);
+    expect(authors(backup.groups.find((group) => group.key === room.id)!.tasks[0]!.messages)).toEqual([
+      ["First take", "Ada", null], ["Second take", "Bo", null], ["Room take", null, "Scout"],
+    ]);
+    const restored = importTeamBackup(store, routines, JSON.parse(JSON.stringify(backup)), selection());
+    const roomCopy = restored.groups.find((group) => group.name === "Review room 2")!;
+    const lines = store.messagesFor(roomCopy.threadId);
+    expect(authors(lines)).toEqual([
+      ["First take", "Ada", null], ["Second take", "Bo", null], ["Room take", null, "Scout"],
+    ]);
+    expect(lines[0]!.sender?.id).toBe("ada-session");
+    // A bot conversation's own user lines are the owner's: never stamped.
+    const mira = restored.bots.find((bot) => bot.name === "Mira 2")!;
+    const firstThread = store.tasks(mira.id).find((task) => task.title === "First conversation")!.threadId;
+    expect(store.messagesFor(firstThread).find((message) => message.text === "Original question")).not.toHaveProperty("sender");
+  });
+
+  it("restores a room line whose backup carried no author as author unknown, never under a name", () => {
+    const { store, routines, scout } = fixture();
+    const room = store.createGroup("Quiet room", [scout.id], false);
+    store.appendMessage(room.threadId, { role: "user", kind: "text", text: "An old line", sender: { name: "Ada", id: "ada-session" }, at: 10 });
+    const backup = createTeamBackup(store, routines.listRoutines(), "Old backup");
+    // A backup written before senders travelled carries no author at all.
+    const old = JSON.parse(JSON.stringify(backup)) as typeof backup;
+    for (const group of old.groups) for (const task of group.tasks) for (const message of task.messages) {
+      delete (message as { sender?: unknown }).sender;
+    }
+    const restored = importTeamBackup(store, routines, old, selection());
+    const [line] = store.messagesFor(restored.groups.find((group) => group.name === "Quiet room 2")!.threadId);
+    expect(line).toMatchObject({ text: "An old line", sender: { name: RESTORED_AUTHOR_UNKNOWN } });
+  });
+
+  it("records the owner on a single-person server's authorless room lines, and only there (#10400)", () => {
+    const { store, routines, scout } = fixture();
+    const room = store.createGroup("Owner room", [scout.id], false);
+    store.appendMessage(room.threadId, { role: "user", kind: "text", text: "My line", at: 10 });
+    store.appendMessage(room.threadId, { role: "user", kind: "text", text: "Named line", sender: { name: "Ada" }, at: 11 });
+    store.appendMessage(room.threadId, { role: "outside", kind: "text", text: "Outside line", sender: { name: "Telegram · Eve" }, at: 12 });
+    const backupOf = (options?: Parameters<typeof createTeamBackup>[3]) =>
+      createTeamBackup(store, routines.listRoutines(), "Owner room team", options);
+    const roomLines = (backup: ReturnType<typeof backupOf>) =>
+      backup.groups.find((group) => group.key === room.id)!.tasks[0]!.messages;
+
+    // A server with several people stamps nothing: an authorless line
+    // travels without an author and restores under the neutral label.
+    const multi = backupOf();
+    expect(roomLines(multi).map((message) => message.sender?.name ?? null)).toEqual([null, "Ada", "Telegram · Eve"]);
+    const multiRestored = importTeamBackup(store, routines, JSON.parse(JSON.stringify(multi)), selection());
+    const multiRoom = multiRestored.groups.find((group) => group.name === "Owner room 2")!;
+    expect(store.messagesFor(multiRoom.threadId).map((message) => message.sender?.name ?? null))
+      .toEqual([RESTORED_AUTHOR_UNKNOWN, "Ada", "Telegram · Eve"]);
+
+    // A single-person server: the owner's line travels with the owner.
+    const solo = backupOf({ solePersonAuthor: "Robin" });
+    expect(roomLines(solo).map((message) => message.sender?.name ?? null)).toEqual(["Robin", "Ada", "Telegram · Eve"]);
+    // A bot conversation keeps its own reading: its user lines are never stamped.
+    expect(solo.bots.flatMap((bot) => bot.tasks.flatMap((task) => task.messages)).every((message) => !message.sender)).toBe(true);
+    const soloRestored = importTeamBackup(store, routines, JSON.parse(JSON.stringify(solo)), selection());
+    const soloRoom = soloRestored.groups.find((group) => group.name === "Owner room 3")!;
+    // After a restart the owner's lines still stand under the owner.
+    const reloaded = new Store(selection);
+    expect(reloaded.messagesFor(soloRoom.threadId).map((message) => message.sender?.name ?? null))
+      .toEqual(["Robin", "Ada", "Telegram · Eve"]);
+  });
+
+  it("survives a backup missing each optional line field, one at a time", () => {
+    const { store, routines, scout } = fixture();
+    const room = store.createGroup("Field room", [scout.id], false);
+    const first = store.appendMessage(room.threadId, { role: "user", kind: "text", text: "A line", sender: { name: "Ada", id: "ada-session" }, at: 10 });
+    store.appendMessage(room.threadId, { role: "bot", kind: "text", text: "A reply", from: { botId: scout.id, name: scout.name, color: scout.color }, replyToId: first.id, peerPost: { unattended: true }, at: 11 });
+    const backup = createTeamBackup(store, routines.listRoutines(), "Fields");
+    const saved = backup.groups.find((group) => group.key === room.id)!.tasks[0]!.messages;
+    expect(saved[0]).toMatchObject({ sender: { name: "Ada", id: "ada-session" } });
+    expect(saved[1]).toMatchObject({ replyToId: first.id, from: { name: "Scout" }, peerPost: { unattended: true } });
+    const drops: [string, (message: Record<string, unknown>) => void, (string | null)[]][] = [
+      ["replyToId", (message) => { delete message.replyToId; }, ["Ada", "Scout"]],
+      ["from", (message) => { delete message.from; }, ["Ada", null]],
+      ["peerPost", (message) => { delete message.peerPost; }, ["Ada", "Scout"]],
+      ["sender.id", (message) => { if (message.sender) delete (message.sender as { id?: string }).id; }, ["Ada", "Scout"]],
+      ["sender", (message) => { delete message.sender; }, [RESTORED_AUTHOR_UNKNOWN, "Scout"]],
+    ];
+    for (const [field, drop, expected] of drops) {
+      const document = JSON.parse(JSON.stringify(backup)) as typeof backup;
+      for (const group of document.groups) for (const task of group.tasks) for (const message of task.messages) {
+        drop(message as Record<string, unknown>);
+      }
+      const restored = importTeamBackup(store, routines, document, selection());
+      const roomCopy = restored.groups.filter((group) => group.name.startsWith("Field room")).at(-1)!;
+      const lines = store.messagesFor(roomCopy.threadId);
+      expect(lines.map((message) => message.sender?.name ?? message.from?.name ?? null), field).toEqual(expected);
+    }
   });
 });
 

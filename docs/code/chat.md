@@ -608,6 +608,10 @@ the same composer row in Simple and Advanced mode"),
   `ModelPicker.tsx`). Bot settings in Simple keep the two stacked approval
   choices (`ApprovalModeSelector` with `wide`).
 
+The Message bar choice in Appearance > Conversation (Compact and
+Expanded) is shared by Pulsatrix, Studio and Atelier; in the Expanded
+bar the controls sit below the field.
+
 ## Coding chat: a coding task opens where the chat is (2026-11-03)
 
 Decision (maintainer): a row of Details > Coding no longer opens the task sheet in the
@@ -961,12 +965,16 @@ log's own pad stays the dock's.
 
 - An approval is answered in its card in the thread; the strip holds it only
   while its buttons are off screen or covered (`approval-visibility.ts`). The
-  strip itself is no cover only while the reader rests (the pane is unscrolled,
-  or the end of the log is flush with the pane) or where the card is clear of
-  the strip. The room after the log is not a rest: a reader who scrolls up
-  inside it, by less than the strip, leaves the rest, the card slides under
-  the strip, and the strip takes that card. Counted as no cover over the whole
-  room, the strip held the card nowhere.
+  strip counts as a cover like anything else, except where the card is clear
+  of it and, for a reader at rest (the pane is unscrolled, or the end of the
+  log is flush with the pane), in two cases: the strip just grew and the pane
+  is about to move the card clear of it, or the strip holds nothing but cards
+  that are free without it.
+- A reader can scroll back to a rest, where nothing moves. A card under the
+  strip there goes to the strip (#8393): it is never held nowhere.
+- A card the strip holds is handed back only when nothing covers the place it
+  falls to once the strip and its room are gone. Without that, a notice over
+  the card made the strip come and go on every frame.
 - When the strip grows over a card still answered in the thread, the pane
   moves by what covers that card, inside the spacer's room
   (`useWaitingCardsClear`). With no such card (a pinned question alone), or for

@@ -1,0 +1,50 @@
+[
+  {
+    "file": "switch-off-above-390.webp",
+    "state": "switch-off-above",
+    "width": 390,
+    "aboveRow": null,
+    "underRow": null,
+    "bars": 4
+  },
+  {
+    "file": "switch-off-above-1440.webp",
+    "state": "switch-off-above",
+    "width": 1440,
+    "aboveRow": null,
+    "underRow": null,
+    "bars": 4
+  },
+  {
+    "file": "plan-hidden-above-390.webp",
+    "state": "plan-hidden-above",
+    "width": 390,
+    "aboveRow": null,
+    "underRow": null,
+    "bars": 3
+  },
+  {
+    "file": "plan-hidden-above-1440.webp",
+    "state": "plan-hidden-above",
+    "width": 1440,
+    "aboveRow": null,
+    "underRow": null,
+    "bars": 3
+  },
+  {
+    "file": "switch-off-below-390.webp",
+    "state": "switch-off-below",
+    "width": 390,
+    "aboveRow": null,
+    "underRow": null,
+    "bars": 4
+  },
+  {
+    "file": "switch-off-below-1440.webp",
+    "state": "switch-off-below",
+    "width": 1440,
+    "aboveRow": null,
+    "underRow": null,
+    "bars": 4
+  }
+]

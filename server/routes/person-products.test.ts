@@ -4,6 +4,7 @@
 // logged, and the list kept 30 seconds until a write.
 import { describe, expect, it, vi } from "vitest";
 
+import { productIconSrc } from "../../shared/product-icons.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { createPersonProductsClient, PERSON_PRODUCTS_PATH, type PersonProductsCall } from "../perspicax/person-products.ts";
 import { createPersonProductsRoutes, type PersonProductsRouteDeps } from "./person-products.ts";
@@ -231,5 +232,41 @@ describe("product key card save", () => {
     expect((await save({ message: null })).answer.status).toBe(404);
     expect((await save({ message: card({ superseded: true }) })).answer.status).toBe(409);
     expect((await save({ message: card({ provided: true }) })).answer.status).toBe(409);
+  });
+});
+
+describe("a product's mark", () => {
+  const read = async (path: string, organization = true) => {
+    const asked: string[] = [];
+    const sent: { status?: number; headers?: Record<string, string>; body?: unknown } = {};
+    const route = createPersonProductsRoutes({
+      organization: () => organization, person: () => null, subjectToken: async () => null, client: {} as never,
+      icon: async (key) => { asked.push(key); return key === "acme.svg" ? Buffer.from("<svg/>") : null; },
+    });
+    await route({
+      req: {} as never, url: new URL(`http://x${path}`), path, method: "GET", auth: { kind: "session" } as RequestAuth, readBody: (async () => undefined) as never,
+      res: { writeHead: (status: number, headers: Record<string, string>) => Object.assign(sent, { status, headers }), end: (body: unknown) => { sent.body = body; } } as never,
+      json: ((_res: unknown, status: number, body: unknown) => Object.assign(sent, { status, body })) as never,
+    });
+    return { ...sent, asked };
+  };
+
+  it("comes from this server as a picture and nothing more", async () => {
+    const answer = await read("/api/product-icons/acme.svg");
+    expect(answer).toMatchObject({ status: 200, body: Buffer.from("<svg/>"), headers: { "content-type": "image/svg+xml", "x-content-type-options": "nosniff" } });
+    expect(answer.headers!["content-security-policy"]).toContain("sandbox");
+  });
+
+  it("names a key, never an address", async () => {
+    for (const key of ["..%2Fsecret", "https:%2F%2Fpictures.example.test", "a/b", "acme.svg/..", ""]) {
+      expect(await read(`/api/product-icons/${key}`)).toMatchObject({ status: 404, asked: [] });
+    }
+    expect((await read("/api/product-icons/other")).status).toBe(404);
+    expect((await read("/api/product-icons/acme.svg", false)).asked).toEqual([]);
+  });
+
+  it("is what the page asks for, whatever the organization's host", () => {
+    expect(productIconSrc("https://console.acme.example/api/v1/product-icons/acme-logo.svg?v=0a1b2c3d4e5f")).toBe("/api/product-icons/acme-logo.svg?v=0a1b2c3d4e5f");
+    for (const other of ["https://desk.example/mark.svg", "data:image/png;base64,AAAA", "/api/x.png"]) expect(productIconSrc(other)).toBe(other);
   });
 });

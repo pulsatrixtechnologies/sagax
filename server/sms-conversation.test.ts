@@ -20,12 +20,14 @@ describe("whose text it is", () => {
     expect(isCarrierKeyword("stop the build")).toBe(false);
   });
 
-  it("an authenticated call_request from the owner is an own-line turn (#2194)", () => {
+  it("a call_request from the owner's number is an own-line turn (#2194)", () => {
     const own = { event: "call_request", authenticated: true, personId: "u_1", sub: "u_1", text: "Statut du billet ?" };
     expect(isOwnText(own)).toBe(true);
     expect(ownLineVia("call_request")).toBe("call");
     expect(ownLineVia("sms")).toBe("sms");
-    expect(isOwnText({ ...own, authenticated: false })).toBe(false);
+    // a call that shows their number without a proof is still shown and answered, in a turn that is not theirs (`proven`)
+    expect(isOwnText({ ...own, authenticated: false })).toBe(true);
+    expect(isOwnText({ ...own, authenticated: false, personId: null })).toBe(false);
     expect(isOwnText({ ...own, personId: "u_2" })).toBe(false);
     expect(isOwnText({ ...own, text: "  " })).toBe(false);
   });
@@ -40,7 +42,7 @@ describe("whose text it is", () => {
 
 function harness(script: SmsTurnState[], reply = "Trois factures, 3 en tout.", sendOk = true) {
   const texts: Array<{ to: string; body: string }> = [];
-  const sent: Array<{ person: string; botId: string; text: string; label: string; via: "sms" | "call" }> = [];
+  const sent: Array<{ person: string; botId: string; text: string; label: string; via: "sms" | "call"; proven: boolean }> = [];
   let step = 0;
   let clock = 0;
   const conversation = new SmsConversation({
@@ -59,22 +61,22 @@ function harness(script: SmsTurnState[], reply = "Trois factures, 3 en tout.", s
   return { conversation, texts, sent };
 }
 
-const EVENT = { person: "pr_a", sub: "u_1", botId: "b1", from: "+15145550100", text: "Quoi de neuf ?", label: "Osprey" };
+const EVENT = { person: "pr_a", sub: "u_1", botId: "b1", from: "+15145550100", text: "Quoi de neuf ?", label: "Osprey", proven: false };
 
 describe("the answer by text", () => {
   it("sends the words into the conversation and texts the answer back once", async () => {
     const { conversation, texts, sent } = harness(["running", "running", "idle"]);
     expect(await conversation.start(EVENT)).toBe(true);
     await conversation.drain();
-    expect(sent).toEqual([{ person: "pr_a", sub: "u_1", botId: "b1", text: "Quoi de neuf ?", label: "Osprey", via: "sms" }]);
+    expect(sent).toEqual([{ person: "pr_a", sub: "u_1", botId: "b1", from: "+15145550100", text: "Quoi de neuf ?", label: "Osprey", via: "sms", proven: false }]);
     expect(texts).toEqual([{ to: "+15145550100", body: "Trois factures, 3 en tout." }]);
   });
 
   it("a call_request stamps via call and still texts the answer back", async () => {
     const { conversation, texts, sent } = harness(["running", "idle"]);
-    expect(await conversation.start({ ...EVENT, via: "call", text: "Statut ?" })).toBe(true);
+    expect(await conversation.start({ ...EVENT, via: "call", text: "Statut ?", proven: true })).toBe(true);
     await conversation.drain();
-    expect(sent).toEqual([{ person: "pr_a", sub: "u_1", botId: "b1", text: "Statut ?", label: "Osprey", via: "call" }]);
+    expect(sent).toEqual([{ person: "pr_a", sub: "u_1", botId: "b1", from: "+15145550100", text: "Statut ?", label: "Osprey", via: "call", proven: true }]);
     expect(texts).toEqual([{ to: "+15145550100", body: "Trois factures, 3 en tout." }]);
   });
 

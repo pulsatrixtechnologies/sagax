@@ -1,8 +1,10 @@
 /** ACP session/request_permission and related server→client asks. */
+import { argumentsDigest } from "../../approvals/unproven-rule.ts";
 import { MAX_QUESTION_TEXT, parseAskQuestions, parseChoices, questionAnswersByQuestion } from "../../../shared/ask-question.ts";
 import { parseToolId } from "../../../shared/approval-describe.ts";
 import type { RequestOutcome } from "../../contracts.ts";
 import { newId } from "../../contracts.ts";
+import { tellCallArguments } from "../../harness/call-arguments.ts";
 import { searchedCallToolServer, searchedServerCall } from "../../../shared/searched-tool-call.ts";
 import { keptSearchedServers } from "../../mcp/mcp-gate-search.ts";
 import { acpPermissionCommand } from "../permission-command.ts";
@@ -16,6 +18,16 @@ import { openQuestionRequest, questionRequestFor } from "./question-requests.ts"
 import type { AcpSession, AcpSupport, AcpTurn } from "./types.ts";
 import { reportBackgroundError } from "../../background-error.ts";
 
+
+/** Every argument the agent told of a call, with the files it says the call touches. Undefined: none told. */
+export function acpCallArguments(toolCall: { rawInput?: unknown; locations?: unknown; content?: unknown }, searched?: unknown): unknown {
+  if (searched !== undefined) return searched;
+  const files = [...(Array.isArray(toolCall.locations) ? toolCall.locations : []), ...(Array.isArray(toolCall.content) ? toolCall.content.filter((part) => part?.type === "diff") : [])]
+    .map((one) => one?.path).filter((path) => typeof path === "string");
+  const { rawInput } = toolCall;
+  if (rawInput === undefined || rawInput === null) return files.length ? { paths: files } : undefined;
+  return { ...(typeof rawInput === "object" && !Array.isArray(rawInput) ? rawInput : { command: rawInput }), ...(files.length ? { touchedPaths: files } : {}) };
+}
 
 /** A permission's wait: the turn's own (a routine run's), else 15 minutes. */
 export function approvalWaitMs(turnWait: number | undefined): number {
@@ -256,6 +268,7 @@ export function createPermissionHandler(deps: PermissionHandlerDeps) {
           }, approvalWaitMs(current.turn.approvalWaitMs));
           timer.unref?.();
           current.asks.set(requestId, finish);
+          if (!isQuestion) tellCallArguments(threadId, requestId, acpCallArguments(toolCall, searchedAgents?.input));
           emit({
             ...base(threadId, current.turnId),
             type: "request.opened",
@@ -281,6 +294,7 @@ export function createPermissionHandler(deps: PermissionHandlerDeps) {
             // person's computer it needs an exact operation to remember.
             allowSession: canAllowSession ? true : undefined,
             ...(searchedAgents ? { input: askInputDetail(searchedAgents.input) ?? "{}" } : connector.input ? { input: connector.input } : {}),
+            ...(!isQuestion && toolCall.rawInput && typeof toolCall.rawInput === "object" ? { inputDigest: argumentsDigest(mcpTool ?? tool, (searchedAgents?.input ?? toolCall.rawInput) as Record<string, unknown>) } : {}),
             ...(connector.engineConnector ? { engineConnector: true } : {}),
             ...(accountConnector ? { accountConnector: true } : {}),
             ...(connector.outward ? { outbound: true } : {}),

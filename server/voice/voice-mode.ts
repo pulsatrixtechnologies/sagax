@@ -78,6 +78,7 @@ import { issuedKey } from "../media/provider-sources.ts";
 import type { DeviceAskContext } from "../desktop/desktop-bridge.ts";
 import { catalogVoiceIn, catalogVoiceSentence } from "../tts/catalog-voice-words.ts";
 import { callSpeechKeys, isUnkeyedVoice, voiceAdapter, voiceProviderRoutes, withinVoiceBudget, type VoiceCandidate } from "./voice-provider-routing.ts";
+import { backupTakesCall, voiceCallRoute } from "../../shared/voice-call-route.ts";
 import { cleanVoiceModeSettings } from "../../shared/voice-mode.ts";
 import {
   CALL_VOICE_PATH,
@@ -638,7 +639,7 @@ return async function realtime(req: IncomingMessage, res: import("node:http").Se
   });
   if (head.length) socket.unshift(head);
   const refuse = (code: string, message: string, extra: Record<string, unknown> = {}) => {
-    page.sendText(JSON.stringify({ type: "refused", code, error: message, ...extra }));
+    page.sendText(JSON.stringify({ type: "refused", code, error: message, ...(backupTakesCall(code) ? { backupTakes: true } : {}), ...extra }));
     page.close(4000);
   };
   if (!deps.realtime) return refuse("realtime_unavailable", realtimeNotOnServerCallReason(words));
@@ -1017,6 +1018,9 @@ async function handleVoiceModeRequest(env: any, ctx: Parameters<RouteHandler>[0]
     if (ttsKeys.some((candidate) => adapterOf(candidate)?.synthesize)) status.readAloud = true;
     // a turn sent before the person stopped is taken here (voice-call-duplex.ts): the page only sends one then
     if (voiceFullDuplexEnabled()) status.duplex = true;
+    status.chosen = { tts: choice.tts, stt: choice.stt };
+    const call = voiceCallRoute(status, choice);
+    if (call) status.call = call;
     return json(res, 200, status);
   }
   if (action === "realtime") {

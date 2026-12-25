@@ -229,3 +229,20 @@ describe("bot tool states and person moves", () => {
     expect((await call(base, "DELETE")).status).toBe(404);
   });
 });
+
+it("returns only the visible wait labels and ids for the requested bot", async () => {
+  const routes = createBotTaskRoutes({
+    tasks: store,
+    mayUseBot: () => true,
+    owner: () => "pr_a",
+    mayView: () => true,
+    visibleWaits: (viewer, botId) => {
+      expect(viewer).toEqual(auth("pr_a"));
+      expect(botId).toBe("bot-1");
+      return [{ id: "w", label: "Report ready", followUp: "Read the report" }];
+    },
+  });
+  const { req, res, done } = request("/api/bots/bot-1/task-list", "GET");
+  await routes({ req, res, url: new URL(`http://x${req.url}`), path: req.url!, method: "GET", auth: auth("pr_a"), json, readBody });
+  expect(JSON.parse((await done).body)).toEqual({ tasks: [], waits: [{ id: "w", label: "Report ready" }] });
+});

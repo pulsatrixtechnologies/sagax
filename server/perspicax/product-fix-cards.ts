@@ -219,6 +219,21 @@ export class ProductFixCards {
     }
   }
 
+  /** Account deletion: every health state held for this person. */
+  forgetPerson(principalId: string): void {
+    const who = principalId.trim().toLowerCase();
+    let changed = false;
+    for (const [id, state] of this.states) {
+      if (state.change.principalId.trim().toLowerCase() !== who) continue;
+      const timer = this.timers.get(id);
+      if (timer !== undefined) this.timer.clear(timer);
+      this.timers.delete(id);
+      this.states.delete(id);
+      changed = true;
+    }
+    if (changed) this.deps.storage?.save([...this.states.values()]);
+  }
+
   /** Tells the failing states that were waiting when the server stopped,
    * once their settle time is over and if they are still the latest. */
   resume(): void {

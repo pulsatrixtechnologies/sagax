@@ -67,7 +67,7 @@ function gateway(): PerspicaxMcp {
 }
 
 let mcp: PerspicaxMcp;
-let turns: Array<{ person: string; botId: string; text: string; via: OwnLineVia }> = [];
+let turns: Array<{ person: string; botId: string; text: string; via: OwnLineVia; proven: boolean }> = [];
 let routines: Array<{ triggerId: string; event: Record<string, unknown> }> = [];
 let replies = new Map<string, string>();
 let conversation: SmsConversation;
@@ -110,7 +110,7 @@ const deps: TelephonyRouteDeps = {
     routines.push({ triggerId, event: event as unknown as Record<string, unknown> });
     return { runId: `run-${routines.length}`, deliveryId: `d-${routines.length}`, duplicate: false };
   },
-  ownText: (input) => conversation.start({ person: input.ownerPrincipalId, sub: input.sub, botId: input.botId, from: input.from, text: input.text, label: input.label, via: input.via }),
+  ownText: (input) => conversation.start({ person: input.ownerPrincipalId, sub: input.sub, botId: input.botId, from: input.from, text: input.text, label: input.label, via: input.via, proven: input.proven }),
   allowlistedContact: () => null,
   noticeUnknown: () => false,
   ownerNotice: () => {},
@@ -141,7 +141,7 @@ beforeEach(() => {
   mcp = gateway();
   conversation = new SmsConversation({
     send: async (input) => {
-      turns.push({ person: input.person, botId: input.botId, text: input.text, via: input.via });
+      turns.push({ person: input.person, botId: input.botId, text: input.text, via: input.via, proven: input.proven });
       const messageId = `m${turns.length}`;
       replies.set(messageId, "On arrive jeudi.");
       return { ok: true, threadId: `chat-${input.botId}`, messageId };
@@ -191,16 +191,16 @@ describe("a bot's own phone line, end to end (#3603)", () => {
     const got = await post(inbound({}));
     expect(got).toMatchObject({ status: 202, header: "1", body: { event: "sms", conversation: true, triggers: 0 } });
     await conversation.drain();
-    expect(turns).toEqual([{ person: OWNER, botId: BOT, text: "Quand arrive la livraison ?", via: "sms" }]);
+    expect(turns).toEqual([{ person: OWNER, botId: BOT, text: "Quand arrive la livraison ?", via: "sms", proven: false }]);
     expect(routines).toEqual([]);
     expect(gatewayCalls).toEqual([["voice_sms", { to: OWNER_MOBILE, body: "On arrive jeudi." }]]);
   });
 
   it("a call request from the owner reaches the bot the same way", async () => {
-    const got = await post(inbound({ event: "call_request", eventId: `call_request:CA${"a".repeat(32)}`, sender: undefined, content: { trust: "caller", text: "Statut du dossier ?" } }));
+    const got = await post(inbound({ event: "call_request", eventId: `call_request:CA${"a".repeat(32)}`, sender: undefined, identifiedBy: "attested", content: { trust: "caller", text: "Statut du dossier ?" } }));
     expect(got).toMatchObject({ status: 202, header: "1", body: { event: "call_request", conversation: true } });
     await conversation.drain();
-    expect(turns).toEqual([{ person: OWNER, botId: BOT, text: "Statut du dossier ?", via: "call" }]);
+    expect(turns).toEqual([{ person: OWNER, botId: BOT, text: "Statut du dossier ?", via: "call", proven: true }]);
     expect(gatewayCalls.map(([tool]) => tool)).toEqual(["voice_sms"]);
   });
 

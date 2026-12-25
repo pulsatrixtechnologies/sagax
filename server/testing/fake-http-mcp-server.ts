@@ -136,6 +136,8 @@ export interface FakeHttpMcp {
   /** every request's path and query, as it arrived */
   seenPaths: string[];
   calls: unknown[];
+  /** every JSON-RPC method a client sent, in order */
+  methods: string[];
   /** the params of every tools/call the guard refused, so a test can tell a
    * refused check from a tool that ran */
   refusedCalls: unknown[];
@@ -179,6 +181,7 @@ export async function startFakeHttpMcp(options: FakeHttpMcpOptions = {}): Promis
   const seenPaths: string[] = [];
   const streams = new Set<ServerResponse>();
   const calls: unknown[] = [];
+  const methods: string[] = [];
   const refusedCalls: unknown[] = [];
   let origin = "";
   let delayedToolsLists = 0;
@@ -277,6 +280,7 @@ export async function startFakeHttpMcp(options: FakeHttpMcpOptions = {}): Promis
       }
       const frame = JSON.parse((body ?? await readBody(req)) || "{}") as { id?: unknown; method?: unknown; params?: unknown };
       const inboundSession = typeof req.headers["mcp-session-id"] === "string" ? req.headers["mcp-session-id"] : undefined;
+      if (typeof frame.method === "string") methods.push(frame.method);
       // the client answering a request this server sent it
       if (frame.method === undefined && frame.id !== undefined) {
         replies.push(frame);
@@ -382,6 +386,7 @@ export async function startFakeHttpMcp(options: FakeHttpMcpOptions = {}): Promis
     seenHeaders,
     seenPaths,
     calls,
+    methods,
     refusedCalls,
     get delayedToolsLists() { return delayedToolsLists; },
     get toolsLists() { return toolsLists; },

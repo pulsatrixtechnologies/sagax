@@ -647,6 +647,7 @@ jobs:
           scripts/testing/tool-selection-ui.e2e.test.ts
           scripts/testing/trust-controls-ui.e2e.test.ts
           scripts/testing/workspace-backup-ui.e2e.test.ts
+          scripts/testing/composer-one-row-ui.e2e.test.ts
       - name: Track renderer smoke regressions on main
         if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'schedule') && (steps.renderer.outcome == 'success' || steps.renderer.outcome == 'failure') }}
         continue-on-error: true
@@ -851,6 +852,12 @@ jobs:
     name: Swift package tests
     runs-on: macos-latest
     timeout-minutes: 30
+    # GitHub drops a queued hosted job it cannot place after about fifteen
+    # minutes, whatever this cap is: five main runs were cancelled between
+    # 15m02s and 15m25s with no step started (#10431). The job blocks no merge
+    # (the gate does not need it) and a red one is reported as a `regression`
+    # issue by known-failures, so a wait GitHub ends is not a red run either.
+    continue-on-error: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

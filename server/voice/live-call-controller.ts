@@ -66,7 +66,8 @@ export type LiveSendResult =
   /** #4216: started beside the running work as its own parallel task;
    * `waiting` past the bot's parallel limit, until a slot frees. */
   | { kind: "parallel"; messageId: string; title: string; waiting: boolean };
-export type LiveRespondResult = { ok: true } | { ok: false; error: string };
+/** `notice`: one line to say to the person on the call. */
+export type LiveRespondResult = { ok: true; notice?: string } | { ok: false; error: string };
 
 export interface LiveCallDeps {
   store: { onChange(listener: (change: StoreChange) => void): () => void };
@@ -672,6 +673,7 @@ export class LiveCallController {
       message: decision === "deny" ? LIVE_COPY.deniedMessage : undefined,
     }, delegationId);
     if (!result) return;
+    if (result.ok && result.notice) this.append(call, "commentary", result.notice, delegationId);
     if (!result.ok && call.approval === open) {
       open.submitted = false;
       this.append(call, "commentary", LIVE_COPY.saveFailed(result.error.trim().slice(0, 200)), delegationId);

@@ -9,6 +9,9 @@ import { windowOnlyMenuPlace } from "./ModelPickerMenu";
 
 type Store = ReturnType<typeof useStore>;
 
+/** The height the five modes, the Effort row and the moved line take together. */
+const MENU_ROOM_NEEDED = 340;
+
 export interface ModelPickerActionsCtx {
   /** The latest state, read when a handler runs (#3624: the picker does not
    * subscribe to every bot). */
@@ -212,7 +215,11 @@ export function makeToggleMenu(ctx: MenuToggleCtx) {
         setMenuAt({ left: Math.max(8, Math.min(rect?.left ?? 24, window.innerWidth - MENU_WIDTH - 8)), bottom: Math.max(8, window.innerHeight - (rect?.top ?? 80) + 6) });
       } else {
         const right = Math.max(8, Math.min(window.innerWidth - rect.right, window.innerWidth - MENU_WIDTH - 8));
-        setMenuAt({ right, bottom: window.innerHeight - rect.top + 6 });
+        // A chip near the top (bot settings) has too little room above for the
+        // modes and the line saying what changed: open under it instead.
+        const above = rect.top - 14;
+        if (above < MENU_ROOM_NEEDED && window.innerHeight - rect.bottom - 14 > above) setMenuAt({ right, top: rect.bottom + 6 });
+        else setMenuAt({ right, bottom: window.innerHeight - rect.top + 6 });
       }
     } else if (windowOnly) {
       setMenuAt(windowOnlyMenuPlace());

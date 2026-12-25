@@ -205,7 +205,7 @@ public enum StepLabel {
         "delegate_bot": .delegate,
         "send_to_bot": .sendTo, "send_prompt": .sendTo,
         "check_delegation": .checkDelegation, "wait_delegation": .checkDelegation, "await_turn": .checkDelegation,
-        "list_bots": .whosAround, "list_room_targets": .whosAround, "list_agents": .whosAround, "find_agents": .whosAround, "list_team_setup": .whosAround,
+        "list_bots": .whosAround, "list_room_targets": .whosAround, "list_agents": .whosAround, "find_agents": .whosAround, "list_team_setup": .whosAround, "list_org_members": .whosAround,
         "list_rooms": .rooms,
         "post_to_room": .postRoom,
         "start_thread": .startThread,
@@ -463,7 +463,7 @@ public enum StepLabel {
         return StepReading(label: words.t("step.use.\(phase.rawValue)", ["name": display]), target: summary)
     }
 
-    /// A quiet duration: "2s", "1m 05s"; under a second reads "<1s".
+    /// A quiet duration: "1 m 05 s"; under a second reads "<1 s".
     public static func duration(_ ms: Double?, words: StepWords) -> String? {
         guard let ms, ms.isFinite, ms >= 0 else { return nil }
         if ms < 1_000 { return words.t("step.duration.underSecond") }

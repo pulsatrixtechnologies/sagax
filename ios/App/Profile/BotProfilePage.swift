@@ -253,7 +253,7 @@ struct BotProfilePage: View {
         }
         .task(id: bot.id) { await loadSummaries() }
         .onValueChange(of: query) { _ in followSearch() }
-        .sheet(isPresented: $reachOpen, onDismiss: { Task { await loadReach() } }) {
+        .themedSheet(isPresented: $reachOpen, onDismiss: { Task { await loadReach() } }) {
             NavigationStack {
                 ReachMeSettingsPage(startBotId: current.id)
                     .toolbar {
@@ -264,7 +264,7 @@ struct BotProfilePage: View {
             }
             .environmentObject(session)
         }
-        .sheet(item: $accountsSheet, onDismiss: { Task { await loadCapabilities() } }) { sheet in
+        .themedSheet(item: $accountsSheet, onDismiss: { Task { await loadCapabilities() } }) { sheet in
             accountsSheetView(sheet)
         }
         // The opening (#6357, the web's pop-in on data-open-motion="page"):
@@ -444,7 +444,9 @@ struct BotProfilePage: View {
     /// iPad: Private / Shared, Share, then the "…" menu, each in the desktop's chrome.
     private var headerActions: some View {
         HStack(spacing: 8) {
-            visibilityLabel(glyph: 11, font: .system(size: 12, weight: .medium), color: desktopTheme.inkSecondary)
+            // the iPad's wash is pale on a dark skin too: a dark ink over it
+            visibilityLabel(glyph: 11, font: .system(size: 12, weight: .medium),
+                            color: themePalette.isDark && !condensed ? .black.opacity(0.7) : desktopTheme.inkSecondary)
             if canShare {
                 Button(action: openShare) {
                     Text("Share")
@@ -537,9 +539,9 @@ struct BotProfilePage: View {
         .frame(maxWidth: .infinity)
         .background {
             if condensed {
-                Rectangle().fill(.bar)
-                    .overlay(alignment: .bottom) { Theme.hairline.frame(height: 0.5) }
+                Rectangle().fill(Theme.chrome)
                     .ignoresSafeArea(edges: .top)
+                    .themedHeaderTail()
                     .transition(.opacity)
             }
         }
@@ -575,7 +577,7 @@ struct BotProfilePage: View {
         .frame(maxWidth: .infinity)
         .background {
             if condensed {
-                Rectangle().fill(.bar)
+                Rectangle().fill(Theme.chrome)
                     .overlay(alignment: .bottom) { desktopTheme.hairlineWeak.frame(height: 1) }
                     .ignoresSafeArea(edges: .top)
             }
@@ -644,7 +646,7 @@ struct BotProfilePage: View {
                         .fixedSize()
                         .padding(.horizontal, fillsMain ? 14 : 12)
                         .frame(height: 32)
-                        .background(Capsule().fill(on ? (fillsMain ? desktopTheme.hover : Theme.cardRaised) : Color.clear))
+                        .background(Capsule().fill(on ? (fillsMain ? desktopTheme.hover : Theme.selectedPill) : Color.clear))
                         .contentShape(Capsule())
                 }
                 .buttonStyle(.plain)
@@ -904,6 +906,7 @@ struct BotProfilePage: View {
                 Text(Self.notifyTitle)
             }
             .labelsHidden()
+            .toggleStyle(.switchOnly)
             .tint(Theme.toggleOn)
             .padding(.leading, 12)
             .padding(.trailing, Theme.Profile.textInset)

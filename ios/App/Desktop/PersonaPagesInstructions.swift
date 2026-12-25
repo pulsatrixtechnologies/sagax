@@ -761,12 +761,12 @@ struct PersonaSkillsPage: View {
         .fileImporter(isPresented: $picking, allowedContentTypes: Self.uploadTypes, allowsMultipleSelection: true) { result in
             if case let .success(urls) = result { Task { await extras.choose(urls) } }
         }
-        .sheet(item: $model.reviewing) { sheet in SkillReviewSheet(sheet: sheet, model: model) }
-        .sheet(item: $model.viewing, onDismiss: runAfterClose) { sheet in SkillTextSheet(sheet: sheet, model: model, details: details(sheet.skill)) }
-        .sheet(isPresented: Binding(get: { extras.review != nil }, set: { if !$0 { extras.review = nil } })) {
+        .themedSheet(item: $model.reviewing) { sheet in SkillReviewSheet(sheet: sheet, model: model) }
+        .themedSheet(item: $model.viewing, onDismiss: runAfterClose) { sheet in SkillTextSheet(sheet: sheet, model: model, details: details(sheet.skill)) }
+        .themedSheet(isPresented: Binding(get: { extras.review != nil }, set: { if !$0 { extras.review = nil } })) {
             if let review = extras.review { reviewSheet(review.skill, review.text, reviewing: true) }
         }
-        .sheet(isPresented: Binding(get: { extras.reading != nil }, set: { if !$0 { extras.reading = nil } }), onDismiss: runAfterClose) {
+        .themedSheet(isPresented: Binding(get: { extras.reading != nil }, set: { if !$0 { extras.reading = nil } }), onDismiss: runAfterClose) {
             if let reading = extras.reading { reviewSheet(reading.skill, reading.text, reviewing: false) }
         }
         .confirmationDialog(

@@ -1180,7 +1180,7 @@ export function createLimitFailoverHost(deps: LimitFailoverHostDeps): LimitFailo
       for (const resume of store.takeDue()) {
         try {
           if (resume.kind === "routine") {
-            deps.rerunRoutine(resume.routineId, undefined, resume.confined ? { confined: true } : {});
+            deps.rerunRoutine(resume.routineId, undefined, resume.confined ? { confined: resume.confined } : {});
             continue;
           }
           const sent = await deps.resend(resume.botId, resume.threadId, resume.messageId, resume.speaker, resume.trigger);

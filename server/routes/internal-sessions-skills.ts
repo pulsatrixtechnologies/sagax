@@ -186,7 +186,7 @@ export async function handleInternalSessionsSkills(
     }
     let card: { requestId: string; summary: string };
     try {
-      card = deps.appendSkillRequestCard({ botId: from.id, threadId: fromThreadId, staged, ownerRule: { tool: skillRule.tool, scope: skillRule.scope, description: skillRule.description } });
+      card = deps.appendSkillRequestCard({ botId: from.id, threadId: fromThreadId, ...(peer ? { askedIn: capability.threadId } : {}), staged, ownerRule: { tool: skillRule.tool, scope: skillRule.scope, description: skillRule.description } });
     } catch (error) {
       rejectStagedSkillWrite(from.id, staged.id);
       throw error;

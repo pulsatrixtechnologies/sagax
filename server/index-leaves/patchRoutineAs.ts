@@ -1,5 +1,7 @@
 // @ts-nocheck
 /** patchRoutineAs (#1388). Pure move from server/index.ts. */
+import { outsideWrite, routineWithoutSecretsLine } from "../routines/routine-origin.ts";
+import { cardLocale } from "../routines/routine-schedule-copy.ts";
 import { listedRoutine } from "../routines/routine-lookup.ts";
 export type Host = Record<string, any>;
 
@@ -43,14 +45,18 @@ function patchRoutineAs(auth: RequestAuth, req: IncomingMessage, id: string, bod
   const writer = ownerAuthors && host.CLOUD_OWNER_KEY ? host.CLOUD_OWNER_KEY
     : auth.kind === "session" && !host.cloudOwnerSession(auth) ? host.actorKey(auth)
       : previous && !host.cloudOwnerPerson(previous) ? previous : host.CLOUD_NOBODY_KEY;
+  const withheldBefore = Boolean(host.routines?.originOf?.(id)?.withheld);
   const conversation = host.routineConversationOf(req, existingRoutine, viewerId);
-  const routine = host.withRoutineWriter(writer, () => host.routines!.update(id, body, undefined, { ...routineActor(auth), ...runAsChoice, ...(conversation ? { conversation } : {}) }));
+  const actor = routineActor(auth);
+  const routine = host.withRoutineWriter(writer, () => host.routines!.update(id, body, undefined, { ...actor, ...outsideWrite(actor), ...runAsChoice, ...(conversation ? { conversation } : {}) }));
   if (routine) host.auditRoutineRunAs(auth, routine, runAsBefore);
   // The owner's own edit keeps (or, when it rewrites the instructions,
   // makes) the routine theirs. Anyone else's edit, of any field (its
   // schedule, where its results go, whether it is on), makes it no longer
   // the owner's: it stops lending until the owner rewrites it.
-  return routine ? { status: 200, body: { routine: host.routineOnWire(routine) } } : { status: 404, body: { error: "no such routine" } };
+  // a person's AI client is told once that the routine lost the saved secrets (server/routines/routine-origin.ts)
+  const notice = routine && !withheldBefore && host.routines?.originOf?.(id)?.withheld ? routineWithoutSecretsLine(cardLocale(host.languageOfPerson?.(actor?.actorPrincipalId)), true) : undefined;
+  return routine ? { status: 200, body: { routine: host.routineOnWire(routine), ...(notice ? { notice } : {}) } } : { status: 404, body: { error: "no such routine" } };
 
 }
   return patchRoutineAs;

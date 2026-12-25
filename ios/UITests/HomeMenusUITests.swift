@@ -155,7 +155,7 @@ final class HomeMenusUITests: XCTestCase {
 
         app.swipeDown()
         app.buttons["home-apps"].tap()
-        let archived = app.buttons["account-menu.archivedBots"]
+        let archived = app.menuRow("account-menu.archivedBots")
         XCTAssertTrue(archived.waitForExistence(timeout: 5))
         archived.tap()
         let restore = app.buttons["archived-restore.\(id)"]
@@ -171,22 +171,24 @@ final class HomeMenusUITests: XCTestCase {
         let app = launch()
         app.buttons["home-apps"].tap()
         for id in ["settings", "about", "help"] {
-            XCTAssertTrue(app.buttons["account-menu.\(id)"].waitForExistence(timeout: 5), id)
+            XCTAssertTrue(app.menuRow("account-menu.\(id)").waitForExistence(timeout: 5), id)
         }
-        app.buttons["account-menu.settings"].tap()
+        app.menuRow("account-menu.settings").tap()
         XCTAssertTrue(app.descendants(matching: .any)["settings-appearance"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.descendants(matching: .any)["settings-advanced"].exists, "no Advanced junk drawer")
     }
 
-    /// #184: Release notes sits above About and shows the bundled notes,
-    /// newest first, with a version picker.
+    /// #184: Release notes comes before About and shows the bundled notes,
+    /// newest first, with a version picker. The apps menu opens upward from
+    /// its button and reads from it (`HomeAppsMenuItems`: "the first entry
+    /// nearest the button"), so "before" is nearer the button: lower on screen.
     @MainActor
     func testReleaseNotesOpenFromTheAccountMenuWithAVersionPicker() {
         let app = launch()
         app.buttons["home-apps"].tap()
-        let notes = app.buttons["account-menu.releaseNotes"]
+        let notes = app.menuRow("account-menu.releaseNotes")
         XCTAssertTrue(notes.waitForExistence(timeout: 5))
-        XCTAssertLessThan(notes.frame.minY, app.buttons["account-menu.about"].frame.minY)
+        XCTAssertGreaterThan(notes.frame.minY, app.menuRow("account-menu.about").frame.minY)
         notes.tap()
         XCTAssertTrue(app.descendants(matching: .any)["release-notes-version"].waitForExistence(timeout: 10))
         let text = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'release-notes-text.'")).firstMatch
@@ -216,11 +218,11 @@ final class HomeMenusUITests: XCTestCase {
     func testMyProfileHoldsTeamMapAndRoutines() {
         let app = launch()
         app.buttons["home-apps"].tap()
-        let header = app.buttons["account-menu.header"]
+        let header = app.menuRow("account-menu.header")
         XCTAssertTrue(header.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["account-menu.settings"].exists)
-        XCTAssertFalse(app.buttons["account-menu.teamMap"].exists)
-        XCTAssertFalse(app.buttons["account-menu.automations"].exists)
+        XCTAssertTrue(app.menuRow("account-menu.settings").exists)
+        XCTAssertFalse(app.menuRow("account-menu.teamMap").exists)
+        XCTAssertFalse(app.menuRow("account-menu.automations").exists)
         XCTAssertFalse(app.buttons["home-place.teamMap"].exists)
         XCTAssertFalse(app.buttons["home-place.automations"].exists)
         header.tap()

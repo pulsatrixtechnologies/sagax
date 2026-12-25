@@ -8,6 +8,9 @@
 // click and Shift+F10 menu, the drag onto a folder and Alt+Up / Alt+Down.
 // RoutineRow picks this row or the table's own for the look the page wears,
 // so the plain table and the grouped one share one call.
+import { useInterfaceLayout } from "@/lib/interface-layout";
+import { routineState } from "@/lib/routine-display";
+import { RoutineSwitch, useRoutineSwitches } from "./RoutineListControls";
 import { CalendarClock, Pause } from "lucide-react";
 import { memo, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react";
 
@@ -34,10 +37,13 @@ function RowActivity({ row }: { row: RowProps["row"] }) {
 const RoutineCardRow = memo(function RoutineCardRow({ columns = "both", row, now, viewerPrincipalId, onOpen, onOpenRun, onRowMenu, menuItems, onDragStart, onStep, dropSection, renaming, onRenameStart, onRenameSave, onRenameCancel }: RowProps) {
   const { routine } = row;
   const readOnly = routine.canEdit === false;
+  const compact = useInterfaceLayout().routineList === "compact";
+  const toggle = useRoutineSwitches() && !readOnly;
+  const menu = menuItems && !readOnly ? <RowMenu kind="routine-row" menu={{ name: routine.name, items: (close) => menuItems(routine, close) }} /> : undefined;
   const otherOwner = routine.owner?.id && routine.owner.id.toLowerCase() !== viewerPrincipalId?.toLowerCase() ? routine.owner : null;
   const { openMenu, onPress, onNameKey } = routineRowGestures({ routine, onRowMenu, onDragStart, onStep, onRenameStart });
   // The group's label already says its bot or its folder.
-  const line = [row.when, columns === "folder" ? null : row.botName, columns === "bot" ? null : routine.folder].filter(Boolean).join(" · ");
+  const line = [row.when, compact && routineState(routine).label, columns === "folder" ? null : row.botName, columns === "bot" ? null : routine.folder].filter(Boolean).join(" · ");
   return <div role="row" data-routine-row data-routine-id={routine.id} data-routine-enabled={routine.enabled ? "" : undefined} data-routine-folder-section={dropSection ? (routine.folder ?? "") : undefined}
     onPointerDown={onDragStart && !readOnly ? onPress : undefined}
     onContextMenu={onRowMenu && !readOnly ? (event) => { if (inRowControl(event.target)) return; event.preventDefault(); openMenu(event.currentTarget, { x: event.clientX, y: event.clientY }); } : undefined}
@@ -46,18 +52,18 @@ const RoutineCardRow = memo(function RoutineCardRow({ columns = "both", row, now
       const name = event.target as HTMLElement;
       if (name.matches?.("[data-card-row-open]")) onNameKey(event, name);
     } : undefined}
-    className={cn("relative", onDragStart && !readOnly && "cursor-grab select-none", dropSection?.active && "bg-hover/60 ring-1 ring-inset ring-accent/50")}>
+    className={cn("relative", compact && "[&_[data-bot-profile-state]]:text-[13px] [&_[data-card-row-meta]:has(>[data-routine-trend-cell]:only-child)]:max-[560px]:hidden", onDragStart && !readOnly && "cursor-grab select-none", dropSection?.active && "bg-hover/60 ring-1 ring-inset ring-accent/50")}>
     {renaming && onRenameSave
       ? <div role="cell" className="flex min-h-[56px] items-center px-4 py-3"><RoutineNameInput initial={routine.name} onSave={(name) => onRenameSave(routine, name)} onCancel={() => onRenameCancel?.()} className="h-8 text-[14px]" /></div>
-      : <div role="cell"><CardRow rowId={routine.id} icon={row.paused ? <Pause /> : <CalendarClock />} label={routine.name} onOpen={() => onOpen(routine)}
+      : <div role="cell"><CardRow rowId={routine.id} icon={!compact && row.paused ? <Pause /> : <CalendarClock />} label={routine.name} onOpen={() => onOpen(routine)}
           state={otherOwner ? <>{line} · <RoutineOwnerBadge owner={otherOwner} size={14} className="align-middle" /></> : line}
           meta={<>
             <span data-routine-trend-cell="" className="flex @max-[560px]/profile:hidden"><TrendCell trend={row.trend} now={now} onOpenRun={onOpenRun} /></span>
             <RowActivity row={row} />
             {/* a routine a trigger starts has no next time: its line already says what starts it */}
-            {(!routine.enabled || routine.suspended || routine.nextRunAt != null) && <NextRun routine={routine} />}
+            {(compact ? routine.enabled && !routine.suspended && routine.nextRunAt != null : !routine.enabled || routine.suspended || routine.nextRunAt != null) && <NextRun routine={routine} />}
           </>}
-          action={menuItems && !readOnly ? <RowMenu kind="routine-row" menu={{ name: routine.name, items: (close) => menuItems(routine, close) }} /> : undefined} /></div>}
+          action={toggle ? <span className="flex items-center gap-2"><RoutineSwitch routine={routine} />{menu}</span> : menu} /></div>}
   </div>;
 }, sameRowProps);
 

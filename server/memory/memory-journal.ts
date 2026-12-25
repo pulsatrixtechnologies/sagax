@@ -100,6 +100,7 @@ export function journalFile(botId: string): string {
 // Each row holds the full prior text of a memory file: sealed under the
 // bot's key (docs/content-encryption.md), its id, time and kind in the clear.
 registerSealedLog({
+  id: "memory-journal",
   dir: JOURNAL_DIR,
   scope: (_record, file) => ({ bot: basename(file, ".ndjson") }),
   projection: (record) => ({ id: record.id, at: record.at, kind: record.kind }),

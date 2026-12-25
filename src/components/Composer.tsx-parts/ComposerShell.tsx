@@ -22,23 +22,25 @@ import { ComposerPendingStrip } from "./ComposerPendingStrip";
 import { ComposerEditor } from "./ComposerEditor";
 import { ComposerActionBar } from "./ComposerActionBar";
 import { botPlaceholder } from "@/lib/composer-placeholder";
-import { barSlotsFor, underModel, underRow, useComposerLook } from "./composer-layout";
-import { ComposerMeter } from "../ComposerMeter";
+import { barSlotsFor, meterRows, underModel, underRow, useComposerLook } from "./composer-layout";
+import { ComposerMeterScope, ContextMeter, PlanMeter, usePlanSeat } from "../ComposerMeter";
+import { usagePillInBar } from "@/lib/usage-pill-preferences";
 import { ComposerWarningDialogs } from "./ComposerWarningDialogs";
 import { composeMessage } from "@/lib/composer-attachments";
 import type { MemeAttachmentPick } from "../MemePicker";
-import { composerBarSlots, withResearchSlot, type ComposerBarItem } from "@/lib/composer-bar-layout";
+import { withResearchSlot, type ComposerBarItem } from "@/lib/composer-bar-layout";
 import {
   ComposerCustomizeChrome,
   ComposerMovable,
   useComposerCustomize,
   useComposerCustomizeLayout,
+  type ComposerCustomizeApi,
 } from "./ComposerCustomize";
 import { ComposerPlusCluster, ComposerResearchChip } from "./ComposerPlusCluster";
 import { useUiCustomize } from "@/components/ui-customize";
 import { ModelPicker } from "../ModelPicker";
 import { botWithViewerSettings, useViewerBotOverride, viewerLocalBotSettings } from "@/lib/viewer-bot-overrides";
-import { COMPOSER_WIDE_ONLY } from "../ComposerControls";
+import { COMPOSER_FOLDED_SLOT, COMPOSER_WIDE_ONLY } from "../ComposerControls";
 import { CallButton } from "../CallView";
 import { VoiceMessagePreview } from "./VoiceMessagePreview";
 import { sendBlockStops } from "@/lib/send-state";
@@ -190,12 +192,25 @@ export function ComposerShell({
     wasRecordingMessage.current = voiceNote.review && voiceNoting;
   }, [composerRowRef, voiceNote.review, voiceNoting]);
 
+  // #10180: the chat column carries the voice review's state as an attribute,
+  // so the column's touch-target rules read it directly instead of asking the
+  // page with :has() at every change.
+  const shellRootRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const column = shellRootRef.current?.closest("[data-chat-column]");
+    if (!column) return;
+    column.toggleAttribute("data-voice-review-state", voiceNote.review);
+    return () => column.removeAttribute("data-voice-review-state");
+  }, [voiceNote.review]);
+
   const [memesOpen, setMemesOpen] = useState(false);
-  const showMeter = Boolean(bot && !group && !remoteClient && layout.order.includes("usage"));
-  const meter = showMeter ? <ComposerMeter bot={bot} threadId={threadId} /> : null;
-  // Fold into the existing + menu without overwriting the saved button order.
-  const foldModel = under.row === "inline" && under.model === "plus" && layout.order.includes("plus") && !customize.customizing;
-  const slots = withResearchSlot(barSlotsFor(composerBarSlots(layout, placement), modelOffBar || foldModel), Boolean(sendApi.research));
+  const metered = Boolean(bot && !group && !remoteClient);
+  // Settings > Appearance: the plan's limits in the message bar (#10518 A)
+  const planSwitch = usagePillInBar.use() === "on";
+  const meters = meterRows(layout, placement, under.meter === "one", modelUnder, planSwitch);
+  const contextRing = metered && layout.order.includes("context") ? <ContextMeter align={meters.contextAlign} /> : null;
+  const planRing = metered && layout.order.includes("usage") ? <PlanMeter align={meters.planAlign} /> : null;
+  const slots = withResearchSlot(barSlotsFor(meters.slots, modelOffBar), Boolean(sendApi.research));
   const plusOnTrailing = slots.right.includes("plus");
   // #8501: the layout keeps the model chip out of the bar (the Dots
   // preset, or a chip the person hid): the + menu's Model row is then the
@@ -210,10 +225,10 @@ export function ComposerShell({
     setMyChromeRecord, myChromeTaught, setMyChromeTaught, learnAvailable, startDraftWith, engine,
     goalModeOn, leaveGoalMode, attachmentPending, plusOnTrailing, plusRowsAlways, dictating,
     voiceNoting, pressMic, releaseMic, clickMic, dictationShortcut, ctaTone, remoteClient,
-    viewerLocal, threadId, layout, placement, customize, meter, showMeter, under, modelUnder, slots,
+    viewerLocal, threadId, layout, placement, customize, meters, contextRing, planRing, under, modelUnder, slots,
   });
-  return (
-    <div data-composer-shell="" data-voice-review={voiceNote.review ? "" : undefined} className={composerShellClass} style={composerBottomSpaceStyle}>
+  const shell = (
+    <div ref={shellRootRef} data-composer-shell="" data-voice-review={voiceNote.review ? "" : undefined} className={composerShellClass} style={composerBottomSpaceStyle}>
       {/* No fill or hairline on this wrapper. The dock overlays the transcript. */}
       <ComposerNotices
         dictationError={dictation.error}
@@ -408,7 +423,8 @@ export function ComposerShell({
               sendTitleFor={sendTitleFor}
               nudgePeer={nudgePeer}
               nudgeGroup={nudgeGroup}
-              meter={placement === "inBar" ? meter : undefined}
+              context={contextRing}
+              plan={planRing}
               trailingOrder={slots.right}
               plusSlot={plusOnTrailing ? plusCluster : undefined}
               research={sendApi.research}
@@ -424,6 +440,51 @@ export function ComposerShell({
       />
     </div>
   );
+  return metered ? (
+    <ComposerMeterScope bot={bot} threadId={threadId}
+      places={{ context: Boolean(contextRing), plan: Boolean(planRing), paired: meters.paired, customizing: customize.customizing }}>
+      {shell}
+    </ComposerMeterScope>
+  ) : shell;
+}
+
+/** The plan's seat: drawn where the plan's ring is drawn, folded into the
+ * context's, or the switch is on (#10518 A). Switched off with nothing to
+ * bring it back, it draws no seat, in the bar or out of it. */
+function PlanSeat({ node, api }: { node: ReactNode; api: ComposerCustomizeApi }) {
+  const seat = usePlanSeat();
+  if (!seat || !node) return null;
+  return <ComposerMovable id="usage" customizing={api.customizing} api={api}>{node}</ComposerMovable>;
+}
+
+/** The plan's row out of the bar (#10385), at its saved place: over the box's
+ * backdrop, or the meter's part of the row under it. The plan takes the
+ * context along where one ring stands for both. The row is drawn only where
+ * something stands in it (#10552 review): a switched-off plan with nothing to
+ * bring it back leaves no empty band above or under the box. */
+function ComposerOutMeterRow({ side, paired, context, plan, api, note, model }: {
+  side: "above" | "below";
+  paired: boolean;
+  context: ReactNode;
+  plan: ReactNode;
+  api: ComposerCustomizeApi;
+  note?: ReactNode;
+  model?: ReactNode;
+}) {
+  const seat = usePlanSeat();
+  const filled = paired || seat;
+  const meter = (
+    <>
+      {paired && context ? <ComposerMovable id="context" customizing={api.customizing} api={api}>{context}</ComposerMovable> : null}
+      <PlanSeat node={plan} api={api} />
+    </>
+  );
+  if (side === "above") {
+    return filled
+      ? <div data-composer-above-row="" className="@container/composer relative z-[1] flex min-h-7 items-center justify-end px-2 pb-1">{meter}</div>
+      : null;
+  }
+  return underRow(filled ? meter : null, { note: note ?? null, model: model ?? null });
 }
 
 /** Builds the bar slot nodes (plus cluster, leading items, meter rows) from shell state. */
@@ -434,7 +495,7 @@ function composerSlotNodes(p: AnyProps) {
     setMyChromeRecord, myChromeTaught, setMyChromeTaught, learnAvailable, startDraftWith, engine,
     goalModeOn, leaveGoalMode, attachmentPending, plusOnTrailing, plusRowsAlways, dictating,
     voiceNoting, pressMic, releaseMic, clickMic, dictationShortcut, ctaTone, remoteClient,
-    viewerLocal, threadId, layout, placement, customize, meter, showMeter, under, modelUnder, slots } = p;
+    viewerLocal, threadId, layout, placement, customize, meters, contextRing, planRing, under, modelUnder, slots } = p;
   const plusCluster = (
     <ComposerPlusCluster key={config?.viewer?.principalId ?? "local"}
       research={research}
@@ -495,28 +556,33 @@ function composerSlotNodes(p: AnyProps) {
     </span>
   ) : null;
   const renderLeadingItem = (id: ComposerBarItem): ReactNode => {
+    if (id === "usage") return <PlanSeat key="usage" node={planRing} api={customize} />;
     const node = id === "plus" ? plusCluster
       : id === "research" ? research && (research.checked || customize.customizing) && <ComposerResearchChip research={research} customizing={customize.customizing} />
       : id === "model" ? leadingModel
-      : id === "usage" ? (placement === "inBar" ? meter : null)
+      : id === "context" ? contextRing
       : id === "voice" ? leadingVoice
       : null;
     if (!node) return null;
     return (
-      <ComposerMovable key={id} id={id} customizing={customize.customizing} api={customize}>
+      <ComposerMovable key={id} id={id} customizing={customize.customizing} api={customize} className={id === "model" && !customize.customizing ? COMPOSER_FOLDED_SLOT : undefined}>
         {node}
       </ComposerMovable>
     );
   };
   const leading = hiddenModelChip ? [...slots.left.map(renderLeadingItem), hiddenModelChip] : slots.left.map(renderLeadingItem);
-  const aboveMeter = showMeter && placement === "above" ? (
-    <div data-composer-above-row="" className="flex min-h-7 items-center justify-end px-2 pb-1">
-      <ComposerMovable id="usage" customizing={customize.customizing} api={customize}>{meter}</ComposerMovable>
-    </div>
+  const movable = (id: ComposerBarItem, node: ReactNode) => node && <ComposerMovable id={id} customizing={customize.customizing} api={customize}>{node}</ComposerMovable>;
+  // out of the bar, the plan takes the context along where one ring stands for both
+  const outMeter = (side: "above" | "below", note: ReactNode, model: ReactNode) => planRing && placement === side ? (
+    <ComposerOutMeterRow side={side} paired={meters.paired} context={contextRing} plan={planRing} api={customize} note={note} model={model} />
   ) : null;
-  const belowRow = underRow(showMeter && placement === "below" ? <ComposerMovable id="usage" customizing={customize.customizing} api={customize}>{meter}</ComposerMovable> : null, {
-    note: under.note && bot && !group ? t("composer.note", { name: bot.name }) : null,
-    model: modelUnder && bot ? underModel(layout, customize, <ModelPicker inComposer key={`under-${bot.threadId}`} bot={pickerBot} threadId={threadId} viewerLocal={viewerLocal} menuControl={modelMenu} fallbackAnchor={() => (composerRowRef.current?.querySelector("[data-composer-plus]") as HTMLElement | null) ?? null} />) : null,
-  });
+  // over the box's backdrop, which starts in this row
+  const aboveMeter = outMeter("above", null, null);
+  const beside = meters.byModel ? movable("context", contextRing) : null;
+  const underNote = under.note && bot && !group ? t("composer.note", { name: bot.name }) : null;
+  const underModelChip = modelUnder && bot ? <>{meters.byModel === "before" && beside}{underModel(layout, customize, <ModelPicker inComposer key={`under-${bot.threadId}`} bot={pickerBot} threadId={threadId} viewerLocal={viewerLocal} menuControl={modelMenu} fallbackAnchor={() => (composerRowRef.current?.querySelector("[data-composer-plus]") as HTMLElement | null) ?? null} />)}{meters.byModel === "after" && beside}</> : null;
+  const belowRow = planRing && placement === "below"
+    ? outMeter("below", underNote, underModelChip)
+    : underRow(null, { note: underNote, model: underModelChip });
   return { plusCluster, leading, aboveMeter, belowRow };
 }

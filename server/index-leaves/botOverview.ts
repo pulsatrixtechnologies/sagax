@@ -3,7 +3,7 @@
 export type Host = Record<string, any>;
 
 export function createBotOverview(getHost: () => Host): any {
-async function botOverview(bot: BotRecord) {
+async function botOverview(bot: BotRecord, language: "en" | "fr" = "en") {
   const host = getHost();
   const { builtInBrowserEnabled, reachablePeers } = host;
   const engine = host.registry.get(bot.modelSelection.instanceId)?.adapter.capabilities ?? null;
@@ -22,7 +22,7 @@ async function botOverview(bot: BotRecord) {
       soul: bot.soul,
       computer: bot.computer,
       cloudBackend: bot.cloudBackend,
-      cwd: bot.cwd,
+      cwd: bot.remoteCwd ?? bot.cwd,
       autoApprove: bot.autoApprove,
       approvalMode: host.approvalModeForTurn(bot),
       approvePeerComms: bot.approvePeerComms,
@@ -61,7 +61,8 @@ async function botOverview(bot: BotRecord) {
     cloudHome: false,
     sectionPeers,
     timeZone,
-    recent
+    recent,
+    language
   });
 
 }

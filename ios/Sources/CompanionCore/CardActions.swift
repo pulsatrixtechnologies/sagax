@@ -52,10 +52,39 @@ public struct ProposalRequestMarker: Codable, Hashable, Sendable {
     public var operation: Operation?
     /// Team setup: a deletion rather than a setup.
     public var deletion: Bool?
+    /// A routine card: the print of what it shows, sent back by a screen
+    /// that had the whole request in view (shared/routine-request.ts).
+    public var shown: String? = nil
+    /// Confirmed only once the whole request was read: the routine gets its
+    /// bot's saved logins and keys.
+    public var reviewFirst: Bool? = nil
 
     public init(operation: Operation? = nil, deletion: Bool? = nil) {
         self.operation = operation
         self.deletion = deletion
+    }
+}
+
+extension OptionCard {
+    /// What a routine card needs read whole before it is confirmed: its
+    /// print. Nil on every other card.
+    public var reviewPrint: String? {
+        routineRequest?.reviewFirst == true ? routineRequest?.shown ?? "" : nil
+    }
+
+    /// A surface that cannot show the whole request (a banner, a widget, the
+    /// island, the car, a call) opens the chat instead of answering this card.
+    public var readBeforeAnswer: Bool { skillRequest != nil || reviewPrint != nil || wholeText != nil }
+
+    /// The same for a surface sure to show `room` characters on `lines` lines:
+    /// what it `draws` may hold all that a yes covers, and then it answers.
+    public func readBeforeAnswer(draws: String, room: Int, lines: Int) -> Bool {
+        guard skillRequest == nil, reviewPrint == nil else { return true }
+        guard wholeText != nil else { return false }
+        let flat = { (text: String) in text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+        // a line holds twenty wide letters; a break takes one, however short
+        let rows = draws.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).reduce(0) { $0 + max(1, ($1.count + 19) / 20) }
+        return draws.count > room || rows > lines || !flat(draws).contains(flat(subtitle))
     }
 }
 
@@ -260,6 +289,9 @@ public struct ApprovalDockActions: Hashable, Sendable {
     public var primary: ApprovalPrimary = .allowOnce
     /// A learned skill without a reviewed hash is deny-only.
     public var primaryDisabled = false
+    /// The whole request comes first: no Confirm and no Always allow here,
+    /// one button opens it (`Choice.review`).
+    public var reviewFirst = false
 }
 
 /// The body of one `POST /api/threads/:t/respond` the dock sends.
@@ -280,6 +312,9 @@ public struct ApprovalDecision: Hashable, Sendable {
     public var rule: String? = nil
     /// "folder" with `rule`: keep the card's folder rule, not the exact path.
     public var ruleScope: String? = nil
+    /// How much of the card's text was shown where it is answered
+    /// (`OptionCard.wholeText`).
+    public var shown: Int? = nil
 
     public init(
         requestId: String, behavior: String, message: String? = nil, reviewedSha256: String? = nil,
@@ -388,16 +423,18 @@ public enum ApprovalDockRules {
             actions.primary = .confirm
         }
         actions.primaryDisabled = skill && card.skillRequest?.reviewedSha256 == nil
+        actions.reviewFirst = card.reviewPrint != nil
         return actions
     }
 
-    public enum Choice: Hashable, Sendable { case allowOnce, deny, alwaysAllowTool, alwaysAllowSession, alwaysAllowCommand, alwaysAllowRule, alwaysAllowFolder }
+    public enum Choice: Hashable, Sendable { case allowOnce, deny, alwaysAllowTool, alwaysAllowSession, alwaysAllowCommand, alwaysAllowRule, alwaysAllowFolder, review }
 
     /// #3415: the compact card's answers on one row, least destructive
     /// last: Deny, the one Always allow this card can keep (its folder one
     /// beside it), Allow once. A card an admin answers offers none here.
     public static func answers(_ actions: ApprovalDockActions) -> [Choice] {
         guard !actions.waitingForAdmin else { return [] }
+        if actions.reviewFirst { return [.deny, .review] }
         var row: [Choice] = [.deny]
         if actions.alwaysAllowRule {
             row.append(.alwaysAllowRule)
@@ -414,18 +451,22 @@ public enum ApprovalDockRules {
     }
 
     /// The respond body for one dock button (`decideRequest` in the store).
-    public static func decision(_ choice: Choice, for pending: PendingApproval) -> ApprovalDecision {
+    /// `read`: the whole request was on this screen, so its print goes back.
+    /// `whole`: so was the card's text, in a block that scrolls (the dock, the
+    /// watch's card); false under a notification, which draws its start.
+    public static func decision(_ choice: Choice, for pending: PendingApproval, read: Bool = false, whole: Bool = true) -> ApprovalDecision {
         let card = pending.card
         let allow = choice != .deny
         var decision = ApprovalDecision(
             requestId: pending.requestId,
             behavior: allow ? "allow" : "deny",
             message: allow ? nil : "Denied by the user.",
-            reviewedSha256: allow ? card.skillRequest?.reviewedSha256 : nil,
+            reviewedSha256: allow ? card.skillRequest?.reviewedSha256 ?? (read ? card.reviewPrint : nil) : nil,
             always: choice == .alwaysAllowSession && card.allowKey == nil && card.allowSession == true,
             rememberCommand: choice == .alwaysAllowCommand,
             alwaysAllowKey: choice == .alwaysAllowTool ? card.allowKey : nil
         )
+        if allow, whole { decision.shown = card.wholeText }
         if choice == .alwaysAllowRule, card.ownerRule != nil { decision.rule = "allow" }
         if choice == .alwaysAllowFolder, card.ownerRule != nil, card.ownerRuleFolder != nil {
             decision.rule = "allow"
@@ -499,6 +540,14 @@ public enum OptionCardRules {
         // #4475: so does a bot's question drawn in the chat
         message.kind == .options && message.card != nil && message.card?.requestId == nil && message.card?.proactiveProposal == nil
             && message.card?.roleTransition == nil && message.card?.requestType != "question"
+    }
+
+    /// A first-run quiz still open: its choices are offered, as the desktop's
+    /// question sheet does (`OptionCard.tsx`).
+    public static func offersQuizChoices(_ message: Message) -> Bool {
+        guard isOnboardingCard(message), let card = message.card else { return false }
+        return !card.options.isEmpty && card.mascotProposal == nil && card.answered == nil
+            && card.dismissed != true && card.expired != true && card.skipped != true
     }
 
     /// Hidden once picked, dismissed, or talked past (a later user text).
@@ -577,6 +626,23 @@ public enum QuestionIgnore {
 
 public enum SecretCardRules {
     public enum Outcome: Sendable { case provided, dismissed }
+
+    /// A secret the bot named itself (`CUSTOM_SECRET_TARGET`).
+    public static let customTarget = "customSecret"
+
+    /// Where a provider key goes in the server's settings
+    /// (`credentialConfigPatch` in shared/credential-request.ts).
+    public static func configPatch(target: String, value: String) -> [String: Any]? {
+        switch target {
+        case "xaiApiKey", "xaiVoiceKey": return ["xai": ["key": value]]
+        case "boxToken": return ["box": ["token": value]]
+        case "opencodeGoApiKey": return ["opencodeGo": ["apiKey": value]]
+        case "ttsKey": return ["tts": ["key": value]]
+        case "fishAudioKey": return ["tts": ["fishKey": value]]
+        case "openaiImageApiKey": return ["imageGen": ["key": value]]
+        default: return nil
+        }
+    }
 
     /// `credentialResumeOutcome` in shared/credential-request.ts.
     public static func outcome(_ secret: SecretRequestCardData) -> Outcome? {

@@ -2,13 +2,16 @@
 // Register before publishing: a harness listener may answer synchronously.
 import { harnessAnswerSource, newId, type RequestOutcome } from "../contracts.ts";
 import type { AskQuestion } from "../../shared/ask-question.ts";
+import { argumentsDigest } from "../approvals/unproven-rule.ts";
 
 /** `grant`: what "Always allow this session" on this card would keep allowed
  * (ChatToolCallView.grant). Absent when the card can only allow once.
  * `heldItemId`: the itemId of the tool call row this permission ask holds
  * (call.id, one turn's scope), carried onto request.opened so the card pairs
- * with its row by id, never by position (D-20261215-013). */
-interface Ask { id: string; tool: string; summary: string; grant?: string; mcpTool?: string; heldItemId?: string }
+ * with its row by id, never by position (D-20261215-013).
+ * `inputDigest`: every argument of the call, whole (approvals/unproven-rule.ts); `args`: the arguments themselves
+ * (harness/call-arguments.ts), never on the event. */
+interface Ask { id: string; tool: string; summary: string; grant?: string; mcpTool?: string; heldItemId?: string; inputDigest?: string; args?: unknown }
 type Source = "user" | "auto" | "timeout" | "system";
 
 interface Card {
@@ -33,10 +36,10 @@ export function createChatToolApproval(options: {
   const pending = new Map<string, Card>();
   let closed = false;
   /** The answer and who gave it: a person's or a rule's deny is a refusal, a deadline or a closing turn is not. */
-  const askWithSource = (tool: string, summary: string, grant?: string, mcpTool?: string, heldItemId?: string): Promise<{ allowed: boolean; source: Source }> => {
+  const askWithSource = (tool: string, summary: string, grant?: string, mcpTool?: string, heldItemId?: string, args?: unknown): Promise<{ allowed: boolean; source: Source }> => {
     if (closed || options.signal.aborted) return Promise.resolve({ allowed: false, source: "system" });
     if (grant !== undefined && options.granted?.has(grant)) return Promise.resolve({ allowed: true, source: "system" });
-    const ask: Ask = { id: newId(), tool, summary, ...(grant !== undefined && options.granted ? { grant } : {}), ...(mcpTool ? { mcpTool } : {}), ...(heldItemId ? { heldItemId } : {}) };
+    const ask: Ask = { id: newId(), tool, summary, ...(grant !== undefined && options.granted ? { grant } : {}), ...(mcpTool ? { mcpTool } : {}), ...(heldItemId ? { heldItemId } : {}), ...(args !== undefined ? { args, inputDigest: argumentsDigest(mcpTool ?? tool, args as Record<string, unknown>) } : {}) };
     return new Promise((resolve) => {
       let timer: ReturnType<typeof setTimeout>;
       const card: Card = {
@@ -61,7 +64,7 @@ export function createChatToolApproval(options: {
     });
   };
   return {
-    ask: (tool: string, summary: string, grant?: string, mcpTool?: string) => askWithSource(tool, summary, grant, mcpTool).then(({ allowed }) => allowed),
+    ask: (tool: string, summary: string, grant?: string, mcpTool?: string, args?: unknown) => askWithSource(tool, summary, grant, mcpTool, undefined, args).then(({ allowed }) => allowed),
     askWithSource,
     question(tool: string, summary: string, questions: AskQuestion[]): Promise<string | null> {
       if (closed || options.signal.aborted) return Promise.resolve(null);

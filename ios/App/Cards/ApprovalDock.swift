@@ -81,7 +81,11 @@ struct ApprovalDock: View {
                             .accessibilityHint(proposal ? Text(verbatim: "") : Text("Shows the whole request"))
                             .accessibilityIdentifier("approval-dock-title")
                         if !proposal {
-                            summaryLine(pending.card)
+                            summaryLine(
+                                pending.card,
+                                // a tool request's fold writes what runs: not twice
+                                under: TeammateAsk.parse(pending.card) == nil ? ApprovalHeading.detail(pending.card) : nil
+                            )
                         }
                         if let title = pending.parallelTitle {
                             Label(String(localized: "Parallel task · \(title)"), systemImage: "arrow.triangle.branch")
@@ -128,7 +132,7 @@ struct ApprovalDock: View {
                     // what a proposal proposes is what is decided: in view
                     detailBlock(text)
                 } else if !proposal {
-                    // the raw detail (command, arguments) behind Details
+                    // what runs written whole, the full request behind Details
                     PhoneApprovalFold(
                         text: ApprovalHeading.detail(pending.card), accent: accent,
                         fullRequest: { Haptics.selection(); detail = pending }
@@ -162,7 +166,7 @@ struct ApprovalDock: View {
             .accessibilityIdentifier("approval-dock")
             // M-20261210-001: the card's linked copies (CardRecordText.swift)
             .cardRecordTexts(pending.card)
-            .sheet(item: $detail) { pending in
+            .themedSheet(item: $detail) { pending in
                 ApprovalDetailSheet(chat: chat, pending: pending)
             }
         }
@@ -170,19 +174,24 @@ struct ApprovalDock: View {
 
     /// The line under the title: the read or write mark as a quiet word
     /// with its icon (never a filled pill), then what it does in plain words.
-    private func summaryLine(_ card: OptionCard) -> some View {
+    private func summaryLine(_ card: OptionCard, under detail: String?) -> some View {
         let risk = ApprovalRiskClassifier.risk(of: card)
+        let said = ApprovalContent.saysAgain(Self.plainLine(card, risk: risk), detail)
         return HStack(spacing: 5) {
             if let risk {
                 PhoneRiskMark(risk: risk)
-                Text(verbatim: "·").foregroundStyle(Theme.attentionSecondary).accessibilityHidden(true)
+                if !said {
+                    Text(verbatim: "·").foregroundStyle(Theme.attentionSecondary).accessibilityHidden(true)
+                }
             }
             // M-20261210-001: the line may quote what runs: its words whole, a record beside them
-            Text(verbatim: Self.plainLine(card, risk: risk))
-                .foregroundStyle(Theme.attentionSecondary)
-                .lineLimit(1)
-                .truncationMode(.tail)
-            CardRecordRefs(text: Self.plainLine(card, risk: risk))
+            if !said {
+                Text(verbatim: Self.plainLine(card, risk: risk))
+                    .foregroundStyle(Theme.attentionSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                CardRecordRefs(text: Self.plainLine(card, risk: risk))
+            }
         }
         .font(.system(size: 13))
         .accessibilityElement(children: .combine)
@@ -237,8 +246,8 @@ struct ApprovalDock: View {
 
     /// PendingApprovalBox: a card ring (accent at 40 %, radius 16): the
     /// heading (avatar, "Ara wants to run a command", the risk chip, the
-    /// stepper), the command folded on one inset line (Details open: the
-    /// command and the technical details),
+    /// stepper), the command whole on its block (Details open: the
+    /// technical details),
     /// then Cancel turn as a quiet link on the left and the pills on the
     /// right: Deny, the remembering choice, Allow once.
     private func desktopBody(_ theme: DesktopTheme) -> some View {
@@ -291,9 +300,9 @@ struct ApprovalDock: View {
                         }
                     }),
                     // #3415: the read or write mark, then what it does in
-                    // plain words; the command stays on the fold under it
+                    // plain words; the command is written whole under it
                     summary: proposal || TeammateAsk.parse(card) != nil
-                        ? nil : Self.plainLine(card, risk: ApprovalRiskClassifier.risk(of: card))
+                        ? nil : Self.desktopSummary(card)
                 )
                 if let ask = TeammateAsk.parse(card) {
                     let ink = ApprovalInk.of(theme, accent: theme.accent)
@@ -307,7 +316,7 @@ struct ApprovalDock: View {
                         DesktopApprovalBlock(text: detail, size: 12, theme: theme)
                     }
                 } else if Self.desktopDetail(card) != nil || card.tool?.isEmpty == false {
-                    // a tool request: one line of what runs, the rest folded
+                    // a tool request: what runs, whole, the rest folded
                     // under it (PendingApproval.tsx, 2026-10-20)
                     DesktopApprovalFold(text: Self.desktopDetail(card), card: card, theme: theme)
                         .id(pending.id)
@@ -350,7 +359,9 @@ struct ApprovalDock: View {
                                 ink: theme.danger, ring: theme.danger.opacity(0.4), id: "approval-deny") {
                         await session.decide(.deny, on: pending, in: chat)
                     }
-                    if actions.alwaysAllowRule {
+                    if actions.reviewFirst {
+                        // the whole request first: its Confirm is at the end of it
+                    } else if actions.alwaysAllowRule {
                         desktopPill(actions.alwaysAllowFolder ? (actions.alwaysAllowFolderWrites ? String(localized: "Always allow changes to this file") : String(localized: "Always allow this file")) : String(localized: "Always allow"), theme: theme, ink: theme.ink, ring: theme.hairline.opacity(0.5), id: "approval-always-allow") {
                             await session.decide(.alwaysAllowRule, on: pending, in: chat)
                         }
@@ -372,10 +383,16 @@ struct ApprovalDock: View {
                             await session.decide(.alwaysAllowSession, on: pending, in: chat)
                         }
                     }
-                    desktopPill(primaryLabel(actions.primary, pending), theme: theme, ink: theme.accentInk, fill: theme.accent, weight: .medium, id: "approval-allow-once") {
-                        await session.decide(.allowOnce, on: pending, in: chat)
+                    if actions.reviewFirst {
+                        desktopPill(String(localized: "approval.review.open", defaultValue: "View the request"), theme: theme, ink: theme.accentInk, fill: theme.accent, weight: .medium, id: "approval-review") {
+                            detail = pending
+                        }
+                    } else {
+                        desktopPill(primaryLabel(actions.primary, pending), theme: theme, ink: theme.accentInk, fill: theme.accent, weight: .medium, id: "approval-allow-once") {
+                            await session.decide(.allowOnce, on: pending, in: chat)
+                        }
+                        .disabled(actions.primaryDisabled)
                     }
-                    .disabled(actions.primaryDisabled)
                 }
             }
             .padding(.horizontal, 16)
@@ -390,6 +407,15 @@ struct ApprovalDock: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("approval-dock")
         .cardRecordTexts(card)
+        .themedSheet(item: $detail) { pending in
+            ApprovalDetailSheet(chat: chat, pending: pending)
+        }
+    }
+
+    /// The plain line, unless the fold under it already writes those words.
+    static func desktopSummary(_ card: OptionCard) -> String? {
+        let line = plainLine(card, risk: ApprovalRiskClassifier.risk(of: card))
+        return ApprovalContent.saysAgain(line, desktopDetail(card)) ? nil : line
     }
 
     /// The dock's block: a proposal's text, the exact command, or the
@@ -450,7 +476,8 @@ struct ApprovalDock: View {
                     Text("Expired")
                 } else {
                     let seconds = max(0, Int(ceil(deadline.timeIntervalSince(clock.date))))
-                    let timer = String(format: "%d:%02d", seconds / 60, seconds % 60)
+                    let language = Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")
+                    let timer = ApprovalContent.timeLeft(seconds: seconds, locale: language)
                     Text(verbatim: String(format: String(localized: "Expires in %@", defaultValue: "Expires in %@"), timer))
                 }
             } icon: { Image(systemName: "timer") }
@@ -538,11 +565,11 @@ struct ApprovalDock: View {
                     }
                     VStack(spacing: 8) {
                         HStack(spacing: 8) {
-                            ForEach(row.filter { $0 == .deny || $0 == .allowOnce }, id: \.self) { choice in
+                            ForEach(row.filter { $0 == .deny || $0 == .allowOnce || $0 == .review }, id: \.self) { choice in
                                 answerButton(choice, actions: actions, pending: pending)
                             }
                         }
-                        ForEach(row.filter { $0 != .deny && $0 != .allowOnce }, id: \.self) { choice in
+                        ForEach(row.filter { $0 != .deny && $0 != .allowOnce && $0 != .review }, id: \.self) { choice in
                             answerButton(choice, actions: actions, pending: pending)
                         }
                     }
@@ -606,6 +633,10 @@ struct ApprovalDock: View {
                 await session.decide(.alwaysAllowSession, on: pending, in: chat)
             }
             .accessibilityHint(Text("The provider stops asking about this action until the session ends"))
+        case .review:
+            decisionButton(String(localized: "approval.review.open", defaultValue: "View the request"), style: .primary, id: "approval-review", whole: whole) {
+                detail = pending
+            }
         case .alwaysAllowFolder:
             EmptyView()
         }

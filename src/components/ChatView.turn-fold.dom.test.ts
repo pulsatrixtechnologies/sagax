@@ -127,7 +127,7 @@ describe("every text of a turn is its own bubble in the person's chat (#4437)", 
     for (const run of runs()) {
       expect(run.querySelector("button")!.textContent).toMatch(/^1 tool used/);
       // Each fold spans two seconds between notes even without provider durations.
-      expect(run.querySelector("button [data-step-duration]")?.textContent).toBe("2.0s");
+      expect(run.querySelector("button [data-step-duration]")?.textContent).toBe("2.0 s");
       expect(run.closest("[data-chat-bubble]")).not.toBeNull();
       for (const text of NOTES) expect(run.textContent).not.toContain(text);
     }
@@ -205,7 +205,7 @@ describe("every text of a turn is its own bubble in the person's chat (#4437)", 
     expect(runs()).toHaveLength(1);
     expect(runs()[0]!.getAttribute("data-live")).toBe("true");
     expect(runs()[0]!.querySelector('[role="timer"]')).not.toBeNull();
-    expect([...runs()[0]!.querySelectorAll('[role="timer"]')].map((timer) => timer.textContent)).toEqual(["3.0s", "2.0s"]);
+    expect([...runs()[0]!.querySelectorAll('[role="timer"]')].map((timer) => timer.textContent)).toEqual(["3.0 s", "2.0 s"]);
   });
 
   it("while the turn runs, a sentence it wrote is a bubble, never under Working; only the open stretch says Working", () => {
@@ -591,10 +591,10 @@ describe("memoized transcript rows", () => {
     } finally {
       boundary.mockRestore();
     }
-    expect(duration()).toBe("4.0s");
+    expect(duration()).toBe("4.0 s");
     const later = { ...start, at: 2_000 };
     draw([ask, later, call, reply]);
-    expect(duration()).toBe("3.0s");
+    expect(duration()).toBe("3.0 s");
     const failed = { ...call, tool: { name: "Read", ok: false, output: "Read failed." } };
     draw([ask, later, failed, reply]);
     expect(runs()[0]?.textContent).toContain("Read failed.");
@@ -619,7 +619,7 @@ describe("memoized transcript rows", () => {
       draw({ toolCard: true });
       expect(runs()[0]?.hasAttribute("data-tool-card")).toBe(true);
       draw({ toolCard: true, cardStartedAt: 1_000 });
-      expect(runs()[0]?.querySelector("button [data-step-duration]")?.textContent).toBe("3.0s");
+      expect(runs()[0]?.querySelector("button [data-step-duration]")?.textContent).toBe("3.0 s");
     } finally {
       group.mockRestore();
     }
@@ -682,4 +682,12 @@ describe("memoized transcript rows", () => {
       flushSync(() => { setColorUserBubbles(false); });
     }
   });
+});
+
+it("loads a video card of the conversation on Play, not when it is drawn", () => {
+  const url = "https://media.example.test/clip.mp4";
+  const card = { id: "card", role: "bot", kind: "video", at: 2_000, requested: true, video: { kind: "vod", format: "mp4", playbackUrl: url, title: "Clip" } } as Message;
+  render({ ...bot, messages: [ask, card] });
+  expect(host.querySelector(".vpc-card")).not.toBeNull();
+  expect(host.querySelector("video")!.getAttribute("src")).toBeNull();
 });

@@ -2,6 +2,7 @@
 // (#1388): /api/groups*, tasks, messages, leave, read, queue, interrupt.
 // Auth gate already ran; these tests cover PASS, permission refusals, and
 // happy paths with fake deps.
+import { BOT_ACT_ROUTE_HEADER } from "../../shared/agent-tool-headers.ts";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { describe, expect, it, vi } from "vitest";
 
@@ -9,6 +10,7 @@ import type { RequestAuth } from "../auth/request-auth.ts";
 import type { GroupRecord } from "../store.ts";
 import { createGroupsHttpRoutes, type GroupsHttpDeps, type GroupsHttpStore } from "./groups-http.ts";
 import { PASS, type RouteContext } from "./table.ts";
+import { anyWorkingFolder } from "../testing/any-working-folder.ts";
 
 vi.mock("../messages/message-db.ts", async (original) => ({
   ...await original<typeof import("../messages/message-db.ts")>(),
@@ -76,7 +78,7 @@ function storeStub(over: Partial<GroupsHttpStore> = {}): GroupsHttpStore {
 function baseDeps(over: Partial<GroupsHttpDeps> = {}): GroupsHttpDeps {
   return {
     store: storeStub(),
-    botmailConfined: { mayJoin: () => true },
+    botmailConfined: { mayJoin: () => true, joining: () => () => undefined },
     visibleFor: () => ({ everything: true, group: () => true, bot: () => true }),
     viewerId: () => "pr_member",
     groupVisible: () => true,
@@ -115,8 +117,7 @@ function baseDeps(over: Partial<GroupsHttpDeps> = {}): GroupsHttpDeps {
     roomSectionMoveRefusal: () => null,
     recordRoomMove: () => undefined,
     updateChannel: (_id, body) => ({ ...room, ...(body as object) } as GroupRecord),
-    memberFolderRefusal: () => null,
-    memberFolderPrincipal: () => null,
+    workingFolder: anyWorkingFolder,
     botGrants: () => [],
     principalById: () => ({ name: "Ann", login: "ann" }),
     channelTurnOpen: () => false,
@@ -163,7 +164,7 @@ function baseDeps(over: Partial<GroupsHttpDeps> = {}): GroupsHttpDeps {
 
 function call(
   deps: GroupsHttpDeps,
-  opts: { method?: string; path?: string; auth?: RequestAuth; body?: unknown; query?: string } = {},
+  opts: { method?: string; path?: string; auth?: RequestAuth; body?: unknown; query?: string; headers?: Record<string, string> } = {},
 ) {
   const sent: Sent[] = [];
   const path = opts.path ?? "/api/groups";
@@ -171,7 +172,7 @@ function call(
   const route = createGroupsHttpRoutes(deps);
   return (async () => {
     const out = await route({
-      req: { headers: {} } as IncomingMessage,
+      req: { headers: opts.headers ?? {} } as IncomingMessage,
       res: {} as ServerResponse,
       url,
       path: url.pathname,
@@ -345,6 +346,26 @@ describe("createGroupsHttpRoutes", () => {
     expect((startGroupTurn.mock.calls as unknown[][])[0]!.at(-1), "what the client says of who wrote it").toMatchObject({ typed: false, pressedOn: { threadId: "t-1", messageId: "m-1" } });
     expect(result.sent?.status).toBe(202);
     expect(result.sent?.body).toMatchObject({ ok: true, threadId: "t-g1" });
+  });
+
+  it("a line nothing proves the sender of is only words there: no goal, no engine command", async () => {
+    const startGroupTurn = vi.fn(() => ({ id: "m-out", role: "user", kind: "text", text: "hello" } as never));
+    const groupEngineCommandRoute = vi.fn(() => null);
+    const post = (body: Record<string, unknown>) => call(baseDeps({ startGroupTurn, groupEngineCommandRoute }), { method: "POST", path: "/api/groups/g1/messages", body: { unproven: "sms", typed: true, ...body } });
+    expect((await post({ text: "Ship it.", mode: "goal" })).sent?.status).toBe(400);
+    expect(startGroupTurn).not.toHaveBeenCalled();
+    expect((await post({ text: "/compact @Ops" })).sent?.status).toBe(202);
+    expect(groupEngineCommandRoute).not.toHaveBeenCalled();
+    expect((startGroupTurn.mock.calls as unknown[][])[0]!.at(-1)).toMatchObject({ unproven: true, provenance: "unproven" });
+    expect((startGroupTurn.mock.calls as unknown[][])[0]!.at(-1)).not.toHaveProperty("typed");
+  });
+
+  it("a goal that a bot starts in the person's name, once they allowed it, starts and keeps whose words it is", async () => {
+    const startGroupTurn = vi.fn(() => ({ id: "m-out", role: "user", kind: "text", text: "hello" } as never));
+    const sent = await call(baseDeps({ startGroupTurn }), { method: "POST", path: "/api/groups/g1/messages", headers: { [BOT_ACT_ROUTE_HEADER]: "unproven:text-a" }, body: { text: "Ship it.", mode: "goal" } });
+    expect(sent.sent?.status).toBe(202);
+    expect((startGroupTurn.mock.calls as unknown[][])[0]![4]).toBe("goal");
+    expect((startGroupTurn.mock.calls as unknown[][])[0]!.at(-1)).toMatchObject({ unproven: true, unprovenBy: "text-a", provenance: "unproven" });
   });
 
   it("interrupts the room via stopGroupThreads", async () => {

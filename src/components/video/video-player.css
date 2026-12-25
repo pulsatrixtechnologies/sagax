@@ -4,6 +4,9 @@
 .vpc-card {
   /* the controls fit the card's own width (a phone's chat bubble), not the window's */
   container-type: inline-size;
+  /* A size container has no content width of its own: without this one, a
+     bubble that fits its text shrinks the card to that text (#10153) */
+  contain-intrinsic-inline-size: 42rem;
   position: relative;
   margin: 0.75rem 0;
   width: 100%;
@@ -16,6 +19,11 @@
     0 1px 0 color-mix(in srgb, #fff 8%, transparent) inset,
     0 16px 40px color-mix(in srgb, var(--color-ink) 22%, transparent);
   color: #fff;
+}
+
+/* That width must not stop a bubble from making room for its action bar. */
+[data-chat-bubble]:has(.vpc-card) {
+  min-width: 0;
 }
 
 .vpc-stage {
@@ -395,6 +403,8 @@
 
 .vpc-footer {
   display: flex;
+  /* a narrow card puts the button under the title instead of cutting it */
+  flex-wrap: wrap;
   align-items: center;
   gap: 12px;
   padding: 10px 12px 10px 14px;
@@ -402,7 +412,11 @@
 }
 
 .vpc-footer .vpc-titles {
-  flex: 1;
+  flex: 1 1 6rem;
+}
+
+.vpc-footer .vpc-actions {
+  max-width: 100%;
 }
 
 .vpc-footer-title {
@@ -426,7 +440,7 @@
 }
 
 .vpc-footer .vpc-chip {
-  flex: none;
+  min-width: 0;
   border-color: color-mix(in srgb, var(--color-hairline) 80%, transparent);
   background: var(--color-panel, transparent);
   color: var(--color-ink);

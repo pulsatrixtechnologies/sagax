@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
+import * as layout from "@/lib/ui-layout/preference";
 import type { MemoryCapacity, MemoryFileInfo, MemoryJournalRow } from "@/lib/memory";
 
 vi.mock("../DesktopCapabilities", () => ({
@@ -45,10 +46,42 @@ describe("memory reload", () => {
 });
 
 describe("MemoryGauge", () => {
+  it("names pressure and drops the meters when the reading is unavailable", () => {
+    const gauge = (reading: MemoryCapacity | null) => render(createElement(MemoryGauge, { index: reading }));
+    const normal = gauge(index());
+    expect(normal).toContain("Normal");
+    expect(normal).toContain("memory:pressure");
+    expect(normal).toContain("memory:meters");
+    expect(gauge(index({ bytes: 20_000 }))).toContain("Nearly full");
+    expect(gauge(index({ lines: 200 }))).toContain(">Full<");
+    expect(gauge(index({ lines: 260, truncated: true }))).toContain(">Full<");
+    const unavailable = gauge(null);
+    expect(unavailable).toContain("Unavailable");
+    expect(unavailable).not.toContain('role="meter"');
+  });
+
+  it("respects the saved pressure position and visibility", () => {
+    const saved = layout.defaultUiLayout();
+    const zone = saved.zones.botPage;
+    zone.order = ["memory:meters", "memory:pressure"];
+    const hook = vi.spyOn(layout, "useUiLayout").mockReturnValue(saved);
+    try {
+      const gauge = () => render(createElement(MemoryGauge, { index: index() }));
+      expect(gauge()).toMatch(/40 \/ 200.*Memory pressure/);
+      zone.hidden = ["memory:pressure"];
+      expect(gauge()).not.toContain("Memory pressure");
+      expect(gauge()).toContain("40 / 200");
+    } finally {
+      hook.mockRestore();
+    }
+  });
+
   it("shows two meters with their numbers and no sentence", () => {
     const markup = render(createElement(MemoryGauge, { index: index() }));
     expect(markup).toContain("40 / 200");
     expect(markup).toContain("2 KB / 23.4 KB");
+    // tabular-nums gives the decimal mark a digit's width in the Claude skin
+    expect(markup).toMatch(/<span class="w-\[120px\] shrink-0 text-right">2 KB \/ 23\.4 KB<\/span>/);
     expect(markup).not.toContain(" of 200 lines");
     expect(markup).toContain('aria-valuenow="20"');
     expect(markup).toContain("bg-accent");

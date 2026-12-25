@@ -28,7 +28,8 @@
 // open beside the chat. A section with nothing to show is not drawn, title
 // included. The section title opens ActivityListModal, the history (newest
 // first, by status, searchable, each entry's detail beside the list), and a
-// card opens ActivityDetailModal. The
+// card opens the conversation it is about (#9867), its file buttons opening
+// the file; a card with no conversation opens ActivityDetailModal. The
 // list refetches when the bot's threads change (the store's event stream)
 // and polls while work runs.
 //
@@ -41,8 +42,9 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { GitCommitHorizontal, GitMerge, GitPullRequest, GitPullRequestClosed } from "lucide-react";
 
-import { api, openRoutineRun, type Action, type Bot } from "@/state/store";
+import { api, openBotThread, openRoutineRun, type Action, type Bot } from "@/state/store";
 import { useStoreDispatch, useStoreGetter } from "@/state/store-selector";
+import { useShowThreads } from "@/lib/thread-preferences";
 import { t } from "@/lib/i18n";
 import { cn } from "@/lib/cn";
 import { openExternalLink } from "@/lib/app-links";
@@ -402,6 +404,7 @@ export function ActivitySectionBody({ bot, panel, codeWork = true, streaming, op
   const stop = feed.stop;
   const dispatch = useStoreDispatch();
   const getState = useStoreGetter();
+  const showThreads = useShowThreads();
   // 2026-10-29: a routine run opens its run detail (the Routines page), as
   // View run does; a run this client does not hold keeps the task sheet.
   const openItem = (item: BotActivityItem) => {
@@ -411,6 +414,9 @@ export function ActivitySectionBody({ bot, panel, codeWork = true, streaming, op
     // 2026-11-03: a coding task opens as a chat where the chat is, never
     // in this panel (src/components/coding/CodingChat.tsx).
     else if (opensAsCodingChat(item)) openCodingChat(dispatch, item);
+    // #9867: any other row a person can open goes to that conversation,
+    // including the one already on screen.
+    else if (item.kind !== "routine" && item.threadId) openBotThread(dispatch, bot, item.threadId, showThreads);
     else setOpen(item);
   };
   const actions: CardActions = { onOpen: openItem, onStop: stop, stopping: feed.stopping, now: feed.now, fading: feed.live.fading };

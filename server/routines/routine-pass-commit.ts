@@ -53,8 +53,8 @@ export type RoutinePassStartsDeps = {
   hooks: () => RoutineStartHooks;
   /** The run's routine's prompt, or nothing once the routine is gone. */
   storedPrompt: (run: RoutineRun) => string | undefined;
-  /** What the run is told to do, built from its routine's prompt: continuity, goal, problems, answers, files. */
-  executionPrompt: (run: RoutineRun, prompt: string) => string;
+  /** What the run reads beside its routine's prompt: continuity, goal, problems, answers. */
+  reads: (run: RoutineRun) => RunReads;
   /** The memory hook's note for this prompt ("" when there is no hook or nothing to say). */
   memoryNote: (run: RoutineRun, prompt: string) => Promise<string>;
   /** The engine this run wakes, remembered before its turn so a limit is blamed on it. */
@@ -160,6 +160,11 @@ async function dispatchStartedRun(deps: RoutinePassStartsDeps, start: RoutineSta
     if (askMemory && run.status !== "running") return;
     // #3322: same for a pause while the memory answered.
     if (deps.paused() && run.status === "running") { deps.requeueAfterPause(run); return; }
+    const reads = deps.reads(run);
+    const text = withMemoryNote(run.target === "room-goal" ? prompt : runPrompt(prompt, run, reads), memoryNote);
+    // what an event says comes from outside: its run says which words are the person's (enqueueWebhook), or none are
+    const own = run.own ?? (triggerSource === "webhook" || triggerSource === "proactive" ? "" : run.target === "room-goal" ? prompt : runPrompt(prompt, run, reads, true));
+    if (own !== text) run.own = own;
     if (run.target === "room-goal") {
       if (!run.groupId || !hooks.startGoal) {
         deps.failThread(task.threadId, "Room goal routines are unavailable");
@@ -168,7 +173,7 @@ async function dispatchStartedRun(deps: RoutinePassStartsDeps, start: RoutineSta
       await deps.batch.around(() => hooks.startGoal!(
         run.groupId!,
         task.threadId,
-        withMemoryNote(prompt, memoryNote),
+        text,
         run.botId,
         run.id,
         (message) => deps.failThread(task.threadId, message),
@@ -178,11 +183,12 @@ async function dispatchStartedRun(deps: RoutinePassStartsDeps, start: RoutineSta
       await deps.batch.around(() => hooks.startTurn(
         run.botId,
         task.threadId,
-        withMemoryNote(deps.executionPrompt(run, prompt), memoryNote),
+        text,
         run.runOn ?? "maus",
         triggerSource,
         (message) => deps.failThread(task.threadId, message),
         cloneRun(run),
+        "trigger",
       ));
     }
   } catch (error) {
@@ -219,9 +225,27 @@ function fenceCarriedReport(output: string): string {
   return output.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 }
 
-/** What the bot of a run is asked to do: its routine's prompt, then the goal, what the watch saw, the previous
+/** What a run reads that an earlier one left, or that was not in its routine: each part whole, or without what the bot or
+ * anyone else wrote in it (`own`). */
+export interface RunReads {
+  carry: () => RoutineContinuityCarry | null | undefined;
+  goal: (own: boolean) => string | undefined;
+  problems: (own: boolean) => string | undefined;
+  answers: () => string | undefined;
+}
+
+/** What the bot of a run is asked to do. `own`: only what is the person's word in it, THE ONE PLACE that says so: the
+ * instructions and the goal they configured or approved, with what Sagax itself says around them. What the bot wrote in an
+ * earlier run and reads again now (its report, its note on the goal, its problems) is never their word, nor is what a watch
+ * saw or the answers put beside a card's words (scripts/testing/line-provenance.guard.test.mjs, WRITTEN_BY_THE_BOT). */
+export function runPrompt(prompt: string, run: Pick<RoutineRun, "attachments" | "retried" | "watchNote">, reads: RunReads, own = false): string {
+  return own ? composeExecutionPrompt(prompt, run.attachments, null, run.retried, undefined, reads.goal(true), reads.problems(true))
+    : composeExecutionPrompt(prompt, run.attachments, reads.carry(), run.retried, run.watchNote, reads.goal(false), reads.problems(false), reads.answers());
+}
+
+/** What the bot of a run is asked to do, part by part: its routine's prompt, then the goal, what the watch saw, the previous
  * run's excerpt, its problems and the person's answers, and the files it carries. */
-export function composeExecutionPrompt(
+function composeExecutionPrompt(
   prompt: string,
   attachments: readonly RoutineContextAttachment[] | undefined,
   carry?: RoutineContinuityCarry | null,

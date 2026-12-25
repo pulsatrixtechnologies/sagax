@@ -230,7 +230,7 @@ describe("Settings → Appearance", () => {
       ] },
       { id: "conversation", title: "Conversation", rows: [
         "messageBar", "messageBarLayout", "personalize.lightModelMenu", "usagePillInBar", "usagePillPlacement",
-        "usagePillShape.messageBar", "contextIndicator", "botReplyBubbles", "botBubbleAccent", "followUpSuggestions",
+        "contextIndicator", "botReplyBubbles", "botBubbleAccent", "followUpSuggestions",
         "personalize.composerSuggestions", "threadsView", "freshTopic", "streamReplies", "toolCalls",
       ] },
       { id: "sidebar", title: "Sidebar", rows: [

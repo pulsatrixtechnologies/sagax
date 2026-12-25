@@ -5,10 +5,11 @@
 // every word is anonymized later, when the report is built (report.ts).
 import { failedTurnCause } from "../../shared/failed-turn.ts";
 import { isFeedbackCommand } from "../../shared/feedback.ts";
+import type { MessageRole } from "../../shared/outside-line.ts";
 import { redactSecretsInText } from "../redact.ts";
 
 export interface ChatMessageLike {
-  role: "bot" | "user";
+  role: MessageRole;
   kind: string;
   text?: string;
   tool?: { name?: string; ok?: boolean };
@@ -68,7 +69,8 @@ export function chatFacts(messages: readonly ChatMessageLike[]): ChatFacts {
       previousBot = message;
       continue;
     }
-    if (message.kind !== "text" || !message.text?.trim()) continue;
+    // a line from outside, or one whose role was lost, is no request of theirs
+    if (message.role !== "user" || message.kind !== "text" || !message.text?.trim()) continue;
     if (isFeedbackCommand(message.text) || previousBot?.feedback) continue;
     asks.push(index);
   }

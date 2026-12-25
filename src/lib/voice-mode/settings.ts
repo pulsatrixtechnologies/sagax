@@ -71,6 +71,17 @@ export function writeVoiceModeSettings(patch: Partial<VoiceModeSettings>, store:
   return next;
 }
 
+/** Wear the choice another device of the person saved, whole. */
+export function replaceVoiceModeSettings(raw: string, store: Storage | null = storage()): void {
+  try {
+    store?.setItem(VOICE_MODE_STORAGE_KEY, JSON.stringify(cleanVoiceModeSettings(JSON.parse(raw))));
+  } catch {
+    return;
+  }
+  cached = null;
+  for (const fn of Array.from(watchers)) fn();
+}
+
 /** Preserve the solo installation and bot voices before retiring its old UI.
  * An existing choice, including Auto, is never overwritten. */
 export function migrateInstalledVoiceSettings(tts: { provider?: string; voice?: string } | undefined, bots: ReadonlyArray<{ id: string; voice?: string }>, store: Storage | null = storage()): void {

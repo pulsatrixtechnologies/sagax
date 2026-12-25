@@ -78,7 +78,7 @@ struct MermaidBlockView: View {
                 }
             }
         }
-        .fullScreenCover(isPresented: $fullscreen) {
+        .themedFullScreenCover(isPresented: $fullscreen) {
             if case let .drawn(svg, _) = current {
                 MermaidFullScreen(svg: svg, dark: dark) { fullscreen = false }
             }

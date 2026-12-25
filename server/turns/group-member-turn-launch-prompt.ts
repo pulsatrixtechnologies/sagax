@@ -250,7 +250,8 @@ export function createBuildRoomMemberPrompt(host: GroupMemberTurnHost) {
         role: "bot",
         kind: "activity",
         from: { botId: bot.id, name: bot.name, color: bot.color },
-        tool: { name: briefCrossingLabel(bot.name, crossing.count), ok: true }
+        // The chip reads in the room's person's app language (#10231).
+        tool: { name: briefCrossingLabel(bot.name, crossing.count, threadId), ok: true }
       });
     }
   }

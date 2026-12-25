@@ -3,19 +3,17 @@
 import { CLIENT_MEMORY_ROUTES } from "./client-memory-routes.ts";
 import { CLIENT_APPROVAL_ROUTES } from "./client-approval-routes.ts";
 import { CLIENT_DESKTOP_BRIDGE_ROUTES } from "./client-desktop-bridge-routes.ts";
+import { CLIENT_SESSION_ROUTES } from "./client-session-routes.ts";
 import type { ClientRoute } from "./client-route-types.ts";
 
 export type { ClientFeature, ClientFeatures, ClientRoute } from "./client-route-types.ts";
 
 export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
-  // own session
-  { methods: ["GET"], path: /^\/api\/auth\/session$/ },
-  { methods: ["GET"], path: /^\/api\/me\/sessions$/ },
-  { methods: ["DELETE"], path: /^\/api\/me\/sessions\/[\w-]+$/ },
+  ...CLIENT_SESSION_ROUTES,
   // in-app feedback (#2618, #3299, server/routes/feedback.ts): the session
-  // person's own reports. A report starts from /feedback in a chat. The
-  // token config stays admin.
+  // person's own reports, started from /feedback in a chat. Token config stays admin.
   { methods: ["GET"], path: /^\/api\/feedback$/ },
+  { methods: ["POST"], path: /^\/api\/insights\/events$/ },
   // own preferences (organization server; the handler answers the session's person only)
   { methods: ["GET", "PUT", "PATCH"], path: /^\/api\/me\/preferences$/ },
   // Content between people (server/routes/moderation.ts, App Store 1.2): the
@@ -117,10 +115,10 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // "Connect Microsoft Teams" card (server/routes/connector-setup.ts): the
   // handler answers the person the card is for only.
   { methods: ["POST"], path: /^\/api\/connector-setup\/cs_[a-f0-9]{18}\/check$/ },
-  // Plugin catalog (reads: names, descriptions, icons; no secrets). Installing
-  // one changes the server's MCP servers: the handler lets through an admin
-  // or this computer's own person (clientSessionIsComputerOwner), nobody else.
-  { methods: ["GET"], path: /^\/api\/plugins\/(?:search|installed)$/ },
+  // Plugin catalog (reads: names, descriptions, icons; no secrets), incl. a
+  // domain's own site mark (#10462). Installing one changes the server's MCP
+  // servers: an admin or this computer's own person only (clientSessionIsComputerOwner).
+  { methods: ["GET"], path: /^\/api\/plugins\/(?:search|installed|icon)$/ },
   { methods: ["POST"], path: /^\/api\/plugins\/install$/ },
   { methods: ["POST"], path: /^\/api\/auth\/stream-ticket$/ },
   { methods: ["POST"], path: /^\/api\/auth\/logout$/ },
@@ -582,6 +580,12 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["POST"], path: /^\/api\/routines$/ },
   { methods: ["GET", "PATCH", "DELETE"], path: /^\/api\/routines\/[\w-]+$/ },
   { methods: ["POST"], path: /^\/api\/routines\/[\w-]+\/(?:run|check)$/ },
+  // Adopting a routine (server/routes/routine-adoption.ts): the bot's owner
+  // takes a routine as their own, on their own sign-in in the app. The
+  // handler answers only that owner (never an act-as session, a bot, or
+  // anyone else), so a person adopts a routine of their own bot without an
+  // administrator.
+  { methods: ["GET", "POST"], path: /^\/api\/routines\/[\w-]+\/adoption$/ },
   // #4558: the person's own "always" answers on a routine's cards
   // (routes/routine-always-choices.ts): the handler answers only the
   // routine's person, anyone else (an admin included) gets 404
@@ -996,4 +1000,5 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   { methods: ["GET"], path: /^\/api\/scheduled-sends$/ },
   { methods: ["GET"], path: /^\/api\/scheduled-sends\/journal$/ },
   { methods: ["POST"], path: /^\/api\/scheduled-sends\/[\w-]+\/cancel$/ },
+  { methods: ["POST"], path: /^\/api\/groups\/[\w-]+\/scheduled-messages$/ }, // posted later (#9810), under the send route's own posting rule
 ];

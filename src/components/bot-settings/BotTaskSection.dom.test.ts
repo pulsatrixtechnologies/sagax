@@ -376,3 +376,39 @@ describe("bot task interaction", () => {
     expect(botTaskAnswerDraft(tasks[0]!)).toBe(`About the task \u201c${tasks[0]!.title}\u201d: `);
   });
 });
+
+it("drops a settled wait only from its bot's open panel, even without tasks", async () => {
+  let settled = false;
+  const reads: string[] = [];
+  vi.stubGlobal("fetch", async (input: string) => {
+    const path = new URL(input, location.href).pathname;
+    reads.push(path);
+    const first = path === "/api/bots/one/task-list";
+    const waits = first && settled ? [] : [{ id: first ? "a" : "b", label: first ? "Report ready" : "Build ready" }];
+    return Response.json({ tasks: [], waits });
+  });
+  await mount(createElement("div", null, ...["one", "two"].map((botId) =>
+    createElement("aside", { key: botId }, createElement(BotTaskSection, { botId })))));
+  const [one, two] = host.querySelectorAll("aside");
+  expect(one!.textContent).toContain("Report ready");
+  expect(one!.textContent).not.toContain("Build ready");
+  expect(two!.textContent).toContain("Build ready");
+  const other = two!.innerHTML;
+  reads.length = 0;
+  settled = true;
+  await act(async () => { window.dispatchEvent(new CustomEvent(BOT_TASKS_EVENT, { detail: { botId: "one" } })); });
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 350)); });
+  expect(one!.textContent).toBe("");
+  expect(two!.innerHTML).toBe(other);
+  expect(reads).toEqual(["/api/bots/one/task-list"]);
+});
+
+it("keeps a long wait label to two lines, like a task title, with the full text on hover", async () => {
+  const label = "The nightly export of every regional report, checked against last week's figures, then sent to the shared folder";
+  vi.stubGlobal("fetch", answer(200, { tasks: [], waits: [{ id: "w", label }] }));
+  await mount(createElement(BotTaskSection, { botId: "bot-1" }));
+  const line = host.querySelector('[data-bot-wait="w"] [title]');
+  expect(line?.getAttribute("title")).toBe(label);
+  expect(line?.textContent).toBe(label);
+  expect(line?.className).toContain("line-clamp-2");
+});

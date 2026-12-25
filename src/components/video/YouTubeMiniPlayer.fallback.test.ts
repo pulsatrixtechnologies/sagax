@@ -69,3 +69,28 @@ describe("YouTubeMiniPlayer when YouTube will not play the video here", () => {
     expect(host.querySelector("iframe")).not.toBeNull();
   });
 });
+
+describe("YouTubeMiniPlayer when the poster cannot be loaded", () => {
+  const poster = () => host.querySelector<HTMLImageElement>(".vpc-media img");
+  const fail = () => act(async () => { poster()?.dispatchEvent(new Event("error")); });
+
+  it("tries the smaller poster once, then leaves the poster empty", async () => {
+    await act(async () => root.render(createElement(YouTubeMiniPlayer, { videoId: "dQw4w9WgXcQ", posterOnly: true })));
+    expect(poster()?.getAttribute("src")).toBe("https://i.ytimg.com/vi/dQw4w9WgXcQ/maxresdefault.jpg");
+
+    await fail();
+    expect(poster()?.getAttribute("src")).toBe("https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg");
+
+    await fail();
+    expect(poster()).toBeNull();
+  });
+
+  it("another video asks for its own poster again", async () => {
+    await act(async () => root.render(createElement(YouTubeMiniPlayer, { videoId: "dQw4w9WgXcQ", posterOnly: true })));
+    await fail();
+    await fail();
+
+    await act(async () => root.render(createElement(YouTubeMiniPlayer, { videoId: "jNQXAC9IVRw", posterOnly: true })));
+    expect(poster()?.getAttribute("src")).toBe("https://i.ytimg.com/vi/jNQXAC9IVRw/maxresdefault.jpg");
+  });
+});

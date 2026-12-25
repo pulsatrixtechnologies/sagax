@@ -41,6 +41,7 @@ function fixture() {
   writeMemoryFile(bolt.id, "bolt memory");
   const pair = store.createGroup("Atlas and Bolt", [atlas.id, bolt.id], false);
   store.patchGroup(pair.id, { humanIds: [SELF] });
+  store.appendMessage(pair.threadId, { role: "user", kind: "text", text: "A room line", sender: { name: "The operator", id: SELF }, at: 4 });
   const withDana = store.createGroup("With Dana", [atlas.id, bolt.id], false);
   store.patchGroup(withDana.id, { humanIds: [SELF, DANA] });
   const withCleo = store.createGroup("With Cleo", [atlas.id, cleo.id], false);
@@ -82,6 +83,10 @@ describe("createOrgImportDocument", () => {
     expect(doc.people.bots[f.atlas.id]).toEqual({ owner: SELF, grants: [DANA] });
     expect(doc.people.bots[f.bolt.id]).toEqual({ owner: null, grants: [] });
     expect(doc.people.groups[f.pair.id]).toEqual({ humans: [SELF] });
+    // A room line keeps its author in the copy (server/backup/team-backup.ts).
+    expect(doc.backup.groups.find((group) => group.key === f.pair.id)!.tasks[0]!.messages[0]).toMatchObject({
+      text: "A room line", sender: { name: "The operator", id: SELF },
+    });
     const text = JSON.stringify(result.document);
     expect(text).not.toContain("dana@example.test");
     expect(text).not.toContain("sk-ant-api03");

@@ -87,6 +87,12 @@ Twelve scenarios under `evals/live/scenarios/` carry a `judged.rubric`: a `good`
 
 Every run writes `evals/reports/runs/live-<stamp>.json` and `.md`: per scenario, the judge score, tokens written (answer and judge, from the usage ledger), judging time, and the two models; suite-level totals aggregate them, so two passes diff cleanly in the JSON.
 
+The suite score averages the **scored scenarios only**: a run error (a harness failure, counted separately) and a judged scenario whose judge never returned a verdict (ungraded, never 0) are counted and reported per cause, but leave the score, so two passes stay comparable when the timeout count moves. A judge turn that times out is retried like an unparseable verdict, and `judgeTimeoutMs` / `maxJudgeRetries` in the committed config tune the exchange for a slow local judge.
+
+`--passes N` runs the whole suite N times and writes a `live-<stamp>-passes.md` / `.json` summary: per scenario the mean, min, max across the scored passes, and `stable` or `change`, plus the suite score of each pass. One run of a flipping scenario proves nothing; a lot measured on it needs at least two passes.
+
+A scenario whose Primary Bot manages a team lists it under `teams`: the server refuses a `managedSections` patch naming a team it has never seen, so the live world creates each named team (`POST /api/sidebar-sections`) before patching any bot.
+
 ## Skill bench (alpha)
 
 The skill bench measures one fixture skill against its own prompts through the same scripted machinery as tier 1. Each prompt runs twice — with the skill installed as a user skill under the booted server's data dir and without it — so the contrast covers the real seams: trigger-term selection, the `<openmaus-skill>` block riding the system prompt, and the scripted follower's behavior against a no-skill baseline. It evaluates the harness, never a model.

@@ -60,8 +60,9 @@ final class CallController: ObservableObject {
     @Published private(set) var voicesError: String?
     @Published private(set) var previewing: String?
     @Published private(set) var recognizerName = ""
-    /// Who hears and speaks on this call (xAI with whose key, or Apple on
-    /// this phone when no voice provider is set up), shown on the call.
+    /// Who speaks on this call (the provider the person chose, xAI with
+    /// whose key, or Apple on this phone when no voice provider is set up),
+    /// shown on the call.
     @Published private(set) var provider: CallProvider = .apple
     /// The key the voice runs on (the status's), for the provider line.
     @Published private(set) var voiceKey: VoiceKeyInfo?
@@ -73,6 +74,7 @@ final class CallController: ObservableObject {
     var providerLabel: String {
         switch provider {
         case let .xai(via): VoiceWords.providerLine(key: voiceKey, via: via)
+        case let .source(_, name): String(localized: "Voice: \(name)")
         case .apple where appleReason != nil: String(localized: "Voice: Apple on this iPhone (xAI could not be used)")
         case .apple: String(localized: "Voice: Apple on this iPhone (no voice provider set up)")
         }
@@ -85,6 +87,7 @@ final class CallController: ObservableObject {
     @Published var voiceSettings: VoiceModeSettings {
         didSet {
             guard voiceSettings != oldValue else { return }
+            guard !readingVoiceSettings else { return }
             UserDefaults.standard.set(voiceSettings.encoded, forKey: VoiceModeSettings.storageKey)
             syncVoiceSettings()
         }
@@ -100,8 +103,20 @@ final class CallController: ObservableObject {
     private(set) var threadId = ""
     private weak var session: Session?
     private var engine: LiveCallEngine?
-    /// Realtime speech-to-speech call (desktop RealtimeVoiceCall). Nil on demo/room.
+    /// Realtime speech-to-speech call (desktop RealtimeVoiceCall). Nil on
+    /// demo/room and on a call with a speech provider the person chose.
     private var realtime: RealtimeVoiceCall?
+    /// The server's answer this call started on: its route and its names.
+    private var voiceStatus: VoiceModeStatus?
+    /// The speech provider this call runs on; nil on the realtime voice.
+    private var source: VoiceCallRoute.Source?
+    /// The chosen voice could not take this call: said with whatever xAI says.
+    private var chosenAway: String?
+    /// The call moved to another voice: once in a call, as on the web.
+    private var changingVoice: Task<Void, Never>?
+    /// The audio session is up: the devices start as soon as they exist.
+    private var devicesWanted = false
+    private var readingVoiceSettings = false
     private var io: CallAudioIO?
     private var player: CallSpeechPlayer?
     private var realtimePlayConverter: AVAudioConverter?
@@ -194,14 +209,26 @@ final class CallController: ObservableObject {
         let demo = session.isDemo
         demoLanguage = demo ? DemoLaunch.language.rawValue : nil
 
-        // the server decides, every time (desktop VoiceModeCallButton):
-        // asked twice; a one-to-one bot call is realtime only (2026-11-02),
-        // never a silent fall to Apple's ears or text to speech
+        // the server decides, every time (desktop VoiceModeCallButton), with
+        // the choice the person made on any of their devices: asked twice.
+        // A one-to-one bot call runs on the provider they chose, else on the
+        // realtime voice (D-20261130-012), never a silent fall to Apple
         var status: VoiceModeStatus?
         var statusError: String?
-        if !demo, case let .bot(bot) = chat { (status, statusError) = await Self.askVoiceStatus(client, botId: bot.id) }
+        if !demo, case let .bot(bot) = chat {
+            await VoicePreferenceSync.reconcile(client)
+            readVoiceSettings()
+            (status, statusError) = await Self.askVoiceStatus(client, botId: bot.id, settings: storedVoiceSettings)
+        }
+        voiceStatus = status
+        chosenAway = nil
+        // the voice they chose is away and nothing takes over: it is named, not xAI
+        if !demo, !isRoom, let status, status.callRoute == nil, let away = VoiceWords.chosenUnavailable(status) {
+            unavailable = Unavailable(title: String(localized: "Voice mode unavailable"), lines: [away], keysUrl: nil)
+            return
+        }
         organization = status?.organization == true
-        if case let .bot(bot) = chat, status?.organization == true, status?.available != true {
+        if case let .bot(bot) = chat, status?.organization == true, status?.callRoute == nil, status?.available != true {
             unavailable = Self.refusal(status?.refusal, botName: bot.name)
             return
         }
@@ -218,26 +245,32 @@ final class CallController: ObservableObject {
         // bot call without realtime: refuse with the same words as desktop
         // voiceMode.realtimeNeeded (never Apple/TTS to pretend)
         if CallStartGate.mustRefuse(status: status, demo: demo, room: isRoom) {
-            var lines = [String(localized: "A call runs on the realtime voice, never text to speech. Add or fix the xAI key in Settings > Providers.")]
-            if let statusError {
-                lines.append(String(localized: "The server could not say whether xAI voice is available (\(statusError))."))
-            } else if let refusal = status?.refusal {
-                lines.append(contentsOf: VoiceWords.refusalLines(cause: refusal.cause, admin: refusal.admin == true))
+            // an organization's refusal returned above: the key to fix here
+            // is the computer's own, so name that one place only (#10205)
+            let line = if let statusError {
+                String(localized: "The server could not say whether xAI voice is available (\(statusError)).")
+            } else {
+                String(localized: "A call runs on the realtime voice, never text to speech. Add or fix the xAI key in Settings > Providers on your computer.")
             }
             unavailable = Unavailable(
                 title: String(localized: "Calls need a realtime voice"),
-                lines: lines,
+                lines: [line],
                 keysUrl: status?.refusal?.keysUrl.flatMap(URL.init(string:))
             )
             return
         }
-        voiceModeAvailable = status?.available == true
+        voiceModeAvailable = status?.callRoute != nil
         provider = CallProvider.choose(voiceMode: status, room: isRoom, demo: demo)
         let config = demo ? nil : await session.configStatus()
-        if organization { await seedVoiceSettings(client) }
         let useRealtime = CallStartGate.realtimeReady(status: status, demo: demo, room: isRoom)
 
         prepareCall(chat, session: session, isRoom: isRoom)
+        source = demo || isRoom ? nil : status?.callRoute?.source
+        // the realtime voice runs in place of the one they chose: said, never silent
+        if useRealtime, let away = VoiceWords.chosenUnavailable(status) {
+            chosenAway = away
+            notice = String(localized: "\(away) This call runs on xAI.")
+        }
         #if DEBUG
         if injecting { CallDebug.shared.reset() }
         #endif
@@ -330,15 +363,20 @@ final class CallController: ObservableObject {
         callId = "call-" + UUID().uuidString.lowercased()
         noteCallClockRunning()
         devicesStarted = false
+        devicesWanted = false
+        changingVoice?.cancel()
+        changingVoice = nil
+        source = nil
         lastBusy = nil
         members = []
         if case let .room(room) = chat { members = room.memberIds.compactMap { session.state.bot($0) } }
         conversation = CallConversation(existing: session.visibleTranscript(forThread: threadId), room: isRoom)
     }
 
-    /// One-to-one bot call on `/voice/realtime` (never STT + chat + TTS).
+    /// One-to-one bot call on `/voice/realtime`: xAI's voice, so xAI's slot of
+    /// the person's voices, whatever provider speaks elsewhere.
     private func startRealtime(bot: Bot, chat: Chat, client: CompanionClient) async {
-        let settings = callVoiceSettings.forBot(bot.id)
+        let settings = callVoiceSettings.speaking(as: "xai", botId: bot.id)
         let locale = Locale.current.identifier.replacingOccurrences(of: "_", with: "-")
         let call = RealtimeVoiceCall(
             openSocket: {
@@ -366,6 +404,9 @@ final class CallController: ObservableObject {
             onState: { [weak self, weak call] next in
                 guard let self, let call, self.realtime === call else { return }
                 self.state = next
+                #if DEBUG
+                if self.devicesStarted { CallDebug.shared.phaseChanged(next.phase) }
+                #endif
                 self.endDroppedCallInCar()
             },
             onTranscript: { [weak self] line in
@@ -375,18 +416,32 @@ final class CallController: ObservableObject {
             },
             onNote: { [weak self, weak call] text, key in
                 guard let self, let call, self.realtime === call else { return }
+                var text = text
+                // xAI only stood in for the voice they chose: that one is
+                // named with what to do, never xAI's own account (#10208)
+                if key != "voice", let away = self.chosenAway { text = String(localized: "\(away) xAI could not take the call either.") }
                 self.note = text
                 self.notice = text
                 // "voice" is a remark during the call; anything else is why it ends
                 if key != "voice" { self.endReason = text }
             },
-            onKeyOutcome: { [weak self] outcome in self?.noteKeyOutcome(outcome) },
+            onKeyOutcome: { [weak self] outcome in
+                // the realtime voice took the call: what ends it later is its own
+                self?.chosenAway = nil
+                self?.noteKeyOutcome(outcome, speaks: true)
+            },
             onPlay: { [weak self] pcm in self?.playRealtime(pcm) },
             onClear: { [weak self] in self?.clearRealtimePlayback() },
             onEnded: { [weak self, weak call] _ in
                 guard let self, let call, self.realtime === call else { return }
                 self.end()
                 self.tellCarWhyTheCallEnded()
+            },
+            onBackup: { [weak self, weak call] in
+                guard let self, let call, self.realtime === call, let backup = self.voiceStatus?.callRoute?.backup else { return false }
+                let name = VoiceWords.providerName(backup.tts, in: self.voiceStatus)
+                self.changeVoice(to: backup, saying: String(localized: "xAI could not take this call. It goes on with \(name)."), chat: chat, client: client)
+                return true
             }
         ))
         io.onFrame = { [weak call] frame in
@@ -397,6 +452,7 @@ final class CallController: ObservableObject {
         self.player = nil
         self.engine = nil
         self.recognizer = nil
+        if state.muted { call.setMuted(true) }
         recognizerName = "realtime"
         VoiceNoteCenter.shared.beginInputOwnership(.call)
         observeAudioSession()
@@ -411,25 +467,100 @@ final class CallController: ObservableObject {
         _ = await client.voiceCallStart(botId: bot.id, callId: callId, threadId: threadId, language: voiceSettings.language)
     }
 
-    /// Demo and room only: local recognition + spoken answers (never a bot call).
+    /// The call goes on over another voice: the realtime one when the chosen
+    /// source went away (`to` nil), or the person's backup when the realtime
+    /// voice refused it. The thread, the clock, CallKit and the call's id stay.
+    private func changeVoice(to next: VoiceCallRoute.Source?, saying line: String, chat: Chat, client: CompanionClient) {
+        guard changingVoice == nil, case let .bot(bot) = chat, target?.id == chat.id else { return }
+        let muted = state.muted
+        let held = state.phase == .held
+        // the old voice stops without ending the call it was part of
+        engine?.events = LiveCallEngine.Events()
+        engine?.end()
+        realtime?.setCallbacks(RealtimeCallCallbacks())
+        realtime?.hangUp()
+        engine = nil
+        realtime = nil
+        realtimePlayConverter = nil
+        player = nil
+        recognizer = nil
+        stateSink = nil
+        callAlive?.invalidate()
+        callAlive = nil
+        progressTick?.invalidate()
+        progressTick = nil
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+        observers = []
+        #if DEBUG
+        CallDebug.shared.stopFeeding()
+        #endif
+        io?.stop()
+        io = nil
+        devicesStarted = false
+        heard = ""
+        caption = ""
+        note = nil
+        state = CallState(phase: .connecting, muted: muted, duplex: true)
+        source = next
+        provider = CallProvider.speaking(next?.tts ?? "xai", status: voiceStatus)
+        changingVoice = Task { @MainActor [weak self] in
+            guard let self else { return }
+            if next == nil {
+                await self.startRealtime(bot: bot, chat: chat, client: client)
+            } else {
+                await self.startCascade(chat: chat, client: client, status: self.voiceStatus, config: nil, demo: false, isRoom: false)
+            }
+            guard !Task.isCancelled, self.target?.id == chat.id, self.state.phase != .ended else { return }
+            self.notice = line
+            self.voiceNotice = nil
+            if self.devicesWanted { self.activateDevices() }
+            if muted { self.setMuted(true) }
+            if held { self.hold() }
+        }
+    }
+
+    /// A sentence could not be spoken, or a turn could not be heard, by the
+    /// call's own source. True when the call dealt with it: it goes on over
+    /// the realtime voice, or the source is named (the web's LiveCall).
+    private func sourceFailed(_ error: Error, hearing: Bool, chat: Chat, client: CompanionClient) -> Bool {
+        guard let source else { return false }
+        let own = !hearing || VoiceModeSettings.isCatalogVoiceProvider(source.stt)
+        guard own, unreachableVoiceFailure(error) else { return false }
+        let line = VoiceWords.chosenUnavailable(hearing ? source.stt : source.tts, in: voiceStatus)
+        guard source.canFallback == true else {
+            notice = line
+            voiceNotice = line
+            return true
+        }
+        chosenAway = line
+        changeVoice(to: nil, saying: String(localized: "\(line) This call runs on xAI."), chat: chat, client: client)
+        return true
+    }
+
+    /// Demo and room: recognition on this phone and spoken answers. A bot
+    /// call on a provider the person chose: that provider hears and speaks
+    /// through the server, and the bot's own turn writes every reply.
     private func startCascade(chat: Chat, client: CompanionClient, status: VoiceModeStatus?, config: ConfigStatus?, demo: Bool, isRoom: Bool) async {
         let recognizer = CallRecognizer()
         recognizer.onPartial = { [weak self] text in
             self?.heard = text
             self?.engine?.partial(text)
         }
+        var scripted = false
         #if DEBUG
-        if injecting { recognizer.useScript { CallDebug.shared.currentScript } }
+        scripted = injecting && !(CallDebug.serverEars && source != nil)
+        if scripted { recognizer.useScript { CallDebug.shared.currentScript } }
         #endif
-        if !injecting {
+        if !scripted {
             let upload: (([Float]) async throws -> String)? = voiceModeAvailable && !isRoom ? { [weak self] samples in
                 guard let self, case let .bot(bot)? = self.target else { return "" }
-                let heard = try await client.voiceModeTranscription(botId: bot.id, wav: CallWav.encode(samples), language: self.voiceSettings.language, threadId: self.threadId)
-                self.noteKeyOutcome(heard.key)
+                let heard = try await client.voiceModeTranscription(botId: bot.id, wav: CallWav.encode(samples), language: self.voiceSettings.language, threadId: self.threadId, stt: self.source?.stt)
+                self.noteKeyOutcome(heard.key, speaks: false)
                 return heard.text
             } : nil
             recognizer.onUploadFailed = { [weak self] error in
                 guard let self, self.target != nil else { return }
+                if let error, self.sourceFailed(error, hearing: true, chat: chat, client: client) { return }
                 if let failure = error as? VoiceFailure {
                     self.notice = VoiceWords.line(failure)
                     self.voiceNotice = self.notice
@@ -452,9 +583,11 @@ final class CallController: ObservableObject {
 
         let io = CallAudioIO()
         let botVoice: String? = if case let .bot(bot) = chat { bot.voice } else { nil }
-        let route: (CallSpeaker?) -> [CallVoiceSource] = { speaker in
+        let route: (CallSpeaker?) -> [CallVoiceSource] = { [weak self] speaker in
             if demo { return [.device] }
-            // room / legacy path: never invent Apple for a bot that should be realtime
+            // every sentence stays on the call's own provider
+            if let source = self?.source { return [.chosen(provider: source.tts)] }
+            // room / legacy path: never invent Apple for a bot
             return CallVoiceSource.route(
                 voiceMode: isRoom ? nil : status,
                 config: config,
@@ -494,7 +627,7 @@ final class CallController: ObservableObject {
             self?.speakingMemberId = nil
         }
         player.onError = { [weak self] error in
-            guard let self else { return }
+            guard let self, self.source == nil || !unreachableVoiceFailure(error) else { return }
             if let failure = error as? VoiceFailure {
                 self.notice = VoiceWords.line(failure)
             } else if case let APIError.status(_, message) = error, let message, !message.isEmpty {
@@ -570,8 +703,9 @@ final class CallController: ObservableObject {
             routes: route,
             settings: { [weak self] in
                 guard let self else { return .default }
-                // the voice of this bot's provider (the person's choice for it)
+                // the voice of the call's provider (the person's choice for this bot)
                 var settings = self.callVoiceSettings.forBot(botId)
+                if let source = self.source, let botId { settings = self.callVoiceSettings.speaking(as: source.tts, botId: botId) }
                 if let preview = self.previewVoice { settings.voice = preview }
                 return settings
             }
@@ -580,6 +714,7 @@ final class CallController: ObservableObject {
         // busy) and about which key: VoiceWords, never a secret
         routed.onFailure = { [weak self] error in
             guard let self, self.target != nil else { return }
+            if self.sourceFailed(error, hearing: false, chat: chat, client: client) { return }
             if let failure = error as? VoiceFailure {
                 self.notice = VoiceWords.line(failure)
                 self.voiceNotice = self.notice
@@ -589,11 +724,12 @@ final class CallController: ObservableObject {
             }
         }
         // the voice went on over another key: said once, never a silent switch
-        routed.onKeyOutcome = { [weak self] outcome in self?.noteKeyOutcome(outcome) }
+        routed.onKeyOutcome = { [weak self] outcome in self?.noteKeyOutcome(outcome, speaks: true) }
         return routed
     }
 
     private func activateDevices() {
+        devicesWanted = target != nil
         guard let io, !devicesStarted, target != nil else { return }
         devicesStarted = true
         do {
@@ -613,6 +749,7 @@ final class CallController: ObservableObject {
         callKit?.connected()
         #if DEBUG
         if injecting { CallDebug.shared.startFeeding(io) }
+        if let realtime { CallDebug.shared.phaseChanged(realtime.state.phase) }
         #endif
         if let session, engine != nil { observe(session.state) }
     }
@@ -664,6 +801,8 @@ final class CallController: ObservableObject {
         progressTick?.invalidate()
         progressTick = nil
         callAlive = nil
+        changingVoice?.cancel()
+        changingVoice = nil
         callEnd?()
         callEnd = nil
         engine?.end()
@@ -692,6 +831,7 @@ final class CallController: ObservableObject {
         realtimePlayConverter = nil
         player = nil
         recognizer = nil
+        source = nil
         self.io = nil
         target = nil
         state = CallState(phase: .ended)
@@ -807,6 +947,12 @@ final class CallController: ObservableObject {
 
     func retry() {
         note = nil
+        // the voice ended the call: "Try again" calls again
+        if state.phase == .ended, let chat = target, let session {
+            end()
+            Task { await start(chat, session: session) }
+            return
+        }
         guard let io, !io.running else { return }
         devicesStarted = false
         activateDevices()
@@ -822,7 +968,7 @@ final class CallController: ObservableObject {
     func loadVoices() {
         guard voices == nil, voiceModeAvailable, case let .bot(bot)? = target, let client = session?.callClient else { return }
         Task {
-            do { voices = try await client.voiceModeVoices(botId: bot.id, provider: voiceSettings.ttsChoice(botId: bot.id)) }
+            do { voices = try await client.voiceModeVoices(botId: bot.id, provider: source?.tts ?? voiceSettings.ttsChoice(botId: bot.id)) }
             catch { voicesError = error.localizedDescription }
         }
     }
@@ -1081,7 +1227,7 @@ final class CallController: ObservableObject {
         case .still:
             return words("Still on it.", "Still on it.") { String(localized: "Still on it.", bundle: $0, locale: locale) }
         case let .steps(count):
-            return words("%lld steps done, I'm still going.", count == 1 ? "1 step done, I'm still going." : "\(count) steps done, I'm still going.") {
+            return words("%lld steps done, I'm still going.", count == 1 ? String(localized: "1 step done, I'm still going.") : String(localized: "\(count) steps done, I'm still going.")) {
                 String(localized: "\(count) steps done, I'm still going.", bundle: $0, locale: locale)
             }
         }
@@ -1211,6 +1357,10 @@ final class CallController: ObservableObject {
             return String(localized: "A skill is enabled once you have read it, after the drive. You can say no now to deny it.")
         case .skillReview:
             return String(localized: "Open this chat to review the complete skill before enabling it. You can say no now to deny it.")
+        case .requestReview where CarRoute.isDriving:
+            return String(localized: "This one is confirmed once you have read it, after the drive. You can say no now to cancel it.")
+        case .requestReview:
+            return String(localized: "Open this chat to read the whole request before you confirm it. You can say no now to cancel it.")
         case .approvalFailed:
             return String(localized: "I couldn't save that decision. Please try again.")
         }
@@ -1280,23 +1430,25 @@ final class CallController: ObservableObject {
         })
     }
 
-    // MARK: - Settings that travel (organization servers)
+    // MARK: - Settings that travel (VoicePreferenceSync)
 
-    private func seedVoiceSettings(_ client: CompanionClient) async {
-        guard UserDefaults.standard.string(forKey: VoiceModeSettings.storageKey) == nil,
-              let preferences = try? await client.preferences(),
-              let raw = preferences.preferences[VoiceModeSettings.storageKey] else { return }
-        voiceSettings = VoiceModeSettings.decode(raw)
+    /// The stored choice, nil when this phone holds none.
+    private var storedVoiceSettings: VoiceModeSettings? {
+        guard let raw = UserDefaults.standard.string(forKey: VoiceModeSettings.storageKey), !raw.isEmpty else { return nil }
+        return VoiceModeSettings.decode(raw)
+    }
+
+    /// The settings pages and the sync write the store, not this object: a
+    /// call reads what is there now.
+    private func readVoiceSettings() {
+        readingVoiceSettings = true
+        voiceSettings = storedVoiceSettings ?? .default
+        readingVoiceSettings = false
     }
 
     private func syncVoiceSettings() {
-        guard organization, let client = session?.callClient else { return }
-        let encoded = voiceSettings.encoded
-        Task {
-            guard var preferences = try? await client.preferences().preferences else { return }
-            preferences[VoiceModeSettings.storageKey] = encoded
-            _ = try? await client.putPreferences(preferences)
-        }
+        guard target != nil, session?.isDemo != true, let client = session?.callClient else { return }
+        Task { await VoicePreferenceSync.reconcile(client) }
     }
 
     private func roomOnOrganization(session: Session, client: CompanionClient) async -> Bool {
@@ -1305,16 +1457,17 @@ final class CallController: ObservableObject {
     }
 
     private static func refusal(_ refusal: VoiceModeRefusal?, botName: String) -> Unavailable {
-        let lines = VoiceWords.refusalLines(cause: refusal?.cause ?? "no_credentials", admin: refusal?.admin == true)
+        // one place to go, the person's own key, with the button that opens it
+        let lines = VoiceWords.refusalLines(cause: refusal?.cause ?? "no_credentials", admin: false)
         return Unavailable(title: String(localized: "Voice mode unavailable"), lines: lines, keysUrl: refusal?.keysUrl.flatMap(URL.init(string:)))
     }
 
     /// The server's answer about voice mode, asked twice (a blip is not a
     /// reason to fall to Apple's ears), else why it could not answer.
-    static func askVoiceStatus(_ client: CompanionClient, botId: String) async -> (VoiceModeStatus?, String?) {
+    static func askVoiceStatus(_ client: CompanionClient, botId: String, settings: VoiceModeSettings? = nil) async -> (VoiceModeStatus?, String?) {
         var reason: String?
         for attempt in 0..<2 {
-            do { return (try await client.voiceModeStatus(botId: botId), nil) } catch {
+            do { return (try await client.voiceModeStatus(botId: botId, settings: settings), nil) } catch {
                 reason = error.localizedDescription
                 if attempt == 0 { try? await Task.sleep(nanoseconds: 300_000_000) }
             }
@@ -1322,11 +1475,16 @@ final class CallController: ObservableObject {
         return (nil, reason)
     }
 
-    /// Which key served a request: the provider line follows, and a key
-    /// refused on the way is said once.
-    private func noteKeyOutcome(_ outcome: VoiceKeyOutcome) {
+    /// Which key served a request, and a key refused on the way, said once.
+    /// The provider line follows who `speaks`, not who hears: a hosted voice
+    /// that gave way to another provider of the person's is named as it is.
+    private func noteKeyOutcome(_ outcome: VoiceKeyOutcome, speaks: Bool) {
         guard target != nil else { return }
-        if let used = outcome.used, used != voiceKey { voiceKey = used }
+        if speaks, let used = outcome.used {
+            if used != voiceKey { voiceKey = used }
+            let now = CallProvider.speaking(used.provider ?? "xai", status: voiceStatus)
+            if source != nil, now != provider { provider = now }
+        }
         if let line = outcome.fallbackLine, line != keyFallbackSaid {
             keyFallbackSaid = line
             notice = line

@@ -53,14 +53,15 @@ struct DesktopNewBotDefaults: View {
                                  identifier: "bot-models-defaults") {
                 HStack(spacing: 16) {
                     VStack(alignment: .leading, spacing: 0) {
-                        DesktopText(Text("Defaults for new bots"))
-                        if let effort = config?.newBots?.effort, !effort.isEmpty {
-                            DesktopText(verbatim: DesktopGeneralSettings.effortLabel(effort), size: 12, line: 16, color: \.inkSecondary).lineLimit(1)
-                        }
+                        // the card's own title already says "Defaults for new bots"
+                        DesktopText(Text("Effort for new bots"))
+                        DesktopText(verbatim: config?.newBots?.effort.flatMap { $0.isEmpty ? nil : DesktopGeneralSettings.effortLabel($0) } ?? AppStrings.localized("Provider default"),
+                                    size: 12, line: 16, color: \.inkSecondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Button("Share as preset…") { sharing = true }
                         .buttonStyle(DesktopButtonStyle(kind: .ghost))
+                        .fixedSize()
                         .popover(isPresented: $sharing) {
                             DesktopText("Presets are shared from Sagax on your computer.", size: 12, line: 17, color: \.inkSecondary)
                                 .frame(width: 232, alignment: .leading)
@@ -117,6 +118,11 @@ struct DesktopBotModelsTable: View {
     @State private var instances: [Instance] = []
     @State private var editing: Bot?
     @State private var selected: Set<String> = []
+    /// The card is narrower than the five columns' minimums (a portrait
+    /// iPad): the stacked rows of the phone, nothing shortened.
+    @State private var narrow = false
+    private var stacks: Bool { sizeClass == .compact || narrow }
+    private static let gridMinWidth: CGFloat = minimums.reduce(0, +) + CGFloat(columns.count) * 10 + 20 + 24
 
     private static let columns: [CGFloat] = [0.9, 1.8, 0.8, 0.9, 0.8]
     /// `ROW_GRID`'s minimums: minmax(6rem, …), minmax(10rem, …), 6rem, 6.5rem, 5.5rem.
@@ -147,7 +153,7 @@ struct DesktopBotModelsTable: View {
             } else {
                 VStack(alignment: .leading, spacing: 0) {
                     // stacked rows name their controls themselves: no header row
-                    if sizeClass != .compact {
+                    if !stacks {
                         grid([
                             AnyView(column(Text("Bot"))), AnyView(column(Text("Model")).padding(.leading, 8)),
                             AnyView(column(Text("Effort")).padding(.leading, 8)), AnyView(column(Text("Account")).padding(.leading, 8)),
@@ -176,6 +182,7 @@ struct DesktopBotModelsTable: View {
                 }
             }
         }
+        .onGeometryChange(for: Bool.self) { $0.size.width < Self.gridMinWidth } action: { narrow = $0 }
         .task { instances = await DesktopModelCatalog.shared.instances(session) }
         .popover(item: $editing) { bot in
             ModelMenuSheet(bot: bot, close: { editing = nil })
@@ -259,7 +266,7 @@ struct DesktopBotModelsTable: View {
             if selected.contains(bot.id) { selected.remove(bot.id) } else { selected.insert(bot.id) }
         }
         return Group {
-            if sizeClass == .compact {
+            if stacks {
                 // the name on top, then the controls, each under its column's name
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 10) {
@@ -433,6 +440,7 @@ struct DesktopVoiceSettings: View {
             .task(id: model.loaded) {
                 serverURL = model.config?.tts?.baseUrl ?? ""
                 serverModel = model.config?.tts?.model ?? ""
+                if let client = session.settingsClient { await VoicePreferenceSync.reconcile(client) }
                 seedInstalledVoice()
                 await loadStatus()
             }
@@ -543,6 +551,8 @@ struct DesktopVoiceSettings: View {
             statusFailed = error.localizedDescription
         }
         await loadVoices()
+        // a provider picked here follows the person to their computer
+        await VoicePreferenceSync.reconcile(client)
     }
 
     private func loadVoices() async {

@@ -284,7 +284,7 @@ struct FormRowContent: View {
             openPreviewPicker()
             #endif
         }
-        .sheet(item: $pickerTarget) { target in
+        .themedSheet(item: $pickerTarget) { target in
             FormPickerSheet(
                 colors: colors, title: question.question,
                 component: target.component, initial: target.initial,
@@ -500,7 +500,7 @@ struct FormRowContent: View {
                         if on {
                             Image(systemName: "checkmark")
                                 .font(.system(size: 11 * scale, weight: .bold))
-                                .foregroundStyle(.green)
+                                .foregroundStyle(Theme.success)
                         }
                         Text(optionLabel(question, option))
                             .font(colors.font(13.5))
@@ -954,7 +954,7 @@ struct FormWizardChips: View {
                 if done {
                     Image(systemName: "checkmark")
                         .font(.system(size: 11 * scale, weight: .bold))
-                        .foregroundStyle(.green)
+                        .foregroundStyle(Theme.success)
                 }
                 Text(label)
                     .font(colors.font(12.5, .medium))

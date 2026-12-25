@@ -54,6 +54,31 @@ describe("Accessibility rows under the Dots theme", () => {
     expect(row("textSize").querySelector("[data-text-size-value]")?.getAttribute("data-text-size-value")).toBe("default");
   });
 
+  it("keeps the minus and plus glyphs full size under the settings pill padding", async () => {
+    const style = document.createElement("style");
+    style.textContent = "[data-settings-window] [data-settings-surface] .ui-button { height: 32px; padding-inline: 14px; }";
+    document.head.append(style);
+    const frame = document.createElement("div");
+    frame.setAttribute("data-settings-window", "");
+    const surface = document.createElement("div");
+    surface.setAttribute("data-settings-surface", "");
+    frame.append(surface);
+    surface.append(container);
+    document.body.append(frame);
+    wear("dots-dark");
+    act(() => root.render(createElement(AccessibilityGroup)));
+    await flush();
+    for (const name of ["smaller", "larger"]) {
+      const button = step(name);
+      const glyph = button.querySelector("svg");
+      expect(Number.parseFloat(getComputedStyle(button).paddingInline), name).toBe(0);
+      expect(Number.parseFloat(getComputedStyle(glyph!).width), name).toBe(14);
+      expect(Number.parseFloat(getComputedStyle(glyph!).height), name).toBe(14);
+    }
+    expect(Number.parseFloat(getComputedStyle(step("reset")).paddingInline)).toBe(14);
+    style.remove();
+  });
+
   it("names the contrast System, Medium or Increased", async () => {
     wear("dots-dark");
     act(() => root.render(createElement(AccessibilityGroup)));

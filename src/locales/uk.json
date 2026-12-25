@@ -2081,6 +2081,8 @@
   "approval.rule.added": "Додано до ваших правил дозволів",
   "approval.rule.edit": "Редагувати правило",
   "approval.details.viewFull": "Переглянути повний запит",
+  "approval.review.open": "Переглянути запит",
+  "approval.review.continue": "Читати далі",
   "approval.details.hideFull": "Сховати повний запит",
   "attach.imageUnavailable": "Зображення недоступне",
   "attach.imageOutsideWorkspace": "Це зображення поза робочою папкою цього чату, тому його не можна показати тут",
@@ -2442,5 +2444,16 @@
   "knowledge.document.bytes": "{bytes} з {maxBytes}",
   "knowledge.document.lines": "Рядки: {lines} з {maxLines}",
   "needsYou.failed": "Бот повідомив, що робота завершилася невдачею.",
-  "needsYou.partial": "Бот повідомив, що виконано лише частину роботи."
+  "needsYou.partial": "Бот повідомив, що виконано лише частину роботи.",
+  "approval.ruleCard.titleAdd": "Додати це правило схвалення?",
+  "approval.ruleCard.titleChange": "Змінити це правило схвалення?",
+  "approval.ruleCard.titleRemove": "Вилучити це правило схвалення?",
+  "approval.ruleCard.everyBot": "кожен ваш бот",
+  "approval.ruleCard.why": "Чому: {reason}",
+  "approval.ruleCard.was": "Раніше: коли {scope} хоче: {sentence}",
+  "approval.ruleCard.when": "Коли {scope} хоче: {sentence}",
+  "approval.ruleCard.itShould": "Має: {behavior}",
+  "approval.ruleCard.confirmSave": "Підтвердження збереже це правило для вас. Правилам організації «Спочатку питати» і «Відмовити» продовжує мати пріоритет.",
+  "approval.ruleCard.confirmRemove": "Підтвердження вилучить це правило. Правилам організації «Спочатку питати» і «Відмовити» продовжує діяти.",
+  "approval.ruleCard.now": "Тепер: коли {scope} хоче: {sentence}"
 }

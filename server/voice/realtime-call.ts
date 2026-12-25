@@ -93,6 +93,12 @@ export type RealtimeWorkResult =
   | { kind: "failed"; reason: string; request?: string }
   | { kind: "timeout"; request?: string };
 
+/** How a spoken decision was taken; `notice` is said once, in the bot's voice. */
+export interface RealtimeCardAnswer {
+  ok: boolean;
+  notice?: string;
+}
+
 export interface RealtimeBridgeDeps {
   /** Opens the upstream realtime session with the key (Authorization header). */
   openUpstream(): RealtimeSocket;
@@ -105,7 +111,7 @@ export interface RealtimeBridgeDeps {
    * ends the wait (the call hung up), never the bot's turn. */
   work(request: string, signal: AbortSignal): Promise<RealtimeWorkResult>;
   /** The person's decision on a card (allow once or deny). */
-  respond(requestId: string, behavior: "allow" | "deny"): Promise<boolean>;
+  respond(requestId: string, behavior: "allow" | "deny"): Promise<boolean | RealtimeCardAnswer>;
   /** A check of the line's own before a request reaches the bot (a phone
    * line asks its own before each one). `run` false keeps the request from
    * the bot; `say` is said in either case, word for word. Absent: every
@@ -149,7 +155,7 @@ export class RealtimeCallBridge {
   private card: Extract<RealtimeWorkResult, { kind: "card" }> | null = null;
   /** A card whose prompt has been queued but not heard yet. Consent stays off until its audio starts, and a barge-in drops it. */
   private unarmedCard: { result: Extract<RealtimeWorkResult, { kind: "card" }>; utterance: number } | null = null;
-  private pendingSpeech: { text: string; utterance: number } | null = null;
+  private pendingSpeech: { text: string; utterance: number; notice?: true } | null = null;
   private endAfterSpeech = false;
   private endTimer: ReturnType<typeof setTimeout> | undefined;
   private speechStoppedAt: number | null = null;
@@ -512,7 +518,12 @@ export class RealtimeCallBridge {
     this.stats.approvals++;
     // Start listening before accepting, since the engine can settle immediately.
     const continuation = decision === "allow" ? card.next() : null;
-    const ok = await this.deps.respond(card.card.requestId, decision);
+    const answered = await this.deps.respond(card.card.requestId, decision);
+    const { ok, notice } = typeof answered === "boolean" ? { ok: answered, notice: undefined } : answered;
+    if (ok && notice) {
+      this.say(notice);
+      if (this.pendingSpeech) this.pendingSpeech.notice = true;
+    }
     if (!ok) return { kind: "failed", reason: "permission" };
     return continuation ? await continuation : { kind: "answer", text: this.deps.language === "fr" ? "C’est annulé." : "Cancelled." };
   }
@@ -536,6 +547,8 @@ export class RealtimeCallBridge {
         break;
     }
     if (!text) return;
+    // a notice still waiting to be said goes first, never lost under the answer
+    if (this.pendingSpeech?.notice) text = `${this.pendingSpeech.text} ${text}`;
     this.pendingSpeech = { text: text.slice(0, MAX_OUTPUT_CHARS), utterance };
     this.speakPending();
   }

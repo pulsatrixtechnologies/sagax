@@ -17,6 +17,8 @@ export type BotTaskResult =
 export type BotTaskActor = BotTaskEvent["by"];
 
 export interface BotTaskStore {
+  /** Account deletion: the tasks this person owns, on every bot. */
+  forgetPerson(ownerId: string): void;
   list(botId: string): BotTask[];
   add(botId: string, input: unknown, ownerId?: string, threadId?: string, by?: BotTaskActor): BotTaskResult;
   /** Which moves each side may make is the routes' rule (BOT_TOOL_TASK_ACTIONS). */
@@ -143,6 +145,14 @@ export function createBotTaskStore(options: { file: string; now?: () => number; 
       save();
       changed(botId, task.ownerId);
       return { ok: true, task };
+    },
+    forgetPerson(ownerId) {
+      const who = ownerId.trim().toLowerCase();
+      const bots = new Set<string>();
+      for (const [id, task] of tasks) if (task.ownerId?.trim().toLowerCase() === who) { tasks.delete(id); bots.add(task.botId); }
+      if (!bots.size) return;
+      save();
+      for (const botId of bots) changed(botId, undefined);
     },
     removeBot(botId) {
       let n = 0;

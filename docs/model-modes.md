@@ -14,15 +14,13 @@ dropped, the model kept), and an app that still sends `mode: "build"` gets
 Auto without an error (`RETIRED_MODEL_MODE`, `shared/model-mode.ts`).
 
 ```
-( + )  Message <bot>                 [ * Expert · High ^ ]  ( mic v )
-                                               [ o 42%  |  o 89% ]
+( + )  Message <bot>            [ * Expert · High ^ ]  ( o )  ( mic v )
 ```
 
 - The message box holds the +, the field, the model chip and one voice
   button, the chip just before the voice button (owner 2026-11-26,
-  M-20261126-104, #5408; `Composer.tsx-parts/ComposerActionBar.tsx`). Under
-  the box, a quiet row in small text keeps the context and usage meter, at
-  the right (`Composer.tsx-parts/ComposerUnderRow.tsx`).
+  M-20261126-104, #5408; `Composer.tsx-parts/ComposerActionBar.tsx`). The
+  context's ring and the plan's (below) sit after the chip.
 - The chip reads the icon of the mode, the mode, then the effort ("Expert ·
   High"), or the model the person picked by hand (Custom's icon). Its menu,
   280 px wide (M-20261126-104, M-20261126-103): Auto, Fast, Expert,
@@ -33,67 +31,116 @@ Auto without an error (`RETIRED_MODEL_MODE`, `shared/model-mode.ts`).
   `shared/mode-menu.ts` is unchanged and still names it (the console's copy is
   byte-identical); Sagax's own list is `MODEL_MODES` (`shared/model-mode.ts`),
   which the desktop draws as `CHAT_BAR_MODES` (`src/lib/model-mode.ts`).
-- The usage pill (`src/components/ComposerMeter.tsx`; the pill itself
-  `src/components/UsagePill.tsx`, reusable outside the chat bar; rules
-  `src/lib/usage-pill.ts`, the context measure `src/lib/composer-meter.ts`)
-  replaces the limit dot in the chat bar (M-20261126-095, M-20261126-096,
-  M-20261126-099, #5406): a small shape of three measures and a named
-  percentage always in sight, narrow window or not. The week and the short
-  session are a sum of every account that can serve the bot, never the
-  serving account alone. The pill renders no verdict of its own (#5421): who
-  can serve is the usage-limit takeover's pool (`serves` of GET
-  `/api/bots/<id>/auto-model`, `limitServingPool` in
-  `server/usage/limit-failover.ts`; with `SAGAX_LIMIT_FAILOVER=0` a model
-  chosen by hand is served by its own engine alone, and a sign-in refusal
-  on it shows the reconnect line instead of moving to another account
-  (D-20261206-037); Auto keeps its pool),
-  whether an account refuses work is the limit report's `blocked` (GET
-  `/api/limit-resets`: a full window that Claude's Extra Usage still serves
-  is not blocked, a refusal's hold is), and the windows come from the plan
-  report; an older server names no pool and the serving provider's accounts
-  answer. The pool is read when the chat bar mounts and again when the detail
-  opens, the last answer kept on screen meanwhile and when a read fails
-  (`useAutoModelStatus`'s `open`); until a first answer, nothing is called
-  blocked. Each window's sum is the mean of the accounts that have it; a
-  blocked account counts as full in every window it has; an account with no
-  5-hour limit (Codex) is out of that window's sum; an engine with no window
-  (a local model, a key) is in no sum. The plan's size is not weighed: the
-  plan report names none. The third measure is the share of the model's
-  window the conversation uses. The text names the fuller of the windows a
-  free account still has ("wk 44%", "5h 20%"), adds "back <day> <hour>" only
-  when every account is blocked, and names the free engine when it is the
-  only room left ("wk 100% · Ollama free"). A sum under 100 never rounds to
-  100. A measure is quiet, warning from 75%, danger only when every account
-  is blocked. `usagePill` is the pure function a place outside the chat bar
-  reads (the three values and the text); `accountsUsage` sums every
-  signed-in account for a place that names no bot (the account menu's Usage
-  row, the menu bar). A click opens the detail
-  (`src/components/UsageAccountsDetail.tsx`), the dense table of
-  D-20261208-033: one row per account, the provider and plan over the
-  account and the reset of its fullest limit, or the alert and the return
-  time; one column per reported session duration, then Week, then Other for
-  an unnamed window; each cell a right-aligned percent over a slim bar, a
-  dash for a limit the account has no; the serving account highlighted; the
-  available count above the rows while they scroll, no fold; then the
-  context's tokens with Compact now; "Try again now" while the serving
-  engine is held; the other limit actions (Continue, Switch engine, See
-  usage) only when everything is blocked. The figures are read when the
-  detail opens and every minute while it is open. The account menu's Usage
-  draws the same detail for every connected account, including one with no
-  figure and no limit, and its row says the same sum unless an account is
-  starred. Settings > Appearance > Conversation holds the person's choices
-  (`src/lib/usage-pill-preferences.ts`): the pill in the message bar
-  (`sagax.usagePillInBar.v1`, on), its shape (`sagax.usagePillShape.v1`: bars,
-  circles, battery, dots, text; circles) and the context indicator
-  (`sagax.contextIndicator.v1`, on). No action is lost: with the pill off the
-  context keeps its own ring and the pill itself comes back while the serving
-  engine is held (its "Try again now"; the bar never shows the limit dot
-  again, M-20261125-070); with the context indicator off the detail keeps
-  Compact now, and with both off the ring comes back at 80%. The account
-  menu's Usage row names the window of the sum ("wk 44%").
-  With no plan window for the engine the pill draws from the engine's own
-  limit once it is near, with its line. The conversation's header shows no
-  token figure any more.
+- The context and the plan's limits (`src/components/ComposerMeter.tsx`, its
+  pieces in `src/components/composer-meter/`; rules `src/lib/composer-meter.ts`;
+  #10385, M-20261223-023, M-20261223-082) are two elements of the bar, in place
+  of the usage pill (#5406) and of the limit dot before it. The layout says how
+  they are drawn (`composer.meter`, `src/lib/interface-layout.ts`):
+  - `two` (Inspired by Claude): the context's ring under the box beside the
+    model, the plan's ring in a square at the start of the box, each with its
+    panel ("Context", "Plan usage limits"). Red from 90%.
+  - `one` (the others): one ring and one panel, "This conversation" then the
+    plan, while the two stand side by side. The ring shows the conversation,
+    or the plan once it presses more, and says so in words from 75% where the
+    box has room ("Conversation almost full", "Weekly 91%", "Back Sat 9 PM").
+    Moved apart, each has its own ring and panel.
+  The figure, the ring and the bar share one tone: quiet, amber from 75%, red
+  once full or refused. A panel opens over the message box, never on it.
+- The context's panel: the share, the tokens, one bar cut into parts, each
+  estimated from the sizes the server measured ("≈", to the unit), the free
+  space, the MCP servers of the last turn, when the conversation was last
+  compacted (the person's receipt, or `lastAutoCompactedAt`, the later), the
+  bot's auto-compact point (`compactAt`; "Auto" follows the server, and says
+  where it folds from `usage.context.compactAt`) and Compact now. What the
+  server does not send is absent: no part without sizes, no date, no figure
+  for "Auto".
+- The plan's list is every account that can serve the bot, in one list
+  [M-20261130-015]: the provider, the plan, the account, its star, its session
+  and its week each with its reset, its state (serves this conversation,
+  available, limit reached with its return, no limit), and "2 of 3 accounts
+  available" over them. An account whose figures are not there is listed all
+  the same, with the reason (being read, not read, none given) and no figure
+  in their place (`reading` of `UsageAccount`, `accountWords`,
+  `src/lib/usage-pill.ts`). An empty list says which of three things it is:
+  the limits are being read, they could not be read (with "Try again"), or
+  this engine reports none. When only who else can serve could not be read, the
+  list says that. The ring stands for the account that serves the
+  conversation, never a mean of several nor another account; while that one
+  refuses work and another is free, the plan's ring is full and amber (one ring
+  keeps showing the conversation, which nothing stops), and its tip and the
+  panel say who takes over. Which one is the server's pick (the person's account
+  strategy, the bot's backups, the organization's default), sent as `takeover`
+  (below): that account is named ("... takes over"). With no `takeover`, or
+  one that names the serving account or one that refuses work, they say
+  "Another account takes over", without a name: nothing is guessed. Who can serve is
+  the usage-limit takeover's pool (`serves` of GET `/api/bots/<id>/auto-model`,
+  `limitServingPool` in `server/usage/limit-failover.ts`; with
+  `SAGAX_LIMIT_FAILOVER=0` a model chosen by hand is served by its own engine
+  alone, and a sign-in refusal on it shows the reconnect line instead of moving
+  to another account (D-20261206-037); Auto keeps its pool), whether an account
+  refuses work is the limit report's `blocked` (GET `/api/limit-resets`: a full
+  window that Claude's Extra Usage still serves is not blocked, a refusal's
+  hold is), and the windows come from the plan report; an older server names no
+  pool and the serving provider's accounts answer. The pool is read when the
+  chat bar mounts and again when a panel opens, the last answer kept on screen
+  meanwhile and when a read fails (`useAutoModelStatus`'s `open`); until a
+  first answer, nothing is called blocked. With no plan window for the engine
+  the plan draws from the engine's own limit once it is near, with its line.
+  The figures are read when a panel opens and every minute while it is open.
+- The actions: "Try again now" while the serving engine is held; "Resume
+  automatically", "Switch engine" once every account is blocked; "See all"
+  opens Settings > Usage. They are in reach in every layout, whichever of the
+  two is hidden or off: with no plan ring, the plan comes back in the panel of
+  the context's ring while it stops the work, and that ring shows the stop
+  (`planStops`, `MeterScope`). Both hidden in the Customize mode, as a hidden
+  pill, stay hidden.
+- Where they stand (`src/lib/composer-meter-seats.ts`): "context" and "usage"
+  (the plan) are two ids of the message bar's zone, moved and hidden by the
+  Customize mode and by Settings > Appearance > Message bar buttons. Each
+  layout seats them when it draws the saved order, which stays as it was:
+  `editMessageBar` is the one way both places (and the appearance presets)
+  change it. What the person sees of a ring they did not touch does not change,
+  in any layout: another button moved or hidden is saved alone, and no place
+  is written for the two. One order serves the layouts with one ring and the
+  one with two, so where the new order would read differently, the zone notes
+  what was seen beside it (`ringPins`): the plan at the start of the box
+  (`planStart`), the context with the model (`contextUnder`), the two drawn as
+  one ring (`joined`). Until the person moves or hides it, the context has a
+  seat of its own in each kind of layout, before the plan with one ring and
+  beside the model with two: when a move of the plan must keep the first, it is
+  written in the order and `contextByModel` notes that the second still holds.
+  A note goes once the order says it again, with a reset, or with a move of
+  that ring. Moving one of the two writes where they then stand and leaves the
+  other where each layout showed it. Only in a layout with one ring, where the
+  two share a place, can the gesture reach the other: it may part them or join
+  them into one ring, the other keeping its seat; and with the plan above or
+  under the box, the context goes there with it while they are one ring, and
+  comes back once they are not. A bench holds this on the real message box,
+  sequence after sequence (`src/components/ComposerMeter.places.dom.test.ts`;
+  `METER_DRAW=1/1` runs its long draw). An app from before the context had a
+  place drops it from the bar as it saves: the bar it kept is marked
+  (`contextKept`), so the merge puts it back (`shared/ui-layout.ts`). A layout
+  saved for the pill, which held both, keeps its meaning: hidden, both are; moved, the ring is where the pill was;
+  above or under the box, it stays there. Settings > Appearance > Conversation
+  keeps its two switches (`src/lib/usage-pill-preferences.ts`): the plan's
+  limits (`sagax.usagePillInBar.v1`, on) and the context
+  (`sagax.contextIndicator.v1`, on). With the plan off it still comes back
+  while the serving engine is held or every account is at its limit; with the
+  context off the plan's panel keeps Compact now, and its ring comes back
+  at 80%.
+- The sum of every account (`src/lib/usage-pill.ts`, `usagePill`,
+  `accountsUsage`) stays what a place that names no bot says: the account
+  menu's Usage row ("wk 44%") and the menu bar. Each window's sum is the mean of
+  the accounts that have it; a blocked account counts as full; an account with
+  no 5-hour limit (Codex) is out of that window's sum; an engine with no window
+  is in no sum; the plan's size is not weighed. The account menu's Usage opens
+  the dense table of D-20261208-033 (`src/components/UsageAccountsDetail.tsx`):
+  one row per account, one column per session duration, then Week, then Other.
+  The panel's list and that table share the accounts, their order and their
+  words (`usageDetailLayout`, `accountWords`); only the drawing differs.
+  The conversation's header shows no token figure any more.
+- Captures of the app in every layout and state:
+  `docs/screenshots/composer-meter-10385/README.md`.
 - The voice button (`src/components/ComposerVoiceButton.tsx`,
   `src/lib/composer-voice.ts`): the mic for dictation or the waves for the
   voice conversation; a click does the mode the person used last
@@ -116,6 +163,7 @@ Auto without an error (`RETIRED_MODEL_MODE`, `shared/model-mode.ts`).
   setting.
 
 Tests: `src/components/ComposerMeter.dom.test.ts`, `src/lib/composer-meter.test.ts`,
+`src/lib/composer-meter-seats.test.ts`,
 `src/lib/usage-pill.test.ts`, `src/lib/usage-pill-preferences.test.ts`,
 `src/components/ComposerVoiceButton.dom.test.ts`, `src/lib/composer-voice.test.ts`,
 `src/components/settings/ModesSettings.dom.test.ts`,
@@ -552,3 +600,33 @@ seat that can still serve this person; no seat left reads the error once),
 Perspicax: the console's own mode menu (#4936, Perspicax #2206) stays where it
 is; it should call this engine (one implementation) rather than its own team
 (`crates/px-chat/src/turn/heavy.rs`).
+
+## Server fields for the context and plan panels (#10414)
+
+The message bar's context and plan panels (#10385) show only what the app
+receives. Three figures the server did not send are now in the answers the
+client already reads; a field a server does not send keeps today's display.
+
+- `usage.context.compactAt` (`{ tokens, percent, source }`, on the settled
+  turn's reading, `server/context/context-budget.ts`
+  `effectiveCompactPoint`): where this conversation folds, the "Auto"
+  setting's value: the bot's `compactAt`, then the server's, then the
+  engine's default, else Sagax's 80% floor, as tokens and as a share of the
+  window (0-100).
+- `WireTask.lastAutoCompactedAt` (epoch ms, derived in `toWireTask`): when
+  the conversation was last compacted without a chat row: Sagax's own fold
+  (the newest `contextSummaries` entry) or the engine's own auto-compaction
+  (the `PreCompact` hook, `server/index-leaves/ingestEngineHook.ts`), the
+  later of the two. Absent when neither happened yet.
+- `takeover` beside `serves` in `GET /api/bots/<id>/auto-model`
+  (`server/routes/bots-mutate-small.ts`): while the serving account is at
+  its limit, the engine the takeover would pick now (the same pick a
+  refused turn makes, `limitFailover.backupFor`), so a list can mark it.
+  Absent while every serving account is free, or when no engine can take
+  over.
+
+Two figures of the issue stay absent because the engines and providers
+report nothing to send: an exact per-part token breakdown (the parts remain
+byte-size estimates, `usage.context.buckets`) and a temporary limit
+multiplier or bonus on a plan. A field stays absent until the engine that
+would report it exists; nothing is guessed in its place.

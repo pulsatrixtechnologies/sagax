@@ -191,11 +191,13 @@ export function codexDisabledNativeSkillArgs(botId: string | undefined, env: Rec
 
 /** Guest confinement and per-bot native skill disables for one Codex turn. */
 export function codexTurnConfigArgs(
-  turn: Pick<SendTurnInput, "guestConfined" | "botId">,
+  turn: Pick<SendTurnInput, "guestConfined" | "asksEach" | "botId">,
   env: Record<string, string | undefined>,
 ): string[] {
   return [
     ...(turn.guestConfined ? GUEST_CONFINED_CODEX_ARGS : []),
+    // its search opens no live page the words of a text could name (it runs unasked, beside a sandbox that reads)
+    ...(turn.asksEach && !turn.guestConfined ? ["-c", 'web_search="cached"'] : []),
     ...codexDisabledNativeSkillArgs(turn.botId, env),
   ];
 }

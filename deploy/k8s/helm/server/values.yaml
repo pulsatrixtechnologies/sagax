@@ -17,6 +17,9 @@ image:
 
 domain: chat.example.invalid
 
+# How many bots the server accepts. Empty keeps 100. Quote the number.
+maxBots: ""
+
 service:
   type: ClusterIP
   httpPort: 80

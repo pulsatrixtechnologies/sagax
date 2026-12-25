@@ -24,6 +24,8 @@ export function cleanAccountName(value: unknown): string | null {
 }
 
 export interface AccountNames {
+  /** Account deletion: the names this person gave and the accounts they removed. */
+  forgetPerson(person: string): void;
   /** The person's own name for an account, if they gave one. */
   get(person: string | null | undefined, instanceId: string): string | undefined;
   /** Keeps a name ("" removes it, back to the engine's own). */
@@ -69,6 +71,21 @@ export function createAccountNames(dataDir: string): AccountNames {
     return removedData;
   };
   const names: AccountNames = {
+    forgetPerson(person) {
+      const key = personKey(person);
+      if (key in read()) {
+        const next: Stored = { ...read() };
+        delete next[key];
+        writeFileAtomic(file, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
+        data = next;
+      }
+      if (key in readRemoved()) {
+        const next = { ...readRemoved() };
+        delete next[key];
+        writeFileAtomic(removedFile, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
+        removedData = next;
+      }
+    },
     get(person, instanceId) {
       if (!person) return undefined;
       const name = read()[personKey(person)]?.[instanceId];

@@ -6,6 +6,7 @@ import { constants } from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
+import { pointAtControl, pointAtControlTool } from "./point-at-control.mjs";
 import readline from "node:readline";
 import { lentScreenArguments, lentScreenToolListing } from "./lent-screen-tools.mjs";
 import { personalSecretPaths, PROTECTED_PATH_REFUSAL as PROTECTED } from "./personal-secret-paths.mjs";
@@ -308,9 +309,22 @@ export function createSharedCua(connection, macDisplays, cursorOverlay) {
       await ready; signal.throwIfAborted();
       if (operation.action === "computer_tools") {
         const listed = await request("tools/list", {}, signal);
-        return text({ ...listed, tools: lentScreenToolListing(listed?.tools, macDisplays) });
+        const tools = lentScreenToolListing(listed?.tools, macDisplays);
+        if (macDisplays && ["move_cursor", "get_window_state"].every(name => tools.some(tool => tool.name === name))) {
+          tools.push(pointAtControlTool);
+        }
+        return text({ ...listed, tools });
       }
       if (typeof operation.tool_name !== "string" || !operation.tool_name) throw new Error("Choose a tool from computer_tools first");
+      if (macDisplays && operation.tool_name === pointAtControlTool.name) {
+        const driverCall = (name, toolArgs) => request("tools/call", { name, arguments: toolArgs }, signal);
+        return pointAtControl(operation.arguments, macDisplays, (name, toolArgs) => {
+          if (cursorOverlay && name === "move_cursor" && toolArgs?.scope !== "desktop") {
+            return cursorOverlay.trackMove(connection.socketPath, toolArgs, () => driverCall(name, toolArgs));
+          }
+          return driverCall(name, toolArgs);
+        });
+      }
       // Tool and every argument checked here, on this computer: nothing the
       // server sends reaches the driver unless a lent screen accepts it.
       const lent = lentScreenArguments(operation.tool_name, operation.arguments, macDisplays);
@@ -345,14 +359,23 @@ export async function executeSharedOperation(grant, operation, signal, cua) {
   signal.throwIfAborted();
   if (operation.action === "list_files") {
     const entries = await fs.readdir(target, { withFileTypes: true });
+    // Beside the entries, so their shape is unchanged: what a project folder
+    // that follows a bot compares without reading every file again.
+    const stats = {};
     const shown = await Promise.all(entries.slice(0, 200).map(async entry => {
       if (entry.isSymbolicLink()) return { name: entry.name, type: "blocked-link" };
       let identity;
       try { identity = await identify(path.join(target, entry.name)); } catch { /* vanished meanwhile */ }
       if (identity !== undefined && protectedRoots.has(identity)) return { name: entry.name, type: "protected" };
+      if (entry.isFile()) {
+        try {
+          const info = await fs.lstat(path.join(target, entry.name));
+          stats[entry.name] = { size: info.size, modified: Math.round(info.mtimeMs) };
+        } catch { /* vanished meanwhile */ }
+      }
       return { name: entry.name, type: entry.isDirectory() ? "directory" : "file" };
     }));
-    return text({ entries: shown, truncated: entries.length > 200 });
+    return text({ entries: shown, truncated: entries.length > 200, stats });
   }
   const write = operation.action === "write_file";
   if (write && folder.write !== true) throw new Error("This folder is read-only");

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { peerLine, peerRelay, peerRequest } from "./peer-message";
+import { peerName, peerLine, peerRelay, peerRequest } from "./peer-message";
 
 const NOTE = (opening: string, name: string, rest: string) =>
   `[${opening} @${name}, another bot in this Sagax workspace${rest}]`;
@@ -76,5 +76,18 @@ describe("peerRelay (#2808)", () => {
     expect(peerRelay({ role: "bot", text: "x" }, "gaston")).toBeNull();
     expect(peerRelay({ role: "bot", text: "x", relayedFrom: { ...nova, botId: "gaston" } }, "gaston")).toBeNull();
     expect(peerRelay({ role: "user", text: "x", relayedFrom: nova }, "gaston")).toBeNull();
+  });
+});
+
+describe("an application the person authorized (#9826)", () => {
+  // the line carries the person's sender: their rights, not their words
+  const line = { role: "user" as const, text: NOTE("Message from", "Chief", " — x"), aiClient: true as const, application: "Osprey Desk" };
+  it("is named on its line, and its words are never read as a bot's note", () => {
+    expect(peerLine(line)).toEqual({ name: "Osprey Desk", delivery: "ai_client", body: line.text });
+    expect(peerName(peerLine(line)!, "Client IA")).toBe("Osprey Desk");
+  });
+  it("leaves a person's own AI client and a bot as they read", () => {
+    expect(peerName(peerLine({ role: "user", text: "hi", aiClient: true })!, "Client IA")).toBe("Client IA");
+    expect(peerName(peerLine({ role: "user", text: "hi", peerAsk: { botId: "b1", name: "Chief" } })!, "Client IA")).toBe("Chief");
   });
 });

@@ -9,6 +9,7 @@ import { liveCallNow } from "./voice-mode/live-call-store";
 // two would deadlock over the speaker otherwise.
 import { useSyncExternalStore } from "react";
 
+import { trackFeatureUsed } from "./insights";
 import { speaker } from "./tts";
 
 let current: string | null = null;
@@ -32,6 +33,8 @@ export function startCall(targetId: string) {
   speaker.stop();
   void window.ogb?.speechStop?.();
   current = targetId;
+  // A call opened: a product entry point, a catalog name only.
+  trackFeatureUsed("voice");
   notify();
 }
 

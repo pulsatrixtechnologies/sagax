@@ -31,6 +31,10 @@ export interface PublicPageOptions {
   /** The host of SAGAX_PAGES_ORIGIN when it is set, used or not: that host
    * never serves the app. */
   pagesHost?: string | null;
+  /** The origin link-shared pages are read on (#6380), when it is in force,
+   * and the built UI its reader bar comes from. */
+  commonDomain?: string | null;
+  staticDir?: string | null;
   /** This app's public origin when it is known (organization public origin
    * or custom domain): the wrapper's frame-src names it, with its scheme,
    * whenever the request came in on that host. */

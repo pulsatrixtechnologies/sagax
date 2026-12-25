@@ -34,6 +34,7 @@
 import type { PluginActionDeclaration } from "../../shared/plugin-action.ts";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { copyPlain, copyPlainSync } from "./plugin-plain-copy.ts";
+import { forgetPersonMarketplaces } from "./forget-person-marketplaces.ts";
 import { join } from "node:path";
 import { z } from "zod";
 
@@ -463,6 +464,24 @@ export class PluginMarketplaces {
     return Object.keys(this.read().marketplaces).sort((a, b) => a.localeCompare(b));
   }
 
+  /** Every marketplace plugin's name and homepage, from the manifests in
+   * hand: the site-mark route reads these for its known-domain check
+   * (#10491), the same entries the page's plugin rows take their mark from.
+   * A marketplace whose clone cannot be read contributes nothing. */
+  pluginEntries(): Array<{ name: string; homepage?: string }> {
+    const entries: Array<{ name: string; homepage?: string }> = [];
+    for (const name of Object.keys(this.read().marketplaces)) {
+      try {
+        for (const entry of readMarketplaceManifest(this.repoDir(name)).plugins) {
+          entries.push({ name: entry.name, ...(entry.homepage ? { homepage: entry.homepage } : {}) });
+        }
+      } catch {
+        // no readable clone: the marketplace offers nothing to check against
+      }
+    }
+    return entries;
+  }
+
   /** Where an installed plugin's files live (its stdio servers run there). */
   pluginDir(marketplace: string, plugin: string): string {
     if (!NAME.test(marketplace) || !NAME.test(plugin)) throw new BotPluginError("invalid plugin", "invalid_plugin");
@@ -785,6 +804,8 @@ export class PluginMarketplaces {
       if (official) this.dismissOfficial(official.id);
     });
   }
+
+  forgetPerson(principalId: string): Promise<void> { return this.serial(async () => { const state = this.read(); if (forgetPersonMarketplaces(state, principalId, (name) => this.options.inUse?.(name) ?? [], (name) => this.repoDir(name))) this.write(state); }); }
 
   private get dismissedFile(): string {
     return join(this.root, "official-dismissed.json");

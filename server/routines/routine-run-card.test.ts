@@ -15,6 +15,12 @@ function run(overrides: Partial<RoutineRun> = {}): RoutineRun {
 }
 
 describe("routineRunCard", () => {
+  it("preserves missed occurrences in the stored receipt", () => {
+    const card = routineRunCard(run({ status: "missed", missedCount: 3 }));
+    expect(JSON.parse(JSON.stringify(card))).toMatchObject({ missedCount: 3 });
+    expect(routineRunCard(run({}))).not.toHaveProperty("missedCount");
+  });
+
   it("keeps the report with a detached run's question in chat and fallback text", () => {
     const attention = "Waiting for your answer: Which batch should I send?";
     const output = "Batch A has three entries. Batch B has two.";

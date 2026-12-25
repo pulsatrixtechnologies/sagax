@@ -1,6 +1,9 @@
+/* The preview's kind rides on the dialog itself (`data-work-preview`), so
+   these rules read the state off an element instead of asking the page with
+   :has() at every change (#10180). */
 [data-layout-library] :is(button, a),
-body:has([data-work-preview="pdf"]) dialog button,
-body:has([data-work-preview="image"]) [role="dialog"] :is(button, a) {
+dialog[data-work-preview="pdf"] button,
+[role="dialog"][data-work-preview="image"] :is(button, a) {
   min-height: 44px;
   min-width: 44px;
   &:focus-visible {
@@ -9,8 +12,8 @@ body:has([data-work-preview="image"]) [role="dialog"] :is(button, a) {
   }
 }
 
-body:has([data-work-preview="image"]) [role="dialog"] header,
-body:has([data-work-preview="image"]) [role="dialog"] header > div {
+[role="dialog"][data-work-preview="image"] header,
+[role="dialog"][data-work-preview="image"] header > div {
   flex-wrap: wrap;
   max-width: 100%;
 }

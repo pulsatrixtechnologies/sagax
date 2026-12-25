@@ -213,7 +213,7 @@ struct DesktopSelectionPrompts: ViewModifier {
             } message: {
                 Text("They leave the sidebar and keep everything. Restore them any time from Archived bots.")
             }
-            .sheet(isPresented: $model.bulkEditing) {
+            .themedSheet(isPresented: $model.bulkEditing) {
                 DesktopBulkEditSheet(botIds: model.selection.ids) { model.bulkEditing = false }
                     .environmentObject(session)
             }

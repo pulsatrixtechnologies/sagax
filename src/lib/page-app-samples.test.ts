@@ -64,5 +64,10 @@ describe("the gallery's samples (#6419)", () => {
     expect(sampleCopyTitle("Service desk", [])).toBe("Service desk (copy)");
     expect(sampleCopyTitle("Service desk", ["service desk (copy)"])).toBe("Service desk (copy 2)");
     expect(sampleCopyTitle("Service desk (copy)", ["Service desk (copy)", "Service desk (copy 2)"])).toBe("Service desk (copy 3)");
+    // #10224: the suffix follows the person's language, and a copy of a copy
+    // still numbers up whichever word the first copy used
+    expect(sampleCopyTitle("Service desk", [], "copie")).toBe("Service desk (copie)");
+    expect(sampleCopyTitle("Service desk (copie)", ["Service desk (copie)"], "copie")).toBe("Service desk (copie 2)");
+    expect(sampleCopyTitle("Service desk (copie)", ["Service desk (copie 2)"], "copy")).toBe("Service desk (copy)");
   });
 });

@@ -3,7 +3,8 @@ import { resolveStepSoon, type CallOutcome, type ComputerCaller, type Patience }
 import { stepLabel, type Recipe, type RecipeStep } from "./rules.ts";
 
 export interface ReplayTurn { threadId: string; turnId: string; provider: string; providerInstanceId: string }
-export interface StepApproval { ask(tool: string, summary: string): Promise<boolean> }
+/** `args`: all the step is played with, for who decides on it (harness/call-arguments.ts). */
+export interface StepApproval { ask(tool: string, summary: string, grant?: undefined, mcpTool?: undefined, args?: unknown): Promise<boolean> }
 export type ReplayOutcome =
   | { kind: "done" }
   | { kind: "declined"; tool: string; label: string }
@@ -51,7 +52,7 @@ export async function runSteps(
     if (!target.ok) return failed(target);
     const tool = engineToolName(step.tool);
     const summary = stepSummary(step.tool, label);
-    const allowed = await approval.ask(tool, approvalSummary(step, label));
+    const allowed = await approval.ask(tool, approvalSummary(step, label), undefined, undefined, target.args);
     if (signal.aborted) return STOPPED;
     if (!allowed) return { kind: "declined", tool: step.tool, label };
     const itemId = newId();

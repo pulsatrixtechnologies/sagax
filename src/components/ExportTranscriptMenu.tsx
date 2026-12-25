@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { TaskPicker } from "./TaskPicker";
 import { ThreadFollowUp, type ThreadFollowUpProps } from "./ThreadFollowUp";
 import { createPortal } from "react-dom";
-import { Bug, Check, ChevronRight, Columns2, Copy, Database, Download, LogOut, MessagesSquare, Monitor, MoreHorizontal, Package, Rows2, SquarePen, Upload } from "lucide-react";
+import { Bug, Check, ChevronRight, Columns2, Copy, Database, Download, History, LogOut, MessagesSquare, Monitor, MoreHorizontal, Package, Rows2, SquarePen, Upload } from "lucide-react";
 
 import { CIRCLE_BUTTON } from "@/lib/circle-button";
 import { cn } from "@/lib/cn";
@@ -48,6 +48,9 @@ export interface ExportTranscriptMenuProps {
   tasksFirst?: boolean;
   extraActions?: (close: () => void) => ReactNode;
   watch?: { label: string; onOpen: () => void };
+  /** #9816: History, this bot's run log already narrowed to it (a row of the
+   * tools section, shown only when given). */
+  history?: { onOpen: () => void };
   /** A confidential thread: the copy and the download carry its mark. */
   confidential?: boolean;
   followUp?: ThreadFollowUpProps;
@@ -93,6 +96,7 @@ export function ExportTranscriptMenu({
   onSplit,
   onClearChat,
   clearChatKey,
+  history,
   share,
 }: ExportTranscriptMenuProps) {
   const [editingDelay, setEditingDelay] = useState(false);
@@ -205,7 +209,7 @@ export function ExportTranscriptMenu({
   const exports: Array<{ key: string; label: string; icon: ReactNode; onSelect: () => void; attr?: Record<string, string> }> = [];
   if (hasMessages) exports.push({ key: "download", label: t("chat.export.download"), icon: <Download size={16} />, onSelect: handleDownload });
   if (onExportBot) exports.push({ key: "bot-zip", label: t("chat.export.botZip"), icon: <Package size={16} />, onSelect: () => { setOpen(false); onExportBot(); }, attr: { "data-export-bot-zip": "" } });
-  const tools = Boolean(onToggleInspector || data || watch || followUp);
+  const tools = Boolean(onToggleInspector || data || watch || followUp || history);
 
   // The portaled submenu's anchor: its right edge 4px into the row (the
   // reference's overlap, SUBMENU_SIDE_OFFSET), its top on the row.
@@ -380,6 +384,7 @@ export function ExportTranscriptMenu({
             </>
           )}
           {!tasksFirst && taskRow}
+          {history && <ConversationHistoryRow onOpen={() => { setOpen(false); history.onOpen(); }} onHover={() => hoverSub(false)} />}
           {extraActions?.(() => setOpen(false))}
           {tools && <MenuDivider />}
           {followUp && <ThreadFollowUp minutes={followUp.minutes} editing={editingDelay}
@@ -467,5 +472,15 @@ export function ExportTranscriptMenu({
         document.body,
       )}
     </div>
+  );
+}
+
+/** #9816: History, a row of the tools section (#9816). */
+export function ConversationHistoryRow({ onOpen, onHover }: { onOpen: () => void; onHover: () => void }) {
+  return (
+    <button type="button" role="menuitem" data-conversation-history="" onClick={onOpen} onPointerOver={onHover} className={ROW}>
+      <History size={16} />
+      <span className="flex-1 truncate">{t("routines.logs")}</span>
+    </button>
   );
 }

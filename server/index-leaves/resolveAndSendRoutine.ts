@@ -1,19 +1,22 @@
 // @ts-nocheck
 /** resolveAndSendRoutine (#1388). Pure move from server/index.ts. */
 import { safetyForgetArmed, safetyRejectArmed } from "../safety/safety-review.ts";
+import { cardNotRead, shownOfCard } from "../approvals/aimed-answer.ts";
 export type Host = Record<string, any>;
 
 export function createResolveAndSendRoutine(getHost: () => Host): any {
-function resolveAndSendRoutine(   res: ServerResponse,   args: { botId: string; botName?: string; threadId: string; requestId: string; behavior: string; actorPrincipalId?: string },   _ownersAnswer = false,   revealKey = false, ) {
+function resolveAndSendRoutine(   res: ServerResponse,   args: { botId: string; botName?: string; threadId: string; requestId: string; behavior: string; actorPrincipalId?: string; /** answered on a call */ spoken?: true; reviewedSha256?: string; /** what the answer says was shown of the card */ shown?: unknown },   _ownersAnswer = false,   revealKey = false, ) {
   const host = getHost();
   const { DATA_DIR, appendDecision } = host;
 
+  // a yes that does not say it showed the whole card is taken, as it ever was, and makes nothing the person's word
+  const unread = !args.spoken && cardNotRead(host, args.threadId, args.requestId, { behavior: args.behavior, shown: args.shown, reviewed: args.reviewedSha256 });
   if (args.behavior === "allow") safetyForgetArmed(args.requestId);
   else if (args.behavior === "deny") safetyRejectArmed(args.requestId);
   const card = host.store.messagesFor(args.threadId).find(
     (message) => message.card?.requestId === args.requestId && message.card.routineRequest,
   )?.card;
-  const result = host.routineRequests.resolve(args);
+  const result = host.routineRequests.resolve({ ...args, shown: shownOfCard(host, args.threadId, args.spoken, unread) });
   if (
     result.claimed &&
     (result.state === "applied" || result.state === "denied")

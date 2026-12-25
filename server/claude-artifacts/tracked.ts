@@ -7,6 +7,7 @@
  * (commentedAt) more than 14 days ago is forgotten: its comments are no
  * longer read. Publishing it again tracks it again.
  */
+import type { ConfinedBy } from "../../shared/confined-by.ts";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { writeFileAtomic } from "../atomic.ts";
@@ -20,7 +21,7 @@ export interface TrackedArtifact {
   /** the newest comment or reply the routine read on it */
   commentedAt?: string;
   /** a confined turn published it last: so is the run its comments wake (server/index-leaves/botmailConfined.ts) */
-  confined?: true;
+  confined?: ConfinedBy;
 }
 
 interface TrackedFile {
@@ -77,11 +78,11 @@ export class TrackedArtifactStore {
       existing.botId = row.botId;
       if (row.title) existing.title = row.title;
       existing.seenAt = seenAt;
-      if (row.confined) existing.confined = true; else delete existing.confined;
+      if (row.confined) existing.confined = row.confined; else delete existing.confined;
       this.save();
       return false;
     }
-    this.data.artifacts.push({ principalId, botId: row.botId, url: row.url, title: row.title || "Page", seenAt, ...(row.confined ? { confined: true as const } : {}) });
+    this.data.artifacts.push({ principalId, botId: row.botId, url: row.url, title: row.title || "Page", seenAt, ...(row.confined ? { confined: row.confined } : {}) });
     const mine = this.data.artifacts.filter((item) => item.principalId === principalId);
     if (mine.length > MAX_PER_PERSON) {
       const drop = new Set(mine.sort((a, b) => a.seenAt.localeCompare(b.seenAt)).slice(0, mine.length - MAX_PER_PERSON));
@@ -122,6 +123,16 @@ export class TrackedArtifactStore {
     const when = new Date(Math.min(time, this.now().getTime())).toISOString();
     if (row.commentedAt && Date.parse(row.commentedAt) >= Date.parse(when)) return;
     row.commentedAt = when;
+    this.save();
+  }
+
+  /** Account deletion: the pages tracked for this person. */
+  forgetPerson(principalId: string): void {
+    const key = principalId.trim().toLowerCase();
+    const artifacts = this.data.artifacts.filter((row) => row.principalId.trim().toLowerCase() !== key);
+    if (artifacts.length === this.data.artifacts.length && !(key in this.data.routines)) return;
+    this.data.artifacts = artifacts;
+    delete this.data.routines[key];
     this.save();
   }
 

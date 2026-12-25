@@ -20,8 +20,10 @@ export interface LimitResetRouteDeps {
   limits: (auth: RequestAuth) => LimitResetView;
   routines: RoutineManager;
   requests: Pick<RoutineRequestService, "submit">;
-  /** The conversation's title, or null when the bot has no such conversation. */
-  threadTitle(botId: string, threadId: string): string | null;
+  /** The conversation's title, or null when the bot has no such conversation this person reads. */
+  threadTitle(botId: string, threadId: string, auth: RequestAuth): string | null;
+  /** The person who asks, on a server several people share: the continuation runs as them. */
+  person(auth: RequestAuth, botId: string, threadId: string): string | undefined;
   /** The engine this conversation runs on now. */
   threadEngine(botId: string, threadId: string): string | undefined;
   engineName(engine: string): string;
@@ -64,7 +66,7 @@ export function createLimitResetRoutes(deps: LimitResetRouteDeps): RouteHandler 
       const body = await readBody(req, 4096) as Record<string, unknown> | null;
       const botId = text(body?.botId, 128), threadId = text(body?.threadId, 128);
       if (!botId || !threadId) return json(res, 400, { error: "botId and threadId are required" });
-      const title = deps.threadTitle(botId, threadId);
+      const title = deps.threadTitle(botId, threadId, auth);
       if (title === null) return json(res, 404, { error: "no such conversation" });
       const existing = continueAutomationIn(deps.routines.listRoutines(), botId, threadId);
       // #3552: one way to resume. The server already sends the held message
@@ -81,7 +83,7 @@ export function createLimitResetRoutes(deps: LimitResetRouteDeps): RouteHandler 
       const short = title.length > MAX_TITLE ? `${title.slice(0, MAX_TITLE - 1).trimEnd()}…` : title;
       const schedule: Omit<LimitResetSchedule, "at"> = { type: "limit_reset", engine, repeat: "once" };
       try {
-        const submitted = await deps.requests.submit({ botId, threadId, proposal: { action: "create", routine: {
+        const submitted = await deps.requests.submit({ botId, threadId, actorPrincipalId: deps.person(auth, botId, threadId), proposal: { action: "create", routine: {
           name: `Continue “${short}”`.slice(0, 80), instructions: continueInstructions(short, deps.engineName(engine)), schedule,
         } } });
         const routineId = submitted.result?.resultId;

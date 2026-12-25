@@ -10,7 +10,7 @@ import { MAC_APP_SETUP_IDS } from "../../shared/mac-apps-setup";
 import { BUILTIN_GLYPHS, builtinGlyph } from "./builtin-icons";
 
 const root = join(__dirname, "..", "..");
-const catalog = JSON.parse(readFileSync(join(root, "shared", "plugin-catalog.json"), "utf8")) as { plugins: Array<{ id: string }> };
+const catalog = JSON.parse(readFileSync(join(root, "shared", "plugin-catalog.json"), "utf8")) as { plugins: Array<{ id: string; icon: string }> };
 const shippedSkills = readdirSync(join(root, "skills")).filter((name) => statSync(join(root, "skills", name)).isDirectory());
 
 /** every built-in item, by the key its row carries */
@@ -31,6 +31,12 @@ describe("built-in items have a shipped icon", () => {
   it.each(BUILTIN_ITEMS.map((item) => [`${item.family}:${item.id}`, item] as const))("%s has an icon", (key, item) => {
     expect(BUILTIN_GLYPHS[key], `${key} has no icon: add one to src/lib/builtin-icons.ts`).toBeDefined();
     expect(builtinGlyph(item.row), `${key} is not found from its row`).toBe(BUILTIN_GLYPHS[key]);
+  });
+
+  it("has a tile on the iPhone for every catalog icon key", () => {
+    const swift = readFileSync(join(root, "ios", "App", "PluginIconTile.swift"), "utf8");
+    const missing = catalog.plugins.filter((plugin) => !swift.includes(`"${plugin.icon}": PluginGlyph(`));
+    expect(missing.map((plugin) => plugin.icon)).toEqual([]);
   });
 
   it("keeps no icon for an item that is not shipped (a stale entry is dead weight)", () => {

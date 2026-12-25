@@ -276,6 +276,24 @@ export class WorkflowStore {
     this.pruneFinished(now);
   }
 
+  /** Account deletion: their workflows and every run of theirs. */
+  forgetPerson(principalId: string): void {
+    const who = principalId.trim().toLowerCase();
+    const keys = new Set([who, workflowPersonKey(who)].filter((key) => /^[a-z0-9][a-z0-9_-]{0,127}$/.test(key)));
+    const runs = join(this.dataDir, "workflows", "runs");
+    let names: string[] = [];
+    try { names = readdirSync(runs); } catch { names = []; }
+    for (const name of names) {
+      if (!name.endsWith(".json")) continue;
+      const run = this.getRun(name.slice(0, -5));
+      if (!run || !keys.has(run.scopeKey)) continue;
+      rmSync(join(runs, name), { force: true });
+      this.waiting.delete(run.id);
+      this.failedUntil.delete(run.id);
+    }
+    for (const key of keys) rmSync(join(this.dataDir, "workflows", key), { recursive: true, force: true });
+  }
+
   /** Runs that are waiting only on a clock, due now. */
   due(now: number): WorkflowRun[] {
     if (!this.indexed) this.rebuildIndex(now);

@@ -9,8 +9,8 @@ import UIKit
 // MARK: - Links (08)
 
 /// The bot's links, as the reference design's Links tab behaves: a row names the page
-/// (its title and icon from `LinkPreviewStore`, else the link's text or
-/// the domain), with the domain, the day and the conversation under it. A
+/// (its title and icon from `LinkPreviewStore` once the person asked for
+/// them, else the link's text or its address), with the domain, the day and the conversation under it. A
 /// tap opens a web page in the in-app browser (SFSafariViewController); a
 /// long press offers Open in Safari, Copy Link, Share and Go to Message.
 /// An address that only answers on the computer (`LinkReach.computer`:
@@ -70,7 +70,7 @@ struct LinksTab: View {
 /// One of the bot's links as a Library row, on the Links chip and among the
 /// files on All (#4101): a tap opens a web page in the in-app browser
 /// (SFSafariViewController), or copies an address that only answers on the
-/// computer; a long press offers Open, Open in Safari, Copy Link, Share and
+/// computer; a long press offers Open, Open in Safari, Load Preview, Copy Link, Share and
 /// Go to Message. The host shows "Link copied" (`onCopied`).
 struct LibraryLinkButton: View {
     /// Under the title: on Links the host, the day and the conversation;
@@ -99,23 +99,28 @@ struct LibraryLinkButton: View {
                 opened = IdentifiedURL(url: url)
             }
         } label: {
-            LinkRow(link: link, preview: preview, subtitle: line, computer: computer)
+            LinkRow(link: link, preview: preview, subtitle: line, computer: computer, loading: link.webURL.map(previews.isLoading) ?? false)
         }
         .buttonStyle(.plain)
         .contextMenu { menu(computer: computer) }
-        .onAppear { if !computer, let url = link.webURL { previews.load(url) } }
+        .onAppear { if !computer, let url = link.webURL { previews.showSaved(url) } }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: [LinkRow.title(link, preview: preview, computer: computer), line, link.readableAddress].joined(separator: ", ")))
         .accessibilityHint(computer ? Text("Copies the link") : Text("Opens the page"))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction(named: Text("Copy link")) { copy() }
+        .accessibilityActions {
+            if !computer, let url = link.webURL, preview == nil {
+                Button("Load preview") { previews.load(url) }
+            }
+        }
         .accessibilityAction(named: Text("Share")) { if let url = link.webURL { sharing = IdentifiedURL(url: url) } }
         .accessibilityAction(named: Text("Go to message")) { onShowMessage?(link) }
         .accessibilityIdentifier(identifier)
-        .sheet(item: $opened) { item in
+        .themedSheet(item: $opened) { item in
             CloudDesktopBrowser(url: item.url).ignoresSafeArea()
         }
-        .sheet(item: $sharing) { item in ProfileShareSheet(items: [item.url]) }
+        .themedSheet(item: $sharing) { item in ProfileShareSheet(items: [item.url]) }
     }
 
     @ViewBuilder
@@ -125,6 +130,10 @@ struct LibraryLinkButton: View {
                 .accessibilityIdentifier("link-menu.open")
             Button { UIApplication.shared.open(url) } label: { Label("Open in Safari", systemImage: "arrow.up.forward.app") }
                 .accessibilityIdentifier("link-menu.safari")
+            if previews.preview(for: url) == nil, !previews.isLoading(url) {
+                Button { previews.load(url) } label: { Label("Load preview", systemImage: "eye") }
+                    .accessibilityIdentifier("link-menu.preview")
+            }
         }
         Button { copy() } label: { Label("Copy link", systemImage: "doc.on.doc") }
             .accessibilityIdentifier("link-menu.copy")
@@ -171,6 +180,7 @@ struct LinkRow: View {
     let preview: LinkPreview?
     let subtitle: String
     let computer: Bool
+    var loading = false
 
     static func title(_ link: BotLink, preview: LinkPreview?, computer: Bool) -> String {
         if computer { return link.title ?? link.readableAddress }
@@ -227,6 +237,8 @@ struct LinkRow: View {
                 .frame(width: Theme.PhonePanel.thumbnail, height: Theme.PhonePanel.thumbnail)
                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).strokeBorder(Theme.hairline))
+        } else if loading {
+            ProgressView().controlSize(.small)
         } else {
             Image(systemName: computer ? "desktopcomputer" : "globe")
                 .font(.system(size: 17.5))

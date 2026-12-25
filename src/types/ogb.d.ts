@@ -426,8 +426,8 @@ const __BUILD_DATE__: string;
       };
       /** Hardware acceleration and the spell checker (kept by main). */
       shellPreferences?: {
-        get(): { hardwareAcceleration: boolean; spellcheck: boolean; botHotkeys?: boolean; botHotkeyModifier?: "cmd-shift" | "cmd-alt" | "ctrl-alt"; usageInMenuBar?: boolean; menuBarIcon?: "usage" | "bot" } | null;
-        set(patch: { hardwareAcceleration?: boolean; spellcheck?: boolean; botHotkeys?: boolean; botHotkeyModifier?: "cmd-shift" | "cmd-alt" | "ctrl-alt"; usageInMenuBar?: boolean; menuBarIcon?: "usage" | "bot" }): Promise<{ hardwareAcceleration: boolean; spellcheck: boolean } | null>;
+        get(): { hardwareAcceleration: boolean; spellcheck: boolean; botHotkeys?: boolean; botHotkeyModifier?: "cmd-shift" | "cmd-alt" | "ctrl-alt"; usageInMenuBar?: boolean; menuBarIcon?: "usage" | "bot"; openPrograms?: boolean } | null;
+        set(patch: { hardwareAcceleration?: boolean; spellcheck?: boolean; botHotkeys?: boolean; botHotkeyModifier?: "cmd-shift" | "cmd-alt" | "ctrl-alt"; usageInMenuBar?: boolean; menuBarIcon?: "usage" | "bot"; openPrograms?: boolean }): Promise<{ hardwareAcceleration: boolean; spellcheck: boolean } | null>;
         /** The window's own zoom for the Text size choice (1 to 1.5). */
         setZoom?(factor: number): boolean;
       };
@@ -624,8 +624,9 @@ const __BUILD_DATE__: string;
       revealInFolder?(filePath: string): Promise<"shown" | "missing" | "invalid" | "failed">;
       citedFileCopy?(filePath: string, save: boolean): Promise<"available" | "missing" | "saved" | "cancelled" | "failed">;
       /** Opens a file a bot wrote with this computer's default app (a leading
-       * ~ is the home folder). Local app only. */
-      openLocalFile?(filePath: string): Promise<"opened" | "missing" | "failed" | "invalid">;
+       * ~ is the home folder). "program": it would start one, so it was shown
+       * in its folder instead. Local app only. */
+      openLocalFile?(filePath: string): Promise<"opened" | "program" | "missing" | "failed" | "invalid">;
       /** For each path, its absolute form when it exists on this computer,
        * else null. Local app only; a paired window gets an empty list. */
       localFilesExist?(filePaths: string[]): Promise<Array<string | null>>;

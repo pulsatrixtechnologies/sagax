@@ -509,6 +509,30 @@ describe("products", () => {
     expect(press.ok && press.tone).toBeUndefined();
   });
 
+  // #10170: what is sent in the person's name follows the app language
+  it("words the message it sends for a French reader in French, and keeps the recorded label for the model", () => {
+    const buy = widgetActions(sample("shopping"))[0]!;
+    const fr = resolveWidgetAction({ v: 1, root: sample("shopping") }, buy.ref, {}, true);
+    expect(fr).toMatchObject({ ok: true, text: "Acheter: Studio wireless headphones, noise cancelling", label: "Buy now: Studio wireless headphones, noise cancelling" });
+    expect(resolveWidgetAction({ v: 1, root: sample("shopping") }, buy.ref, {})).toMatchObject({ ok: true, text: "Buy now: Studio wireless headphones, noise cancelling" });
+
+    // a Booking's default slot label becomes "Réserver <French date>, <French time>"
+    const book = widgetActions(sample("bookingCard")).find((entry) => !entry.client)!;
+    const booked = resolveWidgetAction({ v: 1, root: sample("bookingCard") }, book.ref, {}, true);
+    expect(booked.ok && booked.text).toMatch(/^Réserver .+, \d{1,2} h \d{2}$/);
+    expect(booked.ok && booked.label).toMatch(/^Book /);
+
+    // a checked box says "oui", a DayPicker's days say it in French
+    const form = parsed({
+      type: "Card",
+      children: [{ type: "Checkbox", name: "ok", label: "D'accord" }, { type: "DayPicker", name: "days", label: "Jours" }],
+      confirm: { label: "Envoyer", action: { type: "save" } },
+    });
+    const sent = resolveWidgetAction({ v: 1, root: form }, "confirm", { ok: true, days: "sat,sun" }, true);
+    expect(sent).toMatchObject({ ok: true, text: "Envoyer\nD'accord: oui\nJours: Fins de semaine" });
+    expect(resolveWidgetAction({ v: 1, root: form }, "confirm", { ok: true, days: "sat,sun" })).toMatchObject({ ok: true, text: "Envoyer\nD'accord: yes\nJours: Weekends" });
+  });
+
   it("replaces what the bot put under a Product and keeps its own Buy now action", () => {
     const root = parsed({ type: "Card", children: [{ type: "Product", title: "Lamp", price: 20, currency: "usd", buyAction: { type: "cart.add", payload: { sku: "L1" } }, children: [{ type: "Text", value: "ignored" }] }] });
     const product = root.children![0]!;

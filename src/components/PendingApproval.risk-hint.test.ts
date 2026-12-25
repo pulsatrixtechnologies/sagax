@@ -14,6 +14,7 @@ vi.mock("@/state/store-selector", async original => ({
   ...await original<typeof import("@/state/store-selector")>(),
   useStoreDispatch: () => fixture.dispatch,
 }));
+vi.mock("@/lib/request-review", async original => ({ ...await original<typeof import("@/lib/request-review")>(), useRequestReview: () => undefined }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => fixture.admin }));
 vi.mock("@/lib/org-approval-policy", () => ({ useOrgApprovalPolicy: () => ({ alwaysAllow: fixture.alwaysAllow, orgRules: 0 }), noteOrgAlwaysAllowOff: () => {} }));
 

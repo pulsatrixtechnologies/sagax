@@ -1,5 +1,9 @@
 # Connectors across engines: design and decision (issue #3286)
 
+**Status.** The [connector matrix](../../server/connectors/connector-matrix.e2e.test.ts)
+now covers cross-engine calls. The [no-switch test](../../server/connectors/no-connector-switch.e2e.test.ts)
+checks that a request stays on the bot’s engine. “Today” below refers to the study date.
+
 Study date: 2026-11-10. Read-only study of main at commit 830da5d9. Lot L1 (#3344) added this file to the repository and built the registry of part P1.
 
 ## How to read the marks

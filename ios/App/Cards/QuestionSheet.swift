@@ -241,7 +241,9 @@ struct QuestionSheetRow: View {
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 7)
-            .frame(minHeight: minHeight)
+            // A bare `minHeight: 0` lets a short proposal shrink the row under
+            // its own words, and the next row is then printed over them.
+            .frame(minHeight: minHeight > 0 ? minHeight : nil)
             .background {
                 if on && !quiet {
                     RoundedRectangle(cornerRadius: 10, style: .continuous).fill(colors.ink.opacity(settled ? 0.06 : 0.07))

@@ -16,6 +16,7 @@ import type { Scope, SessionRecord, SessionRegistry } from "./sessions.ts";
 import type { PermissionKey } from "../../shared/permissions.ts";
 import { CLIENT_ALLOW, type ClientFeatures, type ClientRoute } from "./client-allow.ts";
 import { adminOnlyRefusal } from "./admin-routes.ts";
+import { applicationAllows } from "./application-access.ts";
 export { CLIENT_ALLOW, type ClientFeature, type ClientFeatures } from "./client-allow.ts";
 export { ADMIN_ROUTES, OTHER_AUTH_ROUTES, ADMIN_ONLY_PREFIX, ADMIN_ROUTE_CODE, adminOnlyRefusal, heldRoute } from "./admin-routes.ts";
 import { denyReason as companionDenial, isCompanionNotice } from "../../companion/src/routes.ts";
@@ -236,7 +237,7 @@ function localBrowserTrust(env: NodeJS.ProcessEnv, fromSource: boolean, trust: L
   return { trusted: true, warning: `${LOCAL_BROWSER_TRUST}=1: browsers on this machine act as the owner (development only)` };
 }
 
-export const BROWSER_SIGN_IN = "unauthorized: this browser is not signed in. Open the sign-in link that openmausbot serve or openmausbot pair prints on this computer, or pair it with a code from Settings → Remote access";
+export const BROWSER_SIGN_IN = "unauthorized: this browser is not signed in. Open the sign-in link that sagax serve or sagax pair prints on this computer, or pair it with a code from Settings → Remote access";
 
 export function isAllowedOrigin(origin: string | undefined | null): boolean {
   if (!origin) return true; // non-browser clients (CLIs, curl, tests) send none
@@ -421,6 +422,7 @@ export const PERMISSION_ROUTES: ReadonlyArray<{ methods: readonly string[]; path
   { methods: ["POST"], path: /^\/api\/browser-engine\/install$/, permission: "host.shell" },
   // backup.workspace: the export, never the restore
   { methods: ["GET", "POST"], path: /^\/api\/workspace-backup\/(?:status|client-state|export|download\/[\w.-]{1,200})$/, permission: "backup.workspace" },
+  { methods: ["GET", "POST", "DELETE"], path: /^\/api\/workspace-backup\/export-jobs\/[\w-]+$/, permission: "backup.workspace" },
   // server.settings
   // 2026-10-22 the config write opens to EITHER server.settings (the
   // whole installation) OR server.experimental (the switches of Settings >
@@ -682,6 +684,7 @@ function mutatingPublicRoute(method: string, path: string): boolean {
   return !path.startsWith("/api/internal/") &&
     path !== "/api/testing/internal-capability" &&
     path !== "/api/testing/held-request" &&
+    path !== "/api/testing/close-stores" &&
     path !== "/api/auth/pair" &&
     // The same exchange under the shape the companion apps send.
     path !== "/api/pair";
@@ -719,7 +722,7 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
   let via: "bearer" | "cookie" | "ticket" | null = null;
   // sgx_sess_, or omb_sess_ issued before Sagax (valid until it expires)
   if (bearer?.startsWith("sgx_sess_") || bearer?.startsWith("omb_sess_")) {
-    session = options.sessions.authenticate(bearer);
+    session = options.sessions.authenticate(bearer, { application: true });
     via = "bearer";
   } else if (ticket) {
     session = options.sessions.redeemStreamTicket(ticket);
@@ -741,6 +744,10 @@ export function resolveRequestAuth(req: IncomingMessage, options: ResolveOptions
     if (via === "cookie" && session.cookieOnly && (!["GET", "HEAD", "OPTIONS"].includes(method) || mutatingPublicRoute(method, path)) &&
       !provesSameOrigin(req)) {
       return deny(403, "forbidden: this browser's session makes changes only from its own page");
+    }
+    // #9826: an application reaches the tools its person chose, nothing else.
+    if (session.application && !applicationAllows(session.application, method, path)) {
+      return { auth: null, status: 403, error: "forbidden: this application was not given this action", code: "application_scope" };
     }
     const needed = requiredScope(method, path, options.features ?? {});
     if (!session.scopes.includes(needed)) {

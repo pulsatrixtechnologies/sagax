@@ -9,7 +9,7 @@ struct MacAppsPage: View {
     @State private var status: MessagesSetupStatus?
 
     var body: some View {
-        List {
+        ThemedList(ink: false) {
             Section {
                 Text(String(localized: "Apps that use this Mac directly. They stay on your computer and never run on a shared or cloud machine."))
                     .font(.footnote)
@@ -64,7 +64,7 @@ struct MacMessagesSetupView: View {
     @State private var testOk = false
 
     var body: some View {
-        List {
+        ThemedList(ink: false) {
             if let error {
                 Section {
                     Text(verbatim: error).font(.footnote).foregroundStyle(Theme.danger)

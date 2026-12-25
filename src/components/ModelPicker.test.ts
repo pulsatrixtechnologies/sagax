@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AppState, Bot, InstanceInfo } from "@/state/store";
+import { reasoningRow } from "../../shared/mode-menu";
 import type { EffortLevel } from "../../shared/wire";
 
 // The picker reads the engine catalog off the store, and the store module
@@ -144,13 +145,24 @@ describe("EffortRow", () => {
     fixture.instances = [perModel([{ id: "gpt-5.6", label: "GPT-5.6", effortLevels: [] }])];
     expect(renderToStaticMarkup(createElement(EffortRow, { bot: bot() }))).toBe("");
   });
-  it("keeps a level across a pick when the new model takes it, else lets its default run", () => {
+  it("remembers the chosen level across a model change and restores it on a model that takes it (D-20261222-004)", () => {
     const instance: InstanceInfo = { ...engine(["low", "medium", "high", "xhigh"]), models: { default: "gpt-5.6", options: [
       { id: "gpt-5.6", label: "GPT-5.6", effortLevels: ["low", "medium", "high", "xhigh"] },
       { id: "gpt-5.5", label: "GPT-5.5", effortLevels: ["low", "medium", "high"], defaultEffort: "medium" },
     ] } };
-    expect(modelSelectionForPick({ instanceId: "codex", model: "gpt-5.6", effort: "xhigh" }, instance, "gpt-5.5")).toEqual({ instanceId: "codex", model: "gpt-5.5" });
+    // onto a model that does not take the level: it stays in the selection
+    const away = modelSelectionForPick({ instanceId: "codex", model: "gpt-5.6", effort: "xhigh" }, instance, "gpt-5.5");
+    expect(away).toEqual({ instanceId: "codex", model: "gpt-5.5", effort: "xhigh" });
+    // back to a model that takes it: the level is active again
+    const back = modelSelectionForPick(away, instance, "gpt-5.6");
+    expect(back).toEqual({ instanceId: "codex", model: "gpt-5.6", effort: "xhigh" });
+    expect(reasoningRow({ mode: null, levels: ["low", "medium", "high", "xhigh"], value: back.effort }).value).toBe("xhigh");
     expect(modelSelectionForPick({ instanceId: "codex", model: "gpt-5.6", effort: "high" }, instance, "gpt-5.5")).toEqual({ instanceId: "codex", model: "gpt-5.5", effort: "high" });
+    // another engine: the level rides when the engine takes it, drops when it does not
+    const other: InstanceInfo = { ...engine(["low", "medium", "xhigh"]), instanceId: "claude" };
+    expect(modelSelectionForPick({ instanceId: "codex", model: "gpt-5.6", effort: "xhigh" }, other, "gpt-5.6")).toEqual({ instanceId: "claude", model: "gpt-5.6", effort: "xhigh" });
+    const narrow: InstanceInfo = { ...engine(["low", "medium"]), instanceId: "grok" };
+    expect(modelSelectionForPick({ instanceId: "codex", model: "gpt-5.6", effort: "xhigh" }, narrow, "gpt-5.6")).toEqual({ instanceId: "grok", model: "gpt-5.6" });
   });
   it("renders nothing for an engine that declares no effort levels", () => {
     expect(renderEffort([engine()])).toBe("");

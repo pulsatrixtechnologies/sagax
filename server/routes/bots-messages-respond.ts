@@ -67,7 +67,7 @@ async function handleBotRespond(deps: BotsMessagesRouteDeps, ctx: RouteContext):
     }
     if (isBotActCard(bot.threadId, String(body.requestId))) {
       if (body.rule !== undefined && !(body.rule === "allow" && behavior === "allow")) return json(res, 400, { error: "On this card, Always allow is the only rule." });
-      const act = await settleBotActCard(auth, bot.threadId, String(body.requestId), behavior, undefined, body.rule === "allow" ? "allow" : undefined);
+      const act = await settleBotActCard(auth, bot.threadId, String(body.requestId), behavior, undefined, body.rule === "allow" ? "allow" : undefined, body.shown);
       return json(res, act.status, act.body);
     }
     const adminCheck = adminApprovalCheck(auth, bot.threadId, String(body.requestId));
@@ -83,10 +83,10 @@ async function handleBotRespond(deps: BotsMessagesRouteDeps, ctx: RouteContext):
       const refusal = commandRememberRefusal(auth, bot.threadId, String(body.requestId), behavior);
       if (refusal) return json(res, 403, { error: refusal });
     }
-    const ruleRefusal = saveOwnerRuleFromCard(auth, bot.threadId, String(body.requestId), body.rule, behavior, body.ruleScope, ...(reviewedSha256 ? [reviewedSha256] : []));
+    const ruleRefusal = saveOwnerRuleFromCard(auth, bot.threadId, String(body.requestId), body.rule, behavior, body.ruleScope, ...(body.shown !== undefined ? [reviewedSha256, body.shown] : reviewedSha256 ? [reviewedSha256] : []));
     if (ruleRefusal) return json(res, ruleRefusal.status, { error: ruleRefusal.error });
     return await answeringCardAs(auth, bot.threadId, String(body.requestId), async () => {
-      if (resolveAndSendTrust(res, bot.threadId, String(body.requestId), behavior)) return;
+      if (await resolveAndSendTrust(res, bot.threadId, String(body.requestId), behavior)) return;
       if (await resolveAndSendCwAction(res, auth, bot.threadId, String(body.requestId), behavior)) return;
       if (await resolveAndSendEmailDraft(res, auth, bot.threadId, String(body.requestId), behavior)) return;
       if (await resolveImessageCard(res, bot.threadId, String(body.requestId), behavior)) return;
@@ -99,7 +99,7 @@ async function handleBotRespond(deps: BotsMessagesRouteDeps, ctx: RouteContext):
         threadId: bot.threadId,
         requestId: String(body.requestId),
         behavior,
-        ...routineActor(auth),
+        ...routineActor(auth), reviewedSha256, shown: body.shown,
       }, auth.kind === "session" && cloudOwnerSession(auth), routineKeyReveal(auth))) return;
       if (resolveAndSendProfile(res, {
         botId: bot.id,
@@ -123,6 +123,10 @@ async function handleBotRespond(deps: BotsMessagesRouteDeps, ctx: RouteContext):
         behavior,
         personId: auth.kind === "session" ? personKey(auth.session) : undefined,
       })) return;
+      // [M-20261224-016, J-49] a rules change a use-only member asked for:
+      // the owner's Confirm writes it, Cancel drops it. Only the owner's own
+      // verified identity settles it.
+      if (deps.memberRulesChange?.resolveRulesChange(res, { threadId: bot.threadId, requestId: String(body.requestId), behavior, answererPrincipalId: deps.actorPrincipalId?.(auth) })) return;
       if (await resolveAndSendMeeting(res, auth, bot.threadId, String(body.requestId), behavior)) return;
       if (resolveAndSendPhoneCallConsent(res, auth, bot.threadId, String(body.requestId), behavior)) return;
       const terminalCardBot = store.messagesFor(bot.threadId).find(
@@ -245,7 +249,7 @@ async function handleThreadRespond(deps: BotsMessagesRouteDeps, ctx: RouteContex
     }
     if (isBotActCard(threadId, requestId)) {
       if (body.rule !== undefined && !(body.rule === "allow" && behavior === "allow")) return json(res, 400, { error: "On this card, Always allow is the only rule." });
-      const act = await settleBotActCard(auth, threadId, requestId, behavior, undefined, body.rule === "allow" ? "allow" : undefined);
+      const act = await settleBotActCard(auth, threadId, requestId, behavior, undefined, body.rule === "allow" ? "allow" : undefined, body.shown);
       return json(res, act.status, act.body);
     }
     const adminCheck = adminApprovalCheck(auth, threadId, requestId);
@@ -267,10 +271,10 @@ async function handleThreadRespond(deps: BotsMessagesRouteDeps, ctx: RouteContex
       const skipped = await deps.skipWaitingCard(threadId, requestId);
       return json(res, skipped.status, skipped.body);
     }
-    const ruleRefusal = saveOwnerRuleFromCard(auth, threadId, requestId, body.rule, behavior, body.ruleScope, ...(reviewedSha256 ? [reviewedSha256] : []));
+    const ruleRefusal = saveOwnerRuleFromCard(auth, threadId, requestId, body.rule, behavior, body.ruleScope, ...(body.shown !== undefined ? [reviewedSha256, body.shown] : reviewedSha256 ? [reviewedSha256] : []));
     if (ruleRefusal) return json(res, ruleRefusal.status, { error: ruleRefusal.error });
     return await answeringCardAs(auth, threadId, requestId, async () => {
-      if (resolveAndSendTrust(res, threadId, requestId, behavior)) return;
+      if (await resolveAndSendTrust(res, threadId, requestId, behavior)) return;
       if (await resolveAndSendCwAction(res, auth, threadId, requestId, behavior)) return;
       if (await resolveAndSendEmailDraft(res, auth, threadId, requestId, behavior)) return;
       if (await resolveImessageCard(res, threadId, requestId, behavior)) return;
@@ -323,7 +327,7 @@ async function handleThreadRespond(deps: BotsMessagesRouteDeps, ctx: RouteContex
           threadId,
           requestId,
           behavior,
-          ...routineActor(auth),
+          ...routineActor(auth), reviewedSha256, shown: body.shown,
         }, auth.kind === "session" && cloudOwnerSession(auth), routineKeyReveal(auth))) return;
       }
       const setupCard = store.messagesFor(threadId).find((message: any) => message.card?.requestId === requestId && message.card.teamSetupRequest);
@@ -378,6 +382,10 @@ async function handleThreadRespond(deps: BotsMessagesRouteDeps, ctx: RouteContex
           personId: auth.kind === "session" ? personKey(auth.session) : undefined,
         })) return;
       }
+      // [M-20261224-016, J-49] a rules change a use-only member asked for:
+      // the owner's Confirm writes it, Cancel drops it. Only the owner's own
+      // verified identity settles it.
+      if (deps.memberRulesChange?.resolveRulesChange(res, { threadId, requestId, behavior, answererPrincipalId: deps.actorPrincipalId?.(auth) })) return;
       // peer-approval intercept (see /api/bots/:id/respond above). A peer card
       // belongs to the bus rather than to a speaker, so resolve it before we go
       // looking for one — a room between turns has no speaker to find.

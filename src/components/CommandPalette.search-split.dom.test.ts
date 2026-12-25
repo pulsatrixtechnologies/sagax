@@ -13,11 +13,14 @@ import { setAdvancedMode } from "@/lib/interface-mode";
 import { openBotSearch, openCommandPalette } from "@/lib/command-palette-open";
 import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUT_KEY, interfaceLayoutChoice, type InterfaceLayoutId } from "@/lib/interface-layout";
 import { PALETTE_RECENTS_KEY } from "@/lib/palette-commands";
+import { savePositions } from "@/lib/compact-positions";
+import type { Routine } from "@/lib/routines";
+import { searchFilters } from "@/lib/search-appearance";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 vi.mock("./Avatar", () => ({
-  BotAvatar: (props: { bot: { id?: string } }) => createElement("span", { "data-bot-avatar": props.bot.id }),
+  BotAvatar: (props: { bot: { id?: string }; size?: number }) => createElement("span", { "data-bot-avatar": props.bot.id, "data-size": props.size }),
   InitialsAvatar: () => createElement("span"),
 }));
 vi.mock("./MessageAuthor", () => ({ PersonAvatar: () => createElement("span") }));
@@ -36,10 +39,21 @@ const moss = bot("moss", "Moss");
 
 // 30 synthetic hits, newest first, served the way GET /api/search serves them
 const HITS = Array.from({ length: 30 }, (_, index) => ({
-  botId: "bot-scout", name: "Scout", threadId: "t-scout", messageId: `m-${index + 1}`, role: "user", kind: "text",
-  at: 1_800_000_000_000 - index * 86_400_000, snippet: `hello ${index + 1}`, matchStart: 0, matchLength: 5, onActivePath: true,
+  botId: "bot-scout", name: "Scout", threadId: "t-scout", messageId: `m-${index + 1}`, role: index === 1 ? "assistant" : "user", task: "Draft", kind: "text",
+  at: 1_800_000_000_000 - index * 86_400_000, snippet: `**hello** ${index + 1}`, matchStart: 2, matchLength: 5, onActivePath: true,
 }));
 const searches: URL[] = [];
+const room = { id: "room", name: "Studio", threadId: "t-room", memberIds: [scout.id, moss.id], messages: [] };
+let includeRoom = false;
+// one of each kind of result for "hello", beside the hits and favorites
+let everyKind = false;
+const helper = {
+  ...bot("helper", "Hello helper"),
+  messages: [{ id: "m-file", role: "user", kind: "text", text: "", at: 42,
+    attachments: [{ kind: "file", name: "hello.pdf", path: "/files/hello.pdf", mime: "application/pdf" }] }],
+} as unknown as Bot;
+const hall = { id: "hall", name: "Hello hall", threadId: "t-hall", memberIds: [scout.id, moss.id], messages: [] };
+const weekly = { id: "weekly", name: "Hello weekly", schedule: { type: "webhook" }, prompt: "Send it", botId: scout.id } as Routine;
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
@@ -53,8 +67,9 @@ function Shell() {
   const { dispatch } = useStore();
   useEffect(() => {
     const send = dispatch as (action: Action) => void;
-    send({ type: "hydrate", bots: [scout, moss], groups: [], sections: [], computerControl: {} } as never);
-    send({ type: "configStatus", config: { viewer: { canCreateBots: true, actorId: "pr_demo" } } } as never);
+    send({ type: "hydrate", bots: everyKind ? [scout, moss, helper] : [scout, moss], groups: includeRoom ? [room] : everyKind ? [hall] : [], sections: [], computerControl: {} } as never);
+    if (everyKind) send({ type: "routinePatched", routine: weekly } as never);
+    send({ type: "configStatus", config: { language: includeRoom ? "fr" : "en", viewer: { canCreateBots: true, actorId: "pr_demo" } } } as never);
   }, [dispatch]);
   return createElement(CommandPalette, null);
 }
@@ -91,6 +106,10 @@ beforeAll(() => {
     const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url, "http://localhost/");
     if (url.pathname === "/api/search") {
       searches.push(url);
+      if (includeRoom) {
+        const groupHit = { ...HITS[0], botId: undefined, groupId: room.id, threadId: room.threadId, name: room.name, role: "assistant", from: scout.name };
+        return Promise.resolve(json({ hits: [groupHit, ...HITS.slice(0, 2)] }));
+      }
       const limit = Number(url.searchParams.get("limit"));
       const before = Number(url.searchParams.get("before")) || Infinity;
       const left = HITS.filter((hit) => hit.at <= before);
@@ -181,12 +200,193 @@ describe("⌘K goes on into older messages (grok layout)", () => {
     expect(searches).toHaveLength(3);
   });
 
+  it.each([
+    ["a short start and a long end", "On ", "zephyr", ", send the reminders to everyone who has not paid yet"],
+    ["a long start and glued punctuation", "The team scheduled the whole release for (", "zephyr", "?)"],
+    ["a match at the start", "", "zephyr", " first, then zephyr again"],
+    ["a match at the end", "The last thing left is ", "zephyr", ""],
+  ])("leaves the cut of a preview to the layout and gives a screen reader all of it: %s", async (_case, prefix, match, suffix) => {
+    const original = HITS[0]!;
+    HITS[0] = { ...original, snippet: prefix + match + suffix, matchStart: prefix.length, matchLength: match.length };
+    try {
+      await mount("grok");
+      await act(async () => { openCommandPalette(); });
+      await settle();
+      const rect = vi.spyOn(Element.prototype, "getBoundingClientRect");
+      await type("zephyr");
+      const measured = rect.mock.contexts.filter((element) => (element as Element).closest("[data-search-preview]"));
+      rect.mockRestore();
+      expect(measured).toEqual([]);
+      const [spoken, drawn] = host.querySelector("[data-search-preview]")!.children;
+      expect(spoken!.className).toBe("sr-only");
+      expect(spoken!.textContent).toBe(prefix + match + suffix);
+      expect(drawn!.getAttribute("aria-hidden")).toBe("true");
+      // the start is cut from its far end; its last space must not go there
+      expect([...drawn!.children].map((part) => part.textContent)).toEqual([prefix.replace(/ $/, "\u00a0") + "\u200E", match, suffix]);
+      expect([...drawn!.children].map((part) => part.getAttribute("dir"))).toEqual(["rtl", null, null]);
+      // both sides keep the browser ellipsis; plain latin start text is not
+      // isolated (WebKit moves an isolate's last space to the cut edge) and
+      // its left-to-right mark pins that space beside the last letter
+      expect(drawn!.children[0]!.className).toContain("text-ellipsis");
+      expect(drawn!.children[2]!.className).toContain("text-ellipsis");
+      expect(drawn!.children[0]!.querySelector("bdi")).toBeNull();
+      expect(drawn!.children[0]!.textContent!.endsWith("\u200E")).toBe(true);
+    } finally {
+      HITS[0] = original;
+    }
+  });
+
+  it("keeps the isolate on a start side written in RTL letters, so its cut stays at the start", async () => {
+    const original = HITS[0]!;
+    const prefix = "نص عربي طويل جدا يقص من بدايته ";
+    HITS[0] = { ...original, snippet: prefix + "zephyr and after it a long trail of notes", matchStart: prefix.length, matchLength: 6 };
+    try {
+      await mount("grok");
+      await act(async () => { openCommandPalette(); });
+      await settle();
+      await type("zephyr");
+      const drawn = host.querySelector("[data-search-preview]")!.children[1]!;
+      expect(drawn.children[0]!.getAttribute("dir")).toBe("rtl");
+      expect(drawn.children[0]!.querySelector("bdi")!.getAttribute("dir")).toBe("ltr");
+      expect(drawn.children[0]!.textContent).toBe(prefix.replace(/ $/, "\u00a0"));
+    } finally {
+      HITS[0] = original;
+    }
+  });
+
+  it.each(INTERFACE_LAYOUT_IDS.filter((id) => id !== "grok"))("keeps the two-line message result of the %s layout", async (layout) => {
+    await mount(layout);
+    await act(async () => { openCommandPalette(); });
+    await settle();
+    await type("hello");
+    const snippet = host.querySelector('[data-palette-row^="msg:"] mark')!.parentElement!;
+    expect(host.querySelector("[data-search-preview]")).toBeNull();
+    expect(snippet.className).toBe("line-clamp-2 pl-10 text-[12.5px] text-ink-secondary");
+    expect(snippet.querySelector("mark")!.className).toBe("rounded-sm bg-accent/25 px-0.5 text-ink");
+    expect(snippet.textContent).toBe(HITS[0]!.snippet);
+  });
+
+  it("draws the mascot alone on a message hit and names the role on a sent one", async () => {
+    scout.title = "Reviewer";
+    try {
+      await mount("grok");
+      await act(async () => { openCommandPalette(); });
+      await settle();
+      await type("hello");
+      const [sent, received] = [...host.querySelectorAll<HTMLElement>('[data-palette-row^="msg:t-scout"]')];
+      expect(sent!.textContent).toContain("You to Scout · Reviewer");
+      expect(received!.textContent).toContain("Scout to you");
+      const avatar = sent!.querySelector<HTMLElement>("[data-bot-avatar]")!;
+      expect(avatar.dataset.size).toBe("47");
+      expect(avatar.parentElement!.className).not.toContain("bg-ink/");
+      // the icon size rule must not shrink a mascot drawn as an svg
+      expect(avatar.parentElement!.className).not.toContain("[&_svg]:size-5");
+    } finally {
+      scout.title = "";
+    }
+  });
+
   it("finds a page that is not a favorite", async () => {
     await mount("grok");
     await act(async () => { openCommandPalette(); });
     await settle();
     await type("hello");
     expect(rows("artifact:")).toEqual(["artifact:art_fav0001", "artifact:art_any0001"]);
+  });
+});
+
+describe("hiding the search filters keeps what the search finds (grok layout, #10065)", () => {
+  const KINDS = ["bot:", "room:", "msg:", "artifact:", "file:", "routine:"];
+  const everything = async () => {
+    await act(async () => { openCommandPalette(); });
+    await settle();
+    await type("hello");
+    for (const kind of KINDS) expect(rows(kind), kind).not.toEqual([]);
+    return rows("");
+  };
+  beforeEach(() => { everyKind = true; });
+  afterEach(() => {
+    everyKind = false;
+    localStorage.removeItem(searchFilters.key);
+    localStorage.removeItem("sagax.searchFilters.position.v1");
+  });
+
+  it.each([
+    ["Appearance", () => searchFilters.set("off")],
+    ["Customize", () => savePositions({ searchFilters: "hidden" })],
+  ])("finds the same rows with the filters hidden in %s", async (_where, hide) => {
+    await mount("grok");
+    const shown = await everything();
+    expect(host.querySelector("[data-search-filter]")).not.toBeNull();
+    await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })); });
+    await act(async () => { hide(); });
+    expect(await everything()).toEqual(shown);
+    expect(host.querySelector("[data-search-filter]")).toBeNull();
+  });
+
+  it("drops the chosen category with its hidden control", async () => {
+    await mount("grok");
+    const shown = await everything();
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-search-filter="files"]')!.click());
+    expect(rows("routine:")).toEqual([]);
+    await act(async () => { searchFilters.set("off"); });
+    await settle(25);
+    expect(rows("")).toEqual(shown);
+  });
+});
+
+describe("keyboard focus stays in the search (grok layout, #10096)", () => {
+  const field = () => host.querySelector<HTMLInputElement>('[role="dialog"] input')!;
+  const press = async (key: string, shiftKey = false) => {
+    const event = new KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true });
+    await act(async () => { (document.activeElement ?? document.body).dispatchEvent(event); });
+    return event;
+  };
+  const open = async () => {
+    await mount("grok");
+    await act(async () => { openCommandPalette(); });
+    await settle();
+    await type("hello");
+  };
+
+  it("wraps Tab and Shift+Tab inside the dialog", async () => {
+    await open();
+    expect(document.activeElement).toBe(field());
+    const last = [...dialog()!.querySelectorAll("button")].at(-1)!;
+    expect((await press("Tab", true)).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(last);
+    expect((await press("Tab")).defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(field());
+  });
+
+  it.each([
+    ["a filter chip", "[data-search-filter]"],
+    ["a result row", "[data-palette-row]"],
+    ["the dialog itself, after a click on a heading", '[role="dialog"]'],
+  ])("closes on Escape from %s", async (_where, selector) => {
+    await open();
+    await act(async () => { host.querySelector<HTMLElement>(selector)!.focus(); });
+    expect(document.activeElement).toBe(host.querySelector(selector));
+    await press("Escape");
+    expect(dialog()).toBeNull();
+  });
+
+  it("goes back to the field after Search older messages, whose row leaves the list", async () => {
+    await open();
+    for (let page = 0; page < 2; page += 1) {
+      await act(async () => { olderRow()!.focus(); olderRow()!.click(); });
+      await settle(5);
+    }
+    expect(olderRow()).toBeNull();
+    expect(document.activeElement).toBe(field());
+  });
+
+  it.each(INTERFACE_LAYOUT_IDS.filter((id) => id !== "grok"))("leaves Tab to the browser in the %s layout", async (layout) => {
+    await mount(layout);
+    await act(async () => { openCommandPalette(); });
+    await settle();
+    expect((await press("Tab", true)).defaultPrevented).toBe(false);
+    expect(dialog()!.hasAttribute("tabindex")).toBe(false);
   });
 });
 
@@ -237,4 +437,55 @@ describe.each(["darwin", "win32"])("shell search shortcuts on %s", (platform) =>
       else Reflect.deleteProperty(window, "ogb");
     }
   });
+});
+
+it("filters the current query without losing it and dates plain message previews", async () => {
+  await mount("grok");
+  await act(async () => { openCommandPalette(); });
+  await settle();
+  await type("hello");
+  const chips = host.querySelectorAll<HTMLButtonElement>("[data-search-filter]");
+  expect(Array.from(chips, chip => chip.textContent)).toEqual(["All", "Messages", "Bots", "Group chats", "Files", "Routines"]);
+  await act(async () => chips[1]!.click());
+  expect(rows("")).toEqual(rows("msg:"));
+  const messages = host.querySelectorAll('[data-palette-row^="msg:"]');
+  expect.soft(messages[0]?.querySelector('[data-bot-avatar="bot-scout"]')).toBeTruthy();
+  expect.soft(messages[0]?.textContent).toContain("You to Scout");
+  expect.soft(messages[1]?.textContent).toContain("Scout to you");
+  expect(host.querySelector("time")).toBeTruthy();
+  expect(host.querySelector("mark")?.textContent).toBe("hello");
+  expect(host.textContent).not.toContain("**");
+  await act(async () => chips[4]!.click());
+  expect(rows("")).toEqual(["artifact:art_fav0001", "artifact:art_any0001"]);
+  expect(host.querySelector("input")?.value).toBe("hello");
+});
+
+it("includes named attachments and matching routines in All and their own scopes", async () => {
+  const { filteredSections } = await import("./CommandPalette.tsx-parts/SearchFilters");
+  const owner = { ...scout, messages: [{ id: "m", role: "user", kind: "text", at: 42,
+    attachments: [{ kind: "file", name: "Brief.pdf", path: "/files/brief.pdf", mime: "application/pdf" }] }] } as Bot;
+  const routine = { id: "weekly", name: "Weekly", schedule: { type: "webhook" }, prompt: "Send a brief", botId: scout.id } as import("@/lib/routines").Routine;
+  const ids = (filter: "all" | "files" | "routines") => filteredSections([], filter, "brief", [owner], [], [routine]).flatMap(section => section.items.map(item => item.id));
+  expect(ids("files")).toEqual(["file:bot-scout:m:0"]);
+  expect(filteredSections([], "routines", "brief", [owner], [], [routine])[0]?.items[0]?.detail).toBe("When a webhook fires · Scout");
+  expect(ids("routines")).toEqual(["routine:weekly"]);
+  expect(ids("all")).toEqual([...ids("files"), ...ids("routines")]);
+});
+
+it("shows the room avatar and the direction of messages in French", async () => {
+  includeRoom = true;
+  try {
+    await mount("grok");
+    await act(async () => { openCommandPalette(); });
+    await settle();
+    await type("hello");
+    const messages = host.querySelectorAll('[data-palette-row^="msg:"]');
+    expect(messages[0]?.querySelectorAll("[data-bot-avatar]")).toHaveLength(2);
+    expect(messages[0]?.textContent).toContain("Scout à Studio");
+    expect(messages[1]?.textContent).toContain("Toi à Scout");
+    expect(messages[2]?.textContent).toContain("Scout à toi");
+  } finally {
+    includeRoom = false;
+    setLocale("en");
+  }
 });

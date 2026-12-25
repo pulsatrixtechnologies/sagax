@@ -24,7 +24,7 @@ function git(...args: string[]) {
 
 function gate(...args: string[]) {
   const env: Record<string, string> = {};
-  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !k.startsWith("GIT_") && !k.startsWith("FAST_GATE")) env[k] = v;
+  for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !k.startsWith("GIT_") && !k.startsWith("FAST_GATE") && k !== "SAGAX_GATE_RUNNER") env[k] = v;
   env.PATH = `${fakeBin}:${env.PATH}`;
   env.FAST_GATE_LOG_DIR = join(repo, ".gate-logs");
   const r = spawnSync("bash", [SCRIPT, ...args], { cwd: repo, encoding: "utf8", env });
@@ -512,7 +512,7 @@ describe("fast-gate.sh", () => {
     const { code, out } = gate("--base", "main", "--only", "extra-guard-tests");
     expect(code, out).toBe(0);
     const calls = readFileSync(join(fakeBin, "calls"), "utf8");
-    expect(calls).toContain("vitest run --reporter=dot --testTimeout=60000 scripts/tool-policy/tool-policy-coverage.test.ts src/locales/unused-keys.test.ts");
+    expect(calls).toContain("vitest run --reporter=dot --fileParallelism --maxWorkers=3 --testTimeout=60000 --hookTimeout=120000 scripts/tool-policy/tool-policy-coverage.test.ts src/locales/unused-keys.test.ts");
   });
 
   // #3538: routine effort at admission and the agent API end to end went red
@@ -570,14 +570,15 @@ describe("fast-gate.sh", () => {
     const ui = runs("src/b.ts");
     expect(ui).toContain("vitest run --reporter=dot --fileParallelism --maxWorkers=2 --testTimeout=60000 src/components/bot-settings/RoutinesSection.test.ts src/locales/words.test.ts");
     // the guard-tests line leaves the source-text tests to their own line
-    expect(ui).toContain("vitest run --reporter=dot --testTimeout=60000 src/locales/unused-keys.test.ts\n");
+    expect(ui).toContain("vitest run --reporter=dot --fileParallelism --maxWorkers=3 --testTimeout=60000 --hookTimeout=120000 src/locales/unused-keys.test.ts\n");
     expect(runs("ios/App/Localizable.xcstrings")).toContain("--fileParallelism --maxWorkers=2");
     // the iPad wording map that src/components/ios-desktop-wording.test.ts reads (#4184)
     expect(runs("ios/parity/desktop-wording.json")).toContain("--fileParallelism --maxWorkers=2");
     // the other files a listed test reads as text
     expect(runs("apps/docs/content/docs/providers/model-providers.mdx")).toContain("--fileParallelism --maxWorkers=2");
     expect(runs("scripts/testing/compose-flow.ts")).toContain("--fileParallelism --maxWorkers=2");
-    expect(runs("server/x.ts")).not.toContain("--fileParallelism");
+    // the guard-tests line has its own worker count (#10549): the source-text line is the one with two
+    expect(runs("server/x.ts")).not.toContain("--fileParallelism --maxWorkers=2");
   });
 
   // #4316: a desktop change already runs the parity tests through the
@@ -694,6 +695,32 @@ describe("fast-gate.sh", () => {
     for (const name of conditional) expect(out, name).toMatch(new RegExp(`skip\\s+extra-${name}\\s`));
     expect(out).toContain(`fast-gate: ran: nothing; skipped: ${conditional.map((name) => `extra-${name}`).join(" ")}`);
   }, 60_000);
+
+  // #10606: a type check that stopped making progress held a push lane for
+  // 97 minutes with no bound, and the child steps ignore the terminate
+  // signal. A check past FAST_GATE_CHECK_TIMEOUT seconds is stopped for
+  // good (its whole process group), the gate names it and how long it ran,
+  // and the gate is red. A check under the limit runs as before.
+  // The limit is 5 s, not 1: the fake type check sleeps 0.4 s, and its process
+  // startup sometimes runs past a 1 s limit on a loaded machine (#10645 review).
+  it("stops a check past FAST_GATE_CHECK_TIMEOUT, names it, and fails the gate", () => {
+    write(".fake-bin/terms", "#!/bin/sh\ntrap '' TERM\nsleep 30\ntouch \"$FAKE_DIR/survived\"\n", 0o755);
+    write("src/a.ts", "export const a = 2;\n");
+    const env: Record<string, string> = {};
+    for (const [k, v] of Object.entries(process.env)) if (v !== undefined && !k.startsWith("GIT_") && !k.startsWith("FAST_GATE")) env[k] = v;
+    env.PATH = `${fakeBin}:${env.PATH}`;
+    env.FAST_GATE_LOG_DIR = join(repo, ".gate-logs");
+    env.FAST_GATE_CHECK_TIMEOUT = "5";
+    const r = spawnSync("bash", [SCRIPT, "--base", "main", "--only", "terms,typecheck"], { cwd: repo, encoding: "utf8", env, timeout: 30_000 });
+    const out = `${r.stdout}${r.stderr}`;
+    expect(r.status, out).toBe(1);
+    expect(out).toContain("fast-gate: terms exceeded its 5 s time limit");
+    expect(out).toMatch(/TIME\s+terms\s+\d+s\s+\(exceeded its 5s limit and was stopped/);
+    expect(out).toMatch(/ok\s+typecheck/);
+    expect(out).toContain("fast-gate: red: terms");
+    // stopped for good: the sleep, which ignores the terminate signal, is gone
+    expect(existsSync(join(fakeBin, "survived"))).toBe(false);
+  }, 40_000);
 
   it("has nothing to check on a clean branch", () => {
     const { code, out } = gate("--base", "main");

@@ -3282,6 +3282,8 @@
   "approval.rule.added": "已加入你的允許規則",
   "approval.rule.edit": "編輯規則",
   "approval.details.viewFull": "查看完整請求",
+  "approval.review.open": "查看請求",
+  "approval.review.continue": "繼續閱讀",
   "approval.details.hideFull": "隱藏完整請求",
   "attach.imageUnavailable": "無法顯示圖片",
   "attach.imageOutsideWorkspace": "這張圖片不在此聊天的工作資料夾中，因此無法在這裡顯示",
@@ -3618,5 +3620,16 @@
   "knowledge.document.bytes": "{bytes} / {maxBytes}",
   "knowledge.document.lines": "{lines} / {maxLines} 行",
   "needsYou.failed": "機器人回報工作失敗。",
-  "needsYou.partial": "機器人回報只完成了部分工作。"
+  "needsYou.partial": "機器人回報只完成了部分工作。",
+  "approval.ruleCard.titleAdd": "新增這條審批規則？",
+  "approval.ruleCard.titleChange": "變更這條審批規則？",
+  "approval.ruleCard.titleRemove": "移除這條審批規則？",
+  "approval.ruleCard.everyBot": "你的所有機器人",
+  "approval.ruleCard.why": "原因：{reason}",
+  "approval.ruleCard.was": "之前：當 {scope} 想要：{sentence}",
+  "approval.ruleCard.when": "當 {scope} 想要：{sentence}",
+  "approval.ruleCard.itShould": "應當：{behavior}",
+  "approval.ruleCard.confirmSave": "確認後將為你保存這條規則。組織的「先詢問」和「拒絕」規則仍然優先。",
+  "approval.ruleCard.confirmRemove": "確認後將移除這條規則。組織的「先詢問」和「拒絕」規則仍然適用。",
+  "approval.ruleCard.now": "現在：當 {scope} 想要：{sentence}"
 }

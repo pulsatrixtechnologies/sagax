@@ -21,6 +21,8 @@ import { closeMessageDb,
   latestPersonLineAts,
   openApprovalCardMessages,
   openPendingInboxCards,
+  personWroteAfter,
+  probeMessageDb,
   latestSaidByBot,
   readMessageText,
   readLatestMessageText,
@@ -54,6 +56,31 @@ describe("message-db", () => {
     closeMessageDb();
     rmSync(DATA_DIR, { recursive: true, force: true });
     mkdirSync(DATA_DIR, { recursive: true });
+  });
+
+  // #9801: a linked Telegram group's line is outside text in every query
+  it("names a linked group line's writer and never counts it as the person writing", () => {
+    insertMessage("t-room", msg("g1", "quarterly figures attached", { at: 100, role: "outside", sender: { name: "Telegram · Ada" } }));
+    expect(personWroteAfter("t-room", 1)).toBe(false);
+    expect(readMessageText("t-room", "g1")).toMatchObject({ from: "Telegram · Ada", role: "outside" });
+    expect(recallMessages("quarterly figures", ["t-room"])[0]).toMatchObject({ from: "Telegram · Ada" });
+    expect(searchMessages("quarterly")[0]).toMatchObject({ from: "Telegram · Ada" });
+    expect(recallMessages("quarterly figures", ["t-room"])[0]).toMatchObject({ role: "outside" });
+    insertMessage("t-room", msg("p1", "mine", { at: 200 }));
+    expect(personWroteAfter("t-room", 1)).toBe(true);
+  });
+
+  it("keeps one supervisor row across probes without changing messages", () => {
+    insertMessage("t-a", msg("a1", "hello"));
+    probeMessageDb();
+    probeMessageDb();
+    const reader = new DatabaseSync(join(DATA_DIR, "messages.db"), { readOnly: true });
+    try {
+      expect(reader.prepare("SELECT id FROM supervisor_probe").all()).toEqual([{ id: 1 }]);
+      expect(reader.prepare("SELECT id FROM messages").all()).toEqual([{ id: "a1" }]);
+    } finally {
+      reader.close();
+    }
   });
 
   // 2026-11-03 (audit S-5): the workspace tidy looked up to 400 fragments
@@ -550,6 +577,15 @@ describe("message-db", () => {
     // other conversations cannot crowd out this thread's matches.
     expect(searchMessages("railway", 40, "t5").map((hit) => hit.threadId)).toEqual(["t5"]);
     expect(searchMessages("railway", 40, "missing")).toEqual([]);
+  });
+
+  it("search snippets read as words: no Markdown marks, no raw attachment tag (#10224)", () => {
+    insertMessage("t9", msg("m1", "the **quarterly** plan is <attached-file path=\"/app/attachments/plan.pdf\" name=\"Plan.pdf\" /> ready"));
+    const hit = searchMessages("quarterly").find((row) => row.threadId === "t9")!;
+    expect(hit.snippet).not.toContain("**");
+    expect(hit.snippet).not.toContain("<attached-file");
+    expect(hit.snippet).toContain("quarterly");
+    expect(hit.snippet).toContain("File");
   });
 
   it("search reports the match offset for highlighting, and finds activity chips by tool name", () => {

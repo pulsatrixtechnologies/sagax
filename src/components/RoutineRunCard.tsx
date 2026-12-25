@@ -1,18 +1,24 @@
-import { waitsOnTeammates } from "../../shared/routines";
+import { waitsOnTeammates, type RoutineRunOn } from "../../shared/routines";
 import { ChevronRight, CircleAlert, CircleSlash, Clock, Play, TriangleAlert } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { cn } from "@/lib/cn";
 import { routineAutoPausedText, routineDateTime, routineResultText, routineRunBlockedLine, routineRunBrief, routineRunDuration, routineRunError, routineRunProblems, routineRunTone } from "@/lib/routine-display";
 import { isRoutineResult, routineResultNeedsPerson } from "@/lib/routine-result-stack";
+import { localizeServerLine } from "@/lib/routine-history";
 import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { AttentionItems } from "./AttentionCard";
 import { DottedSpinner } from "./bot-settings/CodingSessionRow";
 import { DelegationLine, DelegationList, type DelegationEntry } from "./DelegationList";
 import type { RoutineRunCardData } from "../../shared/routine-run";
-import { formatTime, type Bot, type Message } from "@/state/store";
+import { formatTime, useStoreOptional, type Bot, type Message } from "@/state/store";
 import { dayLabel, localDay } from "@/lib/transcript-derivations";
+import { boatComputerEnabled } from "@/lib/feature-flags";
+import { routineCloudReady, routineDestinationOptions } from "@/lib/routine-destination";
+import { useUiLayout } from "@/lib/ui-layout/preference";
+import { UiMovable, useUiCustomize, useUiZoneProps } from "./ui-customize";
+import { PillSelect } from "./SettingsPrimitives";
 
 const DETAIL_LIMIT = 280;
 
@@ -146,7 +152,7 @@ const DONE = { label: "routineRun.card.done" as const };
  * to the row's lines: 4px above and below a 16px line (24px), 4px before
  * the glyph and 6px after, the hover fill; as wide as its words, never the
  * whole column. Its first line ends with the chevron, right after the time. */
-const RUN_OPEN = "flex w-fit min-w-0 max-w-full flex-col items-start rounded-xl py-1 ps-1 pe-1.5 text-start text-[12px] leading-4 text-ink-secondary";
+const RUN_OPEN = "flex w-max min-w-0 max-w-full flex-col items-start rounded-xl py-1 ps-1 pe-1.5 text-start text-[12px] leading-4 text-ink-secondary";
 const RUN_FIRST_LINE = "flex h-4 min-w-0 max-w-full items-center gap-0.5";
 // #4234 review: the name never shrinks (a narrow window cut it after a few
 // letters; even a weighted shrink cut a fraction of a pixel, enough for an
@@ -164,6 +170,37 @@ const RUN_NAME_ROOM_WORD = "@min-[30rem]/run-line:max-w-[calc(100cqw-17rem)]";
 const RUN_CHIP_INTERACTIVE = "cursor-pointer transition-colors duration-micro hover:bg-ink/[0.06] hover:text-ink active:bg-ink/[0.09] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40";
 /** Stop and Resume on the line: the same chip, without a glyph of its own. */
 const RUN_CHIP_ACTION = "inline-flex h-6 shrink-0 items-center gap-1 rounded-full px-1.5 text-ink-tertiary transition-colors duration-micro hover:bg-ink/[0.06] hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40";
+
+function MissedNotice({ routineId, count }: { routineId: string; count: number }) {
+  const store = useStoreOptional();
+  const layout = useUiLayout();
+  const customize = useUiCustomize();
+  const zone = useUiZoneProps("routineNotice");
+  const { order } = (customize.active ? customize.draft : layout).zones.routineNotice;
+  const routine = store?.state.routines.find(item => item.id === routineId);
+  const available = store && routine && routine.canEdit !== false && routine.target !== "room-goal"
+    && boatComputerEnabled(store.state.config) && !routine.attachments?.length
+    && routineCloudReady(store.state, store.state.bots, [routine.botId]);
+  const label = t("place.action.changeRoutine");
+  const visible = order.filter(id => id === "count" || (id === "destination" && available));
+  if (!visible.length) return null;
+  return (
+    <div {...zone} className={cn(RUN_INDENT, "flex flex-wrap items-center gap-x-2 text-[12px] leading-4 text-ink-secondary motion-safe:animate-msg-in")}>
+      {visible.map(id => (
+        <UiMovable key={id} zoneId="routineNotice" id={id} list={visible} inertContent label={id === "count" ? t("routines.status.missed") : label}>
+          {id === "count" ? <span>{t("routines.status.missed")}: {count}</span> : available && (
+            <PillSelect<RoutineRunOn> ariaLabel={label} triggerClass={cn(RUN_CHIP_ACTION, "text-accent-text motion-reduce:transition-none motion-safe:[&>svg]:transition-transform motion-safe:[&>svg]:duration-micro motion-safe:aria-expanded:[&>svg]:rotate-180")}
+              value={routine.runOn} options={routineDestinationOptions(true, false).map(option => ({ ...option, triggerLabel: label }))}
+              onChange={runOn => {
+                if (runOn !== routine.runOn) store.dispatch({ type: "updateRoutine", routineId, patch: { runOn } });
+              }} />
+          )}
+        </UiMovable>
+      ))}
+    </div>
+  );
+}
+
 /** The dot between the line's parts: always the same node, empty and
  * hidden when the part after it has nothing to say. */
 function Separator({ shown }: { shown: boolean }) {
@@ -325,6 +362,7 @@ export function RoutineRunCard({
   const form = routineRunForm(message, run, folded);
   const openLabel = t(run.goalStatus === "needs-input" ? "routines.post.reviewFor" : "routines.post.openRunFor", { name: run.routineName });
 
+  const missed = run.missedCount ? <MissedNotice routineId={run.routineId} count={run.missedCount} /> : null;
   const stop = live && onStop && (
     <button key="stop" type="button" data-run-stop onClick={onStop} aria-label={t("routines.post.stopRunFor", { name: run.routineName })} className={RUN_CHIP_ACTION}>
       {t("routineRun.stop")}
@@ -377,7 +415,7 @@ export function RoutineRunCard({
     }
     if (teamWait) return statusLabel;
     if (run.status === "queued" || run.status === "waiting") {
-      const why = compactDetail(routineResultText(run.attention ?? run.summary ?? routineRunError(run.error)).text);
+      const why = compactDetail(localizeServerLine(routineResultText(run.attention ?? run.summary ?? routineRunError(run.error)).text));
       return why ? t("routineRun.stateLine", { status: statusLabel, reason: why }) : statusLabel;
     }
     if (withProblems) return brief ? t("routineRun.stateLine", { status: statusLabel, reason: brief }) : statusLabel;
@@ -459,6 +497,7 @@ export function RoutineRunCard({
         ) : (
           <div data-routine-problem-row className={RUN_OPEN}>{content}</div>
         )}
+        {missed}
         {/* Resume and Stop: their own buttons under the row, where its words
             start, so the row keeps the width of its words at any width */}
         {(resume || stop) && <div className={cn(RUN_INDENT, "-ms-1.5 flex items-center gap-0.5 text-[12px] leading-4")}>{resume}{stop}</div>}
@@ -541,6 +580,7 @@ export function RoutineRunCard({
       className="flex w-full min-w-0 max-w-[600px] flex-col items-start text-start"
     >
       {line}
+      {missed}
       {/* #4787: a result's outcome is the one line on the row, not a
           paragraph under a clock chip. */}
       {(state || items) && (

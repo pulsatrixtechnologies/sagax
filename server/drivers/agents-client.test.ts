@@ -2,12 +2,15 @@
 // engine process outlives a turn, so its proxy reads the current turn's
 // token from the file the harness rewrites each turn.
 import { mkdtempSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { AGENT_TOOL_CALL_HEADER, AGENT_TOOL_HEADER } from "../../shared/agent-tool-headers.ts";
-import { clientForTool, commsToken, type HarnessClient } from "./agents-client.ts";
+import { APPROVAL_WAITING_CODE, APPROVAL_WAITING_STATUS } from "../../shared/approval-waiting.ts";
+import { clientForTool, commsToken, createHarnessClient, type HarnessClient } from "./agents-client.ts";
 
 describe("the comms token", () => {
   it("is the launch token without a token file", () => {
@@ -22,6 +25,25 @@ describe("the comms token", () => {
     expect(token()).toBe("turn-two");
     writeFileSync(file, "turn-three");
     expect(token()).toBe("turn-three");
+  });
+});
+
+describe("a request that waits for a card in the app", () => {
+  it("is sent again, the same, until it is answered", async () => {
+    const seen: string[] = [];
+    const server = createServer((req, res) => {
+      seen.push(`${req.headers[AGENT_TOOL_CALL_HEADER]}`);
+      const waits = seen.length < 3;
+      res.writeHead(waits ? APPROVAL_WAITING_STATUS : 201, { "content-type": "application/json" });
+      res.end(JSON.stringify(waits ? { error: "waits", code: APPROVAL_WAITING_CODE } : { opened: true }));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const { port } = server.address() as AddressInfo;
+      const client = clientForTool(createHarnessClient(`http://127.0.0.1:${port}`, "token"), "start_thread", "call-1");
+      expect(await client.apiResponse("/api/internal/threads", { method: "POST", body: "{}" })).toEqual({ ok: true, status: 201, body: { opened: true } });
+      expect(seen).toEqual(["call-1", "call-1", "call-1"]);
+    } finally { server.close(); }
   });
 });
 

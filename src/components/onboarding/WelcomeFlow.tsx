@@ -32,6 +32,7 @@ import {
 } from "@/lib/onboarding";
 import { api, type Bot } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
+import { OutsideImage } from "../OutsideImage";
 import { EnginesBeat } from "./beats/EnginesBeat";
 import { HelloBeat } from "./beats/HelloBeat";
 import { MeetYourBotBeat } from "./beats/MeetYourBotBeat";
@@ -246,7 +247,7 @@ export function WelcomeFlow({
         <div className={cn("flex shrink-0", hello ? "flex-col items-center" : "items-center gap-3")}>
           <div className="welcome-maus flex shrink-0">
             {logo ? (
-              <img src={logo} alt="" width={72} height={72} className="h-[72px] w-[72px] object-contain" />
+              <OutsideImage src={logo} alt="" width={72} height={72} className="h-[72px] w-[72px] object-contain" />
             ) : (
               <PulsatrixMark size={hello ? 72 : 40} ground="app" />
             )}

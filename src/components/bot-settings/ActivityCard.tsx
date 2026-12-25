@@ -9,6 +9,7 @@ import { AlertCircle, CheckCircle2, ChevronRight, CircleSlash, Clock, Hand, Load
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { activityStatusActive, activitySubtitle, activityTitle, type BotActivityItem, type BotActivityStatus } from "@/lib/bot-activity";
+import { ActivityFileButton } from "../task/ActivityFileButton";
 
 export function ActivityStatusIcon({ status, size = 16 }: { status: BotActivityStatus; size?: number }) {
   const common = { size, strokeWidth: 1.9, "aria-hidden": true as const, className: "shrink-0" };
@@ -64,6 +65,11 @@ export function ActivityCard({ item, onOpen, now, onStop, stopping = false, wher
         </span>
         {!stoppable && <ChevronRight size={15} aria-hidden="true" className="shrink-0 text-ink-secondary" />}
       </button>
+      {item.files && item.files.length > 0 && (
+        <span className="flex min-w-0 max-w-[45%] flex-col gap-0.5 py-1 pe-1">
+          {item.files.map((file) => <ActivityFileButton key={file} threadId={item.threadId} path={file} />)}
+        </span>
+      )}
       {stoppable && (
         <button
           type="button"

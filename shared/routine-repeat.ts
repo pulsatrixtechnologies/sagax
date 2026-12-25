@@ -191,6 +191,9 @@ type RunRowFacts = {
     recovered?: { streak?: true | null } | null;
     repeat?: { firstRunId?: string; streak?: true | null } | null;
     autoPausedAfter?: number | null;
+    /** Runs missed while the computer was off or asleep. The row stays so
+     * the count is still there after the catch-up has nothing else to say. */
+    missedCount?: number | null;
   } | null;
 };
 
@@ -212,7 +215,7 @@ type RunRowFacts = {
  * run log (Automations). */
 export function routineRunRowOutOfChat(message: RunRowFacts, counted?: ReadonlySet<string>): boolean {
   const run = message.kind === "routine.run" ? message.routineRun : null;
-  if (!run?.status || alwaysDrawn(message, counted)) return false;
+  if (!run?.status || alwaysDrawn(message, counted) || (run.missedCount ?? 0) > 0) return false;
   switch (run.status) {
     case "queued":
     case "running":

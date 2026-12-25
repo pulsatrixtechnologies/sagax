@@ -28,3 +28,24 @@ describe("the GitHub plugin's server row (#4155)", () => {
     expect(listing({ unreadable: true })).toBe("unreadable");
   });
 });
+
+describe("a sign-in left half-way", () => {
+  const row = (auth: "required" | "expired" | "connected") => {
+    const spec = { type: "http", url: "https://api.example.test/mcp", headers: {}, enabled: true };
+    const host = {
+      cfg: { mcpServers: { notes: spec } },
+      managedPolicy: { current: () => null, mcpAllowed: () => true },
+      remoteMcpServers: () => ({ notes: spec }),
+      personalMcpNamesForGuard: () => new Set<string>(),
+      mcpOAuth: { status: () => ({ auth }), accounts: () => [], pendingFor: () => true },
+      mcpServersHost: { listing: (entry: unknown) => entry },
+    };
+    return (createMcpServerResponse(() => host)("pr_viewer") as { servers: Array<{ authPending?: boolean }> }).servers[0]!;
+  };
+
+  it("is marked for a first sign-in and for one made again after it expired", () => {
+    expect(row("required").authPending).toBe(true);
+    expect(row("expired").authPending).toBe(true);
+    expect(row("connected").authPending).toBeUndefined();
+  });
+});

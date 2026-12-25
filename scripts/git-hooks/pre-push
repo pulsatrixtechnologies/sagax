@@ -11,6 +11,11 @@
 # related test. It writes no ok-<sha> stamp of the merge gate. The merge
 # queue's push is a working push, so it runs this same light gate.
 #
+# SAGAX_GATE_RUNNER, unset by default, names a command that runs the light
+# gate's test files (the beside check) on another machine. The same files run
+# here when it cannot, a red one there refuses the push, and every other check
+# stays here. The contract is in scripts/gate-runner.mjs.
+#
 # The whole gate, `pnpm verify:merge`, runs on a push to main or to a
 # release/* branch. SAGAX_GATE=merge still selects that whole gate, and
 # nothing sets the variable. That push accepts a stamp verify-merge.mjs
@@ -62,6 +67,14 @@
 # the light gate. A push to main or release/*, or SAGAX_GATE=merge, stays
 # on the whole gate. A changed patch, a new branch, or a range-diff that
 # cannot run takes the light gate. Guard tests stay on the whole gate.
+#
+# Every step of the gate has a time limit (#10606): FAST_GATE_CHECK_TIMEOUT
+# seconds per step (3600 by default; the fast-gate and verify:merge calls
+# get twice that, each carries several checks). A step runs in its own
+# process group; past the limit the group is stopped for good (SIGTERM,
+# then SIGKILL 5 s later, the child steps ignore the terminate signal), the
+# hook names the step and says to push again, and the lane is released with
+# the hook. A hung check can no longer hold a push lane with no bound.
 #
 # Installed by `pnpm install` through scripts/install-git-hooks.mjs (sets
 # core.hooksPath). Skip once with `git push --no-verify`, or for a session
@@ -165,7 +178,8 @@ mkdir -p "$TICKET_DIR"
 # source terms are single threaded), so a gate beside another costs little CPU
 # and about doubles the pushes gated an hour. The gates stay on the machine
 # that pushes (D-20261130-004: the build VM is for the night runs and the
-# signing, a push never wakes it). Memory is what binds: a gate peaks near
+# signing, a push never wakes it); only the light gate's test files may go
+# through SAGAX_GATE_RUNNER, when the person who pushes sets it. Memory is what binds: a gate peaks near
 # 5 GB (its typecheck, and a guard test that starts a server), and a machine
 # short of memory swaps, which slows every gate running on it at once. So the
 # first lane always runs, as one at a time did, and a lane beyond it opens
@@ -177,7 +191,11 @@ mkdir -p "$TICKET_DIR"
 # sysctl kern.memorystatus_level, no /proc/meminfo) keeps one lane. Lane 1 is
 # queue.lock, the old queue's lock, so a hook of an older checkout still waits
 # for it; lane k is queue.lock.k. mkdir is atomic; a dead holder's lane is
-# cleared.
+# cleared. A lane folder with no pid in it (a hook stopped between making the
+# folder and writing its pid, or an older hook) names no holder to check: past
+# SAGAX_GATE_LOCK_GRACE seconds (default 120) it is cleared too (#10083);
+# younger, it is a lane being taken and stays. Waiters clear one at a time
+# (clear_lane, queue.clearing).
 # First come, first served (#4377): each waiter leaves a ticket named
 # <arrival second>-<pid> and tries for a lane only while the live tickets older
 # than its own are fewer than the lanes it may take; dead waiters' tickets are
@@ -195,6 +213,10 @@ is_count "$LANES" || LANES=2
 [ "$LANES" -le 4 ] || LANES=4
 LANE_MB="${SAGAX_GATE_LANE_MB:-8192}"
 is_count "$LANE_MB" || LANE_MB=8192
+LOCK_GRACE="${SAGAX_GATE_LOCK_GRACE:-120}"
+is_count "$LOCK_GRACE" || LOCK_GRACE=120
+# more digits than the shell can compare: as long as it can
+[ "${#LOCK_GRACE}" -le 9 ] || LOCK_GRACE=999999999
 if [ -n "$RELEASE_PUSH" ]; then
   TICKET="0000000001-$$"
 else
@@ -202,12 +224,70 @@ else
 fi
 : >"$TICKET_DIR/$TICKET"
 LANE_DIR=""
+CLEARING="$STAMP_DIR/queue.clearing"
+WDOG=""
 leave_queue() {
   rm -f "$TICKET_DIR/$TICKET"
   if [ -n "$LANE_DIR" ]; then rm -rf "$LANE_DIR"; fi
+  if [ -n "$WDOG" ]; then kill -KILL "$WDOG" 2>/dev/null; fi
+  rm -f "$STAMP_DIR"/step-timeout.$$.*
+}
+# A step runs in its own process group so a terminate reaches the whole
+# check, not just its shell (#10606). The group is made by perl before the
+# exec: /bin/sh is dash on some systems, and dash has no job control, so
+# `set -m` there leaves the step in the hook's own group and a terminate of
+# the group would take the hook down with the step. Past
+# STEP_TIMEOUT seconds the group is stopped for good (SIGTERM, then SIGKILL
+# 5 s later: the child steps ignore the terminate signal), the step is
+# named, and the push says to push again; the lane leaves with the hook.
+# The watcher sleeps in short rounds so a finished step leaves no long
+# sleep of its own behind it.
+STEP_TIMEOUT="${FAST_GATE_CHECK_TIMEOUT:-3600}"
+case "$STEP_TIMEOUT" in ''|*[!0-9]*) STEP_TIMEOUT=3600 ;; esac
+STEP_PID=""
+run_step() { # name seconds command...
+  name="$1"
+  secs="$2"
+  shift 2
+  mark="$STAMP_DIR/step-timeout.$$.$name"
+  stop="$mark.stop"
+  rm -f "$mark" "$stop"
+  if command -v perl >/dev/null 2>&1; then
+    perl -e 'setpgrp(0, 0) or exit 127; exec @ARGV or exit 127' "$@" &
+  else
+    "$@" &
+  fi
+  STEP_PID=$!
+  (
+    end=$(( $(date +%s) + secs ))
+    while [ "$(date +%s)" -lt "$end" ] && [ ! -f "$stop" ]; do sleep 0.5; done
+    [ -f "$stop" ] && exit 0
+    : >"$mark"
+    kill -TERM "-$STEP_PID" 2>/dev/null
+    sleep 5
+    kill -KILL "-$STEP_PID" 2>/dev/null
+  ) &
+  WDOG=$!
+  # (a failed step or watcher must not end the hook here: set -e would skip
+  # the mark check below)
+  code=0
+  wait "$STEP_PID" || code=$?
+  : >"$stop"
+  # the watcher may already be gone (it fired); a failed kill must not end
+  # the hook before the mark below is read (set -e)
+  kill -KILL "$WDOG" 2>/dev/null || true
+  WDOG=""
+  STEP_PID=""
+  if [ -f "$mark" ]; then
+    rm -f "$mark" "$stop"
+    echo "pre-push: $name exceeded its $secs s time limit and was stopped: the push lane is free, push again" >&2
+    return 1
+  fi
+  rm -f "$stop"
+  return "$code"
 }
 trap leave_queue EXIT
-trap 'exit 1' INT TERM HUP
+trap '[ -z "$STEP_PID" ] || kill -TERM "-$STEP_PID" 2>/dev/null; exit 1' INT TERM HUP
 
 # Sets pos: 1 + the live tickets older than ours.
 queue_position() {
@@ -227,25 +307,54 @@ lane_dir() {
   if [ "$1" -eq 1 ]; then echo "$LOCK_DIR"; else echo "$LOCK_DIR.$1"; fi
 }
 
-# Sets free and busy: the lanes nobody holds (a dead holder's lane is cleared
-# and counts as free) and the lanes a live gate holds.
+# The second a folder was last modified: GNU stat, then BSD stat. Nothing when
+# neither answers.
+dir_mtime() {
+  stat -c %Y "$1" 2>/dev/null || stat -f %m "$1" 2>/dev/null || true
+}
+
+# True when the lane folder $1 is held by nobody: its pid is dead, or it has had
+# no pid for longer than LOCK_GRACE. Sets stale to which.
+stale_lane() {
+  old="$(cat "$1/pid" 2>/dev/null || true)"
+  if [ -n "$old" ]; then
+    if kill -0 "$old" 2>/dev/null; then return 1; fi
+    stale="pid $old"
+  else
+    at="$(dir_mtime "$1")" && is_count "$at" && [ $(($(date +%s) - at)) -gt "$LOCK_GRACE" ] && [ ! -s "$1/pid" ] || return 1
+    stale="no pid file, older than $LOCK_GRACE s"
+  fi
+}
+
+# Removes the lane folder $1 when it is stale; false when it stays. One waiter
+# clears at a time, and reads the folder again once it is that one: what it saw
+# before may be a lane another waiter has cleared and taken since. The kernel
+# holds the clearing lock (flock on fd 9, through perl, as macOS has no flock
+# command), so a hook that is killed never leaves it behind. A folder that
+# cannot be removed (another user's) stays busy.
+clear_lane() {
+  stale_lane "$1" || return 1
+  [ -f "$CLEARING" ] || : 2>/dev/null >"$CLEARING" || return 1
+  (
+    perl -e 'use Fcntl qw(:flock); open(my $f, "<&=9") or exit 1; exit(flock($f, LOCK_EX | LOCK_NB) ? 0 : 1)' || exit 1
+    stale_lane "$1" || exit 1
+    rm -rf "$1" 2>/dev/null || exit 1
+    echo "pre-push: removing stale verify:merge lock ($stale)"
+  ) 9<"$CLEARING"
+}
+
+# Sets free and busy: the lanes nobody holds (a stale one is cleared and counts
+# as free) and the lanes a gate holds.
 count_lanes() {
   free=0
   busy=0
   k=1
   while [ "$k" -le "$LANES" ]; do
     d="$(lane_dir "$k")"
-    if [ -d "$d" ]; then
-      old="$(cat "$d/pid" 2>/dev/null || true)"
-      if [ -n "$old" ] && ! kill -0 "$old" 2>/dev/null; then
-        echo "pre-push: removing stale verify:merge lock (pid $old)"
-        rm -rf "$d"
-        free=$((free + 1))
-      else
-        busy=$((busy + 1))
-      fi
-    else
+    if [ ! -d "$d" ] || clear_lane "$d"; then
       free=$((free + 1))
+    else
+      busy=$((busy + 1))
     fi
     k=$((k + 1))
   done
@@ -435,10 +544,10 @@ whole_gate() {
 if ! whole_gate && content_free_rebase "$PREV_PUSH"; then
   short="$(git rev-parse --short "$PREV_PUSH" 2>/dev/null || printf '%s' "$PREV_PUSH")"
   echo "pre-push: rebase with no content change since $short: light checks only (lint, typecheck, catalogs, terms), no OK stamp"
-  $NICE pnpm lint
-  $NICE pnpm typecheck
-  $NICE pnpm i18n:check
-  $NICE pnpm check:terms
+  run_step lint "$STEP_TIMEOUT" $NICE pnpm lint
+  run_step typecheck "$STEP_TIMEOUT" $NICE pnpm typecheck
+  run_step i18n-check "$STEP_TIMEOUT" $NICE pnpm i18n:check
+  run_step check-terms "$STEP_TIMEOUT" $NICE pnpm check:terms
   exit 0
 fi
 if ! whole_gate; then
@@ -447,19 +556,24 @@ if ! whole_gate; then
   # touches; both broke main from lots that ran neither (2026-12-19).
   LIGHT_ONLY="typecheck,lint,catalogs,terms,beside,extra-push-guards"
   echo "pre-push: light gate: ${NICE:+$NICE }scripts/fast-gate.sh --base $BASE --only $LIGHT_ONLY"
-  $NICE bash "$ROOT/scripts/fast-gate.sh" --base "$BASE" --only "$LIGHT_ONLY"
+  run_step light-gate "$((STEP_TIMEOUT * 2))" $NICE bash "$ROOT/scripts/fast-gate.sh" --base "$BASE" --only "$LIGHT_ONLY"
   exit 0
 fi
 if [ -f "$STAMP" ]; then
   TEST_SIDE="tests,related,extra-source-text,extra-parity-pairs"
   echo "pre-push: the stamp for $SHA_SHORT is not verify:merge's (no tests ran): ${NICE:+$NICE }scripts/fast-gate.sh --base $BASE --only $TEST_SIDE"
-  $NICE pnpm exec vitest run scripts/testing/file-size-ratchet.test.ts
-  $NICE bash "$ROOT/scripts/fast-gate.sh" --base "$BASE" --only "$TEST_SIDE"
+  run_step file-size-ratchet "$STEP_TIMEOUT" $NICE pnpm exec vitest run scripts/testing/file-size-ratchet.test.ts
+  run_step test-side "$((STEP_TIMEOUT * 2))" $NICE bash "$ROOT/scripts/fast-gate.sh" --base "$BASE" --only "$TEST_SIDE"
   exit 0
 fi
 # SAGAX_VERIFY_CONTENT_CACHE=0 (or verify:merge --no-content-cache) turns the
 # content cache off for this push. The gate still runs; a green test is not
 # reused. The variable reaches verify:merge through the environment.
 echo "pre-push: ${NICE:+$NICE }pnpm verify:merge --base $BASE (git push --no-verify to skip)"
-$NICE pnpm verify:merge --base "$BASE"
+# How long this push waited for a lane and picked its base before the gate
+# started (#9622): verify:merge names it in its summary and in the report on
+# the pull request, so a long run says whether the wait or the gate took it.
+SAGAX_VERIFY_QUEUED_SECS="$(( $(date +%s) - start ))"
+export SAGAX_VERIFY_QUEUED_SECS
+run_step verify-merge "$((STEP_TIMEOUT * 2))" $NICE pnpm verify:merge --base "$BASE"
 # Stamp is written by verify-merge.mjs on OK (shared across worktrees).

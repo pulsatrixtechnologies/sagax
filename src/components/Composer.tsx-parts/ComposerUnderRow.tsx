@@ -1,18 +1,18 @@
 // The quiet row under the message box (owner 2026-11-25, M-20261125-071 to
-// M-20261125-074, #5372): the context and usage meter, at its end, in small
-// text. The model chip left it on 2026-11-26 (M-20261126-104): it sits inside
+// M-20261125-074, #5372): the plan's ring, at its end, where the person put it
+// there. The model chip left it on 2026-11-26 (M-20261126-104): it sits inside
 // the box again, just before the voice button (ComposerActionBar.tsx). A
 // layout that puts the model under the box (Claude's, D-20261217-024, lot D3b
-// of M-20261217-036) gives it `model`, at the row's right end, and `note`, its
-// one-line note at the start: one line, the note gives way first.
+// of M-20261217-036) gives it `model`, at the row's right end, the context's
+// ring beside it (#10385), and `note` at the start, on one line.
 import type { ReactNode } from "react";
 
 export function ComposerUnderRow({ meter, note, model }: {
-  /** The context and usage meter, at the row's end. */
+  /** The plan's ring, at the row's end. */
   meter?: ReactNode;
   /** The layout's one-line note, at the row's start. */
   note?: ReactNode;
-  /** The model chip, at the row's end, at every width. */
+  /** The model chip, at the row's end, at every width, and the context's ring beside it. */
   model?: ReactNode;
 }) {
   return (

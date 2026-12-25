@@ -42,11 +42,12 @@ describe("turn clock at the engine hand-off", () => {
       handoffs: { dispatching: noOp }, directTurnClaimIsCurrent: () => true, directTurnClaimExists: () => true,
       fitTurnImagesForModel: async () => [], botRecoveryBackups: () => [],
       desktopModelPersonFor: (_bot: unknown, _engine: unknown, _speaker: unknown, fallback: string | null) => fallback,
+      effectiveBotOwner: (owned: unknown) => owned === bot ? "demo-owner" : undefined,
       withDesktopModelPerson: grant, runAsBotEngine: (_botId: string, work: () => unknown) => work(),
       guardTurnDispatch: (work: unknown) => work, withRecalled: (_recalled: unknown, text: string) => text,
       savedSteps: { dispatch: { sendTurn: (_engine: unknown, _replay: unknown, input: SendTurnInput, dispatch: (input: SendTurnInput) => unknown) => dispatch(input) } },
       managedPolicy: { restrictsMcp: () => false },
-      deliverMcpResult: delivered, botmailConfined: Object.assign((id: string) => id === "thread" && isConfined, { opening: () => ({}) }),
+      deliverMcpResult: delivered, botmailConfined: Object.assign((id: string) => id === "thread" && isConfined, { opening: () => ({}), verdict: (id: string) => id === "thread" && isConfined ? "unproven:a-text" : undefined }),
     };
     const host = new Proxy(values, { get: (target, key: string) => target[key] ?? noOp }) as unknown as StartTurnHost;
     const state = createTurnState({ botId: bot.id, text: "Quelle heure est-il?", opts: { userMessage: { id: "m1", at: asked.getTime(), role: "user", kind: "text", text: "Quelle heure est-il?" } }, startTurn: async () => {} });
@@ -60,13 +61,13 @@ describe("turn clock at the engine hand-off", () => {
     vi.setSystemTime(handed);
     await createDispatchStartTurn(host)(state);
     const input = sendTurn.mock.calls.at(-1)![0];
-    expect(grant).toHaveBeenCalledWith("person", expect.any(Function), undefined, { botId: bot.id, threadId: "thread" });
+    expect(grant).toHaveBeenCalledWith("person", expect.any(Function), undefined, { botId: bot.id, threadId: "thread", botOwner: "demo-owner" });
     expect(input.text).toContain(turnClockNote(handed, zone));
     expect(input.text).not.toContain(turnClockNote(asked, zone));
     expect(input.recoveryText).toContain(turnClockNote(handed, zone));
     expect(input.turnClock).toEqual({ timeZone: zone, note: turnClockNote(handed, zone) });
     expect(withoutTurnClock(input.text)).toBe("Quelle heure est-il?");
     input.onMcpResult!("ready");
-    expect(delivered.mock.calls.at(-1)!.slice(3)).toEqual([isConfined, "ready"]);
+    expect(delivered.mock.calls.at(-1)!.slice(3)).toEqual([isConfined ? "unproven:a-text" : undefined, "ready"]);
   });
 });

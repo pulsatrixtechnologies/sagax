@@ -596,6 +596,7 @@ export const HELD_NOTE = {
   "approval.held.undelivered": "Approve for me couldn't answer this one.",
   "approval.held.customRule": "Your rule asks you first for this.",
   "approval.held.connectorNoDetails": "Grok did not share this call's details. Allow it only if you asked for it.",
+  "approval.held.confined": "Asked while the bot handled an email or a phone message it received.",
 } as const;
 
 export type HeldNoteKey = keyof typeof HELD_NOTE;

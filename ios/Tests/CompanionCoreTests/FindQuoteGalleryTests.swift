@@ -8,7 +8,7 @@ import XCTest
 
 private final class FindRequestStub: URLProtocol {
     static var captured: URLRequest?
-    static var body = Data(#"{"hits":[{"threadId":"t1","messageId":"m2","at":1,"role":"assistant","kind":"text","snippet":"un mot","matchStart":3,"matchLength":3,"botId":"b1","name":"Rigel","onActivePath":false}]}"#.utf8)
+    static var body = Data(#"{"hits":[{"threadId":"t1","messageId":"m2","at":1,"role":"bot","kind":"text","snippet":"un mot","matchStart":3,"matchLength":3,"botId":"b1","name":"Rigel","onActivePath":false}]}"#.utf8)
 
     override class func canInit(with request: URLRequest) -> Bool { true }
     override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
@@ -141,8 +141,8 @@ final class FindQuoteGalleryTests: XCTestCase {
     func testGalleryWalksTheConversationInReadingOrder() throws {
         let messages = try [
             message(#"{"id":"u1","role":"user","kind":"text","at":1,"text":"Voici\n<attached-image path=\"/tmp/a.png\" name=\"a.png\" />\n<attached-file path=\"/tmp/b.pdf\" name=\"b.pdf\" />\n<attached-image path=\"/tmp/c.jpg\" name=\"c.jpg\" />"}"#),
-            message(#"{"id":"b1","role":"assistant","kind":"text","at":2,"text":"Fait","attachments":[{"kind":"image","path":"/out/gen.png"},{"kind":"image","path":"/out/gen.png"}]}"#),
-            message(#"{"id":"b2","role":"assistant","kind":"text","at":3,"text":"Rien"}"#),
+            message(#"{"id":"b1","role":"bot","kind":"text","at":2,"text":"Fait","attachments":[{"kind":"image","path":"/out/gen.png"},{"kind":"image","path":"/out/gen.png"}]}"#),
+            message(#"{"id":"b2","role":"bot","kind":"text","at":3,"text":"Rien"}"#),
         ]
         let images = ConversationGallery.images(in: messages)
         XCTAssertEqual(images.map(\.messageId), ["u1", "u1", "b1"])

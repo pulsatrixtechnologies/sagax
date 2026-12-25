@@ -30,6 +30,7 @@
 // step counter and its reset on a skill change, the review after a delivered
 // reply, the bounded replay with a digest of older turns, and the review
 // prompt below.
+import { lineAuthor } from "../messages/written-by.ts";
 import { mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
@@ -39,6 +40,7 @@ import { MAX_SKILL_REVIEW_STEPS, skillReviewEnabled, type AppConfig } from "../c
 import { subscriptionSignInRefused } from "../engines/engine-access.ts";
 import { oneShotSkipped } from "../engines/one-shot-skipped.ts";
 import { AUTHORING_STANDARDS } from "./skill-learn.ts";
+import { isOutsideLine } from "../../shared/outside-line.ts";
 
 export const SKILL_REVIEW_MARKER = "You are the SKILL REVIEW step";
 /** One review may change at most this many skills. */
@@ -59,7 +61,7 @@ const FULL_LINE_MAX = 2_500;
 export const SKILL_BODIES_MAX_CHARS = 30_000;
 const SKILL_BODY_MAX_CHARS = 12_000;
 
-export type ReviewMessage = Pick<WireMessage, "role" | "kind" | "text" | "tool" | "from" | "turnId" | "card">;
+export type ReviewMessage = Pick<WireMessage, "role" | "kind" | "text" | "tool" | "from" | "turnId" | "card" | "application">;
 
 export interface ReviewSkill {
   name: string;
@@ -151,7 +153,7 @@ export function turnSignal(
     const message = messages[index]!;
     if (message.role === "user" && message.kind === "text") { asked = index; break; }
   }
-  if (asked < 0 || !looksLikeCorrection(messages[asked]!.text)) return null;
+  if (asked < 0 || messages[asked]!.application || !looksLikeCorrection(messages[asked]!.text)) return null;
   for (let index = asked - 1; index >= 0; index -= 1) {
     const message = messages[index]!;
     if (message.role === "user" && message.kind === "text") return null;
@@ -203,9 +205,11 @@ interface Entry {
 function entriesFor(messages: readonly ReviewMessage[], bot: { id: string; name: string }, room: boolean): Entry[] {
   const entries: Entry[] = [];
   for (const message of messages) {
+    if (isOutsideLine(message)) continue;
     const mine = room ? message.from?.botId === bot.id : !message.from || message.from.botId === bot.id;
     if (message.kind === "text" && message.text?.trim()) {
-      if (message.role === "user") entries.push({ role: "person", speaker: "Person", text: message.text });
+      if (message.application) entries.push({ role: "other", speaker: lineAuthor(message, "Person"), text: message.text });
+      else if (message.role === "user") entries.push({ role: "person", speaker: "Person", text: message.text });
       else entries.push({ role: mine ? "self" : "other", speaker: mine ? bot.name : message.from?.name ?? "Another bot", text: message.text });
     } else if (message.kind === "activity" && message.tool?.name && !message.tool.setup && mine) {
       const detail = [message.tool.input, message.tool.summary].filter((part): part is string => Boolean(part?.trim())).map((part) => oneLine(part, 160)).join(" — ");

@@ -90,6 +90,8 @@ export function createOrgImportRoute(deps: OrgImportRouteDeps): RouteHandler {
       try {
         created = await deps.importCopy({ document, importer: principalId, people, auth });
       } catch (error) {
+        // the bot limit refuses before anything is written: say so
+        if ((error as { status?: number }).status === 409) return json(res, 409, refuse("bot_limit", (error as Error).message));
         console.error(`org import failed and was rolled back: ${error instanceof Error ? error.message : String(error)}`);
         return json(res, 500, refuse("import_failed", "The copy could not be written. Nothing was changed."));
       }

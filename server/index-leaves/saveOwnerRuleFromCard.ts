@@ -1,10 +1,14 @@
 // @ts-nocheck
 /** saveOwnerRuleFromCard (#1388). Pure move from server/index.ts. */
+import { cardNotRead } from "../approvals/aimed-answer.ts";
+import { routineReviewRefusal } from "../routines/routine-origin.ts";
 import { skillBatchReviewError, skillRuleCandidate } from "../skills/skill-batch.ts";
+import { MAIL_SOURCE } from "../approvals/mail-rule.ts";
+import { exactCandidate } from "../approvals/unproven-rule.ts";
 export type Host = Record<string, any>;
 
 export function createSaveOwnerRuleFromCard(getHost: () => Host): any {
-function saveOwnerRuleFromCard(auth: RequestAuth, threadId: string, requestId: string, rule: unknown, behavior: string, ruleScope?: unknown, reviewedSha256?: string): { status: 400 | 403 | 404 | 409 | 500 | 503; error: string } | null {
+function saveOwnerRuleFromCard(auth: RequestAuth, threadId: string, requestId: string, rule: unknown, behavior: string, ruleScope?: unknown, reviewedSha256?: string, shown?: unknown): { status: 400 | 403 | 404 | 409 | 500 | 503; error: string } | null {
   const host = getHost();
 
   if (rule === undefined || rule === null) return null;
@@ -13,7 +17,7 @@ function saveOwnerRuleFromCard(auth: RequestAuth, threadId: string, requestId: s
   const message = host.store.messagesFor(threadId).find((row) => row.card?.requestId === requestId);
   const card = message?.card;
   if (!message || !card) return { status: 404, error: "No such approval." };
-  if (ruleScope !== undefined && ruleScope !== null && ruleScope !== "exact" && ruleScope !== "folder") return { status: 400, error: "ruleScope must be exact or folder" };
+  if (ruleScope !== undefined && ruleScope !== null && ruleScope !== "exact" && ruleScope !== "folder" && ruleScope !== "tool") return { status: 400, error: "ruleScope must be exact, folder or tool" };
   // 2026-10-26 (#1065): "folder" keeps the card's folder rule (every file
   // of the folder and its subfolders), only an allow, only where the card
   // offered it. An ordinary card has no `from`. An admin card offers the
@@ -27,7 +31,11 @@ function saveOwnerRuleFromCard(auth: RequestAuth, threadId: string, requestId: s
       return { status: 409, error: "This approval cannot be remembered for the whole folder." };
     }
   }
-  if (!card.ownerRule || card.answered || card.dismissed || card.expired) {
+  // "tool": every request of that tool that comes by email, only where the card said it apart (approvals/mail-rule.ts)
+  const wholeTool = ruleScope === "tool";
+  if (wholeTool && (rule !== "allow" || !card.ownerRuleTool)) return { status: 409, error: "This approval cannot be remembered for the whole tool." };
+  const offered = wholeTool ? card.ownerRuleTool : card.ownerRule;
+  if (!offered || card.answered || card.dismissed || card.expired) {
     return { status: 409, error: "This approval cannot be remembered as a rule." };
   }
   const bot = host.botForApproval(threadId, message);
@@ -38,10 +46,10 @@ function saveOwnerRuleFromCard(auth: RequestAuth, threadId: string, requestId: s
   // host.commands for their own bot's server command), as their own rule
   // for this bot; an Always deny there answers nothing (the card stays).
   // Always deny only where it answers something (shared/approval-rule-card.ts)
-  if (rule === "deny" && !host.alwaysDenyOffered(card) && card.ownerRule.from !== "admin") return { status: 400, error: "On this card, only Always allow is remembered." };
+  if (rule === "deny" && !host.alwaysDenyOffered(card) && offered.from !== "admin") return { status: 400, error: "On this card, only Always allow is remembered." };
   const strict = card.adminApproval === true || card.serverCommandHolder === true;
   if (strict) {
-    if (card.ownerRule.from !== "admin") return { status: 409, error: "This approval cannot be remembered as a rule." };
+    if (offered.from !== "admin") return { status: 409, error: "This approval cannot be remembered as a rule." };
     if (rule !== "allow") return { status: 400, error: "On an admin's card, only Always allow is remembered." };
     if (!caller || !host.strictRuleQualifies(caller, bot, card.adminApproval ? "admin" : "holder")) {
       return { status: 403, error: "Only a person who answers this card can save a rule for it." };
@@ -49,11 +57,17 @@ function saveOwnerRuleFromCard(auth: RequestAuth, threadId: string, requestId: s
   }
   const ownerId = strict ? caller! : host.cardAnswererId(bot, threadId, card);
   if (!caller || caller.toLowerCase() !== ownerId.toLowerCase()) return { status: 403, error: "Only the bot owner can save a rule." };
-  const candidate: NonNullable<typeof card.ownerRule> = wholeFolder ? card.ownerRuleFolder! : card.ownerRule;
+  const candidate: NonNullable<typeof card.ownerRule> = wholeFolder ? card.ownerRuleFolder! : offered;
   // #2091 (decided 2026-11-05): whatever the card offers is saved, the whole
   // tool included; no "cannot be remembered" refusal by caution
   // #5364: a sagax_settings Always allow without a bot target is person-wide
-  const savedBotId = candidate.tool === "sagax_settings" && !candidate.scope?.target ? null : bot.id;
+  const savedBotId = candidate.tool === "sagax_settings" && !candidate.scope?.target && candidate.from !== "unproven" ? null : bot.id;
+  // a yes that does not say it showed the whole card keeps no rule: the answer is taken once, and the next card asks again
+  if (cardNotRead(host, threadId, requestId, { behavior, shown, reviewed: reviewedSha256 })) return null;
+  // a routine card confirmed only once it was read whole keeps no rule before
+  // that either: the answer this rule comes with would be refused
+  const review = card.routineRequest?.reviewFirst ? routineReviewRefusal(card.routineRequest, { ...host.routineActor(auth), reviewedSha256 }) : null;
+  if (review) return { status: 409, error: review };
   const batch = card.skillRequest?.batch;
   const multiple = batch?.length > 1;
   if (multiple) {
@@ -62,7 +76,10 @@ function saveOwnerRuleFromCard(auth: RequestAuth, threadId: string, requestId: s
   }
   // Match the per-skill lookup used when staging future requests. The
   // aggregate scope describes the card only and must never grant a tool.
-  const candidates = multiple ? batch.map(skillRuleCandidate) : [candidate];
+  // A text's card keeps the whole batch it shows, and nothing for one skill apart (D-20261222-102). An email's keeps each
+  // skill it shows, with that exact content (M-20261224-016).
+  const candidates = !multiple || wholeTool ? [candidate] : candidate.from !== "unproven" ? batch.map(skillRuleCandidate)
+    : candidate.scope.source === MAIL_SOURCE ? batch.map((item) => exactCandidate(skillRuleCandidate(item), null, MAIL_SOURCE, host.ruleWordsFor?.(threadId))) : [candidate];
   const inputs = candidates.map(item => ({
     ownerId, botId: savedBotId, tool: item.tool, scope: item.scope,
     ...(item.destructive ? { destructive: item.destructive } : {}),
@@ -85,7 +102,7 @@ function saveOwnerRuleFromCard(auth: RequestAuth, threadId: string, requestId: s
   }
   const saved = rules[0];
   host.store.patchMessage(threadId, message.id, { card: { ...card, ruleSaved: {
-    id: saved.id, behavior: saved.behavior, description: multiple ? candidate.description : saved.description,
+    id: saved.id, behavior: saved.behavior, description: multiple && !wholeTool ? candidate.description : saved.description,
   } } });
   return null;
 

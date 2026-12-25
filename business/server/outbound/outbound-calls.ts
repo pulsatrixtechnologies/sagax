@@ -370,6 +370,20 @@ export class OutboundCalls {
     this.save();
   }
 
+  /** Account deletion: their calls (numbers, words, names), the numbers they
+   * chose to always call and their stop list. */
+  forgetPerson(principalId: string): void {
+    const who = principalId.trim().toLowerCase();
+    const theirs = (id: string) => id.trim().toLowerCase() === who;
+    const records = this.load();
+    let changed = false;
+    for (const [id, row] of Object.entries(records)) if (theirs(row.principalId)) { delete records[id]; changed = true; }
+    for (const list of [this.stopped, this.standing]) {
+      for (const key of Object.keys(list)) if (theirs(key)) { delete list[key]; changed = true; }
+    }
+    if (changed) this.save();
+  }
+
   /** Take the approval before the call leaves: a second, concurrent try
    * finds nothing to use. False when another took it first. */
   claim(id: string): boolean {

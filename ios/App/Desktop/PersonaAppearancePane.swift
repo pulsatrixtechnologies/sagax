@@ -718,7 +718,7 @@ private struct MascotAppearancePresenter: ViewModifier {
             case let .failure(error): session.actionError = error.localizedDescription
             }
         }
-        .sheet(isPresented: $frameOpen, onDismiss: resumePicker) {
+        .themedSheet(isPresented: $frameOpen, onDismiss: resumePicker) {
             PictureFramingSheet(bot: session.state.bot(bot.id) ?? bot) { zoom, x, y in
                 frameEdit = BotProfileEdit(avatarZoom: zoom, avatarFocusX: x, avatarFocusY: y)
             }

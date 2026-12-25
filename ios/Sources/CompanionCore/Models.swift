@@ -275,11 +275,18 @@ public struct OptionCard: Codable, Hashable, Sendable {
     /// Durable proposals. Only their presence matters to the phone: a
     /// proposal is confirmed or cancelled, never remembered or batched.
     public var routineRequest: ProposalRequestMarker? = nil
+    /// On a card whose words become the person's with their yes: how many
+    /// characters of its text that yes covers. The answer says it showed
+    /// them (`ApprovalDecision.shown`), else the server takes it for none of them.
+    public var wholeText: Int? = nil
     public var profileRequest: ProposalRequestMarker? = nil
     public var modelRequest: ProposalRequestMarker? = nil
     public var ruleRequest: ProposalRequestMarker? = nil
     public var tighteningRequest: ProposalRequestMarker? = nil
     public var teamSetupRequest: ProposalRequestMarker? = nil
+    /// A mascot idea card: it has its own answer route, so it is never read
+    /// as a first-run quiz.
+    public var mascotProposal: ProposalRequestMarker? = nil
     /// One-time acceptable-use consent before a bot may place phone calls
     /// (`shared/phone-call-consent.ts`). Drawn as its own card, never the dock.
     public var phoneCallConsent: PhoneCallConsentCardData? = nil
@@ -505,7 +512,7 @@ public struct Compaction: Codable, Hashable, Sendable {
 
     public var chipText: String {
         let tokens = NumberFormatter.localizedString(from: NSNumber(value: tokensBefore), number: .decimal)
-        return "Context compacted · \(tokens) tokens summarised"
+        return String(localized: "Context compacted · \(tokens) tokens summarised")
     }
 }
 
@@ -743,14 +750,15 @@ public struct Message: Codable, Hashable, Identifiable, Sendable {
     }
 
     public enum Role: String, Codable, Sendable {
-        case bot, user
+        /// `outside`: nobody of this server wrote it (OutsideLine.swift).
+        case bot, user, outside
 
-        /// Same reasoning, and `bot` rather than a third case: an unplaceable
-        /// message drawn as yours would be the phone claiming you said
-        /// something you did not.
+        /// Same reasoning, and a message this app cannot place is `outside`:
+        /// drawn as yours or as the bot's, the phone would claim that one of
+        /// you said it.
         public init(from decoder: any Decoder) throws {
             let raw = try decoder.singleValueContainer().decode(String.self)
-            self = Role(rawValue: raw) ?? .bot
+            self = Role(rawValue: raw) ?? .outside
         }
     }
 
@@ -854,6 +862,9 @@ public struct Message: Codable, Hashable, Identifiable, Sendable {
     public var sender: MessageAuthor? = nil
     /// A user-role line another bot delivered into this conversation.
     public var peerAsk: PeerAsk? = nil
+    /// #9826: the application the person authorized that wrote this user line,
+    /// by name. The line is that application's, not the person's.
+    public var application: String? = nil
     /// A room line a bot pushed in with post_to_room.
     public var peerPost: PeerPost? = nil
     /// Auto rooms: the decision model picked this reply's speaker.
@@ -1197,7 +1208,7 @@ public struct BotTask: Codable, Hashable, Sendable {
 
     /// The thread list's quiet second line, worded as the desktop words it.
     public var openedByLabel: String? {
-        openedBy.map { "opened by \($0.name)" }
+        openedBy.map { String(localized: "opened by \($0.name)") }
     }
 
     /// A bot closed this thread and nothing has happened there since.
@@ -1220,7 +1231,7 @@ public struct BotTask: Codable, Hashable, Sendable {
     /// fact; archived and snoozed win over the opener because they explain
     /// why the row sits where it does.
     public var bylineLabel: String? {
-        if let closedBy { return "closed by \(closedBy.name)" }
+        if let closedBy { return String(localized: "closed by \(closedBy.name)") }
         if isArchived { return "Archived" }
         if isSnoozed() { return "Snoozed" }
         return openedByLabel
@@ -1832,8 +1843,29 @@ public struct SearchHit: Codable, Hashable, Identifiable, Sendable {
     public var name: String
     public var task: String?
     public var onActivePath: Bool
+    /// Who said it, when the server names them.
+    public var from: String?
 
     public var id: String { "\(threadId):\(messageId)" }
+
+    /// The extract as a person reads it: the Markdown that draws a reply (a
+    /// table's bars, back quotes, stars) is gone, as in every other line that
+    /// shows a message without drawing it. Kept between renders: a result
+    /// list is redrawn on every keystroke.
+    public var plainSnippet: String {
+        let key = snippet as NSString
+        if let kept = Self.plainSnippets.object(forKey: key) { return kept as String }
+        let plain = PlainText.fromExtract(snippet)
+        let shown = plain.isEmpty ? snippet : plain
+        Self.plainSnippets.setObject(shown as NSString, forKey: key)
+        return shown
+    }
+
+    private nonisolated(unsafe) static let plainSnippets: NSCache<NSString, NSString> = {
+        let cache = NSCache<NSString, NSString>()
+        cache.countLimit = 400
+        return cache
+    }()
 }
 
 public struct TranscriptExport: Sendable {
@@ -1910,13 +1942,18 @@ public struct CompanionConnectionMetadata: Decodable, Sendable {
     public var serverName: String
     public var hosts: [String]?
     public var endpoints: [CompanionEndpoint]
+    /// What this phone needs to seal a credential for the computer
+    /// (SecureEntry.swift); absent from a computer that could not open it.
+    public var secureEntry: CompanionSecureEntry?
 
-    private enum CodingKeys: String, CodingKey { case serverName, hosts, endpoints }
+    private enum CodingKeys: String, CodingKey { case serverName, hosts, endpoints, secureEntry }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         serverName = try container.decode(String.self, forKey: .serverName)
         hosts = try container.decodeIfPresent([String].self, forKey: .hosts)
+        // An unusable key never costs the routes beside it.
+        secureEntry = (try? container.decodeIfPresent(CompanionSecureEntry.self, forKey: .secureEntry)) ?? nil
 
         // Endpoint metadata is a replacement snapshot, not an optional hint.
         // Keep a future malformed kind from discarding valid routes beside it,

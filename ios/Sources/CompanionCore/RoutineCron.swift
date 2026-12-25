@@ -40,13 +40,13 @@ public struct CronExpression: Hashable, Sendable {
             case .fields:
                 "Cron must have five fields: minute hour day-of-month month weekday (no seconds, year, or macros); join several with \";\""
             case .zone:
-                "Choose an IANA timezone such as America/New_York, Asia/Kolkata, or UTC"
+                String(localized: "Choose an IANA timezone such as America/New_York, Asia/Kolkata, or UTC")
             case .invalidZone:
-                "Choose a valid IANA timezone such as America/New_York, Asia/Kolkata, or UTC"
+                String(localized: "Choose a valid IANA timezone such as America/New_York, Asia/Kolkata, or UTC")
             case let .pattern(detail):
-                "Invalid cron expression: \(detail)"
+                String(localized: "Invalid cron expression: \(detail)")
             case .noFutureRuns:
-                "This cron expression has no future runs. Choose dates that exist."
+                String(localized: "This cron expression has no future runs. Choose dates that exist.")
             }
         }
     }
@@ -159,13 +159,13 @@ struct CronPattern: Hashable, Sendable {
                 if let hash = upper.firstIndex(of: "#") {
                     guard let day = Self.weekdayValue(String(upper[..<hash])),
                           let index = Int(upper[upper.index(after: hash)...]), (1...5).contains(index)
-                    else { throw Failure.pattern("Invalid value for weekday: \(item)") }
+                    else { throw Failure.pattern(String(localized: "Invalid value for weekday: \(item)")) }
                     nth.insert(NthWeekday(weekday: day, nth: index))
                     continue
                 }
                 if upper.count > 1, upper.hasSuffix("L") {
                     guard let day = Self.weekdayValue(String(upper.dropLast())) else {
-                        throw Failure.pattern("Invalid value for weekday: \(item)")
+                        throw Failure.pattern(String(localized: "Invalid value for weekday: \(item)"))
                     }
                     lastWeekdays.insert(day)
                     continue
@@ -270,23 +270,23 @@ struct CronPattern: Hashable, Sendable {
             let upper = token.uppercased()
             if let index = names.firstIndex(of: upper) { return index + offset }
             guard !token.isEmpty, token.allSatisfy(\.isNumber), let number = Int(token), range.contains(number) else {
-                throw Failure.pattern("Invalid value for \(name): \(token)")
+                throw Failure.pattern(String(localized: "Invalid value for \(name): \(token)"))
             }
             return number
         }
         var out = Set<Int>()
         for item in text.split(separator: ",", omittingEmptySubsequences: false).map(String.init) {
-            guard !item.isEmpty else { throw Failure.pattern("Invalid value for \(name): \(text)") }
+            guard !item.isEmpty else { throw Failure.pattern(String(localized: "Invalid value for \(name): \(text)")) }
             var base = item
             var step = 1
             if let slash = item.firstIndex(of: "/") {
                 base = String(item[..<slash])
                 let stepText = String(item[item.index(after: slash)...])
                 guard let parsed = Int(stepText), parsed > 0 else {
-                    throw Failure.pattern("Invalid step for \(name): \(item)")
+                    throw Failure.pattern(String(localized: "Invalid step for \(name): \(item)"))
                 }
                 guard base == "*" || base.contains("-") else {
-                    throw Failure.pattern("Syntax error, stepping with numeric prefix ('\(item)') is not allowed. Use wildcard (*/step) or range (min-max/step) instead.")
+                    throw Failure.pattern(String(localized: "Syntax error, stepping with numeric prefix ('\(item)') is not allowed. Use wildcard (*/step) or range (min-max/step) instead."))
                 }
                 step = parsed
             }
@@ -298,7 +298,7 @@ struct CronPattern: Hashable, Sendable {
             } else if let dash = base.firstIndex(of: "-") {
                 lower = try value(String(base[..<dash]))
                 upper = try value(String(base[base.index(after: dash)...]))
-                guard lower <= upper else { throw Failure.pattern("Invalid range for \(name): \(item)") }
+                guard lower <= upper else { throw Failure.pattern(String(localized: "Invalid range for \(name): \(item)")) }
             } else {
                 let single = try value(base)
                 lower = single

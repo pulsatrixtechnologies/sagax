@@ -98,7 +98,7 @@ export function openSessionControl(env: SessionControlEnv, input: OpenSessionCon
   const tunnel = env.tunnelOf(session);
   if (!tunnel) return { error: "The tunnel for this remote computer is not on this server yet." };
   const handle = env.controls.open({
-    session: { id: session.id, os: session.os, endAt: session.endAt },
+    session: { id: session.id, os: session.os, endAt: session.endAt, ...(session.client ? { client: session.client } : {}) },
     tunnel,
     bin: env.tailcatBin(),
     principalId: input.principalId,

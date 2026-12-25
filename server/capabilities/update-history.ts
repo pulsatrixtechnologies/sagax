@@ -54,6 +54,14 @@ export class MemoryUpdateHistory implements UpdateHistoryStore {
     return true;
   }
 
+  /** Account deletion: this person's update history. */
+  forgetPerson(personId: string): void {
+    const who = personId.trim().toLowerCase();
+    let changed = false;
+    for (const key of this.people.keys()) if (key.trim().toLowerCase() === who) changed = this.people.delete(key);
+    if (changed) this.changed();
+  }
+
   protected changed(): void {}
 }
 

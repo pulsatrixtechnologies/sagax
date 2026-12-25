@@ -7,6 +7,9 @@ import {
   chatColumnClass,
   chatColumnMaxPx,
   chatComposerShellClass,
+  chatLiveFitClass,
+  chatLiveRoomFitClass,
+  chatLiveWideClass,
   chatRoomFitClass,
 } from "./chat-bubble-width";
 import { CHAT_WIDTHS, parseChatWidth } from "./chat-width-preference";
@@ -76,6 +79,27 @@ describe("chat width mapping (#2004)", () => {
     expect(chatRoomFitClass("reading")).toContain("780px");
     expect(chatRoomFitClass("wide")).toContain("1040px");
     expect(chatRoomFitClass("full")).not.toMatch(/\d+px,/);
+  });
+
+  it("keeps a live bubble at the width the settled reply will have (#10178)", () => {
+    // The quiet row reserves 82px. The speak control is one more 24px
+    // button and one more 2px gap, so a bar beside the bubble spends 108px.
+    const speakExtra = 24 + 2;
+    const beside = `calc(100%-${82 + speakExtra}px)`;
+    for (const width of ["reading", "wide", "full"] as const) {
+      expect(chatLiveWideClass(width, true)).toContain(beside);
+      expect(chatLiveFitClass(width, true)).toContain(beside);
+      expect(chatLiveRoomFitClass(width, true)).toContain(beside);
+      expect(chatLiveWideClass(width, true)).not.toContain("82px");
+      expect(chatLiveWideClass(width, false)).toBe(chatBubbleWidthClasses(width).wide);
+      expect(chatLiveFitClass(width, false)).toBe(chatBubbleWidthClasses(width).fit);
+      expect(chatLiveRoomFitClass(width, false)).toBe(chatRoomFitClass(width));
+    }
+    expect(chatLiveWideClass("reading", true)).toContain("780px");
+    expect(chatLiveFitClass("reading", true)).toContain("560px");
+    expect(chatLiveRoomFitClass("reading", true)).toContain("780px");
+    expect(chatLiveFitClass("reading", true)).toContain("w-fit");
+    expect(chatLiveWideClass("reading", true)).toContain("w-full");
   });
 
   it("widens bubble caps when the column widens", () => {

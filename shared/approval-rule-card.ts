@@ -7,7 +7,7 @@
 // nothing (server/index.ts keptCardRule matches allow rules only).
 
 export interface RuleCardLike {
-  ownerRule?: { from?: "admin" | "hold" | "origin" } | undefined;
+  ownerRule?: { from?: "admin" | "hold" | "origin" | "unproven" } | undefined;
   botActRequest?: unknown;
   cwActionRequest?: unknown;
   outboundRequest?: unknown;
@@ -17,11 +17,12 @@ export interface RuleCardLike {
   ruleRequest?: unknown;
   skillRequest?: unknown;
   terminalRequest?: unknown;
+  confinedRequest?: unknown;
   heldCode?: string;
 }
 
 export function alwaysDenyOffered(card: RuleCardLike): boolean {
   if (!card.ownerRule || card.ownerRule.from === "admin") return false;
-  return !(card.botActRequest || card.cwActionRequest || card.outboundRequest || card.routineRequest || card.profileRequest || card.modelRequest || card.ruleRequest || card.skillRequest || card.terminalRequest
+  return !(card.botActRequest || card.cwActionRequest || card.outboundRequest || card.routineRequest || card.profileRequest || card.modelRequest || card.ruleRequest || card.skillRequest || card.terminalRequest || card.confinedRequest
     || card.heldCode === "approval.held.native");
 }

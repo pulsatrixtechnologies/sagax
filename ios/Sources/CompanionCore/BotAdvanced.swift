@@ -1193,7 +1193,7 @@ public enum ModelVariantRules {
 
     /// `variantLabel`.
     public static func label(_ option: ModelVariantOption) -> String {
-        option.id == "default" ? "OpenCode default" : option.label
+        option.id == "default" ? String(localized: "OpenCode default") : option.label
     }
 
     /// A pick (or nil to clear) drops the effort, as the desktop does.

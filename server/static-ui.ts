@@ -7,6 +7,7 @@
 import type { ServerResponse } from "node:http";
 import { readFileSync } from "node:fs";
 import { extname, join } from "node:path";
+import { FRAMED_PAGES, WIDGET_PAGE_HEADERS } from "../shared/page-policy.ts";
 
 export const UI_MIME: Record<string, string> = {
   ".html": "text/html",
@@ -27,8 +28,14 @@ export const UI_MIME: Record<string, string> = {
 
 /** The web UI's pages: never framed by another page (a hidden frame could
  * otherwise act on a pair or sign-in page unseen), and they send no Referer.
- * Nothing frames the web UI: the desktop app shows it in its own window. */
+ * Nothing frames the web UI: the desktop app shows it in its own window.
+ * What the page may load is in the page itself (shared/page-policy.ts). */
 export const PAGE_HEADERS = { "content-security-policy": "frame-ancestors 'none'", "x-frame-options": "DENY", "referrer-policy": "no-referrer" } as const;
+
+/** The pages the app frames itself (OutsideImage, diagram-frame, WidgetHost): by the app only. */
+const FRAMED_HEADERS = { ...PAGE_HEADERS, "content-security-policy": "frame-ancestors 'self'", "x-frame-options": "SAMEORIGIN" };
+const FRAMED = new Set<string>(Object.values(FRAMED_PAGES));
+const pageHeaders = (page: string) => ({ ...(FRAMED.has(page) ? FRAMED_HEADERS : PAGE_HEADERS), ...(page === FRAMED_PAGES.widget ? WIDGET_PAGE_HEADERS : {}) });
 
 /** The file under `staticDir` for `path`, written to `res`. With
  * `fallback`, a path with no file is the SPA page; without it, false and
@@ -61,7 +68,7 @@ export function serveStaticUi(res: ServerResponse, staticDir: string | null, pat
   // no assets/ dir (index.test.ts checks). Pages are revalidated, so a new
   // build shows up on the next load.
   const cache = type === "text/html" ? "no-cache" : safe.startsWith("/assets/") ? "public, max-age=31536000, immutable" : null;
-  res.writeHead(200, { "content-type": type, ...(type === "text/html" ? PAGE_HEADERS : {}), ...(cache ? { "cache-control": cache } : {}) });
+  res.writeHead(200, { "content-type": type, ...(type === "text/html" ? pageHeaders(safe) : {}), ...(cache ? { "cache-control": cache } : {}) });
   res.end(data);
   return true;
 }

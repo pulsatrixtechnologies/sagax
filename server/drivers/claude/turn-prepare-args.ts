@@ -1,4 +1,5 @@
 /** Claude turn prepare: validation and CLI args (#1383). */
+import { homedir } from "node:os";
 import { basename } from "node:path";
 
 import { newId } from "../../contracts.ts";
@@ -11,7 +12,8 @@ import { sandboxPluginPaths } from "../../sandbox/sandbox-plugins.ts";
 import { USER_SANDBOX_MCP_NAME } from "../../sandbox/user-sandbox-routing.ts";
 import { versionAtLeast } from "../acp/core.ts";
 import { killCliTree } from "../../procs.ts";
-import { CLAUDE_REPLAY_FLOOR, DRIVER_KIND, NO_ANTHROPIC_KEY } from "./config.ts";
+import { CLAUDE_DISABLE_1M_ENV, CLAUDE_REPLAY_FLOOR, DRIVER_KIND, NO_ANTHROPIC_KEY } from "./config.ts";
+import { folderSettingsEnv } from "./claude-tool-search.ts";
 import { claudeUserMessage } from "./messages.ts";
 import { claudeEnvironmentOutArgs } from "./environment-section.ts";
 import type { ClaudeTurnCtx, ClaudeTurnEarly } from "./turn-ctx.ts";
@@ -260,13 +262,9 @@ if (!turn.guestConfined && claudeCliSupports(turnCliVersion, "--plugin-dir")) {
   const inEnvironment = Boolean(turn.integrations?.custom?.[USER_SANDBOX_MCP_NAME]);
   for (const dir of pluginDirsForTurn(turn.pluginDirs ?? [], builtins, pluginTurnCopiesDir(DATA_DIR), inEnvironment ? (dir) => sandboxPluginPaths(basename(dir)) : undefined)) args.push("--plugin-dir", dir);
 }
-const compactWindow = autoCompactWindow(turnEnvironment);
-// Recorded where the flag is added: only a launch that passed it can
-// count as its refusal, so the relaunch without it never loops (#3302).
-const passedAutocompact = Boolean(compactWindow) && ownCli && cliHasAutocompact === true;
-if (compactWindow && passedAutocompact) {
-  args.push("--autocompact", compactWindow);
-}
+// The compaction window is picked where the flag is added: only a launch
+// that passed it can count as its refusal, so the relaunch without it never
+// loops (#3302). It waits for the resolved model below.
 // A resumed conversation can still carry an earlier assignment, place
 // or teammate list in Claude's recorded system prompt, so every turn
 // refreshes the recorded prompt, on --resume too. Gated by the version
@@ -279,9 +277,24 @@ if (ownCli && cliVersionChecked && claudeCliSupports(cliVersion, "--system-promp
 // writes it there, so a bot's conversations share one cached prefix.
 args.push(...claudeEnvironmentOutArgs(turnCliVersion));
 const turnModel = config.managed ? turn.model : await resolveClaudeTurnModel(turn.model, turnEnvironment);
-const injected = config.managed ? { model: turnModel ?? null, injected: false } : applyClaudeInject({ ...turnEnvironment }, turnModel);
+const injectedEnv = { ...turnEnvironment };
+const injected = config.managed ? { model: turnModel ?? null, injected: false } : applyClaudeInject(injectedEnv, turnModel);
 if (injected.model) args.push("--model", injected.model);
 if (turn.effort) args.push("--effort", turn.effort);
+// The 1M default (#10563) belongs to native Opus 5.6 only: a gateway the CLI
+// would really read, anywhere, keeps every model at 200K. The launch
+// environment, the injected host and the bot's own folder settings (which
+// the CLI reads itself) are the three places one can hide. A turn whose
+// context size is already under 1M (#4417) also keeps 200K.
+const gateway = injectedEnv.ANTHROPIC_BASE_URL ?? turnEnvironment.ANTHROPIC_BASE_URL
+  ?? (turn.guestConfined ? undefined : folderSettingsEnv(turn.cwd ?? homedir(), "ANTHROPIC_BASE_URL", args.includes("--setting-sources")));
+const compactEnv: NodeJS.ProcessEnv = { ...injectedEnv, ANTHROPIC_BASE_URL: gateway };
+if (turn.contextWindow !== undefined && turn.contextWindow < 1_000_000) compactEnv[CLAUDE_DISABLE_1M_ENV] = "1";
+const compactWindow = autoCompactWindow(compactEnv, injected.model);
+const passedAutocompact = Boolean(compactWindow) && ownCli && cliHasAutocompact === true;
+if (compactWindow && passedAutocompact) {
+  args.push("--autocompact", compactWindow);
+}
 
 // A room prompt can contain section context, skills, memory, playbooks,
 // and browser/agent instructions. Passing that text directly on argv

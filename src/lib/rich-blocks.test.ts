@@ -25,6 +25,7 @@ import {
   fenceCloseOffset,
   splitAddresses,
   tableToCsv,
+  tableToHtml,
   tableToMarkdown,
   unclosedFenceOffset,
   visibleRowOrder,
@@ -223,8 +224,53 @@ describe("table formatting", () => {
     expect(tableToCsv(["n"], [["@SUM(A1)"], ["+1"]])).toBe("n\r\n'@SUM(A1)\r\n+1");
   });
 
+  it("neutralizes formula-trigger cells the same way in the CSV and the HTML form", () => {
+    // A spreadsheet pastes text/html first, so the HTML form must apply the
+    // same per-cell rule as the CSV: prefix a leading formula trigger, keep
+    // plain numbers such as +1 or -1, and never touch an = in the middle.
+    const rows = [["=1+1"], ["@SUM(A1)"], ["+1"], ["-1"], ["\t=1"], ["\rx"], ["a=b"]];
+    const csv = tableToCsv(["=1+1"], rows);
+    const html = tableToHtml(["=1+1"], rows);
+    for (const value of ["'=1+1", "'@SUM(A1)"]) {
+      expect(csv).toContain(value);
+      expect(html).toContain(value);
+    }
+    for (const value of ["'\t=1", "'\rx"]) {
+      expect(csv).toContain(value);
+      expect(html).toContain(value);
+    }
+    for (const value of ["+1", "-1", "a=b"]) {
+      expect(csv).toContain(value);
+      expect(html).toContain(value);
+    }
+    expect(csv).not.toContain("'+1");
+    expect(csv).not.toContain("'-1");
+    expect(html).toContain("<th scope=\"col\">'=1+1</th>");
+    expect(html).not.toContain("'>+1");
+    expect(html).not.toContain("'>-1");
+    expect(html).not.toContain("'>a=b");
+    // The Markdown form never puts a cell at the start of a line, so a paste
+    // cannot read a trigger there; no prefix is added to it.
+    const markdown = tableToMarkdown(["=1+1"], [["=1+1"], ["@SUM(A1)"]]);
+    for (const line of markdown.split("\n")) expect(line.startsWith("| ")).toBe(true);
+    expect(markdown).toContain("| =1+1 |");
+  });
+
   it("copies as GFM Markdown with alignment and escaped pipes", () => {
     expect(tableToMarkdown(["Name", "Qty"], [["a|b", "3"]], [null, "right"])).toBe("| Name | Qty |\n| --- | ---: |\n| a\\|b | 3 |");
+  });
+
+  it("copies as an HTML table that keeps accents and escapes markup", () => {
+    // Rich destinations (a document) take the table structure from text/html;
+    // the plain text form stays available beside it on the clipboard.
+    const html = tableToHtml(["Résumé", "Coût"], [["Été <2026>", "12 $"]], [null, "right"]);
+    expect(html).toContain("<table");
+    expect(html).toContain("<th");
+    expect(html).toContain("Résumé");
+    expect(html).toContain("Été &lt;2026&gt;");
+    expect(html).not.toContain("<2026>");
+    expect(html).toMatch(/<th[^>]*text-align:right[^>]*>Coût/);
+    expect((html.match(/<td/g) ?? []).length).toBe(2);
   });
 });
 

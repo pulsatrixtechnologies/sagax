@@ -9,7 +9,7 @@ function botReaction(input: { bot: { id: string; name: string }; threadId: strin
 
   const messages = host.store.messagesFor(input.threadId);
   const soloBot = host.store.groupByThread(input.threadId) ? null : host.store.botByThread(input.threadId)?.id ?? null;
-  const authorBot = (message: Message) => message.role === "user" ? null : message.from?.botId ?? soloBot;
+  const authorBot = (message: Message) => message.role !== "bot" ? null : message.from?.botId ?? soloBot;
   const target = input.messageId
     ? messages.find((message) => message.id === input.messageId)
     : messages.findLast((message) => message.kind === "text" && authorBot(message) !== input.bot.id && !message.id.startsWith("optimistic-"));

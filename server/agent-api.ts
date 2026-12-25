@@ -1,5 +1,7 @@
+import type { ConfinedBy } from "../shared/confined-by.ts";
 import type { StoredMessage } from "./stored-message.ts";
 export type { StoredMessage } from "./stored-message.ts";
+import { byRole } from "../shared/outside-line.ts";
 import { ENGINE_EXITED_SENTENCE, isEngineExitedBeforeReply } from "../shared/engine-exit-words.ts";
 import type { ModelHealth } from "./agent-model-health.ts";
 import { FILES_NOTE, PRIVATE_FILES_NOTE } from "./messages/staged-file-refs.ts";
@@ -287,11 +289,16 @@ export interface AgentCaller {
    * Perspicax signed it (`client_name`); names the outside agent's
    * conversation (shared/agent-conversation.ts). */
   client?: string;
+  /** #9826: the application a person authorized that makes the call (its
+   * session id). Its handles, receipts and rate are its own. */
+  application?: string;
+  /** #9826: it may not read: await_turn answers only the prompts it sent. */
+  ownHandlesOnly?: boolean;
   /** Bot callers: the person the source turn spoke for, when known (the
    * transport fills it; the core only carries it to notify). */
   speakerPrincipalId?: string;
   /** A bot caller whose turn is confined as it calls (server/index-leaves/botmailConfined.ts, setOff): so is what it asks for. */
-  confined?: true;
+  confined?: ConfinedBy;
 }
 
 /** The agent's default model as list_agents / get_agent show it (#1944). */
@@ -455,7 +462,8 @@ export interface TranscriptEntry {
   cursor: string;
   id: string;
   thread_id: string;
-  role: "user" | "agent";
+  /** "outside": a linked group's line (shared/outside-line.ts), not the person's words */
+  role: "user" | "agent" | "outside";
   kind: "text" | "tool" | "note";
   text: string;
   at: number;
@@ -595,10 +603,10 @@ export interface AgentApiDeps extends TurnAnchorDeps {
   /** Partial Edit-bot fields (same checks as PATCH /api/bots/:id). */
   updateSettings?(caller: AgentCaller, agentId: string, fields: Record<string, unknown>): Promise<AgentSettingsResult | Refusal>;
   /** Enable/disable or edit a routine the caller may edit (same as member PATCH routines/{id}). */
-  updateRoutine?(caller: AgentCaller, routineId: string, patch: AgentRoutinePatch): Promise<{ routine: Record<string, unknown> } | Refusal>;
+  updateRoutine?(caller: AgentCaller, routineId: string, patch: AgentRoutinePatch): Promise<{ routine: Record<string, unknown>; message?: string } | Refusal>;
   /** #4172: a new routine on one of the caller's agents (the Automations
    * editor's own creation route, as the person). */
-  createRoutine?(caller: AgentCaller, agentId: string, input: AgentRoutinePatch & { name: string; instructions: string; schedule: Record<string, unknown> }): Promise<{ routine: Record<string, unknown> } | Refusal>;
+  createRoutine?(caller: AgentCaller, agentId: string, input: AgentRoutinePatch & { name: string; instructions: string; schedule: Record<string, unknown> }): Promise<{ routine: Record<string, unknown>; message?: string } | Refusal>;
   /** #4172: delete a routine the caller may change (the editor's own route). */
   deleteRoutine?(caller: AgentCaller, routineId: string): Promise<{ deleted: true } | Refusal>;
   /** #4939: conditional writes (server/write-versions.ts). The current
@@ -841,7 +849,7 @@ function compareKeys(a: CursorKey, b: CursorKey): number {
   return a.at - b.at || (a.threadId < b.threadId ? -1 : a.threadId > b.threadId ? 1 : 0) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
-const callerKey = (caller: AgentCaller) => `${caller.kind}:${caller.id}`;
+const callerKey = (caller: AgentCaller) => `${caller.kind}:${caller.id}${caller.application ? `#${caller.application}` : ""}`;
 
 /** Why await_turn refused a handle. verifyHandle yields format, signature or
  * age; await_turn adds other_agent and other_caller after a valid body. */
@@ -881,6 +889,9 @@ export function badHandleRefusal(reason: BadHandleReason, threadId?: string | nu
   });
 }
 
+/** #9826: an application without agents.read waits only on what it sent. */
+const OWN_HANDLE_NEEDED = refuse(403, "application_scope", "This application may only wait on a prompt it sent: pass its handle.");
+
 // ── rate limits ───────────────────────────────────────────────────────
 
 /** A sliding window per caller and tool. Memory only: a restart forgives. */
@@ -916,8 +927,7 @@ export class AgentRateLimiter {
  * never its input or a successful output. */
 export function toEntry(threadId: string, message: StoredMessage, language?: string, timeZone?: string): TranscriptEntry | null {
   if (!message || typeof message.id !== "string" || typeof message.at !== "number") return null;
-  const role = message.role === "user" ? "user" : message.role === "bot" ? "agent" : null;
-  if (!role) return null;
+  const role = byRole<TranscriptEntry["role"]>(message, { user: () => "user", bot: () => "agent", outside: () => "outside" });
   const kind = message.kind ?? "text";
   const files = (message.attachments ?? []).filter((file) => !file?.inline).map((file) => file?.name ?? file?.path?.split(/[\\/]/).at(-1) ?? "").filter(Boolean);
   const images = imageRefs(message);
@@ -1749,6 +1759,8 @@ function createAgentApiHandlers(env: {
         // Altered or not a handle: nothing in it is trusted, nothing is read.
         if (!verified.ok && verified.reason !== "age") return badHandleRefusal(verified.reason);
         let body = verified.body;
+        // before anything is read or named, whatever else is wrong with it
+        if (caller.ownHandlesOnly && body.c !== callerKey(caller)) return OWN_HANDLE_NEEDED;
         if (body.a !== agentId) {
           // Authentic, but for another agent (the caller mixed up agent_id).
           // Name the handle's conversation and agent only when it is one of
@@ -1793,6 +1805,7 @@ function createAgentApiHandlers(env: {
           note: `${why}; this answer was read from thread_id ${body.t}. ${result.finished ? "" : "The turn is still going: call await_turn without a handle, or read_latest_page with this thread_id. "}Never send the prompt again.`,
         });
       }
+      if (caller.ownHandlesOnly) return OWN_HANDLE_NEEDED;
       // No handle: the in-flight turn of the caller's newest conversation
       // with this agent, else its last message.
       const threads = deps.threads(caller, agentId);
@@ -2078,7 +2091,7 @@ function createAgentApiConfigHandlers(env: {
       return versioned(caller, { kind: "routine", id: routineId }, args, () => deps.writeVersions?.routine(routineId) ?? null, async () => {
         const updated = await updateRoutine(caller, routineId, patch);
         if (isRefusal(updated)) return updated;
-        return ok({ routine_id: routineId, routine: updated.routine });
+        return ok({ routine_id: routineId, routine: updated.routine, ...(updated.message ? { message: updated.message } : {}) });
       });
     },
 
@@ -2106,7 +2119,7 @@ function createAgentApiConfigHandlers(env: {
       // #4939: the version a later update_routine passes as expected_version,
       // and this caller's copy now.
       const version = madeId ? createdVersion(deps, caller, { kind: "routine", id: madeId }) : null;
-      return ok({ routine_id: madeId, routine: made.routine, ...(version ? { version } : {}) });
+      return ok({ routine_id: madeId, routine: made.routine, ...(version ? { version } : {}), ...(made.message ? { message: made.message } : {}) });
     },
 
     // #4172: the Automations editor's Delete, as the person.

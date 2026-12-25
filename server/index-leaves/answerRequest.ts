@@ -14,6 +14,9 @@ async function answerRequest(   threadId: string,   instanceId: string,   reques
   // the card is not marked answered (M-20261210-023).
   const replaced = supersededAnswerRefusal(host.store.messagesFor(threadId).find((row) => row.card?.requestId === requestId)?.card);
   if (replaced) return "unavailable";
+  // [M-20261224-016, J-49] a member's rules change is settled on its own card
+  const rulesChange = host.memberRulesChange?.answer({ threadId, requestId, behavior, auth });
+  if (rulesChange) return rulesChange;
 
   // The engine is on the owner's computer, including a channel thread that
   // has no bot of its own. Record the decision for that worker. This server

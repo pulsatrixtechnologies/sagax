@@ -9,7 +9,7 @@ export const sharedComputerRegistration = z.object({
 }).strict();
 export const sharedComputerOperation = z.object({
   computer_id: z.string().uuid(),
-  action: z.enum(["list_files", "read_file", "write_file", "run_command", "computer_tools", "computer_call", "read_copy", "agent_sessions"]),
+  action: z.enum(["list_files", "read_file", "write_file", "run_command", "computer_tools", "computer_call", "read_copy", "agent_sessions", "project_folder"]),
   folder_id: z.string().uuid().optional(), path: z.string().max(2048).optional(),
   /** read_copy: the person's stored chrome list or lent folder, not a live call. */
   kind: z.enum(["chrome", "folder"]).optional(),
@@ -81,6 +81,8 @@ export function sharedComputerScopeRefusal(registration: Registration, operation
       return registration.computer ? null : "Apps and screen are not lent to this server.";
     case "read_copy":
       return "A stored copy is read on the server. It is not a live action on the desktop.";
+    case "project_folder":
+      return "A project folder is named on the server. It is not a live action on the desktop.";
     case "list_files":
     case "read_file":
     case "write_file": {

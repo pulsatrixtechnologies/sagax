@@ -159,6 +159,9 @@ private struct UpdateRow: View {
     let open: () -> Void
     @EnvironmentObject private var session: Session
     @State private var answering = false
+    /// The lines of a decision, and the characters they surely hold, wide ones too.
+    private static let lines = 12
+    private static let room = 200
 
     var body: some View {
         Button(action: open) {
@@ -181,7 +184,7 @@ private struct UpdateRow: View {
                     Text(text.isEmpty ? " " : text)
                         .font(.system(size: 14))
                         .foregroundStyle(Theme.parity(Color.secondary, Theme.textSecondary))
-                        .lineLimit(update.kind == .needsYou ? 12 : 1)
+                        .lineLimit(update.kind == .needsYou ? Self.lines : 1)
                         .multilineTextAlignment(.leading)
                         .fixedSize(horizontal: false, vertical: update.kind == .needsYou)
 
@@ -191,7 +194,7 @@ private struct UpdateRow: View {
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(Theme.parity(Color.secondary, Theme.textSecondary))
                                 .padding(.top, 6)
-                        } else if card.readBeforeAnswer {
+                        } else if card.readBeforeAnswer(draws: text, room: Self.room, lines: Self.lines) {
                             Label("Open chat to review", systemImage: "doc.text.magnifyingglass")
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(Theme.parity(Color.secondary, Theme.textSecondary))
@@ -202,15 +205,16 @@ private struct UpdateRow: View {
                             // invented here.
                             // #2909: short whole labels, the full answer sent;
                             // answers that cannot be shown whole: Open, to the card
-                            let options = update.answerOptions
-                            if let labels = update.answerLabels {
+                            // the row draws the whole card, or it was sent to the chat above
+                            let options = card.options
+                            if let labels = NotificationChoiceLabels.labels(for: options) {
                             HStack(spacing: 8) {
                                 ForEach(Array(zip(labels, options)), id: \.1) { label, option in
                                     Button {
                                         Haptics.selection()
                                         answering = true
                                         Task {
-                                            await session.answer(chat: update.chat, card: card, choice: option)
+                                            await session.answer(chat: update.chat, card: card, choice: option, shown: card.wholeText)
                                             answering = false
                                         }
                                     } label: {

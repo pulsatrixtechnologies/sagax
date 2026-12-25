@@ -97,6 +97,26 @@ describe("an action a text asks for", () => {
     expect(answeredInApp("t-1"), "another request").toBe(false);
   });
 
+  it("an agent made for a task is put away on this card, and at once on the person's own words", () => {
+    const host = (typed: boolean, archived = false) => ({
+      store: { bot: (id: string) => ({ id, name: "Helper", ...(id === "bot-9" ? { temporary: archived ? { archived: {} } : {} } : {}) }), messagesFor: () => [{ id: "m-1", ...(typed ? { typed } : { unproven: true }) }], taskByThread: () => undefined, setTaskActivity: () => {} },
+      directRequestOwners: new Map([["t-1", { messageId: "m-1" }]]), botmailConfined: { asks: () => true },
+      approvalOwnerId: () => "pr_ada", languageOfPerson: () => "en", serverApprovalWords: () => ENGLISH_WORDS, confirmHeldCard: async () => "deny",
+    });
+    const put = (of: Record<string, unknown>, body: Record<string, unknown>) => unprovenActionRefusal(of, { capability: { kind: "agents", botId: "bot-1", threadId: "t-1", generation: "g-1" }, headers: { [AGENT_TOOL_CALL_HEADER]: `call-${++calls}` }, path: "/api/internal/settings", method: "POST", body });
+    const away = { action: "set", key: "bot.hidden", target: "bot-9", value: true };
+    return Promise.all([
+      expect(put(host(false), away)).resolves.toMatchObject({ status: 403, body: { code: "unproven_not_allowed" } }),
+      expect(put(host(false), { ...away, key: "bot.delete" })).resolves.toMatchObject({ status: 403 }),
+      expect(put(host(true), away)).resolves.toBeNull(),
+      // any other setting has its own card
+      expect(put(host(false), { ...away, target: "bot-2" })).resolves.toBeNull(),
+      expect(put(host(false), { ...away, key: "bot.title", value: "Clerk" })).resolves.toBeNull(),
+      expect(put(host(false), { ...away, action: "get" })).resolves.toBeNull(),
+      expect(put(host(false, true), away)).resolves.toBeNull(),
+    ]);
+  });
+
   it("a no and an unanswered card say so, and nothing runs", async () => {
     for (const [value, error] of [["deny", UNPROVEN_DENIED], ["timeout", UNPROVEN_UNANSWERED]] as const) {
       const h = harness();

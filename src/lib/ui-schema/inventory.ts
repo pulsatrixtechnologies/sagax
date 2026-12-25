@@ -42,6 +42,8 @@ export const inventory: Partial<Record<Area, Item[]>> = {
     ["link:mascots", "settings.mascotsCard.title", [33, 1077, 616, 68]],
     ["link:shortcuts", "settings.sub.shortcuts", [33, 1145, 616, 68]],
   ],
+  // The first row of This computer, drawn in the desktop app only.
+  "settings.security": [["openPrograms", "settings.openPrograms.title", [33, 617, 616, 68]]],
   "work.routines": [
     ["title", "routines.title", [24, 16, 1133, 46]],
     ["running", "routines.status.running", [1169, 16, 36, 36]],

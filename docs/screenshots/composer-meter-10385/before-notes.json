@@ -1,0 +1,70 @@
+[
+  {
+    "file": "before-switch-off-above-390.webp",
+    "state": "switch-off-above",
+    "width": 390,
+    "aboveRow": {
+      "x": 16,
+      "y": 624,
+      "width": 358,
+      "height": 28
+    },
+    "underRow": null,
+    "bars": 4
+  },
+  {
+    "file": "before-switch-off-above-1440.webp",
+    "state": "switch-off-above",
+    "width": 1440,
+    "aboveRow": {
+      "x": 380,
+      "y": 660,
+      "width": 960,
+      "height": 28
+    },
+    "underRow": null,
+    "bars": 4
+  },
+  {
+    "file": "before-plan-hidden-above-390.webp",
+    "state": "plan-hidden-above",
+    "width": 390,
+    "aboveRow": null,
+    "underRow": null,
+    "bars": 3
+  },
+  {
+    "file": "before-plan-hidden-above-1440.webp",
+    "state": "plan-hidden-above",
+    "width": 1440,
+    "aboveRow": null,
+    "underRow": null,
+    "bars": 3
+  },
+  {
+    "file": "before-switch-off-below-390.webp",
+    "state": "switch-off-below",
+    "width": 390,
+    "aboveRow": null,
+    "underRow": {
+      "x": 16,
+      "y": 704,
+      "width": 358,
+      "height": 28
+    },
+    "bars": 4
+  },
+  {
+    "file": "before-switch-off-below-1440.webp",
+    "state": "switch-off-below",
+    "width": 1440,
+    "aboveRow": null,
+    "underRow": {
+      "x": 380,
+      "y": 704,
+      "width": 960,
+      "height": 28
+    },
+    "bars": 4
+  }
+]

@@ -7,6 +7,7 @@ import { cloudThreadRefusal } from "../cloud-thread-refusal.ts";
 import { parseDataContext } from "../data-context.ts";
 import { parseDevPods } from "../dev-pods-prompt.ts";
 import { speakerFor } from "../request-speaker.ts";
+import { noteMessageReworked } from "../insights/interaction-events.ts";
 import {
   acceptedSendMatch,
   parseSendId,
@@ -103,11 +104,14 @@ async function handleEdit(deps: BotsMessagesRouteDeps, ctx: RouteContext): Promi
     devPodsThreads.note(bot.threadId, parseDevPods(body.devPods));
     deps.followUpPreference?.note(speakerFor(auth), body.followUpSuggestions);
     if (typeof body.singleStream === "boolean") noteStreamSend(bot.id, bot.threadId, body.singleStream);
+    // The same words resent are a regenerate, changed words an edit: the
+    // product event counts which (never either text, server/insights).
+    void noteMessageReworked({ botId: bot.id, auth, regenerated: text === source.text });
     // On a Cloud home an edit is its author's line, so the owner's own edit
     // keeps their conversation theirs for lending (server/cloud-lending.ts).
     const message = await startTurn(bot.id, text, { threadId: bot.threadId, editedMessageId: messageId, replyTo, sendId, trigger: usageTriggerFor(auth), speaker: speakerFor(auth), dataContext,
       // changed words the person wrote; the same words keep what the line was (botmailConfined.ts)
-      ...writtenBy(body),
+      ...writtenBy(body, req.headers),
    });
     return json(res, 202, { ok: true, message });
   }

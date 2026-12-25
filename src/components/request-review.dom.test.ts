@@ -2,6 +2,7 @@
 // [D-20261221-130] a routine that will use its bot's saved logins and keys:
 // the closed card offers "View the request", never Confirm; Confirm comes
 // once the whole request was on screen, and sends the card's print back.
+import { readFileSync } from "node:fs";
 import { createElement } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
@@ -9,6 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { setLocale } from "@/lib/i18n";
 import type { Bot, Message } from "@/state/store";
+import { readInChat } from "@/lib/request-review";
+import { handleFloatingEvent } from "./floating-bots/floating-handle";
 import { buildTray } from "./floating-bots/tray";
 import { InlineApproval } from "./InlineApproval";
 import { pendingApprovals, PendingApprovalBox } from "./PendingApproval";
@@ -436,8 +439,86 @@ it("each field is its own block and the instructions theirs: a label inside the 
 
 it("the desktop mascot's tray says the card is read in the app", () => {
   const approval = { threadId: "t1", requestId: "r1", tool: "schedule_routine", detail: "x" };
-  const build = (review: boolean) => buildTray({ botId: "bot", list: null, approvals: [{ ...approval, ...(review ? { review: true } : {}) }], loading: false, now: 0, title: (tool) => tool });
+  const build = (review: boolean) => buildTray({ botId: "bot", list: null, approvals: [{ ...approval, readInChat: () => review }], loading: false, now: 0, title: (tool) => tool });
   expect(build(true).tray.items[0]).toMatchObject({ kind: "approval", review: true });
   expect(build(true).targets.get("a0")).toMatchObject({ review: true });
   expect(build(false).tray.items[0]).not.toHaveProperty("review");
+});
+
+// a card whose words become the person's with their yes (OptionCardData.wholeText): the whole of it is in view on the
+// card, with no press, and the answer says so; a small place that shows less opens the chat
+describe("a card that says how much of its text a yes covers", () => {
+  const said = (text: string, more: Record<string, unknown> = {}) => {
+    const { card: one, ...row } = card({ shown: PRINT });
+    return { ...row, card: { ...one, subtitle: text, wholeText: text.length, ...more } } as unknown as Message;
+  };
+  const LONG = `Action: Create routine\nName: Reports\n\nInstructions:\n${"Read the reports and say what changed. ".repeat(18)}The end of it.`;
+  const act = (text: string) => said(text, { tool: "agents__sagax_act", toolInput: JSON.stringify({ prompt: text, target: { routine: "Reports", does: "create" } }), routineRequest: undefined, botActRequest: { id: "r1" } });
+
+  it.each([["in the chat", inline], ["over the composer", box]])("%s: the text whole from the start, one press, and the answer says it was shown", (_where, draw) => {
+    show(draw(said(LONG)));
+    expect(host.querySelector("[data-proposal-details='open'] pre")?.textContent).toBe(LONG);
+    expect(host.querySelector("[data-proposal-details='open'] pre")?.className, "no part of it scrolled out of sight").not.toMatch(/max-h|overflow/);
+    press("allow");
+    expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ behavior: "allow", shown: LONG.length }));
+    send.mockClear();
+    show(draw(act("Nimbus · Tidy up. The end of it.")));
+    expect(host.textContent).toContain("The end of it.");
+    press("allow");
+    expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ behavior: "allow", shown: 32 }));
+    // any other card is as it was: folded, and its answer says nothing of it
+    send.mockClear();
+    show(draw(said(LONG, { wholeText: undefined })));
+    expect(host.querySelector("[data-proposal-details='closed']")).not.toBeNull();
+    press("allow");
+    expect(send.mock.calls[0]![0]).not.toHaveProperty("shown");
+    show(draw(said(LONG)));
+    press("deny");
+    expect(send.mock.calls.at(-1)![0]).not.toHaveProperty("shown");
+  });
+
+  it("the mascot's tray allows it only when its row says all of it, and then draws it whole", () => {
+    const tray = (message: Message, similar = 0) => {
+      const { card: one } = message;
+      const row = (index: number) => ({ threadId: "t1", requestId: `r${index}`, tool: "act", detail: one!.subtitle, message: { ...message, id: `${message.id}-${index}` }, readInChat: (shows: string) => readInChat(one, shows), ...(one!.wholeText === undefined ? {} : { wholeText: one!.wholeText }) });
+      const { tray: drawnTray, targets } = buildTray({ botId: "bot", list: null, approvals: Array.from({ length: similar + 1 }, (_, index) => row(index)), loading: false, now: 0, title: (tool) => tool });
+      return [drawnTray.items[0], targets.get("a0")] as const;
+    };
+    const short = "Nimbus · Every day at 9:00 AM · Read the reports\nand say what changed.";
+    const [row, target] = tray(act(short));
+    expect(row).toMatchObject({ detail: "Nimbus · Every day at 9:00 AM · Read the reports and say what changed.", whole: true });
+    expect(row).not.toHaveProperty("review");
+    expect(target).toMatchObject({ shown: short.length });
+    for (const long of [act("x".repeat(141)), act(LONG), said(LONG)]) {
+      const [cut, opens] = tray(long);
+      expect(cut).toMatchObject({ review: true });
+      expect([cut, opens].some((one) => one && ("whole" in one || "shown" in one))).toBe(false);
+    }
+    expect(tray(act("x".repeat(140)))[0]).toMatchObject({ whole: true });
+    // room given to the folded repeats is room its text loses
+    expect(tray(act("x".repeat(139)), 1)[0]).toMatchObject({ review: true });
+    // a card that covers no words is allowed there as before, however long
+    const [plain] = tray(said(LONG, { wholeText: undefined }));
+    expect(plain).not.toHaveProperty("review");
+    expect(plain).not.toHaveProperty("whole");
+  });
+
+  it("the tray's answer says it was shown; a row that opens the chat answers nothing", () => {
+    const dispatch = vi.fn();
+    const deps = (target: Record<string, unknown>) => ({ stateRef: { current: { bots: [bot], groups: [], selectedId: "bot" } }, showThreadsRef: { current: true }, dispatch, trayFor: "bot", trayTargets: { current: new Map([["a0", { kind: "approval", botId: "bot", threadId: "t1", requestId: "r1", ...target }]]) }, setTrayFor: vi.fn(), setCue: vi.fn() }) as unknown as Parameters<typeof handleFloatingEvent>[2];
+    const answers = () => dispatch.mock.calls.map(([action]) => action).filter((action) => action.type === "decideRequest");
+    handleFloatingEvent("bot", { type: "work", action: "allow", id: "a0" }, deps({ shown: 70 }));
+    handleFloatingEvent("bot", { type: "work", action: "stop", id: "a0" }, deps({ shown: 70 }));
+    handleFloatingEvent("bot", { type: "work", action: "allow", id: "a0" }, deps({}));
+    expect(answers().map(({ behavior, shown }) => [behavior, shown])).toEqual([["allow", 70], ["deny", undefined], ["allow", undefined]]);
+    dispatch.mockClear();
+    handleFloatingEvent("bot", { type: "work", action: "allow", id: "a0" }, deps({ review: true }));
+    expect(answers()).toEqual([]);
+    expect(dispatch).toHaveBeenCalled();
+  });
+
+  it("a call never allows it by voice, whatever its length", () => {
+    expect([readInChat(act("Nimbus · Tidy up.").card), readInChat(said(LONG, { wholeText: undefined }).card)]).toEqual([true, false]);
+    for (const file of ["voice-mode/useLiveCallEngineTurns.ts", "GroupCallView.tsx-parts/useGroupCallTurnEffects.ts"]) expect(readFileSync(`src/components/${file}`, "utf8")).toContain("review: readInChat(approval.message.card)");
+  });
 });

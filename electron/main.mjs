@@ -2630,12 +2630,12 @@ async function bridgeBrowse(url, screenshot, signal) {
 async function confirmBridgeLocalVm({ runtime, needsImage, signal }) {
   const env = serverModeEnvironment(environmentsState);
   const french = /^fr\b/i.test(app.getLocale());
-  const server = env?.name ?? (french ? "votre serveur" : "your server");
+  const server = env?.name ?? (french ? "ton serveur" : "your server");
   const detail = french
     ? [
-      `Un robot de ${server}, qui travaille pour vous, veut un bureau Linux (Local VM) sur cet ordinateur, avec ${runtime}.`,
+      `Un robot de ${server}, qui travaille pour toi, veut un bureau Linux (Local VM) sur cet ordinateur, avec ${runtime}.`,
       needsImage ? "Sagax télécharge et construit d'abord l'image du bureau (quelques Go, plusieurs minutes)." : "L'image du bureau est déjà prête.",
-      "Le Local VM utilise jusqu'à 4 Go de mémoire et 2 processeurs, n'est joignable que depuis cet ordinateur et garde ses fichiers dans le dossier de Sagax. Vous pourrez le supprimer plus tard.",
+      "Le Local VM utilise jusqu'à 4 Go de mémoire et 2 processeurs, n'est joignable que depuis cet ordinateur et garde ses fichiers dans le dossier de Sagax. Tu pourras le supprimer plus tard.",
     ]
     : [
       `A bot on ${server}, working for you, wants a Linux desktop (Local VM) on this computer, with ${runtime}.`,

@@ -86538,7 +86538,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "La connexion %@ de cet ordinateur appartient à son propriétaire : ses connecteurs sont les siens, pas les vôtres."
+            "value": "La connexion %@ de cet ordinateur appartient à son propriétaire : ses connecteurs sont les siens, pas les tiens."
           }
         }
       }

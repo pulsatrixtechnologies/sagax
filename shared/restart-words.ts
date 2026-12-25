@@ -39,6 +39,11 @@ export function outwardUnknownSentence(labels: readonly string[]): string {
   return `${OUTWARD_UNCONFIRMED_PREFIX}${labels.join(", ")}`;
 }
 
+/** #10558: the record of outward actions could not be read at all (the port
+ * threw). A delegated turn stops for review; a root keeps its one rerun. */
+export const OUTWARD_UNVERIFIED =
+  "After restarting, Sagax could not verify which actions finished. Check the assignment before retrying.";
+
 /** What an outward action did, as the person reads it. */
 export type OutwardKind = "pushed" | "committed" | "payment" | "email" | "message" | "posted" | "other";
 
@@ -108,6 +113,7 @@ export type RestartSentence =
   | { key: "restart.cut" }
   | { key: "restart.outward"; actions: OutwardAction[]; more: number }
   | { key: "restart.outwardUnknown"; detail: string }
+  | { key: "restart.outwardUnverified" }
   | { key: "restart.cutTwice" }
   | { key: "restart.resumeFailed"; detail: string }
   | { key: "restart.notResumed" }
@@ -128,6 +134,7 @@ export function restartSentenceKey(text: string): RestartSentence | null {
     const detail = words.slice(OUTWARD_UNCONFIRMED_PREFIX.length).trim();
     if (detail) return { key: "restart.outwardUnknown", detail };
   }
+  if (words === OUTWARD_UNVERIFIED) return { key: "restart.outwardUnverified" };
   if (words.startsWith(TURN_RESUME_FAILED_PREFIX)) return { key: "restart.resumeFailed", detail: words.slice(TURN_RESUME_FAILED_PREFIX.length).trim() };
   if (words === TURN_NOT_RESUMED) return { key: "restart.notResumed" };
   if (words === TURN_NOT_RESUMED_NEWER) return { key: "restart.notResumedNewer" };
@@ -146,6 +153,7 @@ const FRENCH: Record<RestartSentence["key"], string> = {
   "restart.resumeFailed": "tour interrompu : Sagax a redémarré et la reprise a échoué",
   "restart.outward": "interrompu par un redémarrage de Sagax après avoir déjà {detail} ; pas repris, pour que rien ne soit fait deux fois.",
   "restart.outwardUnknown": "Impossible de confirmer cette étape après le redémarrage, alors elle n'a pas été refaite : {detail}",
+  "restart.outwardUnverified": "Après le redémarrage, Sagax n'a pas pu vérifier quelles actions sont terminées. Vérifie la tâche avant de la relancer.",
   "restart.cutTwice": "interrompu par un autre redémarrage de Sagax après une première reprise ; pas repris de nouveau. Certaines de ses étapes ont peut-être déjà pris effet.",
   "restart.notResumed": "tour interrompu : Sagax a redémarré et ce tour n'a pas repris. Renvoie ta demande",
   "restart.notResumedNewer": "tour interrompu : Sagax a redémarré et une demande plus récente a pris la conversation, alors le tour coupé n'a pas repris. Renvoie-le s'il faut encore",

@@ -198,18 +198,20 @@ extension ChatView {
         return callPillShown
     }
 
+    private func duetCallPage(_ progress: CGFloat, _ bot: Bot, _ status: String) -> DuetCallPage {
+        DuetCallPage(
+            progress: progress, bot: bot, mood: DuetMood.of(call: call.state, busy: false, tool: false), status: status,
+            interrupt: call.state.botAudible ? { call.interrupt() } : nil)
+    }
+
     @ViewBuilder
     var duetCall: some View {
         ZStack {
             if showsDuetCall, case let .bot(bot) = current {
                 let status = CallController.phaseLabel(call.state)
-                let mood = DuetMood.of(call: call.state, busy: false, tool: false)
-                func page(_ progress: CGFloat) -> DuetCallPage {
-                    DuetCallPage(progress: progress, bot: bot, mood: mood, status: status, interrupt: call.state.botAudible ? { call.interrupt() } : nil)
-                }
                 Color.clear
-                    .modifier(page(1))
-                    .transition(.modifier(active: page(0), identity: page(1)))
+                    .modifier(duetCallPage(1, bot, status))
+                    .transition(.modifier(active: duetCallPage(0, bot, status), identity: duetCallPage(1, bot, status)))
                 DuetCallNotes(call: call, name: bot.name, status: status)
                     .transition(.opacity)
             }

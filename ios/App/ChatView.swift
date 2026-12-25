@@ -1096,7 +1096,7 @@ struct ChatView: View {
                         DuetJumpButton { jumpToEnd += 1 }
                             .padding(.trailing, Duet.edge - 3)
                             // over the message bar, which has come down
-                            .offset(y: duetFold == 1 ? DuetBarMetrics.descent + 1 : 0)
+                            .modifier(DuetFolding(reading: follow.reading, on: showsDuetPlaces) { $0.offset(y: (DuetBarMetrics.descent + 1) * $1) })
                             .padding(.bottom, 6)
                     }
                 }

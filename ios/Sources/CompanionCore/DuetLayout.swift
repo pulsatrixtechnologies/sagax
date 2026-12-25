@@ -57,6 +57,20 @@ public enum DuetRules {
         return .missing(DuetDeparture(bot: now, reason: now.hidden == true ? .archived : .unassigned))
     }
 
+    /// Duet's first screen no longer shows the conversation with `botId`:
+    /// another conversation stands over it, the person left Duet, or the
+    /// Primary Bot is another one or nobody. A call in that conversation ends
+    /// then, as it does when any conversation is left. While the fleet is
+    /// read again the same conversation comes back: nothing was left.
+    public static func leftFirstScreen(covered: Bool, worn: Bool, primary: DuetPrimary, botId: String) -> Bool {
+        if covered || !worn { return true }
+        switch primary {
+        case let .ready(bot): return bot.id != botId
+        case .missing: return true
+        case .waiting: return false
+        }
+    }
+
     /// The bots the page offers: the viewer's own, by name. The bot chosen
     /// first is the current Primary Bot when there is one, else the first.
     public static func choices(_ bots: [Bot], viewerId: String) -> [Bot] {

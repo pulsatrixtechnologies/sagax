@@ -79,6 +79,8 @@ struct ChatListView: View {
     /// The team a "New bot here" chose (NB3); nil from the + menu.
     @State private var createBotSection: String?
     @State private var showingSettings = false
+    /// Whether Duet's first screen stood under Settings when they opened (`drawsDuet`).
+    @State private var duetUnderSettings: Bool?
     @AppStorage(CollapsedSections.key) private var collapsedRaw = "[]"
     @State private var expandedBots = Set<String>()
     @State private var collapsedFolders = Set<String>()
@@ -276,7 +278,7 @@ struct ChatListView: View {
             // chain and not under it: under it, every sheet and observer of the
             // home was one more level between the window and a row of the
             // conversation (#5159). The home's own layers come with it.
-            .overlay { if wearsDuet { AnyView(duetRoot) } }
+            .overlay { if drawsDuet { AnyView(duetRoot) } }
         }
         // One layer over the stack, for every layout: each level here is one
         // more for the main thread under a pushed conversation (#5159).
@@ -327,6 +329,19 @@ struct ChatListView: View {
     // MARK: - Duet
 
     private var wearsDuet: Bool { themePalette.id.isDuet }
+
+    /// Duet's first screen is the one drawn. It follows the look, except
+    /// under open Settings: the home is hidden there, and swapping it for
+    /// Duet's first screen (or back) while the person picks a look in
+    /// Appearance made the navigation stack build its root again, Settings
+    /// and the page they were on included. The swap waits for Settings to
+    /// close.
+    private var drawsDuet: Bool { showingSettings ? duetUnderSettings ?? wearsDuet : wearsDuet }
+
+    private func openSettings() {
+        duetUnderSettings = wearsDuet
+        showingSettings = true
+    }
 
     /// Changes when the Primary Bot does, or Duet itself: never on a message.
     private var duetKey: String {
@@ -994,7 +1009,7 @@ struct ChatListView: View {
     private func selectAccount(_ item: AccountMenuItem) {
         Haptics.selection()
         switch item {
-        case .settings: showingSettings = true
+        case .settings: openSettings()
         case .archivedBots: accountSheet = .archivedBots
         case .releaseNotes: accountSheet = .releaseNotes
         case .about: accountSheet = .about
@@ -1497,7 +1512,7 @@ extension ChatListView {
     @ViewBuilder
     var homeContent: some View {
         Group {
-            if wearsDuet {
+            if drawsDuet {
                 // drawn over this root, outside its chain (`duetRoot`)
                 AnyView(Color.clear)
             } else if density == .standard {
@@ -1514,7 +1529,7 @@ extension ChatListView {
         .accessibilityHidden(showingSettings)
         .animation(nil, value: showingSettings)
         // Duet draws them over its own first screen (`duetRoot`)
-        .overlay { if !wearsDuet { AnyView(homeOverlays) } }
+        .overlay { if !drawsDuet { AnyView(homeOverlays) } }
         .task(id: session.connection?.id) {
             await session.loadAccount()
             await sidebarPrefs.load(session)
@@ -1548,7 +1563,7 @@ extension ChatListView {
             case .newGroupChat?: showingNewGroup = true
             case .createBot?, .createBotImport?: showingCreateBot = true
             case .botWizard?: BotWizardPresenter.shared.open()
-            case .settingsTop?, .settingsBottom?, .plugins?, .account?, .botComputer?, .appearance?: showingSettings = true
+            case .settingsTop?, .settingsBottom?, .plugins?, .account?, .botComputer?, .appearance?: openSettings()
             default: break
             }
         }
@@ -1919,7 +1934,7 @@ extension ChatListView {
         let collapsed = isCollapsed(key)
         return LazyVStack(alignment: .leading, spacing: 0) {
             Group {
-                if wearsDuet {
+                if drawsDuet {
                     DuetDrawerSection(title: title, collapsed: collapsed) { toggleSection(key) }
                 } else {
                     HomeSectionHeader(title: title, collapsed: collapsed) { toggleSection(key) }
@@ -1950,7 +1965,7 @@ extension ChatListView {
     private func homeRows(chats: [Chat]) -> some View {
         var ids = Set(chats.map(\.id))
         // the drawer's head is the Primary Bot already
-        if wearsDuet, let primary = duet.primary(session).bot { ids.remove(primary.id) }
+        if drawsDuet, let primary = duet.primary(session).bot { ids.remove(primary.id) }
         let ordered = rosterSummaries.filter { ids.contains($0.chat.id) }
         let waiting = waitingChats
         let queued = session.state.queuedThreadIds
@@ -1962,7 +1977,7 @@ extension ChatListView {
                 if selection.active { if let botId { selection.toggle(botId) } } else { openChat(chat) }
             } label: {
                 let mark: HomeChatRow.Selection? = selection.active && botId != nil ? .init(selected: botId.map(selection.contains) ?? false) : nil
-                if wearsDuet {
+                if drawsDuet {
                     DuetDrawerRow(chat: chat, preview: summary.line, status: status, selection: mark)
                 } else {
                     HomeChatRow(
@@ -2147,7 +2162,7 @@ extension ChatListView {
                 .zIndex(4)
             }
             if showingAppsMenu {
-                HomeAppsMenu(openProfile: openMyProfile, select: selectAccount, openApp: openHomeApp, fromTop: wearsDuet) {
+                HomeAppsMenu(openProfile: openMyProfile, select: selectAccount, openApp: openHomeApp, fromTop: drawsDuet) {
                     withAnimation(.easeOut(duration: 0.18)) { showingAppsMenu = false }
                 }
                 .zIndex(5)

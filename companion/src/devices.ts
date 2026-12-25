@@ -98,6 +98,11 @@ const LAST_SEEN_WRITE_MS = 60_000;
 /** Hex digest. Tokens live on disk as one of these and never in the clear. */
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 
+/** A read that found no file at all, as opposed to one that found a file and
+ * could not use it. */
+const isMissingFile = (error: unknown): boolean =>
+  (error as NodeJS.ErrnoException | undefined)?.code === "ENOENT";
+
 /** Constant-time compare of two hex digests of the same length. A plain ===
  * on a token hash leaks its prefix through timing; cheap to avoid. */
 function sameDigest(a: string, b: string): boolean {
@@ -161,6 +166,9 @@ function locked(retryAt: number): { error: string; code: string; retryAt: number
  * loaded once at construction and written on every change. */
 export class DeviceRegistry {
   private devices: DeviceRecord[] = [];
+  /** The fleet file exists but could not be read, so this empty list is not
+   * proof that no phone is paired. */
+  private listUnreadable = false;
   private window: PairingWindow | null = null;
   private sourceFailures = new Map<string, SourceFailures>();
   private replay: PairingReplay | null = null;
@@ -189,8 +197,12 @@ export class DeviceRegistry {
           )
           .map(normalizeDevice);
       }
-    } catch {
-      /* first run, or a file we can't read — start with no paired devices */
+    } catch (error) {
+      // No file at all is the first run: nothing is paired, and that is the
+      // whole story. Any other failure (a torn write, a permission error, a
+      // hand-edited file) also leaves the list empty here, but that emptiness
+      // must not read as "nothing paired" on the control page.
+      this.listUnreadable = !isMissingFile(error);
     }
   }
 
@@ -204,6 +216,12 @@ export class DeviceRegistry {
   /** Every paired device, without the hash — this is what the page renders. */
   list(): PublicDevice[] {
     return this.devices.map(({ tokenHash: _tokenHash, ...rest }) => rest);
+  }
+
+  /** True when the fleet file was there but unreadable, so `list()` being
+   * empty says nothing about the phones that may still be paired. */
+  get unreadable(): boolean {
+    return this.listUnreadable;
   }
 
   /** How many phones are paired, against MAX_DEVICES. */

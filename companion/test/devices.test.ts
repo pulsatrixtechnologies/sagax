@@ -336,10 +336,16 @@ describe("DeviceRegistry", () => {
     expect(new DeviceRegistry().authenticate(phone.token)).toBeNull();
   });
 
-  it("treats a corrupt devices.json as no paired devices", () => {
+  it("treats a corrupt devices.json as no paired devices, and says the list could not be read", () => {
     pair(new DeviceRegistry());
     writeFileSync(join(DATA_DIR, "devices.json"), "{ not json");
     expect(new DeviceRegistry().count()).toBe(0);
+    expect(new DeviceRegistry().unreadable).toBe(true);
+  });
+
+  it("does not call an absent devices.json unreadable", () => {
+    // First run: no file, no phones. That emptiness is the whole truth.
+    expect(new DeviceRegistry().unreadable).toBe(false);
   });
 
   it("replaces the phone's own device on a re-pair and starts that device with fresh grants", () => {

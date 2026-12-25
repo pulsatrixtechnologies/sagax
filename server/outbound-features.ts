@@ -66,6 +66,8 @@ export interface OutboundFeatures {
   purchaseAnswered(listing: PurchaseListing, note: string): void;
   /** An order's follow-up is due: the card is brought up to date. */
   orderFollowUp(listing: PurchaseListing, note: string): void;
+  /** Account deletion: every call of this person and their number lists. */
+  forgetPerson(principalId: string): void;
   /** Drop the transcripts past their retention (run on a timer). */
   sweepTranscripts(): number;
   /** The person's one-time consent (Accept or Decline on the card). */
@@ -168,6 +170,7 @@ function unavailable(): OutboundFeatures {
     purchaseCard: () => {},
     purchaseAnswered: () => {},
     orderFollowUp: () => {},
+    forgetPerson: () => {},
     sweepTranscripts: () => 0,
     resolveConsent: () => {},
     callSettings: () => ({ enabled: false, doNotCall: [] }),
@@ -195,6 +198,7 @@ export function forwardOutbound(current: () => OutboundFeatures): OutboundFeatur
     purchaseAnswered: call("purchaseAnswered") as OutboundFeatures["purchaseAnswered"],
     orderFollowUp: call("orderFollowUp") as OutboundFeatures["orderFollowUp"],
     sweepTranscripts: call("sweepTranscripts") as OutboundFeatures["sweepTranscripts"],
+    forgetPerson: call("forgetPerson") as OutboundFeatures["forgetPerson"],
     resolveConsent: call("resolveConsent") as OutboundFeatures["resolveConsent"],
     callSettings: call("callSettings") as OutboundFeatures["callSettings"],
     routes: call("routes") as OutboundFeatures["routes"],

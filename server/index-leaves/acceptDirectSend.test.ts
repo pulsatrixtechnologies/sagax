@@ -150,3 +150,12 @@ it("a line the bot sets aside for later keeps in the queue what its row says of 
   expect(await route({ botId: "bot", threadId: "thread", handle: "steer", mode: "after", resources: [] })).toMatchObject({ status: 200, body: { routed: "after" } });
   expect(queueSteeredMessage).toHaveBeenCalledWith("bot", "thread", "Go on", expect.objectContaining({ existingMessageId: "message", ...wrote }));
 });
+
+it("an application's prompt never joins the turn under way: it waits for one of its own, with its name (#9826)", async () => {
+  const queueSteeredMessage = vi.fn((..._queued: unknown[]) => ({ id: "queued" }));
+  const { send, steer } = fixture(vi.fn(() => true), queueSteeredMessage);
+  const marks = { unproven: true, unprovenBy: "a", application: "Osprey Desk" } as const;
+  expect(await send({ ...input, personPresent: false, aiClient: true, ...marks })).toMatchObject({ queued: true, queueId: "queued" });
+  expect(steer).not.toHaveBeenCalled();
+  expect(queueSteeredMessage).toHaveBeenCalledWith("bot", "thread", input.text, expect.objectContaining({ aiClient: true, ...marks }));
+});

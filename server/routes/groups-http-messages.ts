@@ -1,5 +1,5 @@
 // POST /api/groups/:id/messages (#1383). Each handler matches its own path and returns PASS otherwise.
-import { writtenBy } from "../messages/written-by.ts";
+import { unprovenLine, writtenBy } from "../messages/written-by.ts";
 import type { GroupCommandRoute } from "../../shared/harness-commands.ts";
 import { isStopIntent } from "../../shared/stop-intent.ts";
 import { admit } from "../admission.ts";
@@ -63,7 +63,9 @@ export async function postGroupMessages(deps: GroupsHttpDeps, ctx: RouteContext,
   if (isPerspicax && !groupPostAllowed(group, channelViewerId(auth))) {
     return json(res, 403, { error: "you may read this channel, not post in it", code: "read_only" });
   }
-  if (group.peopleDm) return json(res, 202, sendPeopleDmMessage(group, auth, text, body.sendId, body.replyToId, body.threadId));
+  // whose words they are, and which of them the person wrote (Message.provenance, typed)
+  const wrote = writtenBy(body, req.headers);
+  if (group.peopleDm) return json(res, 202, sendPeopleDmMessage(group, auth, text, body.sendId, body.replyToId, body.threadId, wrote));
   const groupSpeaker = speakerFor(auth);
   const groupMisuseActor = misuseActor(groupSpeaker.origin === "person" ? groupSpeaker.principalId : undefined, groupSpeaker.origin);
   const groupThreadId = typeof body.threadId === "string" ? body.threadId : group.threadId;
@@ -81,6 +83,8 @@ export async function postGroupMessages(deps: GroupsHttpDeps, ctx: RouteContext,
   if (body.threadId !== undefined && (typeof body.threadId !== "string" || !/^[\w-]+$/.test(body.threadId))) {
     return json(res, 400, { error: "threadId must be a task id" });
   }
+  // a text or a call is only words; the goal that a bot asks for on one starts once the person allowed it on its card
+  if (unprovenLine(body) && channelMode === "goal") return json(res, 400, { error: "a line with no proven sender is text only" });
   const threadId = body.threadId ?? group.threadId;
   const trigger = usageTriggerFor(auth);
   try {
@@ -103,7 +107,7 @@ export async function postGroupMessages(deps: GroupsHttpDeps, ctx: RouteContext,
   }
   // An engine command for one member that the chat cannot run is refused
   // before it is recorded, like in a 1:1 (server/harness-commands.ts).
-  const commandRoute = groupEngineCommandRoute(group, text, group.memberIds.map((id) => store.bot(id)).filter((member): member is BotRecord => Boolean(member && !member.hidden)), channelMode);
+  const commandRoute = wrote.unproven ? null : groupEngineCommandRoute(group, text, group.memberIds.map((id) => store.bot(id)).filter((member): member is BotRecord => Boolean(member && !member.hidden)), channelMode);
   const commandBot = commandRoute ? store.bot(commandRoute.botId) : undefined;
   // Only a command that bot's engine lists narrows the responders.
   let engineCommandRoute: GroupCommandRoute | null = null;
@@ -128,8 +132,6 @@ export async function postGroupMessages(deps: GroupsHttpDeps, ctx: RouteContext,
   if (via) {
     console.warn(`thread=${threadId} room message from ${requestSource(req)} through the local API (no session, no browser origin) into "${group.name}"`);
   }
-  // the client says which words the person wrote (Message.typed)
-  const wrote = writtenBy(body);
   const receipt = await runSend(
     sendId ? `group:${group.id}:${threadId}:${sendId}` : undefined,
     sendFingerprint(text, replyTo?.id, channelMode),

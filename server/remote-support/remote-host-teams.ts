@@ -89,6 +89,15 @@ export class RemoteHostTeams {
     if (changed) this.save();
   }
 
+  /** Account deletion: where this person's computers were placed. */
+  forgetPerson(principalId: string): void {
+    const who = principalId.trim().toLowerCase();
+    const kept = this.entries.filter((entry) => entry.principalId.trim().toLowerCase() !== who);
+    if (kept.length === this.entries.length) return;
+    this.entries = kept;
+    this.save();
+  }
+
   private save(): void {
     writeFileAtomic(this.file, JSON.stringify({ version: 1, hosts: this.entries }, null, 2));
   }

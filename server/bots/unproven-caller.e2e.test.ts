@@ -4,50 +4,14 @@
 // once or always, always being that very action from that same source (D-20261222-102). A caller proven by
 // the carrier or by their NIP keeps the person's own turn. The rule is in server/index-leaves/botmailConfined.ts, what
 // proves a caller in server/bots/telephony-event.ts. Invented numbers and people.
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
-import { startOrgServer } from "../testing/org-server-harness.ts";
-
-const FAKE_CLAUDE = fileURLToPath(new URL("../testing/fake-claude-cli.ts", import.meta.url));
-const ADA = { sub: "01J9S6ADA00000000000000A1", name: "Ada", preferred_username: "ada", role: "admin", teams: [] } as const;
-
-/** Ada's organization server, with one bot of hers at Full access on an engine played as `environment` says. */
-async function adasLine(environment: Record<string, string>) {
-  const s = await startOrgServer({
-    user: ADA as never, directory: [ADA] as never, env: { SAGAX_ANTHROPIC_API_KEY: "sk-ant-test-org-key-000000", SAGAX_ORG_NAME: "Acme", SAGAX_TEST_SEAMS: "1" },
-    instances: { claude: { driver: "claudeAgent", access: "api", config: { cli: FAKE_CLAUDE, requireApiKey: true }, environment: { FAKE_CLAUDE_VERSION: "2.1.290", ...environment } } },
-  });
-  try {
-    const ada = await s.signIn(ADA as never);
-    await expect.poll(async () => ((await s.api("GET", "/api/org/directory", ada)).body.people ?? []).length, { timeout: 30_000 }).toBe(1);
-    const bot = (await s.api("POST", "/api/bots", ada, { name: "Nimbus" })).body.bot.id as string;
-    expect((await s.api("PATCH", `/api/bots/${bot}`, ada, { modelSelection: { instanceId: "claude", model: "fake-model" } })).status).toBe(200);
-    const full = await s.api("PATCH", `/api/bots/${bot}`, ada, { approvalMode: "full", confirmFullAccess: true });
-    expect(full.status, JSON.stringify(full.body)).toBe(200);
-    /** One event of Ada's line, as the organization's phone service signs it. */
-    const phone = async (event: "sms" | "call_request", text: string, extra: Record<string, unknown>) => {
-      const raw = JSON.stringify({
-        contract: "perspicax-voice/1", event, eventId: `${event}:SM${randomUUID().replaceAll("-", "")}`, receivedAt: new Date().toISOString(),
-        line: { id: "line_1", number: "+15145550199" }, from: "+15145550101", authenticated: true, person: { id: ADA.sub, name: "Ada" },
-        content: { trust: "caller", text }, botId: bot, directives: { thirdPartyCall: "card", clientPhoneSource: "provided" }, ...extra,
-      });
-      const bearer = s.idp.consoleAssertion({ sub: ADA.sub, aud: s.base, claims: (claims) => ({ ...claims, act: { sub: "perspicax-voice" }, body_sha256: createHash("sha256").update(raw).digest("hex") }) });
-      const response = await fetch(`${s.base}/api/org/telephony/inbound`, { method: "POST", headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json" }, body: raw });
-      return { status: response.status, body: await response.json().catch(() => null) as any };
-    };
-    const app = (text: string) => s.api("POST", `/api/bots/${bot}/messages`, ada, { text, typed: true });
-    return { s, ada, bot, phone, app };
-  } catch (error) {
-    await s.close();
-    throw error;
-  }
-}
+import { adasLine } from "../testing/org-phone-line.ts";
 
 it.skipIf(process.platform === "win32")("a line whose sender is not proven opens a confined turn that asks; a proven caller's is the person's own", async () => {
   const dir = mkdtempSync(join(tmpdir(), "sagax-unproven-caller-"));

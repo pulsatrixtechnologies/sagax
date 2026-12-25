@@ -19,6 +19,7 @@
 import { existsSync, renameSync } from "node:fs";
 
 import { writeFileAtomic } from "../atomic.ts";
+import { readAtRestTextSync } from "../encryption/content-at-rest.ts";
 import { createArtifactStore } from "../artifacts/artifacts.ts";
 import type { PageRecord } from "./page-record-types.ts";
 import { readPageSourceSidecar, sourcePageRecord, sourcePageVersion, type PageSourceRegistry } from "./page-source-store.ts";
@@ -97,4 +98,17 @@ export function migrateStoredArtifacts(options: {
     renameSync(options.file, report.aside);
   }
   return report;
+}
+
+/** Account deletion: the file the move set aside keeps this person's artifacts
+ * whole. Their entries leave it; the others stay as they were. */
+export function forgetPersonMovedArtifacts(file: string, principalId: string): void {
+  const aside = `${file}.moved`;
+  if (!existsSync(aside)) return;
+  const who = principalId.trim().toLowerCase();
+  const parsed = JSON.parse(readAtRestTextSync(aside)) as { artifacts?: Array<{ id?: string; ownerPrincipalId?: string }>; history?: Record<string, unknown> };
+  const theirs = new Set((parsed.artifacts ?? []).filter((row) => row.ownerPrincipalId?.trim().toLowerCase() === who).map((row) => row.id));
+  if (!theirs.size) return;
+  const history = Object.fromEntries(Object.entries(parsed.history ?? {}).filter(([id]) => !theirs.has(id)));
+  writeFileAtomic(aside, JSON.stringify({ ...parsed, artifacts: parsed.artifacts!.filter((row) => !theirs.has(row.id)), ...(parsed.history ? { history } : {}) }), { mode: 0o600 });
 }

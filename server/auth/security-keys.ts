@@ -224,6 +224,13 @@ export class SecurityKeyStore {
     return true;
   }
 
+  /** Account deletion: every key of this person and their user handle. */
+  forgetPerson(person: string): void {
+    if (!this.data.people[person]) return;
+    delete this.data.people[person];
+    this.save();
+  }
+
   setClasses(person: string, classes: readonly StepUpClass[]): void {
     const entry = this.ensure(person);
     entry.classes = STEP_UP_CLASSES.filter((name) => classes.includes(name));

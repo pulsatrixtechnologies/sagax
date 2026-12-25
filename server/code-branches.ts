@@ -644,6 +644,14 @@ export class BranchArchive {
     return this.list(person, botId);
   }
 
+  /** Account deletion: this person's hidden branches, on every bot. */
+  forgetPerson(person: string): void {
+    const who = person.trim().toLowerCase();
+    let changed = false;
+    for (const key of Object.keys(this.data)) if (key.trim().toLowerCase() === who) { delete this.data[key]; changed = true; }
+    if (changed) this.save();
+  }
+
   private save(): void {
     mkdirSync(dirname(this.file), { recursive: true });
     const temp = `${this.file}.${process.pid}.tmp`;

@@ -227,6 +227,7 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
                 behavior: action.behavior,
                 message: action.message,
                 reviewedSha256: action.reviewedSha256,
+                shown: action.shown,
                 always: action.always,
                 rememberCommand: action.rememberCommand,
                 rule: action.rule,

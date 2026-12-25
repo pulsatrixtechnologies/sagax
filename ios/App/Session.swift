@@ -2828,9 +2828,10 @@ final class Session: ObservableObject {
     }
 
     /// #3465: false when a proactive proposal's answer did not reach the
-    /// server, so the card can come back for another try.
+    /// server, so the card can come back for another try. `shown`: the
+    /// card's `wholeText`, from a place that drew all of its text.
     @discardableResult
-    func answer(chat: Chat, card: OptionCard, choice: String, rememberingPermission: Bool = true, watchSwitches: [String: Bool] = [:]) async -> Bool {
+    func answer(chat: Chat, card: OptionCard, choice: String, rememberingPermission: Bool = true, watchSwitches: [String: Bool] = [:], shown: Int? = nil) async -> Bool {
         // 2026-10-30: a proactive proposal answers on its own route
         if let proposal = card.proactiveProposal {
             guard case let .bot(bot) = chat else { return false }
@@ -2856,7 +2857,8 @@ final class Session: ObservableObject {
             requestId: requestId,
             choice: choice,
             isPermission: card.isPermission,
-            reviewedSha256: card.skillRequest?.reviewedSha256
+            reviewedSha256: card.skillRequest?.reviewedSha256,
+            shown: shown
         )
         return true
     }
@@ -3050,7 +3052,8 @@ final class Session: ObservableObject {
         requestId: String,
         choice: String,
         isPermission: Bool,
-        reviewedSha256: String? = nil
+        reviewedSha256: String? = nil,
+        shown: Int? = nil
     ) async -> Bool {
         // A Live Activity button can wake the app before the saved pairing
         // is restored: restore it rather than drop the answer silently.
@@ -3069,7 +3072,8 @@ final class Session: ObservableObject {
                     threadId: threadId,
                     requestId: requestId,
                     behavior: behavior,
-                    reviewedSha256: behavior == "allow" ? reviewedSha256 : nil
+                    reviewedSha256: behavior == "allow" ? reviewedSha256 : nil,
+                    shown: behavior == "allow" ? shown : nil
                 )
             } else {
                 try await $0.respond(threadId: threadId, requestId: requestId, behavior: "answer", message: choice)

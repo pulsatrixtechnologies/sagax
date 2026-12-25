@@ -176,6 +176,12 @@ export function incomingEntry(message: Message, selfBotId: string, lookup: reado
   }
   const phone = phoneLineEntry(message);
   if (phone) return phone;
+  // #9826: a line an application the person authorized wrote in this chat,
+  // named by it; the bot's answer to it stays a reply
+  if (message.application && message.role === "user" && message.kind === "text" && !message.peerAsk) {
+    const words = message.text?.trim();
+    return { verb: "askedBy", key: `${AGENT_OPENER_PREFIX}${message.application}`, name: message.application, agent: true, ...(words ? { request: words } : {}), message };
+  }
   if (message.role === "bot" && message.kind === "text") {
     const asked = relayAskEntry(message);
     if (!asked) return null;

@@ -204,9 +204,12 @@ describe("the server's own machine on an organization server", () => {
     // the shared-computers handlers split out of internal-environments-handlers.ts
     // when that file hit its size limit (#6099): the same answers, in the new module
     const environments = readFileSync(new URL("../routes/internal-environments-shared-computers.ts", import.meta.url), "utf8");
-    expect(source).toMatch(/userComputerSpeaking: \(principal, capability\) => userComputerSpeaking\(principal, capability\)/);
-    expect(source).toMatch(/userComputersList: \(speaker, context\) => userComputers\.list\(speaker as never, context as never\)/);
-    expect(source).toMatch(/userComputersRequest: \(speaker, operation, active, context\) => userComputers\.request\(speaker as never, operation as never, active, context as never\)/);
+    // The three deps moved out of index.ts into internal-routes/host.ts (#10610):
+    // the internal routes host now builds them from the same leaf factories.
+    const host = readFileSync(new URL("../internal-routes/host.ts", import.meta.url), "utf8");
+    expect(host).toMatch(/userComputerSpeaking: \(principal, capability\) => userComputerSpeaking\(principal, capability\)/);
+    expect(host).toMatch(/userComputersList: \(speaker, context\) => userComputers\.list\(speaker as never, context as never\)/);
+    expect(host).toMatch(/userComputersRequest: \(speaker, operation, active, context\) => userComputers\.request\(speaker as never, operation as never, active, context as never\)/);
     // Both listings resolve the organization speaker before reading loans.
     const listing = readFileSync(new URL("../routes/internal-environments-handlers.ts", import.meta.url), "utf8");
     expect(environments).toContain("lentComputers(deps, capability)");

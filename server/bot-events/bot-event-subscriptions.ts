@@ -23,6 +23,8 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 import { writeFileAtomic } from "../atomic.ts";
+import { startsFrom, workSource } from "../messages/work-source.ts";
+import type { WorkSource } from "../../shared/line-provenance.ts";
 import {
   BOT_EVENT_OUTPUT_MAX,
   BOT_EVENT_SUBSCRIPTIONS_PER_BOT,
@@ -43,6 +45,8 @@ const SEEN_KEPT = 2000;
 
 interface StoredSubscription extends Omit<BotEventSubscription, "targetName"> {
   secret: string;
+  /** What asked for it, when not the person's own words: so are the runs it starts (messages/work-source.ts). */
+  madeFrom?: WorkSource;
 }
 
 export interface SubscriptionRoutine {
@@ -84,7 +88,8 @@ export interface BotEventSubscriptionsOptions {
     deliveryId: string;
     receivedAt: number;
     routineId: string;
-  }) => unknown;
+    own: string;
+  } & ReturnType<typeof startsFrom>) => unknown;
   botName: (botId: string) => string;
   retryDelaysMs?: number[];
   sleep?: (ms: number) => Promise<void>;
@@ -128,6 +133,15 @@ export class BotEventSubscriptions {
     }
   }
 
+  /** Account deletion: the subscriptions this person made, secrets included. */
+  forgetPerson(ownerId: string): void {
+    const who = ownerId.trim().toLowerCase();
+    const kept = this.subs.filter((sub) => sub.ownerId.trim().toLowerCase() !== who);
+    if (kept.length === this.subs.length) return;
+    this.subs = kept;
+    this.save();
+  }
+
   list(botId: string): BotEventSubscription[] {
     return this.subs.filter((sub) => sub.botId === botId).map((sub) => this.view(sub));
   }
@@ -153,6 +167,7 @@ export class BotEventSubscriptions {
       createdAt: this.now(),
       deliveries: 0,
       secret,
+      ...(workSource() ? { madeFrom: workSource() } : {}),
     };
     this.subs.push(stored);
     this.save();
@@ -236,7 +251,7 @@ export class BotEventSubscriptions {
       this.options.enqueue({
         webhookId: `${SUBSCRIPTION_WEBHOOK_PREFIX}${sub.id}`,
         webhookName: routine.name,
-        prompt: subscriptionEventPrompt(routine.prompt, payload),
+        prompt: subscriptionEventPrompt(routine.prompt, payload), own: routine.prompt, ...startsFrom(sub.madeFrom),
         botId: routine.botId,
         runOn: routine.runOn,
         deliveryId: payload.id,
@@ -287,7 +302,7 @@ export class BotEventSubscriptions {
   }
 
   private view(sub: StoredSubscription): BotEventSubscription {
-    const { secret: _secret, ...rest } = sub;
+    const { secret: _secret, madeFrom: _madeFrom, ...rest } = sub;
     if (sub.target.kind !== "routine") return structuredClone(rest);
     const routine = this.options.routine(sub.target.routineId);
     return { ...structuredClone(rest), ...(routine ? { targetName: routine.name } : {}) };

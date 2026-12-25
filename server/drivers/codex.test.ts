@@ -338,6 +338,18 @@ describe("CodexDriver turns (fake app-server)", () => {
     expect(JSON.stringify(resumed.params.config ?? {})).not.toContain(value);
   });
 
+  // A resume reply that carries the thread's whole past runs to hundreds of MB on a
+  // long conversation, past the request timeout, so the next message never starts.
+  // The driver reads only the thread id, the path and the sandbox from it.
+  it("resumes a thread without asking Codex for its past turns", async () => {
+    const dump = join(scratch, "resume-exclude-turns.json"); process.env.FAKE_CODEX_DUMP = dump;
+    await create({ mode: "resume", environment: { HOME: scratch, CODEX_HOME: join(scratch, ".codex") } });
+    const { turnId } = await instance.adapter.sendTurn({ threadId: "t-resume-exclude", text: "Continue", resumeCursor: "old-session" });
+    expect(await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId)).toMatchObject({ ok: true });
+    const seen = JSON.parse(readFileSync(dump, "utf8"));
+    expect(seen.calls.find((call: { method: string }) => call.method === "thread/resume").params.excludeTurns).toBe(true);
+  });
+
   // codex-cli 0.160 reports every unset policy field as null, even with an
   // empty config.toml; the fake's default mirrors that shape.
   it("runs scoped turns when Codex reports every shell policy field as null", async () => {

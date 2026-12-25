@@ -364,6 +364,8 @@ const OWN_403_CODES = new Set([
   "meetings_disabled",
   // a remote support session the fixture never opened
   "remote_session_not_open",
+  // #9826: the application route answers an application credential, which this member session is not
+  "application_required",
 ]);
 // In organization mode localVmMode never gives a bot its own VM. Even
 // the bot owner must be refused the shared desktop on these routes.

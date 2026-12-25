@@ -5,6 +5,7 @@
 //   palette  "Projets" typed in the command palette, Projects on.
 //
 //   node --experimental-strip-types scripts/capture/new-topic-mentions.ts <outdir> [--tag before|after] [--only light-1440,...]
+// <outdir> outside the repository: Vite reloads the page when a picture lands in it.
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { chromium } from "playwright";
@@ -42,7 +43,7 @@ try {
     if (only && !only.includes(shot.id)) continue;
     const { bot } = await cli("new-bot", "--name", "Orla");
     const page = await browser.newPage({ viewport: { width: shot.width, height: shot.height }, deviceScaleFactor: 2, colorScheme: shot.scheme });
-    page.setDefaultTimeout(120_000);
+    page.setDefaultTimeout(300_000);
     await page.addInitScript(() => {
       localStorage.setItem("omb-show-threads", "0");
       localStorage.setItem("omb-language", "fr");
@@ -56,7 +57,7 @@ try {
       await page.screenshot({ path: join(outDir, `${tag}-${scene}-${shot.id}.png`) });
     };
     const phone = shot.width < 600;
-    const drawer = async () => { if (phone) { await page.locator("[data-chat-header] button, header button").first().click(); await page.waitForTimeout(600); } };
+    const drawer = async () => { if (phone) { await page.getByRole("button", { name: "Ouvrir la liste des bots" }).click(); await page.waitForTimeout(600); } };
     const topics = async () => ((await api("GET", "/api/bots")).bots ?? []).find((row: { id: string }) => row.id === bot.id)?.tasks?.length;
     const composer = page.locator("textarea").first();
     const send = async (text: string) => {
@@ -87,11 +88,21 @@ try {
     if (await topics() === before) await api("POST", `/api/bots/${bot.id}/tasks`, {});
     await page.reload({ waitUntil: "commit" });
     await composer.waitFor();
-    await page.evaluate(() => localStorage.removeItem("sagax.newChatTopics.v1"));
+    await page.waitForTimeout(1_500);
+    await send("Merci, on continue.");
+    // as on a device that did not start the topic itself: read back, the
+    // earlier topic is drawn above (src/lib/fresh-topic.ts startedByNewChat)
+    await page.evaluate(() => { localStorage.removeItem("sagax.newChatTopics.v1"); localStorage.removeItem("sagax.newChat.v1"); });
     await page.reload({ waitUntil: "commit" });
     await composer.waitFor();
     await page.waitForTimeout(1_500);
-    await send("Merci, on continue.");
+    // read back to the first topic, as a person looking at the document
+    const pdf = page.locator("[data-transcript-viewport]").getByText("Budget de la fête").first();
+    for (let tries = 0; tries < 60 && !(await pdf.isVisible().catch(() => false)); tries += 1) {
+      await page.locator("[data-transcript-viewport]").evaluate((pane) => { pane.scrollTop = 0; pane.dispatchEvent(new Event("scroll")); });
+      await page.waitForTimeout(500);
+    }
+    await pdf.scrollIntoViewIfNeeded({ timeout: 20_000 });
     await composer.fill("Compare avec @bud");
     await page.waitForTimeout(2_000);
     await save("mention", { offered: await page.locator("[data-mention-index]").allInnerTexts(), pdfOnScreen: await page.locator("[data-transcript-viewport]").getByText("Budget de la fête").count() });

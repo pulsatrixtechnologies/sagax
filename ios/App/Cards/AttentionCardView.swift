@@ -36,6 +36,7 @@ struct AttentionCardView: View {
     /// itself comes from the message (the session folds it at once and
     /// opens it again when the skip does not land).
     @State private var skipping = false
+    @FocusState private var answering: Bool
 
     private var title: String {
         switch card.kind {
@@ -52,6 +53,62 @@ struct AttentionCardView: View {
     }
 
     var body: some View {
+        // Duet: while it waits it wears the calm card of everything that waits
+        if themePalette.id.isDuet, card.isWaiting, !sent, WaitingCardSkip.fold(card) == nil { duetCard } else { bubble }
+    }
+
+    private var duetCard: some View {
+        DuetWaitCard {
+            Image(systemName: "hand.raised").font(.system(size: 17)).foregroundStyle(Theme.textPrimary).padding(.bottom, 13)
+                .accessibilityHidden(true)
+            Text(verbatim: title).font(Theme.font(15, .semibold)).foregroundStyle(Theme.attentionText)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+            Text(verbatim: origin).font(Theme.font(13)).foregroundStyle(Theme.attentionSecondary).lineLimit(2).padding(.top, 6)
+            AttentionItemsView(items: card.items).padding(.top, 10)
+            if reply != nil {
+                QuestionSheetField(
+                    colors: QuestionSheetColors(desktop: nil), placeholder: "Your answer", text: $answer, focus: $answering,
+                    canSend: !sending && !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                ) { Task { await send() } }
+                    .padding(.top, 14)
+                    .accessibilityIdentifier("attention-reply-field")
+                if let sendError { Text(verbatim: sendError).font(Theme.font(12.5)).foregroundStyle(Theme.danger).padding(.top, 6) }
+            }
+            if let openThread {
+                DuetButton(title: Text("Open the conversation"), filled: true) { openThread(card.threadRef) }
+                    .padding(.top, 14).accessibilityIdentifier("attention-open-thread")
+            } else if card.routineRunId != nil, let openRun {
+                DuetButton(title: Text("Open run"), filled: true, action: openRun)
+                    .padding(.top, 14).accessibilityIdentifier("attention-open-run")
+            }
+            if skip != nil || markDone != nil {
+                DuetFlow(spacing: 10) {
+                    if let markDone { DuetButton(title: Text("Mark done"), wide: false, busy: sending) { Task { await finish(markDone) } } }
+                    if skip != nil {
+                        DuetButton(title: Text("Not right now"), wide: false, busy: skipping) { Task { await runSkip() } }
+                            .accessibilityHint(Text(verbatim: WaitingCardWords.skip))
+                            .accessibilityIdentifier("card-skip-\(messageId)")
+                    }
+                }
+                .padding(.top, 10)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(Text(verbatim: title))
+        .accessibilityIdentifier("attention-card")
+    }
+
+    private func finish(_ markDone: () async throws -> Void) async {
+        sending = true
+        defer { sending = false }
+        do {
+            try await markDone()
+            sent = true
+        } catch { sendError = error.localizedDescription }
+    }
+
+    private var bubble: some View {
         VStack(alignment: .leading, spacing: 4) {
             // the bot's own bubble, as its replies are drawn
             let skippable = skip != nil && card.isWaiting && !sent && !skipping
@@ -85,14 +142,7 @@ struct AttentionCardView: View {
                 replyBox
                 if let markDone {
                     Button(String(localized: "Mark done")) {
-                        Task {
-                            sending = true
-                            defer { sending = false }
-                            do {
-                                try await markDone()
-                                sent = true
-                            } catch { sendError = error.localizedDescription }
-                        }
+                        Task { await finish(markDone) }
                     }
                     .disabled(sending)
                 }

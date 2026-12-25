@@ -78,6 +78,7 @@ export function streamedFragment(source: string, msg: unknown): boolean {
 // The provider's own protocol messages: sealed line by line under the
 // thread's key (docs/content-encryption.md), direction and time in the clear.
 registerSealedLog({
+  id: "thread-native",
   dir: NATIVE_DIR,
   scope: (_record, file) => ({ thread: basename(file, ".ndjson") }),
   projection: (record) => ({ at: record.at, dir: record.dir }),

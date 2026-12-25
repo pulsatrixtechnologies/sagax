@@ -69,7 +69,7 @@ async function expire(card: Record<string, unknown>): Promise<void> {
 }
 
 const rows = (): Array<Record<string, unknown>> => {
-  const events = join(dir, "events");
+  const events = join(dir, "insights");
   if (!existsSync(events)) return [];
   return readdirSync(events).flatMap((name) => readFileSync(join(events, name), "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as Record<string, unknown>));
 };

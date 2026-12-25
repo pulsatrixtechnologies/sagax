@@ -41,6 +41,8 @@ async function acceptDirectSend(
     application?: string;
     /** Sent through the agent API: a busy conversation keeps it for a turn and a reply of its own. */
     aiClient?: true;
+    /** Whose words they are (Message.provenance). */
+    provenance: Message["provenance"];
   },
   guardedStart?: (currentAtStart: BotRecord) => Promise<DirectSendReceipt>,
 ): Promise<DirectSendReceipt> {

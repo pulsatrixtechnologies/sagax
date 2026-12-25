@@ -547,6 +547,17 @@ describe("threads, approvals and nudges", () => {
     expect(recorded.map((r) => r.action)).toEqual(["client.approval", "client.nudge"]);
   });
 
+  it("says that a card whose yes covers its text was given whole to the client, on an allow only", async () => {
+    people.get("bob")!.permissions.push("clients.approvalsAnswer");
+    const text = "Read the reports and say what changed. ".repeat(20).trim();
+    for (const [id, decision, wholeText] of [["req_1", "allow", text.length], ["req_2", "deny", text.length], ["req_3", "allow", undefined]] as const) {
+      serveCards([{ ...bashCard(), requestId: id, subtitle: text, wholeText }], { owner: "pr_ann" });
+      expect((await call("GET", "threads/t1", token("bob"))).body.approvals[0].subtitle, "what the client reads").toBe(text);
+      expect((await call("POST", `approvals/${id}`, token("bob"), { decision, threadId: "t1" })).status).toBe(200);
+      expect(respondCalls().at(-1)).toEqual({ requestId: id, behavior: decision, ...(id === "req_1" ? { shown: text.length } : {}) });
+    }
+  });
+
   it("nudges from list_agents owner.principal_id alone (#1637)", async () => {
     people.get("bob")!.permissions.push("clients.peopleNudge");
     const owner = { principal_id: "pr_ann", name: "Ann" };

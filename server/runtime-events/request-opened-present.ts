@@ -15,6 +15,7 @@ import { cardRefusalText, nativeCardRuleBreak } from "../../shared/card-rules.ts
 import { cardRefusalTurns } from "../approvals/card-refusal-turns.ts";
 import { formatQuestionAnswers, parseAskFacts, type AskQuestion } from "../../shared/ask-question.ts";
 import { questionNotificationWords } from "./question-notification-words.ts";
+import { keepWaitingCall } from "../approvals/unproven-rule.ts";
 import { repeatsWaitingCard } from "../approvals/repeats-waiting-card.ts";
 import { argumentRecordTexts } from "../../shared/card-record-texts.ts";
 import { CALL_LINE_REFUSAL, callLineCheck } from "../voice/call-line-check.ts";
@@ -339,6 +340,7 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
         }
       });
       if (event.requestId) host.askMessageByRequest.set(`${event.threadId}:${event.requestId}`, message.id);
+      if (permission && event.requestId) keepWaitingCall(event.threadId, event.requestId, { tool: event.mcpTool ?? event.tool ?? "", input: event.input, cwd: event.command?.cwd, inputDigest: event.inputDigest });
       // A repeat gets its own banner and answer. Only its sound is redundant.
       const silentRepeat = asker && repeatsWaitingCard(host, asker, event.threadId, message);
       // 2026-10-19: a card in a bot-to-bot conversation refreshes the bot's

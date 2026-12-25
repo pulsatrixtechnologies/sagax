@@ -92,6 +92,8 @@ export type StartTurnOptions = {
   unprovenBy?: string;
   /** The application that wrote them (Message.application). */
   application?: string;
+  /** Whose words they are, as what starts the turn says it (Message.provenance). */
+  provenance?: Message["provenance"];
   /** The Data result the person was viewing: stored on the user line, and
    * its hint goes in front of the provider text for this turn and for
    * every retry of it (edit/regenerate, backup engine, computer

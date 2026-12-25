@@ -14,13 +14,14 @@ import { personWord, type PersonLanguage } from "../people/person-words.ts";
 import { newEventId } from "../contracts.ts";
 import type { OpenAIChatMessage } from "../drivers/openai-chat-message.ts";
 import { markOfflineConversation, readOfflineBrief, type OfflineBrief } from "../offline-brief.ts";
+import { writtenOf, type Declared } from "../messages/written-by.ts";
 import { redactSecretsInText } from "../redact.ts";
 import type { Message } from "../store.ts";
 import { pickCallBrain, resolveCallBrainEndpoint, streamCallBrain, type CallBrainEndpoint } from "../voice/call-brain.ts";
 
 export type Host = Record<string, any>;
 
-export interface OfflineBriefSend {
+export interface OfflineBriefSend extends Declared {
   botId: string;
   threadId: string;
   text: string;
@@ -90,6 +91,7 @@ export function createStartOfflineBriefTurn(getHost: () => Host) {
       role: "user", kind: "text", text,
       ...(input.sendId ? { sendId: input.sendId } : {}),
       ...(input.sender ? { sender: input.sender } : {}),
+      ...writtenOf(input),
     });
     // what startTurn writes for a person's own line
     host.store.setTaskAskedAt(botId, threadId, userMessage.at);

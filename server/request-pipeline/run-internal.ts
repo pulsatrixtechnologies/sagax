@@ -10,6 +10,7 @@ import { closeMessageDb } from "../messages/message-db.ts";
 import { confinedInternalAction, confinedInternalCall, waitPassed } from "./unproven-action.ts";
 import { ROUTINE_WITHHELD_REFUSED } from "../routines/routine-origin.ts";
 import { reachablePeers } from "../peers/peer-roster.ts";
+import { serveWork } from "../messages/work-source.ts";
 import { PASS, dispatchRoutes } from "../routes/table.ts";
 import { createInternalSignInRoutes } from "../routes/sign-in.ts";
 import { COMPUTER_JOURNAL_PATH } from "../saved-steps/journal-tap.ts";
@@ -378,6 +379,8 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
         return true;
       }
     }
+    // whose words the turn answers, for what its tools make here that acts later
+    if (internalCapability.kind === "agents" && method !== "GET") serveWork(host.botmailConfined.writes?.(internalCapability.threadId), res);
     const requireActiveInternalCapability = () => {
       if (!host.internalCapabilityIsActive(internalCapability)) {
         throw Object.assign(new Error("the internal turn capability has expired"), { status: 401 });

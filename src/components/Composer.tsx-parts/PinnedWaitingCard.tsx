@@ -266,7 +266,7 @@ export function PinnedWaitingCard({
         <div className="px-4 pb-3 pt-2.5" data-pinned-body="other">
           <div className="mb-2 flex min-w-0 items-center gap-2">
             {mark}
-            <span className="min-w-0 flex-1 truncate text-[13px] leading-5 text-ink-secondary" data-pinned-title="">{t("pinned.waiting", { name })}</span>
+            <span className="min-w-0 flex-1 break-words text-[13px] leading-5 text-ink-secondary" data-pinned-title="">{t("pinned.waiting", { name })}</span>
             {controls}
           </div>
           {/* #10167: a meeting's or a call's consent request answers on its
@@ -284,7 +284,7 @@ export function PinnedWaitingCard({
         <div className="px-4 pb-3 pt-2.5" data-pinned-body="request">
           <div className="mb-2 flex min-w-0 items-center gap-2">
             {mark}
-            <span className="min-w-0 flex-1 truncate text-[13px] leading-5 text-ink-secondary" data-pinned-title="">{t("pinned.waiting", { name })}</span>
+            <span className="min-w-0 flex-1 break-words text-[13px] leading-5 text-ink-secondary" data-pinned-title="">{t("pinned.waiting", { name })}</span>
             {controls}
           </div>
           <PersonRequestCard key={current.key} message={current.message} card={current.card} threadId={askedIn} conversationBotId={current.item.botId} embedded />
@@ -295,7 +295,7 @@ export function PinnedWaitingCard({
         <div className="px-4 pb-3 pt-2.5" data-pinned-body="offer">
           <div className="mb-2 flex min-w-0 items-center gap-2">
             {mark}
-            <span className="min-w-0 flex-1 truncate text-[13px] leading-5 text-ink-secondary" data-pinned-title="">{t("pinned.waiting", { name })}</span>
+            <span className="min-w-0 flex-1 break-words text-[13px] leading-5 text-ink-secondary" data-pinned-title="">{t("pinned.waiting", { name })}</span>
             {controls}
           </div>
           <OptionCard key={current.key} botId={current.message.from?.botId ?? current.item.botId} threadId={askedIn} message={current.message} embedded />
@@ -314,7 +314,7 @@ export function PinnedWaitingCard({
         >
           <div className="mb-2 flex min-w-0 items-center gap-2">
             {mark}
-            <span className="min-w-0 flex-1 truncate text-[13px] leading-5 text-ink-secondary" data-pinned-title="">{t("pinned.waiting", { name })}</span>
+            <span className="min-w-0 flex-1 break-words text-[13px] leading-5 text-ink-secondary" data-pinned-title="">{t("pinned.waiting", { name })}</span>
             {controls}
           </div>
           {!current.message.card?.questionRequest ? (
@@ -338,7 +338,7 @@ export function PinnedWaitingCard({
         <div className="px-4 pb-3 pt-2.5" data-pinned-body="x-post">
           <div className="mb-2 flex min-w-0 items-center gap-2">
             {mark}
-            <span className="min-w-0 flex-1 truncate text-[13px] leading-5 text-ink-secondary" data-pinned-title="">{t("pinned.waiting", { name })}</span>
+            <span className="min-w-0 flex-1 break-words text-[13px] leading-5 text-ink-secondary" data-pinned-title="">{t("pinned.waiting", { name })}</span>
             {controls}
           </div>
           <XHeldDraft

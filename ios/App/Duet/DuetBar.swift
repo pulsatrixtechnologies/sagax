@@ -91,21 +91,24 @@ struct DuetFolding<Folded: View>: View {
     }
 }
 
-/// What follows the fold: the message bar comes down beside the round, the
-/// way back to the end comes down with it.
+/// What follows the fold: the message bar comes down beside the round, with
+/// the way back to the end over it, in the room the bar left.
 struct DuetFoldMove: ViewModifier {
-    enum Piece { case field, jump }
     @ObservedObject var reading: DuetReading
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The places are on screen: without them nothing folds.
     let on: Bool
-    let piece: Piece
+    let jump: () -> Void
 
     func body(content: Content) -> some View {
         let progress: CGFloat = on && reading.away ? 1 : 0
         content
-            .modifier(DuetFieldFold(progress: piece == .field ? progress : 0))
-            .offset(y: piece == .jump ? (DuetBarMetrics.descent + 1) * progress : 0)
+            .overlay(alignment: .topTrailing) {
+                if progress == 1 {
+                    DuetJumpButton(action: jump).padding(.trailing, -3).offset(y: -(DuetBarMetrics.jump + DuetBarMetrics.gap + 3))
+                }
+            }
+            .modifier(DuetFieldFold(progress: progress))
             .duetFolds(progress, still: reduceMotion)
     }
 }

@@ -1084,11 +1084,11 @@ struct ChatView: View {
                 }
                 .overlay(alignment: .bottom) { if Theme.isDuet, desktopChat == nil { DuetBottomFade() } }
                 .overlay(alignment: .bottomTrailing) {
-                    if Theme.isDuet, desktopChat == nil, !follow.following, !follow.held, !transcript.isEmpty {
+                    // with the places on screen it stands over the message bar
+                    // itself, which moves (`DuetFoldMove`)
+                    if Theme.isDuet, desktopChat == nil, !showsDuetPlaces, !follow.following, !follow.held, !transcript.isEmpty {
                         DuetJumpButton { jumpToEnd += 1 }
                             .padding(.trailing, Duet.edge - 3)
-                            // over the message bar, which has come down
-                            .modifier(DuetFoldMove(reading: follow.reading, on: showsDuetPlaces, piece: .jump))
                             .padding(.bottom, 6)
                     }
                 }

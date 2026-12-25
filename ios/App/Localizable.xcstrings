@@ -126464,6 +126464,46 @@
           }
         }
       }
+    },
+    "My account": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mon compte"
+          }
+        }
+      }
+    },
+    "Top of the screen": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "En haut"
+          }
+        }
+      }
+    },
+    "Bottom bar": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Barre du bas"
+          }
+        }
+      }
+    },
+    "Hidden, it still opens with a pull from the left edge.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masqué, il s'ouvre encore en tirant depuis le bord gauche."
+          }
+        }
+      }
     }
   }
 }

@@ -370,7 +370,7 @@ extension ChatView {
 
     var composerLayoutEditor: some View {
         NavigationStack {
-            UILayoutEditor(zones: [.composerBar]) { customizingComposer = false }
+            UILayoutEditor(zones: desktopChat == nil ? UILayout.Zone.conversation : [.composerBar]) { customizingComposer = false }
         }
     }
 

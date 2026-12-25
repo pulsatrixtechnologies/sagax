@@ -20,6 +20,21 @@ final class UILayoutTests: XCTestCase {
         XCTAssertEqual(UILayout(saved).hidden(.composerBar), ["usage"])
     }
 
+    func testDuetBarsFollowThePersonAndKeepTheOthers() throws {
+        var layout = UILayout(#"{"version":1,"zones":{"composerBar":{"order":["voice"],"hidden":["plus"]},"later":{"order":["x"]}}}"#)
+        XCTAssertEqual(layout.duetSides.left, ["menu"])
+        XCTAssertEqual(layout.duetSides.right, ["apps", "account"])
+        layout.move(.duetHeader, "account", beside: "bot")
+        XCTAssertEqual(layout.duetSides.left, ["menu", "account"])
+        layout.toggle(.duetHeader, "bot")
+        XCTAssertFalse(layout.duetSides.bot)
+        layout.toggle(.duetPlaces, "pages")
+        XCTAssertEqual(layout.visible(.duetPlaces), ["conversation", "tasks", "computer"])
+        let kept = UILayout(try XCTUnwrap(layout.encoded))
+        XCTAssertEqual(kept.hidden(.composerBar), ["plus"])
+        XCTAssertTrue(try XCTUnwrap(layout.encoded).contains("later"))
+    }
+
     func testDefaultAndLegacyComposerNeverInsertStop() {
         XCTAssertEqual(UILayout().composerItems(beforeField: true), ["plus"])
         XCTAssertEqual(UILayout().composerItems(beforeField: false), ["model", "usage", "voice"])

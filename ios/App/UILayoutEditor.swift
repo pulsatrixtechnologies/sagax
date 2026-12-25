@@ -95,6 +95,7 @@ struct UILayoutEditor: View {
     }
 
     private var title: LocalizedStringKey {
+        if zones.contains(.duetHeader) { return "Customize" }
         return zones == [.composerBar] ? "Message bar buttons" : "Bot panel layout"
     }
 
@@ -123,7 +124,7 @@ struct UILayoutEditor: View {
                 row(zone, id: id, order: shown)
             }
         } header: {
-            if zone != .composerBar { Text(zone.title) }
+            if zone != .composerBar || zones.count > 1 { Text(zone.title) }
         }
     }
 
@@ -250,6 +251,13 @@ struct UILayoutEditor: View {
         case "model": "Model choice"
         case "usage": "Usage pill"
         case "voice": "Voice button"
+        case "menu": "Bots and groups"
+        case "bot": "The bot"
+        case "apps": "Apps"
+        case "account": "My account"
+        case "conversation": "Conversation"
+        case "tasks": "Tasks"
+        case "pages": "Pages"
         default: "Message field"
         }
     }
@@ -258,6 +266,7 @@ struct UILayoutEditor: View {
         switch id {
         case "taskList": "What the bot is doing and has done"
         case "coding": "The agents at work for the bot"
+        case "menu": "Hidden, it still opens with a pull from the left edge."
         case "close": "Even hidden, Escape or the panel button at the top of the conversation closes the panel."
         default: nil
         }
@@ -271,7 +280,17 @@ private extension UILayout.Zone {
         case .botPanelSections: "Sections"
         case .botPanelButtons: "Buttons"
         case .composerBar: "Message bar buttons"
+        case .duetHeader: "Top of the screen"
+        case .duetPlaces: "Bottom bar"
         }
+    }
+
+}
+
+extension UILayout.Zone {
+    /// What the conversation's editor lists: Duet adds its own bars.
+    static var conversation: [UILayout.Zone] {
+        Theme.isDuet ? [.duetHeader, .composerBar, .duetPlaces] : [.composerBar]
     }
 }
 
@@ -295,7 +314,7 @@ struct UILayoutSettingsRow: View {
         }
         .sheet(isPresented: $open) {
             NavigationStack {
-                UILayoutEditor(zones: panel ? [.botPage, .botPanelSections, .botPanelButtons] : [.composerBar])
+                UILayoutEditor(zones: panel ? [.botPage, .botPanelSections, .botPanelButtons] : desktop ? [.composerBar] : UILayout.Zone.conversation)
                     .toolbar {
                         ToolbarItem(placement: .confirmationAction) {
                             Button("Done") { open = false }

@@ -11,6 +11,9 @@ public struct UILayout {
 
     public enum Zone: String, CaseIterable {
         case botPage, botPanelSections, botPanelButtons, composerBar
+        /// The iPhone's Duet layout (#9616): the top of the screen and the bar
+        /// of places. The other clients keep both as they are stored.
+        case duetHeader, duetPlaces
 
         public var items: [String] {
             switch self {
@@ -23,6 +26,8 @@ public struct UILayout {
             // that still holds it loses it on read and on write, the same way
             // src/lib/ui-layout/preference.ts drops it on the web.
             case .composerBar: ["plus", "model", "usage", "voice"]
+            case .duetHeader: ["menu", "bot", "apps", "account"]
+            case .duetPlaces: ["conversation", "tasks", "pages", "computer"]
             }
         }
 
@@ -82,6 +87,14 @@ public struct UILayout {
     public func hasStoredOrder(_ zone: Zone) -> Bool {
         let fields = zones[zone.rawValue] as? [String: Any]
         return Self.ids(fields?["order"]).contains(where: zone.items.contains)
+    }
+
+    /// The top of Duet, on each side of the bot. With the bot hidden, what
+    /// comes first stays on the left.
+    public var duetSides: (left: [String], bot: Bool, right: [String]) {
+        let shown = visible(.duetHeader)
+        guard let bot = shown.firstIndex(of: "bot") else { return (Array(shown.prefix(1)), false, Array(shown.dropFirst())) }
+        return (Array(shown.prefix(bot)), true, Array(shown.dropFirst(bot + 1)))
     }
 
     public func composerItems(beforeField: Bool) -> [String] {

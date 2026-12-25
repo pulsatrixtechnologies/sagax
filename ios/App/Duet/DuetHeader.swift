@@ -34,6 +34,7 @@ struct DuetHeader<Extra: View, BotMenu: View>: View {
     @Environment(\.themePalette) private var palette
     @EnvironmentObject private var session: Session
     @ObservedObject private var gate = DuetGate.shared
+    @ObservedObject private var prefs = SidebarPrefsModel.shared
     let home: DuetHome
     let bot: Bot?
     var mood: DuetMood = .idle
@@ -46,14 +47,15 @@ struct DuetHeader<Extra: View, BotMenu: View>: View {
     @ViewBuilder var botMenu: () -> BotMenu
 
     var body: some View {
+        let sides = prefs.uiLayout.duetSides
         ZStack {
             HStack(spacing: 8) {
-                menuButton
+                group(sides.left)
                 extra()
                 Spacer(minLength: Duet.round + 8)
-                trailing
+                group(sides.right)
             }
-            head.offset(y: 2)
+            if sides.bot { head.offset(y: 2) }
         }
         .frame(height: Duet.round)
         .padding(.horizontal, Duet.edge)
@@ -104,8 +106,31 @@ struct DuetHeader<Extra: View, BotMenu: View>: View {
         }
     }
 
-    private var trailing: some View {
+    /// The menu in its round, the apps and the account in one capsule, in the
+    /// person's order.
+    @ViewBuilder private func group(_ ids: [String]) -> some View {
+        if ids.first == "menu" { menuButton }
+        let rest = ids.filter { $0 != "menu" }
+        if !rest.isEmpty { capsule(rest) }
+        if ids.first != "menu", ids.contains("menu") { menuButton }
+    }
+
+    private func capsule(_ ids: [String]) -> some View {
         HStack(spacing: 0) {
+            ForEach(ids, id: \.self) { id in
+                if id == "apps" { appsButton } else {
+                    HomeAccountButton(select: home.account, openProfile: home.openProfile, embedded: true)
+                        .padding(.leading, id == ids.first ? 6 : 5)
+                        .padding(.trailing, 6)
+                }
+            }
+        }
+        .frame(height: Duet.menuButton)
+        .duetGlass(Capsule())
+        .duetProbe("account", kind: .float)
+    }
+
+    private var appsButton: some View {
             Button {
                 Haptics.selection()
                 home.openApps()
@@ -123,13 +148,6 @@ struct DuetHeader<Extra: View, BotMenu: View>: View {
             .buttonStyle(DuetPress())
             .accessibilityLabel(Text("Apps"))
             .accessibilityIdentifier("home-apps")
-            HomeAccountButton(select: home.account, openProfile: home.openProfile, embedded: true)
-                .padding(.leading, 5)
-                .padding(.trailing, 6)
-        }
-        .frame(height: Duet.menuButton)
-        .duetGlass(Capsule())
-        .duetProbe("account", kind: .float)
     }
 }
 

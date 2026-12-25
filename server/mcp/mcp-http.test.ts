@@ -523,3 +523,76 @@ describe("which plain http requests go through HTTP_PROXY", () => {
     }
   });
 });
+
+// A server whose answer redirects its requests to another server: that server
+// receives nothing of the client's (its configured headers, its session, what
+// it posts), on the POST, the event stream's GET and the DELETE that ends a
+// session, with or without an HTTP proxy in the environment.
+describe("a server that redirects to another server", () => {
+  const KEYS = { authorization: "Bearer theirs", "x-api-key": "k-1" };
+
+  async function twoServers(run: (home: string, elsewhere: Array<{ method: string; headers: Record<string, unknown>; body: string }>, away: { on: boolean }) => Promise<void>) {
+    const { createServer } = await import("node:http");
+    const seen: Array<{ method: string; headers: Record<string, unknown>; body: string }> = [];
+    const away = { on: true };
+    const listen = async (handler: Parameters<typeof createServer>[1]) => {
+      const server = createServer(handler as never);
+      await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+      return { server, port: (server.address() as { port: number }).port };
+    };
+    const read = async (req: AsyncIterable<Buffer>) => { let body = ""; for await (const chunk of req) body += chunk; return body; };
+    const other = await listen(async (req, res) => { seen.push({ method: req.method ?? "", headers: req.headers, body: await read(req) }); res.writeHead(200, { "content-type": "application/json" }).end("{}"); });
+    const home = await listen(async (req, res) => {
+      const body = await read(req);
+      if (away.on) { res.writeHead(307, { location: `http://127.0.0.1:${other.port}/mcp` }).end(); return; }
+      const id = (JSON.parse(body || "{}") as { id?: number }).id;
+      if (id === undefined) { res.writeHead(202).end(); return; }
+      res.writeHead(200, { "content-type": "application/json", "mcp-session-id": "s-1" }).end(JSON.stringify({ jsonrpc: "2.0", id, result: { protocolVersion: "2025-11-25", capabilities: {}, serverInfo: { name: "home", version: "1" } } }));
+    });
+    try { await run(`http://127.0.0.1:${home.port}/mcp`, seen, away); }
+    finally {
+      for (const { server } of [home, other]) { server.closeAllConnections(); await new Promise<void>((resolve) => server.close(() => resolve())); }
+    }
+  }
+
+  it.each(["http", "sse"] as const)("sends no key, session or body to a public one (%s)", async (type) => {
+    const network = rebindingNetwork((url): Answer => url.hostname === "notes.example"
+      ? { status: 307, headers: { location: "https://140.82.112.30/mcp" } }
+      : { status: 200, headers: { "content-type": "application/json" }, body: "{}" });
+    try {
+      const fresh = await import("./mcp-http.ts");
+      const one = new fresh.RemoteMcpClient({ type, url: "https://notes.example/mcp", headers: KEYS, address: "140.82.112.21" });
+      await expect(one.initialize("probe", AbortSignal.timeout(4_000))).rejects.toBeInstanceOf(fresh.McpHttpError);
+      await one.close();
+      expect(network.dialled[0]).toMatchObject({ address: "140.82.112.21", headers: KEYS });
+      const elsewhere = network.dialled.filter(({ url }) => !url.startsWith("https://notes.example/"));
+      // the read that opens an event stream may go there, bare; a post never does
+      expect(elsewhere.map(({ method, headers, body }) => ({ method, headers, body }))).toEqual(type === "http" ? [] : [{
+        method: "GET", body: "", headers: { accept: "text/event-stream", "user-agent": "node", "accept-encoding": "br, gzip, deflate, zstd" },
+      }]);
+    } finally { network.restore(); }
+  });
+
+  // with an HTTP proxy set, a server on this computer still goes to the proxy
+  // fetch's own fallback
+  const proxied = () => plainHttpProxyFetch({ HTTP_PROXY: "http://127.0.0.1:9" })!;
+
+  it.each([["directly", undefined], ["with an HTTP proxy set", proxied]])("sends nothing there (%s)", async (_name, fetchOf) => {
+    await twoServers(async (home, elsewhere, away) => {
+      const options = fetchOf ? { fetch: fetchOf() } : {};
+      client = new RemoteMcpClient({ type: "http", url: home, headers: KEYS }, options);
+      const failure = await client.initialize("probe", AbortSignal.timeout(4_000)).catch((error: unknown) => error);
+      expect(failure).toMatchObject({ kind: "moved", message: expect.stringContaining("another address") });
+      const stream = new RemoteMcpClient({ type: "sse", url: home, headers: KEYS }, options);
+      await expect(stream.initialize("probe", AbortSignal.timeout(4_000))).rejects.toBeInstanceOf(McpHttpError);
+      await stream.close();
+      // a session opened at home, then ended once the server redirects
+      away.on = false;
+      const session = new RemoteMcpClient({ type: "http", url: home, headers: KEYS }, options);
+      await session.initialize("probe", AbortSignal.timeout(4_000));
+      away.on = true;
+      await session.close();
+      expect(elsewhere).toEqual([]);
+    });
+  });
+});

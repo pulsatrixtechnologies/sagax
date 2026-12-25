@@ -123,6 +123,10 @@ async function handleBotRespond(deps: BotsMessagesRouteDeps, ctx: RouteContext):
         behavior,
         personId: auth.kind === "session" ? personKey(auth.session) : undefined,
       })) return;
+      // [M-20261224-016, J-49] a rules change a use-only member asked for:
+      // the owner's Confirm writes it, Cancel drops it. Only the owner's own
+      // verified identity settles it.
+      if (deps.memberRulesChange?.resolveRulesChange(res, { threadId: bot.threadId, requestId: String(body.requestId), behavior, answererPrincipalId: deps.actorPrincipalId?.(auth) })) return;
       if (await resolveAndSendMeeting(res, auth, bot.threadId, String(body.requestId), behavior)) return;
       if (resolveAndSendPhoneCallConsent(res, auth, bot.threadId, String(body.requestId), behavior)) return;
       const terminalCardBot = store.messagesFor(bot.threadId).find(
@@ -378,6 +382,10 @@ async function handleThreadRespond(deps: BotsMessagesRouteDeps, ctx: RouteContex
           personId: auth.kind === "session" ? personKey(auth.session) : undefined,
         })) return;
       }
+      // [M-20261224-016, J-49] a rules change a use-only member asked for:
+      // the owner's Confirm writes it, Cancel drops it. Only the owner's own
+      // verified identity settles it.
+      if (deps.memberRulesChange?.resolveRulesChange(res, { threadId, requestId, behavior, answererPrincipalId: deps.actorPrincipalId?.(auth) })) return;
       // peer-approval intercept (see /api/bots/:id/respond above). A peer card
       // belongs to the bus rather than to a speaker, so resolve it before we go
       // looking for one — a room between turns has no speaker to find.

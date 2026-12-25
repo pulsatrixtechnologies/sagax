@@ -74,11 +74,21 @@ interface MeterState {
   plan: boolean;
   /** The plan is in the context ring's panel. */
   folded: boolean;
+  /** Settings > Appearance: the plan's limits are switched off (#10518 A). */
+  switchedOff: boolean;
   open: MeterHalf | null;
   setOpen: (open: MeterHalf | null) => void;
 }
 
 const MeterContext = createContext<MeterState | null>(null);
+
+/** The plan's seat is drawn (#10518 A): its ring, the one ring folded of the
+ * two, or the switch on. Switched off with nothing to bring it back, the plan
+ * draws no seat and takes nothing out of the bar with it. */
+export function usePlanSeat(): boolean {
+  const state = useContext(MeterContext);
+  return !state || state.plan || state.folded || !state.switchedOff;
+}
 
 /** Draws nothing: gives the two elements below it their figures and their one open panel. */
 export function MeterScope({ facts, places, planOn = true, contextOn = true, onOpenChange, initialOpen = null, children }: {
@@ -114,6 +124,7 @@ export function MeterScope({ facts, places, planOn = true, contextOn = true, onO
     chat,
     plan: plan && (customizing || (speaks && !together)),
     folded: !customizing && (together || back),
+    switchedOff: !planOn,
     open: customizing ? null : open,
     setOpen,
   };

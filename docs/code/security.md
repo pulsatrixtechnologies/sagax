@@ -803,3 +803,10 @@ and `propose_page` `path` in a room. Anyone else gets "not found", never the
 bytes. Tests: PI-5, `server/messages/message-file.test.ts`,
 `server/index-leaves/messageFileRootsForThread.test.ts`.
 
+A click on a file name in a message opens it with the computer's default app
+(`openLocalFile`, electron/save-file.mjs). A program, a script the system would
+run or a shortcut, judged by its real path (electron/starts-program.mjs), is
+shown in its folder instead, with a sentence that says so. The person's switch
+"Open programs from chat links" (Settings > Permissions > This computer, off by
+default, `computer.openPrograms`) opens those too.
+

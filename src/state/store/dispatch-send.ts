@@ -19,6 +19,7 @@ import { terminalRequestBehavior } from "../../../shared/terminal-request";
 import { meetingRequestBehavior } from "../../../shared/meeting-request";
 import { phoneCallConsentBehavior } from "../../../shared/phone-call-consent";
 import type { DispatchEnv } from "./dispatch-types";
+import { forgetQuestionDraft } from "@/lib/question-drafts";
 
 /** The fresh topic creations a message waits on (makeFreshTopic). */
 const freshTopicsSent = new WeakSet<Promise<string>>();
@@ -390,8 +391,10 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
                 body: JSON.stringify({ requestId, behavior: action.tool ? "deny" : "answer", skip: true }),
               })
               : Promise.resolve();
-          request.catch((error) => {
-            if (teamMemorySettled(error) || (error as { status?: number })?.status === 409) return;
+          // #10167: skipped from any X, what was typed on it goes with it
+          const forget = () => { if (requestId) forgetQuestionDraft(`${action.threadId}:${requestId}`); };
+          request.then(forget, (error) => {
+            if (teamMemorySettled(error) || (error as { status?: number })?.status === 409) return forget();
             if (requestId) rawDispatch({ type: "cardSettled", threadId: action.threadId, requestId, patch: { answered: undefined, skipped: undefined } });
             showError(error);
           });

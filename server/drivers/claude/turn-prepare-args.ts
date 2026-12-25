@@ -45,6 +45,11 @@ if (startupModelRefresh) await startupModelRefresh;
 const liveLevel = liveApprovalModes.get(turn.threadId);
 if (logicalTurnId !== undefined && liveLevel?.turnId === logicalTurnId) turn = { ...turn, approvalMode: liveLevel.mode };
 else if (logicalTurnId === undefined && turn.warmOnly !== true) liveApprovalModes.delete(turn.threadId);
+// A confined turn (a guest's, an email's, a message left at a phone line's reception) has one mode on this engine: Ask,
+// with no shell. At Full access the level an email's turn is given stays Full (approvals/turn-level.ts), which no
+// confined turn can run at here: it asks instead, as this server already answers each of its requests
+// (runtime-events/request-opened.ts), rather than never start.
+if (turn.guestConfined && turn.approvalMode !== undefined && turn.approvalMode !== "ask") turn = { ...turn, approvalMode: "ask" };
 turn = { ...turn, toolScope: assertToolScopeSupported(DRIVER_KIND, turn.toolScope) };
 if (config.managedModels && (!turn.model || !config.managedModels.includes(turn.model))) throw new Error("This model is not assigned to this workspace.");
 if (config.requireApiKey && !input.environment.ANTHROPIC_API_KEY) throw new Error(NO_ANTHROPIC_KEY);

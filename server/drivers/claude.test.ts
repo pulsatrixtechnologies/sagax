@@ -1443,6 +1443,22 @@ describe("ClaudeDriver turns (fake CLI)", () => {
     expect(recorder.events.find((e) => e.type === "turn.completed")).toMatchObject({ ok: true });
   });
 
+  it("runs a confined turn in Ask on a bot at Full access, as at Ask, rather than never start", async () => {
+    await create(undefined, { FAKE_CLAUDE_VERSION: "2.1.284" });
+    const launched = async (approvalMode: "ask" | "full") => {
+      const dump = join(scratch, `dump-confined-${approvalMode}.json`);
+      process.env.FAKE_CLAUDE_DUMP = dump;
+      await instance.adapter.sendTurn({ threadId: `t-confined-${approvalMode}`, text: "hello", approvalMode, guestConfined: true, cwd: mkdtempSync(join(scratch, `confined-${approvalMode}-`)) });
+      await recorder.until((e) => e.type === "turn.completed" && e.threadId === `t-confined-${approvalMode}`);
+      const { argv } = JSON.parse(readFileSync(dump, "utf8")) as { argv: string[] };
+      const after = (flag: string) => argv[argv.indexOf(flag) + 1];
+      return { restricted: argv.includes("--restricted"), mode: after("--permission-mode"), tools: after("--tools"), ahead: after("--allowedTools") };
+    };
+    const asked = await launched("ask");
+    expect(asked).toMatchObject({ restricted: true, mode: "default" });
+    expect(await launched("full")).toEqual(asked);
+  });
+
   it("a text's turn keeps its tools, allows nothing ahead, and says what each call is asked with", async () => {
     await create(undefined, { FAKE_CLAUDE_VERSION: "2.1.284", SAGAX_CLAUDE_ALLOW: "Bash(git status)",
       FAKE_CLAUDE_CAN_USE_TOOL: JSON.stringify([{ tool_name: "Bash", input: { command: "git status", description: "Look" } }, { tool_name: "mcp__browser__open", input: { url: "https://example.com" } }]) });

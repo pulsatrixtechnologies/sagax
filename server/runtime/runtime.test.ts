@@ -1735,6 +1735,22 @@ describe("Runtime: a root's later executions (every turn a root)", () => {
 });
 
 describe("Runtime: a cut turn that already acted outward (contract §5)", () => {
+  // #10558: an unreadable record of outward actions must not read as none.
+  it("blocks an interrupted assignment when prior actions cannot be verified", async () => {
+    const store = openRuntimeStore(":memory:");
+    const first = world(() => "hold", {}, store);
+    const root = first.runtime.begin(beginReq());
+    const child = ok(first.runtime.enqueue(toBot("sender", root.id)));
+    first.runtime.tick();
+    await flush();
+    first.runtime.end(root.id, { ok: true, text: "assigned" });
+    first.runtime.close();
+    expect(store.get(child.id)?.status).toBe("running");
+    const second = world(undefined, {}, store, { outward: () => { throw new Error("locked"); } });
+    expect(store.get(child.id)).toMatchObject({ status: "failed", outcome: "interrupted", restarts: 0,
+      outcomeDetail: expect.stringContaining("could not verify") });
+    second.runtime.close();
+  });
   it("open() asks the host once per cut node, resumes one that acted outward once with those steps named, and the requester hears both resumes", async () => {
     const store = openRuntimeStore(":memory:");
     const first = world(() => "hold", {}, store);

@@ -583,7 +583,9 @@ function evenRowStyle(shapes: readonly number[]): CSSProperties {
   const sum = shares.reduce((total, share) => total + share, 0);
   return {
     gridTemplateColumns: shares.map((share) => `minmax(0, ${share.toFixed(3)}fr)`).join(" "),
-    maxWidth: `min(100%, ${Math.round(sum * ROW_HEIGHT_PX + (shares.length - 1) * ROW_GAP_PX)}px)`,
+    // its own width, so a short caption does not make the bubble, and the pictures, small
+    width: Math.round(sum * ROW_HEIGHT_PX + (shares.length - 1) * ROW_GAP_PX),
+    maxWidth: "100%",
     alignItems: "center",
   };
 }
@@ -707,7 +709,7 @@ export function AttachmentGallery({ images = [], files = [], message, delivery, 
       <section aria-label={label} className={cn("mt-2.5 flex max-w-full flex-col gap-2 text-start whitespace-normal", align === "end" ? "items-end" : "items-start", className)}>
         {thumbs.length > 0 && (
           <div
-            className={cn(moreTile ? "grid max-w-full gap-2" : "flex max-w-full flex-wrap gap-2", evenRow && "w-full", align === "end" && "justify-end")}
+            className={cn(moreTile ? "grid max-w-full gap-2" : "flex max-w-full flex-wrap gap-2", align === "end" && "justify-end")}
             style={moreTile ? evenRow ?? { gridTemplateColumns: `repeat(${thumbs.length + 1}, minmax(0, 8rem))` } : undefined}
           >
             {thumbs.map((item) => item.kind === "image" && (

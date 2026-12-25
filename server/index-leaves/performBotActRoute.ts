@@ -18,7 +18,7 @@ async function performBotActRoute(actor: PerformActor, target: RouteTarget, maxC
   const headers = new Headers();
   headers.set("accept", "application/json");
   // narrows only: a remote session upload then keeps to the transfer folder
-  headers.set(host.BOT_ACT_ROUTE_HEADER, "1");
+  headers.set(host.BOT_ACT_ROUTE_HEADER, mark.writes ?? "1"); // `writes`: a bot's own act, and whose words its turn answers
   if (mark.onBehalf) headers.set(host.ON_BEHALF_HEADER, host.ON_BEHALF_SECRET);
   // only a confidential thread needs the token: an ordinary one takes the follow-up as before
   if (mark.continuation && host.store.isConfidentialThread(mark.continuation)) {

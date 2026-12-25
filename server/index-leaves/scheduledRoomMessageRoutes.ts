@@ -67,7 +67,7 @@ export function createScheduledRoomMessageRoutes(
         author: {
           id: person, session: auth.kind === "session", via, sender: host.messageSender(auth), trigger: host.usageTriggerFor(auth),
           ...(auth.kind === "session" && auth.session.email ? { email: auth.session.email } : {}),
-          ...writtenBy(body),
+          ...writtenBy(body, req.headers),
         },
       });
       return json(res, 202, { ok: true, threadId, ...saved });

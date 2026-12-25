@@ -34,6 +34,7 @@ export interface StoredMessage extends FlowMessage, Omit<ChatMessageLike, "feedb
   at: number;
   sendId?: string;
   sender?: unknown;
+  provenance?: "person";
 }
 
 interface BotLike {
@@ -353,7 +354,7 @@ export function createFeedbackService(deps: FeedbackDeps) {
     const text = input.text.trim();
     const messages = store.activePath(input.threadId);
     const userMessage = () => (settleCards(input.threadId, text), store.appendMessage(input.threadId, {
-      role: "user", kind: "text", text, ...(input.sendId ? { sendId: input.sendId } : {}), ...(input.sender ? { sender: input.sender } : {}),
+      role: "user", kind: "text", provenance: "person", text, ...(input.sendId ? { sendId: input.sendId } : {}), ...(input.sender ? { sender: input.sender } : {}),
     }));
 
     const command = isFeedbackCommand(text);

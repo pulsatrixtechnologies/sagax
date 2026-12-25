@@ -8,6 +8,7 @@ import { isOutsideLine, lineAuthorName } from "../../shared/outside-line.ts";
 import { MAX_TEAM_BACKUP_BYTES, parseTeamBackup, type BackupTask, type TeamBackup } from "../../shared/team-backup.ts";
 import type { BotVisibility } from "../../shared/wire.ts";
 import type { BotRecord, GroupRecord, Message, Store, TaskRecord } from "../store.ts";
+import { workingFor } from "../messages/work-source.ts";
 import type { Routine, RoutineManager } from "../routines/routines.ts";
 import { redactSecretsInText } from "../redact.ts";
 import {
@@ -82,6 +83,10 @@ export interface TeamBackupOptions {
   solePersonAuthor?: string;
 }
 
+/** The routines as a copy of the bots carries them, each with whose words it is (messages/work-source.ts). */
+export const routinesToCopy = (manager: Pick<RoutineManager, "listRoutines" | "originOf">): Routine[] =>
+  manager.listRoutines().map((routine) => ({ ...routine, madeFrom: manager.originOf(routine.id)?.madeFrom }));
+
 export function createTeamBackup(store: Store, routines: Routine[], name: string, options: TeamBackupOptions = {}): TeamBackup {
   const chosenBots = options.botIds ? store.bots.filter((bot) => options.botIds!.has(bot.id)) : store.bots;
   // A conversation between two people (server/people/people-dms.ts) is theirs
@@ -129,6 +134,8 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
       activeLeafId: store.activeLeaf(task.threadId),
       messages: store.messagesFor(task.threadId).map((message) => ({
         id: message.id, role: message.role, text: text(messageText(message)), at: message.at,
+        // a line that also carried what came in from outside comes back as no one's word
+        provenance: message.own === undefined ? message.provenance : "unproven" as const,
         parentId: message.parentId ?? null, replyToId: message.replyToId,
         from: message.from, peerPost: message.peerPost,
         // a line from outside keeps its writer's name behind its origin, and no person's id;
@@ -184,7 +191,7 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
     routines: validRoutines.map((routine) => ({
       name: routine.name, prompt: typed(routine.prompt), target: routine.target, botId: routine.botId,
       groupId: routine.groupId, runOn: routine.runOn, schedule: routine.schedule,
-      durationMinutes: routine.durationMinutes, timeoutMinutes: routine.timeoutMinutes,
+      durationMinutes: routine.durationMinutes, timeoutMinutes: routine.timeoutMinutes, madeFrom: routine.madeFrom,
     })),
   });
   // Never download a file our own importer cannot read; never truncate history.
@@ -253,7 +260,7 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
   const restore = (task: BackupTask, threadId: string, room: boolean) => {
     const ids = new Map(task.messages.map((message) => [message.id, newId()]));
     const messages: Message[] = task.messages.map((message) => ({
-      id: ids.get(message.id)!, kind: "text", role: message.role, text: message.text, at: message.at,
+      id: ids.get(message.id)!, kind: "text", role: message.role, text: message.text, at: message.at, provenance: message.provenance,
       parentId: message.parentId ? ids.get(message.parentId)! : null,
       replyToId: message.replyToId ? ids.get(message.replyToId) : undefined,
       // Removed historical senders retain their name in the text, never a
@@ -376,11 +383,11 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
         store.switchGroupTask(group.id, threads[source.tasks.findIndex((task) => task.key === source.activeTask)]);
       }
     }
-    for (const [index, source] of backup.routines.entries()) {
+    for (const [index, { madeFrom, ...source }] of backup.routines.entries()) {
       const runAs = options.routineRunAs?.(index);
-      createdRoutines.push(routines.create({ ...source, botId: botIds.get(source.botId)!,
+      createdRoutines.push(workingFor(madeFrom, () => routines.create({ ...source, botId: botIds.get(source.botId)!,
         groupId: source.target === "room-goal" ? groupIds.get(source.groupId!) : undefined, enabled: false },
-      undefined, runAs ? { actorPrincipalId: runAs, fromFile: true } : undefined));
+      undefined, runAs ? { actorPrincipalId: runAs, fromFile: true } : undefined)));
     }
     return { name: backup.name, bots, groups, routines: createdRoutines };
   } catch (error) {

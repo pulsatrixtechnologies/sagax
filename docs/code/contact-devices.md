@@ -179,6 +179,9 @@ contact's last answer.
   disagreement: it is one.
 - Keep the current list in force when an older removal arrives after it: that
   older list is in force until the current one is sent again.
+- Name, in the answer to a list that is taken, the devices that list put out by
+  leaving them out. Such a device learns it from the answer to its own next list
+  (`removed`, with `sides`).
 
 ## Limits
 

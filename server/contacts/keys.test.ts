@@ -857,6 +857,13 @@ describe("what a contact names, and what the owner reads", () => {
     expect(contacts.checkDevice(ZARA, person.id, friend.id)).toBe("ok");
   });
 
+  it("a sheet the person printed before the last one is theirs, not a strange one", () => {
+    const { contacts, person, list, link } = lost();
+    keys.recoverySheet(ADA);
+    expect(link()).toEqual({ state: "up_to_date", lists: [] });
+    expect(contacts.devicesStanding(ZARA, person.id)!.sheets.map(({ id }) => id)).toEqual([list.recovery, keys.identity(ADA).devices.list.recovery]);
+  });
+
   it("the owner's own sheet that two devices replace is said while there is time to keep it", () => {
     const { contacts, person, device, stolen, list, link, on } = lost();
     const phone = newKeyPair();

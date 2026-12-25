@@ -585,6 +585,15 @@ describe("what two devices, and a new sheet, may bring back or keep", () => {
     expect([mac, phone, stolen, friend, friend2].map((device) => verdict(two([stolen, friend2]).known!, device))).toEqual(["ok", "ok", "not_listed", "not_listed", "not_listed"]);
   });
 
+  it("two devices end a dispute whichever side removed first", () => {
+    // the person removed the lost computer first, and it answered
+    const start = take(undefined, by(mac, NOW, [mac, phone, stolen]), by(mac, NOW + 1, [mac, phone], { removed: [stolen] }));
+    const answer = read(start, by(stolen, NOW + 2, [stolen], { removed: [mac] }));
+    expect(receiptOf(answer)).toMatchObject({ refused: "disputed", disputed: { sides: [stolen.id, mac.id], by: [mac.id] } });
+    const two = read(answer.known, signAsSecond(by(mac, NOW + 3, [mac, phone], { removed: [stolen] }), phone));
+    expect([refused(two), ...[mac, phone, stolen].map((device) => verdict(two.known!, device))]).toEqual(["taken", "ok", "ok", "not_listed"]);
+  });
+
   it("a new sheet in use goes with the device it brought in, not with the one that named it", () => {
     const used = take(undefined, by(mac, NOW, [mac, phone]), by(phone, NOW + 1, [mac, phone], { recovery: other }), bySheet(other, NOW + 2, [tablet, mac, phone]));
     expect(used.sheets).toMatchObject([{ id: other.id, by: [tablet.id] }]);

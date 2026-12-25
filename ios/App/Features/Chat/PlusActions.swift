@@ -24,6 +24,28 @@ extension ChatView {
         plusRows(actions.filter(\.destructive))
     }
 
+    /// The model in the bar (D-20261222-089): the glyph the mode sheet gives
+    /// it; a tap opens that sheet. Customize's "Model choice" hides it, and
+    /// the + menu keeps its row.
+    @ViewBuilder
+    var composerModelButton: some View {
+        if case let .bot(bot) = current, let label = composerModelLabel, !voiceNote.isActive {
+            let live = session.state.bot(bot.id)?.projected(forThread: threadId) ?? bot
+            Button(action: openModelSheet) {
+                Image(systemName: ComposerModes.mode(of: live.currentTaskModelSelection)?.symbolName ?? "slider.horizontal.3")
+                    .font(.system(size: 17, weight: .medium))
+                    .foregroundStyle(Theme.composerMic)
+                    .frame(width: 32, height: Theme.Metric.glassLarge)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(preparingAttachments || sendingMessage)
+            .contextMenu { customizeComposerButton }
+            .accessibilityLabel(Text("Model: \(label)"))
+            .accessibilityIdentifier("composer-model")
+        }
+    }
+
     /// The + menu's Model row (ComposerControls.tsx `ComposerModelRow`):
     /// the desktop folds its model chip into it at phone width, and the
     /// iPhone has no chip (D-20261202-012): the brain, "Model", and under it
@@ -52,28 +74,6 @@ extension ChatView {
         dictation.stop()
         composerFocused = false
         showingModelMenu = true
-    }
-
-    /// The model in the bar (D-20261222-089): the glyph the mode sheet gives
-    /// it; a tap opens that sheet. Customize's "Model choice" hides it, and
-    /// the + menu keeps its row.
-    @ViewBuilder
-    var composerModelButton: some View {
-        if case let .bot(bot) = current, let label = composerModelLabel, !voiceNote.isActive {
-            let live = session.state.bot(bot.id)?.projected(forThread: threadId) ?? bot
-            Button(action: openModelSheet) {
-                Image(systemName: ComposerModes.mode(of: live.currentTaskModelSelection)?.symbolName ?? "slider.horizontal.3")
-                    .font(.system(size: 17, weight: .medium))
-                    .foregroundStyle(Theme.composerMic)
-                    .frame(width: 32, height: Theme.Metric.glassLarge)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(preparingAttachments || sendingMessage)
-            .contextMenu { customizeComposerButton }
-            .accessibilityLabel(Text("Model: \(label)"))
-            .accessibilityIdentifier("composer-model")
-        }
     }
 
     /// Attachments, what the conversation offers, what the bot or the group

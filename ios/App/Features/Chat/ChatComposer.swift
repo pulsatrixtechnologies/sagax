@@ -270,7 +270,7 @@ extension ChatView {
             // corners as the draft grows, the way Messages does.
             .modifier(ComposerGlass())
             .duetProbe("composer", kind: .float)
-            .modifier(DuetFolding(reading: follow.reading, on: showsDuetPlaces) { $0.modifier(DuetFieldFold(progress: $1)) })
+            .modifier(DuetFoldMove(reading: follow.reading, on: showsDuetPlaces, piece: .field))
             .modifier(DuetCallBeside(call: call, on: showsDuetCall))
         }
         // One margin on both sides, inside the safe area (the container

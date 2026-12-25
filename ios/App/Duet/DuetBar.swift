@@ -72,19 +72,41 @@ final class DuetReading: ObservableObject {
     @Published var away = false
 }
 
-/// Draws `content` for how far the bars are folded, 0 or 1, and moves between
+private extension View {
+    func duetFolds(_ progress: CGFloat, still: Bool) -> some View {
+        animation(still ? .easeInOut(duration: 0.2) : .spring(response: 0.38, dampingFraction: 0.86), value: progress)
+    }
+}
+
+/// Draws the places for how far they are folded, 0 or 1, and moves between
 /// the two.
-struct DuetFolding<Folded: View>: ViewModifier {
+struct DuetFolding<Folded: View>: View {
+    @ObservedObject var reading: DuetReading
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ViewBuilder let folded: (CGFloat) -> Folded
+
+    var body: some View {
+        let progress: CGFloat = reading.away ? 1 : 0
+        folded(progress).duetFolds(progress, still: reduceMotion)
+    }
+}
+
+/// What follows the fold: the message bar comes down beside the round, the
+/// way back to the end comes down with it.
+struct DuetFoldMove: ViewModifier {
+    enum Piece { case field, jump }
     @ObservedObject var reading: DuetReading
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// The places are on screen: without them nothing folds.
     let on: Bool
-    @ViewBuilder let folded: (Content, CGFloat) -> Folded
+    let piece: Piece
 
     func body(content: Content) -> some View {
         let progress: CGFloat = on && reading.away ? 1 : 0
-        folded(content, progress)
-            .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.38, dampingFraction: 0.86), value: progress)
+        content
+            .modifier(DuetFieldFold(progress: piece == .field ? progress : 0))
+            .offset(y: piece == .jump ? (DuetBarMetrics.descent + 1) * progress : 0)
+            .duetFolds(progress, still: reduceMotion)
     }
 }
 
@@ -320,12 +342,12 @@ extension ChatView {
     @ViewBuilder
     var duetPlaces: some View {
         if showsDuetPlaces, let home = duetHome {
-            Color.clear.frame(height: DuetBarMetrics.places).modifier(DuetFolding(reading: follow.reading, on: true) { _, fold in
+            DuetFolding(reading: follow.reading) { fold in
                 DuetPlaces(
                     progress: fold, places: duetPlaceItems(home),
                     conversation: { jumpToEnd += 1 }, customize: { customizingComposer = true }
                 )
-            })
+            }
             .padding(.bottom, DuetBarMetrics.bottom)
             .transition(.opacity)
         }

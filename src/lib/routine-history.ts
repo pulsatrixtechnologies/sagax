@@ -60,6 +60,13 @@ function localizeLine(line: string, serverReason = true): string {
   return line;
 }
 
+/** A server line the run's own row shows (#10599): a known server state
+ * ("Waiting for your approval", "Waiting for your answer") reads in the app's
+ * language, not the server's English, so the row's half never stays English. */
+export function localizeServerLine(line: string): string {
+  return localizeLine(line, true);
+}
+
 function failedSteps(count: number) {
   return t(count === 1 ? "runHistory.stepsOne" : "runHistory.steps", { count });
 }

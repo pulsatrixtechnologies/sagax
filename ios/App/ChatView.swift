@@ -57,6 +57,9 @@ struct ChatView: View {
     /// Duet: the Conversation place brings the newest message back.
     @State var jumpToEnd = 0
     @State var duetPlusMore = false
+    /// Duet: the keyboard is up for a field of the conversation (an answer in
+    /// a card): the places leave, as they do for the message bar.
+    @State var duetTyping = false
     /// The composer's text. Held in a model this screen does not observe:
     /// a keystroke re-renders the composer (`composerSlot` observes it), not
     /// the transcript above it.
@@ -1172,6 +1175,12 @@ struct ChatView: View {
                         follow.resume()
                         withAnimation(Motion.animation(.snappy, reduce: reduceMotion)) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
                     }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                    if Theme.isDuet, desktopChat == nil, !duetTyping { withAnimation(.easeOut(duration: 0.2)) { duetTyping = true } }
+                }
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
+                    if duetTyping { withAnimation(.easeOut(duration: 0.2)) { duetTyping = false } }
                 }
                 // Duet: the last words stay over the message bar as the keyboard
                 // comes up, when the reader was at the end

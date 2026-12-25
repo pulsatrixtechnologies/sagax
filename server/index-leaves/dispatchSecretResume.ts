@@ -73,7 +73,7 @@ function dispatchSecretResume(entry: SecretResumeEntry) {
   host.botmailConfined.setOff({ confined: entry.confined }, entry.threadId);
   void host.startTurn(entry.botId, prompt, {
     threadId: entry.threadId,
-    cardContinuation: true,
+    cardContinuation: true, ...(entry.provenance ? { provenance: entry.provenance } : {}),
     onDispatchError: (message) => host.markSecretResumeFailed(entry.threadId, entry.messageId, message),
     ...(speaker ? { speaker } : {})
   }).catch((error) => {
@@ -93,6 +93,6 @@ export function createWakeFromOutbound(getHost: () => Host) {
   return (botId: string, threadId: string, messageId: string, prompt: string): void => {
     const host = getHost();
     const row = host.store.messageById(threadId, messageId);
-    host.dispatchSecretResume({ botId, threadId, messageId, label: "outbound", outcome: "provided", prompt, ...host.botmailConfined.setOff(row ? { messages: [row] } : { threadId }) });
+    host.dispatchSecretResume({ botId, threadId, messageId, label: "outbound", outcome: "provided", prompt, provenance: "unproven", ...host.botmailConfined.setOff(row ? { messages: [row] } : { threadId }) });
   };
 }

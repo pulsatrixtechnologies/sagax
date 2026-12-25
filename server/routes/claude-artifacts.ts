@@ -13,7 +13,7 @@
 //
 // The bot's tool claude_artifact (server/drivers/agents-call-claude-artifact.ts):
 //   POST /api/internal/claude-artifact          {tool,input,html?,file?}
-import { writtenBy, type WrittenBy } from "../messages/written-by.ts";
+import { writtenBy, type Declared } from "../messages/written-by.ts";
 import { z } from "zod";
 
 import type { RequestAuth } from "../auth/request-auth.ts";
@@ -48,7 +48,7 @@ export interface ClaudeArtifactRouteDeps {
   /** The pages this person's bots published, kept per person and bot. */
   tracked?: Pick<TrackedArtifactStore, "forBot">;
   /** Ask the person's bot to make a copy from its original source. */
-  copy?(auth: RequestAuth, botId: string, threadId: string | undefined, url: string, destination?: "sagax", pressedOn?: WrittenBy["pressedOn"]): Promise<{ ok: true } | { status: number; error: string }>;
+  copy?(auth: RequestAuth, botId: string, threadId: string | undefined, url: string, destination: "sagax" | undefined, wrote: Declared): Promise<{ ok: true } | { status: number; error: string }>;
 }
 
 const replyBody = z.object({ url: z.string().max(300), threadId: z.string().min(1).max(200), text: z.string().min(1).max(4_000) }).strict();
@@ -125,8 +125,8 @@ export function createClaudeArtifactRoutes(deps: ClaudeArtifactRouteDeps): Route
         if (!target) return json(res, 400, { error: "url: a claude.ai artifact link" });
         const { botId, threadId, destination } = parsed.data;
         if (destination === "sagax" && !threadId) return json(res, 400, { error: "The Sagax copy needs its source conversation." });
-        const { pressedOn } = writtenBy({ typed: false, pressedOn: { threadId, messageId: url.searchParams.get("messageId") } });
-        const result = await deps.copy(auth, botId, threadId, target, destination, pressedOn);
+        const wrote = writtenBy({ typed: false, pressedOn: { threadId, messageId: url.searchParams.get("messageId") } }, req.headers);
+        const result = await deps.copy(auth, botId, threadId, target, destination, wrote);
         return "ok" in result ? json(res, 200, { ok: true }) : json(res, result.status, { error: result.error });
       }
       return json(res, 404, { error: "not found" });

@@ -37,6 +37,8 @@ async function acceptDirectSend(
     /** Nothing proves who sent the words (Message.unproven): a turn of their own, or one that already asks before each action. */
     unproven?: true;
     unprovenBy?: string;
+    /** Whose words they are (Message.provenance). */
+    provenance: Message["provenance"];
   },
   guardedStart?: (currentAtStart: BotRecord) => Promise<DirectSendReceipt>,
 ): Promise<DirectSendReceipt> {

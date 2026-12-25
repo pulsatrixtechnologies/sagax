@@ -87,7 +87,7 @@ function setup(over: Record<string, unknown> = {}, taskOver: Record<string, unkn
   };
   const start = createStartOfflineBriefTurn(() => host);
   const say = (text: string, extra: Record<string, unknown> = {}) =>
-    start({ botId: bot.id, threadId, text, sendId: `send-${threadCount}-00000000`, sender: { name: "Grace Hopper" }, trigger: { kind: "owner" }, speaker: { origin: "person" }, ...extra });
+    start({ botId: bot.id, threadId, text, sendId: `send-${threadCount}-00000000`, provenance: "person" as const, sender: { name: "Grace Hopper" }, trigger: { kind: "owner" }, speaker: { origin: "person" }, ...extra });
   const replies = () => rows.filter((row) => row.role === "bot" && row.id !== "m1");
   const streamed = () => (host.broadcast as ReturnType<typeof vi.fn>).mock.calls.map(([frame]) => frame.event.delta).join("");
   return { host, threadId, rows, bot, say, replies, streamed, activity, busy: () => busy };

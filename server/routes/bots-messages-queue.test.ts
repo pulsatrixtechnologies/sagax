@@ -30,7 +30,7 @@ it.each(["steered", "indeterminate"])("every queued line that joins the running 
   const { reply, lines } = await steer(threadId, queued[0]!.id, outcome);
   expect(reply).toMatchObject({ ok: true, steered: true, queueIds: queued.map((item) => item.id) });
   expect(lines[0]).toMatchObject({ text: "Line 0", steered: true, confinedOpening: true });
-  const marks = lines.map((line) => Object.fromEntries(["typed", "pressedOn", "confinedOpening"].filter((mark) => mark in line).map((mark) => [mark, line[mark]])));
+  const marks = lines.map((line) => Object.fromEntries(["typed", "pressedOn", "confinedOpening", "provenance"].filter((mark) => mark in line).map((mark) => [mark, line[mark]])));
   expect(marks, "the marks a drained queue writes").toEqual(items.map((item) => queuedLineMarks(item)));
   expect(cancelSteeredMessage("nimbus", queued[0]!.id, threadId), "no longer queued").toBe(false);
 });

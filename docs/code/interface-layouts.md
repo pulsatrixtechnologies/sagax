@@ -85,4 +85,5 @@ blocks the composer. Advanced mode keeps inline rename on the greeting's name.
   to another bot (`DuetRules.leftFirstScreen`).
 - Tests: `ios/Tests/CompanionCoreTests/DuetLayoutTests.swift`; by taps,
   `ios/UITests/DuetSettingsUITests.swift` (Settings keep their page when Duet
-  is picked or left in Appearance).
+  is picked or left in Appearance) and `ios/UITests/DuetPlacesUITests.swift`
+  (the places open the computer, the tasks and the pages, and come back).

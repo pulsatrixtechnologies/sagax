@@ -93,10 +93,8 @@ struct ChatWidgetSelect: View {
         let chosen = options.first { $0.value == form.text(name) }
         Menu {
             ForEach(options, id: \.value) { option in
-                Button {
-                    form.set(name, .text(option.value))
-                } label: {
-                    if option.value == chosen?.value { Label(option.label, systemImage: "checkmark") } else { Text(option.label) }
+                MenuChoice(option.value == chosen?.value, choose: { form.set(name, .text(option.value)) }) {
+                    Text(option.label)
                 }
             }
             if node.flag("clearable"), chosen != nil {

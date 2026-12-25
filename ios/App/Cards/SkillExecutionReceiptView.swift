@@ -43,7 +43,7 @@ public struct SkillExecutionReceiptView: View {
                 HStack(spacing: 6) {
                     statusIcon
                     Text(skillName)
-                        .font(.caption2.weight(.bold))
+                        .font(Theme.font(11, .bold))
                         .foregroundStyle(Theme.textPrimary)
                     if durationMs > 0 {
                         Text("• \(durationMs)ms")
@@ -64,7 +64,8 @@ public struct SkillExecutionReceiptView: View {
                 .padding(.vertical, 6)
             }
             .buttonStyle(.plain)
-            .disabled(!hasDetails)
+            // not `disabled`: that draws the line at half strength
+            .allowsHitTesting(hasDetails)
 
             if isExpanded && hasDetails {
                 VStack(alignment: .leading, spacing: 5) {
@@ -135,13 +136,22 @@ public struct SkillExecutionReceiptView: View {
         }
     }
 
+    private var statusWord: String {
+        switch status {
+        case "success": String(localized: "Success")
+        case "running": String(localized: "Running")
+        case "error": String(localized: "Error")
+        default: status.capitalized
+        }
+    }
+
     @ViewBuilder
     private var statusBadge: some View {
         HStack(spacing: 3) {
             Circle()
                 .fill(status == "success" ? Theme.success : (status == "running" ? Theme.warning : Theme.danger))
                 .frame(width: 5, height: 5)
-            Text(status.capitalized)
+            Text(verbatim: statusWord)
                 .font(.system(size: 9, weight: .bold))
                 .foregroundColor(status == "success" ? Theme.success : (status == "running" ? Theme.warning : Theme.danger))
         }

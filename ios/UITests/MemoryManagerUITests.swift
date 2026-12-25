@@ -28,7 +28,7 @@ final class MemoryManagerUITests: XCTestCase {
         XCTAssertTrue(apps.waitForExistence(timeout: 20), "the home")
         apps.tap()
         // My profile (#6476) holds Memory: the account menu's header opens it
-        let header = app.buttons["account-menu.header"]
+        let header = app.menuRow("account-menu.header")
         XCTAssertTrue(header.waitForExistence(timeout: 5), "My profile in the account menu")
         header.tap()
         let memory = app.buttons["my-profile-entry.memory"]

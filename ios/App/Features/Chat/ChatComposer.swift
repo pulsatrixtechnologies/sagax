@@ -80,7 +80,6 @@ extension ChatView {
         sendingMessage = true
         attachmentError = nil
         power.commandMenuForced = false
-        showingPlus = false
         // A page open over this bot's conversation: the message is about it
         // (`dataContext.page`, shared/data-context.ts withPageContext).
         let pageAtSend = PageViewRules.pageContext(
@@ -196,7 +195,7 @@ extension ChatView {
                         axis: .vertical
                     )
                         .lineLimit(1...5)
-                        .font(Theme.Font.body)
+                        .font(Theme.font(Theme.Font.bodySize * ChatTextScale.of(typeSize, most: 1.8)))
                         .foregroundStyle(Theme.textPrimary)
                         .padding(.leading, 4)
                         .padding(.top, 12.35)
@@ -281,7 +280,7 @@ extension ChatView {
         }
         .task(id: composerModelTaskKey) { await loadComposerModelLabel() }
         .background { composerEscape }
-        .sheet(isPresented: $customizingComposer) { composerLayoutEditor }
+        .themedSheet(isPresented: $customizingComposer) { composerLayoutEditor }
     }
 
     private var trailingVoice: Bool {
@@ -307,7 +306,8 @@ extension ChatView {
             case "plus":
                 composerPlusButton
                     .padding(.leading, 6)
-                    .contextMenu { customizeComposerButton }
+            case "model":
+                composerModelButton
             case "voice":
                 if !canSend, !call.isOnCall(current), !voiceNote.isActive, !trailingVoice {
                     composerVoiceSendButton
@@ -373,26 +373,39 @@ extension ChatView {
         composerModelLabel = label
     }
 
-    /// The + at the capsule's leading end: a plain glyph, a filled disc
-    /// with an x while the menu is open.
+    /// The + at the capsule's leading end: a plain glyph that opens the
+    /// system's menu.
     var composerPlusButton: some View {
-        Button {
-            dictation.stop()
-            composerFocused = false
-            withAnimation(.snappy(duration: 0.28)) { showingPlus.toggle() }
+        Menu {
+            plusActionList
         } label: {
             Image(systemName: "plus")
                 .font(.system(size: 18, weight: .medium))
-                .foregroundStyle(showingPlus ? Theme.primaryInk : Theme.textPrimary)
-                .rotationEffect(.degrees(showingPlus ? 45 : 0))
+                .foregroundStyle(Theme.textPrimary)
                 .frame(width: 32, height: 32)
-                .background(Circle().fill(showingPlus ? Theme.primaryFill : Color.clear))
                 .frame(width: 36, height: Theme.Metric.glassLarge)
                 .contentShape(Rectangle())
         }
+        // top to bottom as listed: the attachments first, as before
+        .menuOrder(.fixed)
         .buttonStyle(.plain)
         .disabled(preparingAttachments || sendingMessage)
-        .accessibilityLabel(showingPlus ? "Close" : "More")
+        .simultaneousGesture(TapGesture().onEnded {
+            dictation.stop()
+            refreshPasteAvailability()
+            Task { await loadPromptPins() }
+        })
+        .task(id: threadId) {
+            refreshPasteAvailability()
+            await loadPromptPins()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            refreshPasteAvailability()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIPasteboard.changedNotification)) { _ in
+            refreshPasteAvailability()
+        }
+        .accessibilityLabel("More")
         .accessibilityIdentifier("composer-plus")
     }
 
@@ -418,7 +431,6 @@ extension ChatView {
         }
         dictation.stop()
         composerFocused = false
-        showingPlus = false
         voiceNote.start(mode: mode)
     }
 

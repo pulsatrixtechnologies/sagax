@@ -9,18 +9,30 @@ import CompanionCore
 struct QuickRepliesEditor: View {
     @Environment(\.themePalette) var themePalette
     @AppStorage(PrefKey.quickReplies) private var stored = ""
+    @AppStorage(PrefKey.quickRepliesShown) private var shown: Bool?
     @State private var editing: QuickReply?
     @State private var addingNew = false
     @State private var confirmingReset = false
 
     private var replies: [QuickReply] { QuickReply.decode(stored) }
 
+    private var rowShown: Binding<Bool> {
+        Binding(get: { QuickReply.rowShown(choice: shown, stored: stored) }, set: { shown = $0 })
+    }
+
     private func write(_ replies: [QuickReply]) {
+        // editing or resetting the chips never turns the row on or off
+        if shown == nil { shown = rowShown.wrappedValue }
         stored = QuickReply.encode(replies)
     }
 
     var body: some View {
         ThemedList {
+            Section {
+                Toggle("Show quick replies", isOn: rowShown)
+                    .accessibilityIdentifier("quick-replies-shown")
+            }
+
             Section {
                 ForEach(replies) { reply in
                     Button {
@@ -32,9 +44,9 @@ struct QuickRepliesEditor: View {
                                 .foregroundStyle(Theme.accentText)
                                 .frame(width: 22)
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(reply.title)
+                                Text(reply.localized.title)
                                     .font(.body)
-                                Text(reply.prompt)
+                                Text(reply.localized.prompt)
                                     .font(.caption)
                                     .foregroundStyle(Theme.textSecondary)
                                     .lineLimit(1)
@@ -81,15 +93,16 @@ struct QuickRepliesEditor: View {
             }
         }
         .navigationTitle("Quick Replies")
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar { EditButton() }
-        .sheet(item: $editing) { reply in
-            QuickReplyForm(reply: reply) { updated in
+        .themedSheet(item: $editing) { reply in
+            QuickReplyForm(reply: reply.localized) { updated in
                 var next = replies
                 if let index = next.firstIndex(where: { $0.id == updated.id }) { next[index] = updated }
                 write(next)
             }
         }
-        .sheet(isPresented: $addingNew) {
+        .themedSheet(isPresented: $addingNew) {
             QuickReplyForm(reply: QuickReply(title: "", prompt: "", icon: QuickReply.iconChoices[0])) { created in
                 write(replies + [created])
             }
@@ -104,6 +117,25 @@ struct QuickRepliesEditor: View {
 }
 
 /// Add and edit are the same form; only the title differs.
+/// The iPad settings' door to the editor (the iPhone's is in SettingsTreePages).
+struct DesktopQuickRepliesRow: View {
+    @State private var open = false
+
+    var body: some View {
+        DesktopLinkRow(label: Text("Quick Replies"), identifier: "quickReplies") { open = true }
+            .themedSheet(isPresented: $open) {
+                NavigationStack {
+                    QuickRepliesEditor()
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { open = false }
+                            }
+                        }
+                }
+            }
+    }
+}
+
 private struct QuickReplyForm: View {
     @Environment(\.themePalette) var themePalette
     @State var reply: QuickReply

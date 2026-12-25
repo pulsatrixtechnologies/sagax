@@ -25,6 +25,7 @@ struct DesktopNewBotModal: View {
     @State private var error: String?
     @State private var readOnly: String?
     @FocusState private var nameFocused: Bool
+    @ObservedObject private var keyboard = DesktopKeyboard.shared
 
     /// `QUICK_SHAPES`: the soft bodies, objects left out, the first 16.
     static let shapes: [MascotShape] = Array(MascotShape.allCases.filter {
@@ -45,40 +46,23 @@ struct DesktopNewBotModal: View {
                     .accessibilityHidden(true)
                 VStack(spacing: 0) {
                     header
-                    ScrollView {
-                        VStack(spacing: 0) {
-                            if let readOnly {
-                                Text(verbatim: readOnly)
-                                    .font(theme.font(13)).lineSpacing(4)
-                                    .foregroundStyle(theme.inkSecondary)
-                                    .padding(.horizontal, 16).padding(.vertical, 12)
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                    .background(theme.raised.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(theme.hairline.opacity(0.5), lineWidth: 1))
-                                    .padding(.horizontal, 32).padding(.top, 24)
-                            } else {
-                                if let error {
-                                    Text(verbatim: error)
-                                        .font(theme.font(13)).foregroundStyle(theme.danger)
-                                        .padding(.horizontal, 12).padding(.vertical, 8)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
-                                        .background(theme.danger.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
-                                        .padding(.horizontal, 32).padding(.bottom, 8)
-                                }
-                                quickCreate
-                                modeChoice
-                            }
-                        }
+                    // as tall as what it holds; it scrolls only past the window
+                    ViewThatFits(in: .vertical) {
+                        choices.fixedSize(horizontal: false, vertical: true)
+                        ScrollView { choices }
                     }
                 }
                 .frame(width: min(760, geometry.size.width - 48))
-                .frame(maxHeight: geometry.size.height - 48)
                 .background(theme.panel)
                 .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(theme.hairline.opacity(0.4), lineWidth: 1))
-                // the dialog has focus (`tabIndex={-1}`, focused on open)
-                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(theme.focus, lineWidth: 1.5))
-                .shadow(color: .black.opacity(0.45), radius: 40, y: 30)
+                // the dialog has focus (`tabIndex={-1}`, focused on open); a
+                // focus ring means something to a keyboard only
+                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(keyboard.present ? theme.focus : .clear, lineWidth: 1.5))
+                .floatingShadow(corner: 16, 0.45, radius: 40, y: 30)
+                // around the window, not a maximum height on it: a frame with
+                // a maximum takes all the height it is offered
+                .padding(.vertical, 24)
             }
             .frame(width: geometry.size.width, height: geometry.size.height)
         }
@@ -89,6 +73,32 @@ struct DesktopNewBotModal: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("desktop-new-bot")
+    }
+
+    private var choices: some View {
+        VStack(spacing: 0) {
+            if let readOnly {
+                Text(verbatim: readOnly)
+                    .font(theme.font(13)).lineSpacing(4)
+                    .foregroundStyle(theme.inkSecondary)
+                    .padding(.horizontal, 16).padding(.vertical, 12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(theme.raised.opacity(0.6), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(theme.hairline.opacity(0.5), lineWidth: 1))
+                    .padding(.horizontal, 32).padding(.top, 24)
+            } else {
+                if let error {
+                    Text(verbatim: error)
+                        .font(theme.font(13)).foregroundStyle(theme.danger)
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(theme.danger.opacity(0.1), in: RoundedRectangle(cornerRadius: 8))
+                        .padding(.horizontal, 32).padding(.bottom, 8)
+                }
+                quickCreate
+                modeChoice
+            }
+        }
     }
 
     private var header: some View {

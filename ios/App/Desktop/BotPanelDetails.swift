@@ -204,11 +204,11 @@ struct BotPanelDetails: View {
             activity.stop()
             remoteSessions.stop()
         }
-        .sheet(isPresented: $addingRoutine) {
+        .themedSheet(isPresented: $addingRoutine) {
             RoutineEditorView(routine: nil, presetBotId: bot.id) { routinesRevision += 1 }
                 .environmentObject(session)
         }
-        .sheet(item: $route) { route in
+        .themedSheet(item: $route) { route in
             BotActivitySheet(botId: bot.id, route: route, model: activity) { _, threadId in
                 self.route = nil
                 Task {
@@ -722,7 +722,7 @@ struct BotPanelRoutines: View {
             }
         }
         .task(id: revision) { await load() }
-        .sheet(isPresented: $adding) {
+        .themedSheet(isPresented: $adding) {
             RoutineEditorView(routine: nil, presetBotId: bot.id) { await load() }
                 .environmentObject(session)
         }
@@ -847,8 +847,11 @@ struct BotPanelRoutines: View {
                     Text(verbatim: routine.name)
                         .font(theme.font(14))
                         .foregroundStyle(theme.ink)
-                        .lineLimit(1)
-                        .frame(height: 18)
+                        // two lines: names that only differ at their end
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .frame(minHeight: 18)
+                        .fixedSize(horizontal: false, vertical: true)
                     // the desktop's panel row: only the schedule and its zone
                     // (the next run is in the tooltip); a paused one says only Paused
                     Group {
@@ -1145,11 +1148,11 @@ struct BotPanelRoutinePage: View {
         }
         .background(Theme.bg)
         .task(id: routineId) { await load() }
-        .sheet(item: $editing) { routine in
+        .themedSheet(item: $editing) { routine in
             RoutineEditorView(routine: routine) { await load() }
                 .environmentObject(session)
         }
-        .sheet(item: $duplicating) { source in
+        .themedSheet(item: $duplicating) { source in
             RoutineEditorView(routine: nil, copyOf: source) { await load() }
                 .environmentObject(session)
         }

@@ -87,7 +87,7 @@ struct WizardIdentityStep: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("Name").font(Theme.Font.preview).foregroundStyle(Theme.textSecondary)
                         TextField("Name your Bot", text: $name)
-                            .textFieldStyle(.roundedBorder)
+                            .textFieldStyle(.themedBorder)
                             .onSubmit { saveText() }
                             .accessibilityIdentifier("wizard-name")
                     }
@@ -103,7 +103,7 @@ struct WizardIdentityStep: View {
             WizardCard(title: String(localized: "Description")) {
                 TextField("What it does for you", text: $description, axis: .vertical)
                     .lineLimit(2...4)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.themedBorder)
                     .onSubmit { saveText() }
                     .accessibilityIdentifier("wizard-description")
                 Text("Its role in one sentence, shown in rosters, on the phone and to other bots. Longer instructions go in the Soul step.")
@@ -247,7 +247,7 @@ struct WizardSoulStep: View {
                 WizardCard(title: label(key)) {
                     TextField(placeholder(key), text: Binding(get: { answers[key] }, set: { answers[key] = $0 }), axis: .vertical)
                         .lineLimit(1...4)
-                        .textFieldStyle(.roundedBorder)
+                        .textFieldStyle(.themedBorder)
                         .onSubmit { save(key) }
                         .accessibilityIdentifier("wizard-answer-\(key.rawValue)")
                     if let suggestion = suggestions.answers?[key], !suggestion.isEmpty, suggestion != answers[key] {
@@ -807,7 +807,7 @@ struct WizardChatView: View {
             HStack(spacing: 8) {
                 TextField("Answer…", text: $text, axis: .vertical)
                     .lineLimit(1...4)
-                    .textFieldStyle(.roundedBorder)
+                    .textFieldStyle(.themedBorder)
                     .accessibilityIdentifier("wizard-chat-field")
                 Button { Task { await send() } } label: { Image(systemName: "arrow.up.circle.fill").font(.system(size: 28)) }
                     .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || sending)

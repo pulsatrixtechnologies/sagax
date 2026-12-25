@@ -70,7 +70,7 @@ struct GroupPanelRoutineEditor: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            Form {
+            ThemedForm(ink: false) {
                 Section {
                     TextField(String(localized: "Name"), text: $name)
                         .accessibilityIdentifier("group-panel.routine-editor-name")

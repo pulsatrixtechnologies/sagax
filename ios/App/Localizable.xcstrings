@@ -126477,6 +126477,12 @@
     },
     "waitingGroup.showOne": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 similar question"
+          }
+        },
         "fr": {
           "stringUnit": {
             "state": "translated",
@@ -126487,6 +126493,12 @@
     },
     "waitingGroup.showMany": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld similar questions"
+          }
+        },
         "fr": {
           "stringUnit": {
             "state": "translated",
@@ -126497,6 +126509,12 @@
     },
     "waitingGroup.hide": {
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hide the similar questions"
+          }
+        },
         "fr": {
           "stringUnit": {
             "state": "translated",

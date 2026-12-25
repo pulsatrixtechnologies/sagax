@@ -11752,7 +11752,7 @@ const store = new Store(
   newBotGreetingLanguage,
   true,
 );
-storeReady = true; store.onChange((change) => memberRulesChange.observe(change));
+storeReady = true; memberRulesChange.seed(); store.onChange((change) => memberRulesChange.observe(change));
 const sweepThreadFollowUps = createThreadFollowUps(store, newBotGreetingLanguage);
 // #3609: a stop written by an older release kept the cut turns' speakers in
 // its own file; they move into their threads once, before the runtime's

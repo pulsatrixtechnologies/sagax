@@ -156,6 +156,21 @@ export function previewRulesUpdate(botId: string, update: RulesUpdate): { ok: tr
   return preview.ok ? { ok: true, entry: preview.applied.entry } : preview;
 }
 
+/** Whether the line an append would add is already a line of its set, word
+ * for word: the same addition accepted a second time is not written twice
+ * (server/rules/member-rules-change.ts). False for anything else, and for a
+ * set the bot does not have. */
+export function rulesHoldLine(botId: string, update: RulesUpdate): boolean {
+  if (update.action !== "append" || typeof update.text !== "string" || !update.text.trim()) return false;
+  try {
+    const sets = listRuleSets(botId);
+    const file = findRuleSet(sets, update.set)?.file ?? (sets.length === 0 && !update.set?.trim() ? RULES_PATH : null);
+    return file !== null && readMemoryDoc(botId, file).text.split("\n").includes(ruleLine(update.text));
+  } catch {
+    return false;
+  }
+}
+
 /** rules_update: read, apply, write through the journal as the bot's. The
  * set is named by `update.set` (its name or id); without one, the first
  * set. A bot with no set at all gets the default one (RULES.md) back. */

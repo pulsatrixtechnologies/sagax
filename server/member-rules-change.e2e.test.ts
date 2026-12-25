@@ -17,6 +17,12 @@
 //   #7  three hours later the same request still has one card; past the
 //       card's age it closes, nothing is written, and the member is told
 //       (the server's clock is moved, and it restarts, in this test)
+//   #8  the bot's own session is told the outcome: the member's next turn
+//       is sent the line it was not handed (#10632)
+//   #9  the same addition asked by two members: a card each, and accepting
+//       both writes the rule once (#10632)
+//   #10 the owner deletes the conversation that holds the open card, after
+//       a restart: the member reads that it closed without an answer (#10632)
 import { spawn, type ChildProcess } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -35,6 +41,7 @@ const ORG_KEY = "sk-ant-test-org-key-000000";
 const OWEN: FakeOidcUser = { sub: "01J9MRULEOWN00000000O", email: "owen@example.test", name: "Owen", preferred_username: "owen", role: "employee" };
 const VERA: FakeOidcUser = { sub: "01J9MRULEMGR000000000V", email: "vera@example.test", name: "Vera", preferred_username: "vera", role: "employee" };
 const CARL: FakeOidcUser = { sub: "01J9MRULEUSE00000000C", email: "carl@example.test", name: "Carl", preferred_username: "carl", role: "employee" };
+const DANA: FakeOidcUser = { sub: "01J9MRULEUSE00000000D", email: "dana@example.test", name: "Dana", preferred_username: "dana", role: "employee" };
 
 let PORT = 0;
 let BASE = "";
@@ -88,9 +95,12 @@ posixOnly("organization server: a shared bot's rules change waits on the owner's
   let owen: Auth;
   let vera: Auth;
   let carl: Auth;
+  let dana: Auth;
   let botId = "";
   let ownerChat = "";
   const holdDump = () => join(home, "hold-dump.json");
+  /** Written by a test: the held turn that takes it ends by itself, with these words. */
+  const release = () => join(home, "release");
   /** The held turns of a test, stopped after it even when it fails. */
   const held: Array<[Auth, string, string]> = [];
   afterEach(async () => {
@@ -100,7 +110,7 @@ posixOnly("organization server: a shared bot's rules change waits on the owner's
   beforeAll(async () => {
     chmodSync(FAKE_CLAUDE, 0o755);
     idp = await startFakeOidcProvider({ user: OWEN });
-    idp.directoryPeople = [OWEN, VERA, CARL].map((user) => idp.personOf(user));
+    idp.directoryPeople = [OWEN, VERA, CARL, DANA].map((user) => idp.personOf(user));
     PORT = await freePortBlock([0, 1]);
     BASE = `http://127.0.0.1:${PORT}`;
     home = mkdtempSync(join(tmpdir(), "sagax-rules-card-"));
@@ -114,7 +124,7 @@ posixOnly("organization server: a shared bot's rules change waits on the owner's
       organization: { memberBotsUseOrgKey: true },
       instances: {
         // A turn that waits, so the test can reach the internal route like an engine.
-        hold: { driver: "claudeAgent", access: "api", environment: { FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_DUMP: join(home, "hold-dump.json") }, config: { cli: FAKE_CLAUDE, fullAuto: true, requireApiKey: true } },
+        hold: { driver: "claudeAgent", access: "api", environment: { FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_DUMP: join(home, "hold-dump.json"), FAKE_CLAUDE_RELEASE: join(home, "release") }, config: { cli: FAKE_CLAUDE, fullAuto: true, requireApiKey: true } },
       },
     }));
     clockFile = join(home, "clock-ahead-ms");
@@ -150,9 +160,10 @@ Date.now = () => { let ahead = 0; try { ahead = Number(readFileSync(${JSON.strin
     owen = await signIn(OWEN);
     vera = await signIn(VERA);
     carl = await signIn(CARL);
+    dana = await signIn(DANA);
     await waitFor(async () => {
       const got = (await api("GET", "/api/org/directory", owen)).body.people as unknown[] | undefined;
-      return got && got.length === 3;
+      return got && got.length === 4;
     });
     // Owen's shared bot, on the held engine; Vera administers it (manage),
     // Carl only uses it.
@@ -164,7 +175,7 @@ Date.now = () => { let ahead = 0; try { ahead = Number(readFileSync(${JSON.strin
     expect(patched.status, patched.text).toBe(200);
     const ids = (await api("GET", "/api/org/directory", owen)).body.people as Array<{ login: string; principalId: string }>;
     const idOf = (login: string) => ids.find((p) => p.login === login)!.principalId;
-    for (const [login, level] of [["vera", "manage"], ["carl", "use"]] as const) {
+    for (const [login, level] of [["vera", "manage"], ["carl", "use"], ["dana", "use"]] as const) {
       const granted = await api("PUT", `/api/bots/${botId}/grants`, owen, { target: `user:${idOf(login)}`, level });
       expect(granted.status, granted.text).toBe(200);
     }
@@ -371,5 +382,79 @@ Date.now = () => { let ahead = 0; try { ahead = Number(readFileSync(${JSON.strin
     expect(await told(carl, turn.threadId, /closed without an answer[\s\S]*Member rule eight/)).toBeTruthy();
     expect((await outcomeLines(carl, turn.threadId)).filter((line) => line.includes("Member rule eight."))).toHaveLength(1);
     expect(await rulesText()).not.toContain("Member rule eight.");
+  }, 240_000);
+
+  /** What the bot said in a conversation, as its person reads it. */
+  const botSaid = async (auth: Auth, threadId: string) => ((await api("GET", `/api/threads/${threadId}/messages`, auth)).body.messages as Array<{ role: string; kind: string; text?: string }>)
+    .filter((m) => m.role === "bot" && m.kind === "text").map((m) => m.text ?? "");
+
+  it("#8 the bot's own session is told the outcome: the member's next turn is sent the line", async () => {
+    const turn = await heldTurn(carl, "add a rule");
+    void ask(turn, "Member rule nine.");
+    const card = await openCard("Member rule nine.");
+    // the member's turn ends by itself, as a turn that said "it waits" does: its session is kept
+    writeFileSync(release(), "say:It waits on the owner of this bot.");
+    await waitFor(async () => (await botSaid(carl, turn.threadId)).includes("It waits on the owner of this bot."));
+    const settled = await answer(card.card.requestId, "deny");
+    expect(settled.status, settled.text).toBe(200);
+    expect(await told(carl, turn.threadId, /declined your rules change[\s\S]*Member rule nine/)).toBeTruthy();
+    // the member writes again: what the bot's session is handed for this turn
+    const next = await heldTurn(carl, "So, is my rule saved?");
+    expect(next.threadId).toBe(turn.threadId);
+    const handed = JSON.stringify((JSON.parse(readFileSync(holdDump(), "utf8")) as { prompt: unknown }).prompt);
+    expect(handed).toContain("So, is my rule saved?");
+    expect(handed, "the bot is told the owner declined").toContain("declined your rules change");
+    expect(handed).toContain("Member rule nine.");
+    await interrupt(carl, next.threadId);
+  }, 240_000);
+
+  it("#9 the same addition asked by two members: a card each, and accepting both writes the rule once", async () => {
+    const one = await heldTurn(carl, "add a rule");
+    void ask(one, "Member rule ten.");
+    await openCard("Member rule ten.");
+    const two = await heldTurn(dana, "add a rule");
+    expect(two.threadId).not.toBe(one.threadId);
+    void ask(two, "Member rule ten.");
+    const cards = await waitFor(async () => {
+      const open = await cardsFor("Member rule ten.");
+      return open.length === 2 ? open : null;
+    });
+    expect(cards.map((m: any) => m.card.rulesChangeRequest.threadId).sort()).toEqual([one.threadId, two.threadId].sort());
+    for (const card of cards as any[]) {
+      const allowed = await answer(card.card.requestId, "allow");
+      expect(allowed.status, allowed.text).toBe(200);
+    }
+    expect(await told(carl, one.threadId, /accepted your rules change[\s\S]*Member rule ten/)).toBeTruthy();
+    expect(await told(dana, two.threadId, /accepted your rules change[\s\S]*Member rule ten/)).toBeTruthy();
+    // written once: as many times as a rule that one card wrote (#3)
+    const count = (rules: string, rule: string) => rules.split(rule).length - 1;
+    const rules = await rulesText();
+    expect(count(rules, "Member rule three.")).toBeGreaterThan(0);
+    expect(count(rules, "Member rule ten."), "the rule is written once").toBe(count(rules, "Member rule three."));
+    await interrupt(carl, one.threadId);
+    await interrupt(dana, two.threadId);
+  }, 240_000);
+
+  it("#10 the owner deletes the conversation that holds the open card: the member reads that it closed without an answer", async () => {
+    const turn = await heldTurn(carl, "add a rule");
+    void ask(turn, "Member rule eleven.");
+    await openCard("Member rule eleven.");
+    await interrupt(carl, turn.threadId);
+    // a new process knows the card only from its stored row
+    child.kill("SIGTERM");
+    await waitForExit(child);
+    await startServer();
+    const deleted = await api("DELETE", `/api/bots/${botId}/tasks/${ownerChat}`, owen);
+    expect(deleted.status, deleted.text).toBe(200);
+    expect(await told(carl, turn.threadId, /closed without an answer[\s\S]*Member rule eleven/)).toBeTruthy();
+    await sleep(500);
+    expect((await outcomeLines(carl, turn.threadId)).filter((line) => line.includes("Member rule eleven."))).toHaveLength(1);
+    expect(await rulesText()).not.toContain("Member rule eleven.");
+    // asking again opens a new card, in the owner's conversation of now
+    ownerChat = String(deleted.body.bot.threadId);
+    const again = await heldTurn(carl, "add a rule");
+    void ask(again, "Member rule eleven.");
+    expect((await openCard("Member rule eleven.")).card.rulesChangeRequest.threadId).toBe(again.threadId);
+    await interrupt(carl, again.threadId);
   }, 240_000);
 });

@@ -12,7 +12,11 @@
 // Cancel, a skip, the approvals' own age expiry), the conversation that
 // asked reads one line with the outcome, the same plain line a conversation
 // gets when one of its approvals expires. It is written from the card
-// itself, so it holds after the asking turn ended and after a restart.
+// itself, so it holds after the asking turn ended and after a restart. The
+// bot's session on that conversation is told the line too (#10632): its next
+// turn is sent it, so the bot does not go on saying that the request waits.
+// A card that leaves with its conversation (the owner deleted it) closed
+// without an answer, and the conversation that asked reads that.
 import type { ServerResponse } from "node:http";
 
 import type { RulesChangeRequestCardData } from "../../shared/rules-change-request.ts";
@@ -21,7 +25,7 @@ import { newId } from "../contracts.ts";
 import type { TurnSpeaker } from "../engines/engine-access.ts";
 import { personWord, type PersonLanguage } from "../people/person-words.ts";
 import type { StoreChange } from "../store.ts";
-import { previewRulesUpdate } from "../workspace/workspace-tools.ts";
+import { previewRulesUpdate, rulesHoldLine } from "../workspace/workspace-tools.ts";
 
 export interface RulesChangeAsk {
   action: "append" | "replace" | "remove";
@@ -75,6 +79,36 @@ function outcomeKey(card: OptionCardData): string {
 }
 
 export function createMemberRulesChange(getHost: () => Record<string, any>) {
+  /** The open cards, by the conversation that holds them then by their row.
+   * A card deleted with its conversation leaves no row to read: what its
+   * asker is told is kept here, in memory, and read again from the open rows
+   * by a new process (seed). */
+  const waiting = new Map<string, Map<string, RulesChangeRequestCardData>>();
+  let seeded = false;
+  const keep = (threadId: string, messageId: string, request: RulesChangeRequestCardData): void => {
+    const rows = waiting.get(threadId) ?? new Map<string, RulesChangeRequestCardData>();
+    rows.set(messageId, request);
+    waiting.set(threadId, rows);
+  };
+  const drop = (threadId: string, messageId: string): void => {
+    const rows = waiting.get(threadId);
+    if (rows?.delete(messageId) && !rows.size) waiting.delete(threadId);
+  };
+  /** The open cards as the stored rows have them. Index.ts calls it before it
+   * subscribes observe, so a conversation deleted right after a start is known. */
+  function seed(): void {
+    if (seeded) return;
+    seeded = true;
+    try {
+      for (const { threadId, message } of getHost().openRequestCardRows() as Array<{ threadId: string; message: { id: string; card?: OptionCardData } }>) {
+        const request = message.card?.rulesChangeRequest;
+        if (request && !closed(message.card)) keep(threadId, message.id, request);
+      }
+    } catch (error) {
+      console.warn(`[rules] the open rules cards could not be read: ${error instanceof Error ? error.message : String(error)}`);
+    }
+  }
+
   /** True when this call answered: the change waits on the owner's card, or
    * cannot apply. False writes as before: a solo server, no person driving
    * the turn, or a person at edit access or above on the bot (the owner, an
@@ -178,12 +212,18 @@ export function createMemberRulesChange(getHost: () => Record<string, any>) {
       decided("user-denied");
       return { status: 200, body: { ok: true, outcome: "rejected" } };
     }
-    const result = host.updateRules(request.botId, {
+    const change: RulesChangeAsk = {
       action: request.action,
       ...(request.text !== undefined ? { text: request.text } : {}),
       ...(request.oldText !== undefined ? { oldText: request.oldText } : {}),
       ...(request.set !== undefined ? { set: request.set } : {}),
-    }, { threadId, actor: "person", via: "member-rule-card" });
+    };
+    // The same addition accepted twice (asked from two conversations, each
+    // with its card) is written once: the rule this card adds is already a
+    // line of that set, word for word (#10632). Both askers read "accepted".
+    const result = rulesHoldLine(request.botId, change)
+      ? { ok: true as const }
+      : host.updateRules(request.botId, change, { threadId, actor: "person", via: "member-rule-card" });
     if (!result.ok) {
       // The request became impossible (the passage it named is gone): the
       // card closes with a clear line.
@@ -217,14 +257,11 @@ export function createMemberRulesChange(getHost: () => Record<string, any>) {
     return args.behavior === "allow" ? "allowed-once" : "rejected";
   }
 
-  /** One line, once, in the conversation that asked. */
-  function tellAsker(cardThreadId: string, messageId: string): void {
+  /** The outcome line in the conversation that asked, and its bot's session
+   * told: that session was not handed the line, so its next turn is sent it
+   * (never marked unread by this). Nothing when that conversation is gone. */
+  function writeOutcome(request: RulesChangeRequestCardData, key: string): void {
     const host = getHost();
-    const card: OptionCardData | undefined = host.store.messagesFor(cardThreadId).find((row: any) => row.id === messageId)?.card;
-    if (!closed(card)) return;
-    const request = card.rulesChangeRequest;
-    if (request.toldAt) return;
-    host.store.patchMessage(cardThreadId, messageId, { card: { ...card, rulesChangeRequest: { ...request, toldAt: Date.now() } } });
     // The conversation it was asked in may be deleted by now. Existence only:
     // this runs inside the answerer's request, who cannot read it.
     const bot = host.store.bot(request.botId);
@@ -234,20 +271,53 @@ export function createMemberRulesChange(getHost: () => Record<string, any>) {
     host.store.appendMessage(request.threadId, {
       role: "bot",
       kind: "text",
-      text: [personWord(language, outcomeKey(card), { bot: bot.name ?? "" }), ...changeLines(request, language)].join("\n"),
+      text: [personWord(language, key, { bot: bot.name ?? "" }), ...changeLines(request, language)].join("\n"),
       from: { botId: request.botId, name: bot.name ?? "", color: bot.color ?? "#888" },
     });
+    host.markTaskContextExternallyUpdated(bot, request.threadId, false);
+  }
+
+  /** One line, once, in the conversation that asked. */
+  function tellAsker(cardThreadId: string, messageId: string): void {
+    const host = getHost();
+    const card: OptionCardData | undefined = host.store.messagesFor(cardThreadId).find((row: any) => row.id === messageId)?.card;
+    if (!closed(card)) return;
+    const request = card.rulesChangeRequest;
+    if (request.toldAt) return;
+    host.store.patchMessage(cardThreadId, messageId, { card: { ...card, rulesChangeRequest: { ...request, toldAt: Date.now() } } });
+    writeOutcome(request, outcomeKey(card));
+  }
+
+  const later = (work: () => void): void => queueMicrotask(() => {
+    try { work(); } catch (error) { console.warn(`[rules] the asker could not be told: ${error instanceof Error ? error.message : String(error)}`); }
+  });
+
+  /** The open cards that left with their conversation, or with their own row:
+   * nobody can answer them any more, so each closed without an answer. */
+  function gone(threadId: string, messageId?: string): void {
+    const rows = waiting.get(threadId);
+    const left = messageId === undefined ? [...(rows?.values() ?? [])] : rows?.has(messageId) ? [rows.get(messageId)!] : [];
+    if (messageId === undefined) waiting.delete(threadId);
+    else drop(threadId, messageId);
+    // after the deletion is done: the conversation that asked may go with it
+    for (const request of left) later(() => writeOutcome(request, "memberRules.outcome.unanswered"));
   }
 
   /** The store's changes (index.ts subscribes this): a rules card closed by
    * anything tells its asker. After the write that closed it is done. */
   function observe(change: StoreChange): void {
-    if (change.type !== "message.patch" || !closed(change.message.card) || change.message.card.rulesChangeRequest.toldAt) return;
+    seed();
+    if (change.type === "thread.deleted") return gone(change.threadId);
+    if (change.type === "message.removed") return gone(change.threadId, change.messageId);
+    if (change.type !== "message" && change.type !== "message.patch") return;
     const { threadId, message } = change;
-    queueMicrotask(() => {
-      try { tellAsker(threadId, message.id); } catch (error) { console.warn(`[rules] the asker could not be told: ${error instanceof Error ? error.message : String(error)}`); }
-    });
+    const request = message.card?.rulesChangeRequest;
+    if (!request) return;
+    if (!closed(message.card)) return keep(threadId, message.id, request);
+    drop(threadId, message.id);
+    if (change.type !== "message.patch" || request.toldAt) return;
+    later(() => tellAsker(threadId, message.id));
   }
 
-  return { holdForOwner, resolveRulesChange, answer, observe };
+  return { holdForOwner, resolveRulesChange, answer, observe, seed };
 }

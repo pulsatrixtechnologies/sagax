@@ -9,6 +9,14 @@ final class ServerTextTests: XCTestCase {
         XCTAssertEqual(ServerText.localized("disk is 100% full"), "disk is 100% full")
     }
 
+    func testASentenceWithADashIsLookedUpWithAColon() {
+        let sentence = "too many incorrect codes \u{2014} start pairing again"
+        XCTAssertEqual(ServerText.catalogKey(sentence), "too many incorrect codes: start pairing again")
+        XCTAssertEqual(ServerText.catalogKey("the engine stopped"), "the engine stopped")
+        // Without an entry the server's own words stay as they came.
+        XCTAssertEqual(ServerText.localized(sentence), sentence)
+    }
+
     func testALockoutShowsItsEndOnThisDevicesClock() throws {
         let now = Date(timeIntervalSince1970: 1_790_000_000)
         let shown = try XCTUnwrap(ServerText.lockedPairing("too many wrong codes from this device — try again at 14:05 UTC", now: now))

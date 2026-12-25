@@ -9,7 +9,14 @@ public enum ServerText {
         if let notes = teamNotes(text) { return notes }
         if let stopped = stoppedTurn(text) { return stopped }
         if let page = savedPage(text) { return page }
-        return Bundle.main.localizedString(forKey: text, value: text, table: nil)
+        return Bundle.main.localizedString(forKey: catalogKey(text), value: text, table: nil)
+    }
+
+    /// The catalog's key for a server sentence. The server's wire text may
+    /// carry an em dash; the catalog holds none (src/locales/words.test.ts),
+    /// so the key has a colon in its place.
+    static func catalogKey(_ text: String) -> String {
+        text.replacingOccurrences(of: " \u{2014} ", with: ": ")
     }
 
     /// A device locked out of pairing: the server names the end in UTC

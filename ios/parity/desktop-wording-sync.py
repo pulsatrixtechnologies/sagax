@@ -22,6 +22,10 @@ only = set(filter(None, os.environ.get("WORDING_ONLY", "").split("|")))
 for key, desktop_key in mapping.items():
     if key == "//" or (only and key not in only):
         continue
+    if "%lld" in key:
+        # A counted label carries its own plural forms: a flat desktop value
+        # would erase them. The test compares its "other" form.
+        continue
     entry = strings.setdefault(key, {})
     for lang, table in locales.items():
         value = table.get(desktop_key)

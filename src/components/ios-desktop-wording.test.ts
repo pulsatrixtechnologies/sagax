@@ -7,14 +7,24 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
+import { ANSWER_NOT_DELIVERED, TURN_CUT_BY_RESTART, TURN_NOT_RESUMED, TURN_NOT_RESUMED_NEWER } from "../../shared/restart-words";
+
 const root = join(__dirname, "..", "..");
 const read = (...path: string[]) => JSON.parse(readFileSync(join(root, ...path), "utf8"));
+type Unit = { stringUnit?: { value?: string } };
+type Localization = Unit & { substitutions?: Record<string, { variations?: { plural?: { other?: Unit } } }> };
 const map = read("ios", "parity", "desktop-wording.json") as Record<string, string>;
 const catalog = read("ios", "App", "Localizable.xcstrings") as {
-  strings: Record<string, { localizations?: Record<string, { stringUnit?: { value?: string } }> }>;
+  strings: Record<string, { localizations?: Record<string, Localization> }>;
 };
 const desktop = { en: read("src", "locales", "en.json"), fr: read("src", "locales", "fr.json") } as Record<string, Record<string, string>>;
 const placeholders = (value: string) => value.replace(/\{\w+\}/g, "%@");
+// A counted label (%lld) keeps plural forms: its "other" form is the one the
+// desktop's flat sentence is compared with, every argument read as %@.
+const flat = (loc: Localization | undefined) =>
+  loc?.stringUnit?.value
+    ?.replace(/%#@(\w+)@/g, (whole, name: string) => loc.substitutions?.[name]?.variations?.plural?.other?.stringUnit?.value ?? whole)
+    .replace(/%arg|%(?:\d+\$)?lld/g, "%@");
 
 describe("iPad desktop shell wording", () => {
   for (const [key, desktopKey] of Object.entries(map)) {
@@ -27,17 +37,28 @@ describe("iPad desktop shell wording", () => {
         const translated = desktop[lang]![desktopKey];
         const want = translated ?? desktop.en![desktopKey];
         expect(desktop.en![desktopKey], `${desktopKey} in src/locales/en.json`).toBeTypeOf("string");
-        const explicit = entry?.localizations?.[lang]?.stringUnit?.value;
-        const english = entry?.localizations?.en?.stringUnit?.value ?? key;
+        const explicit = flat(entry?.localizations?.[lang]);
+        const english = flat(entry?.localizations?.en) ?? key.replace(/%lld/g, "%@");
         // English with no catalog entry is the key. A dropped locale with no
         // iPad translation is that English. A locale that still has the key
         // must carry its own translation.
-        const got = explicit ?? (translated === undefined ? english : (lang === "en" ? key : undefined));
+        const got = explicit ?? (translated === undefined ? english : (lang === "en" ? english : undefined));
         expect(got, `${key} (${lang})`).toBe(placeholders(want!));
       }
     });
   }
 
+  // ServerText.catalogKey looks a server sentence up with a colon in place
+  // of its em dash: a reworded sentence must keep its French on the phone.
+  it("has the French of the server sentences that carry a dash", () => {
+    const devices = readFileSync(join(root, "companion", "src", "devices.ts"), "utf8");
+    const pairing = ["no pairing is in progress \u2014 open Phone settings on your computer", "too many incorrect codes \u2014 start pairing again"];
+    for (const sentence of pairing) expect(devices).toContain(sentence);
+    for (const sentence of [...pairing, TURN_CUT_BY_RESTART, TURN_NOT_RESUMED, TURN_NOT_RESUMED_NEWER, ANSWER_NOT_DELIVERED]) {
+      const key = sentence.replaceAll(" \u2014 ", ": ");
+      expect(catalog.strings[key]?.localizations?.fr?.stringUnit?.value, key).toBeTruthy();
+    }
+  });
 
   it("uses the shared localized license footer in both About views", () => {
     const desktopAbout = readFileSync(join(root, "ios", "App", "Desktop", "DesktopAbout.swift"), "utf8");

@@ -34,12 +34,25 @@ describe.skipIf(process.platform === "win32")("the 7-day purge of insight rows o
   it("drops the rows past 7 days and keeps the fresh ones, each sealed in its own block", async () => {
     clockDir = mkdtempSync(join(tmpdir(), "insights-purge-clock-"));
     const clockFile = join(clockDir, "ahead-ms");
-    const setClock = (aheadMs: number) => writeFileSync(clockFile, String(aheadMs));
-    setClock(0);
+    /** Moves the server's clock; resolves once the server reads the new value. */
+    const setClock = async (aheadMs: number) => {
+      writeFileSync(clockFile, String(aheadMs));
+      await new Promise((resolve) => setTimeout(resolve, 300));
+    };
+    writeFileSync(clockFile, "0");
     const preload = join(clockDir, "clock.mjs");
     writeFileSync(preload, `import { readFileSync } from "node:fs";
 const Real = Date;
-const ahead = () => { try { return Number(readFileSync(${JSON.stringify(clockFile)}, "utf8")) || 0; } catch { return 0; } };
+// read at most every 100 ms: a start asks the time thousands of times
+let kept = 0;
+let readAt = -Infinity;
+const ahead = () => {
+  const at = Real.now();
+  if (at - readAt < 100) return kept;
+  readAt = at;
+  try { kept = Number(readFileSync(${JSON.stringify(clockFile)}, "utf8")) || 0; } catch { kept = 0; }
+  return kept;
+};
 class Moved extends Real {
   constructor(...args) { if (args.length === 0) super(Real.now() + ahead()); else super(...args); }
   static now() { return Real.now() + ahead(); }
@@ -65,9 +78,9 @@ globalThis.Date = Moved;
     };
 
     // two rows 8 days ago, as the server's clock had it then
-    setClock(-8 * DAY_MS);
+    await setClock(-8 * DAY_MS);
     await send([{ n: "answer.copied" }, { n: "feature.used", d: { name: "settings" } }]);
-    setClock(0);
+    await setClock(0);
     // and two rows now
     await send([{ n: "answer.copied" }, { n: "feature.used", d: { name: "voice" } }]);
 

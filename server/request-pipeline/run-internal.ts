@@ -377,10 +377,7 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
     if (confined.readsBody) {
       const answer = await confinedInternalAction(host, { ...confined, capability: internalCapability, headers: req.headers, path, method, body: await readInternalBody() ?? {} });
       if (answer === "allowed") goOnAnswered(internalCapability.threadId, res);
-      else if (answer) {
-        json(res, answer.status, answer.body);
-        return true;
-      }
+      else if (answer) { json(res, answer.status, answer.body); return true; }
     }
     // whose words the turn answers, for what its tools make here that acts later
     if (internalCapability.kind === "agents" && method !== "GET") serveWork(host.botmailConfined.writes?.(internalCapability.threadId), res);

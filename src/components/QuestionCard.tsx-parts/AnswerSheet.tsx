@@ -57,7 +57,7 @@ type AnswerSheetProps = {
   fieldOpen: boolean;
   typed: boolean;
   pinnedFoot: boolean;
-  /** How many of the bot's choices are checked, and how many there are. */
+  /** How many rows are checked, an answer in words among them, and how many there are. */
   checked: { count: number; total: number };
   fieldValue: string;
   type: (value: string) => void;

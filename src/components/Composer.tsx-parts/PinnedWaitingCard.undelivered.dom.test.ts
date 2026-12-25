@@ -75,10 +75,10 @@ it("says beside the send how many choices are checked, and nothing with none", a
   expect(note()).toBeUndefined();
   await act(async () => { boxes()[0]!.click(); });
   await act(async () => { boxes()[2]!.click(); });
-  expect(note()).toBe("2 of 3 selected");
+  expect(note()).toBe("2 of 4 selected");
   await act(async () => { host.querySelector<HTMLButtonElement>("[data-sheet-send]")!.click(); });
   await act(async () => { fail!(); });
-  expect(note()).toBe("2 of 3 selected");
+  expect(note()).toBe("2 of 4 selected");
   await act(async () => { boxes()[0]!.click(); });
   await act(async () => { boxes()[2]!.click(); });
   expect(note()).toBeUndefined();

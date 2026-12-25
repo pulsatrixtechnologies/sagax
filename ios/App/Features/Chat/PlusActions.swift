@@ -33,6 +33,7 @@ extension ChatView {
                         // the second step holds longer names
                         .frame(width: duetPlusMore ? 300 : 252)
                         .duetGlass(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                        .modifier(DuetUnfold())
                         .padding(.top, 70)
                     } else {
                         ViewThatFits(in: .vertical) {

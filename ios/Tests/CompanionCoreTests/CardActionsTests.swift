@@ -384,6 +384,26 @@ final class CardActionsTests: XCTestCase {
         XCTAssertEqual(OptionCardRules.dismissal(for: quiz.card!), .patch)
     }
 
+    func testAnOpenQuizOffersItsChoicesAndASettledOneDoesNot() throws {
+        let quiz = try decode(Message.self, #"""
+        {"id":"q","role":"bot","kind":"options","at":1,"card":{"title":"Pick","subtitle":"","options":["A","B"]}}
+        """#)
+        XCTAssertTrue(OptionCardRules.offersQuizChoices(quiz))
+        for change: (inout OptionCard) -> Void in [
+            { $0.answered = "A" }, { $0.dismissed = true }, { $0.expired = true }, { $0.options = [] },
+            { $0.requestId = "r" }, { $0.requestType = "question" },
+        ] {
+            var closed = quiz
+            change(&closed.card!)
+            XCTAssertFalse(OptionCardRules.offersQuizChoices(closed))
+        }
+        // a mascot idea card has its own answer route
+        let mascot = try decode(Message.self, #"""
+        {"id":"m","role":"bot","kind":"options","at":1,"card":{"title":"Mascot","subtitle":"","options":["Owl"],"mascotProposal":{"botId":"b","ideas":[]}}}
+        """#)
+        XCTAssertFalse(OptionCardRules.offersQuizChoices(mascot))
+    }
+
     /// #4475: two questions a bot drew in the chat in one turn: the person's
     /// answer to the first never hides the second.
     func testABotQuestionInTheChatStaysWhenAnotherIsAnswered() throws {

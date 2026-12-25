@@ -18,7 +18,7 @@ struct BotOverviewView: View {
     @State private var failed = false
 
     var body: some View {
-        List {
+        ThemedList(ink: false) {
             if let overview {
                 Section("Who") {
                     Text(overview.who.name).font(.headline)
@@ -152,9 +152,9 @@ struct BotOverviewView: View {
     /// computer, never from a paired phone.
     private func toolsLabel(_ grant: BotOverviewGrant) -> String {
         switch grant.level {
-        case .all: "All tools"
-        case .partial: grant.toolCount == 1 ? "1 tool" : "\(grant.toolCount) tools"
-        case .none: "No tools"
+        case .all: String(localized: "All tools")
+        case .partial: grant.toolCount == 1 ? String(localized: "1 tool") : String(localized: "\(grant.toolCount) tools")
+        case .none: String(localized: "No tools")
         }
     }
 }

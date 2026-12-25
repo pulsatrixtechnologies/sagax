@@ -27,10 +27,10 @@ public struct StepRun: Hashable, Sendable {
 
     /// The roster's English line ("Worked for 15s").
     public var englishLabel: String {
-        guard let elapsed, elapsed >= 1_000 else { return "Worked" }
+        guard let elapsed, elapsed >= 1_000 else { return String(localized: "Worked") }
         let seconds = Int(elapsed / 1_000)
         let duration = seconds < 60 ? "\(seconds)s" : "\(seconds / 60)m \(String(format: "%02d", seconds % 60))s"
-        return "Worked for \(duration)"
+        return String(localized: "Worked for \(duration)")
     }
 }
 

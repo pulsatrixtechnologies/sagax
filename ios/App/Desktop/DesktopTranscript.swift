@@ -183,12 +183,12 @@ struct DesktopChatTopFade: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Rectangle().fill(ground).frame(height: 56)
+            // up behind the status bar too
+            Rectangle().fill(ground).frame(height: 56).background(ground, ignoresSafeAreaEdges: .top)
             LinearGradient(colors: [ground, ground.opacity(0)], startPoint: .top, endPoint: .bottom)
                 .frame(height: 24)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-        .ignoresSafeArea(edges: .top)
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

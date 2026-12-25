@@ -352,6 +352,7 @@ struct ThemeRoot: ViewModifier {
             RetroWindowTop(palette: palette)
             content
         }
+            .themedDefaults()
             .environment(\.themePalette, palette)
             .environment(\.mascotShadow, palette.mascotShadow)
             .environment(\.hdMascotsEnabled, prefs.hdMascots)
@@ -388,6 +389,7 @@ struct ThemeOverlayRoot: ViewModifier {
     func body(content: Content) -> some View {
         let palette = store.palette(deviceDark: scheme == .dark, botAccent: prefs.botAccent)
         return content
+            .themedDefaults()
             .environment(\.themePalette, palette)
             .environment(\.mascotShadow, palette.mascotShadow)
             .modifier(ThemeTint(palette: palette))
@@ -416,8 +418,8 @@ enum ThemeUIKit {
         nav.configureWithOpaqueBackground()
         nav.backgroundColor = background
         nav.shadowColor = palette.hairline.uiColor
-        nav.titleTextAttributes = [.foregroundColor: text]
-        nav.largeTitleTextAttributes = [.foregroundColor: text]
+        nav.titleTextAttributes = [.foregroundColor: text, .font: Theme.uiFont(17, .semibold, relativeTo: .headline)]
+        nav.largeTitleTextAttributes = [.foregroundColor: text, .font: Theme.uiFont(34, .bold, relativeTo: .largeTitle)]
         UINavigationBar.appearance().standardAppearance = nav
         UINavigationBar.appearance().scrollEdgeAppearance = nav
         UINavigationBar.appearance().compactAppearance = nav
@@ -432,12 +434,41 @@ enum ThemeUIKit {
         UISwitch.appearance().onTintColor = palette.switchColors.on.uiColor
         UITableView.appearance().backgroundColor = background
 
+        // The segmented picker: the skin's track, thumb and face.
+        let segmentFont = Theme.uiFont(13, .medium, relativeTo: .footnote)
+        // on a dark page the thumb is lighter than the track the system
+        // greys, or nothing but the words' ink says which one is on
+        let thumb = (palette.isDark ? palette.textPrimary.opacity(0.24).over(palette.card) : palette.card).uiColor
+        func dress(_ segments: UISegmentedControl) {
+            segments.backgroundColor = palette.inset.uiColor
+            segments.selectedSegmentTintColor = thumb
+            segments.setTitleTextAttributes([.foregroundColor: palette.textSecondary.uiColor, .font: segmentFont], for: .normal)
+            segments.setTitleTextAttributes([.foregroundColor: text, .font: segmentFont], for: .selected)
+        }
+        dress(UISegmentedControl.appearance())
+
+        // The proxies above only reach what is made from now on. The bars and
+        // pickers already on screen (a sheet open while the phone goes dark)
+        // kept the former skin.
+        func redress(_ view: UIView) {
+            if let bar = view as? UINavigationBar {
+                bar.standardAppearance = nav
+                bar.scrollEdgeAppearance = nav
+                bar.compactAppearance = nav
+            } else if let segments = view as? UISegmentedControl {
+                dress(segments)
+            } else {
+                view.subviews.forEach(redress)
+            }
+        }
+
         let tint: UIColor? = (palette.id == .black || palette.id == .dim) && palette.botAccent == nil ? nil : palette.accent.uiColor
         for scene in UIApplication.shared.connectedScenes {
             guard let windowScene = scene as? UIWindowScene else { continue }
             for window in windowScene.windows where ThemeUIKit.paints(window) {
                 window.tintColor = tint
                 window.backgroundColor = palette.desktop.uiColor
+                redress(window)
             }
         }
     }

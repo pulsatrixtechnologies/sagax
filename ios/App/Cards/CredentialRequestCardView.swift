@@ -40,7 +40,7 @@ struct CredentialRequestCardView: View {
 
     private var tint: Color { MausPalette.color(message.from?.color ?? chat.color) }
     private var requester: String { message.from?.name ?? chat.name }
-    private var label: String { visible(secret.label) ?? "API credential" }
+    private var label: String { visible(secret.label) ?? String(localized: "API credential") }
     private var accessibilityStatus: Text {
         if secret.provided == true {
             return secret.resumed == true
@@ -222,7 +222,7 @@ struct CredentialRequestCardView: View {
                             .accessibilityLabel(label)
                     } else {
                         Label(
-                            submitting ? "Encrypted and saving…" : "Encrypted and ready to retry",
+                            submitting ? String(localized: "Encrypted and saving…") : String(localized: "Encrypted and ready to retry"),
                             systemImage: "lock.fill"
                         )
                         .font(.system(size: 13))
@@ -241,8 +241,8 @@ struct CredentialRequestCardView: View {
                             Image(systemName: "lock.fill")
                             Text(
                                 submitting
-                                    ? "Saving securely…"
-                                    : preparedSubmission == nil ? "Save securely" : "Try again securely"
+                                    ? String(localized: "Saving securely…")
+                                    : preparedSubmission == nil ? String(localized: "Save securely") : String(localized: "Try again securely")
                             )
                         }
                         .font(.system(size: 14, weight: .semibold))

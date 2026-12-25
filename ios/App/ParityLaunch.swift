@@ -476,13 +476,13 @@ struct ParityScreenLauncher: ViewModifier {
                 }
                 presented = screen
             }
-            .sheet(isPresented: sheetBinding) {
+            .themedSheet(isPresented: sheetBinding) {
                 switch presented {
                 default:
                     EmptyView()
                 }
             }
-            .fullScreenCover(isPresented: coverBinding) {
+            .themedFullScreenCover(isPresented: coverBinding) {
                 if presented == .themeGallery {
                     ThemeGalleryView()
                 } else {
@@ -518,7 +518,7 @@ struct IPadParityLauncher: ViewModifier {
                 guard let screen = ParityLaunch.current?.iPadScreen, !screen.implemented else { return }
                 presented = screen
             }
-            .fullScreenCover(item: $presented) { screen in
+            .themedFullScreenCover(item: $presented) { screen in
                 IPadParityRoot(screen: screen)
             }
     }

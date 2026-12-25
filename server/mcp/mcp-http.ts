@@ -11,13 +11,15 @@ import { Readable } from "node:stream";
 
 import type { RemoteMcpSpec } from "../contracts.ts";
 import { isPublicDomainAddress } from "../custom-domain.ts";
-import { guardedFetch, pinnedFetch } from "../public-fetch.ts";
+import { guardedFetch, pinnedFetch, RedirectedAwayError } from "../public-fetch.ts";
 import { parseRetryAfter } from "../usage/rate-limit-retry.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { EventEnvelope, tooLargeText, type SkippedMessage } from "./oversize-message.ts";
 import { readHttpErrorDetail } from "./remote-error-detail.ts";
 
-export type McpHttpFailure = "network" | "status" | "protocol";
+/** `moved`: the server redirects its requests to another server; nothing was
+ * sent there and the message names that address. */
+export type McpHttpFailure = "network" | "status" | "protocol" | "moved";
 
 export class McpHttpError extends Error {
   readonly kind: McpHttpFailure;
@@ -469,6 +471,7 @@ export class RemoteMcpClient {
       response = await this.fetchImpl(url, { method: "POST", headers, body: JSON.stringify(frame), signal });
     } catch (error) {
       if (signal.aborted) throw error;
+      if (error instanceof RedirectedAwayError) throw new McpHttpError("moved", error.message);
       throw new McpHttpError("network", "request failed");
     }
     if (!response.ok) throw await refused(response, signal);
@@ -708,13 +711,14 @@ export function bypassesProxy(target: URL, noProxy: string): boolean {
 
 /** A fetch that sends plain http:// requests through `env`'s HTTP proxy
  * (http_proxy, then HTTP_PROXY) unless NO_PROXY or loopback exempts them;
- * everything else goes to `fallback`. Undefined when no HTTP proxy is set.
+ * everything else goes to `fallback`, by default the `guardedFetch` every
+ * other connection uses. Undefined when no HTTP proxy is set.
  *
  * A redirect that stays on the origin of its request (the usual 307 from
  * `/mcp` to `/mcp/`) is followed, as `guardedFetch` follows one, at most
  * `MAX_PROXY_REDIRECTS` times; one that leaves that origin comes back as it
  * arrived, and the caller's headers never go anywhere else. */
-export function plainHttpProxyFetch(env: Record<string, string | undefined>, fallback: typeof fetch = fetch): typeof fetch | undefined {
+export function plainHttpProxyFetch(env: Record<string, string | undefined>, fallback: typeof fetch = (input, init) => guardedFetch(input, init ?? {})): typeof fetch | undefined {
   const configured = env.http_proxy || env.HTTP_PROXY;
   if (!configured) return undefined;
   let proxy: URL;

@@ -969,7 +969,7 @@ describe("any change by anyone but the creator ends the access, whatever the fie
     expect(requests).toContain('        through: "bot",\n        ...(background ? { background } : {}),');
     // the person who answers a card signs every action, pause and resume included, with how their session wrote
     expect(requests.match(/\}, meta\);/g)?.length).toBeGreaterThanOrEqual(2);
-    expect(requests).toContain("args.actorPrincipalId, args.background === true, through, args.through);");
+    expect(requests).toContain("args.actorPrincipalId, args.background === true, through, args.through));");
     expect(requests).toContain("const meta = actorPrincipalId || through ? { ...(actorPrincipalId ? { actorPrincipalId } : {}), ...(through ? { through } : {}), ...(approval ? { approval } : {}), ...(outside ? { outside } : {}) } : undefined;");
     // nothing about the turn reaches the routine's origin: no record of whose sign-in started it, anywhere
     for (const path of ["routine-origin.ts", "routine-turn-submit.ts", "routine-requests.ts", "routines.ts", "../request-speaker.ts", "../engines/engine-access.ts", "../turns/start-turn-prepare-claim.ts", "../routes/bots-messages-send.ts"]) {
@@ -1321,17 +1321,19 @@ describe("the wiring this file copies", () => {
     const index = read("../index.ts");
     // command variables, for the person whose keys they are, and the turn each caller names
     expect(index).toContain("return confinedSecretUses.commandVariables(botId, threadId, principalId, turn);");
-    expect(index).toContain("commandVariablesFor: (botId, threadId, principalId, turn) => commandVariablesFor(botId, threadId, principalId, turn),");
-    expect(index).toContain("commandVariables: (botId, threadId, turn) => commandVariablesFor(botId, threadId, undefined, turn),");
+    const host = read("../internal-routes/host.ts");
+    expect(host).toContain("commandVariablesFor: (botId, threadId, principalId, turn) => commandVariablesFor(botId, threadId, principalId, turn),");
+    expect(host).toContain("commandVariables: (botId, threadId, turn) => commandVariablesFor(botId, threadId, undefined, turn),");
     expect(index).toContain("const vars = commandVariablesFor(botId, threadId, undefined, turn);");
     expect(read("../turns/start-turn-dispatch.ts")).toContain("...turnCommandEnvironment(state.instance, state.bot.id, state.threadId, state.dispatchClaimId),");
     // the browser's fills and purchases, for the person whose logins and cards they are
-    expect(index).toContain("fillBrowserCredentials: ({ principalId, botId, threadId, approvalMode, turn }) => fillResolverFor(");
-    expect(index).toContain("confined: () => confinedSecretUses.fillRefusal(threadId, principalId, turn)");
+    expect(host).toContain("fillBrowserCredentials: ({ principalId, botId, threadId, approvalMode, turn }) => fillResolverFor(");
+    expect(host).toContain("confined: () => confinedSecretUses.fillRefusal(threadId, principalId, turn)");
     // the reference add_mcp_server spends
-    expect(index).toContain("redeemMcpBody: (body, botId, threadId, turn) => confinedSecretUses.redeemMcpBody(body, botId, threadId, turn) as never,");
+    expect(host).toContain("redeemMcpBody: (body, botId, threadId, turn) => confinedSecretUses.redeemMcpBody(body, botId, threadId, turn) as never,");
     // those three and no other, each through the neighbor module: every other use of the confinement is unchanged
-    expect(index.match(/confinedSecretUses\.(commandVariables|fillRefusal|redeemMcpBody)\(/g)).toHaveLength(3);
+    expect(index.match(/confinedSecretUses\.(commandVariables|fillRefusal|redeemMcpBody)\(/g)).toHaveLength(1);
+    expect(host.match(/confinedSecretUses\.(commandVariables|fillRefusal|redeemMcpBody)\(/g)).toHaveLength(2);
     expect(index).not.toContain("botmailConfined.secrets(");
     // a routine without the saved secrets says so on its run's own speaker, which its later turns keep
     expect(index).toContain('return { origin: "owner-routine", ...(principalId ? { principalId } : {}), ...withheldRunMark(routines, run) };');

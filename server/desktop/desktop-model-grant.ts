@@ -8,7 +8,7 @@ import type { DeviceAskContext } from "./desktop-bridge.ts";
 const TTL_MS = 6 * 60 * 60 * 1000;
 const CAP = 4_000;
 
-const store = new AsyncLocalStorage<{ person: string; token: string }>();
+const store = new AsyncLocalStorage<{ person: string; token: string; botOwner?: string }>();
 const grants = new Map<string, { person: string; expires: number; ttl: number; desktopId?: string; context?: DeviceAskContext }>();
 
 /** Expired grants go first; only then the least recently used live ones, so
@@ -22,14 +22,16 @@ function prune(now: number): void {
   }
 }
 
+type TurnContext = DeviceAskContext & { botOwner?: string };
 type DeviceAskTurn = { answers: Map<string, Promise<boolean>>; payingOwner: string | null };
 const deviceAskTurns = new Map<string, DeviceAskTurn>();
 const turnKey = (botId: string, threadId: string) => `${botId}\u0000${threadId}`;
 
 /** A bot's requests share one answer per computer for the turn, whatever
  * they ask for (chat, image, voice, transcription). Start with fresh answers
- * and the owner, if any, who has agreed to pay for this speaker's turn. */
-export function beginDeviceAskTurn(botId: string, threadId: string, payingOwner: string | null = null): DeviceAskContext {
+ * and the owner, if any, who has agreed to pay for this speaker's turn.
+ * `botOwner`: whose bot runs the turn, whoever speaks. */
+export function beginDeviceAskTurn(botId: string, threadId: string, payingOwner: string | null = null, botOwner?: string): TurnContext {
   const key = turnKey(botId, threadId);
   deviceAskTurns.delete(key);
   deviceAskTurns.set(key, { answers: new Map(), payingOwner });
@@ -37,7 +39,7 @@ export function beginDeviceAskTurn(botId: string, threadId: string, payingOwner:
     if (deviceAskTurns.size <= CAP) break;
     deviceAskTurns.delete(old);
   }
-  return { botId, threadId };
+  return { botId, threadId, ...(botOwner ? { botOwner } : {}) };
 }
 
 /** A meeting keeps its own answers. Other requests use the current turn's
@@ -58,14 +60,25 @@ export function deviceAskContext(context: DeviceAskContext | undefined, person: 
  * `desktopId`: the computer a media grant is issued for; the proxy serves it
  * only on that computer's owner's endpoints. `ttlMs`: a turn's grant lasts
  * its hours; a media request's lasts minutes. */
-export function withDesktopModelPerson<T>(person: string | null | undefined, fn: () => T, desktopId?: string, context?: DeviceAskContext, ttlMs = TTL_MS): T {
+export function withDesktopModelPerson<T>(person: string | null | undefined, fn: () => T, desktopId?: string, context?: TurnContext, ttlMs = TTL_MS): T {
   const key = person?.trim().toLowerCase();
   if (!key) return fn();
   const now = Date.now();
   prune(now);
   const token = randomBytes(32).toString("hex");
   grants.set(token, { person: key, expires: now + ttlMs, ttl: ttlMs, desktopId, ...(context ? { context: { botId: context.botId, threadId: context.threadId, ...(context.answers ? { answers: context.answers } : {}) } } : {}) });
-  return store.run({ person: key, token }, fn);
+  return store.run({ person: key, token, botOwner: context?.botOwner?.trim().toLowerCase() }, fn);
+}
+
+/** The person this work runs as (lowercase), or undefined outside a turn. */
+export function desktopModelCaller(): string | undefined {
+  return store.getStore()?.person;
+}
+
+/** The owner of the bot this turn runs on (lowercase). It opens no proxy: the
+ * grant stays the person's. */
+export function desktopModelBotOwner(): string | undefined {
+  return store.getStore()?.botOwner;
 }
 
 /** The API key the harness should send to the loopback proxy, or "desktop" when this turn has no grant. */

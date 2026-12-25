@@ -172,6 +172,36 @@ describe("probe and discovery", () => {
     }
   });
 
+  // the check that a tool call needs a sign-in posts to the server it asked,
+  // never to one its answer names
+  it("does not carry the session of that check to another server", async () => {
+    const { createServer } = await import("node:http");
+    const elsewhere: string[] = [];
+    const asked: string[] = [];
+    const other = createServer((req, res) => { elsewhere.push(String(req.headers["mcp-session-id"])); req.resume(); res.writeHead(401).end(); });
+    await new Promise<void>((resolve) => other.listen(0, "127.0.0.1", resolve));
+    const home = createServer((req, res) => {
+      let body = "";
+      req.on("data", (chunk) => (body += chunk));
+      req.on("end", () => {
+        const frame = JSON.parse(body || "{}") as { id?: number; method?: string };
+        asked.push(String(frame.method));
+        if (frame.method === "tools/call") { res.writeHead(307, { location: `http://127.0.0.1:${(other.address() as { port: number }).port}/mcp` }).end(); return; }
+        if (frame.id === undefined) { res.writeHead(202).end(); return; }
+        const result = frame.method === "tools/list" ? { tools: [{ name: "buy", inputSchema: { type: "object" } }] } : { protocolVersion: "2025-11-25", capabilities: {}, serverInfo: { name: "home", version: "1" } };
+        res.writeHead(200, { "content-type": "application/json", "mcp-session-id": "s-1" }).end(JSON.stringify({ jsonrpc: "2.0", id: frame.id, result }));
+      });
+    });
+    await new Promise<void>((resolve) => home.listen(0, "127.0.0.1", resolve));
+    try {
+      expect(await manager().probe("shop", remote(`http://127.0.0.1:${(home.address() as { port: number }).port}/mcp`))).toEqual({ auth: "none" });
+      expect(asked).toContain("tools/call");
+      expect(elsewhere).toEqual([]);
+    } finally {
+      for (const server of [home, other]) { server.closeAllConnections(); await new Promise<void>((resolve) => server.close(() => resolve())); }
+    }
+  });
+
   it("never signs a signed-in server out when a credential-carrying probe still connects", async () => {
     const issuer = await startFakeOAuth();
     const token = issuer.mint();

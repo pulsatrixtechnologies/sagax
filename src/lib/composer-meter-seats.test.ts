@@ -283,7 +283,10 @@ describe("a button that is not one of the two never changes what is seen of them
         }
       }
     }
-    expect(compared).toBeGreaterThan(300_000);
+    // #10518 B: a context never placed, hidden with the plan out of the bar,
+    // comes back by the model, so saved bars that once differed now agree and
+    // the sweep holds a few thousandths fewer states
+    expect(compared).toBeGreaterThan(295_000);
     expect(changed.slice(0, 5)).toEqual([]);
   }, 180_000);
 
@@ -335,6 +338,16 @@ describe("what this app writes says it knows the context (shared/ui-layout.ts)",
     setUiLayout(withBar(zone({ order: ["context", "plus", "model", "usage", "voice"], left: 2 })));
     setUiLayout(withBar(zone()));
     expect([line(bar(getUiLayout())), bar(getUiLayout()).contextKept]).toEqual(["plus | model usage voice", null]);
+  });
+
+  it("a reset clears a placed context even from a copy that predates it, and an older save keeps it (#10518 C)", () => {
+    const stored = serializeUiLayout(withBar(zone({ order: ["plus", "context", "model", "usage", "voice"], left: 1, contextKept: true })));
+    const prePlacement = serializeUiLayout(withBar(zone()));
+    for (const reset of [resetZone(withBar(zone()), "composerBar"), resetLayoutDraft(withBar(zone()))]) {
+      expect(bar(parseUiLayout(mergeUiLayout(stored, serializeUiLayout(reset)))).order).not.toContain("context");
+    }
+    // an older app's save, unmarked, still keeps the place
+    expect(bar(parseUiLayout(mergeUiLayout(stored, prePlacement))).order).toContain("context");
   });
 });
 

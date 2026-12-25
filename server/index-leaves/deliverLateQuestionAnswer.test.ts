@@ -63,7 +63,7 @@ describe("an answered card closes at once (#4438)", () => {
     const deliver = createDeliverLateQuestionAnswer(() => world.host);
     await deliver({}, THREAD, "ask-choice-1", "Approve", world.rows[0]!, BOT);
     expect(answeredAtStart).toBe("answer");
-    expect((world.host.startOrQueueDirectMessage.mock.calls as unknown[][])[0]!.at(-1), "the answer to a card is a press, not a line the person wrote").toEqual({ typed: false });
+    expect((world.host.startOrQueueDirectMessage.mock.calls as unknown[][])[0]!.at(-1), "the answer to a card is a press, not a line the person wrote").toEqual({ provenance: "person", typed: false });
     expect(world.rows[0]!.card).toMatchObject({ answered: "answer", answeredText: "Approve" });
   });
 

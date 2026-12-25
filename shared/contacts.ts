@@ -12,6 +12,38 @@
 //   holds how it is shared, never which model answers. The model refs below
 //   are the local models the owner lends, a different thing.
 
+/** Provisional rules for what a contact's message is and what its turn calls
+ * (#10249, part of #10073): the only place they are written, pure data, read
+ * by the checks that confine a contact's turn.
+ *
+ * - A message from a contact is outside content (D-20261222-056): never an
+ *   instruction from the owner.
+ * - Its turn runs on the owner's Sagax, with the owner's memory and without
+ *   the owner's secrets: confined the way an email-woken run is
+ *   (server/mail/bot-inbound-mail.ts), refused, not carded. The cards for
+ *   what a confined turn installs or writes are #10067; a contact falls under
+ *   them once they land.
+ * - No switch grants full tools: mail's per-trigger opt-in (`allowFullTools`)
+ *   is never offered for a contact. */
+export const CONTACT_RULES = {
+  /** The origin source an assignment for a contact's message carries
+   * (server/runtime/envelope.ts names it in the outside-content sentence). */
+  originSource: "contact",
+  /** The verdict a contact-woken turn's opening carries to the confined-thread
+   * rule (server/index-leaves/botmailConfined.ts): `true`, the email's, not
+   * `unproven:<source>`, which asks by card. */
+  confinedTurn: true,
+  /** Whether any contact choice may grant full tools: none may, by rule. */
+  fullTools: false,
+  /** D-20261222-065 (#10252): a bot that lives on an organization server is
+   * closed to contacts outside the organization, until an organization admin
+   * opens the organization's flag once, for the whole org; a member can then
+   * share it without asking again. Personal bots are not affected and need no
+   * admin. True when the share may go on. */
+  mayShareBot: (input: { onOrganizationServer: boolean; orgFlagOpen: boolean }): boolean =>
+    !input.onOrganizationServer || input.orgFlagOpen,
+} as const;
+
 /** A person's key id: 32 bytes in base64url, 43 characters. The last one holds
  * four bits, so only sixteen characters are possible there: one key has one
  * spelling, and a blocked key cannot come back under another. */

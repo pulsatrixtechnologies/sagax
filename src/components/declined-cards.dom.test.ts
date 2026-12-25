@@ -59,12 +59,30 @@ it("gives a meeting card its buttons back when the server refuses the answer", a
   expect(rawDispatch.mock.calls.map((call) => call[0])).toContainEqual({ type: "decideFailed", threadId: "t", requestId: "req-meet", settle: { answered: undefined }, resumes: true });
 });
 
+// #10545: a proposal's answer that the server did not take gives the card its
+// buttons back, the same way a request card does (#10169).
+it("gives a refused proposal its buttons back", async () => {
+  api.mockRejectedValue(new ApiError("Server error.", 500, {}));
+  const card = { proactiveProposal: { id: "prop-1" }, options: ["Yes", "No"] };
+  const row = { id: "m-p", role: "bot", kind: "options", at: 1, card };
+  const bot = { id: "b", threadId: "t", messages: [row] };
+  const rawDispatch = vi.fn();
+  const showError = vi.fn();
+  dispatchSendEffects({ type: "answerCard", botId: "b", threadId: "t", messageId: "m-p", answer: "Yes" }, {
+    rawDispatch, showError, stateRef: { current: { bots: [bot], groups: [] } },
+    cardTarget: () => ({ host: bot, card, inRoom: false }),
+    waitForExecutionSettings: async () => {}, executionBotsBeforeAction: [],
+  } as unknown as DispatchEnv);
+  await expect.poll(() => showError).toHaveBeenCalled();
+  expect(rawDispatch.mock.calls.map((call) => call[0])).toContainEqual({ type: "messagePatched", threadId: "t", message: { ...row, card: { ...card, answered: undefined, answeredText: undefined } } });
+});
+
 describe("in French", () => {
   beforeEach(async () => { await loadLocale("fr"); });
   afterEach(async () => { await loadLocale("en"); });
 
   it("reads the server's refusals by their code", () => {
-    for (const code of ["meetings_disabled", "phone_calls_unavailable", "proposal_gone", "remote_session_not_open", "vault_unavailable", "widget_gone"]) {
+    for (const code of ["meetings_disabled", "phone_calls_unavailable", "proposal_gone", "remote_session_not_open", "vault_unavailable", "vault_answered", "vault_gone", "widget_gone"]) {
       expect(serverErrorMessage({ code, error: "English words" })).toMatch(/[a-zé]/);
       expect(serverErrorMessage({ code, error: "English words" })).not.toBe("English words");
     }

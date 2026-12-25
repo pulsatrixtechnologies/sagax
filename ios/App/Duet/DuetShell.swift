@@ -66,6 +66,9 @@ struct DuetShell: View {
             }
             chat
                 .accessibilityHidden(drawer.progress > 0.5)
+                // the move is not known to the layout (`DuetSlide`): to a finger
+                // the conversation would still lie over the drawer
+                .allowsHitTesting(drawer.progress == 0)
                 .modifier(DuetSlide(progress: drawer.progress, insets: insets))
                 .overlay {
                     if drawer.progress > 0 {

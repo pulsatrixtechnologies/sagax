@@ -944,7 +944,10 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   redirect inside their own address (the usual 307 from `/mcp` to `/mcp/`) comes
   back as this mount's loopback path, and this server's own client follows it:
   `guardedFetch` asks a redirect that stays on the origin of its first request
-  the way that request was asked, and checks and pins every other. So the posts
+  the way that request was asked, and checks and pins every other, which is a
+  plain read: no configured header, session or body goes with it, and a request
+  that is not a read stops there with a sentence naming the address
+  (`RedirectedAwayError`). So the posts
   that follow a Streamable HTTP
   server or an SSE one keep a token and reach the path their server named, at the
   address their server named. The sign-in of one of their servers

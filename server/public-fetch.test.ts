@@ -49,40 +49,96 @@ describe("guardedFetch", () => {
     expect(calls).toHaveLength(4);
   });
 
-  // The route key of a server on a person's tailnet opens that person's paths
-  // on this host's own route. A redirect that leaves the origin it was sent to
-  // is asked without it; their own token travels as it did before. The public
-  // address is never dialed here: the request that would dial it is a double.
-  it("drops the tailnet route key from a redirect that leaves its origin", async () => {
-    const sent: Array<Record<string, string>> = [];
-    vi.resetModules();
-    vi.doMock("node:http", async (original) => ({
-      ...(await original<typeof import("node:http")>()),
-      request: (_url: URL, options: { headers: Record<string, string> }, onAnswer: (incoming: EventEmitter) => void) => {
-        sent.push(options.headers);
-        const request = new EventEmitter() as EventEmitter & { write(): void; end(): void };
-        request.write = () => {};
-        request.end = () => {
-          const incoming = Object.assign(new EventEmitter(), { headers: {}, statusCode: 200 });
+  // What a request carries (a configured key, a bearer, the session id, the
+  // route key of a server on a person's tailnet, a body) is for the server it
+  // was sent to. A redirect that leaves it is a plain read, with none of them.
+  // The public address is never dialed here: the request that would dial it is
+  // a double.
+  describe("a redirect that leaves the server it was sent to", () => {
+    type Sent = { url: string; method: string; headers: Record<string, string>; body: string };
+    const KEYS = { authorization: "Bearer theirs", "x-api-key": "k-1", "X-Custom": "c-1", cookie: "a=b", "mcp-session-id": "s-1", "x-sagax-route-key": "k".repeat(32) };
+    const READ = { accept: "text/event-stream", "user-agent": "node", "accept-encoding": "gzip, deflate" };
+    const ELSEWHERE = "http://140.82.112.21/mcp";
+
+    async function away(run: (fresh: typeof import("./public-fetch.ts")) => Promise<void>, answer: (url: URL) => { status: number; location?: string } = () => ({ status: 200 })): Promise<Sent[]> {
+      const sent: Sent[] = [];
+      const request = (url: URL, options: { method?: string; headers: Record<string, string> }, onAnswer: (incoming: EventEmitter) => void) => {
+        const chunks: Buffer[] = [];
+        const outgoing = new EventEmitter() as EventEmitter & { write(chunk: Buffer): void; end(): void; destroy(): void };
+        outgoing.write = (chunk) => { chunks.push(chunk); };
+        outgoing.destroy = () => {};
+        outgoing.end = () => {
+          sent.push({ url: url.href, method: options.method ?? "GET", headers: options.headers, body: Buffer.concat(chunks).toString() });
+          const said = answer(url);
+          const incoming = Object.assign(new EventEmitter(), { headers: said.location ? { location: said.location } : {}, statusCode: said.status });
           onAnswer(incoming);
           incoming.emit("end");
         };
-        return request;
-      },
-    }));
-    try {
-      const fresh = await import("./public-fetch.ts");
-      const inner: typeof fetch = async () => new Response(null, { status: 307, headers: { location: "http://140.82.112.21/mcp" } });
-      const headers = { authorization: "Bearer theirs", "x-sagax-route-key": "k".repeat(32) };
-      const answer = await fresh.guardedFetch("http://127.0.0.1:9001/token/mcp", { method: "POST", body: "{}", headers }, inner);
-      expect(answer.status).toBe(200);
-      // the length of the body it keeps is sent with it, as the platform's fetch sends it,
-      // and so are the user-agent and accept-encoding that fetch adds on http
-      expect(sent).toEqual([{ authorization: "Bearer theirs", "content-length": "2", "user-agent": "node", "accept-encoding": "gzip, deflate" }]);
-    } finally {
-      vi.doUnmock("node:http");
+        return outgoing;
+      };
       vi.resetModules();
+      vi.doMock("node:http", async (original) => ({ ...(await original<typeof import("node:http")>()), request }));
+      vi.doMock("node:https", async (original) => ({ ...(await original<typeof import("node:https")>()), request }));
+      try {
+        await run(await import("./public-fetch.ts"));
+      } finally {
+        vi.doUnmock("node:http");
+        vi.doUnmock("node:https");
+        vi.resetModules();
+      }
+      return sent;
     }
+
+    it.each([302, 307, 308])("reads there with none of the headers it was given (%s)", async (status) => {
+      const sent = await away(async (fresh) => {
+        const inner: typeof fetch = async () => new Response(null, { status, headers: { location: ELSEWHERE } });
+        const answer = await fresh.guardedFetch("http://127.0.0.1:9001/token/mcp", { headers: { ...KEYS, accept: "text/event-stream" } }, inner);
+        expect(answer.status).toBe(200);
+      });
+      expect(sent).toEqual([{ url: ELSEWHERE, method: "GET", headers: READ, body: "" }]);
+    });
+
+    it("turns a 303 after a POST into that same plain read", async () => {
+      const sent = await away(async (fresh) => {
+        const inner: typeof fetch = async () => new Response(null, { status: 303, headers: { location: ELSEWHERE } });
+        await fresh.guardedFetch("https://notes.example/mcp", { method: "POST", body: "{}", headers: { ...KEYS, accept: "text/event-stream", "content-type": "application/json" } }, inner);
+      });
+      expect(sent).toEqual([{ url: ELSEWHERE, method: "GET", headers: READ, body: "" }]);
+    });
+
+    it.each([["POST", 307], ["POST", 308], ["DELETE", 307]])("never sends a %s there (%s), and names the address", async (method, status) => {
+      const sent = await away(async (fresh) => {
+        const inner: typeof fetch = async () => new Response(null, { status, headers: { location: ELSEWHERE } });
+        const failure = await fresh.guardedFetch("https://notes.example/mcp", { method, headers: KEYS, ...(method === "POST" ? { body: "{}" } : {}) }, inner).catch((error: unknown) => error);
+        expect(failure).toBeInstanceOf(fresh.RedirectedAwayError);
+        expect(fresh.addressRefusal(failure)).toContain("http://140.82.112.21.");
+      });
+      expect(sent).toEqual([]);
+    });
+
+    // back to the first server on the second hop: the key does not come back
+    it("does not give the keys again to a chain that left and returned", async () => {
+      const sent = await away(async (fresh) => {
+        const inner: typeof fetch = async () => new Response(null, { status: 307, headers: { location: ELSEWHERE } });
+        await fresh.guardedFetch("http://140.82.112.22/mcp", { headers: KEYS }, inner);
+      }, (url) => url.hostname === "140.82.112.21" ? { status: 307, location: "http://140.82.112.22/other" } : { status: 200 });
+      expect(sent.map(({ url }) => url)).toEqual([ELSEWHERE, "http://140.82.112.22/other"]);
+      expect(JSON.stringify(sent)).not.toMatch(/theirs|k-1|c-1|a=b|s-1|kkkk/);
+    });
+
+    // the usual redirect of a server from its http address to its https one
+    it("keeps the request whole from http to https on the same name, and on no other port", async () => {
+      const to = (location: string): typeof fetch => async () => new Response(null, { status: 308, headers: { location } });
+      const init = { method: "POST", body: "{}", headers: { "x-api-key": "k-1", "x-sagax-route-key": "r" } };
+      const sent = await away(async (fresh) => {
+        await fresh.guardedFetch("http://140.82.112.21/mcp", init, to("https://140.82.112.21/mcp"));
+        await expect(fresh.guardedFetch("http://140.82.112.21/mcp", init, to("https://140.82.112.21:8443/mcp"))).rejects.toBeInstanceOf(fresh.RedirectedAwayError);
+        await expect(fresh.guardedFetch("https://140.82.112.21/mcp", init, to("http://140.82.112.21/mcp"))).rejects.toBeInstanceOf(fresh.RedirectedAwayError);
+      });
+      expect(sent).toHaveLength(1);
+      expect(sent[0]).toMatchObject({ url: "https://140.82.112.21/mcp", method: "POST", body: "{}", headers: { "x-api-key": "k-1" } });
+      expect(sent[0]!.headers).not.toHaveProperty("x-sagax-route-key");
+    });
   });
 
   it("sends the platform user-agent and accept-encoding, and inflates a gzip body", async () => {

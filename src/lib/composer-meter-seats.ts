@@ -21,6 +21,7 @@
 // holds (`ringPins.contextByModel`).
 import type { InterfaceLayout } from "./interface-layout";
 import type { RingPins, UiLayoutV1, ZoneLayout } from "./ui-layout/types";
+import { usagePillInBar } from "./usage-pill-preferences";
 
 type Meter = InterfaceLayout["composer"]["meter"];
 
@@ -173,13 +174,21 @@ function ringEdit(saved: ZoneLayout, meter: Meter, id: string, bar: ZoneLayout):
   }
   // the context by the model is not where a layout with one ring has it
   const byModel = !placed(saved);
-  const next = byModel && meter === "two" ? planFrom(seatedZone(saved, "one"), bar) : bar;
+  let next = byModel && meter === "two" ? planFrom(seatedZone(saved, "one"), bar) : bar;
+  // out of the bar the one ring stands for both, as the view draws it
+  // (meterSeats reads what the layout draws): only there does the plan take
+  // the context along, and only there does a context never placed come back
+  // by the model when the plan is hidden (#10518 A, B). Elsewhere, and with
+  // the plan switched off, the context keeps the seat it had.
+  const foldedOut = meter === "one" && usagePillInBar.get() === "on"
+    && meterSeats(sidesOf(seatedZone(saved, meter)), saved.ringPins).paired;
+  if (byModel && next.hidden.includes("usage") && outOfBar(saved) && foldedOut) next = contextByModel(withoutContext(next));
   // what seating added goes again while the order reads the same without it,
   // and while the two stand together out of the bar: never placed, the
   // context goes on with the plan there
   const bare = withoutContext(next);
   const unnoted = { ...bare, ringPins: null };
-  const along = seen.joined && outOfBar(saved) && outOfBar(next);
+  const along = seen.joined && outOfBar(saved) && outOfBar(next) && foldedOut;
   if (byModel && (along || (same(seatedZone(unnoted, "one"), next) && (meter === "one" || same(seatedZone(unnoted, meter), bar))))) {
     return pinned(bare, { contextUnder: seen.contextUnder, contextByModel: false });
   }

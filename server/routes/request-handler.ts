@@ -2,6 +2,7 @@ import type { IncomingHttpHeaders, IncomingMessage, ServerResponse } from "node:
 import { appUpdateRefusal } from "../app-update-gate.ts";
 import type { RequestAuth } from "../auth/request-auth.ts";
 import { json } from "../harness/http.ts";
+import { actSource, serveWork } from "../messages/work-source.ts";
 import { parseRequest } from "../request/parse-request.ts";
 import { answerRequestError } from "../request/request-error.ts";
 
@@ -58,6 +59,7 @@ export function createRequestHandler<Scopes>({
       noteRequestLanguage(req.headers, auth);
       // Set for every request, so a kept-alive connection never inherits one.
       enterRequestScopes(state.scopes ?? emptyScopes());
+      serveWork(actSource(req.headers), res);
       if (await runRoutes(req, res, url, path, method, auth)) return;
       if (await runInternal(req, res, url, path, method, auth)) return;
       json(res, 404, { error: `no route: ${method} ${path}` });

@@ -11,20 +11,17 @@
 // composer or, outside chat, in the card itself. A set of questions
 // gets one tab each and a single send. Once
 // answered the card stays, showing what was chosen.
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Check } from "lucide-react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { api, type Bot, type Message, type OptionCardData } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
-import { whenLabel } from "@/lib/schedule-label";
 import { pageTargetKeys } from "@/lib/page-target-copy";
 import { canonicalPageTargetId } from "../../shared/page-targets";
 import {
   answerWithoutPreamble,
   formatQuestionAnswers,
   isFormCard,
-  MAX_CUSTOM_ANSWER,
   QUESTION_TITLE_MAX,
   questionAnswersByQuestion,
   type AskQuestion,
@@ -32,11 +29,11 @@ import {
 import { otherChoiceIndex } from "../../shared/other-choice";
 import { answerWithoutNote } from "../../shared/options-card";
 import { ROUTINE_PROBLEM_KEY_PREFIX, serverCardKind } from "../../shared/fix-card-keys";
-import { ASK_SMALL_PILL, returnFocusToComposer } from "./AskCard";
+import { returnFocusToComposer } from "./AskCard";
 import { composerForCard, focusDraftEnd } from "@/lib/composer-focus";
 import { setQuestionOtherTaker } from "@/lib/question-other-take";
+import { forgetClosedQuestionDraft, forgetQuestionDraft, keepQuestionDraft, readQuestionDraft } from "@/lib/question-drafts";
 import { TechnicalDetails } from "./ApprovalParts";
-import { AskFactsTable } from "./AskFactsTable";
 import { CardMarkdown, cardDraftId } from "./CardMarkdown";
 import { CardRecordWords } from "./CardRecordText";
 import { ExpandableText } from "./ExpandableText";
@@ -45,14 +42,12 @@ import {
   picksInAnswer,
   QuestionSheet,
   SheetChoices,
-  SheetField,
   SheetNote,
-  SheetSend,
   sheetIndexForKey,
   sheetKey,
-  sheetKeyHandler,
   type SheetChoice,
 } from "./QuestionSheet";
+import { AnswerSheet, tabLabel } from "./QuestionCard.tsx-parts/AnswerSheet";
 
 /** Localize page-target options when the card carries pageTargetChoice (#2048). */
 function localizedPageTargetQuestions(questions: AskQuestion[], card: NonNullable<Message["card"]>): AskQuestion[] {
@@ -138,10 +133,6 @@ function applyOtherAnswer(
   return { drafts: next, send: false, next: following };
 }
 
-/** The tab label: the model's own header, or a number when it gave none. */
-function tabLabel(question: AskQuestion, index: number): string {
-  return question.header ?? t("question.tab.numbered", { index: index + 1 });
-}
 
 /** The key that picks option `index`: A, B, C… Shown on the row and
  * pressed on the keyboard. Latin in every locale, since it is a key. */
@@ -208,6 +199,38 @@ type QuestionCardProps = {
   onCollapse?: () => void;
 };
 
+/** #10167: the answers being chosen, kept per request so they come back with
+ * their card, and forgotten once it takes no answer. */
+function useKeptDrafts(threadId: string, card: Message["card"], form: boolean) {
+  const draftKey = card?.requestId ? `${threadId}:${card.requestId}` : undefined;
+  const [kept] = useState(() => readQuestionDraft<Draft>(draftKey));
+  const [drafts, setDrafts] = useState<Record<number, Draft>>(() => (form ? {} : kept?.drafts ?? {}));
+  const [active, setActive] = useState(() => (form ? 0 : kept?.at ?? 0));
+  useEffect(() => {
+    if (!form && Object.keys(drafts).length) keepQuestionDraft(draftKey, { drafts, at: active });
+  }, [form, draftKey, drafts, active]);
+  // closed while this page was away: the card drawn from history says so
+  useEffect(() => {
+    forgetClosedQuestionDraft(threadId, card);
+  }, [threadId, card]);
+  return { draftKey, kept, drafts, setDrafts, active, setActive };
+}
+
+/** The card's own field for an answer in words. What will be sent is on screen
+ * (#10167): words kept from before a reload or a refused send, or sent from the
+ * composer to a set, show in their field with the row marked. Only a field the
+ * person opened takes the focus, never one that came back. */
+function useOwnField(sheet: RefObject<HTMLDivElement | null>, index: number, question: AskQuestion | undefined, draft: Draft | undefined) {
+  const [opened, setOpened] = useState<Record<number, "field" | "composer" | false>>({});
+  const openedField = opened[index] === "field";
+  const holdsWords = Boolean(question?.options.length && draft?.other && draft.custom.trim());
+  useLayoutEffect(() => {
+    if (openedField) sheet.current?.querySelector<HTMLTextAreaElement>("[data-question-field]")?.focus();
+  }, [sheet, index, openedField]);
+  return { opened, setOpened, localField: openedField || holdsWords };
+}
+
+
 // A new request on the same message starts with fresh drafts and focus ownership.
 export function QuestionCard(props: QuestionCardProps) {
   return <CardRecordWords copies={props.message.card?.recordTexts}><QuestionBody key={JSON.stringify([props.threadId, props.message.card?.requestId])} {...props} /></CardRecordWords>;
@@ -235,28 +258,24 @@ function QuestionBody({
     () => localizedPageTargetQuestions(card?.questionRequest?.questions ?? [], card ?? { title: "", subtitle: "", options: [] }),
     [card],
   );
-  const [drafts, setDrafts] = useState<Record<number, Draft>>({});
-  const [active, setActive] = useState(0);
-  const [opened, setOpened] = useState<Record<number, "field" | "composer" | false>>({});
+  const form = isFormCard(questions);
+  const { draftKey, kept, drafts, setDrafts, active, setActive } = useKeptDrafts(threadId, card, form);
   const [hasComposer, setHasComposer] = useState(false);
   // The server settles the card, but only after a round trip. Holding the
   // sent answer here closes the window where the buttons are still live.
   const [sent, setSent] = useState<string | null>(null);
   // the last answer did not reach the bot: said on the card until the next try
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState(() => kept?.failed === true);
   /** #3471: skipped here, before the server's patch lands */
   const [skippedHere, setSkippedHere] = useState(false);
   /** #2048: remember this publish target as the bot's default. */
   const [rememberTarget, setRememberTarget] = useState(false);
   const sheet = useRef<HTMLDivElement>(null);
   const currentIndex = Math.min(active, questions.length - 1);
-  const localField = opened[currentIndex] === "field";
+  const { opened, setOpened, localField } = useOwnField(sheet, currentIndex, questions[currentIndex], drafts[currentIndex]);
   useLayoutEffect(() => {
     setHasComposer(Boolean(composerForCard(sheet.current)));
   });
-  useLayoutEffect(() => {
-    if (localField) sheet.current?.querySelector<HTMLTextAreaElement>("[data-question-field]")?.focus();
-  }, [currentIndex, localField]);
   const cancel = useRef<(() => void) | undefined>(undefined);
   const returnFocus = () => {
     cancel.current?.();
@@ -296,6 +315,7 @@ function QuestionBody({
         draftId={draftId}
         facts={card.facts}
         questions={questions}
+        draftKey={draftKey}
         settled={settled}
         answer={answer}
         closed={closed}
@@ -397,6 +417,8 @@ function QuestionBody({
   // Typing an answer of their own replaces a single pick: the field is the
   // answer now. A multi-select keeps its picks beside the typed one.
   const type = (value: string) => {
+    // the field being typed in stays open, emptied or not
+    if (current.options.length) setOpened((previous) => ({ ...previous, [currentIndex]: "field" }));
     update(currentIndex, {
       custom: value,
       other: value.trim().length > 0,
@@ -429,6 +451,7 @@ function QuestionBody({
     const answer = card.pageTargetChoice
       ? (answers[0]?.[0] ?? "").trim()
       : formatQuestionAnswers(questions, answers);
+    draftsRef.current = final;
     deliver(answer);
   }
   sendRef.current = send;
@@ -443,6 +466,11 @@ function QuestionBody({
     // The composer reads the card, not this component: settle it now so its
     // placeholder goes back to normal without waiting for the server.
     const requestId = card.requestId;
+    // #10167: the draft has gone to the bot; a send that does not get there
+    // puts it back, for the card that returns (the pinned card drew no card
+    // meanwhile, so nothing of the person's is left on screen to keep)
+    const sending = form ? readQuestionDraft<unknown>(draftKey) : { drafts: draftsRef.current, at: active };
+    forgetQuestionDraft(draftKey);
     dispatch({ type: "cardSettled", threadId, requestId, patch: { answered: "answer", answeredText: answer } });
     returnFocus();
     onAnswered?.(answer);
@@ -463,6 +491,7 @@ function QuestionBody({
       onError: (_message, settledElsewhere) => {
         setSent(null);
         if (settledElsewhere) return;
+        if (sending) keepQuestionDraft(draftKey, { ...sending, failed: true });
         dispatch({ type: "cardSettled", threadId, requestId, patch: { answered: undefined, answeredText: undefined } });
         setFailed(true); onAnswerFailed?.();
       },
@@ -497,120 +526,67 @@ function QuestionBody({
     // never text) has no free-text answer it could send
     ...(freeText && current.options.length && botOther < 0 ? [{ label: otherLabel, id: OTHER_ROW, muted: true, name: otherName }] : []),
   ];
-  const picked = opened[currentIndex] && current.options.length ? [...draft.picked, OTHER_ROW] : draft.picked;
+  const picked = (opened[currentIndex] || localField) && current.options.length ? [...draft.picked, OTHER_ROW] : draft.picked;
   // a send of its own only where one tap is not the answer: several picks,
   // several questions; a typed answer sends from its field
   const showSend = !oneTap && (multi || !single);
   // #3471: skipped without an answer, never denied; on the pinned card the
   // control sits on the pinned card's own top row
   const skip = !embedded && card.requestId ? skipCard : undefined;
+  // words in the field stay in view too, where one tap would answer otherwise
+  const pinnedFoot = embedded && !forOther && (showSend || (freeText && fieldOpen && typed));
 
   /** #3471: skipped without an answer, never denied. */
   function skipCard() {
     const requestId = card?.requestId;
     if (!requestId) return;
     setSkippedHere(true);
+    forgetQuestionDraft(draftKey);
     dispatch({ type: "skipCard", threadId, requestId });
     returnFocus();
   }
 
   return (
-    <QuestionSheet
-      ref={sheet}
-      ariaLabel={t("question.aria.card")}
+    <AnswerSheet
+      sheet={sheet}
+      embedded={embedded}
+      forOther={forOther}
+      skip={skip}
       title={title}
       meta={meta}
-      embedded={embedded}
-      onDismiss={forOther ? undefined : skip}
-      dismissLabel={t("waitingCard.skipAria")}
-      onKeyDown={forOther ? undefined : sheetKeyHandler(choices.length, (index) => choose(choices[index]!.id ?? choices[index]!.label))}
-    >
-      {card.questionRequest?.origin === "output" && (
-        <div className="-mt-1.5 mb-2 text-[12px] text-ink-secondary">{t("question.origin.badge")}</div>
-      )}
-      {askTo && (
-        <div className="-mt-1.5 mb-2 text-[12px] text-ink-secondary" data-ask-to="">{t("question.addressedTo", { name: askTo.name })}</div>
-      )}
-      {/* #4438: a bot's keyed card describes a state nothing re-checks
-          until the bot runs again: it says since when its facts were read */}
-      {factsAt !== undefined && (
-        <div className="-mt-1.5 mb-2 text-[12px] text-ink-tertiary" data-facts-as-of="">{t("question.factsAsOf", { time: whenLabel(factsAt) })}</div>
-      )}
-
-      {!single && (
-        <div role="tablist" aria-label={t("question.aria.tabs")} className="-mt-0.5 mb-2 flex flex-wrap items-center gap-1.5">
-          {questions.map((question, index) => (
-            <button
-              key={`${index}-${question.question}`}
-              type="button"
-              role="tab"
-              aria-selected={index === currentIndex}
-              onClick={() => setActive(index)}
-              className={cn(
-                ASK_SMALL_PILL,
-                index === currentIndex
-                  ? "bg-ink/[0.08] text-ink"
-                  : "text-ink-secondary hover:bg-ink/[0.07] hover:text-ink",
-              )}
-            >
-              {answered[index] && <Check size={14} className="text-success" />}
-              {tabLabel(question, index)}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <AskFactsTable facts={card.facts} />
-
-      {!questionIsTitle && (
-        <ExpandableText text={current.question} markdown draftId={draftId} className="mb-2 text-[13.5px] leading-relaxed text-ink" />
-      )}
-      {card.technicalDetails && <TechnicalDetails text={card.technicalDetails} />}
-      {multi && <div className="-mt-1 mb-2 text-[12px] text-ink-tertiary">{t("question.multiHint")}</div>}
-
-      {forOther ? (
-        <>
-          <SheetChoices draftId={draftId} choices={current.options} picked={[]} multi={multi} settled ariaLabel={current.question} onPick={() => {}} />
-          <div className="mt-2 px-1 text-[12.5px] leading-snug text-ink-secondary" data-ask-waiting-on="">{t("question.waitingOn", { name: askTo!.name })}</div>
-        </>
-      ) : (
-        <SheetChoices draftId={draftId} choices={choices} picked={picked} multi={multi} ariaLabel={current.question} onPick={choose} />
-      )}
-
-      {card.pageTargetChoice && !settled && (
-        <label className="mt-2 flex cursor-pointer items-center gap-2 px-1 text-[12.5px] text-ink-secondary">
-          <input
-            type="checkbox"
-            checked={rememberTarget}
-            onChange={(event) => setRememberTarget(event.target.checked)}
-            data-page-target-remember=""
-            className="size-3.5 rounded border-ink/20"
-          />
-          <span>{t("pageTarget.alwaysUse")}</span>
-        </label>
-      )}
-
-      {!forOther && freeText && fieldOpen && (
-        <SheetField
-          value={draft.custom}
-          maxLength={MAX_CUSTOM_ANSWER}
-          ariaLabel={current.options.length ? t("question.otherPlaceholder") : current.question}
-          placeholder={current.options.length ? t("question.otherPlaceholder") : t("question.answerPlaceholder")}
-          canSend={typed}
-          sendLabel={single ? t("question.submit") : complete ? t("question.submitAll") : t("question.next")}
-          onChange={type}
-          onSend={fieldSend}
-          className={cn(current.options.length > 0 && "mt-2")}
-          fieldId={message.id}
-        />
-      )}
-      {failed && (
-        <div role="alert" className="mt-2 text-[12.5px] leading-snug text-danger">{t("question.answerFailed")}</div>
-      )}
-      {!forOther && showSend && (
-        <SheetSend label={single ? t("question.submit") : t("question.submitAll")} disabled={!complete} onClick={submit} />
-      )}
-    </QuestionSheet>
+      choices={choices}
+      picked={picked}
+      choose={choose}
+      outputOrigin={card.questionRequest?.origin === "output"}
+      askTo={askTo}
+      factsAt={factsAt}
+      questions={questions}
+      currentIndex={currentIndex}
+      setActive={setActive}
+      answered={answered}
+      facts={card.facts}
+      questionIsTitle={questionIsTitle}
+      current={current}
+      draftId={draftId}
+      technical={card.technicalDetails}
+      multi={multi}
+      freeText={freeText}
+      fieldOpen={fieldOpen}
+      typed={typed}
+      pinnedFoot={pinnedFoot}
+      fieldValue={draft.custom}
+      type={type}
+      fieldSend={fieldSend}
+      fieldId={message.id}
+      failed={failed}
+      showSend={showSend}
+      complete={complete}
+      submit={submit}
+      showRemember={Boolean(card.pageTargetChoice)}
+      rememberTarget={rememberTarget}
+      setRememberTarget={setRememberTarget}
+      single={single}
+    />
   );
 }
 

@@ -93,14 +93,14 @@ const join = (prefix: string, name: string) => (prefix ? `${prefix}/${name}` : n
 const bridgeText = (answer: BridgeAnswer) => String(answer.content?.[0]?.text ?? "");
 
 /** The computer's refusal message when the answer is one, else undefined. */
-function bridgeRefusal(result: unknown): string | undefined {
+export function bridgeRefusal(result: unknown): string | undefined {
   const answer = result as BridgeAnswer;
   return answer?.isError === true ? bridgeText(answer) : undefined;
 }
 
 /** The JSON payload of one answer. A refusal (isError) is refused here, with
  * the computer's own words, naming what the copy was doing. */
-function payload(result: unknown, doing: string): Record<string, unknown> {
+export function payload(result: unknown, doing: string): Record<string, unknown> {
   const refused = bridgeRefusal(result);
   if (refused !== undefined) throw refusal(`${doing} on the computer was refused: ${refused}`);
   const answer = result as BridgeAnswer;
@@ -115,7 +115,7 @@ function payload(result: unknown, doing: string): Record<string, unknown> {
 /** Read one source file's content and hash. The computer's own per-read cap
  * (256 KiB, which the bridge cannot page) surfaces here as a refusal naming
  * the file. */
-async function readSource(opts: CopyOptions, path: string): Promise<{ sha256: string; content: string }> {
+export async function readSource(opts: Pick<CopyOptions, "request" | "from">, path: string): Promise<{ sha256: string; content: string }> {
   const read = payload(
     await opts.request({
       computer_id: opts.from.computer_id, action: "read_file", folder_id: opts.from.folder_id, path, encoding: "base64",
@@ -133,19 +133,24 @@ async function readSource(opts: CopyOptions, path: string): Promise<{ sha256: st
 /** Write one file to the destination under the source's hash and verify what
  * landed. An existing destination file is overwritten, never silently kept:
  * the overwrite carries the file's current hash, so one that changes while
- * the copy runs is refused by the computer itself. */
-async function writeVerified(opts: CopyOptions, path: string, content: string, sha256: string): Promise<CopiedFile> {
+ * the copy runs is refused by the computer itself.
+ *
+ * `expected` narrows that to what the caller saw: a hash overwrites that
+ * version only, null creates the file and never overwrites one. */
+export async function writeVerified(
+  opts: Pick<CopyOptions, "request" | "to">, path: string, content: string, sha256: string, expected?: string | null,
+): Promise<CopiedFile> {
   const base = { computer_id: opts.to.computer_id, action: "write_file" as const, folder_id: opts.to.folder_id, path, create_parents: true as const };
-  const first = await opts.request({ ...base, content, encoding: "base64" });
+  const first = await opts.request({ ...base, content, encoding: "base64", ...(expected ? { expected_sha256: expected } : {}) });
   const exists = bridgeRefusal(first);
   if (exists === undefined) {
     const written = payload(first, `Writing ${path}`);
     if (String(written.sha256 ?? "") !== sha256) {
       throw refusal(`Hash mismatch for ${path}: the copy landed as ${written.sha256}, not ${sha256}. The copy was refused.`);
     }
-    return { path, bytes: Number(written.bytes ?? Buffer.byteLength(content, "base64")), sha256 };
+    return { path, bytes: Number(written.bytes ?? Buffer.byteLength(content, "base64")), sha256, ...(expected ? { replaced: true } : {}) };
   }
-  if (!/EEXIST|exists/i.test(exists)) {
+  if (expected !== undefined || !/EEXIST|exists/i.test(exists)) {
     // The destination folder is read-only, protected, or the path is not a
     // file there: the computer's own words, naming the file.
     throw refusal(`Writing ${path} on the computer was refused: ${exists}`);

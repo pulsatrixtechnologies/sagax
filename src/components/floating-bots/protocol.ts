@@ -116,6 +116,8 @@ export interface FloatingTrayItem {
   canOpen: boolean;
   /** Confirmed only once its whole request was read: the row opens the chat instead of allowing. */
   review?: boolean;
+  /** Its detail is all that Allow covers: drawn whole, on as many lines as it takes. */
+  whole?: boolean;
 }
 
 /** The activity tray, while it is open. */

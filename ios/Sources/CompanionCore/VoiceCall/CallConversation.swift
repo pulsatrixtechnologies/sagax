@@ -248,7 +248,7 @@ public struct CallConversation: Sendable {
         if let asked = askedQuestion, question?.card?.requestId != asked.requestId { askedQuestion = nil }
         if let approval, let card = approval.card, let requestId = card.requestId, askedApproval?.requestId != requestId {
             let skill = card.skillRequest != nil
-            askedApproval = AskedApproval(requestId: requestId, skill: skill, review: card.reviewPrint != nil, submitted: false)
+            askedApproval = AskedApproval(requestId: requestId, skill: skill, review: card.reviewPrint != nil || card.wholeText != nil, submitted: false)
             spoken.insert(approval.id)
             let requester = approval.from?.name ?? botName
             let kind: CallPrompt.ApprovalKind = skill ? .skill : .command

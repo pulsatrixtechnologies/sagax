@@ -168,6 +168,53 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   task (`task.parallelOf.confined`), the result of a tool it left at work,
   the bot's own look into an email routine that keeps failing
   (`task.openedBy.confined`).
+- Whose words a line at the person's role is, is kept on the line
+  (`message.provenance`): `person`, a client of theirs sent it; `handed`, a bot
+  or this server wrote it for a request that was theirs; `unproven`, a text, a
+  call known by its number, or what a bot wrote for one, however many hand it
+  on. Every writer says it (`server/messages/written-by.ts`;
+  `scripts/testing/line-provenance.guard.test.mjs` fails on one that does not),
+  the turn that opens on the line settles it (`botmailConfined.opening`), and
+  `ownWords` alone reads it. What `act` writes in the person's name takes it
+  from the turn that asks (`botmailConfined.writes`, carried by the
+  `x-sagax-bot-act` header). A line written before this is read by its marks.
+- What a turn makes that acts later (a routine it makes or rewrites, a wait, a
+  webhook, a subscription, a queued line, a scheduled message, a calendar entry,
+  a parallel task, a room's goal) keeps where it comes from the same way, and gives it to what it
+  starts (`server/messages/work-source.ts`; `SAVED` in the guard above lists
+  them). A routine is the person's again once they save its instructions.
+- Their yes to a card that says it whole makes it their word, for that content:
+  the card of a routine (proposed, or made or rewritten by `act`), of a room's
+  goal or of a message posted in a room later (`yesMakesItTheirs`). Another
+  rewrite by an unproven turn asks again. A card that only lists what is sent,
+  that masks a secret or that holds a character nobody sees does not; what an
+  event carries into a run never does. Nor does a yes given where only the start
+  of the card is shown (a text, a call, their bot's list of cards) when it says
+  more than that (`shownOfCard`).
+- Such a card says how many characters its yes covers (`card.wholeText`), and an
+  answer given in an app says it showed them (`shown` in the body of
+  `/respond`): the card in the chat, the watch and the person's AI client have it
+  whole and always do. Without it the yes is taken once, as before the answer
+  said anything, and makes none of it their word: what it makes keeps its mark
+  and asks as it runs, and no "always" is kept from it (`cardNotRead`): so for
+  an app that does not say it. A
+  place that may show less offers Allow only when it draws all of it, and opens
+  the chat otherwise: the mascot's tray and the voice of a call (`readInChat`),
+  the phones' updates sheet, island, widgets and car (`readBeforeAnswer`). A new
+  one asks the same rule.
+- A press on what a turn drew that works from what came in from outside (an
+  event's run) is no one's word, whatever the button reads: the message keeps it
+  (`fromOutside`), shown in another conversation too (`pressesOutside` in
+  `server/index-leaves/botmailConfined.ts`). What the person types is theirs.
+- A line that also carries what came in from outside keeps the person's part
+  apart (`message.own`): a routine's instructions, beside what the event that
+  started it says. `personsText` is what a quote is looked for in. An event that
+  does not say which part is theirs has none (`enqueueWebhook`). What a bot wrote
+  in one run and reads again later (its report, its note on a goal, its problems,
+  what it does after a wait) is never theirs (`runPrompt`; `WRITTEN_BY_THE_BOT`
+  in the guard above).
+- The card of `act` says what will happen, for every route and screen command
+  (`actCard` in `server/approvals/aimed-answer.ts`).
 - A turn no gesture of the person started follows what set it off, and
   `botmailConfined.setOff({ threadId, runs, messages, confined })` is the one
   place that decides: the bot's wake on a failed run, the incident report to

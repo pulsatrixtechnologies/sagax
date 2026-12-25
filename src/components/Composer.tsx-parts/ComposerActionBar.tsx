@@ -24,6 +24,7 @@ import {
 import type { botCtaColors } from "@/lib/voice-cta";
 import type { ComposerBarItem } from "@/lib/composer-bar-layout";
 import { ComposerMovable, type ComposerCustomizeApi } from "./ComposerCustomize";
+import { usePlanSeat } from "../ComposerMeter";
 
 type CtaTone = ReturnType<typeof botCtaColors> | null;
 type DictationEngine = "native" | "xai" | null;
@@ -187,6 +188,8 @@ export function ComposerActionBar({
   customize?: ComposerCustomizeApi;
 }) {
   const customizing = Boolean(customize?.customizing);
+  // switched off with nothing to bring it back, the plan draws no seat (#10518 A)
+  const planSeat = usePlanSeat();
   const wrap = (id: ComposerBarItem, node: ReactNode) => {
     if (!node) return null;
     if (!customize) return node;
@@ -246,7 +249,7 @@ export function ComposerActionBar({
         ? wrap("research", <ComposerResearchChip research={research} customizing={Boolean(customize?.customizing)} />) : null;
       case "model": return wrap("model", modelChip);
       case "context": return wrap("context", context);
-      case "usage": return wrap("usage", plan);
+      case "usage": return wrap("usage", planSeat ? plan : null);
       case "voice":
         if (!voiceControl) return null;
         if (voiceIsLast) {

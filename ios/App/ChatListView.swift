@@ -372,7 +372,19 @@ struct ChatListView: View {
         )
         return DuetShell(
             drawer: duetDrawer,
-            chat: AnyView(DuetConversation(primary: primary, home: home)),
+            // in a hosting controller of its own (#5159): what the home hands a
+            // conversation is set on it here, the skin and the language inside
+            chat: AnyView(
+                DuetDetached(
+                    content: DuetConversation(primary: primary, home: home)
+                        .environmentObject(session)
+                        .environmentObject(threadActions)
+                        .environmentObject(sectionActions)
+                        .environmentObject(botActions)
+                        .environmentObject(selection)
+                )
+                .ignoresSafeArea()
+            ),
             menu: AnyView(duetDrawerContent(primary))
         )
         .overlay(alignment: .top) {

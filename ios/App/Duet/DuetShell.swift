@@ -76,6 +76,7 @@ struct DuetShell: View {
             }
             // the ground and its shadow are one plain shape: the conversation itself casts none
             DuetSlideLayer(progress: drawer.progress, insets: insets, front: false)
+            // the conversation fills the screen (`DuetDetached`): its outline is its own bounds
             chat
                 .accessibilityHidden(drawer.progress > 0.5)
                 .modifier(DuetSlide(progress: drawer.progress, insets: insets))
@@ -131,13 +132,15 @@ private struct DuetSlide: ViewModifier, Animatable {
 
     func body(content: Content) -> some View {
         let away = duetSpan(progress, 0, 0.35)
-        let slab = DuetSlab(radius: 55 * min(1, progress * 5), insets: insets, bleed: progress > 0 ? 0 : 200)
+        // the conversation is laid out over the whole screen, its ground and its
+        // dim inside the safe area: one outline, turned around one point
+        let slab = DuetSlab(radius: 55 * min(1, progress * 5), insets: EdgeInsets(), bleed: progress > 0 ? 0 : 200)
         content
             .blur(radius: 14 * away)
             .opacity(1 - 0.2 * Double(away))
             .clipShape(slab)
             // a move the layout does not see: the message bar keeps its place at the bottom
-            .modifier(DuetAside(progress: progress).ignoredByLayout())
+            .modifier(DuetAside(progress: progress, insets: insets).ignoredByLayout())
     }
 }
 
@@ -175,6 +178,9 @@ private struct DuetSlideLayer: View, Animatable {
 
 private struct DuetAside: GeometryEffect {
     var progress: CGFloat
+    /// The safe area a view laid out over the whole screen stands around: it
+    /// turns around the middle of that area, as the views laid out in it do.
+    var insets = EdgeInsets()
     var animatableData: CGFloat {
         get { progress }
         set { progress = newValue }
@@ -182,9 +188,10 @@ private struct DuetAside: GeometryEffect {
 
     func effectValue(size: CGSize) -> ProjectionTransform {
         let scale = 1 - 0.05 * progress
+        let middle = CGPoint(x: (size.width + insets.leading - insets.trailing) / 2, y: (size.height + insets.top - insets.bottom) / 2)
         return ProjectionTransform(CGAffineTransform(
             a: scale, b: 0, c: 0, d: scale,
-            tx: size.width * (1 - scale) / 2 + Duet.drawerWidth * progress, ty: size.height * (1 - scale) / 2))
+            tx: middle.x * (1 - scale) + Duet.drawerWidth * progress, ty: middle.y * (1 - scale)))
     }
 }
 
@@ -251,5 +258,51 @@ struct DuetConversation: View {
             .frame(maxWidth: .infinity)
             .background(palette.bg.color.ignoresSafeArea())
         }
+    }
+}
+
+/// Duet's first screen in a hosting controller of its own.
+///
+/// Drawn inside the home's tree, the conversation had every level of the home
+/// and of this shell between the window and one of its rows, and its first
+/// frame was laid out inside the first reading the navigation stack makes of
+/// its root: 13 nested updates more than a conversation pushed on that stack
+/// (#5159). A hosting controller lays its content out from its own view, as a
+/// pushed screen does, so a row stands no deeper here than there.
+///
+/// The environment does not cross a hosting controller. The caller sets the
+/// objects on `content`; the skin, the language and the scene's phase are
+/// read where this stands and set again inside.
+struct DuetDetached<Content: View>: UIViewControllerRepresentable {
+    let content: Content
+
+    func makeUIViewController(context: Context) -> UIHostingController<DuetDetachedRoot<Content>> {
+        let host = UIHostingController(rootView: DuetDetachedRoot(content: content, outside: context.environment))
+        host.view.backgroundColor = .clear
+        return host
+    }
+
+    func updateUIViewController(_ host: UIHostingController<DuetDetachedRoot<Content>>, context: Context) {
+        host.rootView = DuetDetachedRoot(content: content, outside: context.environment)
+    }
+
+    /// The place it is given, whole: its content is never measured from the
+    /// tree around it.
+    func sizeThatFits(_ proposal: ProposedViewSize, uiViewController: UIHostingController<DuetDetachedRoot<Content>>, context: Context) -> CGSize? {
+        proposal.replacingUnspecifiedDimensions()
+    }
+}
+
+struct DuetDetachedRoot<Content: View>: View {
+    let content: Content
+    let outside: EnvironmentValues
+
+    var body: some View {
+        content
+            .themeCarried(from: outside)
+            .environment(\.locale, outside.locale)
+            .environment(\.scenePhase, outside.scenePhase)
+            .environment(\.sidebarShowsThreads, outside.sidebarShowsThreads)
+            .duetReport("conversation")
     }
 }

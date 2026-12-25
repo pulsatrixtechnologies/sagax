@@ -80,5 +80,10 @@ blocks the composer. Advanced mode keeps inline rename on the greeting's name.
   `AskQuestionAnswer`'s, never copied.
 - An empty conversation opens with the bot speaking first (`DuetGreeting`); its
   lines send themselves as the person's message.
+- A call with the Primary Bot is a page (`DuetCallStage`), drawn from one
+  progress; a room keeps the call bar. The drawer lists the bot's threads for a
+  person who turned them on (`DuetTopics`).
+- Customize lists Duet's bars as two zones of the shared layout document
+  (`UILayout.Zone.duetHeader`, `.duetPlaces`); the other clients keep them.
 - Duet's face follows the person's text size (`SkinPalette.textScale`).
 - Tests: `ios/Tests/CompanionCoreTests/DuetLayoutTests.swift`.

@@ -116,7 +116,7 @@ struct DuetTopics: View {
                     Haptics.selection()
                     open(thread.threadId)
                 } label: {
-                    row(on ? "square.stack.3d.up.fill" : "bubble.left", Text(verbatim: thread.displayTitle),
+                    row(on ? "square.stack.3d.up.fill" : "bubble.left", Text(verbatim: thread.displayTitle == "New thread" ? String(localized: "New thread") : thread.displayTitle),
                         second: thread.busy == true ? Text("working") : Text(verbatim: RelativeStamp.separator(Date(timeIntervalSince1970: thread.createdAt / 1000))),
                         dot: thread.unread == true)
                         .background { if on { RoundedRectangle(cornerRadius: 20, style: .continuous).fill(palette.textPrimary.color.opacity(palette.isDark ? 0.2 : 0.09)) } }

@@ -1,4 +1,4 @@
-import type { WheelEvent } from "react";
+import { useLayoutEffect, type RefObject, type WheelEvent } from "react";
 
 /** A plain mouse wheel only scrolls vertically. Over a horizontal tab row
  * that is too narrow for its tabs, this turns that vertical wheel into a
@@ -12,3 +12,24 @@ export function scrollTabsWithWheel(event: WheelEvent<HTMLElement>): void {
   if (Math.abs(event.deltaY) <= Math.abs(event.deltaX) || row.scrollWidth <= row.clientWidth) return;
   row.scrollLeft += event.deltaY;
 }
+
+/** A row of tabs on one line that scrolls sideways when it runs out of room,
+ * fading at the edge that hides some (styles.css). A row that fits looks as
+ * it did. */
+export const TAB_ROW = "tab-row max-w-full overflow-x-auto";
+
+/** Bring the chosen tab of a row that scrolls into view, the row alone: the
+ * page around it never moves. */
+export function useChosenTabInView(row: RefObject<HTMLElement | null>, chosen: string | number) {
+  useLayoutEffect(() => {
+    const box = row.current;
+    const tab = box?.querySelector<HTMLElement>('[aria-selected="true"], [aria-pressed="true"]');
+    if (!box || !tab || box.scrollWidth <= box.clientWidth) return;
+    const at = tab.getBoundingClientRect(), frame = box.getBoundingClientRect();
+    if (at.left < frame.left + TAB_FADE) box.scrollLeft -= frame.left + TAB_FADE - at.left;
+    else if (at.right > frame.right - TAB_FADE) box.scrollLeft += at.right - frame.right + TAB_FADE;
+  }, [row, chosen]);
+}
+
+/** The width of the fade, so a chosen tab never rests under it. */
+const TAB_FADE = 24;

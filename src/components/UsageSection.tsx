@@ -475,7 +475,7 @@ export function UsageBreakdown({ usage, cycle = "current", onCycle, detail = nul
                 </span>
               )}
             </div>
-            <div data-usage-segments={active} className="shrink-0">
+            <div data-usage-segments={active} className="min-w-0 max-w-full">
               <PageSegment<UsageSegment>
                 compact
                 label={t("usage.breakdown.segmentAria")}

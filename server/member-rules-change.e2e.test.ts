@@ -451,7 +451,7 @@ Date.now = () => { let ahead = 0; try { ahead = Number(readFileSync(${JSON.strin
     expect((await outcomeLines(carl, turn.threadId)).filter((line) => line.includes("Member rule eleven."))).toHaveLength(1);
     expect(await rulesText()).not.toContain("Member rule eleven.");
     // asking again opens a new card, in the owner's conversation of now
-    ownerChat = String(deleted.body.bot.threadId);
+    ownerChat = String(((await api("GET", "/api/bots", owen)).body.bots as Array<{ id: string; threadId: string }>).find((bot) => bot.id === botId)!.threadId);
     const again = await heldTurn(carl, "add a rule");
     void ask(again, "Member rule eleven.");
     expect((await openCard("Member rule eleven.")).card.rulesChangeRequest.threadId).toBe(again.threadId);

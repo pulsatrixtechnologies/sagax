@@ -1086,18 +1086,21 @@ struct ChatView: View {
                     }
                     .padding(.top, barHeight + 6)
                 }
-                .overlay(alignment: .bottom) { if Theme.isDuet, desktopChat == nil { DuetBottomFade() } }
-                .overlay(alignment: .bottomTrailing) {
-                    // with the places on screen it stands over the message bar
-                    // itself, which moves (`DuetFoldMove`)
-                    if Theme.isDuet, desktopChat == nil, !showsDuetPlaces, !follow.following, !follow.held, !transcript.isEmpty {
-                        DuetJumpButton { jumpToEnd += 1 }
-                            .padding(.trailing, Duet.edge - 3)
-                            .padding(.bottom, 6)
-                    }
-                }
                 .overlay(alignment: .bottom) {
-                    if !Theme.isDuet || desktopChat != nil, !follow.following, !follow.held, !transcript.isEmpty {
+                    if Theme.isDuet, desktopChat == nil {
+                        // Duet's fade and its own way back to the end, in the
+                        // layer the other layouts' button already has: not one
+                        // more level above a row (#5159)
+                        DuetBottomFade()
+                        // with the places on screen it stands over the message bar
+                        // itself, which moves (`DuetFoldMove`)
+                        if !showsDuetPlaces, !follow.following, !follow.held, !transcript.isEmpty {
+                            DuetJumpButton { jumpToEnd += 1 }
+                                .padding(.trailing, Duet.edge - 3)
+                                .padding(.bottom, 6)
+                                .frame(maxWidth: .infinity, alignment: .trailing)
+                        }
+                    } else if !follow.following, !follow.held, !transcript.isEmpty {
                         let paint = BubbleColors.user(botColor: current.isBot ? current.color : nil)
                         if desktopChat != nil {
                             // JumpToLatestPill.tsx: 16 above the composer
@@ -1163,33 +1166,6 @@ struct ChatView: View {
                 // The call bar sits over the thread, outside the tap above,
                 // so a tap in its card never folds the card it lands in.
                 .overlay(alignment: .top) { callBar }
-                .observeBeside {
-                    Color.clear.onValueChange(of: jumpToEnd) { _ in
-                        follow.resume()
-                        withAnimation(Motion.animation(.snappy, reduce: reduceMotion)) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
-                    }
-                }
-                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
-                    if Theme.isDuet, desktopChat == nil, !duetTyping { withAnimation(.easeOut(duration: 0.2)) { duetTyping = true } }
-                }
-                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in
-                    if duetTyping { withAnimation(.easeOut(duration: 0.2)) { duetTyping = false } }
-                }
-                // Duet: the last words stay over the message bar as the keyboard
-                // comes up, when the reader was at the end
-                .observeBeside {
-                    Color.clear.onValueChange(of: composerFocused) { focused in
-                        guard focused, Theme.isDuet, desktopChat == nil, follow.following else { return }
-                        Task {
-                            for delay in [40, 260, 200] {
-                                try? await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000)
-                                guard composerFocused else { return }
-                                follow.resume()
-                                withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
-                            }
-                        }
-                    }
-                }
                 // `initial: true` is what opens the chat on the newest
                 // message where `scrollAnchorCompat` cannot (iOS 16). On 17 the
                 // anchor has already put us there and this is a no-op.
@@ -1203,6 +1179,35 @@ struct ChatView: View {
                         guard follow.following, !FormCardStore.shared.isEditing else { return }
                         withAnimation(Motion.animation(.snappy, reduce: reduceMotion)) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
                     }
+                    // Duet's own observers, on the same clear sibling (DuetBar.swift)
+                    DuetThreadObservers(
+                        jump: jumpToEnd,
+                        focused: composerFocused,
+                        toEnd: {
+                            follow.resume()
+                            withAnimation(Motion.animation(.snappy, reduce: reduceMotion)) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
+                        },
+                        // the last words stay over the message bar as the keyboard
+                        // comes up, when the reader was at the end
+                        keepEnd: {
+                            guard Theme.isDuet, desktopChat == nil, follow.following else { return }
+                            Task {
+                                for delay in [40, 260, 200] {
+                                    try? await Task.sleep(nanoseconds: UInt64(delay) * 1_000_000)
+                                    guard composerFocused else { return }
+                                    follow.resume()
+                                    withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(Self.bottomId, anchor: .bottom) }
+                                }
+                            }
+                        },
+                        typing: { up in
+                            if up {
+                                if Theme.isDuet, desktopChat == nil, !duetTyping { withAnimation(.easeOut(duration: 0.2)) { duetTyping = true } }
+                            } else if duetTyping {
+                                withAnimation(.easeOut(duration: 0.2)) { duetTyping = false }
+                            }
+                        }
+                    )
                 }
                 // Long markdown replies finish laying out after the first
                 // pass; settle on the newest message once they have, unless a

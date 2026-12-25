@@ -288,6 +288,26 @@ struct DuetBottomFade: View {
     }
 }
 
+/// What Duet watches in a conversation: the tap that brings the end back, the
+/// message bar taking the keyboard, and the keyboard itself (an answer typed
+/// in a card). One clear view beside the scroll (`observeBeside`): none of it
+/// is a level between the window and a row (#5159).
+struct DuetThreadObservers: View {
+    let jump: Int
+    let focused: Bool
+    let toEnd: () -> Void
+    let keepEnd: () -> Void
+    let typing: (Bool) -> Void
+
+    var body: some View {
+        Color.clear
+            .onValueChange(of: jump) { _ in toEnd() }
+            .onValueChange(of: focused) { focused in if focused { keepEnd() } }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing(true) }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing(false) }
+    }
+}
+
 // MARK: - In the conversation
 
 extension ChatView {

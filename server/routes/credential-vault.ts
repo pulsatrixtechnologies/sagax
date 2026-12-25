@@ -193,10 +193,10 @@ export function createCredentialVaultRoutes(deps: CredentialVaultRouteDeps): Rou
         const secret = deps.cards.find(botId!, threadId, messageId!);
         if (!secret || secret.target !== VAULT_LOGIN_TARGET || !secret.vault) return json(res, 404, { error: "no such login request" });
         if (secret.vault.principalId !== principalId) return json(res, 403, { error: "Only the person this request was made for can answer it.", code: "not_yours" });
-        if (secret.provided || secret.dismissed || secret.superseded) return json(res, 409, { error: "this login request was already answered" });
+        if (secret.provided || secret.dismissed || secret.superseded) return json(res, 409, { error: "this login request was already answered", code: "vault_answered" });
         if (action === "dismiss") {
           await deps.browser?.endForPerson(botId!, threadId);
-          if (!deps.cards.resume(botId!, threadId, messageId!, "dismissed", declinedNote())) return json(res, 409, { error: "this login request is no longer available" });
+          if (!deps.cards.resume(botId!, threadId, messageId!, "dismissed", declinedNote())) return json(res, 409, { error: "this login request is no longer available", code: "vault_gone" });
           return json(res, 200, { dismissed: true });
         }
         // The person signs in themselves in the bot's browser (port of
@@ -241,7 +241,7 @@ export function createCredentialVaultRoutes(deps: CredentialVaultRouteDeps): Rou
           const unclear = await deps.browser.clearAfterPerson(botId!, threadId);
           if (unclear) return json(res, 409, { error: unclear, code: "browser_busy" });
           if (!deps.cards.resume(botId!, threadId, messageId!, "dismissed", signedInNote(secret.vault.domain ?? secret.vault.name ?? "the site"))) {
-            return json(res, 409, { error: "this login request is no longer available" });
+            return json(res, 409, { error: "this login request is no longer available", code: "vault_gone" });
           }
           await deps.browser.endForPerson(botId!, threadId);
           const settled = deps.cards.find(botId!, threadId, messageId!) ?? secret;
@@ -262,7 +262,7 @@ export function createCredentialVaultRoutes(deps: CredentialVaultRouteDeps): Rou
           deps.cards.patch(botId!, threadId, messageId!, { ...secret, vault: { ...secret.vault, itemName: lent.name, mode: "once", turnOnly: true } });
           if (!deps.cards.resume(botId!, threadId, messageId!, "provided", grantedNote(lent, "once"))) {
             deps.vault.forgetLent(threadId);
-            return json(res, 409, { error: "this login request is no longer available" });
+            return json(res, 409, { error: "this login request is no longer available", code: "vault_gone" });
           }
           return json(res, 200, { item: lent });
         }
@@ -281,7 +281,7 @@ export function createCredentialVaultRoutes(deps: CredentialVaultRouteDeps): Rou
           deps.audit?.("credentials.grant", auth, { id: shared.id, botId, mode, via: "team-card" });
           deps.cards.patch(botId!, threadId, messageId!, { ...secret, vault: { ...secret.vault, itemId: shared.id, itemName: shared.name, mode } });
           if (!deps.cards.resume(botId!, threadId, messageId!, "provided", grantedNote(teamGrant, mode))) {
-            return json(res, 409, { error: "this login request is no longer available" });
+            return json(res, 409, { error: "this login request is no longer available", code: "vault_gone" });
           }
           return json(res, 200, { item: teamGrant });
         }
@@ -344,7 +344,7 @@ export function createCredentialVaultRoutes(deps: CredentialVaultRouteDeps): Rou
         deps.audit?.("credentials.grant", auth, { id: item.id, botId, mode, via: "card", ...(addedSite ? { addedSite: true } : {}) });
         deps.cards.patch(botId!, threadId, messageId!, { ...secret, vault: { ...secret.vault, itemId: item.id, itemName: item.name, mode, ...(item.source === "1password" ? { onePassword: true } : {}) } });
         if (!deps.cards.resume(botId!, threadId, messageId!, "provided", grantedNote(granted, mode))) {
-          return json(res, 409, { error: "this login request is no longer available" });
+          return json(res, 409, { error: "this login request is no longer available", code: "vault_gone" });
         }
         return json(res, 200, { item: granted });
       }

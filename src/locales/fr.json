@@ -18096,6 +18096,8 @@
   "serverError.proposalGone": "Cette suggestion n'est plus offerte.",
   "serverError.remoteSessionNotOpen": "Cette session à distance n'est pas ouverte pour toi.",
   "serverError.vaultUnavailable": "Ton coffre ne peut pas être lu pour le moment. Réessaie dans un instant.",
+  "serverError.vaultAnswered": "Cette demande de connexion a déjà reçu une réponse.",
+  "serverError.vaultGone": "Cette demande de connexion n'est plus offerte.",
   "serverError.widgetGone": "Ce widget n'est pas dans cette conversation.",
   "chat.error.providerOverloaded": "{provider} est surchargé pour le moment. Réessaie dans quelques minutes.",
   "chat.error.providerRateLimit": "{provider} a atteint sa limite de débit. Attends une minute, puis réessaie.",

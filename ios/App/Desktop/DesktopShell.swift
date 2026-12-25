@@ -31,6 +31,9 @@ struct HomeRoot: View {
             }
         }
         .botWizardHost()
+        // Duet's page that asks for a Primary Bot, over either home (the iPad
+        // never asks: Duet is the iPhone's)
+        .overlay { DuetPrimaryLayer() }
     }
 
     private var padHome: some View {

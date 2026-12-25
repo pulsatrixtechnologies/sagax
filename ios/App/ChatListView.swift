@@ -291,19 +291,12 @@ struct ChatListView: View {
                 .onValueChange(of: duetKey) { key in duet.follow(session, worn: !key.isEmpty) }
                 .onValueChange(of: duetLook) { look in if let look { DuetMemory.save(look, session.connection?.id) } }
                 .task(id: "\(session.connection?.id ?? "")|\(session.status == .live)") { await duet.load(session) }
-            // the page that asks for a Primary Bot covers everything, Settings and
-            // the conversations pushed over the home included; modal, so
-            // VoiceOver reads nothing of what it covers
-            if let request = duet.request {
-                DuetPrimaryPage(request: request) {
+                // the page that asks for a Primary Bot stands over the home's
+                // root (`DuetPrimaryLayer`, HomeRoot), never here: see there
+                .onReceive(duet.entered) {
                     showingSettings = false
                     path = NavigationPath()
                 }
-                .id(request.id)
-                .transition(.identity)
-                .accessibilityElement(children: .contain)
-                .accessibilityAddTraits(.isModal)
-            }
         }
     }
 

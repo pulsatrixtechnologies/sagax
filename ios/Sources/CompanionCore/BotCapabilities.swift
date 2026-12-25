@@ -150,7 +150,7 @@ public struct BotCapability: Decodable, Hashable, Identifiable, Sendable {
     /// identifier on screen). The digest stays behind the Copy action.
     public var signedPackLabel: String? {
         guard sourcePack != nil else { return nil }
-        return sourceVersion.map { "Signed pack, version \($0)" } ?? "Signed pack"
+        return sourceVersion.map { String(localized: "Signed pack, version \($0)") } ?? String(localized: "Signed pack")
     }
 
     private struct Source: Decodable { var label: String?; var version: String?; var pack: String? }

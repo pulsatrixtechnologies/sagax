@@ -37,7 +37,7 @@ private struct OnValueChange<V: Equatable>: ViewModifier {
     ///
     /// A body that branches makes its result a dynamic list, so the next
     /// modifier in the chain wraps it again: ChatView calls this helper
-    /// 33 times (36 observer calls in ChatView.swift, the other three
+    /// 32 times (35 observer calls in ChatView.swift, the other three
     /// `onValueChangePair`; ios/TESTING.md). Those calls sit on a clear
     /// sibling (`observeBeside`), not in the layout chain above a transcript
     /// row (#5169). While they were chained above the transcript, every
@@ -57,7 +57,7 @@ private struct OnValueChange<V: Equatable>: ViewModifier {
             .onAppear { fireFirst(value) }
     }
 
-    /// The first read, for every call site that passes `initial` (twelve today):
+    /// The first read, for every call site that passes `initial` (fourteen today):
     /// once, and only when the screen appeared with a value to report. All of
     /// them are read here, in `onAppear`. A `guard`, because a branch anywhere
     /// in this struct is what grew the stack.
@@ -86,8 +86,10 @@ struct EmptyStateView<Actions: View>: View {
         if #available(iOS 17.0, *) {
             ContentUnavailableView {
                 Label(LocalizedStringKey(title), systemImage: systemImage)
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Theme.textPrimary, Theme.textSecondary)
             } description: {
-                description
+                description.font(.subheadline).foregroundStyle(Theme.textSecondary)
             } actions: {
                 actions()
             }
@@ -311,13 +313,13 @@ extension View {
 }
 
 extension View {
-    /// The sheet's material background and rounded corners are iOS 16.4.
+    /// The sheet's own background and rounded corners are iOS 16.4.
     /// Below that the sheet keeps the system's own chrome, which is the same
     /// shape, just opaque.
     /// A sheet that sets its own ground (a plugin's half sheet, #4103)
     /// passes it with its radius.
     @ViewBuilder
-    func sheetChromeCompat(_ background: some ShapeStyle = .thinMaterial, cornerRadius: CGFloat = 28) -> some View {
+    func sheetChromeCompat(_ background: some ShapeStyle, cornerRadius: CGFloat = 28) -> some View {
         if #available(iOS 16.4, *) {
             presentationBackground(background)
                 .presentationCornerRadius(cornerRadius)
@@ -337,6 +339,12 @@ extension View {
             self
         }
     }
+}
+
+enum ScrollAnchorSupport {
+    /// Whether `scrollAnchorCompat` keeps the scroll view on its edge while
+    /// its content changes size.
+    static let keepsEdge: Bool = if #available(iOS 17.0, *) { true } else { false }
 }
 
 extension View {

@@ -86,12 +86,12 @@ struct TaskManagerView: View {
                         .font(.subheadline)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding()
-                        .background(.regularMaterial)
+                        .background(Theme.chrome)
                         .accessibilityElement(children: .combine)
                         .accessibilityIdentifier("thread-action-error")
                 }
             }
-            .searchable(text: $search, prompt: current.isBot ? "Search threads and folders" : "Search threads")
+            .searchable(text: $search, prompt: current.isBot ? String(localized: "Search threads and folders") : String(localized: "Search threads"))
             .navigationTitle("\(current.name)’s threads")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -153,7 +153,7 @@ struct TaskManagerView: View {
                 if isMutating {
                     ProgressView("Updating threads…")
                         .padding(12)
-                        .background(.regularMaterial, in: Capsule())
+                        .themedNotice(in: Capsule())
                         .padding()
                 }
             }
@@ -175,7 +175,7 @@ struct TaskManagerView: View {
         }
         .interactiveDismissDisabled(isMutating)
         .confirmationDialog(
-            taskToDelete == nil ? "Delete \(selectedThreadIDs.count) threads?" : "Delete thread?",
+            taskToDelete == nil ? String(localized: "Delete \(selectedThreadIDs.count) threads?") : String(localized: "Delete thread?"),
             isPresented: Binding(
                 get: { taskToDelete != nil || confirmingBulkDelete },
                 set: { presented in
@@ -230,7 +230,7 @@ struct TaskManagerView: View {
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 12)
-        .background(.regularMaterial)
+        .background(Theme.chrome)
     }
 
     @ViewBuilder private var threadSections: some View {
@@ -267,7 +267,7 @@ struct TaskManagerView: View {
                             if let project = group.project {
                                 folderHeader(project, of: bot)
                             } else {
-                                Text(bot.projects?.isEmpty == false ? "Unfiled" : "Threads")
+                                Text(bot.projects?.isEmpty == false ? String(localized: "Unfiled") : String(localized: "Threads"))
                             }
                         }
                     }
@@ -334,7 +334,7 @@ struct TaskManagerView: View {
                 .contentShape(Rectangle())
             }
             .disabled(isMutating || (!selected && !canSelectForBulkDelete(task)))
-            .accessibilityLabel("\(selected ? "Deselect" : "Select") \(task.displayTitle)")
+            .accessibilityLabel("\(selected ? String(localized: "Deselect") : String(localized: "Select")) \(task.displayTitle)")
             .accessibilityIdentifier("select-thread-\(task.threadId)")
         } else {
             Button {
@@ -379,13 +379,13 @@ struct TaskManagerView: View {
                             systemImage: task.isArchived ? "arrow.uturn.backward" : "archivebox"
                         )
                     }
-                    .tint(.orange)
+                    .tint(Theme.warning)
                     .disabled(isMutating || task.isWorking)
                 }
                 Button { beginRename(task) } label: {
                     Label("Rename", systemImage: "pencil")
                 }
-                .tint(.blue)
+                .tint(Theme.accent)
                 .disabled(isMutating)
             }
         }
@@ -514,13 +514,13 @@ struct TaskManagerView: View {
         switch current {
         case let .bot(bot):
             guard let updated = await session.createTask(for: bot, title: nil) else {
-                showError("Couldn't create the thread. Try again.")
+                showError(String(localized: "Couldn't create the thread. Try again."))
                 return
             }
             onSelectThread(updated.threadId)
         case let .room(room):
             guard room.busyBotId == nil, await session.createTask(for: room, title: nil) else {
-                showError("Couldn't create the thread. Try again when the current reply finishes.")
+                showError(String(localized: "Couldn't create the thread. Try again when the current reply finishes."))
                 return
             }
         }
@@ -531,14 +531,14 @@ struct TaskManagerView: View {
         switch current {
         case let .bot(bot):
             guard session.state.bot(bot.id)?.projected(forThread: task.threadId) != nil else {
-                showError("This thread is no longer available. Choose another thread.")
+                showError(String(localized: "This thread is no longer available. Choose another thread."))
                 return
             }
             onSelectThread(task.threadId)
         case let .room(room):
             if task.threadId != room.threadId {
                 guard room.busyBotId == nil, await session.switchTask(task, for: room) else {
-                    showError("Couldn't switch threads. Try again when the current reply finishes.")
+                    showError(String(localized: "Couldn't switch threads. Try again when the current reply finishes."))
                     return
                 }
             }
@@ -553,7 +553,7 @@ struct TaskManagerView: View {
         case let .room(room): succeeded = await session.renameTask(task, for: room, title: title)
         }
         guard succeeded else {
-            showError("Couldn't rename the thread. Your title is kept above so you can try again.")
+            showError(String(localized: "Couldn't rename the thread. Your title is kept above so you can try again."))
             return
         }
         taskToRename = nil
@@ -571,13 +571,13 @@ struct TaskManagerView: View {
         switch current {
         case let .bot(bot):
             guard await session.deleteTask(liveTask, for: bot) != nil else {
-                showError("Couldn't delete the thread. Try again.")
+                showError(String(localized: "Couldn't delete the thread. Try again."))
                 return
             }
             if task.threadId == bot.threadId { dismiss() }
         case let .room(room):
             guard await session.deleteTask(liveTask, for: room) else {
-                showError("Couldn't delete the thread. Try again.")
+                showError(String(localized: "Couldn't delete the thread. Try again."))
                 return
             }
         }
@@ -595,7 +595,7 @@ struct TaskManagerView: View {
         guard !pending.isEmpty,
               pending.count == selectedThreadIDs.count,
               pending.allSatisfy(canSelectForBulkDelete) else {
-            showError("The selection changed. Deselect unavailable threads and try again.")
+            showError(String(localized: "The selection changed. Deselect unavailable threads and try again."))
             return
         }
 
@@ -605,7 +605,7 @@ struct TaskManagerView: View {
             guard let liveTask = tasks.first(where: { $0.threadId == task.threadId }),
                   canSelectForBulkDelete(liveTask) else {
                 showBulkDeleteError(deleted: deleted, total: total,
-                                    fallback: "A selected thread changed while deleting. Retry the remaining selection.")
+                                    fallback: String(localized: "A selected thread changed while deleting. Retry the remaining selection."))
                 return
             }
 
@@ -618,7 +618,7 @@ struct TaskManagerView: View {
             }
             guard succeeded else {
                 showBulkDeleteError(deleted: deleted, total: total,
-                                    fallback: "Couldn't delete the next thread. Retry the remaining selection.")
+                                    fallback: String(localized: "Couldn't delete the next thread. Retry the remaining selection."))
                 return
             }
             selectedThreadIDs.remove(task.threadId)
@@ -630,6 +630,6 @@ struct TaskManagerView: View {
     private func showBulkDeleteError(deleted: Int, total: Int, fallback: String) {
         let reason = session.actionError ?? fallback
         session.actionError = nil
-        errorMessage = "Deleted \(deleted) of \(total) threads. \(reason) The remaining selection is kept."
+        errorMessage = String(localized: "Deleted \(deleted) of \(total) threads. \(reason) The remaining selection is kept.")
     }
 }

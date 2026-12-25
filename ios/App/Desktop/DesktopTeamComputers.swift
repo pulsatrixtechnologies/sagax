@@ -113,8 +113,8 @@ struct DesktopTeamComputers: View {
             }
         } message: {
             Text(assignment?.section == nil
-                 ? "This removes the team default. It does not stop or delete the machine, its files, or its logins. Review the bots' Auto routing before their next task."
-                 : "Bots on Auto in this team will share this computer's files and signed-in accounts. Explicit bot computer settings stay unchanged. Only one bot can use the desktop at a time.")
+                 ? String(localized: "This removes the team default. It does not stop or delete the machine, its files, or its logins. Review the bots' Auto routing before their next task.")
+                 : String(localized: "Bots on Auto in this team will share this computer's files and signed-in accounts. Explicit bot computer settings stay unchanged. Only one bot can use the desktop at a time."))
         }
         .onDisappear {
             // a control lease this shelf took must not outlive it

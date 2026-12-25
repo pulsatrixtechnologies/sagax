@@ -290,21 +290,15 @@ struct PanelEditPill: View {
 
 // MARK: - Page bar
 
-/// How far a pushed page's content has scrolled under its bar.
-private struct PhonePageScrollKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
-}
-
 /// The bar of a page pushed from the panel as the reference draws it
 /// (#4101): the round back control at the top left on the page margin,
 /// centred 31 pt under the safe area, the title centred in 16 pt medium;
-/// clear over the page, a material that blurs the list once it scrolls
-/// under. The leading control is always top left, actions top right.
+/// on the page's own ground, which fades into the list under it. The bar used
+/// to wait for a scroll position that a pushed page never reported, so rows
+/// ran through the title (#10146). The leading control is always top left, actions top right.
 struct PhonePageBar: View {
     @Environment(\.themePalette) var themePalette
     let title: Text
-    let scrolled: Bool
     let back: () -> Void
 
     var body: some View {
@@ -320,15 +314,13 @@ struct PhonePageBar: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, Theme.PhonePanel.margin)
+            .clearsWindowControls()
         }
         .frame(height: Theme.PhonePanel.barCentre * 2)
         .frame(maxWidth: .infinity)
-        .background {
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .opacity(scrolled ? 1 : 0)
-                .ignoresSafeArea(edges: .top)
-                .animation(.easeOut(duration: 0.15), value: scrolled)
+        .background(alignment: .top) {
+            ThemedTopBand(height: Theme.PhonePanel.barCentre * 2)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("phone-page-bar")
@@ -342,32 +334,16 @@ extension View {
     func phonePageBar(_ title: Text, back: @escaping () -> Void) -> some View {
         modifier(PhonePageBarModifier(title: title, back: back))
     }
-
-    /// Marks the top of a page's scrolled content for `phonePageBar`.
-    func phonePageScrollMarker() -> some View {
-        background(alignment: .top) {
-            GeometryReader { proxy in
-                Color.clear.preference(key: PhonePageScrollKey.self, value: proxy.frame(in: .named("phone-page")).minY)
-            }
-            .frame(height: 0)
-        }
-    }
 }
 
 private struct PhonePageBarModifier: ViewModifier {
     let title: Text
     let back: () -> Void
-    @State private var scrolled = false
 
     func body(content: Content) -> some View {
         content
-            .coordinateSpace(name: "phone-page")
-            .onPreferenceChange(PhonePageScrollKey.self) { minY in
-                let under = minY < -1
-                if under != scrolled { scrolled = under }
-            }
             .safeAreaInset(edge: .top, spacing: 0) {
-                PhonePageBar(title: title, scrolled: scrolled, back: back)
+                PhonePageBar(title: title, back: back)
             }
             .toolbar(.hidden, for: .navigationBar)
             .navigationBarBackButtonHidden(true)

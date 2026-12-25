@@ -173,7 +173,7 @@ struct VideoWidgetChrome<Stage: View, Drawer: View>: View {
                                                 systemImage: "arrow.clockwise"
                                             )
                                         }
-                                        .buttonStyle(.borderedProminent)
+                                        .buttonStyle(.themedProminent)
                                         .disabled(refreshRequested)
                                         .accessibilityIdentifier("video-request-new-link")
                                     }
@@ -184,7 +184,7 @@ struct VideoWidgetChrome<Stage: View, Drawer: View>: View {
                                                 .tint(.white)
                                         } else {
                                             Button(String(localized: "Try again"), action: onRetry)
-                                                .buttonStyle(.borderedProminent)
+                                                .buttonStyle(.themedProminent)
                                         }
                                     }
                                 }

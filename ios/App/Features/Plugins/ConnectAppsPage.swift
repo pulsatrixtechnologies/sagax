@@ -338,7 +338,7 @@ struct ConnectAppsPage: View {
         }
         // A plugin opens as the reference's half sheet over the list; what it
         // pushes (a skill, the Mac hub) lands on the list's stack.
-        .sheet(item: $sheetKey) { sheet in
+        .themedSheet(item: $sheetKey) { sheet in
             ConnectAppDetail(model: model, key: sheet.key, close: { sheetKey = nil }, push: open)
                 .environmentObject(session)
                 .presentationDetents([.medium, .large])
@@ -728,11 +728,11 @@ struct ConnectAppsMain: View {
             } else { phone }
         }
             .onValueChange(of: model.query) { _ in expandedResults = [] }
-            .sheet(isPresented: $creatingSkill) {
+            .themedSheet(isPresented: $creatingSkill) {
                 NewPersonalSkillSheet { await model.load(session) }
                     .environmentObject(session)
             }
-            .sheet(isPresented: $addingServer) {
+            .themedSheet(isPresented: $addingServer) {
                 MyConnectionsAddServerSheet(onAdded: { await model.load(session) })
                     .environmentObject(session)
             }
@@ -958,6 +958,7 @@ struct ConnectAppsMain: View {
             catalogHeader
                 .padding(.top, SettingsMetrics.headerInset)
                 .background(Theme.bg.ignoresSafeArea(edges: .top))
+                .themedHeaderTail()
         }
         .background(Theme.bg.ignoresSafeArea())
     }
@@ -1047,6 +1048,7 @@ struct ConnectAppsMain: View {
         }
         // the window's close button sits at the top right (`pr-9`)
         .padding(.trailing, desktop ? 20 : 0)
+        .clearsWindowControls()
     }
 
     /// The one search with the sort inside it, then Bot templates and
@@ -1074,12 +1076,8 @@ struct ConnectAppsMain: View {
     private var sortMenu: some View {
         Menu {
             ForEach(ConnectAppsSort.options(discover: current == .discover), id: \.self) { option in
-                Button { model.sort = option } label: {
-                    if model.sort == option {
-                        Label(Self.sortTitle(option), systemImage: "checkmark")
-                    } else {
-                        Text(Self.sortTitle(option))
-                    }
+                MenuChoice(model.sort == option, choose: { model.sort = option }) {
+                    Text(Self.sortTitle(option))
                 }
                 .accessibilityIdentifier("connect-apps-sort.\(option.rawValue)")
             }
@@ -1466,7 +1464,8 @@ struct ConnectAppsManage: View {
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(verbatim: entry.name)
                                             .font(desktop ? theme.font(13, .medium) : .body)
-                                            .foregroundStyle(desktop ? theme.ink : Theme.textPrimary).lineLimit(1)
+                                            .foregroundStyle(desktop ? theme.ink : Theme.textPrimary).lineLimit(2)
+                                            .minimumScaleFactor(0.8)
                                         Text(verbatim: brings(entry.brings))
                                             .font(desktop ? theme.font(11.5) : .footnote)
                                             .foregroundStyle(desktop ? theme.inkSecondary : Theme.textSecondary).lineLimit(1)
@@ -1477,25 +1476,27 @@ struct ConnectAppsManage: View {
                                             .accessibilityLabel(Text("Connected"))
                                     } else {
                                         Text(verbatim: ConnectAppsWords.status(entry.status))
-                                            .font(desktop ? theme.font(12) : .footnote)
+                                            .font(desktop ? theme.font(12) : .caption)
                                             .foregroundStyle(Theme.textSecondary)
+                                            .lineLimit(1)
+                                            .fixedSize()
                                     }
                                 }
                                 .padding(.vertical, desktop ? 2 : 0)
                                 .contentShape(Rectangle())
                             }
                             .buttonStyle(.plain)
-                            Menu {
-                                if entry.members.contains(where: { $0.kind == .plugin || $0.kind == .mcp }) {
-                                    Button(String(localized: "Remove"), role: .destructive) { removing = entry }
+                            // one action, confirmed before it happens: a button,
+                            // and none where nothing can be removed
+                            if entry.members.contains(where: { $0.kind == .plugin || $0.kind == .mcp }) {
+                                Button(role: .destructive) { removing = entry } label: {
+                                    Image(systemName: "trash")
+                                        .frame(width: 28, height: 28)
                                 }
-                            } label: {
-                                Image(systemName: "ellipsis")
-                                    .frame(width: 28, height: 28)
-                                    .foregroundStyle(Theme.textSecondary)
+                                .buttonStyle(.borderless)
+                                .accessibilityLabel(Text(String(localized: "Remove")))
+                                .accessibilityIdentifier("connect-apps-entry-remove.\(entry.key)")
                             }
-                            .accessibilityLabel(Text(String(localized: "More for \(entry.name)")))
-                            .accessibilityIdentifier("connect-apps-entry-menu.\(entry.key)")
                         }
                         .accessibilityIdentifier("connect-apps-installed.\(entry.key)")
                     }
@@ -1930,7 +1931,7 @@ struct ConnectAppDetail: View {
     private func toolList(_ server: String) -> some View {
         if let probe = model.probes[server] {
             if let error = probe.error, !probe.ok {
-                Text(verbatim: error).font(.footnote).foregroundStyle(Theme.danger)
+                Text(verbatim: ServerText.localized(error)).font(.footnote).foregroundStyle(Theme.danger)
             }
             ForEach(probe.switches(disabled: model.disabledTools[server] ?? []), id: \.tool.name) { entry in
                 Toggle(isOn: Binding(
@@ -1968,7 +1969,7 @@ struct ConnectAppDetail: View {
 
     private func accountLine(_ server: MCPServerListing) -> String {
         if server.auth == "connected" { return String(localized: "Signed in") }
-        if let error = server.authError, !error.isEmpty { return error }
+        if let error = server.authError, !error.isEmpty { return ServerText.localized(error) }
         let keys = (server.isRemote ? server.headerKeys : server.envKeys) ?? []
         return keys.isEmpty ? String(localized: "No sign-in needed") : keys.joined(separator: ", ")
     }
@@ -2127,7 +2128,7 @@ struct NewPersonalSkillSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm(ink: false) {
                 Section {
                     TextField(String(localized: "Name"), text: $name)
                         .textInputAutocapitalization(.never)

@@ -136,7 +136,7 @@ struct BotPanelRemoteSessions: View {
                 Task { await model.end(view) }
             }
             .font(theme.font(12.5))
-            .foregroundStyle(.red)
+            .foregroundStyle(Theme.danger)
             .accessibilityIdentifier("desktop-panel-remote-end")
         }
         .padding(.horizontal, 12)

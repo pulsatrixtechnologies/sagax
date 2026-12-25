@@ -37,6 +37,7 @@ struct AppearanceSettingsView: View {
 
             SettingsSectionLabel(text: "Skin")
             familyGrid
+            SettingsSpacer(SettingsMetrics.cardGap)
             SettingsCard {
                 let offered = current.place.family.variants(for: current.place.scheme, keeping: current.place.variant)
                 if offered.count > 1 {
@@ -69,6 +70,9 @@ struct AppearanceSettingsView: View {
                 fontRow(.serif, title: "Serif")
             }
             SettingsFooter(text: "Black is the phone's own look. The other skins are the computer's, with the same colours.")
+
+            // the desktop's App icon row
+            AppIconSettingsCard()
 
             // the thread switch and what is hidden from the home (WP6)
             SidebarAppearanceSettings()
@@ -303,11 +307,11 @@ struct AppearanceSettingsView: View {
             Spacer(minLength: 8)
             Menu {
                 ForEach(options, id: \.self) { option in
-                    Button {
+                    MenuChoice(option == value, choose: {
                         Haptics.selection()
                         choose(option)
-                    } label: {
-                        if option == value { Label(LocalizedStringKey(option[keyPath: name]), systemImage: "checkmark") } else { Text(LocalizedStringKey(option[keyPath: name])) }
+                    }) {
+                        Text(LocalizedStringKey(option[keyPath: name]))
                     }
                     .accessibilityIdentifier("\(identifier).\(option.rawValue)")
                 }
@@ -339,10 +343,8 @@ struct AppearanceSettingsView: View {
             Menu {
                 ForEach(modes) { mode in
                     let available = mode == .auto ? variant.followsSystem : variant.schemes.contains(mode == .light ? .light : .dark)
-                    Button {
-                        wear(variant, mode: mode)
-                    } label: {
-                        if mode == state.mode { Label(modeTitle(mode), systemImage: "checkmark") } else { Text(modeTitle(mode)) }
+                    MenuChoice(mode == state.mode, choose: { wear(variant, mode: mode) }) {
+                        Text(modeTitle(mode))
                     }
                     .disabled(!available)
                     .accessibilityIdentifier("theme.mode.\(mode.rawValue)")
@@ -415,7 +417,7 @@ struct SkinPreviewCard: View {
                 Text(LocalizedStringKey(tagline ?? skin.tagline))
                     .font(Theme.Font.label)
                     .foregroundStyle(Theme.textSecondary)
-                    .lineLimit(3)
+                    .lineLimit(6)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 2)
                 Spacer(minLength: 0)

@@ -102,7 +102,7 @@ export function designerProfile(language: string): { name: string; title: string
     title: pick({ en: "Designs your bots", fr: "Conçoit vos bots" }, language),
     description: pick({
       en: "Sets up a new bot with you in the creation wizard: one question at a time, each step filled in live.",
-      fr: "Configure un nouveau bot avec vous dans l'assistant de création : une question à la fois, chaque étape remplie en direct.",
+      fr: "Configure un nouveau bot avec toi dans l'assistant de création : une question à la fois, chaque étape remplie en direct.",
     }, language),
     soul: pick({
       en: [

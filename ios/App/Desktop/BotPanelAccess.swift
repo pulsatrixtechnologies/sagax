@@ -52,7 +52,7 @@ struct BotPanelAccess: View {
             if !worksOnOnly { AnyView(rest) }
         }
         .onAppear { folder = bot.cwd ?? "" }
-        .sheet(item: $openRoutine) { routine in
+        .themedSheet(item: $openRoutine) { routine in
             NavigationStack { RoutineDetailView(routine: routine) }
         }
         .task {

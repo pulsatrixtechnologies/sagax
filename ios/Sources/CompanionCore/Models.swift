@@ -284,6 +284,9 @@ public struct OptionCard: Codable, Hashable, Sendable {
     public var ruleRequest: ProposalRequestMarker? = nil
     public var tighteningRequest: ProposalRequestMarker? = nil
     public var teamSetupRequest: ProposalRequestMarker? = nil
+    /// A mascot idea card: it has its own answer route, so it is never read
+    /// as a first-run quiz.
+    public var mascotProposal: ProposalRequestMarker? = nil
     /// One-time acceptable-use consent before a bot may place phone calls
     /// (`shared/phone-call-consent.ts`). Drawn as its own card, never the dock.
     public var phoneCallConsent: PhoneCallConsentCardData? = nil
@@ -509,7 +512,7 @@ public struct Compaction: Codable, Hashable, Sendable {
 
     public var chipText: String {
         let tokens = NumberFormatter.localizedString(from: NSNumber(value: tokensBefore), number: .decimal)
-        return "Context compacted · \(tokens) tokens summarised"
+        return String(localized: "Context compacted · \(tokens) tokens summarised")
     }
 }
 
@@ -1205,7 +1208,7 @@ public struct BotTask: Codable, Hashable, Sendable {
 
     /// The thread list's quiet second line, worded as the desktop words it.
     public var openedByLabel: String? {
-        openedBy.map { "opened by \($0.name)" }
+        openedBy.map { String(localized: "opened by \($0.name)") }
     }
 
     /// A bot closed this thread and nothing has happened there since.
@@ -1228,7 +1231,7 @@ public struct BotTask: Codable, Hashable, Sendable {
     /// fact; archived and snoozed win over the opener because they explain
     /// why the row sits where it does.
     public var bylineLabel: String? {
-        if let closedBy { return "closed by \(closedBy.name)" }
+        if let closedBy { return String(localized: "closed by \(closedBy.name)") }
         if isArchived { return "Archived" }
         if isSnoozed() { return "Snoozed" }
         return openedByLabel
@@ -1844,6 +1847,25 @@ public struct SearchHit: Codable, Hashable, Identifiable, Sendable {
     public var from: String?
 
     public var id: String { "\(threadId):\(messageId)" }
+
+    /// The extract as a person reads it: the Markdown that draws a reply (a
+    /// table's bars, back quotes, stars) is gone, as in every other line that
+    /// shows a message without drawing it. Kept between renders: a result
+    /// list is redrawn on every keystroke.
+    public var plainSnippet: String {
+        let key = snippet as NSString
+        if let kept = Self.plainSnippets.object(forKey: key) { return kept as String }
+        let plain = PlainText.fromExtract(snippet)
+        let shown = plain.isEmpty ? snippet : plain
+        Self.plainSnippets.setObject(shown as NSString, forKey: key)
+        return shown
+    }
+
+    private nonisolated(unsafe) static let plainSnippets: NSCache<NSString, NSString> = {
+        let cache = NSCache<NSString, NSString>()
+        cache.countLimit = 400
+        return cache
+    }()
 }
 
 public struct TranscriptExport: Sendable {

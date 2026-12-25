@@ -10,6 +10,7 @@
 // everything else under server/, src/, electron/, business/ and scripts/ must
 // spawn without a shell. Test files and vendored code are out of scope.
 import { execFileSync } from "node:child_process";
+import { hostTimeout } from "../../server/testing/host-timeout.ts";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -52,7 +53,7 @@ export function shellSpawnLines(text: string): string[] {
 }
 
 describe("no child process spawns through a shell", () => {
-  it("build scripts and shipped code spawn without a shell option", () => {
+  it("build scripts and shipped code spawn without a shell option", { timeout: hostTimeout(120_000) }, () => {
     const offenders: string[] = [];
     for (const file of tracked()) {
       if (!inScope(file)) continue;

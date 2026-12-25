@@ -23,3 +23,4 @@ are a touch screen; `mouse768` is the same width with a mouse. Made with
 - Customize, the player's tools on a phone: `390-sagax-light-customize-video-after.webp`.
 - Customize, the player's tools on a narrow card: `768-dots-light-customize-video-after.webp`.
 - Customize, the player's tools on a desktop: `1440-sagax-dark-customize-video-after.webp`.
+- YouTube card on a phone: unchanged player, 44 px actions: `390-sagax-light-youtube-before.webp`, `390-sagax-light-youtube-after.webp`.

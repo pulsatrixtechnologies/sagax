@@ -5,6 +5,7 @@ import { expect, it } from "vitest";
 import type { OwnerRule } from "../approvals/owner-approval.ts";
 import { MAIL_SOURCE, mailToolRule } from "../approvals/mail-rule.ts";
 import { exactCandidate } from "../approvals/unproven-rule.ts";
+import { unprovenSourceOf } from "../messages/written-by.ts";
 import { skillBatchRule, skillRuleCandidate } from "../skills/skill-batch.ts";
 import { createBotActs } from "./botActs.ts";
 import { createKeptCardRule } from "./keptCardRule.ts";
@@ -12,6 +13,8 @@ import { createKeptCardRule } from "./keptCardRule.ts";
 const bot = { id: "bot-1" } as never;
 const MEETING = { tool: "sagax:meeting", scope: { provider: "meet" }, description: "Join meetings" };
 const kept = (rule: Partial<OwnerRule> & Pick<OwnerRule, "tool" | "scope" | "description">): OwnerRule => ({ id: "rule-1", ownerId: "pr_ada", botId: "bot-1", behavior: "allow", createdAt: 1, updatedAt: 1, ...rule });
+/** An application the person authorized (#9826). */
+const APPLICATION = unprovenSourceOf("app-1", "application");
 
 function harness(rules: OwnerRule[], source: string | null, card?: Record<string, unknown>) {
   const { keptCardRule, exactRule } = createKeptCardRule(() => ({
@@ -33,6 +36,18 @@ it.each([["an email", MAIL_SOURCE], ["a text", "text-a"]])("%s's proposal is set
   const { exactRule, settles } = harness([kept({ ...MEETING, outside: true })], source);
   expect(settles(exactRule("t-1", MEETING, { url: "a" }))).toBe("rule-1");
   expect(harness([kept(MEETING)], source).settles(exactRule("t-1", MEETING, { url: "a" }))).toBeUndefined();
+});
+
+it("an application's proposal is never settled by a rule kept in the app, whatever that rule says; by the one kept for that very card, as ever (#9826)", () => {
+  const exact = exactCandidate(MEETING, { url: "a" }, APPLICATION);
+  for (const card of [undefined, { ownerRule: exact }]) {
+    expect(harness([kept(MEETING)], APPLICATION, card).settles()).toBeUndefined();
+    expect(harness([kept({ ...MEETING, outside: true })], APPLICATION, card).settles()).toBeUndefined();
+  }
+  const { exactRule, settles } = harness([kept({ ...MEETING, outside: true })], APPLICATION);
+  expect(settles(exactRule("t-1", MEETING, { url: "a" }))).toBeUndefined();
+  expect(harness([kept({ ...MEETING, outside: true }), { ...kept(exact), id: "its-own" }], APPLICATION, { ownerRule: exact }).settles()).toBe("its-own");
+  expect(harness([{ ...kept(exact), id: "its-own" }], unprovenSourceOf("app-2", "application"), { ownerRule: exactCandidate(MEETING, { url: "a" }, unprovenSourceOf("app-2", "application")) }).settles(), "another application").toBeUndefined();
 });
 
 it("an email's card is settled by the rule kept for its whole tool too, whatever it proposes, and no text's nor ordinary one", () => {
@@ -80,7 +95,7 @@ it("a setting an email or a text asks for is settled by a rule kept in the app o
   const settles = (rules: OwnerRule[], from: string | null, candidate: Record<string, unknown> = SETTING) => {
     let acts: any;
     const host = {
-      ownerApprovals: { rulesOf: () => rules }, securityKeys: { required: () => [] }, STEP_UP_CLASSES: [], localPrincipalId: () => "pr_ada", botmailConfined: { asks: () => from !== null },
+      ownerApprovals: { rulesOf: () => rules }, securityKeys: { required: () => [] }, STEP_UP_CLASSES: [], localPrincipalId: () => "pr_ada", botmailConfined: { asks: () => from !== null, unprovenBy: () => from },
       // the service is not built: what it is given to decide with is read
       get botActService() { return undefined; }, set botActService(_service: unknown) { /* kept by the test */ },
     };
@@ -97,4 +112,8 @@ it("a setting an email or a text asks for is settled by a rule kept in the app o
   }
   expect(settles([kept(exact)], "text-a", exact)).toBe("rule-1");
   expect(settles([kept(SETTING)], null)).toBe("rule-1");
+  // an application the person authorized: only the rule kept for that very request from it (#9826)
+  const asked = exactCandidate(SETTING, { value: "Planner" }, APPLICATION);
+  for (const candidate of [SETTING, asked]) expect(settles([kept({ ...SETTING, outside: true })], APPLICATION, candidate)).toBeUndefined();
+  expect(settles([kept(asked)], APPLICATION, asked)).toBe("rule-1");
 });

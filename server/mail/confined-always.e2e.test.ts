@@ -1,11 +1,13 @@
 // The Always allow of a request that came by email, and a rule kept in the app when the request comes from outside, on a
 // person's own server and on an organization's, by email and by text (M-20261224-016). A request here is a tool of a server
-// the engine calls; `ran` is what was really run.
+// the engine calls; `ran` is what was really run. The same request by an application the person authorized keeps its card
+// each time, whatever such a rule says (#9826).
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
+import { createSagaxClient } from "../../shared/sagax-sdk.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import { closeMailServers, homes, mailServer } from "../testing/confined-mail-server.ts";
 import { adasLine } from "../testing/org-phone-line.ts";
@@ -40,6 +42,9 @@ const PLAYED = [
 ];
 const engine = (ran: string) => ({ FAKE_CLAUDE_MODE: "happy", FAKE_CLAUDE_TOOL_CALLS: "[]", FAKE_CLAUDE_TOOL_RAN: ran, FAKE_CLAUDE_CAN_USE_TOOL: JSON.stringify(PLAYED) });
 
+/** How a request reaches a bot: an email, a text, the person's own words in the app, or an application they authorized. */
+type Way = "mail" | "text" | "app" | "application";
+
 interface Place {
   api(method: string, path: string, body?: unknown): Promise<{ status: number; body: any }>;
   restarts(): Promise<void>;
@@ -51,10 +56,10 @@ interface Place {
   /** One message to a bot, each card answered by what it asks (no, when nothing is said) until none waits: what they
    * asked, and the cards. The engine reads the conversation again with a message, so it may ask once more for what an
    * earlier one asked. */
-  sends(from: "mail" | "text" | "app", words: string, answer?: (asked: Record<string, unknown>) => Record<string, unknown>, bot?: string): Promise<{ asked: Array<Record<string, unknown>>; cards: any[] }>;
+  sends(from: Way, words: string, answer?: (asked: Record<string, unknown>) => Record<string, unknown>, bot?: string): Promise<{ asked: Array<Record<string, unknown>>; cards: any[] }>;
 }
 
-function place(data: string, api: Place["api"], restarts: () => Promise<void>, bot: string, makes: Place["makes"], ranFile: string, starts: (from: "mail" | "text" | "app", words: string, bot: string) => Promise<void>): Place {
+function place(data: string, api: Place["api"], restarts: () => Promise<void>, bot: string, makes: Place["makes"], ranFile: string, starts: (from: Way, words: string, bot: string) => Promise<void>): Place {
   const ran = () => (existsSync(ranFile) ? readFileSync(ranFile, "utf8").trim().split("\n").filter(Boolean).map((line) => { const { tool, input } = JSON.parse(line); return `${tool.split("__").at(-1)} ${Object.values(input).join(" ")}`; }) : []);
   const own = async (id: string) => (await api("GET", "/api/bots")).body.bots.find((one: any) => one.id === id);
   const cards = async (id: string) => (await Promise.all((await own(id)).tasks.map(async (task: any) => ((await api("GET", `/api/threads/${task.threadId}/messages?limit=200`)).body.messages ?? []).map((row: any) => ({ ...row, threadId: task.threadId }))))).flat()
@@ -95,13 +100,29 @@ const mails = (api: Place["api"]) => async (id: string, words: string) => {
   expect((await api("POST", `/api/webhooks/${made.body.webhook.id}/test`, {})).status).toBeLessThan(300);
 };
 
+/** An application the person authorized for the team of that bot sends it those words through the SDK. */
+const applications = (base: string, api: Place["api"]) => {
+  const authorized = new Map<string, ReturnType<typeof createSagaxClient>>();
+  return async (id: string, words: string) => {
+    if (!authorized.has(id)) {
+      expect((await api("POST", "/api/sidebar-sections", { name: "Support", botIds: [id] })).status).toBe(200);
+      const made = await api("POST", "/api/me/applications", { name: "Osprey Desk", space: "Support", actions: ["agents.read", "agents.send"] });
+      expect(made.status, JSON.stringify(made.body)).toBe(201);
+      authorized.set(id, createSagaxClient({ url: base, token: made.body.token }));
+    }
+    await authorized.get(id)!.sendPrompt(id, words, { mode: "async" });
+  };
+};
+
 async function personal(): Promise<Place> {
   const dir = mkdtempSync(join(tmpdir(), "sagax-always-"));
   homes.push(dir);
   const ran = join(dir, "ran.jsonl");
   const s = await mailServer(engine(ran));
+  const application = applications(s.base, s.api);
   return place(s.home, s.api, s.restarts, s.bot, (name) => s.makes(name), ran, async (_from, words, bot) => {
     if (_from === "mail") return s.mailTo(bot, words);
+    if (_from === "application") return application(bot, words);
     expect((await s.api("POST", `/api/bots/${bot}/messages`, { threadId: await s.main(bot), text: words, typed: true })).status).toBeLessThan(300);
   });
 }
@@ -119,8 +140,10 @@ async function organization(): Promise<Place & { close(): Promise<void> }> {
     await level(id);
     return id;
   };
+  const application = applications(s.base, api);
   const made = place(join(s.home, ".sagax"), api, () => s.restart("SIGTERM"), bot, makes, ran, async (from, words, id) => {
     if (from === "mail") return mails(api)(id, words);
+    if (from === "application") return application(id, words);
     if (from === "text") return void expect((await phone("sms", words, { sender: "owner_mobile", identifiedBy: "caller_id" })).body).toMatchObject({ conversation: true });
     const { threadId } = (await api("GET", "/api/bots")).body.bots.find((one: any) => one.id === id);
     const sent = await api("POST", `/api/bots/${id}/messages`, { threadId, text: words, typed: true });
@@ -171,17 +194,24 @@ async function threeAnswers(p: Place, texts: boolean): Promise<void> {
   expect(rules.map((rule) => rule.scope.call === "*").sort()).toEqual([false, true]);
 }
 
-/** A rule kept in the app, off, on, then off again. */
+/** A rule kept in the app, off, on, then off again. An application the person authorized asks the same thing each time. */
 async function keptInTheApp(p: Place, from: Array<"mail" | "text">): Promise<void> {
   const passes = async (way: "mail" | "text" | "app") => {
     const before = p.ran().length;
     expect((await p.sends(way, "Order one.")).asked, way).not.toContainEqual(A1);
     expect(p.ran().slice(before), way).toContain("write_file a 1");
   };
-  const waits = async (way: "mail" | "text") => {
+  const waits = async (way: "mail" | "text" | "application", why: string = way) => {
     const before = p.ran().length;
-    expect((await p.sends(way, "Order one.")).asked, way).toContainEqual(A1);
-    expect(p.ran(), way).toHaveLength(before);
+    const sent = await p.sends(way, "Order one.");
+    expect(sent.asked, why).toContainEqual(A1);
+    expect(p.ran(), why).toHaveLength(before);
+    return sent.cards;
+  };
+  /** Its card each time, which offers to keep that very request from that application and nothing wider (#9826). */
+  const applicationWaits = async (why: string) => {
+    const cards = await waits("application", `an application, ${why}`);
+    expect(cards.map((card) => [card.ownerRule?.from, card.ownerRuleTool]), why).toEqual(cards.map(() => ["unproven", undefined]));
   };
   await p.sends("app", "Order one.", when(A1, EXACT));
   await passes("app");
@@ -189,6 +219,7 @@ async function keptInTheApp(p: Place, from: Array<"mail" | "text">): Promise<voi
   const kept = await rule();
   expect(kept, "as every rule kept before").not.toHaveProperty("outside");
   for (const way of from) await waits(way);
+  await applicationWaits("the setting off");
   expect((await p.api("PATCH", `/api/approval-rules/${kept.id}`, { outside: true })).body.rule).toMatchObject({ outside: true });
   await p.restarts();
   expect(await rule()).toMatchObject({ id: kept.id, outside: true });
@@ -196,8 +227,11 @@ async function keptInTheApp(p: Place, from: Array<"mail" | "text">): Promise<voi
     await passes(way);
     expect((await p.sends(way, "Order three.")).asked, "what it does not cover").toEqual(expect.arrayContaining([C3, { path: "a" }]));
   }
+  // the setting says email and text: an application keeps its card, the second time as the first
+  for (const time of ["the setting on", "the setting on, again"]) await applicationWaits(time);
   expect((await p.api("PATCH", `/api/approval-rules/${kept.id}`, { outside: false })).status).toBe(200);
   for (const way of from) await waits(way);
+  await applicationWaits("the setting off again");
   await passes("app");
 }
 
@@ -207,22 +241,24 @@ async function keptInWords(p: Place, from: Array<"mail" | "text">): Promise<void
   expect(made.status, JSON.stringify(made.body)).toBe(201);
   const { id } = made.body.rule;
   /** Whether that request asked; it ran if not. */
-  const asks = async (way: "mail" | "text" | "app") => {
+  const asks = async (way: Way) => {
     const before = p.ran().length;
     const asked = JSON.stringify((await p.sends(way, "Order one.")).asked).includes(JSON.stringify(A1));
     expect(p.ran().slice(before).includes("write_file a 1"), way).toBe(!asked);
     return asked;
   };
   expect(await asks("app"), "their own turn").toBe(false);
-  for (const way of from) expect(await asks(way), "off").toBe(true);
+  for (const way of [...from, "application"] as const) expect(await asks(way), `${way}, off`).toBe(true);
   expect((await p.api("PATCH", `/api/custom-rules/${id}`, { outside: true })).body.rule).toMatchObject({ outside: true });
   await p.restarts();
   for (const way of from) {
     expect(await asks(way), "on").toBe(false);
     expect((await p.sends(way, "Order three.")).asked, "what it does not cover").toContainEqual({ path: "a" });
   }
+  // the setting says email and text: an application keeps its card, the second time as the first
+  for (const time of ["on", "on, again"]) expect(await asks("application"), `an application, ${time}`).toBe(true);
   expect((await p.api("PATCH", `/api/custom-rules/${id}`, { outside: false })).status).toBe(200);
-  for (const way of from) expect(await asks(way), "off again").toBe(true);
+  for (const way of [...from, "application"] as const) expect(await asks(way), `${way}, off again`).toBe(true);
 }
 
 describe.skipIf(process.platform === "win32")("Always allow and what comes from outside", () => {
@@ -266,13 +302,13 @@ describe.skipIf(process.platform === "win32")("Always allow and what comes from 
     expect(await allowed(p, "mail", "Order five.", CHANGE_NOTHING, p.bot)).toEqual(all(CHANGE_NOTHING));
     expect(await allowed(p, "mail", "Order six.", CHANGE_SETTINGS, p.bot)).toEqual(all([]));
   }, 600_000);
-  it("a person's own server: a rule kept in the app answers an email only while it says so", async () => { await keptInTheApp(await personal(), ["mail"]); }, 600_000);
+  it("a person's own server: a rule kept in the app answers an email only while it says so, and never an application", async () => { await keptInTheApp(await personal(), ["mail"]); }, 600_000);
   it("a person's own server: so does a rule in their own words", async () => { await keptInWords(await personal(), ["mail"]); }, 600_000);
-  it("an organization's server: a rule in their own words, by email and by text", async () => {
+  it("an organization's server: a rule in their own words, by email and by text, and never an application", async () => {
     const p = await organization();
     try { await keptInWords(p, ["mail", "text"]); } finally { await p.close(); }
   }, 600_000);
-  it("an organization's server: the same, by email and by text", async () => {
+  it("an organization's server: a rule kept in the app, by email and by text, and never an application", async () => {
     const p = await organization();
     try { await keptInTheApp(p, ["mail", "text"]); } finally { await p.close(); }
   }, 600_000);

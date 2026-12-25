@@ -4,6 +4,7 @@ import { alwaysAllowHolds } from "../approvals/always-allow-holds.ts";
 import { actCard, wholeTextOf } from "../approvals/aimed-answer.ts";
 import { createBotActService } from "../bots/bot-act.ts";
 import { requiredScope, routePermissions } from "../auth/request-auth.ts";
+import { EXACT_SOURCE_KEY } from "../approvals/unproven-rule.ts";
 import { keptRuleFor } from "./keptCardRule.ts";
 export type Host = Record<string, any>;
 
@@ -93,8 +94,10 @@ function botActs() {
       if (protectedBy.length && host.securityKeys.required(owner, protectedBy, owner).length) return null;
       // #5364: rulesOf already returns person-wide (botId null) rules; do not
       // require row.botId === botId or those never match.
-      // asked by a text, only one kept for that very request, or one that says it answers there (M-20261224-016)
-      const rule = keptRuleFor(host.ownerApprovals.rulesOf(owner, botId), candidate, candidate.from === "unproven" || Boolean(host.botmailConfined?.asks?.(threadId)));
+      // asked by a text, only one kept for that very request, or one that says it answers there (M-20261224-016); by an
+      // application, only the first (#9826)
+      const outside: string | null = candidate.from === "unproven" ? candidate.scope[EXACT_SOURCE_KEY] ?? "unknown" : host.botmailConfined?.unprovenBy?.(threadId) ?? null;
+      const rule = keptRuleFor(host.ownerApprovals.rulesOf(owner, botId), candidate, outside);
       return rule ? { id: rule.id, ...(rule.from === "unproven" ? {} : { wider: true as const }) } : null;
     },
     saveActRule: ({ person, botId, candidate }) => {

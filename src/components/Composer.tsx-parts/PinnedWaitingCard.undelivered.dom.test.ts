@@ -52,7 +52,8 @@ beforeEach(() => {
   document.body.append(host);
   root = createRoot(host);
 });
-afterEach(() => { act(() => root.unmount()); host.remove(); fail = undefined; });
+// a refused answer is kept in the tab for the card that returns: not for the next test
+afterEach(() => { act(() => root.unmount()); host.remove(); fail = undefined; sessionStorage.clear(); });
 
 const boxes = () => [...host.querySelectorAll<HTMLButtonElement>('[role="checkbox"]')];
 

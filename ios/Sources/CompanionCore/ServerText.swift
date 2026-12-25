@@ -9,7 +9,20 @@ public enum ServerText {
         if let notes = teamNotes(text) { return notes }
         if let stopped = stoppedTurn(text) { return stopped }
         if let page = savedPage(text) { return page }
-        return Bundle.main.localizedString(forKey: text, value: text, table: nil)
+        // The server stores a few fixed sentences with an em dash. The string
+        // catalog does not: the desktop already says those sentences with a
+        // colon, and the phone looks the server sentence up in that form.
+        // An unknown sentence still comes back as the server wrote it.
+        return Bundle.main.localizedString(forKey: catalogKey(text), value: text, table: nil)
+    }
+
+    /// Catalog key for a server sentence: an em dash or en dash becomes a colon.
+    private static func catalogKey(_ text: String) -> String {
+        text
+            .replacingOccurrences(of: " \u{2014} ", with: ": ")
+            .replacingOccurrences(of: " \u{2013} ", with: ": ")
+            .replacingOccurrences(of: "\u{2014}", with: ":")
+            .replacingOccurrences(of: "\u{2013}", with: ":")
     }
 
     /// A device locked out of pairing: the server names the end in UTC

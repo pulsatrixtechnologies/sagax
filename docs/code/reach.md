@@ -190,14 +190,16 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   that masks a secret or that holds a character nobody sees does not; what an
   event carries into a run never does. Nor does a yes given where only the start
   of the card is shown (a text, a call, their bot's list of cards) when it says
-  more than that (`shownOfCard`).
+  more than that (`shownOfCard`), nor a rule of their own turns that answers a
+  text too (`OwnerRule.outside`): it lets the act through and showed them none
+  of it.
 - Such a card says how many characters its yes covers (`card.wholeText`), and an
   answer given in an app says it showed them (`shown` in the body of
   `/respond`): the card in the chat, the watch and the person's AI client have it
   whole and always do. Without it the yes is taken once, as before the answer
   said anything, and makes none of it their word: what it makes keeps its mark
-  and asks as it runs, and no "always" is kept from it (`cardNotRead`): so for
-  an app that does not say it. A
+  and asks as it runs, and no "always" is kept from it (`cardNotRead`), that
+  request or the whole tool by email: so for an app that does not say it. A
   place that may show less offers Allow only when it draws all of it, and opens
   the chat otherwise: the mascot's tray and the voice of a call (`readInChat`),
   the phones' updates sheet, island, widgets and car (`readBeforeAnswer`). A new

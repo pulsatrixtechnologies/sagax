@@ -95,7 +95,7 @@ function botActs() {
       // require row.botId === botId or those never match.
       // asked by a text, only one kept for that very request, or one that says it answers there (M-20261224-016)
       const rule = keptRuleFor(host.ownerApprovals.rulesOf(owner, botId), candidate, candidate.from === "unproven" || Boolean(host.botmailConfined?.asks?.(threadId)));
-      return rule ? { id: rule.id } : null;
+      return rule ? { id: rule.id, ...(rule.from === "unproven" ? {} : { wider: true as const }) } : null;
     },
     saveActRule: ({ person, botId, candidate }) => {
       const owner = person ?? host.localPrincipalId();

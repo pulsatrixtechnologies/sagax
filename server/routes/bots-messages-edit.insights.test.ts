@@ -60,7 +60,7 @@ async function edit(text: string): Promise<number> {
   };
   let status = 0;
   await createBotsMessagesEditRoutes(deps)({
-    req: {}, res: {}, path: `/api/bots/${BOT.id}/messages/${SOURCE.id}/edit`, method: "POST",
+    req: { headers: {} }, res: {}, path: `/api/bots/${BOT.id}/messages/${SOURCE.id}/edit`, method: "POST",
     auth: { kind: "session", session: { id: "s1" } },
     json: (_res: unknown, code: number) => { status = code; },
     readBody: async () => ({ text }),
@@ -70,7 +70,7 @@ async function edit(text: string): Promise<number> {
 }
 
 const rows = (): Array<Record<string, unknown>> => {
-  const events = join(dir, "events");
+  const events = join(dir, "insights");
   if (!existsSync(events)) return [];
   return readdirSync(events).flatMap((name) => readFileSync(join(events, name), "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as Record<string, unknown>));
 };

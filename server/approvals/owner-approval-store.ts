@@ -260,6 +260,18 @@ export class OwnerApprovalStore {
   }
 
   /** A deleted bot leaves no mode and no rule of its own behind. */
+  /** Account deletion: their saved rules, modes and default. */
+  forgetPerson(ownerId: string): void {
+    const who = ownerId.trim().toLowerCase();
+    const theirs = (id: string) => id.trim().toLowerCase() === who;
+    const rules = this.data.rules.filter((rule) => !theirs(rule.ownerId));
+    const modes = Object.fromEntries(Object.entries(this.data.modes).filter(([, mode]) => !theirs(mode.ownerId)));
+    const defaults = Object.fromEntries(Object.entries(this.data.defaults).filter(([owner]) => !theirs(owner)));
+    if (rules.length === this.data.rules.length && Object.keys(modes).length === Object.keys(this.data.modes).length
+      && Object.keys(defaults).length === Object.keys(this.data.defaults).length) return;
+    this.save({ ...this.data, rules, modes, defaults });
+  }
+
   forgetBot(botId: string): void {
     const before = this.data.rules.length;
     this.data.rules = this.data.rules.filter((rule) => rule.botId !== botId);

@@ -272,6 +272,11 @@ struct ChatListView: View {
                 guard !Task.isCancelled, query == expected else { return }
                 searchHits = hits
             }
+            // Duet's first screen stands over the root, as the last word of this
+            // chain and not under it: under it, every sheet and observer of the
+            // home was one more level between the window and a row of the
+            // conversation (#5159). The home's own layers come with it.
+            .overlay { if wearsDuet { AnyView(duetRoot) } }
         }
         // One layer over the stack, for every layout: each level here is one
         // more for the main thread under a pushed conversation (#5159).
@@ -336,6 +341,24 @@ struct ChatListView: View {
     private var duetLook: Bot? {
         guard wearsDuet, case let .ready(bot) = duet.primary(session) else { return nil }
         return bot.brandLook
+    }
+
+    /// Duet's first screen with the home's own layers over it (Settings,
+    /// search, the apps card) and what the home's chain hands its rows: the
+    /// same objects, set here because this stands outside that chain.
+    private var duetRoot: some View {
+        AnyView(duetHome)
+            // Settings open full screen: the first screen hides at once, as the home does
+            .opacity(showingSettings ? 0 : 1)
+            .allowsHitTesting(!showingSettings)
+            .accessibilityHidden(showingSettings)
+            .animation(nil, value: showingSettings)
+            .overlay { AnyView(homeOverlays) }
+            .environmentObject(threadActions)
+            .environmentObject(sectionActions)
+            .environmentObject(botActions)
+            .environmentObject(selection)
+            .environment(\.sidebarShowsThreads, sidebarPrefs.threads.allows(.sidebarTree))
     }
 
     private var duetHome: some View {
@@ -1455,7 +1478,8 @@ extension ChatListView {
     var homeContent: some View {
         Group {
             if wearsDuet {
-                AnyView(duetHome)
+                // drawn over this root, outside its chain (`duetRoot`)
+                AnyView(Color.clear)
             } else if density == .standard {
                 AnyView(standardHome)
             } else {
@@ -1469,7 +1493,8 @@ extension ChatListView {
         .allowsHitTesting(!showingSettings)
         .accessibilityHidden(showingSettings)
         .animation(nil, value: showingSettings)
-        .overlay { AnyView(homeOverlays) }
+        // Duet draws them over its own first screen (`duetRoot`)
+        .overlay { if !wearsDuet { AnyView(homeOverlays) } }
         .task(id: session.connection?.id) {
             await session.loadAccount()
             await sidebarPrefs.load(session)

@@ -10,6 +10,7 @@ import { DatabaseSync } from "node:sqlite";
 
 import { removeTempDir } from "../../testing/cleanup.ts";
 import { codexLoginCheck } from "../codex-login.ts";
+import { openCodeCliReportsLogin } from "./opencode-login-store.ts";
 import { openCodePromptUnreachedModel } from "./opencode-unreached.ts";
 import { recordEvents, type EventRecorder } from "../../testing/events.ts";
 import {
@@ -20,7 +21,6 @@ import {
   createOpenCodeDriver,
   describeOpenCodeAccountError,
   discoverOpenCodeModels,
-  openCodeCliReportsLogin,
   openCodeOwnedDirectories,
   openCodeProviderKeysAllowed,
   opencodeApplyAccess,
@@ -312,6 +312,30 @@ describe("OpenCode catalog", () => {
     });
     try {
       expect((await instance.snapshot()).authenticated).toBe(false);
+    } finally {
+      await instance.dispose();
+      await removeTempDir(scratch);
+    }
+  });
+
+  it("leaves a runnable catalog alone when nothing is stored and the CLI lists no login (#9041)", async () => {
+    // The sign-out rule only overrides a login the CLI left behind. With
+    // nothing stored, an empty list still means "no login", never "signed out":
+    // a catalog the CLI can run stays usable without a saved key.
+    const scratch = mkdtempSync(join(tmpdir(), "omb-opencode-nologin-"));
+    const cli = join(scratch, "opencode-fixture");
+    writeFileSync(cli, "#!/bin/sh\ncase \"$*\" in\n  'auth list'*) echo '[]' ;;\n  *) exec \"" + FAKE_CLI + "\" --version ;;\nesac\n");
+    chmodSync(cli, 0o755);
+    const driver = createOpenCodeDriver(async () => catalog("opencode-go/minimax-m3"));
+    const instance = await driver.create({
+      instanceId: "opencode-nologin",
+      displayName: "OpenCode",
+      environment: { XDG_DATA_HOME: scratch, OPENCODE_API_KEY: "" },
+      enabled: true,
+      config: { cli, fullAuto: false },
+    });
+    try {
+      expect((await instance.snapshot()).authenticated).toBe(true);
     } finally {
       await instance.dispose();
       await removeTempDir(scratch);

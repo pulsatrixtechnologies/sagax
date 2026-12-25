@@ -33,7 +33,7 @@ import { engineStartGate } from "../../engines/engine-start-gate.ts";
 import { execCli, killCliTree, spawnCli } from "../../procs.ts";
 import { reportBackgroundError } from "../../background-error.ts";
 import { openCodePromptUnreachedModel } from "./opencode-unreached.ts";
-import { hasOpenCodeDatabaseLogin, openCodeDataDirs, openCodeDatabaseLoginFingerprint, usableOpenCodeAuthEntry } from "./opencode-login-store.ts";
+import { hasOpenCodeDatabaseLogin, openCodeCliReportsLogin, openCodeDataDirs, openCodeDatabaseLoginFingerprint, usableOpenCodeAuthEntry } from "./opencode-login-store.ts";
 export {
   classifyOpenCodeError,
   classifyOpenCodeGoError,
@@ -633,29 +633,6 @@ function storedAuthPaths(env: Record<string, string | undefined>): string[] {
   return openCodeDataDirs(env).map((dir) => join(dir, "auth.json"));
 }
 
-/** Whether the CLI itself holds a login: `opencode auth list` reads the same
- * auth.json (v1), the credential and account tables (v2) and a provider key
- * the CLI was given, so an `opencode auth logout` that leaves a file behind
- * cannot answer signed in. A CLI that cannot answer (missing, broken) is not
- * signed out by this; the stored files below still count. */
-export function openCodeCliReportsLogin(
-  env: Record<string, string | undefined>,
-  cli: string,
-  run: typeof execCli = execCli,
-): Promise<boolean | null> {
-  return new Promise((resolve) => {
-    run(cli, ["auth", "list", "--format", "json"], { timeout: 8_000, env: env as NodeJS.ProcessEnv }, (err, stdout) => {
-      if (err) { resolve(null); return; }
-      try {
-        const rows: unknown = JSON.parse(stdout);
-        resolve(Array.isArray(rows) ? rows.length > 0 : null);
-      } catch {
-        resolve(null); // An answer that is not a list is not proof either way.
-      }
-    });
-  });
-}
-
 function hasStoredOpenCodeAuth(env: Record<string, string | undefined>) {
   const candidates: string[] = [];
   if (env.OPENCODE_AUTH_CONTENT) candidates.push(env.OPENCODE_AUTH_CONTENT);
@@ -968,15 +945,16 @@ const support = (loadCatalog: OpenCodeCatalogLoader): AcpSupport => ({
   pickAuthMethod: () => null,
   authFailure: "continue",
   // Setup status only. Turns are never gated on it: a missing or rejected
-  // key comes back from the prompt itself and is shown with its fix. The
-  // CLI's own answer comes first: a sign-out leaves stale files behind that
-  // must not answer signed in (#9041). A CLI that cannot answer falls back
-  // to the stored files.
+  // key comes back from the prompt itself and is shown with its fix.
   isAuthenticated: async (env, config, instanceId) => {
     if (env.OPENCODE_API_KEY) return true;
-    const cliSaid = await openCodeCliReportsLogin(env, config.cli);
-    if (cliSaid !== null) return cliSaid;
-    return hasStoredOpenCodeAuth(env) || await canRunOpenCode(env, config.cli, loadCatalog, instanceId);
+    const stored = hasStoredOpenCodeAuth(env);
+    // Nothing stored: nothing stale to contradict, the old answer stands.
+    if (!stored) return canRunOpenCode(env, config.cli, loadCatalog, instanceId);
+    // Something stored: the CLI's own answer comes first, so a sign-out that
+    // leaves the file behind cannot answer signed in (#9041). A CLI that
+    // cannot answer is not proof either way, and the file stands.
+    return (await openCodeCliReportsLogin(env, config.cli)) ?? stored;
   },
   classifyError: classifyOpenCodeError,
   promptUnreachedModel: openCodePromptUnreachedModel,

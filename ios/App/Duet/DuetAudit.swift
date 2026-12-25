@@ -55,7 +55,7 @@ extension View {
     /// measure (`STACK_MEASURE`), which reads the tree a phone lays out.
     func duetProbe(_ name: String, kind: DuetProbe.Kind = .piece, opacity: Double = 1) -> some View {
         #if DEBUG && !STACK_MEASURE
-        background(DuetProbeMark(name: name, kind: kind, opacity: opacity))
+        background { DuetProbeMark(name: name, kind: kind, opacity: opacity) }
         #else
         self
         #endif

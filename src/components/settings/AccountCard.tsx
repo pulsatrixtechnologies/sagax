@@ -138,7 +138,7 @@ function EmailLine({ email }: { email: string }) {
   if (!email) return null;
   return (
     <div className="flex min-w-0 items-center gap-1">
-      <span title={email} className="truncate text-[13px] leading-[18px] text-ink-secondary">{email}</span>
+      <span className="truncate text-[13px] leading-[18px] text-ink-secondary">{email}</span>
       <CopyEmailButton state={state} copy={copy} />
     </div>
   );

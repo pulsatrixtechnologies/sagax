@@ -64,5 +64,14 @@ blocks the composer. Advanced mode keeps inline rename on the greeting's name.
   (`ThemeStore.leaveDuet`, `companion.prefs.theme.beforeDuet`).
 - The conversation passes under the header's buttons, whole; only the band of
   the clock is kept clear (`DuetStatusFade`).
+- In the conversation, a long reply is a full-width card and a short one hugs
+  its words (`DuetBubble`); the rows stay the app's own (`TextBubble`,
+  `StreamingBubble`, `ChatLiveTail`).
+- The message bar stands over the places (conversation, tasks, pages,
+  computer). Reading back folds the places into one round and brings the
+  message bar down beside it (`DuetPlaces`, `DuetFieldFold`); the room both
+  take never changes, so the text does not move. While the bot works and
+  nothing is typed, the bar's round is the Stop, and the working line shows
+  none.
 - Duet's face follows the person's text size (`SkinPalette.textScale`).
 - Tests: `ios/Tests/CompanionCoreTests/DuetLayoutTests.swift`.

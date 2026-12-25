@@ -9,6 +9,7 @@ describe("parseVoiceList", () => {
       {
         id: "Albert",
         label: "Albert",
+        locale: "en_US",
         description: "en_US — Hello! My name is Albert.",
       },
     ]);
@@ -24,10 +25,10 @@ describe("parseVoiceList", () => {
     expect(voices.map((voice) => voice.id)).toEqual(["Albert", "Bad News", "Chuckle"]);
   });
 
-  it("ignores lines without the two-space shape or the hash", () => {
+  it("ignores lines without a locale or the hash", () => {
     const stdout = [
       "Available voices:",
-      "Albert en_US # Hello! My name is Albert.",
+      "Albert # Hello! My name is Albert.",
       "Albert              en_US",
       "Albert              en_US    # Hello! My name is Albert.",
     ].join("\n");
@@ -55,4 +56,10 @@ describe("systemVoicesAvailable", () => {
     expect(systemVoicesAvailable("linux")).toBe(false);
     expect(systemVoicesAvailable("win32")).toBe(false);
   });
+});
+
+// #10557: macOS puts one space before the locale of a long name, and can list a voice twice
+it("keeps a long Mac voice name separated by one space, once", () => {
+  const voice = "Aman (English (India)) en_IN    # Hi.";
+  expect(parseVoiceList([voice, voice].join("\n")).map((v) => v.id)).toEqual(["Aman (English (India))"]);
 });

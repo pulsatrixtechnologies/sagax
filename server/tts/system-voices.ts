@@ -37,12 +37,13 @@ const defaultRun: Runner = (file, args, timeout) => execFileAsync(file, args, { 
 export function parseVoiceList(stdout: string): Voice[] {
   const voices: Voice[] = [];
   for (const line of stdout.split("\n")) {
-    const match = /^(.+?)\s{2,}(\S+)\s+#\s*(.+)$/.exec(line.trimEnd());
+    // A long name is followed by one space only: the locale's shape ends the name.
+    const match = /^(.+?)\s+([a-z]{2,3}(?:[_-][a-z0-9]+)+)\s+#\s*(.+)$/i.exec(line.trimEnd());
     if (!match) continue;
     const [, name, locale, sample] = match;
     const id = name.trim();
-    if (!id) continue;
-    voices.push({ id, label: id, description: `${locale} — ${sample.trim()}` });
+    if (!id || voices.some((voice) => voice.id === id)) continue;
+    voices.push({ id, label: id, locale, description: `${locale} — ${sample.trim()}` });
   }
   return voices;
 }

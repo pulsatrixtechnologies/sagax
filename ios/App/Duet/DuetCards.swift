@@ -164,7 +164,7 @@ extension ApprovalDock {
         .accessibilityIdentifier("approval-dock")
         // M-20261210-001: the card's linked copies (CardRecordText.swift)
         .cardRecordTexts(card)
-        .sheet(item: $detail) { ApprovalDetailSheet(chat: chat, pending: $0) }
+        .themedSheet(item: $detail) { ApprovalDetailSheet(chat: chat, pending: $0) }
     }
 
     @ViewBuilder

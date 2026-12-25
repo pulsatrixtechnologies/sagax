@@ -363,7 +363,9 @@ public struct SkinPalette: Equatable, Sendable {
         p.iconGrey = SkinColor(0xC2C0B6)
         p.accent = SkinColor(0xCC785C)
         p.accentText = SkinColor(0x7AA7EC)
-        p.accentInk = SkinColor(0xFFFFFF)
+        // the page's near-black: white on the clay is 3.3 to 1, under what a
+        // filled button's words need (ThemeCoverageTests)
+        p.accentInk = SkinColor(0x0B0B0B)
         p.unreadDot = SkinColor(0xC4694A)
         p.caret = p.textPrimary
         p.focus = p.textPrimary

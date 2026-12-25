@@ -855,6 +855,8 @@ function scopeFor(path: string, fallback: ContentScope): ContentScope {
 // record, records sealed together in blocks)
 
 interface SealedLogSpec {
+  /** who declares the folder: one folder has one declaration */
+  id: string;
   dir: string;
   /** whose key a record takes (its thread, its bot, the workspace) */
   scope(record: Record<string, unknown>, file: string): ContentScope;
@@ -867,9 +869,11 @@ interface SealedLogSpec {
 const logs: SealedLogSpec[] = [];
 
 /** A log whose lines are sealed: harness/bus.ts (events/), drivers/native.ts
- * (native/), memory-journal.ts, decision-log.ts, admin-activity.ts. */
+ * (native/), memory-journal.ts, decision-log.ts, admin-activity.ts. A folder
+ * another module already declared is refused, at load. */
 export function registerSealedLog(spec: SealedLogSpec): void {
   const index = logs.findIndex((entry) => entry.dir === spec.dir);
+  if (index >= 0 && logs[index]!.id !== spec.id) throw new Error(`Sealed log folder ${basename(spec.dir)} is already declared by ${logs[index]!.id}, not ${spec.id}.`);
   if (index >= 0) logs[index] = spec;
   else logs.push(spec);
 }
@@ -1210,7 +1214,8 @@ export class LogReader {
         try { entry.projections = JSON.parse(entry.last.projection) as Record<string, unknown>[]; } catch { entry.projections = []; }
       }
       const projection = entry.projections[at.position];
-      if (projection && typeof projection === "object" && this.projectionOnly(projection)) {
+      // clear fields left empty say nothing of the record: it is opened
+      if (projection && typeof projection === "object" && Object.keys(projection).length && this.projectionOnly(projection)) {
         const copy = { ...projection };
         projected.add(copy);
         return copy;

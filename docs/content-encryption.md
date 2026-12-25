@@ -247,6 +247,7 @@ same setting (`SAGAX_CONTENT_ENCRYPTION`).
 | event logs | `events/<thread>.ndjson`, `native/<thread>.ndjson` | the thread's key, as its messages | inspector, Activity, session ids |
 | decision log | `decisions/YYYY-MM.ndjson` | the row's thread, else the workspace | Activity, Journal, History |
 | admin activity | `admin-activity/YYYY-MM.ndjson` | the workspace | Activity, the organization audit |
+| product rows (off by default) | `insights/YYYY-MM.jsonl` | the workspace | the 7-day purge, by their clear name and time |
 | video jobs | `video-jobs/<jobId>.json` | the job's thread | video generation resume and status |
 | held steers | `held-steers/<threadId>.json` | the thread's key | restart recovery of messages accepted into a running turn |
 | listening sessions | `listening/<threadId>/<sessionId>.json` (the final lines a person's device heard, never audio) | the thread's key | the listening routes, the session's chat row |
@@ -294,6 +295,13 @@ unwrapped in memory as before. A file changed by anything else (another
 writer, a rotation, the migration) no longer matches and is read from the
 disk again; a key that changes or goes, an erasure and a deleted thread
 empty that memory; the migration's own checks always read the disk.
+
+**One folder, one declaration**: each log's folder is declared once, by the
+module that writes it (`registerSealedLog`, with its `id`): whose key its
+lines take and which fields stay clear. A second module that declares the
+same folder is refused when it loads. A line whose clear fields are empty is
+opened by every reader, and the migration re-seals a conversation's log that
+is under another key than its own.
 
 **Every reader opens both kinds**: `readAtRestSync`, `readMemoryText`,
 `atRestStream` (`openMessageFile(...).stream()`), `LogReader`. A plain

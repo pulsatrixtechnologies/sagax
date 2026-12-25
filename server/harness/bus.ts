@@ -66,6 +66,7 @@ export type EventLogAppend = (
 // under its thread's key (docs/content-encryption.md), its type and time in
 // the clear for the readers' filters.
 registerSealedLog({
+  id: "thread-events",
   dir: EVENTS_DIR,
   scope: (_record, file) => ({ thread: basename(file, ".ndjson") }),
   projection: (record) => ({ type: record.type, createdAt: record.createdAt, ...(typeof record.itemType === "string" ? { itemType: record.itemType } : {}) }),

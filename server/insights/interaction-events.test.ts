@@ -16,7 +16,7 @@ function tempDataDir(): string {
 }
 
 const rowsOf = (dir: string): Array<Record<string, unknown>> => {
-  const monthDir = join(dir, "events");
+  const monthDir = join(dir, "insights");
   if (!existsSync(monthDir)) return [];
   const month = readdirSync(monthDir).find((name) => /^\d{4}-\d{2}\.jsonl$/.test(name));
   if (!month) return [];
@@ -39,7 +39,7 @@ describe("the server-side interaction events", () => {
     await noteTurnStopped({ botId: "b1", auth: { kind: "session", session: { id: "s1" } } });
     await noteMessageReworked({ botId: "b1", regenerated: true });
     await noteApprovalExpired({ botId: "b1", kind: "approval" });
-    expect(existsSync(join(dir, "events"))).toBe(false);
+    expect(existsSync(join(dir, "insights"))).toBe(false);
   });
 
   it("draws no token while the flag is off", async () => {

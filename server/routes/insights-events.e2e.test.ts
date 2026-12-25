@@ -40,13 +40,13 @@ describe.skipIf(process.platform === "win32")("POST /api/insights/events on a re
   });
 
   const monthFiles = (): string[] => {
-    const dir = join(org.home, ".sagax", "events");
+    const dir = join(org.home, ".sagax", "insights");
     if (!existsSync(dir)) return [];
     return readdirSync(dir).filter((name) => /^\d{4}-\d{2}\.jsonl$/.test(name));
   };
   const lines = (): Array<Record<string, unknown>> =>
-    monthFiles().flatMap((name) => readFileSync(join(org.home, ".sagax", "events", name), "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as Record<string, unknown>));
-  const rawText = (): string => monthFiles().map((name) => readFileSync(join(org.home, ".sagax", "events", name), "utf8")).join("\n");
+    monthFiles().flatMap((name) => readFileSync(join(org.home, ".sagax", "insights", name), "utf8").split("\n").filter(Boolean).map((line) => JSON.parse(line) as Record<string, unknown>));
+  const rawText = (): string => monthFiles().map((name) => readFileSync(join(org.home, ".sagax", "insights", name), "utf8")).join("\n");
 
   it("reports the flag through GET /api/config, so the client learns it without a page reload", async () => {
     // The client never reads the store directly: src/lib/insights.ts sends
@@ -71,8 +71,7 @@ describe.skipIf(process.platform === "win32")("POST /api/insights/events on a re
   it("writes nothing while the flag is off, for a member session too", async () => {
     const off = await org.api("POST", "/api/insights/events", memberAuth, { events: [{ n: "feature.used", s: "web", d: { name: "settings" } }] });
     expect(off.status).toBe(200);
-    // the directory appears (the sealed log registers it at boot); no month
-    // file may exist: while the flag is off no row is ever written
+    // no month file may exist: while the flag is off no row is ever written
     expect(monthFiles()).toHaveLength(0);
   });
 

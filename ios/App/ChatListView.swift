@@ -273,21 +273,12 @@ struct ChatListView: View {
                 searchHits = hits
             }
         }
-        .accessibilityHidden(duet.request != nil)
-        // the page that asks for a Primary Bot covers everything, Settings and
-        // the conversations pushed over the home included
+        // One layer over the stack, for every layout: each level here is one
+        // more for the main thread under a pushed conversation (#5159).
         .overlay {
-            if let request = duet.request {
-                DuetPrimaryPage(request: request) {
-                    showingSettings = false
-                    path = NavigationPath()
-                }
-                .id(request.id)
-                .transition(.identity)
-            }
-        }
-        .background {
             Color.clear
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
                 // `key`, not `wearsDuet`: the action may belong to the drawing before the change
                 .onAppear {
                     duet.follow(session, worn: wearsDuet)
@@ -296,6 +287,19 @@ struct ChatListView: View {
                 .onValueChange(of: duetKey) { key in duet.follow(session, worn: !key.isEmpty) }
                 .onValueChange(of: duetLook) { look in if let look { DuetMemory.save(look, session.connection?.id) } }
                 .task(id: "\(session.connection?.id ?? "")|\(session.status == .live)") { await duet.load(session) }
+            // the page that asks for a Primary Bot covers everything, Settings and
+            // the conversations pushed over the home included; modal, so
+            // VoiceOver reads nothing of what it covers
+            if let request = duet.request {
+                DuetPrimaryPage(request: request) {
+                    showingSettings = false
+                    path = NavigationPath()
+                }
+                .id(request.id)
+                .transition(.identity)
+                .accessibilityElement(children: .contain)
+                .accessibilityAddTraits(.isModal)
+            }
         }
     }
 

@@ -5,7 +5,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { applyStartupPreferences, formatSessions, parseArgs, runAccess, runLogin, runOnboardingCommand, serverEntry, type CliOptions, USAGE, verifyPhoneEndpoint } from "./cli.ts";
+import { formatSessions } from "./cli-sessions.ts";
+import { applyStartupPreferences, parseArgs, runAccess, runLogin, runOnboardingCommand, serverEntry, type CliOptions, USAGE, verifyPhoneEndpoint } from "./cli.ts";
 import { browserSignInLines, pairingBlock, qrToString } from "./cli/cli-pairing.ts";
 import { readAdminActivityRange } from "./activity/admin-activity.ts";
 import { SetupCancelled } from "./cli/cli-prompts.ts";
@@ -169,6 +170,17 @@ describe("openmausbot command line", () => {
     expect(table).toMatch(/a1\s+My MacBook\s+admin\s+just now/);
     expect(table).toMatch(/b2\s+\(unnamed\)\s+client\s+3 h ago/);
     expect(table).toContain("sessions revoke <id>");
+  });
+
+  it("lists an application with its team and actions, never as a device's scope", () => {
+    const now = Date.parse("2026-09-05T12:00:00Z");
+    const seen = { scopes: ["client"], lastSeenAt: now, expiresAt: now + 86_400_000 };
+    const table = formatSessions([
+      { id: "a1", label: "Nimbus", ...seen, application: { space: { name: "Support" }, actions: ["agents.read"] } },
+      { id: "b2", label: "Tablet", ...seen },
+    ], now);
+    expect(table).toMatch(/a1\s+Nimbus\s+application \(Support: agents\.read\)\s+just now/);
+    expect(table).toMatch(/b2\s+Tablet\s+client\s+just now/);
   });
 
   it("finds the server next to itself: bundled index.js in a package, the TypeScript source in a checkout", () => {

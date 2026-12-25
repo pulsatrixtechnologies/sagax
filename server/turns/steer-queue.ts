@@ -102,6 +102,8 @@ interface QueueEntry {
     /** Nothing proves who sent the words (Message.unproven). */
     unproven?: true;
     unprovenBy?: string;
+    /** The application that wrote them (Message.application). */
+    application?: string;
     /** Whose words they are (Message.provenance). */
     provenance?: Message["provenance"];
     /** Set off by a confined turn, with no gesture of the person (index-leaves/botmailConfined.ts setOff). */
@@ -212,7 +214,7 @@ export function queueSteeredMessage(
   botId: string,
   threadId: string,
   text: string,
-  options: { prompt?: string; replyToId?: string; sendId?: string; dataContext?: Message["dataContext"]; reason?: SteerQueueReason; unattended?: boolean; peerAsk?: Message["peerAsk"]; origin?: WorkOrigin; sender?: ResolvedSender; trigger?: UsageTrigger; speaker?: TurnSpeaker; voiceCall?: Message["voiceCall"]; callId?: string; via?: "call" | "sms"; existingMessageId?: string; front?: boolean; aiClient?: boolean; typed?: boolean; pressedOn?: Message["pressedOn"]; unproven?: true; unprovenBy?: string; provenance?: Message["provenance"]; confined?: ConfinedBy } = {},
+  options: { prompt?: string; replyToId?: string; sendId?: string; dataContext?: Message["dataContext"]; reason?: SteerQueueReason; unattended?: boolean; peerAsk?: Message["peerAsk"]; origin?: WorkOrigin; sender?: ResolvedSender; trigger?: UsageTrigger; speaker?: TurnSpeaker; voiceCall?: Message["voiceCall"]; callId?: string; via?: "call" | "sms"; existingMessageId?: string; front?: boolean; aiClient?: boolean; typed?: boolean; pressedOn?: Message["pressedOn"]; unproven?: true; unprovenBy?: string; application?: string; provenance?: Message["provenance"]; confined?: ConfinedBy } = {},
 ): QueuedSteer {
   const id = newId();
   const entry = queues.get(threadId) ?? { botId, items: [] };

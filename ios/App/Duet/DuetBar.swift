@@ -200,6 +200,32 @@ struct DuetPlaces: View, Animatable {
     }
 }
 
+/// The + menu grows out of its button: small in the corner, then whole.
+struct DuetUnfold: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var open: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .modifier(Drawn(progress: reduceMotion ? 1 : open))
+            .onAppear { withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) { open = 1 } }
+    }
+
+    private struct Drawn: ViewModifier, Animatable {
+        var progress: CGFloat
+        var animatableData: CGFloat {
+            get { progress }
+            set { progress = newValue }
+        }
+
+        func body(content: Content) -> some View {
+            content
+                .scaleEffect(0.35 + 0.65 * progress, anchor: .bottomLeading)
+                .opacity(Double(duetSpan(progress, 0.1, 0.6)))
+        }
+    }
+}
+
 /// Back to the newest message: a glass round over the message bar.
 struct DuetJumpButton: View {
     @Environment(\.themePalette) private var palette

@@ -240,7 +240,7 @@ struct DuetCallNotes: View {
             }
         }
         .onAppear { call.loadVoices() }
-        .sheet(item: $shown) { which in
+        .themedSheet(item: $shown) { which in
             ScrollView {
                 Group {
                     switch which {

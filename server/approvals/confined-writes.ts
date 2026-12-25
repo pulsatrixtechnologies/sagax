@@ -1,5 +1,5 @@
 /** What a confined turn installs or writes for later turns (a service, the bot's memory, rules and documents, the title
- * of a room thread, what a page runs again by itself), what it writes to another person of the organization and the
+ * of a room thread, what a page refreshes itself with), what it writes to another person of the organization and the
  * page it deletes wait for the person's yes on a card [D-20261222-017, D-20261222-022]. Whether the turn is confined
  * is decided in one place, server/index-leaves/botmailConfined.ts; an ordinary turn writes at once and never reaches a
  * card here. An email's turn and a text's go through the same function: what the person already said yes to, on the card

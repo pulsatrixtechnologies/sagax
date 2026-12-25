@@ -39,7 +39,7 @@ const AFTER_YES: Record<string, ConfinedWriteKind[]> = {
   "workspace/rules": ["rules"], "workspace/docs": ["docs"], "thread-title": ["thread-title"], "mcp-servers": ["service", "mcp-server"],
   // once sent, a line marked as shown to that person (shownFor): a button they press on it is confined, their own words are not
   "message-user": ["person-message"],
-  // what a page runs again by itself, and its deletion; the page's document is written at once and its card in the chat is marked as it is written
+  // what a page refreshes itself with, and its deletion; the page's document is written at once and its card in the chat is marked as it is written
   artifacts: ["page-source", "page-delete"],
 };
 

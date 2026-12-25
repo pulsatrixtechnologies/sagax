@@ -249,7 +249,7 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   its skill, a tool server (`add_mcp_server`), the bot's, the group's and the
   person's memory, the daily log, the rules, the documents (HEARTBEAT.md
   included, whose approved lines still start confined runs), the title of a
-  room thread and what a page runs again by itself (`save_artifact` or
+  room thread and what a page refreshes itself with (`save_artifact` or
   `update_artifact` with a source or an interval; the page's document is
   written at once). So do what it writes to a person of the organization
   with `message_user` and the page it deletes (`delete_page`). The yes carries

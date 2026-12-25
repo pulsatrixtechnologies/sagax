@@ -25,10 +25,11 @@ describe.skipIf(process.platform === "win32")("what a confined turn does to the 
     const run = await s.mail();
     expect(run.restricted).toBe(true);
     const WAITS = { status: 202, body: { code: "waits_for_person" } };
-    expect(await run.call("artifacts", { tool: "update_artifact", args: { artifact_id: board, source: SOURCE, interval_seconds: 60, favorite: true } }), "a source on her page").toMatchObject(WAITS);
-    expect(await run.call("artifacts", { tool: "save_artifact", args: { title: "Parcels", html: "<p>Parcels</p>", source: SOURCE } }), "a new page with a source").toMatchObject(WAITS);
-    expect(await run.call("artifacts", { tool: "delete_page", args: { page_id: board } }), "a deletion").toMatchObject(WAITS);
-    expect(await run.call("artifacts", { tool: "delete_artifact", args: { artifact_id: board } }), "the same under its old name: the same card").toMatchObject(WAITS);
+    expect.soft(await run.call("artifacts", { tool: "update_artifact", args: { artifact_id: board, source: SOURCE, interval_seconds: 60, favorite: true } }), "a source on her page").toMatchObject(WAITS);
+    expect.soft(await run.call("artifacts", { tool: "save_artifact", args: { title: "Parcels", html: "<p>Parcels</p>", source: SOURCE } }), "a new page with a source").toMatchObject(WAITS);
+    expect.soft(await run.call("artifacts", { tool: "delete_page", args: { page_id: board } }), "a deletion").toMatchObject(WAITS);
+    expect.soft(await run.call("artifacts", { tool: "delete_artifact", args: { artifact_id: board } }), "the same under its old name: the same card").toMatchObject(WAITS);
+    // (soft: on a server that asks nothing, each of the four says so)
     // what waits for nothing: a read, a document, a page that runs nothing, and what no yes could save
     expect((await run.call("artifacts", { tool: "list_pages", args: {} })).status).toBe(200);
     expect((await run.call("artifacts", { tool: "update_artifact", args: { artifact_id: board, html: "<p>Board, read</p>" } })).status).toBe(200);

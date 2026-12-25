@@ -25,6 +25,13 @@ import { discoverAcpModels } from "./custom-model-catalog.ts";
 import { ENGINE_SIGN_IN_NOTES } from "../../../shared/engine-sign-in-words.ts";
 import { namedEngineAccess } from "./named-engine-access.ts";
 
+/** The program to run. The package installs the same CLI as `cmd` and as
+ * `command-code`; on Windows `cmd` is the system's own command prompt, which
+ * waits for input and made a first start wait out every probe (#10692). */
+export function commandCodeCli(platform: NodeJS.Platform = process.platform): string {
+  return platform === "win32" ? "command-code" : "cmd";
+}
+
 const EMPTY: ModelCatalog = { default: "", options: [] };
 
 /** The picker row that leaves Command Code on the model its own setup picked. */
@@ -39,7 +46,7 @@ const support: AcpSupport = {
   // provider key pays for it.
   access: "custom",
   models: EMPTY,
-  defaultCli: "cmd",
+  defaultCli: commandCodeCli(),
   nativeSource: "commandcode.acp",
   // 1.93.5's initialize advertises image input.
   images: true,
@@ -52,7 +59,7 @@ const support: AcpSupport = {
     },
     needsNode: true,
     docsUrl: "https://commandcode.ai/docs/acp",
-    signInCommand: "cmd login",
+    signInCommand: "command-code login",
   },
   spawnArgs: () => ["acp"],
   credentialEnv: ["COMMAND_CODE_API_KEY"],
@@ -71,7 +78,7 @@ const support: AcpSupport = {
 /** Signed in: a COMMAND_CODE_API_KEY, or `cmd status --json` says authenticated. */
 export function commandCodeSignedIn(env: Record<string, string | undefined>, cli: string | undefined, run?: Parameters<typeof cliSignedIn>[3]): Promise<boolean> {
   if (env.COMMAND_CODE_API_KEY?.trim()) return Promise.resolve(true);
-  return cliSignedIn(cli || "cmd", ["status", "--json"], env, run);
+  return cliSignedIn(cli || commandCodeCli(), ["status", "--json"], env, run);
 }
 
 export const CommandCodeAgentDriver = createAcpDriver(support);

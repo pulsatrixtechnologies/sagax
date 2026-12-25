@@ -75,18 +75,22 @@ struct MessageRow: View {
         let _ = MainStackProbe.noteRow(kind: message.kind.rawValue)
         #endif
         VStack(alignment: message.role == .user ? .trailing : .leading, spacing: 6) {
-            if !revealedBlocked, session.isBlockedLine(message, in: chat) {
-                // someone this person blocked: folded, for them only
-                BlockedLineRow { revealedBlocked = true }
-            } else {
-            // #9826: an application wrote it, not the person
-            if message.role == .user, let application = message.application {
+            let blocked = !revealedBlocked && session.isBlockedLine(message, in: chat)
+            // #9826: an application wrote it, not the person. Beside the
+            // content, never inside its branch below: there it is one more
+            // level between a row and everything it draws, on the main stack
+            // of every chat open (#10640)
+            if !blocked, message.role == .user, let application = message.application {
                 Text(verbatim: application)
                     .font(.system(size: 12))
                     .foregroundStyle(Theme.textSecondary)
                     .lineLimit(1)
                     .accessibilityIdentifier("message-application")
             }
+            if blocked {
+                // someone this person blocked: folded, for them only
+                BlockedLineRow { revealedBlocked = true }
+            } else {
             content
                 .environment(\.messageRow, MessageRowContext(hoverActions: desktop == nil || isPendingEdit ? nil : DesktopMessageActions(
                     copyText: message.webhookContent?.task ?? Citations.split(attachedContent.text).display,

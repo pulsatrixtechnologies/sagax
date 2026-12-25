@@ -36,7 +36,6 @@ struct AttentionCardView: View {
     /// itself comes from the message (the session folds it at once and
     /// opens it again when the skip does not land).
     @State private var skipping = false
-    @FocusState private var answering: Bool
 
     private var title: String {
         switch card.kind {
@@ -71,10 +70,9 @@ struct AttentionCardView: View {
                 .accessibilityIdentifier("attention-provenance")
             AttentionItemsView(items: card.items).padding(.top, 10)
             if reply != nil {
-                QuestionSheetField(
-                    colors: QuestionSheetColors(desktop: nil), placeholder: "Your answer", text: $answer, focus: $answering,
-                    canSend: !sending && !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ) { Task { await send() } }
+                DuetAttentionField(answer: $answer, canSend: !sending && !answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) {
+                    Task { await send() }
+                }
                     .padding(.top, 14)
                     .accessibilityIdentifier("attention-reply-field")
                 if let sendError { Text(verbatim: sendError).font(Theme.font(12.5)).foregroundStyle(Theme.danger).padding(.top, 6) }
@@ -320,5 +318,23 @@ struct AttentionItemsView: View {
                 }
             }
         }
+    }
+}
+
+/// Duet's answer field, with its own focus. The focus is kept out of
+/// `AttentionCardView`: every transcript row's body holds room for that view
+/// on the main thread's stack, in every layout, so a property added to it is
+/// paid by each row (#5159).
+private struct DuetAttentionField: View {
+    @Binding var answer: String
+    let canSend: Bool
+    let send: () -> Void
+    @FocusState private var answering: Bool
+
+    var body: some View {
+        QuestionSheetField(
+            colors: QuestionSheetColors(desktop: nil), placeholder: "Your answer", text: $answer, focus: $answering,
+            canSend: canSend, send: send
+        )
     }
 }

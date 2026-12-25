@@ -61,7 +61,10 @@ final class ChatOpenStackUITests: XCTestCase {
     /// in a hosting controller of its own (`DuetDetached`): inside the home's
     /// tree every level of the home and of the shell sat between the window
     /// and a row. Same two conversations, same two budgets as the ordinary
-    /// layout.
+    /// layout. The deepest row here is not one the app's own frames lay out:
+    /// it is one this test asks for when it reads the screen through the
+    /// accessibility tree (643 049 bytes on 2026-12-25, asked at once or ten
+    /// seconds after the launch), so the number also covers that reading.
     @MainActor
     func testDuetRichLongChatOpensWithinTheStackBudget() throws {
         let report = try openChat(rich: 600, duet: true)
@@ -134,13 +137,6 @@ final class ChatOpenStackUITests: XCTestCase {
         let openedAt: Double
         if duet {
             openedAt = launchedAt
-            // Nothing is asked of the screen while the conversation draws its
-            // first frames. A question is answered through the accessibility
-            // tree, which lays the rows out on a path of its own when it comes
-            // before the app's first frame (641 049 bytes under a row's body,
-            // read that way on 2026-12-25). A phone draws first: the measure
-            // reads that.
-            RunLoop.current.run(until: Date().addingTimeInterval(10))
             XCTAssertTrue(app.buttons["duet-menu"].waitForExistence(timeout: 60), "Duet's own header")
             XCTAssertFalse(app.buttons["chat-row.preview-scout"].exists, "the conversation is the first screen, not a row to tap")
         } else {

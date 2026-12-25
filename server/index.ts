@@ -30861,8 +30861,6 @@ ROUTES.push(createGroupBotPayerRoutes({
     actor: adminActorFor(auth, req)
   })
 }));
-// B2.1: the guard before the approval card (server/tools/agent-tool-card-guard.ts).
-/** 2026-10-26: the person who owns an agent (a bot), lowercased, or null. */
 const { agentOwnerPrincipal, agentCardGuard, purgeSendPromptReceipts, readerTimeZone, agentsReachedBy, agentApi, agentUnifiedThread, agentConversationsOf, agentUnifiedThreadForBot, markAiClientLine, agentCallerForMember, agentApiForMember, orgMember } = createAgentApiHost({
   BOTS_READ_ONLY, IDENTITY, MAX_COMMS_DEPTH, TEMP_AGENT_DEFAULT_IDLE_HOURS, adminPerson, agentApiAudit,
   agentApiCallerBot, agentApiSecret, agentApiStageFiles, agentConversationFor, agentModelHealthSources, agentModelSummary,
@@ -30879,8 +30877,7 @@ const { agentOwnerPrincipal, agentCardGuard, purgeSendPromptReceipts, readerTime
   settleMemberAutoLevels, startAgentPrompt, store, threadBusy, toolGrants, viewerBotActivity,
   voiceModeDeps, voiceModeRoutes, voiceSpeakerOf,
 });
-purgeSendPromptReceipts();
-// its hourly purge runs on the approval expiry timer below (#4250 timer budget)
+purgeSendPromptReceipts(); // its hourly purge runs on the approval expiry timer below (#4250 timer budget)
 function memberForAgentCaller(...args: any[]) {
   return (_memberForAgentCallerImpl ??= createMemberForAgentCaller(getLeafHost) as any)(...args);
 }

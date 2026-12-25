@@ -708,9 +708,7 @@ function projectMessage(message: Record<string, any>) {
     kind: message.kind,
     text: message.text,
     from: message.from,
-    ...(isOutsideLine(message) ? { sender: jsonLineSender(message) } : {}),
-    // #9826: the application that wrote it with the access a person gave it
-    ...(message.application ? { application: message.application } : {}),
+    ...(isOutsideLine(message) ? { sender: jsonLineSender(message) } : message.application ? { application: message.application } : {}), // #9826
     replyToId: message.replyToId,
     reactions: message.reactions,
     steered: message.steered,

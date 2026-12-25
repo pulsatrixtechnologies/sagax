@@ -39,6 +39,8 @@ function settingsActions() {
     personAsked: (input, quote) => {
       const gate = host.primaryTurnGate(input.botId, input.threadId, input.generation, "settings");
       if ("error" in gate) return gate.error;
+      // an email or a text nothing proves the sender of: their words change nothing by themselves, a card does
+      if (host.botmailConfined?.asks?.(input.threadId)) return "This turn comes from an email or a phone message: the person answers the card.";
       const check = host.checkPersonQuote({ quote, message: gate.message.text, intent: "setting" });
       return check.ok ? { message: gate.message.text, primary: { botId: gate.botId, botName: gate.botName, messageId: gate.message.id } } : check.reason;
     },

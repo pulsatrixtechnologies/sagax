@@ -51,7 +51,8 @@ export interface PendingApprovalOptions {
  * mirror whose hold is no longer open: the turn that raised it ended, timed
  * out or the server restarted; nothing waits on its answer. */
 export function deadHoldCard(card: any, holdOpen: (requestId: string) => boolean = safetyHoldOpen): boolean {
-  if (card?.ownerRule?.from !== "hold") return false;
+  // on an email's or a text's turn its rule is kept for that very request (from "unproven"): the same hold
+  if (card?.ownerRule?.from !== "hold" && !(card?.ownerRule?.from === "unproven" && card.ownerRule.tool.startsWith("safety:"))) return false;
   const requestId = card.approvalOrigin?.requestId ?? card.requestId;
   return typeof requestId === "string" && !holdOpen(requestId);
 }
@@ -149,7 +150,7 @@ export function createAgentPendingApproval(getHost: () => Host): any {
         if (typeof message.at === "number" && message.at < since) continue;
         if (index < anchorAt) continue;
         if (deadHoldCard(card, host.safetyHoldOpen ?? safetyHoldOpen)) continue;
-        if (depth > 0 && (card.routineRequest || card.skillRequest || host.isPersistentQuestionCard?.(card))) {
+        if (depth > 0 && (card.routineRequest || card.skillRequest || card.confinedRequest || host.isPersistentQuestionCard?.(card))) {
           // a card that outlives its turn: only while that thread still runs
           if (live === null) live = threadLive(host, botId, threadId);
           if (!live) continue;

@@ -3,13 +3,14 @@
 import { alwaysAllowHolds } from "../approvals/always-allow-holds.ts";
 import { createBotActService } from "../bots/bot-act.ts";
 import { requiredScope, routePermissions } from "../auth/request-auth.ts";
+import { keptRuleFor } from "./keptCardRule.ts";
 export type Host = Record<string, any>;
 
-export function createBotActs(getHost: () => Host): any {
+export function createBotActs(getHost: () => Host, createService: typeof createBotActService = createBotActService): any {
 function botActs() {
   const host = getHost();
-  const { DATA_DIR, STEP_UP_CLASSES, appendDecision, randomUUID, ruleCoversExactScope, sharedComputersEnabled } = host;
-  host.botActService ??= createBotActService({
+  const { DATA_DIR, STEP_UP_CLASSES, appendDecision, randomUUID, sharedComputersEnabled } = host;
+  host.botActService ??= createService({
     now: () => Date.now(),
     // 0.8.46: a line a bot's act writes as the person is never taken as the
     // person's own answer to a parked question (start-turn-prepare-admit.ts).
@@ -84,8 +85,8 @@ function botActs() {
       if (protectedBy.length && host.securityKeys.required(owner, protectedBy, owner).length) return null;
       // #5364: rulesOf already returns person-wide (botId null) rules; do not
       // require row.botId === botId or those never match.
-      const rule = host.ownerApprovals.rulesOf(owner, botId).find((row) => (row.from === "unproven") === (candidate.from === "unproven") && ruleCoversExactScope(row, candidate.tool, candidate.scope));
-      if (candidate.from !== "unproven" && host.botmailConfined?.asks?.(threadId)) return null;
+      // asked by a text, only one kept for that very request, or one that says it answers there (M-20261224-016)
+      const rule = keptRuleFor(host.ownerApprovals.rulesOf(owner, botId), candidate, candidate.from === "unproven" || Boolean(host.botmailConfined?.asks?.(threadId)));
       return rule ? { id: rule.id } : null;
     },
     saveActRule: ({ person, botId, candidate }) => {

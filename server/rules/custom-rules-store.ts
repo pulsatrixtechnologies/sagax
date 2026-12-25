@@ -47,6 +47,7 @@ const ruleSchema = z.object({
   behavior: z.enum(CUSTOM_RULE_BEHAVIORS),
   riskScope: z.array(z.enum(RISK_CLASSES)).max(RISK_CLASSES.length),
   startedBy: z.enum(TURN_STARTS).optional(),
+  outside: z.literal(true).optional(),
   enabled: z.boolean(),
   binding: z.object({
     tool: z.string().min(1).max(300),
@@ -93,6 +94,8 @@ export interface CustomRulePatch {
   products?: string[];
   /** Null clears the condition. */
   startedBy?: TurnStart | null;
+  /** Whether it also answers what comes by email or by text. */
+  outside?: boolean;
 }
 
 export interface OrgRulePatch {
@@ -322,6 +325,7 @@ export class CustomRuleStore {
       riskScope,
       enabled: true,
       ...(startedBy ? { startedBy } : {}),
+      ...(existing?.outside && existing.behavior === "allow" && input.behavior === "allow" ? { outside: true as const } : {}),
       ...(input.binding ? { binding: { ...input.binding } } : {}),
       ...(products ? { products } : {}),
       createdAt: existing?.createdAt ?? at,
@@ -350,8 +354,10 @@ export class CustomRuleStore {
       if (patch.startedBy === null) delete rule.startedBy;
       else rule.startedBy = patch.startedBy;
     }
-    // only an allow can carry a risk scope
-    if (rule.behavior !== "allow") rule.riskScope = [];
+    if (patch.outside === true) rule.outside = true;
+    else if (patch.outside === false) delete rule.outside;
+    // only an allow can carry a risk scope, or answer from outside
+    if (rule.behavior !== "allow") { rule.riskScope = []; delete rule.outside; }
     // new words name their own products; the same words keep their pins
     if (patch.products !== undefined) rule.products = cleanProducts(patch.products);
     rule.updatedAt = this.now();

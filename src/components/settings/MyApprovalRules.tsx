@@ -13,6 +13,7 @@ import { DescribedRow, FilterChips, HelpTip, SettingsGroup } from "../SettingsPr
 import { DisclosurePill } from "./AppearanceSettings";
 import type { OwnerRuleRow } from "../bot-settings/OwnerPermissionsCard";
 import { readableError } from "@/lib/plain-error";
+import { OutsideRuleSwitch } from "./OutsideRuleSwitch";
 
 const INITIAL_SHOW = 50;
 
@@ -133,8 +134,9 @@ export function MyApprovalRules() {
                           <div className="break-words text-[13px] leading-[18px] text-ink">{rule.description}</div>
                           <div className="mt-0.5 text-[11.5px] text-ink-tertiary">
                             {rule.botId === null ? t("botPanel.rules.allBots") : botName(rule.botId)}
-                            {rule.from && <span data-my-rule-from={rule.from}>{" · "}{t(rule.from === "admin" ? "myRules.from.admin" : rule.from === "hold" ? "myRules.from.hold" : "myRules.from.origin")}</span>}
+                            {rule.from && rule.from !== "unproven" && <span data-my-rule-from={rule.from}>{" · "}{t(rule.from === "admin" ? "myRules.from.admin" : rule.from === "hold" ? "myRules.from.hold" : "myRules.from.origin")}</span>}
                           </div>
+                          <OutsideRuleSwitch rule={rule} onSaved={load} onError={setError} />
                         </div>
                         <span className="whitespace-nowrap text-[12.5px] text-ink-secondary">
                           {behaviorLabel(rule.behavior)}

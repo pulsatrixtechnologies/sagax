@@ -973,7 +973,8 @@ describe("encrypted full workspace backups", () => {
     for (const name of ["connections.enc", "credential-vault.enc", "engine-api-keys.enc", "mcp-oauth.enc", "cloud-agent-credentials.enc"]) put(`principals/pr_ana/${name}`, fake());
     for (const name of ["marketplace-tokens.enc", "idp-revocations.enc", "agent-api.key", "media-proxy.key", "published-pages.key", "template-links.key", "org-github-tokens.enc",
       "engine-api-keys.enc", "mcp-oauth.enc", "mcp-oauth.key", "trigger-poller-credentials.enc", "idp-grants.enc", "idp-grants.key", "browser-engine-key", "workspace-credentials.json",
-      "tunnel-account.json", "comms-tokens/a.token", "hook-tokens/b.token", "providers/chatgpt-plan/x/credentials.json", "push-devices/pr_ana.json", "linked/perspicax-link.json"]) put(name, fake());
+      "tunnel-account.json", "comms-tokens/a.token", "hook-tokens/b.token", "providers/chatgpt-plan/x/credentials.json", "push-devices/pr_ana.json", "linked/perspicax-link.json",
+      "confined-writes.json"]) put(name, fake());
     json(join(source, "published-pages.json"), { version: 2, pages: [{ id: "p1" }, { id: "p2" }] });
     json(join(source, "template-links.json"), { version: 1, links: [{ id: "t1" }] });
     // settings that hold secrets beside the portable ones

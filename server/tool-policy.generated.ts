@@ -217,7 +217,6 @@ export const TOOL_POLICY_ROWS: readonly ToolPolicy[] = [
   {"method":"POST","kind":"exact","route":"/api/internal/workplace/mcp","tier":"write","readOnly":false,"scope":"internal:write","defaultEnabled":true},
   {"method":"POST","kind":"exact","route":"/api/internal/workspace/docs","tier":"write","readOnly":false,"scope":"internal:write","defaultEnabled":true},
   {"method":"GET","kind":"exact","route":"/api/internal/workspace/read","tier":"read","readOnly":true,"scope":"internal:read","defaultEnabled":true},
-  {"method":"ANY","kind":"exact","route":"/api/internal/workspace/rules","tier":"write","readOnly":false,"scope":"internal:write","defaultEnabled":true},
   {"method":"POST","kind":"exact","route":"/api/internal/workspace/rules","tier":"write","readOnly":false,"scope":"internal:write","defaultEnabled":true},
   {"method":"GET","kind":"exact","route":"/api/internal/workspace/search","tier":"read","readOnly":true,"scope":"internal:read","defaultEnabled":true},
   {"method":"POST","kind":"exact","route":"/api/keys/test","tier":"admin","readOnly":false,"scope":"keys:admin","defaultEnabled":false},

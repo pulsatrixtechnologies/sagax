@@ -68,7 +68,8 @@ export function MeetingCard({ botId, botName, threadId, message }: {
   };
   // #3367: Always allow keeps the card's ownerRule (this bot, this provider)
   // and joins now; next join of that provider skips the card (keptRule).
-  const alwaysAllow = () => {
+  const mailTool = card.ownerRuleTool;
+  const alwaysAllow = (ruleScope?: "tool") => {
     if (!card.requestId || !ownerRule) return;
     dispatch({
       type: "decideRequest",
@@ -76,6 +77,7 @@ export function MeetingCard({ botId, botName, threadId, message }: {
       requestId: card.requestId,
       behavior: "allow",
       rule: "allow",
+      ...(ruleScope ? { ruleScope } : {}),
       settle: { answered: "allow" },
     });
   };
@@ -130,18 +132,30 @@ export function MeetingCard({ botId, botName, threadId, message }: {
             <button type="button" className={ASK_PRIMARY_BUTTON} onClick={() => answer(true)}>{t("meeting.card.approve")}</button>
           )}
           <button type="button" className={secondary} onClick={() => answer(false)}>{t("meeting.card.decline")}</button>
-          {data.supported && ownerRule && (orgPolicy.alwaysAllow ? (
+          {data.supported && ownerRule && (orgPolicy.alwaysAllow ? (<>
             <button
               type="button"
               className={secondary}
-              onClick={alwaysAllow}
+              onClick={() => alwaysAllow()}
               title={t("approval.action.alwaysAllowRuleHint", { name: botName, rule: ownerRule.description })}
               data-always-allow=""
               data-owner-rule="allow"
             >
-              {t("approval.action.alwaysAllow")}
+              {t(mailTool ? "approval.action.alwaysAllowRequest" : "approval.action.alwaysAllow")}
             </button>
-          ) : (
+            {mailTool && (
+              <button
+                type="button"
+                className={secondary}
+                onClick={() => alwaysAllow("tool")}
+                title={t("approval.action.alwaysAllowRuleHint", { name: botName, rule: mailTool.description })}
+                data-always-allow-tool=""
+                data-owner-rule="allow"
+              >
+                {t("approval.action.alwaysAllowMailTool")}
+              </button>
+            )}
+          </>) : (
             <span className="text-[11.5px] text-ink-tertiary" data-org-always-allow-off="">
               {t("approval.orgOnce")}
               {orgIssuer ? <>{" "}<a href={perspicaxConsoleUrl(orgIssuer)} target="_blank" rel="noreferrer noopener" data-perspicax-link="approvals" className="font-medium text-accent-text hover:underline">Perspicax</a></> : null}

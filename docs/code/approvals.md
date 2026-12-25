@@ -164,6 +164,44 @@ Settings > Security (`MyApprovalRules`, also `rules.owner` and
   question. A meeting join card offers Always allow for that provider
   (`sagax:meeting`, #3367); the consent announcement in the meeting chat
   still runs for other participants.
+- What comes from outside (a confined turn: an email or a phone message woke it)
+  keeps and is answered by its own rules (D-20261222-102, M-20261224-016):
+  - "Always allow" on its card keeps that very request (the same tool, every
+    argument, the same folder) from that source: the number for a text
+    (`unproven-rule.ts`), the email channel for an email. It answers no other
+    request and no other turn, the person's own included.
+  - An email's card has one more answer, said apart: this whole tool, by email
+    (`ownerRuleTool`, `server/approvals/mail-rule.ts`; `ruleScope: "tool"` on the
+    answer). It answers every request of that tool of that bot that comes by email, and
+    nothing else. When the engine does not tell a request whole, it is the only
+    Always allow offered.
+  - A rule kept anywhere else answers there only when it says so: "Also for
+    requests by email or text" on the rule (`OwnerRule.outside`, `PATCH
+    /api/approval-rules/:id { outside }`), off on every rule until the person turns
+    it on where their rules are listed (`OutsideRuleSwitch`). It then answers what
+    it answers in their own turn, and no more. This makes D-20261222-067 precise.
+  - A rule kept on an email's card before this says neither: it asks once again.
+  - A Refuse or Ask first rule, a security key and the organization's switch come first,
+    as everywhere.
+  - An Allow in the person's own words has the same setting, off until they turn it
+    on in the same list (`CustomRule.outside`, `PATCH /api/custom-rules/:id
+    { outside }`, `OutsideWordRuleSwitch`; read by `wordRulesOutside`). On, it answers
+    there whoever it names as starting the turn, within its risk scope as ever.
+  - A bot turns either setting on or off at once only on the person's own words for it
+    (`askedChange`, `server/rules/outside-words.ts`): a question about it, a rule named
+    for another reason, or an email or a text asked for something else waits on a card,
+    which says the setting and the rule in words. In an email's or a text's turn nothing is changed by
+    what that turn says.
+- A request of an email's turn that plainly writes, moves, replaces or deletes a
+  settings file of the bot's own engine on this machine (the list is at the head of
+  `server/workspace/engine-settings-files.ts`) is refused with no card and whatever rule
+  was kept (D-20261222-025, `docs/code/reach.md`). Any other request asks
+  (D-20261222-102): everything a text asks, these files included; and by email, one that
+  only reads, runs or names what is in these folders, a file of that name in another
+  project, another bot's folder or another system, and a command that is hard to read. **Known limit:** until an operating
+  system barrier holds what such a turn starts (#10463), a command the person allowed on
+  a card can still change one of these files in a way the server does not read. Nothing
+  is put back: what the person changes, in the app or by hand, stays.
 - A security key the person chose for one of the call's classes is still
   asked each time; the rule never answers it (step-up wins). Saving the
   rule itself is always-grant.

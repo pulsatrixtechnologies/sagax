@@ -43,6 +43,7 @@ import { popoverClosesOnKey, usePopoverDismiss } from "@/hooks/use-popover-dismi
 import { cn } from "@/lib/cn";
 import { copyText } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
+import { trackAnswerCopied } from "@/lib/insights";
 import { BAR_REACTIONS } from "../../shared/reactions";
 import { useMenuMotion } from "./MenuMotion";
 import { ReactionPicker } from "./Reactions";
@@ -417,7 +418,12 @@ export function MessageHoverActions({
                 label={t("chat.copy")}
                 icon={<Copy {...HOVER_ICON} />}
                 onSelect={() => {
-                  void copyText(copy).then((result) => { if (result === "copied") copied("chat.copyMessageDone"); });
+                  void copyText(copy).then((result) => {
+                    if (result !== "copied") return;
+                    copied("chat.copyMessageDone");
+                    // An answer copied: the count only, never the text.
+                    if (side === "bot") trackAnswerCopied();
+                  });
                 }}
               />
             )}

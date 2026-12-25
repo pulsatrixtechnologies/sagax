@@ -1,6 +1,8 @@
 // @ts-nocheck
 /** scheduleApprovalExpiry (#1388). Pure move from server/index.ts. */
 import { APPROVAL_EXPIRED } from "../../shared/refused-call-notes.ts";
+import { liveCardKind } from "../../shared/live-approval.ts";
+import { noteApprovalExpired } from "../insights/interaction-events.ts";
 export type Host = Record<string, any>;
 
 export function createScheduleApprovalExpiry(getHost: () => Host): any {
@@ -16,6 +18,9 @@ function scheduleApprovalExpiry(   target: { threadId: string; requestId: string
     };
     const card = open();
     if (!card) return;
+    // The product event counts the card's kind from its enumeration (never
+    // its content) before the card is marked expired (server/insights).
+    const expiredCardKind = liveCardKind(card) ?? "question";
     void (async () => {
       const instance = host.runningTurnEngines.get(threadId) ?? host.registry.get(target.instanceId);
       try {
@@ -24,6 +29,7 @@ function scheduleApprovalExpiry(   target: { threadId: string; requestId: string
       const settled = host.store.messagesFor(threadId).find((m) => m.id === messageId)?.card;
       if (settled && !settled.expired && (!settled.answered || settled.answered === "deny")) {
         host.store.patchMessage(threadId, messageId, { card: { ...settled, expired: true, options: [] } });
+        void noteApprovalExpired({ botId: target.botId, kind: expiredCardKind });
       }
       host.askMessageByRequest.delete(`${threadId}:${requestId}`);
       host.pendingCommandRules.delete(`${threadId}:${requestId}`);

@@ -11,9 +11,9 @@ export type { ClientFeature, ClientFeatures, ClientRoute } from "./client-route-
 export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   ...CLIENT_SESSION_ROUTES,
   // in-app feedback (#2618, #3299, server/routes/feedback.ts): the session
-  // person's own reports. A report starts from /feedback in a chat. The
-  // token config stays admin.
+  // person's own reports, started from /feedback in a chat. Token config stays admin.
   { methods: ["GET"], path: /^\/api\/feedback$/ },
+  { methods: ["POST"], path: /^\/api\/insights\/events$/ },
   // own preferences (organization server; the handler answers the session's person only)
   { methods: ["GET", "PUT", "PATCH"], path: /^\/api\/me\/preferences$/ },
   // Content between people (server/routes/moderation.ts, App Store 1.2): the

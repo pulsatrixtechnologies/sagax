@@ -3110,8 +3110,10 @@
    rail ink on the light frame's white disc (1.61:1), where the rail's own
    circle reads light-on-navy at every skin's contrast. The three `--circle-*`
    names are the ones the utilities inline (`@theme inline`), so they are the
-   ones a subtree can repaint. */
-[data-skin="pulsatrix-light"] .app-shell-row:has(.content-topbar) > [data-drawer-button] {
+   ones a subtree can repaint.
+   New message and an open page lay a light header over that band, so the
+   button keeps the page's circle set there. */
+[data-skin="pulsatrix-light"] .app-shell-row:has(.content-topbar):not(:has([data-compose-to], [data-page-surface])) > [data-drawer-button] {
   --circle-fill: var(--sidebar-circle-fill);
   --circle-ring: var(--sidebar-circle-ring);
   --circle-glyph: var(--sidebar-circle-glyph);

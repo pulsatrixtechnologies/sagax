@@ -8,6 +8,7 @@ import { beginLocalSend, claimInFlightSend, finishSend } from "@/lib/send-cancel
 import { restoreComposerDraft } from "@/lib/drafts";
 import { answerResponse, cardAnswerOpen, dismissResponse } from "@/lib/card-answer";
 import { activeLocale, t } from "@/lib/i18n";
+import { trackFeatureUsed } from "@/lib/insights";
 import { clientTurnVia } from "@/lib/turn-via";
 import { voiceCallId } from "@/lib/call";
 import { devPodsTurnField } from "@/components/dev-pods/prefs";
@@ -105,6 +106,8 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
           // its answer is read aloud like the rest of the call
           const liveCallId = voiceCallId(action.botId, threadId);
           const voiceCall = action.voiceCall ?? (liveCallId ? { callId: liveCallId } : undefined);
+          // a goal was set: a product entry point, a catalog name only
+          if (action.mode === "goal") trackFeatureUsed("goals");
           // on a call, words said or typed while the bot works join its turn
           const busyMode = voiceCall ? undefined : action.busyMode;
           void waitForExecutionSettings(botBeforeSend ? [botBeforeSend] : [], threadId)

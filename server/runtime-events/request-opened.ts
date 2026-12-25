@@ -26,10 +26,12 @@ import {
   unprovenRuleCandidate,
   folderRuleCandidate,
   matchOwnerRule,
+  normalizeRuleTool,
   ownerDecision,
   ownerVerdictOver,
   ruleInputFor,
 } from "../approvals/owner-approval.ts";
+import { answersOutside, MAIL_SOURCE, mailToolRule, wordRulesOutside } from "../approvals/mail-rule.ts";
 import { appendDecision, decisionCall } from "../decision-log.ts";
 import { previewIsPartial } from "../tools/tool-summary.ts";
 import { allowSavedPermission } from "../turns/saved-permission-pass.ts";
@@ -56,6 +58,10 @@ import {
 import { shellCredentialPaths } from "../safety/sensitive-path.ts";
 import { confidentialCardAnswerable } from "../threads/confidential-threads.ts";
 import { workspaceDir } from "../workspace/workspace.ts";
+import { ENGINE_SETTINGS_REFUSED } from "../workspace/engine-settings-files.ts";
+import { turnGround } from "../index-leaves/turnGround.ts";
+import { reachesEngineSettings } from "../workspace/engine-settings-reach.ts";
+import { takeCallArguments } from "../harness/call-arguments.ts";
 import { presentRequestOpened } from "./request-opened-present.ts";
 import { callLineLaunchRead } from "../voice/call-line-check.ts";
 /** The call a request names, as the person's and the organization's rules
@@ -75,12 +81,35 @@ export function customRuleCallOf(event: any, defaultInstanceId: string): CustomR
   };
 }
 
+/** An email's turn plainly asks to change a settings file of the bot's own engine on this machine: refused, with no card,
+ * whatever rule was kept [D-20261222-025]. A text's turn asks on a card, as for anything else (`cards`, D-20261222-102).
+ * This server's own data tools are asked at their route, read the same way (request-pipeline/engine-settings-door.ts). */
+function refusesEngineSettings(event: any, asker: any, host: any): boolean {
+  const args = takeCallArguments(event.threadId, event.requestId);
+  if (!host.botmailConfined(event.threadId) || host.botmailConfined.cards?.(event.threadId) === true) return false;
+  const name = event.mcpTool ?? event.tool;
+  const own = host.foreignToolSpelling(name, host.foreignMcpServerNames(asker, event.threadId)) ? null : host.builtinAgentToolName(name);
+  if (own && host.knownAgentToolName(own)) return false;
+  if (!reachesEngineSettings({ ...event, args }, asker.id, host.isReadOnlyCommand, turnGround(host, asker, event))) return false;
+  const instance = host.registry.get(event.providerInstanceId ?? asker.modelSelection.instanceId);
+  void instance?.adapter.respondToRequest(event.threadId, event.requestId, { behavior: "deny", message: ENGINE_SETTINGS_REFUSED }).catch(host.reportBackgroundError);
+  appendDecision(host.DATA_DIR, {
+    threadId: event.threadId, requestId: event.requestId, botId: asker.id, botName: asker.name,
+    tool: event.tool, summary: event.summary, decision: "auto-denied", source: "confined"
+  });
+  return true;
+}
 /** A line nothing proves the sender of (a text, a call known by the number it shows): each action is a card, and only what
  * the person always allowed for that very request from that source answers (D-20261222-102). `unprovenBy`: that source.
- * Its card is the person's, as in their own turn: the place it acts on is still theirs, never an admin's (`notTheirs`). */
-function unprovenCall(host: any, threadId: string, guestDriven: boolean): { unprovenBy: string | null; notTheirs: boolean } {
-  return { unprovenBy: host.botmailConfined.unprovenBy?.(threadId) ?? null, notTheirs: guestDriven && host.botmailConfined.cards?.(threadId) !== true };
+ * Its card is the person's, as in their own turn: the place it acts on is still theirs, never an admin's (`notTheirs`).
+ * `askedBy`: that source, or the email channel: what Always allow keeps there and answers (approvals/mail-rule.ts). */
+function unprovenCall(host: any, threadId: string, guestDriven: boolean): { unprovenBy: string | null; askedBy: string | null; notTheirs: boolean } {
+  return { unprovenBy: host.botmailConfined.unprovenBy?.(threadId) ?? null, askedBy: host.botmailConfined.askedBy?.(threadId) ?? null, notTheirs: guestDriven && host.botmailConfined.cards?.(threadId) !== true };
 }
+/** What a rule kept on that card is made from: the tool, and its call as it was told. */
+const ruleCall = (event: any, tool: string) => ({
+  tool, ...(typeof event.input === "string" ? { input: event.input } : {}), ...(event.command?.command ? { command: event.command.command } : {}), ...(event.command?.cwd ? { cwd: event.command.cwd } : {}),
+});
 /** Such a turn asks for every built-in: a read of a file in its own folder is no action to confirm; a command is. */
 const readsOwnFolder = (event: any): boolean => event.launchFolderRead === true && !event.command;
 
@@ -128,10 +157,10 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
       }
       // A turn a guest drives on a Cloud home is Ask, room turns included,
       // and no command the owner saved answers for it.
-      // A mail-woken routine run (S2) is held the same way: Ask, and no rule
-      // the owner saved answers for it.
+      // A mail-woken routine run (S2) is held at Ask the same way.
       const guestDriven = host.cloudGuestDriven(event.threadId) || host.botmailConfined(event.threadId);
-      const { unprovenBy, notTheirs } = unprovenCall(host, event.threadId, guestDriven);
+      if (permission && asker && event.requestId && refusesEngineSettings(event, asker, host)) break;
+      const { unprovenBy, askedBy, notTheirs } = unprovenCall(host, event.threadId, guestDriven);
       const ownApprovalMode = (who: BotRecord) => host.approvalModeForTurn(who, host.isInternalTurn(event.threadId), event.threadId);
       // A room turn runs at the level it was sent with, which a Chief's
       // handoff may have raised (roomTurnApprovalMode). The bot's own level
@@ -479,7 +508,7 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
           break;
         }
       }
-      decideRequestOpened(event, ctx, host, { adminApproval, adminReason: serverLevelReason, asker, attachmentRead, cardAnswerer, destination, destinationAnswerer, destinationOrigin, effectiveApprovalMode, emailDraftCall, xPostCall, emailDraftRequest, foreignDestination, gateGrantBlocked, grantsOffered, guestDriven, internalTool, launchRead, memberAsker, ownComputerChoice, ownDestination, ownEnvironment, ownFilesRead, ownSandboxCall, permission, perspicaxSelfKind, readOnlyCommand, readOnlyText, safetyEffect, safetyWho, selfAnswerStepUp, serverCommandHolder, speakerEnvironmentRules, strictCard, unattended, unprovenBy });
+      decideRequestOpened(event, ctx, host, { adminApproval, adminReason: serverLevelReason, asker, attachmentRead, cardAnswerer, destination, destinationAnswerer, destinationOrigin, effectiveApprovalMode, emailDraftCall, xPostCall, emailDraftRequest, foreignDestination, gateGrantBlocked, grantsOffered, guestDriven, internalTool, launchRead, memberAsker, ownComputerChoice, ownDestination, ownEnvironment, ownFilesRead, ownSandboxCall, permission, perspicaxSelfKind, readOnlyCommand, readOnlyText, safetyEffect, safetyWho, selfAnswerStepUp, serverCommandHolder, speakerEnvironmentRules, strictCard, unattended, unprovenBy, askedBy });
       break;
     }
   }
@@ -488,7 +517,7 @@ export function handleRequestOpened(event: any, ctx: any, host: any): void {
 /** The verdict half of request.opened: saved commands, custom and owner rules, then the card. */
 function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
   const { pushMessage } = ctx;
-  const { adminApproval, adminReason, asker, attachmentRead, cardAnswerer, destination, destinationAnswerer, destinationOrigin, effectiveApprovalMode, emailDraftCall, xPostCall, emailDraftRequest, foreignDestination, gateGrantBlocked, grantsOffered, guestDriven, internalTool, launchRead, memberAsker, ownComputerChoice, ownDestination, ownEnvironment, ownFilesRead, ownSandboxCall, permission, perspicaxSelfKind, readOnlyCommand, readOnlyText, safetyEffect, safetyWho, selfAnswerStepUp, serverCommandHolder, speakerEnvironmentRules, strictCard, unattended, unprovenBy } = s;
+  const { adminApproval, adminReason, asker, attachmentRead, cardAnswerer, destination, destinationAnswerer, destinationOrigin, effectiveApprovalMode, emailDraftCall, xPostCall, emailDraftRequest, foreignDestination, gateGrantBlocked, grantsOffered, guestDriven, internalTool, launchRead, memberAsker, ownComputerChoice, ownDestination, ownEnvironment, ownFilesRead, ownSandboxCall, permission, perspicaxSelfKind, readOnlyCommand, readOnlyText, safetyEffect, safetyWho, selfAnswerStepUp, serverCommandHolder, speakerEnvironmentRules, strictCard, unattended, unprovenBy, askedBy } = s;
       const command = permission && asker && event.requestId && !event.requiresExplicitApproval && event.command && !strictCard && !guestDriven
         ? host.commandAllowlistCandidate({ ...event.command, providerInstanceId: event.providerInstanceId ?? asker.modelSelection.instanceId })
         // #1098: a command in the person's own sandbox can be saved too
@@ -505,11 +534,16 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
       const customCall: CustomRuleCall | null = permission && asker && event.requestId
         ? customRuleCallOf(event, asker.modelSelection.instanceId)
         : null;
+      // M-20261224-016: asked by email or by text, where an allow answers only when the rule says it does there
+      const fromOutside = askedBy !== null && !host.cloudGuestDriven(event.threadId);
+      const turnStart = host.turnStartFor(event.threadId);
+      const ownWordRules = customCall && asker ? host.customRules.rulesOf(cardAnswerer, asker.id, { ownSandbox: ownSandboxCall }) : [];
+      const wordRules = fromOutside ? wordRulesOutside(ownWordRules, turnStart, askedBy) : ownWordRules;
       const customReview = customCall && asker
-        ? reviewCustomRules(host.customRules.rulesOf(cardAnswerer, asker.id, { ownSandbox: ownSandboxCall }), customCall, asker.id, serverHome(), { ...host.ruleProductsOf(asker.id), startedBy: host.turnStartFor(event.threadId) })
+        ? reviewCustomRules(wordRules, customCall, asker.id, serverHome(), { ...host.ruleProductsOf(asker.id), ...(fromOutside ? {} : { startedBy: turnStart }) })
         : null;
       const customDecision = customReview?.decision.kind === "allow"
-        && (strictCard || guestDriven || safetyEffect?.kind === "hold" || event.requiresExplicitApproval === true)
+        && (strictCard || (guestDriven && !fromOutside) || safetyEffect?.kind === "hold" || event.requiresExplicitApproval === true)
         ? { kind: "none" as const }
         : customReview?.decision;
       if (customDecision?.kind === "deny" && asker && event.requestId) {
@@ -666,7 +700,7 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
       const offeredApp = screenApp && host.appRuleOffered(screenApp) ? screenApp : undefined;
       const ownerCall = ownerLayer && asker
         ? { ownerId: cardAnswerer, botOwnerId: host.effectiveBotOwner(asker), botId: asker.id, tool: ownerTool, ...(ruleInput !== undefined ? { input: ruleInput } : {}), ...(event.command?.cwd ? { cwd: event.command.cwd } : {}), ...(offeredApp ? { app: offeredApp } : {}), ...(ownSandboxCall ? { ownSandbox: true } : {}),
-          ...(unprovenBy !== null ? { unprovenBy } : {}), ...(event.inputDigest ? { inputDigest: event.inputDigest } : {}) }
+          ...(askedBy !== null ? { unprovenBy: askedBy } : {}), ...(event.inputDigest ? { inputDigest: event.inputDigest } : {}) }
         : null;
       // 2026-10-17 (re-review of #690): the owner's permission mode (auto,
       // bypass) and Always allow rules never answer what Sagax itself would
@@ -731,20 +765,23 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
       // such cards saved on one of them, for this bot, while that person
       // still holds the right and no security key of theirs protects the
       // call. Never a guest's turn or someone else's environment.
-      const strictCall = strictCard && permission && asker && event.requestId && !guestDriven && !foreignDestination
+      const strictAsk = strictCard && permission && asker && event.requestId && !foreignDestination
         && !asksAPerson(ownerTool)
         ? { botId: asker.id, tool: ownerTool, ...(ruleInput !== undefined ? { input: ruleInput } : {}), ...(event.command?.cwd ? { cwd: event.command.cwd } : {}) }
         : null;
+      const strictCall = guestDriven ? null : strictAsk;
+      // M-20261224-016: asked by email or by text, only by one that says it answers there
+      const strictOutside: string | false = fromOutside ? askedBy : false;
       // 2026-10-20 (security review): never on a turn that is not the
       // person's own (a routine, a webhook, another bot)
-      const strictRule = strictCall && asker && !baseVerdict?.approve && customDecision?.kind !== "ask" && safetyEffect?.kind !== "hold" && event.requiresExplicitApproval !== true && host.ownEnvironmentOrigin(asker, event.threadId) === "owner"
-        ? host.strictCardRule(asker, event.threadId, strictCall, adminApproval ? "admin" : "holder", {
+      const strictRule = strictAsk && (strictCall || strictOutside) && asker && !baseVerdict?.approve && customDecision?.kind !== "ask" && safetyEffect?.kind !== "hold" && event.requiresExplicitApproval !== true && (strictOutside || host.ownEnvironmentOrigin(asker, event.threadId) === "owner")
+        ? host.strictCardRule(asker, event.threadId, strictAsk, adminApproval ? "admin" : "holder", {
           tool: event.tool,
           ...(event.mcpTool ? { mcpTool: event.mcpTool } : {}),
           ...(typeof event.input === "string" ? { input: event.input } : {}),
           ...(event.command?.command ? { command: event.command.command } : {}),
           summary: event.summary
-        })
+        }, strictOutside)
         : undefined;
       if (owner?.kind === "deny" && asker && event.requestId) {
         const instance = event.providerInstanceId ? host.registry.get(event.providerInstanceId) : host.registry.get(asker.modelSelection.instanceId);
@@ -764,7 +801,7 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
       // The person's allow rule, when nothing answered and the owner's own
       // rules did not hold the card (an owner ask rule or an admin card win).
       const customAllow = permission && asker && event.requestId && !ownerVerdict?.approve && customDecision?.kind === "allow"
-        && (!owner || (owner.kind === "card" && (owner.reason === "no-rule" || owner.reason === "destructive")))
+        && (!owner || (owner.kind === "card" && (owner.reason === "no-rule" || owner.reason === "destructive" || (fromOutside && owner.reason === "unproven"))))
         ? autoVerdict(effectiveApprovalMode, event.tool, {
           customRule: { behavior: "allow", id: customDecision.rule.id },
           requiresExplicitApproval: event.requiresExplicitApproval,
@@ -801,19 +838,7 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
       // meet: a rule in words that asks first, or the organization's switch off
       const holdsBeforeAsk = alwaysAllowHolds({ customDecision, ownSandbox: ownSandboxCall });
       const ownerRuleCandidate0 = holdsBeforeAsk && ((owner?.kind === "card" && owner.reason !== "admin") || (strictCall && !baseVerdict?.approve))
-        ? unprovenBy !== null ? unprovenRuleCandidate({
-          tool: ownerTool,
-          ...(typeof event.input === "string" ? { input: event.input } : {}),
-          ...(event.command?.command ? { command: event.command.command } : {}),
-          ...(event.command?.cwd ? { cwd: event.command.cwd } : {}),
-          ...(event.inputDigest ? { inputDigest: event.inputDigest } : {})
-        }, unprovenBy, host.serverApprovalWords(host.languageOfPerson(cardAnswerer))) : cardRuleCandidate({
-          tool: ownerTool,
-          ...(typeof event.input === "string" ? { input: event.input } : {}),
-          ...(event.command?.command ? { command: event.command.command } : {}),
-          ...(event.command?.cwd ? { cwd: event.command.cwd } : {}),
-          ...(offeredApp && !strictCall ? { app: offeredApp } : {})
-        }, { ...(ruleFrom ? { from: ruleFrom } : {}), held: heldCard }, host.serverApprovalWords(host.languageOfPerson(cardAnswerer)))
+        ? askedBy !== null ? unprovenRuleCandidate({ ...ruleCall(event, ownerTool), ...(event.inputDigest ? { inputDigest: event.inputDigest } : {}) }, askedBy, host.serverApprovalWords(host.languageOfPerson(cardAnswerer))) : cardRuleCandidate({ ...ruleCall(event, ownerTool), ...(offeredApp && !strictCall ? { app: offeredApp } : {}) }, { ...(ruleFrom ? { from: ruleFrom } : {}), held: heldCard }, host.serverApprovalWords(host.languageOfPerson(cardAnswerer)))
         : undefined;
       // 2026-10-26 (#1065): the second "Toujours permettre", the whole
       // folder of the file this card reads, beside the exact path.
@@ -834,6 +859,9 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
       const replaces = (candidate: Parameters<typeof askRuleReplacedBy>[4]) => !askRule || (asker !== undefined && askRuleReplacedBy(host.ownerApprovals, askRule, cardAnswerer, asker.id, candidate));
       const ownerRuleCandidate = replaces(ownerRuleCandidate0) ? ownerRuleCandidate0 : undefined;
       const ownerRuleFolderCandidate = ownerRuleCandidate && replaces(ownerRuleFolderCandidate0) ? ownerRuleFolderCandidate0 : undefined;
+      // M-20261224-016: an email's card also offers the whole tool, for what comes by email; alone when the request is not known whole here
+      const mailTool0 = askedBy === MAIL_SOURCE && holdsBeforeAsk && owner?.kind === "card" && owner.reason !== "admin" ? mailToolRule(normalizeRuleTool(ownerTool), ownerTool, host.serverApprovalWords(host.languageOfPerson(cardAnswerer))) : undefined;
+      const ownerRuleToolCandidate = replaces(mailTool0) ? mailTool0 : undefined;
       const alwaysHolds = alwaysAllowHolds({ customDecision, ownerAsk: askRule !== undefined && !ownerRuleCandidate, ownSandbox: ownSandboxCall });
       // Auto's reviewer is the engine's own. Claude accepts `--permission-mode
       // auto` for any model and starts in Manual without a word when auto is
@@ -882,5 +910,5 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
         });
         return;
       }
-      presentRequestOpened(event, ctx, host, { adminApproval, adminReason, asker, cardAnswerer, command, customCall, customDecision, customNotice, customReview, destinationAnswerer, effectiveApprovalMode, emailDraftRequest, foreignDestination, gateAllowKey, gateGrantBlocked, grantsOffered, guestDriven, ownSandboxCall, owner, ownerCall, ownerOriginRefused, alwaysHolds, ownerRuleCandidate, ownerRuleFolderCandidate, ownerStepUp, permission, safetyEffect, safetyWho, serverCommandHolder, strictCard, toolAllowKey, unattended, verdict });
+      presentRequestOpened(event, ctx, host, { adminApproval, adminReason, asker, cardAnswerer, command, customCall, customDecision, customNotice, customReview, destinationAnswerer, effectiveApprovalMode, emailDraftRequest, foreignDestination, gateAllowKey, gateGrantBlocked, grantsOffered, guestDriven, ownSandboxCall, owner, ownerCall, ownerOriginRefused, alwaysHolds, ownerRuleCandidate, ownerRuleFolderCandidate, ownerRuleToolCandidate, ownerStepUp, permission, safetyEffect, safetyWho, serverCommandHolder, strictCard, toolAllowKey, unattended, verdict, ...(fromOutside && wordRules.some((rule) => answersOutside(rule, askedBy)) ? { outsideWordRules: wordRules } : {}) });
 }

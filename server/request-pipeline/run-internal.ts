@@ -20,6 +20,7 @@ import { COMPUTER_SELECT_TOOL } from "../computer/auto-computer.ts";
 import { DESKTOP_BRIDGE_TOOLS } from "../desktop/desktop-bridge-tools.ts";
 import { isLoopbackAddress } from "../people/personal-mcp-path.ts";
 import { USER_SANDBOX_TOOLS } from "../sandbox/user-sandbox-tools.ts";
+import { engineSettingsRefusal, passesSettingsDoor } from "./engine-settings-door.ts";
 import { isToolListRequest, noteTurnServed, turnServedMount } from "../turns/turn-trace.ts";
 import { callLineToolRefusal } from "../voice/call-line-check.ts";
 export type Host = Record<string, any>;
@@ -371,13 +372,12 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
       }
       return body;
     };
+    const reaches = confined.confined && !confined.asksInApp && passesSettingsDoor(path, method) ? engineSettingsRefusal({ botId: internalSender.id, body: await readInternalBody(), readsOnly: host.isReadOnlyCommand }) : null;
+    if (reaches) { json(res, reaches.status, reaches.body); return true; }
     if (confined.readsBody) {
       const answer = await confinedInternalAction(host, { ...confined, capability: internalCapability, headers: req.headers, path, method, body: await readInternalBody() ?? {} });
       if (answer === "allowed") goOnAnswered(internalCapability.threadId, res);
-      else if (answer) {
-        json(res, answer.status, answer.body);
-        return true;
-      }
+      else if (answer) { json(res, answer.status, answer.body); return true; }
     }
     // whose words the turn answers, for what its tools make here that acts later
     if (internalCapability.kind === "agents" && method !== "GET") serveWork(host.botmailConfined.writes?.(internalCapability.threadId), res);

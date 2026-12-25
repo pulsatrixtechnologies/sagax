@@ -477,10 +477,15 @@ export class PersonConnections {
     return Object.entries(this.servers(principalId)).map(([name, server]) => listingOf(name, server)).sort((a, b) => a.name.localeCompare(b.name));
   }
 
-  add(principalId: string, name: string, server: PersonalMcpServer): void {
-    const document = this.read(principalId);
+  /** Refuses a name already taken, or one server too many. */
+  room(principalId: string, name: string, document = this.read(principalId)): void {
     if (Object.hasOwn(document.mcpServers, name)) throw new PersonConnectionsError("You already have a server with that name.", "name_taken", 409);
     if (Object.keys(document.mcpServers).length >= MAX_PERSONAL_MCP_SERVERS) throw new PersonConnectionsError(`You can add at most ${MAX_PERSONAL_MCP_SERVERS} servers.`, "too_many", 400);
+  }
+
+  add(principalId: string, name: string, server: PersonalMcpServer): void {
+    const document = this.read(principalId);
+    this.room(principalId, name, document);
     const stored = this.vault ? storeMcpKeys({ [name]: server }, this.vault, principalId, undefined, "personal")[name] : server;
     document.mcpServers[name] = stored;
     try {

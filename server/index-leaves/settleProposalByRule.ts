@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** settleProposalByRule (#1388). Pure move from server/index.ts. */
+import { CONFINED_PROPOSAL } from "../approvals/confined-writes.ts";
 import { alwaysAllowHolds } from "../approvals/always-allow-holds.ts";
 export type Host = Record<string, any>;
 
@@ -13,8 +14,10 @@ function settleProposalByRule<T extends { claimed: boolean }>(
   const host = getHost();
 
   const message = host.store.messagesFor(threadId).find((row) => row.id === proposed.messageId);
-  const card = message?.card;
+  let card = message?.card;
   if (!message || !card || card.answered || card.dismissed) return undefined;
+  // a confined turn's card says where it comes from
+  if (host.botmailConfined?.(threadId)) host.store.patchMessage(threadId, message.id, { card: card = { ...card, ...CONFINED_PROPOSAL } });
   const candidate = host.proposalRuleCandidate(card);
   if (!candidate) return undefined;
   // [M-20261204-039] no Always allow the answer would be refused (organization switch off)

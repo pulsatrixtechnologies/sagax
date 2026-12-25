@@ -86,7 +86,7 @@ async function handleBotRespond(deps: BotsMessagesRouteDeps, ctx: RouteContext):
     const ruleRefusal = saveOwnerRuleFromCard(auth, bot.threadId, String(body.requestId), body.rule, behavior, body.ruleScope, ...(body.shown !== undefined ? [reviewedSha256, body.shown] : reviewedSha256 ? [reviewedSha256] : []));
     if (ruleRefusal) return json(res, ruleRefusal.status, { error: ruleRefusal.error });
     return await answeringCardAs(auth, bot.threadId, String(body.requestId), async () => {
-      if (resolveAndSendTrust(res, bot.threadId, String(body.requestId), behavior)) return;
+      if (await resolveAndSendTrust(res, bot.threadId, String(body.requestId), behavior)) return;
       if (await resolveAndSendCwAction(res, auth, bot.threadId, String(body.requestId), behavior)) return;
       if (await resolveAndSendEmailDraft(res, auth, bot.threadId, String(body.requestId), behavior)) return;
       if (await resolveImessageCard(res, bot.threadId, String(body.requestId), behavior)) return;
@@ -274,7 +274,7 @@ async function handleThreadRespond(deps: BotsMessagesRouteDeps, ctx: RouteContex
     const ruleRefusal = saveOwnerRuleFromCard(auth, threadId, requestId, body.rule, behavior, body.ruleScope, ...(body.shown !== undefined ? [reviewedSha256, body.shown] : reviewedSha256 ? [reviewedSha256] : []));
     if (ruleRefusal) return json(res, ruleRefusal.status, { error: ruleRefusal.error });
     return await answeringCardAs(auth, threadId, requestId, async () => {
-      if (resolveAndSendTrust(res, threadId, requestId, behavior)) return;
+      if (await resolveAndSendTrust(res, threadId, requestId, behavior)) return;
       if (await resolveAndSendCwAction(res, auth, threadId, requestId, behavior)) return;
       if (await resolveAndSendEmailDraft(res, auth, threadId, requestId, behavior)) return;
       if (await resolveImessageCard(res, threadId, requestId, behavior)) return;

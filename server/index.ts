@@ -695,7 +695,6 @@ import { ensureWorkspace,
   WITHHELD_HOST_TOOLS_PROMPT,
   TASK_WORKSPACES_DIR,
   workspaceDir,
-  memoryLogPath,
   holdBotMemoryPlain,
   listMemoryTopics,
   memoryDate,
@@ -711,7 +710,6 @@ import {
   endMemoryTurn,
   flushAllMemoryJournals,
   journalMemoryWrite,
-  journalTurnWrite,
   type MemoryJournalEntry,
 } from "./memory/memory-journal.ts";
 import {
@@ -2156,6 +2154,9 @@ import { guardedSendSchema } from "./index-leaves/guardedSendSchema.ts";
 import { mcpOAuthStartSchema } from "./index-leaves/mcpOAuthStartSchema.ts";
 import { PROACTIVE_RUN_NAMES } from "./index-leaves/proactiveRunNames.ts";
 import { createBotmailConfined } from "./index-leaves/botmailConfined.ts";
+import { confinedWritesOf } from "./approvals/confined-writes.ts";
+import { writeDailyLogLine } from "./index-leaves/dailyLogLine.ts";
+import { writeProcedureNote } from "./index-leaves/procedureNote.ts";
 import { createConfinedSecretUses } from "./index-leaves/confinedSecretUses.ts";
 import { queuedLineMarks } from "./messages/written-by.ts";
 import { createAuditRoutineRunAs } from "./index-leaves/auditRoutineRunAs.ts";
@@ -7305,6 +7306,7 @@ bindLeafHost({
   get botMailAddresses() { return botMailAddresses; },
   get botMailOwner() { return botMailOwner; },
   get botmailConfined() { return botmailConfined; },
+  get confinedWrites() { return confinedWrites; },
   get inboundMail() { return inboundMail; },
   get smsReplyAfter() { return smsReplyAfter; },
   get smsConversation() { return smsConversation; },
@@ -8425,6 +8427,7 @@ const runDispatchKpiSource = createRunDispatchKpiSource(getLeafHost);
 const refreshDispatchKpiAfterRun = createRefreshDispatchKpiAfterRun(getLeafHost);
 const botMailOwner = createBotMailOwner(getLeafHost);
 const botmailConfined = createBotmailConfined(getLeafHost);
+const confinedWrites = confinedWritesOf(getLeafHost, join(DATA_DIR, "confined-writes.json"));
 const { keptCardRule, exactRule, ruleWordsFor } = createKeptCardRule(getLeafHost);
 const smsReplyAfter = createSmsReplyAfter(getLeafHost);
 const savePersonPreferences = createSavePersonPreferences(getLeafHost);
@@ -8442,7 +8445,7 @@ const updateInstallationPlugin = createUpdateInstallationPlugin(getLeafHost);
 const deletePersonData = createDeletePersonData(getLeafHost);
 const erasePersonDataNow = createErasePersonDataNow(getLeafHost);
 const { forgetBrowserProfile, personalBrowserProfileIds, personToolServers, personStores, eraseAccountsAlreadyErased } = createPersonStores(getLeafHost, () => ({ // account deletion (server/index-leaves/personStores.ts)
-  dataDir: DATA_DIR, signalLedger, signalGate, proactiveChoices, watchMemory: flowWatchMemory, proactiveProposals, proactivePending, backgroundBriefs, botPreferences: preferenceStore, xAccounts: xPostCard(), ptt: pttChannels, reachMe: reachMeSettings, reachCodes: reachMeCodes, reachSecrets: reachMeSecrets, phoneContacts: phoneLineContacts, phoneTools, outboundCalls: outbound, orderFollowUps, productFix: productFixCards, roleJournal, hostComputers: hostComputerStore, remoteHostAccess, remoteHostTeams, remoteHostSharing, remoteSessions, pages: publishedPages, pageStore, pageDataApprovals, pageLinkApprovals, artifacts: storedArtifacts, ownerApprovals, customRules, botEvents: botEventSubscriptions, botWizard: botWizardStore, appAttest: appAttestStore, securityKeys: securityKeys.store, claudeArtifacts: claudeArtifactTracked(), cloudAgents: cloudAgentStore, branchArchive: codeBranchArchive, computerCare, connectors: connectorRegistry, updateHistory: capabilityUpdateHistory, botTasks: botTaskStore, desktopBridges, desktopModels: desktopLocalModels, templateLinks, workflows: workflowStore, toolRefusals, threadStarters, planHistory, limitResets: limitReset, limitFailover: limitFailoverStore, videoJobs: videoGenerations, accountNames, teamMemory, feedback: feedbackService, grokBridge: grokBridgeStore, grokBridgeSecrets, githubCredentials, listening: listeningSessions, lostEngineAccess, routineManager: routines!, routineShares: sharedRoutines, webhookManager: webhooks,
+  dataDir: DATA_DIR, signalLedger, signalGate, proactiveChoices, watchMemory: flowWatchMemory, proactiveProposals, proactivePending, backgroundBriefs, botPreferences: preferenceStore, xAccounts: xPostCard(), ptt: pttChannels, reachMe: reachMeSettings, reachCodes: reachMeCodes, reachSecrets: reachMeSecrets, phoneContacts: phoneLineContacts, phoneTools, outboundCalls: outbound, orderFollowUps, productFix: productFixCards, roleJournal, hostComputers: hostComputerStore, remoteHostAccess, remoteHostTeams, remoteHostSharing, remoteSessions, pages: publishedPages, pageStore, pageDataApprovals, pageLinkApprovals, artifacts: storedArtifacts, ownerApprovals, customRules, confinedWrites, botEvents: botEventSubscriptions, botWizard: botWizardStore, appAttest: appAttestStore, securityKeys: securityKeys.store, claudeArtifacts: claudeArtifactTracked(), cloudAgents: cloudAgentStore, branchArchive: codeBranchArchive, computerCare, connectors: connectorRegistry, updateHistory: capabilityUpdateHistory, botTasks: botTaskStore, desktopBridges, desktopModels: desktopLocalModels, templateLinks, workflows: workflowStore, toolRefusals, threadStarters, planHistory, limitResets: limitReset, limitFailover: limitFailoverStore, videoJobs: videoGenerations, accountNames, teamMemory, feedback: feedbackService, grokBridge: grokBridgeStore, grokBridgeSecrets, githubCredentials, listening: listeningSessions, lostEngineAccess, routineManager: routines!, routineShares: sharedRoutines, webhookManager: webhooks,
 }));
 const wakeFromCloudAgentCompletion = createWakeFromCloudAgentCompletion(getLeafHost);
 const perspicaxAccessToken = createPerspicaxAccessToken(getLeafHost);
@@ -17676,31 +17679,8 @@ const sideJobs = createSideJobs({
 const lotFour = lotFourDeps(getLeafHost);
 const memoryUpkeep = createMemoryUpkeepWiring(getLeafHost, lotFour);
 
-// A successful procedure becomes a short note in memory/procedures.md.
-// The file is the record. No model is retrained from it.
-bus.subscribe((event: RuntimeEvent) => {
-  if (shouldIgnoreProviderEvent(event)) return;
-  if (store.isConfidentialThread(event.threadId)) return;
-  const signal = procedureSignal(event);
-  if (!signal) return;
-  try {
-    const bot = store.botByThread(event.threadId);
-    if (!bot || !upkeepEnabled(bot)) return;
-    const write = () => recordProcedure(bot.id, {
-      date: memoryDate(),
-      source: memorySourceLabel({
-        room: store.groupByThread(event.threadId),
-        task: store.taskByThread(bot.id, event.threadId),
-        threadId: event.threadId
-      }),
-      kind: signal.kind,
-      what: signal.what
-    });
-    write();
-  } catch (error) {
-    console.error(`memory procedures: ${error instanceof Error ? error.message : error}`);
-  }
-});
+// A successful procedure becomes a short note in memory/procedures.md (server/index-leaves/procedureNote.ts).
+bus.subscribe((event: RuntimeEvent) => { if (!shouldIgnoreProviderEvent(event)) writeProcedureNote({ store, botmailConfined }, event); });
 
 // A finished turn of an upkeep bot waits for capture. The person's own 1:1
 // conversation, and — with Learn from group chats on — a room the bot is a
@@ -18067,48 +18047,8 @@ bus.subscribe((event: RuntimeEvent) => {
   }
 });
 
-// One line per finished turn in the bot's daily log (server/recent-work.ts):
-// what it said last, the tools it used, whether the turn failed. What a bot
-// did in one conversation was invisible from every other; the log is where
-// session_search finds it later, and it is never loaded whole into a
-// prompt. In a room the reply names its speaker; a room turn that never
-// replied has no one to credit and leaves no line.
-bus.subscribe((event: RuntimeEvent) => {
-  if (shouldIgnoreProviderEvent(event)) return;
-  if (event.type !== "turn.completed" || !event.turnId) return;
-  try {
-    const messages = store.messagesFor(event.threadId);
-    const reply = messages.findLast((message) => message.role === "bot" && message.kind === "text" && message.turnId === event.turnId);
-    const bot = store.botByThread(event.threadId) ?? (reply?.from ? store.bot(reply.from.botId) : undefined);
-    if (!bot || bot.memoryEnabled === false) return;
-    // A confidential thread leaves no line in the daily log.
-    if (store.isConfidentialThread(event.threadId)) return;
-    const tools = messages
-      .filter((message) => message.kind === "activity" && message.turnId === event.turnId && message.tool?.name)
-      .map((message) => message.tool!.name);
-    const line = turnOutcomeLine({ ok: event.ok, reply: reply?.text, stopReason: turnFailureCause(event), tools });
-    if (!line) return;
-    // A room fewer people can see than this bot leaves no line in its log:
-    // session_search would hand it back in a chat anyone who sees the bot has.
-    const room = store.groupByThread(event.threadId);
-    if (room && !roomFeedsBot(room, bot)) return;
-    // The line lands after this turn's journal diff (endMemoryTurn), so it
-    // is journaled here as the turn's own, not left for the next turn's
-    // start to credit to the person.
-    const now = new Date();
-    const writeLine = () => journalTurnWrite(bot.id, memoryLogPath(now), event.threadId, () => appendMemoryLog(bot.id, line, {
-      now,
-      source: memorySourceLabel({
-        room,
-        task: store.taskByThread(bot.id, event.threadId),
-        threadId: event.threadId,
-      }),
-    }));
-    writeLine();
-  } catch {
-    // a missing note never fails a turn
-  }
-});
+// One line per finished turn in the bot's daily log (server/index-leaves/dailyLogLine.ts).
+bus.subscribe((event: RuntimeEvent) => { if (!shouldIgnoreProviderEvent(event)) writeDailyLogLine({ store, roomFeedsBot: roomFeedsBot as never, turnFailureCause }, event); });
 // Per-thread state the digest needs from before the turn: when it started,
 // and the checkpoint taken at dispatch (hash + folder) so settle can diff.
 // `pin` is the dispatch that pinned that commit in the shadow repo, so a
@@ -18738,6 +18678,7 @@ installMainRuntimeEventSubscriber(bus, () => ({
   get botMainThread() { return botMainThread; },
   get botRecoveryBackups() { return botRecoveryBackups; },
   get botmailConfined() { return botmailConfined; },
+  get confinedWrites() { return confinedWrites; },
   get broadcast() { return broadcast; },
   get builtinAgentToolName() { return builtinAgentToolName; },
   get cancelledVoiceTurns() { return cancelledVoiceTurns; },
@@ -22203,7 +22144,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = createInternalRoutesHost({
   claudeArtifactWorkspaceFile, closedProjectsForThread, cloudGuestDriven,
   codeChangeScopeForTurn, commandVariablesFor, computerCallGate, computerControl,
   computerPreviewSurface, computerSelectionMoves, computerSelectionTurns,
-  confidentialPerspicaxRefusal, confinedSecretUses, confirmHeldCard, connectorCallRan,
+  confidentialPerspicaxRefusal, confinedSecretUses, confinedWrites, confirmHeldCard, connectorCallRan,
   connectorSetupContext, connectorSetupSpeaker, connectorSetupStore, connectorThread,
   connectorsTurnPrincipal, consoleEngineAllowed, consoleMemoryMirror, conversationPeople,
   coordinationRequestId, coordinator, createChannel, credentialVault, currentBrowserSession,

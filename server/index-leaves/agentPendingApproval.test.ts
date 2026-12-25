@@ -220,6 +220,8 @@ describe("cards of a finished turn (QA 0.8.67 G5)", () => {
       prompt("p", 1),
       msg("m1", 2, held("req_dead")),
       msg("m2", 3, held("req_live")),
+      // one an email's turn drew: its rule is that request's own
+      msg("m5", 3, held("req_mail", { ownerRule: { tool: "safety:perspicax-role", from: "unproven" } })),
       msg("m3", 4, held("origin:mx", { approvalOrigin: { threadId: "c1", messageId: "mx", requestId: "req_dead_child" } })),
       msg("m4", 5, card("req_native", { heldCode: "approval.held.native" })),
     ] }), safetyHoldOpen: (id: string) => live.has(id) };

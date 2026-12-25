@@ -21,6 +21,7 @@ import type {
 } from "../contracts.ts";
 import { harnessAnswerSource, newEventId, newId } from "../contracts.ts";
 import { augmentedPath } from "../env-path.ts";
+import { tellCallArguments } from "../harness/call-arguments.ts";
 import { execCli } from "../procs.ts";
 import { redactSecretsInText } from "../redact.ts";
 import { askInputDetail, commandSummary, toolDetailPreview } from "../tools/tool-summary.ts";
@@ -214,6 +215,12 @@ export function museToolOutput(item: MuseItem): { ok: boolean; output?: string }
   const output = [item.status !== "completed" ? item.failureReason || `Muse reported ${item.status}.` : "", text]
     .filter(Boolean).join("\n");
   return { ok, ...(output ? { output: redactSecretsInText(output.slice(0, MAX_TOOL_OUTPUT)) } : {}) };
+}
+
+/** What one of Muse's own tools is asked with: the arguments it was called with, else the file it says. */
+function museOwnArguments(subject: { path?: string; command?: string }, rawArgs: string | undefined): unknown {
+  const args = parseArgs(rawArgs);
+  return args || subject.path ? { ...args, ...(subject.path ? { path: subject.path } : {}) } : undefined;
 }
 
 /** Muse's question kinds as the card's protocol questions. */
@@ -521,6 +528,7 @@ export const MuseCodeDriver: ProviderDriver<MuseConfig> = {
           const once = Boolean(asked && "callTool" in asked);
           state.pending.set(approval.approvalId, { kind: "approval", sessionId: approval.sessionId, approval, ...(searched ? { searched } : {}), ...(once ? { once: true as const } : {}) });
           const mcp = asked && "mcpTool" in asked ? asked : undefined;
+          tellCallArguments(threadId, approval.approvalId, mcp ? mcp.input : museOwnArguments(subject, approval.rawArgs));
           // full-access: engine-bridge (answered in index.ts request.opened)
           emit({
             type: "request.opened", threadId, turnId: active.turnId, requestId: approval.approvalId, requestType: "permission",

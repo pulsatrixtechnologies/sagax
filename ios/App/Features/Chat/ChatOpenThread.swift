@@ -110,6 +110,7 @@ struct ChatOpenProblemView: View {
             }
             .padding(.horizontal, 18)
             .padding(.top, 6)
+            .clearsWindowControls()
             .frame(height: ChatView.topBarHeight)
 
             Spacer(minLength: 0)
@@ -147,7 +148,7 @@ struct ChatOpenProblemView: View {
                         Label("Try again", systemImage: "arrow.clockwise")
                             .frame(maxWidth: .infinity)
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.themedProminent)
                     .controlSize(.large)
                     .accessibilityIdentifier("open-problem-retry")
                     if showsBack {

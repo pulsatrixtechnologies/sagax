@@ -45,7 +45,7 @@ struct UILayoutEditor: View {
         let snapshot = layout
         VStack(spacing: 0) {
             if let finish { header(finish) }
-            List {
+            ThemedList(ink: false) {
                 ForEach(zones, id: \.self) { zone in
                     section(zone, layout: snapshot)
                 }
@@ -293,7 +293,7 @@ struct UILayoutSettingsRow: View {
                             identifier: panel ? "settings.botPanelLayout" : "settings.messageBarLayout") { open = true }
             }
         }
-        .sheet(isPresented: $open) {
+        .themedSheet(isPresented: $open) {
             NavigationStack {
                 UILayoutEditor(zones: panel ? [.botPage, .botPanelSections, .botPanelButtons] : [.composerBar])
                     .toolbar {

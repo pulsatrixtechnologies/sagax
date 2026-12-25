@@ -72,7 +72,7 @@ public enum ElevenLabs {
 
     static func check(_ response: URLResponse, _ data: Data) throws {
         guard let http = response as? HTTPURLResponse else {
-            throw Failure(status: nil, message: "ElevenLabs didn't answer.")
+            throw Failure(status: nil, message: String(localized: "ElevenLabs didn't answer."))
         }
         guard (200..<300).contains(http.statusCode) else {
             throw Failure(status: http.statusCode, message: errorMessage(status: http.statusCode, body: data))
@@ -113,13 +113,13 @@ public enum ElevenLabs {
         theirs = theirs.trimmingCharacters(in: .whitespacesAndNewlines)
         switch status {
         case 401, 403:
-            return "ElevenLabs rejected that key. If it's a restricted key, give it the Voices and Text to Speech permissions, or paste an unrestricted one."
+            return String(localized: "ElevenLabs rejected that key. If it's a restricted key, give it the Voices and Text to Speech permissions, or paste an unrestricted one.")
         case 402:
-            return theirs.isEmpty ? "ElevenLabs says this account is out of credit." : "ElevenLabs: \(theirs)"
+            return theirs.isEmpty ? String(localized: "ElevenLabs says this account is out of credit.") : String(localized: "ElevenLabs: \(theirs)")
         case 429:
-            return theirs.isEmpty ? "ElevenLabs is rate-limiting this account. Wait a moment and try again." : "ElevenLabs: \(theirs)"
+            return theirs.isEmpty ? String(localized: "ElevenLabs is rate-limiting this account. Wait a moment and try again.") : String(localized: "ElevenLabs: \(theirs)")
         default:
-            return theirs.isEmpty ? "ElevenLabs couldn't speak that (\(status))." : "ElevenLabs: \(theirs)"
+            return theirs.isEmpty ? String(localized: "ElevenLabs couldn't speak that (\(status)).") : String(localized: "ElevenLabs: \(theirs)")
         }
     }
 }

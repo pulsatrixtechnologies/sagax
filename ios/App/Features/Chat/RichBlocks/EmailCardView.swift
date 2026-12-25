@@ -102,13 +102,16 @@ struct EmailCardView: View {
     private var footer: some View {
         let mailto = RichBlocks.emailMailtoURL(draft)
         return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 6) {
+            // whole labels: a button that does not fit takes the next line
+            DesktopChipFlow(spacing: 6) {
                 button(feedback.copied == "plain" ? "Copied" : "Copy", icon: feedback.copied == "plain" ? "checkmark" : "doc.on.doc", id: "copy") {
                     feedback.copy("plain", RichBlocks.emailPlainText(draft))
                 }
                 button(feedback.copied == "rich" ? "Copied" : "Copy as rich text", icon: feedback.copied == "rich" ? "checkmark" : "doc.richtext", id: "copy-rich") {
                     feedback.copy("rich", RichBlocks.emailPlainBody(draft.body), html: richHTML())
                 }
+            }
+            HStack(spacing: 6) {
                 Button {
                     if !mailto.bodyIncluded && !draft.body.isEmpty {
                         feedback.copy("rich-body", RichBlocks.emailPlainBody(draft.body))
@@ -119,6 +122,7 @@ struct EmailCardView: View {
                     Label("Open in mail app", systemImage: "arrow.up.forward.app")
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(Theme.accentInk)
+                        .lineLimit(1)
                         .padding(.horizontal, 10)
                         .frame(minHeight: 32)
                         .background(RoundedRectangle(cornerRadius: 8).fill(Theme.accent))

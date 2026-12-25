@@ -187,6 +187,7 @@ struct YourConnectionsSection: View {
                     Text(String(localized: "Use \(server.name)"))
                 }
                 .labelsHidden()
+                .toggleStyle(.switchOnly)
                 .disabled(busy)
                 .accessibilityIdentifier("your-connections-toggle.\(server.name)")
             }

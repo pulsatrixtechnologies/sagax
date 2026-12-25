@@ -43,6 +43,29 @@ public struct TranscriptScrollGeometry: Equatable, Sendable {
     }
 }
 
+/// Whether the transcript came to its end, told from its successive offsets.
+/// The height of a lazy stack is partly estimates: while the reader scrolls
+/// up, it can drop by a screen or two in one step, which puts the end above
+/// them for an instant. The reader did not go there: read as an arrival, it
+/// hid the jump button and the transcript took itself for followed. Nobody
+/// arrives while moving up; an end that is still there once everything stands
+/// still is looked at again by `BottomFollow`.
+public struct TranscriptEndArrival: Sendable {
+    private var last: (offsetY: CGFloat, contentHeight: CGFloat)?
+    private var movingUp = false
+
+    public init() {}
+
+    /// To call with every offset, in order.
+    public mutating func reachesEnd(_ geometry: TranscriptScrollGeometry, within threshold: CGFloat) -> Bool {
+        let sameHeight = last?.contentHeight == geometry.contentHeight
+        if sameHeight, let last, last.offsetY != geometry.offsetY { movingUp = geometry.offsetY < last.offsetY }
+        last = (geometry.offsetY, geometry.contentHeight)
+        let visibleBottom = geometry.offsetY + geometry.boundsHeight - geometry.insetBottom
+        return !movingUp && geometry.contentHeight - visibleBottom <= threshold
+    }
+}
+
 public enum TranscriptScrollPin {
     /// Moves smaller than this are rounding, not a scroll.
     static let tolerance: CGFloat = 0.5
@@ -53,6 +76,23 @@ public enum TranscriptScrollPin {
     public static func followOffset(_ geometry: TranscriptScrollGeometry, userScrolling: Bool) -> CGFloat? {
         guard !userScrolling else { return nil }
         let target = geometry.endOffset
+        return abs(geometry.offsetY - target) > tolerance ? target : nil
+    }
+
+    /// The visible area changed height (the keyboard, a strip above the
+    /// message bar): the offset that keeps what was at its bottom edge there.
+    /// Following, that is the newest row; reading earlier messages, it is the
+    /// line the reader had above the message bar. Nil when nothing has to
+    /// move, when the reader's finger decides, or when the width changed with
+    /// it (a rotation reflows every row, so a share of points means nothing).
+    public static func resizeOffset(
+        _ geometry: TranscriptScrollGeometry, previousHeight: CGFloat, sameWidth: Bool,
+        following: Bool, userScrolling: Bool
+    ) -> CGFloat? {
+        if following { return followOffset(geometry, userScrolling: userScrolling) }
+        guard !userScrolling, sameWidth else { return nil }
+        let moved = geometry.offsetY + previousHeight - geometry.boundsHeight
+        let target = min(max(moved, geometry.topOffset), geometry.endOffset)
         return abs(geometry.offsetY - target) > tolerance ? target : nil
     }
 

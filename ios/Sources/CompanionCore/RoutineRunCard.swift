@@ -269,23 +269,23 @@ public struct RoutineRunCard: Codable, Hashable, Sendable {
     /// outcome is the more exact fact and wins over the run's status.
     public var stateText: String {
         switch goalStatus {
-        case "needs-input": return "needs your input"
-        case "blocked": return "was blocked"
-        case "limit-reached": return "reached its limit"
-        case "stopped": return "was stopped"
-        case "failed": return "failed"
+        case "needs-input": return String(localized: "needs your input")
+        case "blocked": return String(localized: "was blocked")
+        case "limit-reached": return String(localized: "reached its limit")
+        case "stopped": return String(localized: "was stopped")
+        case "failed": return String(localized: "failed")
         default: break
         }
         switch knownStatus {
-        case .waiting: return waitsOnTeammates ? "waiting for delegated work to finish" : "needs your attention"
-        case .completed: return "completed"
-        case .failed: return "failed"
-        case .blocked: return "was blocked"
-        case .cancelled: return "was cancelled"
-        case .missed: return "was missed"
-        case .nothingToReport: return "had nothing to report"
-        case .queued: return deferredAt != nil ? "deferred: target busy" : "queued"
-        case .running: return "running"
+        case .waiting: return waitsOnTeammates ? String(localized: "waiting for delegated work to finish") : String(localized: "needs your attention")
+        case .completed: return String(localized: "routine.completed", defaultValue: "completed")
+        case .failed: return String(localized: "failed")
+        case .blocked: return String(localized: "was blocked")
+        case .cancelled: return String(localized: "was cancelled")
+        case .missed: return String(localized: "was missed")
+        case .nothingToReport: return String(localized: "had nothing to report")
+        case .queued: return deferredAt != nil ? String(localized: "deferred: target busy") : String(localized: "queued")
+        case .running: return String(localized: "running")
         case nil: return status
         }
     }
@@ -350,7 +350,7 @@ public struct RoutineRunCard: Codable, Hashable, Sendable {
 
     /// "Routine “Inbox sweep” completed", the sentence every surface opens with.
     public var headline: String {
-        let name = routineName.isEmpty ? "Routine" : "Routine “\(routineName)”"
+        let name = routineName.isEmpty ? String(localized: "Routine") : String(localized: "Routine “\(routineName)”")
         let state = stateText
         return state.isEmpty ? name : "\(name) \(state)"
     }
@@ -364,7 +364,7 @@ public struct RoutineRunCard: Codable, Hashable, Sendable {
             .map({ $0.trimmingCharacters(in: .whitespaces) })
             .first(where: { !$0.isEmpty })
         else { return headline }
-        return "\(headline): \(first)"
+        return String(localized: "\(headline): \(first)")
     }
 }
 

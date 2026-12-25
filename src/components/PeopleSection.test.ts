@@ -2,12 +2,19 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { readMembership } from "../lib/membership";
-import { inviteLink, lastSeenLabel, mergePeople, PeopleTable, peopleFromSessions, PortalPeople, type Person } from "./PeopleSection";
+import { inviteLink, lastSeenLabel, mergePeople, PeopleTable, peopleFromSessions, PortalPeople, signedInDevices, type Person } from "./PeopleSection";
 
 describe("people helpers", () => {
   it("builds an invite link that opens the sign-in page with the address filled in", () => {
     expect(inviteLink("https://acme.agentada.cc/", "Bob@Acme.test")).toBe("https://acme.agentada.cc/pair?email=Bob%40Acme.test");
     expect(inviteLink("https://acme.agentada.cc", "@acme.test")).toBe("https://acme.agentada.cc/pair");
+  });
+
+  it("counts an application a person authorized as none of their devices", () => {
+    const device = { email: "ada@example.test", lastSeenAt: 1_000 };
+    const application = { ...device, lastSeenAt: 9_000, application: { space: { name: "Support" }, actions: ["agents.read"] } };
+    expect(signedInDevices([device, application])).toEqual([device]);
+    expect(signedInDevices(undefined)).toEqual([]);
   });
 
   it("joins the sign-in list with devices and this month's usage, by address", () => {

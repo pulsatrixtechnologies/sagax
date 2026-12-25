@@ -1111,6 +1111,7 @@ import { createRunGroupMemberTurn } from "./turns/group-member-turn.ts";
 import { PASS, PRE_AUTH_AFTER_RESOLVE, PRE_AUTH_ROUTES, ROUTES } from "./routes/table.ts";
 import { createAuthPublicRoutes, createAuthSessionRoutes } from "./routes/auth-http.ts";
 import { createCompanionPairRoutes, createPairingAdminRoutes } from "./routes/pairing.ts";
+import { createApplicationHostRoutes } from "./routes/applications-host.ts";
 import { createMcpOAuthCallbackRoutes } from "./routes/mcp-oauth-callback.ts";
 import { createHealthPublicRoutes, createUnauthHealthBrandRoutes, supervisorProbeDeps } from "./routes/health-public.ts";
 import { createCustomDomainPublicRoutes, createCustomDomainSettingsRoutes } from "./routes/custom-domain-http.ts";
@@ -7627,6 +7628,7 @@ bindLeafHost({
   get agentConversationFor() { return agentConversationFor; },
   get _memberForAgentCallerImpl() { return _memberForAgentCallerImpl; },
   get agentScopesFor() { return agentScopesFor; },
+  get agentCallerForMember() { return agentCallerForMember; },
   get orgMember() { return orgMember; },
   get liveCalls() { return liveCalls; },
   get applyConfigHttpPatch() { return applyConfigHttpPatch; },
@@ -30800,9 +30802,7 @@ ROUTES.push(createGroupBotPayerRoutes({
     actor: adminActorFor(auth, req)
   })
 }));
-// B2.1: the guard before the approval card (server/tools/agent-tool-card-guard.ts).
-/** 2026-10-26: the person who owns an agent (a bot), lowercased, or null. */
-const { agentOwnerPrincipal, agentCardGuard, purgeSendPromptReceipts, readerTimeZone, agentsReachedBy, agentApi, agentUnifiedThread, agentConversationsOf, agentUnifiedThreadForBot, markAiClientLine, agentApiForMember, orgMember } = createAgentApiHost({
+const { agentOwnerPrincipal, agentCardGuard, purgeSendPromptReceipts, readerTimeZone, agentsReachedBy, agentApi, agentUnifiedThread, agentConversationsOf, agentUnifiedThreadForBot, markAiClientLine, agentCallerForMember, agentApiForMember, orgMember } = createAgentApiHost({
   BOTS_READ_ONLY, IDENTITY, MAX_COMMS_DEPTH, TEMP_AGENT_DEFAULT_IDLE_HOURS, adminPerson, agentApiAudit,
   agentApiCallerBot, agentApiSecret, agentApiStageFiles, agentConversationFor, agentModelHealthSources, agentModelSummary,
   agentPeersOf, agentPendingForCaller, agentReplied, agentScopesFor, agentSummary, agentTurnState,
@@ -30818,8 +30818,7 @@ const { agentOwnerPrincipal, agentCardGuard, purgeSendPromptReceipts, readerTime
   settleMemberAutoLevels, startAgentPrompt, store, threadBusy, toolGrants, viewerBotActivity,
   voiceModeDeps, voiceModeRoutes, voiceSpeakerOf,
 });
-purgeSendPromptReceipts();
-// its hourly purge runs on the approval expiry timer below (#4250 timer budget)
+purgeSendPromptReceipts(); // its hourly purge runs on the approval expiry timer below (#4250 timer budget)
 function memberForAgentCaller(...args: any[]) {
   return (_memberForAgentCallerImpl ??= createMemberForAgentCaller(getLeafHost) as any)(...args);
 }
@@ -32555,6 +32554,7 @@ ROUTES.push(createAuthSessionRoutes({
   orgAdminCaller,
   mayActOnPerson,
 }));
+ROUTES.push(createApplicationHostRoutes(getLeafHost)); // #9826
 ROUTES.push(createPairingAdminRoutes({
   identityKind: () => IDENTITY.kind,
   sessions,

@@ -8,6 +8,8 @@
  * &state=running|done|stopped&tools=1 (Tool calls shown)
  * side=outcome (#4238): what a teammate's requests left for the person;
  * &before=1: the same chat as it was before (no outcome, line or card).
+ * side=application (#9826): a message of an application the person
+ * authorized, in the person's own chat; &before=1: as it was, not drawn.
  *
  * #3581: side=all is one chat with every trace between bots and every
  * background task in order (Asked; Asked by 1, 3 and 15 names, and 5
@@ -34,7 +36,7 @@ const fr = lang === "fr";
 const count = Math.max(1, Number(params.get("n") ?? "5"));
 const tools = params.get("tools") === "1";
 const sideParam = params.get("side");
-const side = sideParam === "receiver" || sideParam === "all" || sideParam === "cards" || sideParam === "outcome" ? sideParam : "sender";
+const side = sideParam === "receiver" || sideParam === "all" || sideParam === "cards" || sideParam === "outcome" || sideParam === "application" ? sideParam : "sender";
 const state = (params.get("state") ?? "done") as "running" | "done" | "stopped";
 const before = params.get("before") === "1";
 
@@ -248,7 +250,16 @@ function cardMessages(): Message[] {
   ];
 }
 
-const messages = side === "sender" ? senderMessages() : side === "all" ? allMessages() : side === "cards" ? cardMessages() : side === "outcome" ? outcomeMessages() : receiverMessages();
+function applicationMessages(): Message[] {
+  return [
+    line("u1", "user", fr ? "Combien de billets ouverts ce matin?" : "How many open tickets this morning?", 0),
+    line("b1", "bot", fr ? "Douze, dont trois urgents." : "Twelve, three of them urgent.", 10),
+    line("p1", "user", fr ? "Quels billets urgents attendent une réponse?" : "Which urgent tickets are waiting for a reply?", 60, { aiClient: true, ...(before ? {} : { application: "Nimbus" }) }),
+    line("b2", "bot", fr ? "Les billets 1042 et 1047." : "Tickets 1042 and 1047.", 70),
+  ];
+}
+
+const messages = side === "application" ? applicationMessages() : side === "sender" ? senderMessages() : side === "all" ? allMessages() : side === "cards" ? cardMessages() : side === "outcome" ? outcomeMessages() : receiverMessages();
 // one branch: each line answers the one above it
 messages.forEach((message, i) => { if (i > 0) message.parentId = messages[i - 1]!.id; });
 const others = receives ? [asker, ...teammates.slice(1)] : teammates;

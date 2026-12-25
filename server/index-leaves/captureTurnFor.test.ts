@@ -36,6 +36,12 @@ describe("captureTurnFor", () => {
     const captureTurnFor = createCaptureTurnFor(() => host(path.slice(0, 1)));
     expect(captureTurnFor("thread-1", "turn-1")).toBeNull();
   });
+
+  it("reads nothing of a line that is not proven to be the person's, though it carries their sender", () => {
+    const theirs = { ...path[0], sender: { id: "p-ada", name: "Ada" } };
+    expect(createCaptureTurnFor(() => host([theirs, path[1]]))("thread-1", "turn-1")).toMatchObject({ owner: true });
+    expect(createCaptureTurnFor(() => host([{ ...theirs, unproven: true, application: "Osprey Desk" }, path[1]]))("thread-1", "turn-1")).toBeNull();
+  });
 });
 
 // Whose words a capture keeps as the person's own (lot 4): the person's own

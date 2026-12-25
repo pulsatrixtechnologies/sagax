@@ -19,7 +19,11 @@ import {
   BOT_SHARES,
   BOT_TO_BOT,
   CONTACT_LEVELS,
+  DEVICE_LIST_REFUSALS,
+  CONTACT_DEVICE_RULES,
   contactAccess,
+  DEVICE_LIFE_RANGE,
+  hasAccess,
   isActiveContact,
   isContactId,
   MODEL_HOURS,
@@ -32,13 +36,19 @@ import {
   type ContactChoicesPatch,
   type ContactLevel,
   type ContactLevelChoices,
+  type ContactDeviceRules,
+  type DeviceListReceipt,
+  type DevicesStanding,
 } from "../../shared/contacts.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { AVATAR_VERSION_REGEX, isPrincipalId } from "../auth/principals.ts";
 import { readAtRestTextSync } from "../encryption/content-at-rest.ts";
 import { principalDir } from "../people/principal-dir.ts";
+import { acceptDeviceLists, checkDevice, deviceDisputeSchema, knownDevicesSchema, type DeviceListAnswer } from "./device-list.ts";
+import { devicesStanding, type DeviceVerdict } from "./device-rules.ts";
 
 export const CONTACTS_FILE = "contacts.json";
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type ContactErrorCode =
   | "invalid_owner"
@@ -113,6 +123,16 @@ const offers = z.object({
   bots: z.array(z.object({ id: botId, name: label, share: z.enum(["talk", "copy"]) })).max(1000),
   models: z.array(z.object({ id: modelRef, name: label })).max(1000),
 });
+const receipt = z.object({
+  version: at.optional(),
+  id: z.string().regex(/^[A-Za-z0-9_-]{43}$/).optional(),
+  refused: z.enum(DEVICE_LIST_REFUSALS).optional(),
+  without: z.array(keyId).max(1000).optional(),
+  sides: z.array(keyId).max(1000).optional(),
+  sheets: z.array(z.object({ id: keyId, by: z.array(keyId).max(10).optional(), endsAt: at.optional(), endedBy: z.array(keyId).max(10).optional() })).max(1000).optional(),
+  disputed: deviceDisputeSchema.optional(),
+});
+const deviceLife = at.min(DEVICE_LIFE_RANGE.min).max(DEVICE_LIFE_RANGE.max);
 const contact = z.object({
   id: keyId,
   card,
@@ -123,13 +143,19 @@ const contact = z.object({
   verifiedAt: at.optional(),
   lastSeenAt: at.optional(),
   offers: offers.optional(),
+  devices: knownDevicesSchema.optional(),
+  listReceipt: receipt.optional(),
   removedAt: at.optional(),
   blockedAt: at.optional(),
 });
 const stranger = z.object({ id: keyId, name: label, blockedAt: at });
 const file = z.object({
-  version: z.literal(1),
+  // 2: the devices of a contact, and the owner's delay. A build that only knows 1 refuses the file
+  // rather than drop them.
+  version: z.union([z.literal(1), z.literal(2)]).transform(() => 2 as const),
   levels: z.partialRecord(level, choices),
+  /** Absent: what a new Sagax starts with (CONTACT_DEVICE_RULES). */
+  deviceLifeMs: deviceLife.optional(),
   contacts: z.array(contact),
   blockedStrangers: z.array(stranger),
 }).refine((value) => {
@@ -157,10 +183,12 @@ const notFound = () => new ContactError("not_found", "This contact does not exis
 export class ContactStore {
   private readonly dataDir: string;
   private readonly now: () => number;
+  private readonly rules: ContactDeviceRules;
 
-  constructor(dataDir: string, now: () => number = Date.now) {
+  constructor(dataDir: string, now: () => number = Date.now, rules: ContactDeviceRules = CONTACT_DEVICE_RULES) {
     this.dataDir = dataDir;
     this.now = now;
+    this.rules = rules;
   }
 
   /** Every contact of this owner, removed and blocked ones included
@@ -187,11 +215,12 @@ export class ContactStore {
   access(ownerId: string, contactId: string): ContactAccess | null {
     const data = this.read(ownerId);
     const found = data.contacts.find((entry) => entry.id === contactId);
-    return found ? contactAccess(found, data.levels) : null;
+    return found ? contactAccess(found, data.levels, this.rules) : null;
   }
 
-  /** Keeps a new contact. Meeting in person is the comparison itself; a link
-   * or an introduction stays to verify. A key the owner removed or blocked is
+  /** Keeps a new contact, with the access of its level at once
+   * (D-20261224-036). Meeting in person is the comparison itself; a link or an
+   * introduction stays marked to verify. A key the owner removed or blocked is
    * refused until they restore or unblock it. */
   add(ownerId: string, input: NewContact): Contact {
     const wanted = checked(newContact, input);
@@ -238,6 +267,25 @@ export class ContactStore {
     });
   }
 
+  /** How long this owner accepts a contact's device that is not renewed, and
+   * how long their contacts accept theirs (ContactDeviceRules.deviceLifeMs). */
+  deviceLife(ownerId: string): number {
+    return this.rulesOf(this.read(ownerId)).deviceLifeMs;
+  }
+
+  /** The owner's own delay, within DEVICE_LIFE_RANGE; null goes back to the
+   * start. It counts at once for the lists already received, and never cuts
+   * short a device's time to answer its removal (ANSWER_WINDOW_MS). */
+  setDeviceLife(ownerId: string, wanted: number | null): number {
+    const { min } = DEVICE_LIFE_RANGE;
+    if (wanted !== null && !deviceLife.safeParse(wanted).success) throw new ContactError("invalid_contact", `Choose ${min / DAY_MS} days or more.`);
+    return this.change(ownerId, (data) => {
+      if (wanted === null) delete data.deviceLifeMs;
+      else data.deviceLifeMs = wanted;
+      return this.rulesOf(data).deviceLifeMs;
+    });
+  }
+
   /** The two apps reached each other; `input` is what the other one said about
    * its person and what it opens, when it said something. It only ever changes
    * what is shown: never the level, an exception, the verification or an
@@ -250,6 +298,44 @@ export class ContactStore {
       if (said.offers) entry.offers = said.offers;
       entry.lastSeenAt = this.now();
     });
+  }
+
+  /** Reads the lists this contact sent (acceptDeviceLists) and keeps what
+   * holds. receiptOf(answer) is what they are told. */
+  noteDeviceLists(ownerId: string, contactId: string, offered: readonly unknown[]): DeviceListAnswer {
+    const { known, rules } = this.withRules(ownerId, contactId);
+    if (!known || !isActiveContact(known)) throw notFound();
+    const answer = acceptDeviceLists(contactId, known.devices, offered, this.now(), rules);
+    const kept = answer.known;
+    if (kept && kept !== known.devices) this.edit(ownerId, contactId, (entry) => { entry.devices = kept; });
+    return answer;
+  }
+
+  /** What this contact answered about the owner's own device list
+   * (ContactKeyStore.listsFor reads it). Their last word replaces the one
+   * before, so that a version the owner never made does not stay. */
+  noteListReceipt(ownerId: string, contactId: string, said: DeviceListReceipt): Contact {
+    const kept = checked(receipt, said);
+    return this.edit(ownerId, contactId, (entry) => {
+      if (isActiveContact(entry)) entry.listReceipt = kept;
+    });
+  }
+
+  /** Whether a device may open the link as this contact: the contact has an
+   * access at all (hasAccess), and the device is on their list, not expired,
+   * not disputed. */
+  checkDevice(ownerId: string, contactId: string, deviceId: string): DeviceVerdict {
+    const { known, rules } = this.withRules(ownerId, contactId);
+    if (!known?.devices || !hasAccess(known, rules)) return "not_listed";
+    return checkDevice(known.devices, deviceId, this.now(), rules);
+  }
+
+  /** What the contact's card has to say about their devices: the sheets that can
+   * take over, one that is ending, a dispute and what opened it, and that a
+   * computer may renew itself alone. Undefined: no list was received yet. */
+  devicesStanding(ownerId: string, contactId: string): DevicesStanding | undefined {
+    const { known, rules } = this.withRules(ownerId, contactId);
+    return known?.devices && devicesStanding(known.devices, this.now(), rules);
   }
 
   /** Closes every access at once and keeps the record. */
@@ -290,6 +376,15 @@ export class ContactStore {
     rmSync(this.path(ownerId), { force: true });
   }
 
+  private rulesOf(data: ContactsFile): ContactDeviceRules {
+    return data.deviceLifeMs === undefined ? this.rules : { ...this.rules, deviceLifeMs: data.deviceLifeMs };
+  }
+
+  private withRules(ownerId: string, contactId: string): { known?: Contact; rules: ContactDeviceRules } {
+    const data = this.read(ownerId);
+    return { known: data.contacts.find((entry) => entry.id === contactId), rules: this.rulesOf(data) };
+  }
+
   private path(ownerId: string): string {
     // The store's exact form (lower case): two spellings never name one folder.
     if (!isPrincipalId(ownerId)) throw new ContactError("invalid_owner", "Contacts belong to a person.");
@@ -301,7 +396,7 @@ export class ContactStore {
     try {
       if (!lstatSync(path).isFile()) throw unavailable();
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return { version: 1, levels: {}, contacts: [], blockedStrangers: [] };
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return { version: 2, levels: {}, contacts: [], blockedStrangers: [] };
       throw unavailable();
     }
     try {

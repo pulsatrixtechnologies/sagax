@@ -61,6 +61,7 @@ function serve() {
     codecOk(codec) { codecCalls.push(codec); },
     selectScreen(id) { screenCalls.push(id); return true; },
     close() {},
+    viewerLeft() {},
     granted: false,
   };
   const handler = createRemoteControlRoutes({

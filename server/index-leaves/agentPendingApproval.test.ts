@@ -158,6 +158,16 @@ describe("agentPendingForCaller: what this caller answers (#2922)", () => {
     expect(got).toMatchObject({ approvals: [], blockedElsewhere: true });
   });
 
+  // #9826: an application is held to the conversation it asked for; its turn
+  // reads as running while a teammate's card waits for the person.
+  it("an application gets the conversation's own card, never a child's", () => {
+    const application = { ...person, via: "application" };
+    const child = createAgentPendingForCaller(() => host([row("c1", "req_c")], { answerer: "bob" }))(application, "b1", "root");
+    expect(child).toMatchObject({ approvals: [], blockedElsewhere: true });
+    const own = createAgentPendingForCaller(() => host([row("root", "req_a")]))(application, "b1", "root");
+    expect(own.approvals.map((a: { id: string }) => a.id)).toEqual(["req_a"]);
+  });
+
   it("engineBusy follows the engine", () => {
     expect(createAgentPendingForCaller(() => host([], { busy: true }))(person, "b1", "root").engineBusy).toBe(true);
     expect(createAgentPendingForCaller(() => host([]))(person, "b1", "root").engineBusy).toBe(false);

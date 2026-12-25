@@ -1,5 +1,5 @@
-// Whose words answer a card or change a setting at once: the person's own, never those of a text or of a call that nothing
-// proves is theirs, whatever the bot quotes (D-20261222-102).
+// Whose words answer a card or change a setting at once: the person's own, never those of a text, of a call that nothing
+// proves is theirs or of an application they authorized (#9826), whatever the bot quotes (D-20261222-102).
 import { EventEmitter } from "node:events";
 import { expect, it } from "vitest";
 
@@ -40,6 +40,7 @@ const SET_ASIDE = ["unproven_line", "unproven_line", WORDS];
 
 it("sets aside the words of a line that is not proven to be theirs", () => {
   expect(gate({ unproven: true, unprovenBy: "a", via: "sms", confinedOpening: true }, true)()).toEqual(SET_ASIDE);
+  expect(gate({ unproven: true, unprovenBy: "a", application: "Osprey Desk", aiClient: true }, true)()).toEqual(SET_ASIDE);
   // whatever its conversation says of it
   expect(gate({ unproven: true, unprovenBy: "a", via: "call" }, false)()).toEqual(SET_ASIDE);
   // a button that such a turn drew: they pressed it, they did not write it

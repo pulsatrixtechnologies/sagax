@@ -171,7 +171,7 @@ export interface Message extends Pick<import("../../../shared/wire").WireMessage
   peerAsk?: { botId: string; name: string; unattended?: boolean };
   /** #291: a line a person's AI client sent (send_prompt): not the person
    * typing. Folded with the bot's answer into one exchange chip. */
-  aiClient?: true;
+  aiClient?: true; /** #9826: the application that wrote the line, by name */ application?: string;
   /** #2808: a teammate's coordinate_bots reply relayed into the requester's
    * chat as it is: who wrote it, shown above the bubble. */
   relayedFrom?: { botId: string; name: string; color?: MausColor };

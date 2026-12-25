@@ -98,6 +98,8 @@ const BY_CODE: Readonly<Record<string, LocaleKey>> = {
   proposal_gone: "serverError.proposalGone",
   remote_session_not_open: "serverError.remoteSessionNotOpen",
   vault_unavailable: "serverError.vaultUnavailable",
+  vault_answered: "serverError.vaultAnswered",
+  vault_gone: "serverError.vaultGone",
   widget_gone: "serverError.widgetGone",
   not_person: "serverError.notPerson",
   not_published: "serverError.notPublished",

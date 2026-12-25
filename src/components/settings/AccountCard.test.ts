@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { resetPersonLabelsForTests } from "@/lib/person-labels";
 import { setLocale } from "@/lib/i18n";
+import { keepQuestionDraft, readQuestionDraft } from "@/lib/question-drafts";
 
 // Settings > General's one account card, clicked in a DOM: the reference's
 // two rows (identity, Team), and Sign out is the desktop's own leave.
@@ -116,6 +117,17 @@ describe("Settings > General account card", () => {
     await act(async () => { button("Sign out")!.click(); });
     expect(leave).toHaveBeenCalledTimes(1);
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("Could not sign out");
+    delete (window as unknown as { ogb?: unknown }).ogb;
+  });
+
+  it("Sign out keeps no words typed on a question card", async () => {
+    keepQuestionDraft("main:req-1", { drafts: { 0: { custom: "words of my own" } }, at: 0 });
+    let keptAtLeave: unknown = "not left";
+    // read at the moment of leaving: the page is gone right after
+    (window as unknown as { ogb: unknown }).ogb = { serverMode: { state: vi.fn(), leave: async () => { keptAtLeave = readQuestionDraft("main:req-1"); } } };
+    await mount(LOCKED);
+    await act(async () => { button("Sign out")!.click(); });
+    expect(keptAtLeave).toBeUndefined();
     delete (window as unknown as { ogb?: unknown }).ogb;
   });
 

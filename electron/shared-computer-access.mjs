@@ -359,14 +359,23 @@ export async function executeSharedOperation(grant, operation, signal, cua) {
   signal.throwIfAborted();
   if (operation.action === "list_files") {
     const entries = await fs.readdir(target, { withFileTypes: true });
+    // Beside the entries, so their shape is unchanged: what a project folder
+    // that follows a bot compares without reading every file again.
+    const stats = {};
     const shown = await Promise.all(entries.slice(0, 200).map(async entry => {
       if (entry.isSymbolicLink()) return { name: entry.name, type: "blocked-link" };
       let identity;
       try { identity = await identify(path.join(target, entry.name)); } catch { /* vanished meanwhile */ }
       if (identity !== undefined && protectedRoots.has(identity)) return { name: entry.name, type: "protected" };
+      if (entry.isFile()) {
+        try {
+          const info = await fs.lstat(path.join(target, entry.name));
+          stats[entry.name] = { size: info.size, modified: Math.round(info.mtimeMs) };
+        } catch { /* vanished meanwhile */ }
+      }
       return { name: entry.name, type: entry.isDirectory() ? "directory" : "file" };
     }));
-    return text({ entries: shown, truncated: entries.length > 200 });
+    return text({ entries: shown, truncated: entries.length > 200, stats });
   }
   const write = operation.action === "write_file";
   if (write && folder.write !== true) throw new Error("This folder is read-only");

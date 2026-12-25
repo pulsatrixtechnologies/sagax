@@ -318,6 +318,67 @@ describe("Open a file a bot named in a message", () => {
     assert.equal(await openLocalFile(path.join(home, "secret.txt"), { open: failing.open }), "failed");
   });
 
+  // The names come from messages a model wrote: a click never starts a program.
+  it("shows a program, a script or a shortcut in its folder, and opens none", { skip: process.platform === "win32" }, async () => {
+    const { opened, open } = shell();
+    const shown = [];
+    const reveal = (target) => shown.push(target);
+    const dir = fs.mkdtempSync(path.join(home, "programs-"));
+    const made = (name, mode = 0o644) => {
+      const file = path.join(dir, name);
+      fs.writeFileSync(file, "#!/bin/sh\n", { mode });
+      fs.chmodSync(file, mode);
+      return file;
+    };
+    const app = path.join(dir, "Notes.app");
+    fs.mkdirSync(path.join(app, "Contents", "MacOS"), { recursive: true });
+    const renamed = path.join(dir, "Notes");
+    fs.mkdirSync(path.join(renamed, "Contents", "MacOS"), { recursive: true });
+    const refused = [made("run.command"), made("RUN.COMMAND.tool"), made("site.webloc"), made("setup.exe"), made("launch.desktop"), made("shell.terminal"), made("tool", 0o755), made("build.sh", 0o755), app, renamed];
+    for (const target of refused) assert.equal(await openLocalFile(target, { open, reveal, platform: "darwin" }), "program", target);
+    if (canSymlink) {
+      for (const [name, leadsTo] of [["report.pdf", refused[0]], ["notes.md", refused[6]], ["folder", app]]) {
+        const link = path.join(dir, name);
+        fs.symlinkSync(leadsTo, link);
+        refused.push(link);
+        assert.equal(await openLocalFile(link, { open, reveal, platform: "darwin" }), "program", name);
+        assert.equal(await revealInFolder(link, { reveal: () => {}, openDirectory: open, platform: "darwin" }), "shown", name);
+      }
+    }
+    assert.deepEqual(opened, []);
+    assert.deepEqual(shown, refused);
+    // the person's own choice (Settings > Permissions > This computer)
+    assert.equal(await openLocalFile(app, { open, reveal, programs: true }), "opened");
+    assert.deepEqual(opened, [app]);
+  });
+
+  it("opens documents, pages, drawings, sources and folders as before", { skip: process.platform === "win32" }, async () => {
+    const { opened, open } = shell();
+    const dir = fs.mkdtempSync(path.join(home, "documents-"));
+    const targets = [dir];
+    for (const [name, mode] of [["report.pdf", 0o644], ["page.html", 0o644], ["plan.drawio", 0o644], ["logo.svg", 0o755], ["shared.docx", 0o777], ["build.sh", 0o644], ["script.py", 0o644], ["README", 0o644]]) {
+      const file = path.join(dir, name);
+      fs.writeFileSync(file, "x");
+      fs.chmodSync(file, mode);
+      targets.push(file);
+    }
+    for (const name of ["Letter.pages", "Site.xcodeproj", "example.com"]) {
+      fs.mkdirSync(path.join(dir, name));
+      targets.push(path.join(dir, name));
+    }
+    for (const target of targets) assert.equal(await openLocalFile(target, { open, reveal: () => assert.fail(target), platform: "darwin" }), "opened", target);
+    assert.deepEqual(opened, targets);
+  });
+
+  it("knows what the Windows shell runs", async () => {
+    const { opened, open } = shell();
+    const fsp = { stat: async () => ({ isFile: () => true, isDirectory: () => false, mode: 0o666 }), realpath: async (target) => target };
+    const at = (name) => openLocalFile(`C:\\Users\\Ada\\${name}`, { open, fsp, pathApi: path.win32, platform: "win32" });
+    for (const name of ["a.exe", "a.lnk", "a.js", "a.vbs", "a.py", "a.ps1", "a.hta", "a.exe.", "a.exe ", "tool.exe:notes.pdf"]) assert.equal(await at(name), "program", name);
+    for (const name of ["a.pdf", "a.docx", "a.html", "a.ts"]) assert.equal(await at(name), "opened", name);
+    assert.equal(opened.length, 4);
+  });
+
   it("lists which paths exist here, as absolute paths", async () => {
     const found = await localFilesExist([path.join(home, "secret.txt"), "~/secret.txt", "~/gone.html", "relative.txt", 42], { home });
     assert.deepEqual(found, [path.join(home, "secret.txt"), path.join(home, "secret.txt"), null, null, null]);
@@ -366,6 +427,28 @@ it("keeps protected files out of the native chooser", async () => {
   assert.equal(await citedFileCopy(hidden, { home, choose }), "missing");
   assert.equal(await citedFileCopy(path.join(home, "secret.txt"), { home, choose }), "missing");
   assert.equal(await citedFileCopy(path.join(botHome, "workspaces", "bot", "report.docx"), { home }), "available");
+});
+
+it("reads the person's choice to open programs at each click", async () => {
+  const handlers = new Map();
+  let programs = false;
+  const calls = [];
+  registerChatFileIpc({
+    ipcMain: { handle: (channel, handler) => handlers.set(channel, handler) },
+    desktopUiOnly: (_channel, handler) => handler,
+    localOnly: (_channel, handler) => handler,
+    shell: { openPath: async (target) => { calls.push(["open", target]); return ""; }, showItemInFolder: (target) => calls.push(["show", target]) },
+    home,
+    isRemote: () => false,
+    opensPrograms: () => programs,
+  });
+  const file = path.join(home, "choice.command");
+  fs.writeFileSync(file, "x");
+  const click = () => handlers.get("desktop:open-file")({}, file);
+  assert.equal(await click(), "program");
+  programs = true;
+  assert.equal(await click(), "opened");
+  assert.deepEqual(calls, [["show", file], ["open", file]]);
 });
 
 it("checks the active connection on each chat file request", async () => {

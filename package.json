@@ -173,7 +173,7 @@
     "remark-math": "^6.0.0",
     "shiki": "^4.6.0",
     "tailwind-merge": "^3.7.2",
-    "tar": "8.0.4",
+    "tar": "8.1.12",
     "vega": "6.4.0",
     "vega-embed": "7.4.0",
     "vega-lite": "6.5.0",

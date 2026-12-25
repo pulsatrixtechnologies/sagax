@@ -361,6 +361,10 @@ const NO_ALWAYS_BY_DECISION: ReadonlyArray<{ file: string; marker: RegExp; why: 
     file: "server/rules/rule-requests.ts", marker: /autoApplied: true/,
     why: "a rule proposal already applied at Full: the card is shown answered, nothing to allow",
   },
+  {
+    file: "server/rules/member-rules-change.ts", marker: /rulesChangeRequest/,
+    why: "a member's rules change always waits on the owner's card (M-20261224-016, J-49): an Always allow pre-approval would be a rules change without a card, which the decision refuses",
+  },
 ];
 
 interface CardHit { file: string; line: number; text: string; window: string }

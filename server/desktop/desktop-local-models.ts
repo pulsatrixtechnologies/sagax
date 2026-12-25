@@ -21,6 +21,7 @@ import {
   encodeInjectId,
   isDesktopInjectModel,
   ownInjectHostId,
+  ownLocalHost,
   removeDesktopInjectHost,
   upsertDesktopInjectHost,
   type InjectedModel,
@@ -29,6 +30,7 @@ import { reportBackgroundError } from "../background-error.ts";
 import { LOCAL_MODEL_JSON_BYTES, isLocalModelChat } from "../../electron/local-models.mjs";
 import { chatModels, cleanLabel, mediaUseOfPath, ownLabel, parseDetails, readyMedia, usableModel, type PublishedEndpoint } from "./local-model-catalog.ts";
 import { mergeCatalogs, SoloLocalModels } from "./solo-local-models.ts";
+import { parseRecipients, type LocalModelRecipients } from "./local-model-recipients.ts";
 import type { LocalModelEndpointKeys } from "./local-model-endpoint-keys.ts";
 import { DESKTOP_CHAT_INPUT_BYTES, DESKTOP_MODEL_TOO_LARGE, fitDesktopChatBody } from "./desktop-chat-body.ts";
 import { personWord, type PersonLanguage } from "../people/person-words.ts";
@@ -46,8 +48,6 @@ export const DESKTOP_MODEL_NO_ANTHROPIC = "This local server did not answer the 
 export const DESKTOP_MODEL_TIMED_OUT = "The local model on your computer did not finish its answer in 10 minutes, so this request was stopped. Ask for a shorter answer, lower the reasoning effort, or try again.";
 /** One chat completion's time on the person's computer: the desktop bridge's own ceiling (electron/local-models.mjs). */
 const COMPLETION_SECONDS = 600;
-const MAX_RECIPIENTS = 200;
-const RECIPIENT_ID = /^[^\s\p{Cc}]{1,120}$/u;
 export const DESKTOP_MODEL_REFUSED = "Sagax did not forward this request to the local model on your computer: the engine asked for an address Sagax does not allow. Update Sagax on your computer and on the organization server, then try again.";
 const INVALID_BASE = "Use http://127.0.0.1 or http://localhost, and a path ending in /v1.";
 const INVALID_SOLO = "Use http://127.0.0.1, http://localhost, or an address on this network, and a path ending in /v1.";
@@ -74,13 +74,6 @@ const CARRY = {
   "/systemone": { method: "POST", cap: 1_000_000 },
 } satisfies Record<CarriedPath, { method: string | null; cap: number }>;
 const isCarriedPath = (path: string): path is CarriedPath => Object.hasOwn(CARRY, path);
-
-/** D-20261123-023: the people and teams a person shares their computer's
- * models with, beside (or instead of) the whole organization (`share`). */
-export interface LocalModelRecipients {
-  people: string[];
-  teams: string[];
-}
 
 interface PersonSettings {
   expose: boolean;
@@ -123,27 +116,6 @@ type ModelOption = { id: string; label: string; custom?: boolean; local?: boolea
  * Other people never do until the person turns sharing on. */
 function defaultSettings(): PersonSettings {
   return { expose: true, share: false, shareWith: { people: [], teams: [] }, endpoints: SEED_ENDPOINTS.map((row) => ({ ...row })) };
-}
-
-/** A list of person or team ids, lower-cased, without doubles. Null when malformed. */
-function parseRecipientIds(value: unknown): string[] | null {
-  if (!Array.isArray(value) || value.length > MAX_RECIPIENTS) return null;
-  const out: string[] = [];
-  for (const item of value) {
-    if (typeof item !== "string" || !RECIPIENT_ID.test(item.trim())) return null;
-    const id = item.trim().toLowerCase();
-    if (!out.includes(id)) out.push(id);
-  }
-  return out;
-}
-
-function parseRecipients(value: unknown): LocalModelRecipients | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const record = value as Record<string, unknown>;
-  if (Object.keys(record).some((name) => name !== "people" && name !== "teams")) return null;
-  const people = parseRecipientIds(record.people ?? []);
-  const teams = parseRecipientIds(record.teams ?? []);
-  return people && teams ? { people, teams } : null;
 }
 
 /** Validate the optional per-endpoint probe list a desktop publishes for the
@@ -279,6 +251,7 @@ export class DesktopLocalModels {
         this.port = address.port;
         this.load();
         for (const person of this.people.keys()) this.syncPerson(person);
+        this.solo?.sync(this.people, this.port);
         resolve();
       });
     });
@@ -463,7 +436,7 @@ export class DesktopLocalModels {
     this.solo?.invalidate(key);
     if (!expose) { this.published.delete(key); this.probes.delete(key); }
     this.syncPerson(key);
-    this.solo?.sync(this.people);
+    this.solo?.sync(this.people, this.port);
     return { ok: true, value: this.read(key) };
   }
 
@@ -509,7 +482,7 @@ export class DesktopLocalModels {
   wakeSolo(): void {
     if (!this.solo) return;
     this.load();
-    this.solo.sync(this.people);
+    this.solo.sync(this.people, this.port);
     for (const person of this.people.keys()) void this.prepare(person).catch(reportBackgroundError);
   }
 
@@ -675,12 +648,27 @@ export class DesktopLocalModels {
    * An instance that does not name its driver keeps them all. */
   overlay<T extends { driverKind?: string; models: { default: string; options: ModelOption[] } }>(instances: T[], person: string | null): T[] {
     const rows = this.modelsFor(person);
+    this.load();
     return instances.map((instance) => {
-      const options = instance.models.options.filter((option) => !isDesktopInjectModel(option.id));
+      const options = instance.models.options.filter((option) => !isDesktopInjectModel(option.id) && this.listsOwn(option.id, person));
       const runs = (row: InjectedModel) => typeof instance.driverKind !== "string" || localModelUnavailable(instance.driverKind, "desktop", row.anthropic === true) === null;
       for (const row of rows.filter(runs)) options.push({ id: row.id, label: row.label, custom: true, local: true, ...(row.anthropic ? { anthropic: true } : {}), ...(row.contextWindow ? { contextWindow: row.contextWindow } : {}), ...(row.images === undefined ? {} : { images: row.images }), ...(row.server ? { server: row.server } : {}), ...(row.sharedBy ? { sharedBy: row.sharedBy } : {}) });
       return { ...instance, models: { ...instance.models, options } };
     });
+  }
+
+  /** An address a solo server probes is listed to everyone who saved it and to
+   * those it is shared with, the rule its proxy applies. */
+  private listsOwn(modelId: string, person: string | null): boolean {
+    const who = person?.trim().toLowerCase();
+    const hostId = decodeInjectId(modelId)?.host ?? "";
+    const own = who ? this.solo?.owners.get(hostId) : undefined;
+    return !own || this.lends(own.person, who!) || Boolean(ownLocalHost(hostId, who!));
+  }
+
+  private lends(owner: string, who: string): boolean {
+    const settings = this.people.get(owner);
+    return Boolean(settings?.expose && this.reaches(owner, settings, who));
   }
 
   private async handle(req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -713,6 +701,8 @@ export class DesktopLocalModels {
       res.end(DESKTOP_MODEL_REFUSED);
       return;
     }
+    const own = /^\/solo\/(own[a-z0-9]{3,24})\/v1(\/.*)$/.exec(url.pathname);
+    if (own && this.solo) return this.solo.serveShared(req, res, own[1]!, own[2]! + url.search, (owner, who) => this.lends(owner, who));
     const soloRequest = url.pathname.startsWith("/solo/");
     const match = /^\/(?:d|solo)\/(desk[a-z0-9]{3,24})\/v1(\/.*)$/.exec(url.pathname);
     // A path outside the allowlist is 404 whatever its query, so an SDK call
@@ -976,7 +966,7 @@ export class DesktopLocalModels {
         const key = person.trim().toLowerCase();
         if (parsed && key) this.people.set(key, parsed);
       }
-      this.solo?.sync(this.people);
+      this.solo?.sync(this.people, this.port);
     } catch { /* missing or unreadable: both switches stay off */ }
   }
 

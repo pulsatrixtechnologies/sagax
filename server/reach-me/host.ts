@@ -149,7 +149,7 @@ export function createReachMeHost(deps: ReachMeHostDeps): ReachMeHost {
           role: "user",
           kind: "text",
           text: prompt,
-          aiClient: true,
+          aiClient: true, provenance: "person",
         });
         // Start a turn so the bot answers in the unified chat. The person's own
         // turn (M-20261129-037, lot 5, #6559): the same computers, computer

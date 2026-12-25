@@ -278,3 +278,26 @@ it("honors a closure racing the replacement POST", async () => {
   expect(live.error).toBeTruthy();
   expect(api).toHaveBeenCalledTimes(2);
 });
+
+// Review of #9131 (use-remote-control.ts): a status ask that fails on its own
+// (a timeout, a 503) must not drop the person's Reopen gesture: the next ask
+// still reopens the same expired session instead of showing it expired again.
+it("keeps the Reopen gesture across a status ask that fails on its own", async () => {
+  api.mockReset()
+    .mockRejectedValueOnce(new ApiError("unavailable", 503))
+    .mockResolvedValueOnce({ expired: true, renewable: true })
+    .mockResolvedValueOnce({ session: "fedcba654321", botId: "bot" })
+    .mockResolvedValueOnce({ session: null })
+    .mockResolvedValueOnce({ session: { id: "fedcba654321", state: "connected" } });
+  act(() => sockets[0]!.onmessage({ data: JSON.stringify({ t: "closed", reason: "deadline" }) }));
+  expect(live.phase).toBe("expired");
+  await act(async () => live.toggle());
+  await tick(4000);
+  const posts = api.mock.calls.filter(([, options]) => options.method === "POST");
+  expect(posts).toHaveLength(1);
+  expect(posts[0]?.[1].headers).toEqual({ "x-remote-reopen": "1" });
+  expect(sockets).toHaveLength(2);
+  expect(sockets[1]!.url).toContain("/fedcba654321/control");
+  act(() => { sockets[1]!.open(); sockets[1]!.frame(); });
+  expect(live.phase).toBe("active");
+});

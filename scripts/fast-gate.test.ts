@@ -512,7 +512,7 @@ describe("fast-gate.sh", () => {
     const { code, out } = gate("--base", "main", "--only", "extra-guard-tests");
     expect(code, out).toBe(0);
     const calls = readFileSync(join(fakeBin, "calls"), "utf8");
-    expect(calls).toContain("vitest run --reporter=dot --testTimeout=60000 scripts/tool-policy/tool-policy-coverage.test.ts src/locales/unused-keys.test.ts");
+    expect(calls).toContain("vitest run --reporter=dot --fileParallelism --maxWorkers=3 --testTimeout=60000 --hookTimeout=120000 scripts/tool-policy/tool-policy-coverage.test.ts src/locales/unused-keys.test.ts");
   });
 
   // #3538: routine effort at admission and the agent API end to end went red
@@ -570,14 +570,15 @@ describe("fast-gate.sh", () => {
     const ui = runs("src/b.ts");
     expect(ui).toContain("vitest run --reporter=dot --fileParallelism --maxWorkers=2 --testTimeout=60000 src/components/bot-settings/RoutinesSection.test.ts src/locales/words.test.ts");
     // the guard-tests line leaves the source-text tests to their own line
-    expect(ui).toContain("vitest run --reporter=dot --testTimeout=60000 src/locales/unused-keys.test.ts\n");
+    expect(ui).toContain("vitest run --reporter=dot --fileParallelism --maxWorkers=3 --testTimeout=60000 --hookTimeout=120000 src/locales/unused-keys.test.ts\n");
     expect(runs("ios/App/Localizable.xcstrings")).toContain("--fileParallelism --maxWorkers=2");
     // the iPad wording map that src/components/ios-desktop-wording.test.ts reads (#4184)
     expect(runs("ios/parity/desktop-wording.json")).toContain("--fileParallelism --maxWorkers=2");
     // the other files a listed test reads as text
     expect(runs("apps/docs/content/docs/providers/model-providers.mdx")).toContain("--fileParallelism --maxWorkers=2");
     expect(runs("scripts/testing/compose-flow.ts")).toContain("--fileParallelism --maxWorkers=2");
-    expect(runs("server/x.ts")).not.toContain("--fileParallelism");
+    // the guard-tests line has its own worker count (#10549): the source-text line is the one with two
+    expect(runs("server/x.ts")).not.toContain("--fileParallelism --maxWorkers=2");
   });
 
   // #4316: a desktop change already runs the parity tests through the

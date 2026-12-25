@@ -32,6 +32,9 @@ extension ChatView {
                         }
                         // the second step holds longer names
                         .frame(width: duetPlusMore ? 300 : 252)
+                        // a ground of the glass's own colour over it: a bubble or a card's
+                        // button behind the menu no longer shows through its rows
+                        .background(Theme.glassFill.opacity(0.8), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
                         .duetGlass(RoundedRectangle(cornerRadius: 28, style: .continuous))
                         .modifier(DuetUnfold())
                         .padding(.top, 70)

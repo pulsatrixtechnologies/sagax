@@ -179,25 +179,25 @@ extension DuetMood {
     }
 }
 
-/// Only the clock's own band is kept clear: the conversation is whole under
-/// the buttons and gone behind the status bar.
+/// The conversation is gone behind the clock and the header's buttons and
+/// comes back just under them, as the chosen design draws a thread that was
+/// scrolled up: no word shows between two buttons.
 struct DuetStatusFade: View {
     @Environment(\.themePalette) private var palette
+    /// The room the header takes under the status bar.
+    var header: CGFloat = Duet.headerHeight
 
     var body: some View {
         GeometryReader { geometry in
             let top = geometry.safeAreaInsets.top
-            // a phone without a notch: the clock fills its band, which then
-            // fades under it instead of inside it (4.7 inch)
-            let flat = top < 30
-            let height = top + (flat ? 14 : Duet.headerTop)
-            let band = flat ? top / height : 0.5
+            let height = top + header + 20
+            // whole down to the buttons' lower third, then gone within 34 points
+            let solid = (top + header - 14) / height
             LinearGradient(
                 stops: [
                     .init(color: palette.bg.color, location: 0),
-                    // whole behind the clock: a bubble never tints it
-                    .init(color: palette.bg.color, location: band),
-                    .init(color: palette.bg.color.opacity(0.55), location: band + (1 - band) * 0.56),
+                    .init(color: palette.bg.color, location: solid),
+                    .init(color: palette.bg.color.opacity(0.55), location: solid + (1 - solid) * 0.45),
                     .init(color: palette.bg.color.opacity(0), location: 1),
                 ],
                 startPoint: .top, endPoint: .bottom

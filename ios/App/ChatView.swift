@@ -1070,8 +1070,8 @@ struct ChatView: View {
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { approvalViewport = $0 }
                 .overlay(alignment: .top) {
                     if desktopChat == nil, Theme.isDuet {
-                        // Duet: the text passes under the buttons, whole
-                        DuetStatusFade()
+                        // Duet: the thread is gone behind the header and comes back under it
+                        DuetStatusFade(header: barHeight)
                     } else if desktopChat == nil {
                         ChatTopEdgeFade()
                             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)

@@ -236,9 +236,9 @@ describe("bot profile page shell", () => {
     }
     expect(html).not.toContain("data-bot-profile-column-side");
     expect(html).not.toContain("min-[900px]:grid-cols-2");
-    // the tab row wraps instead of scrolling sideways
-    expect(html).toMatch(/role="tablist" data-bot-profile-tabs="" [^>]*class="[^"]*flex-wrap/);
-    expect(html).not.toContain("overflow-x-auto whitespace-nowrap");
+    // #10221: one line that scrolls, fading where it hides a tab; wrapping left the last tab alone on a second line
+    expect(html).toMatch(/role="tablist" data-bot-profile-tabs="" [^>]*class="[^"]*tab-row/);
+    expect(html).not.toMatch(/role="tablist" data-bot-profile-tabs="" [^>]*class="[^"]*flex-wrap/);
   });
 
   it("regression (owner 2026-11-19): Appearance is not a tab, the header mascot is the button that opens its modal", () => {

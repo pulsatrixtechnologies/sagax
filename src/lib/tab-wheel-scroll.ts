@@ -26,7 +26,7 @@ export function useChosenTabInView(row: RefObject<HTMLElement | null>, chosen: s
     const tab = box?.querySelector<HTMLElement>('[aria-selected="true"], [aria-pressed="true"]');
     if (!box || !tab || box.scrollWidth <= box.clientWidth) return;
     const at = tab.getBoundingClientRect(), frame = box.getBoundingClientRect();
-    if (at.left < frame.left + TAB_FADE) box.scrollLeft -= frame.left + TAB_FADE - at.left;
+    if (at.left < frame.left + TAB_FADE) box.scrollLeft = Math.max(0, box.scrollLeft - (frame.left + TAB_FADE - at.left));
     else if (at.right > frame.right - TAB_FADE) box.scrollLeft += at.right - frame.right + TAB_FADE;
   }, [row, chosen]);
 }

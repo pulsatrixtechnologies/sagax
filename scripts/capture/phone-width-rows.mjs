@@ -34,6 +34,7 @@ try {
     if (tries > 240) throw new Error("the gallery did not start");
     await new Promise((done) => setTimeout(done, 500));
   }
+  // keep outDir outside the repository on a slow machine: a picture landing in it can reload the page
   await mkdir(outDir, { recursive: true });
   browser = await chromium.launch({ headless: true, channel: "chrome" });
   for (const width of widths) for (const [label, skin] of [["light", "pulsatrix-light"], ["dark", "pulsatrix"]]) for (const scene of SCENES) {

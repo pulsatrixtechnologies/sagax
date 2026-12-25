@@ -809,6 +809,90 @@ describe("what a contact names, and what the owner reads", () => {
     }
   });
 
+  it("a device stops with the first computer of its line, a window after the one in between was put out", () => {
+    const { contacts, person, device, stolen, friend, link, publish, on, ok } = lost();
+    const second = newKeyPair();
+    // the lost computer brought one in, which brought a second in, which keeps itself only
+    publish(stolen, { devices: on(device, stolen.id, friend.id) });
+    publish(friend, { devices: on(device, stolen.id, friend.id, second.id) });
+    const alone = () => publish(second, { devices: on(device, second.id), removed: [friend.id, stolen.id] });
+    expect(alone()).toMatchObject({ ok: true });
+    // 33 days: it renews by itself, and the person's Sagax links as usual
+    for (let day = 3; day <= 33; day += 3) {
+      clock += 3 * DAY;
+      alone();
+      clock += 1;
+      expect(link()).toMatchObject({ state: "refused", reason: "incomplete", sides: [second.id] });
+      expect([device, second.id].map(ok)).toEqual([true, true]);
+    }
+    expect(contacts.get(ZARA, person.id)?.devices?.devices.map(({ id }) => id)).toEqual([device, second.id]);
+    // day 34: the person names the one computer they know of
+    clock += DAY;
+    keys.removeDevice(ADA, stolen.id);
+    expect(link()).toMatchObject({ state: "refused", reason: "incomplete", sides: [second.id] });
+    expect([device, second.id, friend.id, stolen.id].map(ok)).toEqual([true, false, false, false]);
+    expect(link()).toEqual({ state: "up_to_date", lists: [] });
+    for (let day = 0; day < 60; day += 3) {
+      clock += 3 * DAY;
+      expect(alone()).toMatchObject({ ok: false });
+      expect(link()).toEqual({ state: "up_to_date", lists: [] });
+      expect([device, second.id].map(ok)).toEqual([true, false]);
+      expect(contacts.devicesStanding(ZARA, person.id)).not.toHaveProperty("disputed");
+    }
+  });
+
+  it("the same within the hour, when more devices were put out than a contact keeps", () => {
+    const { contacts, person, device, stolen, friend, link, publish, on, ok } = lost();
+    const second = newKeyPair();
+    const group = () => Array.from({ length: DEVICE_LIMITS.listed - 2 }, () => newKeyPair().id);
+    // five groups of devices, each put out by the next list
+    let last: string[] = [];
+    for (let round = 0; round < 5; round++) {
+      const next = group();
+      expect(publish(stolen, { devices: on(device, stolen.id, ...next), removed: last.slice(0, 1) })).toMatchObject({ ok: true });
+      last = next;
+    }
+    publish(stolen, { devices: on(device, stolen.id, friend.id), removed: last.slice(0, 1) });
+    publish(friend, { devices: on(device, stolen.id, friend.id, second.id) });
+    const more = group();
+    expect(publish(second, { devices: on(device, second.id, ...more), removed: [friend.id, stolen.id] })).toMatchObject({ ok: true });
+    const kept = contacts.get(ZARA, person.id)!.devices!.devices.map(({ id }) => id);
+    expect([kept.length, kept.includes(friend.id), kept.includes(stolen.id)]).toEqual([1000, false, true]);
+    expect([device, second.id, more[0]!, more.at(-1)!].map(ok)).toEqual([true, true, true, true]);
+    clock += 60 * 60 * 1000;
+    keys.removeDevice(ADA, stolen.id);
+    const told = link();
+    expect(told).toMatchObject({ state: "refused", reason: "incomplete" });
+    expect([...(told.sides ?? [])].sort()).toEqual([second.id, ...more].sort());
+    expect([device, second.id, more[0]!, more.at(-1)!, friend.id, stolen.id].map(ok)).toEqual([true, false, false, false, false, false]);
+    expect(link()).toEqual({ state: "up_to_date", lists: [] });
+    // what it publishes afterwards changes nothing, and the file reads back the same
+    expect(publish(second, { devices: on(device, second.id, ...more), removed: [friend.id, stolen.id] })).toMatchObject({ ok: false, reason: "removed" });
+    expect(new ContactStore(dir, () => clock).checkDevice(ZARA, person.id, second.id)).toBe("not_listed");
+    expect(ok(device)).toBe(true);
+  });
+
+  it("a forgotten device listed again by the one it brought in does not take it out of the line", () => {
+    const { device, stolen, friend, link, publish, on, ok } = lost();
+    const second = newKeyPair();
+    publish(stolen, { devices: on(device, stolen.id, friend.id) });
+    publish(friend, { devices: on(device, stolen.id, friend.id, second.id) });
+    // the second leaves the first out without naming it, and lists it again once it is forgotten
+    publish(second, { devices: on(device, second.id), removed: [stolen.id] });
+    for (let day = 3; day <= 33; day += 3) {
+      clock += 3 * DAY;
+      publish(second, { devices: on(device, second.id), removed: [stolen.id] });
+    }
+    expect(publish(second, { devices: on(device, second.id, friend.id), removed: [stolen.id] })).toMatchObject({ ok: true });
+    expect([device, second.id, friend.id].map(ok)).toEqual([true, true, true]);
+    clock += DAY;
+    keys.removeDevice(ADA, stolen.id);
+    const told = link();
+    expect([device, second.id, friend.id, stolen.id].map(ok)).toEqual([true, false, false, false]);
+    // the removal left with the renewal that was due: the answer is about the last of the two
+    expect(told).toEqual({ state: "up_to_date", lists: [] });
+  });
+
   it("a list a computer made before it was replaced, delivered again at any time, closes nobody", () => {
     const { contacts, person, device, stolen: old, link, on, ok } = lost();
     const tablet = newKeyPair().id;

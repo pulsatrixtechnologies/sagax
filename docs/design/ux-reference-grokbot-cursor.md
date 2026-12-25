@@ -250,6 +250,11 @@ bot, bouton rond « … ». Le + du compositeur ouvre un menu flottant (phototh�
 fichier, note vocale, puis les commandes de la conversation). La capsule du compositeur
 reste au-dessus du clavier, coins pleins.
 
+Dans le layout Grok Bot (#9901), le retour au dernier message est un bouton rond
+neutre de 32 px (44 au toucher), sans libellé, au centre au-dessus du
+compositeur ; le mode Personnaliser le place à gauche, au centre, à droite ou le
+masque. Les autres layouts gardent la pastille à la couleur du bot.
+
 ### 2.3 Panneau du bot
 
 **Bureau.** Panneau à droite, même fond que la conversation, séparé par un simple

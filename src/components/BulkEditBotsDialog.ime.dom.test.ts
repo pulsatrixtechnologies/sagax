@@ -31,11 +31,11 @@ vi.mock("./bot-settings/PermissionsSection", () => ({ PermissionsSection: () => 
 
 describe("BulkEditBotsDialog Escape and IME", () => {
   let root: Root;
-  let onClose: ReturnType<typeof vi.fn>;
+  let onClose: () => void;
 
   beforeEach(() => {
     document.body.innerHTML = "";
-    onClose = vi.fn();
+    onClose = vi.fn(() => {});
     root = createRoot(document.body.appendChild(document.createElement("div")));
     flushSync(() => root.render(createElement(BulkEditBotsDialog, { botIds: ["bot-1"], onClose })));
   });

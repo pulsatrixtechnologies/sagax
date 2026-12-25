@@ -2160,6 +2160,16 @@
         }
       }
     },
+    "%@ of %@ runs OK this week": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ exécutions sur %@ réussies cette semaine"
+          }
+        }
+      }
+    },
     "%lld of %lld runs OK this week": {
       "localizations": {
         "fr": {
@@ -2341,7 +2351,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ prêts"
+            "value": "%@ prêtes"
           }
         }
       }
@@ -34790,7 +34800,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Rechercher"
+            "value": "Chercher dans la conversation"
           }
         },
         "pt-BR": {
@@ -127840,7 +127850,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Ton organisation exige une approbation à chaque fois : « Toujours autoriser » est désactivé et tes règles « Autoriser automatiquement » sont en pause. Les règles « Demander d'abord » et « Refuser » s'appliquent toujours."
+            "value": "Ton organisation exige une approbation à chaque fois : Toujours permettre est désactivé et tes règles « Autoriser automatiquement » sont en pause. Les règles « Demander d'abord » et « Refuser » s'appliquent toujours."
           }
         }
       }
@@ -127860,7 +127870,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aucune règle personnalisée pour l'instant. Exemple : « toujours autoriser la lecture des fichiers dans ~/Documents »."
+            "value": "Aucune règle personnalisée pour l'instant. Exemple : « toujours permettre la lecture de fichiers dans ~/Documents »."
           }
         }
       }
@@ -127970,7 +127980,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Une commande exacte ne s'autorise que depuis sa carte d'approbation (Toujours autoriser) : elle est alors liée à ce bot, à cet outil et au dossier de lancement de la session (le terminal peut changer de dossier d'une commande à l'autre)."
+            "value": "Une commande exacte ne peut être permise que depuis sa carte d'approbation (Toujours permettre ceci) : elle est alors liée à ce bot, à cet outil et au dossier de lancement de la session (le shell peut changer de dossier entre deux commandes)."
           }
         }
       }
@@ -131667,7 +131677,7 @@
         }
       }
     },
-    "no pairing is in progress — open Phone settings on your computer": {
+    "no pairing is in progress: open Phone settings on your computer": {
       "localizations": {
         "fr": {
           "stringUnit": {
@@ -131677,7 +131687,7 @@
         }
       }
     },
-    "too many incorrect codes — start pairing again": {
+    "too many incorrect codes: start pairing again": {
       "localizations": {
         "fr": {
           "stringUnit": {
@@ -132521,7 +132531,7 @@
         }
       }
     },
-    "turn interrupted — Sagax restarted": {
+    "turn interrupted: Sagax restarted": {
       "localizations": {
         "fr": {
           "stringUnit": {
@@ -132531,7 +132541,7 @@
         }
       }
     },
-    "turn interrupted — Sagax restarted and this turn did not resume; send your request again": {
+    "turn interrupted: Sagax restarted and this turn did not resume; send your request again": {
       "localizations": {
         "fr": {
           "stringUnit": {
@@ -132541,7 +132551,7 @@
         }
       }
     },
-    "turn interrupted — Sagax restarted; a newer request took this conversation, so the cut turn was not resumed. Send it again if it is still needed": {
+    "turn interrupted: Sagax restarted; a newer request took this conversation, so the cut turn was not resumed. Send it again if it is still needed": {
       "localizations": {
         "fr": {
           "stringUnit": {
@@ -132591,7 +132601,7 @@
         }
       }
     },
-    "Couldn't deliver that answer — the request is no longer open, so the action was not run": {
+    "Couldn't deliver that answer: the request is no longer open, so the action was not run": {
       "localizations": {
         "fr": {
           "stringUnit": {

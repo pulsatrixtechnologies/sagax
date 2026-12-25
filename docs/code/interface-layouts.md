@@ -73,6 +73,12 @@ blocks the composer. Advanced mode keeps inline rename on the greeting's name.
   take never changes, so the text does not move. While the bot works and
   nothing is typed, the bar's round is the Stop, and the working line shows
   none.
+- The other layouts open the system's menu from the message bar's + and from
+  the home's apps button. Duet's apps button opens the same system menu
+  (`HomeAppsMenuItems`); its + keeps the layout's own card in two steps
+  (`duetPlusButton`, `duetPlusSheet`, `DuetBar.swift`), drawn in the overlay
+  the conversation's screen already has, never one more level above a row.
+  The model's button stands in Duet's message bar as in the others.
 - What waits wears one calm card (`DuetCards.swift`): an approval says what the
   bot wants and writes the request itself under it, whole and in view (the
   command, the path, the address, the card's own text: `DuetApprovalRules.request`,

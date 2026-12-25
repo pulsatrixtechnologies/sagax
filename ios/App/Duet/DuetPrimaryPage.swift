@@ -8,6 +8,28 @@
 import CompanionCore
 import SwiftUI
 
+/// The page that asks for a Primary Bot, when the gate has a request. It
+/// covers everything: Settings and the conversations pushed over the home
+/// included; modal, so VoiceOver reads nothing of what it covers.
+///
+/// It stands over the home's root (`HomeRoot`), in a view that reads the gate
+/// itself. Drawn in a layer over the home's own navigation stack, as it was,
+/// it made the graph report a cycle through the home on the ordinary layout,
+/// and the home never drew again: Settings and the + stayed shut.
+struct DuetPrimaryLayer: View {
+    @ObservedObject private var gate = DuetGate.shared
+
+    var body: some View {
+        if let request = gate.request {
+            DuetPrimaryPage(request: request) { gate.entered.send() }
+                .id(request.id)
+                .transition(.identity)
+                .accessibilityElement(children: .contain)
+                .accessibilityAddTraits(.isModal)
+        }
+    }
+}
+
 struct DuetPrimaryPage: View {
     let request: DuetGate.Request
     /// The role is saved and the look worn: Settings give way to the conversation.

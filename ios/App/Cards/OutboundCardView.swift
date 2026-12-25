@@ -21,6 +21,23 @@ private struct LiveTranscriptHeightKey: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
+/// The card's ground: its own in most looks, the calm card's in Duet.
+private struct OutboundSurface: ViewModifier {
+    @Environment(\.themePalette) private var palette
+    let panel: Color?
+    let hairline: Color
+
+    func body(content: Content) -> some View {
+        if panel == nil, palette.id.isDuet {
+            content.clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous)).modifier(DuetWaitSurface())
+        } else {
+            content
+                .background(panel ?? Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(hairline.opacity(0.4), lineWidth: 1))
+        }
+    }
+}
+
 struct OutboundCardView: View {
     @EnvironmentObject private var session: Session
     let card: OutboundCardData
@@ -108,8 +125,7 @@ struct OutboundCardView: View {
             .padding(12)
         }
         .frame(maxWidth: 560, alignment: .leading)
-        .background(desktop?.panel ?? Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(ink.hairline.opacity(0.4), lineWidth: 1))
+        .modifier(OutboundSurface(panel: desktop?.panel, hairline: ink.hairline))
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)

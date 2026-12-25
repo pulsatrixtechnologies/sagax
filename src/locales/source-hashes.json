@@ -17095,6 +17095,8 @@
       "serverError.notChannelEditor": "b7582941492b87ae95aaaddf4240fa6dd92f89d92a85721eea164c7a088520ce",
       "serverError.threadBusy": "c725fc9b3927d1e8324ea6f30b6928e254adc1fa33608ff0150698d9e1dc1ca7",
       "serverError.threadLimit": "fd8b79fbda61387fc3c8fc31064d17c35bc8d1934327700549056681f412da68",
+      "serverError.tooManyDevices": "9ca6546e63ac3e90dd4f2d319541db6a827c5096bd0ee7664d88a5aa6fd4779a",
+      "serverError.tooManyRemoved": "5f91a65b94e4123518fd2ef85c2afb4727df2a92e22923bd5b4ae99392877ec9",
       "serverError.approvalDesktopRequired": "e8ab8b734ec5d2ab3b8b87776efca981e26ef9b22720d45663041bcce7d86cd5",
       "serverError.misuseBlocked": "e18e02216405c507f8dc1c7ca26359c8075bab4054eccbb596e58f080ac9995e",
       "serverError.misuseApprovalRequired": "1dcc93a1988e1473fcf900f0ee8503f03627e2015c0b82694e9b418c75fe6b13",

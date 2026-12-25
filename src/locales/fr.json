@@ -13100,6 +13100,8 @@
   "serverError.notChannelEditor": "Seul un propriétaire ou un admin peut changer les personnes d'un canal.",
   "serverError.threadBusy": "Le bot travaille déjà ici. Interromps-le ou attends qu'il termine.",
   "serverError.threadLimit": "Ce bot a atteint sa limite de fils en parallèle. Attends qu'un fil se termine.",
+  "serverError.tooManyDevices": "Tu as 200 appareils, le maximum que tes contacts acceptent. Retires-en un avant d'en ajouter un autre.",
+  "serverError.tooManyRemoved": "Tu as ajouté et retiré 1000 appareils, le maximum que tes contacts gardent en compte. Ta fiche de récupération remet le compte à zéro.",
   "serverError.approvalDesktopRequired": "Ce niveau d'approbation passe par le flux de permissions de l'app de bureau. Utilise la fenêtre de création du bot, ou choisis Demander ou Auto.",
   "serverError.misuseBlocked": "Refusé par la politique de sécurité de Sagax. Reformule la demande sans cette action.",
   "serverError.misuseApprovalRequired": "Cette demande exige une autorisation de sécurité. Un administrateur peut l'accorder dans Perspicax au rôle prévu pour le travail de défense.",

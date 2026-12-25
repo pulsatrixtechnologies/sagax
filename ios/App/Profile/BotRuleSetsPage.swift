@@ -170,6 +170,7 @@ struct BotRuleSetsPage: View {
                 set: { on in run { try await $0.setRuleSetEnabled(botId: bot.id, setId: set.id, enabled: on) } }
             )) { Text(verbatim: name(of: set)) }
                 .labelsHidden()
+                .toggleStyle(.switchOnly)
                 .disabled(busy)
                 .accessibilityIdentifier("rule-sets.toggle.\(set.id)")
             Menu {

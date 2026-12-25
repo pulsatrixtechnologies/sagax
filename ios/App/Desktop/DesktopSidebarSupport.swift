@@ -168,7 +168,7 @@ struct DesktopSidebarPrompts: ViewModifier {
             } message: {
                 Text("\(model.archivingBot?.name ?? "") leaves the sidebar, but every conversation is kept. You can restore it any time from Archived bots.")
             }
-            .sheet(isPresented: Binding(
+            .themedSheet(isPresented: Binding(
                 get: { model.sharingTeam != nil },
                 set: { if !$0 { model.sharingTeam = nil } }
             )) {
@@ -177,7 +177,7 @@ struct DesktopSidebarPrompts: ViewModifier {
                         .environmentObject(session)
                 }
             }
-            .sheet(isPresented: Binding(
+            .themedSheet(isPresented: Binding(
                 get: { model.sharingBotLink != nil },
                 set: { if !$0 { model.sharingBotLink = nil } }
             )) {
@@ -185,7 +185,7 @@ struct DesktopSidebarPrompts: ViewModifier {
                     DesktopActivityView(items: [link]) { model.sharingBotLink = nil }
                 }
             }
-            .sheet(item: $model.replacingPrimary) { bot in
+            .themedSheet(item: $model.replacingPrimary) { bot in
                 PrimaryBotPicker(currentId: bot.id, viewerId: DesktopSidebarFlags.shared.viewerId) { _ in }
                     .environmentObject(session)
             }

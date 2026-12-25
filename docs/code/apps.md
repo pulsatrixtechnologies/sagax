@@ -17,6 +17,22 @@ universal plugin. The macOS sign hooks sign that bundle before sealing the
 app. `scripts/mac-dock-tile.test.mjs` verifies the bundle and exercises the
 reader without a running Dock.
 
+## iPhone and iPad app icon
+
+Settings > Appearance > App icon offers the desktop's choices
+(`src/lib/app-icon-choices.ts`) as alternate app icons. iOS only shows icons
+that ship in the app, so the Primary Bot look and an uploaded picture are not
+offered. `scripts/generate-ios-app-icons.mjs` draws each choice with the
+desktop's own renderer on a square, opaque canvas (iOS masks the corners) and
+writes the icon sets and thumbnails
+(`ios/App/Assets.xcassets/AppIconChoices`), the Swift list
+(`AppIconCatalog.swift`), the names (`AppIcons.xcstrings`) and the build
+setting in `ios/project.yml`; run it after the desktop list or a mascot
+changes (`scripts/ios-app-icons.test.ts`). The system keeps the choice
+(`alternateIconName`), and a locked icon follows the desktop's rule
+(`AppIconRules.swift`). Views: `ios/App/Features/Settings/AppIconSettings.swift`;
+native test: `AppIconUITests`.
+
 ## Desktop store subscriptions
 
 Shell selects routing and chrome; BotSurface and GroupSurface subscribe to

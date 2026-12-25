@@ -199,7 +199,7 @@ final class SettingsAppearanceUITests: XCTestCase {
         let account = app.element("home-apps")
         XCTAssertTrue(account.waitForExistence(timeout: 10))
         account.tap()
-        let header = app.element("account-menu.header")
+        let header = app.menuRow("account-menu.header")
         XCTAssertTrue(header.waitForExistence(timeout: 10))
         header.tap()
         let entry = app.element("my-profile-entry.achievements")
@@ -303,7 +303,7 @@ final class SettingsAppearanceUITests: XCTestCase {
             // Routines opens from My profile, which the account menu's header opens (#6476)
             XCTAssertTrue(app.buttons["home-apps"].waitForExistence(timeout: 30))
             app.buttons["home-apps"].tap()
-            let header = app.buttons["account-menu.header"]
+            let header = app.menuRow("account-menu.header")
             XCTAssertTrue(header.waitForExistence(timeout: 5))
             header.tap()
             let automations = app.buttons["my-profile-entry.routines"]

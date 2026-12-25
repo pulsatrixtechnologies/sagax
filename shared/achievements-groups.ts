@@ -34,7 +34,7 @@ function group(category: AchievementCategory, name: string, label: Required<Loca
 export const ACHIEVEMENT_GROUPS: readonly AchievementGroup[] = [
   /* ------------------------------------------------------------ onboarding */
   group("onboarding", "first-steps", { en: "First steps", fr: "Premiers gestes", ptBR: "Primeiros passos" }, ["first-words", "grok-linked"]),
-  group("onboarding", "bots", { en: "Your bots", fr: "Tes robots", ptBR: "Seus robôs" }, ["hello-bot", "small-family", "right-hand"]),
+  group("onboarding", "bots", { en: "Your bots", fr: "Tes bots", ptBR: "Seus robôs" }, ["hello-bot", "small-family", "right-hand"]),
   group("onboarding", "look", { en: "Look", fr: "Allure", ptBR: "Visual" }, ["makeover", "dressing-room"]),
 
   /* ---------------------------------------------------------- productivity */

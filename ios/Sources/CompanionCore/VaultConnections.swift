@@ -47,13 +47,13 @@ public enum OnePasswordSettings {
     public static func subtitle(_ status: OnePasswordStatusPublic) -> String {
         if status.available {
             return status.via == "connect"
-                ? "Connected through 1Password Connect. Values are read from 1Password only when a bot fills them."
-                : "Connected through the 1Password CLI. Values are read from 1Password only when a bot fills them."
+                ? String(localized: "Connected through 1Password Connect. Values are read from 1Password only when a bot fills them.")
+                : String(localized: "Connected through the 1Password CLI. Values are read from 1Password only when a bot fills them.")
         }
         if status.reason == "signed_out" {
-            return "The 1Password CLI is installed but not signed in. Unlock 1Password and turn on its CLI integration."
+            return String(localized: "The 1Password CLI is installed but not signed in. Unlock 1Password and turn on its CLI integration.")
         }
-        return "Install the 1Password CLI (op) and turn on its desktop app integration to pick items from 1Password."
+        return String(localized: "Install the 1Password CLI (op) and turn on its desktop app integration to pick items from 1Password.")
     }
 }
 

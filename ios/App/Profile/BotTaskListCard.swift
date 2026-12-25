@@ -146,7 +146,7 @@ struct BotTaskListCard: View {
             guard (note.object as? String) == bot.id else { return }
             Task { await reload() }
         }
-        .sheet(item: $opened) { open in
+        .themedSheet(item: $opened) { open in
             NavigationStack {
                 if let task = tasks?.first(where: { $0.id == open.id }) {
                     BotTaskDetailView(

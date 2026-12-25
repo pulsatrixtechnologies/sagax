@@ -174,8 +174,8 @@ public enum BotPanelHeadAlign: String, CaseIterable, Sendable {
     /// The desktop's label key (`settings.botPanelHeadAlign.<id>`), in English.
     public var label: String {
         switch self {
-        case .center: "Centered"
-        case .left: "Left"
+        case .center: String(localized: "Centered")
+        case .left: String(localized: "Left")
         }
     }
 }
@@ -227,11 +227,11 @@ public enum NotificationSoundChoice: String, CaseIterable, Sendable {
     /// The desktop's label key (`settings.notificationSound.<id>`), in English.
     public var label: String {
         switch self {
-        case .system: "System"
-        case .tick: "Tick"
-        case .doubleTick: "Double tick"
-        case .chimeA: "Chime A"
-        case .chimeB: "Chime B"
+        case .system: String(localized: "System")
+        case .tick: String(localized: "Tick")
+        case .doubleTick: String(localized: "Double tick")
+        case .chimeA: String(localized: "Chime A")
+        case .chimeB: String(localized: "Chime B")
         case .blip: "Blip"
         }
     }

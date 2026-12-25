@@ -179,7 +179,7 @@ struct BrowserComputerScreen: View {
         .onDisappear { preview.stop() }
         .onValueChange(of: scenePhase) { _ in sync() }
         .onValueChange(of: takeover) { _ in sync() }
-        .fullScreenCover(isPresented: isGallery && !galleryCover ? .constant(false) : $takeover) {
+        .themedFullScreenCover(isPresented: isGallery && !galleryCover ? .constant(false) : $takeover) {
             BrowserTakeoverWindow(botId: botId, botName: botName, gallery: isGallery) { takeover = false }
                 .environmentObject(session)
         }

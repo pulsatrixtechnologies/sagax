@@ -109,6 +109,9 @@ struct ChatView: View {
     @State var panelTab: DesktopPanelTab = .activity
     /// The live call (the composer's white capsule): the desktop's voice mode.
     @ObservedObject var call = CallController.shared
+    /// Duet's call page, for what stands around it (App/Duet/DuetVoice.swift).
+    /// It only changes in Duet, as a call starts and as its page leaves.
+    @ObservedObject var duetCallScene = DuetCallScene.shared
     /// The card under the call bar: its settings, its transcript, or none.
     @State var callPanel: CallBarPanel?
     /// Dynamic Type's factor for the call bar's row (CallBarMetrics.scale).
@@ -919,7 +922,7 @@ struct ChatView: View {
                         // Duet: with nothing said yet, the bot speaks first
                         if Theme.isDuet, desktopChat == nil, transcript.isEmpty, topicsAbove.isEmpty, !current.busy, case let .bot(bot) = current,
                            session.state.hasLoadedPage(forThread: threadId), session.state.hasMore[threadId] != true,
-                           session.account?.canWrite(in: threadId) != false {
+                           session.account?.canWrite(in: threadId) != false, sidebarPrefs.uiLayout.shows("emptyCard") {
                             DuetGreeting(bot: bot) { submit($0) }
                         }
 
@@ -968,7 +971,7 @@ struct ChatView: View {
                         // Duet closes a finished answer with one quiet line;
                         // never under something that waits
                         if Theme.isDuet, desktopChat == nil, current.isBot, !current.busy, !hasPendingApproval, transcript.last?.role == .bot,
-                           transcript.last?.head.card?.isPending != true {
+                           transcript.last?.head.card?.isPending != true, sidebarPrefs.uiLayout.shows("disclaimer") {
                             DuetNote(name: current.name)
                         }
 
@@ -1169,8 +1172,12 @@ struct ChatView: View {
                 .scrollDismissesKeyboard(.interactively)
                 // The call bar sits over the thread, outside the tap above,
                 // so a tap in its card never folds the card it lands in.
-                .overlay(alignment: .top) { if !showsDuetCall { callBar } }
-                .overlay { if Theme.isDuet, desktopChat == nil { duetCall } }
+                // Duet's call page shares this layer: one level over the
+                // thread for every layout, as before it (#5159).
+                .overlay(alignment: .top) {
+                    if !showsDuetCall { callBar }
+                    if Theme.isDuet, desktopChat == nil { duetCall }
+                }
                 .observeBeside {
                     Color.clear.onValueChange(of: jumpToEnd) { _ in
                         follow.resume()
@@ -1685,7 +1692,8 @@ struct ChatLiveTail: View {
     /// beside them (D-20261204-015).
     private var workingLine: some View {
         HStack(spacing: 10) {
-            if Theme.isDuet, presenceSlot == 0 { duetWorkingWords } else { workingWords }
+            // Duet's pill is one of the parts a person can hide (Customize); the Stop stays
+            if Theme.isDuet, presenceSlot == 0 { if SidebarPrefsModel.shared.uiLayout.shows("working") { duetWorkingWords } } else { workingWords }
             if let stop { stopButton(stop) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

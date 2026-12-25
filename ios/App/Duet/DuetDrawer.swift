@@ -7,6 +7,8 @@ import SwiftUI
 
 struct DuetDrawer<Rows: View, Topics: View, Foot: View>: View {
     @Environment(\.themePalette) private var palette
+    /// Its sections follow the person's order, and each part can be hidden (Customize).
+    @ObservedObject private var prefs = SidebarPrefsModel.shared
     let bot: Bot?
     let search: () -> Void
     let create: () -> Void
@@ -33,45 +35,52 @@ struct DuetDrawer<Rows: View, Topics: View, Foot: View>: View {
                     .accessibilityAddTraits(.isHeader)
                 }
                 Spacer(minLength: 0)
-                button("magnifyingglass", label: "Search", id: "home-search", action: search)
+                if prefs.uiLayout.shows("drawerSearch") { button("magnifyingglass", label: "Search", id: "home-search", action: search) }
             }
             .padding(.leading, 8)
             .frame(minHeight: 44)
             Rectangle().fill(palette.hairline.color).frame(height: 0.7).padding(.top, 9).padding(.leading, 4)
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 0) {
-                    topics()
-                    HStack(spacing: 0) {
-                        Text("Bots and groups")
-                            .font(Theme.font(13, .medium))
-                            .foregroundStyle(palette.textTertiary.color)
-                            .accessibilityAddTraits(.isHeader)
-                        Spacer(minLength: 0)
-                        button("plus", label: "Create", id: "home-plus", action: create)
+                    ForEach(prefs.uiLayout.visible(.duetDrawer), id: \.self) { section in
+                        if section == "topics" {
+                            topics()
+                        } else {
+                            HStack(spacing: 0) {
+                                Text("Bots and groups")
+                                    .font(Theme.font(13, .medium))
+                                    .foregroundStyle(palette.textTertiary.color)
+                                    .accessibilityAddTraits(.isHeader)
+                                Spacer(minLength: 0)
+                                button("plus", label: "Create", id: "home-plus", action: create)
+                            }
+                            .padding(.leading, 14)
+                            rows()
+                        }
                     }
-                    .padding(.leading, 14)
-                    rows()
                 }
                 .padding(.top, 8)
                 .padding(.bottom, 16)
             }
             .accessibilityIdentifier("roster-list")
             foot()
-            Button {
-                Haptics.selection()
-                settings()
-            } label: {
-                HStack(spacing: 0) {
-                    Image(systemName: "gearshape").font(.system(size: 17)).frame(width: 52)
-                    Text("Settings").font(Theme.font(16, .medium))
-                    Spacer(minLength: 0)
+            if prefs.uiLayout.shows("drawerSettings") {
+                Button {
+                    Haptics.selection()
+                    settings()
+                } label: {
+                    HStack(spacing: 0) {
+                        Image(systemName: "gearshape").font(.system(size: 17)).frame(width: 52)
+                        Text("Settings").font(Theme.font(16, .medium))
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(palette.textPrimary.color)
+                    .frame(minHeight: 50)
+                    .contentShape(Rectangle())
                 }
-                .foregroundStyle(palette.textPrimary.color)
-                .frame(minHeight: 50)
-                .contentShape(Rectangle())
+                .buttonStyle(DuetPress())
+                .accessibilityIdentifier("duet-drawer-settings")
             }
-            .buttonStyle(DuetPress())
-            .accessibilityIdentifier("duet-drawer-settings")
         }
         .padding(.leading, 16)
         .padding(.top, 22)
@@ -116,7 +125,7 @@ struct DuetTopics: View {
                     Haptics.selection()
                     open(thread.threadId)
                 } label: {
-                    row(on ? "square.stack.3d.up.fill" : "bubble.left", Text(verbatim: thread.displayTitle == "New thread" ? String(localized: "New thread") : thread.displayTitle),
+                    row(on ? "square.stack.3d.up.fill" : "bubble.left", Text(verbatim: thread.displayTitle == "New thread" ? String(localized: "New topic") : thread.displayTitle),
                         second: thread.busy == true ? Text("working") : Text(verbatim: RelativeStamp.separator(Date(timeIntervalSince1970: thread.createdAt / 1000))),
                         dot: thread.unread == true)
                         .background { if on { RoundedRectangle(cornerRadius: 20, style: .continuous).fill(palette.textPrimary.color.opacity(palette.isDark ? 0.2 : 0.09)) } }

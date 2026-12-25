@@ -40,10 +40,14 @@ struct DuetHeader<Extra: View, BotMenu: View>: View {
     var mood: DuetMood = .idle
     /// Something waits in another conversation.
     var news = false
+    /// The bot is in the page of a call, or on its way back from it: its
+    /// round waits, empty.
+    var away = false
     /// Tap on the bot: its panel. Nil while there is no conversation yet.
     var openBot: (() -> Void)?
-    /// Buttons this conversation adds beside the menu (threads, development).
-    @ViewBuilder var extra: () -> Extra
+    /// A button this conversation adds, by its name in the person's order
+    /// ("threads", "pods"); nothing when the conversation has none to show.
+    @ViewBuilder var extra: (String) -> Extra
     @ViewBuilder var botMenu: () -> BotMenu
 
     var body: some View {
@@ -51,7 +55,6 @@ struct DuetHeader<Extra: View, BotMenu: View>: View {
         ZStack {
             HStack(spacing: 8) {
                 group(sides.left)
-                extra()
                 Spacer(minLength: Duet.round + 8)
                 group(sides.right)
             }
@@ -85,7 +88,7 @@ struct DuetHeader<Extra: View, BotMenu: View>: View {
     }
 
     @ViewBuilder private var head: some View {
-        let face = DuetHead(bot: bot, mood: mood, empty: gate.travelling)
+        let face = DuetHead(bot: bot, mood: mood, empty: gate.travelling || away)
         if let bot, let openBot {
             Button {
                 Haptics.selection()
@@ -106,13 +109,19 @@ struct DuetHeader<Extra: View, BotMenu: View>: View {
         }
     }
 
-    /// The menu in its round, the apps and the account in one capsule, in the
-    /// person's order.
-    @ViewBuilder private func group(_ ids: [String]) -> some View {
-        if ids.first == "menu" { menuButton }
-        let rest = ids.filter { $0 != "menu" }
-        if !rest.isEmpty { capsule(rest) }
-        if ids.first != "menu", ids.contains("menu") { menuButton }
+    /// One side, each piece at its own place in the person's order: the menu
+    /// in its round, the conversation's own buttons, and the apps and the
+    /// account in one capsule where they follow each other.
+    private func group(_ ids: [String]) -> some View {
+        ForEach(UILayout.duetRuns(ids), id: \.self) { run in piece(run) }
+    }
+
+    @ViewBuilder private func piece(_ run: [String]) -> some View {
+        switch run.first ?? "" {
+        case "menu": menuButton
+        case "threads", "pods": extra(run[0])
+        default: capsule(run)
+        }
     }
 
     private func capsule(_ ids: [String]) -> some View {
@@ -154,7 +163,7 @@ struct DuetHeader<Extra: View, BotMenu: View>: View {
 extension DuetHeader where Extra == EmptyView, BotMenu == EmptyView {
     /// Before the conversation is there: the last face seen, its place kept.
     init(home: DuetHome, bot: Bot?) {
-        self.init(home: home, bot: bot, openBot: nil, extra: { EmptyView() }, botMenu: { EmptyView() })
+        self.init(home: home, bot: bot, openBot: nil, extra: { _ in EmptyView() }, botMenu: { EmptyView() })
     }
 }
 
@@ -217,16 +226,24 @@ extension ChatView {
 
     func duetHeader(_ home: DuetHome) -> some View {
         let bot: Bot? = { if case let .bot(bot) = current { return session.state.bot(bot.id) ?? bot }; return nil }()
-        return DuetHeader(home: home, bot: bot, mood: duetMood, news: unreadElsewhere > 0, openBot: { openProfile() }) {
-            if let threads = headerThreadCount { threadsButton(count: threads) }
-            if devPodsAvailable { DevPodsHeaderButton(active: showingDevPods) { openDevPods() } }
+        let thread = threadId
+        return DuetHeader(home: home, bot: bot, mood: duetMood, news: unreadElsewhere > 0, away: duetBotAway, openBot: { openProfile() }) { id in
+            if id == "threads" {
+                if let threads = headerThreadCount { threadsButton(count: threads) }
+            } else if devPodsAvailable {
+                DevPodsHeaderButton(active: showingDevPods) { openDevPods() }
+            }
         } botMenu: {
             chatMoreItems
         }
-        // a call takes the page: the bot itself goes down to its middle
-        .onValueChange(of: threadId, initial: true) { thread in if DuetGate.shared.openThread != thread { DuetGate.shared.openThread = thread } }
+        // the drawer's topics mark the thread on screen
+        .onAppear { if DuetGate.shared.openThread != thread { DuetGate.shared.openThread = thread } }
+        .onValueChange(of: threadId) { thread in if DuetGate.shared.openThread != thread { DuetGate.shared.openThread = thread } }
+        // A call takes the page: the bot itself goes down to its middle. On
+        // its way back the buttons return while it travels, around the round
+        // it lands in.
         .opacity(showsDuetCall ? 0 : 1)
-        .animation(showsDuetCall ? .easeOut(duration: 0.12) : .easeIn(duration: 0.18).delay(0.34), value: showsDuetCall)
+        .animation(showsDuetCall ? .easeOut(duration: 0.12) : .easeIn(duration: 0.24).delay(0.06), value: showsDuetCall)
         .allowsHitTesting(!showsDuetCall)
         .accessibilityHidden(showsDuetCall)
     }

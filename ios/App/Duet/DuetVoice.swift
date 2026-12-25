@@ -2,8 +2,60 @@
 // screen, its line around it while it listens and speaks. The message bar
 // stays, with the microphone and the way out beside it. The call itself is
 // the app's own (`CallController`); this file only draws it.
+import Combine
 import CompanionCore
 import SwiftUI
+
+/// Where the call page stands, for what is drawn around it. The header, the
+/// message bar and the places keep their call state from the call's first
+/// moment until the bot leaves the middle of the screen; they come back while
+/// it travels up, and the header's round stays empty until it lands. Read from
+/// the call itself, so no drawing of the conversation ever shows a state in
+/// between (the places over a message bar still in its call state).
+@MainActor
+final class DuetCallScene: ObservableObject {
+    static let shared = DuetCallScene()
+
+    /// The conversation whose call page is drawn.
+    @Published private(set) var chatId: String?
+    /// The call is over and the bot is on its way back to the header.
+    @Published private(set) var leaving = false
+    private var watch: AnyCancellable?
+
+    private init() {
+        watch = CallController.shared.$target.sink { [weak self] target in
+            MainActor.assumeIsolated { self?.called(target) }
+        }
+    }
+
+    private func called(_ target: Chat?) {
+        guard Theme.isDuet else { return }
+        guard let target else {
+            // The page takes the conversation back itself (`DuetCallStage`).
+            // Should none be on screen to do it, nothing stays in a call state.
+            guard let id = chatId else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.landed(id) }
+            return
+        }
+        if chatId != target.id { chatId = target.id }
+        if leaving { leaving = false }
+    }
+
+    /// The bot leaves the middle of the screen.
+    func leave(_ id: String) {
+        if chatId == id, !leaving { leaving = true }
+    }
+
+    /// The bot is back in the header, or no page was there to bring it back.
+    func landed(_ id: String) {
+        guard chatId == id, CallController.shared.target?.id != id else { return }
+        chatId = nil
+        if leaving { leaving = false }
+    }
+
+    /// The page holds this conversation: on a call, or on its way out of one.
+    func stages(_ id: String) -> Bool { chatId == id }
+}
 
 /// The page of a call, drawn whole from one progress: 0 the bot in the
 /// header, 1 the bot in the middle.
@@ -48,6 +100,10 @@ struct DuetCallPage: ViewModifier, Animatable {
         .accessibilityHidden(true)
     }
 
+    /// The middle of the header's round on this screen, where the bot leaves
+    /// from and comes back to (`DuetHeader`).
+    private static var headerY: CGFloat { IslandGeometry.topInset + Duet.headerTop + Duet.round / 2 + 2 }
+
     /// It waits for the words to leave, then goes down through an empty
     /// screen; its line opens around it on the way.
     private func face(_ screen: CGRect) -> some View {
@@ -67,49 +123,59 @@ struct DuetCallPage: ViewModifier, Animatable {
         .accessibilityValue(Text(verbatim: status))
         .accessibilityAddTraits([.updatesFrequently, .isButton])
         .accessibilityIdentifier("call-avatar")
-        .position(x: screen.width / 2, y: 98 + (screen.height * 0.45 - 98) * way)
+        .position(x: screen.width / 2, y: Self.headerY + (screen.height * 0.45 - Self.headerY) * way)
         .frame(width: screen.width, height: screen.height, alignment: .topLeading)
     }
 }
 
-/// The two rounds beside the message bar while a call runs.
+/// The rounds beside the message bar while a call runs, in the person's order
+/// (Customize, `UILayout.duetCallButtons`).
 struct DuetCallControls: View {
     @Environment(\.themePalette) private var palette
     @ObservedObject var call: CallController
+    @ObservedObject private var prefs = SidebarPrefsModel.shared
 
     var body: some View {
-        let muted = call.state.muted, push = call.callSettings.input == .push
-        let hearing = call.state.phase == .hearing
         HStack(spacing: 8) {
-            if push {
-                round("hand.raised", lit: hearing)
-                    .gesture(
-                        DragGesture(minimumDistance: 0)
-                            .onChanged { _ in if call.state.phase != .hearing { call.pushToTalk(true) } }
-                            .onEnded { _ in call.pushToTalk(false) }
-                    )
-                    .accessibilityElement()
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityLabel(Text("Hold to talk"))
-                    .accessibilityIdentifier("call-ptt")
-            } else {
-                Button {
-                    Haptics.selection()
-                    call.setMuted(!muted)
-                } label: { round(muted ? "mic.slash" : "mic", lit: muted) }
-                    .buttonStyle(DuetPress())
-                    .accessibilityLabel(muted ? Text("Unmute") : Text("Mute"))
-                    .accessibilityAddTraits(muted ? .isSelected : [])
-                    .accessibilityIdentifier("call-mute")
+            ForEach(prefs.uiLayout.duetCallButtons, id: \.self) { id in
+                if id == "callEnd" { hangUp } else { microphone }
             }
-            Button {
-                Haptics.impact(.medium)
-                call.end()
-            } label: { round("xmark", lit: false) }
-                .buttonStyle(DuetPress())
-                .accessibilityLabel(Text("Hang up"))
-                .accessibilityIdentifier("call-end")
         }
+    }
+
+    @ViewBuilder private var microphone: some View {
+        let muted = call.state.muted
+        if call.callSettings.input == .push {
+            round("hand.raised", lit: call.state.phase == .hearing)
+                .gesture(
+                    DragGesture(minimumDistance: 0)
+                        .onChanged { _ in if call.state.phase != .hearing { call.pushToTalk(true) } }
+                        .onEnded { _ in call.pushToTalk(false) }
+                )
+                .accessibilityElement()
+                .accessibilityAddTraits(.isButton)
+                .accessibilityLabel(Text("Hold to talk"))
+                .accessibilityIdentifier("call-ptt")
+        } else {
+            Button {
+                Haptics.selection()
+                call.setMuted(!muted)
+            } label: { round(muted ? "mic.slash" : "mic", lit: muted) }
+                .buttonStyle(DuetPress())
+                .accessibilityLabel(muted ? Text("Unmute") : Text("Mute"))
+                .accessibilityAddTraits(muted ? .isSelected : [])
+                .accessibilityIdentifier("call-mute")
+        }
+    }
+
+    private var hangUp: some View {
+        Button {
+            Haptics.impact(.medium)
+            call.end()
+        } label: { round("xmark", lit: false) }
+            .buttonStyle(DuetPress())
+            .accessibilityLabel(Text("Hang up"))
+            .accessibilityIdentifier("call-end")
     }
 
     /// `lit`: what the person must notice, the microphone closed or theirs.
@@ -128,6 +194,7 @@ struct DuetCallControls: View {
 struct DuetCallNotes: View {
     @Environment(\.themePalette) private var palette
     @ObservedObject var call: CallController
+    @ObservedObject private var prefs = SidebarPrefsModel.shared
     let name: String
     let status: String
     @State private var shown: CallBarPanel?
@@ -135,22 +202,26 @@ struct DuetCallNotes: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Spacer()
-                Menu {
-                    Button("Voice chat settings", systemImage: "gearshape") { shown = .settings }
-                    Button("View transcript", systemImage: "text.bubble") { shown = .transcript }
-                    let held = call.state.phase == .held
-                    Button(held ? "Resume the call" : "Put the call on hold", systemImage: held ? "play" : "pause") { held ? call.resume() : call.hold() }
-                } label: {
-                    Image(systemName: "ellipsis").font(.system(size: 17)).foregroundStyle(palette.textPrimary.color)
-                        .frame(width: Duet.menuButton, height: Duet.menuButton).contentShape(Circle()).duetGlass(Circle())
+            if prefs.uiLayout.shows("callMenu") {
+                HStack {
+                    Spacer()
+                    Menu {
+                        Button("Voice chat settings", systemImage: "gearshape") { shown = .settings }
+                        Button("View transcript", systemImage: "text.bubble") { shown = .transcript }
+                        let held = call.state.phase == .held
+                        Button(held ? "Resume the call" : "Put the call on hold", systemImage: held ? "play" : "pause") { held ? call.resume() : call.hold() }
+                        // the way out, also for a person who hid its round
+                        Button(role: .destructive) { call.end() } label: { Label("Hang up", systemImage: "phone.down") }
+                    } label: {
+                        Image(systemName: "ellipsis").font(.system(size: 17)).foregroundStyle(palette.textPrimary.color)
+                            .frame(width: Duet.menuButton, height: Duet.menuButton).contentShape(Circle()).duetGlass(Circle())
+                    }
+                    .accessibilityLabel(Text("Voice chat settings"))
+                    .accessibilityIdentifier("call-settings")
                 }
-                .accessibilityLabel(Text("Voice chat settings"))
-                .accessibilityIdentifier("call-settings")
+                .padding(.horizontal, Duet.edge)
+                .padding(.top, Duet.headerTop + (Duet.round - Duet.menuButton) / 2)
             }
-            .padding(.horizontal, Duet.edge)
-            .padding(.top, Duet.headerTop + (Duet.round - Duet.menuButton) / 2)
             Spacer()
             if let note = call.note {
                 VStack(spacing: 10) {
@@ -193,15 +264,23 @@ extension CallBarPanel: Identifiable {
 
 extension ChatView {
     /// A call with a bot, in Duet: a page. A room keeps the app's call bar.
+    /// What is drawn around the page reads this: true from the call's first
+    /// moment until the bot leaves the middle of the screen, so the header,
+    /// the message bar and the places come back while it travels up.
     var showsDuetCall: Bool {
         guard Theme.isDuet, desktopChat == nil, case .bot = current else { return false }
-        return callPillShown
+        if callPillShown { return true }
+        return duetCallScene.stages(current.id) && !duetCallScene.leaving
     }
+
+    /// The bot is in the call's page or on its way back: the header keeps
+    /// its round empty for it.
+    var duetBotAway: Bool { duetHome != nil && duetCallScene.stages(current.id) }
 
     @ViewBuilder
     var duetCall: some View {
         if case let .bot(bot) = current {
-            DuetCallStage(active: showsDuetCall, bot: bot, call: call) { jumpToEnd += 1 }
+            DuetCallStage(chat: current, bot: bot, call: call) { jumpToEnd += 1 }
         }
     }
 }
@@ -209,29 +288,54 @@ extension ChatView {
 /// The call on its way in and out: drawn from before the bot leaves the
 /// header until it is back there.
 struct DuetCallStage: View {
-    let active: Bool
+    let chat: Chat
     let bot: Bot
     @ObservedObject var call: CallController
     /// The call is over and the conversation is back.
     let ended: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var drawn = false
+    /// The way in, and the page at rest: 0 the bot in the header, 1 in the middle.
     @State private var progress: CGFloat = 0
+    /// When the bot left the middle of the screen for the header; nil unless
+    /// it is on its way back.
+    @State private var leftAt: Date?
 
     var body: some View {
+        // Read from the call here, not handed down: the page answers a
+        // hang-up in its own drawing, whatever the conversation around it is
+        // busy with at that moment.
+        let live = call.isOnCall(chat)
         let status = CallController.phaseLabel(call.state)
         ZStack {
             if drawn {
-                Color.clear.modifier(DuetCallPage(
-                    progress: progress, bot: bot, mood: DuetMood.of(call: call.state, busy: false, tool: false), status: status,
-                    interrupt: call.state.botAudible ? { call.interrupt() } : nil))
-                DuetCallNotes(call: call, name: bot.name, status: status)
-                    .opacity(Double(duetSpan(progress, 0.6, 1)))
+                if let leftAt {
+                    // The way out is read from the clock, one step for each
+                    // frame: the end of a call is the conversation's busiest
+                    // moment (the call's rows arrive, the bot starts its turn),
+                    // and every frame that is drawn then shows where the bot is.
+                    TimelineView(.animation) { time in
+                        page(CGFloat(DuetRules.callReturn(elapsed: time.date.timeIntervalSince(leftAt), still: reduceMotion)), status: status)
+                    }
+                } else {
+                    page(progress, status: status)
+                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .allowsHitTesting(active)
-        .onValueChange(of: active, initial: true) { on in move(on) }
+        .allowsHitTesting(live)
+        .onAppear { move(live) }
+        .onValueChange(of: live) { on in move(on) }
+    }
+
+    private func page(_ progress: CGFloat, status: String) -> some View {
+        ZStack {
+            Color.clear.modifier(DuetCallPage(
+                progress: progress, bot: bot, mood: DuetMood.of(call: call.state, busy: false, tool: false), status: status,
+                interrupt: call.state.botAudible ? { call.interrupt() } : nil))
+            DuetCallNotes(call: call, name: bot.name, status: status)
+                .opacity(Double(duetSpan(progress, 0.6, 1)))
+        }
     }
 
     private var motion: Animation {
@@ -239,17 +343,36 @@ struct DuetCallStage: View {
     }
 
     private func move(_ on: Bool) {
+        let scene = DuetCallScene.shared
         if on {
+            // a call that starts while the last one leaves: from the header again
+            if leftAt != nil {
+                leftAt = nil
+                progress = 0
+            }
+            guard !drawn || progress == 0 else { return }
             drawn = true
             // the call's first moments are busy: the bot leaves once the screen keeps pace
-            DuetCalm.wait { withAnimation(motion) { progress = 1 } }
-        } else if drawn {
-            withAnimation(motion) { progress = 0 }
-            DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 0.25 : 0.6)) {
-                guard progress == 0 else { return }
+            DuetCalm.wait {
+                guard drawn, leftAt == nil, call.isOnCall(chat) else { return }
+                withAnimation(motion) { progress = 1 }
+            }
+        } else if drawn, leftAt == nil {
+            let started = Date()
+            leftAt = started
+            // what stands around the page comes back in the same passage
+            withAnimation(motion) { scene.leave(chat.id) }
+            DispatchQueue.main.asyncAfter(deadline: .now() + DuetRules.callReturnDuration(still: reduceMotion)) {
+                guard leftAt == started else { return }
                 drawn = false
+                leftAt = nil
+                progress = 0
+                scene.landed(chat.id)
                 ended()
             }
+        } else if !drawn {
+            // no page here: nothing keeps this conversation in a call state
+            scene.landed(chat.id)
         }
     }
 }

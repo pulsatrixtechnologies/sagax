@@ -231,7 +231,8 @@ extension ChatView {
                     // release sends (slide left to cancel). Kept in place
                     // while recording so the press that started it can end it.
                     // a call holds the microphone: Duet draws its own round for it
-                    if !(voiceNote.isActive && voiceNote.mode == .toggle), !showsDuetCall {
+                    // and Duet lets a person hide it (Customize)
+                    if !(voiceNote.isActive && voiceNote.mode == .toggle), !showsDuetCall, !Theme.isDuet || sidebarPrefs.uiLayout.shows("dictation") {
                         let recording = voiceNote.isActive
                         Group {
                             if Theme.isDuet {

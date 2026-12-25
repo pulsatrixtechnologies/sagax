@@ -21,6 +21,7 @@ import {
   encodeInjectId,
   isDesktopInjectModel,
   ownInjectHostId,
+  ownLocalHost,
   removeDesktopInjectHost,
   upsertDesktopInjectHost,
   type InjectedModel,
@@ -656,12 +657,13 @@ export class DesktopLocalModels {
     });
   }
 
-  /** An address a solo server probes is listed to the person who saved it and
-   * to those they share it with, the rule its proxy applies. */
+  /** An address a solo server probes is listed to everyone who saved it and to
+   * those it is shared with, the rule its proxy applies. */
   private listsOwn(modelId: string, person: string | null): boolean {
     const who = person?.trim().toLowerCase();
-    const own = who ? this.solo?.owners.get(decodeInjectId(modelId)?.host ?? "") : undefined;
-    return !own || this.lends(own.person, who!);
+    const hostId = decodeInjectId(modelId)?.host ?? "";
+    const own = who ? this.solo?.owners.get(hostId) : undefined;
+    return !own || this.lends(own.person, who!) || Boolean(ownLocalHost(hostId, who!));
   }
 
   private lends(owner: string, who: string): boolean {

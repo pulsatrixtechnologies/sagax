@@ -12,7 +12,7 @@ import { discoverModelCatalog, sharedModelPort, textCatalogOwner } from "../../e
 import { localModelEffort, type ModelEffortFacts } from "../../shared/model-capabilities.ts";
 import { fetchLocalModel } from "./local-model-fetch.ts";
 import type { ModelCatalog } from "../contracts.ts";
-import { desktopModelApiKey, desktopModelCaller } from "../desktop/desktop-model-grant.ts";
+import { desktopModelApiKey, desktopModelBotOwner, desktopModelCaller } from "../desktop/desktop-model-grant.ts";
 import { ensureOwnerOnlyAcl } from "../owner-only-acl.ts";
 import { isDesktopHostId, isOwnHostId, normalizeEndpointBase, OWN_HOST_ID } from "../../shared/desktop-local-models.ts";
 import { chatCapable, isComputerRowId, localModelLabels, localModelModalities, withServerHints } from "../../shared/local-model-engines.ts";
@@ -184,14 +184,31 @@ export function isLocalModelId(id: string | null | undefined): boolean {
   return isComputerRowId(id);
 }
 
-/** The host as the running turn reaches it: an address another person shares
- * goes through this server's proxy, which applies the share at each request. */
+/** The address behind `id` as this person saved it: their own row, or the row
+ * they keep for the same address (the list shows one row for both). The second
+ * uses their own key, so it does not count when the address needs one they
+ * have not saved. */
+export function ownLocalHost(id: string, person: string): LocalHost | undefined {
+  const host = OWN_HOSTS.get(id);
+  if (!host || OWN_HOST_PROXIES.get(id)?.person === person) return host;
+  for (const [other, proxy] of OWN_HOST_PROXIES) {
+    const saved = proxy.person === person ? OWN_HOSTS.get(other) : undefined;
+    if (saved?.baseUrl === host.baseUrl && (saved.apiKey || !host.apiKey)) return { ...saved, id: host.id };
+  }
+  return undefined;
+}
+
+/** The host as the running turn reaches it. The bot of a person who saved the
+ * address reaches it whoever writes to that bot, as does that person's own
+ * turn. Any other turn goes through this server's proxy, which applies the
+ * share at each request. */
 export function localHost(id: string): LocalHost | undefined {
   const host = hostById(id);
   const proxy = OWN_HOST_PROXIES.get(id);
   const caller = desktopModelCaller();
-  if (!host || !proxy || !caller || caller === proxy.person) return host;
-  return { id: host.id, label: host.label, baseUrl: proxy.baseUrl };
+  if (!host || !proxy || !caller) return host;
+  const saved = ownLocalHost(id, desktopModelBotOwner() ?? caller) ?? ownLocalHost(id, caller);
+  return saved ?? { id: host.id, label: host.label, baseUrl: proxy.baseUrl };
 }
 
 /** An address this server probes, as it was saved, whoever asks. */

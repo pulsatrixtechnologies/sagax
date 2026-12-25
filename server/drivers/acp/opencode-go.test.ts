@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MODEL_ACCESS_DISABLED_MESSAGE } from "../../../shared/model-access-disabled.ts";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,6 +9,8 @@ import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 
 import { removeTempDir } from "../../testing/cleanup.ts";
+import { codexLoginCheck } from "../codex-login.ts";
+import { openCodeCliReportsLogin } from "./opencode-login-store.ts";
 import { openCodePromptUnreachedModel } from "./opencode-unreached.ts";
 import { recordEvents, type EventRecorder } from "../../testing/events.ts";
 import {
@@ -286,6 +288,101 @@ describe("OpenCode catalog", () => {
       await instance.dispose();
       await removeTempDir(scratch);
       db.close();
+    }
+  });
+
+  it("reads the sign-in from the CLI's answer, not the files it leaves behind (#9041)", async () => {
+    // `opencode auth list` reads auth.json (v1), the database (v2) and a
+    // provider key the CLI was given: after an `opencode auth logout` its
+    // empty list is the sign-out, even while a file still sits on disk.
+    const scratch = mkdtempSync(join(tmpdir(), "omb-opencode-stale-"));
+    const authDir = join(scratch, "opencode");
+    mkdirSync(authDir, { recursive: true });
+    writeFileSync(join(authDir, "auth.json"), JSON.stringify({ "opencode-go": { type: "api", key: "stale-fixture" } }));
+    const cli = join(scratch, "opencode-fixture");
+    writeFileSync(cli, "#!/bin/sh\ncase \"$*\" in\n  'auth list'*) echo '[]' ;;\n  *) exec \"" + FAKE_CLI + "\" --version ;;\nesac\n");
+    chmodSync(cli, 0o755);
+    const driver = createOpenCodeDriver(async () => catalog("opencode-go/minimax-m3"));
+    const instance = await driver.create({
+      instanceId: "opencode-stale-auth",
+      displayName: "OpenCode",
+      environment: { XDG_DATA_HOME: scratch, OPENCODE_API_KEY: "" },
+      enabled: true,
+      config: { cli, fullAuto: false },
+    });
+    try {
+      expect((await instance.snapshot()).authenticated).toBe(false);
+    } finally {
+      await instance.dispose();
+      await removeTempDir(scratch);
+    }
+  });
+
+  it("leaves a runnable catalog alone when nothing is stored and the CLI lists no login (#9041)", async () => {
+    // The sign-out rule only overrides a login the CLI left behind. With
+    // nothing stored, an empty list still means "no login", never "signed out":
+    // a catalog the CLI can run stays usable without a saved key.
+    const scratch = mkdtempSync(join(tmpdir(), "omb-opencode-nologin-"));
+    const cli = join(scratch, "opencode-fixture");
+    writeFileSync(cli, "#!/bin/sh\ncase \"$*\" in\n  'auth list'*) echo '[]' ;;\n  *) exec \"" + FAKE_CLI + "\" --version ;;\nesac\n");
+    chmodSync(cli, 0o755);
+    const driver = createOpenCodeDriver(async () => catalog("opencode-go/minimax-m3"));
+    const instance = await driver.create({
+      instanceId: "opencode-nologin",
+      displayName: "OpenCode",
+      environment: { XDG_DATA_HOME: scratch, OPENCODE_API_KEY: "" },
+      enabled: true,
+      config: { cli, fullAuto: false },
+    });
+    try {
+      expect((await instance.snapshot()).authenticated).toBe(true);
+    } finally {
+      await instance.dispose();
+      await removeTempDir(scratch);
+    }
+  });
+
+  it("a stale Codex auth.json does not override the CLI's explicit sign-out (#9041)", async () => {
+    const scratch = mkdtempSync(join(tmpdir(), "omb-codex-stale-"));
+    const codexHome = join(scratch, ".codex");
+    mkdirSync(codexHome, { recursive: true });
+    writeFileSync(join(codexHome, "auth.json"), JSON.stringify({ tokens: { access_token: "access-fixture", refresh_token: "refresh-fixture" } }));
+    const cli = join(scratch, "codex-fixture");
+    writeFileSync(cli, "#!/bin/sh\ncase \"$*\" in 'login status') echo 'Not logged in' >&2; exit 1 ;; *) echo 'codex-cli 1.0.0' ;; esac\n");
+    chmodSync(cli, 0o755);
+    const env = { HOME: scratch, USERPROFILE: scratch, CODEX_HOME: codexHome };
+    try {
+      expect(await codexLoginCheck(cli)(env)).toBe("missing");
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
+  it("asks `opencode auth list --format json` and reads its list", async () => {
+    const calls: string[][] = [];
+    const answer = (code: number, stdout: string) => ((cli: string, args: string[], _opts: unknown, cb: (err: Error | null, stdout: string) => void) => {
+      calls.push([cli, ...args]);
+      cb(code ? Object.assign(new Error(`exit ${code}`), { code }) : null, stdout);
+    }) as never;
+    expect(await openCodeCliReportsLogin({}, "opencode", answer(0, "[]\n"))).toBe(false);
+    expect(calls[0]).toEqual(["opencode", "auth", "list", "--format", "json"]);
+    expect(await openCodeCliReportsLogin({}, "opencode", answer(0, '[{"type":"api","key":"fixture"}]\n'))).toBe(true);
+    // A CLI that cannot answer is not signed out by this: the files decide.
+    expect(await openCodeCliReportsLogin({}, "opencode", answer(1, ""))).toBeNull();
+    // Any answer that is not a list is not proof either way.
+    expect(await openCodeCliReportsLogin({}, "opencode", answer(0, "not json"))).toBeNull();
+  });
+
+  it("falls back to the stored login when the CLI cannot answer", async () => {
+    // A missing or broken CLI: the stored files still say who is signed in.
+    const scratch = mkdtempSync(join(tmpdir(), "omb-opencode-nocli-"));
+    const authDir = join(scratch, "opencode");
+    mkdirSync(authDir, { recursive: true });
+    writeFileSync(join(authDir, "auth.json"), JSON.stringify({ "opencode-go": { type: "api", key: "stored-secret" } }));
+    try {
+      expect(await openCodeCliReportsLogin({ XDG_DATA_HOME: scratch }, join(scratch, "missing-cli"))).toBeNull();
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
     }
   });
 

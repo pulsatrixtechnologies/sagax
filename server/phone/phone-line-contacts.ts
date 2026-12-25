@@ -94,6 +94,15 @@ export class PhoneLineContactsStore {
     return contact;
   }
 
+  /** Account deletion: this person's contacts and settings. */
+  forgetPerson(person: string): void {
+    const data = this.load();
+    const key = personKey(person);
+    if (!(key in data.people)) return;
+    delete data.people[key];
+    this.save(data);
+  }
+
   remove(person: string, number: string): boolean {
     const data = this.load();
     const key = personKey(person);

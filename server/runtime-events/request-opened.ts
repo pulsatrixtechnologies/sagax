@@ -538,7 +538,7 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
       const fromOutside = askedBy !== null && !host.cloudGuestDriven(event.threadId);
       const turnStart = host.turnStartFor(event.threadId);
       const ownWordRules = customCall && asker ? host.customRules.rulesOf(cardAnswerer, asker.id, { ownSandbox: ownSandboxCall }) : [];
-      const wordRules = fromOutside ? wordRulesOutside(ownWordRules, turnStart) : ownWordRules;
+      const wordRules = fromOutside ? wordRulesOutside(ownWordRules, turnStart, askedBy) : ownWordRules;
       const customReview = customCall && asker
         ? reviewCustomRules(wordRules, customCall, asker.id, serverHome(), { ...host.ruleProductsOf(asker.id), ...(fromOutside ? {} : { startedBy: turnStart }) })
         : null;
@@ -771,7 +771,7 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
         : null;
       const strictCall = guestDriven ? null : strictAsk;
       // M-20261224-016: asked by email or by text, only by one that says it answers there
-      const strictOutside = fromOutside;
+      const strictOutside: string | false = fromOutside ? askedBy : false;
       // 2026-10-20 (security review): never on a turn that is not the
       // person's own (a routine, a webhook, another bot)
       const strictRule = strictAsk && (strictCall || strictOutside) && asker && !baseVerdict?.approve && customDecision?.kind !== "ask" && safetyEffect?.kind !== "hold" && event.requiresExplicitApproval !== true && (strictOutside || host.ownEnvironmentOrigin(asker, event.threadId) === "owner")
@@ -910,5 +910,5 @@ function decideRequestOpened(event: any, ctx: any, host: any, s: any): void {
         });
         return;
       }
-      presentRequestOpened(event, ctx, host, { adminApproval, adminReason, asker, cardAnswerer, command, customCall, customDecision, customNotice, customReview, destinationAnswerer, effectiveApprovalMode, emailDraftRequest, foreignDestination, gateAllowKey, gateGrantBlocked, grantsOffered, guestDriven, ownSandboxCall, owner, ownerCall, ownerOriginRefused, alwaysHolds, ownerRuleCandidate, ownerRuleFolderCandidate, ownerRuleToolCandidate, ownerStepUp, permission, safetyEffect, safetyWho, serverCommandHolder, strictCard, toolAllowKey, unattended, verdict, ...(fromOutside && wordRules.some(answersOutside) ? { outsideWordRules: wordRules } : {}) });
+      presentRequestOpened(event, ctx, host, { adminApproval, adminReason, asker, cardAnswerer, command, customCall, customDecision, customNotice, customReview, destinationAnswerer, effectiveApprovalMode, emailDraftRequest, foreignDestination, gateAllowKey, gateGrantBlocked, grantsOffered, guestDriven, ownSandboxCall, owner, ownerCall, ownerOriginRefused, alwaysHolds, ownerRuleCandidate, ownerRuleFolderCandidate, ownerRuleToolCandidate, ownerStepUp, permission, safetyEffect, safetyWho, serverCommandHolder, strictCard, toolAllowKey, unattended, verdict, ...(fromOutside && wordRules.some((rule) => answersOutside(rule, askedBy)) ? { outsideWordRules: wordRules } : {}) });
 }

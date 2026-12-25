@@ -65,6 +65,8 @@ export interface ConfinedWrites {
   settle(threadId: string, requestId: string, behavior: string): Promise<ConfinedWriteAnswer> | null;
   /** Drops what was asked on a card that is closed now (a skip, its age, its conversation deleted). */
   forgetClosed(): void;
+  /** Drops what waits for those bots and in those conversations, whatever its card: their person's account is deleted. */
+  forget(botIds: ReadonlySet<string>, threadIds: ReadonlySet<string>): void;
 }
 
 /** What "Always allow" on that card keeps. */
@@ -200,6 +202,10 @@ export function createConfinedWrites(deps: ConfinedWritesDeps): ConfinedWrites {
     forgetClosed() {
       const live = waiting();
       if (live.length !== kept().length) keep(live);
+    },
+    forget(botIds, threadIds) {
+      const stays = kept().filter((row) => !botIds.has(row.botId) && !threadIds.has(row.threadId));
+      if (stays.length !== kept().length) keep(stays);
     },
   };
 

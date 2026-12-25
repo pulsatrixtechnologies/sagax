@@ -117,5 +117,5 @@ export async function mailServer(engine: Record<string, string> = {}, more: { in
   const respond = (threadId: string, requestId: string, behavior: "allow" | "deny", more = {}) => api("POST", `/api/threads/${threadId}/respond`, { requestId, behavior, ...more });
   /** A command of the product's own, run beside the server on the same data. */
   const command = (...args: string[]) => execFileSync(process.execPath, [...(JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).scripts.omb as string).split(" ").slice(1), ...args], { cwd: ROOT, env: environment(), encoding: "utf8" });
-  return { home, api, command, bot, makes, turn, messages, ends, mail, mailTo, rowsOf, cardsOf, main, says, waiting, respond, restarts };
+  return { home, base, api, command, bot, makes, turn, messages, ends, mail, mailTo, rowsOf, cardsOf, main, says, waiting, respond, restarts };
 }

@@ -184,6 +184,11 @@ Settings > Security (`MyApprovalRules`, also `rules.owner` and
     What a text's act makes when such a rule answers it (a room's goal, a message
     posted later) goes through with no card and keeps its mark: only a rule kept on
     the card of that very request is their yes to it (`server/bots/bot-act.ts`).
+  - That setting is for email and text. What an application the person authorized
+    asks (#9826) keeps its card each time, whatever such a rule says, and is answered
+    only by the Always allow kept on its own card. Its source says by itself that it
+    is an application's (`applicationSource`, `server/messages/written-by.ts`), also
+    once several sources are read as one (`sourcesAsOne`).
   - A rule kept on an email's card before this says neither: it asks once again.
   - A Refuse or Ask first rule, a security key and the organization's switch come first,
     as everywhere.

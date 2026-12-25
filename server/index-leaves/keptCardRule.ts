@@ -9,12 +9,13 @@ export type Host = Record<string, any>;
 
 interface Candidate { tool: string; scope: Record<string, string>; from?: OwnerRule["from"] }
 
-/** The rule among those that answers what a card asks. `outside`: a text or an email asked it. `exact`: the candidate
- * narrowed to that request, when it is known; else only a rule kept in the person's own turns that says so may answer. */
-export function keptRuleFor(rules: readonly OwnerRule[], candidate: Candidate, outside: boolean, exact: Candidate | undefined = candidate.from === "unproven" ? candidate : undefined): OwnerRule | undefined {
+/** The rule among those that answers what a card asks. `outside`: the source that asked it, a text, an email or an
+ * application; null in the person's own turn. `exact`: the candidate narrowed to that request, when it is known; else only
+ * a rule kept in the person's own turns that says it answers that source may. */
+export function keptRuleFor(rules: readonly OwnerRule[], candidate: Candidate, outside: string | null, exact: Candidate | undefined = candidate.from === "unproven" ? candidate : undefined): OwnerRule | undefined {
   const own = beforeNarrowed(candidate);
-  return (outside && exact ? rules.find((rule) => rule.from === "unproven" && ruleCoversExactScope(rule, exact.tool, exact.scope)) : undefined)
-    ?? rules.find((rule) => rule.from !== "unproven" && (!outside || answersOutside(rule)) && ruleCoversExactScope(rule, own.tool, own.scope));
+  return (outside !== null && exact ? rules.find((rule) => rule.from === "unproven" && ruleCoversExactScope(rule, exact.tool, exact.scope)) : undefined)
+    ?? rules.find((rule) => rule.from !== "unproven" && (outside === null || answersOutside(rule, outside)) && ruleCoversExactScope(rule, own.tool, own.scope));
 }
 
 export function createKeptCardRule(getHost: () => Host) {
@@ -24,7 +25,8 @@ export function createKeptCardRule(getHost: () => Host) {
    * the rule like any other.
    * D-20261222-102, M-20261224-016: what a text or an email asked for is answered by a rule kept for that very card from
    * that source (or for its whole tool, by email), and such a rule answers nothing else. A card already drawn there carries
-   * it (botmailConfined.mark). Any other rule answers there only when it says it does (OwnerRule.outside). */
+   * it (botmailConfined.mark). Any other rule answers there only when it says it does (OwnerRule.outside), and never
+   * what an application asked (#9826). */
   function keptCardRule(bot: BotRecord, threadId: string, candidate: Candidate, classes: readonly StepUpClass[] = []): OwnerRule | undefined {
     const host = getHost();
     const answerer = host.approvalOwnerId(bot, threadId);
@@ -32,9 +34,9 @@ export function createKeptCardRule(getHost: () => Host) {
     if (classes.length && host.securityKeys.required(answerer, [...classes], answerer).length) return undefined;
     const source: string | null = host.botmailConfined.askedBy(threadId);
     const rules: OwnerRule[] = host.ownerApprovals.rulesOf(answerer, bot.id).filter((rule: OwnerRule) => rule.botId === bot.id);
-    if (source === null) return keptRuleFor(rules, candidate, false);
+    if (source === null) return keptRuleFor(rules, candidate, null);
     const asked = candidate.from === "unproven" ? candidate : saysAll(candidate) ? exactCandidate({ description: "", ...candidate }, null, source) : openCard(host, threadId, candidate.tool);
-    return keptRuleFor(rules, candidate, true, asked);
+    return keptRuleFor(rules, candidate, source, asked);
   }
 
   /** What the card of that kind still open there offers to keep. */

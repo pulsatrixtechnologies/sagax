@@ -436,6 +436,19 @@ export class PublishedPages {
 
   /** The pages one person may manage: theirs, or every page (`ownerId`
    * undefined: the owner of a one-person server). */
+  /** Account deletion: their pages (reading links with them) and their look. */
+  forgetPerson(ownerId: string): void {
+    const who = ownerId.trim().toLowerCase();
+    if (!who) return;
+    for (const page of this.list(who)) this.remove(page.id);
+    this.designs.forgetPerson(who);
+    const all = { ...this.looks() };
+    if (!(who in all)) return;
+    delete all[who];
+    writeFileAtomic(this.looksFile, JSON.stringify({ version: 1, looks: all }), { mode: 0o600 });
+    this.looksCache = all;
+  }
+
   list(ownerId: string | undefined): PageRecord[] {
     return this.snapshot()
       .filter((page) => ownerId === undefined || sameOwner(page.ownerId, ownerId))

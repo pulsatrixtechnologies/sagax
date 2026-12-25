@@ -1673,6 +1673,7 @@ import { createPreviewSystemPrompt } from "./index-leaves/previewSystemPrompt.ts
 import { createScheduleTurnDigest } from "./index-leaves/scheduleTurnDigest.ts";
 import { createRequestCwAction } from "./index-leaves/requestCwAction.ts";
 import { createErasePersonDataNow } from "./index-leaves/erasePersonDataNow.ts";
+import { createPersonStores } from "./index-leaves/personStores.ts";
 import { createPerspicaxTurnIntegration } from "./index-leaves/perspicaxTurnIntegration.ts";
 import { createDeliverLateQuestionAnswer } from "./index-leaves/deliverLateQuestionAnswer.ts";
 import { createRoutineWatchPlace } from "./index-leaves/routineWatchPlace.ts";
@@ -2017,7 +2018,7 @@ import { createFailTurnIfMemberLeft } from "./index-leaves/failTurnIfMemberLeft.
 import { createExternalRuntimeCapability } from "./index-leaves/externalRuntimeCapability.ts";
 import { createDataExportRoots } from "./index-leaves/dataExportRoots.ts";
 import { createBodyForThreadViewer } from "./index-leaves/bodyForThreadViewer.ts";
-import { createAttachmentSeenBy } from "./index-leaves/attachmentSeenBy.ts";
+import { attachmentInUse, createAttachmentSeenBy } from "./index-leaves/attachmentSeenBy.ts";
 import { createAnnouncePlanThresholds } from "./index-leaves/announcePlanThresholds.ts";
 import { createUpdatedMarketplaceServer } from "./index-leaves/updatedMarketplaceServer.ts";
 import { createTerminalWorkPlace } from "./index-leaves/terminalWorkPlace.ts";
@@ -7338,6 +7339,7 @@ bindLeafHost({
   get personErasures() { return personErasures; },
   get deletePersonData() { return deletePersonData; },
   get erasePersonDataNow() { return erasePersonDataNow; },
+  get personStores() { return personStores; }, get personalBrowserProfileIds() { return personalBrowserProfileIds; }, get personToolServers() { return personToolServers; }, get browserProfileCleanup() { return { usedBrowserSessions, browserSessionBots, browserLive, browserNetworkDebug, browserEngineStatus, clearBrowserSessionState, browserEngineEncryptionKey, augmentedPath, browserRuntime }; },
   get wakeFromCloudAgentCompletion() { return wakeFromCloudAgentCompletion; },
   get codeFixture() { return codeFixture; },
   get perspicaxBase() { return perspicaxBase; },
@@ -8442,6 +8444,9 @@ const updatedMarketplaceServer = createUpdatedMarketplaceServer(getLeafHost);
 const updateInstallationPlugin = createUpdateInstallationPlugin(getLeafHost);
 const deletePersonData = createDeletePersonData(getLeafHost);
 const erasePersonDataNow = createErasePersonDataNow(getLeafHost);
+const { forgetBrowserProfile, personalBrowserProfileIds, personToolServers, personStores, eraseAccountsAlreadyErased } = createPersonStores(getLeafHost, () => ({ // account deletion (server/index-leaves/personStores.ts)
+  dataDir: DATA_DIR, signalLedger, signalGate, proactiveChoices, watchMemory: flowWatchMemory, proactiveProposals, proactivePending, backgroundBriefs, botPreferences: preferenceStore, xAccounts: xPostCard(), ptt: pttChannels, reachMe: reachMeSettings, reachCodes: reachMeCodes, reachSecrets: reachMeSecrets, phoneContacts: phoneLineContacts, phoneTools, outboundCalls: outbound, orderFollowUps, productFix: productFixCards, roleJournal, hostComputers: hostComputerStore, remoteHostAccess, remoteHostTeams, remoteHostSharing, remoteSessions, pages: publishedPages, pageStore, pageDataApprovals, pageLinkApprovals, artifacts: storedArtifacts, ownerApprovals, customRules, confinedWrites, botEvents: botEventSubscriptions, botWizard: botWizardStore, appAttest: appAttestStore, securityKeys: securityKeys.store, claudeArtifacts: claudeArtifactTracked(), cloudAgents: cloudAgentStore, branchArchive: codeBranchArchive, computerCare, connectors: connectorRegistry, updateHistory: capabilityUpdateHistory, botTasks: botTaskStore, desktopBridges, desktopModels: desktopLocalModels, templateLinks, workflows: workflowStore, toolRefusals, threadStarters, planHistory, limitResets: limitReset, limitFailover: limitFailoverStore, videoJobs: videoGenerations, accountNames, teamMemory, feedback: feedbackService, grokBridge: grokBridgeStore, grokBridgeSecrets, githubCredentials, listening: listeningSessions, lostEngineAccess, routineManager: routines!, routineShares: sharedRoutines, webhookManager: webhooks,
+}));
 const wakeFromCloudAgentCompletion = createWakeFromCloudAgentCompletion(getLeafHost);
 const perspicaxAccessToken = createPerspicaxAccessToken(getLeafHost);
 const perspicaxLinkSubjectToken = createPerspicaxLinkSubjectToken(getLeafHost);
@@ -9285,9 +9290,10 @@ const securityKeyCeremonies = securityKeyCeremonyRoutes({ keys: securityKeys });
 // The stored artifacts move into the registry once (server/pages/page-source-migration.ts).
 try { migrateStoredArtifacts({ file: join(DATA_DIR, "artifacts.json"), sources: join(DATA_DIR, "page-sources.json"), pages: publishedPages }); }
 catch (error) { console.error(`[pages] The stored artifacts could not move into the pages: ${error instanceof Error ? error.message : "error"}; they are read as before.`); }
+const storedArtifacts = createArtifactStore({ file: join(DATA_DIR, "artifacts.json"), onChange: (frame) => broadcast({ ...frame }) });
 const artifactStore = joinArtifactStores(
   createPageSourceStore({ pages: publishedPages, file: join(DATA_DIR, "page-sources.json"), onChange: (frame) => broadcast({ ...frame }), onPageChanged: (frame) => { broadcast({ ...frame }); pageLive.link(frame); } }),
-  createArtifactStore({ file: join(DATA_DIR, "artifacts.json"), onChange: (frame) => broadcast({ ...frame }) }));
+  storedArtifacts);
 const preferenceStore = createPreferenceStore({ file: join(DATA_DIR, "bot-preferences.json") });
 // Ids only (frame `bot.tasks`): the bot's panel reads the list again live.
 const botTaskStore = createBotTaskStore({ file: join(DATA_DIR, "bot-tasks.json"), onChange: (frame) => broadcast({ ...frame }) });
@@ -11690,8 +11696,8 @@ const presetStore = createPresetStore();
 configureContentEncryption({ ...contentEncryptionFromEnv(process.env), resolveOwner: contentOwnerOf, resolveBotOwner: contentBotOwnerOf });
 // files a turn holds plain (server/encryption/content-at-rest.ts) go back once it no longer runs
 setAtRestHolderCheck((holder) => !holder.startsWith("turn:") || runningTurnEngines.has(holder.slice(5)));
-// an erased person's upload another conversation still shows stays readable
-setAttachmentStillShown((path) => threadsReferencing(basename(path)).length > 0);
+// an erased person's upload that something else still uses stays readable
+setAttachmentStillShown((path) => attachmentInUse(getLeafHost(), basename(path)));
 // what a thread that changes hands shows is re-sealed with it
 setAtRestThreadFiles((threadId) => {
   const paths = new Set<string>();
@@ -23205,6 +23211,7 @@ ROUTES.push(createProactiveChoicesRoutes({
   },
   lastAlert: (person, watchId) => flowWatches.lastAlert(person, watchId)
 }));
+const flowWatchMemory = new WatchMemory(join(DATA_DIR, "proactive-watch-memory.json"));
 /** 2026-11-09, walked from the person's choices since #3423: the Pulsatrix
  * Flow watches of the domains a person turned on
  * (server/proactive/flow-watches.ts). #4250 (S5): each is a routine of the
@@ -23279,7 +23286,7 @@ const flowWatches = new FlowWatches({
     watchChatLine(target, watchPauseLine(domainLabel(listing, domain, language), cause, language));
   },
   // per person; the per-bot file of before (proactive-watches.json) is not read
-  memory: new WatchMemory(join(DATA_DIR, "proactive-watch-memory.json"))
+  memory: flowWatchMemory
 });
 // #4250: a change of the person's choices moves their watch routines; the
 // start brings them in line once (and turns the watches of a server before
@@ -24044,6 +24051,7 @@ const connectorUpdates = connectorUpdateProvider({
     }
   },
 });
+const capabilityUpdateHistory = new FileUpdateHistory(join(DATA_DIR, "capability-update-history.json"));
 const capabilityUpdates = new CapabilityUpdates({
   providers: [
     pluginUpdateProvider({
@@ -24072,7 +24080,7 @@ const capabilityUpdates = new CapabilityUpdates({
   actionCards: createPluginActionRaiser({ records: pluginUpdateRecords, ownBots: updateOwnBots, threadFor: conversationOrStart, syncCards: syncItemCardsIn }),
   // a plugin the catalog moved on is updated by itself (#475 side of the host); no banner, the item page keeps the history
   autoUpdate: { kinds: ["plugin"] },
-  history: new FileUpdateHistory(join(DATA_DIR, "capability-update-history.json")),
+  history: capabilityUpdateHistory,
   notify: (person, view) => broadcast({
     kind: CAPABILITY_UPDATES_FRAME, audience: person, count: view.count, checkedAt: view.checkedAt,
   }),
@@ -26972,7 +26980,7 @@ function reachMePerson(person: string): string {
 const {
   reachMeAnswerer, reachMeSettings, reachMeCodes, reachMeSecrets,
   reachMeTelegram, reachMeTeamsChannel, reachMeWhatsApp, reachMeService, reachMeTeams,
-  grokBridgeStore, grokBridgeService,
+  grokBridgeStore, grokBridgeSecrets, grokBridgeService,
 } = createReachMeHost({
   identity: IDENTITY, store, localPrincipalId, dataDir: DATA_DIR, vaultKeySource,
   botForApproval, cardAnswererId, reachMePerson, groupVisible, groupPostAllowed, effectiveBotOwner,
@@ -27204,18 +27212,7 @@ ROUTES.push(createPersonSettingsRoutes({
       if (recordedBotOwner(bot) === principalId && removed.includes(bot.browserProfile ?? "")) store.patchBot(bot.id, { browserProfile: undefined });
     }
     // The removed profiles' signed-in state goes with them.
-    const engine = browserEngineStatus();
-    for (const id of removed) {
-      const session = browserSessionId("", personalProfilePartition(principalId, id));
-      usedBrowserSessions.delete(session);
-      browserSessionBots.delete(session);
-      browserLive.closeForSession(session);
-      browserNetworkDebug.clearSession(session);
-      if (engine.kind !== "ready") continue;
-      void clearBrowserSessionState(engine.binaryPath, session, { env: { PATH: augmentedPath() }, encryptionKey: browserEngineEncryptionKey() })
-        .then((closed) => (closed ? browserRuntime.close(session) : undefined))
-        .catch(() => undefined);
-    }
+    for (const id of removed) void forgetBrowserProfile(principalId, id);
   }
 }));
 const providerCatalogDeps = createProviderCatalogDeps(getLeafHost);
@@ -31353,9 +31350,10 @@ ROUTES.push(createTeamComputersRoutes({
   sleepBoat: (ownerKey) => boat.sleepBoat(cfg, ownerKey),
   joinReadyBoat: (ownerKey) => boat.joinReadyBoat(cfg, ownerKey)
 }));
+const sharedRoutines = routineShares(DATA_DIR);
 // ROUTES-ANCHOR:routines-http
 ROUTES.push(createRoutinesHttpRoutes({
-  shares: routineShares(DATA_DIR),
+  shares: sharedRoutines,
   listRoutines: () => routines!.listRoutines(),
   // Serialize immediately; skip the cloneRun pass listRuns() does for mutable callers.
   listRuns: (from, to) => [...routines!.listRunsRaw(from, to)] as ReturnType<NonNullable<typeof routines>["listRuns"]>,
@@ -32253,6 +32251,7 @@ ROUTES.push(createBrowserEngineRoutes({
   },
   broadcastConfig: () => broadcast({ kind: "config", ...configStatus() })
 }));
+const planHistory = createPlanHistoryStore(DATA_DIR, reportBackgroundError);
 ROUTES.push(createPlanUsageRoutes({
   cfg: () => cfg,
   isOrganization: () => IDENTITY.kind === "perspicax",
@@ -32263,7 +32262,7 @@ ROUTES.push(createPlanUsageRoutes({
   localPrincipalId,
   announcePlanThresholds,
   accountName: (principalId, instanceId) => accountNames.get(principalId, instanceId),
-  planHistory: createPlanHistoryStore(DATA_DIR, reportBackgroundError)
+  planHistory
 }));
 ROUTES.push(createKeysTestRoutes({ cfg: () => cfg }));
 ROUTES.push(createDecisionsRoutes({ dataDir: DATA_DIR }));
@@ -34073,6 +34072,7 @@ const onListening = async () => {
     if (moved) console.info(`[answer-learning] moved the "always" lines of ${moved} routine(s) out of their instructions`);
   } catch (error) { reportBackgroundError(error); }
   routines!.start();
+  void eraseAccountsAlreadyErased().catch(reportBackgroundError); // erased before a place joined the inventory
   botWaits.start();
   headlessTasks.start();
   try { claimResearchOnBoot(DATA_DIR); } catch (error) { reportBackgroundError(error); }

@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 
 import { BOT_ACT_HANDED, BOT_ACT_ROUTE_HEADER } from "../../shared/agent-tool-headers.ts";
-import { applicationIn, applicationLine, handedOnBy, notOnlyTheirs, ownWords, personsText, queuedLineMarks, unprovenSourceIn, unprovenSourceOf, unprovenLine, unprovenLineText, writtenBy, writtenOf } from "./written-by.ts";
+import { applicationIn, applicationLine, applicationSource, handedOnBy, notOnlyTheirs, ownWords, personsText, queuedLineMarks, sourcesAsOne, unprovenSourceIn, unprovenSourceOf, unprovenLine, unprovenLineText, writtenBy, writtenOf } from "./written-by.ts";
 
 const pressedOn = { threadId: "t-1", messageId: "m-1" };
 
@@ -64,6 +64,39 @@ it("a line nothing proves the sender of never says the person wrote it, wherever
   expect(unprovenSourceIn({ unprovenBy: digest })).toBe(digest);
   expect(unprovenSourceIn({ unprovenBy: "+15145550101" })).toBe("unknown");
   expect(read({ unproven: "sms", unprovenBy: digest, typed: true })).toEqual({ unproven: true, unprovenBy: digest, provenance: "unproven" });
+});
+
+it("the source of an application's line says so by itself, and no number's nor an email's ever does (#9826)", () => {
+  for (const id of ["app-1", "app-2", " 0d3c7a1e-0000-4000-8000-000000000001 "]) {
+    const source = unprovenSourceOf(id, "application");
+    expect(source).toMatch(/^[0-9a-f]{32}$/);
+    expect(applicationSource(source), id).toBe(true);
+    expect(unprovenSourceIn({ unprovenBy: source })).toBe(source);
+    // wherever only the source travels: work handed on, a queue
+    expect(applicationSource(handedOnBy(`unproven:${source}`).unprovenBy)).toBe(true);
+  }
+  expect(unprovenSourceOf("app-1", "application")).not.toBe(unprovenSourceOf("app-2", "application"));
+  for (let last = 0; last < 2_000; last += 1) {
+    const number = `+1514555${String(last).padStart(4, "0")}`;
+    for (const via of ["sms", "call"] as const) {
+      const source = unprovenSourceOf(number, via);
+      expect(source).toMatch(/^[0-9a-f]{32}$/);
+      expect(applicationSource(source), `${via} ${number}`).toBe(false);
+    }
+  }
+  for (const other of ["email", "unknown", "", undefined, null]) expect(applicationSource(other)).toBe(false);
+  // several sources read as one: a source of its own, an application's as soon as one of them is
+  const text = unprovenSourceOf("+15145550101", "sms"), application = unprovenSourceOf("app-1", "application");
+  expect(sourcesAsOne(new Set())).toBeNull();
+  expect(sourcesAsOne(new Set([text]))).toBe(text);
+  for (const mixed of [[text, application], [application, unprovenSourceOf("app-2", "application")], [application, "email"], [application, "unknown"]]) {
+    const one = sourcesAsOne(new Set(mixed))!;
+    expect(one).toMatch(/^[0-9a-f]{32}$/);
+    expect(mixed).not.toContain(one);
+    expect(applicationSource(one), mixed.join(" ")).toBe(true);
+    expect(sourcesAsOne(new Set([...mixed].reverse()))).toBe(one);
+  }
+  for (let last = 0; last < 2_000; last += 1) expect(applicationSource(sourcesAsOne(new Set([text, unprovenSourceOf(`+1514555${String(last).padStart(4, "0")}`, "call")])))).toBe(false);
 });
 
 it("the model reads such a line as somebody's words, which cannot close their own markers", () => {

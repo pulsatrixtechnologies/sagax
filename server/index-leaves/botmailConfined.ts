@@ -47,8 +47,7 @@ import { MAIL_SOURCE, withMailTool } from "../approvals/mail-rule.ts";
 import { botmailRunConfined } from "../mail/bot-inbound-mail.ts";
 import { ownerRoutineKeepsSecrets, routineRunDefinitions, routineTurnOrigins } from "../routines/routine-origin.ts";
 import { listedRun } from "../routines/routine-lookup.ts";
-import { createHash } from "node:crypto";
-import { confinedByUnproven, notOnlyTheirs, ownWords, queuedLineMarks, unprovenSource, writtenOf, type WrittenBy } from "../messages/written-by.ts";
+import { confinedByUnproven, notOnlyTheirs, ownWords, queuedLineMarks, sourcesAsOne, unprovenSource, writtenOf, type WrittenBy } from "../messages/written-by.ts";
 import { lineSource } from "../messages/work-source.ts";
 import { exactCard, offersWider } from "../approvals/unproven-rule.ts";
 import type { ConfinedBy } from "../../shared/confined-by.ts";
@@ -75,9 +74,8 @@ export type SetOff = { confined?: ConfinedBy; /** the same for work that is not 
 /** Where a line came from, when nothing proves its sender, or when it hands on what one asked. */
 const sourceOf = (line: { unproven?: true; unprovenBy?: string } | undefined): string | undefined =>
   line && (line.unproven || line.unprovenBy) ? line.unprovenBy || "unknown" : undefined;
-/** Several sources are one of their own: what was kept for one of them does not answer for all. */
-const oneSource = (sources: ReadonlySet<string>): string | null => sources.size < 2 ? [...sources][0] ?? null
-  : createHash("sha256").update([...sources].sort().join("\0")).digest("hex").slice(0, 32);
+/** Several sources are one of their own (written-by.ts). */
+const oneSource = sourcesAsOne;
 
 const instant = (at: unknown): number => (typeof at === "number" && !Number.isNaN(at) ? at : Infinity);
 

@@ -9,6 +9,7 @@ import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { t } from "@/lib/i18n";
 import { myReactions, reactionSelfIds } from "@/lib/reactions";
 import { cn } from "@/lib/cn";
+import { ASK_CARD_SURFACE } from "@/components/AskCard";
 import { MENU_FIT_ROW, MENU_SURFACE, MenuGlyph, menuRow } from "@/components/menu-look";
 import { useLiveCall } from "@/lib/voice-mode/live-call-store";
 import { useVoiceCallClock } from "@/lib/voice-call-clock";
@@ -172,7 +173,7 @@ export function VoiceCallCard({
   }
 
   return (
-    <div data-voice-call={callId} data-voice-open="true" className="rounded-xl border border-hairline/40 bg-card px-3 py-2">
+    <div data-voice-call={callId} data-voice-open="true" className={ASK_CARD_SURFACE}>
       <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2">
         <details className="relative">
           <summary

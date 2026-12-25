@@ -22,6 +22,7 @@ import { activeLocale, t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { api, ApiError, type Message } from "@/state/store";
 import { CallConversationCopy } from "./CallConversationCopy";
+import { ASK_CARD_SURFACE, ASK_CHIP_IDLE, ASK_CHIP_WRAP, ASK_PRIMARY_BUTTON } from "./AskCard";
 import { useConfirm } from "./ConfirmProvider";
 import type { OutboundCallResult, OutboundCard as OutboundCardData } from "../../shared/wire";
 import {
@@ -276,14 +277,14 @@ export function OutboundCard({ message, transcriptOpen = false }: { message: Mes
       data-outbound-status={status}
       data-outbound-phase={card.phase ?? (live ? "dialing" : undefined)}
       aria-label={conversation && (live || ended) ? t("outbound.call.title") : title}
-      className="my-2 w-full max-w-[560px] overflow-hidden rounded-xl border border-hairline/40 bg-panel shadow-sm"
+      className={ASK_CARD_SURFACE}
     >
-      <header className="flex items-center gap-2 border-b border-hairline/30 bg-raised/30 px-3 py-2 text-[12px] text-ink-secondary">
-        <Icon size={14} aria-hidden="true" />
-        <span className="min-w-0 flex-1 truncate">{headerLabel}</span>
-        <span className="truncate">{card.botName}</span>
+      <header className="flex items-start gap-2 text-[13.5px] leading-[18px]">
+        <Icon size={15} aria-hidden="true" className="mt-px shrink-0 text-accent-text" />
+        <span className="min-w-0 flex-1 break-words font-semibold text-accent-text">{headerLabel}</span>
+        <span title={card.botName} className="max-w-[40%] truncate text-[11.5px] text-ink-tertiary">{card.botName}</span>
       </header>
-      <div className="space-y-2 px-3 py-3 text-[13px] text-ink">
+      <div className="mt-2 space-y-2 text-[13px] text-ink">
         <p className="font-medium">{title}</p>
         {conversation && !card.callRefusal && <ConversationCallBody card={card} status={status} />}
         {conversation && status === "pending" && (
@@ -318,10 +319,7 @@ export function OutboundCard({ message, transcriptOpen = false }: { message: Mes
             {(card.items?.length ?? 0) > 0 && (
               <ul className="space-y-0.5 text-[12.5px]">
                 {card.items!.map((item, index) => (
-                  <li key={`${item.name}-${index}`} className="flex gap-2">
-                    <span className="min-w-0 flex-1 truncate">{(item.quantity ?? 1) > 1 ? `${item.quantity} × ` : ""}{item.name}</span>
-                    {item.price && <span className="text-ink-secondary">{formatMoney(item.price, card.currency)}</span>}
-                  </li>
+                  <PurchaseItem key={`${item.name}-${index}`} item={item} unit={pricesAreUnit(card)} currency={card.currency} />
                 ))}
               </ul>
             )}
@@ -349,18 +347,18 @@ export function OutboundCard({ message, transcriptOpen = false }: { message: Mes
         {status === "pending" && (
           <div className="flex flex-wrap gap-2 pt-1">
             <button type="button" data-outbound-yes disabled={busy !== null || (card.kind === "call" && !confirmed)} onClick={() => void answer("yes")}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[12.5px] font-medium text-accent-ink disabled:opacity-40">
+              className={ASK_PRIMARY_BUTTON}>
               {busy === "yes" && <Loader2 size={13} className="animate-spin" />}
               {card.kind === "call" ? t("outbound.call.allow") : t("outbound.purchase.allow")}
             </button>
             <button type="button" data-outbound-always disabled={busy !== null || (card.kind === "call" && !confirmed)} onClick={() => void answer("always")}
               title={card.kind === "call" ? t("outbound.call.alwaysHint") : t("outbound.purchase.alwaysHint", { merchant: card.merchant ?? "" })}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-hairline/60 px-3 py-1.5 text-[12.5px] text-ink disabled:opacity-40">
+              className={cn(ASK_CHIP_WRAP, ASK_CHIP_IDLE)}>
               {busy === "always" && <Loader2 size={13} className="animate-spin" />}
               {card.kind === "call" ? t("outbound.call.always") : t("outbound.purchase.always", { merchant: card.merchant ?? "" })}
             </button>
             <button type="button" data-outbound-no disabled={busy !== null} onClick={() => void answer("no")}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-hairline/60 px-3 py-1.5 text-[12.5px] text-ink disabled:opacity-40">
+              className={cn(ASK_CHIP_WRAP, ASK_CHIP_IDLE)}>
               {busy === "no" && <Loader2 size={13} className="animate-spin" />}
               {card.kind === "call" ? (conversation ? t("outbound.call.cancel") : t("outbound.call.deny")) : t("outbound.purchase.deny")}
             </button>
@@ -368,6 +366,31 @@ export function OutboundCard({ message, transcriptOpen = false }: { message: Mes
         )}
       </div>
     </article>
+  );
+}
+
+/** Whether the items' prices are for one unit. A shop's page shows either; the
+ * lines multiplied may never add up to more than what is paid. */
+export function pricesAreUnit(card: Pick<OutboundCardData, "items" | "amount">): boolean {
+  const cents = (value: string | undefined) => Math.round(Number(value ?? 0) * 100);
+  const sum = (card.items ?? []).reduce((total, item) => total + cents(item.price) * (item.quantity ?? 1), 0);
+  return sum <= cents(card.amount);
+}
+
+/** One line of a purchase: its name on up to two lines and what that line
+ * costs. Several of one item say their unit price under the name, beside the
+ * quantity it multiplies (#10174). */
+function PurchaseItem({ item, unit, currency }: { item: NonNullable<OutboundCardData["items"]>[number]; unit: boolean; currency: string | undefined }) {
+  const quantity = item.quantity ?? 1;
+  const total = item.price && unit ? (Number(item.price) * quantity).toFixed(2) : item.price;
+  return (
+    <li className="flex gap-2">
+      <span className="min-w-0 flex-1">
+        <span title={item.name} className="line-clamp-2 break-words">{item.name}</span>
+        {quantity > 1 && <span data-outbound-quantity className="block text-[12px] text-ink-secondary">{item.price && unit ? `${quantity} × ${formatMoney(item.price, currency)}` : `× ${quantity}`}</span>}
+      </span>
+      {total && <span data-outbound-line-total className="shrink-0 text-ink-secondary">{formatMoney(total, currency)}</span>}
+    </li>
   );
 }
 
@@ -493,16 +516,16 @@ function ConversationCallCard({ card, live, status, error, onError, transcriptOp
       data-outbound-phase={card.phase ?? (live ? "dialing" : undefined)}
       data-outbound-open={open ? "open" : "folded"}
       aria-label={t("outbound.call.title")}
-      className="my-2 w-full max-w-[560px] overflow-hidden rounded-xl border border-hairline/40 bg-panel shadow-sm"
+      className={cn(ASK_CARD_SURFACE, "px-1.5 py-1")}
     >
-      <header className="flex items-center gap-1 px-2 py-2">
+      <header className="flex items-center gap-1 px-1 py-1">
         <button type="button" data-outbound-card-toggle aria-expanded={open} onClick={() => setOpen((value) => !value)}
           className="flex min-w-0 flex-1 items-center gap-2.5 rounded-lg px-1 py-0.5 text-start hover:bg-ink/[0.04]">
           <span aria-hidden="true" className={cn("inline-flex size-8 shrink-0 items-center justify-center rounded-full", ended ? "bg-inset text-ink-secondary" : "bg-accent/12 text-accent")}>
             {status === "denied" ? <PhoneOff size={16} /> : <PhoneCall size={16} />}
           </span>
           <span className="min-w-0 flex-1">
-            <span data-outbound-title className="block truncate text-[13px] font-medium leading-5 text-ink">{title}</span>
+            <span data-outbound-title title={title} className="line-clamp-2 break-words text-[13px] font-medium leading-5 text-ink">{title}</span>
             <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1 text-[12px] leading-4 text-ink-secondary">
               {live && (
                 <span data-outbound-phase-chip className="shrink-0 rounded-full bg-accent/12 px-2 py-px text-[11.5px] font-medium text-accent">
@@ -569,13 +592,13 @@ function ConversationCallCard({ card, live, status, error, onError, transcriptOp
             <footer className="flex flex-wrap justify-end gap-2 border-t border-hairline/30 px-3 py-2.5">
               {(canTakeOver || (transferring && takeOver?.state !== "answered")) && (
                 <button type="button" data-outbound-takeover disabled={transferring || hanging} onClick={() => void takeOverCall()}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-hairline/60 px-3 py-1.5 text-[12.5px] font-medium text-ink hover:bg-ink/[0.04] disabled:opacity-60">
+                  className={cn(ASK_CHIP_WRAP, ASK_CHIP_IDLE)}>
                   {transferring ? <Loader2 size={13} className="animate-spin" /> : <PhoneForwarded size={13} aria-hidden="true" />}
                   {transferring ? t("outbound.call.takeOver.transferring") : t("outbound.call.takeOver.action")}
                 </button>
               )}
               <button type="button" data-outbound-hangup disabled={hanging} onClick={() => void hangUp()}
-                className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-[12.5px] font-medium text-accent-ink disabled:opacity-40">
+                className={ASK_PRIMARY_BUTTON}>
                 {hanging ? <Loader2 size={13} className="animate-spin" /> : <PhoneOff size={13} aria-hidden="true" />}
                 {t("outbound.call.endCall")}
               </button>
@@ -862,7 +885,7 @@ export function OrderTrackingView({ tracking }: { tracking: OrderTracking }) {
     <section data-order-tracking={tracking.step} aria-label={t("outbound.tracking.title")} className="space-y-2 rounded-lg bg-raised/40 px-2.5 py-2">
       <div className="flex items-center gap-1.5 text-[12px] font-medium text-ink">
         {problem ? <TriangleAlert size={13} aria-hidden="true" className="text-warning" /> : <Truck size={13} aria-hidden="true" className="text-ink-secondary" />}
-        <span className={cn("min-w-0 flex-1 truncate", problem && "text-warning")}>{t(STEP_KEY[tracking.step])}</span>
+        <span className={cn("min-w-0 flex-1 break-words", problem && "text-warning")}>{t(STEP_KEY[tracking.step])}</span>
         {tracking.eta && tracking.step !== "delivered" && <span className="shrink-0 text-ink-secondary">{t("outbound.tracking.eta", { date: formatDay(tracking.eta) })}</span>}
       </div>
       <ol className="grid grid-cols-4 gap-1" aria-label={t("outbound.tracking.progress")}>
@@ -871,7 +894,7 @@ export function OrderTrackingView({ tracking }: { tracking: OrderTracking }) {
           return (
             <li key={step} aria-current={!problem && index === at ? "step" : undefined} className="min-w-0">
               <span aria-hidden="true" className={cn("block h-1 rounded-full", reached ? "bg-success" : "bg-ink/10")} />
-              <span className={cn("mt-1 block truncate text-[11px]", reached ? "text-ink" : "text-ink-tertiary")}>{t(STEP_KEY[step])}</span>
+              <span className={cn("mt-1 block text-[11px] leading-[14px] [overflow-wrap:normal] [word-break:normal]", reached ? "text-ink" : "text-ink-tertiary")}>{t(STEP_KEY[step])}</span>
             </li>
           );
         })}

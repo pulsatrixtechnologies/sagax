@@ -237,6 +237,7 @@ export function AttachmentThumbnail({
   className,
   eager = false,
   explainRefusal = false,
+  onRatio,
 }: {
   image: PreviewImage;
   onPreview: () => void;
@@ -244,6 +245,8 @@ export function AttachmentThumbnail({
   eager?: boolean;
   /** A message image: when it fails, ask why (messageImageOutsideWorkspace). */
   explainRefusal?: boolean;
+  /** The picture's own shape, width over height, once it is known. */
+  onRatio?: (ratio: number) => void;
 }) {
   // Every caller keys this component by src. Resetting in an effect races a
   // cached/blob image's onLoad: it can become ready before the effect runs,
@@ -346,7 +349,10 @@ export function AttachmentThumbnail({
             fetchPriority={eager ? "high" : undefined}
             onLoad={(event) => {
               const { naturalWidth, naturalHeight } = event.currentTarget;
-              if (naturalWidth > 0 && naturalHeight > 0) setRatio(naturalWidth / naturalHeight);
+              if (naturalWidth > 0 && naturalHeight > 0) {
+                setRatio(naturalWidth / naturalHeight);
+                onRatio?.(naturalWidth / naturalHeight);
+              }
               setState("ready");
             }}
             onError={() => {

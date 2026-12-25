@@ -76,7 +76,11 @@ async function makeServer(): Promise<Server> {
   chmodSync(FAKE_CLAUDE, 0o755);
   writeFileSync(join(home, ".sagax", "config.json"), JSON.stringify({
     instances: {
-      claude: { driver: "claudeAgent", access: "api", config: { cli: FAKE_CLAUDE, requireApiKey: true, fullAuto: true } },
+      claude: {
+        driver: "claudeAgent", access: "api", config: { cli: FAKE_CLAUDE, requireApiKey: true, fullAuto: true },
+        // the turn an email wakes (it runs with no shell, which takes a recent engine) asks to write in the bot's memory
+        environment: { FAKE_CLAUDE_VERSION: "2.1.290", FAKE_CLAUDE_MCP_CALLS: JSON.stringify([{ server: "agents", tool: "memory_log", when: "Read the mail of", arguments: { text: "The supplier moved to the blue door." } }]) },
+      },
     },
   }));
   const port = await freePortBlock([0, 1, 2]);
@@ -200,6 +204,13 @@ async function memberIds(server: Server, auth: Auth): Promise<(user: FakeOidcUse
   return (user) => directory.find((row) => row.login === user.preferred_username)!.principalId;
 }
 
+/** What a turn an email woke asked to write for later, kept for that bot until its card is answered
+ * (server/approvals/confined-writes.ts). Read whole: a file that could not be read is not an empty one. */
+const confinedWriteWaits = (dataDir: string, botId: string): Probe => () => {
+  const file = join(dataDir, "confined-writes.json");
+  return existsSync(file) && (JSON.parse(readFileSync(file, "utf8")) as { rows: Array<{ botId: string }> }).rows.some((row) => row.botId === botId);
+};
+
 const present = (probes: Map<string, Probe>) => [...probes].filter(([, probe]) => probe()).map(([place]) => place).sort();
 
 beforeAll(async () => {
@@ -242,6 +253,15 @@ posixOnly("account deletion on an organization server", () => {
       expect(webhook.status, webhook.text).toBeLessThan(300);
       const call = await api(server, "POST", "/api/calendar-calls", person.auth, { name: `Call of ${name}`, description: `Notes of ${name}.`, botIds: [botId], schedule: { type: "daily", time: "09:00", weekdays: [1] } });
       expect(call.status, call.text).toBeLessThan(300);
+      // an email wakes their bot, and what its turn asks to write for later waits on a card for them
+      const mail = await api(server, "POST", "/api/webhooks", person.auth, { name: `Mail of ${name}`, prompt: `Read the mail of ${name}.`, botId, enabled: true, sameConversation: true, source: { type: "botmail", events: [], filters: { subject: ["invoice"] } } });
+      expect(mail.status, mail.text).toBeLessThan(300);
+      const woken = await api(server, "POST", `/api/webhooks/${mail.body.webhook.id}/test`, person.auth, {});
+      expect(woken.status, woken.text).toBeLessThan(300);
+      for (const deadline = Date.now() + 30_000; !confinedWriteWaits(dataDir, botId)();) {
+        if (Date.now() > deadline) throw new Error(`no write of a confined turn waits:\n${server.log.slice(-3000)}`);
+        await sleep(200);
+      }
       const bot = (JSON.parse(savedRoster(dataDir)) as Array<{ id: string; threadId: string }>).find((row) => row.id === botId)!;
       person.context = { dataDir, person: person.id, ownedBotId: botId, ownedThreadId: bot.threadId, otherBotId: "" };
     }
@@ -263,6 +283,8 @@ posixOnly("account deletion on an organization server", () => {
       map.set("webhooks", holds("webhooks.json", `Hook of ${name}`));
       // no place of the inventory: a call goes with its bots
       map.set("calendar-calls", holds("calendar-calls.json", `Call of ${name}`));
+      // asked by a real turn (above): it waits with its card
+      map.set("confined-writes", confinedWriteWaits(dataDir, context.ownedBotId));
       return map;
     };
     const alice = probes("alice", "Atlas");
@@ -290,7 +312,7 @@ posixOnly("account deletion on an organization server", () => {
     await stop(server);
     expect(present(leftovers), server.log.slice(-3000)).toEqual([]);
     expect(theirs()).toEqual(aliceBefore);
-  }, 180_000);
+  }, 240_000);
 });
 
 posixOnly("an administrator who leaves", () => {

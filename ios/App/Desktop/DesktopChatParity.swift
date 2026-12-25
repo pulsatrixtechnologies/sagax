@@ -71,16 +71,6 @@ enum DesktopChatParity {
     /// The find bar draws as focused without taking the keyboard.
     static var findLooksFocused: Bool { screen == .chatFind }
 
-    /// The composer's open policy menu on its surface.
-    static var openMenu: DesktopComposerMenu? {
-        switch screen {
-        // the desktop's composer has no approval control any more: the
-        // approval-mode and model-picker surfaces are the + menu (2026-11-03)
-        case .chatApprovalMode: .plus
-        default: nil
-        }
-    }
-
     static let markdown = """
     Voici le tableau de remplacement demandé, avec un exemple de code :
 

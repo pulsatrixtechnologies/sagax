@@ -80,7 +80,6 @@ extension ChatView {
         sendingMessage = true
         attachmentError = nil
         power.commandMenuForced = false
-        showingPlus = false
         // A page open over this bot's conversation: the message is about it
         // (`dataContext.page`, shared/data-context.ts withPageContext).
         let pageAtSend = PageViewRules.pageContext(
@@ -196,7 +195,7 @@ extension ChatView {
                         axis: .vertical
                     )
                         .lineLimit(1...5)
-                        .font(Theme.isDuet ? Theme.font(16.5) : Theme.Font.body)
+                        .font(Theme.isDuet ? Theme.font(16.5) : Theme.font(Theme.Font.bodySize * ChatTextScale.of(typeSize, most: 1.8)))
                         .foregroundStyle(Theme.textPrimary)
                         .padding(.leading, Theme.isDuet ? 0 : 4)
                         .padding(.top, Theme.isDuet ? 14.5 : 12.35)
@@ -290,7 +289,7 @@ extension ChatView {
         }
         .task(id: composerModelTaskKey) { await loadComposerModelLabel() }
         .background { composerEscape }
-        .sheet(isPresented: $customizingComposer) { composerLayoutEditor }
+        .themedSheet(isPresented: $customizingComposer) { composerLayoutEditor }
     }
 
     private var trailingVoice: Bool {
@@ -327,7 +326,9 @@ extension ChatView {
             case "plus":
                 composerPlusButton
                     .padding(.leading, Theme.isDuet ? 4 : 6)
-                    .contextMenu { customizeComposerButton }
+            case "model":
+                // centred in Duet's taller row
+                composerModelButton.frame(height: composerRow)
             case "voice":
                 if !canSend, !call.isOnCall(current), !voiceNote.isActive, !trailingVoice {
                     composerVoiceSendButton
@@ -393,26 +394,44 @@ extension ChatView {
         composerModelLabel = label
     }
 
-    /// The + at the capsule's leading end: a plain glyph, a filled disc
-    /// with an x while the menu is open.
+    /// The + at the capsule's leading end: a plain glyph that opens the
+    /// system's menu. Duet's opens the layout's own card (`duetPlusSheet`).
     var composerPlusButton: some View {
-        Button {
-            dictation.stop()
-            composerFocused = false
-            if !showingPlus { duetPlusMore = false }
-            withAnimation(.snappy(duration: 0.28)) { showingPlus.toggle() }
-        } label: {
-            Image(systemName: "plus")
-                .font(.system(size: Theme.isDuet ? 20 : 18, weight: Theme.isDuet ? .regular : .medium))
-                .foregroundStyle(showingPlus && !Theme.isDuet ? Theme.primaryInk : Theme.textPrimary)
-                .rotationEffect(.degrees(showingPlus ? 45 : 0))
-                .frame(width: 32, height: 32)
-                .background(Circle().fill(showingPlus && !Theme.isDuet ? Theme.primaryFill : Color.clear))
-                .frame(width: Theme.isDuet ? 44 : 36, height: composerRow)
-                .contentShape(Rectangle())
+        Group {
+            if Theme.isDuet {
+                duetPlusButton
+            } else {
+                Menu {
+                    plusActionList
+                } label: {
+                    Image(systemName: "plus")
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundStyle(Theme.textPrimary)
+                        .frame(width: 32, height: 32)
+                        .frame(width: 36, height: Theme.Metric.glassLarge)
+                        .contentShape(Rectangle())
+                }
+                // top to bottom as listed: the attachments first, as before
+                .menuOrder(.fixed)
+            }
         }
         .buttonStyle(.plain)
         .disabled(preparingAttachments || sendingMessage)
+        .simultaneousGesture(TapGesture().onEnded {
+            dictation.stop()
+            refreshPasteAvailability()
+            Task { await loadPromptPins() }
+        })
+        .task(id: threadId) {
+            refreshPasteAvailability()
+            await loadPromptPins()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.didBecomeActiveNotification)) { _ in
+            refreshPasteAvailability()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIPasteboard.changedNotification)) { _ in
+            refreshPasteAvailability()
+        }
         .accessibilityLabel(showingPlus ? "Close" : "More")
         .accessibilityIdentifier("composer-plus")
     }
@@ -439,7 +458,6 @@ extension ChatView {
         }
         dictation.stop()
         composerFocused = false
-        showingPlus = false
         voiceNote.start(mode: mode)
     }
 

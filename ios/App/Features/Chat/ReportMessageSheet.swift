@@ -49,7 +49,7 @@ struct ReportMessageSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            ThemedForm(ink: false) {
                 Section {
                     Text("Tell Pulsatrix if this AI-generated reply from \(botName) is harmful, offensive or wrong. The report is an email you send from your mail app, with only what you choose below.")
                         .font(.system(size: 14))

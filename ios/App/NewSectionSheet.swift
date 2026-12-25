@@ -180,7 +180,7 @@ struct NewSectionSheet: View {
             if bots.count > maximumBotsPerSection {
                 Text(
                     selection.selectedIDs.count == maximumBotsPerSection
-                        ? "100 selected. That’s the section limit."
+                        ? String(localized: "100 selected. That’s the section limit.")
                         : "Choose up to 100 bots for one section."
                 )
                 .font(.system(size: 12, weight: .medium))
@@ -218,14 +218,14 @@ struct NewSectionSheet: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: 52)
                 }
-                .buttonStyle(.borderedProminent)
+                .buttonStyle(.themedProminent)
                 .buttonBorderShape(.capsule)
                 .disabled(selection.selectedIDs.isEmpty)
             }
             .padding(.horizontal, 16)
             .padding(.top, 10)
             .padding(.bottom, 6)
-            .background(.ultraThinMaterial)
+            .background(Theme.chrome)
         }
     }
 
@@ -328,7 +328,7 @@ struct NewSectionSheet: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(bot.name), \(botContext(bot))")
-        .accessibilityValue(selected ? "Selected, number \(order ?? 1)" : "Not selected")
+        .accessibilityValue(selected ? String(localized: "Selected, number \(order ?? 1)") : String(localized: "Not selected"))
         .accessibilityHint(selected ? "Double tap to remove this bot" : "Double tap to add this bot")
         .accessibilityAddTraits(selected ? .isSelected : [])
         .animation(reduceMotion ? nil : .snappy(duration: 0.18), value: selected)
@@ -533,13 +533,13 @@ struct NewSectionSheet: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 52)
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.themedProminent)
             .buttonBorderShape(.capsule)
             .disabled(!canSave)
             .padding(.horizontal, 16)
             .padding(.top, 10)
             .padding(.bottom, 6)
-            .background(.ultraThinMaterial)
+            .background(Theme.chrome)
         }
         .onAppear { nameFocused = true }
     }
@@ -598,7 +598,7 @@ struct NewSectionSheet: View {
             saving = false
             guard result != nil else {
                 let message = session.actionError
-                    ?? "The section could not be saved. Your bot selection is still here."
+                    ?? String(localized: "The section could not be saved. Your bot selection is still here.")
                 session.actionError = nil
                 saveError = message
                 return
@@ -640,7 +640,7 @@ struct NewSectionSheet: View {
     private func botContext(_ bot: Bot) -> String {
         var parts: [String] = []
         if bot.chiefOfStaff == true {
-            parts.append("Chief")
+            parts.append(String(localized: "Chief"))
         } else if bot.pinned == true {
             parts.append("Pinned")
         }

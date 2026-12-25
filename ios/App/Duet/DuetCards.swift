@@ -578,6 +578,14 @@ struct DuetChoiceCard: View {
 
 // MARK: - The empty conversation
 
+extension ChatView {
+    /// Duet's own greeting is what stands in a bot's empty conversation the
+    /// person can write in; the other layouts draw `EmptyConversationView`.
+    var duetGreetsFirst: Bool {
+        Theme.isDuet && desktopChat == nil && current.isBot && session.account?.canWrite(in: threadId) != false
+    }
+}
+
 /// Nothing was said yet: the bot speaks first, says who it is and offers a
 /// way to begin. A tap on a line sends it.
 struct DuetGreeting: View {

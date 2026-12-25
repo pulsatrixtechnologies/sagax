@@ -176,7 +176,7 @@ struct ComputerChooser: View {
         .contextMenu {
             if let attached = item.hostAttached, let hostId = RemoteBotHostsLogic.parsePlaceKey(item.key) {
                 if attached {
-                    Button(String(localized: "Remove")) { onDetachHost?(hostId) }
+                    Button(String(localized: "Remove"), role: .destructive) { onDetachHost?(hostId) }
                 } else {
                     Button(String(localized: "Add to this bot")) { onAttachHost?(hostId) }
                 }

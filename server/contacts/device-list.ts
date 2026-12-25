@@ -44,6 +44,7 @@ export const knownDevicesSchema = z.object({
   devices: z.array(z.object({ id: keyId, order: at, since: at, fresh: z.literal(true).optional(), from: keyId.optional(), out: out.optional() })),
   sheets: z.array(z.object({ id: keyId, order: at, since: at, by: z.array(keyId).optional(), backed: z.literal(true).optional(), usedAt: at.optional(), replaced: z.object({ at, by: z.array(keyId) }).optional(), out: out.optional() })),
   removed: z.array(keyId),
+  lines: z.array(z.object({ id: keyId, from: keyId })).optional(),
   confirmedAt: at,
   disputed: deviceDisputeSchema.optional(),
 });

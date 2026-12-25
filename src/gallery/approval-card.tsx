@@ -1,6 +1,6 @@
 /** Isolated gallery for headless screenshots of the composer's approval
  * card. Not shipped in the app.
- * ?lang=<code>&skin=<id>&card=command|send|candidate
+ * ?lang=<code>&skin=<id>&card=command|send|candidate|confined-memory|confined-service
  * Every answer is recorded in window.__decisions (and every rule save in
  * window.__rules) so a headless run can check what one click sent. */
 import { StrictMode } from "react";
@@ -130,6 +130,17 @@ cards["artifact-data"] = {
     allowKey: "ArtifactData",
   } as unknown as NonNullable<Message["card"]>,
 };
+
+// card=confined-memory|confined-service: what a turn from an email wants to
+// write or install, as server/approvals/confined-writes.ts draws it
+const confined = (kind: string, tool: string, subtitle: string, input: Record<string, unknown>) => ({
+  tool,
+  card: { requestId: `req-${kind}`, tool, title: "Ton oui est nécessaire", subtitle, toolInput: JSON.stringify(input), options: ["Allow", "Deny"], confinedRequest: { kind }, noHold: true,
+    ownerRule: { tool: `confined:${tool}`, scope: { call: "x" }, description: "Cette demande exacte seulement, venue pendant le traitement d'un courriel" } } as unknown as NonNullable<Message["card"]>,
+});
+const FROM_MAIL = "Pendant le traitement d'un courriel ou d'un message téléphonique reçu, Ottoline demande";
+cards["confined-memory"] = confined("memory", "memory_update", `${FROM_MAIL} d'écrire ceci dans sa mémoire : « Les colis vont à la porte bleue. »`, { action: "append", text: "Les colis vont à la porte bleue." });
+cards["confined-service"] = confined("service", "add_mcp_server", `${FROM_MAIL} d'installer un service pour tes bots : « parcel-desk · https://parcels.example.test »`, { name: "parcel-desk", address: "https://parcels.example.test", operations: ["GET /parcels"] });
 
 // card=candidate: the command card without an owner rule, whose Always allow
 // saves the server's proposed custom rule in one click

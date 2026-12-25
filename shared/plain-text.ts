@@ -145,7 +145,8 @@ function linedTables(text: string): string {
   return out.join("\n");
 }
 
-const INLINE_SEPARATOR = /\|(?:[ \t]*:?-{3,}:?[ \t]*\|)+/g;
+/** One cell of it: three dashes, or fewer beside an alignment colon (`:-:`). */
+const INLINE_SEPARATOR = /\|(?:[ \t]*(?::?-{3,}:?|:-{1,2}:?|-{1,2}:)[ \t]*\|)+/g;
 
 /** A table already flattened onto one line (`| a | b | | --- | --- | | x |
  * y |`), as an older server or a clipped body sends it: the separator says
@@ -156,7 +157,7 @@ function flattenedTables(text: string): string {
     INLINE_SEPARATOR.lastIndex = 0;
     let replaced = false;
     for (let match = INLINE_SEPARATOR.exec(out); match; match = INLINE_SEPARATOR.exec(out)) {
-      const columns = match[0].match(/-{3,}/g)!.length;
+      const columns = match[0].match(/\|/g)!.length - 1;
       const before = out.slice(0, match.index);
       const header = before.match(new RegExp(`\\|(?:[^|\\n]*\\|){${columns}}[ \\t]*$`));
       let end = match.index + match[0].length;

@@ -123,7 +123,7 @@ struct TailscaleConnectPage: View {
     @StateObject private var model = TailscaleConnectModel()
 
     var body: some View {
-        List {
+        ThemedList(ink: false) {
             if model.loading && model.view == nil {
                 Section {
                     HStack {

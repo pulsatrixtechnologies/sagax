@@ -2,6 +2,7 @@ import { allowsTool } from "../../shared/tool-scope.ts";
 import { newId, type ProviderAdapter, type ProviderInstance, type RuntimeEvent, type SendTurnInput, type TurnStartResult } from "../contracts.ts";
 import { createChatToolApproval } from "../drivers/chat-tool-approval.ts";
 import { retriedTurnEvent, type RetriedTurn } from "./retried-turn.ts";
+import { tellCallArguments } from "../harness/call-arguments.ts";
 import type { Message } from "../store.ts";
 import type { LocalComputerSpec } from "./computer-client.ts";
 import { requestKey } from "./key.ts";
@@ -94,6 +95,7 @@ export class SavedStepsDispatch {
       signal: run.controller.signal,
       open: (ask) => {
         asked.add(ask.id);
+        tellCallArguments(threadId, ask.id, ask.args);
         // judged in index.ts request.opened; full-access: engine-bridge
         this.emit(run, {
           type: "request.opened", requestType: "permission", requestId: ask.id, tool: ask.tool, summary: ask.summary,

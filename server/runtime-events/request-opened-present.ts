@@ -55,7 +55,7 @@ import {
 /** The answer half of request.opened: an automatic answer, a hold, or the card the person sees. */
 export function presentRequestOpened(event: any, ctx: any, host: any, s: any): void {
   const { bot, pushMessage, routineRun } = ctx;
-  const { adminApproval, adminReason, asker, cardAnswerer, command, customCall, customDecision, customNotice, customReview, destinationAnswerer, effectiveApprovalMode, emailDraftRequest, foreignDestination, gateAllowKey, gateGrantBlocked, grantsOffered, guestDriven, ownSandboxCall, owner, ownerCall, ownerOriginRefused, alwaysHolds, ownerRuleCandidate, ownerRuleFolderCandidate, ownerStepUp, permission, safetyEffect, safetyWho, serverCommandHolder, strictCard, toolAllowKey, unattended, verdict } = s;
+  const { adminApproval, adminReason, asker, cardAnswerer, command, customCall, customDecision, customNotice, customReview, destinationAnswerer, effectiveApprovalMode, emailDraftRequest, foreignDestination, gateAllowKey, gateGrantBlocked, grantsOffered, guestDriven, ownSandboxCall, owner, ownerCall, ownerOriginRefused, alwaysHolds, ownerRuleCandidate, ownerRuleFolderCandidate, ownerRuleToolCandidate, ownerStepUp, permission, safetyEffect, safetyWho, serverCommandHolder, strictCard, toolAllowKey, unattended, verdict, outsideWordRules } = s;
       if (verdict?.approve && asker && event.requestId) {
         const instance = event.providerInstanceId
           ? host.registry.get(event.providerInstanceId)
@@ -311,6 +311,7 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
           ...(permission && event.mcpTool ? { mcpTool: event.mcpTool } : {}),
           ...(ownerRuleCandidate ? { ownerRule: ownerRuleCandidate } : {}),
           ...(ownerRuleFolderCandidate ? { ownerRuleFolder: ownerRuleFolderCandidate } : {}),
+          ...(ownerRuleToolCandidate ? { ownerRuleTool: ownerRuleToolCandidate } : {}),
           // the person's own "Ask first" rule held it: the line names it
           ...(permission && owner?.kind === "card" && owner.reason === "ask-rule" && owner.rule ? { heldRule: { description: owner.rule.description.slice(0, 200) } } : {}),
           // the rule notice: an ask rule held this card, or an allow rule
@@ -391,11 +392,12 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
       const modelReview = Boolean(asker && event.requestId && customReview && customDecision && modelReviewCardEligible({
         permission, requestId: true, reviewed: true,
         decision: customDecision.kind === "none" && customDecision.riskBlocked ? "blocked" : customDecision.kind,
-        questions: Boolean(questions), strictCard, guest: guestDriven, adminApproval,
+        questions: Boolean(questions), strictCard, guest: guestDriven && !outsideWordRules, adminApproval,
         hold: safetyEffect?.kind === "hold", explicitApproval: event.requiresExplicitApproval === true,
         ownerCall: Boolean(ownerCall), stepUp: ownerStepUp.length > 0, originRefused: ownerOriginRefused,
         emailDraft: Boolean(emailDraftRequest),
-        ...(owner ? { owner: { kind: owner.kind, ...("reason" in owner ? { reason: owner.reason } : {}) } } : {})
+        // asked by email or by text, with a rule in words that says it answers there: read as in the person's own turn
+        ...(owner ? { owner: { kind: owner.kind, ...("reason" in owner ? { reason: outsideWordRules && owner.reason === "unproven" ? "no-rule" : owner.reason } : {}) } } : {})
       }));
       if (asker) {
         const card = host.store.messagesFor(event.threadId).find((candidate) => candidate.id === message.id)?.card;
@@ -477,8 +479,8 @@ export function presentRequestOpened(event: any, ctx: any, host: any, s: any): v
             void host.customRulesModel.reviewCard({
               threadId: event.threadId, requestId: event.requestId, botId: asker.id,
               instanceId: event.providerInstanceId ?? asker.modelSelection.instanceId,
-              rules: host.customRules.rulesOf(cardAnswerer, asker.id), local: customDecision, facts: customReview.facts,
-              startedBy: host.turnStartFor(event.threadId),
+              rules: outsideWordRules ?? host.customRules.rulesOf(cardAnswerer, asker.id), local: customDecision, facts: customReview.facts,
+              ...(outsideWordRules ? {} : { startedBy: host.turnStartFor(event.threadId) }),
               call: { tool: event.mcpTool ?? event.tool, ...(typeof event.input === "string" ? { input: event.input } : {}), summary: event.summary },
               language: host.languageOfPerson(cardAnswerer)
             }).then(finishReview, () => finishReview({ kind: "none" }));

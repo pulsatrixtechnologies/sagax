@@ -187,7 +187,7 @@ struct DesktopComposePicker: View {
             .background(theme.menu, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(theme.hairline.opacity(0.5), lineWidth: 1))
-            .shadow(color: .black.opacity(0.5), radius: 25, y: 25)
+            .floatingShadow(corner: 12, 0.5, radius: 25, y: 25)
             .accessibilityIdentifier("desktop-compose-list")
     }
 
@@ -376,8 +376,14 @@ struct DesktopComposePicker: View {
 struct DesktopComposeKey: View {
     @Environment(\.desktopTheme) private var theme
     let number: Int
+    @ObservedObject private var keyboard = DesktopKeyboard.shared
 
+    @ViewBuilder
     var body: some View {
+        if keyboard.present { key }
+    }
+
+    private var key: some View {
         HStack(spacing: 2) {
             DesktopIconView(icon: .command, size: 11)
             DesktopLineText(text: "\(number)", size: 11, color: theme.inkSecondary, lineHeight: 11)

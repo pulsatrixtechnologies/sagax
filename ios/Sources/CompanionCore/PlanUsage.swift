@@ -161,18 +161,25 @@ public enum PlanUsageRules {
     }
 
     /// The clock under an account (`resetClock`, zero minutes omitted):
-    /// "4 PM" today, "Mon 9:29 AM" on another day. Spaces are non-breaking.
-    public static func resetClock(_ resetsAt: String?, now: Date, calendar: Calendar = .current) -> String? {
+    /// "4 PM" today, "Mon 9:29 AM" on another day ("16:00", "lun. 09:29" in
+    /// French: the clock follows the reader's language). Spaces are
+    /// non-breaking.
+    public static func resetClock(_ resetsAt: String?, now: Date, calendar: Calendar = .current, locale: Locale = .current) -> String? {
         guard let at = date(resetsAt) else { return nil }
         let formatter = DateFormatter()
         formatter.calendar = calendar
-        formatter.locale = Locale(identifier: "en_US")
         formatter.timeZone = calendar.timeZone
-        formatter.dateFormat = calendar.isDate(at, inSameDayAs: now) ? "h:mm a" : "EEE h:mm a"
-        let clock = formatter.string(from: at)
-            .replacingOccurrences(of: ":00", with: "")
-            .replacingOccurrences(of: " ", with: "\u{00a0}")
-        return clock
+        let today = calendar.isDate(at, inSameDayAs: now)
+        if locale.language.languageCode?.identifier == "en" {
+            formatter.locale = Locale(identifier: "en_US")
+            formatter.dateFormat = today ? "h:mm a" : "EEE h:mm a"
+            return formatter.string(from: at)
+                .replacingOccurrences(of: ":00", with: "")
+                .replacingOccurrences(of: " ", with: "\u{00a0}")
+        }
+        formatter.locale = locale
+        formatter.setLocalizedDateFormatFromTemplate(today ? "jmm" : "EEEjmm")
+        return formatter.string(from: at).replacingOccurrences(of: " ", with: "\u{00a0}")
     }
 
     /// The fullest window's renewal, the line under the account's name.
@@ -197,7 +204,7 @@ public enum PlanUsageRules {
     public static func resetDistance(_ resetsAt: String?, now: Date) -> String? {
         guard let at = date(resetsAt), at > now else { return nil }
         let minutes = Int((at.timeIntervalSince(now) / 60).rounded(.down))
-        if minutes < 1 { return "less than a minute" }
+        if minutes < 1 { return String(localized: "less than a minute") }
         let days = minutes / 1440, hours = (minutes % 1440) / 60, mins = minutes % 60
         if days > 0 { return hours > 0 ? "\(days)d \(hours)h" : "\(days)d" }
         if hours > 0 { return mins > 0 ? "\(hours)h \(mins)m" : "\(hours)h" }

@@ -36,7 +36,7 @@ final class RosterDensityUITests: XCTestCase {
         recordScreenshot("Threads in the chat header: nothing under a bot row", in: app)
 
         app.buttons["home-apps"].tap()
-        let settings = app.buttons["account-menu.settings"]
+        let settings = app.menuRow("account-menu.settings")
         XCTAssertTrue(settings.waitForExistence(timeout: 5))
         settings.tap()
         let appearance = app.descendants(matching: .any)["settings-appearance"].firstMatch
@@ -250,7 +250,7 @@ final class RosterDensityUITests: XCTestCase {
     private func chooseDensity(_ label: String, in app: XCUIApplication) {
         // the photo's account menu > Settings > Appearance > List density
         app.buttons["home-apps"].tap()
-        let settings = app.buttons["account-menu.settings"]
+        let settings = app.menuRow("account-menu.settings")
         XCTAssertTrue(settings.waitForExistence(timeout: 5))
         settings.tap()
         let appearance = app.descendants(matching: .any)["settings-appearance"].firstMatch

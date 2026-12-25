@@ -7,6 +7,7 @@ import { statSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
+import { execCli } from "../../procs.ts";
 
 /** The CLI is xdg-flavoured on EVERY platform — `opencode auth list` on macOS
  * prints `~/.local/share/opencode/auth.json`, and that is where real logins
@@ -38,6 +39,40 @@ export function usableOpenCodeCredential(auth: unknown): boolean {
 
 export function usableOpenCodeAuthEntry(parsed: Record<string, unknown>): boolean {
   return Object.values(parsed).some((auth) => usableOpenCodeCredential(auth));
+}
+
+/** A login handed to this process in OPENCODE_AUTH_CONTENT. `auth list` does not show it
+ * (measured on 2.6.7, #10671), so the CLI's empty list is no sign-out of it. */
+export function hasOpenCodeAuthContentLogin(env: Record<string, string | undefined>): boolean {
+  try {
+    return usableOpenCodeAuthEntry(JSON.parse(env.OPENCODE_AUTH_CONTENT ?? "") as Record<string, unknown>);
+  } catch {
+    return false;
+  }
+}
+
+/** Whether the CLI itself holds a login: `opencode auth list` reads the same
+ * auth.json (v1), the credential and account tables (v2) and a provider key
+ * the CLI was given, so an `opencode auth logout` that leaves a file behind
+ * cannot answer signed in (#9041). `null` is a CLI that cannot answer (missing,
+ * broken, an answer that is not a list): not proof either way. OpenCode 1.x is
+ * always `null`: 1.19.6 has no `--format` and exits 1, so its files decide. */
+export function openCodeCliReportsLogin(
+  env: Record<string, string | undefined>,
+  cli: string,
+  run: typeof execCli = execCli,
+): Promise<boolean | null> {
+  return new Promise((resolve) => {
+    run(cli, ["auth", "list", "--format", "json"], { timeout: 8_000, env: env as NodeJS.ProcessEnv }, (err, stdout) => {
+      if (err) { resolve(null); return; }
+      try {
+        const rows: unknown = JSON.parse(stdout);
+        resolve(Array.isArray(rows) ? rows.length > 0 : null);
+      } catch {
+        resolve(null);
+      }
+    });
+  });
 }
 
 /** OpenCode v2's database, one per data folder. */

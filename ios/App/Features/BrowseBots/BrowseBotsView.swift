@@ -215,7 +215,7 @@ struct BrowseBotsSheet: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            ThemedList(ink: false) {
                 BrowseBotsContent(model: model, open: open)
             }
             .listStyle(.insetGrouped)
@@ -259,7 +259,7 @@ struct BrowseBotsPresenters: ViewModifier {
                 BrowseBotsDetail(item: item, model: model, open: open, publish: { model.publishing = $0 })
             }
             .navigationDestination(for: BotCatalogSectionID.self) { id in
-                List {
+                ThemedList(ink: false) {
                     if let section = model.sections.first(where: { $0.id == id }) {
                         ForEach(section.items) { item in BrowseBotsItemRow(model: model, item: item, open: open) }
                     }
@@ -267,19 +267,19 @@ struct BrowseBotsPresenters: ViewModifier {
                 .navigationTitle(BrowseBotsModel.sectionTitle(id))
             }
             .overlay(alignment: .bottom) { noticeBanner }
-            .sheet(isPresented: $model.importingZip) {
+            .themedSheet(isPresented: $model.importingZip) {
                 BotZipImportSheet(close: { model.importingZip = false }) { bot in
                     model.importingZip = false
                     if let bot { open(bot) } else { Task { await model.load(session) } }
                 }
             }
-            .sheet(item: $model.publishing) { entry in
+            .themedSheet(item: $model.publishing) { entry in
                 BrowseBotsPublishSheet(entry: entry, categories: model.categories.filter { $0 != "all" }) { category in
                     model.publishing = nil
                     Task { _ = await model.perform(.publish, on: .bot(entry), category: category, session: session) }
                 } cancel: { model.publishing = nil }
             }
-            .sheet(item: $model.xaiImport) { target in
+            .themedSheet(item: $model.xaiImport) { target in
                 AgentImportSheet(close: { model.xaiImport = nil }, imported: { bot in
                     model.xaiImport = nil
                     if let bot { open(bot) } else { Task { await model.load(session) } }
@@ -293,7 +293,7 @@ struct BrowseBotsPresenters: ViewModifier {
                 .font(.footnote.weight(.medium))
                 .padding(.horizontal, 14)
                 .padding(.vertical, 10)
-                .background(.regularMaterial, in: Capsule())
+                .themedNotice(in: Capsule())
                 .padding(.bottom, 16)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
         }
@@ -336,7 +336,7 @@ struct BrowseBotsContent: View {
     @ViewBuilder private func sectionView(_ section: BotCatalogSection) -> some View {
         Section {
             if section.id == .xai, let error = model.xaiError {
-                Text(verbatim: error).font(.footnote).foregroundStyle(.red)
+                Text(verbatim: error).font(.footnote).foregroundStyle(Theme.danger)
                     .accessibilityIdentifier("browse-bots.xai.error")
             }
             if section.items.isEmpty {

@@ -76,7 +76,7 @@ public enum Chat: Identifiable, Hashable, Codable, Sendable {
 
     public var threadTitle: String {
         switch self {
-        case let .bot(bot): return bot.tasks?.first { $0.threadId == bot.threadId }?.displayTitle ?? "Untitled thread"
+        case let .bot(bot): return bot.tasks?.first { $0.threadId == bot.threadId }?.displayTitle ?? String(localized: "Untitled thread")
         case let .room(room): return room.tasks?.first { $0.threadId == room.threadId }?.displayTitle ?? "Conversation"
         }
     }

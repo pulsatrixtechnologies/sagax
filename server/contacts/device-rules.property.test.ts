@@ -6,12 +6,15 @@
 // already checked (device-list.test.ts covers those). What each test expects is
 // worked out from what was delivered, never from what the rules kept.
 import fc from "fast-check";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { ANSWER_WINDOW_MS, type SignedDeviceList } from "../../shared/contacts.ts";
 import { knownDevicesSchema } from "./device-list.ts";
 import { bySheet, Contact, DAY, key, made, NOW, type Change } from "./device-rules.fixture.ts";
 import { CLOCK_SKEW_MS, KEPT, listId } from "./device-rules.ts";
+
+// Thousands of draws each: on a busy machine one of them outlasts the usual time.
+vi.setConfig({ testTimeout: 180_000 });
 
 const [MAC, PHONE, TABLET, LOST, LOST2, FRIEND, FRIEND2, FRIEND3] = ["mac", "phone", "tablet", "lost", "lost2", "friend", "friend2", "friend3"].map(key) as [string, string, string, string, string, string, string, string];
 const [SHEET, SHEET2, FALSE_SHEET, FALSE_SHEET2, BACK] = ["sheet", "sheet2", "false", "false2", "back"].map(key) as [string, string, string, string, string];

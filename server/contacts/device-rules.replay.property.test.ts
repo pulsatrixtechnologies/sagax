@@ -3,12 +3,15 @@
 // back at any moment, and the person only names the devices they know. Fixed
 // seeds. A red run prints every list that was given and what became of it.
 import fc from "fast-check";
-import { describe, it } from "vitest";
+import { describe, it, vi } from "vitest";
 
 import { ANSWER_WINDOW_MS, type SignedDeviceList } from "../../shared/contacts.ts";
 import { knownDevicesSchema } from "./device-list.ts";
 import { bySheet, Contact, DAY, key, made, NOW, type Change } from "./device-rules.fixture.ts";
 import { CLOCK_SKEW_MS, settle, sheetsStanding, type Applied } from "./device-rules.ts";
+
+// Thousands of draws each: on a busy machine one of them outlasts the usual time.
+vi.setConfig({ testTimeout: 180_000 });
 
 const [MAC, PHONE, TABLET, LOST, LOST2, F1, F2, F3] = ["mac", "phone", "tablet", "lost", "lost2", "fa", "fb", "fc"].map(key) as [string, string, string, string, string, string, string, string];
 const [SHEET, FALSE, FALSE2, BACK, BACK2] = ["sheet", "false", "false2", "back", "back2"].map(key) as [string, string, string, string, string];

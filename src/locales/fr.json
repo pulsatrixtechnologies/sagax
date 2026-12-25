@@ -12782,7 +12782,7 @@
   "approval.action.alwaysAllowFolderWrite": "Toujours permettre les modifications dans tout le dossier, suppressions comprises",
   "approval.rule.folder": "{action} dans {folder} et ses sous-dossiers",
   "approval.rule.folderChanges": "Créer, modifier, renommer, déplacer et supprimer des fichiers dans {folder} et ses sous-dossiers",
-  "approval.rule.unproven": "{action} : cette demande exacte seulement, venue par texto ou par téléphone du même numéro",
+  "approval.rule.unproven": "{action} : cette demande exacte seulement, venue du même numéro par texto ou par téléphone, ou de la même application",
   "approval.rule.confined": "{action} : cette demande exacte seulement, venue pendant le traitement d'un courriel",
   "approval.rule.mailTool": "{action} : toute demande de cet outil venue par courriel",
   "approval.action.alwaysAllowRequest": "Toujours permettre cette demande",

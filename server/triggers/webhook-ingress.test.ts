@@ -1,5 +1,6 @@
 import { mkdtempSync, rmSync, statSync } from "node:fs";
-import { createServer, request, type AddressInfo } from "node:http";
+import { createServer, request, type IncomingMessage, type ServerResponse } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -430,18 +431,18 @@ describe("advertised base URL", () => {
     // `serve --tunnel` publishes one address for the whole server, so the edge
     // that carries the app has to send hook posts to the receiver itself.
     const seen: string[] = [];
-    const handler = createTunnelRequestHandler({
-      webhook: (req, res) => {
+    const handler = createTunnelRequestHandler(
+      { handle: (req: IncomingMessage, res: ServerResponse) => {
         seen.push(`webhook:${req.url}`);
         res.writeHead(202, { "content-type": "application/json" });
         res.end("{}");
-      },
-      app: (_req, res) => {
+      } } as unknown as WebhookIngress,
+      (_req, res) => {
         seen.push("app");
         res.writeHead(200, { "content-type": "text/plain" });
         res.end("app");
       },
-    });
+    );
     const edge = createServer(handler);
     await new Promise<void>((resolve) => edge.listen(0, "127.0.0.1", resolve));
     const address = edge.address() as AddressInfo;

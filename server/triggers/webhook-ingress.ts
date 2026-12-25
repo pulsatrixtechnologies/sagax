@@ -404,18 +404,16 @@ export function isWebhookDeliveryPath(raw: string | undefined): boolean {
   return /^\/hooks\/wh_[A-Za-z0-9_-]+(?:\/[^/]+)?$/u.test(url.pathname);
 }
 
-/** An edge that already carries this server's app traffic: hook deliveries go
- * to the receiver, everything else to the app. */
-export function createTunnelRequestHandler(options: {
-  webhook?: (req: IncomingMessage, res: ServerResponse) => void;
-  app: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>;
-}) {
+/** The request handler of an edge that already carries this server's app
+ * traffic: hook deliveries go to the receiver, everything else to the app.
+ * Without a receiver, the edge is the app alone. */
+export function createTunnelRequestHandler(ingress: WebhookIngress | null | undefined, app: (req: IncomingMessage, res: ServerResponse) => void | Promise<void>) {
   return async (req: IncomingMessage, res: ServerResponse): Promise<void> => {
-    if (options.webhook && req.method === "POST" && isWebhookDeliveryPath(req.url)) {
-      options.webhook(req, res);
+    if (ingress && req.method === "POST" && isWebhookDeliveryPath(req.url)) {
+      ingress.handle(req, res);
       return;
     }
-    await options.app(req, res);
+    await app(req, res);
   };
 }
 

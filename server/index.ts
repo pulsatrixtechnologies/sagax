@@ -34331,13 +34331,7 @@ if (earlyListener) {
 // The tunnel uses a second listener.
 if (TUNNEL_SOCKET) {
   if (process.platform !== "win32") rmSync(TUNNEL_SOCKET, { force: true });
-  // One public address carries the whole server, so hook deliveries go to the
-  // receiver on its own port and everything else to the app.
-  const handleTunnelRequest = createTunnelRequestHandler({
-    webhook: webhookIngress?.handle,
-    app: async (req, res) => { await handleRequest(req, res); },
-  });
-  tunnelListener = keepIdleConnectionsOpen(createServer(gzipTunnelReplies(handleTunnelRequest)));
+  tunnelListener = keepIdleConnectionsOpen(createServer(gzipTunnelReplies(createTunnelRequestHandler(webhookIngress, handleRequest))));
   desktopViewer.attach(tunnelListener, handleRequest);
   attachDesktopTunnel(tunnelListener, desktopTunnelDeps);
   attachDesktopTerminal(tunnelListener, { ...desktopTunnelDeps, terminals: desktopTerminals });

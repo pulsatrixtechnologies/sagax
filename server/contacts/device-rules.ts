@@ -9,14 +9,14 @@
 import { createHash } from "node:crypto";
 
 import { canonicalJson } from "../../shared/canonical-json.ts";
-import { ANSWER_WINDOW_MS, type ContactRules, type DeviceList, type DeviceListRefusal, type DeviceOut, type DevicesStanding, type KnownDevice, type KnownDevices, type KnownSheet, type SheetStanding, type SignedDeviceList } from "../../shared/contacts.ts";
+import { ANSWER_WINDOW_MS, type ContactDeviceRules, type DeviceList, type DeviceListRefusal, type DeviceOut, type DevicesStanding, type KnownDevice, type KnownDevices, type KnownSheet, type SheetStanding, type SignedDeviceList } from "../../shared/contacts.ts";
 
 /** How far two honest clocks may be apart. */
 export const CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
 /** What a contact keeps of one person, at most (docs/code/contact-devices.md, Limits). */
 export const KEPT = { removed: 5000, devices: 1000, sheets: 100 } as const;
 
-export type DeviceRules = Pick<ContactRules, "deviceLifeMs" | "renewalNeedsSecondDevice">;
+export type DeviceRules = Pick<ContactDeviceRules, "deviceLifeMs" | "renewalNeedsSecondDevice">;
 export interface Applied {
   known?: KnownDevices;
   /** Absent: the list offered is the one in force. */

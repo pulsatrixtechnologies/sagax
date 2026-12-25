@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { ANSWER_WINDOW_MS, CONTACT_RULES, DEVICE_LIFE_RANGE, DEVICE_LIMITS, RENEW_EVERY_MS, type ContactRules, type DeviceListReceipt, type KnownDevices, type SignedDeviceList } from "../../shared/contacts.ts";
+import { ANSWER_WINDOW_MS, CONTACT_DEVICE_RULES, DEVICE_LIFE_RANGE, DEVICE_LIMITS, RENEW_EVERY_MS, type ContactDeviceRules, type DeviceListReceipt, type KnownDevices, type SignedDeviceList } from "../../shared/contacts.ts";
 import { base32Decode } from "../auth/totp.ts";
 import { savedSignInPath } from "../backup/workspace-backup-policy.ts";
 import { resolveVaultKey } from "../mcp/mcp-oauth.ts";
@@ -20,7 +20,7 @@ const ADA = "pr_00000000-0000-4000-8000-000000000001";
 const ZARA = "pr_00000000-0000-4000-8000-000000000002";
 const VAULT = Buffer.alloc(32, 7);
 const DAY = 24 * 60 * 60 * 1000;
-const DEVICE_LIFE_MS = CONTACT_RULES.deviceLifeMs;
+const DEVICE_LIFE_MS = CONTACT_DEVICE_RULES.deviceLifeMs;
 
 let dir: string;
 let clock: number;
@@ -562,8 +562,8 @@ describe("a contact's devices, on the contact", () => {
 
   it("follows the three settings, both ways", () => {
     const { person, device } = keys.identity(ADA);
-    const under = (name: string, rules: Partial<ContactRules>) => {
-      const contacts = new ContactStore(join(dir, name), () => clock, { ...CONTACT_RULES, ...rules });
+    const under = (name: string, rules: Partial<ContactDeviceRules>) => {
+      const contacts = new ContactStore(join(dir, name), () => clock, { ...CONTACT_DEVICE_RULES, ...rules });
       contacts.add(ZARA, { id: person, card: { name: "Ada" }, level: "friend", origin: { via: "link" } });
       contacts.noteDeviceLists(ZARA, person, sent(ADA));
       return contacts;

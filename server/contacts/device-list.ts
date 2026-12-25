@@ -7,7 +7,7 @@
 import { createPublicKey, generateKeyPairSync, sign, verify, type KeyObject } from "node:crypto";
 import { z } from "zod";
 
-import { CONTACT_RULES, DEVICE_LIMITS, isContactId, type DeviceList, type DeviceListReceipt, type DeviceListRefusal, type KnownDevices, type SignedDeviceList } from "../../shared/contacts.ts";
+import { CONTACT_DEVICE_RULES, DEVICE_LIMITS, isContactId, type DeviceList, type DeviceListReceipt, type DeviceListRefusal, type KnownDevices, type SignedDeviceList } from "../../shared/contacts.ts";
 import { applyList, bytesOf, deviceVerdict, listId, madeBySheet, sheetsStanding, type DeviceRules, type DeviceVerdict } from "./device-rules.ts";
 
 const keyId = z.string().refine(isContactId);
@@ -104,7 +104,7 @@ export type DeviceListAnswer =
 /** Reads the lists a contact sent, in the order given, over what is already
  * known. Each counts for itself, as if sent alone. The answer is about the last
  * one: when it is not in force the answer says why. */
-export function acceptDeviceLists(person: string, known: KnownDevices | undefined, offered: readonly unknown[], now: number, rules: DeviceRules = CONTACT_RULES): DeviceListAnswer {
+export function acceptDeviceLists(person: string, known: KnownDevices | undefined, offered: readonly unknown[], now: number, rules: DeviceRules = CONTACT_DEVICE_RULES): DeviceListAnswer {
   let state = known;
   let refused: { reason: DeviceListRefusal; sides?: string[] } | undefined = { reason: "invalid" };
   for (const value of offered) {
@@ -136,6 +136,6 @@ export function receiptOf(answer: DeviceListAnswer): DeviceListReceipt {
 }
 
 /** Whether this device speaks for the person at this moment. */
-export function checkDevice(known: KnownDevices, deviceId: string, now: number, rules: DeviceRules = CONTACT_RULES): DeviceVerdict {
+export function checkDevice(known: KnownDevices, deviceId: string, now: number, rules: DeviceRules = CONTACT_DEVICE_RULES): DeviceVerdict {
   return deviceVerdict(known, deviceId, now, rules);
 }

@@ -25,7 +25,7 @@ import { lstatSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 
-import { CONTACT_RULES, DEVICE_LIMITS, isContactId, RENEW_EVERY_MS, type DeviceDispute, type DeviceList, type DeviceListReceipt, type DeviceListRefusal, type ListedDevice, type SheetStanding, type SignedDeviceList } from "../../shared/contacts.ts";
+import { CONTACT_DEVICE_RULES, DEVICE_LIMITS, isContactId, RENEW_EVERY_MS, type DeviceDispute, type DeviceList, type DeviceListReceipt, type DeviceListRefusal, type ListedDevice, type SheetStanding, type SignedDeviceList } from "../../shared/contacts.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { isPrincipalId } from "../auth/principals.ts";
 import { base32Decode } from "../auth/totp.ts";
@@ -135,7 +135,7 @@ export class ContactKeyStore {
   private readonly deviceLife: (ownerId: string) => number;
   private readonly limits: { listed: number; total: number };
 
-  constructor(dataDir: string, keySource: () => VaultKeySource = () => resolveVaultKey(dataDir), now: () => number = Date.now, { deviceLife = () => CONTACT_RULES.deviceLifeMs, limits = DEVICE_LIMITS }: { /** The person's own delay: ContactStore.deviceLife. */ deviceLife?: (ownerId: string) => number; limits?: { listed: number; total: number } } = {}) {
+  constructor(dataDir: string, keySource: () => VaultKeySource = () => resolveVaultKey(dataDir), now: () => number = Date.now, { deviceLife = () => CONTACT_DEVICE_RULES.deviceLifeMs, limits = DEVICE_LIMITS }: { /** The person's own delay: ContactStore.deviceLife. */ deviceLife?: (ownerId: string) => number; limits?: { listed: number; total: number } } = {}) {
     this.dataDir = dataDir;
     this.keySource = keySource;
     this.now = now;

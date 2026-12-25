@@ -20,7 +20,7 @@ import {
   BOT_TO_BOT,
   CONTACT_LEVELS,
   DEVICE_LIST_REFUSALS,
-  CONTACT_RULES,
+  CONTACT_DEVICE_RULES,
   contactAccess,
   DEVICE_LIFE_RANGE,
   hasAccess,
@@ -36,7 +36,7 @@ import {
   type ContactChoicesPatch,
   type ContactLevel,
   type ContactLevelChoices,
-  type ContactRules,
+  type ContactDeviceRules,
   type DeviceListReceipt,
   type DevicesStanding,
 } from "../../shared/contacts.ts";
@@ -154,7 +154,7 @@ const file = z.object({
   // rather than drop them.
   version: z.union([z.literal(1), z.literal(2)]).transform(() => 2 as const),
   levels: z.partialRecord(level, choices),
-  /** Absent: what a new Sagax starts with (CONTACT_RULES). */
+  /** Absent: what a new Sagax starts with (CONTACT_DEVICE_RULES). */
   deviceLifeMs: deviceLife.optional(),
   contacts: z.array(contact),
   blockedStrangers: z.array(stranger),
@@ -183,9 +183,9 @@ const notFound = () => new ContactError("not_found", "This contact does not exis
 export class ContactStore {
   private readonly dataDir: string;
   private readonly now: () => number;
-  private readonly rules: ContactRules;
+  private readonly rules: ContactDeviceRules;
 
-  constructor(dataDir: string, now: () => number = Date.now, rules: ContactRules = CONTACT_RULES) {
+  constructor(dataDir: string, now: () => number = Date.now, rules: ContactDeviceRules = CONTACT_DEVICE_RULES) {
     this.dataDir = dataDir;
     this.now = now;
     this.rules = rules;
@@ -268,7 +268,7 @@ export class ContactStore {
   }
 
   /** How long this owner accepts a contact's device that is not renewed, and
-   * how long their contacts accept theirs (ContactRules.deviceLifeMs). */
+   * how long their contacts accept theirs (ContactDeviceRules.deviceLifeMs). */
   deviceLife(ownerId: string): number {
     return this.rulesOf(this.read(ownerId)).deviceLifeMs;
   }
@@ -376,11 +376,11 @@ export class ContactStore {
     rmSync(this.path(ownerId), { force: true });
   }
 
-  private rulesOf(data: ContactsFile): ContactRules {
+  private rulesOf(data: ContactsFile): ContactDeviceRules {
     return data.deviceLifeMs === undefined ? this.rules : { ...this.rules, deviceLifeMs: data.deviceLifeMs };
   }
 
-  private withRules(ownerId: string, contactId: string): { known?: Contact; rules: ContactRules } {
+  private withRules(ownerId: string, contactId: string): { known?: Contact; rules: ContactDeviceRules } {
     const data = this.read(ownerId);
     return { known: data.contacts.find((entry) => entry.id === contactId), rules: this.rulesOf(data) };
   }

@@ -3,12 +3,12 @@
 // person key, its own key, and a Sagax changed at will.
 import { beforeEach, describe, expect, it } from "vitest";
 
-import { ANSWER_WINDOW_MS, CONTACT_RULES, type DeviceList, type KnownDevices, type SignedDeviceList } from "../../shared/contacts.ts";
+import { ANSWER_WINDOW_MS, CONTACT_DEVICE_RULES, type DeviceList, type KnownDevices, type SignedDeviceList } from "../../shared/contacts.ts";
 import { acceptDeviceLists, checkDevice, newKeyPair, receiptOf, signAsSecond, signDeviceList, type DeviceListAnswer, type KeyPair } from "./device-list.ts";
 import { CLOCK_SKEW_MS, devicesStanding, KEPT, type DeviceRules } from "./device-rules.ts";
 
 const DAY = 24 * 60 * 60 * 1000;
-const DEVICE_LIFE_MS = CONTACT_RULES.deviceLifeMs;
+const DEVICE_LIFE_MS = CONTACT_DEVICE_RULES.deviceLifeMs;
 const NOW = Date.UTC(2026, 11, 24);
 const FAR = Number.MAX_SAFE_INTEGER;
 const person = newKeyPair();
@@ -63,8 +63,8 @@ describe("the reader's own bounds", () => {
   });
 
   it("takes the 30 days from the one setting", () => {
-    expect(DEVICE_LIFE_MS).toBe(CONTACT_RULES.deviceLifeMs);
-    expect(CONTACT_RULES).toEqual({ deviceLifeMs: 30 * DAY, renewalNeedsSecondDevice: false, linkAccessBeforeCode: true });
+    expect(DEVICE_LIFE_MS).toBe(CONTACT_DEVICE_RULES.deviceLifeMs);
+    expect(CONTACT_DEVICE_RULES).toEqual({ deviceLifeMs: 30 * DAY, renewalNeedsSecondDevice: false, linkAccessBeforeCode: true });
   });
 });
 

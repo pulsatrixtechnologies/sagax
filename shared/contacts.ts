@@ -123,7 +123,7 @@ export const DEVICE_LIMITS = { listed: 200, total: 1000 } as const;
 
 /** Where a new Sagax starts. The person changes the first one
  * (ContactStore.setDeviceLife). */
-export interface ContactRules {
+export interface ContactDeviceRules {
   /** How long a device is accepted without being renewed, so how long a contact
    * who missed a removal still accepts it (D-20261224-035). The person's own
    * choice, both ways: written on the lists they send, and applied to the lists
@@ -153,7 +153,7 @@ export const RENEW_EVERY_MS = 3 * DAY_MS;
  * Not the delay above: changing that one never cuts an answer short. */
 export const ANSWER_WINDOW_MS = 30 * DAY_MS;
 
-export const CONTACT_RULES: Readonly<ContactRules> = {
+export const CONTACT_DEVICE_RULES: Readonly<ContactDeviceRules> = {
   deviceLifeMs: 30 * DAY_MS,
   renewalNeedsSecondDevice: false,
   linkAccessBeforeCode: true,
@@ -286,7 +286,7 @@ export interface DevicesStanding {
    * as the removal has not arrived here (D-20261224-039: accepted, and said on
    * screen). */
   renewsAlone: boolean;
-  /** The owner's own delay (ContactRules.deviceLifeMs). */
+  /** The owner's own delay (ContactDeviceRules.deviceLifeMs). */
   deviceLifeMs: number;
 }
 
@@ -419,7 +419,7 @@ function patchMap<V>(current: Record<string, V> | undefined, patch: Record<strin
 
 /** Whether this contact may do anything at all: not removed, not blocked, and,
  * if the rules say so, codes compared for someone added by link. */
-export function hasAccess(contact: Contact, rules: Pick<ContactRules, "linkAccessBeforeCode"> = CONTACT_RULES): boolean {
+export function hasAccess(contact: Contact, rules: Pick<ContactDeviceRules, "linkAccessBeforeCode"> = CONTACT_DEVICE_RULES): boolean {
   return isActiveContact(contact) && (rules.linkAccessBeforeCode || contact.origin.via !== "link" || contact.verifiedAt !== undefined);
 }
 
@@ -430,7 +430,7 @@ export function hasAccess(contact: Contact, rules: Pick<ContactRules, "linkAcces
  *
  * It says what the owner chose, not that a bot still exists, is still theirs,
  * or that its organization lets it out: whoever opens the door checks those. */
-export function contactAccess(contact: Contact, levels: ContactLevelChoices, rules: Pick<ContactRules, "linkAccessBeforeCode"> = CONTACT_RULES): ContactAccess | null {
+export function contactAccess(contact: Contact, levels: ContactLevelChoices, rules: Pick<ContactDeviceRules, "linkAccessBeforeCode"> = CONTACT_DEVICE_RULES): ContactAccess | null {
   if (!hasAccess(contact, rules)) return null;
   const level = levels[contact.level] ?? {};
   const own = contact.exceptions;

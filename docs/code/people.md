@@ -109,7 +109,7 @@ is accepted without being renewed, for their contacts' devices and for theirs. T
 lot that wires the two stores gives `ContactKeyStore` the same value
 (`deviceLife: (owner) => contacts.deviceLife(owner)`).
 
-`CONTACT_RULES` (`shared/contacts.ts`) is where a new Sagax starts: `deviceLifeMs`
+`CONTACT_DEVICE_RULES` (`shared/contacts.ts`) is where a new Sagax starts: `deviceLifeMs`
 (30 days, D-20261224-035), `renewalNeedsSecondDevice` (off, D-20261224-039: a
 computer may renew itself alone, and the contact's card says so; on, a person with
 several devices needs two of them to sign within the delay, see `signSecond` and

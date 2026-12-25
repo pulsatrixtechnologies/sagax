@@ -31,6 +31,8 @@ final class DuetGate: ObservableObject {
     @Published private(set) var request: Request?
     /// The chosen bot is on its way to the header: its place there waits.
     @Published var travelling = false
+    /// The thread the first screen shows, for the drawer's topics.
+    @Published var openThread: String?
     /// Who is looking, as the server knows them; nil until it said so.
     @Published private(set) var viewerId: String?
     private var viewerOf: String?

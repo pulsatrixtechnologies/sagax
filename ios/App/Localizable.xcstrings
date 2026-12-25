@@ -126504,6 +126504,16 @@
           }
         }
       }
+    },
+    "All topics": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tous les sujets"
+          }
+        }
+      }
     }
   }
 }

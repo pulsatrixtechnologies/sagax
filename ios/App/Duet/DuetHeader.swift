@@ -224,6 +224,7 @@ extension ChatView {
             chatMoreItems
         }
         // a call takes the page: the bot itself goes down to its middle
+        .onValueChange(of: threadId, initial: true) { thread in if DuetGate.shared.openThread != thread { DuetGate.shared.openThread = thread } }
         .opacity(showsDuetCall ? 0 : 1)
         .animation(showsDuetCall ? .easeOut(duration: 0.12) : .easeIn(duration: 0.18).delay(0.34), value: showsDuetCall)
         .allowsHitTesting(!showsDuetCall)

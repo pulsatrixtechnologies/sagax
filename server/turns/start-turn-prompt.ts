@@ -2,10 +2,11 @@
 // #1388 wave 4 step 3: startTurn prompt build (sections through state.prompt).
 // Never imports server/index.ts.
 import { hideServerPathsInSections } from "../server-path-prompt.ts";
+import { misuseTurnTriage } from "../safety/misuse-guardrails.ts";
 import { turnTracePayloadHash } from "./turn-trace.ts";
 import { agentsListingEnv } from "../drivers/agents-listing.ts";
 import { toolPurposeLines } from "../drivers/agents-tool-cues.ts";
-import { FEEDBACK_PROMPT, IMAGE_PROMPT, mcpPromptParts, routineExecutionPromptFor } from "../system-prompt.ts";
+import { FEEDBACK_PROMPT, IMAGE_PROMPT, mcpPromptParts, routineExecutionPromptFor, securityTriagePart } from "../system-prompt.ts";
 import { progressPrompt } from "../progress-registry.ts";
 import { hasPerspicaxConventions } from "../perspicax/perspicax-conventions.ts";
 import { localStandingRoutes, onDemandPromptParts, promptReferencesAvailable } from "../context/prompt-references.ts";
@@ -247,6 +248,8 @@ export function createPromptStartTurn(host: StartTurnHost) {
       { id: "claude-ai", label: "Connectors", text: engineConnectorsPromptFor(state.liveBot ?? state.bot, state.instance, state.speaker, { level: promptApprovalLevel, perspicaxConventions: hasPerspicaxConventions(state.perspicaxPrompt), threadId: state.threadId, agents: Boolean(state.integrations.agents), toolScope: state.toolScope, ...(state.connectorPlan ? { plan: state.connectorPlan } : {}) }) },
       // the level this turn really runs at (approvalModeForTurn), so Full never asks for a typed GO
       { id: "approval-level", label: "Approval level", text: approvalLevelPrompt(promptApprovalLevel) },
+      // #10416: the policy allows defensive security work "only when the server says" so; the server says it here
+      securityTriagePart(misuseTurnTriage(state.threadId), organization),
       // #1819: effective ask-before-contact (Full skips the Sagax peer card)
       { id: "peer-contact", label: "Peer contact", text: peerContactPrompt({ canContact: Boolean(state.coordinationPrompt), asksBeforeContact: peerReviewRequired(state.liveBot ?? state.bot, state.threadId) }) },
       // 2026-10-30: the bot knows it is proactive, and how (server/proactive/proactive-wake.ts)

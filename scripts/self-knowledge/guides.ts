@@ -280,6 +280,16 @@ export const GUIDES: Guide[] = [
     refs: ["file:docs/ios-companion.md", "file:docs/phone-web-app.md", "tool:manage_pairing", "menu:sidebar.account.mobile"],
   },
   {
+    // #10416: a bot refused defensive work and nobody could say where the permission is given
+    id: "security-triage",
+    title: "Defensive security work: the security.triage permission and where an admin grants it",
+    where: "Perspicax console > bot permissions page (/sagax/permissions) > Permission sets (Jeux de permissions) > open a set > Security (Sécurité) > Do defensive security work (Faire le travail de défense)",
+    access: "Perspicax admins grant it; a bot cannot. Every member holds it by default and an organization admin holds every key",
+    keywords: "security.triage triage securite security defensive defense travail de defense incident reponse response edr xdr alertes alerts journaux logs analyse permission autorisation refuse refused accorder grant donner admin administrateur perspicax console jeu de permissions permission set droits sur les bots bot rights bot permissions",
+    text: "security.triage is the permission the bots' security policy names for defensive security work. In the Perspicax console it reads Do defensive security work (Faire le travail de défense), in the Security (Sécurité) group, with the key security.triage under the label. On an organization server every member holds it by default and an organization admin holds every key; on a solo Sagax the person at the computer holds it. Every turn tells the bot what the server decided for the person speaking, so a bot that says the permission is missing is repeating the server. A member lacks it only when their organization's permission sets leave it out. A Perspicax admin then opens the bot permissions page of the console (/sagax/permissions; in the menu under Access, list type Bot permissions), opens a permission set the person holds (the default set is everyone's), ticks Do defensive security work and saves; the search box of the set finds it by security.triage. Who has what (Qui a quoi), on the same page, gives a set to people and teams. Sagax applies the change when it next reads the directory, with no restart. The permission allows defensive work only: every other refusal of the security policy stays.",
+    refs: ["px:console:/sagax/permissions", "file:shared/permissions.ts", "file:shared/misuse-guardrails.ts", "file:docs/security/misuse-guardrails.md"],
+  },
+  {
     id: "solo-vs-org",
     title: "Solo Sagax and organization (Perspicax) differences",
     keywords: "solo organisation organization perspicax admin membre member difference entreprise business",

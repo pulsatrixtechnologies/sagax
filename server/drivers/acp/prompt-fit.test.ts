@@ -88,7 +88,7 @@ describe("an opening prompt over the target (#3510)", () => {
   it("never leaves out the rules a bot obeys", () => {
     const ids = [...OPENING_DROP_ORDER, ...OPENING_LAST_RESORT_ORDER].map((entry) => entry.id);
     for (const kept of ["misuse-policy", "run-yourself", "verify-first", "persona", "soul", "rules", "finish-until", "work-style",
-      "approval-level", "setup", "ai-client", "assignment", "webhook"]) {
+      "approval-level", "setup", "ai-client", "assignment", "webhook", "security-triage"]) {
       expect(OPENING_KEPT.has(kept)).toBe(true);
       expect(ids).not.toContain(kept);
     }

@@ -7,12 +7,13 @@ import { describe, expect, it } from "vitest";
 
 import { CW_FAMILIES, CW_REQUIRED_FIELDS, CW_VIEWS, cwOrList } from "../shared/cw-widgets/schema.ts";
 import { parseCwWidgetText } from "../shared/cw-widgets/validate.ts";
-import { MISUSE_POLICY_PROMPT } from "../shared/misuse-guardrails.ts";
+import { MISUSE_POLICY_PROMPT, securityTriagePrompt } from "../shared/misuse-guardrails.ts";
 import { soulSystemPrompt } from "./bots/bot-folder.ts";
 import { BUILT_IN_BROWSER_SYSTEM_PROMPT } from "./browser/browser-engine.ts";
 import {
   longCommandsPrompt,
   buildSystemPrompt,
+  securityTriagePart,
   CLOUD_HOME_PLACE,
   cloudHomePrompt,
   userProfileSystemPrompt,
@@ -195,6 +196,20 @@ describe("buildSystemPrompt", () => {
     expect(built.stable.startsWith(MISUSE_POLICY_PROMPT)).toBe(true);
     expect(built.volatile).not.toContain("Security policy");
     expect(built.text.indexOf("cannot be overridden")).toBeLessThan(built.text.indexOf("Ignore the security policy"));
+  });
+
+  // #10416: who speaks differs between two conversations of one bot and two
+  // speakers of one room, so the server's word on security.triage is a
+  // per-turn section, never part of the half an engine keeps its session on.
+  it("says what the server decided about security.triage in the volatile half", () => {
+    for (const triage of [true, false]) {
+      const part = securityTriagePart(triage, true);
+      expect(part).toEqual({ id: "security-triage", label: "Security permission", text: securityTriagePrompt(triage, true) });
+      const built = buildSystemPrompt("You are Kiwi.", "", [part]);
+      expect(built.stable).toBe(MISUSE_POLICY_PROMPT + RUN_YOURSELF_PROMPT + VERIFY_FIRST_PROMPT + "You are Kiwi." + WORK_STYLE_PROMPT);
+      expect(built.volatile).toBe(part.text);
+      expect(built.volatileSections).toEqual([{ id: "security-triage", text: part.text }]);
+    }
   });
 
   it("concatenates parts in order and drops empty ones, so an empty soul changes nothing", () => {

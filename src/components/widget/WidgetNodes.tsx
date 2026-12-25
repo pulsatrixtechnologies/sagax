@@ -145,7 +145,7 @@ function Layout({ node, where }: { node: WidgetNode; where: WidgetWhere }) {
     where.card && node.type === "Row" && (stacked ? "py-2.5" : "min-h-[44px]"),
   );
   const style: CSSProperties = { gap, ...boxStyle(node) };
-  const children = <WidgetChildren nodes={shown} where={{ axis, gap, item: where.item, form: where.form || isForm, room: gap > 0 ? [0, 0] : [8, 8] }} />;
+  const children = <WidgetChildren nodes={shown} where={{ axis, gap, item: where.item, whole: where.whole, form: where.form || isForm, room: gap > 0 ? [0, 0] : [8, 8] }} />;
   if (!isForm || where.form) return <div className={className} style={style}>{children}</div>;
   const onKeyDown = (event: KeyboardEvent<HTMLFormElement>) => {
     const target = event.target;
@@ -172,7 +172,7 @@ export function WidgetListRow({ node }: { node: WidgetNode }) {
   const style: CSSProperties = { gap: widgetNumber(node, "gap") ?? 12 };
   const shape = cn(WIDGET_ROW, ALIGN[widgetString(node, "align") ?? "center"]);
   const content = kids(node).map((child, index) => (
-    <WidgetNodeView key={child.id ?? index} node={child} where={{ axis: "row", gap: style.gap as number, item: true, lead: index === 0 }} />
+    <WidgetNodeView key={child.id ?? index} node={child} where={{ axis: "row", gap: style.gap as number, item: true, whole: entry !== undefined, lead: index === 0 }} />
   ));
   if (!entry) return <div className={shape} style={style}>{content}</div>;
   const pressed = form.pendingRef === node.id
@@ -243,11 +243,11 @@ function TextNode({ node, where }: { node: WidgetNode; where: WidgetWhere }) {
   const inCell = where.cell === true && widgetString(node, "size") === undefined;
   const maxLines = widgetNumber(node, "maxLines");
   const minLines = widgetNumber(node, "minLines");
-  // a list row never wraps: its lines are one line each unless one asks for more
-  const oneLine = node.truncate === true || (where.item === true && maxLines === undefined);
+  // cut only where the bot asked for it, and never in a row the person picks or presses (issue 10171)
+  const oneLine = node.truncate === true && !where.whole;
   const value = widgetString(node, "value") ?? "";
   const style: CSSProperties = {
-    ...(maxLines && !oneLine ? { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: maxLines, overflow: "hidden" } : {}),
+    ...(maxLines && !oneLine && !where.whole ? { display: "-webkit-box", WebkitBoxOrient: "vertical", WebkitLineClamp: maxLines, overflow: "hidden" } : {}),
     ...(minLines ? { minHeight: minLines * line } : {}),
     ...widthStyle(node),
   };

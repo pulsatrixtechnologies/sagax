@@ -5253,6 +5253,7 @@
   "rich.table.sort": "Trier par {column}",
   "rich.viewSource": "Voir la source",
   "rich.widget.blocked": "Le widget a quitté son bac à sable à répétition et a été arrêté.",
+  "rich.widget.crashed": "Le widget s'est arrêté à cause d'une erreur.",
   "rich.widget.escaped": "Le widget a tenté de quitter son bac à sable et a été réinitialisé.",
   "rich.widget.imperfect": "Affichage imparfait",
   "rich.widget.pending": "Le widget est en cours de rédaction. Il s'exécutera une fois le message terminé.",

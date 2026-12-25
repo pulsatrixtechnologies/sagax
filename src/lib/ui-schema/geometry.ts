@@ -11,6 +11,9 @@ export const boxes = {
   codeTools: {
     wrap: [608, 8, 56, 24], copy: [668, 39, 32, 32], more: [668, 8, 26, 24],
   },
+  widgetTools: {
+    source: [3, 3, 24, 24], restart: [29, 3, 24, 24], fullscreen: [55, 3, 24, 24],
+  },
   composerBar: {
     plus: [9, 9, 28, 28], research: [45, 7, 115, 32], model: [346, 9, 127, 28],
     context: [480, 9, 28, 28], usage: [516, 9, 28, 28], voice: [627, 9, 48, 28],

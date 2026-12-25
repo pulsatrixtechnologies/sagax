@@ -118,7 +118,7 @@ export function WidgetQuiz({ botId, threadId, messageId, payload, fallback }: {
   }
 
   const choices = question.options.map((label, index) => ({ label, id: String(index) }));
-  const picked = given ? [...new Set([String(given.choice), String(given.right)])] : [];
+  const verdict = (id: string) => given && (id === String(given.right) ? "right" : id === String(given.choice) ? "wrong" : undefined);
   const last = view.step === total - 1;
   return (
     <QuestionSheet
@@ -132,11 +132,12 @@ export function WidgetQuiz({ botId, threadId, messageId, payload, fallback }: {
         {heading}
         <SheetChoices
           choices={choices}
-          picked={picked}
+          picked={given ? [String(given.choice)] : []}
           settled={given !== undefined}
           disabled={pending !== undefined}
           ariaLabel={question.question}
-          after={(id) => given && (id === String(given.right) ? <Mark right /> : id === String(given.choice) ? <Mark right={false} /> : null)}
+          verdict={verdict}
+          after={(id) => { const mark = verdict(id); return mark && <Mark right={mark === "right"} />; }}
           onPick={(id) => send("answer", { question: String(view.step), choice: id })}
         />
         {given && (

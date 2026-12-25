@@ -70,6 +70,8 @@ export function WidgetBooking({ node }: { node: WidgetNode }) {
   const start = Math.min(Math.max(0, windowStart), Math.max(0, days.length - BOOKING_LIMITS.daysShown));
   const tiles = days.slice(start, start + BOOKING_LIMITS.daysShown);
   const overflow = days.length > BOOKING_LIMITS.daysShown;
+  // days on both sides of a month's end say which month each is in (issue 10171)
+  const months = new Set(days.map((each) => each.key.slice(0, 7))).size > 1;
 
   const pickDay = (key: string) => {
     setPicked(key);
@@ -162,6 +164,7 @@ export function WidgetBooking({ node }: { node: WidgetNode }) {
               >
                 <span className="max-w-full truncate text-[12px] leading-4">{parts.weekday}</span>
                 <span className="text-[16px] font-semibold leading-5 tabular-nums">{parts.day}</span>
+                {months && <span data-booking-month="" className="max-w-full truncate text-[11px] leading-4">{parts.month}</span>}
               </button>
             );
           })}
@@ -232,7 +235,7 @@ export function WidgetBooking({ node }: { node: WidgetNode }) {
             type="button"
             disabled={form.locked}
             onClick={more}
-            className="inline-flex h-9 shrink-0 items-center justify-center rounded-full bg-ink/[0.07] px-4 text-[14px] font-medium leading-5 text-ink transition-colors enabled:hover:bg-ink/[0.12] disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
+            className="inline-flex h-9 shrink-0 items-center justify-center rounded-full bg-ink/[0.07] px-4 text-[14px] font-medium leading-5 text-ink inset-ring inset-ring-ink/[0.16] transition-colors enabled:hover:bg-ink/[0.12] disabled:opacity-45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
           >
             {t("widget.booking.moreTimes")}
           </button>

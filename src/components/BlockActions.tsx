@@ -7,7 +7,7 @@ import { UiMovable } from "./ui-customize/UiMovable";
 import { useUiCustomize } from "./ui-customize/UiCustomizeMode";
 
 export function BlockActions({ zone, children }: {
-  zone: "tableTools" | "codeTools" | undefined;
+  zone: "tableTools" | "codeTools" | "widgetTools" | undefined;
   children: ReactNode;
 }) {
   const { draft } = useUiCustomize();

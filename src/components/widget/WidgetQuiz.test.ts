@@ -60,3 +60,14 @@ it("resumes on the question the row says, then ends with the final score and a r
   act(() => host.querySelector<HTMLButtonElement>("[data-quiz-review-toggle]")!.click());
   expect(host.querySelector("[data-quiz-review]")?.textContent).toContain("Right answer: Australia");
 });
+
+it("marks the wrong pick and the right answer apart, and only the pick as chosen (#10171)", () => {
+  show(quiz({ answers: [{ choice: 0, right: 1, correct: false }] }));
+  const [wrong, right] = [...host.querySelectorAll<HTMLButtonElement>("[data-ask-choice]")];
+  expect(wrong!.className).toContain("bg-danger");
+  expect(right!.className).toContain("bg-success");
+  expect(wrong!.querySelector(".lucide-x")).not.toBeNull();
+  expect(wrong!.querySelector(".lucide-check")).toBeNull();
+  expect(right!.querySelector(".lucide-check")).not.toBeNull();
+  expect([wrong, right].map((row) => row!.getAttribute("aria-checked"))).toEqual(["true", "false"]);
+});

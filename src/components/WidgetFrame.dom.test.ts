@@ -7,6 +7,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { WIDGET_DOCUMENT_MESSAGE, WIDGET_LOADED_MESSAGE } from "@/lib/rich-blocks";
+import { isHideable } from "@/lib/ui-layout/registry";
+import { WIDGET_HEALTH_MESSAGE, widgetEdgeMask } from "@/lib/widget-health";
 import { WIDGET_THEME_MESSAGE } from "@/lib/widget-kit";
 import { WidgetFrame } from "./WidgetFrame";
 
@@ -111,5 +113,46 @@ describe("WidgetFrame", () => {
     await loaded(true);
     expect(host.querySelector('[role="alert"]')).not.toBeNull();
     expect(host.querySelector("iframe")).not.toBe(iframe);
+  });
+});
+
+describe("what a widget says about itself (#10172)", () => {
+  const speaking = (host: HTMLElement) => {
+    const iframe = host.querySelector("iframe")!;
+    const contentWindow = { postMessage: vi.fn() };
+    Object.defineProperty(iframe, "contentWindow", { configurable: true, value: contentWindow });
+    return (data: unknown, source: unknown = contentWindow) => act(async () => { window.dispatchEvent(new MessageEvent("message", { source: source as never, data })); });
+  };
+
+  it("says it crashed, and a restart clears the line with a fresh frame", async () => {
+    const host = mount("<p>x</p>");
+    const iframe = host.querySelector("iframe")!;
+    const say = speaking(host);
+    await say({ type: WIDGET_HEALTH_MESSAGE, crashed: true }, window);
+    expect(host.querySelector("[data-widget-crashed]")).toBeNull();
+    await say({ type: WIDGET_HEALTH_MESSAGE, crashed: true });
+    const line = host.querySelector("[data-widget-crashed]")!;
+    expect(line.getAttribute("role")).toBe("alert");
+    act(() => line.querySelector("button")!.click());
+    expect(host.querySelector("[data-widget-crashed]")).toBeNull();
+    expect(host.querySelector("iframe")).not.toBe(iframe);
+  });
+
+  it("fades the side that holds more, and only while it does", async () => {
+    const host = mount("<p>x</p>");
+    const say = speaking(host);
+    await say({ type: WIDGET_HEALTH_MESSAGE, left: false, right: true });
+    expect(host.querySelector("iframe")!.style.maskImage).toBe(widgetEdgeMask({ left: false, right: true }));
+    await say({ type: WIDGET_HEALTH_MESSAGE, left: false, right: false });
+    expect(host.querySelector("iframe")!.style.maskImage).toBe("");
+  });
+
+  it("keeps its tools out of the widget on a touch screen, each one the person's to hide", () => {
+    const host = mount("<p>x</p>");
+    const tools = host.querySelector("[data-widget-tools]")!;
+    expect(tools.className).toContain("touch:static");
+    expect([...tools.querySelectorAll("[data-ui-movable]")].map((tool) => tool.getAttribute("data-ui-id")))
+      .toEqual(["chat.widgetTools.source", "chat.widgetTools.restart", "chat.widgetTools.fullscreen"]);
+    expect(["source", "restart", "fullscreen"].every((id) => isHideable("widgetTools", id))).toBe(true);
   });
 });

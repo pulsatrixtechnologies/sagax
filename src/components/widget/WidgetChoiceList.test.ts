@@ -212,3 +212,36 @@ describe("a list the person picks one row from", () => {
     expect(rows[1]!.getAttribute("aria-checked")).toBeNull();
   });
 });
+
+describe("a long list (#10171)", () => {
+  const long = "Replace everything in a single weekend with a team of four people on site";
+  const list = () => parsed({
+    type: "ListView", name: "plan", title: `How do you want it: ${long}?`,
+    children: [
+      { type: "ListViewItem", value: "one", children: [{ type: "Text", value: long, truncate: true }, { type: "Caption", value: long, maxLines: 1 }] },
+      { type: "ListViewItem", value: "two", children: [{ type: "Text", value: "Wait" }] },
+    ],
+    confirm: { label: "Pick this", action: { type: "plan.pick" } },
+    cancel: { label: "None", action: { type: "plan.none" } },
+  });
+
+  it("cuts neither its title nor a choice", () => {
+    mount(row(list()));
+    expect(host.querySelectorAll(".truncate")).toHaveLength(0);
+    expect(host.innerHTML).not.toContain("line-clamp");
+  });
+
+  it("folds into the choice that was made, and into the button when nothing was picked", () => {
+    mount(row(list(), { settled: { ref: "confirm", label: "Pick this", tone: "confirm", at: 1, values: { plan: "one" } } }));
+    expect(find('[data-ask-card="settled"] [aria-live]')!.textContent).toBe(long);
+    mount(row(list(), { settled: { ref: "cancel", label: "None", tone: "cancel", at: 1 } }));
+    expect(find('[data-ask-card="settled"] [aria-live]')!.textContent).toBe("None");
+  });
+
+  it("draws the card's line inside its box, where a transcript row cannot cut it", () => {
+    mount(row(list()));
+    const card = find("[data-widget] > div")!;
+    expect(card.className).toContain("border-composer-ring");
+    expect(card.className).not.toMatch(/(^| )ring-1/);
+  });
+});

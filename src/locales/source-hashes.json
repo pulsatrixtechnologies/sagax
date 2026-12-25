@@ -9248,6 +9248,7 @@
       "rich.table.sort": "55fb1bf9a66516817646d6d53c98e52417faaeffc3ca48269211dbdd9b740332",
       "rich.viewSource": "6ee818aa2de35ea6849319472b83678a5cb1273f3fb0383ffb279d7fa6c5b961",
       "rich.widget.blocked": "4fb3378d1de8f6a99a8ce31399209e0ff5d088b05df9cc94c96f8b99222171a9",
+      "rich.widget.crashed": "23a888cb5b115ccc2aba5e85f0758b701ef90fd5b0a55f4558689bd6ae85319d",
       "rich.widget.escaped": "116497bf3ca52fb9a242b11028210b1d463ad5404c3863d599840741cf6da793",
       "rich.widget.imperfect": "132ba7ad4359b0161bf10e6472ed23207a49c2d8b00737adf0a99ba3b2530daa",
       "rich.widget.pending": "d583cd13479917ba55a8d37b1ae6c77175411d70d93ba6bf6eb9db4fcf992f0d",

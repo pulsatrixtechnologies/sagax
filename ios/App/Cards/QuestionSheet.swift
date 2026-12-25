@@ -199,25 +199,33 @@ struct QuestionSheetRow: View {
     }
 
     var body: some View {
-        HStack(spacing: 12) {
-            row
-            // Duet: the skip stands at the end of "Other answer"
-            if other, let duetSkip {
-                Button {
-                    Haptics.selection()
-                    duetSkip.action()
-                } label: {
-                    Text("Skip").font(Theme.font(13.5)).foregroundStyle(colors.inkSecondary)
-                        .frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(Rectangle())
+        // Duet draws its own row, with the skip at the end of "Other answer".
+        // Every other look keeps the row it had, with no container around it:
+        // the one branch is here, at the top.
+        if colors.duet {
+            HStack(spacing: 12) {
+                answer(
+                    DuetAnswerRow(colors: colors, label: label, detail: detail, symbol: Self.systemIcon(for: icon), multi: multi, on: on, settled: settled, dimmed: disabled && !on && !quiet, other: other),
+                    inset: 0)
+                if other, let duetSkip {
+                    Button {
+                        Haptics.selection()
+                        duetSkip.action()
+                    } label: {
+                        Text("Skip").font(Theme.font(13.5)).foregroundStyle(colors.inkSecondary)
+                            .frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(Text(verbatim: WaitingCardWords.skip))
+                    .accessibilityIdentifier(duetSkip.id)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(Text(verbatim: WaitingCardWords.skip))
-                .accessibilityIdentifier(duetSkip.id)
             }
+        } else {
+            answer(plainWords, inset: -8)
         }
     }
 
-    @ViewBuilder private var row: some View {
+    @ViewBuilder private func answer<Words: View>(_ words: Words, inset: CGFloat) -> some View {
         // M-20261210-001: a row that names a record. A link inside a Button's
         // label cannot be tapped, so this row answers by its own tap and the
         // chip in its words keeps its own: a tap on a reference opens the
@@ -226,7 +234,7 @@ struct QuestionSheetRow: View {
         if RecordLinks.holdsLink(RecordLinks.linkedCopy(of: label, in: copies)) || RecordLinks.holdsLink(detail.map { RecordLinks.linkedCopy(of: $0, in: copies) }) {
             let row = words
                 .onTapGesture { pick() }
-                .padding(.horizontal, colors.duet ? 0 : -8)
+                .padding(.horizontal, inset)
                 .accessibilityAddTraits(on ? [.isButton, .isSelected] : [.isButton])
             // Keep the availability check at the row root. Each modifier
             // on the keyboard path has a single result on every supported OS.
@@ -247,7 +255,7 @@ struct QuestionSheetRow: View {
             }
             .buttonStyle(QuestionSheetRowStyle(colors: colors))
             .disabled(settled || disabled)
-            .padding(.horizontal, colors.duet ? 0 : -8)
+            .padding(.horizontal, inset)
             .accessibilityAddTraits(on ? [.isSelected] : [])
         }
     }
@@ -256,14 +264,6 @@ struct QuestionSheetRow: View {
         guard !(settled || disabled) else { return }
         Haptics.selection()
         action()
-    }
-
-    @ViewBuilder private var words: some View {
-        if colors.duet {
-            DuetAnswerRow(colors: colors, label: label, detail: detail, symbol: Self.systemIcon(for: icon), multi: multi, on: on, settled: settled, dimmed: disabled && !on && !quiet, other: other)
-        } else {
-            plainWords
-        }
     }
 
     private var plainWords: some View {

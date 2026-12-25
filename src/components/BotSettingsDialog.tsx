@@ -20,6 +20,7 @@ import type { Bot } from "@/state/store";
 import { useDataWindowItem } from "./DataWindowButton";
 import { CIRCLE_BUTTON } from "@/lib/circle-button";
 import { reportAchievement } from "@/lib/achievements";
+import { trackFeatureUsed } from "@/lib/insights";
 import { cn } from "@/lib/cn";
 import { useDockedPanelEntrance } from "@/lib/docked-panel-entrance";
 import { useOpenMotion } from "@/lib/open-motion";
@@ -103,6 +104,9 @@ export function BotSettingsDialog({ bot, onOpenVmWorkspace }: {
   const { padClass, dragProps } = useCaptionChrome();
   const { macInset, browser } = useMacInsetChrome();
   const section = state.botSettingsSection;
+  // The Skills section on screen: the product entry point, noted when it is
+  // the section the panel shows, never when the card mounts elsewhere.
+  useEffect(() => { if (section === "skills") trackFeatureUsed("skills"); }, [section]);
   const dialogRef = useRef<HTMLElement | null>(null);
   const [panelHost, setPanelHost] = useState<HTMLElement | null>(null);
   const asideRef = useCallback((node: HTMLElement | null) => { dialogRef.current = node; setPanelHost(node); }, []);

@@ -1744,6 +1744,8 @@ export type Action =
       message?: string;
       /** Exact proposal hash displayed by a current learned-skill client. */
       reviewedSha256?: string;
+      /** On a card with `wholeText`: how many characters of its text this place showed. */
+      shown?: number;
       /** remember this exact grant (the server's allowKey) for the bot */
       alwaysAllow?: { botId: string; key: string };
       /** "Always allow this session": the provider keeps the allow */

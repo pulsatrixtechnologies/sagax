@@ -1,6 +1,7 @@
 // @ts-nocheck
 /** botActs (#1388). Pure move from server/index.ts. */
 import { alwaysAllowHolds } from "../approvals/always-allow-holds.ts";
+import { actCard, wholeTextOf } from "../approvals/aimed-answer.ts";
 import { createBotActService } from "../bots/bot-act.ts";
 import { requiredScope, routePermissions } from "../auth/request-auth.ts";
 import { keptRuleFor } from "./keptCardRule.ts";
@@ -15,6 +16,7 @@ function botActs() {
     // 0.8.46: a line a bot's act writes as the person is never taken as the
     // person's own answer to a parked question (start-turn-prepare-admit.ts).
     markActSend: (sendId) => host.markBotActSend(sendId),
+    writes: (threadId) => host.botmailConfined?.writes?.(threadId),
     newId: () => randomUUID(),
     neededScope: (method, path) => requiredScope(method, path, {
       sharedComputers: sharedComputersEnabled(host.cfg),
@@ -55,7 +57,9 @@ function botActs() {
       if (host.namesConfidentialThread(JSON.stringify(input))) return;
       host.broadcast({ kind: "bot-act", audience, action: command, ...(Object.keys(input).length ? { input } : {}) });
     },
-    postCard: ({ threadId, botId, botName, botColor, requestId, summary, rule }) => {
+    postCard: ({ threadId, botId, botName, botColor, requestId, summary, target, planned, rule, makesTheirs }) => {
+      // what it would do, in words; a setting's own card already says it (settings-actions.ts)
+      const line = planned ? null : actCard(host, threadId, botName, target);
       // a bot act's card, applied at Full by its route (selfApplyBlocked,
       // fullAccessForSource); full-access: proposal
       const message = host.store.appendMessage(threadId, {
@@ -64,10 +68,10 @@ function botActs() {
         from: { botId, name: botName, color: botColor },
         card: {
           title: "Approval needed",
-          subtitle: summary,
+          subtitle: line?.line ?? summary,
           options: ["Allow", "Deny"],
           requestId,
-          tool: "act",
+          ...(line ? { tool: line.tool, toolInput: line.toolInput, plain: line.plain, ...(makesTheirs ? wholeTextOf(line.line) : {}) } : { tool: "act" }),
           botActRequest: { id: requestId },
           // 2026-10-19: what Always allow keeps on this card
           ...(rule && alwaysAllowHolds({}) ? { ownerRule: { tool: rule.tool, scope: rule.scope, description: rule.description, ...(rule.from ? { from: rule.from } : {}) } } : {})
@@ -78,7 +82,11 @@ function botActs() {
     // 2026-10-19 ("Toujours permettre" on every card): the person's own
     // rule for this bot, the very same setting or route (and value when it
     // is bound to one), while no security key of theirs protects the change
-    narrowRule: (threadId, candidate, target) => host.exactRule?.(threadId, candidate, target) ?? candidate,
+    narrowRule: (threadId, candidate, target, planned) => {
+      const exact = host.exactRule?.(threadId, planned ? candidate : { ...candidate, description: actCard(host, threadId, undefined, target).rule }, target);
+      return exact?.from === "unproven" ? exact : candidate;
+    },
+    cardLine: (threadId, target) => actCard(host, threadId, undefined, target).line,
     actRule: ({ person, botId, threadId, candidate, classes }) => {
       const owner = person ?? host.localPrincipalId();
       const protectedBy = classes.filter((name): name is StepUpClass => (STEP_UP_CLASSES as readonly string[]).includes(name));

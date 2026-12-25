@@ -134,10 +134,13 @@ struct CardView: View {
                     }
                 }
                 if !card.subtitle.isEmpty, AllowRuleText.savedRule(card) == nil {
-                    CardMarkdown(source: card.subtitle)
-                        .font(.system(size: 15))
-                        .foregroundStyle(Theme.attentionSecondary)
-                        .textSelection(.enabled)
+                    Group {
+                        // what a yes covers is drawn as it is written, nothing folded in a mark
+                        if card.wholeText != nil { Text(verbatim: card.subtitle) } else { CardMarkdown(source: card.subtitle) }
+                    }
+                    .font(.system(size: 15))
+                    .foregroundStyle(Theme.attentionSecondary)
+                    .textSelection(.enabled)
                 }
 
                 if let skill = card.skillRequest {
@@ -201,7 +204,7 @@ struct CardView: View {
                                         // then the pick goes out as a message
                                         await session.answerChatQuestion(message, in: chat, pick: option)
                                     } else {
-                                        await session.answer(chat: chat, card: card, choice: option)
+                                        await session.answer(chat: chat, card: card, choice: option, shown: card.wholeText)
                                     }
                                     answering = false
                                 }

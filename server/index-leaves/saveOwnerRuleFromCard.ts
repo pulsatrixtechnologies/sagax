@@ -1,5 +1,6 @@
 // @ts-nocheck
 /** saveOwnerRuleFromCard (#1388). Pure move from server/index.ts. */
+import { cardNotRead } from "../approvals/aimed-answer.ts";
 import { routineReviewRefusal } from "../routines/routine-origin.ts";
 import { skillBatchReviewError, skillRuleCandidate } from "../skills/skill-batch.ts";
 import { MAIL_SOURCE } from "../approvals/mail-rule.ts";
@@ -7,7 +8,7 @@ import { exactCandidate } from "../approvals/unproven-rule.ts";
 export type Host = Record<string, any>;
 
 export function createSaveOwnerRuleFromCard(getHost: () => Host): any {
-function saveOwnerRuleFromCard(auth: RequestAuth, threadId: string, requestId: string, rule: unknown, behavior: string, ruleScope?: unknown, reviewedSha256?: string): { status: 400 | 403 | 404 | 409 | 500 | 503; error: string } | null {
+function saveOwnerRuleFromCard(auth: RequestAuth, threadId: string, requestId: string, rule: unknown, behavior: string, ruleScope?: unknown, reviewedSha256?: string, shown?: unknown): { status: 400 | 403 | 404 | 409 | 500 | 503; error: string } | null {
   const host = getHost();
 
   if (rule === undefined || rule === null) return null;
@@ -61,6 +62,8 @@ function saveOwnerRuleFromCard(auth: RequestAuth, threadId: string, requestId: s
   // tool included; no "cannot be remembered" refusal by caution
   // #5364: a sagax_settings Always allow without a bot target is person-wide
   const savedBotId = candidate.tool === "sagax_settings" && !candidate.scope?.target && candidate.from !== "unproven" ? null : bot.id;
+  // a yes that does not say it showed the whole card keeps no rule: the answer is taken once, and the next card asks again
+  if (cardNotRead(host, threadId, requestId, { behavior, shown, reviewed: reviewedSha256 })) return null;
   // a routine card confirmed only once it was read whole keeps no rule before
   // that either: the answer this rule comes with would be refused
   const review = card.routineRequest?.reviewFirst ? routineReviewRefusal(card.routineRequest, { ...host.routineActor(auth), reviewedSha256 }) : null;

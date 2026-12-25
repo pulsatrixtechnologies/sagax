@@ -915,7 +915,7 @@ import {
   migratePublishedTeamKeys
 } from "./pages/published-teams.ts";
 import { OrgLibrary } from "./org/org-library.ts";
-import { createTeamBackup, importTeamBackup } from "./backup/team-backup.ts";
+import { createTeamBackup, importTeamBackup, routinesToCopy } from "./backup/team-backup.ts";
 import { shouldMountLocalComputer } from "./local-routing.ts";
 import { startAutoVmClaim, type AutoVmClaimTable } from "./computer/auto-vm-claims.ts";
 import { CONTROL_ACT_WITHIN_MS, CONTROL_WAIT_MS } from "./control-client.ts";
@@ -2215,7 +2215,7 @@ import { createSettleInputRequests } from "./index-leaves/settleInputRequests.ts
 import { completeDirectFollowup, createSettleDirectFollowup, type DirectFollowupCompletion, type DirectTurnOutcome } from "./index-leaves/settleDirectFollowup.ts";
 import { createSessionBearer } from "./index-leaves/sessionBearer.ts";
 import { createSecretMessage } from "./index-leaves/secretMessage.ts";
-import { createScheduleThreadEventLogRetentionSweep } from "./index-leaves/scheduleThreadEventLogRetentionSweep.ts";
+import { createScheduleThreadEventLogRetentionSweep } from "./index-leaves/scheduleThreadEventLogRetentionSweep.ts"; import { registerInsightsEventsRoute } from "./index-leaves/registerInsightsEventsRoute.ts"; import { scheduleInsightsEventPurge } from "./index-leaves/scheduleInsightsEventPurge.ts";
 import { createSaveOrgMemberAutoApproval } from "./index-leaves/saveOrgMemberAutoApproval.ts";
 import { createSaveOrgConfidentialThreadsByDefault } from "./index-leaves/saveOrgConfidentialThreadsByDefault.ts";
 import { createRunDispatchKpiSource } from "./index-leaves/runDispatchKpiSource.ts";
@@ -25160,9 +25160,9 @@ function isBotActCard(threadId: string, requestId: string): boolean {
 /** A route or screen command in plain words for an Always allow rule: a
  * bot's or a group's name in place of its id, never an id on screen. */
 
-async function finishBotAct(threadId: string, requestId: string, behavior: string, auth: RequestAuth, rule?: "allow"): Promise<{ status: number; body: Record<string, unknown> } | null> {
+async function finishBotAct(threadId: string, requestId: string, behavior: string, auth: RequestAuth, rule?: "allow", shown?: number): Promise<{ status: number; body: Record<string, unknown> } | null> {
   if (!isBotActCard(threadId, requestId)) return null;
-  const settled = await botActs().confirm({ threadId, requestId, behavior, answerer: actAnswerer(auth), sharedServer: actSharedServer(), ...(rule ? { rule } : {}) });
+  const settled = await botActs().confirm({ threadId, requestId, behavior, answerer: actAnswerer(auth), sharedServer: actSharedServer(), shown, ...(rule ? { rule } : {}) });
   return settled.handled ? { status: settled.status, body: settled.body } : null;
 }
 
@@ -25319,7 +25319,7 @@ function takeActConfirmation(token: string | undefined, method: string, path: st
   const entry = actConfirmations.get(token);
   actConfirmations.delete(token);
   if (!entry || entry.expiresAt < Date.now() || entry.method !== method || entry.path !== path) return null;
-  return { personKey: entry.personKey, classes: entry.classes, ...(entry.primary ? { primary: entry.primary } : {}) };
+  return { personKey: entry.personKey, classes: entry.classes, ...(entry.primary ? { primary: entry.primary } : {}), ...(entry.reachMe ? { reachMe: entry.reachMe } : {}) };
 }
 const actConfirmedScope = new AsyncLocalStorage<ActConfirmation | null>();
 /** The person's Allow behind this request, when it replays a planned change. */
@@ -27680,7 +27680,7 @@ if (IDENTITY.kind === "perspicax") {
       : auth.scopes.includes("admin") && auth.session.principalId === localPrincipalId(),
     localPrincipalId,
     store: () => store,
-    routines: () => routines?.listRoutines() ?? [],
+    routines: () => routines ? routinesToCopy(routines) : [],
     describe: (principalId) => {
       const person = principals.byId(principalId);
       return person?.name?.trim() || person?.email || undefined;
@@ -28089,7 +28089,7 @@ const voiceModeDeps: VoiceModeDeps = {
               via: "call",
               voiceCall: voiceCalls.markFor(threadId, { callId, ...(language ? { language } : {}) }),
               callId,
-              personPresent: true, typed: true
+              personPresent: true, provenance: "person", typed: true
             });
             return "queued" in receipt
               ? { queued: true as const, sendId }
@@ -28510,7 +28510,7 @@ ROUTES.push(createClaudeArtifactRoutes({
   call: personClaudeArtifactCall,
   cache: claudeArtifactSummaryCache(),
   tracked: claudeArtifactTracked(),
-  copy: async (auth, botId, threadId, url, destination, pressedOn) => {
+  copy: async (auth, botId, threadId, url, destination, wrote) => {
     const bot = store.bot(botId);
     if (!bot) return { status: 404, error: "unknown bot" };
     const viewerId = channelFilterViewerId(auth);
@@ -28534,7 +28534,7 @@ ROUTES.push(createClaudeArtifactRoutes({
         sender: messageSender(auth),
         trigger: usageTriggerFor(auth),
         speaker: speakerFor(auth),
-        personPresent: true, typed: false, pressedOn
+        personPresent: true, ...wrote
       });
       return { ok: true };
     } catch (error) {
@@ -31030,7 +31030,7 @@ const liveCalls = new LiveCallController({
       via: "call",
       callId,
       // a person is on the call: these are their words
-      personPresent: true, typed: true,
+      personPresent: true, provenance: "person", typed: true,
       // #4216: a new request may start beside the running work; it counts in this person's parallel limit
       ...(auth.kind === "session" ? { principalId: personKey(auth.session) } : {})
     });
@@ -31176,7 +31176,7 @@ const teamExportImportDeps: TeamExportImportRouteDeps = {
   starterNotes,
   checkedExportSkillNames,
   collectExportSkills,
-  createBackup: (name) => createTeamBackup(store, routines!.listRoutines(), name, IDENTITY.kind !== "perspicax" && cfg.profile?.name?.trim() ? { solePersonAuthor: cfg.profile.name.trim() } : {}), // #10400: a single-person server records the owner on authorless room lines
+  createBackup: (name) => createTeamBackup(store, routinesToCopy(routines!), name, IDENTITY.kind !== "perspicax" && cfg.profile?.name?.trim() ? { solePersonAuthor: cfg.profile.name.trim() } : {}), // #10400: a single-person server records the owner on authorless room lines
   isPerspicax: () => IDENTITY.kind === "perspicax",
   creatingBotOwnerId,
   workingFolder,
@@ -33880,7 +33880,7 @@ videoGenerations.recover();
 const THREAD_LOG_RETENTION_SWEEP_MS = 24 * 60 * 60 * 1000;
 
 
-scheduleThreadEventLogRetentionSweep();
+scheduleThreadEventLogRetentionSweep(); registerInsightsEventsRoute(); scheduleInsightsEventPurge();
 
 // A dispatch claim is deliberately committed before transcript/provider work.
 // If we died after that point, its outcome is unknown: recover the user's words

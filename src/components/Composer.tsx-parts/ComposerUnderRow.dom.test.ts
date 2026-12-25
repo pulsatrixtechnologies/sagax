@@ -17,8 +17,9 @@ describe("the chat bar: the model chip inside the box, the meter by placement", 
     // a narrow box folds it into the + menu's Model row, as before (#4093)
     expect(bar).toContain("COMPOSER_WIDE_ONLY");
     // D-20261127-001, #10385: the context and the plan can sit in the action bar after the model
+    // (#10518 A: the plan draws its seat only when the plan has one)
     expect(bar).toMatch(/wrap\("context", context\)/);
-    expect(bar).toMatch(/wrap\("usage", plan\)/);
+    expect(bar).toMatch(/wrap\("usage", planSeat \? plan : null\)/);
   });
 
   it("the row under the box holds no model picker; the meter only when placement is below", () => {

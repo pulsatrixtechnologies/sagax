@@ -104,6 +104,19 @@ describe("raw rows are purged after 7 days (P3)", () => {
     expect(now.getTime() - Date.parse(remaining.t)).toBeLessThanOrEqual(INSIGHT_RETENTION_DAYS * 24 * 60 * 60_000);
   });
 
+  it("still purges the month files of the earlier folder", async () => {
+    const dir = tempDataDir();
+    const now = at("2026-12-20T12:00:00.000Z");
+    const file = join(dir, "events", "2026-12.jsonl");
+    mkdirSync(join(dir, "events"), { recursive: true });
+    const line = (days: number) => JSON.stringify(row({ t: insightTimeOf(new Date(now.getTime() - days * 24 * 60 * 60_000)) }));
+    writeFileSync(file, `${line(9)}\n${line(1)}\n`);
+    writeFileSync(join(dir, "events", "t1.ndjson"), "{}\n");
+    expect(await purgeInsightEvents(dir, now)).toBe(1);
+    expect(readFileSync(file, "utf8")).toBe(`${line(1)}\n`);
+    expect(readFileSync(join(dir, "events", "t1.ndjson"), "utf8")).toBe("{}\n");
+  });
+
   it("purges again after a rewrite: the second pass still sees the rows", async () => {
     const dir = tempDataDir();
     bindProductInsightsEnabled(() => true);
@@ -146,8 +159,9 @@ describe("raw rows are purged after 7 days (P3)", () => {
       resolveBotOwner: () => WORKSPACE_OWNER,
       resolveOwner: () => ({ owner: WORKSPACE_OWNER, confidential: false }),
     });
-    const eventsDir = join(dir, "events");
+    const eventsDir = join(dir, "insights");
     registerSealedLog({
+      id: "insights-fixture",
       dir: eventsDir,
       scope: () => ({ owner: WORKSPACE_OWNER }),
       projection: (record) => ({ n: record.n, t: record.t }),
@@ -195,14 +209,14 @@ describe("the flag gates every write", () => {
     const dir = tempDataDir();
     bindProductInsightsEnabled(() => false);
     expect(await appendInsightEvent(dir, row())).toBe(false);
-    expect(existsSync(join(dir, "events"))).toBe(false);
+    expect(existsSync(join(dir, "insights"))).toBe(false);
   });
 
   it("refuses a row with a field outside the catalog even when enabled", async () => {
     const dir = tempDataDir();
     bindProductInsightsEnabled(() => true);
     expect(await appendInsightEvent(dir, row({ threadId: "t1" }))).toBe(false);
-    expect(existsSync(join(dir, "events"))).toBe(false);
+    expect(existsSync(join(dir, "insights"))).toBe(false);
   });
 });
 

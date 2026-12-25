@@ -1,5 +1,5 @@
 // The product insights event store: anonymous product-usage events, one
-// line each, month by month under <data>/events/ (deliberately outside
+// line each, month by month under <data>/insights/ (deliberately outside
 // usage/, which is the billing record and carries the person). A row says
 // what the PRODUCT did, never who: no person, no thread, no message text,
 // no exact time (server/insights CAPTURE-PLAN C1/C2). The row shape is
@@ -25,7 +25,9 @@ import { writeFileAtomic } from "../atomic.ts";
 import { monthKey } from "../usage/usage-ledger.ts";
 import type { Notification } from "../../shared/notification.ts";
 
-const DIR = "events";
+const DIR = "insights";
+/** The month files' earlier folder: its rows are still purged. */
+const PREVIOUS_DIR = "events";
 const MONTH_FILE = /^(\d{4})-(\d{2})\.jsonl$/;
 /** Raw rows are deleted after 7 days (P3, C2). */
 export const INSIGHT_RETENTION_DAYS = 7;
@@ -123,6 +125,7 @@ export function insightTimeOf(at: Date): string {
 /** whose key the rows take (the workspace: no thread, no person), and the
  * clear projection the purge filters on: the event name and the day. */
 registerSealedLog({
+  id: "insights",
   dir: join(DATA_DIR, DIR),
   scope: () => ({ owner: WORKSPACE_OWNER }),
   projection: (record) => ({ n: record.n, t: record.t }),
@@ -222,16 +225,22 @@ function readMonthRows(file: string): { times: (string | null)[]; raw: string[] 
  * the number of rows removed. */
 export async function purgeInsightEvents(dataDir: string, now: Date = new Date()): Promise<number> {
   const cutoff = now.getTime() - INSIGHT_RETENTION_DAYS * DAY_MS;
+  let removed = 0;
+  for (const folder of [DIR, PREVIOUS_DIR]) removed += await purgeFolder(join(dataDir, folder), cutoff);
+  return removed;
+}
+
+async function purgeFolder(folder: string, cutoff: number): Promise<number> {
   let dir: string[];
   try {
-    dir = readdirSync(join(dataDir, DIR));
+    dir = readdirSync(folder);
   } catch {
     return 0;
   }
   let removed = 0;
   for (const name of dir.sort()) {
     if (!MONTH_FILE.test(name)) continue;
-    const file = join(dataDir, DIR, name);
+    const file = join(folder, name);
     await withLogFileLock(file, async () => {
       const month = readMonthRows(file);
       if (!month) return;

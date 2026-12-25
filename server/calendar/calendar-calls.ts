@@ -195,8 +195,9 @@ export class CalendarCallManager {
   private ticking = false;
   /** The file existed but could not be read (corrupt JSON or a row that
    * fails validation). Saves are refused while set so a fresh empty state
-   * can never overwrite whatever is on disk (#1712). Missing means a first run. */
-  private unreadable = false;
+   * can never overwrite whatever is on disk (#1712). Missing means a first run.
+   * Read by account deletion too: a list that could not be read may name a file. */
+  unreadable = false;
 
   constructor(options: CalendarCallManagerOptions) {
     this.file = options.file ?? join(DATA_DIR, "calendar-calls.json");

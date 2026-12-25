@@ -16,6 +16,7 @@
 //   is ignored by the route) and is covered by the tests.
 //
 // Pure; covered by team-bot-draft.test.ts.
+import { namedLine } from "../messages/written-by.ts";
 import { redactSecretsInText } from "../redact.ts";
 import type { ReplayEntry } from "../context/context-rebuild.ts";
 
@@ -39,6 +40,7 @@ export interface DraftMessage {
   role: string;
   kind?: string;
   text?: string;
+  application?: string;
   aside?: unknown;
   queued?: unknown;
 }
@@ -56,7 +58,7 @@ export function conversationLines(messages: readonly DraftMessage[], maxChars = 
     const message = messages[index]!;
     if (message.kind !== "text" || !message.text || message.aside || message.queued) continue;
     if (message.role !== "user" && message.role !== "assistant") continue;
-    const text = cleanLine(message.text);
+    const text = cleanLine(namedLine(message));
     if (!text) continue;
     if (used + text.length + 8 > maxChars) break;
     out.push({ id: message.id, role: message.role, text });

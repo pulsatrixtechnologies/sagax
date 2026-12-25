@@ -117,6 +117,16 @@ export const SUPPORT_KEY_FILE = "technician.private.json";
 export const SUPPORT_PUB_FILE = "technician.nodekey";
 /** A key being created for an open that Perspicax has not answered yet. */
 export const SUPPORT_PENDING = "pending";
+/** Account deletion: every support folder that names this person as its opener. */
+export function removeSupportSessionsOf(dir: string, principalId: string): void {
+  const who = principalId.trim().toLowerCase();
+  const sessions = path.join(path.resolve(dir), "sessions");
+  for (const owner of scanSupportOwners(dir)) {
+    if (owner.principalId?.trim().toLowerCase() === who) rmSync(path.join(sessions, owner.code), { recursive: true, force: true });
+  }
+  scanCache.delete(path.resolve(dir));
+}
+
 /** A pending folder older than this is left over from a crashed open. */
 export const SUPPORT_PENDING_MAX_MS = 60 * 60 * 1000;
 
@@ -516,6 +526,16 @@ export function tailcatPtyArgv(bin: string, keyPath: string, address: string): s
 
 export function tailcatSshArgv(bin: string, keyPath: string, address: string, command: string): string[] {
   return [...tailcatPtyArgv(bin, keyPath, address), command];
+}
+
+/** The port of the tunnel where the remote access app serves its own live
+ * stream: it asks the person at that computer before it sends anything. */
+export const APP_CONTROL_PORT = 7417;
+
+/** Join stdin and stdout to the app's control port. Exits 0 only when the
+ * app closed the stream itself; a lost tunnel exits with an error. */
+export function tailcatControlArgv(bin: string, keyPath: string, address: string): string[] {
+  return [bin, "--key", keyPath, address, String(APP_CONTROL_PORT)];
 }
 
 /** Does the host behind a tunnel still answer: the same `tailcat ping` the

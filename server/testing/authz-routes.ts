@@ -138,6 +138,8 @@ export const SLOT_KINDS: Readonly<Record<string, SlotKind>> = {
   "x-posts/": "message",
   "runs/": "codeRun",
   "cloud-agents/": "cloudAgent",
+  // #9826: the tool name on the application route. Not a thing a person owns.
+  "agents/": "fake",
   "command-allowlist/": "allowlistEntry",
   "bot-catalog/": "bot",
   "bot-overrides/": "bot",
@@ -348,6 +350,8 @@ export function fakeId(slot: Slot): string {
   if (c.includes("A-Za-z0-9_-]{16,40}")) return "zz-fake-id-0000000";
   if (c.startsWith("\\d")) return "1";
   if (c.startsWith("[a-z]")) return "zzfake";
+  // an application tool name is lowercase letters and underscores (`list_agents`)
+  if (c.startsWith("[a-z_]")) return "zz_fake";
   if (c.includes("A-Za-z0-9]{1,64}") || c.startsWith("[0-9A-Za-z]")) return "ZZFAKE";
   // #4471: an id of a set length or alphabet (a remote session, a model
   // server, a request) gets that length from the first letter it allows

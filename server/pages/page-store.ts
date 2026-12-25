@@ -18,7 +18,7 @@
 // documents per collection, bytes per document, bytes per page. The bytes
 // also count in the page person's own share (PublishedPages.ownerBytes).
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { writeFileAtomic } from "../atomic.ts";
@@ -185,6 +185,26 @@ export class PageStore {
     if (!Object.keys(data[collection]!).length) delete data[collection];
     this.save(pageId, data);
     return true;
+  }
+
+  /** Account deletion: the documents only this reader could read, on every
+   * page. Shared documents are the page's. */
+  forgetPerson(person: string): void {
+    const who = person.trim().toLowerCase();
+    const onDisk = this.dir && existsSync(this.dir) ? readdirSync(this.dir).filter((name) => name.endsWith(".json")).map((name) => name.slice(0, -5)) : [];
+    for (const pageId of new Set([...onDisk, ...this.cache.keys()])) {
+      const data = structuredClone(this.load(pageId));
+      let changed = false;
+      for (const [collection, docs] of Object.entries(data)) {
+        for (const [key, doc] of Object.entries(docs)) {
+          if (scopeOf(key, doc) !== "reader" || doc.by.toLowerCase() !== who) continue;
+          delete docs[key];
+          changed = true;
+        }
+        if (!Object.keys(docs).length) delete data[collection];
+      }
+      if (changed) this.save(pageId, data);
+    }
   }
 
   /** The page is revoked or deleted: its store goes. */

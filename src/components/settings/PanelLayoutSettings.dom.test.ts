@@ -168,7 +168,10 @@ describe("Bot panel layout and Message bar buttons in Settings (M-20261203-037)"
     // the message bar keeps its own until its own Reset
     expect(getUiLayout().zones.composerBar.hidden).toEqual(["usage"]);
     click(host.querySelector('[data-settings-layout="messageBar"] [data-layout-reset]'));
-    expect(getUiLayout()).toEqual(defaultUiLayout());
+    // the message bar Reset also says the context's place goes on purpose (#10518 C)
+    const defaults = defaultUiLayout();
+    defaults.zones.composerBar = { ...defaults.zones.composerBar, contextKept: null };
+    expect(getUiLayout()).toEqual(defaults);
   });
 
   it("keeps panel controls in Layout and message bar buttons in Conversation", () => {

@@ -66,6 +66,7 @@ export function bindSurfaceAdminActions(isSurface: (row: Pick<AdminActionRow, "t
 // Values before and after a change: sealed at rest under the workspace's key
 // (docs/content-encryption.md), time, category and action in the clear.
 registerSealedLog({
+  id: "admin-activity",
   dir: join(DATA_DIR, DIR),
   scope: () => ({ owner: WORKSPACE_OWNER }),
   projection: (record) => ({ at: record.at, category: record.category, action: record.action }),

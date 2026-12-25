@@ -1,3 +1,4 @@
+import { namedLine } from "../messages/written-by.ts";
 import type { Message } from "../store.ts";
 
 export interface LiveHistoryMessage {
@@ -5,7 +6,7 @@ export interface LiveHistoryMessage {
   text: string;
 }
 
-export type HistoryRow = Pick<Message, "role" | "kind" | "text" | "call" | "callId" | "outbound" | "sender" | "requestMessageId"> & { id?: string };
+export type HistoryRow = Pick<Message, "role" | "kind" | "text" | "call" | "callId" | "outbound" | "sender" | "requestMessageId" | "application"> & { id?: string };
 export interface HistoryScope {
   principalId: string;
   senderId?: string;
@@ -53,7 +54,7 @@ export function callContext(rows: readonly HistoryRow[], scope: HistoryScope): L
       if (!row.call?.title || !scope.principalId || row.call.principalId !== scope.principalId || excluded.has(row.call.callId)) continue;
       lines = [row.call.title];
     } else if (row.kind === "text" && row.text && (row.role === "bot" || row.role === "user")) {
-      lines = [row.text];
+      lines = [namedLine(row)];
     } else continue;
     for (const line of lines.reverse()) {
       const value = normalize(line);

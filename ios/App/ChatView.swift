@@ -639,10 +639,11 @@ struct ChatView: View {
             SettingsView(close: { showingEngineSettings = false })
                 .background(Theme.bg.ignoresSafeArea())
         }
-        // Duet's page opens over the home: these settings, a cover, give way
-        .onReceive(DuetGate.shared.$request) { if $0 != nil, showingEngineSettings { showingEngineSettings = false } }
         .observeBeside {
             Color.clear
+                // Duet's page opens over the home: these settings, a cover, give way.
+                // Beside the chain, never one more level above the transcript (#5159).
+                .onReceive(DuetGate.shared.$request) { if $0 != nil, showingEngineSettings { showingEngineSettings = false } }
                 .onValueChange(of: scenePhase) { phase in
                     if phase != .active {
                         dictation.stop()

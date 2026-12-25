@@ -289,10 +289,14 @@ struct ChatListView: View {
         .background {
             Color.clear
                 // `key`, not `wearsDuet`: the action may belong to the drawing before the change
-                .onValueChange(of: duetKey, initial: true) { key in duet.follow(session, worn: !key.isEmpty) }
-                .onValueChange(of: duetLook, initial: true) { look in if let look { DuetMemory.save(look, session.connection?.id) } }
+                .onAppear {
+                    duet.follow(session, worn: wearsDuet)
+                    if let duetLook { DuetMemory.save(duetLook, session.connection?.id) }
+                }
+                .onValueChange(of: duetKey) { key in duet.follow(session, worn: !key.isEmpty) }
+                .onValueChange(of: duetLook) { look in if let look { DuetMemory.save(look, session.connection?.id) } }
+                .task(id: "\(session.connection?.id ?? "")|\(session.status == .live)") { await duet.load(session) }
         }
-        .task(id: "\(session.connection?.id ?? "")|\(session.status == .live)") { await duet.load(session) }
     }
 
     /// Opens a conversation. Duet's first screen already is the Primary

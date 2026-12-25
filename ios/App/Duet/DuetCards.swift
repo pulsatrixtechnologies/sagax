@@ -255,7 +255,7 @@ private struct DuetApprovalDetails: View {
             if showsRequest {
                 if let tool = card.tool, !tool.isEmpty { fact("Tool") { Text(verbatim: tool).font(Theme.font(14)) } }
                 if let text = ApprovalHeading.detail(card) {
-                    fact("Request") {
+                    fact("Request", top: true) {
                         ApprovalTextScroll(maxHeight: 160, ink: Theme.attentionSecondary) {
                             Text(verbatim: text).font(Theme.mono(12.5)).textSelection(.enabled)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -277,8 +277,9 @@ private struct DuetApprovalDetails: View {
         .background(Theme.inset, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
-    private func fact<Value: View>(_ label: LocalizedStringKey, @ViewBuilder _ value: () -> Value) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 0) {
+    /// `top`: the value scrolls and has no first line to stand on.
+    private func fact<Value: View>(_ label: LocalizedStringKey, top: Bool = false, @ViewBuilder _ value: () -> Value) -> some View {
+        HStack(alignment: top ? .top : .firstTextBaseline, spacing: 0) {
             Text(label).font(Theme.font(13)).foregroundStyle(Theme.textSecondary).frame(width: 78, alignment: .leading)
             value().fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -315,9 +316,10 @@ private struct DuetExpiry: View {
         TimelineView(.periodic(from: .now, by: 1)) { clock in
             Group {
                 if clock.date >= at { Text("Expired") } else {
-                    Text(verbatim: ApprovalContent.timeLeft(
+                    let left = ApprovalContent.timeLeft(
                         seconds: max(0, Int(ceil(at.timeIntervalSince(clock.date)))),
-                        locale: Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en")))
+                        locale: Locale(identifier: Bundle.main.preferredLocalizations.first ?? "en"))
+                    Text("in \(left)")
                 }
             }
             .font(Theme.font(14).monospacedDigit())
@@ -434,7 +436,7 @@ struct DuetAnswerRow: View {
                     if let detail, !detail.isEmpty { CardMarkdown(source: detail).font(Theme.font(13)).foregroundStyle(colors.inkSecondary) }
                 }
                 Spacer(minLength: 0)
-                if on, !multi { Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(colors.ink) }
+                if on, !multi, !other { Image(systemName: "checkmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(colors.ink) }
             }
             .frame(minHeight: other ? 44 : detail?.isEmpty == false ? 56 : 48)
             .contentShape(Rectangle())

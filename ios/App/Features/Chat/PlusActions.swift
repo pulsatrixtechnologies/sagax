@@ -48,7 +48,7 @@ extension ChatView {
                 .padding(.horizontal, composerSide)
                 // above the composer row (30 pt bottom inset, 44 pt tall)
                 .padding(.bottom, Theme.isDuet
-                    ? composerBottomSpace + DuetBarMetrics.field + 10 - DuetBarMetrics.descent * duetFold
+                    ? composerBottomSpace + DuetBarMetrics.field + 10 - DuetBarMetrics.descent * (showsDuetPlaces && follow.reading.away ? 1 : 0)
                     : Theme.Chat.composerBottom + Theme.Metric.glassLarge + 8)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .transition(.scale(scale: 0.6, anchor: .bottomLeading).combined(with: .opacity))

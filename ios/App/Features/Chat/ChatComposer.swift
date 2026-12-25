@@ -269,7 +269,7 @@ extension ChatView {
             // corners as the draft grows, the way Messages does.
             .modifier(ComposerGlass())
             .duetProbe("composer", kind: .float)
-            .modifier(DuetFieldFold(progress: duetFold))
+            .modifier(DuetFolding(reading: follow.reading, on: showsDuetPlaces) { $0.modifier(DuetFieldFold(progress: $1)) })
         }
         // One margin on both sides, inside the safe area (the container
         // already keeps a landscape bar clear of the sensor housing, so
@@ -279,7 +279,6 @@ extension ChatView {
         .padding(.top, Self.composerTopPadding)
         .padding(.bottom, composerBottomSpace)
         .overlay(alignment: .bottom) { duetPlaces }
-        .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.38, dampingFraction: 0.86), value: duetFold)
         .frame(maxWidth: CompanionLayout.composerMaxWidth)
         .frame(maxWidth: .infinity)
         // the "/" menu reads the engine's commands once it opens
@@ -532,7 +531,6 @@ extension ChatView {
         if sendingMessage { return String(localized: "Sending…") }
         if dictation.isListening { return String(localized: "Listening…") }
         if dictation.isProcessing { return String(localized: "Transcribing with xAI…") }
-        if duetFold == 1 { return String(localized: "Message") }
         if Theme.isDuet { return String(localized: "Write to \(current.name)") }
         return String(localized: "Message \(current.name)")
     }

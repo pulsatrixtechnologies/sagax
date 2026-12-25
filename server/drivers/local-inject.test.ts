@@ -31,9 +31,7 @@ import {
   isLocalModelId,
   LOCAL_HOSTS,
   mergeLocalInject,
-  rememberSoloHostKey,
   upsertOwnInjectHost,
-  upsertSoloInjectHost,
   modelFactsFromPayload,
   resolveInjectId,
 } from "./local-inject.ts";
@@ -267,6 +265,7 @@ describe("mergeLocalInject", () => {
   });
 
   it("copies a native catalog window onto a compatible local list and keeps that list's ids", async () => {
+    upsertOwnInjectHost({ id: "ownfixture", label: "Demo", baseUrl: "http://127.0.0.1:9001/v1", apiKey: "local" });
     const seen: string[] = [];
     const catalog = await mergeLocalInject(
       { default: "", options: [] },
@@ -274,10 +273,10 @@ describe("mergeLocalInject", () => {
       async (url) => {
         const href = String(url);
         seen.push(href);
-        if (href === "http://127.0.0.1:8002/v1/models") {
+        if (href === "http://127.0.0.1:9001/v1/models") {
           return new Response(JSON.stringify({ data: [{ id: "harbor-chat" }, { id: "harbor-custom" }] }), { status: 200 });
         }
-        if (href === "http://127.0.0.1:8002/api/v1/models") {
+        if (href === "http://127.0.0.1:9001/api/v1/models") {
           return new Response(JSON.stringify({ models: [
             { type: "llm", key: "harbor-chat", loaded_instances: [{ config: { context_length: 6000 } }] },
             { type: "llm", key: "harbor-internal", id: "harbor-custom", max_context_length: 16000 },
@@ -286,10 +285,10 @@ describe("mergeLocalInject", () => {
         return new Response("nope", { status: 500 });
       },
     );
-    expect(seen).toContain("http://127.0.0.1:8002/api/v1/models");
-    expect(catalog.options.filter((option) => option.id.startsWith("dwarfstar::"))).toEqual([
-      { id: "dwarfstar::harbor-chat", label: "harbor-chat", custom: true, local: true, loaded: true, contextWindow: 6000 },
-      { id: "dwarfstar::harbor-custom", label: "harbor-custom", custom: true, local: true, contextWindow: 16000 },
+    expect(seen).toContain("http://127.0.0.1:9001/api/v1/models");
+    expect(catalog.options.filter((option) => option.id.startsWith("ownfixture::"))).toEqual([
+      { id: "ownfixture::harbor-chat", label: "harbor-chat", custom: true, local: true, loaded: true, contextWindow: 6000 },
+      { id: "ownfixture::harbor-custom", label: "harbor-custom", custom: true, local: true, contextWindow: 16000 },
     ]);
   });
 
@@ -1381,28 +1380,26 @@ describe("an address this server probes itself", () => {
     expect(isLocalModelId("ownabc123::demo-chat")).toBe(true);
     expect(decodeInjectId("ownabc123::demo-chat")).toBeNull();
     expect(localModelFailureKind("429 too many requests")).toBe("busy");
-    upsertSoloInjectHost({ id: "ownabc123", label: "Demo", port: 9001 });
+    upsertOwnInjectHost({ id: "ownabc123", label: "Demo", baseUrl: "http://127.0.0.1:9001/v1", apiKey: "sk-demo" });
     expect(decodeInjectId("ownabc123::demo-chat")).toEqual({ host: "ownabc123", model: "demo-chat" });
-    const seen: string[] = [];
     const catalog = await mergeLocalInject(
       { default: "keep", options: [{ id: "keep", label: "Keep" }] },
       { VITEST: "true", SAGAX_PROBE_LOCAL_INJECT: "1" },
       async (url) => {
-        seen.push(String(url));
+        if (String(url) === "http://127.0.0.1:9001/v1/models") {
+          return new Response(JSON.stringify({ data: [{ id: "demo-chat" }] }), { status: 200 });
+        }
         return new Response("nope", { status: 500 });
       },
     );
-    // the address a solo server serves is reached per person through its proxy,
-    // never probed into the catalog every person reads
-    expect(seen.some((url) => url.includes(":9001") || url.includes("/solo/"))).toBe(false);
-    expect(catalog.options.some((option) => option.id.startsWith("ownabc123::"))).toBe(false);
+    expect(catalog.options.find((option) => option.id === "ownabc123::demo-chat")).toMatchObject({ local: true, custom: true });
     const env: Record<string, string | undefined> = {};
     expect(applyOpenAIInject(env, "ownabc123::demo-chat")).toEqual({ model: "demo-chat", injected: true });
-    expect(env.OPENAI_BASE_URL).toBe("http://127.0.0.1:9001/solo/ownabc123/v1");
-    expect(env.OPENAI_API_KEY).toBe("desktop");
+    expect(env.OPENAI_BASE_URL).toBe("http://127.0.0.1:9001/v1");
+    expect(env.OPENAI_API_KEY).toBe("sk-demo");
     const claude: Record<string, string | undefined> = {};
     expect(applyClaudeInject(claude, "ownabc123::demo-chat").injected).toBe(true);
-    expect(claude.ANTHROPIC_BASE_URL).toBe("http://127.0.0.1:9001/solo/ownabc123");
+    expect(claude.ANTHROPIC_BASE_URL).toBe("http://127.0.0.1:9001");
   });
 
   it("refuses https and a public host, and does not double a fixed host", async () => {
@@ -1441,19 +1438,15 @@ it("uses the saved credential on the fixed host for discovery and saved selectio
 });
 
 it("does not leak a saved discovery key through a second status probe", async () => {
-  // an address no fixed host serves, so only a solo server would ever reach it
-  const baseUrl = "http://127.0.0.1:9001/v1";
-  upsertSoloInjectHost({ id: "ownabc123", label: "Luma", port: 9002 });
-  rememberSoloHostKey("ownabc123", baseUrl, "demo-pass");
+  const baseUrl = SEED_ENDPOINTS.find(row => row.id === "desk8000")!.baseUrl;
+  upsertOwnInjectHost({ id: "ownabc123", label: "Luma", baseUrl, apiKey: "demo-pass" });
   const calls: Array<string | null> = [];
   await mergeLocalInject({ default: "", options: [] }, { SAGAX_PROBE_LOCAL_INJECT: "1" }, async (url, init) => {
     if (!String(url).startsWith(new URL(baseUrl).origin + "/")) return Response.json({});
     calls.push(new Headers(init?.headers).get("authorization"));
-    return new Response(null, { status: 401 });
+    return String(url).endsWith("/health") ? Response.json({ ready: true }) : new Response(null, { status: 401 });
   });
-  // an address a solo server serves is never probed by the shared catalog, so
-  // its saved key never rides a discovery call
-  expect(calls).toEqual([]);
+  expect(calls).toEqual([null, null]);
 });
 
 it("keeps the local model's levels separate from a neighbour's manual Effort", async () => {

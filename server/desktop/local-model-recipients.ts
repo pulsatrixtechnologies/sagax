@@ -31,4 +31,3 @@ export function parseRecipients(value: unknown): LocalModelRecipients | null {
   const teams = parseRecipientIds(record.teams ?? []);
   return people && teams ? { people, teams } : null;
 }
-

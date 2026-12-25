@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type IncomingHttpHeaders, type RequestListener } from "node:http";
+import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -17,8 +19,8 @@ import {
   decodeInjectId,
   encodeInjectId,
   localHost,
+  codexLocalProviderArgs,
   mergeLocalInject,
-  ownInjectHostId,
   ownInjectHostIds,
   setDesktopInjectModels,
   upsertDesktopInjectHost,
@@ -26,9 +28,11 @@ import {
 
 const dirs: string[] = [];
 const services: DesktopLocalModels[] = [];
+const servers: ReturnType<typeof createServer>[] = [];
 
 afterEach(() => {
   for (const service of services.splice(0)) service.close();
+  for (const server of servers.splice(0)) { server.closeAllConnections(); server.close(); }
   for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true });
   clearDesktopInjectHosts();
   clearOwnInjectHosts();
@@ -915,204 +919,15 @@ function modelsJson(body: unknown, status = 200): Response {
 }
 
 describe("solo server local models", () => {
-  function solo(fetchImpl: typeof fetch, paired = false, names: (person: string) => string = () => "") {
+  function solo(fetchImpl: typeof fetch, paired = false) {
     const dir = mkdtempSync(join(tmpdir(), "sagax-solo-models-"));
     dirs.push(dir);
     const keys = new LocalModelEndpointKeys(dir, () => ({ kind: "key", key: Buffer.alloc(32, 7) }));
     const bridge = { connected: () => paired, current: () => paired ? { name: "Demo" } : null, request: async () => ({}) };
-    const service = new DesktopLocalModels(dir, bridge, names, () => [], () => 0, () => "en", { solo: true, keys, fetchImpl });
+    const service = new DesktopLocalModels(dir, bridge, () => "", () => [], () => 0, () => "en", { solo: true, keys, fetchImpl });
     services.push(service);
     return service;
   }
-  // #9621: on a solo server a shared model is probed by the server itself and
-  // no desktop publishes it; the owner and a chosen recipient must still get
-  // through to the endpoint's own catalog, with the endpoint's own key.
-  it("shares a networked model with the owner and chosen people on a solo server, and refuses anyone else", async () => {
-    const calls: { url: string; authorization: string | undefined }[] = [];
-    const send: typeof fetch = (input, init) => {
-      const url = String(input);
-      calls.push({ url, authorization: new Headers(init?.headers).get("authorization") ?? undefined });
-      const path = url.slice(endpoint.baseUrl.length);
-      if (path === "/models") return Promise.resolve(modelsJson({ data: [{ id: "demo-chat" }] }));
-      if (path === "/chat/completions") return Promise.resolve(new Response("{\"ok\":true}", { status: 200, headers: { "content-type": "application/json" } }));
-      return Promise.resolve(new Response("no", { status: 404 }));
-    };
-    const service = solo(send, false, (person) => ({ ada: "Ada Nimbus" })[person] ?? "");
-    await service.listen();
-    expect(service.read("ada").transport).toBe("server");
-    expect(service.update("ada", { endpoints: [endpoint] }).ok).toBe(true);
-    await service.prepare("ada");
-    expect(service.read("ada").published.map((row) => row.id)).toEqual([endpoint.id]);
-    const hostId = ownInjectHostId("ada", endpoint.id);
-    expect(ownInjectHostIds()).toContain(hostId);
-    const run = (person: string) => withDesktopModelPerson(person, () => fetch(`http://127.0.0.1:${service.portNumber()}/solo/${hostId}/v1/chat/completions`, {
-      method: "POST", headers: { authorization: `Bearer ${desktopModelApiKey()}`, "content-type": "application/json" }, body: JSON.stringify({ model: "demo-chat" }),
-    }));
-    // the owner's own request reaches the endpoint with the saved key (none: "local")
-    expect((await run("ada")).status).toBe(200);
-    expect(calls.at(-1)).toMatchObject({ url: endpoint.baseUrl + "/chat/completions", authorization: "Bearer local" });
-    // not shared yet: a chosen person and anyone else are refused
-    expect((await run("friend")).status).toBe(403);
-    expect((await run("other")).status).toBe(403);
-    // sharing on: the chosen person reaches it, labelled by the owner
-    expect(service.update("ada", { shareWith: { people: ["FRIEND"], teams: [] } }).ok).toBe(true);
-    expect(service.modelsFor("friend")[0]?.sharedBy).toBe("Ada Nimbus");
-    expect((await run("friend")).status).toBe(200);
-    expect((await run("other")).status).toBe(403);
-    // a saved key is the one sent to the endpoint, never the proxy grant
-    service.update("ada", { endpoints: [endpoint], keys: { [endpoint.id]: "fixture" } });
-    await service.prepare("ada");
-    calls.length = 0;
-    expect((await run("friend")).status).toBe(200);
-    expect(calls.at(-1)?.authorization).toBe("Bearer fixture");
-  });
-
-  // A real turn: the picker row the recipient sees is decoded by the driver,
-  // pointed at this server's proxy with the turn's grant, and the proxy is the
-  // only place the endpoint's address and key are reached.
-  it("routes a real turn to a shared model through the proxy, listed once, and cuts it with the share", async () => {
-    const calls: { url: string; authorization: string | undefined }[] = [];
-    const send: typeof fetch = (input, init) => {
-      const url = String(input);
-      calls.push({ url, authorization: new Headers(init?.headers).get("authorization") ?? undefined });
-      const path = url.slice(endpoint.baseUrl.length);
-      if (path === "/models") return Promise.resolve(modelsJson({ data: [{ id: "demo-chat" }] }));
-      if (path === "/chat/completions") return Promise.resolve(new Response("{\"ok\":true}", { status: 200, headers: { "content-type": "application/json" } }));
-      return Promise.resolve(new Response("no", { status: 404 }));
-    };
-    const service = solo(send);
-    await service.listen();
-    service.update("ada", { endpoints: [endpoint], keys: { desk9001: "fixture" } });
-    await service.prepare("ada");
-    const hostId = ownInjectHostId("ada", endpoint.id);
-    const modelId = encodeInjectId(hostId, "demo-chat");
-    const rows = (person: string) => service.overlay([{ models: { default: "", options: [] as { id: string; label: string }[] } }], person)[0]!.models.options;
-    // the owner sees the model once; nobody else sees it before the share
-    expect(rows("ada").map((row) => row.id)).toEqual([modelId]);
-    expect(rows("friend")).toEqual([]);
-    const turn = (person: string) => withDesktopModelPerson(person, () => {
-      const env: Record<string, string | undefined> = {};
-      applyOpenAIInject(env, modelId);
-      expect(env.OPENAI_BASE_URL).toBe(`http://127.0.0.1:${service.portNumber()}/solo/${hostId}/v1`);
-      expect(env.OPENAI_API_KEY).toBe(desktopModelApiKey());
-      return fetch(env.OPENAI_BASE_URL! + "/chat/completions", {
-        method: "POST", headers: { authorization: `Bearer ${env.OPENAI_API_KEY}`, "content-type": "application/json" }, body: JSON.stringify({ model: "demo-chat" }),
-      });
-    });
-    expect((await turn("ada")).status).toBe(200);
-    expect(calls.at(-1)).toMatchObject({ url: endpoint.baseUrl + "/chat/completions", authorization: "Bearer fixture" });
-    expect((await turn("friend")).status).toBe(403);
-    service.update("ada", { shareWith: { people: ["FRIEND"], teams: [] } });
-    expect(rows("friend").map((row) => row.id)).toEqual([modelId]);
-    expect((await turn("friend")).status).toBe(200);
-    expect(calls.at(-1)).toMatchObject({ url: endpoint.baseUrl + "/chat/completions", authorization: "Bearer fixture" });
-    // cutting the share cuts the next turn, and the row leaves the picker
-    service.update("ada", { shareWith: { people: [], teams: [] } });
-    expect(rows("friend")).toEqual([]);
-    expect((await turn("friend")).status).toBe(403);
-  });
-
-  it("keeps a shared address out of the catalog every person reads", async () => {
-    const seen: string[] = [];
-    const service = solo(async () => modelsJson({ data: [{ id: "demo-chat" }] }));
-    await service.listen();
-    service.update("ada", { endpoints: [endpoint], keys: { desk9001: "fixture" } });
-    await service.prepare("ada");
-    const catalog = await mergeLocalInject(
-      { default: "", options: [] },
-      { SAGAX_PROBE_LOCAL_INJECT: "1" },
-      async (url) => { seen.push(String(url)); return modelsJson({}, 404); },
-    );
-    expect(seen.some((url) => url.startsWith(endpoint.baseUrl) || url.includes("/solo/"))).toBe(false);
-    expect(catalog.options.some((row) => row.id.startsWith("own"))).toBe(false);
-  });
-
-  it("keeps a paired desktop's models for a chosen person when the server probe finds nothing", async () => {
-    const service = solo(async () => modelsJson({ data: [] }), true);
-    await service.listen();
-    service.update("ada", { endpoints: [endpoint], shareWith: { people: ["FRIEND"], teams: [] } });
-    service.publish("ada", { endpoints: [{ id: endpoint.id, label: "Demo", models: ["paired-chat"] }] }, "deskX");
-    await service.prepare("ada");
-    const rows = service.overlay([{ models: { default: "", options: [] as { id: string; label: string }[] } }], "friend")[0]!.models.options;
-    expect(rows.map((row) => row.id)).toEqual([encodeInjectId(injectHostId("ada", endpoint.id), "paired-chat")]);
-  });
-
-  it("cuts a shared turn at the proxy when the owner stops exposing", async () => {
-    const service = solo(async () => modelsJson({ data: [{ id: "demo-chat" }] }));
-    await service.listen();
-    service.update("ada", { endpoints: [endpoint], shareWith: { people: ["FRIEND"], teams: [] } });
-    await service.prepare("ada");
-    const hostId = ownInjectHostId("ada", endpoint.id);
-    const turn = () => withDesktopModelPerson("friend", () => fetch(`http://127.0.0.1:${service.portNumber()}/solo/${hostId}/v1/chat/completions`, {
-      method: "POST", headers: { authorization: `Bearer ${desktopModelApiKey()}`, "content-type": "application/json" }, body: JSON.stringify({ model: "demo-chat" }),
-    }));
-    expect((await turn()).status).toBe(200);
-    service.update("ada", { expose: false });
-    expect((await turn()).status).toBe(403);
-  });
-
-  it("serves the re-probed catalog again once the endpoints change", async () => {
-    const service = solo(async () => modelsJson({ data: [{ id: "demo-chat" }] }));
-    await service.listen();
-    service.update("ada", { endpoints: [endpoint], shareWith: { people: ["FRIEND"], teams: [] } });
-    await service.prepare("ada");
-    const hostId = ownInjectHostId("ada", endpoint.id);
-    const turn = () => withDesktopModelPerson("friend", () => fetch(`http://127.0.0.1:${service.portNumber()}/solo/${hostId}/v1/chat/completions`, {
-      method: "POST", headers: { authorization: `Bearer ${desktopModelApiKey()}`, "content-type": "application/json" }, body: JSON.stringify({ model: "demo-chat" }),
-    }));
-    expect((await turn()).status).toBe(200);
-    service.update("ada", { endpoints: [endpoint] });
-    expect((await turn()).status).toBe(403);
-  });
-
-  it("refuses a computer grant on the solo transport", async () => {
-    const service = solo(async () => modelsJson({ data: [{ id: "demo-chat" }] }), true);
-    await service.listen();
-    service.update("ada", { endpoints: [endpoint], shareWith: { people: ["FRIEND"], teams: [] } });
-    service.publish("ada", { endpoints: [{ id: endpoint.id, label: "Demo", models: ["demo-chat"] }] }, "deskX");
-    await service.prepare("ada");
-    const hostId = ownInjectHostId("ada", endpoint.id);
-    const status = await withDesktopModelPerson("friend", () => fetch(`http://127.0.0.1:${service.portNumber()}/solo/${hostId}/v1/chat/completions`, {
-      method: "POST", headers: { authorization: `Bearer ${desktopModelApiKey()}`, "content-type": "application/json" }, body: JSON.stringify({ model: "demo-chat" }),
-    }), "deskX");
-    expect(status.status).toBe(403);
-  });
-
-  it("refuses an own address on the desktop transport", async () => {
-    const service = solo(async () => modelsJson({ data: [{ id: "demo-chat" }] }));
-    await service.listen();
-    service.update("ada", { endpoints: [endpoint], shareWith: { people: ["FRIEND"], teams: [] } });
-    await service.prepare("ada");
-    const hostId = ownInjectHostId("ada", endpoint.id);
-    const status = await withDesktopModelPerson("friend", () => fetch(`http://127.0.0.1:${service.portNumber()}/d/${hostId}/v1/chat/completions`, {
-      method: "POST", headers: { authorization: `Bearer ${desktopModelApiKey()}`, "content-type": "application/json" }, body: JSON.stringify({ model: "demo-chat" }),
-    }));
-    expect(status.status).toBe(403);
-  });
-
-  it("keeps image, voice and transcription turns with the owner on the solo transport", async () => {
-    const calls: string[] = [];
-    const service = solo(async (url, init) => {
-      if (String(url).endsWith("/images/generations")) {
-        calls.push(String(url));
-        if (new Headers(init?.headers).get("authorization") !== "Bearer fixture") return modelsJson({}, 401);
-        return modelsJson({ image: true });
-      }
-      return modelsJson({ data: [{ id: "demo-image", capabilities: ["images.generations"], ready: true }] });
-    });
-    await service.listen();
-    service.update("ada", { endpoints: [endpoint], keys: { desk9001: "fixture" }, shareWith: { people: ["FRIEND"], teams: [] } });
-    await service.prepare("ada");
-    const hostId = injectHostId("ada", endpoint.id);
-    const base = `http://127.0.0.1:${service.portNumber()}/solo/${hostId}/v1`;
-    const run = (person: string) => withDesktopModelPerson(person, () => fetch(base + "/images/generations", {
-      method: "POST", headers: { authorization: `Bearer ${desktopModelApiKey()}`, "content-type": "application/json" }, body: JSON.stringify({ model: "demo-image" }),
-    }));
-    expect((await run("ada")).status).toBe(200);
-    expect(calls).toEqual([endpoint.baseUrl + "/images/generations"]);
-    expect((await run("friend")).status).toBe(403);
-    expect(calls).toHaveLength(1);
-  });
 
   it("probes an added port, stays connected, and registers a distinct own host", async () => {
     const fetchImpl = (async (url: string) => {
@@ -1121,7 +936,6 @@ describe("solo server local models", () => {
       return new Response("down", { status: 500 });
     }) as typeof fetch;
     const service = solo(fetchImpl);
-    await service.listen();
     expect(service.read("ada").connected).toBe(true);
     expect(service.update("ada", { endpoints: [{ id: "desk9001", label: "Demo", baseUrl: "http://127.0.0.1:9001/v1" }] }).ok).toBe(true);
     const view = await service.prepare("ada");
@@ -1131,9 +945,9 @@ describe("solo server local models", () => {
     const ids = ownInjectHostIds();
     expect(ids).toHaveLength(1);
     expect(ids[0]?.startsWith("own")).toBe(true);
-    expect(localHost(ids[0]!)?.baseUrl).toBe(`http://127.0.0.1:${service.portNumber()}/solo/${ids[0]}/v1`);
+    expect(localHost(ids[0]!)?.baseUrl).toBe("http://127.0.0.1:9001/v1");
     const catalog = await mergeLocalInject({ default: "keep", options: [] }, { VITEST: "true", SAGAX_PROBE_LOCAL_INJECT: "1" }, fetchImpl);
-    expect(catalog.options.some((row) => row.id.startsWith(`${ids[0]}::`))).toBe(false);
+    expect(catalog.options.some((row) => row.id === `${ids[0]}::demo-chat` && row.local === true)).toBe(true);
   });
 
   it("reads a dead port as offline and still shows the card as connected", async () => {
@@ -1245,8 +1059,7 @@ describe("solo server local models", () => {
     const publish = () => service.publish("ada", { endpoints: [{ id: endpoint.id, label: "Demo", models: ["paired-chat"] }] });
     expect(publish().ok).toBe(true);
     await service.prepare("ada");
-    // The probed model is served by the server, the paired one by the desktop.
-    expect(service.modelsFor("ada").map((row) => [row.model, row.host])).toEqual([["solo-chat", ownInjectHostId("ada", endpoint.id)], ["paired-chat", injectHostId("ada", endpoint.id)]]);
+    expect(service.modelsFor("ada").map((row) => row.model)).toEqual(["paired-chat"]);
     expect(publish().ok).toBe(true);
     expect(service.read("ada").published[0]?.models).toEqual(["solo-chat", "paired-chat"]);
     expect(ownInjectHostIds()).toHaveLength(1);
@@ -1311,5 +1124,190 @@ describe("solo server local models", () => {
     open(1).apply("ada", [["desk9001", "fixture"]]);
     expect(() => open(2).apply("ada", [["desk9002", "replacement"]])).toThrow();
     expect(open(1).ids("ada")).toEqual(["desk9001"]);
+  });
+});
+
+/** [#9621] An address one person saved on a solo server and shares. */
+describe("a shared address on a solo server", () => {
+  type Seen = { method?: string; url?: string; headers: IncomingHttpHeaders; body: string };
+
+  /** A model server that wants its key, as a person runs one at home. */
+  async function modelServer(answer: RequestListener): Promise<{ baseUrl: string; seen: Seen[] }> {
+    const seen: Seen[] = [];
+    const server = createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => chunks.push(chunk));
+      req.on("end", () => {
+        if (req.url === "/v1/models" && req.method === "GET") {
+          res.setHeader("content-type", "application/json");
+          res.end(JSON.stringify({ data: [{ id: "demo-chat", context_length: 8192 }] }));
+          return;
+        }
+        if (req.url === "/v1/messages" && !chunks.length) { res.writeHead(404).end(); return; }
+        seen.push({ method: req.method, url: req.url, headers: req.headers, body: Buffer.concat(chunks).toString("utf8") });
+        answer(req, res);
+      });
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    return { baseUrl: `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`, seen };
+  }
+
+  const ok: RequestListener = (_req, res) => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify({ ok: true })); };
+
+  async function shared(answer: RequestListener = ok, listening = true) {
+    const { baseUrl, seen } = await modelServer(answer);
+    const dir = mkdtempSync(join(tmpdir(), "sagax-solo-shared-"));
+    dirs.push(dir);
+    const keys = new LocalModelEndpointKeys(dir, () => ({ kind: "key", key: Buffer.alloc(32, 7) }));
+    const bridge = { connected: () => false, current: () => null, request: async () => ({}) };
+    const service = new DesktopLocalModels(dir, bridge, () => "", (person) => person === "mate" ? ["team_demo"] : [], Date.now, () => "en", { solo: true, keys });
+    services.push(service);
+    if (listening) await service.listen();
+    expect(service.update("ada", { endpoints: [{ id: "desk9001", label: "Demo", baseUrl }], keys: { desk9001: "fixture-key" } }).ok).toBe(true);
+    const share = (people: string[], teams: string[] = []) => expect(service.update("ada", { shareWith: { people, teams } }).ok).toBe(true);
+    const hostId = ownInjectHostIds()[0]!;
+    /** What a driver does with the pick, in the turn of `person`. */
+    const environment = (person: string | null, model = "demo-chat") => withDesktopModelPerson(person, () => {
+      const env: Record<string, string | undefined> = {};
+      expect(applyOpenAIInject(env, encodeInjectId(hostId, model)).injected).toBe(true);
+      return { base: env.OPENAI_BASE_URL!, key: env.OPENAI_API_KEY! };
+    });
+    const turn = (person: string, path = "/chat/completions", init: RequestInit = {}) => {
+      const { base, key } = environment(person);
+      return fetch(base + path, { method: "POST", body: JSON.stringify({ model: "demo-chat" }), ...init, headers: { authorization: `Bearer ${key}`, "content-type": "application/json", ...init.headers } });
+    };
+    return { service, baseUrl, seen, share, hostId, environment, turn };
+  }
+
+  const catalogFor = async (service: DesktopLocalModels, person: string | null) => {
+    const models = await mergeLocalInject({ default: "", options: [] }, { SAGAX_PROBE_LOCAL_INJECT: "1" }, async (url, init) =>
+      new URL(String(url)).port === new URL(service.read("ada").endpoints[0]!.baseUrl).port ? fetch(url, init) : new Response("down", { status: 500 }));
+    return service.overlay([{ models }], person)[0]!.models.options;
+  };
+
+  it("carries the turn of a person it is shared with to the model server, and cuts it with the share", async () => {
+    const { turn, share, seen, environment, baseUrl, service } = await shared();
+    expect((await turn("friend")).status).toBe(403);
+    expect(seen).toHaveLength(0);
+    share(["FRIEND"]);
+    const answer = await turn("friend");
+    expect(answer.status).toBe(200);
+    expect(await answer.json()).toEqual({ ok: true });
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ method: "POST", url: "/v1/chat/completions", body: JSON.stringify({ model: "demo-chat" }) });
+    expect(seen[0]!.headers.authorization).toBe("Bearer fixture-key");
+    // the friend's engine holds this turn's own token, and neither the address nor its key
+    const theirs = environment("friend");
+    expect(theirs.base).toBe(`http://127.0.0.1:${service.portNumber()}/solo/${ownInjectHostIds()[0]}/v1`);
+    expect(theirs.base).not.toContain(baseUrl);
+    expect(theirs.key).toMatch(/^[a-f0-9]{64}$/);
+    share([]);
+    expect((await turn("friend")).status).toBe(403);
+    share([], ["team_demo"]);
+    expect((await turn("mate")).status).toBe(200);
+    expect((await turn("friend")).status).toBe(403);
+    expect(service.update("ada", { share: true }).ok).toBe(true);
+    expect((await turn("friend")).status).toBe(200);
+  });
+
+  it("leaves the person who saved the address on it, with every route it serves", async () => {
+    const { environment, baseUrl, hostId } = await shared();
+    // no share, no proxy: the engine talks to the address as before
+    expect(environment("ada")).toEqual({ base: baseUrl, key: "fixture-key" });
+    expect(environment("ADA")).toEqual({ base: baseUrl, key: "fixture-key" });
+    expect(environment(null)).toEqual({ base: baseUrl, key: "fixture-key" });
+    withDesktopModelPerson("ada", () => {
+      const env: Record<string, string | undefined> = {};
+      expect(codexLocalProviderArgs(env, `${hostId}::demo-chat`)).toContain(`model_providers.${hostId}.base_url=${JSON.stringify(baseUrl)}`);
+      expect(Object.values(env)).toEqual(["fixture-key"]);
+    });
+  });
+
+  it("lists the model to its owner and the people it is shared with, with what the server says about it", async () => {
+    const { service, share, hostId } = await shared();
+    const id = `${hostId}::demo-chat`;
+    const listed = async (person: string | null) => (await catalogFor(service, person)).filter((row) => row.id === id);
+    expect(await listed("ada")).toMatchObject([{ local: true, custom: true, contextWindow: 8192 }]);
+    expect(await listed(null)).toHaveLength(1);
+    expect(await listed("friend")).toEqual([]);
+    share(["friend"]);
+    expect(await listed("friend")).toMatchObject([{ local: true, contextWindow: 8192 }]);
+    share([]);
+    expect(await listed("friend")).toEqual([]);
+  });
+
+  it("gives back a long streamed answer whole, as it comes", async () => {
+    const block = `data: ${"x".repeat(64_000)}\n\n`;
+    let release = () => {};
+    const { turn, share } = await shared((_req, res) => {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write("data: first\n\n");
+      release = () => { for (let i = 0; i < 60; i += 1) res.write(block); res.end(); };
+    });
+    share(["friend"]);
+    const answer = await turn("friend");
+    expect(answer.headers.get("content-type")).toBe("text/event-stream");
+    const reader = answer.body!.getReader();
+    // the first words arrive while the server is still writing
+    expect(Buffer.from((await reader.read()).value!).toString()).toBe("data: first\n\n");
+    release();
+    let bytes = 0;
+    for (let part = await reader.read(); !part.done; part = await reader.read()) bytes += part.value.byteLength;
+    expect(bytes).toBe(block.length * 60);
+  });
+
+  it("gives back the model server's own refusal, not one of the proxy's", async () => {
+    const { turn, share } = await shared((_req, res) => {
+      res.writeHead(400, { "content-type": "application/json", "retry-after": "2" }).end(JSON.stringify({ error: { message: "context length exceeded" } }));
+    });
+    share(["friend"]);
+    const answer = await turn("friend");
+    expect(answer.status).toBe(400);
+    expect(answer.headers.get("retry-after")).toBe("2");
+    expect(await answer.json()).toEqual({ error: { message: "context length exceeded" } });
+  });
+
+  it("serves the chat routes engines use and keeps the others with the owner", async () => {
+    const { turn, share, seen } = await shared();
+    share(["friend"]);
+    for (const path of ["/responses", "/completions", "/messages?beta=true", "/messages/count_tokens?beta=true"]) {
+      const answer = await turn("friend", path, { headers: { "anthropic-version": "2023-06-01" } });
+      expect(answer.status, path).toBe(200);
+      expect(seen.at(-1)).toMatchObject({ url: `/v1${path}`, headers: { "anthropic-version": "2023-06-01" } });
+    }
+    expect((await turn("friend", "/models", { method: "GET", body: undefined })).status).toBe(200);
+    const served = seen.length;
+    for (const path of ["/images/generations", "/audio/speech", "/audio/transcriptions", "/../api/pull", "/embeddings"]) {
+      expect((await turn("friend", path)).status, path).toBe(404);
+    }
+    expect((await turn("friend", "/chat/completions", { method: "GET", body: undefined })).status).toBe(405);
+    expect(seen).toHaveLength(served);
+  });
+
+  it("refuses a request with no turn behind it, a computer's grant, and an address no longer exposed", async () => {
+    const { service, share, hostId, turn, seen } = await shared();
+    share(["friend"]);
+    const url = `http://127.0.0.1:${service.portNumber()}/solo/${hostId}/v1/chat/completions`;
+    const ask = (token: string, at = url) => fetch(at, { method: "POST", headers: { authorization: `Bearer ${token}` }, body: "{}" });
+    expect((await ask("desktop")).status).toBe(403);
+    expect((await ask(withDesktopModelPerson("friend", desktopModelApiKey, "desk-demo"))).status).toBe(403);
+    expect((await ask(grant("friend"), url.replace("/solo/", "/d/"))).status).toBe(404);
+    expect((await ask(grant("friend"), url.replace(hostId, "ownabcdef9001"))).status).toBe(403);
+    const { base, key } = { base: url, key: grant("friend") };
+    expect(service.update("ada", { expose: false }).ok).toBe(true);
+    expect((await ask(key, base)).status).toBe(403);
+    expect(service.update("ada", { expose: true, endpoints: [] }).ok).toBe(true);
+    expect((await ask(key, base)).status).toBe(403);
+    expect(seen).toHaveLength(0);
+    expect(() => turn("friend")).toThrow();
+  });
+
+  it("answers a stopped model server as an unavailable one, without its address", async () => {
+    const { turn, share, baseUrl } = await shared((req) => { req.socket.destroy(); });
+    share(["friend"]);
+    const answer = await turn("friend");
+    expect(answer.status).toBe(503);
+    expect(await answer.text()).not.toContain(new URL(baseUrl).port);
   });
 });

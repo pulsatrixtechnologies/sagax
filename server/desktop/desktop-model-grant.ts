@@ -68,6 +68,11 @@ export function withDesktopModelPerson<T>(person: string | null | undefined, fn:
   return store.run({ person: key, token }, fn);
 }
 
+/** The person this work runs as (lowercase), or undefined outside a turn. */
+export function desktopModelCaller(): string | undefined {
+  return store.getStore()?.person;
+}
+
 /** The API key the harness should send to the loopback proxy, or "desktop" when this turn has no grant. */
 export function desktopModelApiKey(): string {
   return store.getStore()?.token ?? "desktop";

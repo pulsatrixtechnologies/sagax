@@ -93,7 +93,11 @@ struct QuestionSheetHeader: View {
 
     private var titleText: some View {
         Group {
-            if markdown {
+            if colors.duet, title.rangeOfCharacter(from: CharacterSet(charactersIn: "*`_[#\n")) == nil {
+                CardRecordText(text: title)
+                    .font(Theme.font(15, .semibold))
+                    .foregroundStyle(colors.ink)
+            } else if markdown {
                 CardMarkdown(source: title)
                     .foregroundStyle(colors.ink)
             } else {

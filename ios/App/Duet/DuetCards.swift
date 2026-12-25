@@ -427,7 +427,7 @@ struct DuetAnswerRow: View {
                 }
                 if let symbol { Image(systemName: symbol).font(.system(size: 15)).foregroundStyle(colors.inkSecondary).frame(width: 20) }
                 VStack(alignment: .leading, spacing: 2) {
-                    CardRecordText(text: other ? label + "…" : label)
+                    CardRecordText(text: other ? String(localized: "Another answer…") : label)
                         .font(Theme.font(15, other ? .regular : .medium))
                         .foregroundStyle(other ? Theme.composerPlaceholder : colors.ink)
                         .fixedSize(horizontal: false, vertical: true)
@@ -551,7 +551,7 @@ struct DuetGreeting: View {
                     } label: {
                         HStack(alignment: .firstTextBaseline, spacing: 8) {
                             Circle().fill(BubbleColor.theirsText).frame(width: 6, height: 6).padding(.leading, 11).padding(.bottom, 3)
-                            DesktopIconView(icon: .messageCircle, size: 14, strokeWidth: 2.1).padding(.bottom, 1)
+                            DesktopIconView(icon: .messageCircle, size: 14, strokeWidth: 2.1).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }
                             Text(verbatim: line).underline().multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
                         }
                         .font(Theme.Font.body)

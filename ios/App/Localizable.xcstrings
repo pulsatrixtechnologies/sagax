@@ -126465,6 +126465,46 @@
         }
       }
     },
+    "Another answer…": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autre réponse…"
+          }
+        }
+      }
+    },
+    "waitingGroup.showOne": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 question semblable"
+          }
+        }
+      }
+    },
+    "waitingGroup.showMany": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld questions semblables"
+          }
+        }
+      }
+    },
+    "waitingGroup.hide": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Masquer les questions semblables"
+          }
+        }
+      }
+    },
     "My account": {
       "localizations": {
         "fr": {

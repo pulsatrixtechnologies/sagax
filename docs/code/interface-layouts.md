@@ -100,6 +100,6 @@ blocks the composer. Advanced mode keeps inline rename on the greeting's name.
   rounds (`.duetCall`), the drawer's sections (`.duetDrawer`) and the parts
   that are only shown or hidden (`.duetParts`: dictation, working pill, AI
   note, empty conversation card, call menu, the drawer's search and settings).
-  A call always keeps a way to end it on its page (`duetCallButtons`).
+  Every round of the call page can be hidden, the one that hangs up included (`duetCallButtons`).
 - Duet's face follows the person's text size (`SkinPalette.textScale`).
 - Tests: `ios/Tests/CompanionCoreTests/DuetLayoutTests.swift`.

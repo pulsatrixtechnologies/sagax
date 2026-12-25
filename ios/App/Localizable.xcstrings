@@ -126663,12 +126663,12 @@
         }
       }
     },
-    "Hidden, the call menu still hangs up. With the menu hidden too, this button stays.": {
+    "Hidden, the call menu still hangs up.": {
       "localizations": {
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Masqué, le menu de l'appel permet encore de raccrocher. Si le menu est masqué aussi, ce bouton reste."
+            "value": "Masqué, le menu de l'appel permet encore de raccrocher."
           }
         }
       }

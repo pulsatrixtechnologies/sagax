@@ -85,8 +85,8 @@ final class UILayoutTests: XCTestCase {
         XCTAssertEqual(layout.visible(.duetDrawer), ["topics", "bots"])
     }
 
-    /// The call's page always keeps a way to end the call.
-    func testDuetCallKeepsAWayOut() {
+    /// Every round of the call's page hides and moves as the person says.
+    func testDuetCallButtonsFollowThePerson() {
         var layout = UILayout()
         XCTAssertEqual(layout.duetCallButtons, ["callMute", "callEnd"])
         layout.move(.duetCall, "callEnd", beside: "callMute")
@@ -94,9 +94,9 @@ final class UILayoutTests: XCTestCase {
         layout.toggle(.duetCall, "callEnd")
         XCTAssertEqual(layout.duetCallButtons, ["callMute"], "the call's menu still ends it")
         layout.toggle(.duetParts, "callMenu")
-        XCTAssertEqual(layout.duetCallButtons, ["callMute", "callEnd"], "hidden with the menu, the round stays")
+        XCTAssertEqual(layout.duetCallButtons, ["callMute"], "hidden is hidden: no element comes back by itself")
         layout.toggle(.duetCall, "callMute")
-        XCTAssertEqual(layout.duetCallButtons, ["callEnd"])
+        XCTAssertEqual(layout.duetCallButtons, [])
     }
 
     func testDefaultAndLegacyComposerNeverInsertStop() {

@@ -284,7 +284,7 @@ struct UILayoutEditor: View {
         case "coding": "The agents at work for the bot"
         case "menu": "Hidden, it still opens with a pull from the left edge."
         case "threads", "pods": "Shown when the conversation has some."
-        case "callEnd": "Hidden, the call menu still hangs up. With the menu hidden too, this button stays."
+        case "callEnd": "Hidden, the call menu still hangs up."
         case "close": "Even hidden, Escape or the panel button at the top of the conversation closes the panel."
         default: nil
         }

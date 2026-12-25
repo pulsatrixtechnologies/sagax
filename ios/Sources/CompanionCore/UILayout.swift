@@ -136,13 +136,9 @@ public struct UILayout {
     }
 
     /// The rounds beside the message bar during a call, in the person's
-    /// order. A call always keeps a way to end it on its page: hidden along
-    /// with the call's menu, which also ends it, the round stays.
-    public var duetCallButtons: [String] {
-        let shown = visible(.duetCall)
-        if shown.contains("callEnd") || shows("callMenu") { return shown }
-        return shown + ["callEnd"]
-    }
+    /// order. Each one can be hidden, the round that hangs up included: the
+    /// person decides what stands on their call page [M-20261220-058].
+    public var duetCallButtons: [String] { visible(.duetCall) }
 
     public func composerItems(beforeField: Bool) -> [String] {
         let composer = state(.composerBar)

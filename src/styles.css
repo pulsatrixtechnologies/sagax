@@ -5508,6 +5508,13 @@ html[data-animations-paused] *::after {
   .animate-spin {
     animation: reduced-loader-pulse 1.6s ease-in-out infinite !important;
   }
+
+  /* The row of answers is shown and probed in one read, to learn whether the
+     card can be answered where it stands (approval-visibility.ts). Even the
+     0.01ms above starts that read on the old, hidden value: the card then
+     always counted as out of reach and its copy covered the thread (#9984). */
+  [data-approval-buttons],
+  [data-approval-buttons] * { transition-property: none !important; }
 }
 /* The in-app switch (Settings, accessibility: src/lib/accessibility-preferences.ts)
    stands for the system setting everywhere, the chat included: no message
@@ -5523,6 +5530,8 @@ html[data-animations-paused] *::after {
 :root[data-reduced-motion="true"] .animate-spin {
   animation: reduced-loader-pulse 1.6s ease-in-out infinite !important;
 }
+:root[data-reduced-motion="true"] [data-approval-buttons],
+:root[data-reduced-motion="true"] [data-approval-buttons] * { transition-property: none !important; }
 
 /* ─────────────────────────────────────────────────────────────────────────
    Filled accent / danger / success surfaces

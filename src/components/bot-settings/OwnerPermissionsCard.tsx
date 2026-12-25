@@ -22,30 +22,8 @@ import { FoldRow, HelpTip, PILL, PillSelect, PLAIN_FIELD, PRIMARY_PILL, Settings
 import { readableError } from "@/lib/plain-error";
 import { OutsideRuleSwitch } from "../settings/OutsideRuleSwitch";
 
-export type RuleBehavior = "allow" | "ask" | "deny";
-
-export interface OwnerRuleRow {
-  id: string;
-  botId: string | null;
-  tool: string;
-  scope: Record<string, string>;
-  destructive?: "delete" | "bulk" | "external-message";
-  behavior: RuleBehavior;
-  description: string;
-  legacy?: true;
-  /** 2026-10-19: the situation the rule also answers (an admin's card, a
-   * held card, a turn that is not the person's own) and the bot's name. */
-  from?: "admin" | "hold" | "origin" | "unproven";
-  /** The person said it also answers requests that come by email or by text. */
-  outside?: true;
-  botName?: string;
-  /** 2026-10-21: an Always allow someone else saved on an admin's card
-   * of this bot (an admin, or its owner holding host.commands): shown to
-   * the owner and an admin, removed but never edited here. */
-  byOther?: true;
-  /** That person's name, never an id. */
-  savedBy?: string;
-}
+import type { OwnerRuleRow, RuleBehavior } from "./owner-rule-row";
+export type { OwnerRuleRow, RuleBehavior } from "./owner-rule-row";
 
 export const BEHAVIOR_LABEL: Record<RuleBehavior, LocaleKey> = {
   allow: "botPanel.rules.allow",

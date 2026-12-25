@@ -347,7 +347,8 @@ work. A log is rewritten the same way, line for line, with the lines
 appended during the copy carried over in a last short step. An upload keeps
 the key it was sealed with. A key that is not available (Key Vault not
 answering, a key not created yet) leaves the file exactly as it was, plain
-(`on`) or sealed (`off`), and the pass is tried again. The memory index rows
+(`on`) or sealed (`off`), and the pass is tried again; a log's sealed block
+whose new key is not available keeps the key it has until then. The memory index rows
 migrate with the transcripts (`runContentMigration`), verified the same way.
 
 **Key not available**: a read of a sealed file or line fails
@@ -363,7 +364,8 @@ messages show (under the new owner's key, never a confidential thread's own:
 another thread may show them) and, for a bot that changed owner, its memory.
 A confidential thread's old key is destroyed once nothing is under it. A key
 not available at that moment (Key Vault creating the new owner's) leaves
-that content in the clear, never under the old owner's key.
+that content in the clear, never under the old owner's key; its event and
+native logs wait under the workspace's key instead.
 
 **Erasure**: a person's erasure destroys their keys, so their bots' memory,
 their uploads and the lines of their threads that are still sealed under

@@ -2,21 +2,22 @@
 // clear fields) with every other sealed log of the server loaded beside it,
 // and a log written under another declaration stays readable, then takes the
 // conversation's (server/encryption/content-at-rest.ts).
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readToolRuns } from "../activity/activity.ts";
 import { DATA_DIR, EVENTS_DIR } from "../config.ts";
-import { LogReader, registerSealedLog, resetAtRestState, runAtRestMigration, sealingKey, setAtRestGrace } from "../encryption/content-at-rest.ts";
+import { LogReader, migrateLogFile, migrateLogFileSync, registerSealedLog, resetAtRestState, runAtRestMigration, sealingKey, setAtRestGrace } from "../encryption/content-at-rest.ts";
 import { parseBlockLine, sealBlock } from "../encryption/content-file-crypto.ts";
-import { WORKSPACE_OWNER } from "../encryption/content-keys.ts";
+import { WORKSPACE_OWNER, type KekProvider } from "../encryption/content-keys.ts";
 import { eventLogSessionIds } from "../engines/engine-transcripts.ts";
-import { closeMessageDb, configureContentEncryption, eraseContentOwner } from "../messages/message-db.ts";
+import { closeMessageDb, configureContentEncryption, contentKeyForOwner, contentOwnerChanged, eraseContentOwner, unlockContentKeys } from "../messages/message-db.ts";
 import type { RuntimeEvent } from "../contracts.ts";
 import { EventBus } from "./bus.ts";
 // the store of the product rows, loaded after the bus as the server does
 import "../insights/events-store.ts";
+import "../decision-log.ts";
 
 let owners: Record<string, { owner: string; confidential: boolean }> = {};
 const base = { provider: "claudeAgent", providerInstanceId: "claude", threadId: "t1", turnId: "u1" } as const;
@@ -96,5 +97,164 @@ describe("an event log an earlier version wrote", () => {
     // it goes with its person's keys, as its messages
     eraseContentOwner("p1");
     expect(new LogReader(file, undefined, { fromDisk: true }).all(physical())).toEqual(events.map(() => null));
+  });
+});
+
+// A key service that answers later, or refuses a key on this launch: a log
+// is rewritten only under a key that is there.
+describe("an event log whose conversation's key is not available yet", () => {
+  const LINES = 600; // more than one batch of the rewrite, cut inside a block of 3
+  const refused = new Set<string>();
+  let wait: Promise<void> | null = null;
+  const remote: KekProvider = {
+    id: "remote-unit",
+    wrap: async (dek, aad) => ({ provider: "remote-unit", ref: aad.toString("base64"), wrapped: Buffer.from(dek).reverse() }),
+    unwrap: async (wrapped, aad) => {
+      const owner = [...refused].find((name) => aad.includes(name));
+      if (owner && !wait) throw new Error("refused");
+      if (owner) await wait;
+      return Buffer.from(wrapped.wrapped).reverse();
+    },
+  };
+  const configure = () => configureContentEncryption({
+    mode: "on", autoMigrate: false, provider: remote, resolveBotOwner: () => WORKSPACE_OWNER,
+    resolveOwner: (threadId) => owners[threadId] ?? { owner: WORKSPACE_OWNER, confidential: false },
+  });
+  const records = Array.from({ length: LINES }, (_unused, i) => ({ ...events[3], eventId: `e${i}`, delta: `harbor ${i}` }));
+  const keyIds = () => new Set(blocks().map((last) => last.keyId));
+  const expectSealed = () => {
+    const text = readFileSync(file, "utf8");
+    expect(text).not.toContain("harbor");
+    expect(physical()).toHaveLength(LINES);
+    expect(physical().every((line) => parseBlockLine(line) !== null)).toBe(true);
+  };
+  const expectWhole = () => expect(new LogReader(file, undefined, { fromDisk: true }).all(physical())).toEqual(records);
+  /** The log an earlier version wrote, then a new launch. `size`: records per block. */
+  const relaunch = async (size = 1) => {
+    configure();
+    for (const owner of [WORKSPACE_OWNER, "p1"]) {
+      contentKeyForOwner(owner);
+      await vi.waitFor(() => expect(contentKeyForOwner(owner)).not.toBeNull());
+    }
+    const key = sealingKey({ owner: WORKSPACE_OWNER })!;
+    const out: string[] = [];
+    for (let i = 0; i < LINES; i += size) {
+      const part = records.slice(i, i + size);
+      out.push(...sealBlock(key, "events/t1.ndjson", part.map((record) => JSON.stringify(record)), part.map(() => ({}))));
+    }
+    writeFileSync(file, `${out.join("\n")}\n`);
+    refused.add("p1");
+    closeMessageDb();
+    configure();
+    return key.keyId;
+  };
+  beforeEach(() => { owners.t1 = { owner: "p1", confidential: false }; });
+  afterEach(() => { refused.clear(); wait = null; });
+
+  it.each([1, 3])("keeps every line as it is while the key is refused, then takes it (blocks of %i)", async (size) => {
+    const workspace = await relaunch(size);
+    expect((await unlockContentKeys()).failed).toBe(1);
+    const before = readFileSync(file, "utf8");
+    expect((await runAtRestMigration({ sliceMs: Infinity })).locked).toBeGreaterThan(0);
+    expect(await migrateLogFile(file, true)).toMatchObject({ plainLeft: true });
+    migrateLogFileSync(file);
+    expectSealed();
+    expect(readFileSync(file, "utf8")).toBe(before);
+    expect(keyIds()).toEqual(new Set([workspace]));
+    expectWhole();
+
+    refused.clear();
+    await unlockContentKeys();
+    expect(await runAtRestMigration({ sliceMs: Infinity })).toMatchObject({ logs: 1, locked: 0 });
+    expectSealed();
+    expect(keyIds()).toEqual(new Set([sealingKey({ thread: "t1" })!.keyId]));
+    expectWhole();
+  });
+
+  it("stays sealed on disk at every moment while the key takes time to open", async () => {
+    const workspace = await relaunch();
+    let release = () => {};
+    wait = new Promise((resolve) => { release = resolve; });
+    const unlocking = unlockContentKeys();
+    await vi.waitFor(() => expect(sealingKey({ owner: WORKSPACE_OWNER })).not.toBeNull());
+    for (let round = 0; round < 5; round++) {
+      await runAtRestMigration({ sliceMs: Infinity });
+      expectSealed();
+      const rewriting = migrateLogFile(file, true);
+      for (let done = false; !done;) {
+        done = await Promise.race([rewriting.then(() => true), new Promise<boolean>((resolve) => setImmediate(() => resolve(false)))]);
+        expectSealed();
+        for (const name of readdirSync(EVENTS_DIR)) expect(readFileSync(join(EVENTS_DIR, name), "utf8")).not.toContain("harbor");
+      }
+    }
+    expect(keyIds()).toEqual(new Set([workspace]));
+    release();
+    await unlocking;
+    expect((await runAtRestMigration({ sliceMs: Infinity })).logs).toBe(1);
+    expectSealed();
+    expect(keyIds()).toEqual(new Set([sealingKey({ thread: "t1" })!.keyId]));
+    expectWhole();
+  });
+
+  it("leaves a plain line among them as it is, and seals it with the rest later", async () => {
+    await relaunch();
+    await unlockContentKeys();
+    const extra = { ...events[3], eventId: "plain", delta: "meadow" };
+    const before = `${readFileSync(file, "utf8")}${JSON.stringify(extra)}\n`;
+    writeFileSync(file, before);
+    await migrateLogFile(file, true);
+    await runAtRestMigration({ sliceMs: Infinity });
+    expect(readFileSync(file, "utf8")).toBe(before);
+    refused.clear();
+    await unlockContentKeys();
+    await runAtRestMigration({ sliceMs: Infinity });
+    expect(readFileSync(file, "utf8")).not.toMatch(/harbor|meadow/);
+    expect(new LogReader(file, undefined, { fromDisk: true }).all(physical())).toEqual([...records, extra]);
+  });
+
+  it("in a log of several conversations, seals the lines whose key is there and keeps the others' blocks", async () => {
+    owners.t2 = { owner: WORKSPACE_OWNER, confidential: false };
+    const workspace = await relaunch();
+    await unlockContentKeys();
+    const log = join(DATA_DIR, "decisions", "2026-12.ndjson");
+    mkdirSync(join(DATA_DIR, "decisions"), { recursive: true });
+    const rows = Array.from({ length: 90 }, (_unused, i) => ({ at: "2026-12-24T12:00:00.000Z", threadId: i % 30 < 15 ? "t1" : "t2", summary: `harbor ${i}` }));
+    const key = sealingKey({ owner: WORKSPACE_OWNER })!;
+    const lines: string[] = [];
+    for (let i = 0; i < rows.length; i += 3) lines.push(...sealBlock(key, "decisions/2026-12.ndjson", rows.slice(i, i + 3).map((row) => JSON.stringify(row)), [{}, {}, {}]));
+    writeFileSync(log, `${lines.join("\n")}\n`);
+    const onDisk = () => readFileSync(log, "utf8").split("\n").filter(Boolean);
+    const whole = () => {
+      expect(readFileSync(log, "utf8")).not.toContain("harbor");
+      expect(new LogReader(log, undefined, { fromDisk: true }).all(onDisk())).toEqual(rows);
+    };
+    expect(await migrateLogFile(log, true)).toEqual({ outcome: "done", plainLeft: true });
+    whole();
+    expect(onDisk().slice(0, 15)).toEqual(lines.slice(0, 15));
+    refused.clear();
+    await unlockContentKeys();
+    expect(await migrateLogFile(log, true)).toEqual({ outcome: "done", plainLeft: false });
+    whole();
+    const used = new Set(onDisk().map((line) => parseBlockLine(line)!.last?.keyId).filter(Boolean));
+    expect(used).toEqual(new Set([workspace, sealingKey({ thread: "t1" })!.keyId]));
+  });
+
+  it("is still whole and sealed after a change of hands to a person whose key is not there yet", async () => {
+    owners.t1 = { owner: "p1", confidential: true };
+    await relaunch();
+    refused.clear();
+    await unlockContentKeys();
+    await runAtRestMigration({ sliceMs: Infinity });
+    expect(keyIds()).toEqual(new Set([sealingKey({ thread: "t1" })!.keyId]));
+    owners.t1 = { owner: "p2", confidential: true };
+    contentOwnerChanged(["t1"]);
+    eraseContentOwner("p1");
+    expectSealed();
+    expectWhole();
+    await vi.waitFor(() => expect(sealingKey({ thread: "t1" })).not.toBeNull());
+    await runAtRestMigration({ sliceMs: Infinity });
+    expectSealed();
+    expect(keyIds()).toEqual(new Set([sealingKey({ thread: "t1" })!.keyId]));
+    expectWhole();
   });
 });

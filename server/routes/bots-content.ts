@@ -120,7 +120,7 @@ function listLibrarySkillsForResponse(store: BotsContentStore, deps: BotsContent
       source: listing.source,
       enabled: listing.enabled,
       tags: listing.tags ?? [],
-      version: index[listing.name]?.package?.release ?? null,
+      version: index[listing.name]?.package?.release ?? listing.version ?? null,
       importedAt: listing.importedAt,
       ...(listing.license ? { license: listing.license } : {}),
       ...(listing.compatibility ? { compatibility: listing.compatibility } : {}),

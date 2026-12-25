@@ -1,8 +1,9 @@
+import { approvalLine } from "./approval-appearance";
 import { localChoice } from "./local-choice";
 import { routineStatistics, routineSwitches } from "./routine-appearance";
 import { searchDates, searchFilters, searchTiles } from "./search-appearance";
 
-export const pieces = { searchFilters, searchTiles, searchDates, routineSwitches, routineStatistics };
+export const pieces = { searchFilters, searchTiles, searchDates, routineSwitches, routineStatistics, approvalLine };
 export type Piece = keyof typeof pieces;
 export type Position = "start" | "end" | "hidden";
 export type PositionDraft = Partial<Record<Piece, Position>>;
@@ -22,6 +23,7 @@ export const positions = {
   searchDates: positionChoice("searchDates"),
   routineSwitches: positionChoice("routineSwitches"),
   routineStatistics: positionChoice("routineStatistics"),
+  approvalLine: positionChoice("approvalLine"),
 };
 
 export function savePositions(draft: PositionDraft) {

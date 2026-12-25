@@ -66,12 +66,12 @@ describe("a saved Research in the Customize mode", () => {
   });
 });
 
-it("offers five movable pieces only in the split layout and saves positions on Save", async () => {
+it("offers six movable pieces only in the split layout and saves positions on Save", async () => {
   interfaceLayoutChoice.set("grok");
   mount();
   await new Promise(resolve => setTimeout(resolve));
   const positions = () => document.querySelectorAll<HTMLSelectElement>("[data-piece-position]");
-  expect(positions()).toHaveLength(5);
+  expect(positions()).toHaveLength(6);
   const select = positions()[0]!;
   select.value = "end";
   flushSync(() => select.dispatchEvent(new Event("change", { bubbles: true })));
@@ -87,7 +87,7 @@ it("shows keyboard focus on each position choice (#10096)", async () => {
   mount();
   await new Promise(resolve => setTimeout(resolve));
   const selects = [...document.querySelectorAll("[data-piece-position]")];
-  expect(selects).toHaveLength(5);
+  expect(selects).toHaveLength(6);
   for (const select of selects) {
     expect([...select.classList]).toEqual(expect.arrayContaining(["focus-visible:ring-2", "focus-visible:ring-focus"]));
     // `inset` is also a theme colour here: ring-inset would paint the ring in it, unseen

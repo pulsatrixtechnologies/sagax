@@ -120,11 +120,11 @@ export function phoneCards(set: string, fr: boolean, at: number): Partial<Messag
       ];
     case "records": {
       const widget = (resource: string, records: unknown[]) => cwWidgetFromToolCall("cw_psa_query", JSON.stringify({ resource }), fixtureQueryResult(records as never));
-      const row = (id: string, resource: string, records: unknown[]): Partial<Message> => ({ kind: "activity", text: "", tool: { name: "mcp__perspicax__cw_psa_show", state: "done", product: "Acme Desk", widget: widget(resource, records) } } as unknown as Partial<Message>);
+      const row = (resource: string, records: unknown[]): Partial<Message> => ({ kind: "activity", text: "", tool: { name: "mcp__perspicax__cw_psa_show", state: "done", product: "Acme Desk", widget: widget(resource, records) } } as unknown as Partial<Message>);
       return [
-        row("agreements", "finance/agreements", FIXTURE_AGREEMENTS),
-        row("tickets", "service/tickets", FIXTURE_TICKETS),
-        row("time", "time/entries", FIXTURE_TIME),
+        row("finance/agreements", FIXTURE_AGREEMENTS),
+        row("service/tickets", FIXTURE_TICKETS),
+        row("time/entries", FIXTURE_TIME),
       ];
     }
   }

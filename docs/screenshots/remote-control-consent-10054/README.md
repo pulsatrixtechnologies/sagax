@@ -15,3 +15,6 @@ File names: `after-<part>-<theme>.png`, themes `light` and `dark`. Headless
 Chrome against a development server with invented session data (one attended
 computer joined with the app, consent pending), French interface. No real
 person data.
+Files in this folder: `after-waiting-card-light.png`, `after-waiting-card-dark.png`,
+`after-waiting-thumb-light.png`, `after-waiting-thumb-dark.png`,
+`after-waiting-window-light.png`, `after-waiting-window-dark.png`.

@@ -426,6 +426,15 @@ struct ThemeOverlayRoot: ViewModifier {
 
 extension View {
     func themeRoot() -> some View { modifier(ThemeRoot()) }
+    /// For a hosting controller inside the app (Duet's first screen): the skin
+    /// `themeRoot` resolved, as it stands in the environment around that
+    /// controller, and the same tint. Nothing is resolved again.
+    func themeCarried(from outside: EnvironmentValues) -> some View {
+        environment(\.themePalette, outside.themePalette)
+            .environment(\.mascotShadow, outside.mascotShadow)
+            .environment(\.hdMascotsEnabled, outside.hdMascotsEnabled)
+            .modifier(ThemeTint(palette: outside.themePalette))
+    }
     /// The skin for an overlay window: see `ThemeOverlayRoot`.
     func themeOverlay() -> some View { modifier(ThemeOverlayRoot()) }
 }

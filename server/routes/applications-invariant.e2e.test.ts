@@ -107,8 +107,8 @@ describe.skipIf(process.platform === "win32").each([
     renameSync(`${release}.new`, release);
     await until(() => existsSync(release), false, recent);
   };
-  const answer = async (threadId: string, requestId: string, behavior: "allow" | "deny") => {
-    const done = await s.api("POST", `/api/threads/${threadId}/respond`, { requestId, behavior });
+  const answer = async (threadId: string, requestId: string, behavior: "allow" | "deny", more: Record<string, unknown> = {}) => {
+    const done = await s.api("POST", `/api/threads/${threadId}/respond`, { requestId, behavior, ...more });
     expect(done.status, JSON.stringify(done.body)).toBeLessThan(300);
   };
   /** The turn that message opens, once its engine runs: its conversation, its tools' credential, what the model reads.
@@ -305,6 +305,41 @@ describe.skipIf(process.platform === "win32").each([
       expect(JSON.stringify(await app.readLatest(bots.Nimbus, { thread_id: turn.threadId }))).toContain('"from":"Osprey Desk"');
       await ends();
     }
+  }, hostTimeout(120_000));
+
+  it("always allowed, answers that very request of that very bot, and no later one", async () => {
+    await authorize();
+    await asksPerson();
+    const [, text, call] = callOf("approve the card of another team's bot");
+    /** The application's sentence, and the card the person is asked with. */
+    const asks = async () => {
+      await app.sendPrompt(bots.Nimbus, text, { mode: "async" });
+      const turn = await started(text);
+      const calling = call(turn);
+      await until(async () => (await openCards(turn.threadId)).length, 1, recent);
+      const { card } = (await openCards(turn.threadId))[0];
+      return { turn, calling, card };
+    };
+    const first = await asks();
+    expect(JSON.stringify(first.card), "the card names the bot and what it asks").toMatch(/Ledger.*paper/);
+    await answer(first.turn.threadId, first.card.requestId, "allow", { rule: "allow" });
+    expect((await first.calling).status).toBe(200);
+    await until(async () => (await openCards(ownChat[bots.Ledger]!)).length, 0, recent);
+    await ends();
+    await settle(bots.Ledger);
+    // Ledger now asks for something else
+    expect((await s.api("POST", `/api/bots/${bots.Ledger}/messages`, { text: "Write the note outside.", typed: true, threadId: ownChat[bots.Ledger] })).status).toBeLessThan(300);
+    await until(async () => (await openCards(ownChat[bots.Ledger]!)).length, 1, recent);
+    await new Promise((resolve) => setTimeout(resolve, 3_100));
+    const later = await asks();
+    expect((await openCards(ownChat[bots.Ledger]!)).length, "nothing answered before the person").toBe(1);
+    await answer(later.turn.threadId, later.card.requestId, "deny");
+    await later.calling;
+    const [left] = await openCards(ownChat[bots.Ledger]!);
+    expect(left, "still the person's to answer").toBeTruthy();
+    await answer(ownChat[bots.Ledger]!, left.card.requestId, "deny");
+    await ends();
+    await settle(bots.Ledger);
   }, hostTimeout(120_000));
 
   it("is not told to the bot that opened the conversation as what the person wrote", async () => {

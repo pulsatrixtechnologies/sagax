@@ -943,6 +943,26 @@ describe("OpenCode turns without a sign-in gate", () => {
     expect(events.some((event) => event.type === "runtime.error")).toBe(false);
   });
 
+  it("turns off OpenCode 2's built-in automations, and leaves 1.x's configuration alone", async () => {
+    const mounted = (scratch: string) =>
+      (JSON.parse(readFileSync(join(scratch, "dump.json"), "utf8")) as { env: Record<string, string | undefined> }).env.OPENCODE_CONFIG_CONTENT;
+    const v2 = await open("opencode-automations-2", (scratch) => ({
+      FAKE_ACP_VERSION: "opencode 2.6.0", FAKE_ACP_MODELS: "opencode/big-pickle", FAKE_ACP_DUMP: join(scratch, "dump.json"),
+    }));
+    const second = await v2.run("t-auto-2", "opencode/big-pickle");
+    expect(second.done).toMatchObject({ ok: true });
+    // OpenCode 2.6+ would schedule its own automations, invisible here and
+    // failing to fire: the turn's configuration says false.
+    expect(JSON.parse(mounted(v2.scratch) ?? "{}")).toMatchObject({ automations: false });
+    const v1 = await open("opencode-automations-1", (scratch) => ({
+      FAKE_ACP_MODELS: "opencode/big-pickle", FAKE_ACP_DUMP: join(scratch, "dump.json"),
+    }));
+    const first = await v1.run("t-auto-1", "opencode/big-pickle");
+    expect(first.done).toMatchObject({ ok: true });
+    // OpenCode 1.x rejects unknown configuration keys: the key is absent.
+    expect(mounted(v1.scratch)).toBeUndefined();
+  });
+
   it("shows a fix-your-key card for a rejected key and keeps the process for the retry", async () => {
     const f = await open("opencode-bad-key", (scratch) => ({
       OPENCODE_API_KEY: "sk-bogus", FAKE_ACP_MODELS: "opencode/big-pickle", FAKE_ACP_RPC_FAILURE_FILE: join(scratch, "failure.json"),

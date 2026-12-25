@@ -2,13 +2,13 @@
 // clear fields) with every other sealed log of the server loaded beside it,
 // and a log written under another declaration stays readable, then takes the
 // conversation's (server/encryption/content-at-rest.ts).
-import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { readToolRuns } from "../activity/activity.ts";
 import { DATA_DIR, EVENTS_DIR } from "../config.ts";
-import { LogReader, migrateLogFile, migrateLogFileSync, registerSealedLog, resetAtRestState, runAtRestMigration, sealingKey, setAtRestGrace } from "../encryption/content-at-rest.ts";
+import { LogReader, appendLog, migrateLogFile, migrateLogFileSync, registerSealedLog, resetAtRestState, runAtRestMigration, sealingKey, setAtRestGrace } from "../encryption/content-at-rest.ts";
 import { parseBlockLine, sealBlock } from "../encryption/content-file-crypto.ts";
 import { WORKSPACE_OWNER, type KekProvider } from "../encryption/content-keys.ts";
 import { eventLogSessionIds } from "../engines/engine-transcripts.ts";
@@ -106,9 +106,14 @@ describe("an event log whose conversation's key is not available yet", () => {
   const LINES = 600; // more than one batch of the rewrite, cut inside a block of 3
   const refused = new Set<string>();
   let wait: Promise<void> | null = null;
+  let making: Promise<void> | null = null;
   const remote: KekProvider = {
     id: "remote-unit",
-    wrap: async (dek, aad) => ({ provider: "remote-unit", ref: aad.toString("base64"), wrapped: Buffer.from(dek).reverse() }),
+    wrap: async (dek, aad) => {
+      const wrapped = Buffer.from(dek).reverse();
+      if (making) await making;
+      return { provider: "remote-unit", ref: aad.toString("base64"), wrapped };
+    },
     unwrap: async (wrapped, aad) => {
       const owner = [...refused].find((name) => aad.includes(name));
       if (owner && !wait) throw new Error("refused");
@@ -116,8 +121,8 @@ describe("an event log whose conversation's key is not available yet", () => {
       return Buffer.from(wrapped.wrapped).reverse();
     },
   };
-  const configure = () => configureContentEncryption({
-    mode: "on", autoMigrate: false, provider: remote, resolveBotOwner: () => WORKSPACE_OWNER,
+  const configure = (autoMigrate = false) => configureContentEncryption({
+    mode: "on", autoMigrate, provider: remote, resolveBotOwner: () => WORKSPACE_OWNER,
     resolveOwner: (threadId) => owners[threadId] ?? { owner: WORKSPACE_OWNER, confidential: false },
   });
   const records = Array.from({ length: LINES }, (_unused, i) => ({ ...events[3], eventId: `e${i}`, delta: `harbor ${i}` }));
@@ -149,7 +154,7 @@ describe("an event log whose conversation's key is not available yet", () => {
     return key.keyId;
   };
   beforeEach(() => { owners.t1 = { owner: "p1", confidential: false }; });
-  afterEach(() => { refused.clear(); wait = null; });
+  afterEach(() => { refused.clear(); wait = null; making = null; });
 
   it.each([1, 3])("keeps every line as it is while the key is refused, then takes it (blocks of %i)", async (size) => {
     const workspace = await relaunch(size);
@@ -237,6 +242,65 @@ describe("an event log whose conversation's key is not available yet", () => {
     whole();
     const used = new Set(onDisk().map((line) => parseBlockLine(line)!.last?.keyId).filter(Boolean));
     expect(used).toEqual(new Set([workspace, sealingKey({ thread: "t1" })!.keyId]));
+  });
+
+  /** Three events through the bus, the file read at every moment of it. */
+  const append = async () => {
+    const texts: string[] = [];
+    const read = () => { if (existsSync(file)) texts.push(readFileSync(file, "utf8")); };
+    const bus = new EventBus(async (path, data, options) => { read(); await appendLog(path, data, options); read(); });
+    for (const event of events.slice(1)) { bus.publish(event); await bus.flush(); read(); }
+    expect(texts.length).toBeGreaterThan(3);
+    for (const line of texts.flatMap((text) => text.split("\n").filter(Boolean))) expect(parseBlockLine(line)).not.toBeNull();
+    expect(physical()).toHaveLength(3);
+    expect(keyIds()).toEqual(new Set([sealingKey({ owner: WORKSPACE_OWNER })!.keyId]));
+    expect(clear()[0]).toEqual({ type: "item.started", createdAt: "2026-12-24T12:00:01.000Z", itemType: "tool" });
+    // the log masks a text that was cut, so later reads are held to the first
+    const written = new LogReader(file).all(physical());
+    expect(written).toMatchObject(events.slice(1).map(({ type, threadId, createdAt }) => ({ type, threadId, createdAt })));
+    expect(written[0]).toEqual(events[1]);
+    const whole = () => expect(new LogReader(file, undefined, { fromDisk: true }).all(physical())).toEqual(written);
+    whole();
+    return whole;
+  };
+  const expectTaken = (whole: () => void) => {
+    expect(physical().every((line) => parseBlockLine(line) !== null)).toBe(true);
+    expect(keyIds()).toEqual(new Set([sealingKey({ thread: "t1" })!.keyId]));
+    whole();
+  };
+
+  it.each([false, true])("seals the lines appended while the key is refused, then gives them the conversation's (confidential: %s)", async (confidential) => {
+    owners.t1 = { owner: "p1", confidential };
+    await relaunch();
+    rmSync(file);
+    await unlockContentKeys();
+    // a confidential conversation's own key is made at its first use: refused as its person's
+    contentKeyForOwner("p1");
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(sealingKey({ thread: "t1" })).toBeNull();
+    const whole = await append();
+    expect((await runAtRestMigration({ sliceMs: Infinity })).locked).toBeGreaterThan(0);
+    expect(keyIds()).toEqual(new Set([sealingKey({ owner: WORKSPACE_OWNER })!.keyId]));
+    whole();
+    refused.clear();
+    await unlockContentKeys();
+    await vi.waitFor(() => expect(sealingKey({ thread: "t1" })).not.toBeNull());
+    expect(await runAtRestMigration({ sliceMs: Infinity })).toMatchObject({ logs: 1, locked: 0 });
+    expectTaken(whole);
+  });
+
+  it("seals a new person's lines while their key is being made, then the pass it asked for gives them theirs", async () => {
+    configure(true);
+    contentKeyForOwner(WORKSPACE_OWNER);
+    await vi.waitFor(() => expect(contentKeyForOwner(WORKSPACE_OWNER)).not.toBeNull());
+    await runAtRestMigration({ sliceMs: Infinity });
+    let release = () => {};
+    making = new Promise((resolve) => { release = resolve; });
+    const whole = await append();
+    release();
+    // no call to the migration here: it comes by itself
+    await vi.waitFor(() => expect(keyIds()).toEqual(new Set([sealingKey({ thread: "t1" })!.keyId])), { timeout: 5_000 });
+    expectTaken(whole);
   });
 
   it("is still whole and sealed after a change of hands to a person whose key is not there yet", async () => {

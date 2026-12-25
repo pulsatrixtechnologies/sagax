@@ -348,7 +348,8 @@ appended during the copy carried over in a last short step. An upload keeps
 the key it was sealed with. A key that is not available (Key Vault not
 answering, a key not created yet) leaves the file exactly as it was, plain
 (`on`) or sealed (`off`), and the pass is tried again; a log's sealed block
-whose new key is not available keeps the key it has until then. The memory index rows
+whose new key is not available keeps the key it has until then, and events
+appended meanwhile wait under the workspace's key. The memory index rows
 migrate with the transcripts (`runContentMigration`), verified the same way.
 
 **Key not available**: a read of a sealed file or line fails

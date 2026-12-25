@@ -4,6 +4,7 @@ import { flushSync } from "react-dom";
 import type { ServerFrame } from "../../../shared/wire";
 import { openLiveEvents, publishLiveFrame, publishMissedFrames } from "@/lib/live-events";
 import { loadServerFeatures, noteRoutinesListing } from "@/lib/server-features";
+import { configureInsights } from "@/lib/insights";
 import { readLastConversation } from "@/lib/last-conversation";
 import { foldLiveFrame } from "./fold-live-frame";
 import {
@@ -95,6 +96,9 @@ export function useStoreLive(args: UseStoreLiveArgs): void {
         key: "config",
         request: async (signal) => {
           const config = await api("/api/config", { signal });
+          // The product insights reporting follows this server's flag: off
+          // until the config says on (src/lib/insights.ts).
+          configureInsights(config);
           return () => rawDispatch({ type: "configStatus", config });
         },
       },

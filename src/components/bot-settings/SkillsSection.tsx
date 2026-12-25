@@ -317,6 +317,9 @@ export function SkillsSection({ bot, focus }: {
     skills, staged, loading, working, error, setError, refresh, assignedSkills,
     libraryPool, addFromLibrary, setAddFromLibrary, addToBot,
   } = managed;
+  // No entry-point note here: this card also mounts as a tab (the profile
+  // page's, the bot being created's). The screens that open it note it
+  // themselves (BotSettingsDialog's section, the profile's knowledge modal).
   const pickFiles = useRef<((folder?: boolean) => void) | null>(null);
   const tailRef = useRef<HTMLDivElement>(null);
   // "+ Add" > From the library or Import from a link unfolds its rows in the card

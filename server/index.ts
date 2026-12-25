@@ -2214,7 +2214,7 @@ import { createSettleInputRequests } from "./index-leaves/settleInputRequests.ts
 import { completeDirectFollowup, createSettleDirectFollowup, type DirectFollowupCompletion, type DirectTurnOutcome } from "./index-leaves/settleDirectFollowup.ts";
 import { createSessionBearer } from "./index-leaves/sessionBearer.ts";
 import { createSecretMessage } from "./index-leaves/secretMessage.ts";
-import { createScheduleThreadEventLogRetentionSweep } from "./index-leaves/scheduleThreadEventLogRetentionSweep.ts";
+import { createScheduleThreadEventLogRetentionSweep } from "./index-leaves/scheduleThreadEventLogRetentionSweep.ts"; import { registerInsightsEventsRoute } from "./index-leaves/registerInsightsEventsRoute.ts"; import { scheduleInsightsEventPurge } from "./index-leaves/scheduleInsightsEventPurge.ts";
 import { createSaveOrgMemberAutoApproval } from "./index-leaves/saveOrgMemberAutoApproval.ts";
 import { createSaveOrgConfidentialThreadsByDefault } from "./index-leaves/saveOrgConfidentialThreadsByDefault.ts";
 import { createRunDispatchKpiSource } from "./index-leaves/runDispatchKpiSource.ts";
@@ -33939,7 +33939,7 @@ videoGenerations.recover();
 const THREAD_LOG_RETENTION_SWEEP_MS = 24 * 60 * 60 * 1000;
 
 
-scheduleThreadEventLogRetentionSweep();
+scheduleThreadEventLogRetentionSweep(); registerInsightsEventsRoute(); scheduleInsightsEventPurge();
 
 // A dispatch claim is deliberately committed before transcript/provider work.
 // If we died after that point, its outcome is unknown: recover the user's words

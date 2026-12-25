@@ -157,16 +157,22 @@ struct DuetStatusFade: View {
     var body: some View {
         GeometryReader { geometry in
             let top = geometry.safeAreaInsets.top
+            // a phone without a notch: the clock fills its band, which then
+            // fades under it instead of inside it (4.7 inch)
+            let flat = top < 30
+            let height = top + (flat ? 14 : Duet.headerTop)
+            let band = flat ? top / height : 0.5
             LinearGradient(
                 stops: [
                     .init(color: palette.bg.color, location: 0),
-                    .init(color: palette.bg.color.opacity(0.92), location: 0.5),
-                    .init(color: palette.bg.color.opacity(0.55), location: 0.78),
+                    // whole behind the clock: a bubble never tints it
+                    .init(color: palette.bg.color, location: band),
+                    .init(color: palette.bg.color.opacity(0.55), location: band + (1 - band) * 0.56),
                     .init(color: palette.bg.color.opacity(0), location: 1),
                 ],
                 startPoint: .top, endPoint: .bottom
             )
-            .frame(height: top + Duet.headerTop)
+            .frame(height: height)
             .ignoresSafeArea()
         }
         .allowsHitTesting(false)

@@ -198,25 +198,58 @@ extension ChatView {
         return callPillShown
     }
 
-    private func duetCallPage(_ progress: CGFloat, _ bot: Bot, _ status: String) -> DuetCallPage {
-        DuetCallPage(
-            progress: progress, bot: bot, mood: DuetMood.of(call: call.state, busy: false, tool: false), status: status,
-            interrupt: call.state.botAudible ? { call.interrupt() } : nil)
-    }
-
     @ViewBuilder
     var duetCall: some View {
+        if case let .bot(bot) = current {
+            DuetCallStage(active: showsDuetCall, bot: bot, call: call) { jumpToEnd += 1 }
+        }
+    }
+}
+
+/// The call on its way in and out: drawn from before the bot leaves the
+/// header until it is back there.
+struct DuetCallStage: View {
+    let active: Bool
+    let bot: Bot
+    @ObservedObject var call: CallController
+    /// The call is over and the conversation is back.
+    let ended: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var drawn = false
+    @State private var progress: CGFloat = 0
+
+    var body: some View {
+        let status = CallController.phaseLabel(call.state)
         ZStack {
-            if showsDuetCall, case let .bot(bot) = current {
-                let status = CallController.phaseLabel(call.state)
-                Color.clear
-                    .modifier(duetCallPage(1, bot, status))
-                    .transition(.modifier(active: duetCallPage(0, bot, status), identity: duetCallPage(1, bot, status)))
+            if drawn {
+                Color.clear.modifier(DuetCallPage(
+                    progress: progress, bot: bot, mood: DuetMood.of(call: call.state, busy: false, tool: false), status: status,
+                    interrupt: call.state.botAudible ? { call.interrupt() } : nil))
                 DuetCallNotes(call: call, name: bot.name, status: status)
-                    .transition(.opacity)
+                    .opacity(Double(duetSpan(progress, 0.6, 1)))
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.55, dampingFraction: 0.84), value: showsDuetCall)
+        .allowsHitTesting(active)
+        .onValueChange(of: active, initial: true) { on in move(on) }
+    }
+
+    private var motion: Animation {
+        reduceMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.55, dampingFraction: 0.84)
+    }
+
+    private func move(_ on: Bool) {
+        if on {
+            drawn = true
+            // the call's first moments are busy: the bot leaves once the screen keeps pace
+            DuetCalm.wait { withAnimation(motion) { progress = 1 } }
+        } else if drawn {
+            withAnimation(motion) { progress = 0 }
+            DispatchQueue.main.asyncAfter(deadline: .now() + (reduceMotion ? 0.25 : 0.6)) {
+                guard progress == 0 else { return }
+                drawn = false
+                ended()
+            }
+        }
     }
 }

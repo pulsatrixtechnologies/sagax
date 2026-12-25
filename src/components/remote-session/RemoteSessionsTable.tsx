@@ -34,6 +34,7 @@ export function viewFromRow(row: RemoteSessionAdminRow): RemoteSessionView {
     osKnown: row.osKnown,
     ...(row.host ? { hostname: row.host } : {}),
     ...(row.user ? { user: row.user } : {}),
+    ...(row.screenAsks ? { screenAsks: true } : {}),
     suggestions: [],
   };
 }

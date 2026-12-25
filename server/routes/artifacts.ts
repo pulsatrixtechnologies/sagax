@@ -19,7 +19,7 @@
 //          save_artifact, update_artifact (a page that refreshes itself),
 //          list_pages, delete_page (page-list-tools.ts: this person's only)
 // The bot is always the capability's, never the body's. In a confined turn (a
-// run an email or a phone message woke), what a page runs again by itself and
+// run an email or a phone message woke), what a page refreshes itself with and
 // a page's deletion wait for the person's yes on a card
 // (server/approvals/confined-writes.ts); the page's document does not.
 import { z } from "zod";
@@ -184,7 +184,7 @@ export function createArtifactInternalRoutes(deps: {
   /** Whose pages this conversation reaches: its person; null on a one-person
    * server (every page of the bot is that person's); undefined: nobody. */
   person?(botId: string, threadId: string): string | null | undefined;
-  /** What a confined turn sets a page to run again, and the page it deletes, wait for the person's yes. */
+  /** What a confined turn sets a page to refresh itself with, and the page it deletes, wait for the person's yes. */
   confinedWrites?: Pick<ConfinedWrites, "carries" | "waits" | "ask">;
 }): InternalRouteHandler {
   type Answer = { status: number; body: Record<string, unknown> };
@@ -224,7 +224,7 @@ export function createArtifactInternalRoutes(deps: {
       return carried(payload.id === undefined ? saves(String(payload.botId), threadId, args, typeof payload.owner === "string" ? payload.owner : undefined) : updates(reachOf(payload), threadId, String(payload.id), args));
     },
   });
-  /** One line for what a page runs again: its tool or its command, and how often. */
+  /** One line for what a page refreshes itself with: its tool or its command, and how often. */
   const runsAgain = (source: unknown, intervalSeconds: unknown) => [source ? JSON.stringify(source) : "", typeof intervalSeconds === "number" ? `${intervalSeconds} s` : ""].filter(Boolean).join(" · ");
 
   return async ({ res, path, method, json, capability, readBody }) => {
@@ -256,7 +256,7 @@ export function createArtifactInternalRoutes(deps: {
       const removed = await removes(reach, id);
       return json(res, removed.status, removed.body);
     }
-    // what the page runs again by itself, set here: the rest of the call waits with it. What no yes could save (an
+    // what the page refreshes itself with, set here: the rest of the call waits with it. What no yes could save (an
     // interval with nothing to run, a field that does not read) is refused below as in any turn.
     const fields = waits ? parseArtifactFields(args, tool === "save_artifact") : null;
     const again = fields?.ok && (fields.value.source || fields.value.intervalSeconds) ? fields.value : null;

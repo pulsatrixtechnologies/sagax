@@ -16,7 +16,8 @@ function captureTurnFor(threadId: string, turnId: string) {
   // what a confined turn says reaches no memory without the person's yes [D-20261222-022]
   if (replyAt < 0 || path[replyAt]!.confinedTurn) return null;
   const asked = path.slice(0, replyAt).findLast((message) => message.role === "user" && message.kind === "text");
-  if (!asked || asked.peerAsk) return null;
+  // a line that is not proven to be the person's fills no memory of theirs
+  if (!asked || asked.peerAsk || asked.unproven) return null;
   // When the turn was said, from its own row: a capture that runs late keeps a
   // relative day anchored to that day instead of the day it runs.
   const at = path[replyAt]!.at;

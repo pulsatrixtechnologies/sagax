@@ -8,7 +8,7 @@ import { t } from "@/lib/i18n";
 import { readableError } from "@/lib/plain-error";
 import { api } from "@/state/store";
 import type { CustomRule } from "../../../shared/custom-rules";
-import type { OwnerRuleRow } from "../bot-settings/OwnerPermissionsCard";
+import type { OwnerRuleRow } from "../bot-settings/owner-rule-row";
 import { SwitchRow } from "../SettingsPrimitives";
 
 /** Not on what someone else kept, nor on an earlier grant about a bot or a room, which is only ever removed. */

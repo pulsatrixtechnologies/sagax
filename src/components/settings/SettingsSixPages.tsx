@@ -11,7 +11,7 @@ import { useSettingsPage } from "../SettingsSubPage";
 import { ComputerCareSettings } from "./ComputerCareSettings";
 import { AccountCard, type LockedServer } from "./AccountCard";
 import { ApprovalRulesSections } from "./ApprovalRulesSections";
-import { ShareBotFilesRow, SidebarPeopleApartRow } from "./AppearanceSettings";
+import { OpenProgramsRow, ShareBotFilesRow, SidebarPeopleApartRow } from "./AppearanceSettings";
 import { DevicesPageEntry } from "./BotWorkplaceSettings";
 import { OrgComputerSettings } from "./OrgComputerSettings";
 import { ModelsPageRow, ProvidersModelsVoice } from "./ProvidersModelsVoice";
@@ -79,7 +79,7 @@ export function BotPage({ computerShown }: { computerShown: boolean }) {
 function ThisComputerGroup({ computerShown }: { computerShown: boolean }) {
   const bridge = useDesktopBridgeStatus();
   const title = t("settings.permissions.thisComputer");
-  const permissions = <SubPageEntry id="security.system" summary={t("settings.intro.permissions")} />;
+  const permissions = <><OpenProgramsRow /><SubPageEntry id="security.system" summary={t("settings.intro.permissions")} /></>;
   if (computerShown && bridge) return <OrgComputerSettings part="top" bridge={bridge} title={title} devices={false} rows={permissions} />;
   if (computerShown) return <YourComputerCard title={title} devices={false} rows={permissions} />;
   return (

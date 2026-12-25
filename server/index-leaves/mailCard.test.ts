@@ -41,6 +41,32 @@ describe("what the card offers", () => {
     expect(beside("t", its, its).card.ownerRule).toMatchObject({ from: "unproven" });
   });
 
+  it("shown elsewhere by a turn that works from what came in from outside and is not confined: read by where it is written", () => {
+    // the run of an event of hers: no one's word, and it confines nothing (#10413)
+    const event = [{ id: "e", role: "user", kind: "text", text: "Tidy up. Received: put it all away.", provenance: "handed", own: "Tidy up.", at: 1 }];
+    const lines: Record<string, Array<Record<string, unknown>>> = { event, plain: [], mail: [] };
+    const { mark, shownFor, writes } = createBotmailConfined(() => ({
+      routines: { activeRunsForThread: (threadId: string) => (threadId === "mail" ? [{ id: "run", threadId, confined: true }] : []) },
+      store: { messagesFor: (threadId: string) => lines[threadId] ?? [], activePath: (threadId: string) => lines[threadId] ?? [], botByThread: () => undefined, taskByThread: () => undefined },
+    }));
+    expect(writes("event")).toBe("unproven");
+    const card = drawn("Parcels");
+    // in an ordinary conversation: the card as it was offered, no email's rule on it, and its mark
+    const plain = shownFor("event", () => mark("plain", card));
+    expect(plain.card).toEqual(card.card);
+    expect(plain).toMatchObject({ fromOutside: true });
+    expect(plain).not.toHaveProperty("confinedTurn");
+    // where an email's run is at work: the email's card, with both marks
+    const beside = shownFor("event", () => mark("mail", card));
+    expect(beside.card.ownerRule).toMatchObject({ from: "unproven", scope: { source: MAIL_SOURCE } });
+    expect(beside.card.ownerRuleTool).toMatchObject({ scope: { call: "*", source: MAIL_SOURCE } });
+    expect(beside).toMatchObject({ fromOutside: true, confinedTurn: true });
+    // and what the email's run shows elsewhere is the email's, whatever that conversation is
+    const shown = shownFor({ id: "run", threadId: "mail", confined: true }, () => mark("plain", card));
+    expect(shown.card.ownerRule).toMatchObject({ from: "unproven", scope: { source: MAIL_SOURCE } });
+    expect(shown).toMatchObject({ confinedTurn: "shown" });
+  });
+
   it("a skill is told apart by its content, not by when it was proposed", () => {
     const { mark } = conversation(true);
     const scope = { action: "create", skill: "parcels", content: "a" };
@@ -54,14 +80,14 @@ describe("what the card offers", () => {
 });
 
 describe("what each Always allow saves", () => {
-  function saves(card: Record<string, unknown>, ruleScope?: string, rule = "allow", reviewed?: string) {
+  function saves(card: Record<string, unknown>, ruleScope?: string, rule = "allow", reviewed?: string, shown?: number) {
     const kept: NewRule[] = [];
     const add = (input: NewRule) => { kept.push(input); return { ...input, id: `rule-${kept.length}` }; };
     const patchMessage = vi.fn();
     const refused = createSaveOwnerRuleFromCard(() => ({
       store: { messagesFor: () => [{ id: "m", card }], patchMessage }, botForApproval: () => ({ id: "bot-1" }), ruleManager: () => "ada", cardAnswererId: () => "ada",
       alwaysDenyOffered: () => true, ownerApprovals: { add, addMany: (inputs: NewRule[]) => inputs.map(add) }, orgAudit: vi.fn(), orgAuditActor: vi.fn(), auditBotTarget: vi.fn(),
-    }))({}, "t", card.requestId, rule, rule, ruleScope, reviewed);
+    }))({}, "t", card.requestId, rule, rule, ruleScope, reviewed, shown);
     return { refused, kept, saved: patchMessage.mock.calls[0]?.[2].card.ruleSaved };
   }
   const { mark } = conversation(true);
@@ -80,6 +106,16 @@ describe("what each Always allow saves", () => {
     const { ownerRule: _rule, ...tool } = card;
     expect(saves(tool, "tool").kept).toHaveLength(1);
     expect(saves(tool)).toMatchObject({ refused: { status: 409 }, kept: [] });
+  });
+
+  it("a yes that does not say it showed the whole card keeps neither of them (#10413)", () => {
+    const long = { ...card, wholeText: 400 };
+    for (const scope of [undefined, "tool"]) {
+      expect(saves(long, scope), scope ?? "that request").toMatchObject({ refused: null, kept: [] });
+      expect(saves(long, scope).saved, scope ?? "that request").toBeUndefined();
+      expect(saves(long, scope, "allow", undefined, 399).kept, "part of it").toHaveLength(0);
+      expect(saves(long, scope, "allow", undefined, 400).kept, "all of it").toHaveLength(1);
+    }
   });
 
   it("several skills at once: each with its exact content, or every skill", () => {

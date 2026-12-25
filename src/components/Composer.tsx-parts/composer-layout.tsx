@@ -89,11 +89,13 @@ export function underModel(layout: ComposerBarLayout, customize: ComposerCustomi
 /** Where the context's ring and the plan's are drawn (#10385): in the bar,
  * or out of it. The plan's saved place above or under the box takes the
  * context along where one ring stands for both; a layout with the model under
- * the box draws the context there too while it stands beside the model. */
-export function meterRows(layout: ComposerBarLayout, placement: UsagePillPlacement, one: boolean, modelUnder: boolean) {
+ * the box draws the context there too while it stands beside the model.
+ * `planOn`: the plan's limits are shown (Settings > Appearance, #10518 A) —
+ * switched off, they stand for nothing, and the context stays in the bar. */
+export function meterRows(layout: ComposerBarLayout, placement: UsagePillPlacement, one: boolean, modelUnder: boolean, planOn = true) {
   const { left, right } = composerBarSlots(layout, "inBar");
   const seats = meterSeats([left, right], layout.ringPins);
-  const paired = one && seats.paired;
+  const paired = one && seats.paired && planOn;
   const apart = placement !== "inBar";
   const byModel = modelUnder && !(apart && paired) ? seats.byModel : null;
   const drawn = (id: ComposerBarItem): boolean => !(id === "usage" && apart) && !(id === "context" && ((apart && paired) || byModel));

@@ -176,6 +176,12 @@ export interface InternalMemoryDeps extends MemoryWriterDeps {
     personalRoot: string | undefined,
     librarySkills: Array<{ name: string; file: string }>,
   ): { path: string; text: string; bytes: number; offset: number; nextOffset: number | null };
+  /** [M-20261224-016, J-49] A rules change a use-only member of a shared bot
+   * asked for waits on the owner's card instead of writing; true when this
+   * answered. Absent, or false: rules write as before. */
+  memberRulesChange?: {
+    holdForOwner(res: unknown, botId: string, threadId: string, ask: { action: string; text?: unknown; oldText?: unknown; set?: string }): boolean;
+  };
   searchDocs(botId: string, q: string, limit: number): unknown[];
   markWorkspaceUse(botId: string, paths: readonly string[]): void;
   /** #4460: a server several people use: an entry goes to the bot owner's
@@ -531,6 +537,12 @@ export function createInternalMemoryRoutes(deps: InternalMemoryDeps): InternalRo
         return json(res, 429, { error: `Workspace updates are closed for the rest of this turn: ${MAX_MEMORY_REFUSALS_PER_TURN} were refused. Do not retry.` });
       }
       const body = await readBody();
+      // [M-20261224-016, J-49] a rules change a use-only member asked for
+      // waits on the owner's card, saying who asked, and this call answers
+      // that it waits; documents stay free.
+      if (path.endsWith("/rules") && deps.memberRulesChange?.holdForOwner(res, sender.id, capability.threadId, {
+        action: body.action as never, text: body.text as never, oldText: body.oldText as never, ...(typeof body.set === "string" ? { set: body.set } : {}),
+      })) return;
       const result = path.endsWith("/rules")
         ? write(capability, "rules", { botId: sender.id, threadId: capability.threadId, update: { action: body.action, text: body.text, oldText: body.oldText, ...(typeof body.set === "string" ? { set: body.set } : {}) } })
         : write(capability, "docs", { botId: sender.id, threadId: capability.threadId, update: { action: body.action, path: body.path, text: body.text, oldText: body.oldText } });

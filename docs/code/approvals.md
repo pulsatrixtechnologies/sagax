@@ -129,7 +129,8 @@ in chat is unchanged. Tests: `server/approvals/approval-level-prompt.test.ts`,
 - Such a card keeps a rule of its own kind (`from: "unproven"`,
   `server/approvals/unproven-rule.ts`): a digest of the whole request (tool,
   every argument, the exact command and its folder, all that a proposal's card
-  shows) and a digest of the source (the number shown and the way it came).
+  shows) and a digest of the source (the number shown and the way it came, or
+  the application the person authorized, #9826). The card and the list say so.
 - It answers that same request from that same source only, never an ordinary
   turn, an email's or a held card; no other rule answers for a text.
 - Deny and Ask first rules still come first. A request whose arguments are not
@@ -180,6 +181,9 @@ Settings > Security (`MyApprovalRules`, also `rules.owner` and
     /api/approval-rules/:id { outside }`), off on every rule until the person turns
     it on where their rules are listed (`OutsideRuleSwitch`). It then answers what
     it answers in their own turn, and no more. This makes D-20261222-067 precise.
+    What a text's act makes when such a rule answers it (a room's goal, a message
+    posted later) goes through with no card and keeps its mark: only a rule kept on
+    the card of that very request is their yes to it (`server/bots/bot-act.ts`).
   - A rule kept on an email's card before this says neither: it asks once again.
   - A Refuse or Ask first rule, a security key and the organization's switch come first,
     as everywhere.

@@ -294,6 +294,8 @@ export async function handleAskBot(opened: OpenedBotChat): Promise<typeof PASS |
   // seam that refuses go to the runtime consultation below instead.
   const tryAsideDelivery = async (): Promise<Record<string, unknown> | null> => {
     if (peerReviewRequired(from, fromThreadId) || cloudGuestDriven(fromThreadId)) return null;
+    // work of a request nothing proves is the person's asks where it goes: never folded into a turn of theirs
+    if (opened.confinedVerdict?.(fromThreadId)) return null;
     // never folded into a confidential thread (peerThreadFor)
     if (peerThreadFor(target) !== target.threadId || !threadBusy(toBotId, target.threadId)) return null;
     const instance = runningTurnInstance(target, target.threadId);

@@ -11,7 +11,7 @@ function agentApiAudit(caller: AgentCaller, entry: AuditEntry) {
     category: "client",
     action: `agents.${entry.tool}`,
     ...(entry.agentId ? { target: { kind: "bot", id: entry.agentId, ...(target ? { name: target.name } : {}) } } : {}),
-    after: { outcome: entry.outcome, ...(entry.code ? { code: entry.code } : {}), ...(caller.kind === "bot" ? { callerBotId: caller.id, callerBotName: caller.name, speakerPrincipalId: caller.speakerPrincipalId ?? null } : {}), ...entry.detail },
+    after: { outcome: entry.outcome, ...(entry.code ? { code: entry.code } : {}), ...(caller.application ? { application: { id: caller.application, name: caller.client } } : {}), ...(caller.kind === "bot" ? { callerBotId: caller.id, callerBotName: caller.name, speakerPrincipalId: caller.speakerPrincipalId ?? null } : {}), ...entry.detail },
     actor: caller.kind === "person"
       ? { kind: "person", principalId: caller.id, via: caller.via === "console" ? "console" : "perspicax-mcp" }
       : { kind: "worker" }

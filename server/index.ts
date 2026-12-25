@@ -915,7 +915,7 @@ import {
   migratePublishedTeamKeys
 } from "./pages/published-teams.ts";
 import { OrgLibrary } from "./org/org-library.ts";
-import { createTeamBackup, importTeamBackup } from "./backup/team-backup.ts";
+import { createTeamBackup, importTeamBackup, routinesToCopy } from "./backup/team-backup.ts";
 import { shouldMountLocalComputer } from "./local-routing.ts";
 import { startAutoVmClaim, type AutoVmClaimTable } from "./computer/auto-vm-claims.ts";
 import { CONTROL_ACT_WITHIN_MS, CONTROL_WAIT_MS } from "./control-client.ts";
@@ -1111,6 +1111,7 @@ import { createRunGroupMemberTurn } from "./turns/group-member-turn.ts";
 import { PASS, PRE_AUTH_AFTER_RESOLVE, PRE_AUTH_ROUTES, ROUTES } from "./routes/table.ts";
 import { createAuthPublicRoutes, createAuthSessionRoutes } from "./routes/auth-http.ts";
 import { createCompanionPairRoutes, createPairingAdminRoutes } from "./routes/pairing.ts";
+import { createApplicationHostRoutes } from "./routes/applications-host.ts";
 import { createMcpOAuthCallbackRoutes } from "./routes/mcp-oauth-callback.ts";
 import { createHealthPublicRoutes, createUnauthHealthBrandRoutes, supervisorProbeDeps } from "./routes/health-public.ts";
 import { createCustomDomainPublicRoutes, createCustomDomainSettingsRoutes } from "./routes/custom-domain-http.ts";
@@ -1796,6 +1797,7 @@ import { createMountBotVps } from "./index-leaves/mountBotVps.ts";
 import { createApplyOrgEngineAllowList } from "./index-leaves/applyOrgEngineAllowList.ts";
 import { createScheduleApprovalExpiry } from "./index-leaves/scheduleApprovalExpiry.ts";
 import { createResolveAndSendRule } from "./index-leaves/resolveAndSendRule.ts";
+import { createMemberRulesChange } from "./rules/member-rules-change.ts";
 import { createProposalPersistence } from "./index-leaves/proposalPersistence.ts";
 import { createProbeEngines } from "./index-leaves/probeEngines.ts";
 import { createMigrateCapabilitiesConfigStores } from "./index-leaves/migrateCapabilitiesConfigStores.ts";
@@ -2214,7 +2216,7 @@ import { createSettleInputRequests } from "./index-leaves/settleInputRequests.ts
 import { completeDirectFollowup, createSettleDirectFollowup, type DirectFollowupCompletion, type DirectTurnOutcome } from "./index-leaves/settleDirectFollowup.ts";
 import { createSessionBearer } from "./index-leaves/sessionBearer.ts";
 import { createSecretMessage } from "./index-leaves/secretMessage.ts";
-import { createScheduleThreadEventLogRetentionSweep } from "./index-leaves/scheduleThreadEventLogRetentionSweep.ts";
+import { createScheduleThreadEventLogRetentionSweep } from "./index-leaves/scheduleThreadEventLogRetentionSweep.ts"; import { registerInsightsEventsRoute } from "./index-leaves/registerInsightsEventsRoute.ts"; import { scheduleInsightsEventPurge } from "./index-leaves/scheduleInsightsEventPurge.ts";
 import { createSaveOrgMemberAutoApproval } from "./index-leaves/saveOrgMemberAutoApproval.ts";
 import { createSaveOrgConfidentialThreadsByDefault } from "./index-leaves/saveOrgConfidentialThreadsByDefault.ts";
 import { createRunDispatchKpiSource } from "./index-leaves/runDispatchKpiSource.ts";
@@ -6782,7 +6784,7 @@ bindLeafHost({
   get unansweredApprovals() { return unansweredApprovals; },
   get pendingCommandRules() { return pendingCommandRules; },
   get commandRememberRefusal() { return commandRememberRefusal; },
-  get answerRequest() { return answerRequest; },
+  get answerRequest() { return answerRequest; }, get memberRulesChange() { return memberRulesChange; },
   get respondToCard() { return respondToCard; },
   get _capturedReplyImpl() { return _capturedReplyImpl; },
   get resolveLiveProposal() { return resolveLiveProposal; },
@@ -7626,6 +7628,7 @@ bindLeafHost({
   get agentConversationFor() { return agentConversationFor; },
   get _memberForAgentCallerImpl() { return _memberForAgentCallerImpl; },
   get agentScopesFor() { return agentScopesFor; },
+  get agentCallerForMember() { return agentCallerForMember; },
   get orgMember() { return orgMember; },
   get liveCalls() { return liveCalls; },
   get applyConfigHttpPatch() { return applyConfigHttpPatch; },
@@ -8306,6 +8309,7 @@ const resolveAndSendRoutine = createResolveAndSendRoutine(getLeafHost);
 const resolveAndSendProfile = createResolveAndSendProfile(getLeafHost);
 const resolveAndSendModel = createResolveAndSendModel(getLeafHost);
 const resolveAndSendRule = createResolveAndSendRule(getLeafHost);
+const memberRulesChange = createMemberRulesChange(getLeafHost);
 const undoSkillCard = createUndoSkillCard(getLeafHost);
 const undoAppliedChange = createUndoAppliedChange(getLeafHost);
 const bindOwnedTrigger = createBindOwnedTrigger(getLeafHost);
@@ -11742,7 +11746,7 @@ const store = new Store(
   newBotGreetingLanguage,
   true,
 );
-storeReady = true;
+storeReady = true; store.onChange((change) => memberRulesChange.observe(change));
 const sweepThreadFollowUps = createThreadFollowUps(store, newBotGreetingLanguage);
 // #3609: a stop written by an older release kept the cut turns' speakers in
 // its own file; they move into their threads once, before the runtime's
@@ -22148,7 +22152,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = createInternalRoutesHost({
   investigationTurns, isInternalTurn, isRelayPart, isUnattended, joinPerson,
   journalRefusedQuote, keptCardRule, keyOnlyInstance, languageOfPerson, lastHumanRoomMessageAt,
   latestFailedTurnCause, lendingEnabled, liveTurnByThread, localPrincipalId, localVmIdleFor,
-  managedPolicy, mcpPolicyRefusal, mcpServersHost, meetingService, memberOwnedInOrg,
+  managedPolicy, mcpPolicyRefusal, mcpServersHost, meetingService, memberOwnedInOrg, memberRulesChange,
   memeScopeForThread, memeStore, messageFileRootsForThread, messageUserReachablePeople,
   misuseActor, misuseTextRefusal, modelRequests, myChrome, myChromeHeldLevel,
   myChromeLevelAnswered, myChromeNavigationRefusal, newBotSelection, nonPrimaryCreationRefusal,
@@ -25158,9 +25162,9 @@ function isBotActCard(threadId: string, requestId: string): boolean {
 /** A route or screen command in plain words for an Always allow rule: a
  * bot's or a group's name in place of its id, never an id on screen. */
 
-async function finishBotAct(threadId: string, requestId: string, behavior: string, auth: RequestAuth, rule?: "allow"): Promise<{ status: number; body: Record<string, unknown> } | null> {
+async function finishBotAct(threadId: string, requestId: string, behavior: string, auth: RequestAuth, rule?: "allow", shown?: number): Promise<{ status: number; body: Record<string, unknown> } | null> {
   if (!isBotActCard(threadId, requestId)) return null;
-  const settled = await botActs().confirm({ threadId, requestId, behavior, answerer: actAnswerer(auth), sharedServer: actSharedServer(), ...(rule ? { rule } : {}) });
+  const settled = await botActs().confirm({ threadId, requestId, behavior, answerer: actAnswerer(auth), sharedServer: actSharedServer(), shown, ...(rule ? { rule } : {}) });
   return settled.handled ? { status: settled.status, body: settled.body } : null;
 }
 
@@ -25317,7 +25321,7 @@ function takeActConfirmation(token: string | undefined, method: string, path: st
   const entry = actConfirmations.get(token);
   actConfirmations.delete(token);
   if (!entry || entry.expiresAt < Date.now() || entry.method !== method || entry.path !== path) return null;
-  return { personKey: entry.personKey, classes: entry.classes, ...(entry.primary ? { primary: entry.primary } : {}) };
+  return { personKey: entry.personKey, classes: entry.classes, ...(entry.primary ? { primary: entry.primary } : {}), ...(entry.reachMe ? { reachMe: entry.reachMe } : {}) };
 }
 const actConfirmedScope = new AsyncLocalStorage<ActConfirmation | null>();
 /** The person's Allow behind this request, when it replays a planned change. */
@@ -25953,9 +25957,7 @@ function viewerBotLevel(auth: RequestAuth, bot: Parameters<typeof botFacts>[0]):
 // On an organization server each 1:1 thread with a bot is one person's; only
 // group chats are shared. Every read, write, stream, search, export, file
 // and card of a bot thread asks botThreadReadable.
-function privateThreads(): boolean {
-  return IDENTITY.kind === "perspicax";
-}
+function privateThreads(): boolean { return IDENTITY.kind === "perspicax"; }
 /** Per viewer and bot: the thread they last opened (`botId\nprincipal`).
  * Kept in memory; after a restart they land on their newest thread. */
 const viewerSelections = new Map<string, string>();
@@ -27680,7 +27682,7 @@ if (IDENTITY.kind === "perspicax") {
       : auth.scopes.includes("admin") && auth.session.principalId === localPrincipalId(),
     localPrincipalId,
     store: () => store,
-    routines: () => routines?.listRoutines() ?? [],
+    routines: () => routines ? routinesToCopy(routines) : [],
     describe: (principalId) => {
       const person = principals.byId(principalId);
       return person?.name?.trim() || person?.email || undefined;
@@ -28089,7 +28091,7 @@ const voiceModeDeps: VoiceModeDeps = {
               via: "call",
               voiceCall: voiceCalls.markFor(threadId, { callId, ...(language ? { language } : {}) }),
               callId,
-              personPresent: true, typed: true
+              personPresent: true, provenance: "person", typed: true
             });
             return "queued" in receipt
               ? { queued: true as const, sendId }
@@ -28510,7 +28512,7 @@ ROUTES.push(createClaudeArtifactRoutes({
   call: personClaudeArtifactCall,
   cache: claudeArtifactSummaryCache(),
   tracked: claudeArtifactTracked(),
-  copy: async (auth, botId, threadId, url, destination, pressedOn) => {
+  copy: async (auth, botId, threadId, url, destination, wrote) => {
     const bot = store.bot(botId);
     if (!bot) return { status: 404, error: "unknown bot" };
     const viewerId = channelFilterViewerId(auth);
@@ -28534,7 +28536,7 @@ ROUTES.push(createClaudeArtifactRoutes({
         sender: messageSender(auth),
         trigger: usageTriggerFor(auth),
         speaker: speakerFor(auth),
-        personPresent: true, typed: false, pressedOn
+        personPresent: true, ...wrote
       });
       return { ok: true };
     } catch (error) {
@@ -30800,9 +30802,7 @@ ROUTES.push(createGroupBotPayerRoutes({
     actor: adminActorFor(auth, req)
   })
 }));
-// B2.1: the guard before the approval card (server/tools/agent-tool-card-guard.ts).
-/** 2026-10-26: the person who owns an agent (a bot), lowercased, or null. */
-const { agentOwnerPrincipal, agentCardGuard, purgeSendPromptReceipts, readerTimeZone, agentsReachedBy, agentApi, agentUnifiedThread, agentConversationsOf, agentUnifiedThreadForBot, markAiClientLine, agentApiForMember, orgMember } = createAgentApiHost({
+const { agentOwnerPrincipal, agentCardGuard, purgeSendPromptReceipts, readerTimeZone, agentsReachedBy, agentApi, agentUnifiedThread, agentConversationsOf, agentUnifiedThreadForBot, markAiClientLine, agentCallerForMember, agentApiForMember, orgMember } = createAgentApiHost({
   BOTS_READ_ONLY, IDENTITY, MAX_COMMS_DEPTH, TEMP_AGENT_DEFAULT_IDLE_HOURS, adminPerson, agentApiAudit,
   agentApiCallerBot, agentApiSecret, agentApiStageFiles, agentConversationFor, agentModelHealthSources, agentModelSummary,
   agentPeersOf, agentPendingForCaller, agentReplied, agentScopesFor, agentSummary, agentTurnState,
@@ -30818,8 +30818,7 @@ const { agentOwnerPrincipal, agentCardGuard, purgeSendPromptReceipts, readerTime
   settleMemberAutoLevels, startAgentPrompt, store, threadBusy, toolGrants, viewerBotActivity,
   voiceModeDeps, voiceModeRoutes, voiceSpeakerOf,
 });
-purgeSendPromptReceipts();
-// its hourly purge runs on the approval expiry timer below (#4250 timer budget)
+purgeSendPromptReceipts(); // its hourly purge runs on the approval expiry timer below (#4250 timer budget)
 function memberForAgentCaller(...args: any[]) {
   return (_memberForAgentCallerImpl ??= createMemberForAgentCaller(getLeafHost) as any)(...args);
 }
@@ -31030,7 +31029,7 @@ const liveCalls = new LiveCallController({
       via: "call",
       callId,
       // a person is on the call: these are their words
-      personPresent: true, typed: true,
+      personPresent: true, provenance: "person", typed: true,
       // #4216: a new request may start beside the running work; it counts in this person's parallel limit
       ...(auth.kind === "session" ? { principalId: personKey(auth.session) } : {})
     });
@@ -31176,7 +31175,7 @@ const teamExportImportDeps: TeamExportImportRouteDeps = {
   starterNotes,
   checkedExportSkillNames,
   collectExportSkills,
-  createBackup: (name) => createTeamBackup(store, routines!.listRoutines(), name, IDENTITY.kind !== "perspicax" && cfg.profile?.name?.trim() ? { solePersonAuthor: cfg.profile.name.trim() } : {}), // #10400: a single-person server records the owner on authorless room lines
+  createBackup: (name) => createTeamBackup(store, routinesToCopy(routines!), name, IDENTITY.kind !== "perspicax" && cfg.profile?.name?.trim() ? { solePersonAuthor: cfg.profile.name.trim() } : {}), // #10400: a single-person server records the owner on authorless room lines
   isPerspicax: () => IDENTITY.kind === "perspicax",
   creatingBotOwnerId,
   workingFolder,
@@ -31593,7 +31592,7 @@ ROUTES.push(createBotsMessagesRoutes({
   resolveAndSendModel,
   resolveAndSendProfile,
   resolveAndSendRoutine,
-  resolveAndSendRule,
+  resolveAndSendRule, memberRulesChange,
   resolveAndSendTeamSetup,
   resolveAndSendTrust,
   resolveImessageCard,
@@ -32555,6 +32554,7 @@ ROUTES.push(createAuthSessionRoutes({
   orgAdminCaller,
   mayActOnPerson,
 }));
+ROUTES.push(createApplicationHostRoutes(getLeafHost)); // #9826
 ROUTES.push(createPairingAdminRoutes({
   identityKind: () => IDENTITY.kind,
   sessions,
@@ -33880,7 +33880,7 @@ videoGenerations.recover();
 const THREAD_LOG_RETENTION_SWEEP_MS = 24 * 60 * 60 * 1000;
 
 
-scheduleThreadEventLogRetentionSweep();
+scheduleThreadEventLogRetentionSweep(); registerInsightsEventsRoute(); scheduleInsightsEventPurge();
 
 // A dispatch claim is deliberately committed before transcript/provider work.
 // If we died after that point, its outcome is unknown: recover the user's words

@@ -29,9 +29,10 @@ import { isAgentConversation } from "../../shared/agent-conversation.ts";
 import { isPrincipalId } from "../auth/principals.ts";
 import { join } from "node:path";
 import { listedRoutine } from "../routines/routine-lookup.ts";
+import { applicationLine } from "../messages/written-by.ts";
 import { liveCardKind, liveProposal } from "../../shared/live-approval.ts";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { modelHealth } from "../agent-model-health.ts";
+import { modelHealth, type HealthInstance, type HealthSources } from "../agent-model-health.ts";
 import { piModelKeyProvider, piModelRefusal } from "../drivers/pi-key-filter.ts";
 import { queuedSteeredMessage } from "../turns/steer-queue.ts";
 import { readAttachment } from "../attachments/attachments.ts";
@@ -49,7 +50,6 @@ import type { ApprovalBus } from "../peers/peer-approval.ts";
 import type { BotFacts } from "../auth/authz.ts";
 import type { BotRecord, Store, TaskRecord } from "../store.ts";
 import type { Coordinator } from "../coordinator.ts";
-import type { HealthInstance, HealthSources } from "../agent-model-health.ts";
 import type { IdentityConfig } from "../auth/oidc-login.ts";
 import type { InboxViewer } from "../routes/approvals-inbox.ts";
 import type { MemberAutoReset } from "../approvals/member-auto-approval.ts";
@@ -910,7 +910,7 @@ export function createAgentApiHost(deps: AgentApiHostDeps) {
           // #2575: a busy conversation queues the prompt for its own turn
           // (never steered into the running one, never merged with another
           // queued prompt), so every handle gets its own reply
-          busyMode: "after", aiClient: true,
+          busyMode: "after", aiClient: true, ...applicationLine(caller),
         } });
         const body = (sent.body ?? {}) as { message?: { id?: unknown }; queueId?: unknown; error?: unknown; message_?: unknown };
         if (sent.status >= 300) {
@@ -1213,5 +1213,5 @@ export function createAgentApiHost(deps: AgentApiHostDeps) {
     version: releaseVersion
   });
 
-  return { agentOwnerPrincipal, agentCardGuard, purgeSendPromptReceipts, readerTimeZone, agentsReachedBy, agentApi, agentUnifiedThread, agentConversationsOf, agentUnifiedThreadForBot, markAiClientLine, agentApiForMember, orgMember };
+  return { agentOwnerPrincipal, agentCardGuard, purgeSendPromptReceipts, readerTimeZone, agentsReachedBy, agentApi, agentUnifiedThread, agentConversationsOf, agentUnifiedThreadForBot, markAiClientLine, agentCallerForMember, agentApiForMember, orgMember };
 }

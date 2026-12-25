@@ -85,7 +85,10 @@ it("a setting an email or a text asks for is settled by a rule kept in the app o
       get botActService() { return undefined; }, set botActService(_service: unknown) { /* kept by the test */ },
     };
     createBotActs(() => new Proxy(host, { get: (target, key) => (key in target ? (target as any)[key] : () => undefined) }), (deps) => { acts = deps; return {} as never; })();
-    return acts.actRule({ person: "pr_ada", botId: "bot-1", threadId: "t-1", candidate, classes: [] })?.id;
+    const rule = acts.actRule({ person: "pr_ada", botId: "bot-1", threadId: "t-1", candidate, classes: [] });
+    // only a rule kept on the card of that very request is their yes to it (bots/bot-act.ts)
+    expect(rule?.wider, "said of the rule that answers").toBe(rule && rules[0]!.from !== "unproven" ? true : undefined);
+    return rule?.id;
   };
   const exact = exactCandidate(SETTING, { value: "Planner" }, "text-a");
   for (const candidate of [SETTING, exact]) {

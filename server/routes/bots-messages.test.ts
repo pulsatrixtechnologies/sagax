@@ -182,11 +182,20 @@ describe("createBotsMessagesRoutes", () => {
       const body = { threadId: "work", requestId: "request-1", behavior: "allow", rule: "allow" };
       await call(deps, { path, body: { ...body, reviewedSha256: print } });
       await call(deps, { path, body });
+      await call(deps, { path, body: { ...body, shown: 702 } });
       expect(resolveAndSendRoutine.mock.calls.map(([, answer]) => answer)).toEqual([
         expect.objectContaining({ botId: "worker", requestId: "request-1", behavior: "allow", actorPrincipalId: "pr_owner", reviewedSha256: print }),
-        expect.objectContaining({ requestId: "request-1", reviewedSha256: undefined }),
+        expect.objectContaining({ requestId: "request-1", reviewedSha256: undefined, shown: undefined }),
+        expect.objectContaining({ requestId: "request-1", shown: 702 }),
       ]);
-      expect(vi.mocked(deps.saveOwnerRuleFromCard).mock.calls.map((args: unknown[]) => args.slice(6))).toEqual([[print], []]);
+      expect(vi.mocked(deps.saveOwnerRuleFromCard).mock.calls.map((args: unknown[]) => args.slice(6))).toEqual([[print], [], [undefined, 702]]);
+    });
+
+    it.each(["/api/threads/work/respond", "/api/bots/worker/respond"])("%s hands what the answer says was shown to the card of an act", async path => {
+      const settleBotActCard = vi.fn(async (..._args: unknown[]) => ({ status: 200, body: { ok: true } }));
+      const deps = approvalDeps({ requestedTaskBot: () => ({ ...bot, id: "worker", threadId: "work" }), isBotActCard: () => true, settleBotActCard });
+      for (const shown of [702, undefined]) await call(deps, { path, body: { threadId: "work", requestId: "request-1", behavior: "allow", shown } });
+      expect(settleBotActCard.mock.calls.map((args) => args.at(6))).toEqual([702, undefined]);
     });
 
     it("a card in another chat never bypasses the source answerer or security key", async () => {
@@ -367,6 +376,20 @@ describe("createBotsMessagesRoutes", () => {
     });
     expect(result.sent?.status).toBe(404);
   });
+  it.each(["/goal Ship it.", "/feedback It broke.", "stop"])("a line nothing proves the sender of is only words: %s", async (text) => {
+    const acceptDirectSend = vi.fn(async () => ({ ok: true }));
+    const start = vi.fn();
+    const deps = baseDeps({
+      acceptDirectSend, threadBusy: () => true, soloGoals: { ...baseDeps().soloGoals, start, stop: start }, feedback: { handleMessage: start },
+      store: { ...baseDeps().store, messagesFor: () => [], taskByThread: () => ({ threadId: "t1", title: "Chat" }) },
+      routeThreadId: () => "t1", delegatedRequest: () => false,
+    } as never);
+    const result = await call(deps, { path: "/api/bots/b1/messages", body: { text, threadId: "t1", unproven: "sms", typed: true } });
+    expect(result.sent?.status, JSON.stringify(result.sent?.body)).toBe(202);
+    expect(start).not.toHaveBeenCalled();
+    expect(acceptDirectSend).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ text, via: "sms", personPresent: false, unproven: true, provenance: "unproven" }));
+    expect(acceptDirectSend).toHaveBeenCalledExactlyOnceWith(expect.not.objectContaining({ typed: true }));
+  });
   describe("a correction on a document form (D-20261209-003)", () => {
     /** Two threads with one form each: t1 is this bot's, t-other is a thread of someone else's bot. */
     function formDeps() {
@@ -433,6 +456,15 @@ describe("createBotsMessagesRoutes", () => {
       expect(rows.get("t-other")![0]!.text).toContain("Vendor: Northwind");
       expect(deps.startOrQueueDirectMessage).not.toHaveBeenCalled();
       expect(deps.startTurn).not.toHaveBeenCalled();
+    });
+
+    it("a line nothing proves the sender of presses nothing", async () => {
+      const { deps, rows, patchMessage } = formDeps();
+      const before = structuredClone(rows.get("t1"));
+      const result = await call(deps, { body: { ...correct("t1", { vendor: "Northwind Books Ltd" }), unproven: "sms" } });
+      expect(result.sent?.status).toBe(400);
+      expect(patchMessage).not.toHaveBeenCalled();
+      expect(rows.get("t1")).toEqual(before);
     });
 
     it("refuses a correction the form cannot keep, with the reason", async () => {

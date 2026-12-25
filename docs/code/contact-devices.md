@@ -38,6 +38,11 @@ A device is, for one contact:
 
 A device **came in by** the last device that listed it, unless that one itself
 came in by it. A first list, and a settled sheet, bring devices in by nobody.
+The **line** of a device is the one it came in by, the one that one came in by,
+and so on. A line does not stop at a device this contact forgot: the contact
+keeps what a forgotten device came in by for as long as a device it still knows
+came in through it, or was put out by it (`KnownDevices.lines`). A forgotten
+device that one of those lists again still came in by the same one as before.
 
 A recovery sheet is new or settled in the same way. A new sheet speaks as the
 one device that printed it, and falls when a device that named it is put out. A
@@ -94,8 +99,9 @@ Tested on random sequences in `server/contacts/device-rules.property.test.ts` an
 
 1. **Removals add up.** A device removed by name by a device in force is not
    accepted again, whatever comes after, in any order, twice or late. When it is
-   removed, so is what came in by it, unless the list names that or somebody else
-   listed it since. Only two
+   removed, so is what came in by it, near or far and whatever this contact
+   forgot in between, unless the list names that or somebody else listed it
+   since. Only two
    settled devices together (against the one that removed it) or a settled sheet
    bring it back.
 2. **The right to answer.** A device this contact knew, in force, can always end
@@ -197,3 +203,7 @@ contact's last answer.
 - A contact remembers 5000 removed keys, 1000 devices and 100 sheets of one
   person; past that the oldest removed keys and the youngest devices put out are
   forgotten first.
+- A contact remembers what 1000 forgotten devices came in by. Past that a line
+  loses the names forgotten last, never its first one: the devices on it then
+  came in by the one before the name that went, so removing the first of a line
+  still removes all of it.

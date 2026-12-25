@@ -62,6 +62,15 @@ export class PageDesignSystems {
     return true;
   }
 
+  /** Account deletion: all of one person's own systems. */
+  forgetPerson(owner: string): void {
+    const key = keyOf(owner);
+    const all = { ...this.all() };
+    if (!(key in all)) return;
+    delete all[key];
+    writeFileAtomic(this.file, JSON.stringify({ version: 1, systems: all }), { mode: 0o600 });
+  }
+
   /** A design's content with its system: the one named, else the person's
    * tokens saved under that name (or "My design system"), else the one it
    * already carries, else Sagax. */

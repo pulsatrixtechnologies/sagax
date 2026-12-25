@@ -10,7 +10,7 @@
 // written whole through a temporary file. Bookkeeping never fails the
 // request that carried the report.
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import type { PlanProviderRow, PlanUsageReport, PlanWindow } from "./plan-usage.ts";
 
@@ -151,7 +151,10 @@ export interface PlanHistoryStore {
 
 export const PLAN_HISTORY_DEFAULT_DAYS = 90;
 
-export function createPlanHistoryStore(dataDir: string, onError: (failure: unknown) => void = () => {}): PlanHistoryStore {
+export function createPlanHistoryStore(dataDir: string, onError: (failure: unknown) => void = () => {}): PlanHistoryStore & {
+  /** Account deletion: one person's history, in memory and on disk. */
+  forget(scope: string): void;
+} {
   const cache = new Map<string, StoredHistory>();
   const lastReport = new Map<string, string>();
   const load = (scope: string): StoredHistory => {
@@ -182,6 +185,12 @@ export function createPlanHistoryStore(dataDir: string, onError: (failure: unkno
       } catch (failure) {
         onError(failure);
       }
+    },
+    forget(scope) {
+      if (scope === "server") return;
+      cache.delete(scope);
+      lastReport.delete(scope);
+      rmSync(planHistoryFile(dataDir, scope), { force: true });
     },
     read(scope, days = PLAN_HISTORY_DEFAULT_DAYS, now = Date.now()) {
       const held = load(scope);

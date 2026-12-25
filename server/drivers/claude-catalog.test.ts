@@ -46,6 +46,18 @@ describe("readClaudeModelCatalog", () => {
       effortLevels: ["low", "medium", "high", "xhigh", "max"],
     });
     expect(ids.indexOf("claude-sonnet-5-5")).toBe(ids.indexOf("claude-sonnet-5") - 1);
+    // #10562: Opus 5.6 and Sonnet 5.6 stay offered when no live list can be
+    // read, above their 5.5 row as every family here lists newest first.
+    for (const [id, label] of [["claude-opus-5-6", "Claude Opus 5.6"], ["claude-sonnet-5-6", "Claude Sonnet 5.6"]] as const) {
+      expect(STATIC_CLAUDE_MODELS.options[ids.indexOf(id)], id).toEqual({
+        id,
+        label,
+        contextWindow: 1_000_000,
+        contextWindows: [200_000, 1_000_000],
+        effortLevels: ["low", "medium", "high", "xhigh", "max"],
+      });
+      expect(ids.indexOf(id), id).toBe(ids.indexOf(id.replace("5-6", "5-5")) - 1);
+    }
     expect(STATIC_CLAUDE_MODELS.default).toBe("claude-sonnet-5");
   });
 

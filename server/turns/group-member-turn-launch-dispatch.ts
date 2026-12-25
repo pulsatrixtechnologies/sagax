@@ -350,7 +350,7 @@ const sendRoomTurn = async (roomTurnAccess: TurnAccess | undefined) => {
       const selectedModel = instance.instanceId === roomTurnSelection(readyBot).instanceId ? roomTurnSelection(readyBot).model : instance.models.default;
       if (IDENTITY.kind === "perspicax") desktopLocalModels.assertAvailable(roomDeskPerson, selectedModel, instance.driverKind);
       return IDENTITY.kind === "perspicax" ? orgTurnAccess(threadId, readyBot, instance, roomSpeaker, selectedModel).then(sendRoomTurn) : sendRoomTurn(soloPiTurnAccess(instance));
-    })), undefined, beginDeviceAskTurn(readyBot.id, threadId, payingOwner)), () => abandoned || Boolean(isCancelled?.()), async () => {
+    })), undefined, beginDeviceAskTurn(readyBot.id, threadId, payingOwner, host.effectiveBotOwner(readyBot))), () => abandoned || Boolean(isCancelled?.()), async () => {
         // Stop may have landed while the adapter was authenticating, before
         // it had an active process for the first interrupt to reach. Now that
         // sendTurn completed setup, revoke again and interrupt the real turn.

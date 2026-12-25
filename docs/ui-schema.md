@@ -146,6 +146,7 @@ Personal sections map from `sidebar.section:<name>` to `shell.sidebar.section:<n
 | `settings.general.link:advanced` | - | `settings.advanced.title` | no | yes | 33, 1009, 616, 68 | 28 x 28 | 1440 x 900 |
 | `settings.general.link:mascots` | - | `settings.mascotsCard.title` | no | yes | 33, 1077, 616, 68 | 28 x 28 | 1440 x 900 |
 | `settings.general.link:shortcuts` | - | `settings.sub.shortcuts` | no | yes | 33, 1145, 616, 68 | 28 x 28 | 1440 x 900 |
+| `settings.security.openPrograms` | - | `settings.openPrograms.title` | no | yes | 33, 617, 616, 68 | 28 x 28 | 1440 x 900 |
 
 ### work
 

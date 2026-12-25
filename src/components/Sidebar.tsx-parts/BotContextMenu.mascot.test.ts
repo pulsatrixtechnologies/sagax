@@ -28,7 +28,7 @@ vi.mock("@/state/store", async (importOriginal) => {
   return { ...original, useStore: () => ({ state: { ...original.initialState, ...fixture.state }, dispatch: vi.fn() }) };
 });
 
-const { BotContextMenu } = await import("./Sidebar");
+const { BotContextMenu } = await import("./BotContextMenu");
 
 const bot = {
   id: "dumpling", threadId: "thread", name: "Dumpling", title: "", description: "", notifications: true,

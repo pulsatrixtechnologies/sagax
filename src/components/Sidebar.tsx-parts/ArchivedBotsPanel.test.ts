@@ -8,7 +8,8 @@ vi.mock("./DesktopCapabilities", () => ({
   useDesktopCapabilities: () => ({}),
 }));
 
-import { ArchivedBotRow, archivedDeleteAllCopy } from "./Sidebar";
+import { ArchivedBotRow } from "./ArchivedBotsPanel";
+import { archivedDeleteAllCopy } from "./BotContextMenu";
 
 const waffle = (): Bot => ({
   id: "waffle",

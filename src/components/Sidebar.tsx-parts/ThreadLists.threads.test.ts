@@ -2,9 +2,9 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { StoreProvider, type Bot, type Group } from "@/state/store";
-import { GroupThreadList } from "./Sidebar";
-import { formatUpdatedAt } from "./SidebarThreadRow";
-import { GroupTaskPicker, TaskPicker } from "./TaskPicker";
+import { GroupThreadList } from "./ThreadLists";
+import { formatUpdatedAt } from "../SidebarThreadRow";
+import { GroupTaskPicker, TaskPicker } from "../TaskPicker";
 
 vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({}) }));
 // The header pickers follow the threads setting; server rendering reads it as off.

@@ -8,7 +8,9 @@ import SwiftUI
 enum DuetBarMetrics {
     static let field: CGFloat = 51
     static let places: CGFloat = 60
-    static let placesWidth: CGFloat = 302
+    /// 302 pt on a 402 pt phone; a narrower phone keeps the computer's round
+    /// whole beside the places (375 pt: 275).
+    static var placesWidth: CGFloat { min(302, UIScreen.main.bounds.width - 2 * Duet.edge - 8 - places) }
     static let gap: CGFloat = 13
     /// From the screen's bottom edge to the lowest bar.
     static let bottom: CGFloat = 34
@@ -156,7 +158,8 @@ struct DuetPlaces: View, Animatable {
                 }
                 .foregroundStyle(palette.textPrimary.color)
                 .compositingGroup()
-                .offset(x: 41.2 - 28.2 * c)
+                // from the middle of the first place to the middle of the round
+                .offset(x: (M.placesWidth / 6 - 9.17) * (1 - c) + 13 * c)
                 .allowsHitTesting(false)
             }
             .frame(width: M.placesWidth - (M.placesWidth - M.field) * c, height: M.places - (M.places - M.field) * c, alignment: .leading)

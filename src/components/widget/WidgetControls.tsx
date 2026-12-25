@@ -146,7 +146,7 @@ export function WidgetButton({ actionRef, label, look, iconStart, iconEnd, block
         description && "flex w-full flex-col items-start gap-1.5 rounded-[18px] bg-card p-4 inset-ring inset-ring-composer-ring")}
     >
       {description ? <span className="mb-1.5 grid size-7 place-items-center rounded-lg bg-accent/[0.15] text-accent-text">{icon}</span> : icon}
-      {label && <span dir="auto" className={"min-w-0 [overflow-wrap:anywhere]"}>{label}</span>}
+      {label && <span dir="auto" className="min-w-0 [overflow-wrap:anywhere]">{label}</span>}
       {description && <span dir="auto" className="text-[13px] leading-snug text-ink-secondary [overflow-wrap:anywhere]">{description}</span>}
       {iconEnd ? <WidgetGlyph name={iconEnd} size={14} /> : null}
     </button>

@@ -151,8 +151,8 @@ export function picksInAnswer(value: string, labels: readonly string[]): { picke
 
 export type SheetVerdict = "right" | "wrong";
 const VERDICT: Record<SheetVerdict, { row: string; key: string }> = {
-  right: { row: "bg-success/[0.12]", key: "border-transparent bg-success text-success-ink" },
-  wrong: { row: "bg-danger/[0.12]", key: "border-transparent bg-danger text-danger-ink" },
+  right: { row: "bg-success/[0.12]", key: "border-transparent bg-success" },
+  wrong: { row: "bg-danger/[0.12]", key: "border-transparent bg-danger" },
 };
 
 /** The answers, one per line. `picked` marks rows; once `settled`, the

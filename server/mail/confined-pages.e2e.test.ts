@@ -1,6 +1,7 @@
-// What a confined turn (a run an email woke) does to the person's pages, through the real server: what a page runs again
-// by itself and a page's deletion wait for the person's yes on a card; a page's document is written at once, and an
-// ordinary turn does all of it at once, as before. The rule is in server/approvals/confined-writes.ts.
+// What a confined turn (a run an email woke) does to the person's pages, through the real server: what a page refreshes
+// itself with and a page's deletion wait for the person's yes on a card; a page's document is written at once, and an
+// ordinary turn does all of it at once, as before. The rule is in server/approvals/confined-writes.ts. The same on an
+// organization server: confined-pages-org.e2e.test.ts.
 import { afterEach, describe, expect, it } from "vitest";
 
 import { closeMailServers, mailServer as server } from "../testing/confined-mail-server.ts";

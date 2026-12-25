@@ -30,18 +30,23 @@ const FOLLOWED = [
   "phone-call", "phone-call/owner", "place-call", // the end of the call wakes the bot (dispatchSecretResume.ts)
 ];
 
-/** Installs or writes for later turns: nothing before the person's yes on a card (approvals/confined-writes.ts, asked by
- * internal-memory-writes.ts, internal-rooms-threads.ts and internal-integrations-confined.ts). A checklist line approved so
- * still starts confined runs (heartbeat/heartbeat.ts). */
+/** Installs or writes for later turns, writes to a person of the organization or deletes a page: nothing before the
+ * person's yes on a card (approvals/confined-writes.ts, asked by internal-memory-writes.ts, internal-rooms-threads.ts,
+ * internal-integrations-confined.ts, internal-message-user.ts and artifacts.ts). A checklist line approved so still starts
+ * confined runs (heartbeat/heartbeat.ts). */
 const AFTER_YES: Record<string, ConfinedWriteKind[]> = {
   memory: ["memory"], "memory/log": ["memory-log"], "memory/record/add": ["memory-record"], "team-memory": ["team-memory"], "group-memory": ["group-memory"],
   "workspace/rules": ["rules"], "workspace/docs": ["docs"], "thread-title": ["thread-title"], "mcp-servers": ["service", "mcp-server"],
+  // once sent, a line marked as shown to that person (shownFor): a button they press on it is confined, their own words are not
+  "message-user": ["person-message"],
+  // what a page runs again by itself, and its deletion; the page's document is written at once and its card in the chat is marked as it is written
+  artifacts: ["page-source", "page-delete"],
 };
 
 /** Shows the person something to answer: the store marks it as it is written, and the answer is confined. */
 const SHOWN = [
   "options-card", "profile-requests", "model-requests", "rule-requests", "bot-deletion-requests", "plugin-team-import-requests", "skills/stage", "proactive/propose", "request-sign-in",
-  "github-connect", "connector-setup/open", "meetings/join", "terminal/offer", "phone-tools", "phone/claim", "computer/select", "artifacts", "attach-file", "voice-note", "send-meme", "image", "video",
+  "github-connect", "connector-setup/open", "meetings/join", "terminal/offer", "phone-tools", "phone/claim", "computer/select", "attach-file", "voice-note", "send-meme", "image", "video",
   "research", "resource-usage/start", "shape-avatar/generate", "voice-call/chat-post", "remote-sessions/publish",
 ];
 
@@ -51,9 +56,9 @@ const TOOLS = [
   "call-connector", "data/mcp", "vm-exec", "host-computer", "shared-computers", "copy-between-computers", "remote-sessions/exec", "remote-sessions/snapshot",
 ];
 
-/** Writes to a person of the organization: a line marked as shown to them (shownFor). A button they press on it is confined,
- * their own words are not. */
-const PEOPLE = ["message-person", "message-user"];
+/** Writes to a person of the organization, behind a card of its own in any turn: a line marked as shown to them (shownFor).
+ * A button they press on it is confined, their own words are not. */
+const PEOPLE = ["message-person"];
 
 /** The person's lists, the notes on a page and leases: starts nothing by itself, nothing to press. */
 const NOTES = [
@@ -116,7 +121,7 @@ it("knows every tool of the agents' API", () => {
 
 it("holds each of those writes for the person's yes, and carries out no other kind", () => {
   const source = (path: string) => readFileSync(join(ROOT, "server", path), "utf8");
-  const asked = ["routes/internal-memory.ts", "routes/internal-rooms-threads.ts", "routes/internal-integrations-confined.ts"].map(source).join("\n");
+  const asked = ["routes/internal-memory.ts", "routes/internal-rooms-threads.ts", "routes/internal-integrations-confined.ts", "routes/internal-message-user.ts", "routes/artifacts.ts"].map(source).join("\n");
   const kinds = [...source("approvals/confined-writes.ts").split("export type ConfinedWriteKind =")[1]!.split(";")[0]!.matchAll(/"([\w-]+)"/g)].map(([, kind]) => kind!);
   expect(Object.values(AFTER_YES).flat().sort()).toEqual([...kinds].sort());
   for (const kind of kinds) expect(asked.includes(`write(capability, "${kind}"`) || asked.includes(`kind: "${kind}"`), kind).toBe(true);

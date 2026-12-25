@@ -826,7 +826,10 @@ createInterface({ input: process.stdin }).on("line", (line) => {
       send({ jsonrpc: "2.0", id: 1, method: "peek" });
       await nextLine();
       const closed = once(gate!, "close");
-      gate!.kill("SIGTERM");
+      // Windows has no SIGTERM (a kill there ends the process at once): the
+      // engine ends its server by closing its input, which every host sees.
+      if (process.platform === "win32") gate!.stdin.end();
+      else gate!.kill("SIGTERM");
       await closed;
       expect(readFileSync(join(scratch, "closed"), "utf8")).toBe("closed");
     });

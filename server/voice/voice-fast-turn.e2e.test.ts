@@ -149,7 +149,8 @@ it("a barge-in cuts the answer being written, and lines said meanwhile become on
     };
     await expect.poll(answersAfter, { timeout: 20_000 }).toBe(1);
     await new Promise((resolve) => setTimeout(resolve, 3_000));
-    expect(await answersAfter()).toBe(1);
+    expect(await answersAfter(), JSON.stringify((await t.messages()).map((m) => [m.role, m.kind, m.turnTerminal, String(m.text ?? "").slice(-160), m.parallelTask?.role, m.at ?? m.createdAt]))).toBe(1);
+    console.log(t.log().split("\n").filter((l) => /omb-turn|interrupt|queue|parallel|claude/i.test(l)).slice(-60).join("\n"));
     // A line can arrive before the interrupt takes effect or just after the
     // next turn starts. If it starts a parallel task, its brief must ask
     // only that line. The rest of the conversation may appear as context.

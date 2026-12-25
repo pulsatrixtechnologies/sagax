@@ -285,7 +285,11 @@ async function resultsFixture() {
     await waitForExit(server, { signal: "SIGTERM" });
     await fixture.close();
   };
-  return { api, control, messages, savedBot, destination, routine, report, restart, close };
+  /** The bot's selected conversation is on disk. Windows has no SIGTERM: the
+   * stop in `restart` ends the server there before a deferred save lands. */
+  const selectionSaved = (id: string, threadId: string) => expect.poll(() =>
+    (JSON.parse(savedRoster(dataDir)) as any[]).find((candidate) => candidate.id === id)?.threadId, { timeout: 15_000 }).toBe(threadId);
+  return { api, control, messages, savedBot, destination, routine, report, restart, selectionSaved, close };
 }
 
 // 2026-10-29 (maintainer, "we are in a unified chat", with "Post results in
@@ -358,6 +362,7 @@ it("after the upgrade, reports into and opens the conversation the person last w
     expect((await f.control("wait", "--bot", bot.id, "--task", theirs, "--timeout", "20")).status).toBe("settled");
     await f.api("POST", `/api/bots/${bot.id}/tasks/${oldest}?messages=0`);
     const routine = await f.routine(bot.id);
+    await f.selectionSaved(bot.id, oldest);
     // Their data as v0.1.98 to v0.1.107 left it: the oldest thread saved on
     // the routine as if chosen, and no askedAt yet.
     await f.restart((file) => {

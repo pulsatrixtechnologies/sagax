@@ -106,7 +106,9 @@ describe("plugin text in the environment names the environment's paths (#4082)",
       .toBe("sh /workspace/sagax-plugins/flow/run.sh --out \"/workspace/sagax-plugin-data/flow/x\" $CLAUDE_PLUGIN_ROOTS /workspace/sagax-plugin-data/flow");
   });
 
-  it("copies a skill whose command runs there with the environment's paths, and makes its data folder", async () => {
+  // The environment is a Linux container, played here by this host's sh and tar:
+  // a Windows path is no path to them (tar reads "C:" as a remote host).
+  it.skipIf(process.platform === "win32")("copies a skill whose command runs there with the environment's paths, and makes its data folder", async () => {
     const source = plugin();
     const skill = "---\nname: flow\ndescription: d\n---\nRun `sh ${CLAUDE_PLUGIN_ROOT}/skills/flow/scripts/px_flow.sh --state ${CLAUDE_PLUGIN_DATA}/state`.\n";
     writeFileSync(join(source, "skills", "flow", "SKILL.md"), skill);

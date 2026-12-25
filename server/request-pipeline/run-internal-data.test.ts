@@ -3,7 +3,6 @@
 // DuckDB's native library (over 100 MB, synchronously on the loop): the
 // first tools/call does.
 import { cpSync, mkdtempSync, realpathSync } from "node:fs";
-import { rm } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -11,6 +10,7 @@ import { Readable } from "node:stream";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { createDataEngine } from "../data/engine.ts";
+import { removeTempDir } from "../testing/cleanup.ts";
 import { DATA_INTERNAL_MCP_PATH, dataRpc } from "../data/rpc.ts";
 import { DataSheetStore } from "../data/sheet.ts";
 import { DataFailure, type DataEngine } from "../data/types.ts";
@@ -30,7 +30,9 @@ const loaded = () => Object.keys(createRequire(import.meta.url).cache).filter((f
 const engines: DataEngine[] = [];
 afterAll(async () => {
   await Promise.all(engines.map((engine) => engine.closeAll()));
-  await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+  // Windows keeps the loaded duckdb.node until this process ends, and rm's own
+  // retries, one set per folder level, then outlast the hook: a bounded try.
+  await removeTempDir(root);
 });
 
 function hostWith(dataEngine: DataEngine) {

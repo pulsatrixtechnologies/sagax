@@ -102,9 +102,9 @@ describe("Me skills, one source referenced by all of the person's bots", () => {
     expect(readFileSync(join(root, "principals", "alice", "capabilities.enc"), "utf8")).not.toContain("packing-list");
     expect((await api("alice", "PUT", "/packing-list", { name: "shipping-list", description: "Verify shipping", instructions: "Check the destination too." })).status).toBe(200);
     expect(capabilities.assignedSkills("alice")).toEqual(["shipping-list"]);
-    // prompt(person, false) names the host path. path.join uses `\` on Windows,
-    // so a hardcoded slash does not match that prompt.
-    expect(skills.prompt("alice", false)).toContain(join("shipping-list", "SKILL.md"));
+    // prompt(person, false) names the host path, quoted as JSON: on Windows
+    // each `\` of the path is written twice.
+    expect(skills.prompt("alice", false)).toContain(JSON.stringify(join(skills.root("alice"), "skills", "shipping-list", "SKILL.md")));
     expect((await api("alice", "GET", "/shipping-list")).body.text).toContain("Check the destination too.");
     expect((await api("alice", "GET", "/packing-list")).status).toBe(404);
   });

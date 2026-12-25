@@ -2,6 +2,7 @@
 // Primary Bot, so nothing changes until there is one: the gate either wears
 // the look at once or opens the page that asks who the bot is
 // (DuetPrimaryPage.swift). The role is saved first, the look follows.
+import Combine
 import CompanionCore
 import SwiftUI
 
@@ -29,6 +30,9 @@ final class DuetGate: ObservableObject {
 
     /// The page on screen, if any.
     @Published private(set) var request: Request?
+    /// The page saved the role and the look is worn: the home gives way to
+    /// the conversation (Settings close, what was pushed leaves).
+    let entered = PassthroughSubject<Void, Never>()
     /// The chosen bot is on its way to the header: its place there waits.
     @Published var travelling = false
     /// The thread the first screen shows, for the drawer's topics.

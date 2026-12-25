@@ -205,5 +205,10 @@ extension ChatView {
         } botMenu: {
             chatMoreItems
         }
+        // a call takes the page: the bot itself goes down to its middle
+        .opacity(showsDuetCall ? 0 : 1)
+        .animation(showsDuetCall ? .easeOut(duration: 0.12) : .easeIn(duration: 0.18).delay(0.34), value: showsDuetCall)
+        .allowsHitTesting(!showsDuetCall)
+        .accessibilityHidden(showsDuetCall)
     }
 }

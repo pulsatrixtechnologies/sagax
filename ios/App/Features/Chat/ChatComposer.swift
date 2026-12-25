@@ -230,7 +230,8 @@ extension ChatView {
                     // Tap: dictation, as before. Hold: a voice note that a
                     // release sends (slide left to cancel). Kept in place
                     // while recording so the press that started it can end it.
-                    if !(voiceNote.isActive && voiceNote.mode == .toggle) {
+                    // a call holds the microphone: Duet draws its own round for it
+                    if !(voiceNote.isActive && voiceNote.mode == .toggle), !showsDuetCall {
                         let recording = voiceNote.isActive
                         Group {
                             if Theme.isDuet {
@@ -259,7 +260,7 @@ extension ChatView {
                             .accessibilityIdentifier("composer-mic")
                     }
 
-                    if !voiceNote.isActive && (canSend || call.isOnCall(current) || trailingVoice) {
+                    if !voiceNote.isActive && (canSend || (call.isOnCall(current) || trailingVoice) && !showsDuetCall) {
                         composerVoiceSendButton
                     }
                 }
@@ -270,6 +271,7 @@ extension ChatView {
             .modifier(ComposerGlass())
             .duetProbe("composer", kind: .float)
             .modifier(DuetFieldFold(progress: duetFold))
+            .modifier(DuetCallBeside(call: call, on: showsDuetCall))
         }
         // One margin on both sides, inside the safe area (the container
         // already keeps a landscape bar clear of the sensor housing, so
@@ -535,6 +537,20 @@ extension ChatView {
         if duetFold == 1 { return String(localized: "Message") }
         if Theme.isDuet { return String(localized: "Write to \(current.name)") }
         return String(localized: "Message \(current.name)")
+    }
+}
+
+/// Duet's call: the microphone and the way out stand beside the message bar.
+private struct DuetCallBeside: ViewModifier {
+    let call: CallController
+    let on: Bool
+
+    func body(content: Content) -> some View {
+        HStack(alignment: .bottom, spacing: on ? 8 : 0) {
+            content
+            if on { DuetCallControls(call: call).transition(.scale(scale: 0.3, anchor: .trailing).combined(with: .opacity)) }
+        }
+        .animation(.spring(response: 0.45, dampingFraction: 0.84), value: on)
     }
 }
 

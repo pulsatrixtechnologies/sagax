@@ -219,7 +219,7 @@ struct DuetBottomFade: View {
 extension ChatView {
     /// The places stand under this conversation: Duet's first screen, while
     /// nothing is being typed.
-    var showsDuetPlaces: Bool { duetHome != nil && !composerFocused && openPage == nil }
+    var showsDuetPlaces: Bool { duetHome != nil && !composerFocused && openPage == nil && !showsDuetCall }
     var duetFold: CGFloat { showsDuetPlaces && follow.away ? 1 : 0 }
 
     /// The space under the message bar.

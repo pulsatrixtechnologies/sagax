@@ -1043,7 +1043,7 @@ struct ChatView: View {
                             ConfidentialBannerView(edge: .top)
                         }
                         Color.clear.frame(height: (pinnedPreview == nil ? 0 : Self.pinnedBannerHeight)
-                            + (callPillShown ? CallBarMetrics.inset(scale: callBarScale) : 0))
+                            + (callPillShown && !showsDuetCall ? CallBarMetrics.inset(scale: callBarScale) : 0))
                     }
                     // a desktop banner stack (a notice, a group's band) sits in
                     // the column's flow, opaque: the transcript never shows
@@ -1166,7 +1166,8 @@ struct ChatView: View {
                 .scrollDismissesKeyboard(.interactively)
                 // The call bar sits over the thread, outside the tap above,
                 // so a tap in its card never folds the card it lands in.
-                .overlay(alignment: .top) { callBar }
+                .overlay(alignment: .top) { if !showsDuetCall { callBar } }
+                .overlay { if Theme.isDuet, desktopChat == nil { duetCall } }
                 .observeBeside {
                     Color.clear.onValueChange(of: jumpToEnd) { _ in
                         follow.resume()

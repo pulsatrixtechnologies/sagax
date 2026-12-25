@@ -65,4 +65,15 @@ blocks the composer. Advanced mode keeps inline rename on the greeting's name.
 - The conversation passes under the header's buttons, whole; only the band of
   the clock is kept clear (`DuetStatusFade`).
 - Duet's face follows the person's text size (`SkinPalette.textScale`).
-- Tests: `ios/Tests/CompanionCoreTests/DuetLayoutTests.swift`.
+- The first screen's conversation stands in a hosting controller of its own
+  (`DuetDetached`, #5159): a row is laid out no deeper than in a pushed
+  conversation. Adding or removing it makes the home's navigation stack build
+  its root again, so under open Settings the swap between the home and Duet's
+  first screen waits for Settings to close (`ChatListView.drawsDuet`): the
+  look changes at the tap, and Settings keep the page the person is on.
+- A call on the first screen ends when that screen stops being the bot's
+  conversation: another conversation over it, Duet left, or the role handed
+  to another bot (`DuetRules.leftFirstScreen`).
+- Tests: `ios/Tests/CompanionCoreTests/DuetLayoutTests.swift`; by taps,
+  `ios/UITests/DuetSettingsUITests.swift` (Settings keep their page when Duet
+  is picked or left in Appearance).

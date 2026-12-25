@@ -1,6 +1,8 @@
 // What waits for an answer in Duet (#9616): one calm card. An approval says
-// what the bot wants in a sentence and keeps the request itself under
-// Details; a question lists its answers in one card and folds into one line
+// what the bot wants in a sentence and writes the request itself under it,
+// whole and in view (the command, the path, the address, the card's text:
+// `DuetApprovalRules.request`); Details only keeps what comes after the
+// answer. A question lists its answers in one card and folds into one line
 // once answered; an empty conversation opens with the bot speaking first.
 // The rules, the answers and the words are the app's own (`ApprovalDock`,
 // `QuestionSheet`): this file only places them.
@@ -48,12 +50,14 @@ struct DuetTuck: ViewModifier {
 // MARK: - Approval
 
 extension ApprovalDock {
-    /// The calm card: a mark, the ask, one sentence, Details folded, then the
-    /// answer alone on its row and the two ways to say no under it.
+    /// The calm card: a mark, the ask, one sentence, the request written
+    /// whole, Details folded, then the answer alone on its row and the two
+    /// ways to say no under it. Nothing a yes covers is behind a tap: what the
+    /// dock of every other look prints before an answer is printed here.
     func duetBody(_ pending: PendingApproval, index: Int) -> some View {
         let card = pending.card
         let proposal = ApprovalDockRules.isProposal(card)
-        let ask = TeammateAsk.parse(card)
+        let request = DuetApprovalRules.request(card)
         let risk = ApprovalRiskClassifier.risk(of: card)
         let answers = ApprovalDockRules.actions(for: pending, ownerOrAdmin: session.answersServerCards, hasBot: session.askingBotId(pending, in: chat) != nil)
         let readOnly = ApprovalDockRules.readOnly(readOnlyPool ?? approvals)
@@ -70,7 +74,15 @@ extension ApprovalDock {
                 .font(Theme.font(15, .semibold))
                 .foregroundStyle(Theme.attentionText)
                 .fixedSize(horizontal: false, vertical: true)
-                .accessibilityAddTraits(.isHeader)
+                // a permission ask opens its whole detail, as in every other look
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    guard !proposal else { return }
+                    Haptics.selection()
+                    detail = pending
+                }
+                .accessibilityAddTraits(proposal ? .isHeader : [.isHeader, .isButton])
+                .accessibilityHint(proposal ? Text(verbatim: "") : Text("Shows the whole request"))
                 .accessibilityIdentifier("approval-dock-title")
             if let under = pending.parallelTitle.map({ String(localized: "Parallel task · \($0)") }) ?? (proposal ? nil : risk.map(DesktopApprovalText.riskLabel)) {
                 Text(verbatim: under)
@@ -79,21 +91,30 @@ extension ApprovalDock {
                     .padding(.top, 5)
                     .accessibilityIdentifier("approval-dock-summary")
             }
-            if let ask {
+            if !proposal, let line = DuetApprovalRules.sentence(Self.plainLine(card, risk: risk), over: request) {
+                // what it does, in plain words; left out when the request
+                // under it says the same thing
+                CardRecordText(text: line)
+                    .font(Theme.font(14.5)).lineSpacing(1.6).foregroundStyle(Theme.attentionText)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.top, 9)
+                    .accessibilityIdentifier("approval-dock-line")
+            }
+            switch request {
+            case let .teammate(ask):
                 let ink = ApprovalInk.of(nil, accent: Theme.textPrimary)
                 VStack(alignment: .leading, spacing: 8) {
                     if !ask.recipients.isEmpty { TeammateRecipientsView(ask: ask, ink: ink) }
                     TeammateQuoteView(ask: ask, ink: ink)
                 }
                 .padding(.top, 9)
-            } else if proposal, let text = ApprovalHeading.detail(card) {
-                // what a proposal proposes is what is decided: in view
-                detailBlock(text).padding(.top, 9)
-            } else if !proposal {
-                CardRecordText(text: Self.plainLine(card, risk: risk))
-                    .font(Theme.font(14.5)).lineSpacing(1.6).foregroundStyle(Theme.attentionText)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.top, 9)
+            case let .text(text):
+                // M-20261210-001: what is decided is shown whole, character
+                // for character, before any answer; a long text scrolls in
+                // its block and says that it goes on, it is never folded
+                DuetApprovalRequest(text: text).padding(.top, 10)
+            case .none:
+                EmptyView()
             }
             ApprovalHeldLine(card: card, ink: ApprovalInk(
                 ink: Theme.attentionText, secondary: Theme.attentionSecondary, tertiary: Theme.attentionSecondary,
@@ -102,7 +123,7 @@ extension ApprovalDock {
             ))
             .padding(.top, ApprovalWords.held(card) == nil ? 0 : 8)
             DuetApprovalDetails(
-                card: card, showsRequest: !proposal, remembers: duetRemembers(answers, pending), busy: answering,
+                card: card, showsTool: !proposal, remembers: duetRemembers(answers, pending), busy: answering,
                 fullRequest: proposal ? nil : { detail = pending },
                 cancelTurn: answers.cancelTurn ? { run { await session.cancelTurn(for: pending, in: chat) } } : nil
             )
@@ -126,6 +147,15 @@ extension ApprovalDock {
                     .font(Theme.font(13)).foregroundStyle(Theme.attentionSecondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 6)
+                // never a refusal: the card can still be set aside, as the
+                // quiet skip of every other look does
+                DuetButton(title: Text("Not right now"), wide: false) {
+                    run { await session.skipApproval(pending, in: chat) }
+                }
+                .disabled(answering)
+                .accessibilityHint(Text(verbatim: WaitingCardWords.skip))
+                .accessibilityIdentifier("card-skip-approval-dock")
+                .padding(.top, 10)
             } else {
                 duetAnswers(answers, pending)
             }
@@ -146,7 +176,7 @@ extension ApprovalDock {
         } else {
             DuetButton(title: Text(verbatim: primaryLabel(answers.primary, pending)), filled: true, busy: answering) {
                 Haptics.notification(.success)
-                run { await session.decide(.allowOnce, on: pending, in: chat) }
+                run { await session.decide(.allowOnce, on: pending, in: chat, whole: DuetApprovalRules.showsWhole(pending.card)) }
             }
             .disabled(answers.primaryDisabled)
             .opacity(answers.primaryDisabled ? 0.45 : 1)
@@ -173,8 +203,10 @@ extension ApprovalDock {
     private func duetRemembers(_ answers: ApprovalDockActions, _ pending: PendingApproval) -> [DuetApprovalDetails.Remember] {
         guard !answers.waitingForAdmin, !answers.reviewFirst else { return [] }
         let session = session, chat = chat
-        func row(_ title: String, _ id: String, _ decision: @escaping () async -> Void) -> DuetApprovalDetails.Remember {
-            .init(id: id, title: title) { run(decision) }
+        // a yes that is kept says how much of the card's text was in view
+        let whole = DuetApprovalRules.showsWhole(pending.card)
+        func row(_ title: String, _ id: String, hint: String? = nil, _ decision: @escaping () async -> Void) -> DuetApprovalDetails.Remember {
+            .init(id: id, title: title, hint: hint) { run(decision) }
         }
         var rows: [DuetApprovalDetails.Remember] = []
         for choice in ApprovalDockRules.answers(answers) {
@@ -182,17 +214,23 @@ extension ApprovalDock {
             case .alwaysAllowRule:
                 let title = !answers.alwaysAllowFolder ? String(localized: "Always allow")
                     : answers.alwaysAllowFolderWrites ? String(localized: "Always allow changes to this file") : String(localized: "Always allow this file")
-                rows.append(row(title, "approval-always-allow") { await session.decide(.alwaysAllowRule, on: pending, in: chat) })
+                rows.append(row(title, "approval-always-allow") { await session.decide(.alwaysAllowRule, on: pending, in: chat, whole: whole) })
             case .alwaysAllowFolder:
                 let title = answers.alwaysAllowFolderWrites
                     ? String(localized: "Always allow changes in the whole folder, deletions included") : String(localized: "Always allow the whole folder")
-                rows.append(row(title, "approval-always-allow-folder") { await session.decide(.alwaysAllowFolder, on: pending, in: chat) })
+                rows.append(row(title, "approval-always-allow-folder") { await session.decide(.alwaysAllowFolder, on: pending, in: chat, whole: whole) })
             case .alwaysAllowTool:
-                rows.append(row(String(localized: "Always allow"), "approval-always-allow") { await session.decide(.alwaysAllowTool, on: pending, in: chat) })
+                rows.append(row(String(localized: "Always allow"), "approval-always-allow") { await session.decide(.alwaysAllowTool, on: pending, in: chat, whole: whole) })
             case .alwaysAllowCommand:
-                rows.append(row(String(localized: "Always allow"), "approval-always-command") { await session.decide(.alwaysAllowCommand, on: pending, in: chat) })
+                rows.append(row(
+                    String(localized: "Always allow"), "approval-always-command",
+                    hint: String(localized: "Remember this exact command for this bot and provider in \(pending.card.commandAllowlist?.cwd ?? ""), including other threads using that folder")
+                ) { await session.decide(.alwaysAllowCommand, on: pending, in: chat, whole: whole) })
             case .alwaysAllowSession:
-                rows.append(row(String(localized: "Always allow"), "approval-always-session") { await session.decide(.alwaysAllowSession, on: pending, in: chat) })
+                rows.append(row(
+                    String(localized: "Always allow"), "approval-always-session",
+                    hint: String(localized: "The provider stops asking about this action until the session ends")
+                ) { await session.decide(.alwaysAllowSession, on: pending, in: chat, whole: whole) })
             case .deny, .allowOnce, .review: break
             }
         }
@@ -219,17 +257,44 @@ extension ApprovalDock {
     }
 }
 
-/// Details, folded: the tool, what runs, when it expires, and the choices
-/// that keep an answer.
+/// What runs, or the card's own text: whole, in view, on a block that scrolls
+/// when it is long (`ApprovalTextScroll` says that it goes on). The records it
+/// names stand under it.
+private struct DuetApprovalRequest: View {
+    let text: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ApprovalTextScroll(maxHeight: 120, ink: Theme.attentionSecondary) {
+                Text(verbatim: text)
+                    .font(Theme.mono(12.5))
+                    .foregroundStyle(Theme.attentionText)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("approval-dock-detail")
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .background(Theme.inset, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            CardRecordRefs(text: text)
+        }
+    }
+}
+
+/// Details, folded: the tool, when it expires, the full request (the tool's
+/// arguments) and the choices that keep an answer. What a yes covers is never
+/// here: it is in view on the card (`DuetApprovalRequest`).
 private struct DuetApprovalDetails: View {
     struct Remember: Identifiable {
         let id: String
         let title: String
+        /// What the answer keeps, said to VoiceOver as every other look says it.
+        var hint: String? = nil
         let choose: () -> Void
     }
 
     let card: OptionCard
-    let showsRequest: Bool
+    let showsTool: Bool
     let remembers: [Remember]
     let busy: Bool
     let fullRequest: (() -> Void)?
@@ -237,7 +302,8 @@ private struct DuetApprovalDetails: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var open = false
 
-    private var empty: Bool { !showsRequest && card.expiresAt == nil && remembers.isEmpty && cancelTurn == nil }
+    private var tool: String? { showsTool ? card.tool.flatMap { $0.isEmpty ? nil : $0 } : nil }
+    private var empty: Bool { tool == nil && fullRequest == nil && card.expiresAt == nil && remembers.isEmpty && cancelTurn == nil }
 
     var body: some View {
         if empty {
@@ -266,24 +332,12 @@ private struct DuetApprovalDetails: View {
 
     private var inset: some View {
         VStack(alignment: .leading, spacing: 7) {
-            if showsRequest {
-                if let tool = card.tool, !tool.isEmpty { fact("Tool") { Text(verbatim: tool).font(Theme.font(14)) } }
-                if let text = ApprovalHeading.detail(card) {
-                    fact("Request", top: true) {
-                        ApprovalTextScroll(maxHeight: 160, ink: Theme.attentionSecondary) {
-                            Text(verbatim: text).font(Theme.mono(12.5)).textSelection(.enabled)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .accessibilityIdentifier("approval-dock-detail")
-                        }
-                    }
-                    CardRecordRefs(text: text)
-                }
-            }
+            if let tool = tool { fact("Tool") { Text(verbatim: tool).font(Theme.font(14)) } }
             if let expires = card.expiresAt {
                 fact("Expires") { DuetExpiry(at: Date(timeIntervalSince1970: expires / 1000)) }
             }
             if let fullRequest { row(String(localized: "See the full request"), id: "approval-full-request", action: fullRequest) }
-            ForEach(remembers) { choice in row(choice.title, id: choice.id, action: choice.choose) }
+            ForEach(remembers) { choice in row(choice.title, id: choice.id, hint: choice.hint, action: choice.choose) }
             if let cancelTurn { row(String(localized: "Cancel turn"), id: "approval-cancel-turn", action: cancelTurn) }
         }
         .foregroundStyle(Theme.textPrimary)
@@ -291,9 +345,8 @@ private struct DuetApprovalDetails: View {
         .background(Theme.inset, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
     }
 
-    /// `top`: the value scrolls and has no first line to stand on.
-    private func fact<Value: View>(_ label: LocalizedStringKey, top: Bool = false, @ViewBuilder _ value: () -> Value) -> some View {
-        HStack(alignment: top ? .top : .firstTextBaseline, spacing: 0) {
+    private func fact<Value: View>(_ label: LocalizedStringKey, @ViewBuilder _ value: () -> Value) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 0) {
             Text(label).font(Theme.font(13)).foregroundStyle(Theme.textSecondary).frame(width: 78, alignment: .leading)
             value().fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -301,7 +354,7 @@ private struct DuetApprovalDetails: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func row(_ title: String, id: String, action: @escaping () -> Void) -> some View {
+    private func row(_ title: String, id: String, hint: String? = nil, action: @escaping () -> Void) -> some View {
         VStack(spacing: 7) {
             Rectangle().fill(Theme.hairline.opacity(0.6)).frame(height: 0.5)
             Button {
@@ -317,6 +370,7 @@ private struct DuetApprovalDetails: View {
             }
             .buttonStyle(.plain)
             .disabled(busy)
+            .accessibilityHint(Text(verbatim: hint ?? ""))
             .accessibilityIdentifier(id)
         }
     }

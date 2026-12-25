@@ -21,23 +21,6 @@ private struct LiveTranscriptHeightKey: PreferenceKey {
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = max(value, nextValue()) }
 }
 
-/// The card's ground: its own in most looks, the calm card's in Duet.
-private struct OutboundSurface: ViewModifier {
-    @Environment(\.themePalette) private var palette
-    let panel: Color?
-    let hairline: Color
-
-    func body(content: Content) -> some View {
-        if panel == nil, palette.id.isDuet {
-            content.clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous)).modifier(DuetWaitSurface())
-        } else {
-            content
-                .background(panel ?? Theme.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(hairline.opacity(0.4), lineWidth: 1))
-        }
-    }
-}
-
 struct OutboundCardView: View {
     @EnvironmentObject private var session: Session
     let card: OutboundCardData
@@ -86,6 +69,7 @@ struct OutboundCardView: View {
 
     var body: some View {
         let ink = ApprovalInk.of(desktop, accent: desktop?.accent ?? accent)
+        let duet = desktop == nil && Theme.isDuet
         VStack(alignment: .leading, spacing: 0) {
             header(ink)
             VStack(alignment: .leading, spacing: 8) {
@@ -125,7 +109,10 @@ struct OutboundCardView: View {
             .padding(12)
         }
         .frame(maxWidth: 560, alignment: .leading)
-        .modifier(OutboundSurface(panel: desktop?.panel, hairline: ink.hairline))
+        // Duet: the calm card's ground and corners (DuetWaitSurface), on the
+        // same two modifiers every other look has
+        .background(duet ? Theme.attentionSurface : desktop?.panel ?? Theme.card, in: RoundedRectangle(cornerRadius: duet ? 28 : 12, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: duet ? 28 : 12, style: .continuous).strokeBorder(duet ? Theme.attentionBorder : ink.hairline.opacity(0.4), lineWidth: 1))
         .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
@@ -173,7 +160,9 @@ struct OutboundCardView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(ink.inset.opacity(0.6))
+        // Duet's card has wide corners: the band follows them at the top
+        .background(ink.inset.opacity(0.6), in: UnevenRoundedRectangle(
+            topLeadingRadius: desktop == nil && Theme.isDuet ? 28 : 0, topTrailingRadius: desktop == nil && Theme.isDuet ? 28 : 0, style: .continuous))
     }
 
     private func phaseChip(_ label: String, tone: Color, fill: Color, ink: ApprovalInk) -> some View {

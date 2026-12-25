@@ -8,9 +8,11 @@ import CompanionCore
 extension Session {
     /// One dock decision. "Always allow" saves the bot's grant BEFORE the
     /// answer goes out: the bot may ask again within milliseconds. `read`:
-    /// the whole request was on the screen that answers.
-    func decide(_ choice: ApprovalDockRules.Choice, on pending: PendingApproval, in chat: Chat, read: Bool = false) async {
-        var decision = ApprovalDockRules.decision(choice, for: pending, read: read)
+    /// the whole request was on the screen that answers. `whole`: so was the
+    /// card's text (`OptionCard.wholeText`); false from a card that did not
+    /// draw all of it.
+    func decide(_ choice: ApprovalDockRules.Choice, on pending: PendingApproval, in chat: Chat, read: Bool = false, whole: Bool = true) async {
+        var decision = ApprovalDockRules.decision(choice, for: pending, read: read, whole: whole)
         let thread = pending.answerThread(conversation: chat.threadId)
         // A step-up made for this card covers its Always allow and its
         // Allow, each once (server/auth/step-up-gate.ts): one Face ID, not two.

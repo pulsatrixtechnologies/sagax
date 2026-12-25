@@ -52,8 +52,18 @@ struct DuetShell: View {
     @State private var dragStart: CGFloat?
 
     var body: some View {
+        // One stack of siblings: nothing but the slide itself is wrapped around
+        // the conversation, since each overlay or background on it is one more
+        // level between the window and a row (#5159).
         ZStack(alignment: .topLeading) {
             palette.bg.color.ignoresSafeArea()
+            GeometryReader { geometry in
+                Color.clear
+                    .onAppear { insets = geometry.safeAreaInsets }
+                    .onValueChange(of: geometry.safeAreaInsets) { insets = $0 }
+            }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
             if drawer.drawn {
                 menu
                     .frame(width: Duet.drawerWidth - 8)
@@ -64,37 +74,32 @@ struct DuetShell: View {
                     .accessibilityAction(.escape) { drawer.close() }
                     .transition(.identity)
             }
+            // the ground and its shadow are one plain shape: the conversation itself casts none
+            DuetSlideLayer(progress: drawer.progress, insets: insets, front: false)
             chat
                 .accessibilityHidden(drawer.progress > 0.5)
                 .modifier(DuetSlide(progress: drawer.progress, insets: insets))
                 // the move is not known to the layout: to a finger the
                 // conversation and its ground would still lie over the drawer
                 .allowsHitTesting(drawer.progress == 0)
-                .overlay {
-                    if drawer.progress > 0 {
-                        Color.clear.contentShape(Rectangle()).ignoresSafeArea()
-                            .onTapGesture { drawer.close() }
-                            .gesture(drag)
-                            .offset(x: Duet.drawerWidth * drawer.progress)
-                            .accessibilityElement()
-                            .accessibilityLabel(Text("Back to the conversation"))
-                            .accessibilityAddTraits(.isButton)
-                            .accessibilityAction { drawer.close() }
-                            .accessibilityIdentifier("duet-drawer-close")
-                    }
-                }
-                // the left edge pulls the drawer out, as the system's back swipe does elsewhere
-                .overlay(alignment: .leading) {
-                    if drawer.progress == 0 || dragStart != nil {
-                        Color.clear.frame(width: 18).contentShape(Rectangle()).gesture(drag).accessibilityHidden(true)
-                    }
-                }
+            // the dim and the edge of the slab, over the conversation
+            DuetSlideLayer(progress: drawer.progress, insets: insets, front: true)
+            if drawer.progress > 0 {
+                Color.clear.contentShape(Rectangle()).ignoresSafeArea()
+                    .onTapGesture { drawer.close() }
+                    .gesture(drag)
+                    .offset(x: Duet.drawerWidth * drawer.progress)
+                    .accessibilityElement()
+                    .accessibilityLabel(Text("Back to the conversation"))
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { drawer.close() }
+                    .accessibilityIdentifier("duet-drawer-close")
+            }
+            // the left edge pulls the drawer out, as the system's back swipe does elsewhere
+            if drawer.progress == 0 || dragStart != nil {
+                Color.clear.frame(width: 18).frame(maxHeight: .infinity).contentShape(Rectangle()).gesture(drag).accessibilityHidden(true)
+            }
         }
-        .background(GeometryReader { geometry in
-            Color.clear
-                .onAppear { insets = geometry.safeAreaInsets }
-                .onValueChange(of: geometry.safeAreaInsets) { insets = $0 }
-        })
         .duetReport("home")
     }
 
@@ -130,17 +135,41 @@ private struct DuetSlide: ViewModifier, Animatable {
         content
             .blur(radius: 14 * away)
             .opacity(1 - 0.2 * Double(away))
-            .overlay { Color.black.opacity((palette.isDark ? 0.2 : 0.05) * Double(progress)).ignoresSafeArea().allowsHitTesting(false) }
             .clipShape(slab)
-            .overlay { slab.stroke(palette.textPrimary.color.opacity(0.12 * Double(min(1, progress * 3))), lineWidth: 0.7).allowsHitTesting(false) }
-            // the ground and its shadow are one plain shape: the conversation itself casts none
-            .background {
+            // a move the layout does not see: the message bar keeps its place at the bottom
+            .modifier(DuetAside(progress: progress).ignoredByLayout())
+    }
+}
+
+/// What stands behind the sliding conversation (its ground and shadow) and
+/// over it (the dim and the slab's edge), moved exactly as it is. Siblings of
+/// the conversation, not layers on it.
+private struct DuetSlideLayer: View, Animatable {
+    @Environment(\.themePalette) private var palette
+    var progress: CGFloat
+    let insets: EdgeInsets
+    let front: Bool
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    var body: some View {
+        let slab = DuetSlab(radius: 55 * min(1, progress * 5), insets: insets, bleed: progress > 0 ? 0 : 200)
+        ZStack {
+            if front {
+                slab.fill(Color.black.opacity((palette.isDark ? 0.2 : 0.05) * Double(progress)))
+                slab.stroke(palette.textPrimary.color.opacity(0.12 * Double(min(1, progress * 3))), lineWidth: 0.7)
+            } else {
                 slab.fill(palette.bg.color)
                     .shadow(color: .black.opacity(0.28 * Double(progress)), radius: 26, x: -8)
                     .opacity(progress > 0 ? 1 : 0)
             }
-            // a move the layout does not see: the message bar keeps its place at the bottom
-            .modifier(DuetAside(progress: progress).ignoredByLayout())
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .modifier(DuetAside(progress: progress).ignoredByLayout())
     }
 }
 

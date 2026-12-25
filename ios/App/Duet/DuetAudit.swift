@@ -12,7 +12,7 @@ struct DuetProbe: Equatable, Codable {
     var opacity: Double
 }
 
-#if DEBUG
+#if DEBUG && !STACK_MEASURE
 private struct DuetProbeKey: PreferenceKey {
     static var defaultValue: [DuetProbe] = []
     static func reduce(value: inout [DuetProbe], nextValue: () -> [DuetProbe]) { value += nextValue() }
@@ -25,36 +25,48 @@ private enum DuetAudit {
         return arguments[index + 1]
     }()
 }
-#endif
 
-extension View {
-    /// Reports a part: a control that floats, a part of the header's round,
-    /// or a part of a page where no two may touch.
-    @ViewBuilder
-    func duetProbe(_ name: String, kind: DuetProbe.Kind = .piece, opacity: Double = 1) -> some View {
-        #if DEBUG
-        if DuetAudit.path == nil { self } else {
-            background(GeometryReader { geometry in
+/// The reading itself, behind the part it reports. The branch lives in here,
+/// in a background's own content: the part keeps one type with and without
+/// the audit, so a chain of parts never nests a stack per probe (#5159).
+private struct DuetProbeMark: View {
+    let name: String
+    let kind: DuetProbe.Kind
+    let opacity: Double
+
+    var body: some View {
+        if DuetAudit.path != nil {
+            GeometryReader { geometry in
                 let r = geometry.frame(in: .global)
                 Color.clear.preference(key: DuetProbeKey.self, value: [
                     DuetProbe(layer: kind == .inner ? "round" : kind == .piece ? "page" : "chat", kind: kind, name: name,
                               x: r.minX, y: r.minY, w: r.width, h: r.height, opacity: opacity),
                 ])
-            })
+            }
         }
+    }
+}
+#endif
+
+extension View {
+    /// Reports a part: a control that floats, a part of the header's round,
+    /// or a part of a page where no two may touch. One modifier type in a
+    /// Debug build, the view itself in a Release build and in the stack
+    /// measure (`STACK_MEASURE`), which reads the tree a phone lays out.
+    func duetProbe(_ name: String, kind: DuetProbe.Kind = .piece, opacity: Double = 1) -> some View {
+        #if DEBUG && !STACK_MEASURE
+        background { DuetProbeMark(name: name, kind: kind, opacity: opacity) }
         #else
         self
         #endif
     }
 
-    @ViewBuilder
     func duetReport(_ name: String) -> some View {
-        #if DEBUG
-        if let path = DuetAudit.path {
-            onPreferenceChange(DuetProbeKey.self) { probes in
-                try? JSONEncoder().encode(probes).write(to: URL(fileURLWithPath: "\(path)-\(name).json"))
-            }
-        } else { self }
+        #if DEBUG && !STACK_MEASURE
+        onPreferenceChange(DuetProbeKey.self) { probes in
+            guard let path = DuetAudit.path else { return }
+            try? JSONEncoder().encode(probes).write(to: URL(fileURLWithPath: "\(path)-\(name).json"))
+        }
         #else
         self
         #endif

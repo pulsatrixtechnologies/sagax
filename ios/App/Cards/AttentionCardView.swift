@@ -64,7 +64,11 @@ struct AttentionCardView: View {
             Text(verbatim: title).font(Theme.font(15, .semibold)).foregroundStyle(Theme.attentionText)
                 .fixedSize(horizontal: false, vertical: true)
                 .accessibilityAddTraits(.isHeader)
-            Text(verbatim: origin).font(Theme.font(13)).foregroundStyle(Theme.attentionSecondary).lineLimit(2).padding(.top, 6)
+            // where it comes from and how many things it asks, as the small
+            // line of every other look says
+            Text(verbatim: card.items.count > 1 ? "\(origin) · \(String(localized: "\(card.items.count) items"))" : origin)
+                .font(Theme.font(13)).foregroundStyle(Theme.attentionSecondary).lineLimit(2).padding(.top, 6)
+                .accessibilityIdentifier("attention-provenance")
             AttentionItemsView(items: card.items).padding(.top, 10)
             if reply != nil {
                 QuestionSheetField(
@@ -78,9 +82,11 @@ struct AttentionCardView: View {
             if let openThread {
                 DuetButton(title: Text("Open the conversation"), filled: true) { openThread(card.threadRef) }
                     .padding(.top, 14).accessibilityIdentifier("attention-open-thread")
-            } else if card.routineRunId != nil, let openRun {
-                DuetButton(title: Text("Open run"), filled: true, action: openRun)
-                    .padding(.top, 14).accessibilityIdentifier("attention-open-run")
+            }
+            // both ways in stay offered, as in every other look
+            if card.routineRunId != nil, let openRun {
+                DuetButton(title: Text("Open run"), filled: openThread == nil, action: openRun)
+                    .padding(.top, openThread == nil ? 14 : 10).accessibilityIdentifier("attention-open-run")
             }
             if skip != nil || markDone != nil {
                 DuetFlow(spacing: 10) {

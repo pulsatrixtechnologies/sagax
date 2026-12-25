@@ -74,10 +74,15 @@ blocks the composer. Advanced mode keeps inline rename on the greeting's name.
   nothing is typed, the bar's round is the Stop, and the working line shows
   none.
 - What waits wears one calm card (`DuetCards.swift`): an approval says what the
-  bot wants and keeps the request, its expiry and the "Always allow" choices
-  under Details; a question lists its answers without letters and folds into one
-  line once answered. The decisions are `ApprovalDockRules`' and
-  `AskQuestionAnswer`'s, never copied.
+  bot wants and writes the request itself under it, whole and in view (the
+  command, the path, the address, the card's own text: `DuetApprovalRules.request`,
+  the same text the dock of every other look prints; a long one scrolls in its
+  block, it is never folded). Details only keeps the tool, the expiry, the full
+  request and the "Always allow" choices. A yes says the card's text was shown
+  (`OptionCard.wholeText`) only when the card drew all of it
+  (`DuetApprovalRules.showsWhole`). A question lists its answers without letters
+  and folds into one line once answered. The decisions are `ApprovalDockRules`'
+  and `AskQuestionAnswer`'s, never copied.
 - An empty conversation opens with the bot speaking first (`DuetGreeting`); its
   lines send themselves as the person's message.
 - A call with the Primary Bot is a page (`DuetCallStage`), drawn from one

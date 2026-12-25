@@ -97,7 +97,7 @@ export const VM_HOME_KEPT_DIRS = [".browser-profiles", ".cache", ".dbus", "apps"
  * than failing the export (a browser's SingletonLock points at nothing once the
  * browser is closed). Anything else is the person's own data and still refuses. */
 export function canOmitRuntimeLink(path: string): boolean {
-  return /^(?:task-workspaces|workspaces|vm-home|vm-homes)\//.test(path);
+  return /^(?:task-workspaces|vm-home|vm-homes)\//.test(path);
 }
 
 /** A live UNIX domain socket or FIFO (Chromium's SingletonSocket): nothing to

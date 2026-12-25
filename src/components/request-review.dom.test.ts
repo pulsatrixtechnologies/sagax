@@ -445,9 +445,18 @@ it("the desktop mascot's tray says the card is read in the app", () => {
   expect(build(false).tray.items[0]).not.toHaveProperty("review");
 });
 
-// a card whose words become the person's with their yes (OptionCardData.wholeText): the whole of it is in view on the
-// card, with no press, and the answer says so; a small place that shows less opens the chat
+// a card whose words become the person's with their yes (OptionCardData.wholeText): the whole of it is drawn on the
+// card, with no press, and the answer says it was shown once every line of it was on screen; a small place that shows
+// less opens the chat
 describe("a card that says how much of its text a yes covers", () => {
+  const squash = (text: string | null) => (text ?? "").replace(/\s+/g, "");
+  /** What writes these words on the card, the innermost. */
+  const written = (text: string) => [...host.querySelectorAll<HTMLElement>("*")].filter((each) => squash(each.textContent).includes(squash(text))).at(-1) ?? null;
+  /** The page draws these words where it is asked, down to `foot`: under it, something else is drawn. */
+  const inView = (text: string, foot = Infinity) => { over = (_x, y) => (y < foot ? written(text) : composer); };
+  /** Long enough for a line to stand in sight in two frames on end. */
+  const frames = async () => { for (let left = 4; left; left -= 1) await new Promise((done) => requestAnimationFrame(done)); };
+
   const said = (text: string, more: Record<string, unknown> = {}) => {
     const { card: one, ...row } = card({ shown: PRINT });
     return { ...row, card: { ...one, subtitle: text, wholeText: text.length, ...more } } as unknown as Message;
@@ -456,12 +465,14 @@ describe("a card that says how much of its text a yes covers", () => {
   const act = (text: string) => said(text, { tool: "agents__sagax_act", toolInput: JSON.stringify({ prompt: text, target: { routine: "Reports", does: "create" } }), routineRequest: undefined, botActRequest: { id: "r1" } });
 
   it.each([["in the chat", inline], ["over the composer", box]])("%s: the text whole from the start, one press, and the answer says it was shown", (_where, draw) => {
+    inView(LONG);
     show(draw(said(LONG)));
     expect(host.querySelector("[data-proposal-details='open'] pre")?.textContent).toBe(LONG);
     expect(host.querySelector("[data-proposal-details='open'] pre")?.className, "no part of it scrolled out of sight").not.toMatch(/max-h|overflow/);
     press("allow");
     expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ behavior: "allow", shown: LONG.length }));
     send.mockClear();
+    inView("Nimbus · Tidy up. The end of it.");
     show(draw(act("Nimbus · Tidy up. The end of it.")));
     expect(host.textContent).toContain("The end of it.");
     press("allow");
@@ -472,9 +483,85 @@ describe("a card that says how much of its text a yes covers", () => {
     expect(host.querySelector("[data-proposal-details='closed']")).not.toBeNull();
     press("allow");
     expect(send.mock.calls[0]![0]).not.toHaveProperty("shown");
+    inView(LONG);
     show(draw(said(LONG)));
     press("deny");
     expect(send.mock.calls.at(-1)![0]).not.toHaveProperty("shown");
+  });
+
+  it.each([["in the chat", inline], ["over the composer", box]])("%s: a text longer than what is in view, answered with no scroll, is not said shown; read to its end, it is", async (_where, draw) => {
+    // twenty lines of 20, five of them in view at a time: the rest is under what the page draws from 100 down
+    let scrolled = 0;
+    vi.spyOn(Range.prototype, "getClientRects").mockImplementation(() =>
+      Array.from({ length: 20 }, (_, line) => new DOMRect(0, line * 20 - scrolled, 80, 18)) as unknown as DOMRectList);
+    const scrollTo = async (top: number) => { scrolled = top; document.dispatchEvent(new Event("scroll")); await frames(); };
+    inView(LONG, 100);
+    show(draw(said(LONG)));
+    await frames();
+    press("allow");
+    expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ behavior: "allow" }));
+    expect(send.mock.calls[0]![0], "its end was never on screen").not.toHaveProperty("shown");
+    // to its end at once: the lines in between went by
+    send.mockClear();
+    show(draw(said(LONG)));
+    await frames();
+    await scrollTo(300);
+    press("allow");
+    expect(send.mock.calls[0]![0], "the lines in between were never on screen").not.toHaveProperty("shown");
+    // a screen at a time, to its end
+    send.mockClear();
+    show(draw(said(LONG)));
+    await frames();
+    for (const top of [80, 160, 240, 300]) await scrollTo(top);
+    press("allow");
+    expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ behavior: "allow", shown: LONG.length }));
+  });
+
+  it.each([["in the chat", inline], ["over the composer", box]])("%s: folded before its end was on screen, it is not said shown, and no \"always\" is said kept", async (_where, draw) => {
+    vi.spyOn(Range.prototype, "getClientRects").mockImplementation(() =>
+      Array.from({ length: 20 }, (_, line) => new DOMRect(0, line * 20, 80, 18)) as unknown as DOMRectList);
+    inView(LONG, 100);
+    show(draw(said(LONG)));
+    await frames();
+    flushSync(() => host.querySelector<HTMLButtonElement>("[data-proposal-details] > button")!.click());
+    expect(host.querySelector("[data-proposal-details='closed']")).not.toBeNull();
+    // what is left of the card is all in view
+    over = (_x, _y) => host.querySelector("[data-proposal-summary]");
+    document.dispatchEvent(new Event("scroll"));
+    await frames();
+    flushSync(() => host.querySelector<HTMLButtonElement>("[data-always-allow]")!.click());
+    expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ behavior: "allow", rule: "allow" }));
+    expect(send.mock.calls[0]![0]).not.toHaveProperty("shown");
+    expect(send.mock.calls[0]![0].settle, "the receipt says no rule was kept").not.toHaveProperty("ruleSaved");
+    // drawn again and read whole, the same answer says it and its receipt names the rule
+    send.mockClear();
+    show(createElement("div") as never);
+    vi.spyOn(Range.prototype, "getClientRects").mockImplementation(() =>
+      Array.from({ length: 4 }, (_, line) => new DOMRect(0, line * 20, 80, 18)) as unknown as DOMRectList);
+    inView(LONG, 100);
+    show(draw(said(LONG)));
+    await frames();
+    flushSync(() => host.querySelector<HTMLButtonElement>("[data-always-allow]")!.click());
+    expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ behavior: "allow", rule: "allow", shown: LONG.length, settle: expect.objectContaining({ ruleSaved: expect.anything() }) }));
+  });
+
+  it("a text cut short on its line is not said shown, though its one line is in view", async () => {
+    const text = "Nimbus · Every day at 9:00 AM · Read the reports and say what changed. The end of it.";
+    vi.spyOn(Range.prototype, "getClientRects").mockImplementation(() => [new DOMRect(0, 0, 400, 18)] as unknown as DOMRectList);
+    const cut = vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockReturnValue(400);
+    vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockReturnValue(100);
+    vi.spyOn(window, "getComputedStyle").mockReturnValue({ visibility: "visible", display: "block", overflowX: "hidden", overflowY: "hidden" } as CSSStyleDeclaration);
+    inView(text);
+    show(inline(act(text)));
+    await frames();
+    press("allow");
+    expect(send.mock.calls[0]![0]).not.toHaveProperty("shown");
+    send.mockClear();
+    cut.mockReturnValue(100);
+    show(inline(act(text)));
+    await frames();
+    press("allow");
+    expect(send).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ behavior: "allow", shown: text.length }));
   });
 
   it("the mascot's tray allows it only when its row says all of it, and then draws it whole", () => {

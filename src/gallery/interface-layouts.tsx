@@ -15,6 +15,8 @@
  * &color=<a bot colour> (the selected bot's colour; default pink)
  * &card=question (a question card closes the conversation, #8695)
  * &card=routine (a routine card confirmed only once it was read whole; &routine=short|long|<number of steps>)
+ * &words=1 (with &card=routine or &card=approval: the card's yes covers its words, wire.ts `wholeText`, &routine= steps
+ * long; every answer is kept on window.__answers)
  * &reply=long (the last answer is several paragraphs, a list and a line of code)
  * &responseFont=serif (the response font of #8704, stamped for this page only)
  * &customize=1 (open Customize mode on load) &name=short|long (the
@@ -150,7 +152,13 @@ if (params.get("card") === "question") {
       } } as unknown as Message,
   );
 }
+/** A card whose yes covers its words (wire.ts `wholeText`), for the tests that read what its answer says it showed. */
+const words = params.get("words") === "1";
+const stepCount = params.get("routine") === "short" ? 1 : Number(params.get("routine")) || 24;
 if (params.get("card") === "approval") {
+  // what a bot would do in the person's name, said whole on one line
+  const said = Array.from({ length: stepCount }, (_, i) => fr ? `Lis le message ${i + 1}, puis classe-le.` : `Read message ${i + 1}, then file it.`).join(" ");
+  const act = fr ? `Atlas · Chaque jour à 9 h · ${said}` : `Atlas · Every day at 9:00 AM · ${said}`;
   // an open tool approval (a pending floating card over the composer) with
   // enough messages behind it to scroll the conversation
   conversation.push(
@@ -163,6 +171,7 @@ if (params.get("card") === "approval") {
       card: {
         title: fr ? "Approval needed" : "Approval needed", subtitle: fr ? "Écrire une entrée de temps" : "Write a time entry",
         tool: "write", toolInput: '{"resource":"time/entries","operation":"create"}',
+        ...(words ? { subtitle: act, wholeText: act.length, tool: "agents__sagax_act", toolInput: JSON.stringify({ enabled: true, target: { routine: fr ? "Factures" : "Invoices", does: "create" } }), botActRequest: { id: "req-write" } } : {}),
         options: fr ? ["Permettre", "Refuser"] : ["Allow", "Deny"], requestId: "req-write",
         // the owner's own rule a real card carries: it is what offers
         // "Always allow", so the gallery card shows the same row
@@ -171,22 +180,23 @@ if (params.get("card") === "approval") {
   );
 }
 if (params.get("card") === "routine") {
-  const steps = Array.from({ length: params.get("routine") === "short" ? 1 : Number(params.get("routine")) || 24 }, (_, i) => fr
+  const steps = Array.from({ length: stepCount }, (_, i) => fr
     ? `${i + 1}. Lis le message ${i + 1}, puis classe-le dans le dossier du fournisseur.`
     : `${i + 1}. Read message ${i + 1}, then file it in the supplier's folder.`);
   const field = (label: string, value: string) => `${label}${fr ? " " : ""}: ${value}`;
+  const subtitle = `${[
+    field("Action", fr ? "Créer la routine" : "Create routine"),
+    field(fr ? "Nom" : "Name", fr ? "Factures" : "Invoices"),
+    field(fr ? "Horaire" : "Schedule", fr ? "à l'arrivée d'un courriel" : "when an email arrives"),
+  ].join("\n")}\n\nInstructions${fr ? " " : ""}:\n${steps.join("\n")}`;
   conversation.push(
     line("u-card", "user", fr ? "Crée cette routine." : "Create this routine.", 9, "page"),
     { id: "r-card", role: "bot", kind: "options", at: at + 10 * 60_000, text: "", parentId: "u-card",
       card: {
         title: fr ? "Planifier « Factures » ?" : "Schedule “Invoices”?",
-        subtitle: `${[
-          field("Action", fr ? "Créer la routine" : "Create routine"),
-          field(fr ? "Nom" : "Name", fr ? "Factures" : "Invoices"),
-          field(fr ? "Horaire" : "Schedule", fr ? "à l'arrivée d'un courriel" : "when an email arrives"),
-        ].join("\n")}\n\nInstructions${fr ? " " : ""}:\n${steps.join("\n")}`,
+        subtitle, ...(words ? { wholeText: subtitle.length } : {}),
         options: fr ? ["Confirmer", "Annuler"] : ["Confirm", "Cancel"], requestId: "req-routine", tool: "schedule_routine",
-        routineRequest: { version: 1, requestId: "req-routine", botId: "atlas", threadId: "t-atlas", createdAt: at, operation: { action: "create", routine: {} }, reviewFirst: true, shown: "a1".repeat(32) },
+        routineRequest: { version: 1, requestId: "req-routine", botId: "atlas", threadId: "t-atlas", createdAt: at, operation: { action: "create", routine: {} }, ...(words ? {} : { reviewFirst: true, shown: "a1".repeat(32) }) },
       } } as unknown as Message,
   );
 }
@@ -282,7 +292,10 @@ function ShellRow() {
 
 function Gallery() {
   const [state, apply] = useReducer(galleryReducer, start);
-  const dispatch = useMemo(() => (action: Action) => apply(action), []);
+  const dispatch = useMemo(() => (action: Action) => {
+    if (action.type === "decideRequest") ((window as { __answers?: unknown[] }).__answers ??= []).push({ behavior: action.behavior, shown: action.shown, rule: action.rule });
+    apply(action);
+  }, []);
   const value = useMemo(() => ({ state, dispatch, ...commands }), [state, dispatch]);
   const children: ReactNode = <ShellRow />;
   return (

@@ -318,6 +318,89 @@ export function watchReviewText(print: string, text: HTMLElement): () => void {
   };
 }
 
+// A card whose yes covers its words (shared/wire.ts `wholeText`): its answer says they were shown only once every line
+// of them was on screen, in one copy of the card, as a request read whole is. Nothing is asked of the person for it.
+
+/** By card, the words that were on screen whole. */
+const wholeSeen = new Map<string, string>();
+const squash = (text: string | null | undefined) => (text ?? "").replace(/\s+/g, "");
+
+/** The innermost box of a card that says `words` whole. */
+function holderOf(card: HTMLElement, words: string): HTMLElement | undefined {
+  let holder: HTMLElement | undefined;
+  for (let inner: Element | undefined = card; inner instanceof HTMLElement && squash(inner.textContent).includes(words);) {
+    holder = inner;
+    inner = [...holder.children].find((child) => squash(child.textContent).includes(words));
+  }
+  // a run of words has no box of its own: the box it is written in
+  while (holder && holder !== card && holder.parentElement && /^(inline|contents)$/.test(getComputedStyle(holder).display)) holder = holder.parentElement;
+  return holder;
+}
+
+/** Whether every line of a text was on screen. One cut short on its line never is. A page that lays out no line goes by
+ * the text's box: none of it scrolled away, its two ends in sight. */
+function wholeOnScreen(text: HTMLElement): boolean {
+  if (text.clientHeight <= 0 || getComputedStyle(text).visibility === "hidden") return false;
+  if (text.scrollWidth > text.clientWidth + 1 && getComputedStyle(text).overflowX !== "visible") return false;
+  const lines = linesOf(text);
+  if (lines.length) return readOf(text, lines).read.size >= lines.length;
+  if (text.scrollHeight > text.clientHeight + 2) return false;
+  const { top, bottom } = text.getBoundingClientRect();
+  const seen = sight(text);
+  return seen(top + 1) && seen(bottom - 1, bottom - 2);
+}
+
+/** Watches a card while it is drawn, until the words its yes covers (`text`) were on screen whole, wherever the card
+ * writes them. A scroll costs one look a frame, and none once they were seen. */
+export function watchWholeText(id: string, card: HTMLElement, text: string): () => void {
+  const words = squash(text);
+  let holder: HTMLElement | undefined;
+  let frame = 0;
+  const seen = () => wholeSeen.get(id) === words;
+  const held = () => (holder?.isConnected && card.contains(holder) ? holder : holder = holderOf(card, words));
+  const schedule = () => { if (!frame && !seen()) frame = requestAnimationFrame(tick); };
+  const look = () => {
+    const drawn = seen() ? undefined : held();
+    if (drawn && wholeOnScreen(drawn)) {
+      // the last ones seen stay: a card answered much later is still one that was read
+      if (wholeSeen.size >= 64) wholeSeen.delete(wholeSeen.keys().next().value!);
+      wholeSeen.set(id, words);
+    }
+    if (seen()) stop();
+  };
+  const check = () => { look(); schedule(); };
+  const tick = () => {
+    frame = 0;
+    const drawn = held();
+    const box = drawn?.getBoundingClientRect();
+    // none of it is in the window: nothing to read
+    if (!drawn || !box || box.bottom <= 0 || box.top >= window.innerHeight) return;
+    const waiting = noteLines(drawn);
+    look();
+    if (waiting) schedule();
+  };
+  const looking = setInterval(check, LOOK_AGAIN);
+  const stop = () => {
+    cancelAnimationFrame(frame);
+    clearInterval(looking);
+    document.removeEventListener("scroll", schedule, { capture: true });
+  };
+  document.addEventListener("scroll", schedule, { capture: true, passive: true });
+  check();
+  return stop;
+}
+
+/** Whether the words a yes to this card covers were on screen whole: what its answer may say it showed (`shown`). */
+export function wholeTextShown(message: Pick<Message, "id" | "card">): boolean {
+  return wholeSeen.get(message.id) === squash(message.card?.subtitle);
+}
+
+/** For the element a card is drawn in: watches the words its yes covers, when it covers some. */
+export function useWholeTextRef(message: Pick<Message, "id" | "card">): (card: HTMLElement | null) => (() => void) | undefined {
+  const text = message.card?.wholeText === undefined ? undefined : message.card.subtitle;
+  return useCallback((card) => (card && text !== undefined ? watchWholeText(message.id, card, text) : undefined), [message.id, text]);
+}
+
 export interface RequestReview extends Review {
   setOpen: (open: boolean) => void;
   /** The one button in Confirm's place: opens the text, then moves it on. */

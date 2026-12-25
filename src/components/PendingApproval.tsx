@@ -17,7 +17,7 @@ import { t, tFromServer } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { ProposalBody } from "@/components/ProposalBody";
 import { redactSecretsInText } from "../../shared/redact";
-import { reviewPrintOf, useRequestReview } from "@/lib/request-review";
+import { reviewPrintOf, useRequestReview, useWholeTextRef, wholeTextShown } from "@/lib/request-review";
 import {
   adminWaitingLine,
   adminWaitsOnServerRight,
@@ -254,6 +254,8 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   // rule) say why this waits.
   const heldNote = pending.heldCode && HELD_SILENT.has(pending.heldCode) ? undefined : tFromServer(pending.heldCode, pending.held);
   const card = pending.message.card;
+  // the words a yes covers are watched wherever this card writes them (lib/request-review.ts)
+  const wholeRef = useWholeTextRef(pending.message);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const proposal = isSkillApproval(pending) || isRoutineApproval(pending) || isProfileApproval(pending) || isRuleApproval(pending) || Boolean(card?.teamSetupRequest);
   // #4451: an organization approval in an admin's chat is named by the
@@ -327,7 +329,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   if (line) {
     return (
       <CardRecordWords copies={card?.recordTexts}>
-        <div role="region" aria-label={t("approval.aria.pending")}>
+        <div ref={wholeRef} role="region" aria-label={t("approval.aria.pending")}>
           <ApprovalLineHead
             title={<span aria-live="polite"><CardRecordText text={title} /></span>}
             who={identity && !title.includes(identity) ? identity : undefined}
@@ -358,6 +360,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   return (
     <CardRecordWords copies={card?.recordTexts}>
     <div
+      ref={wholeRef}
       role="region"
       aria-label={
         isSkillApproval(pending)
@@ -561,6 +564,10 @@ export function PendingApprovalActions({
   const sendDecision = (behavior: "allow" | "deny", always = false, rememberCommand = false, rule?: "allow" | "deny", ruleScope?: "folder" | "tool") => {
     const where = answerAddress?.threadId ?? pending.threadId ?? threadId;
     const requestId = answerAddress?.requestId ?? pending.message.card?.approvalOrigin?.requestId ?? pending.requestId;
+    // a card whose yes covers its words: the answer says it showed them only once all of them were in view
+    // (lib/request-review.ts); else it is taken once and no "always" is kept from it (server cardNotRead)
+    const whole = pending.message.card?.wholeText;
+    const shown = whole !== undefined && (review ? !unread : wholeTextShown(pending.message));
     // #4489: one dispatch. The existing receipt (Allowed once, Routine
     // confirmed, Declined) stays in the thread at the click and the pin
     // drops it; the waiting turn shows working again (a durable request
@@ -572,8 +579,7 @@ export function PendingApprovalActions({
       behavior,
       message: behavior === "deny" ? DENIED_BY_THE_USER : undefined,
       reviewedSha256: behavior === "allow" ? reviewedSha256 : undefined,
-      // this card has its whole text in view (PendingApprovalPanel)
-      ...(behavior === "allow" && pending.message.card?.wholeText !== undefined ? { shown: pending.message.card.wholeText } : {}),
+      ...(behavior === "allow" && shown ? { shown: whole } : {}),
       // a harness-native card (peer comms) remembers a grant on the bot; a
       // provider's card hands the allow to the provider for its session
       alwaysAllow: always && bot && pending.allowKey ? { botId: bot.id, key: pending.allowKey } : undefined,
@@ -587,7 +593,7 @@ export function PendingApprovalActions({
         answered: behavior,
         ...(pending.message.card?.ruleSaveError ? { ruleSaveError: undefined } : {}),
         ...(always && pending.allowKey ? { alwaysAllowed: pending.allowKey } : {}),
-        ...(rule && savedRule(ruleScope) ? { ruleSaved: { id: "saved", behavior: rule, description: savedRule(ruleScope)!.description } } : {}),
+        ...(rule && savedRule(ruleScope) && (shown || whole === undefined) ? { ruleSaved: { id: "saved", behavior: rule, description: savedRule(ruleScope)!.description } } : {}),
       },
       ...(durableRequest ? {} : { resumes: true }),
       ...(onDecideFailed ? { onError: () => onDecideFailed() } : {}),

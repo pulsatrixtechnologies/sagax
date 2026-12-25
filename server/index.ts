@@ -5326,7 +5326,7 @@ bindLeafHost({
   get misusePathRefusal() { return misusePathRefusal; },
   get misuseRefusal() { return misuseRefusal; },
   get misuseToolFrameText() { return misuseToolFrameText; },
-  get modelContextWindow() { return modelContextWindow; },
+  get turnContextWindow() { return turnContextWindow; },
   get modelImageCopyPath() { return modelImageCopyPath; },
   get modelOffer() { return modelOffer; },
   get modelPrompt() { return modelPrompt; },

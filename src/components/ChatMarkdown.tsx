@@ -98,7 +98,7 @@ import { diagramIsSaveable } from "@/lib/diagram-save";
 import { CANVAS_PADDING_PX, useDiagramReveal } from "./diagram-reveal";
 import { ToolButton } from "./rich-ui";
 import { cn } from "@/lib/cn";
-import { diagramColors, mermaidConfig, narrowDiagramSource, NARROW_DIAGRAM_PX, NARROW_TEXT_PX } from "@/lib/diagram-theme";
+import { diagramColors, mermaidConfig, narrowDiagramSource, NARROW_DIAGRAM_PX, NARROW_TEXT_PX, spacePieLegend } from "@/lib/diagram-theme";
 import { downloadBlob, exportableMermaidSource, exportFileName, inlineDiagramMaxHeight, inlineDiagramSize, standaloneSvg, svgSize } from "@/lib/diagram-view";
 import { fenceBareSagaxVideos, parseSagaxVideoFence, youtubeVideoId } from "../../shared/video-widget.ts";
 import { SagaxVideoFenceView } from "./video/SagaxVideoFence";
@@ -334,7 +334,8 @@ const mermaidKey = (look: string, code: string) => `${look}:${hash(code)}`;
 
 async function renderMermaid(code: string, look: DiagramLook): Promise<string> {
   mermaidRenderId += 1;
-  return renderDiagram(`omb-mermaid-${mermaidRenderId}`, look.narrow ? narrowDiagramSource(code) : code, look.config);
+  const id = `omb-mermaid-${mermaidRenderId}`;
+  return look.narrow ? spacePieLegend(await renderDiagram(id, narrowDiagramSource(code), look.config)) : renderDiagram(id, code, look.config);
 }
 
 const DiagramViewer = lazy(() => import("./DiagramViewer"));

@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { inlineDiagramSize } from "@/lib/diagram-view";
-import { diagramColors, mermaidConfig, narrowDiagramSource } from "@/lib/diagram-theme";
+import { diagramColors, mermaidConfig, narrowDiagramSource, spacePieLegend } from "@/lib/diagram-theme";
 import { CHART_PALETTE } from "@/lib/chart-palette";
 import { cwAgreementTone, cwStatusTone, formatCwHours } from "@/lib/cw-widgets";
 import { setLocale, loadLocale } from "@/lib/i18n";
@@ -86,6 +86,15 @@ describe("a diagram on a phone (#10173)", () => {
     expect(narrowDiagramSource("%% note\ngraph RL\n  A-->B")).toBe("%% note\ngraph BT\n  A-->B");
     expect(narrowDiagramSource("flowchart TD\n  A-->B")).toBe("flowchart TD\n  A-->B");
     expect(narrowDiagramSource("sequenceDiagram\n  A->>B: LR")).toBe("sequenceDiagram\n  A->>B: LR");
+  });
+
+  it("gives a pie's larger legend words their own lines, around the same middle", () => {
+    const line = (y: number) => `<g class="legend" transform="translate(216,${y})"><text>a</text></g>`;
+    expect(spacePieLegend([-44, -22, 0, 22].map(line).join(""))).toBe([-80, -40, 0, 40].map(line).join(""));
+    // a long legend never grows past the pie
+    const many = spacePieLegend(Array.from({ length: 16 }, (_, at) => line(at * 22 - 176)).join(""));
+    expect(many).toContain("translate(216,-215)");
+    expect(spacePieLegend("<svg></svg>")).toBe("<svg></svg>");
   });
 
   it("lets a tall diagram be tall rather than too small to read, but never wider than its column", () => {

@@ -571,6 +571,9 @@ export const ATTACHMENT_FIRST_SET = 4;
 const TILE_RATIO = 4 / 3;
 const ROW_HEIGHT_PX = 96;
 const ROW_GAP_PX = 8;
+/** One slot of that row; smaller corners on a phone, where a tall picture is
+ * narrow and round ones would draw it as a pill. */
+const EVEN_SLOT = "h-auto w-full rounded-lg sm:rounded-2xl";
 
 /** Columns as wide as their pictures: one height for the whole row, narrowing
  * with the bubble, never taller than the usual thumbnail. */
@@ -699,7 +702,7 @@ export function AttachmentGallery({ images = [], files = [], message, delivery, 
     // picture shows whole with no band around it (#10174, #8108).
     const shapes = thumbs.map((item) => ratios[item.key]);
     const evenRow = moreTile && shapes.every((shape) => shape !== undefined) ? evenRowStyle([...shapes, TILE_RATIO]) : undefined;
-    const slot = evenRow ? "h-auto w-full" : moreTile ? "h-24 w-full" : "h-24 w-auto max-w-full";
+    const slot = evenRow ? EVEN_SLOT : moreTile ? "h-24 w-full" : "h-24 w-auto max-w-full";
     return (
       <section aria-label={label} className={cn("mt-2.5 flex max-w-full flex-col gap-2 text-start whitespace-normal", align === "end" ? "items-end" : "items-start", className)}>
         {thumbs.length > 0 && (
@@ -718,11 +721,11 @@ export function AttachmentGallery({ images = [], files = [], message, delivery, 
                     onClick={() => setSelected(item.image)}
                   />
                 ) : (
-                  <AttachmentThumbnail key={item.image.src} image={item.image} eager={eager && firstSet.has(item.key)} onRatio={(ratio) => setRatios((known) => (known[item.key] === ratio ? known : { ...known, [item.key]: ratio }))} onPreview={() => setSelected(item.image)} className={cn(slot, "rounded-2xl border-0")} />
+                  <AttachmentThumbnail key={item.image.src} image={item.image} eager={eager && firstSet.has(item.key)} onRatio={(ratio) => setRatios((known) => (known[item.key] === ratio ? known : { ...known, [item.key]: ratio }))} onPreview={() => setSelected(item.image)} className={cn("rounded-2xl border-0", slot)} />
                 )}
               </div>
             ))}
-            {moreTile && <MoreTile count={hidden} onClick={showMore} className={evenRow ? "h-auto w-full" : "h-24 w-full"} />}
+            {moreTile && <MoreTile count={hidden} onClick={showMore} className={evenRow ? EVEN_SLOT : "h-24 w-full"} />}
           </div>
         )}
         {videos.length > 0 && message && (

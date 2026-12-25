@@ -888,7 +888,7 @@ export function OrderTrackingView({ tracking }: { tracking: OrderTracking }) {
         <span className={cn("min-w-0 flex-1 break-words", problem && "text-warning")}>{t(STEP_KEY[tracking.step])}</span>
         {tracking.eta && tracking.step !== "delivered" && <span className="shrink-0 text-ink-secondary">{t("outbound.tracking.eta", { date: formatDay(tracking.eta) })}</span>}
       </div>
-      <ol className="grid grid-cols-4 gap-1" aria-label={t("outbound.tracking.progress")}>
+      <ol className="grid grid-cols-[repeat(4,minmax(min-content,1fr))] gap-x-1.5" aria-label={t("outbound.tracking.progress")}>
         {ORDER_STEPPER.map((step, index) => {
           const reached = !problem && index <= at;
           return (

@@ -74,6 +74,24 @@ function hexRgb(hex: string): Rgb {
 const TYPES = ["flowchart", "sequence", "gantt", "class", "state", "er", "journey", "pie", "mindmap", "timeline", "gitGraph",
   "quadrantChart", "requirement", "sankey", "xyChart", "block", "packet", "architecture", "c4"] as const;
 
+/** A pie is 450 units tall whatever its words: this many read at 11 px or more in a phone's column. */
+const PIE_TEXT = 32;
+/** The step between two legend lines, which Mermaid fixes for words of 17. */
+const PIE_LEGEND_STEP = 22;
+
+/** A narrow pie's legend with room for its larger words, around the same
+ * middle. A long legend takes the pie's height and no more. */
+export function spacePieLegend(svg: string): string {
+  const line = /(<g\b[^>]*\bclass="legend"[^>]*\btransform="translate\([^,)]+,\s*)(-?[\d.]+)(\)")/g;
+  const count = svg.match(line)?.length ?? 0;
+  if (count < 2) return svg;
+  const step = Math.max(PIE_LEGEND_STEP, Math.min(PIE_TEXT * 1.25, 430 / count));
+  return svg.replace(line, (_whole, before: string, _y: string, after: string, at: number) => {
+    const index = svg.slice(0, at).match(line)?.length ?? 0;
+    return `${before}${Math.round((index - count / 2) * step)}${after}`;
+  });
+}
+
 /** Every diagram type scales to its container (useMaxWidth); the inline frame
  * then sets the exact size (inlineDiagramSize) so nothing overflows the column.
  * `narrow` closes up what a phone has no room for. */
@@ -81,7 +99,7 @@ export function mermaidConfig(scheme: "dark" | "light", fontSize: number, colors
   const fit: Partial<Record<(typeof TYPES)[number], Record<string, unknown>>> = {};
   for (const type of TYPES) fit[type] = { useMaxWidth: true };
   if (narrow) {
-    fit.sequence = { ...fit.sequence, width: 88, actorMargin: 10, diagramMarginX: 4, boxMargin: 6, messageMargin: 30, wrap: true };
+    fit.sequence = { ...fit.sequence, width: 88, actorMargin: 10, diagramMarginX: 4, boxMargin: 6, messageMargin: 30, wrap: true, wrapPadding: 4 };
     fit.flowchart = { ...fit.flowchart, nodeSpacing: 24, rankSpacing: 34, diagramPadding: 4 };
   }
   const themed = Object.keys(colors).length > 0;
@@ -92,8 +110,9 @@ export function mermaidConfig(scheme: "dark" | "light", fontSize: number, colors
     theme: themed ? "base" as const : scheme === "light" ? "default" as const : "dark" as const,
     fontFamily: MERMAID_FONT,
     // a sequence diagram's boxes carry a shadow no variable turns off
-    ...(themed ? { themeCSS: "[filter] { filter: none; }" } : {}),
-    themeVariables: { ...colors, ...(narrow ? { pieLegendTextSize: "28px", pieSectionTextSize: "28px", pieTitleTextSize: "30px" } : {}), fontSize: `${fontSize}px` },
+    // and, side by side on a phone, a message's words cross a lifeline: they stay on their own ground
+    ...(themed ? { themeCSS: `[filter] { filter: none; }${narrow ? ` .messageText { paint-order: stroke; stroke: ${colors.background}; stroke-width: 5px; stroke-linejoin: round; }` : ""}` } : {}),
+    themeVariables: { ...colors, ...(narrow ? { pieLegendTextSize: `${PIE_TEXT}px`, pieSectionTextSize: `${PIE_TEXT}px`, pieTitleTextSize: `${PIE_TEXT}px` } : {}), fontSize: `${fontSize}px` },
     ...fit,
   };
 }

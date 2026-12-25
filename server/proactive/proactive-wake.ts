@@ -59,6 +59,7 @@ import { directWakeVerdict, type DirectTriggers } from "../../shared/direct-trig
 import { PROACTIVE_EVENT_FENCE, PROACTIVE_EVENT_PREAMBLE, PROACTIVE_WAKE_LEAD } from "../../shared/proactive-wake-marker.ts";
 
 import type { ProactiveEvent, ProactiveReplayRef, ProactiveSource } from "./proactive-event.ts";
+export { proposalCardWords } from "./proposal-card-words.ts";
 
 export type { PeerNoticeFacts, ProactiveEvent, ProactiveReplayRef, ProactiveSource, WatchWakeFacts } from "./proactive-event.ts";
 
@@ -935,37 +936,20 @@ export class ProactiveProposals {
     return this.items.filter((item) => !item.answered);
   }
 
+  /** Account deletion: the choice cards that name this person. */
+  forgetPerson(person: string): void {
+    const who = person.trim().toLowerCase();
+    const kept = this.items.filter((item) => item.choice?.person.trim().toLowerCase() !== who);
+    if (kept.length === this.items.length) return;
+    this.items = kept;
+    this.save();
+  }
+
   forgetBot(botId: string): void {
     const before = this.items.length;
     this.items = this.items.filter((item) => item.botId !== botId);
     if (this.items.length !== before) this.save();
   }
-}
-
-/** The proposal card's words, in the person's language (fr or en). */
-export function proposalCardWords(botName: string, events: readonly ProactiveEvent[], more: number, language?: string): {
-  title: string;
-  subtitle: string;
-  accept: string;
-  decline: string;
-} {
-  const fr = (language ?? "").toLowerCase().startsWith("fr");
-  const lines = [...new Set(events.map((event) => (event.summary ?? event.label).replace(/\s+/g, " ").trim().slice(0, 160)))];
-  const rest = Math.max(0, lines.length - 5) + more;
-  const labels = [...lines.slice(0, 5), ...(rest > 0 ? [fr ? `et ${rest} autres` : `and ${rest} more`] : [])].join("; ");
-  return fr
-    ? {
-      title: `${botName} propose de s'en occuper`,
-      subtitle: `${labels}. Je m'en occupe ?`,
-      accept: "Oui, occupe-t'en",
-      decline: "Non merci",
-    }
-    : {
-      title: `${botName} offers to handle this`,
-      subtitle: `${labels}. Shall I handle it?`,
-      accept: "Yes, handle it",
-      decline: "No thanks",
-    };
 }
 
 /** #4621 review: a proactive run's end other than completed or a counted
@@ -1054,6 +1038,17 @@ export class ProactivePendingFile {
       if (next.some((kept) => kept.ref.kind === "sealed" && kept.ref.id === sealedId)) continue;
       this.forgetSealed(sealedId);
     }
+  }
+
+  /** A bot deleted with its owner's account: its waiting events, sealed ones
+   * included. */
+  forgetBot(botId: string): void {
+    const rows = [...(this.items[botId] ?? []), ...(this.carried[botId] ?? [])];
+    if (!rows.length) return;
+    delete this.items[botId];
+    delete this.carried[botId];
+    this.save();
+    for (const row of rows) if (row.ref.kind === "sealed") this.forgetSealed(row.ref.id);
   }
 
   /** Pending rows, then forgotten from this file. Running rows stay, and

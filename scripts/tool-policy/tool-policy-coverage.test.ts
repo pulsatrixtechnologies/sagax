@@ -186,6 +186,10 @@ it("keeps a routine's \"always\" answers with its person, no admin", () => {
 it("classifies device sessions as personal and leaves them disabled by default for tools", () => {
   expect(policyFor("GET", "/api/me/sessions")).toMatchObject({ matched: true, tier: "read", defaultEnabled: false });
   expect(policyFor("DELETE", "/api/me/sessions/s-1")).toMatchObject({ matched: true, tier: "write", defaultEnabled: false, destructive: true });
+  // #9826: authorizing an application opens one. The session allowlist is the
+  // gate, not a second route, so it does not add a tool row.
+  expect(inventory.some((route) => route.file === "server/auth/client-session-routes.ts")).toBe(false);
+  expect(policyFor("POST", "/api/me/applications")).toMatchObject({ matched: true, tier: "write", defaultEnabled: false });
 });
 
 // 2026-11-03 (audit N-2): the generator still imported ./tool-policy-types.ts

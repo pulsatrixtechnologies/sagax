@@ -303,6 +303,12 @@ describe("export-transcript", () => {
     expect(revoke).toHaveBeenCalledWith("blob:local-transcript");
   });
 
+  it("names the application that wrote a line, never the person (#9826)", () => {
+    const line = { id: "m1", role: "user", kind: "text", at: fixedDate.getTime(), text: "Send the report" };
+    const exported = formatTranscriptMarkdown({ title: "Nimbus", messages: [{ ...line, application: "Osprey Desk" }, { ...line, id: "m2" }] as never, exportedAt: fixedDate });
+    expect(exported.match(/### \*\*.+?\*\*/g)).toEqual(["### **Osprey Desk**", "### **User**"]);
+  });
+
   it("formats dates and times consistently", () => {
     const formattedDate = formatExportDate(fixedDate);
     expect(typeof formattedDate).toBe("string");

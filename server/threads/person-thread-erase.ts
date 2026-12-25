@@ -20,6 +20,7 @@
 import { existsSync, lstatSync, realpathSync, rmSync } from "node:fs";
 import { join, resolve, sep } from "node:path";
 
+import { removeArchiveUpload } from "../attachments/attachment-archives.ts";
 import { modelImageCopyPath } from "../models/model-image.ts";
 import { officeKind, officeMediaFolder } from "../media/office-media.ts";
 
@@ -114,6 +115,8 @@ export function erasePersonThreadFiles(plan: PersonThreadErasurePlan, attachment
   for (const folder of plan.folders) remove(folder, "a thread folder", true);
   for (const dir of plan.toolResults) remove(dir, "a thread's tool results", true);
   for (const name of plan.attachments) {
+    // an archive's listing and what was extracted from it (attachment-archives.ts)
+    try { removeArchiveUpload(join(attachmentsDir, name)); } catch { warn("account deletion: an archive's listing was not removed"); }
     remove(join(attachmentsDir, name), "a stored file", false);
     // the pictures read out of an Office document (server/media/office-media.ts)
     if (officeKind(name) && existsSync(officeMediaFolder(attachmentsDir, name))) remove(officeMediaFolder(attachmentsDir, name), "a stored file's pictures", true);

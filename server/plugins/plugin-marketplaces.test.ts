@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -185,6 +185,12 @@ describe("the installation's marketplaces", () => {
     await expect(markets.prepare("demo-harbor", "notes", "person-1", viewer)).rejects.toMatchObject({ code: "marketplace_not_allowed" });
     // fetched again, it stays the person's own
     await expect(markets.refresh("demo-harbor", "person-1", { viewer })).resolves.toMatchObject({ visibility: "private" });
+    // their account deleted: it goes, with its copy; another person's deletion leaves it
+    await markets.forgetPerson("person-2");
+    expect(markets.record("demo-harbor")).toBeDefined();
+    await markets.forgetPerson("person-1");
+    expect(markets.record("demo-harbor")).toBeUndefined();
+    expect(existsSync(markets.repoPath("demo-harbor"))).toBe(false);
   });
 });
 

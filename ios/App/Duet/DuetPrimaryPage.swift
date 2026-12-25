@@ -267,7 +267,8 @@ struct DuetPrimaryPage: View {
                     .font(palette.duetFont(15)).lineSpacing(1.5)
                     .foregroundStyle(palette.textSecondary.color)
                     .multilineTextAlignment(.center)
-                    .lineLimit(2, reservesSpace: true)
+                    // large words take a third line where the screen has room for it
+                    .lineLimit(palette.textScale > 1.2 && UIScreen.main.bounds.height > 800 ? 3 : 2, reservesSpace: true)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: 300)
             }

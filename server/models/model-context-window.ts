@@ -5,10 +5,10 @@
 export function modelContextWindow(model: string | undefined): number | undefined {
   if (!model) return undefined;
   const id = model.toLowerCase();
-  // Opus and Sonnet 5.5 and 5.6, and Fable 5.2, are 1M without a `[1m]` suffix. Only the
+  // Opus and Sonnet 5.5 and 5.6, Haiku 5.5 and Fable 5.2 are 1M without a `[1m]` suffix. Only the
   // exact slug, or that slug after a slash or a provider dot. A longer suffix such
   // as `claude-sonnet-5-5-local` stays on the generic Claude rule, as does `host::`.
-  if (/(?:^|[/.])claude-(?:(?:opus|sonnet)-5[-.][56]|fable-5[-.]2)$/.test(id)) return 1_000_000;
+  if (/(?:^|[/.])claude-(?:(?:opus|sonnet)-5[-.][56]|haiku-5[-.]5|fable-5[-.]2)$/.test(id)) return 1_000_000;
   if (/claude/.test(id) || /^(opus|sonnet|haiku|fable)\b/.test(id)) return /\[1m\]|-1m\b|1m-context/.test(id) ? 1_000_000 : 200_000;
   if (/^(gpt-5|o[34]\b|codex)/.test(id)) return 272_000;
   if (id.startsWith("gpt-4.1")) return 1_000_000;

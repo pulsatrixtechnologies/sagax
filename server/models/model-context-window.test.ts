@@ -29,6 +29,11 @@ describe("model context window fallback", () => {
         expect(modelContextWindow(id), id).toBe(200_000);
       }
     }
+    for (const id of ["claude-haiku-5-5", "claude-haiku-5.5", "openrouter/anthropic/claude-haiku-5.5", "anthropic.claude-haiku-5-5"]) {
+      expect(modelContextWindow(id), id).toBe(1_000_000);
+    }
+    expect(modelContextWindow("claude-haiku-4-5")).toBe(200_000);
+    expect(modelContextWindow("claude-haiku-5-5-local")).toBe(200_000);
     expect(modelContextWindow("claude-fable-5-2")).toBe(1_000_000);
     expect(modelContextWindow("claude-fable-5.2")).toBe(1_000_000);
     expect(modelContextWindow("openrouter/anthropic/claude-fable-5.2")).toBe(1_000_000);

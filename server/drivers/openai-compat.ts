@@ -456,7 +456,8 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
           const id = typeof row.id === "string" ? row.id : "";
           if (!id || seen.has(id)) continue;
           seen.add(id);
-          const sees = announcedImageInput(row);
+          // some servers list the input kinds on the row itself, outside `architecture`
+          const sees = announcedImageInput(row) ?? announcedImageInput({ architecture: row });
           if (sees !== undefined) listedImageInputs.set(id, sees);
           const published = publishedContextWindow(row);
           const efforts = readsAnnouncedEfforts ? (localNetwork ? localModelEffort(row) : announcedModelEffortFacts(row)) : {};
@@ -464,6 +465,8 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
           options.push(withEffort({
             id,
             label: typeof row.name === "string" && row.name.trim() ? row.name : id,
+            // #10557: a listed text-only model is never offered nor kept as the photo model
+            ...(sees === false ? { images: false } : {}),
             // The endpoint's own window wins over the hardcoded table.
             ...(published ? { contextWindow: published } : {}),
             ...(announcedEfforts.has(id) ? { effortLevels: [...efforts.effortLevels!], ...(efforts.defaultEffort ? { defaultEffort: efforts.defaultEffort } : {}) } : {}),

@@ -2,6 +2,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { modelReadsPictures } from "../../shared/picture-read.ts";
+import { checkedPhotoModel } from "../bots/photo-model.ts";
 import { recordEvents } from "../testing/events.ts";
 import { OpenAICompatDriver } from "./openai-compat.ts";
 
@@ -52,6 +54,36 @@ describe("OpenAI-compatible image input", () => {
     } finally {
       await instance.dispose();
       rmSync(directory, { recursive: true, force: true });
+    }
+  });
+
+  // #10557: the row carries the fact, so the photo menu and the saved photo model see it
+  it("marks a listed text-only model as one that reads no pictures", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ data: [
+      { id: "words/alpha", architecture: { input_modalities: ["text"] } },
+      { id: "words/flat", input_modalities: ["text"] },
+      { id: "sight/beta", architecture: { input_modalities: ["text", "image"] } },
+      { id: "quiet/gamma" },
+    ] })));
+    const instance = await OpenAICompatDriver.create({
+      instanceId: "compat-text-only", displayName: "Router", enabled: true,
+      config: OpenAICompatDriver.decodeConfig({ url: "https://models.example.test/v1", apiKeyEnv: "TEST_KEY", model: "sight/beta" }),
+      environment: { TEST_KEY: "placeholder" },
+    });
+    try {
+      await instance.refreshModels?.();
+      const engine = { instanceId: instance.instanceId, images: true, models: instance.models };
+      const check = (model: string) => checkedPhotoModel({ instanceId: engine.instanceId, model }, {
+        checked: () => ({ ok: true, selection: { instanceId: engine.instanceId, model } }),
+        engine: () => engine,
+      });
+      for (const model of ["words/alpha", "words/flat"]) {
+        expect(check(model), model).toMatchObject({ ok: false, status: 400 });
+        expect(modelReadsPictures(instance.models.options.find((option) => option.id === model)), model).toBe(false);
+      }
+      for (const model of ["sight/beta", "quiet/gamma"]) expect(check(model), model).toMatchObject({ ok: true });
+    } finally {
+      await instance.dispose();
     }
   });
 });

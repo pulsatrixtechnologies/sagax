@@ -17,7 +17,7 @@ describe("conversation branch write durability", () => {
 
   it("keeps the old branch when the forked message write is refused", () => {
     const store = new Store(selection);
-    const bot = store.createBot({ name: "Durability", seedMessages: false });
+    const bot = store.createBot({ name: "Durability" }, { seedMessages: false });
     const original = store.appendMessage(bot.threadId, { role: "user", kind: "text", text: "First request" });
     const answer = store.appendMessage(bot.threadId, { role: "bot", kind: "text", text: "First answer" });
     const before = structuredClone(store.messagesFor(bot.threadId));
@@ -47,7 +47,7 @@ describe("conversation branch write durability", () => {
 
   it("keeps the selected branch when its leaf update fails", () => {
     const store = new Store(selection);
-    const bot = store.createBot({ name: "Leaf durability", seedMessages: false });
+    const bot = store.createBot({ name: "Leaf durability" }, { seedMessages: false });
     const original = store.appendMessage(bot.threadId, { role: "user", kind: "text", text: "First request" });
     store.appendMessage(bot.threadId, { role: "bot", kind: "text", text: "First answer" });
     const fork = store.branchMessage(bot.threadId, original.id, "Edited request");

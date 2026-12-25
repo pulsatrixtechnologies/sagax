@@ -876,6 +876,9 @@ button.vpc-live {
 .vpc-controls:has(.ui-movable) {
   flex-wrap: wrap;
 }
+.vpc-stage:has(.vpc-controls .ui-movable) .vpc-play {
+  display: none;
+}
 
 /* A finger's target. */
 @media (hover: none), (pointer: coarse) {
@@ -905,6 +908,14 @@ button.vpc-live {
     content: "";
     position: absolute;
     inset: -32px 0 -8px;
+  }
+  .vpc-live[data-behind="true"] {
+    position: relative;
+  }
+  .vpc-live[data-behind="true"]::before {
+    content: "";
+    position: absolute;
+    inset: -8px 0;
   }
   /* five targets fill the bar of the smallest card */
   @container (max-width: 300px) {
@@ -944,6 +955,9 @@ button.vpc-live {
   }
   .vpc-card .vpc-stage {
     min-height: 200px;
+  }
+  .vpc-card .vpc-stage:has(.vpc-controls .ui-movable) {
+    min-height: 260px;
   }
   .vpc-card .vpc-play {
     width: 56px;

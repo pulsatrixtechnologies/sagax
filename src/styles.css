@@ -7181,6 +7181,9 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   .rich-table th button {
     min-width: 44px;
     min-height: 44px;
+  }
+  /* a column's title stays over its values: only the tools are centred */
+  [data-block-tools] button {
     justify-content: center;
   }
 }

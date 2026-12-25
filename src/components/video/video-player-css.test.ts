@@ -26,3 +26,14 @@ it("gives a finger 44px on the player and beside a message (#10177)", () => {
   expect(touch).toMatch(/\.vpc-chip,[^{]*\{\s*min-height: 44px;/);
   expect(HOVER_ACTION_BUTTON).toContain("touch:size-11");
 });
+
+it("keeps a column's title over its values on a touch screen (#10177)", () => {
+  const page = readFileSync(new URL("../../styles.css", import.meta.url), "utf8");
+  const rules = [...page.matchAll(/([^{}]*\.rich-table th button[^{}]*)\{([^{}]*)\}/g)];
+  expect(rules.length).toBeGreaterThan(0);
+  for (const [, , body] of rules) expect(body).not.toContain("justify-content");
+});
+
+it("leaves every tool of the bar in reach while customizing (#10177)", () => {
+  expect(rule(".vpc-stage:has(.vpc-controls .ui-movable) .vpc-play")).toContain("display: none");
+});

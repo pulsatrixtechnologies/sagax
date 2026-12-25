@@ -191,16 +191,20 @@ function phoneLineConversation(botId: string, person: string): string | null {
 /** #4241: a message left at the line's public reception, one turn of the
  * line's bot in its owner's conversation (server/bots/public-reception.ts).
  * Its card takes the keyed form of a turn the person did not start (#4238,
- * the ask_choice route below), recorded in the same ledger. */
+ * the ask_choice route below), recorded in the same ledger. The caller is
+ * anyone: the turn is confined like an email's (D-20261222-003), from its row
+ * to the answer to its card, until the person writes there themselves
+ * (server/index-leaves/botmailConfined.ts). */
 const publicReception = new PublicReceptionTurns({
   conversation: phoneLineConversation,
-  append: (threadId, row) => host().store.appendMessage(threadId, { role: "bot", kind: "text", text: row.text, via: "call", ...(row.callerData ? { callerData: true } : {}) })?.id ?? null,
+  // the caller's words: a button pressed under them answers a confined turn's row
+  append: (threadId, row) => host().store.appendMessage(threadId, { role: "bot", kind: "text", text: row.text, via: "call", confinedTurn: true, ...(row.callerData ? { callerData: true } : {}) })?.id ?? null,
   remove: (threadId, messageId) => { host().store.removeMessage(threadId, messageId); },
   busy: host().threadBusy,
   start: async ({ botId, threadId, person, prompt, settled }) => {
     let refused = false;
     await host().startTurn(botId, prompt, {
-      threadId, cardContinuation: true, provenance: "unproven", speaker: { origin: "person", principalId: person },
+      threadId, cardContinuation: true, provenance: "unproven", ...host().botmailConfined.setOff({ confined: true }, threadId), speaker: { origin: "person", principalId: person },
       onDispatchError: () => { refused = true; },
       onTurnSettled: settled,
     });
@@ -210,6 +214,8 @@ const publicReception = new PublicReceptionTurns({
   raise: ({ botId, threadId, person, card }) => {
     const bot = host().store.bot(botId);
     if (!bot) return false;
+    // no turn drew it (it could not start, or the conversation stayed busy): the answer is confined all the same
+    host().botmailConfined.setOff({ confined: true }, threadId);
     return host().createAgentCard({
       store: host().store, bot, threadId, input: card,
       approvalLevel: host().sourceApprovalMode(bot.id, threadId),

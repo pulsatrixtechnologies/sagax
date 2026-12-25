@@ -124,12 +124,25 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
 - Confined runs (S2): a run woken by a `botmail` trigger is confined like a
   guest's turn (`botmailConfined` in server/index.ts, `botmailRunConfined`
   in server/mail/bot-inbound-mail.ts): no shell or WebFetch (`guestConfined`,
-  Claude `--restricted`), Ask whatever the bot's level (no Full, no Auto),
-  no rule the owner saved and no kept card answers for it, no self-apply.
+  Claude `--restricted`), no rule the owner saved and no kept card answers
+  for it, no self-apply. Its level is Ask below Full access; at Full access
+  the bot's level stays Full for what this server decides itself (#4226,
+  `server/approvals/turn-level.ts`), while each request of the engine is
+  still answered as Ask (`server/runtime-events/request-opened.ts`) and
+  Claude Code, which has no confined mode but Ask, runs the turn in Ask
+  (`server/drivers/claude/turn-prepare-args.ts`).
   An engine that cannot run confined refuses the run. The trigger's owner
   may opt in with `source.allowFullTools` (off by default, a switch with a
   warning in the trigger editor). A webhook run whose trigger is gone is
   confined (fail closed).
+- A message left at a phone line's public reception (a caller who is on no
+  list, `server/bots/public-reception.ts`) is confined the same way
+  (D-20261222-003): the turn that tells the person about it
+  (`setOff({ confined: true })` in `server/mail/inbound-area.ts`), the row
+  that holds the caller's words, the card, drawn by the bot or by the server
+  when no turn could start, and the turn that answers that card. The
+  person's own words there open an ordinary turn again. On a real server:
+  `server/bots/public-reception.e2e.test.ts`.
 - Confinement is the conversation's (`server/index-leaves/botmailConfined.ts`,
   the one place the rule is written): a conversation is confined while a
   confined run is at work or waiting on it, or while a card written or

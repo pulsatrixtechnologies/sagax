@@ -34,6 +34,7 @@
 import type { PluginActionDeclaration } from "../../shared/plugin-action.ts";
 import { existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { copyPlain, copyPlainSync } from "./plugin-plain-copy.ts";
+import { forgetPersonMarketplaces } from "./forget-person-marketplaces.ts";
 import { join } from "node:path";
 import { z } from "zod";
 
@@ -803,6 +804,8 @@ export class PluginMarketplaces {
       if (official) this.dismissOfficial(official.id);
     });
   }
+
+  forgetPerson(principalId: string): Promise<void> { return this.serial(async () => { const state = this.read(); if (forgetPersonMarketplaces(state, principalId, (name) => this.options.inUse?.(name) ?? [], (name) => this.repoDir(name))) this.write(state); }); }
 
   private get dismissedFile(): string {
     return join(this.root, "official-dismissed.json");

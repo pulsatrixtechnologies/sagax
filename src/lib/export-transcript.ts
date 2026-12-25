@@ -89,7 +89,7 @@ export function formatTranscriptMarkdown(options: ExportTranscriptOptions): stri
 
   for (const message of messages) {
     const isUser = message.role === "user";
-    const author = byRole(message, { user: () => "User", bot: () => message.from?.name || botName || "Assistant", outside: () => lineAuthorName(message)! });
+    const author = byRole(message, { user: () => message.application ?? "User", bot: () => message.from?.name || botName || "Assistant", outside: () => lineAuthorName(message)! });
     const time = formatMessageTime(message.at);
 
     const messageLines: string[] = [];

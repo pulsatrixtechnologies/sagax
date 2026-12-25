@@ -180,7 +180,7 @@ export function createAgentPendingApproval(getHost: () => Host): any {
  *   the turn waits on someone else, it is still running for this caller.
  * - engineBusy: the conversation still runs (engine, queue, teammates). */
 export function createAgentPendingForCaller(getHost: () => Host): any {
-  return function agentPendingForCaller(caller: { kind: string; id: string }, agentId: string, threadId: string, since?: number, anchorId?: string) {
+  return function agentPendingForCaller(caller: { kind: string; id: string; via?: string }, agentId: string, threadId: string, since?: number, anchorId?: string) {
     const host = getHost();
     const { open, reviewing } = host.agentPendingApproval(agentId, threadId, {
       ...(typeof since === "number" ? { since } : {}),
@@ -189,7 +189,8 @@ export function createAgentPendingForCaller(getHost: () => Host): any {
     const callerId = String(caller?.id ?? "").trim().toLowerCase();
     const mine = (row: PendingApprovalRow) => {
       if (row.threadId === threadId) return true;
-      if (caller?.kind !== "person" || !callerId) return false;
+      // #9826: an application stays in the conversation it asked for
+      if (caller?.kind !== "person" || caller.via === "application" || !callerId) return false;
       const bot = host.botForApproval(row.threadId, row.message);
       if (!bot || host.cardAnswererId(bot, row.threadId, row.card) !== callerId) return false;
       return host.botThreadReadable ? Boolean(host.botThreadReadable(bot, row.threadId, callerId, "thread.post")) : true;

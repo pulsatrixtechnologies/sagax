@@ -1,3 +1,4 @@
+import { writtenOf } from "../messages/written-by.ts";
 import { botLimitRefusal } from "../bots/workspace-bot-limit.ts";
 import { newId, type ModelSelection } from "../contracts.ts";
 import { botMascotBody } from "../../shared/mascot-bodies.ts";
@@ -142,6 +143,8 @@ export function createTeamBackup(store: Store, routines: Routine[], name: string
         // on a single-person server, a room line saved without an author is the owner's
         sender: isOutsideLine(message) ? { name: lineAuthorName(message)! }
           : message.sender ?? (room && soleAuthor && message.role === "user" ? { name: soleAuthor } : undefined),
+        // a line that is not the person's stays so in the copy (#9826)
+        ...(message.unproven ? writtenOf(message) : {}),
       })),
     }));
   };
@@ -276,6 +279,7 @@ export function importTeamBackup(store: Store, routines: RoutineManager, input: 
       ...(isOutsideLine(message) ? { sender: { name: lineAuthorName(message)! } }
         : message.sender ? { sender: message.sender } : room && message.role === "user" ? { sender: { name: RESTORED_AUTHOR_UNKNOWN } } : {}),
       peerPost: message.peerPost,
+      ...(message.unproven ? writtenOf(message) : {}),
     }));
     store.importTranscript(threadId, messages, task.activeLeafId ? ids.get(task.activeLeafId)! : null);
   };

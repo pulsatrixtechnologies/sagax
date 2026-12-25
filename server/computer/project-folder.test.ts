@@ -20,15 +20,16 @@ const saved = (person: string, botId: string, suffix = "") => {
 /** A server where the erased person owns no bot and no thread. */
 function host() {
   const quiet: any = new Proxy(function () {}, { get: (_, key) => key === "then" ? undefined : quiet, apply: () => undefined });
-  const known: Record<string, unknown> = { store: { bots: [], tasks: () => [] }, sessions: { list: () => [] }, principals: { byId: () => undefined, erase: () => {} }, userSandbox: undefined };
-  return new Proxy(known, { get: (target, key) => (key as string) in target ? target[key as string] : quiet });
+  const over = (known: Record<string, unknown>): any => new Proxy(known, { get: (target, key) => (key as string) in target ? target[key as string] : quiet });
+  const stores = over({ dataDir: DATA_DIR, templateLinks: { list: () => [] } });
+  return over({ store: { bots: [], tasks: () => [] }, sessions: { list: () => [] }, principals: { byId: () => undefined, erase: () => {}, eraseMergedInto: () => {} }, userSandbox: undefined, personStores: () => stores, personalBrowserProfileIds: () => [], personToolServers: () => [] });
 }
 
 describe("saved project folder copies", () => {
   it("are erased with the person's account, on every bot, their set-aside ones too", async () => {
-    const theirs = [saved("ada@acme.test", "shared-bot"), saved("ada@acme.test", "shared-bot", "-1700000000000"), saved("ada@acme.test", "other-bot")];
-    const kept = saved("grace@acme.test", "shared-bot");
-    await createErasePersonDataNow(host)("Ada@acme.test ");
+    const theirs = [saved("p-ada", "shared-bot"), saved("p-ada", "shared-bot", "-1700000000000"), saved("p-ada", "other-bot")];
+    const kept = saved("p-grace", "shared-bot");
+    await createErasePersonDataNow(host)("P-Ada ");
     expect(theirs.filter((dir) => existsSync(dir))).toEqual([]);
     expect(existsSync(kept)).toBe(true);
   });

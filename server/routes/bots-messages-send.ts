@@ -633,10 +633,11 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
     if (!store.taskByThread(bot.id, threadId)) {
       return json(res, 409, { error: "the bot switched tasks before it could receive the message" });
     }
-    // A line whose sender nothing proves (a text, a call known by the number it shows, or what a bot writes in the
+    // A line whose sender nothing proves (a text, a call known by the number it shows, an application, or what a bot writes in the
     // person's name on one) is only words: it starts or stops no goal and answers no card. A turn of its own answers it,
     // confined (index-leaves/botmailConfined.ts).
     if (wrote.unproven) {
+      const sentBy = unprovenLine(body);
       try {
         assertWithinBudget(cfg, DATA_DIR);
       } catch (error) {
@@ -644,7 +645,7 @@ async function handleBotMessagePost(deps: BotsMessagesRouteDeps, ctx: RouteConte
       }
       return json(res, 202, await deps.acceptDirectSend({
         botId: bot.id, threadId, text: typed, sendId: parseSendId(body.sendId), sender: messageSender(auth), trigger: usageTriggerFor(auth), speaker: speakerFor(auth),
-        via: unprovenLine(body) ?? undefined, personPresent: false, ...wrote,
+        via: sentBy === "application" ? undefined : sentBy ?? undefined, ...(body.aiClient === true ? { aiClient: true } : {}), personPresent: false, ...wrote,
       }));
     }
     // While the thread is on a live call, every send to it is a call turn,

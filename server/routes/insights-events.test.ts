@@ -53,7 +53,7 @@ function harness(dataDir: string, auth: RequestAuth = member) {
 }
 
 const storedRows = (dir: string): Array<Record<string, unknown>> => {
-  const file = join(dir, "events");
+  const file = join(dir, "insights");
   if (!existsSync(file)) return [];
   const month = readdirSync(file).find((name) => /^\d{4}-\d{2}\.jsonl$/.test(name));
   if (!month) return [];
@@ -181,7 +181,7 @@ describe("POST /api/insights/events", () => {
       events: [{ n: "feature.used", d: { name: "settings" } }],
     });
     expect(off.sent?.status).toBe(200);
-    expect(existsSync(join(dir, "events"))).toBe(false);
+    expect(existsSync(join(dir, "insights"))).toBe(false);
     bindProductInsightsEnabled(() => true);
     const on = await call("POST", "/api/insights/events", {
       events: [{ n: "feature.used", d: { name: "settings" } }],
@@ -199,7 +199,7 @@ describe("POST /api/insights/events", () => {
     });
     const token = sessionTokenFor("s-insights-1");
     // the only file is the month file; no session-token store exists beside
-    expect(readdirSync(dir)).toEqual(["events"]);
+    expect(readdirSync(dir)).toEqual(["insights"]);
     expect(existsSync(eventsFileFor(dir, new Date()))).toBe(true);
     // and the token itself appears only as the row's anonymous x
     const text = readFileSync(eventsFileFor(dir, new Date()), "utf8");

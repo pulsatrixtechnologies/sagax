@@ -311,6 +311,28 @@ final class DesktopSettingsEnginesAndPairingTests: XCTestCase {
         XCTAssertNil(EngineSignInLink.allowed("https://www.kimi.com/login"))
     }
 
+    /// #9826: an application is named by its team and actions, never as a device.
+    func testAnApplicationIsNotAPairedDevice() throws {
+        let list = try JSONDecoder().decode(ServerSessionList.self, from: Data("""
+        {"current":"s-1","sessions":[
+          {"id":"s-1","label":"Ada iPad","scopes":["admin","client"],"createdAt":1,"lastSeenAt":2,"expiresAt":3},
+          {"id":"s-2","label":"Nimbus","scopes":["client"],"createdAt":1,"lastSeenAt":2,"expiresAt":3,
+           "application":{"space":{"id":"sec_1","name":"Support"},"actions":["agents.read"]}},
+          {"id":"s-3","label":"Acme","scopes":["admin","client"],"createdAt":1,"lastSeenAt":2,"expiresAt":3,
+           "application":{"space":{"name":"Care"},"actions":["agents.send","agents.later","agents.read"]}}
+        ]}
+        """.utf8))
+        XCTAssertEqual(list.sessions.map(\.id), ["s-1", "s-2", "s-3"])
+        XCTAssertEqual(list.devices.map(\.id), ["s-1"])
+        XCTAssertNil(list.sessions[0].application)
+        XCTAssertTrue(list.sessions[0].fullAccess)
+        XCTAssertEqual(list.sessions[1].application?.space.name, "Support")
+        XCTAssertEqual(list.sessions[1].application?.knownActions, [.read])
+        // an action this version does not know has no words, and never means full access
+        XCTAssertEqual(list.sessions[2].application?.knownActions, [.send, .read])
+        XCTAssertFalse(list.sessions[2].fullAccess)
+    }
+
     func testPairingRequestsAndTimes() throws {
         let full = try client.createPairingCodeRequest(fullAccess: true)
         XCTAssertEqual(full.url?.path, "/api/auth/pairing")

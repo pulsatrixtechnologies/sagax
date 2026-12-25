@@ -73,5 +73,12 @@ blocks the composer. Advanced mode keeps inline rename on the greeting's name.
   take never changes, so the text does not move. While the bot works and
   nothing is typed, the bar's round is the Stop, and the working line shows
   none.
+- What waits wears one calm card (`DuetCards.swift`): an approval says what the
+  bot wants and keeps the request, its expiry and the "Always allow" choices
+  under Details; a question lists its answers without letters and folds into one
+  line once answered. The decisions are `ApprovalDockRules`' and
+  `AskQuestionAnswer`'s, never copied.
+- An empty conversation opens with the bot speaking first (`DuetGreeting`); its
+  lines send themselves as the person's message.
 - Duet's face follows the person's text size (`SkinPalette.textScale`).
 - Tests: `ios/Tests/CompanionCoreTests/DuetLayoutTests.swift`.

@@ -800,6 +800,10 @@ describe("OpenCode catalog discovery from the ACP session", () => {
     expect(openCodeLimitFacts(said, "opencode/deepseek-v4.1-flash-free")).toEqual({ limit: "model" });
     expect(openCodeLimitFacts("GoUsageLimitError: monthly limit", "opencode-go/deepseek")).toEqual({ limit: "engine" });
     expect(openCodeLimitFacts("Monthly usage limit reached for this key")).toEqual({ limit: "engine" });
+    // A provider's own weekly/monthly window (#10556): it holds that model only,
+    // so a fallback on another provider of the same engine stays eligible.
+    expect(openCodeLimitFacts("[1310][Weekly/Monthly Limit Exhausted. Your limit will reset tomorrow]", "demo-plan/glm-5"))
+      .toEqual({ limit: "model" });
   });
 
   it("keeps reasoning variants when the first refresh selects another model", async () => {

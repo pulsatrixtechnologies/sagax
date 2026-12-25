@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 
 import { removeTempDir } from "../../testing/cleanup.ts";
 import {
-  classifyQuiet, DEFAULT_LIMIT_QUIET_MS, describeQuiet, lastSeenPhrase, LogTail, parseQwenLogLine, quietKey,
+  classifyQuiet, DEFAULT_LIMIT_QUIET_MS, describeQuiet, lastSeenPhrase, LIMIT_WORDS, LogTail, parseQwenLogLine, quietKey,
   sampleProcessTree, treePids, usageLimitWait,
 } from "./quiet-status.ts";
 import { qwenDebugLogPath } from "./qwen.ts";
@@ -43,6 +43,16 @@ describe("parseQwenLogLine", () => {
 
   it("ignores everything else", () => {
     expect(parseQwenLogLine("2026-10-02T02:49:41.426Z [DEBUG] Extension manager initialized")).toBeNull();
+  });
+});
+
+describe("LIMIT_WORDS", () => {
+  it("reads a provider's weekly/monthly refusal as a usage limit", () => {
+    // The words a provider's own window refuses with (#10556): without them the
+    // refusal never reaches the limit failover and the engine sits on it.
+    expect(LIMIT_WORDS.test("[1310][Weekly/Monthly Limit Exhausted. Your limit will reset tomorrow]")).toBe(true);
+    expect(LIMIT_WORDS.test("rate limit reached")).toBe(true);
+    expect(LIMIT_WORDS.test("the build passed")).toBe(false);
   });
 });
 

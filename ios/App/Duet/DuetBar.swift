@@ -8,7 +8,9 @@ import SwiftUI
 enum DuetBarMetrics {
     static let field: CGFloat = 51
     static let places: CGFloat = 60
-    static let placesWidth: CGFloat = 302
+    /// 302 pt on a 402 pt phone; a narrower phone keeps the computer's round
+    /// whole beside the places (375 pt: 275).
+    static var placesWidth: CGFloat { min(302, UIScreen.main.bounds.width - 2 * Duet.edge - 8 - places) }
     static let gap: CGFloat = 13
     /// From the screen's bottom edge to the lowest bar.
     static let bottom: CGFloat = 34
@@ -156,7 +158,8 @@ struct DuetPlaces: View, Animatable {
                 }
                 .foregroundStyle(palette.textPrimary.color)
                 .compositingGroup()
-                .offset(x: 41.2 - 28.2 * c)
+                // from the middle of the first place to the middle of the round
+                .offset(x: (M.placesWidth / 6 - 9.17) * (1 - c) + 13 * c)
                 .allowsHitTesting(false)
             }
             .frame(width: M.placesWidth - (M.placesWidth - M.field) * c, height: M.places - (M.places - M.field) * c, alignment: .leading)
@@ -285,6 +288,26 @@ struct DuetBottomFade: View {
             .frame(height: 34)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+    }
+}
+
+/// What Duet watches in a conversation: the tap that brings the end back, the
+/// message bar taking the keyboard, and the keyboard itself (an answer typed
+/// in a card). One clear view beside the scroll (`observeBeside`): none of it
+/// is a level between the window and a row (#5159).
+struct DuetThreadObservers: View {
+    let jump: Int
+    let focused: Bool
+    let toEnd: () -> Void
+    let keepEnd: () -> Void
+    let typing: (Bool) -> Void
+
+    var body: some View {
+        Color.clear
+            .onValueChange(of: jump) { _ in toEnd() }
+            .onValueChange(of: focused) { focused in if focused { keepEnd() } }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing(true) }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing(false) }
     }
 }
 

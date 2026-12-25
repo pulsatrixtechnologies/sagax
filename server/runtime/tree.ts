@@ -6,7 +6,7 @@
 // wait on work it already returned.
 import type { RuntimeStore } from "./store.ts";
 import { terminal, type Assignment, type Owner, type TurnEvidence } from "./types.ts";
-import { INTERRUPTED_OUTWARD, outwardKind, outwardSentence } from "../../shared/restart-words.ts";
+import { INTERRUPTED_OUTWARD, OUTWARD_UNVERIFIED, outwardKind, outwardSentence } from "../../shared/restart-words.ts";
 
 // The restart lines live with the other restart words, so a reader's
 // language can say them (shared/restart-words.ts).
@@ -14,6 +14,29 @@ export { CUT_TWICE, INTERRUPTED_OUTWARD } from "../../shared/restart-words.ts";
 
 const OUTWARD_SHOWN = 4;
 const OUTWARD_LABEL_MAX = 48;
+
+/** What the host's outward port left behind when it threw (#10558). */
+export const OUTWARD_UNREADABLE = "outward: unreadable";
+
+/** The host's follow-up signal (server/index.ts): a newer message already
+ * owns the thread, so a rerun would hand those words to a model again. */
+export function followUpOwnsThread(actions: readonly string[] | undefined): boolean {
+  return (actions ?? []).some((label) => label === "queued follow-up waiting" || label === "queued follow-up dispatched");
+}
+
+/** What a cut node's outward lookup left (#10558): `actions` names what the
+ * turn already did; a `message` means the record could not be read and a
+ * delegated turn (one with a parent) stops for review instead of rerunning
+ * blind, since a rerun could repeat an action. A root keeps its one-rerun
+ * policy. */
+export function outwardInterruption(labels: unknown, parentId: string | undefined): { actions?: string[]; message?: string } {
+  if (labels === OUTWARD_UNREADABLE) {
+    return parentId ? { message: OUTWARD_UNVERIFIED } : {};
+  }
+  if (!Array.isArray(labels)) return {};
+  const actions = labels.filter((label) => typeof label === "string" && label.trim() !== "");
+  return actions.length ? { actions } : {};
+}
 
 /** The outcome detail of a cut turn that acted outward (contract §5):
  * what it already did, and that nothing is done twice. */

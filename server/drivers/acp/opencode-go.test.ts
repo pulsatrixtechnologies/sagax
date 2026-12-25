@@ -342,6 +342,47 @@ describe("OpenCode catalog", () => {
     }
   });
 
+  it("takes a login given in OPENCODE_AUTH_CONTENT, which `auth list` does not show (#10671)", async () => {
+    // Measured on OpenCode 2.6.7: a login held only in that variable answers
+    // an empty list, which says nothing about it.
+    const scratch = mkdtempSync(join(tmpdir(), "omb-opencode-content-"));
+    const cli = join(scratch, "opencode-fixture");
+    writeFileSync(cli, "#!/bin/sh\ncase \"$*\" in\n  'auth list'*) echo '[]' ;;\n  *) exec \"" + FAKE_CLI + "\" --version ;;\nesac\n");
+    chmodSync(cli, 0o755);
+    const driver = createOpenCodeDriver(async () => catalog("opencode-go/minimax-m3"));
+    const instance = await driver.create({
+      instanceId: "opencode-auth-content",
+      displayName: "OpenCode",
+      environment: {
+        HOME: scratch,
+        USERPROFILE: scratch,
+        XDG_DATA_HOME: scratch,
+        OPENCODE_API_KEY: "",
+        OPENCODE_AUTH_CONTENT: JSON.stringify({ openai: { type: "api", key: "content-fixture" } }),
+      },
+      enabled: true,
+      config: { cli, fullAuto: false },
+    });
+    try {
+      expect((await instance.snapshot()).authenticated).toBe(true);
+    } finally {
+      await instance.dispose();
+      await removeTempDir(scratch);
+    }
+  });
+
+  it("keeps the file's answer when the status check never answered and no auth.json exists (#10671)", async () => {
+    // A missing or timed-out CLI is not Codex's "Error checking login status":
+    // a keyring sign-in with no file must not be called missing for it.
+    const scratch = mkdtempSync(join(tmpdir(), "omb-codex-nocli-"));
+    const env = { HOME: scratch, USERPROFILE: scratch, CODEX_HOME: join(scratch, ".codex") };
+    try {
+      expect(await codexLoginCheck(join(scratch, "missing-cli"))(env)).toBe("present");
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
   it("a stale Codex auth.json does not override the CLI's explicit sign-out (#9041)", async () => {
     const scratch = mkdtempSync(join(tmpdir(), "omb-codex-stale-"));
     const codexHome = join(scratch, ".codex");
@@ -371,6 +412,9 @@ describe("OpenCode catalog", () => {
     expect(await openCodeCliReportsLogin({}, "opencode", answer(1, ""))).toBeNull();
     // Any answer that is not a list is not proof either way.
     expect(await openCodeCliReportsLogin({}, "opencode", answer(0, "not json"))).toBeNull();
+    // OpenCode 1.19.6 has no `--format`: it exits 1 with its help on stderr,
+    // so on 1.x the stored files are the answer.
+    expect(await openCodeCliReportsLogin({}, "opencode", answer(1, ""))).toBeNull();
   });
 
   it("falls back to the stored login when the CLI cannot answer", async () => {

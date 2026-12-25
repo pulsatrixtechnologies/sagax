@@ -33,7 +33,7 @@ import { engineStartGate } from "../../engines/engine-start-gate.ts";
 import { execCli, killCliTree, spawnCli } from "../../procs.ts";
 import { reportBackgroundError } from "../../background-error.ts";
 import { openCodePromptUnreachedModel } from "./opencode-unreached.ts";
-import { hasOpenCodeDatabaseLogin, openCodeCliReportsLogin, openCodeDataDirs, openCodeDatabaseLoginFingerprint, usableOpenCodeAuthEntry } from "./opencode-login-store.ts";
+import { hasOpenCodeDatabaseLogin, hasOpenCodeAuthContentLogin, openCodeCliReportsLogin, openCodeDataDirs, openCodeDatabaseLoginFingerprint, usableOpenCodeAuthEntry } from "./opencode-login-store.ts";
 export {
   classifyOpenCodeError,
   classifyOpenCodeGoError,
@@ -947,7 +947,7 @@ const support = (loadCatalog: OpenCodeCatalogLoader): AcpSupport => ({
   // Setup status only. Turns are never gated on it: a missing or rejected
   // key comes back from the prompt itself and is shown with its fix.
   isAuthenticated: async (env, config, instanceId) => {
-    if (env.OPENCODE_API_KEY) return true;
+    if (env.OPENCODE_API_KEY || hasOpenCodeAuthContentLogin(env)) return true;
     const stored = hasStoredOpenCodeAuth(env);
     // Nothing stored: nothing stale to contradict, the old answer stands.
     if (!stored) return canRunOpenCode(env, config.cli, loadCatalog, instanceId);

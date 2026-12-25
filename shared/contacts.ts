@@ -253,6 +253,10 @@ export interface KnownDevices {
   sheets: KnownSheet[];
   /** Every device removed by name, whichever list said so. */
   removed: string[];
+  /** What a device that is no longer in `devices` came in by, the one forgotten
+   * longest first: kept while a device still known came in through it, or was
+   * put out by it, so that a line does not stop there. */
+  lines?: { id: string; from: string }[];
   /** Last time two devices, or a sheet, stood behind the list. */
   confirmedAt: number;
   /** Equals removed each other: no device is accepted until something above

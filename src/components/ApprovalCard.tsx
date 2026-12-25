@@ -25,7 +25,7 @@ import { PROFILE_REQUEST_FIELDS, type ProfileRequestField } from "../../shared/p
 import type { RoutineRequestSchedule } from "../../shared/routine-request";
 import { CardRecordRefs, CardRecordText } from "./CardRecordText";
 import { InlineApproval } from "./InlineApproval";
-import { approvalProposalTitle, maskedCard, toolApprovalView, toolLabel } from "./approval-card-display";
+import { approvalProposalTitle, localizedMasked, maskedCard, toolApprovalView, toolLabel } from "./approval-card-display";
 import { redactSecretsInText } from "../../shared/redact";
 import { pendingApprovals } from "./pending-approvals";
 
@@ -454,11 +454,14 @@ export function ApprovalCard({
     // it (the step's own target is only its program and first argument).
     const granted = card.ruleSaved?.behavior === "allow" || Boolean(card.alwaysAllowed);
     const action = toolLabel(card.mcpTool ?? card.tool, shown.toolInput ?? shown.subtitle, card.toolHints);
+    // #10607: the mask's words follow the app's language, and the command
+    // breaks between words where it can (break-all split mid-word at 390 px)
+    const shownCommand = granted && step.title ? localizedMasked(step.title) : undefined;
     return (
       <StepRow testId="approval-receipt-quiet" data={{ "data-approval-receipt": "quiet" }}
         label={granted ? action.charAt(0).toLocaleUpperCase() + action.slice(1) : step.label}
         target={granted && step.title ? undefined : step.target}
-        below={granted && step.title ? <div data-approval-command="" title={step.title} className="line-clamp-4 w-full min-w-0 break-all font-mono text-[12px] leading-[18px] text-ink-tertiary">{step.title}</div> : undefined}>
+        below={shownCommand ? <div data-approval-command="" title={shownCommand} className="line-clamp-4 w-full min-w-0 break-words font-mono text-[12px] leading-[18px] text-ink-tertiary">{shownCommand}</div> : undefined}>
         {() => (
           <div className="flex flex-col gap-1 text-[12.5px] text-ink-secondary" data-testid="approval-receipt-detail">
             <div className="flex items-center gap-1.5 text-ink">

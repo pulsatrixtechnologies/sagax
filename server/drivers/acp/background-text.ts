@@ -11,6 +11,7 @@ import type { TextGenerationOptions, TextGenerationUsage } from "../../contracts
 import type { killCliTree, spawnCli } from "../../procs.ts";
 import type { AcpSupport } from "./types.ts";
 import { acpRpcError, acpSignInStderr } from "./helpers.ts";
+import { promptUsageTotals } from "./prompt-usage.ts";
 
 export const BACKGROUND_TEXT_TIMEOUT_MS = 120_000;
 /** More than any capture, organize or contradiction answer needs. */
@@ -213,8 +214,24 @@ export function runAcpOneShot(input: AcpOneShotInput): Promise<string> {
       const result = await request("session/prompt", { sessionId, prompt: [{ type: "text", text: input.prompt }] });
       const reported = result?.usage ?? result?._meta ?? {};
       const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined);
-      if (count(reported.inputTokens) !== undefined || count(reported.outputTokens) !== undefined) {
-        usage = { model: model ?? input.defaultModel, input: count(reported.inputTokens), output: count(reported.outputTokens) };
+      const hasInput = count(reported.inputTokens) !== undefined, hasOutput = count(reported.outputTokens) !== undefined;
+      if (hasInput || hasOutput) {
+        // Cache reads ride beside inputTokens on some agents: the whole prompt
+        // is `input`, with `cachedInput` naming its cached part, the same
+        // computation as the chat turn (prompt-usage.ts). A normalized total
+        // that overflowed falls back to the reported counts.
+        const totals = promptUsageTotals({
+          input: count(reported.inputTokens), output: count(reported.outputTokens),
+          cachedRead: count(reported.cachedReadTokens), total: count(reported.totalTokens),
+        });
+        const finite = (value: number | undefined) => (typeof value === "number" && Number.isFinite(value) ? value : undefined);
+        usage = {
+          model: model ?? input.defaultModel,
+          input: hasInput ? finite(totals.input) ?? count(reported.inputTokens) : undefined,
+          output: hasOutput ? finite(totals.output) ?? count(reported.outputTokens) : undefined,
+          ...(hasInput && finite(totals.input) !== undefined && finite(totals.cachedInput) !== undefined
+            ? { cachedInput: totals.cachedInput } : {}),
+        };
       }
       if (result?.stopReason !== "end_turn") throw new Error(`${name} background call stopped: ${String(result?.stopReason ?? "unknown")}`);
       finish();

@@ -612,9 +612,13 @@ struct ChatView: View {
             // or the computer pushed over it keeps the call.
             let chat = current
             // Duet's first screen is never pushed: another conversation over it
-            // hangs up, a panel or the computer does not.
+            // hangs up, and so does leaving Duet or handing the role to another
+            // bot (the first screen is no longer this conversation); a panel or
+            // the computer does not.
             DispatchQueue.main.async {
-                let left = duetHome.map { $0.covered() } ?? !isPresented
+                let left = duetHome.map { home in
+                    DuetRules.leftFirstScreen(covered: home.covered(), worn: Theme.isDuet, primary: DuetGate.shared.primary(session), botId: chat.id)
+                } ?? !isPresented
                 if left, call.isOnCall(chat) { call.end() }
             }
         }

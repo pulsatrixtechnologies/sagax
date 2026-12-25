@@ -39,6 +39,18 @@ final class DuetLayoutTests: XCTestCase {
         XCTAssertEqual(DuetRules.primary(in: [other, handedOver], loaded: true, viewerId: "local-owner", last: last), .missing(DuetDeparture(bot: handedOver, reason: .unassigned)))
     }
 
+    /// A call on Duet's first screen ends when that screen stops being the
+    /// bot's conversation, and only then.
+    func testACallEndsWhenTheFirstScreenIsNoLongerItsConversation() throws {
+        let ada = try bot("ada", chief: true), nimbus = try bot("nimbus", chief: true)
+        XCTAssertFalse(DuetRules.leftFirstScreen(covered: false, worn: true, primary: .ready(ada), botId: "ada"), "a panel or the computer over it keeps the call")
+        XCTAssertTrue(DuetRules.leftFirstScreen(covered: true, worn: true, primary: .ready(ada), botId: "ada"), "another conversation stands over it")
+        XCTAssertTrue(DuetRules.leftFirstScreen(covered: false, worn: false, primary: .ready(ada), botId: "ada"), "Duet was left from Settings")
+        XCTAssertTrue(DuetRules.leftFirstScreen(covered: false, worn: true, primary: .ready(nimbus), botId: "ada"), "the role went to another bot")
+        XCTAssertTrue(DuetRules.leftFirstScreen(covered: false, worn: true, primary: .missing(DuetDeparture(bot: ada, reason: .archived)), botId: "ada"), "the bot is gone")
+        XCTAssertFalse(DuetRules.leftFirstScreen(covered: false, worn: true, primary: .waiting(ada), botId: "ada"), "the fleet is read again: the same conversation comes back")
+    }
+
     func testABotSaysWhatItDoesInItsOwnWords() throws {
         XCTAssertEqual(DuetRules.duty(try bot("ada", title: "Orders", description: " Follows the orders. ")), "Follows the orders.")
         XCTAssertEqual(DuetRules.duty(try bot("ada", title: "Orders")), "Orders")

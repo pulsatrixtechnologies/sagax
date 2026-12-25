@@ -180,9 +180,18 @@ export async function appendInsightEvent(dataDir: string, value: unknown): Promi
   }
 }
 
-/** The rows of one month file, opened (sealed blocks included) far enough
- * to filter on the clear projection. Null on a file that does not read. */
-function readMonthRows(file: string): { rows: (InsightEventRow | null)[]; raw: string[] } | null {
+/** The time a row shows in the clear. A sealed row comes back as its
+ * projection `{n, t}` only: the token stays sealed, and age does not need it. */
+function clearEventTime(value: unknown): string | null {
+  if (typeof value !== "object" || value === null) return null;
+  const time = (value as { t?: unknown }).t;
+  return typeof time === "string" ? time : null;
+}
+
+/** The clear time of each line of one month file (sealed blocks included).
+ * A sealed row whose projection already carries a time is not opened.
+ * Null on a file that does not read. */
+function readMonthRows(file: string): { times: (string | null)[]; raw: string[] } | null {
   let text: string;
   try {
     text = readFileSync(file, "utf8");
@@ -190,21 +199,22 @@ function readMonthRows(file: string): { rows: (InsightEventRow | null)[]; raw: s
     return null;
   }
   const raw = text.split("\n");
+  // true for a projection that already has a time: the row is not opened
   const reader = new LogReader(file, (projection) => typeof projection.t === "string");
-  const rows: (InsightEventRow | null)[] = [];
+  const times: (string | null)[] = [];
   for (let index = 0; index < raw.length; index += 1) {
-    // a blank line keeps its slot: rows[index] must stay the row of raw[index]
+    // a blank line keeps its slot: times[index] must stay the time of raw[index]
     if (!raw[index]) {
-      rows.push(null);
+      times.push(null);
       continue;
     }
     try {
-      rows.push(parseInsightEventRow(reader.at(raw, index) as unknown));
+      times.push(clearEventTime(reader.at(raw, index)));
     } catch {
-      rows.push(null);
+      times.push(null);
     }
   }
-  return { rows, raw };
+  return { times, raw };
 }
 
 /** Delete the raw rows older than 7 days (P3), by atomic rewrite of each
@@ -225,12 +235,11 @@ export async function purgeInsightEvents(dataDir: string, now: Date = new Date()
     await withLogFileLock(file, async () => {
       const month = readMonthRows(file);
       if (!month) return;
-      const { rows, raw } = month;
+      const { times, raw } = month;
       let dropped = 0;
       const kept = raw.map((line, index) => {
         if (!line) return null;
-        const row = rows[index];
-        const at = row && typeof row.t === "string" ? Date.parse(row.t) : NaN;
+        const at = Date.parse(times[index] ?? "");
         if (Number.isFinite(at) && at < cutoff) {
           dropped += 1;
           return null;

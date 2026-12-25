@@ -365,25 +365,31 @@ function settleAcpPromptOutcome(input: Pick<AcpTurnCtx,
     // rejected prompt leaves the receipt unwritten, so the next
     // turn redelivers what this one never received. After a
     // compaction, drop it so the next turn re-sends the full prompt.
-    if (state.usageCompacted) {
-      deletePromptSplitReceipt(DRIVER_KIND, pendingSplitReceipt.key);
-    } else {
-      const previousLastUsed = typeof pendingSplitReceipt.previous?.lastUsed === "number"
-        ? pendingSplitReceipt.previous.lastUsed
-        : undefined;
-      const lastUsed = state.usageLast ?? previousLastUsed;
-      writePromptSplitReceipt(
-        DRIVER_KIND,
-        pendingSplitReceipt.key,
-        {
-          ...pendingSplitReceipt.receipt,
-          // A turn that reported its context size had a compaction seen,
-          // so the re-anchor's count starts again (#4215).
-          ...(state.usageLast !== null ? { unmeasuredTurns: 0 } : {}),
-          ...(lastUsed === undefined ? {} : { lastUsed }),
-          ...(state.usagePeak === null ? {} : { peakUsed: state.usagePeak }),
-        },
-      );
+    // The prompt already answered by now: a receipt I/O failure is an
+    // internal log line, never a lost answer.
+    try {
+      if (state.usageCompacted) {
+        deletePromptSplitReceipt(DRIVER_KIND, pendingSplitReceipt.key);
+      } else {
+        const previousLastUsed = typeof pendingSplitReceipt.previous?.lastUsed === "number"
+          ? pendingSplitReceipt.previous.lastUsed
+          : undefined;
+        const lastUsed = state.usageLast ?? previousLastUsed;
+        writePromptSplitReceipt(
+          DRIVER_KIND,
+          pendingSplitReceipt.key,
+          {
+            ...pendingSplitReceipt.receipt,
+            // A turn that reported its context size had a compaction seen,
+            // so the re-anchor's count starts again (#4215).
+            ...(state.usageLast !== null ? { unmeasuredTurns: 0 } : {}),
+            ...(lastUsed === undefined ? {} : { lastUsed }),
+            ...(state.usagePeak === null ? {} : { peakUsed: state.usagePeak }),
+          },
+        );
+      }
+    } catch (error) {
+      console.warn(`[acp] ${support.displayName} finished its answer but the split receipt could not be saved:`, error);
     }
   }
   // opencode 1.18.18 reports usage at the result root; grok and

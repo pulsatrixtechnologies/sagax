@@ -770,6 +770,13 @@ What changes:
   {"error": "purge_failed"}` when it did not, which Perspicax retries with a
   fresh token. Both paths are idempotent and never run at once for the same
   person.
+  What goes is the inventory in `server/people/account-erasure.ts`: their
+  folder `principals/<id>/` whole, and what each other store keeps of them.
+  What stays is listed there with its reason (`KEPT_PLACES`): the emptied
+  record, the billing ledger, audit trails, moderation reports, shared
+  history, project files of their bots and backups. A bot that could not be
+  deleted or a place that failed makes the answer a failure, so it is tried
+  again. At each start, accounts erased earlier go through the same deletion.
 - The person is found by the Perspicax account (`iss` + `sub`), never by
   email: the address, name and login are attributes refreshed at each
   sign-in. `GET /api/auth/session` shows `principalId`, `email`, `name`,

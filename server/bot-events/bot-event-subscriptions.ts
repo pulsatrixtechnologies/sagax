@@ -133,6 +133,15 @@ export class BotEventSubscriptions {
     }
   }
 
+  /** Account deletion: the subscriptions this person made, secrets included. */
+  forgetPerson(ownerId: string): void {
+    const who = ownerId.trim().toLowerCase();
+    const kept = this.subs.filter((sub) => sub.ownerId.trim().toLowerCase() !== who);
+    if (kept.length === this.subs.length) return;
+    this.subs = kept;
+    this.save();
+  }
+
   list(botId: string): BotEventSubscription[] {
     return this.subs.filter((sub) => sub.botId === botId).map((sub) => this.view(sub));
   }

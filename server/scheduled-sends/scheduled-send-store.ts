@@ -118,6 +118,7 @@ const JOURNAL_DIR = "scheduled-send-journals";
 
 function registerJournalLog(root: string, scope: ContentScope): void {
   registerSealedLog({
+    id: "scheduled-sends",
     dir: join(root, JOURNAL_DIR),
     scope: () => scope,
     projection: () => ({}),

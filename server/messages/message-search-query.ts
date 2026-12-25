@@ -13,9 +13,10 @@ export function recalledAuthor(row: { role: string; from_name: string | null }):
   return role === "outside" ? { role, from: outsideWriter(row.from_name) } : { role, ...(row.from_name ? { from: row.from_name } : {}) };
 }
 
-/** Who wrote a stored line: its bot, or the name an outside line was stored with; read it through recalledAuthor. */
+/** Who wrote a stored line: its bot, the application a person authorized (#9826), or the name an outside line was
+ * stored with; read it through recalledAuthor. */
 export const authorNameSql = (row: "" | "m.") =>
-  `coalesce(json_extract(${row}json, '$.from.name'), CASE WHEN ${row}role NOT IN ('bot', 'user') THEN json_extract(${row}json, '$.sender.name') END)`;
+  `coalesce(json_extract(${row}json, '$.from.name'), json_extract(${row}json, '$.application'), CASE WHEN ${row}role NOT IN ('bot', 'user') THEN json_extract(${row}json, '$.sender.name') END)`;
 
 /** An unwrapped content key, as the search needs it (content-keys.ts LiveKey). */
 export interface OpenKey {
@@ -68,7 +69,7 @@ export interface SearchHit {
   /** where the match sits inside `snippet`, for highlighting */
   matchStart: number;
   matchLength: number;
-  /** room messages: which member said it */
+  /** room messages: which member said it; on a user-role line, the application that wrote it (#9826) */
   from?: string;
 }
 

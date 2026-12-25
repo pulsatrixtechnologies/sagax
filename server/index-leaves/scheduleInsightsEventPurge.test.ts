@@ -18,7 +18,7 @@ const tempDataDir = (): string => {
 };
 const wait = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const monthText = (dir: string): string => {
-  const monthDir = join(dir, "events");
+  const monthDir = join(dir, "insights");
   if (!existsSync(monthDir)) return "";
   return readdirSync(monthDir).filter((name) => /^\d{4}-\d{2}\.jsonl$/.test(name))
     .map((name) => readFileSync(join(monthDir, name), "utf8")).join("\n");
@@ -62,6 +62,6 @@ describe("scheduleInsightsEventPurge", () => {
     const dir = tempDataDir();
     scheduleInsightsEventPurge({ dataDir: dir, initialDelayMs: 0, intervalMs: 60_000 });
     await wait(50);
-    expect(existsSync(join(dir, "events"))).toBe(false);
+    expect(existsSync(join(dir, "insights"))).toBe(false);
   });
 });

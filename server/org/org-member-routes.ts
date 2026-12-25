@@ -980,7 +980,7 @@ export function readThreadPage(threadId: string, raw: unknown, since: string | n
     const status = m.role === "bot" && kind !== "routine.run" ? runStatusOf(m.runStatus) : undefined;
     const text = status ? botTextIn(language, said ?? "", status) : said;
     if (MEMBER_TEXT_KINDS.has(kind) && text !== null) {
-      messages.push({ id: m.id as string, role: readMessageRole(m.role), kind, text, at: typeof m.at === "number" ? m.at : null, sender: jsonLineSender(m), ...(str(m.queueId) ? { queueId: m.queueId as string } : {}) });
+      messages.push({ id: m.id as string, role: readMessageRole(m.role), kind, text, at: typeof m.at === "number" ? m.at : null, sender: str(m.application) ? { name: m.application as string } : jsonLineSender(m), ...(str(m.queueId) ? { queueId: m.queueId as string } : {}) });
     }
   }
   // Pending cards are read from the whole page: a card raised before the

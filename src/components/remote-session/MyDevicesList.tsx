@@ -38,8 +38,8 @@ const PLATFORM: Record<string, string> = { darwin: "macOS", win32: "Windows", li
 
 /** A row of the one list: one of the person's devices as the server lists
  * them, or (`session`) a browser or an app signed in to this server that no
- * listed device answers for. */
-export type DeviceListRow = Omit<MyDevice, "kind"> & { kind: MyDevice["kind"] | "session" };
+ * listed device answers for, or an `application` the person authorized. */
+export type DeviceListRow = Omit<MyDevice, "kind"> & { kind: MyDevice["kind"] | "session" | "application" };
 
 /** The session a device holds on this server (#6086): its row carries how to
  * end it. Absent on the row of the session this window uses. */
@@ -135,6 +135,7 @@ export function seenLongAgo(online: boolean, lastSeenAt: number, now = Date.now(
 
 export function deviceKind(device: DeviceListRow): string {
   if (device.kind === "session") return t("myDevices.session");
+  if (device.kind === "application") return t("myDevices.application");
   return device.kind === "phone" ? PLATFORM[device.platform] ?? t("myDevices.phone") : t("myDevices.computer");
 }
 
@@ -308,7 +309,7 @@ export function DeviceRow({ device, aliases = [], card = false, paired, signedIn
       {t("remote.serverPairing.signOut")}
     </PageMenuItem>
   );
-  const icon = computer ? Monitor : device.kind === "session" ? AppWindow : Smartphone;
+  const icon = computer ? Monitor : device.kind === "session" || device.kind === "application" ? AppWindow : Smartphone;
   const below = (
     <>
       {paired && (

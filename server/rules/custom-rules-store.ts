@@ -359,6 +359,15 @@ export class CustomRuleStore {
     return copy(rule);
   }
 
+  /** Account deletion: their own rules (the organization's stay). */
+  forgetPerson(ownerId: string): void {
+    const who = ownerId.trim().toLowerCase();
+    if (who === ORG_RULE_OWNER) return;
+    const rules = this.data.rules.filter((rule) => rule.ownerId.trim().toLowerCase() !== who);
+    if (rules.length === this.data.rules.length) return;
+    this.save({ ...this.data, rules });
+  }
+
   remove(ownerId: string, id: string): boolean {
     const index = this.data.rules.findIndex((rule) => rule.id === id && same(rule.ownerId, ownerId));
     if (index < 0) return false;

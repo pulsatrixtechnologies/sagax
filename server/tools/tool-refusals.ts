@@ -135,6 +135,8 @@ const fileSchema = z.object({
 });
 
 export interface ToolRefusalMemory {
+  /** Account deletion: this person's refusals. */
+  forgetPerson(person: string): void;
   /** A refusal received for this person: `first` when the tool was not remembered, `tell` when the person was never told about this connector. */
   record(person: string, connector: string, tool: string, refusal: ToolRefusal): { first: boolean; tell: boolean };
   /** The tool answered: it is not refused any more. */
@@ -200,6 +202,14 @@ export function createToolRefusalMemory(deps: { dataDir?: string; now?: () => nu
   const fresh = (row: RefusedTool | undefined) => (row && row.at > now() - ttl ? row : undefined);
 
   return {
+    forgetPerson(person) {
+      const { refusals, told } = state();
+      let changed = false;
+      for (const [k, row] of refusals) if (row.person === norm(person)) { refusals.delete(k); changed = true; }
+      for (const k of told.keys()) if (norm(k.split("\0")[0]!) === norm(person)) { told.delete(k); changed = true; }
+      if (changed) save();
+    },
+
     record(person, connector, tool, refusal) {
       if (!person.trim() || !connector.trim() || !tool.trim()) return { first: false, tell: false };
       prune();

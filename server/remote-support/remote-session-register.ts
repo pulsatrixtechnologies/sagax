@@ -7,10 +7,12 @@
 // address: the open call carries the session id, the rights, the OS and the
 // end time; the status call says when it is connected; the close call ends it.
 import {
+  parseRemoteSessionClient,
   parseRemoteSessionCode,
   parseRemoteSessionEnd,
   parseRemoteSessionId,
   parseRemoteSessionOs,
+  type RemoteSessionClient,
   type RemoteSessionOs,
 } from "../../shared/remote-session.ts";
 
@@ -32,6 +34,8 @@ export interface RegisteredOpen {
   elevated: boolean;
   endAt: string;
   os?: RemoteSessionOs;
+  /** Known once the computer joined (the connected status). */
+  client?: RemoteSessionClient;
 }
 
 /** What the support folder kept for a code, with who opened it. */
@@ -159,7 +163,8 @@ export function createRemoteSessionRegistrar(deps: {
         // the OS the support page detected, when Perspicax says it: better
         // than asking the computer, and never a guess
         const detected = open.os ? null : parseRemoteSessionOs(answer.os);
-        await deps.publish({ principalId, botId: call.botId, threadId: call.threadId, open: detected ? { ...open, os: detected } : open });
+        const client = parseRemoteSessionClient(answer.client);
+        await deps.publish({ principalId, botId: call.botId, threadId: call.threadId, open: { ...open, ...(detected ? { os: detected } : {}), ...(client ? { client } : {}) } });
         prune(published, (at) => at, 1);
         published.set(once, now());
         return "published";

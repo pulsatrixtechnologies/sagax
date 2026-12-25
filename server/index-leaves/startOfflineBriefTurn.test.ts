@@ -94,6 +94,14 @@ function setup(over: Record<string, unknown> = {}, taskOver: Record<string, unkn
 }
 
 describe("startOfflineBriefTurn", () => {
+  it("an application's earlier line reads as the application's (#9826)", async () => {
+    const t = setup();
+    t.rows.push({ id: "m2", at: 3, role: "user", kind: "text", text: "Send the report", application: "Osprey Desk" }, { id: "m3", at: 4, role: "bot", kind: "text", text: "Sent" });
+    await t.say("what did you send");
+    await vi.waitFor(() => expect(fake.requests).toHaveLength(1));
+    expect(JSON.stringify(fake.requests[0]!.messages)).toContain('The application \\"Osprey Desk\\" sent this');
+  });
+
   it("answers from the brief on this computer: soul and rules in the prompt, no tool offered, the conversation marked offline", async () => {
     const owner = { origin: "https://example.org", principalId: "person-1" };
     const t = setup({ ownerIdentity: { get: () => owner } });

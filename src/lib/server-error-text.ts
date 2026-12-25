@@ -10,6 +10,8 @@ const BY_CODE: Readonly<Record<string, LocaleKey>> = {
   sole_member: "serverError.soleMember",
   not_channel_editor: "serverError.notChannelEditor",
   thread_busy: "serverError.threadBusy",
+  too_many_devices: "serverError.tooManyDevices",
+  too_many_removed: "serverError.tooManyRemoved",
   thread_limit: "serverError.threadLimit",
   approval_desktop_required: "serverError.approvalDesktopRequired",
   misuse_blocked: "serverError.misuseBlocked",

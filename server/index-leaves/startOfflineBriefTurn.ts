@@ -7,6 +7,7 @@
  * only, a person's own direct conversation, and only a bot with a stored
  * brief; anything else gives null and the route goes on as before. Only
  * the person’s own connector calls can run here. */
+import { unprovenLineText } from "../messages/written-by.ts";
 import { localMemoryHash, organizationReconnected } from "../offline-reconnect.ts";
 import { offlineBriefConnectors } from "./offlineBriefConnectors.ts";
 import { personWord, type PersonLanguage } from "../people/person-words.ts";
@@ -119,9 +120,10 @@ async function answer(host: Host, input: OfflineBriefSend, bot: any, brief: Offl
     (row.role === "user" || row.role === "bot") && row.kind === "text" && typeof row.text === "string" && row.text.trim());
   for (const row of rows.slice(-9)) {
     const role = row.role === "user" ? "user" : "assistant";
+    const text = row.application ? unprovenLineText(row.text as string, row.application) : row.text as string;
     const last = messages.at(-1);
-    if (last && last !== messages[0] && last.role === role) last.content = `${last.content}\n${row.text}`;
-    else messages.push({ role, content: row.text as string });
+    if (last && last !== messages[0] && last.role === role) last.content = `${last.content}\n${text}`;
+    else messages.push({ role, content: text });
   }
   while (messages.length > 1 && messages.at(-1)!.role !== "user") messages.pop();
 

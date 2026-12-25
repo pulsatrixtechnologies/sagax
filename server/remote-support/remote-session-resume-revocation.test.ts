@@ -169,7 +169,7 @@ function controlRoute() {
     upgrade: () => ({ socket: socket as never, head: Buffer.alloc(0), release() {} }),
     openControl(input) {
       opened.push(input);
-      return { setControl() {}, hello() {}, codecOk() {}, selectScreen: () => true, input() {}, releaseAll() {}, close() {}, granted: false };
+      return { setControl() {}, hello() {}, codecOk() {}, selectScreen: () => true, input() {}, releaseAll() {}, close() {}, viewerLeft() {}, granted: false };
     },
   });
   void handler({

@@ -37,6 +37,10 @@ async function acceptDirectSend(
     /** Nothing proves who sent the words (Message.unproven): a turn of their own, or one that already asks before each action. */
     unproven?: true;
     unprovenBy?: string;
+    /** The application that wrote the words (Message.application). */
+    application?: string;
+    /** Sent through the agent API: a busy conversation keeps it for a turn and a reply of its own. */
+    aiClient?: true;
     /** Whose words they are (Message.provenance). */
     provenance: Message["provenance"];
   },
@@ -136,6 +140,7 @@ async function acceptDirectSend(
           via,
           voiceCall,
           callId,
+          ...(input.aiClient ? { aiClient: true } : {}),
           ...wrote
         });
         return { ok: true as const, queued: true as const, queueId: queued.id, threadId, ...(reason ? { reason } : {}) };
@@ -147,7 +152,7 @@ async function acceptDirectSend(
         }), () => queueAfter("capacity"));
       }
       // what a confined turn drew is answered in a turn of its own (botmailConfined.mayJoin)
-      if (callMode === "after" || (currentAtStart.busy && !host.botmailConfined.mayJoin(threadId, { replyTo, ...wrote }, text))) return queueAfter();
+      if (callMode === "after" || (currentAtStart.busy && (input.aiClient || !host.botmailConfined.mayJoin(threadId, { replyTo, ...wrote }, text)))) return queueAfter();
       if (currentAtStart.busy) {
         const instance = host.runningTurnInstance(currentAtStart, threadId);
         let steered: SteerOutcome = "refused";
@@ -175,7 +180,7 @@ async function acceptDirectSend(
         const steerId = host.randomUUID();
         if (busyAdmission.action === "steer" && instance?.adapter.steer) {
           const words = host.promptWithReply(host.promptWithDataContext(steerInput.text, dataContext), replyTo, host.cfg.profile?.name?.trim() || "User");
-          const prompt = input.unproven ? unprovenLineText(words) : words;
+          const prompt = input.unproven ? unprovenLineText(words, input.application) : words;
           // its marks count while the engine takes the words; no await between the answer and the line written below
           const joined = host.botmailConfined.joining(threadId, [{ text, replyTo, ...wrote }]);
           try {

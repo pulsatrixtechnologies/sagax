@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { LEVEL_DEFAULTS, type ContactLevel } from "../../shared/contacts.ts";
+import { contactAccess, LEVEL_DEFAULTS, type ContactLevel } from "../../shared/contacts.ts";
 import { ContactError, ContactStore, CONTACTS_FILE, type NewContact } from "./store.ts";
 
 const ROBIN = "pr_00000000-0000-4000-8000-000000000001";
@@ -171,7 +171,7 @@ describe("a file that cannot be read whole is left as it is", () => {
   it.each([
     ["cut short", () => "{\"version\":1,\"contacts\":["],
     ["empty", () => ""],
-    ["from a newer version", () => JSON.stringify({ ...saved(), version: 2 })],
+    ["from a newer version", () => JSON.stringify({ ...saved(), version: 3 })],
     ["with one contact it does not understand", () => { const data = saved(); return JSON.stringify({ ...data, contacts: [...data.contacts, { ...data.contacts[0], id: NIMBUS, level: "family" }] }); }],
     ["with one key twice", () => { const data = saved(); return JSON.stringify({ ...data, blockedStrangers: [{ id: ADA, name: "Ada", blockedAt: 1 }] }); }],
   ])("%s", (_name, text) => {
@@ -335,4 +335,25 @@ it("is not wired: no server file creates the store yet", () => {
   // and calls eraseOwner from the account deletion in the same change
   const index = readFileSync(new URL("../index.ts", import.meta.url), "utf8");
   expect(index).not.toMatch(/contacts\/store/);
+});
+
+describe("access before the codes are compared", () => {
+  it("is open by default for a contact added by link, and one setting closes it", () => {
+    const added = store.add(ROBIN, person(ADA, "Ada", "friend", { via: "link" }));
+    expect(store.access(ROBIN, ADA)).not.toBeNull();
+    expect(contactAccess(added, {}, { linkAccessBeforeCode: false })).toBeNull();
+    const compared = store.markVerified(ROBIN, ADA);
+    expect(contactAccess(compared, {}, { linkAccessBeforeCode: false })).toEqual(store.access(ROBIN, ADA));
+    const met = store.add(ROBIN, person(NIMBUS, "Nimbus", "friend"));
+    expect(contactAccess(met, {}, { linkAccessBeforeCode: false })).not.toBeNull();
+  });
+
+  it("reads a file of the first version and saves it as the second, which the first refuses", () => {
+    store.add(ROBIN, person(ADA, "Ada", "friend"));
+    const text = readFileSync(fileOf(ROBIN), "utf8");
+    expect(JSON.parse(text)).toMatchObject({ version: 2 });
+    writeFileSync(fileOf(ROBIN), text.replace("\"version\": 2", "\"version\": 1"));
+    store.setLevel(ROBIN, ADA, "colleague");
+    expect(JSON.parse(readFileSync(fileOf(ROBIN), "utf8"))).toMatchObject({ version: 2, contacts: [{ id: ADA, level: "colleague" }] });
+  });
 });

@@ -22,7 +22,7 @@ import {
 import { extractTurnImages } from "../turns/turn-images.ts";
 import { voiceCallSteerPrompt } from "../voice/voice-call-prompt.ts";
 import { reopenCancelledPress } from "../widgets/chat-widgets.ts";
-import { queuedLineMarks } from "../messages/written-by.ts";
+import { queuedLineMarks, unprovenLineText } from "../messages/written-by.ts";
 import type { BotsMessagesRouteDeps } from "./bots-messages-deps.ts";
 import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
@@ -115,7 +115,7 @@ async function handleQueueSteer(deps: BotsMessagesRouteDeps, ctx: RouteContext):
     }
     const images = attachments.flatMap((resolved: any) => resolved.images);
     // words said on a call keep their call mark when they join the turn
-    const prompt = held.items.map((item: any, index: number) => voiceCallSteerPrompt(attachments[index].text, item.voiceCall)).join("\n\n");
+    const prompt = held.items.map((item: any, index: number) => item.unproven ? unprovenLineText(attachments[index].text, item.application) : voiceCallSteerPrompt(attachments[index].text, item.voiceCall)).join("\n\n");
     const steerTarget = handoffs.current(bot.threadId);
     let steered: SteerOutcome = "refused";
     const steerId = randomUUID();
@@ -163,7 +163,7 @@ async function handleQueueSteer(deps: BotsMessagesRouteDeps, ctx: RouteContext):
       if (asked) {
         store.setTaskAskedAt(bot.id, bot.threadId, asked.at);
         // #3461: the bot that opened this thread is told what the person wrote
-        notePersonWrote({ botId: bot.id, threadId: bot.threadId, text: asked.text ?? "", at: asked.at });
+        if (!asked.unproven) notePersonWrote({ botId: bot.id, threadId: bot.threadId, text: asked.text ?? "", at: asked.at });
       }
       // Offered to the next turn again unless the person stops this one.
       // one steer carried them all: the engine taking it in takes them all

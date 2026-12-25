@@ -1,6 +1,7 @@
 // #3581: what came in from another bot or an AI client folds into one names
 // line, one name per party, a count when there are more requests than names.
 // Neutral names only (term-guard).
+import { collapseBotExchanges } from "./bot-exchange";
 import { describe, expect, it } from "vitest";
 import type { Message } from "@/state/store";
 import { collapseIncomingLines, incomingEntry, incomingParties, incomingTail, relayAskEntry } from "./incoming-line";
@@ -256,5 +257,29 @@ describe("phone-line requests", () => {
     for (const row of [typed, card, other, failed]) {
       expect(fold([texted("t1", "+1 555 010 0142"), row]).map((item) => item.kind)).toEqual(["incomingLine", "message"]);
     }
+  });
+});
+
+// #9826: an application wrote in the person's own conversation. With threads
+// off it is the same quiet line, naming it, and the bot's answer stays a reply.
+describe("an application's request", () => {
+  const rows = [
+    { id: "p1", role: "user", kind: "text", text: "Which tickets wait?", at: 1, aiClient: true, application: "Osprey Desk", sender: { id: "pr_ada", name: "Ada" } },
+    { id: "b1", role: "bot", kind: "text", text: "Two of them.", at: 2, requestMessageId: "p1" },
+  ] as unknown as Message[];
+
+  it("is one Asked by line with its name and its words, above the bot's reply", () => {
+    const collapsed = collapseBotExchanges(rows, { selfBotId: "me", lookup: rows, applicationsInline: true });
+    const out = collapseIncomingLines(collapsed, { selfBotId: "me", lookup: rows, silent: () => false });
+    expect(out).toEqual([
+      expect.objectContaining({ kind: "incomingLine", verb: "askedBy", entries: [expect.objectContaining({ key: "agent:Osprey Desk", name: "Osprey Desk", agent: true, request: "Which tickets wait?" })] }),
+      { kind: "message", message: rows[1] },
+    ]);
+  });
+
+  it("stays folded with its answer when threads are on, and so does a person's own AI client", () => {
+    expect(collapseBotExchanges(rows, { selfBotId: "me", lookup: rows })).toEqual([expect.objectContaining({ kind: "exchange" })]);
+    const own = rows.map(({ application: _application, ...row }) => row) as Message[];
+    expect(collapseBotExchanges(own, { selfBotId: "me", lookup: own, applicationsInline: true })).toEqual([expect.objectContaining({ kind: "exchange" })]);
   });
 });

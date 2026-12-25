@@ -13,8 +13,8 @@ Every time below is the reader's own clock: when this contact first saw a thing.
 
 Two durations, never the same one:
 
-- The **delay** is the person's choice (`ContactStore.setDeviceLife`, 7 to 365
-  days, 30 to start with, D-20261224-035): how long a device is accepted without
+- The **delay** is the person's choice (`ContactStore.setDeviceLife`, 7 days or
+  more, 30 to start with, D-20261224-035): how long a device is accepted without
   being renewed, so how long a contact who missed a removal still accepts it. It
   applies both ways: it is the expiry written on the person's own lists, and what
   they grant to the lists they receive. Between two people the shorter counts.
@@ -190,8 +190,10 @@ contact's last answer.
   is written; removing a listed one always works. Removing one that was never
   listed is refused with the same sentence at that same total. The recovery sheet
   starts a new count.
-- The delay is between 7 and 365 days. Shorter than 7 comes too close to the 3
-  days between two renewals; and a list has to end some day.
+- The delay is 7 days or more. Shorter than 7 comes too close to the 3 days
+  between two renewals: a person whose Sagax runs could be refused for the age of
+  their list. Nothing is chosen for the person at the long end: the one bound
+  there is 100 years, so that a date stays a date.
 - A contact remembers 5000 removed keys, 1000 devices and 100 sheets of one
   person; past that the oldest removed keys and the youngest devices put out are
   forgotten first.

@@ -116,8 +116,10 @@ export interface ContactRules {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** What a person may choose for `deviceLifeMs`. The shortest is more than twice
- * RENEW_EVERY_MS: a list sent by a Sagax that runs is always young enough. */
-export const DEVICE_LIFE_RANGE = { min: 7 * DAY_MS, max: 365 * DAY_MS } as const;
+ * RENEW_EVERY_MS: a list sent by a Sagax that runs is always young enough. The
+ * longest is no choice made for the person: 100 years, so that a date stays a
+ * date. */
+export const DEVICE_LIFE_RANGE = { min: 7 * DAY_MS, max: 36500 * DAY_MS } as const;
 /** A person's Sagax makes its list again when it is this old, whatever delay
  * they or their contacts chose. */
 export const RENEW_EVERY_MS = 3 * DAY_MS;

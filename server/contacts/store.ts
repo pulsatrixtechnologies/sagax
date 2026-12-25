@@ -277,8 +277,8 @@ export class ContactStore {
    * start. It counts at once for the lists already received, and never cuts
    * short a device's time to answer its removal (ANSWER_WINDOW_MS). */
   setDeviceLife(ownerId: string, wanted: number | null): number {
-    const { min, max } = DEVICE_LIFE_RANGE;
-    if (wanted !== null && !deviceLife.safeParse(wanted).success) throw new ContactError("invalid_contact", `Choose between ${min / DAY_MS} and ${max / DAY_MS} days.`);
+    const { min } = DEVICE_LIFE_RANGE;
+    if (wanted !== null && !deviceLife.safeParse(wanted).success) throw new ContactError("invalid_contact", `Choose ${min / DAY_MS} days or more.`);
     return this.change(ownerId, (data) => {
       if (wanted === null) delete data.deviceLifeMs;
       else data.deviceLifeMs = wanted;

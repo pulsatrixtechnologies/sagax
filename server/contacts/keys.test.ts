@@ -669,20 +669,22 @@ describe("the person's own delay", () => {
     return { contacts, person, device, link, now: () => contacts.checkDevice(ZARA, person, device) };
   };
   const { min, max } = DEVICE_LIFE_RANGE;
+  const LONG = 3650 * DAY;
 
   it("starts at 30 days, is kept per person, and refuses what is outside its range with a sentence", () => {
     const contacts = new ContactStore(dir, () => clock);
     expect(contacts.deviceLife(ADA)).toBe(30 * DAY);
     expect(contacts.setDeviceLife(ADA, min)).toBe(7 * DAY);
     expect([new ContactStore(dir, () => clock).deviceLife(ADA), contacts.deviceLife(ZARA)]).toEqual([7 * DAY, 30 * DAY]);
-    for (const wanted of [min - 1, max + 1, 7.5, Number.NaN]) expect(() => contacts.setDeviceLife(ADA, wanted)).toThrow("Choose between 7 and 365 days.");
-    expect([contacts.deviceLife(ADA), contacts.setDeviceLife(ADA, max), contacts.setDeviceLife(ADA, null)]).toEqual([7 * DAY, 365 * DAY, 30 * DAY]);
+    for (const wanted of [min - 1, max + 1, 7.5, Number.NaN]) expect(() => contacts.setDeviceLife(ADA, wanted)).toThrow("Choose 7 days or more.");
+    // the long end is theirs: ten years is a choice like another
+    expect([contacts.deviceLife(ADA), contacts.setDeviceLife(ADA, LONG), contacts.setDeviceLife(ADA, max), contacts.setDeviceLife(ADA, null)]).toEqual([7 * DAY, 3650 * DAY, 36500 * DAY, 30 * DAY]);
   });
 
   it("never refuses a person whose Sagax runs, whatever each of the two chose", () => {
     // what a list may have aged when it arrives, against the shortest delay there is
     expect(2 * RENEW_EVERY_MS).toBeLessThan(min);
-    for (const [adas, zaras] of [[min, min], [30 * DAY, min], [max, min], [min, max]] as const) {
+    for (const [adas, zaras] of [[min, min], [30 * DAY, min], [max, min], [min, max], [LONG, LONG]] as const) {
       const { link, now } = linked(adas, zaras);
       const refused = { before: 0, after: 0 };
       for (let day = 0; day < 60; day++) {
@@ -699,7 +701,7 @@ describe("the person's own delay", () => {
   });
 
   it("the shorter of the two counts for a contact who missed a removal", () => {
-    for (const [adas, zaras, days] of [[min, null, 7], [null, min, 7], [max, null, 30], [max, max, 365]] as const) {
+    for (const [adas, zaras, days] of [[min, null, 7], [null, min, 7], [max, null, 30], [LONG, LONG, 3650], [max, max, 36500]] as const) {
       const { link, now } = linked(adas, zaras);
       expect(link()).toBe("ok");
       clock += days * DAY - 1;
@@ -712,7 +714,7 @@ describe("the person's own delay", () => {
 
   it("changed, it is on the next list at once, both ways", () => {
     const { contacts } = linked(null, null);
-    for (const wanted of [min, max, null]) {
+    for (const wanted of [min, LONG, max, null]) {
       const life = contacts.setDeviceLife(ADA, wanted);
       keys.renewIfDue(ADA);
       expect(keys.identity(ADA).devices.list.devices[0]!.expiresAt).toBe(clock + life);

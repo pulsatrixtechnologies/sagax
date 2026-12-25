@@ -104,7 +104,7 @@ do: [contact-devices.md](contact-devices.md).
 - A phone without the person key is renewed by a computer of the person, and
   needs one awake once within the delay.
 
-The delay is the person's own (`setDeviceLife`, 7 to 365 days): how long a device
+The delay is the person's own (`setDeviceLife`, 7 days or more): how long a device
 is accepted without being renewed, for their contacts' devices and for theirs. The
 lot that wires the two stores gives `ContactKeyStore` the same value
 (`deviceLife: (owner) => contacts.deviceLife(owner)`).

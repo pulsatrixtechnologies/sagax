@@ -135,7 +135,7 @@ export type BotActDeps = {
   /** 2026-10-19: the person's saved Always allow that answers this act now
    * (their own rule for this bot, no security key of theirs protecting the
    * change's classes), or null. */
-  actRule?: (input: { person: string | null; botId: string; threadId: string; candidate: ActRuleCandidate; classes: readonly string[] }) => { id: string } | null;
+  actRule?: (input: { person: string | null; botId: string; threadId: string; candidate: ActRuleCandidate; classes: readonly string[] }) => { id: string; /** a rule of their own turns that says it answers there too: not their yes to that very request */ wider?: true } | null;
   /** What Always allow keeps when the turn answers a line nothing proves the sender of: that very change, and nothing
    * wider (approvals/unproven-rule.ts). The candidate itself on any other turn. */
   narrowRule?: (threadId: string, candidate: ActRuleCandidate, target: ActTarget, planned: boolean) => ActRuleCandidate;
@@ -307,8 +307,9 @@ export function createBotActService(deps: BotActDeps): BotActService {
       const candidate = narrowed(input.threadId, actRuleCandidate(decision.target, classes, describeOf), decision.target);
       const allowedBy = candidate ? ruleFor(performActor, input.botId, input.threadId, candidate, classes) : null;
       if (allowedBy) {
-        // a rule kept from such a card is their yes to this very request (D-20261222-102), wherever they gave it
-        const [sent, said] = candidate?.from === "unproven" ? asAllowed(decision.target, writes, input.threadId) : [decision.target, writes];
+        // a rule kept from such a card is their yes to this very request (D-20261222-102), wherever they gave it; a rule of
+        // their own turns that answers there too lets it through and shows them none of it (M-20261224-016)
+        const [sent, said] = candidate?.from === "unproven" && !allowedBy.wider ? asAllowed(decision.target, writes, input.threadId) : [decision.target, writes];
         const result = await run(performActor, sent, said, undefined, undefined, undefined, true);
         if (result.status < 400) deps.journalRule?.({ threadId: input.threadId, botId: input.botId, botName: input.botName, summary: decision.summary, rule: allowedBy.id });
         return result;
@@ -392,7 +393,7 @@ export function createBotActService(deps: BotActDeps): BotActService {
     return candidate && deps.narrowRule ? deps.narrowRule(threadId, candidate, target, planned) : candidate;
   }
 
-  function ruleFor(actor: PerformActor, botId: string, threadId: string, candidate: ActRuleCandidate, classes: readonly string[]): { id: string } | null {
+  function ruleFor(actor: PerformActor, botId: string, threadId: string, candidate: ActRuleCandidate, classes: readonly string[]): { id: string; wider?: true } | null {
     if (!deps.actRule) return null;
     return deps.actRule({ person: actor.kind === "person" ? actor.personKey : null, botId, threadId, candidate, classes });
   }

@@ -110,7 +110,7 @@ struct DesktopMyConnectionsLinks: View {
             link(Text("GitHub"), Text("Connect GitHub with a link and a code: Plugins > Sources."), tab: .sources, identifier: "desktop-my-connections.github")
             link(Text("My MCP servers"), Text("Add, sign in, turn on or off: Plugins > Providers."), tab: .installed, identifier: "desktop-my-connections.servers")
         }
-        .sheet(item: $opening) { tab in
+        .themedSheet(item: $opening) { tab in
             ConnectAppsPage(initialTab: tab)
                 .environmentObject(session)
         }

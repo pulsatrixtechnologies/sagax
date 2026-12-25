@@ -43,11 +43,11 @@
  * (start-turn-prepare-validate.ts asks before start-turn-prepare-admit.ts writes it). */
 import { liveCardKind } from "../../shared/live-approval.ts";
 import { signInWaits } from "../../shared/sign-in-request.ts";
+import { MAIL_SOURCE, withMailTool } from "../approvals/mail-rule.ts";
 import { botmailRunConfined } from "../mail/bot-inbound-mail.ts";
 import { ownerRoutineKeepsSecrets, routineRunDefinitions, routineTurnOrigins } from "../routines/routine-origin.ts";
 import { listedRun } from "../routines/routine-lookup.ts";
-import { createHash } from "node:crypto";
-import { confinedByUnproven, notOnlyTheirs, ownWords, queuedLineMarks, unprovenSource, writtenOf, type WrittenBy } from "../messages/written-by.ts";
+import { confinedByUnproven, notOnlyTheirs, ownWords, queuedLineMarks, sourcesAsOne, unprovenSource, writtenOf, type WrittenBy } from "../messages/written-by.ts";
 import { lineSource } from "../messages/work-source.ts";
 import { exactCard, offersWider } from "../approvals/unproven-rule.ts";
 import type { ConfinedBy } from "../../shared/confined-by.ts";
@@ -74,9 +74,8 @@ export type SetOff = { confined?: ConfinedBy; /** the same for work that is not 
 /** Where a line came from, when nothing proves its sender, or when it hands on what one asked. */
 const sourceOf = (line: { unproven?: true; unprovenBy?: string } | undefined): string | undefined =>
   line && (line.unproven || line.unprovenBy) ? line.unprovenBy || "unknown" : undefined;
-/** Several sources are one of their own: what was kept for one of them does not answer for all. */
-const oneSource = (sources: ReadonlySet<string>): string | null => sources.size < 2 ? [...sources][0] ?? null
-  : createHash("sha256").update([...sources].sort().join("\0")).digest("hex").slice(0, 32);
+/** Several sources are one of their own (written-by.ts). */
+const oneSource = sourcesAsOne;
 
 const instant = (at: unknown): number => (typeof at === "number" && !Number.isNaN(at) ? at : Infinity);
 
@@ -295,6 +294,34 @@ function outsideMark<T extends Record<string, any>>(message: T, before: any, out
   return outside() ? { ...message, fromOutside: true } : message;
 }
 
+/** The conversation goes on confined from now, in a turn that writes no line of its own. One with no line yet is opened
+ * confined instead (TaskOpenedBy.confined). */
+function goesOnConfined({ store }: Host, threadId: string): void {
+  const last = store.activePath(threadId).findLast((message: any) => message.kind !== "options" && message.kind !== "signin");
+  if (last) store.patchMessage(threadId, last.id, { confinedFrom: Date.now() });
+}
+
+/** Whether this conversation's turn is the work of a routine that runs
+ * without the saved secrets (server/routines/routine-origin.ts `withheld`):
+ * its own run, whatever started it and at any approval level, or work that
+ * run handed on, which its speaker says (index-leaves/peerSpeaker.ts). */
+function runsWithheld(host: Host, threadId: string): boolean {
+  if (host.turnSpeakers?.get(threadId)?.withoutSecrets === true) return true;
+  const run = host.activeRoutineRunForThread(threadId);
+  return Boolean(run?.routineId && host.routines?.getRoutine(run.routineId)?.withheld);
+}
+/** The same for a room's turn, by the hand-off it answers. */
+function handoffWithheld(host: Host, nodeId: string | undefined): boolean {
+  const { coordinator } = host;
+  let node = nodeId ? coordinator?.node(nodeId) : undefined;
+  for (let steps = 0; node && steps < 32; steps += 1) {
+    if (node.id !== nodeId && runsWithheld(host, node.threadId)) return true;
+    if (node.id === node.rootId) return false;
+    node = coordinator.node(node.parentId ?? node.rootId);
+  }
+  return false;
+}
+
 export function createBotmailConfined(getHost: () => Host): any {
 /** What a confined turn shows is being written (botmailConfined.shownFor), and the conversation it comes from: one
  * write, no wait. */
@@ -420,6 +447,10 @@ botmailConfined.asks = (threadId: string, turn?: any, text?: string): boolean =>
 botmailConfined.unprovenBy = unprovenBy;
 botmailConfined.handedOn = handedOn;
 
+/** Where what is asked here comes from, as "Always allow" keeps it: that source, or the email channel; null in a turn of
+ * the person's own (M-20261224-016). */
+botmailConfined.askedBy = (threadId: string): string | null => unprovenBy(threadId) ?? (confined(threadId) ? MAIL_SOURCE : null);
+
 /** Whether what an email's turn is refused is a card in the app here: such a line confines the conversation, and no
  * email's work does. What cannot be read answers no. */
 botmailConfined.cards = (threadId: string, turn?: any, text?: string): boolean => {
@@ -509,14 +540,6 @@ botmailConfined.writes = (threadId: string): WorkSource | undefined => {
   }
 };
 
-/** The conversation goes on confined from now, in a turn that writes no line of its own. One with no line yet is opened
- * confined instead (TaskOpenedBy.confined). */
-function goesOnConfined(threadId: string): void {
-  const store = getHost().store;
-  const last = store.activePath(threadId).findLast((message) => message.kind !== "options" && message.kind !== "signin");
-  if (last) store.patchMessage(threadId, last.id, { confinedFrom: Date.now() });
-}
-
 /** The verdict each thing that set a turn off gives, an email's over any other. */
 function handedVerdict(by: SetOffBy): ConfinedBy {
   const verdicts: (string | null | undefined)[] = [];
@@ -546,7 +569,7 @@ botmailConfined.setOff = (by: SetOffBy, into?: string): SetOff => {
     follows = Boolean(by.confined) || Boolean(by.runs?.some(botmailConfined.ran)) || Boolean(by.messages?.some((message) => message?.confinedTurn))
       || (by.threadId !== undefined && leftConfined(getHost(), by.threadId));
   } catch { follows = true; }
-  if (follows && into !== undefined) goesOnConfined(into);
+  if (follows && into !== undefined) goesOnConfined(getHost(), into);
   if (!follows) return by.threadId !== undefined && botmailConfined.writes(by.threadId) ? { provenance: "unproven" } : {};
   try { return { confined: handedVerdict(by) }; } catch { return { confined: true }; }
 };
@@ -588,9 +611,19 @@ botmailConfined.shownFor = <T>(source: any, write: () => T): T => {
  * on, drawn or redrawn (`before`: the row it replaces) while its conversation is confined, is a confined turn's, and
  * the store keeps it one whatever rewrites it. The moment it takes an answer is written beside the mark, once, for the
  * turn that answers it; an answer taken back (its turn could not start) drops it. */
-botmailConfined.mark = <T extends Record<string, any>>(threadId: string, message: T, before?: any): T => marked(threadId,
+botmailConfined.mark = <T extends Record<string, any>>(threadId: string, message: T, before?: any): T => {
+  const words = () => getHost().ruleWordsFor?.(threadId);
   // what "Always allow" keeps there, whatever wrote the card and however wide its rule is on any other turn (D-20261222-102)
-  offersWider(message) ? exactCard(message, showing?.confined && showing.from !== threadId ? showing.unprovenBy : unprovenBy(threadId), () => getHost().ruleWordsFor?.(threadId)) : message, before);
+  const narrowed = offersWider(message) ? exactCard(message, keptBy(threadId, before), words) : message;
+  // an email's card offers its whole tool too, said apart (M-20261224-016)
+  return marked(threadId, withMailTool(narrowed, words), before);
+};
+/** The source of the card written there. An ordinary turn's card already drawn stays as it was offered while an email's
+ * work goes on beside it. What a turn that is not confined shows elsewhere is read by the conversation it is written in. */
+function keptBy(threadId: string, before?: any): string | null | undefined {
+  const source = showing?.confined && showing.from !== threadId ? showing.unprovenBy ?? MAIL_SOURCE : botmailConfined.askedBy(threadId);
+  return source === MAIL_SOURCE && before && !before.confinedTurn ? null : source;
+}
 function marked<T extends Record<string, any>>(threadId: string, written: T, before?: any): T {
   const message = outsideMark(written, before, () => showing && showing.from !== threadId ? showing.outside : botmailConfined.writes(threadId) === "unproven");
   const redrawn = !before || REDRAWN.some((field) => before[field] !== message[field]);
@@ -601,6 +634,8 @@ function marked<T extends Record<string, any>>(threadId: string, written: T, bef
   // which of them drew it, taken once with the mark
   const source = before?.confinedTurn ? before.unprovenBy : message.confinedTurn === mark ? message.unprovenBy : (shown ? showing!.unprovenBy : drawnBy(threadId)) ?? undefined;
   const asks = message.kind === "options" || message.kind === "signin";
+  // the server carries out that card's yes by itself (server/approvals/confined-writes.ts): no turn answers it
+  if (asks && message.card?.confinedRequest) return message.confinedTurn === mark ? message : { ...message, confinedTurn: mark };
   const from = !asks ? message.confinedFrom : !settled(message) ? undefined : !before ? message.confinedFrom
     : settled(before) ? before.confinedFrom : closed(message) ? undefined : Date.now();
   if (message.confinedTurn === mark && message.confinedFrom === from && message.unprovenBy === source) return message;
@@ -608,27 +643,8 @@ function marked<T extends Record<string, any>>(threadId: string, written: T, bef
   return { ...rest, confinedTurn: mark, ...(source ? { unprovenBy: source } : {}), ...(from !== undefined ? { confinedFrom: from } : {}) } as unknown as T;
 }
 
-/** Whether this conversation's turn is the work of a routine that runs
- * without the saved secrets (server/routines/routine-origin.ts `withheld`):
- * its own run, whatever started it and at any approval level, or work that
- * run handed on, which its speaker says (index-leaves/peerSpeaker.ts). */
-function withheld(threadId: string): boolean {
-  const host = getHost();
-  if (host.turnSpeakers?.get(threadId)?.withoutSecrets === true) return true;
-  const run = host.activeRoutineRunForThread(threadId);
-  return Boolean(run?.routineId && host.routines?.getRoutine(run.routineId)?.withheld);
-}
-/** The same for a room's turn, by the hand-off it answers. */
-function withheldHandoff(nodeId: string | undefined): boolean {
-  const { coordinator } = getHost();
-  let node = nodeId ? coordinator?.node(nodeId) : undefined;
-  for (let steps = 0; node && steps < 32; steps += 1) {
-    if (node.id !== nodeId && withheld(node.threadId)) return true;
-    if (node.id === node.rootId) return false;
-    node = coordinator.node(node.parentId ?? node.rootId);
-  }
-  return false;
-}
+const withheld = (threadId: string): boolean => runsWithheld(getHost(), threadId);
+const withheldHandoff = (nodeId: string | undefined): boolean => handoffWithheld(getHost(), nodeId);
 /** Whether anything but its own trigger confines the turn that trigger opened, so far: what set the run off, another
  * confined run at work here, the verdict its line was opened with, a confined turn's card that was here before it and
  * waits or was answered since, words that joined it to answer what a confined turn drew. The cards this turn drew itself

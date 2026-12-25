@@ -7,7 +7,8 @@ import { personalOwnComputerState } from "./personalOwnComputer.ts";
 export type Host = Record<string, any>;
 
 export function createAddPersonalMcpServer(getHost: () => Host): any {
-async function addPersonalMcpServer(principalId: string, body: unknown, keepSignIn = false) {
+/** `check`: only whether it could be added; nothing is saved. */
+async function addPersonalMcpServer(principalId: string, body: unknown, keepSignIn = false, check?: true) {
   const host = getHost();
   const { PersonConnectionsError } = host;
 
@@ -51,6 +52,7 @@ async function addPersonalMcpServer(principalId: string, body: unknown, keepSign
   if (server.kind === "stdio" && !host.userSandbox) {
     throw new PersonConnectionsError("This server has no server environments, so a command cannot run for you here. Add a remote host.server (an https address) instead.", "no_environment", 409);
   }
+  if (check) { host.personConnections.room(principalId, name); return; }
   host.personConnections.add(principalId, name, server);
   if (server.kind === "remote" && server.auth === "oauth" && !keepSignIn) {
     const manager = host.personOAuth(principalId);

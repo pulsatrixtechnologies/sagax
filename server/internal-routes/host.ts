@@ -408,7 +408,7 @@ export interface InternalRoutesHostDeps {
   computerSelectionMoves: Map<string, Surface>;
   computerSelectionTurns: Map<string, ComputerSelectionTurn>;
   confidentialPerspicaxRefusal: (...args: any[]) => any;
-  confinedSecretUses: ReturnType<typeof createConfinedSecretUses>;
+  confinedSecretUses: ReturnType<typeof createConfinedSecretUses>; confinedWrites: ReturnType<typeof import("../approvals/confined-writes.ts").confinedWritesOf>;
   confirmHeldCard: ReturnType<typeof createConfirmHeldCard>;
   connectorCallRan: (call: CallConnectorRan) => void;
   connectorHub: () => ReturnType<typeof createConnectorHub>;
@@ -676,7 +676,7 @@ export function createInternalRoutesHost(deps: InternalRoutesHostDeps) {
     claudeArtifactWorkspaceFile, closedProjectsForThread, cloudGuestDriven,
     codeChangeScopeForTurn, commandVariablesFor, computerCallGate, computerControl,
     computerPreviewSurface, computerSelectionMoves, computerSelectionTurns,
-    confidentialPerspicaxRefusal, confinedSecretUses, confirmHeldCard, connectorCallRan,
+    confidentialPerspicaxRefusal, confinedSecretUses, confinedWrites, confirmHeldCard, connectorCallRan,
     connectorSetupContext, connectorSetupSpeaker, connectorSetupStore, connectorThread,
     connectorsTurnPrincipal, consoleEngineAllowed, consoleMemoryMirror, conversationPeople,
     coordinationRequestId, coordinator, createChannel, credentialVault, currentBrowserSession,
@@ -1307,7 +1307,7 @@ const INTERNAL_ROUTES = [
     updateRules: (botId, update, opts) => updateRules(botId, update as never, opts), memberRulesChange,
     updateDoc: (botId, update, opts) => heartbeat.noted(botId, updateDoc(botId, update as never, opts)),
     searchDocs: (botId, q, limit) => searchDocFiles(botId, q, limit),
-    markWorkspaceUse,
+    markWorkspaceUse, confinedWrites,
     // #4439: the bot saves it itself, into the memory its person may write
     saveTeamMemory: (section, entry, meta) => {
       const owner = meta.botId ? effectiveBotOwner(store.bot(meta.botId) ?? {}) : undefined;
@@ -1754,7 +1754,7 @@ const INTERNAL_ROUTES = [
     pollOnlyCaller: (capability) => pollOnlyCaller(capability as InternalCapability),
     peerSpeaker: (fromBotId, fromThreadId) => peerSpeaker(fromBotId, fromThreadId),
     cloudGuestDriven,
-    botmailConfined,
+    botmailConfined, confinedWrites,
     relayEnginesFor: (bot, speaker, confined) => relayEnginesFor(bot as unknown as BotRecord, speaker as TurnSpeaker, confined) as never,
     approvalModeForBot: (bot) => approvalModeFor(bot as never),
     effectiveBotOwner: (bot) => effectiveBotOwner(bot as never),
@@ -1871,14 +1871,14 @@ const INTERNAL_ROUTES = [
     endMcpConfigUpdate: () => { getLeafHost().mcpConfigBusy = false; },
     mcpServers: () => cfg.mcpServers ?? {},
     addDisabledMcpServer,
-    botAddMcpServer: (current, body, botId) => mcpServersHost.botAdd(current, body, botId),
+    botAddMcpServer: (current, body, botId, check) => mcpServersHost.botAdd(current, body, botId, check),
     mcpKeyGranted: (itemId, botId, threadId) => {
       const principal = vaultPrincipalForThread(threadId);
       try { return Boolean(principal) && credentialVault.secretGranted(principal!, itemId, botId, threadId); } catch { return false; }
     },
     redeemMcpBody: (body, botId, threadId, turn) => confinedSecretUses.redeemMcpBody(body, botId, threadId, turn) as never,
     refSavedForLabel: (botId, label) => customSecretVault.hasLiveRef(botId, label),
-    sharedMcpPersonalRefusal,
+    sharedMcpPersonalRefusal, confinedWrites,
     mcpPolicyRefusal,
     persistMcpServers,
     healthChanged: (name) => mcpServersHost.health.changed(name),

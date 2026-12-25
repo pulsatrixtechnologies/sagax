@@ -91,7 +91,7 @@ struct AutomationsCalendarView<Header: View>: View {
             agenda
         }
         .background(Theme.bg.ignoresSafeArea())
-        .sheet(isPresented: $choosingDate) { miniMonth }
+        .themedSheet(isPresented: $choosingDate) { miniMonth }
     }
 
     // MARK: Navigation
@@ -312,6 +312,9 @@ struct AutomationsEventCard: View {
     /// The desktop's week (`compact`, days 7): the name only, on one line,
     /// a 16 pt mascot from 30 minutes, the bot's colour as a gradient.
     var compact = false
+    /// A day too narrow for the mascot and a word (a portrait iPad): the
+    /// name alone, on two lines from 30 minutes.
+    var narrow = false
 
     var body: some View {
         if compact { compactBody } else { fullBody }
@@ -321,18 +324,18 @@ struct AutomationsEventCard: View {
         let color = bot.map { MausPalette.ink($0.color) } ?? Theme.textSecondary
         let status = item.run?.status
         return HStack(alignment: .top, spacing: 6) {
-            if let bot, item.durationMinutes >= 30 {
+            if let bot, item.durationMinutes >= 30, !narrow {
                 BotMascotView(bot: bot, size: 16, state: Self.state(status), animated: false)
                     .frame(width: 16, height: 16)
             }
             Text(verbatim: item.name)
-                .font(Theme.font(11, .semibold))
+                .font(Theme.font(narrow ? 10 : 11, .semibold))
                 .foregroundStyle(Color.white)
-                .lineLimit(1)
+                .lineLimit(narrow && item.durationMinutes >= 30 ? 2 : 1)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, item.durationMinutes < 30 ? 6 : 8)
-        .padding(.vertical, item.durationMinutes < 30 ? 0 : 6)
+        .padding(.horizontal, narrow ? 4 : item.durationMinutes < 30 ? 6 : 8)
+        .padding(.vertical, item.durationMinutes < 30 ? 0 : narrow ? 3 : 6)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(
             // linear-gradient(110deg, color 58 % into #242424, color 28 % into #181818)

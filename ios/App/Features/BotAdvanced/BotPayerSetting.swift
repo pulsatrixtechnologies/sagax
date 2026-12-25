@@ -74,7 +74,7 @@ struct BotPayerPicker: View {
             .accessibilityIdentifier("bot-turn-payer")
             Text(verbatim: BotPayerModel.help(effective))
                 .font(.footnote)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Theme.textSecondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }

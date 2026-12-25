@@ -3,7 +3,7 @@
 // dispatched by agents-call.ts. Never import server/index.ts.
 
 import type { ToolCallContext, ToolCallResult } from "../agents-call-types.ts";
-import type { Json } from "../agents-client.ts";
+import { WaitsForPerson, type Json } from "../agents-client.ts";
 import { SELF_CHANGE_OUTCOME, completedProposalResult } from "./shared.ts";
 
 export const DEF_REQUEST_LOGIN = {
@@ -598,6 +598,7 @@ export async function callSettingsTool(name: string, args: Json, context: ToolCa
         if (args.action === "from_spec") return { text: `Installed personal skill ${server.replaceAll("_", "-")}.` };
         return { text: `Restarted MCP server ${server}.` };
       } catch (error) {
+        if (error instanceof WaitsForPerson) throw error;
         return { text: error instanceof Error ? error.message : String(error), isError: true };
       }
     }
@@ -608,6 +609,7 @@ export async function callSettingsTool(name: string, args: Json, context: ToolCa
         body: JSON.stringify(args),
       });
     } catch (error) {
+      if (error instanceof WaitsForPerson) throw error;
       return { text: error instanceof Error ? error.message : String(error), isError: true };
     }
     const serverName = typeof saved.name === "string" && saved.name ? saved.name : "the MCP server";

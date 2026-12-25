@@ -220,7 +220,7 @@ struct RoutineEditorView: View {
                     .accessibilityIdentifier("routine-editor-discard")
                 Button(String(localized: "Keep editing"), role: .cancel) {}
             }
-            .sheet(isPresented: $instructionsFullScreen) { instructionsSheet }
+            .themedSheet(isPresented: $instructionsFullScreen) { instructionsSheet }
             .onAppear {
                 if botId.isEmpty { botId = bots.first?.id ?? "" }
                 if opened == nil { opened = snapshot }

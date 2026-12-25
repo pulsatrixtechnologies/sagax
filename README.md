@@ -94,10 +94,9 @@
 
 ## What is on the roadmap?
 
-The latest stable release is [0.8.212](docs/releases/0.8.212.md).
-The [0.8.214 pre-release](docs/releases/0.8.214.md) includes 0.8.213.
-You can choose a computer for a task, move Projects in the sidebar and
-keep reading the conversation during calls.
+The latest stable release is [0.8.216](docs/releases/0.8.216.md), a fix
+release. [0.8.215](docs/releases/0.8.215.md), just before it, made the Sagax
+theme the default, added Apple Watch and put each project next to its bot.
 
 See [what has merged since then](ROADMAP.md#shipping-now) and the
 [full roadmap](ROADMAP.md) for individual changes and tracking issues.
@@ -114,12 +113,12 @@ See [what has merged since then](ROADMAP.md#shipping-now) and the
 | 5 | [Nine additions from comparable apps](ROADMAP.md#5-nine-additions-from-comparable-apps) | Next |
 | 6 | [Engines and private data](ROADMAP.md#6-engines-and-private-data) | Next |
 | 7 | [MCP connections](ROADMAP.md#7-mcp-connections) | Next |
-| 8 | [Approvals and the vault](ROADMAP.md#8-approvals-and-the-vault) | Being built |
+| 8 | [Approvals and the vault](ROADMAP.md#8-approvals-and-the-vault) | Next |
 | 9 | [Identities and administration](ROADMAP.md#9-identities-and-administration) | Next |
 | 10 | [Quotas and spending](ROADMAP.md#10-quotas-and-spending) | Next |
 | 11 | [Activity and logs](ROADMAP.md#11-activity-and-logs) | Next |
 | 12 | [Machines and places](ROADMAP.md#12-machines-and-places) | Being built |
-| 13 | [Routines and tasks](ROADMAP.md#13-routines-and-tasks) | Being built |
+| 13 | [Routines and tasks](ROADMAP.md#13-routines-and-tasks) | Next |
 | 14 | [Delegation and the work queue](ROADMAP.md#14-delegation-and-the-work-queue) | Next |
 | 15 | [Library, projects and long histories](ROADMAP.md#15-library-projects-and-long-histories) | Being built |
 | 16 | [Plugins, skills and bots](ROADMAP.md#16-plugins-skills-and-bots) | Next |

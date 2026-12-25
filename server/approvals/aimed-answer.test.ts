@@ -54,7 +54,7 @@ function setting(says: string, language = "en") {
       patchMessage: () => {},
     },
     approvalOwnerId: () => "pr_ada", languageOfPerson: () => language, serverApprovalWords, ownerApprovals: store,
-    botmailConfined: { asks: () => true, unprovenBy: () => source }, securityKeys: { required: () => [] },
+    botmailConfined: { asks: () => true, unprovenBy: () => source, askedBy: () => source }, securityKeys: { required: () => [] },
     directRequestOwners: new Map([["t-main", { messageId: "m-1" }]]), primaryApprovals: () => service,
   };
   Object.assign(host, createKeptCardRule(() => host), { confirmHeldCard: undefined });

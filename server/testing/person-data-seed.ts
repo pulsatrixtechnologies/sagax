@@ -378,4 +378,4 @@ export const PERSON_SEEDS: readonly PersonSeed[] = [
 ];
 
 /** Places seeded elsewhere: through the API, or in the database. */
-export const SEEDED_ELSEWHERE: readonly string[] = ["routines", "webhooks", "scheduled-room-messages"];
+export const SEEDED_ELSEWHERE: readonly string[] = ["routines", "webhooks", "scheduled-room-messages", "confined-writes"];

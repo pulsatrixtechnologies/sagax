@@ -85,9 +85,25 @@ export const applicationLine = (caller: { application?: string; client?: string 
 export const applicationIn = (body: Record<string, unknown>): { application?: string } =>
   (body.unproven === "application" ? { application: agentCallerLabel(body.application) } : {});
 
+/** What the source of an application's line starts with, and no number's ever does. */
+const APPLICATION_SOURCE = "a9910118";
+/** Whether that source is an application the person authorized (#9826), never a number's or an email's: said by the source
+ * itself, so whatever holds only the source (a rule lookup, work handed on, a queue, after a restart) still knows it. */
+export const applicationSource = (source: string | null | undefined): boolean => typeof source === "string" && source.startsWith(APPLICATION_SOURCE);
+
+/** That digest as the source of an application's line, or as one that never reads as such. */
+const sourceDigest = (digest: string, application: boolean): string => application ? `${APPLICATION_SOURCE}${digest.slice(APPLICATION_SOURCE.length)}`
+  // a digest that would read as an application's takes another first letter
+  : applicationSource(digest) ? `f${digest.slice(1)}` : digest;
+
 /** Where a line nothing proves the sender of came from: the number it shows (the application's id) and the way it came. A
  * digest, so no number is written on the line or in a rule. */
-export const unprovenSourceOf = (from: string, via: "sms" | "call" | "application"): string => createHash("sha256").update(`${via}\0${from.trim()}`).digest("hex").slice(0, 32);
+export const unprovenSourceOf = (from: string, via: "sms" | "call" | "application"): string =>
+  sourceDigest(createHash("sha256").update(`${via}\0${from.trim()}`).digest("hex").slice(0, 32), via === "application");
+/** Several sources are one of their own: what was kept for one of them does not answer for all. It is an application's as
+ * soon as one of them is. */
+export const sourcesAsOne = (sources: ReadonlySet<string>): string | null => sources.size < 2 ? [...sources][0] ?? null
+  : sourceDigest(createHash("sha256").update([...sources].sort().join("\0")).digest("hex").slice(0, 32), [...sources].some(applicationSource));
 /** The same, as a send says it: anything else is a source of its own, which no kept rule names. */
 export const unprovenSourceIn = (body: Record<string, unknown>): string => (typeof body.unprovenBy === "string" && /^[0-9a-f]{32}$/.test(body.unprovenBy) ? body.unprovenBy : "unknown");
 

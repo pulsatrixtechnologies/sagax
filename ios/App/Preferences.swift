@@ -12,6 +12,8 @@ import CompanionCore
 enum PrefKey {
     static let activityDetail = "companion.prefs.activityDetail"
     static let quickReplies = "companion.prefs.quickReplies"
+    /// The quick-reply row's switch; absent until the person sets it.
+    static let quickRepliesShown = "companion.prefs.quickRepliesShown"
     static let language = "companion.prefs.language"
     /// Per device, like the desktop's sidebar density: a phone and a laptop
     /// have different room for a list.

@@ -175,6 +175,8 @@
 //                      control_request can_use_tool on stdout and waits for the
 //                      host's control_response on stdin. Allowed, the call
 //                      runs with the answer's updatedInput.
+//   FAKE_CLAUDE_TOOL_RUNS 1: an allowed call that has a `command` really runs
+//                      it, with sh, in this process's folder.
 //   FAKE_CLAUDE_TOOL_RAN path of a JSON-lines file each of those calls that
 //                      RAN appends {tool, input, asked} to.
 //   FAKE_CLAUDE_USES_CLOUD_COMPUTER 1: a turn launched with the cloud
@@ -1077,6 +1079,7 @@ async function playStdioPermissionCalls(prompt: JsonValue): Promise<string> {
     if (answer.behavior === "allow") {
       const ran = (answer.updatedInput ?? input) as Record<string, unknown>;
       if (process.env.FAKE_CLAUDE_TOOL_RAN) appendFileSync(process.env.FAKE_CLAUDE_TOOL_RAN, `${JSON.stringify({ tool: call.tool_name, input: ran, asked: verdict === "ask" })}\n`);
+      if (process.env.FAKE_CLAUDE_TOOL_RUNS && typeof ran.command === "string") spawnSync("/bin/sh", ["-c", ran.command], { stdio: "ignore", timeout: 60_000 });
       out({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: toolUseId, content: `ran ${call.tool_name}` }] } });
       notes.push(`ran ${call.tool_name}`);
     } else {

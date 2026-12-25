@@ -4,13 +4,15 @@ import { alwaysAllowHolds } from "../approvals/always-allow-holds.ts";
 import { actCard, wholeTextOf } from "../approvals/aimed-answer.ts";
 import { createBotActService } from "../bots/bot-act.ts";
 import { requiredScope, routePermissions } from "../auth/request-auth.ts";
+import { EXACT_SOURCE_KEY } from "../approvals/unproven-rule.ts";
+import { keptRuleFor } from "./keptCardRule.ts";
 export type Host = Record<string, any>;
 
-export function createBotActs(getHost: () => Host): any {
+export function createBotActs(getHost: () => Host, createService: typeof createBotActService = createBotActService): any {
 function botActs() {
   const host = getHost();
-  const { DATA_DIR, STEP_UP_CLASSES, appendDecision, randomUUID, ruleCoversExactScope, sharedComputersEnabled } = host;
-  host.botActService ??= createBotActService({
+  const { DATA_DIR, STEP_UP_CLASSES, appendDecision, randomUUID, sharedComputersEnabled } = host;
+  host.botActService ??= createService({
     now: () => Date.now(),
     // 0.8.46: a line a bot's act writes as the person is never taken as the
     // person's own answer to a parked question (start-turn-prepare-admit.ts).
@@ -92,9 +94,11 @@ function botActs() {
       if (protectedBy.length && host.securityKeys.required(owner, protectedBy, owner).length) return null;
       // #5364: rulesOf already returns person-wide (botId null) rules; do not
       // require row.botId === botId or those never match.
-      const rule = host.ownerApprovals.rulesOf(owner, botId).find((row) => (row.from === "unproven") === (candidate.from === "unproven") && ruleCoversExactScope(row, candidate.tool, candidate.scope));
-      if (candidate.from !== "unproven" && host.botmailConfined?.asks?.(threadId)) return null;
-      return rule ? { id: rule.id } : null;
+      // asked by a text, only one kept for that very request, or one that says it answers there (M-20261224-016); by an
+      // application, only the first (#9826)
+      const outside: string | null = candidate.from === "unproven" ? candidate.scope[EXACT_SOURCE_KEY] ?? "unknown" : host.botmailConfined?.unprovenBy?.(threadId) ?? null;
+      const rule = keptRuleFor(host.ownerApprovals.rulesOf(owner, botId), candidate, outside);
+      return rule ? { id: rule.id, ...(rule.from === "unproven" ? {} : { wider: true as const }) } : null;
     },
     saveActRule: ({ person, botId, candidate }) => {
       const owner = person ?? host.localPrincipalId();

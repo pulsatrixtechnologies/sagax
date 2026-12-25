@@ -18,7 +18,11 @@ enum RunCardPreference {
 @MainActor
 final class RunCardDismissals: ObservableObject {
     static let shared = RunCardDismissals()
-    @Published private(set) var dismissed: [String: String] = [:]
+    /// Kept on the device: a card closed yesterday came back with the app.
+    @Published private(set) var dismissed = UserDefaults.standard.dictionary(forKey: RunCardDismissals.key) as? [String: String] ?? [:]
+    private static let key = "companion.runCard.dismissed"
+    /// How many closed cards are kept, so the record does not grow for ever.
+    private static let kept = 200
 
     func isDismissed(threadId: String, lastStepId: String) -> Bool {
         dismissed[threadId] == lastStepId
@@ -26,6 +30,10 @@ final class RunCardDismissals: ObservableObject {
 
     func dismiss(threadId: String, lastStepId: String) {
         dismissed[threadId] = lastStepId
+        while dismissed.count > Self.kept, let other = dismissed.keys.first(where: { $0 != threadId }) {
+            dismissed[other] = nil
+        }
+        UserDefaults.standard.set(dismissed, forKey: Self.key)
     }
 }
 
@@ -36,16 +44,21 @@ struct RunCardView: View {
     let staged: Bool
     let onDismiss: () -> Void
     let onSave: () -> Void
+    /// The phone: folded until asked for, and as wide as the message bar it
+    /// sits on. The iPad keeps the desktop's card, open and at the right.
+    let phone: Bool
     @State private var collapsed: Bool
 
-    init(steps: [RunStep], canSave: Bool, staged: Bool, onDismiss: @escaping () -> Void, onSave: @escaping () -> Void) {
+    init(steps: [RunStep], canSave: Bool, staged: Bool, phone: Bool, onDismiss: @escaping () -> Void, onSave: @escaping () -> Void) {
         self.steps = steps
         self.canSave = canSave
         self.staged = staged
         self.onDismiss = onDismiss
         self.onSave = onSave
-        // a long run starts folded
-        _collapsed = State(initialValue: steps.count > 6)
+        self.phone = phone
+        // a long run starts folded; on a phone every run does, open it took a
+        // quarter of the conversation
+        _collapsed = State(initialValue: phone || steps.count > 6)
     }
 
     var body: some View {
@@ -107,6 +120,7 @@ struct RunCardView: View {
                             .font(.system(size: 12))
                             .foregroundStyle(Theme.textSecondary)
                             .multilineTextAlignment(.trailing)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity, alignment: .trailing)
                     .padding(.horizontal, 12)
@@ -114,7 +128,7 @@ struct RunCardView: View {
                 }
             }
         }
-        .frame(maxWidth: 352, alignment: .leading)
+        .frame(maxWidth: phone ? .infinity : 352, alignment: .leading)
         .background(RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Theme.cardRaised.opacity(0.95)))
         .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(Theme.hairline.opacity(0.4), lineWidth: 0.5))
         .shadow(color: .black.opacity(0.18), radius: 10, y: 3)
@@ -201,6 +215,7 @@ extension ChatView {
                     steps: steps,
                     canSave: canSave,
                     staged: RunSteps.skillStaged(messages, steps: steps),
+                    phone: desktopChat == nil,
                     onDismiss: {
                         withAnimation(.snappy(duration: 0.2)) {
                             runCardDismissals.dismiss(threadId: threadId, lastStepId: last.id)

@@ -342,7 +342,11 @@ struct DesktopPersonaPageHost: View {
                     .padding(.vertical, 16)
                 }
             case .skills:
-                PersonaSkillsPage(bot: current, slackURL: slackURL)
+                ScrollView {
+                    PersonaSkillsPage(bot: current, slackURL: slackURL)
+                        .padding(.horizontal, 32)
+                        .padding(.vertical, 16)
+                }
             case .access:
                 ScrollView {
                     PersonaAccessPage(bot: current, slackURL: slackURL)

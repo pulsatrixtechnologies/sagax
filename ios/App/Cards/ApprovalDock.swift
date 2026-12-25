@@ -166,7 +166,7 @@ struct ApprovalDock: View {
             .accessibilityIdentifier("approval-dock")
             // M-20261210-001: the card's linked copies (CardRecordText.swift)
             .cardRecordTexts(pending.card)
-            .sheet(item: $detail) { pending in
+            .themedSheet(item: $detail) { pending in
                 ApprovalDetailSheet(chat: chat, pending: pending)
             }
         }
@@ -407,7 +407,7 @@ struct ApprovalDock: View {
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("approval-dock")
         .cardRecordTexts(card)
-        .sheet(item: $detail) { pending in
+        .themedSheet(item: $detail) { pending in
             ApprovalDetailSheet(chat: chat, pending: pending)
         }
     }

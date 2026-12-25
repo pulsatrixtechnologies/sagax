@@ -59,4 +59,51 @@ final class TranscriptScrollPinTests: XCTestCase {
         XCTAssertTrue(shrunk.showsNoContent)
         XCTAssertEqual(TranscriptScrollPin.blankRescueOffset(shrunk, userScrolling: false), -548)
     }
+
+    // MARK: - The keyboard (#10147)
+
+    /// 1148 pt of transcript, then `height` once the keyboard is up.
+    private func resized(offset: CGFloat, to height: CGFloat) -> TranscriptScrollGeometry {
+        TranscriptScrollGeometry(offsetY: offset, contentHeight: 5000, boundsHeight: height, insetTop: 56, insetBottom: 0)
+    }
+
+    func testTheNewestRowStaysAboveTheKeyboard() {
+        let opened = resized(offset: 3852, to: 812)
+        XCTAssertEqual(TranscriptScrollPin.resizeOffset(opened, previousHeight: 1148, sameWidth: true, following: true, userScrolling: false), 4188)
+        let closed = resized(offset: 4188, to: 1148)
+        XCTAssertEqual(TranscriptScrollPin.resizeOffset(closed, previousHeight: 812, sameWidth: true, following: true, userScrolling: false), 3852)
+    }
+
+    func testAReaderHigherUpKeepsTheLineAboveTheMessageBar() {
+        let opened = resized(offset: 1200, to: 812)
+        XCTAssertEqual(TranscriptScrollPin.resizeOffset(opened, previousHeight: 1148, sameWidth: true, following: false, userScrolling: false), 1536)
+        let closed = resized(offset: 1536, to: 1148)
+        XCTAssertEqual(TranscriptScrollPin.resizeOffset(closed, previousHeight: 812, sameWidth: true, following: false, userScrolling: false), 1200)
+    }
+
+    func testARotationOrAFingerIsLeftAlone() {
+        let opened = resized(offset: 1200, to: 812)
+        XCTAssertNil(TranscriptScrollPin.resizeOffset(opened, previousHeight: 1148, sameWidth: false, following: false, userScrolling: false))
+        XCTAssertNil(TranscriptScrollPin.resizeOffset(opened, previousHeight: 1148, sameWidth: true, following: false, userScrolling: true))
+        XCTAssertNil(TranscriptScrollPin.resizeOffset(opened, previousHeight: 1148, sameWidth: true, following: true, userScrolling: true))
+    }
+
+    /// The steps read on a phone while a reader scrolled up: the estimated
+    /// height fell from 4823 to 3364 and SwiftUI moved the offset right after.
+    func testAFallingHeightEstimateIsNotAnArrivalAtTheEnd() {
+        var arrival = TranscriptEndArrival()
+        func at(_ y: CGFloat, _ height: CGFloat) -> Bool {
+            arrival.reachesEnd(TranscriptScrollGeometry(offsetY: y, contentHeight: height, boundsHeight: 793, insetTop: 0, insetBottom: 0), within: 8)
+        }
+        XCTAssertFalse(at(2644.3, 4823))
+        XCTAssertFalse(at(2640.7, 4823))
+        XCTAssertFalse(at(2640.7, 3364), "the end came up, the reader did not go down")
+        XCTAssertFalse(at(2632.2, 3364), "one more step up before SwiftUI moves the offset")
+        XCTAssertFalse(at(1152.3, 3364))
+        XCTAssertFalse(at(1120.7, 3364))
+        // scrolling down to the end is one, also when its last rows take their real height
+        XCTAssertFalse(at(2400, 3364))
+        XCTAssertTrue(at(2566, 3360))
+        XCTAssertTrue(at(2567, 3360))
+    }
 }

@@ -151,6 +151,8 @@ final class ComposerWidthUITests: XCTestCase {
             "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
             "-companion.onboarding.welcomeSeen", "YES",
             "-companion.onboarding.notificationsSeen", "YES",
+            // the quick-reply row is off until the person turns it on
+            "-companion.prefs.quickRepliesShown", "<true/>",
         ] + extra
         app.launch()
         // General: nobody working and no approval waiting, so the quick

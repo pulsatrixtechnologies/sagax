@@ -12,6 +12,7 @@ import { PillSelect, SettingsGroup, SettingsNotice } from "../SettingsPrimitives
 import type { OwnerRuleRow } from "../bot-settings/OwnerPermissionsCard";
 import { ApprovalRuleDraft } from "./ApprovalRuleDraft";
 import { myRulesInOrder } from "./MyApprovalRules";
+import { OutsideRuleSwitch } from "./OutsideRuleSwitch";
 
 const MODE_LABELS = {
   ask: "approvalRules.mode.ask",
@@ -198,6 +199,8 @@ export function ApprovalRulesSections() {
                           <div className="min-w-0 flex-1 break-words text-[13px] leading-[18px] text-ink">
                             {rule.description}
                             {rule.botId !== null && <span className="block text-ink-secondary">{botName(rule.botId)}</span>}
+                            <OutsideRuleSwitch rule={rule} onError={setError}
+                              onSaved={(saved) => setRules((previous) => previous?.map((row) => (row.id === rule.id ? { ...saved, botName: row.botName } : row)))} />
                           </div>
                           <button type="button" aria-label={t("botPanel.rules.remove")} title={t("botPanel.rules.remove")} onClick={() => setRemoving(rule)}
                             className="flex size-7 shrink-0 items-center justify-center rounded-full text-ink-tertiary hover:bg-hover hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 opacity-0 focus-visible:opacity-100 group-hover/rule:opacity-100 touch:opacity-100">

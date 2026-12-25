@@ -6,7 +6,7 @@ import type { IncomingMessage, Server, ServerResponse } from "node:http";
 import { createServer } from "node:http";
 import { join } from "node:path";
 
-import { COMPUTER_REFUSED_KEY, isDesktopHostId, LOOPBACK_PROBE_STATUSES, normalizeEndpointBase, normalizeLoopbackBase, SEED_ENDPOINTS, type LoopbackEndpoint, type LoopbackProbe, type LoopbackProbeStatus } from "../../shared/desktop-local-models.ts";
+import { COMPUTER_REFUSED_KEY, isDesktopHostId, normalizeEndpointBase, SEED_ENDPOINTS, type LoopbackEndpoint, type LoopbackProbe } from "../../shared/desktop-local-models.ts";
 import type { OllamaProbe } from "../../shared/ollama-probe.ts";
 import { ollamaProbe } from "./desktop-ollama.ts";
 import { localModelLabels, localModelModalities, localModelUnavailable, withServerHints, type AnnouncedModels } from "../../shared/local-model-engines.ts";
@@ -30,6 +30,7 @@ import { reportBackgroundError } from "../background-error.ts";
 import { LOCAL_MODEL_JSON_BYTES, isLocalModelChat } from "../../electron/local-models.mjs";
 import { chatModels, cleanLabel, mediaUseOfPath, ownLabel, parseDetails, readyMedia, usableModel, type PublishedEndpoint } from "./local-model-catalog.ts";
 import { mergeCatalogs, SoloLocalModels } from "./solo-local-models.ts";
+import { assignEndpoints, INVALID_BASE, INVALID_SOLO, parseEndpointKeys, parseProbes } from "./local-model-input.ts";
 import { parseRecipients, type LocalModelRecipients } from "./local-model-recipients.ts";
 import type { LocalModelEndpointKeys } from "./local-model-endpoint-keys.ts";
 import { DESKTOP_CHAT_INPUT_BYTES, DESKTOP_MODEL_TOO_LARGE, fitDesktopChatBody } from "./desktop-chat-body.ts";
@@ -49,8 +50,6 @@ export const DESKTOP_MODEL_TIMED_OUT = "The local model on your computer did not
 /** One chat completion's time on the person's computer: the desktop bridge's own ceiling (electron/local-models.mjs). */
 const COMPLETION_SECONDS = 600;
 export const DESKTOP_MODEL_REFUSED = "Sagax did not forward this request to the local model on your computer: the engine asked for an address Sagax does not allow. Update Sagax on your computer and on the organization server, then try again.";
-const INVALID_BASE = "Use http://127.0.0.1 or http://localhost, and a path ending in /v1.";
-const INVALID_SOLO = "Use http://127.0.0.1, http://localhost, or an address on this network, and a path ending in /v1.";
 const RESPONSE_CAP = 1_500_000;
 /** A transcription's audio, sent whole: the desktop's own cap for that body
  * (MULTIPART_CAP in electron/local-models.mjs), which is what the bridge
@@ -120,76 +119,12 @@ function defaultSettings(): PersonSettings {
   return { expose: true, share: false, shareWith: { people: [], teams: [] }, endpoints: SEED_ENDPOINTS.map((row) => ({ ...row })) };
 }
 
-/** Validate the optional per-endpoint probe list a desktop publishes for the
- * Settings panel. `undefined` means an older desktop that sends none (leave
- * the stored probes untouched elsewhere). Only ids the person still keeps are
- * kept; an unknown status fails the whole catalog. */
-function parseProbes(value: unknown, endpoints: readonly LoopbackEndpoint[]): LoopbackProbe[] | null | undefined {
-  if (value === undefined) return undefined;
-  if (!Array.isArray(value) || value.length > 20) return null;
-  const allowed = new Set(endpoints.map((row) => row.id));
-  const seen = new Set<string>();
-  const out: LoopbackProbe[] = [];
-  for (const item of value) {
-    if (!item || typeof item !== "object" || Array.isArray(item)) return null;
-    const row = item as Record<string, unknown>;
-    if (Object.keys(row).some((name) => name !== "id" && name !== "status")) return null;
-    if (typeof row.id !== "string" || typeof row.status !== "string") return null;
-    if (!LOOPBACK_PROBE_STATUSES.includes(row.status as LoopbackProbeStatus)) return null;
-    if (!allowed.has(row.id) || seen.has(row.id)) continue;
-    seen.add(row.id);
-    out.push({ id: row.id, status: row.status as LoopbackProbeStatus });
-  }
-  return out;
-}
-
 /** Stable inject host id for one person and one desktop endpoint. The proxy port is not in the id. */
 export function injectHostId(person: string, endpointId: string): string {
   const hash = createHash("sha256").update(person.trim().toLowerCase()).digest("hex").slice(0, 6);
   const suffix = (endpointId.startsWith("desk") ? endpointId.slice(4) : endpointId).toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 18);
   const id = `desk${hash}${suffix}`;
   return isDesktopHostId(id) ? id : "";
-}
-
-function assignEndpoints(items: unknown, lan = false): { ok: true; endpoints: LoopbackEndpoint[] } | { ok: false; error: string } {
-  const refused = lan ? INVALID_SOLO : INVALID_BASE;
-  if (!Array.isArray(items)) return { ok: false, error: refused };
-  if (items.length > 20) return { ok: false, error: "At most 20 loopback servers." };
-  const endpoints: LoopbackEndpoint[] = [];
-  const seenUrl = new Set<string>();
-  const usedId = new Set<string>();
-  for (const item of items) {
-    if (!item || typeof item !== "object" || Array.isArray(item)) return { ok: false, error: refused };
-    const record = item as Record<string, unknown>;
-    for (const key of Object.keys(record)) {
-      if (key !== "id" && key !== "label" && key !== "baseUrl") return { ok: false, error: refused };
-    }
-    const baseUrl = lan ? normalizeEndpointBase(record.baseUrl, true) : normalizeLoopbackBase(record.baseUrl);
-    if (!baseUrl) return { ok: false, error: refused };
-    if (seenUrl.has(baseUrl)) continue;
-    seenUrl.add(baseUrl);
-    let id = typeof record.id === "string" ? record.id.trim().toLowerCase() : "";
-    if (!isDesktopHostId(id) || usedId.has(id)) id = `desku${randomBytes(4).toString("hex")}`;
-    usedId.add(id);
-    endpoints.push({ id, label: cleanLabel(record.label, `:${new URL(baseUrl).port}`), baseUrl });
-  }
-  return { ok: true, endpoints };
-}
-
-/** Write-only keys for endpoints in the saved list. null deletes. The secret is not returned. */
-function parseEndpointKeys(value: unknown, endpoints: readonly LoopbackEndpoint[]): Array<[string, string | null]> | null {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const entries = Object.entries(value as Record<string, unknown>);
-  if (entries.length > 20) return null;
-  const allowed = new Set(endpoints.map((row) => row.id));
-  const out: Array<[string, string | null]> = [];
-  for (const [id, item] of entries) {
-    if (!allowed.has(id)) return null;
-    if (item === null) { out.push([id, null]); continue; }
-    if (typeof item !== "string" || item.length < 1 || item.length > 500 || /[\r\n]/.test(item)) return null;
-    out.push([id, item]);
-  }
-  return out;
 }
 
 const textHeaders = { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" };

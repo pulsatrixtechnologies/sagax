@@ -69,6 +69,7 @@ const LEDGER: Record<string, string> = {
   "server/computer/computer-care.ts": "computer-care",
   "server/computer/computer-order-store.ts": "desktop-computers",
   "server/computer/container-computer.ts": "bot",
+  "server/computer/project-folder.ts": "project-folder-copies",
   "server/computer/team-computers.ts": "nothing",
   "server/computer/vps-ssh.ts": "nothing",
   "server/config.ts": "kept:organization-settings",

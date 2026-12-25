@@ -20,6 +20,7 @@ import { join, sep } from "node:path";
 import { writeFileAtomic } from "../atomic.ts";
 import { AttachmentUploaders } from "../attachments/attachment-uploaders.ts";
 import { browserProfileDirectory, browserSessionId } from "../browser/browser-engine.ts";
+import { removePersonProjectFolders } from "../computer/project-folder.ts";
 import { compactMemoryDir } from "../context/compact-prompt.ts";
 import { PERSONAL_COPY_DIR } from "../personal-copy.ts";
 import { cancelScheduledRoomMessagesOf } from "../scheduled-sends/scheduled-room-message-service.ts";
@@ -374,6 +375,9 @@ export const PERSON_PLACES: readonly PersonPlace[] = [
       }
     },
   },
+  // #9624: the project folder copies saved for them on bots that stay, set-aside
+  // ones too; the folders on their own computers are theirs and stay
+  { id: "project-folder-copies", path: "project-folders/<botId>/<hash of the person>/", erase: (person, stores) => removePersonProjectFolders(stores.dataDir, person.id) },
   // the shared Hermes home keeps the last turn's keys; the next turn writes it again
   { id: "shared-engine-keys", path: "engine-policies/hermes-org/.env", erase: (_person, stores) => gone(join(stores.dataDir, "engine-policies", "hermes-org", ".env")) },
 

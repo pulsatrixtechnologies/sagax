@@ -13,6 +13,7 @@ import { computerToken } from "../../shared/computer-order.ts";
 import { parsePackageDocument } from "../../shared/package-format.ts";
 import { browserProfileDirectory, browserSessionId } from "../browser/browser-engine.ts";
 import { TemplateLinks } from "../template-links.ts";
+import { projectFolderDir } from "../computer/project-folder.ts";
 import { compactMemoryDir } from "../context/compact-prompt.ts";
 import { resolveVaultKey } from "../mcp/mcp-oauth.ts";
 import { personalProfilePartition, PersonSettingsStore } from "../people/person-settings.ts";
@@ -340,6 +341,16 @@ export const PERSON_SEEDS: readonly PersonSeed[] = [
       const prefs = merge<{ version: 1; bots: unknown[] }>(c, "bot-preferences.json", { version: 1, bots: [] }, (f) => f.bots.push({ botId: c.ownedBotId, items: [] }), c.ownedBotId);
       const accounts = merge<Record<string, unknown>>(c, "x-accounts.json", {}, (f) => { f[c.ownedBotId] = { handle: "me" }; }, c.ownedBotId);
       return () => prefs() || accounts();
+    },
+  },
+  {
+    place: "project-folder-copies",
+    // on a bot that stays: the current copy and one set aside
+    seed(c) {
+      const dir = projectFolderDir(c.dataDir, c.person, c.otherBotId);
+      const copies = [dir, `${dir}-1700000000000`];
+      for (const copy of copies) write(join(copy, "state.json"), JSON.stringify({ name: "Project", path: "", files: {}, computers: {} }));
+      return there(...copies);
     },
   },
   { place: "shared-engine-keys", seed: (c) => own(c, "engine-policies/hermes-org/.env", `KEY_OF=${c.person}\n`) },

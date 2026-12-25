@@ -64,7 +64,7 @@ describe("ChatEdgeFade", () => {
     expect(css).toMatch(/\[data-skin="pulsatrix-light"\] :is\(\.content-topbar, \[data-page-header\]\) > \[data-chat-edge-fade="top"\] \{\s*display: none;/);
     // The phone drawer button over that band takes the band's ink, through
     // the circle tokens of its own disc (#10001).
-    expect(css).toMatch(/\[data-skin="pulsatrix-light"\] \.app-shell-row:has\(\.content-topbar\) > \[data-drawer-button\] \{[^}]*--circle-glyph: var\(--sidebar-circle-glyph\);/);
+    expect(css).toMatch(/\[data-skin="pulsatrix-light"\] \.app-shell-row:has\(\.content-topbar\):not\(:has\(\[data-compose-to\], \[data-page-surface\]\)\) > \[data-drawer-button\] \{[^}]*--circle-glyph: var\(--sidebar-circle-glyph\);/);
   });
 
   it("puts the bot conversation title at the left of the bar, on the chat ground (#4536)", () => {

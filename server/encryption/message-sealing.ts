@@ -28,6 +28,7 @@ export function skeletonOf(message: Message, full: string): string {
   if (typeof message.text === "string") out.hasText = 1;
   if (message.from && typeof message.from === "object") out.from = { name: message.from.name, botId: message.from.botId };
   if (message.peerAsk && typeof message.peerAsk === "object") out.peerAsk = { name: message.peerAsk.name };
+  if (message.application !== undefined) out.application = message.application;
   if (message.relayed !== undefined) out.relayed = flag(message.relayed);
   if (message.sendId !== undefined) out.sendId = message.sendId;
   if (message.webhookPost !== undefined) out.webhookPost = message.webhookPost;

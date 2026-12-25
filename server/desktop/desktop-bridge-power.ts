@@ -34,6 +34,13 @@ export class BridgePower {
     return devicePowerState({ connected, now, lastSeenAt: lastSeenAt ?? null, powerHint: lastSeenAt === undefined ? undefined : "sleep" });
   }
 
+  /** Account deletion: what was recorded of this person's computers. */
+  forgetPerson(person: string): void {
+    let changed = false;
+    for (const [key, row] of this.rows) if (row.person.trim().toLowerCase() === person.trim().toLowerCase()) { this.rows.delete(key); changed = true; }
+    if (changed && this.file) writeFileAtomic(this.file, JSON.stringify([...this.rows.values()]), { mode: 0o600 });
+  }
+
   // Only an authorized disconnect can leave the device asleep. A replay on
   // connect delivers a missed edge while the new registration stays awake.
   update(person: string, computerId: string, sequence?: number, asleepAt?: number) {

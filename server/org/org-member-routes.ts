@@ -980,7 +980,7 @@ export function readThreadPage(threadId: string, raw: unknown, since: string | n
     const status = m.role === "bot" && kind !== "routine.run" ? runStatusOf(m.runStatus) : undefined;
     const text = status ? botTextIn(language, said ?? "", status) : said;
     if (MEMBER_TEXT_KINDS.has(kind) && text !== null) {
-      messages.push({ id: m.id as string, role: readMessageRole(m.role), kind, text, at: typeof m.at === "number" ? m.at : null, sender: jsonLineSender(m), ...(str(m.queueId) ? { queueId: m.queueId as string } : {}) });
+      messages.push({ id: m.id as string, role: readMessageRole(m.role), kind, text, at: typeof m.at === "number" ? m.at : null, sender: str(m.application) ? { name: m.application as string } : jsonLineSender(m), ...(str(m.queueId) ? { queueId: m.queueId as string } : {}) });
     }
   }
   // Pending cards are read from the whole page: a card raised before the
@@ -1540,7 +1540,7 @@ function memberRouteTools(deps: OrgMemberRouteDeps) {
       : input.decision ? { ok: true as const, decision: input.decision, picked: null, via: "decision" as const, body: { behavior: input.decision } }
         : { ok: false as const, status: 400, code: "decision_required", message: "Send decision allow or deny." };
     if (!plan.ok) return fail(plan.status, plan.code, plan.message, plan.extra);
-    const reply = await deps.perform(person, { method: "POST", path: `/api/threads/${encodeURIComponent(threadId)}/respond`, body: { requestId, ...plan.body } });
+    const reply = await deps.perform(person, { method: "POST", path: `/api/threads/${encodeURIComponent(threadId)}/respond`, body: { requestId, ...plan.body, ...(found && plan.body.behavior === "allow" && found.card.wholeText ? { shown: found.card.wholeText } : {}) } }); // the client was given its text whole (describeMemberApproval)
     if (!okStatus(reply)) return passThrough(reply, "This card cannot be answered.");
     // Answered means closed: Sagax said yes, now the card must say so too.
     const deadline = now() + APPROVAL_CLOSE_WAIT_MS;

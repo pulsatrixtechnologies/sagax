@@ -28,19 +28,11 @@ public struct ChatUpdate: Identifiable, Hashable, Codable {
 
     /// The options a compact surface may offer as one-tap answers: a live
     /// ask with a real card, minus SKILL.md requests, which must be read in
-    /// the chat before they enable anything. The Updates sheet's pills and
-    /// the widgets' buttons share this one rule, so they can never disagree
-    /// about what is answerable.
+    /// the chat before they enable anything, and minus a card whose yes
+    /// covers more words than such a surface shows. The Updates sheet has
+    /// room for a short one (`OptionCard.readBeforeAnswer(draws:room:lines:)`).
     public var answerOptions: [String] {
         Self.answerOptions(kind: kind, card: card)
-    }
-
-    /// #2909: one short label per answer, each shown whole on its pill; nil
-    /// while `answerOptions` is set means they cannot all be shown whole:
-    /// the surface offers Open only, which goes to the card.
-    public var answerLabels: [String]? {
-        let options = answerOptions
-        return options.isEmpty ? nil : NotificationChoiceLabels.labels(for: options)
     }
 
     /// #2909: what the row says before anyone picks: the question, then

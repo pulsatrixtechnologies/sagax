@@ -5,6 +5,8 @@ import type { LocaleKey } from "@/locales";
 import { requestAbout } from "@/lib/about-ui";
 import { requestProviderRow } from "@/lib/provider-row-request";
 import { t } from "@/lib/i18n";
+import { trackFeatureUsed } from "@/lib/insights";
+import type { InsightFeatureName } from "../../shared/insights-events";
 import { requestSettingsCard } from "@/components/SettingsPrimitives";
 import type { AppSettingsSection } from "@/state/store";
 import { currentSettingsCard, currentSettingsSection, mergedSettingsCard, SETTINGS_SUB_PAGES, settingsTarget } from "@/lib/settings-sections";
@@ -81,9 +83,19 @@ type SettingsDispatch = (action:
   | { type: "toggleAppSettings"; open: true; section: AppSettingsSection; subPage?: string }
   | { type: "togglePlugins"; open: true; page: "pages" | "providers" | "sources" }) => void;
 
+/** The feature a settings section is, from the fixed catalog
+ * (shared/insights-events.ts); every other section is "settings". */
+const SECTION_FEATURE: Partial<Record<AppSettingsSection, InsightFeatureName>> = {
+  voice: "voice",
+  mail: "email",
+  companion: "remoteAccess",
+};
+
 /** Opens Settings on a section, and a card when the sentence points at one.
  * A section that became a card of another page opens that card. */
 export function openSettings(dispatch: SettingsDispatch, section: AppSettingsSection, cardId?: string): void {
+  // A settings page opened: a product entry point, a catalog name only.
+  trackFeatureUsed(SECTION_FEATURE[section] ?? "settings");
   // Published pages moved to Connect apps > Manage (2026-10-26).
   if (section === "pages") {
     dispatch({ type: "togglePlugins", open: true, page: "pages" });

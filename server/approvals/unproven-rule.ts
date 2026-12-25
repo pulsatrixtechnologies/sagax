@@ -3,12 +3,12 @@
 // `from: "unproven"`), kept in the same store and listed with the others. Its scope is two digests:
 //   - `call`: the tool and everything it was asked with (every argument, the exact command and its folder; for a card
 //     that is no engine's call, all that the card proposes);
-//   - `source`: the number shown and the way it came (Message.unprovenBy).
+//   - `source`: the number shown and the way it came, or the application (Message.unprovenBy, #9826).
 // Such a rule answers a line of that same source only, never another turn; and no other rule answers for such a line.
 import { createHash } from "node:crypto";
 
 import { canonicalJson } from "../../shared/canonical-json.ts";
-import { parseArgs, type ApprovalWords } from "../../shared/approval-describe.ts";
+import { parseArgs, parseToolId, type ApprovalWords } from "../../shared/approval-describe.ts";
 import { previewIsPartial } from "../tools/tool-summary.ts";
 
 /** The scope keys of such a rule. A rule that lacks one of them answers nothing. */
@@ -58,16 +58,41 @@ export function cardProposal(card: Record<string, unknown>): unknown {
 }
 /** Its own ids, its state, how it is offered and the words around it. */
 const DRAWN_ANEW: ReadonlySet<string> = new Set(["requestId", "ownerRule", "ownerRuleFolder", "allowKey", "allowSession", "commandAllowlist", "customRuleCandidate", "customRule",
-  "plain", "held", "heldCode", "heldRule", "heldItemId", "expiresAt", "reviewing", "answered", "answeredBy", "answeredText", "dismissed", "expired", "ruleSaved", "options", "recordTexts"]);
+  "plain", "held", "heldCode", "heldRule", "heldItemId", "expiresAt", "reviewing", "answered", "answeredBy", "answeredText", "dismissed", "expired", "ruleSaved", "options", "recordTexts", "approvalDestination", "approvalOrigin"]);
 const OWN_IDS: ReadonlySet<string> = new Set(["requestId", "createdAt", "requestedAt", "at", "expiresAt"]);
 const withoutIds = (value: unknown): unknown => Array.isArray(value) ? value.map(withoutIds)
   : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).filter(([key]) => !OWN_IDS.has(key)).map(([key, inner]) => [key, withoutIds(inner)])) : value;
+
+/** The calls that cards on screen wait for, each whole, by card: what a card shows of one can be masked or cut. */
+const waitingCalls = new Map<string, string | null>();
+const WAITING_KEPT = 2_000;
+const cardKey = (threadId: string, requestId: string) => `${threadId}\0${requestId}`;
+/** Said as an engine's card is drawn. The engine's own tools work in the folder of their conversation: with no folder named,
+ * the same words elsewhere are another action. */
+export function keepWaitingCall(threadId: string, requestId: string, call: { tool: string; input?: string; cwd?: string; inputDigest?: string }): void {
+  const exact = exactCall(call);
+  waitingCalls.set(cardKey(threadId, requestId), exact && !call.cwd?.trim() && !parseToolId(call.tool).server ? digest({ exact, threadId }) : exact);
+  if (waitingCalls.size > WAITING_KEPT) waitingCalls.delete(waitingCalls.keys().next().value!);
+}
+
+const PROPOSED = ["routineRequest", "profileRequest", "modelRequest", "ruleRequest", "skillRequest", "teamSetupRequest", "questionRequest"];
+/** What a waiting card asks for, to the letter, so that a rule kept for the answer to it answers that very action and
+ * nothing else. Null when it is not known whole here. */
+export function cardAsks(threadId: string, card: Record<string, any>): string | null {
+  const call = waitingCalls.get(cardKey(threadId, card.requestId));
+  if (call !== undefined) return call;
+  if (card.ownerRule?.from === "unproven") return card.ownerRule.scope[EXACT_CALL_KEY] || null;
+  const whole = PROPOSED.some((field) => card[field]) || (card.ownerRule?.from === "hold" && parseArgs(card.toolInput) && !previewIsPartial(card.toolInput));
+  return whole ? digest({ card: cardProposal(card), scope: card.ownerRule?.scope ?? null }) : null;
+}
+/** What a card says now: another value, and it is no more the one that was read. */
+export const cardState = (card: Record<string, unknown>): string => digest(cardProposal(card));
 
 /** How such a rule reads, on the card and where rules are listed. */
 export function exactWords(action: string, words?: ApprovalWords): string {
   const named = action.slice(0, 380);
   const said = words?.t(EXACT_WORDS_KEY, { action: named });
-  return said && said !== EXACT_WORDS_KEY ? said : `${named}: this exact request only, asked by text or phone from the same number`;
+  return said && said !== EXACT_WORDS_KEY ? said : `${named}: this exact request only, from the same number by text or phone, or from the same application`;
 }
 const EXACT_WORDS_KEY = "approval.rule.unproven";
 

@@ -505,6 +505,12 @@ describe("threads, approvals and nudges", () => {
     expect(replyAfter(read.messages, "m2")).toBeNull();
   });
 
+  it("names the application that wrote a line, never the person it acts for (#9826)", () => {
+    const line = { id: "m1", role: "user", kind: "text", text: "go", at: 1, sender: { name: "Bob" } };
+    const read = readThreadPage("t1", { messages: [{ ...line, application: "Osprey Desk" }, { ...line, id: "m2" }] }, null);
+    expect(read.messages.map((message) => message.sender)).toEqual([{ name: "Osprey Desk" }, { name: "Bob" }]);
+  });
+
   it("shows a routine run's result card in the chat it landed in (#3152)", () => {
     const page = { messages: [
       { id: "m1", role: "user", kind: "text", text: "hi", at: 1 },
@@ -539,6 +545,17 @@ describe("threads, approvals and nudges", () => {
     expect(performed.at(-1)!.request).toEqual({ method: "POST", path: "/api/nudges", body: { principalId: "pr_ann" } });
     expect((await call("POST", "people/nobody/nudge", token("bob"), {})).status).toBe(404);
     expect(recorded.map((r) => r.action)).toEqual(["client.approval", "client.nudge"]);
+  });
+
+  it("says that a card whose yes covers its text was given whole to the client, on an allow only", async () => {
+    people.get("bob")!.permissions.push("clients.approvalsAnswer");
+    const text = "Read the reports and say what changed. ".repeat(20).trim();
+    for (const [id, decision, wholeText] of [["req_1", "allow", text.length], ["req_2", "deny", text.length], ["req_3", "allow", undefined]] as const) {
+      serveCards([{ ...bashCard(), requestId: id, subtitle: text, wholeText }], { owner: "pr_ann" });
+      expect((await call("GET", "threads/t1", token("bob"))).body.approvals[0].subtitle, "what the client reads").toBe(text);
+      expect((await call("POST", `approvals/${id}`, token("bob"), { decision, threadId: "t1" })).status).toBe(200);
+      expect(respondCalls().at(-1)).toEqual({ requestId: id, behavior: decision, ...(id === "req_1" ? { shown: text.length } : {}) });
+    }
   });
 
   it("nudges from list_agents owner.principal_id alone (#1637)", async () => {

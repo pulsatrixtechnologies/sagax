@@ -126323,6 +126323,36 @@
         }
       }
     },
+    "Application": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Application"
+          }
+        }
+      }
+    },
+    "Read bots and conversations": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lire les bots et les conversations"
+          }
+        }
+      }
+    },
+    "Send requests to bots": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Envoyer des demandes aux bots"
+          }
+        }
+      }
+    },
     "Webhook task": {
       "localizations": {
         "fr": {

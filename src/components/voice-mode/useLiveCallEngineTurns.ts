@@ -20,7 +20,7 @@ import { announceTopic, callTaskNotice, howToSpeakTopicResult, sourceUserId, top
 import { nextSpeakSlot, type SpeakItem, type SpeakPriority } from "@/lib/voice-mode/voice-speak-queue";
 import type { VoiceOpenerOwner } from "@/lib/voice-mode/voice-opener";
 import { isRoutineApproval, isSkillApproval, spokenApprovalPrompt, type Pending } from "../PendingApproval";
-import { reviewPrintOf } from "@/lib/request-review";
+import { readInChat } from "@/lib/request-review";
 import type { Bot, Message } from "@/state/store";
 
 /** How often the call asks whether a progress line is due. */
@@ -133,7 +133,7 @@ export function useLiveCallEngineTurns(args: {
     if (askedApproval.current && approval?.requestId !== askedApproval.current.requestId) askedApproval.current = null;
     if (askedQuestion.current && question?.card?.requestId !== askedQuestion.current.requestId) askedQuestion.current = null;
     if (approval && askedApproval.current?.requestId !== approval.requestId) {
-      askedApproval.current = { requestId: approval.requestId, routine: isRoutineApproval(approval), skill: isSkillApproval(approval), review: Boolean(reviewPrintOf(approval.message.card)), submitted: false };
+      askedApproval.current = { requestId: approval.requestId, routine: isRoutineApproval(approval), skill: isSkillApproval(approval), review: readInChat(approval.message.card), submitted: false };
       spokenIds.current.add(approval.message.id);
       void call.say(isSkillApproval(approval) ? t("voiceMode.skillPrompt", { name: bot.name }) : spokenApprovalPrompt(approval, bot.name));
       return;

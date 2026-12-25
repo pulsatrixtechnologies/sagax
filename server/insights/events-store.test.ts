@@ -1,7 +1,10 @@
-import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { LogReader, registerSealedLog, sealLogLines } from "../encryption/content-at-rest.ts";
+import { WORKSPACE_OWNER } from "../encryption/content-keys.ts";
+import { closeMessageDb, configureContentEncryption } from "../messages/message-db.ts";
 import { removeTempDir } from "../testing/cleanup.ts";
 import {
   appendInsightEvent,
@@ -101,6 +104,41 @@ describe("raw rows are purged after 7 days (P3)", () => {
     expect(now.getTime() - Date.parse(remaining.t)).toBeLessThanOrEqual(INSIGHT_RETENTION_DAYS * 24 * 60 * 60_000);
   });
 
+  it("still purges the month files of the earlier folder", async () => {
+    const dir = tempDataDir();
+    const now = at("2026-12-20T12:00:00.000Z");
+    const file = join(dir, "events", "2026-12.jsonl");
+    mkdirSync(join(dir, "events"), { recursive: true });
+    const line = (days: number) => JSON.stringify(row({ t: insightTimeOf(new Date(now.getTime() - days * 24 * 60 * 60_000)) }));
+    writeFileSync(file, `${line(9)}\n${line(1)}\n`);
+    writeFileSync(join(dir, "events", "t1.ndjson"), "{}\n");
+    expect(await purgeInsightEvents(dir, now)).toBe(1);
+    expect(readFileSync(file, "utf8")).toBe(`${line(1)}\n`);
+    expect(readFileSync(join(dir, "events", "t1.ndjson"), "utf8")).toBe("{}\n");
+  });
+
+  it("purges again after a rewrite: the second pass still sees the rows", async () => {
+    const dir = tempDataDir();
+    bindProductInsightsEnabled(() => true);
+    const now = at("2026-12-20T12:00:00.000Z");
+    const old = new Date(now.getTime() - (INSIGHT_RETENTION_DAYS + 1) * 24 * 60 * 60_000);
+    // two fresh rows, then a blank line inserted between them by hand: a
+    // purge rewrite never produces a blank line, so the blank can only be
+    // in the file when readMonthRows keeps its slot (rows.push(null)), or
+    // the rows shift against the file's lines and the wrong one drops
+    expect(await appendInsightEvent(dir, row({ n: "turn.stopped", t: insightTimeOf(now) }))).toBe(true);
+    expect(await appendInsightEvent(dir, row({ n: "answer.copied", t: insightTimeOf(now) }))).toBe(true);
+    const file = eventsFileFor(dir, now);
+    const [first, second] = readFileSync(file, "utf8").trim().split("\n");
+    writeFileSync(file, `${first}\n\n${second}\n`);
+    // a row that aged past the retention, appended after the blank line
+    expect(await appendInsightEvent(dir, row({ n: "feature.used", t: insightTimeOf(old) }))).toBe(true);
+    expect(await purgeInsightEvents(dir, now)).toBe(1);
+    const lines = readFileSync(file, "utf8").split("\n").filter(Boolean);
+    expect(lines).toHaveLength(2);
+    expect(lines.map((line) => JSON.parse(line).n)).toEqual(["turn.stopped", "answer.copied"]);
+  });
+
   it("leaves a file with nothing old alone", async () => {
     const dir = tempDataDir();
     bindProductInsightsEnabled(() => true);
@@ -110,6 +148,60 @@ describe("raw rows are purged after 7 days (P3)", () => {
     expect(await purgeInsightEvents(dir, now)).toBe(0);
     expect(readFileSync(eventsFileFor(dir, now), "utf8")).toBe(before);
   });
+
+  it("drops a sealed row 9 days old and keeps a fresh one", async () => {
+    const dir = tempDataDir();
+    const previousKey = process.env.SAGAX_MCP_OAUTH_KEY;
+    process.env.SAGAX_MCP_OAUTH_KEY = "cd".repeat(32);
+    configureContentEncryption({
+      mode: "on",
+      autoMigrate: false,
+      resolveBotOwner: () => WORKSPACE_OWNER,
+      resolveOwner: () => ({ owner: WORKSPACE_OWNER, confidential: false }),
+    });
+    const eventsDir = join(dir, "insights");
+    registerSealedLog({
+      id: "insights-fixture",
+      dir: eventsDir,
+      scope: () => ({ owner: WORKSPACE_OWNER }),
+      projection: (record) => ({ n: record.n, t: record.t }),
+    });
+    try {
+      const now = at("2026-12-20T12:00:00.000Z");
+      const oldAt = insightTimeOf(new Date(now.getTime() - 9 * 24 * 60 * 60_000));
+      const freshAt = insightTimeOf(new Date(now.getTime() - 24 * 60 * 60_000));
+      const file = eventsFileFor(dir, now);
+      mkdirSync(eventsDir, { recursive: true });
+      // Several rows in one block, as the at-rest migration writes them:
+      // the sealed text sits on the block's last line, the clear time with it.
+      const oldRows = [0, 1, 2].map((i) => ({ n: "turn.stopped", t: oldAt, b: "b1", x: `old-${i}` }));
+      const freshRows = [0, 1].map((i) => ({ n: "feature.used", t: freshAt, b: "b1", x: `fresh-${i}` }));
+      const seal = (records: typeof oldRows) => sealLogLines(file, records, records.map((item) => JSON.stringify(item)), 8);
+      const sealedOld = seal(oldRows);
+      const sealedFresh = seal(freshRows);
+      expect(sealedOld).toHaveLength(3);
+      expect(sealedOld[0]).not.toContain(oldAt);
+      expect(sealedOld[2]).toContain(oldAt);
+      expect(sealedFresh).toHaveLength(2);
+      expect(sealedFresh[1]).toContain(freshAt);
+      writeFileSync(file, `${[...sealedOld, ...sealedFresh].join("\n")}\n`);
+      const sealed = readFileSync(file, "utf8");
+      expect(sealed).not.toContain("old-0");
+      expect(sealed).not.toContain("fresh-0");
+      expect(await purgeInsightEvents(dir, now)).toBe(3);
+      const left = readFileSync(file, "utf8").trim().split("\n");
+      expect(left).toHaveLength(2);
+      expect(readFileSync(file, "utf8")).not.toContain(oldAt);
+      const reader = new LogReader(file);
+      expect(reader.at(left, 0)).toMatchObject({ n: "feature.used", t: freshAt, x: "fresh-0" });
+      expect(reader.at(left, 1)).toMatchObject({ n: "feature.used", t: freshAt, x: "fresh-1" });
+    } finally {
+      configureContentEncryption({ mode: "off", autoMigrate: false });
+      if (previousKey === undefined) delete process.env.SAGAX_MCP_OAUTH_KEY;
+      else process.env.SAGAX_MCP_OAUTH_KEY = previousKey;
+      closeMessageDb();
+    }
+  });
 });
 
 describe("the flag gates every write", () => {
@@ -117,14 +209,14 @@ describe("the flag gates every write", () => {
     const dir = tempDataDir();
     bindProductInsightsEnabled(() => false);
     expect(await appendInsightEvent(dir, row())).toBe(false);
-    expect(existsSync(join(dir, "events"))).toBe(false);
+    expect(existsSync(join(dir, "insights"))).toBe(false);
   });
 
   it("refuses a row with a field outside the catalog even when enabled", async () => {
     const dir = tempDataDir();
     bindProductInsightsEnabled(() => true);
     expect(await appendInsightEvent(dir, row({ threadId: "t1" }))).toBe(false);
-    expect(existsSync(join(dir, "events"))).toBe(false);
+    expect(existsSync(join(dir, "insights"))).toBe(false);
   });
 });
 

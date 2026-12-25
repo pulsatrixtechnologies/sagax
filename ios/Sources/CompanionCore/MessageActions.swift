@@ -13,7 +13,7 @@ import Foundation
 /// The field wins; rows stored before `peerAsk` existed still open with the
 /// provenance note, so the note is read as the fallback.
 public struct PeerLine: Equatable, Sendable {
-    public enum Delivery: String, Sendable { case askBot = "ask_bot", delegateBot = "delegate_bot", startThread = "start_thread" }
+    public enum Delivery: String, Sendable { case askBot = "ask_bot", delegateBot = "delegate_bot", startThread = "start_thread", aiClient = "ai_client" }
 
     public var botId: String?
     public var name: String
@@ -29,6 +29,10 @@ public struct PeerLine: Equatable, Sendable {
     public static func parse(_ message: Message) -> PeerLine? {
         guard message.role == .user else { return nil }
         let text = message.text ?? ""
+        // #9826: an application's line is named by the server; its words are never read for a note
+        if message.peerAsk == nil, let application = message.application, !application.isEmpty {
+            return PeerLine(botId: nil, name: application, delivery: .aiClient, body: text)
+        }
         let range = NSRange(text.startIndex..., in: text)
         let match = note.firstMatch(in: text, range: range)
         let noteName = match.flatMap { Range($0.range(at: 2), in: text) }.map { text[$0].trimmingCharacters(in: .whitespaces) }

@@ -1913,11 +1913,14 @@ public struct CompanionClient: Sendable {
         behavior: String,
         message: String? = nil,
         reviewedSha256: String? = nil,
+        shown: Int? = nil,
         via: String? = nil
     ) async throws -> String? {
         var body: [String: Any] = ["requestId": requestId, "behavior": behavior]
         if let message { body["message"] = message }
         if let reviewedSha256 { body["reviewedSha256"] = reviewedSha256 }
+        // how much of the card's text was shown (OptionCard.wholeText)
+        if let shown { body["shown"] = shown }
         // "profile": answered from the bot profile; the chat gets one quiet line
         if let via { body["via"] = via }
         let request = try makeRequest("POST", "/api/threads/\(threadId)/respond", body: body)

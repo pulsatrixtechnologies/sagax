@@ -4,6 +4,7 @@ import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { personalSecretRelative } from "./personal-secret-paths.mjs";
 import { defaultDataDir } from "./legacy-names.mjs";
+import { startsProgram } from "./starts-program.mjs";
 
 export function revealDownloadWhenDone(item, reveal) {
   item.once("done", (_event, state) => {
@@ -191,7 +192,7 @@ export async function citedFileCopy(rawPath, { home, choose }) {
 
 const PACKAGE_DIRECTORY = /\.(app|bundle|framework|plugin|kext|xpc|appex|prefPane|saver|rtfd|pages|numbers|key|xcodeproj|xcworkspace)[\\/]*$/i;
 
-export async function revealInFolder(rawPath, { reveal, openDirectory, fsp = fs.promises, pathApi = path, home }) {
+export async function revealInFolder(rawPath, { reveal, openDirectory, fsp = fs.promises, pathApi = path, home, platform = process.platform }) {
   const target = localTarget(rawPath, pathApi, home);
   if (!target) return "invalid";
   let stats;
@@ -203,8 +204,9 @@ export async function revealInFolder(rawPath, { reveal, openDirectory, fsp = fs.
   if (!stats.isFile() && !stats.isDirectory()) return "invalid";
   // A package (an .app, a bundle) is a directory to the disk and one item to
   // the Finder: opening it would launch the app, so it is shown in its parent
-  // like a file.
-  if (stats.isDirectory() && openDirectory && !PACKAGE_DIRECTORY.test(target)) {
+  // like a file, and so is a link that leads to one.
+  if (stats.isDirectory() && openDirectory && !PACKAGE_DIRECTORY.test(target)
+    && !await startsProgram(target, stats, { fsp, pathApi, platform }).catch(() => true)) {
     const error = await openDirectory(target);
     return error ? "failed" : "shown";
   }
@@ -213,8 +215,11 @@ export async function revealInFolder(rawPath, { reveal, openDirectory, fsp = fs.
 }
 
 // Click on a file name in a bot message: open it with the default app.
-// `open` is shell.openPath, which resolves to "" on success or an error text.
-export async function openLocalFile(rawPath, { open, fsp = fs.promises, pathApi = path, home }) {
+// `open` is shell.openPath, which resolves to "" on success or an error text,
+// and which starts whatever it is given: a program, a script or a shortcut
+// (starts-program.mjs) is shown in its folder instead ("program"), unless the
+// person chose to open them from here (`programs`).
+export async function openLocalFile(rawPath, { open, reveal, programs = false, fsp = fs.promises, pathApi = path, home, platform = process.platform }) {
   const target = localTarget(rawPath, pathApi, home);
   if (!target) return "invalid";
   let stats;
@@ -224,6 +229,10 @@ export async function openLocalFile(rawPath, { open, fsp = fs.promises, pathApi 
     return "missing";
   }
   if (!stats.isFile() && !stats.isDirectory()) return "invalid";
+  if (!programs && await startsProgram(target, stats, { fsp, pathApi, platform }).catch(() => true)) {
+    reveal?.(target);
+    return "program";
+  }
   const error = await open(target);
   return error ? "failed" : "opened";
 }
@@ -293,7 +302,7 @@ export function writePrivateFile(filePath, text, { platform = process.platform }
 }
 
 export function registerChatFileIpc({
-  ipcMain, desktopUiOnly, localOnly, BrowserWindow, dialog, app, shell, home, isRemote,
+  ipcMain, desktopUiOnly, localOnly, BrowserWindow, dialog, app, shell, home, isRemote, opensPrograms = () => false,
 }) {
   ipcMain.handle("desktop:cited-copy", desktopUiOnly("desktop:cited-copy", async (event, rawPath, save) => {
     if (isRemote()) return "failed";
@@ -316,7 +325,12 @@ export function registerChatFileIpc({
   // app. Only the local page can open a file.
   ipcMain.handle("desktop:open-file", localOnly("desktop:open-file", async (_event, rawPath) => {
     if (isRemote()) throw new Error("That file is on the computer this app is connected to");
-    return openLocalFile(rawPath, { open: (target) => shell.openPath(target), home });
+    return openLocalFile(rawPath, {
+      open: (target) => shell.openPath(target),
+      reveal: (target) => shell.showItemInFolder(target),
+      programs: opensPrograms(),
+      home,
+    });
   }));
 
   // Which file names a bot message mentions exist on this computer, so the chat

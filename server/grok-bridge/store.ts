@@ -155,6 +155,23 @@ export class GrokBridgeStore {
     return doc.runtime[id]!;
   }
 
+  /** Account deletion: their link, limits, threads, leases, dead letters
+   * and audit rows. */
+  forgetPerson(personId: string): void {
+    const who = personId.trim().toLowerCase();
+    const doc = structuredClone(this.read());
+    const before = JSON.stringify(doc);
+    const link = doc.links[who];
+    if (link) delete doc.byLinkId[link.linkId];
+    for (const [linkId, person] of Object.entries(doc.byLinkId)) if (person === who) delete doc.byLinkId[linkId];
+    delete doc.links[who];
+    delete doc.runtime[who];
+    for (const [key, lease] of Object.entries(doc.leases)) if (lease.holder.personId.trim().toLowerCase() === who) delete doc.leases[key];
+    doc.deadLetters = doc.deadLetters.filter((row) => row.personId.trim().toLowerCase() !== who);
+    doc.audit = doc.audit.filter((row) => row.personId.trim().toLowerCase() !== who);
+    if (JSON.stringify(doc) !== before) this.write(doc);
+  }
+
   getLink(personId: string): GrokBridgePersonLink | null {
     return this.read().links[personId.trim().toLowerCase()] ?? null;
   }

@@ -345,7 +345,9 @@ export function resetLayoutDraft(layout: UiLayoutV1): UiLayoutV1 {
   const defaults = defaultUiLayout();
   const zones = { ...layout.zones };
   for (const id of ZONE_IDS) zones[id] = { ...zones[id], ...defaults.zones[id] };
-  if (zones.composerBar.ringPins) zones.composerBar = { ...zones.composerBar, ringPins: null };
+  // the reset says the context's place goes on purpose, from a copy that
+  // predates it as well (#10518 C)
+  zones.composerBar = { ...zones.composerBar, ringPins: null, contextKept: null };
   return { ...layout, zones, pageBar: null };
 }
 

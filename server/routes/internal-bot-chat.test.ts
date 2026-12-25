@@ -347,6 +347,19 @@ describe("peer receipts never name a teammate made private during a wait", () =>
     expect(JSON.stringify(sent)).not.toContain(PRIVATE);
   });
 
+  it("POST /ask-bot aside: what a request nothing proves is the person's asks is never folded into a turn of theirs", async () => {
+    const steered: string[] = [];
+    const { helper, route } = world(() => ({
+      pollOnlyCaller: () => true, threadBusy: () => true, confinedVerdict: () => "unproven:text-a" as const,
+      runningTurnInstance: () => ({ adapter: { capabilities: { queueing: true }, steer: async () => { steered.push("steered"); return "steered" as const; } } }),
+    }));
+    helper.busy = true;
+    const { sent, run } = ask(route, helper.id);
+    await run().catch(() => {});
+    expect(steered).toEqual([]);
+    expect(sent[0]?.body ?? {}).not.toHaveProperty("aside");
+  });
+
   it("POST /coordinate-bots: a teammate unshared and renamed during the card gets no thread, no work and no name", async () => {
     const enqueued: string[] = [];
     const { helper, created, route } = world(({ helper, state, goPrivate }) => ({

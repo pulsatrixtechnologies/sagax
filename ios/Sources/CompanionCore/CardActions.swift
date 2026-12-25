@@ -73,8 +73,19 @@ extension OptionCard {
     }
 
     /// A surface that cannot show the whole request (a banner, a widget, the
-    /// watch, the car) opens the chat instead of answering this card.
-    public var readBeforeAnswer: Bool { skillRequest != nil || reviewPrint != nil }
+    /// island, the car, a call) opens the chat instead of answering this card.
+    public var readBeforeAnswer: Bool { skillRequest != nil || reviewPrint != nil || wholeText != nil }
+
+    /// The same for a surface sure to show `room` characters on `lines` lines:
+    /// what it `draws` may hold all that a yes covers, and then it answers.
+    public func readBeforeAnswer(draws: String, room: Int, lines: Int) -> Bool {
+        guard skillRequest == nil, reviewPrint == nil else { return true }
+        guard wholeText != nil else { return false }
+        let flat = { (text: String) in text.split(whereSeparator: \.isWhitespace).joined(separator: " ") }
+        // a line holds twenty wide letters; a break takes one, however short
+        let rows = draws.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).reduce(0) { $0 + max(1, ($1.count + 19) / 20) }
+        return draws.count > room || rows > lines || !flat(draws).contains(flat(subtitle))
+    }
 }
 
 // MARK: - Risk (lib/approval-describe.ts)
@@ -301,6 +312,9 @@ public struct ApprovalDecision: Hashable, Sendable {
     public var rule: String? = nil
     /// "folder" with `rule`: keep the card's folder rule, not the exact path.
     public var ruleScope: String? = nil
+    /// How much of the card's text was shown where it is answered
+    /// (`OptionCard.wholeText`).
+    public var shown: Int? = nil
 
     public init(
         requestId: String, behavior: String, message: String? = nil, reviewedSha256: String? = nil,
@@ -438,7 +452,9 @@ public enum ApprovalDockRules {
 
     /// The respond body for one dock button (`decideRequest` in the store).
     /// `read`: the whole request was on this screen, so its print goes back.
-    public static func decision(_ choice: Choice, for pending: PendingApproval, read: Bool = false) -> ApprovalDecision {
+    /// `whole`: so was the card's text, in a block that scrolls (the dock, the
+    /// watch's card); false under a notification, which draws its start.
+    public static func decision(_ choice: Choice, for pending: PendingApproval, read: Bool = false, whole: Bool = true) -> ApprovalDecision {
         let card = pending.card
         let allow = choice != .deny
         var decision = ApprovalDecision(
@@ -450,6 +466,7 @@ public enum ApprovalDockRules {
             rememberCommand: choice == .alwaysAllowCommand,
             alwaysAllowKey: choice == .alwaysAllowTool ? card.allowKey : nil
         )
+        if allow, whole { decision.shown = card.wholeText }
         if choice == .alwaysAllowRule, card.ownerRule != nil { decision.rule = "allow" }
         if choice == .alwaysAllowFolder, card.ownerRule != nil, card.ownerRuleFolder != nil {
             decision.rule = "allow"

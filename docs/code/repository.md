@@ -216,6 +216,7 @@ Root captures never land on `main`: they go on the `pr-assets/shared` branch und
 
 `AGENTS.md` keeps the rules. Each domain's description is one of these files:
 `chat.md`, `turns.md`, `approvals.md`, `routines.md`, `engines.md`,
-`capabilities.md`, `voice.md`, `people.md`, `peers.md`, `organization.md`,
+`capabilities.md`, `voice.md`, `people.md`, `contact-devices.md`, `peers.md`,
+`organization.md`,
 `bots.md`, `computers.md`, `security.md`, `pages.md`, `reach.md`,
 `perspicax.md`, `apps.md`, `repository.md`, `interface-layouts.md`.

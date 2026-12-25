@@ -275,6 +275,10 @@ public struct OptionCard: Codable, Hashable, Sendable {
     /// Durable proposals. Only their presence matters to the phone: a
     /// proposal is confirmed or cancelled, never remembered or batched.
     public var routineRequest: ProposalRequestMarker? = nil
+    /// On a card whose words become the person's with their yes: how many
+    /// characters of its text that yes covers. The answer says it showed
+    /// them (`ApprovalDecision.shown`), else the server takes it for none of them.
+    public var wholeText: Int? = nil
     public var profileRequest: ProposalRequestMarker? = nil
     public var modelRequest: ProposalRequestMarker? = nil
     public var ruleRequest: ProposalRequestMarker? = nil
@@ -858,6 +862,9 @@ public struct Message: Codable, Hashable, Identifiable, Sendable {
     public var sender: MessageAuthor? = nil
     /// A user-role line another bot delivered into this conversation.
     public var peerAsk: PeerAsk? = nil
+    /// #9826: the application the person authorized that wrote this user line,
+    /// by name. The line is that application's, not the person's.
+    public var application: String? = nil
     /// A room line a bot pushed in with post_to_room.
     public var peerPost: PeerPost? = nil
     /// Auto rooms: the decision model picked this reply's speaker.

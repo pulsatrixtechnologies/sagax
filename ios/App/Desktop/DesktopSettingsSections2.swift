@@ -849,7 +849,7 @@ struct DesktopServerPairingCard: View {
     var body: some View {
         DesktopSettingsCard(
             Text("Pair a phone or another computer"),
-            summary: Text("\(devices?.sessions.count ?? 0) devices"),
+            summary: Text("\(devices?.devices.count ?? 0) devices"),
             subtitle: Text("Create a one-time code, then scan it with the Sagax app or open the link in a browser. Codes work once and expire after five minutes."),
             identifier: "companion.pairing"
         ) {
@@ -870,7 +870,7 @@ struct DesktopServerPairingCard: View {
             DesktopText("Paired devices", weight: .medium, line: 19.5)
                 .padding(.top, 20)
             if let list = devices {
-                if list.sessions.isEmpty {
+                if list.devices.isEmpty {
                     DesktopText("No devices paired yet.", size: 12.5, color: \.inkSecondary).padding(.top, 4)
                 }
                 ForEach(list.sessions) { device in
@@ -954,7 +954,7 @@ struct DesktopServerPairingCard: View {
         HStack(spacing: 8) {
             (Text(verbatim: device.label).foregroundColor(theme.ink)
                 + Text(verbatim: " · ").foregroundColor(theme.inkSecondary)
-                + (device.fullAccess ? Text("Full access") : Text("Chat and approvals only")).foregroundColor(theme.inkSecondary)
+                + Self.rights(device).foregroundColor(theme.inkSecondary)
                 + Text(verbatim: " · ").foregroundColor(theme.inkSecondary)
                 + Self.seen(LastSeen(lastSeenAt: device.lastSeenAt, now: now)).foregroundColor(theme.inkSecondary)
                 + (current ? Text(" · this iPad").foregroundColor(theme.inkSecondary) : Text(verbatim: "")))
@@ -969,6 +969,16 @@ struct DesktopServerPairingCard: View {
         }
         .frame(minHeight: 33.5)
         .padding(.vertical, 8)
+    }
+
+    /// What it may do here: an application's team and actions, else the scope of a device.
+    static func rights(_ device: ServerSessionDevice) -> Text {
+        guard let application = device.application else {
+            return device.fullAccess ? Text("Full access") : Text("Chat and approvals only")
+        }
+        return application.knownActions.reduce(Text("Application") + Text(verbatim: " · ") + Text("\(application.space.name) team")) { line, action in
+            line + Text(verbatim: " · ") + (action == .read ? Text("Read bots and conversations") : Text("Send requests to bots"))
+        }
     }
 
     static func seen(_ when: LastSeen) -> Text {

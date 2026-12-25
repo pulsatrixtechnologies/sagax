@@ -28,10 +28,10 @@ final class MyProfileUITests: XCTestCase {
             let apps = app.buttons["home-apps"]
             XCTAssertTrue(apps.waitForExistence(timeout: 20))
             apps.tap()
-            let header = app.buttons["account-menu.header"]
+            let header = app.menuRow("account-menu.header")
             XCTAssertTrue(header.waitForExistence(timeout: 20))
-            XCTAssertFalse(app.buttons["account-menu.automations"].exists)
-            XCTAssertFalse(app.buttons["account-menu.memory"].exists)
+            XCTAssertFalse(app.menuRow("account-menu.automations").exists)
+            XCTAssertFalse(app.menuRow("account-menu.memory").exists)
             header.tap()
         } else {
             XCTAssertTrue(sidebar.waitForExistence(timeout: 20))

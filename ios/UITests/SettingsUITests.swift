@@ -394,7 +394,7 @@ final class SettingsUITests: XCTestCase {
             let open = app.element("home-apps")
             XCTAssertTrue(open.waitForExistence(timeout: 10))
             open.tap()
-            let settings = app.buttons["account-menu.settings"]
+            let settings = app.menuRow("account-menu.settings")
             XCTAssertTrue(settings.waitForExistence(timeout: 5))
             settings.tap()
         }

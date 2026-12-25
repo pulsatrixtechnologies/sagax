@@ -93,7 +93,7 @@ final class TeamMapPeopleUITests: XCTestCase {
     private func openTeamMap(_ app: XCUIApplication) {
         // Team map: My profile, which the account menu's header opens (#6476)
         app.buttons["home-apps"].tap()
-        let header = app.buttons["account-menu.header"]
+        let header = app.menuRow("account-menu.header")
         XCTAssertTrue(header.waitForExistence(timeout: 5), "the account menu offers My profile")
         header.tap()
         let item = app.buttons["my-profile-entry.team-map"]

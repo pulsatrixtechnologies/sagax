@@ -199,6 +199,15 @@ export function ExpandableCell({ content, text, column }: { content: ReactNode; 
   );
 }
 
+/** The name a screen reader announces for the table region: the table's own
+ * first column, so each table says what it holds, 80 code points at most. */
+function regionName(header: readonly string[]): string | null {
+  const first = header[0]?.trim();
+  if (!first) return null;
+  const points = Array.from(first);
+  return points.length > 80 ? points.slice(0, 80).join("") : first;
+}
+
 /** A message table (`model`) or a file preview (`columns` and `rows`). */
 export function RichTable(props: ModelTableProps | RichTableProps) {
   return "model" in props ? <ModelTable {...props} /> : <GridTable {...props} />;
@@ -230,7 +239,10 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
   useEffect(() => {
     const element = scroll.ref.current;
     if (!element || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => setAvailable(element.clientWidth || null));
+    // The bounding width, not clientWidth: a classic scrollbar (Windows,
+    // Linux) comes and goes with the fit itself, and a fit that chases it
+    // jitters the table endlessly at the edge width.
+    const observer = new ResizeObserver(() => setAvailable(element.getBoundingClientRect().width || null));
     observer.observe(element);
     return () => observer.disconnect();
   }, [scroll.ref]);
@@ -314,7 +326,7 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
           className={cn("overflow-auto overscroll-x-contain", large ? "max-h-[calc(94dvh-10rem)]" : long ? "max-h-[min(70vh,34rem)]" : undefined)}
           tabIndex={0}
           role="region"
-          aria-label={caption ?? t("rich.table.region")}
+          aria-label={caption ?? regionName(headerText) ?? t("rich.table.region")}
         >
         <table dir={dir} className={cn("border-collapse text-[12.5px] text-ink", fit ? "w-full table-auto" : "w-max min-w-full")}>
           <thead>
@@ -532,7 +544,10 @@ function TableViewport({ columns, rows, order, name, wrap, large, sort, onSort, 
   useEffect(() => {
     const element = scroll.current;
     if (!element || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(() => setAvailable(element.clientWidth || null));
+    // The bounding width, not clientWidth: a classic scrollbar (Windows,
+    // Linux) comes and goes with the fit itself, and a fit that chases it
+    // jitters the table endlessly at the edge width.
+    const observer = new ResizeObserver(() => setAvailable(element.getBoundingClientRect().width || null));
     observer.observe(element);
     return () => observer.disconnect();
   }, []);

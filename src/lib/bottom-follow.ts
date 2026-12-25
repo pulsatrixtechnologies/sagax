@@ -166,14 +166,26 @@ export function useBottomFollowResize(
     if (!scroller || !transcript || observeKey === null) return;
 
     let paneTop = scroller.getBoundingClientRect().top;
+    // The geometry of the last callback: "was the reader at the end?" is a
+    // question about before this resize, which re-wraps the rows and grows
+    // the height when the pane narrows.
+    let lastHeight = scroller.scrollHeight;
+    let lastClient = scroller.clientHeight;
     const observer = new ResizeObserver(() => {
       // the pane moved on screen by `shift` (a banner shown or gone above
       // it): a reader who is not following is scrolled by as much
       const top = scroller.getBoundingClientRect().top;
       const shift = top - paneTop;
       paneTop = top;
+      const wasAtEnd = lastHeight - lastClient - scroller.scrollTop <= BOTTOM_FOLLOW_THRESHOLD;
+      lastHeight = scroller.scrollHeight;
+      lastClient = scroller.clientHeight;
       if (followBottomGrowth(scroller, followingRef.current, Boolean(smoothRef?.current))) return;
-      if (shift) scroller.scrollTop += shift;
+      // A reader resting at the end keeps the end in view when the pane
+      // narrows (a file opening beside the chat) and the rows grow; one who
+      // scrolled up keeps their place.
+      if (wasAtEnd) scroller.scrollTo({ top: scroller.scrollHeight });
+      else if (shift) scroller.scrollTop += shift;
     });
     // Dock padding is part of the scroll height but outside the content box.
     observer.observe(transcript, { box: "border-box" });

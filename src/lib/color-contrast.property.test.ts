@@ -12,7 +12,7 @@
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 
-import { contrastRatio, mixSrgb, parseHex, relativeLuminance, toHex } from "./color-contrast.ts";
+import { contrastRatio, mixSrgb, parseHex, relativeLuminance, toHex, toneForSurface } from "./color-contrast.ts";
 
 // The source accepts `#` plus 6 hex digits in upper or lower case, with
 // surrounding spaces allowed (it trims first).
@@ -184,6 +184,29 @@ describe("the sRGB hex colour family", () => {
       }),
       { seed: 6173, numRuns: 500 },
     );
+  });
+});
+
+describe("toneForSurface keeps text readable on every background", () => {
+  it("reaches the minimum on a mid-tone background whenever black or white reaches it", () => {
+    for (const surface of ["#999999", "#777777"]) {
+      const reachable = Math.max(contrastRatio("#000000", surface), contrastRatio("#ffffff", surface));
+      expect(reachable).toBeGreaterThanOrEqual(4.5);
+      for (const text of ["#e0e0e0", "#cccccc", "#aaaaaa", "#888888", "#666666"]) {
+        expect(contrastRatio(toneForSurface(text, surface), surface)).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it("still lightens on a dark page and deepens on a light one", () => {
+    const dark = toneForSurface("#444444", "#101010");
+    expect(contrastRatio(dark, "#101010")).toBeGreaterThanOrEqual(4.5);
+    expect(relativeLuminance(dark)).toBeGreaterThan(relativeLuminance("#444444"));
+    const light = toneForSurface("#999999", "#f5f5f5");
+    expect(contrastRatio(light, "#f5f5f5")).toBeGreaterThanOrEqual(4.5);
+    expect(relativeLuminance(light)).toBeLessThan(relativeLuminance("#999999"));
+    // a colour that already clears keeps itself
+    expect(toneForSurface("#111111", "#f5f5f5")).toBe("#111111");
   });
 });
 

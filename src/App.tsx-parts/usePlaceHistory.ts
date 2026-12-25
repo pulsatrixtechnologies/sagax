@@ -124,7 +124,13 @@ export function usePlaceHistory({ chords, setDrawerOpen }: {
 
   const answer = useCallback((event: KeyboardEvent): boolean => {
     const delta = historyStepFor(event);
-    if (!delta || windowHolds(getState())) return false;
+    if (!delta) return false;
+    // A window over the page holds the keyboard: the key is consumed so the
+    // web's own history cannot go back behind it, and nothing moves.
+    if (windowHolds(getState())) {
+      event.preventDefault();
+      return true;
+    }
     // Connect apps takes back itself: its own pages first, then the history
     if (delta === -1 && document.querySelector(CONNECT_APPS)) return false;
     // answered at an end too: the web's own history must not take over

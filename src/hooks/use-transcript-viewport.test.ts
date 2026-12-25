@@ -385,6 +385,33 @@ describe("transcript viewport", () => {
     expect(scroller.scrollTop).toBe(500 - 92);
   });
 
+  it("keeps the end in view when the pane narrows, and a reader scrolled up still", () => {
+    const view = mount({ messages: rows(30) });
+    const paneResized = () => {
+      for (const watch of resizeWatch) if (watch.targets.includes(scroller)) watch.callback();
+    };
+    // a scrollbar grab leaves follow off while the reader rests at the end
+    view.act(() =>
+      view.current.scrollHandlers.onPointerDown({ target: scroller, nativeEvent: { offsetX: 404 } } as never),
+    );
+    expect(view.current.following).toBe(false);
+    expect(scroller.scrollTop).toBe(scroller.bottom);
+
+    // a file opens beside the chat: the pane narrows, the rows wrap taller
+    // and the content grows. A reader resting at the end stays at the end
+    // instead of finding the chat looking scrolled up.
+    scroller.clientWidth = 260;
+    scroller.extra += 300;
+    paneResized();
+    expect(scroller.scrollTop).toBe(scroller.bottom);
+
+    // a reader who really scrolled up keeps their place
+    scroller.scrollTop = 500;
+    scroller.extra += 120;
+    paneResized();
+    expect(scroller.scrollTop).toBe(500);
+  });
+
   it("treats scrollbar grabs, scroll keys and a dragging finger as leaving the bottom", () => {
     const view = mount({ messages: rows(30) });
     view.act(() =>

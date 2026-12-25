@@ -94,7 +94,11 @@ export function toneForSurface(hex: string, surface: string, min = 4.5): string 
   if (contrastRatio(hex, surface) >= min) return hex;
   const [h, s, l] = rgbToHsl(parseHex(hex));
   // A light page needs a deeper shade. A dark page needs a lighter one.
-  const towardLight = relativeLuminance(surface) < 0.35;
+  // A mid-tone page takes whichever extreme reaches the minimum: its own
+  // lightness side can miss while black or white clears it.
+  const blackClears = contrastRatio("#000000", surface) >= min;
+  const whiteClears = contrastRatio("#ffffff", surface) >= min;
+  const towardLight = blackClears === whiteClears ? relativeLuminance(surface) < 0.35 : whiteClears;
   let lo = towardLight ? l : 0;
   let hi = towardLight ? 1 : l;
   let best = hex;

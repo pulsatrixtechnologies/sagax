@@ -56,4 +56,26 @@ Everything compiled successfully and all tests pass!`;
     expect(stripLeakedSystemHarnessMessages(unclosed)).toBe("");
     expect(isPureLeakedSystemHarnessMessage(unclosed)).toBe(true);
   });
+
+  it("keeps a leaked system message quoted inside a code block", () => {
+    const quoted = `What the runtime sent me, verbatim:
+
+\`\`\`
+The following is a <SYSTEM_MESSAGE> task finished
+<SYSTEM_MESSAGE> exit code 0
+\`\`\`
+
+That is all it said.`;
+    const cleaned = stripLeakedSystemHarnessMessages(quoted);
+    expect(cleaned).toContain("What the runtime sent me, verbatim:");
+    expect(cleaned).toContain("<SYSTEM_MESSAGE>");
+    expect(cleaned).toContain("exit code 0");
+    expect(cleaned).toContain("That is all it said.");
+    expect(isPureLeakedSystemHarnessMessage(quoted)).toBe(false);
+
+    // an answer made only of a quoted block is content, not a pure leak
+    const onlyFence = "```\nThe following is a <SYSTEM_MESSAGE> task finished\n```";
+    expect(stripLeakedSystemHarnessMessages(onlyFence)).toBe(onlyFence);
+    expect(isPureLeakedSystemHarnessMessage(onlyFence)).toBe(false);
+  });
 });

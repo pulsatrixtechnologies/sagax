@@ -8,14 +8,42 @@ const PREAMBLE_REGEX = /^(?:The following is a|Notice: This is a)\s*<SYSTEM_(?:M
 const SYSTEM_TAG_BLOCK_REGEX = /(?:(?:The following is a|Notice: This is a)\s*<SYSTEM_(?:MESSAGE|NOTIFICATION)>[^\n]*\n*)?<SYSTEM_(?:MESSAGE|NOTIFICATION)>[\s\S]*?<\/SYSTEM_(?:MESSAGE|NOTIFICATION)>/gi;
 const UNCLOSED_SYSTEM_TAG_REGEX = /(?:(?:The following is a|Notice: This is a)\s*<SYSTEM_(?:MESSAGE|NOTIFICATION)>[^\n]*\n*)?<SYSTEM_(?:MESSAGE|NOTIFICATION)>[\s\S]*$/gi;
 const ORPHANED_TAG_REGEX = /<\/?SYSTEM_(?:MESSAGE|NOTIFICATION)>/gi;
+const FENCE_REGEX = /^\s*(```|~~~)/;
 
-/** Strips leaked harness system messages and prompt injection preambles from text. */
-export function stripLeakedSystemHarnessMessages(text: string | null | undefined): string {
-  if (!text || typeof text !== "string") return "";
+/** The text split into fenced code blocks and the prose between them. A
+ * leaked harness message quoted inside a fence is content the person asked
+ * to see (a log, an example), never a leak to strip. */
+function splitFenced(text: string): Array<{ code: boolean; text: string }> {
+  const segments: Array<{ code: boolean; text: string }> = [];
+  let inFence = false;
+  const lines = text.split("\n");
+  lines.forEach((line, index) => {
+    const fence = FENCE_REGEX.test(line);
+    const code = fence || inFence;
+    if (fence) inFence = !inFence;
+    const chunk = line + (index < lines.length - 1 ? "\n" : "");
+    const last = segments.at(-1);
+    if (last && last.code === code) last.text += chunk;
+    else segments.push({ code, text: chunk });
+  });
+  return segments;
+}
+
+function stripProse(text: string): string {
   let result = text.replace(SYSTEM_TAG_BLOCK_REGEX, "");
   result = result.replace(UNCLOSED_SYSTEM_TAG_REGEX, "");
   result = result.replace(PREAMBLE_REGEX, "");
   result = result.replace(ORPHANED_TAG_REGEX, "");
+  return result;
+}
+
+/** Strips leaked harness system messages and prompt injection preambles from
+ * text, keeping everything inside a fenced code block as written. */
+export function stripLeakedSystemHarnessMessages(text: string | null | undefined): string {
+  if (!text || typeof text !== "string") return "";
+  const result = splitFenced(text)
+    .map((segment) => (segment.code ? segment.text : stripProse(segment.text)))
+    .join("");
   return result.trim();
 }
 

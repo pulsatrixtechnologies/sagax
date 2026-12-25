@@ -284,7 +284,9 @@ describe.each(others)("back and forward in the %s layout", (layout) => {
     await mount(layout);
     await go({ type: "select", id: "nova" });
     document.body.insertAdjacentHTML("beforeend", `<aside class="app-docked-panel" role="dialog"><div data-routine-editor-presentation="panel" role="dialog" aria-modal="false"><input data-routine-editor-name value="Draft title" /><span data-editor-dirty>Not saved</span></div></aside>`);
-    expect(await back()).toBe(false);
+    // the key is consumed while the draft holds the page (the browser must
+    // not go back and drop it), and the page itself does not move
+    expect(await back()).toBe(true);
     expect(at()).toBe("nova");
     expect((document.querySelector("[data-routine-editor-name]") as HTMLInputElement).value).toBe("Draft title");
   });
@@ -313,7 +315,11 @@ describe.each(others)("back and forward in the %s layout", (layout) => {
     const dialog = document.createElement("div");
     dialog.setAttribute("role", "dialog");
     document.body.append(dialog);
-    await back();
+    // the key is consumed while the window holds the page: the web version's
+    // own history must not go back behind it, and nothing moves
+    expect(await back()).toBe(true);
+    expect(at()).toBe("nova");
+    expect(await forward()).toBe(true);
     expect(at()).toBe("nova");
     dialog.remove();
   });

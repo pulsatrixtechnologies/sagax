@@ -95592,7 +95592,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saisissez votre réponse"
+            "value": "Écris ta réponse"
           }
         },
         "pt-BR": {
@@ -95614,7 +95614,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saisissez votre propre réponse"
+            "value": "Écris ta propre réponse"
           }
         },
         "pt-BR": {
@@ -126519,6 +126519,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Masquer les questions semblables"
+          }
+        }
+      }
+    },
+    "in %@": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dans %@"
           }
         }
       }

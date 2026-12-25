@@ -2439,8 +2439,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       ...(sender ? { sender } : {}),
       ...(dataContext ? { dataContext } : {}),
     };
-    // #10558: durable before shown; a refused write leaves both memory and subscribers untouched.
-    mdb.appendMessage(threadId, full);
+    mdb.appendMessage(threadId, full); // #10558: durable before shown; a refused write leaves memory and subscribers untouched.
     t.messages.push(full);
     t.activeLeafId = full.id;
     this.noteThreadActivity(threadId, full.at);
@@ -2466,8 +2465,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
       if (!children.length) break;
       cur = children.reduce((a, b) => (b.at >= a.at ? b : a)).id;
     }
-    // #10558: durable before shown, like appendMessage.
-    mdb.setActiveLeaf(threadId, cur);
+    mdb.setActiveLeaf(threadId, cur); // #10558: durable before shown, like appendMessage.
     t.activeLeafId = cur;
     this.emit({ type: "thread", threadId, activeLeafId: cur });
     return cur;

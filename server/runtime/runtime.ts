@@ -24,7 +24,7 @@ import { requiresDecisionCard, unmetCompletion } from "./done-when.ts";
 import { composeEnvelope } from "./envelope.ts";
 import { assignmentLevel } from "./level.ts";
 import type { RuntimeStore } from "./store.ts";
-import { asking, awaited, childrenSince, clip, continuations, CUT_TWICE, duration, isTerminal, loopStop, nextGuard, outwardDetail, outwardInterruption, OUTWARD_UNREADABLE, ownsConversation, path, restartNote, wakeOwner } from "./tree.ts";
+import { asking, awaited, childrenSince, clip, continuations, CUT_TWICE, duration, followUpOwnsThread, isTerminal, loopStop, nextGuard, outwardDetail, outwardInterruption, OUTWARD_UNREADABLE, ownsConversation, path, restartNote, wakeOwner } from "./tree.ts";
 import { DEFAULT_LIMITS, INPUT_REMIND_REPEAT_MS, type Assignment, type Assignee, type Clock, type EndResult, type EnqueueRequest, type EnqueueResult, type EnvelopeNames,
   type EventKind, type InboxItem, type InboxKind, type Level, type Limits, type LiveEdge, type Origin, type Outcome, type OutcomeCause, type Owner,
   type Reply, type Requester, type RunInput, type RunResult, type StatusView, type TurnRunner } from "./types.ts";
@@ -181,13 +181,8 @@ export class Runtime {
         // is on the table: a turn that handed out work never runs again.
         const handedOut = childrenSince(this.store, n).length > 0;
         const outward = handedOut ? { actions: [] as string[] } : outwardInterruption(this.outwardOf(n), n.parentId);
-        // The host's follow-up signal (server/index.ts): a newer message
-        // already owns the thread. Rerunning would hand those words to a
-        // model again, so that turn still ends here.
-        const followUpHold = (outward.actions ?? []).some((label) => label === "queued follow-up waiting" || label === "queued follow-up dispatched");
+        const followUpHold = followUpOwnsThread(outward.actions);
         if (outward.message) {
-          // #10558: a delegated turn whose outward record could not be read
-          // stops for review: rerunning could repeat an action.
           this.store.update(n, { kind: "restart_reconciled", at: now, detail: "failed: activity unavailable" });
           this.settle(n, "failed", "interrupted", outward.message);
         } else if (handedOut) {
@@ -1255,10 +1250,8 @@ result => this.turnEnded(n.id, result, live),
     return Number.isFinite(this.limits.inputWaitMs) && !(n.cards && n.cards.length > 0);
   }
 
-  /** What the cut turn of this node already did outward, as the host knows
-   * it: nothing when the host has no such record (the port is optional, the
-   * turn reruns as before); OUTWARD_UNREADABLE when the port throws, so a
-   * delegated turn can stop for review instead of rerunning blind. */
+  /** What the cut turn did outward: nothing when the host has no record (the
+   * port is optional); OUTWARD_UNREADABLE when it throws (#10558). */
   private outwardOf(n: Assignment): unknown {
     const port = this.runner.outward;
     if (!port) return [];

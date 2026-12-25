@@ -18,10 +18,17 @@ const OUTWARD_LABEL_MAX = 48;
 /** What the host's outward port left behind when it threw (#10558). */
 export const OUTWARD_UNREADABLE = "outward: unreadable";
 
+/** The host's follow-up signal (server/index.ts): a newer message already
+ * owns the thread, so a rerun would hand those words to a model again. */
+export function followUpOwnsThread(actions: readonly string[] | undefined): boolean {
+  return (actions ?? []).some((label) => label === "queued follow-up waiting" || label === "queued follow-up dispatched");
+}
+
 /** What a cut node's outward lookup left (#10558): `actions` names what the
- * turn already did; a `message` means the record could not be read and the
- * assignment stops for review, which only applies when it has a parent (a
- * root keeps its one-rerun policy). */
+ * turn already did; a `message` means the record could not be read and a
+ * delegated turn (one with a parent) stops for review instead of rerunning
+ * blind, since a rerun could repeat an action. A root keeps its one-rerun
+ * policy. */
 export function outwardInterruption(labels: unknown, parentId: string | undefined): { actions?: string[]; message?: string } {
   if (labels === OUTWARD_UNREADABLE) {
     return parentId ? { message: OUTWARD_UNVERIFIED } : {};

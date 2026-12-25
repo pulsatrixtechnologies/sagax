@@ -31,6 +31,20 @@ struct DuetWaitSurface: ViewModifier {
     }
 }
 
+/// The message bar steps aside while the person writes in a card: the card,
+/// its field and the keyboard share the screen.
+struct DuetTuck: ViewModifier {
+    let away: Bool
+
+    func body(content: Content) -> some View {
+        content
+            .frame(height: away ? 0 : nil)
+            .opacity(away ? 0 : 1)
+            .allowsHitTesting(!away)
+            .accessibilityHidden(away)
+    }
+}
+
 // MARK: - Approval
 
 extension ApprovalDock {

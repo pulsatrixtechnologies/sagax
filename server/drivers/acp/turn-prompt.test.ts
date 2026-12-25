@@ -87,7 +87,7 @@ describe("Antigravity ACP prompt recovery", () => {
     const receiptDir = join(DATA_DIR, "prompt-split");
     mkdirSync(DATA_DIR, { recursive: true });
     writeFileSync(receiptDir, "an ordinary file stands where the receipt folder belongs");
-    ctx.pendingSplitReceipt = { key: "sample-receipt", receipt: promptSplitFingerprints("stable", "volatile") };
+    ctx.pendingSplitReceipt = { key: "sample-receipt", receipt: promptSplitFingerprints("stable", "volatile"), previous: null };
     try {
       await promptAcpTurn(ctx);
     } finally {

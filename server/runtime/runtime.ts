@@ -24,7 +24,7 @@ import { requiresDecisionCard, unmetCompletion } from "./done-when.ts";
 import { composeEnvelope } from "./envelope.ts";
 import { assignmentLevel } from "./level.ts";
 import type { RuntimeStore } from "./store.ts";
-import { asking, awaited, childrenSince, clip, continuations, CUT_TWICE, duration, isTerminal, loopStop, nextGuard, outwardDetail, ownsConversation, path, restartNote, wakeOwner } from "./tree.ts";
+import { asking, awaited, childrenSince, clip, continuations, CUT_TWICE, duration, followUpOwnsThread, isTerminal, loopStop, nextGuard, outwardDetail, outwardInterruption, OUTWARD_UNREADABLE, ownsConversation, path, restartNote, wakeOwner } from "./tree.ts";
 import { DEFAULT_LIMITS, INPUT_REMIND_REPEAT_MS, type Assignment, type Assignee, type Clock, type EndResult, type EnqueueRequest, type EnqueueResult, type EnvelopeNames,
   type EventKind, type InboxItem, type InboxKind, type Level, type Limits, type LiveEdge, type Origin, type Outcome, type OutcomeCause, type Owner,
   type Reply, type Requester, type RunInput, type RunResult, type StatusView, type TurnRunner } from "./types.ts";
@@ -180,25 +180,25 @@ export class Runtime {
         // The host is asked what the cut turn did outward only when a rerun
         // is on the table: a turn that handed out work never runs again.
         const handedOut = childrenSince(this.store, n).length > 0;
-        const outward = handedOut ? [] : this.outwardOf(n);
-        // The host's follow-up signal (server/index.ts): a newer message
-        // already owns the thread. Rerunning would hand those words to a
-        // model again, so that turn still ends here.
-        const followUpHold = outward.some((label) => label === "queued follow-up waiting" || label === "queued follow-up dispatched");
-        if (handedOut) {
+        const outward = handedOut ? { actions: [] as string[] } : outwardInterruption(this.outwardOf(n), n.parentId);
+        const followUpHold = followUpOwnsThread(outward.actions);
+        if (outward.message) {
+          this.store.update(n, { kind: "restart_reconciled", at: now, detail: "failed: activity unavailable" });
+          this.settle(n, "failed", "interrupted", outward.message);
+        } else if (handedOut) {
           // It handed out work: nothing of it runs again; its resume says so.
           n.status = "waiting"; n.restart = "cut"; n.lastActivityAt = now;
           this.store.update(n, { kind: "restart_reconciled", at: now, detail: "waiting: cut after handing out work" });
           this.touch(n);
         } else if (followUpHold) {
           this.store.update(n, { kind: "restart_reconciled", at: now, detail: "failed: outward action done" });
-          this.settle(n, "failed", "interrupted", outwardDetail(outward));
+          this.settle(n, "failed", "interrupted", outwardDetail(outward.actions!));
         } else if (n.restart === "rerun") {
           // A second cut is not resumed. What the rerun itself did outward
           // is named; otherwise the cut-twice line.
-          if (outward.length > 0) {
+          if ((outward.actions?.length ?? 0) > 0) {
             this.store.update(n, { kind: "restart_reconciled", at: now, detail: "failed: outward action done" });
-            this.settle(n, "failed", "interrupted", outwardDetail(outward));
+            this.settle(n, "failed", "interrupted", outwardDetail(outward.actions!));
           } else {
             this.store.update(n, { kind: "restart_reconciled", at: now, detail: "failed: cut twice" });
             this.settle(n, "failed", "interrupted", CUT_TWICE);
@@ -207,7 +207,7 @@ export class Runtime {
           // First cut: one rerun, even when something outward already
           // happened. The labels are looked up and named so they are not
           // run again.
-          if (outward.length > 0) n.evidence = { ...n.evidence, outward: [...outward] };
+          if ((outward.actions?.length ?? 0) > 0) n.evidence = { ...n.evidence, outward: [...outward.actions!] };
           n.restart = "rerun"; n.restarts += 1; n.lastActivityAt = now;
           n.status = this.store.children(n.id).length ? "resume" : "queued";
           this.store.update(n, { kind: "restart_reconciled", at: now, detail: `${n.status}: rerun ${n.restarts}` });
@@ -1250,14 +1250,14 @@ result => this.turnEnded(n.id, result, live),
     return Number.isFinite(this.limits.inputWaitMs) && !(n.cards && n.cards.length > 0);
   }
 
-  /** What the cut turn of this node already did outward, as the host knows
-   * it: nothing when the host has no such record (the port is optional) or
-   * cannot say now (a throw is "not now", and the turn reruns as before). */
-  private outwardOf(n: Assignment): string[] {
+  /** What the cut turn did outward: nothing when the host has no record (the
+   * port is optional); OUTWARD_UNREADABLE when it throws (#10558). */
+  private outwardOf(n: Assignment): unknown {
     const port = this.runner.outward;
     if (!port) return [];
-    const labels = this.safe("outward", () => port.call(this.runner, n));
-    return Array.isArray(labels) ? labels.filter(label => typeof label === "string" && label.trim() !== "") : [];
+    let labels: unknown;
+    this.safe("outward", () => { labels = port.call(this.runner, n); });
+    return this.lastThrew ? OUTWARD_UNREADABLE : labels;
   }
 
   private names(n: Assignment, parent: Assignment | undefined): EnvelopeNames {

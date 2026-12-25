@@ -372,7 +372,8 @@ const SEND_OTHER = "text-ink hover:bg-ink/[0.07]";
  * main one last. */
 export function SheetSend({ label, note, disabled = false, onClick, actions }: {
   label?: string;
-  /** Beside the send: what goes with it (how many choices are checked). */
+  /** Beside the send, never on a line of its own (a small phone has no room
+   * for one): what goes with it (how many choices are checked). */
   note?: string;
   disabled?: boolean;
   onClick?: () => void;
@@ -381,7 +382,7 @@ export function SheetSend({ label, note, disabled = false, onClick, actions }: {
   const all = actions ?? (label && onClick ? [{ label, onClick }] : []);
   return (
     <div className="mt-2.5 flex flex-wrap items-center justify-end gap-1">
-      {note && <span data-sheet-send-note="" className="mr-auto px-1 text-[12.5px] leading-snug tabular-nums text-ink-secondary">{note}</span>}
+      {note && <span data-sheet-send-note="" className="min-w-0 flex-1 basis-0 text-[12.5px] leading-[17px] tabular-nums text-ink-secondary">{note}</span>}
       {all.map((action, index) => (
         <button
           key={action.label}

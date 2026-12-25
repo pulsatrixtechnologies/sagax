@@ -3,7 +3,10 @@
 // deleted at the provider, and nothing of it is left. A second member has the
 // same things and keeps every one of them. On a one-person server there is no
 // account: nothing is deleted. A third server holds what an administrator who
-// leaves had given to objects that are not theirs: those keep it.
+// leaves had given to objects that are not theirs: those keep it. A fourth has
+// a member delete their own account from the app, and deletions that fail part
+// of the way: the next try finishes them. A page they published goes with
+// their account, with what its readers gave it; a page of someone else stays.
 //
 // The places are server/testing/person-data-seed.ts, one per entry of the
 // inventory (server/people/account-erasure.guard.test.ts holds them together).
@@ -17,6 +20,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { removeTempDir, waitForExit } from "../testing/cleanup.ts";
 import { startFakeOidcProvider, type FakeOidcProvider, type FakeOidcUser } from "../testing/fake-oidc-provider.ts";
+import { compactMemoryDir } from "../context/compact-prompt.ts";
+import { PublishedPages } from "../pages/published-pages.ts";
 import { PERSON_SEEDS, type Probe, type SeedContext } from "../testing/person-data-seed.ts";
 import { freePortBlock } from "../testing/ports.ts";
 import { savedRoster } from "../testing/saved-roster.ts";
@@ -26,6 +31,8 @@ const FAKE_CLAUDE = join(SERVER_DIR, "testing", "fake-claude-cli.ts");
 const posixOnly = describe.skipIf(process.platform === "win32");
 const ALICE: FakeOidcUser = { sub: "01J9ERASEALICE00000000000A", name: "Alice", preferred_username: "alice", role: "admin", teams: [] };
 const BOB: FakeOidcUser = { sub: "01J9ERASEBOB0000000000000B", name: "Bobbin", preferred_username: "bobbin", role: "employee", teams: [] };
+const CAROL: FakeOidcUser = { sub: "01J9ERASECAROL00000000000C", name: "Carol", preferred_username: "carol", role: "employee", teams: [] };
+const DANA: FakeOidcUser = { sub: "01J9ERASEDANA000000000000D", name: "Dana", preferred_username: "dana", role: "employee", teams: [] };
 
 /** What keeps a deleted person's id on purpose (KEPT_PLACES). */
 const KEPT_FILES = [
@@ -33,7 +40,7 @@ const KEPT_FILES = [
   /^usage\/[^/]+\.jsonl$/, // billing
   /^decisions/, /^admin-activity/, /audit/, /^problems\//, // audit trails
   /^moderation\.json$/, /^tool-grants\.json$/,
-  /^messages\.db/, /^bots\.json$/, /^groups\.json$/, // shared history and others' records
+  /^bots\.json$/, /^groups\.json$/, // shared history and others' records
   /^config\.json$/, /^\.backups\//, /^idp-/, /^user-sandbox-deletions\.json$/,
   /^server-log\//, /^logs\//,
   /^section-channels\.json$/, // shared access records
@@ -111,7 +118,8 @@ async function start(server: Server, organization: boolean, extra: Record<string
   server.child = child;
   child.stdout!.on("data", (chunk) => (server.log += chunk));
   child.stderr!.on("data", (chunk) => (server.log += chunk));
-  const deadline = Date.now() + 30_000;
+  // a loaded machine starts a server slowly: the wait ends as soon as it answers
+  const deadline = Date.now() + 120_000;
   for (;;) {
     try {
       if ((await fetch(`${base}/api/health`)).ok) return;
@@ -155,13 +163,21 @@ function rowsNaming(path: string, needles: readonly string[]): string[] {
   const database = new DatabaseSync(path, { readOnly: true });
   try {
     const tables = database.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND sql NOT LIKE 'CREATE VIRTUAL%'").all() as Array<{ name: string }>;
-    return tables.flatMap(({ name }) => (database.prepare(`SELECT * FROM "${name}"`).all() as Array<Record<string, unknown>>)
+    // whole numbers as they are stored: one past what a number holds must not stop the read
+    const all = (name: string) => { const rows = database.prepare(`SELECT * FROM "${name}"`); rows.setReadBigInts(true); return rows.all() as Array<Record<string, unknown>>; };
+    return tables.flatMap(({ name }) => all(name)
       .map((row) => Object.values(row).map((value) => (value instanceof Uint8Array ? Buffer.from(value).toString("utf8") : String(value))).join(" | "))
       .filter((row) => needles.some((needle) => row.includes(needle)))
       .map((row) => `${name}: ${row.slice(0, 300)}`));
   } finally {
     database.close();
   }
+}
+
+/** Rows of the message database, by a query. */
+function messageRows(dataDir: string, sql: string, ...values: string[]): unknown[] {
+  const database = new DatabaseSync(join(dataDir, "messages.db"), { readOnly: true });
+  try { return database.prepare(sql).all(...values); } finally { database.close(); }
 }
 
 /** Every file that still names them, by path, content or row, outside the kept ones. */
@@ -177,26 +193,42 @@ function stillNaming(dataDir: string, needles: readonly string[]): string[] {
   });
 }
 
-/** The provider says the account is gone. */
-async function purge(server: Server, user: FakeOidcUser): Promise<void> {
+/** The provider says the account is gone: what the server answers. */
+async function purgeAnswer(server: Server, user: FakeOidcUser): Promise<{ status: number; text: string }> {
   const LOGOUT = "http://schemas.openid.net/event/backchannel-logout";
   const PURGED = "https://schemas.openid.net/secevent/risc/event-type/account-purged";
   const token = idp.logoutToken({ sub: user.sub, claims: (claims) => ({ ...claims, events: { [LOGOUT]: {}, [PURGED]: { subject: { format: "iss_sub", iss: idp.issuer, sub: user.sub } } } }) });
   const purged = await fetch(`${server.base}/api/auth/oidc/backchannel-logout`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: `logout_token=${encodeURIComponent(token)}` });
-  expect(purged.status, `${await purged.clone().text()}\n${server.log.slice(-3000)}`).toBe(200);
+  return { status: purged.status, text: await purged.text() };
+}
+async function purge(server: Server, user: FakeOidcUser): Promise<void> {
+  const purged = await purgeAnswer(server, user);
+  expect(purged.status, `${purged.text}\n${server.log.slice(-3000)}`).toBe(200);
 }
 
-function linkToProvider(server: Server): void {
+/** The person signs in again at the provider, as the app asks before it deletes their account. */
+async function signInAgain(server: Server, user: FakeOidcUser, auth: Auth): Promise<void> {
+  idp.user = { ...user };
+  const asked = await api(server, "POST", "/api/me/reauth", auth, { client: "web" });
+  expect(asked.status, asked.text).toBe(200);
+  const begin = await fetch(asked.body.url as string, { redirect: "manual", headers: { cookie: auth.cookie! } });
+  const binding = begin.headers.getSetCookie().find((cookie) => cookie.includes("_oidc="))!.split(";")[0]!;
+  const authorize = await fetch(begin.headers.get("location")!, { redirect: "manual" });
+  const callback = await fetch(authorize.headers.get("location")!, { redirect: "manual", headers: { cookie: `${binding}; ${auth.cookie}` } });
+  expect(callback.headers.get("location"), server.log.slice(-2000)).toBe("/#account-reauth=ok");
+}
+
+function linkToProvider(server: Server, people: readonly FakeOidcUser[] = [ALICE, BOB]): void {
   writeFileSync(join(server.home, "link", "pulsabot.json"), JSON.stringify({
     version: 1, issuer: idp.issuer, client_id: "pulsa-bot", server_id: idp.serverId, origin: server.base, link_token: idp.linkToken,
   }), { mode: 0o640 });
-  idp.directoryPeople = [idp.personOf(ALICE), idp.personOf(BOB)];
+  idp.directoryPeople = people.map((user) => idp.personOf(user));
 }
 
-/** Both members' ids, once the directory names them. */
-async function memberIds(server: Server, auth: Auth): Promise<(user: FakeOidcUser) => string> {
+/** The members' ids, once the directory names them all. */
+async function memberIds(server: Server, auth: Auth, people = 2): Promise<(user: FakeOidcUser) => string> {
   let directory: Array<{ principalId: string; login: string }> = [];
-  for (const deadline = Date.now() + 20_000; directory.length < 2;) {
+  for (const deadline = Date.now() + 20_000; directory.length < people;) {
     directory = (await api(server, "GET", "/api/org/directory", auth)).body.people ?? [];
     if (Date.now() > deadline) throw new Error(`no directory:\n${server.log.slice(-3000)}`);
     await sleep(200);
@@ -265,7 +297,29 @@ posixOnly("account deletion on an organization server", () => {
       const bot = (JSON.parse(savedRoster(dataDir)) as Array<{ id: string; threadId: string }>).find((row) => row.id === botId)!;
       person.context = { dataDir, person: person.id, ownedBotId: botId, ownedThreadId: bot.threadId, otherBotId: "" };
     }
-    await sleep(1500); // the turns settle
+    // a room both are in: each writes in it, leaves a line to post later and reads it
+    const room = await api(server, "POST", "/api/groups", people.alice.auth, { name: "Team", memberIds: [people.alice.context!.ownedBotId], humanIds: [people.alice.id, people.bob.id], setup: { bulletin: "", defaultResponder: { kind: "member", botId: people.alice.context!.ownedBotId } } });
+    expect(room.status, room.text).toBeLessThan(300);
+    const { id: roomId, threadId: roomThread } = room.body.group as { id: string; threadId: string };
+    const later = {} as Record<"alice" | "bob", string>;
+    for (const [key, name] of [["alice", "Atlas"], ["bob", "Orion"]] as const) {
+      const person = people[key];
+      const said = await api(server, "POST", `/api/groups/${roomId}/messages`, person.auth, { text: `Room line of ${name}'s person` });
+      expect(said.status, said.text).toBeLessThan(300);
+      const scheduled = await api(server, "POST", `/api/groups/${roomId}/scheduled-messages`, person.auth, { text: `Later line of ${name}'s person`, at: Date.now() + 86_400_000 });
+      expect(scheduled.status, scheduled.text).toBe(202);
+      later[key] = scheduled.body.id as string;
+      const shown = ((await api(server, "GET", `/api/threads/${roomThread}/messages`, person.auth)).body.messages as Array<{ id: string }>).at(-1)!;
+      const read = await api(server, "POST", `/api/threads/${roomThread}/read`, person.auth, { messageId: shown.id });
+      expect([read.status, read.body.read?.messageId], read.text).toEqual([200, shown.id]);
+    }
+    // the turns settle: none is cut by the stop (a cut turn is resumed at a later start)
+    for (const deadline = Date.now() + 60_000; Date.now() < deadline;) {
+      const answers = await Promise.all([people.alice, people.bob].map((person) => api(server, "GET", "/api/bots", person.auth)));
+      if (!answers.some((answer) => (answer.body.bots as Array<{ busy?: boolean }> | undefined)?.some((bot) => bot.busy === true))) break;
+      await sleep(200);
+    }
+    await sleep(1500);
     await stop(server);
     // what the other member holds sits on bots that stay
     await start(server, true);
@@ -285,6 +339,9 @@ posixOnly("account deletion on an organization server", () => {
       map.set("calendar-calls", holds("calendar-calls.json", `Call of ${name}`));
       // asked by a real turn (above): it waits with its card
       map.set("confined-writes", confinedWriteWaits(dataDir, context.ownedBotId));
+      // through the room (above): the line still waits to be posted, or still holds its words
+      map.set("scheduled-room-messages", () => messageRows(dataDir, "SELECT 1 FROM chat_followups WHERE id = ? AND (status = 'pending' OR payload <> ?)", later[key], '{"text":""}').length > 0);
+      map.set("read-receipts", () => messageRows(dataDir, "SELECT 1 FROM thread_reads WHERE participant_id = ?", people[key].id).length > 0);
       return map;
     };
     const alice = probes("alice", "Atlas");
@@ -473,6 +530,138 @@ posixOnly("an administrator who leaves", () => {
     bob.auth = await signIn(server, BOB); // the sign-in of the copy was renewed since
     expect(await bobSees()).toEqual(everythingKept);
   }, 180_000);
+});
+
+posixOnly("deletions asked from the app, and deletions that fail part of the way", () => {
+  /** Kept under the ids of their bot, their conversation and their browser profile: what a second try no longer reads. */
+  const KEYED = ["browser-profiles", "turn-files", "bot-leftovers"];
+  type Member = { user: FakeOidcUser; auth: Auth; id: string; context: SeedContext; probes: Map<string, Probe>; blocked: string[] };
+
+  it("finish at the next try, with the bots, conversations and browser profiles the first one read", async () => {
+    const server = await makeServer();
+    servers.push(server);
+    const users = [ALICE, BOB, CAROL, DANA];
+    linkToProvider(server, users);
+    await start(server, true);
+    const dataDir = join(server.home, ".sagax");
+    const first = await signIn(server, ALICE);
+    const idOf = await memberIds(server, first, users.length);
+    const members = {} as Record<"alice" | "bob" | "carol" | "dana", Member>;
+    for (const user of users) {
+      const auth = user === ALICE ? first : await signIn(server, user);
+      const made = await api(server, "POST", "/api/bots", auth, { name: `Bot of ${user.name}` });
+      expect(made.status, made.text).toBe(201);
+      const botId = made.body.bot.id as string;
+      expect((await api(server, "PATCH", `/api/bots/${botId}`, auth, { modelSelection: { instanceId: "claude", model: "fake-model" } })).status).toBe(200);
+      expect((await api(server, "PUT", "/api/me/about-me", auth, { aboutMe: `About ${user.name}: text they wrote` })).status).toBe(200);
+      expect((await api(server, "POST", `/api/bots/${botId}/messages`, auth, { text: "hello" })).status).toBeLessThan(300);
+      const bot = (JSON.parse(savedRoster(dataDir)) as Array<{ id: string; threadId: string }>).find((row) => row.id === botId)!;
+      members[user.preferred_username === "bobbin" ? "bob" : user.preferred_username as "alice" | "carol" | "dana"] = {
+        user, auth, id: idOf(user), context: { dataDir, person: idOf(user), ownedBotId: botId, ownedThreadId: bot.threadId, otherBotId: "" }, probes: new Map(), blocked: [],
+      };
+    }
+    await sleep(1500); // the turns settle
+    await stop(server);
+    for (const member of Object.values(members)) {
+      for (const entry of PERSON_SEEDS.filter((seed) => KEYED.includes(seed.place))) member.probes.set(entry.place, entry.seed(member.context));
+      // what their own bot's engine remembered of them
+      const memory = compactMemoryDir(dataDir, member.context.ownedBotId, member.id);
+      mkdirSync(memory, { recursive: true });
+      writeFileSync(join(memory, "MEMORY.md"), "what the engine noted about them");
+      member.probes.set("auto-memory", () => existsSync(memory));
+      member.blocked = [memory, join(dataDir, "held-steers"), join(dataDir, "agent-browser-profiles")];
+    }
+    const { alice, bob, carol, dana } = members;
+    const all = [...KEYED, "auto-memory"].sort();
+    // a page of the member who leaves and one of a member who stays, each with what a reader gave it
+    const pageOf = (owner: Member, reader: Member) => {
+      const made = new PublishedPages(dataDir).propose({ ownerId: owner.id, botId: owner.context.ownedBotId, threadId: owner.context.ownedThreadId, title: `Plan of ${owner.user.name}`, kind: "html", content: "<!doctype html><p>the plan</p>" });
+      if (!made.ok) throw new Error(made.error);
+      const id = made.page.id;
+      mkdirSync(join(dataDir, "page-store"), { recursive: true });
+      writeFileSync(join(dataDir, "page-store", `${id}.json`), JSON.stringify({ answers: { [`${reader.id}\u0000a`]: { id: "a", value: "what a reader wrote on the page", by: reader.id, at: Date.now(), scope: "reader" } } }));
+      mkdirSync(join(dataDir, "page-files", id), { recursive: true });
+      writeFileSync(join(dataDir, "page-files", id, "added-by-a-reader.txt"), "a file a reader added on the page");
+      return {
+        id,
+        kept: () => ({
+          listed: readFileSync(join(dataDir, "published-pages.json"), "utf8").includes(id),
+          content: existsSync(join(dataDir, "published-pages", id)),
+          readerDocument: existsSync(join(dataDir, "page-store", `${id}.json`)),
+          readerFile: existsSync(join(dataDir, "page-files", id, "added-by-a-reader.txt")),
+        }),
+      };
+    };
+    const leaving = pageOf(dana, alice);
+    const staying = pageOf(alice, alice);
+    const whole = { listed: true, content: true, readerDocument: true, readerFile: true };
+    await start(server, true);
+    // published for the whole organization: another member opens its reading link and its annotations
+    // (theirs has a co-editor too)
+    const links = new Map<string, string>();
+    const reads = async (page: { id: string }, reader: Member) => [
+      (await fetch(`${server.base}${links.get(page.id)}`, { headers: { cookie: reader.auth.cookie! } })).status,
+      (await api(server, "GET", `/api/pages/${page.id}/threads`, reader.auth)).status,
+    ];
+    for (const [page, owner, reader] of [[leaving, dana, alice], [staying, alice, bob]] as const) {
+      const published = await api(server, "POST", `/api/pages/${page.id}/publish`, owner.auth, { version: 1, access: "org", expiresAt: null });
+      expect([published.status, String(published.body.page?.path).startsWith("/pages/view/")], published.text).toEqual([200, true]);
+      links.set(page.id, published.body.page.path as string);
+      if (page === leaving) {
+        const shared = await api(server, "PATCH", `/api/pages/${page.id}`, owner.auth, { editors: [reader.id] });
+        expect(shared.status, shared.text).toBeLessThan(300);
+      }
+      expect([await reads(page, reader), page.kept()]).toEqual([[200, 200], whole]);
+    }
+    for (const member of Object.values(members)) expect(present(member.probes)).toEqual(all);
+
+    // from the app, on an organization server: not before they sign in again, then everything
+    const early = await api(server, "DELETE", "/api/me", dana.auth, { confirm: true });
+    expect([early.status, early.body.code, present(dana.probes)], early.text).toEqual([409, "reauth_required", all]);
+    await signInAgain(server, DANA, dana.auth);
+    const deleted = await api(server, "DELETE", "/api/me", dana.auth, { confirm: true });
+    expect([deleted.status, deleted.body], `${deleted.text}\n${server.log.slice(-3000)}`).toEqual([200, { deleted: true, bots: 1, threads: 0 }]);
+    expect(idp.erasedOwnAccounts).toEqual([DANA.sub]);
+    expect((await api(server, "GET", "/api/bots", dana.auth)).status).toBe(401);
+    await sleep(1000);
+    expect(present(dana.probes)).toEqual([]);
+    // their published page went with the account, shared as it was, with what its readers gave it;
+    // the page of a member who stays is whole
+    expect([await reads(leaving, alice), leaving.kept()]).toEqual([[404, 404], { listed: false, content: false, readerDocument: false, readerFile: false }]);
+    expect([await reads(staying, carol), staying.kept()]).toEqual([[200, 200], whole]);
+
+    // places that cannot be removed: the deletion says it did not finish, by either path
+    await signInAgain(server, CAROL, carol.auth);
+    const blocked = [...new Set([...bob.blocked, ...carol.blocked])];
+    for (const dir of blocked) chmodSync(dir, 0o555);
+    try {
+      const pushed = await purgeAnswer(server, BOB);
+      expect([pushed.status, JSON.parse(pushed.text).error], pushed.text).toEqual([500, "purge_failed"]);
+      const asked = await api(server, "DELETE", "/api/me", carol.auth, { confirm: true });
+      expect([asked.status, asked.body.code], asked.text).toEqual([500, "account_deletion_pending"]);
+    } finally {
+      for (const dir of blocked) chmodSync(dir, 0o755);
+    }
+    // their sessions are gone all the same, and what could be removed is
+    expect((await api(server, "GET", "/api/bots", carol.auth)).status).toBe(401);
+    for (const member of [bob, carol]) expect(present(member.probes)).toEqual(["auto-memory", "browser-profiles", "turn-files"]);
+
+    // the provider pushes again: that try finishes it
+    await purge(server, BOB);
+    await sleep(1000);
+    expect(present(bob.probes)).toEqual([]);
+    // and the next start finishes the other one
+    await stop(server);
+    await start(server, true);
+    for (const deadline = Date.now() + 20_000; present(carol.probes).length && Date.now() < deadline;) await sleep(200);
+    await sleep(1000);
+    await stop(server);
+    expect(present(carol.probes), server.log.slice(-3000)).toEqual([]);
+    expect(stillNaming(dataDir, [bob.id, carol.id, dana.id])).toEqual([]);
+    expect(existsSync(join(dataDir, "account-erasures.json"))).toBe(false);
+    expect(present(alice.probes)).toEqual(all);
+    expect(staying.kept()).toEqual(whole);
+  }, 300_000);
 });
 
 posixOnly("a one-person server", () => {

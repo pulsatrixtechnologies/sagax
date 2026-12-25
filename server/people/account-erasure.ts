@@ -24,6 +24,8 @@ import { removePersonProjectFolders } from "../computer/project-folder.ts";
 import { compactMemoryDir } from "../context/compact-prompt.ts";
 import { PERSONAL_COPY_DIR } from "../personal-copy.ts";
 import { cancelScheduledRoomMessagesOf } from "../scheduled-sends/scheduled-room-message-service.ts";
+import { forgetThreadReadsOf } from "../messages/message-db.ts";
+import { personParticipant } from "../messages/read-receipts.ts";
 import { erasePersonThreadFiles } from "../threads/person-thread-erase.ts";
 import { personMemoryKey } from "../memory/team-memory-scope.ts";
 import { personPayer } from "../models/model-access-refusals.ts";
@@ -216,6 +218,8 @@ export const PERSON_PLACES: readonly PersonPlace[] = [
     path: "messages.db (chat_followups)",
     erase: (person) => cancelScheduledRoomMessagesOf(person.id),
   },
+  // where they had read to, in the rooms and conversations that stay
+  { id: "read-receipts", path: "messages.db (thread_reads)", erase: (person) => forgetThreadReadsOf(personParticipant(person.id)) },
   {
     id: "member-folder",
     path: "person-folders/<hash>/",
@@ -428,7 +432,7 @@ export const KEPT_PLACES: readonly { id: string; path: string; why: string }[] =
   { id: "project-files", path: "task-workspaces/ and parallel-worktrees/ of their own bots, folders they chose", why: "Project files: deleting a bot keeps them." },
   { id: "organization-settings", path: "config.json", why: "Sign-in lists an administrator manages." },
   { id: "backups", path: ".backups/", why: "Workspace backup and safety copies, restored or removed by an administrator." },
-  { id: "erasure-queues", path: "idp-revocations.enc, user-sandbox-deletions.json", why: "Finish the revocations and the environment removal." },
+  { id: "erasure-queues", path: "idp-revocations.enc, user-sandbox-deletions.json, account-erasures.json", why: "Finish the revocations, the environment removal and a deletion that failed part of the way (ids only, gone when it completes)." },
 ];
 
 /** Erases every place, one after the other: a place that fails never stops the

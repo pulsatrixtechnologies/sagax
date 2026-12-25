@@ -496,6 +496,11 @@ one person. `KEPT_PLACES` there says what stays and why.
   that writes to disk, names a person and says nothing about deletion.
 - A store that keeps its file in memory is asked through its own
   `forgetPerson`, never by editing the file behind it.
+- A deletion that fails part of the way is tried again (the provider's push,
+  the next start). `server/people/account-erasure-pending.ts` keeps the ids
+  of the person's bots, conversations and browser profiles until it is
+  complete: the next try can no longer read them from the roster or from
+  their settings.
 - `server/people/account-erasure.e2e.test.ts` seeds every place on a real
   organization server, deletes one member and finds nothing of them, with the
   other member untouched.

@@ -293,18 +293,18 @@ struct DuetBottomFade: View {
 extension ChatView {
     /// The places stand under this conversation: Duet's first screen, while
     /// nothing is being typed.
-    var showsDuetPlaces: Bool { duetHome != nil && !composerFocused && openPage == nil }
+    var showsDuetPlaces: Bool { duetHome != nil && !composerFocused && !duetTyping && openPage == nil }
 
     /// The space under the message bar.
     var composerBottomSpace: CGFloat {
         guard Theme.isDuet else { return composerFocused ? 8 : Theme.Chat.composerBottom }
-        if composerFocused { return 8 }
+        if composerFocused || duetTyping { return 8 }
         return DuetBarMetrics.bottom + (showsDuetPlaces ? DuetBarMetrics.descent : 0)
     }
 
     var composerSide: CGFloat {
         guard Theme.isDuet else { return Theme.Chat.composerMargin }
-        return composerFocused ? 8 : Duet.edge
+        return composerFocused || duetTyping ? 8 : Duet.edge
     }
 
     @ViewBuilder

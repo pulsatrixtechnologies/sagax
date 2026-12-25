@@ -3,11 +3,14 @@ import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { ZONE_REGISTRY } from "@/lib/ui-layout/registry";
 import { orderedOf } from "@/lib/ui-layout/ordered-of";
+import type { ZoneId } from "@/lib/ui-layout/types";
 import { UiMovable } from "./ui-customize/UiMovable";
 import { useUiCustomize } from "./ui-customize/UiCustomizeMode";
 
+/** The tools of a message or of what it holds, in the order the person gave
+ * them and without the ones they hid. Each child's key is its id in the zone. */
 export function BlockActions({ zone, children }: {
-  zone: "tableTools" | "codeTools" | undefined;
+  zone: Extract<ZoneId, "tableTools" | "codeTools" | "messageActions" | "videoTools" | "diagramTools"> | undefined;
   children: ReactNode;
 }) {
   const { draft } = useUiCustomize();
@@ -24,4 +27,12 @@ export function BlockActions({ zone, children }: {
       {actions.get(id)}
     </UiMovable>
   ));
+}
+
+/** What stands under a message or a picture and has only that place: it hides, it does not move. */
+export function MessageExtra({ id, className, children }: { id: "time" | "caption"; className?: string; children: ReactNode }) {
+  const { draft } = useUiCustomize();
+  if (draft.zones.messageExtras.hidden.includes(id)) return null;
+  const label = ZONE_REGISTRY.messageExtras.components.find(item => item.id === id)!.labelKey as LocaleKey;
+  return <UiMovable zoneId="messageExtras" id={id} list={[id]} label={t(label)} className={className} inertContent>{children}</UiMovable>;
 }

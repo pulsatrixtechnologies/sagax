@@ -8,6 +8,7 @@ import { t } from "@/lib/i18n";
 import { api } from "@/state/store";
 import { isExpiredAt } from "./video-player-state";
 import { playableAddress } from "./media-source-guard";
+import { MessageExtra } from "../BlockActions";
 import { probeExpiry } from "./VideoPlayerParts";
 import { VideoPlayerWidget } from "./VideoPlayerWidget";
 
@@ -54,7 +55,7 @@ function MediaLinkCaption({ url, link }: { url: string; link: ReactNode }) {
         onClick={copy}
         aria-label={label}
         title={label}
-        className="shrink-0 rounded-md p-1 text-ink-secondary transition-colors hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
+        className="inline-flex shrink-0 items-center justify-center rounded-md p-1 touch:size-11 text-ink-secondary transition-colors hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
       >
         {state === "copied" ? <Check size={13} className="text-success" /> : state === "failed" ? <X size={13} className="text-danger" /> : <Copy size={13} />}
       </button>
@@ -139,7 +140,7 @@ function LinkAudioPlayer({ url, title, message, onRequestRefresh }: { url: strin
               onClick={() => void play()}
               aria-label={t("attach.previewAudio", { name })}
               title={t("attach.previewAudio", { name })}
-              className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent transition-colors hover:bg-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-wait"
+              className="flex size-7 touch:size-11 shrink-0 items-center justify-center rounded-full bg-accent/15 text-accent transition-colors hover:bg-accent/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:cursor-wait"
             >
               {state === "loading" ? <LoaderCircle size={14} className="animate-spin" /> : <Play size={13} fill="currentColor" />}
             </button>
@@ -160,7 +161,7 @@ function LinkAudioPlayer({ url, title, message, onRequestRefresh }: { url: strin
                 type="button"
                 onClick={requestRefresh}
                 disabled={refreshAsked}
-                className="inline-flex items-center gap-1.5 rounded-full bg-accent px-3 py-1 text-[12px] font-medium text-accent-ink transition-opacity hover:opacity-90 disabled:opacity-60"
+                className="inline-flex touch:min-h-11 items-center gap-1.5 rounded-full bg-accent px-3 py-1 text-[12px] font-medium text-accent-ink transition-opacity hover:opacity-90 disabled:opacity-60"
               >
                 <RefreshCw size={13} aria-hidden="true" />
                 {refreshAsked ? t("video.refreshRequested") : t("video.requestNewLink")}
@@ -169,7 +170,7 @@ function LinkAudioPlayer({ url, title, message, onRequestRefresh }: { url: strin
             <button
               type="button"
               onClick={() => void play()}
-              className="rounded-full border border-hairline/60 px-3 py-1 text-[12px] font-medium text-ink transition-colors hover:bg-raised"
+              className="touch:min-h-11 rounded-full border border-hairline/60 px-3 py-1 text-[12px] font-medium text-ink transition-colors hover:bg-raised"
             >
               {t("video.retry")}
             </button>
@@ -231,7 +232,7 @@ export const ChatMediaLink = memo(function ChatMediaLink({
   return (
     <div className="my-2 flex w-[560px] max-w-full flex-col gap-1" data-chat-media={kind}>
       {player}
-      {link && <MediaLinkCaption url={url} link={link} />}
+      {link && <MessageExtra id="caption" className="min-w-0 max-w-full"><MediaLinkCaption url={url} link={link} /></MessageExtra>}
     </div>
   );
 });

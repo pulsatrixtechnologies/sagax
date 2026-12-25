@@ -21,6 +21,9 @@ import { isHideable } from "@/lib/ui-layout/registry";
 import type { ZoneId } from "@/lib/ui-layout/types";
 import { useUiCustomize, type UiCustomizeApi } from "./UiCustomizeMode";
 
+/** The zones a message repeats: each tool wears its page id. */
+const PAGE_TOOL_ZONES: ReadonlySet<ZoneId> = new Set(["tableTools", "codeTools", "messageActions", "messageExtras", "videoTools", "diagramTools"]);
+
 /** The six tremble phases, ordered so two neighbours never share a beat: the
  * place an item holds in its zone picks one, and styles.css turns it into a
  * negative delay and a slightly longer period (M-20261129-027). */
@@ -36,7 +39,7 @@ export function uiMovableTag(zoneId: ZoneId, id: string) {
   return {
     "data-ui-movable": id,
     "data-ui-zone": zoneId,
-    "data-ui-id": area ? `chat.${area}.${id}` : sidebarHead || zoneId === "tableTools" || zoneId === "codeTools" ? elementId(zoneId, id) : undefined,
+    "data-ui-id": area ? `chat.${area}.${id}` : sidebarHead || PAGE_TOOL_ZONES.has(zoneId) ? elementId(zoneId, id) : undefined,
   };
 }
 

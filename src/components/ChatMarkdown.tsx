@@ -95,6 +95,7 @@ import { WidgetFrame } from "./WidgetFrame";
 import { ChartBlock } from "./ChartBlock";
 import { RichTable, tableModelFromDelimited, tableModelFromMarkdown } from "./RichTable";
 import { diagramIsSaveable } from "@/lib/diagram-save";
+import { BlockActions } from "./BlockActions";
 import { useDiagramReveal } from "./diagram-reveal";
 import { downloadBlob, exportableMermaidSource, exportFileName, inlineDiagramMaxHeight, inlineDiagramSize, standaloneSvg, svgSize } from "@/lib/diagram-view";
 import { fenceBareSagaxVideos, parseSagaxVideoFence, youtubeVideoId } from "../../shared/video-widget.ts";
@@ -502,12 +503,14 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
         <span title={t("chatMarkdown.mermaid")} className="shrink-0 rounded border border-hairline/40 bg-raised px-1.5 py-0.5 text-[11px] font-medium tracking-wide text-ink select-none">
           {t("chatMarkdown.mermaid")}
         </span>
-        <div className="ms-auto flex shrink-0 items-center gap-1 whitespace-nowrap">
+        <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-1 whitespace-nowrap">
+          <BlockActions zone="diagramTools">
           {svg && !error && (
             <button
+              key="expand"
               type="button"
               onClick={openViewer}
-              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-ink-secondary transition-colors hover:bg-raised hover:text-ink"
+              className="inline-flex items-center justify-center gap-1 rounded px-1.5 py-0.5 text-[11px] touch:min-h-11 touch:min-w-11 text-ink-secondary transition-colors hover:bg-raised hover:text-ink"
               title={t("diagram.fullscreen")}
               aria-label={t("diagram.fullscreen")}
             >
@@ -516,9 +519,10 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
             </button>
           )}
           <button
+            key="source"
             type="button"
             onClick={() => setShowSource((visible) => !visible)}
-            className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] transition-colors ${
+            className={`inline-flex items-center justify-center gap-1 rounded px-1.5 py-0.5 text-[11px] touch:min-h-11 touch:min-w-11 transition-colors ${
               showSource
                 ? "bg-accent/15 text-accent font-medium"
                 : "text-ink-secondary hover:bg-raised hover:text-ink"
@@ -531,11 +535,12 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
             <span className="hidden sm:inline">{showSource ? t("rich.hideSource") : t("chatMarkdown.showSource")}</span>
           </button>
           <button
+            key="save"
             type="button"
             data-diagram-save=""
             disabled={!canSave}
             onClick={saveDiagram}
-            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-ink-secondary transition-colors hover:bg-raised hover:text-ink disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-secondary"
+            className="inline-flex items-center justify-center gap-1 rounded px-1.5 py-0.5 text-[11px] touch:min-h-11 touch:min-w-11 text-ink-secondary transition-colors hover:bg-raised hover:text-ink disabled:cursor-default disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink-secondary"
             title={t("diagram.exportSvg")}
             aria-label={t("diagram.exportSvg")}
           >
@@ -543,9 +548,10 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
             <span className="hidden sm:inline">{t("diagram.exportSvg")}</span>
           </button>
           <button
+            key="copy"
             type="button"
             onClick={copy}
-            className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] text-ink-secondary hover:bg-raised hover:text-ink transition-colors"
+            className="inline-flex items-center justify-center gap-1 rounded px-1.5 py-0.5 text-[11px] touch:min-h-11 touch:min-w-11 text-ink-secondary hover:bg-raised hover:text-ink transition-colors"
             title={copied === "copied" ? t("chatMarkdown.copiedClipboard") : copied === "failed" ? t("common.copyFailed") : t("diagram.copySource")}
             aria-label={copied === "copied" ? t("chatMarkdown.diagramCopiedAria") : copied === "failed" ? t("common.copyFailed") : t("chatMarkdown.copyDiagramAria")}
           >
@@ -566,6 +572,7 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
               </>
             )}
           </button>
+          </BlockActions>
         </div>
       </div>
       {failed && (

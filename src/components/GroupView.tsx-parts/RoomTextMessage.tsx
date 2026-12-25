@@ -9,6 +9,7 @@ import { formatTime, useStore, type Bot, type Group, type Message } from "@/stat
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
 import { CHAT_BUBBLE_TEXT_CLASS } from "@/lib/chat-bubble-width";
+import { MessageExtra } from "@/components/BlockActions";
 import { MESSAGE_ROW, MessageActions, messageActionClass } from "../MessageActions";
 import { personModerationMenu, useBotMessageMenu, userMessageMenu, type PinAction } from "../message-menu";
 import { blockPerson, isBlockedId, personLineAuthor, unblockPerson, useBlockedPeople } from "@/lib/moderation";
@@ -222,9 +223,11 @@ export function RoomTextMessage({
   // conversation): as one more item of the row it had no room beside a
   // bubble at its cap, and left the column under the right panel (#5230).
   const time = (
-    <span data-room-time="" className="select-none whitespace-nowrap px-1 text-[11px] leading-4 tabular-nums text-ink-tertiary opacity-0 transition-opacity group-hover:opacity-100">
-      {formatTime(m.at)}
-    </span>
+    <MessageExtra id="time">
+      <span data-room-time="" className="select-none whitespace-nowrap px-1 text-[11px] leading-4 tabular-nums text-ink-tertiary opacity-0 transition-opacity group-hover:opacity-100">
+        {formatTime(m.at)}
+      </span>
+    </MessageExtra>
   );
   return (
     <div
@@ -317,12 +320,12 @@ export function RoomTextMessage({
                 <div className="mt-1 text-[11px] text-ink-secondary">{t(outside ? "group.viaTelegram" : "group.viaApi")}</div>
               )}
               {collapsible && (
-                <button type="button" onClick={() => setExpanded(true)} className="mt-1 text-[12.5px] text-ink-secondary hover:text-ink">
+                <button type="button" onClick={() => setExpanded(true)} className="mt-1 touch:min-h-11 text-[12.5px] text-ink-secondary hover:text-ink">
                   {t("chat.showFull")}
                 </button>
               )}
               {expanded && (
-                <button type="button" onClick={() => setExpanded(false)} className="mt-1 text-[12.5px] text-ink-secondary hover:text-ink">
+                <button type="button" onClick={() => setExpanded(false)} className="mt-1 touch:min-h-11 text-[12.5px] text-ink-secondary hover:text-ink">
                   {t("chat.showLess")}
                 </button>
               )}

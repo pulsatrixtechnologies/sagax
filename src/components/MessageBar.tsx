@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
+import { MessageExtra } from "./BlockActions";
 import { MessageHoverActions, MessageMenuItem, type HoverReactions } from "./MessageHoverActions";
 
 export { MessageMenuItem };
@@ -72,7 +73,9 @@ export function MessageBar({
       </MessageHoverActions>
       {/* #10176: no tabular figures on the time: a static stamp does not
           jitter, and tabular digits put a digit's width around the colon. */}
-      <span data-message-time data-time={time} className="select-none px-1 text-[11px] leading-4 whitespace-nowrap text-ink-tertiary" />
+      <MessageExtra id="time">
+        <span data-message-time data-time={time} className="select-none px-1 text-[11px] leading-4 whitespace-nowrap text-ink-tertiary" />
+      </MessageExtra>
     </div>
   );
 }

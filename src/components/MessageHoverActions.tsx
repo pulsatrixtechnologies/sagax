@@ -25,6 +25,7 @@
 // the row (the picker above), on the other side when there is no room, and
 // slide back inside the window at its borders (src/lib/popover-placement.ts).
 import {
+  Fragment,
   createContext,
   useContext,
   useEffect,
@@ -45,6 +46,7 @@ import { copyText } from "@/lib/copy-text";
 import { t } from "@/lib/i18n";
 import { trackAnswerCopied } from "@/lib/insights";
 import { BAR_REACTIONS } from "../../shared/reactions";
+import { BlockActions } from "./BlockActions";
 import { useMenuMotion } from "./MenuMotion";
 import { ReactionPicker } from "./Reactions";
 import { MENU_FIT_ROW, MENU_ROW, MENU_SURFACE, MenuDivider, MenuGlyph } from "@/components/menu-look";
@@ -52,9 +54,9 @@ import { MENU_FIT_ROW, MENU_ROW, MENU_SURFACE, MenuDivider, MenuGlyph } from "@/
 /** One size and stroke for every icon in the row and its menu. */
 export const HOVER_ICON = { size: 16, strokeWidth: 1.5 } as const;
 
-/** A button of the row: 24px, 6px corners, muted until hovered or pressed. */
+/** A button of the row: 24px (44px on a touch screen), 6px corners, muted until hovered or pressed. */
 export const HOVER_ACTION_BUTTON =
-  "inline-flex size-6 shrink-0 items-center justify-center rounded-[6px] border-0 bg-transparent p-0 text-ink-secondary transition-colors duration-micro hover:bg-ink/[0.06] active:bg-ink/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus aria-expanded:bg-ink/[0.06] disabled:cursor-not-allowed disabled:opacity-50";
+  "inline-flex size-6 touch:size-11 shrink-0 items-center justify-center rounded-[6px] border-0 bg-transparent p-0 text-ink-secondary transition-colors duration-micro hover:bg-ink/[0.06] active:bg-ink/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus aria-expanded:bg-ink/[0.06] disabled:cursor-not-allowed disabled:opacity-50";
 
 /** Where both popups sit: fixed in a portal, placed by useAnchoredPopover. */
 const POPUP_PLACE = "fixed left-0 top-0 z-50";
@@ -65,7 +67,7 @@ const POPUP_PLACE = "fixed left-0 top-0 z-50";
 const POPUP_SURFACE = cn(POPUP_PLACE, "border-[0.5px] border-border bg-elevated popover-surface");
 
 const EMOJI_CELL =
-  "inline-flex size-8 shrink-0 items-center justify-center rounded-full border-0 p-0 text-[20px] leading-none text-ink transition-colors duration-micro hover:bg-ink/[0.06] active:bg-ink/10 focus-visible:bg-ink/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
+  "inline-flex size-8 touch:size-11 shrink-0 items-center justify-center rounded-full border-0 p-0 text-[20px] leading-none text-ink transition-colors duration-micro hover:bg-ink/[0.06] active:bg-ink/10 focus-visible:bg-ink/[0.06] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus";
 
 
 const CloseMenu = createContext<() => void>(() => {});
@@ -312,9 +314,10 @@ export function MessageHoverActions({
       data-popup={popup ?? undefined}
       className={cn("relative flex flex-row flex-nowrap items-center gap-0.5 select-none", mirrored && "flex-row-reverse")}
       onKeyDown={(event) => {
-        if (!(event.target instanceof Element) || event.target.parentElement !== rootRef.current) return;
+        // the popups are this row's children in React only: their keys are theirs
+        if (!(event.target instanceof Element) || !rootRef.current?.contains(event.target)) return;
         if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
-          const buttons = [...(rootRef.current?.querySelectorAll<HTMLButtonElement>(":scope > button:not(:disabled)") ?? [])];
+          const buttons = [...(rootRef.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [])];
           const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
           if (index < 0) return;
           event.preventDefault();
@@ -323,8 +326,9 @@ export function MessageHoverActions({
         }
       }}
     >
+      <BlockActions zone="messageActions">
       {react && (
-        <button
+        <button key="react"
           ref={reactRef}
           type="button"
           data-react-button
@@ -340,12 +344,12 @@ export function MessageHoverActions({
         </button>
       )}
       {onReply && (
-        <button type="button" data-reply-button onClick={onReply} aria-label={t("chat.replyToMessage")} title={t("chat.reply")} className={HOVER_ACTION_BUTTON}>
+        <button key="reply" type="button" data-reply-button onClick={onReply} aria-label={t("chat.replyToMessage")} title={t("chat.reply")} className={HOVER_ACTION_BUTTON}>
           {replyIcon}
         </button>
       )}
-      {beforeMore}
-      <button
+      {beforeMore && <Fragment key="speak">{beforeMore}</Fragment>}
+      <button key="more"
         ref={moreRef}
         type="button"
         data-more-button
@@ -359,6 +363,7 @@ export function MessageHoverActions({
       >
         <Ellipsis {...HOVER_ICON} aria-hidden="true" />
       </button>
+      </BlockActions>
       {persistent}
       <span className="sr-only" aria-live="polite">{announce}</span>
 

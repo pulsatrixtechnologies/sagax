@@ -435,12 +435,12 @@ export const Bubble = memo(function Bubble({
                 </span>
               )}
               {collapsible && (
-                <button onClick={() => setExpanded(true)} className="mt-1 text-[12.5px] text-ink-secondary hover:text-ink">
+                <button onClick={() => setExpanded(true)} className="mt-1 touch:min-h-11 text-[12.5px] text-ink-secondary hover:text-ink">
                   {t("chat.showFull")}
                 </button>
               )}
               {expanded && (
-                <button onClick={() => setExpanded(false)} className="mt-1 text-[12.5px] text-ink-secondary hover:text-ink">
+                <button onClick={() => setExpanded(false)} className="mt-1 touch:min-h-11 text-[12.5px] text-ink-secondary hover:text-ink">
                   {t("chat.showLess")}
                 </button>
               )}
@@ -531,7 +531,7 @@ function VersionArrows({ index, count, onPick }: { index: number; count: number;
       <button
         onClick={() => pick(-1)}
         disabled={index <= 0 || busy}
-        className="rounded p-0.5 hover:bg-raised hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent"
+        className="inline-flex items-center justify-center rounded p-0.5 touch:size-11 hover:bg-raised hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent"
         title={t("chat.previousVersion")}
       >
         <ChevronLeft size={14} />
@@ -542,7 +542,7 @@ function VersionArrows({ index, count, onPick }: { index: number; count: number;
       <button
         onClick={() => pick(1)}
         disabled={index >= count - 1 || busy}
-        className="rounded p-0.5 hover:bg-raised hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent"
+        className="inline-flex items-center justify-center rounded p-0.5 touch:size-11 hover:bg-raised hover:text-ink disabled:opacity-30 disabled:hover:bg-transparent"
         title={t("chat.nextVersion")}
       >
         <ChevronRight size={14} />

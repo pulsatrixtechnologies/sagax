@@ -200,6 +200,53 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "more", labelKey: "chat.moreMenu.aria" },
     ].map(item => ({ ...item, hideable: true, fixed: false })),
   },
+  messageActions: {
+    id: "messageActions",
+    labelKey: "chat.messageActions",
+    components: [
+      { id: "react", labelKey: "reactions.add" },
+      { id: "reply", labelKey: "chat.reply" },
+      { id: "speak", labelKey: "chat.speak.read" },
+      { id: "more", labelKey: "chat.moreMenu.aria" },
+    ].map(item => ({ ...item, hideable: true, fixed: false })),
+  },
+  // Each of these has one place, under its message: it hides, it does not
+  // move (as the header's back and forward pair).
+  messageExtras: {
+    id: "messageExtras",
+    labelKey: "ui.customize.zone.messageExtras",
+    components: [
+      { id: "time", labelKey: "ui.customize.item.messageTime" },
+      { id: "caption", labelKey: "ui.customize.item.caption" },
+    ].map(item => ({ ...item, hideable: true, fixed: false })),
+  },
+  videoTools: {
+    id: "videoTools",
+    labelKey: "ui.customize.zone.videoTools",
+    components: [
+      { id: "play", labelKey: "video.play" },
+      { id: "back", labelKey: "ui.customize.item.seekBack" },
+      { id: "forward", labelKey: "ui.customize.item.seekForward" },
+      { id: "time", labelKey: "video.seek" },
+      { id: "sound", labelKey: "video.volume" },
+      { id: "pip", labelKey: "video.pip" },
+      { id: "popout", labelKey: "video.popOut" },
+      { id: "more", labelKey: "video.moreOptions" },
+      { id: "expand", labelKey: "video.expand" },
+      { id: "fullscreen", labelKey: "video.fullscreen" },
+      { id: "transcript", labelKey: "youtube.transcriptPanel" },
+    ].map(item => ({ ...item, hideable: true, fixed: false })),
+  },
+  diagramTools: {
+    id: "diagramTools",
+    labelKey: "diagram.title",
+    components: [
+      { id: "expand", labelKey: "diagram.expand" },
+      { id: "source", labelKey: "chatMarkdown.showSource" },
+      { id: "save", labelKey: "diagram.exportSvg" },
+      { id: "copy", labelKey: "diagram.copySource" },
+    ].map(item => ({ ...item, hideable: true, fixed: false })),
+  },
   places: {
     id: "places",
     labelKey: "ui.customize.zone.places",

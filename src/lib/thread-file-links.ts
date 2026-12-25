@@ -4,7 +4,7 @@
 // (GET /api/threads/:id/files: what the bot wrote, linked or attached), plus,
 // in the desktop app on its own computer, a check that the path exists here
 // (a file on ~/Desktop sits outside the workspace the server serves).
-import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 
 import type { ThreadFile } from "@/lib/chat-files";
 import { api } from "@/state/store/api";
@@ -221,13 +221,27 @@ export function useThreadFileLink(threadId: string | undefined, text: string, kn
   return link;
 }
 
-/** Share the file-link cache while the composer has an active @ query. */
-export function useMentionFiles(threadId: string | undefined) {
-  const entry = useThreadFilesEntry(threadId);
+/** Share the file-link cache while the composer has an active @ query: the
+ * files of every thread of the conversation on screen, each with its thread. */
+export function useMentionFiles(threadIds: readonly string[]): Array<ThreadFile & { threadId: string }> {
+  const key = threadIds.join("\n");
+  const ids = useMemo(() => key ? key.split("\n") : [], [key]);
+  const subscribeThreads = useCallback((listener: () => void) => {
+    const stops = ids.map((id) => subscribe(id, listener));
+    return () => { for (const stop of stops) stop(); };
+  }, [ids]);
+  // one snapshot for all of them, the same array until one entry changes
+  const last = useRef<Entry[]>([]);
+  const snapshot = () => {
+    const next = ids.map((id) => entries.get(id) ?? EMPTY);
+    if (next.length !== last.current.length || next.some((entry, index) => entry !== last.current[index])) last.current = next;
+    return last.current;
+  };
+  const found = useSyncExternalStore(subscribeThreads, snapshot, snapshot);
   useEffect(() => {
-    if (threadId && Date.now() - entry.fetchedAt >= REFRESH_MS) void load(threadId);
-  }, [threadId, entry.fetchedAt]);
-  return entry.files;
+    for (const id of ids) if (Date.now() - (entries.get(id) ?? EMPTY).fetchedAt >= REFRESH_MS) void load(id);
+  }, [ids, found]);
+  return useMemo(() => found.flatMap((entry, index) => entry.files.map((file) => ({ ...file, threadId: ids[index]! }))), [found, ids]);
 }
 
 function useThreadFilesEntry(threadId: string | undefined) {

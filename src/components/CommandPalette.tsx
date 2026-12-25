@@ -15,6 +15,7 @@ import {
   CalendarClock,
   CircleStop,
   Compass,
+  Folder,
   History,
   Keyboard,
   MessageSquare,
@@ -34,6 +35,7 @@ import { openBot, type Bot, type Group } from "@/state/store";
 import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { useAdvancedMode } from "@/lib/interface-mode";
+import { useProjectsOn } from "@/lib/project-view";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { isPaletteToggle } from "@/lib/layout-chords";
@@ -85,6 +87,7 @@ const ICONS: Record<PaletteAction["kind"], LucideIcon> = {
   newConversation: SquarePen,
   newBot: UserPlus,
   routines: CalendarClock,
+  projects: Folder,
   teamMap: Network,
   myProfile: UserRound,
   connectApps: Puzzle,
@@ -218,6 +221,7 @@ export function CommandPalette({
   const dispatch = useStoreDispatch();
   const showThreads = useShowThreads();
   const advanced = useAdvancedMode();
+  const projects = useProjectsOn();
   const orgPeople = useOrgPeople();
   const viewerId = viewerActorId(state.config);
   const layout = useInterfaceLayout();
@@ -333,13 +337,14 @@ export function CommandPalette({
           desktop: Boolean(window.ogb),
           canCreateBots: viewerCanCreateBots(state.config),
           advanced,
+          projects,
           ...(selectedBot ? { currentBotId: selectedBot.id } : {}),
           ...(goalGroup
             ? { goal: { groupId: goalGroup.id, threadId: goalGroup.threadId, latest: latestGoalRun(goalGroup) } }
             : {}),
         })
         : [],
-    [open, state.bots, state.groups, artifacts, query, q, messageHits, recents, isMac, advanced, selectedBot, goalGroup, scope, split, older, searching],
+    [open, state.bots, state.groups, artifacts, query, q, messageHits, recents, isMac, advanced, projects, selectedBot, goalGroup, scope, split, older, searching],
   );
 
   const sections = useMemo(() => split && open && scope === "all"
@@ -383,6 +388,9 @@ export function CommandPalette({
         return;
       case "routines":
         dispatch(action.routineId ? { type: "showRoutines", routineId: action.routineId, botId: action.botId } : { type: "showRoutines" });
+        return;
+      case "projects":
+        dispatch({ type: "showProjects" });
         return;
       case "teamMap":
         dispatch({ type: "showTeamMap" });

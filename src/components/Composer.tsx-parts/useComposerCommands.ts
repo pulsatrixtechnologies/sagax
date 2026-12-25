@@ -29,6 +29,7 @@ import {
   type GroupEngineCommands,
 } from "@/lib/composer-commands";
 import { useGroupHarnessCommands, useHarnessCommands } from "@/lib/harness-commands";
+import { segmentsAbove } from "@/lib/single-stream";
 import { useShowThreads } from "@/lib/thread-preferences";
 import { typedCommandAppAction, type HarnessCommandAppAction } from "../../../shared/harness-commands";
 import { appMentionToken } from "../../../shared/app-mentions";
@@ -41,6 +42,9 @@ import { startNewChatFrom } from "./useComposerDraft";
 import type { MentionChoice } from "./types";
 import type { Action, Bot, ConfigStatus, Group, InstanceInfo } from "@/state/store";
 import type { Routine } from "@/lib/routines";
+
+/** How many earlier topics "@" looks for documents in: each is one read. */
+const MENTION_TOPICS = 10;
 
 export function useComposerCommands({
   text,
@@ -264,11 +268,16 @@ export function useComposerCommands({
   // the "@" list as one row each, after the bots. The tag writes the section
   // name, which the room routes to exactly those bots (withDepartmentMembers).
   const mentionTeams = useMemo(() => (group ? roomMentionTeams(members ?? [], (member) => viewerOwnsBot(member, viewerActorId(config))) : []), [group, members, config]);
-  const files = useMentionFiles(mention && mention.start !== dismissedAt ? threadId : undefined);
+  // One conversation per bot: the topics drawn above this one are part of it,
+  // so "@" offers their documents too (#10223), the newest topics first.
+  const showThreads = useShowThreads();
+  const mentionThreads = !mention || mention.start === dismissedAt || !threadId ? []
+    : [threadId, ...(showThreads || group ? [] : segmentsAbove(bot?.tasks, threadId).slice(0, MENTION_TOPICS).map((task) => task.threadId))];
+  const files = useMentionFiles(mentionThreads);
   const documents = useMemo(() => visibleFiles(files, {
     filter: "document", origin: "all", search: "", sort: "newest",
   }).filter((file) => file.available).map((file) => ({
-    id: `document:${file.id}`, name: file.name, documentId: file.id,
+    id: `document:${file.threadId}:${file.id}`, name: file.name, documentId: file.id, documentThreadId: file.threadId,
   })), [files]);
   const candidates = useMemo(() => {
     if (!mention || mention.start === dismissedAt) return [];
@@ -330,7 +339,7 @@ export function useComposerCommands({
     if (!mention) return;
     const after = text.slice(caret);
     const tag = peer.documentId
-      ? `[${peer.name.replace(/[\\[\]]/g, "\\$&")}](${threadFileUrl(threadId, peer.documentId)})`
+      ? `[${peer.name.replace(/[\\[\]]/g, "\\$&")}](${threadFileUrl(peer.documentThreadId ?? threadId, peer.documentId)})`
       : `@${peer.name}`;
     const next = `${text.slice(0, mention.start)}${tag} ${after}`;
     editText(next);
@@ -427,7 +436,6 @@ export function useComposerCommands({
   /** A command the app manages (/clear, /model…), picked or typed: the
    * app's own action for that bot, the same for a member on their own bot
    * as for an admin (#4450). /clear is the chat's New chat. */
-  const showThreads = useShowThreads();
   const runAppCommand = (action: HarnessCommandAppAction, target: Bot | undefined): boolean => {
     if (!target) return false;
     if (action === "newChat") {

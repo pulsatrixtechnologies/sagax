@@ -42,6 +42,7 @@ import {
   resolveInjectId,
 } from "./local-inject.ts";
 import { permissionCommand, permissionPaths, withAbsolutePaths } from "./permission-command.ts";
+import { LineReader } from "./line-reader.ts";
 import { extractMcpImages } from "../mcp/mcp-tool-images.ts";
 import { availableTools, catalogProfileFromEnv } from "./agents-catalog.ts";
 import {
@@ -628,13 +629,9 @@ export async function createPermissionBroker(opts: {
     // An ask carries the whole tool input (a Write's file content), so one
     // line spans many reads. Decode as a stream so no character is split.
     conn.setEncoding("utf8");
-    let buf = "";
-    conn.on("data", (chunk) => {
-      buf += chunk;
-      let nl;
-      while ((nl = buf.indexOf("\n")) !== -1) {
-        const line = buf.slice(0, nl);
-        buf = buf.slice(nl + 1);
+    const lines = new LineReader();
+    conn.on("data", (chunk: string) => {
+      for (const line of lines.lines(chunk)) {
         let msg: any;
         try {
           msg = JSON.parse(line);

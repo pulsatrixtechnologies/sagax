@@ -107,6 +107,9 @@ export interface AcpTurn {
   unkeyedToolIds: string[];
   /** Tool items already completed this turn: ACP v1 may name a finished call again, which must not end it twice. */
   endedToolIds: Set<string>;
+  /** Calls to the app's own screen/computer/browser servers, recorded at their
+   * start so their captures never join the chat when they end. */
+  ownScreenToolIds?: Set<string>;
   interruptTimer: ReturnType<typeof setTimeout> | null;
   /** ends the quiet-status watch started with the prompt */
   stopQuietWatch: (() => void) | null;

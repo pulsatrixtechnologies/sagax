@@ -224,7 +224,14 @@ export function createStreamHandlers(deps: StreamHandlerDeps) {
                   }
                 }
               }
-              const endId = (typeof u.toolCallId === "string" && u.toolCallId) ? u.toolCallId : current.unkeyedToolIds.shift();
+              // The queued synthetic id belongs to the call's terminal update:
+              // an in_progress update of an unkeyed call must not consume it,
+              // or the end would go out with no itemId and the row would hang.
+              // The queued synthetic id belongs to the call's terminal update:
+              // an in_progress update of an unkeyed call must not consume it,
+              // or the end would go out with no itemId and the row would hang.
+              const endId = (typeof u.toolCallId === "string" && u.toolCallId) ? u.toolCallId
+                : finished ? current.unkeyedToolIds.shift() : undefined;
               // The end update may be the first to carry the namespaced title.
               if (endId !== undefined && isOwnScreenToolName(u.title, ownScreenMounts(current.mountedServers ?? []))) {
                 (current.ownScreenToolIds ??= new Set<string>()).add(endId);

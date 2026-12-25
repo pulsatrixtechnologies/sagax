@@ -1011,6 +1011,41 @@ describe("OpenCode turns without a sign-in gate", () => {
     expect(mounted(v1.scratch)).toBeUndefined();
   });
 
+  it("turns off OpenCode 2's automations during model discovery too", async () => {
+    const scratch = mkdtempSync(join(tmpdir(), "omb-opencode-discover-auto-"));
+    try {
+      const dump = join(scratch, "dump.json");
+      await discoverOpenCodeModels({
+        ...process.env, HOME: scratch, FAKE_ACP_MODELS_LIST: "v2", FAKE_ACP_MODELS: "opencode/big-pickle",
+        FAKE_ACP_VERSION: "opencode 2.6.0", FAKE_ACP_DUMP: dump,
+      }, FAKE_CLI);
+      const env = (JSON.parse(readFileSync(dump, "utf8")) as { env: Record<string, string | undefined> }).env;
+      // A discovery session would schedule its own automations too: it runs
+      // with the same false the turns get.
+      expect(JSON.parse(env.OPENCODE_CONFIG_CONTENT ?? "{}")).toMatchObject({ automations: false });
+    } finally {
+      await removeTempDir(scratch);
+    }
+  });
+
+  it("keeps the person's own OpenCode configuration when it turns automations off", async () => {
+    const scratch = mkdtempSync(join(tmpdir(), "omb-opencode-discover-person-"));
+    try {
+      const dump = join(scratch, "dump.json");
+      await discoverOpenCodeModels({
+        ...process.env, HOME: scratch, FAKE_ACP_MODELS_LIST: "v2", FAKE_ACP_MODELS: "opencode/big-pickle",
+        FAKE_ACP_VERSION: "opencode 2.6.0", FAKE_ACP_DUMP: dump,
+        OPENCODE_CONFIG_CONTENT: '{"theme":"demo-mine","automations":true}',
+      }, FAKE_CLI);
+      const env = (JSON.parse(readFileSync(dump, "utf8")) as { env: Record<string, string | undefined> }).env;
+      // The merge adds automations:false beside what the person already keeps.
+      expect(JSON.parse(env.OPENCODE_CONFIG_CONTENT ?? "{}"))
+        .toEqual({ theme: "demo-mine", automations: false });
+    } finally {
+      await removeTempDir(scratch);
+    }
+  });
+
   it("shows a fix-your-key card for a rejected key and keeps the process for the retry", async () => {
     const f = await open("opencode-bad-key", (scratch) => ({
       OPENCODE_API_KEY: "sk-bogus", FAKE_ACP_MODELS: "opencode/big-pickle", FAKE_ACP_RPC_FAILURE_FILE: join(scratch, "failure.json"),

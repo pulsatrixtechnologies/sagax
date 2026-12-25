@@ -80,6 +80,14 @@ function listed(group: GroupRecord, author: { id: string; email?: string }): boo
   return (group.humanIds ?? []).some((entry) => mine.includes(entry.trim().toLowerCase()));
 }
 
+/** Account deletion: what this person wrote to post later is never posted, and
+ * its words go. */
+export function cancelScheduledRoomMessagesOf(person: string): void {
+  const who = person.trim().toLowerCase();
+  const theirs = chatFollowups("scheduled").filter((row) => row.payload.scheduled?.authorId.trim().toLowerCase() === who);
+  if (theirs.length) settleChatFollowups(theirs.map((row) => row.id), "cancelled");
+}
+
 export function createScheduledRoomMessages(getHost: () => ScheduledRoomHost, deps: ScheduledRoomDeps) {
   const now = deps.now ?? Date.now;
 

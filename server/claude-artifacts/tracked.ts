@@ -126,6 +126,16 @@ export class TrackedArtifactStore {
     this.save();
   }
 
+  /** Account deletion: the pages tracked for this person. */
+  forgetPerson(principalId: string): void {
+    const key = principalId.trim().toLowerCase();
+    const artifacts = this.data.artifacts.filter((row) => row.principalId.trim().toLowerCase() !== key);
+    if (artifacts.length === this.data.artifacts.length && !(key in this.data.routines)) return;
+    this.data.artifacts = artifacts;
+    delete this.data.routines[key];
+    this.save();
+  }
+
   routineFor(principalId: string): string | undefined {
     return this.data.routines[principalId.trim().toLowerCase()];
   }

@@ -246,7 +246,7 @@ struct DuetUnfold: ViewModifier {
         func body(content: Content) -> some View {
             content
                 .scaleEffect(0.35 + 0.65 * progress, anchor: .bottomLeading)
-                .opacity(Double(duetSpan(progress, 0.1, 0.6)))
+                .opacity(Double(duetSpan(progress, 0, 0.3)))
         }
     }
 }

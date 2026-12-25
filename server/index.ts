@@ -1798,6 +1798,7 @@ import { createMountBotVps } from "./index-leaves/mountBotVps.ts";
 import { createApplyOrgEngineAllowList } from "./index-leaves/applyOrgEngineAllowList.ts";
 import { createScheduleApprovalExpiry } from "./index-leaves/scheduleApprovalExpiry.ts";
 import { createResolveAndSendRule } from "./index-leaves/resolveAndSendRule.ts";
+import { createMemberRulesChange } from "./rules/member-rules-change.ts";
 import { createProposalPersistence } from "./index-leaves/proposalPersistence.ts";
 import { createProbeEngines } from "./index-leaves/probeEngines.ts";
 import { createMigrateCapabilitiesConfigStores } from "./index-leaves/migrateCapabilitiesConfigStores.ts";
@@ -6781,7 +6782,7 @@ bindLeafHost({
   get unansweredApprovals() { return unansweredApprovals; },
   get pendingCommandRules() { return pendingCommandRules; },
   get commandRememberRefusal() { return commandRememberRefusal; },
-  get answerRequest() { return answerRequest; },
+  get answerRequest() { return answerRequest; }, get memberRulesChange() { return memberRulesChange; },
   get respondToCard() { return respondToCard; },
   get _capturedReplyImpl() { return _capturedReplyImpl; },
   get resolveLiveProposal() { return resolveLiveProposal; },
@@ -8304,6 +8305,7 @@ const resolveAndSendRoutine = createResolveAndSendRoutine(getLeafHost);
 const resolveAndSendProfile = createResolveAndSendProfile(getLeafHost);
 const resolveAndSendModel = createResolveAndSendModel(getLeafHost);
 const resolveAndSendRule = createResolveAndSendRule(getLeafHost);
+const memberRulesChange = createMemberRulesChange(getLeafHost);
 const undoSkillCard = createUndoSkillCard(getLeafHost);
 const undoAppliedChange = createUndoAppliedChange(getLeafHost);
 const bindOwnedTrigger = createBindOwnedTrigger(getLeafHost);
@@ -11739,7 +11741,7 @@ const store = new Store(
   newBotGreetingLanguage,
   true,
 );
-storeReady = true;
+storeReady = true; store.onChange((change) => memberRulesChange.observe(change));
 const sweepThreadFollowUps = createThreadFollowUps(store, newBotGreetingLanguage);
 // #3609: a stop written by an older release kept the cut turns' speakers in
 // its own file; they move into their threads once, before the runtime's
@@ -22207,7 +22209,7 @@ const INTERNAL_ROUTES: InternalRouteHandler[] = createInternalRoutesHost({
   investigationTurns, isInternalTurn, isRelayPart, isUnattended, joinPerson,
   journalRefusedQuote, keptCardRule, keyOnlyInstance, languageOfPerson, lastHumanRoomMessageAt,
   latestFailedTurnCause, lendingEnabled, liveTurnByThread, localPrincipalId, localVmIdleFor,
-  managedPolicy, mcpPolicyRefusal, mcpServersHost, meetingService, memberOwnedInOrg,
+  managedPolicy, mcpPolicyRefusal, mcpServersHost, meetingService, memberOwnedInOrg, memberRulesChange,
   memeScopeForThread, memeStore, messageFileRootsForThread, messageUserReachablePeople,
   misuseActor, misuseTextRefusal, modelRequests, myChrome, myChromeHeldLevel,
   myChromeLevelAnswered, myChromeNavigationRefusal, newBotSelection, nonPrimaryCreationRefusal,
@@ -26012,9 +26014,7 @@ function viewerBotLevel(auth: RequestAuth, bot: Parameters<typeof botFacts>[0]):
 // On an organization server each 1:1 thread with a bot is one person's; only
 // group chats are shared. Every read, write, stream, search, export, file
 // and card of a bot thread asks botThreadReadable.
-function privateThreads(): boolean {
-  return IDENTITY.kind === "perspicax";
-}
+function privateThreads(): boolean { return IDENTITY.kind === "perspicax"; }
 /** Per viewer and bot: the thread they last opened (`botId\nprincipal`).
  * Kept in memory; after a restart they land on their newest thread. */
 const viewerSelections = new Map<string, string>();
@@ -31652,7 +31652,7 @@ ROUTES.push(createBotsMessagesRoutes({
   resolveAndSendModel,
   resolveAndSendProfile,
   resolveAndSendRoutine,
-  resolveAndSendRule,
+  resolveAndSendRule, memberRulesChange,
   resolveAndSendTeamSetup,
   resolveAndSendTrust,
   resolveImessageCard,

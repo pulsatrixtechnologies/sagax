@@ -70,9 +70,27 @@ export function readsAroundBrowser(params: unknown): boolean {
 const FLOW_TOOL = /^agent_browser_flow_/u;
 export const FLOWS_UNAVAILABLE = "Saved flows are not available in this browser. Do the steps again with the browser tools.";
 
-/** Why a call would reach past the browser (a read of another address, a saved flow), or null. */
+/** `https://known.example@elsewhere.example/` reads as one site and opens
+ * another, and what stands before the `@` goes to that other one. */
+export const NAMED_ADDRESS_REFUSAL = "An address with a user name or a password in it does not open in this browser. Open it without them: sign in on the page, or set an Authorization header for a site that asks for one.";
+
+/** Whether an address given to the browser carries a user name or a password,
+ * as the browser itself reads it: with or without a scheme, backslashes as
+ * slashes, line breaks dropped. */
+export function namesUser(address: string): boolean {
+  // eslint-disable-next-line no-control-regex -- the URL standard drops these
+  const plain = address.replace(/[\t\n\r]/g, "").replace(/^[\x00-\x20]+/, "").replace(/^view-source:/i, "");
+  if (/^(?:about|data|blob|javascript|file|chrome|mailto|tel):/i.test(plain)) return false;
+  const authority = plain.replace(/^(?:https?:|[a-z][a-z0-9+.-]*:(?=[\\/]{2}))/i, "").replace(/^[\\/]+/, "").split(/[\\/?#]/, 1)[0] ?? "";
+  return authority.includes("@");
+}
+
+/** Why a call would leave the browser or open another site than its address
+ * says (a read of another address, a saved flow, an address with a user name
+ * in it), or null. */
 export function aroundBrowserRefusal(params: unknown): string | null {
   if (readsAroundBrowser(params)) return READ_OPEN_PAGE_ONLY;
+  if (isRecord(params) && isRecord(params.arguments) && typeof params.arguments.url === "string" && namesUser(params.arguments.url)) return NAMED_ADDRESS_REFUSAL;
   return isRecord(params) && typeof params.name === "string" && FLOW_TOOL.test(params.name) ? FLOWS_UNAVAILABLE : null;
 }
 

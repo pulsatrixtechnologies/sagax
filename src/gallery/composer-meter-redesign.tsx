@@ -5,7 +5,8 @@
  *
  * ?frame=1&layout=claude|grok|dots|sagax&scheme=dark|light&lang=fr|en
  * &state=low|mid|warn|high|full|near|back|held|new|none|multi|relay|unread|reading|failed
- * &open=context|usage&customize=1 */
+ * &open=context|usage&customize=1
+ * &place=inBar|above|below&switch=on|off&hide=<bar item> (framed pages only) */
 import { useEffect, useMemo, useReducer, useState } from "react";
 import { createRoot } from "react-dom/client";
 
@@ -15,6 +16,7 @@ import { UiCustomizeChrome, UiCustomizeContextMenu, UiCustomizeProvider, useUiCu
 import { PillSelect } from "../components/SettingsPrimitives";
 import { LayoutFrame } from "../App.tsx-parts/LayoutFrame";
 import { defaultUiLayout, setUiLayout } from "../lib/ui-layout/preference";
+import { usagePillInBar, usagePillPlacement } from "../lib/usage-pill-preferences";
 import { writeUsageFavorite } from "../lib/usage-favorite";
 import { installAccessibility } from "../lib/accessibility-preferences";
 import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUT_KEY, interfaceLayoutChoice, type InterfaceLayoutId } from "../lib/interface-layout";
@@ -46,7 +48,13 @@ if (framed) {
   try { localStorage.setItem(INTERFACE_LAYOUT_KEY, layout); } catch { /* private window */ }
   interfaceLayoutChoice.set(layout);
   // every page starts from the layout's own bar; Save in the Customize mode holds until the page is left
-  setUiLayout(defaultUiLayout());
+  const bar = defaultUiLayout().zones.composerBar;
+  const hidden = params.get("hide");
+  setUiLayout({ ...defaultUiLayout(), zones: { ...defaultUiLayout().zones, composerBar: hidden ? { ...bar, hidden: [...bar.hidden, hidden] } : bar } });
+  // the plan's saved place and its limits switch, as Settings > Appearance writes them (#10518)
+  const place = params.get("place");
+  if (place === "above" || place === "below") usagePillPlacement.set(place);
+  if (params.get("switch") === "off") usagePillInBar.set("off");
   writeUsageFavorite("claude");
 }
 

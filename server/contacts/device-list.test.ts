@@ -601,3 +601,118 @@ describe("what two devices, and a new sheet, may bring back or keep", () => {
     expect(refused(read(without, bySheet(other, NOW + 4, [stolen])))).toBe("disputed");
   });
 });
+
+describe("a line that goes through a device this contact forgot", () => {
+  const ids = (known: KnownDevices) => known.devices.map((device) => device.id);
+  /** The same list every 3 days, as a running Sagax makes it, until `day`. */
+  const renewed = (known: KnownDevices, until: number, list: (version: number) => SignedDeviceList): KnownDevices => {
+    let next = known;
+    for (clock += 3 * DAY; clock < NOW + until * DAY; clock += 3 * DAY) next = take(next, list(clock));
+    clock = NOW + until * DAY;
+    return next;
+  };
+
+  const group = () => Array.from({ length: 198 }, () => newKeyPair());
+
+  it("a device is out with the first of its line, a window after the one in between was put out", () => {
+    // stolen brought other in, other brought tablet in, tablet keeps itself only
+    const chain = take(undefined, by(mac, NOW, [mac, stolen]), by(stolen, NOW + 1, [mac, stolen, other]), by(other, NOW + 2, [mac, stolen, other, tablet]), by(tablet, NOW + 3, [mac, tablet], { removed: [other, stolen] }));
+    const known = renewed(chain, 34, (version) => by(tablet, version, [mac, tablet], { removed: [other, stolen] }));
+    expect(ids(known)).toEqual([mac.id, tablet.id]);
+    // the person names the one computer they know of
+    const answer = read(known, by(mac, clock, [mac], { removed: [stolen] }));
+    expect(receiptOf(answer)).toMatchObject({ refused: "incomplete", sides: [tablet.id], version: clock });
+    expect([mac, tablet].map((device) => verdict(answer.known!, device))).toEqual(["ok", "not_listed"]);
+    // and nothing tablet publishes afterwards brings it back
+    const after = read(answer.known, by(tablet, clock + 1, [mac, tablet], { removed: [other, stolen] }));
+    expect([refused(after), verdict(after.known!, tablet)]).toEqual(["removed", "not_listed"]);
+  });
+
+  /** Five groups of 198 devices, each put out by the next list of stolen. */
+  const crowded = (): { known: KnownDevices; version: number; last: KeyPair[] } => {
+    let known = take(undefined, by(mac, NOW, [mac, stolen]));
+    let [version, last]: [number, KeyPair[]] = [NOW, []];
+    for (let round = 0; round < 5; round++) {
+      const next = group();
+      known = take(known, by(stolen, ++version, [mac, stolen, ...next], { removed: last.slice(0, 1) }));
+      last = next;
+    }
+    return { known, version, last };
+  };
+
+  it("the same on the day itself, when more devices were put out than a contact keeps", () => {
+    const { known: start, version, last } = crowded();
+    const more = group();
+    const known = take(start, by(stolen, version + 1, [mac, stolen, other], { removed: last.slice(0, 1) }), by(other, version + 2, [mac, stolen, other, tablet]), by(tablet, version + 3, [mac, tablet, ...more], { removed: [other, stolen] }));
+    expect([known.devices.length, ids(known).includes(other.id), verdict(known, tablet), verdict(known, more[197]!)]).toEqual([KEPT.devices, false, "ok", "ok"]);
+    clock = NOW + 60 * 60 * 1000;
+    const answer = read(known, by(mac, clock, [mac], { removed: [stolen] }));
+    expect(receiptOf(answer)).toMatchObject({ refused: "incomplete", version: clock });
+    expect(receiptOf(answer).sides).toHaveLength(199);
+    expect([mac, tablet, more[0]!, more[197]!].map((device) => verdict(answer.known!, device))).toEqual(["ok", "not_listed", "not_listed", "not_listed"]);
+  });
+
+  it("a device does not come in by one that came in through it, whatever was forgotten in between", () => {
+    // stolen brought other in, other brought tablet in, tablet brought phone in; phone removes tablet
+    const chain = take(undefined, by(mac, NOW, [mac, stolen]), by(stolen, NOW + 1, [mac, stolen, other]), by(other, NOW + 2, [mac, stolen, other, tablet]), by(tablet, NOW + 3, [mac, stolen, other, tablet, phone]), by(phone, NOW + 4, [mac, stolen, other, phone], { removed: [tablet] }));
+    // phone lists other all along: other still came in by stolen
+    const later = renewed(chain, 34, (version) => by(phone, version, [mac, stolen, other, phone], { removed: [tablet] }));
+    expect(ids(later)).toEqual([mac.id, stolen.id, other.id, phone.id]);
+    expect(later.devices.find((device) => device.id === other.id)).toMatchObject({ from: stolen.id });
+    const known = take(later, by(phone, clock, [mac, other, phone], { removed: [tablet, stolen] }));
+    const answer = read(known, by(mac, clock + 1, [mac], { removed: [stolen] }));
+    expect(receiptOf(answer)).toMatchObject({ refused: "incomplete", sides: [other.id, phone.id] });
+    expect([mac, other, phone].map((device) => verdict(answer.known!, device))).toEqual(["ok", "not_listed", "not_listed"]);
+  });
+
+  it("a forgotten device listed again by one it brought in still came in by the one before it", () => {
+    // stolen brought other in, other brought tablet in; tablet leaves other out, then lists it again
+    const chain = take(undefined, by(mac, NOW, [mac, stolen]), by(stolen, NOW + 1, [mac, stolen, other]), by(other, NOW + 2, [mac, stolen, other, tablet]), by(tablet, NOW + 3, [mac, tablet], { removed: [stolen] }));
+    const later = renewed(chain, 34, (version) => by(tablet, version, [mac, tablet], { removed: [stolen] }));
+    expect(ids(later)).toEqual([mac.id, tablet.id]);
+    const known = take(later, by(tablet, clock, [mac, tablet, other], { removed: [stolen] }));
+    expect(known.devices.find((device) => device.id === other.id)).toMatchObject({ from: stolen.id, fresh: true });
+    // known again, it is no longer kept as a forgotten one
+    expect([later.lines, known.lines]).toEqual([[{ id: other.id, from: stolen.id }], undefined]);
+    const answer = read(known, by(mac, clock + 1, [mac], { removed: [stolen] }));
+    expect(receiptOf(answer)).toMatchObject({ refused: "incomplete", sides: [tablet.id, other.id] });
+    expect([mac, tablet, other].map((device) => verdict(answer.known!, device))).toEqual(["ok", "not_listed", "not_listed"]);
+  });
+
+  it("a device that was put out answers by the one that brought in the device that did it, forgotten or not", () => {
+    // stolen brings other in; other removes the person's computer; stolen removes other
+    const taken = (start: KnownDevices, version: number, last: KeyPair[], more: KeyPair[]) => take(start, by(stolen, version + 1, [mac, stolen, other], { removed: last.slice(0, 1) }), by(other, version + 2, [stolen, other], { removed: [mac] }), by(stolen, version + 3, [stolen, ...more], { removed: [other] }));
+    const answered = (known: KnownDevices) => {
+      const answer = read(known, by(mac, clock, [mac], { removed: [stolen] }));
+      return [refused(answer), verdict(answer.known!, stolen), devicesStanding(answer.known!, clock, rules).disputed?.sides];
+    };
+    clock = NOW + 60 * 60 * 1000;
+    const few = taken(take(undefined, by(mac, NOW, [mac, stolen])), NOW, [], []);
+    expect([ids(few).includes(other.id), verdict(few, mac), verdict(few, stolen)]).toEqual([true, "not_listed", "ok"]);
+    expect(answered(few)).toEqual(["disputed", "disputed", [mac.id, other.id]]);
+    // the same when more devices were put out than a contact keeps, and other is forgotten
+    const { known: start, version, last } = crowded();
+    const many = taken(start, version, last, group());
+    expect([many.devices.length, ids(many).includes(other.id), verdict(many, mac), verdict(many, stolen)]).toEqual([KEPT.devices, false, "not_listed", "ok"]);
+    expect(answered(many)).toEqual(["disputed", "disputed", [mac.id, other.id]]);
+    // and what was kept for that goes with the device that needed it
+    clock = NOW + ANSWER_WINDOW_MS + DAY;
+    expect([many.lines, take(many, by(stolen, clock, [stolen, ...many.signed.list.devices.slice(1).map(({ id }) => ({ id }) as KeyPair)], { removed: [other] })).lines]).toEqual([[{ id: other.id, from: stolen.id }], undefined]);
+  });
+
+  it("a new sheet falls with the device it brought in, when that one goes with the first of its line", () => {
+    // other, brought in by stolen, names a sheet; the sheet brings tablet in, and tablet removes both
+    const { known: start, version, last } = crowded();
+    const more = group();
+    const named = { recovery: sheet, recoveredAt: version + 3 };
+    const known = take(start, by(stolen, version + 1, [mac, stolen, other], { removed: last.slice(0, 1) }), by(other, version + 2, [mac, stolen, other], { recovery: sheet }), bySheet(sheet, version + 3, [mac, stolen, other, tablet]), by(tablet, version + 4, [mac, tablet, ...more], { removed: [other, stolen], ...named }));
+    expect([ids(known).includes(other.id), verdict(known, tablet)]).toEqual([false, "ok"]);
+    expect(devicesStanding(known, clock, rules).sheets).toMatchObject([{ id: sheet.id, by: [tablet.id] }]);
+    clock = NOW + 60 * 60 * 1000;
+    const answer = read(known, by(mac, clock, [mac], { removed: [stolen] }));
+    expect([refused(answer), verdict(answer.known!, mac), verdict(answer.known!, tablet)]).toEqual(["incomplete", "ok", "not_listed"]);
+    expect(devicesStanding(answer.known!, clock, rules).sheets).toEqual([]);
+    const used = read(answer.known, bySheet(sheet, clock + 1, [tablet]));
+    expect([refused(used) === "taken", verdict(used.known!, tablet) === "ok"]).toEqual([false, false]);
+  });
+});

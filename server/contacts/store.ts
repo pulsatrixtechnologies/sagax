@@ -150,9 +150,10 @@ const contact = z.object({
 });
 const stranger = z.object({ id: keyId, name: label, blockedAt: at });
 const file = z.object({
-  // 2: the devices of a contact, and the owner's delay. A build that only knows 1 refuses the file
-  // rather than drop them.
-  version: z.union([z.literal(1), z.literal(2)]).transform(() => 2 as const),
+  // 2: the devices of a contact, and the owner's delay. 3: what a device a contact forgot came in
+  // by (KnownDevices.lines). A build that only knows an earlier one refuses the file rather than
+  // drop them.
+  version: z.union([z.literal(1), z.literal(2), z.literal(3)]).transform(() => 3 as const),
   levels: z.partialRecord(level, choices),
   /** Absent: what a new Sagax starts with (CONTACT_DEVICE_RULES). */
   deviceLifeMs: deviceLife.optional(),
@@ -396,7 +397,7 @@ export class ContactStore {
     try {
       if (!lstatSync(path).isFile()) throw unavailable();
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") return { version: 2, levels: {}, contacts: [], blockedStrangers: [] };
+      if ((error as NodeJS.ErrnoException).code === "ENOENT") return { version: 3, levels: {}, contacts: [], blockedStrangers: [] };
       throw unavailable();
     }
     try {

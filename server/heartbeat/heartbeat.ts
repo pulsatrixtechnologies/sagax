@@ -26,6 +26,7 @@ import type { Routine, RoutineInput } from "../routines/routines.ts";
 import { DATA_DIR } from "../config.ts";
 import { noteAtRestWrite, readAtRestTextSync } from "../encryption/content-at-rest.ts";
 import type { MemoryWritten } from "../memory/memory-journal.ts";
+import { workingFor } from "../messages/work-source.ts";
 import {
   expandHome,
   fetchPageText,
@@ -390,14 +391,14 @@ export class HeartbeatManager {
     const after = writtenLines(change.after ?? "");
     const fresh = new Set([...after].filter((line) => !before.has(line)));
     if (fresh.size && change.via !== "revert") {
-      const mark = (lines: Record<string, string[]>, by: ((threadId: string) => boolean | undefined)) => {
+      const mark = (lines: Record<string, string[]>, theirs: boolean) => {
         const known = (lines[botId] ?? []).filter((line) => !fresh.has(line));
-        const theirs = change.threads.some((threadId) => by(threadId) === true) ? [...fresh] : [];
-        const next = [...known.filter((line) => !after.has(line)).slice(-HEARTBEAT_REMOVED_KEPT), ...known.filter((line) => after.has(line)), ...theirs];
+        const next = [...known.filter((line) => !after.has(line)).slice(-HEARTBEAT_REMOVED_KEPT), ...known.filter((line) => after.has(line)), ...(theirs ? [...fresh] : [])];
         if (next.length) lines[botId] = next; else delete lines[botId];
       };
-      mark(this.confined, (threadId) => this.deps.writtenConfined?.(threadId));
-      mark(this.others, (threadId) => this.deps.writtenForOther?.(botId, threadId));
+      // a line of a confined turn the person approved is still that turn's: they did not write it
+      mark(this.confined, change.via === "confined" || change.threads.some((threadId) => this.deps.writtenConfined?.(threadId) === true));
+      mark(this.others, change.threads.some((threadId) => this.deps.writtenForOther?.(botId, threadId) === true));
       this.save();
     }
     this.sync(botId);
@@ -447,7 +448,8 @@ export class HeartbeatManager {
     }
     // a checklist the person had switched off (a server before #4250) is made paused
     const muted = this.deps.muted?.(botId) === true;
-    const created = manager.create({
+    // whose words its lines are is read from who wrote the file, at each beat (`holdsConfined`), not from who asked first
+    const created = workingFor(undefined, () => manager.create({
       name: heartbeatRoutineName(this.deps.language?.(botId) ?? "en"),
       prompt: heartbeatRoutinePrompt(),
       botId,
@@ -455,7 +457,7 @@ export class HeartbeatManager {
       schedule,
       precheck: { kind: "code", check: HEARTBEAT_CHECK },
       overlap: "skip",
-    }, this.deps.runAs?.(botId));
+    }, this.deps.runAs?.(botId)));
     if (muted) this.deps.setMuted?.(botId, false);
     return created;
   }

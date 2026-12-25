@@ -65,7 +65,7 @@ import { setShowRoutinesBadge, useShowRoutinesBadge } from "@/lib/routines-badge
 import { contrastChoice, CONTRAST_CHOICES, MOTION_CHOICES, motionChoice, standardContrast, standardTextSize, TEXT_SIZE_CHOICES, textSizeChoice } from "@/lib/accessibility-preferences";
 import { useDotsWorn } from "@/lib/dots-appearance";
 import { DotsContrastRow, DotsTextSizeRow } from "./DotsAppearanceRows";
-import { BOT_HOTKEY_MODIFIERS, botHotkeyModifierChoice, botHotkeysChoice, hardwareAccelerationChoice, hasDesktopShellPreferences, spellcheckChoice, menuBarIconChoice, usageMenuBarChoice } from "@/lib/desktop-shell-preferences";
+import { BOT_HOTKEY_MODIFIERS, botHotkeyModifierChoice, botHotkeysChoice, hardwareAccelerationChoice, hasDesktopShellPreferences, openProgramsChoice, spellcheckChoice, menuBarIconChoice, usageMenuBarChoice } from "@/lib/desktop-shell-preferences";
 import { ChoiceTiles } from "./ChoiceTiles";
 import { CompactRow, DescribedRow, PillSelect, SettingsGroup, Switch } from "../SettingsPrimitives";
 import { SidebarHiddenSettings } from "../SidebarHiddenSettings";
@@ -346,7 +346,7 @@ function ComposerBottomSpaceRow() {
 }
 
 /** One shape row for a place the pill shows (M-20261126-108). */
-function UsagePillShapeRow({ place }: { place: UsagePillPlace }) {
+function UsagePillShapeRow({ place }: { place: Exclude<UsagePillPlace, "messageBar"> }) {
   const shape = usagePillShapeChoice(place).use();
   return (
     <CompactRow label={t(`settings.usagePill.shape.${place}.title`)} rowId={`usagePillShape.${place}`}>
@@ -360,9 +360,9 @@ function UsagePillShapeRow({ place }: { place: UsagePillPlace }) {
   );
 }
 
-/** The usage pill of the message bar (M-20261126-106, M-20261126-108, #5406;
- * D-20261127-001): shown or not, where it sits, a shape per place, and the
- * conversation's context indicator. */
+/** The plan's limits in the message bar (M-20261126-106, #5406;
+ * D-20261127-001; two rings since #10385): shown or not, where they sit, and
+ * the conversation's context indicator. */
 export function UsagePillRows() {
   const inBar = usagePillInBar.use() === "on";
   const placement = usagePillPlacement.use();
@@ -383,7 +383,6 @@ export function UsagePillRows() {
           />
         </CompactRow>
       )}
-      <UsagePillShapeRow place="messageBar" />
       <SwitchLine label={t("settings.contextIndicator.title")} ariaLabel={t("settings.contextIndicator.show")} checked={context} onChange={(on) => contextIndicator.set(on ? "on" : "off")} rowId="contextIndicator" />
     </>
   );
@@ -674,6 +673,18 @@ export function HardwareAccelerationRow() {
   return (
     <DescribedRow label={t("settings.hardwareAcceleration.title")} description={t("settings.hardwareAcceleration.note")} rowId="hardwareAcceleration">
       <Switch checked={acceleration} aria-label={t("settings.hardwareAcceleration.title")} onClick={() => hardwareAccelerationChoice.set(acceleration ? "false" : "true")} />
+    </DescribedRow>
+  );
+}
+
+/** A program, a script or a shortcut a message names, opened from its link:
+ * Permissions > This computer. The desktop shell reads it at each click. */
+export function OpenProgramsRow() {
+  const programs = openProgramsChoice.use() === "true";
+  if (!hasDesktopShellPreferences()) return null;
+  return (
+    <DescribedRow label={t("settings.openPrograms.title")} description={t("settings.openPrograms.note")} rowId="openPrograms">
+      <Switch checked={programs} aria-label={t("settings.openPrograms.title")} onClick={() => openProgramsChoice.set(programs ? "false" : "true")} />
     </DescribedRow>
   );
 }

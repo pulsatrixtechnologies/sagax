@@ -431,6 +431,7 @@ async function handle(message: Json): Promise<void> {
     else if (failure instanceof McpHttpError && failure.status === 401) error(message.id, -32603, MCP_CREDENTIALS_REFUSED);
     else if (failure instanceof McpHttpError && failure.kind === "status" && !signal.aborted) error(message.id, -32603, remoteStatusText(failure.status, failure.retryAfterMs, failure.responseDetail));
     else if (failure instanceof McpHttpError && failure.kind === "network" && failure.message === "request failed" && !signal.aborted) error(message.id, -32603, "Could not reach this MCP server. Check its URL and that it is online.");
+    else if (failure instanceof McpHttpError && failure.kind === "moved" && !signal.aborted) error(message.id, -32603, "This MCP server sends its requests to another address. Its address must be changed in its settings.");
     else if (failure instanceof McpHttpError && failure.kind === "protocol" && !signal.aborted) error(message.id, -32603, remoteErrorText(failure.message));
     else error(message.id, signal.aborted ? -32800 : -32603, signal.aborted ? "MCP request cancelled" : "Remote MCP request failed");
   } finally { pending.delete(id); }

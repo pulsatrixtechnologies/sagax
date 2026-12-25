@@ -421,6 +421,18 @@ export class LimitFailoverStore {
     return this.deps.afterResetMs ?? AFTER_RESET_MS;
   }
 
+  /** Account deletion: every row held in this person's name. */
+  forgetPerson(principalId: string): void {
+    const who = principalId.trim().toLowerCase();
+    const names = new Set([who, `person:${who}`]);
+    const theirs = (payer: unknown) => typeof payer === "string" && names.has(payer.toLowerCase());
+    const before = JSON.stringify(this.state);
+    this.state.blocks = this.state.blocks.filter((row) => !names.has(row.key.split("\u0000")[0]!.toLowerCase()));
+    this.state.failovers = this.state.failovers.filter((row) => !theirs(row.payer));
+    this.state.resumes = this.state.resumes.filter((row) => !theirs((row as { payer?: unknown }).payer));
+    if (JSON.stringify(this.state) !== before) this.save();
+  }
+
   private static key(payer: string, instanceId: string): string {
     return `${payer}\u0000${instanceId}`;
   }

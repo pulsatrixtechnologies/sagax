@@ -338,6 +338,18 @@ describe("CodexDriver turns (fake app-server)", () => {
     expect(JSON.stringify(resumed.params.config ?? {})).not.toContain(value);
   });
 
+  // A resume reply that carries the thread's whole past runs to hundreds of MB on a
+  // long conversation, past the request timeout, so the next message never starts.
+  // The driver reads only the thread id, the path and the sandbox from it.
+  it("resumes a thread without asking Codex for its past turns", async () => {
+    const dump = join(scratch, "resume-exclude-turns.json"); process.env.FAKE_CODEX_DUMP = dump;
+    await create({ mode: "resume", environment: { HOME: scratch, CODEX_HOME: join(scratch, ".codex") } });
+    const { turnId } = await instance.adapter.sendTurn({ threadId: "t-resume-exclude", text: "Continue", resumeCursor: "old-session" });
+    expect(await recorder.until((event) => event.type === "turn.completed" && event.turnId === turnId)).toMatchObject({ ok: true });
+    const seen = JSON.parse(readFileSync(dump, "utf8"));
+    expect(seen.calls.find((call: { method: string }) => call.method === "thread/resume").params.excludeTurns).toBe(true);
+  });
+
   // codex-cli 0.160 reports every unset policy field as null, even with an
   // empty config.toml; the fake's default mirrors that shape.
   it("runs scoped turns when Codex reports every shell policy field as null", async () => {
@@ -3877,6 +3889,34 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       expect(errors).toEqual([expect.objectContaining({ message: codexNotSignedIn(), setup: true })]);
       expect(done).toMatchObject({ ok: false, stopReason: "auth_required" });
       expect(spawn).not.toHaveBeenCalled();
+    });
+
+    it("ends the turn when the CLI is signed out, even with a stale auth.json on disk (#9041)", async () => {
+      // A sign-out that leaves the file behind (a half-removed login, a
+      // restored backup) must not override the CLI's explicit sign-out.
+      const codexHome = join(scratch, ".codex");
+      mkdirSync(codexHome, { recursive: true });
+      writeFileSync(join(codexHome, "auth.json"), JSON.stringify({ tokens: { access_token: "access-fixture", refresh_token: "refresh-fixture" } }));
+      await create({ mode: "logged-out", environment: { HOME: scratch, USERPROFILE: scratch, CODEX_HOME: codexHome } });
+      const spawn = vi.spyOn(procs, "spawnCli");
+      const { done, errors } = await runTurn("t-stale-login");
+      expect(errors).toEqual([expect.objectContaining({ message: codexNotSignedIn(), setup: true })]);
+      expect(done).toMatchObject({ ok: false, stopReason: "auth_required" });
+      expect(spawn).not.toHaveBeenCalled();
+    });
+
+    it("runs the turn on a readable auth.json when the CLI's status check fails (#9041)", async () => {
+      // "Error checking login status" is a failed check, not a sign-out: another
+      // Codex rewriting auth.json reads half-written. A readable file answers
+      // signed in, as before the CLI was asked.
+      const codexHome = join(scratch, ".codex");
+      mkdirSync(codexHome, { recursive: true });
+      writeFileSync(join(codexHome, "auth.json"), JSON.stringify({ tokens: { access_token: "access-fixture", refresh_token: "refresh-fixture" } }));
+      await create({ mode: "status-error", environment: { HOME: scratch, USERPROFILE: scratch, CODEX_HOME: codexHome } });
+      const { done, errors } = await runTurn("t-status-error");
+      expect(errors).toEqual([]);
+      expect(done).toMatchObject({ ok: true });
+      expect(recorder.events.some((e) => e.type === "turn.retrying")).toBe(false);
     });
 
     it("says Codex isn't signed in when Codex ran a turn holding no login", async () => {

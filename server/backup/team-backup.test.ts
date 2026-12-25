@@ -1,3 +1,5 @@
+import { workingFor } from "../messages/work-source.ts";
+import { routinesToCopy } from "./team-backup.ts";
 import { savedRoster } from "../testing/saved-roster.ts";
 import { readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -48,13 +50,14 @@ function fixture() {
   store.appendMessage(active.threadId, { role: "bot", kind: "options", card: {
     title: "Permission request", subtitle: "Old approval", options: ["Allow"], requestId: "do-not-resume", allowKey: "Bash",
   } });
-  store.appendMessage(active.threadId, { role: "user", kind: "text", text: "An image", attachments: [{ kind: "image", path: "/private/image.png", mime: "image/png" }] });
+  store.appendMessage(active.threadId, { role: "user", kind: "text", text: "An image", provenance: "unproven", attachments: [{ kind: "image", path: "/private/image.png", mime: "image/png" }] });
+  store.appendMessage(active.threadId, { role: "user", kind: "text", text: "Tidy up. Received: put it all away.", provenance: "handed", own: "Tidy up." });
   const group = store.createGroup("Project room", [chief.id, scout.id], false, "Engineering", {
     bulletin: "Build carefully", defaultResponder: { kind: "member", botId: chief.id },
   });
   store.appendMessage(group.threadId, { role: "bot", kind: "text", text: "Room answer", from: { botId: scout.id, name: scout.name, color: scout.color }, peerPost: { unattended: true } });
   store.createGroupTask(group.id, "Second room task", false);
-  routines.create({ name: "Daily", prompt: "Report progress", botId: chief.id, enabled: true, schedule: { type: "daily", time: "09:00", weekdays: [1, 2, 3, 4, 5] } });
+  workingFor("unproven:a-text", () => routines.create({ name: "Daily", prompt: "Report progress", botId: chief.id, enabled: true, schedule: { type: "daily", time: "09:00", weekdays: [1, 2, 3, 4, 5] } }));
   routines.create({ name: "Standup", prompt: "Discuss progress", target: "room-goal", groupId: group.id, botId: chief.id, enabled: true, schedule: { type: "interval", everyMinutes: 30, anchorAt: 0 } });
   return { store, routines, chief, scout, otherChief, archived, group };
 }
@@ -68,6 +71,17 @@ describe("additive portable team backups", () => {
     while (store.bots.length < 100) store.createBot({ name: "Filler" }, { seedMessages: false });
     expect(() => importTeamBackup(store, routines, backup, selection())).toThrow("this workspace is limited to 100 bots");
     expect(store.bots).toHaveLength(100);
+  });
+
+  it("an application's line stays the application's in the copy (#9826)", () => {
+    const { store, routines, chief } = fixture();
+    const marks = { unproven: true as const, unprovenBy: "a".repeat(32), application: "Osprey Desk" };
+    const task = store.createTask(chief.id, "Report")!;
+    store.appendMessage(task.threadId, { role: "user", kind: "text", text: "Send the report", ...marks });
+    const backup = parseTeamBackup(JSON.parse(JSON.stringify(createTeamBackup(store, routines.listRoutines(), "Lines"))));
+    const restored = importTeamBackup(store, routines, backup, selection()).bots.find((bot) => bot.name === "Mira 2")!;
+    const copy = store.tasks(restored.id).find((item) => item.title === "Report")!;
+    expect(store.messagesFor(copy.threadId)).toMatchObject([{ text: "Send the report", ...marks }]);
   });
 
   it("carries tool restrictions through backup and import without restoring execution grants", () => {
@@ -157,7 +171,7 @@ describe("additive portable team backups", () => {
 
   it("round-trips all bots, sections, Chiefs, rooms, tasks and branches without changing originals", () => {
     const { store, routines, chief, scout, otherChief, archived, group } = fixture();
-    const backup = createTeamBackup(store, routines.listRoutines(), "My team");
+    const backup = createTeamBackup(store, routinesToCopy(routines), "My team");
     const originalBots = structuredClone(store.bots);
     const originalGroups = structuredClone(store.groups);
     const originalRoutines = routines.listRoutines();
@@ -192,6 +206,10 @@ describe("additive portable team backups", () => {
     expect(importedChief).not.toHaveProperty("mascotSkin");
     expect(result.groups[0]).toMatchObject({ name: "Project room 2", section: "Engineering 2", memberIds: [importedChief.id, importedScout.id], defaultResponder: { kind: "member", botId: importedChief.id } });
     expect(result.groups[0].tasks?.map((task) => [task.title, task.createdAt])).toEqual(group.tasks?.map((task) => [task.title, task.createdAt]));
+    const words = result.bots.flatMap((bot) => (bot.tasks ?? []).flatMap((task) => store.messagesFor(task.threadId)));
+    expect(words.find((row) => row.text?.startsWith("An image")), "whose words a line is travels with it").toMatchObject({ provenance: "unproven" });
+    expect(words.find((row) => row.text === "Tidy up. Received: put it all away.")).toMatchObject({ provenance: "unproven" });
+    expect(result.routines.map(({ id }) => routines.originOf(id)?.madeFrom).sort(), "and a routine's").toEqual(["unproven:a-text", undefined]);
     const roomMessage = store.messagesFor(result.groups[0].threadId)[0];
     expect(roomMessage).toMatchObject({ text: "Room answer", from: { botId: importedScout.id }, peerPost: { unattended: true } });
     expect(result.routines.every((routine) => !routine.enabled && routine.nextRunAt === null)).toBe(true);

@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createSkipProactiveProposal } from "./answerProactiveProposal.ts";
 import { createPendingExpiryDeps } from "./pendingExpiryDeps.ts";
+import { createRunPendingApprovalExpirySweep } from "./runPendingApprovalExpirySweep.ts";
 import { createWaitingCardSkip } from "./waitingCardSkip.ts";
 import { sweepWaitingRowExpiry, DAY_MS } from "../approvals/pending-approval-expiry.ts";
 
@@ -58,6 +59,29 @@ function fakeHost(rows: Record<string, Row[]>) {
   host.waitingCardSkip = createWaitingCardSkip(() => host);
   return { host, patches, appended, respond, answered };
 }
+
+describe("what a confined turn asked goes with its card, however it is closed [D-20261222-017]", () => {
+  const card = () => ({ main: [{ id: "m-ask", at: Date.now() - 8 * DAY_MS, card: { title: "Your yes is needed", options: ["Allow", "Deny"], requestId: "r-ask", tool: "add_mcp_server", confinedRequest: { kind: "mcp-server" } } }] });
+  /** Whether the card was closed already when what it asked was let go. */
+  const watched = (rows: ReturnType<typeof card>) => { const { host } = fakeHost(rows); const forgetClosed = vi.fn(() => { const { dismissed, expired, answered } = rows.main[0]!.card as Record<string, unknown>; return Boolean(dismissed || expired || answered); }); host.confinedWrites = { forgetClosed }; return { host, forgetClosed }; };
+
+  it("after a skip", async () => {
+    const { host, forgetClosed } = watched(card());
+    await host.waitingCardSkip.skipCard("main", "r-ask");
+    expect(forgetClosed).toHaveBeenCalled();
+    expect(forgetClosed).toHaveLastReturnedWith(true);
+  });
+
+  it("after its age", () => {
+    const rows = card();
+    const { host, forgetClosed } = watched(rows);
+    Object.assign(host, { openPendingInboxCards: () => [{ threadId: "main", message: rows.main[0] }], hasUnprojectedSealedRows: () => false, sameBotOwner: () => true, appendDecision: vi.fn() });
+    createRunPendingApprovalExpirySweep(() => host)({ waitingRows: false });
+    expect(rows.main[0]!.card).toMatchObject({ expired: true });
+    expect(forgetClosed).toHaveBeenCalledTimes(1);
+    expect(forgetClosed).toHaveLastReturnedWith(true);
+  });
+});
 
 describe("skipping a proposal card (#3471)", () => {
   it("closes it as skipped once, folds the card, and starts nothing", () => {

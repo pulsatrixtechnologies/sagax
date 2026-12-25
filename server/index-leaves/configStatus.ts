@@ -2,6 +2,9 @@
 /** configStatus (#1388). Pure move from server/index.ts. */
 import * as boat from "../computer/boat.ts";
 import { threadEventLogMaxBytes, threadEventLogRetentionDays, semanticRecallEnabled, vpsSshAlias, openCodeProviderKeys, liveSettingsFor, roomTurnTimeoutMinutes, mcpCallTimeoutMinutes, cacheKeepWarmSettings, maxConcurrentBotThreads, maxParallelTasksPerPerson, localVmMode, localVmMaxInstances, localVmIdleTimeoutMinutes, localVmResources, skillAuthoringEnabled, skillReviewEnabled, skillReviewSteps, skillsLibraryEnabled, showToolCallsEnabled, routinesInConversationEnabled, templatesEnabled, vpsComputerEnabled, boatComputerEnabled, decisionModelEnabled, dataWindowEnabled, meetingNotetakerEnabled, routineGroupSettingsEnabled, builtInBrowserEnabled, sharedComputersEnabled, claudeUserMcpEnabled, autoRecallEnabled, roomMemoryCaptureEnabled, llmThreadTitlesEnabled } from "../config.ts";
+// productInsightsEnabled lives in config-features.ts and is not re-exported
+// by config.ts, so it gets its own import line
+import { productInsightsEnabled } from "../config-features.ts";
 import { describeDecider } from "../decider/index.ts";
 import { decisionRetentionDays } from "../decision-log.ts";
 import { editionStatus, workspaceMembership } from "../enterprise.ts";
@@ -130,6 +133,9 @@ function configStatus() {
       roomMemoryCapture: roomMemoryCaptureEnabled(host.cfg),
       // hand-edited config.json only; the thread menu offers Regenerate title from it
       llmThreadTitles: llmThreadTitlesEnabled(host.cfg),
+      // the client sends product events only when this is true
+      // (src/lib/insights.ts configureInsights)
+      productInsights: productInsightsEnabled(host.cfg),
       savedSteps: savedStepsEnabled(host.cfg),
       savedStepsHere: host.savedSteps.here(),
       // not a setting: Teach a task and /learn are offered (shared/teach-task.ts,

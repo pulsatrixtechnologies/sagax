@@ -4,6 +4,7 @@
 // guard (the routines' full approval) went untested. Every literal relative
 // URL of server/ and shared/ resolves to a file or folder.
 import { execFileSync } from "node:child_process";
+import { hostTimeout } from "../../server/testing/host-timeout.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -13,7 +14,7 @@ const root = fileURLToPath(new URL("../..", import.meta.url));
 // served by a module hook, never on disk
 const VIRTUAL = new Set(["server/testing/group-local-vm-mock.mjs"]);
 
-it("every literal relative new URL(..., import.meta.url) of server/ and shared/ resolves", () => {
+it("every literal relative new URL(..., import.meta.url) of server/ and shared/ resolves", { timeout: hostTimeout(120_000) }, () => {
   const files = execFileSync("git", ["ls-files", "-z", "--", "server", "shared", "business"], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 })
     .split("\0").filter((file) => /\.(?:m?[jt]sx?)$/.test(file));
   const missing: string[] = [];

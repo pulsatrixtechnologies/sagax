@@ -41,6 +41,12 @@ export function reviewPrintOf(card: Message["card"]): string | undefined {
   return routineReviewPrint(card?.routineRequest);
 }
 
+/** Whether a place that draws or says little of a card (the mascot's tray, a call) opens the chat instead of allowing it:
+ * the card is read whole first, or its yes covers all of its text (`wholeText`, shared/wire.ts) and `shows` is not that. */
+export function readInChat(card: Message["card"], shows?: string): boolean {
+  return Boolean(reviewPrintOf(card)) || (card?.wholeText !== undefined && shows !== card.subtitle.replace(/\s+/g, " ").trim());
+}
+
 /** What is drawn over the transcript without taking the pointer: the ground
  * behind the composer and its fade. A text of the transcript ends above it. */
 function transcriptEnd(text: HTMLElement): number {

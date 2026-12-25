@@ -71,7 +71,7 @@ public enum HandoffQuestion {
     /// teammate bot's follow-up is stored with `peerAsk` and no `from`.
     /// Another signed-in person's line carries `sender`.
     static func personOwnLine(_ message: Message, after at: Double, viewerId: String?) -> Bool {
-        guard message.role == .user, message.at > at, message.peerAsk == nil, message.from == nil, message.relayed != true else { return false }
+        guard message.role == .user, message.at > at, message.peerAsk == nil, message.application == nil, message.from == nil, message.relayed != true else { return false }
         guard let sender = message.sender else { return true }
         let id = People.norm(sender.id)
         let viewer = People.norm(viewerId)

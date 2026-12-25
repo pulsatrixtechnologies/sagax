@@ -80,6 +80,7 @@ Every page of this folder, by what you want to do. New here? Start with the
 - [Team sharing](team-sharing.md), [organization library](org-library.md),
   [the library on the desktop](desktop-library.md),
   [organization branding](organization-branding.md).
+- [Application SDK](application-sdk.md): let an application act for you in one team.
 - [Organization admin API](org-admin-api.md), [member API](org-member-api.md),
   [what a member needs an admin for](member-admin-audit.md).
 

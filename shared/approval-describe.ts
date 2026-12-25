@@ -21,6 +21,22 @@ export interface ApprovalWords {
 }
 
 export const APPROVAL_EN: Readonly<Record<string, string>> = Object.freeze({
+  "approval.answer.allow": "approve a request from {bot}",
+  "approval.answer.always": "approve a request from {bot} and always allow it from now on",
+  "approval.answer.deny": "deny a request from {bot}",
+  "approval.answer.alwaysDeny": "deny a request from {bot} and always deny it from now on",
+  "approval.answer.reply": "answer a question from {bot}",
+  "approval.answer.cancel": "stop what {bot} is doing",
+  "approval.answer.confidential": "A request in a confidential conversation. Open that conversation to read it.",
+  "approval.sent.bot": "say this to {bot} in your name",
+  "approval.sent.room": "say this in {room} in your name",
+  "approval.sent.goal": "start this goal in {room} in your name",
+  "approval.act.routine.create": "create the routine “{name}”",
+  "approval.act.routine.update": "change the routine “{name}”",
+  "approval.act.routine.delete": "delete the routine “{name}”",
+  "approval.act.routine.run": "run the routine “{name}” now",
+  "approval.act.other": "do this in your name: {what}",
+  "approval.answer.unclear": "A text or a call asks to answer an approval, but it is not clear which one. Nothing was approved or denied: answer it yourself in the app.",
   "approval.card.allowTo": "Allow {name} to {action}?",
   "question.card.title": "Your bot has a question",
   "question.card.declinedByClient": "The person declined to answer this question from their AI client. Do not go ahead with what it asked; continue without it, or say what you need.",
@@ -140,6 +156,20 @@ export const APPROVAL_EN: Readonly<Record<string, string>> = Object.freeze({
   "approval.summary.dateRange": "{from} to {to}",
   "approval.summary.more": "{who} and {count} more",
   "approval.summary.to": "to {who}",
+  "approval.confined.title": "Your yes is needed",
+  "approval.confined.memory": "While it handled an email or a phone message it received, {name} asks to write this in its memory: “{text}”",
+  "approval.confined.groupMemory": "While it handled an email or a phone message it received, {name} asks to write this in the group's memory: “{text}”",
+  "approval.confined.rules": "While it handled an email or a phone message it received, {name} asks to change its rules: “{text}”",
+  "approval.confined.docs": "While it handled an email or a phone message it received, {name} asks to change its documents: “{text}”",
+  "approval.confined.threadTitle": "While it handled an email or a phone message it received, {name} asks to rename this conversation: “{text}”",
+  "approval.confined.service": "While it handled an email or a phone message it received, {name} asks to install a service for your bots: “{text}”",
+  "approval.rule.confined": "{action}: this exact request only, asked while the bot handles an email",
+  "approval.rule.mailTool": "{action}: every request of this tool that comes by email",
+  "approval.tool.writeMemory": "write in its memory",
+  "approval.tool.changeRules": "change its rules",
+  "approval.tool.changeDocs": "change its documents",
+  "approval.tool.renameConversation": "rename this conversation",
+  "approval.tool.installService": "install a service",
   "approval.tool.action": "an action",
   "approval.tool.changeRoutine": "change a routine",
   "approval.tool.deleteFile": "delete a file",
@@ -609,6 +639,24 @@ function recipientsOf(args: Record<string, unknown> | undefined, words: Approval
   return words.t("approval.summary.to", { who });
 }
 
+const ROUTINE_ACTS: ReadonlySet<string> = new Set(["create", "update", "delete", "run"]);
+const ANSWERS: Readonly<Record<string, string>> = {
+  allow: "allow", always_allow: "always", always_allow_this: "always", deny: "deny", always_deny: "alwaysDeny", answer: "reply", cancel: "cancel",
+};
+/** The answer to another bot's card that a text asked for: which bot, and what the answer does; or what a bot would do in
+ * the person's name, and to what (server/approvals/aimed-answer.ts). */
+function answerPhrase(tool: string, args: Record<string, unknown> | undefined, words: ApprovalWords): string | undefined {
+  const { bot, room, goal, routine, does: act, what } = (tool === "sagax_approvals" || tool === "sagax_act" ? args?.target as Record<string, unknown> | undefined : undefined) ?? {};
+  if (tool === "sagax_act") {
+    if (typeof bot === "string") return words.t("approval.sent.bot", { bot });
+    if (typeof room === "string") return words.t(goal === true ? "approval.sent.goal" : "approval.sent.room", { room });
+    if (typeof routine === "string" && typeof act === "string" && ROUTINE_ACTS.has(act)) return words.t(`approval.act.routine.${act}`, { name: routine });
+    return typeof what === "string" ? words.t("approval.act.other", { what }) : undefined;
+  }
+  const does = typeof args?.decision === "string" && Object.hasOwn(ANSWERS, args.decision) ? ANSWERS[args.decision] : undefined;
+  return typeof bot === "string" && does ? words.t(`approval.answer.${does}`, { bot }) : undefined;
+}
+
 /** The whole reading of one permission ask. `input` is the card's full
  * JSON when the server sent it, else its (maybe truncated) subtitle. */
 export function describeApproval(
@@ -628,6 +676,8 @@ export function describeApproval(
   if (!parsed.server) {
     return { risk: riskFor(undefined, hints, builtin), argsJson };
   }
+  const answers = answerPhrase(parsed.name, args, words);
+  if (answers) return { action: answers, server: parsed.server, tool: parsed.name, argsJson };
   const { product, prefixTokens } = productFor(parsed, gateway && !hints?.product?.trim() ? { ...hints, product: gateway.product } : hints);
   const toolName = parsed.name;
   // acme_desk__query_schedule → [acme, desk, query, schedule]; the product
@@ -718,6 +768,15 @@ const BUILTIN_ACTION: Record<string, string> = {
   stage_skill: "approval.tool.enableSkill",
   update_skill: "approval.tool.updateSkill",
   update_profile: "approval.tool.updateProfile",
+  memory_update: "approval.tool.writeMemory",
+  memory_log: "approval.tool.writeMemory",
+  memory_record_add: "approval.tool.writeMemory",
+  save_team_memory: "approval.tool.writeMemory",
+  group_memory_update: "approval.tool.writeMemory",
+  rules_update: "approval.tool.changeRules",
+  docs_update: "approval.tool.changeDocs",
+  rename_thread: "approval.tool.renameConversation",
+  add_mcp_server: "approval.tool.installService",
   shell: "approval.tool.runCommand",
   edit: "approval.tool.editFile",
   read: "approval.tool.readFile",

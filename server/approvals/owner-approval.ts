@@ -41,6 +41,7 @@ import { screenAppTarget, type ScreenAppIdentity } from "../../shared/computer-a
 import { standingGrantsAllowed } from "../rules/custom-rules-org.ts";
 import { currentRuleToolId } from "../../shared/agent-tool-renames.ts";
 import { credentialReadPath, sensitiveReadPath, shellCredentialPaths } from "../safety/sensitive-path.ts";
+import { answersOutside, coversWholeTool } from "./mail-rule.ts";
 import { exactCall, exactScope, exactWords, sameExactScope } from "./unproven-rule.ts";
 
 export const BOT_PERMISSION_MODES = ["approval", "auto", "bypass"] as const;
@@ -73,11 +74,15 @@ export interface OwnerRule {
    * holds that right; "hold": a safety hold or a sandbox widening of that
    * same exact scope; "origin": a turn that is not the person's own words
    * (a routine, a webhook, another bot) or their real computer; "unproven":
-   * a text, or a call known only by the number it shows, that same source and
-   * that exact request (unproven-rule.ts, D-20261222-102): it answers no
-   * other turn, and no other rule answers for such a line. A rule
-   * without it answers only the ordinary owner route. */
+   * a request from outside, a text or an email, that same source and
+   * that exact request (unproven-rule.ts, D-20261222-102; mail-rule.ts): it
+   * answers no other turn, and no other rule answers for such a line, but one
+   * with `outside`. A rule without it answers only the ordinary owner route. */
   from?: RuleSituation;
+  /** The person said, on the rule, that it also answers the same request when
+   * it comes by email or by text (M-20261224-016). Absent: it does not. It never
+   * answers what an application they authorized asks (#9826, mail-rule.ts). */
+  outside?: true;
   /** Rules written by hand apply only while this person owns the bot. */
   manual?: true;
   createdAt: number;
@@ -113,8 +118,9 @@ export interface RuleCall {
    * while the organization turned "Toujours permettre" off. Never a scope. */
   ownSandbox?: boolean;
   /** The turn works for a line nothing proves the sender of: where it came
-   * from (Message.unprovenBy). Only a rule kept for that source and this
-   * exact call allows it. */
+   * from (Message.unprovenBy); or for an email (MAIL_SOURCE). Only a rule kept
+   * for that source and this exact call allows it, one kept for the whole tool
+   * by email, or one that says it answers there (`outside`). */
   unprovenBy?: string;
   /** The call's arguments whole, as its driver read them (unproven-rule.ts argumentsDigest). */
   inputDigest?: string;
@@ -484,10 +490,11 @@ export function ruleMatches(rule: OwnerRule, call: RuleCall, callScope: RuleScop
   if (rule.botId !== null && rule.botId !== call.botId) return false;
   if (rule.from === "unproven") {
     const tool = normalizeRuleTool(call.tool);
+    if (normalizeRuleTool(rule.tool) === tool && coversWholeTool(rule.scope, call.unprovenBy)) return true;
     const exact = call.unprovenBy !== undefined && normalizeRuleTool(rule.tool) === tool ? exactCall({ ...call, tool }) : null;
     return exact !== null && sameExactScope(rule.scope, exactScope(exact, call.unprovenBy!));
   }
-  if (rule.behavior === "allow" && call.unprovenBy !== undefined) return false;
+  if (rule.behavior === "allow" && call.unprovenBy !== undefined && !answersOutside(rule, call.unprovenBy)) return false;
   if (rule.tool === APP_RULE_TOOL) {
     // an app rule: a screen action whose app the server read, that same app
     if (!APP_KEYS.every((key) => key in rule.scope) || !call.app || !screenAppTarget(call.tool, call.input)) return false;
@@ -607,7 +614,10 @@ export function ownerDecision(input: {
   // D-20261222-102: what a text asks is answered by a rule kept for that very
   // request from that same source, whatever else holds the card.
   const situation: RuleSituation | undefined = input.call.unprovenBy !== undefined ? "unproven" : input.personMustAnswer ? "hold" : input.crossPerson || (input.autonomyRefused && !bypassOwnComputer) ? "origin" : undefined;
-  const rule = matchOwnerRule(input.rules.filter((candidate) => candidate.behavior !== "allow" || ruleCoversSituation(candidate, situation)), input.call);
+  // A rule that says it answers there does so as in the person's own turn: a held card by one kept on a held card.
+  const inApp: RuleSituation | undefined = input.personMustAnswer ? "hold" : input.crossPerson ? "origin" : undefined;
+  const covers = (candidate: OwnerRule) => ruleCoversSituation(candidate, situation) || (situation === "unproven" && answersOutside(candidate, input.call.unprovenBy) && ruleCoversSituation(candidate, inApp));
+  const rule = matchOwnerRule(input.rules.filter((candidate) => candidate.behavior !== "allow" || covers(candidate)), input.call);
   if (rule?.behavior === "deny") return { kind: "deny", source: "owner-rule-deny", rule };
   if (input.stepUpRequired) return { kind: "card", reason: "step-up", ...(rule ? { rule } : {}) };
   if (situation) {
@@ -829,7 +839,7 @@ export function cardRuleCandidate(
   return { ...candidate, ...from };
 }
 
-/** D-20261222-102: what "Always allow" on the card of an action a text asked for keeps: this very request from that same
+/** D-20261222-102: what "Always allow" on the card of an action a text or an email asked for keeps: this very request from that same
  * source, never its target, its program or its tool (unproven-rule.ts). Undefined when a part of the request is not known
  * here: nothing exact can be kept, so nothing is offered. */
 export function unprovenRuleCandidate(
@@ -844,7 +854,7 @@ export function unprovenRuleCandidate(
   const destructive = destructiveKindOf({ tool: call.tool, ...(input !== undefined ? { input } : {}) });
   return {
     tool, scope: exactScope(exact, unprovenBy), ...(destructive ? { destructive } : {}),
-    description: exactWords(describeRule(call.tool, ruleScopeFor(input), words, input), words), from: "unproven",
+    description: exactWords(describeRule(call.tool, ruleScopeFor(input), words, input), words, unprovenBy), from: "unproven",
   };
 }
 

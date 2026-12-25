@@ -392,6 +392,46 @@ describe("the Dots layout's left column", () => {
     expect(list()!.querySelector("[data-dots-list-head]")).toBeNull();
   });
 
+  it("the rail takes New and Search once the list that heads them is gone (#10220)", async () => {
+    interfaceLayoutChoice.set("dots");
+    await draw();
+    expect(places(rail())).toEqual(["home", "pages", "routines"]);
+    await resize(700);
+    expect(places(rail())).toEqual(["home", "new", "search", "pages", "routines"]);
+    await act(async () => { rail()!.querySelector<HTMLElement>('[data-sidebar-place="new"]')!.click(); });
+    expect(compose).toHaveBeenCalledTimes(1);
+    await resize(1338);
+    await act(async () => { toggle().click(); });
+    expect(places(rail())).toEqual(["home", "new", "search", "pages", "routines"]);
+  });
+
+  it("a phone drawer draws the rail's places above the list, and More (#10220)", async () => {
+    interfaceLayoutChoice.set("dots");
+    state = { ...state, activeView: "routines" };
+    viewport.width = 390;
+    await draw();
+    const drawn = () => host.querySelector<HTMLElement>("[data-dots-drawer-places]")!;
+    expect(places(drawn())).toEqual(["home", "pages", "routines"]);
+    await act(async () => { drawn().querySelector<HTMLElement>('[data-sidebar-place="home"]')!.click(); });
+    await act(async () => { drawn().querySelector<HTMLElement>('[data-sidebar-place="pages"]')!.click(); });
+    expect(dispatched).toEqual([{ type: "showChat" }, { type: "showPublishedPages" }]);
+    await act(async () => { drawn().querySelector<HTMLElement>("[data-places-more]")!.closest("button")!.click(); });
+    expect([...document.querySelectorAll<HTMLElement>('[role="menu"] [data-menu-key]')].map((item) => item.dataset.menuKey)).toEqual(["team-map", "memory", "achievements"]);
+  });
+
+  it("the places of the rail and of its list head are hidden from Customize (#10220)", async () => {
+    interfaceLayoutChoice.set("dots");
+    await draw();
+    act(() => customize.begin());
+    const hide = (id: string) => host.querySelector<HTMLButtonElement>(`[data-ui-movable-hide="${id}"]`)!;
+    for (const id of ["pages", "routines", "capabilities", "new", "search"]) expect(hide(id), id).not.toBeNull();
+    expect(host.querySelector('[data-ui-movable="home"]')).toBeNull();
+    act(() => hide("pages").click());
+    expect(places(rail())).toEqual(["home", "routines"]);
+    act(() => hide("search").click());
+    expect(host.querySelector("[data-dots-list-search]")).toBeNull();
+  });
+
   it("the default layout draws no rail and the sidebar as before", async () => {
     await draw();
     expect(rail()).toBeNull();

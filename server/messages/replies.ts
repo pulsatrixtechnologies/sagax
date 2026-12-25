@@ -1,3 +1,4 @@
+import { lineAuthor } from "./written-by.ts";
 import { byRole, isOutsideLine, lineAuthorName, outsideSpeaker } from "../../shared/outside-line.ts";
 import { isSuggestionsWidget } from "../../shared/widget-suggestions.ts";
 import type { WidgetAction } from "../../shared/widget.ts";
@@ -19,7 +20,7 @@ export function replyExcerpt(text: string, limit = MAX_REPLY_EXCERPT): string {
 }
 export function replySpeaker(message: Message, userName = "User"): string {
   return byRole(message, {
-    user: () => userName,
+    user: () => lineAuthor(message, userName),
     bot: () => message.from?.name ?? "Assistant",
     outside: () => outsideSpeaker(lineAuthorName(message)),
   });

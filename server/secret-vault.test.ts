@@ -225,6 +225,16 @@ describe("held-secret redaction when one live value starts like another", () => 
     expect(vault.scrub("code zqzqzqz end")).toBe(`code ${HELD_SECRET_MASK} end`);
   });
 
+  it("masks a short value as a whole word, and leaves the words that contain it", () => {
+    const vault = new SecretVault(clock);
+    vault.saveRef(ATLAS, "card-short", "short", "test");
+    expect(vault.scrub("testing the test")).toBe(`testing the ${HELD_SECRET_MASK}`);
+    expect(vault.scrub("a%0Atest\\ntest \u001b[1mtest")).toBe(`a%0A${HELD_SECRET_MASK}\\n${HELD_SECRET_MASK} \u001b[1m${HELD_SECRET_MASK}`);
+    vault.saveRef(ATLAS, "card-mixed", "mixed", "te5t");
+    vault.saveRef(ATLAS, "card-long", "long", "inventedlongvalue");
+    expect(vault.scrub("xte5tx xinventedlongvaluex")).toBe(`x${HELD_SECRET_MASK}x x${HELD_SECRET_MASK}x`);
+  });
+
   it("keeps one mask per value when two values only touch, and the text around them", () => {
     const vault = new SecretVault(clock);
     vault.saveRef(ATLAS, "card-one", "one", "invented-one");

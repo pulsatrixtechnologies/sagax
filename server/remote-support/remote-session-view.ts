@@ -4,6 +4,7 @@ import {
   publicText,
   remoteSessionSuggestions,
   type RemoteInventoryState,
+  type RemoteSessionClient,
   type RemoteSessionFacts,
   type RemoteSessionLatency,
   type RemoteSessionOs,
@@ -19,6 +20,9 @@ export interface StoredSession {
   principalId: string;
   code: string;
   os: RemoteSessionOs;
+  /** How the computer joined, as Perspicax says it: the app serves its own
+   * live stream, the script (or nothing said) keeps the PowerShell helper. */
+  client?: RemoteSessionClient;
   elevated: boolean;
   endAt: string;
   state: "connected" | "ended";
@@ -53,7 +57,7 @@ export interface StoredSession {
   createdAt: number;
 }
 
-export function viewOf(session: StoredSession, stats?: RemoteSessionStats): RemoteSessionView {
+export function viewOf(session: StoredSession, stats?: RemoteSessionStats, screenAsks = false): RemoteSessionView {
   const text = (value: string | undefined) => publicText(value);
   const facts: RemoteSessionFacts = {
     hostname: text(session.hostname),
@@ -87,6 +91,7 @@ export function viewOf(session: StoredSession, stats?: RemoteSessionStats): Remo
     ...(session.osGuessed ? { osKnown: false } : {}),
     ...(session.headless ? { headless: true } : {}),
     ...screenFlags(session),
+    ...(screenAsks ? { screenAsks: true } : {}),
     ...(session.latency ? { latency: session.latency } : {}),
     ...(stats ? { stats } : {}),
     suggestions: session.state === "connected" ? remoteSessionSuggestions(facts, session.elevated) : [],

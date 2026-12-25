@@ -35,8 +35,8 @@ import { WORKSPACE_BACKUP_CLIENT_KEYS } from "../shared/workspace-backup-client.
 import { refuseCompressedArchive } from "./backup/workspace-backup-plain-tar.ts";
 
 import {
-  CLAUDE_AUTH_FIELDS, configSecretCounts, confidentialDataScopePath, countRosterRecords, destinationSignInFile, disposableEngineHomePath, engineSettingsPath, ephemeralWorkspaceTokenPath, excludedWorkspaceAuthPath, liveDataEnginePath,
-  portableWorkspaceConfig, record, ReconnectTally, redownloadedOrgLibraryPath, registrySettingsPath, restoredLibraryIndexPath, restoredWorkspaceConfig, savedSignInPath, secretCategory, withoutEngineSecrets, withoutRegistrySecrets,
+  canOmitRuntimeLink, canOmitSpecialFile, CLAUDE_AUTH_FIELDS, configSecretCounts, confidentialDataScopePath, countRosterRecords, destinationSignInFile, disposableEngineHomePath, engineSettingsPath, ephemeralWorkspaceTokenPath, examplePaths, excludedVmHomeRuntimePath, excludedWorkspaceAuthPath, liveDataEnginePath,
+  portableWorkspaceConfig, preserveDestinationVmHomeDirs, record, ReconnectTally, redownloadedOrgLibraryPath, registrySettingsPath, restoredLibraryIndexPath, restoredWorkspaceConfig, savedSignInPath, secretCategory, withoutEngineSecrets, withoutRegistrySecrets,
 } from "./backup/workspace-backup-policy.ts";
 import { installationCapabilityBridge } from "./capabilities/installation-capability-bridge.ts";
 import {
@@ -65,7 +65,7 @@ const EXCLUDED = new Set([
   // (server/engines/engine-transcripts.ts): this machine's bookkeeping
   ENGINE_PURGE_FILE, ENGINE_PURGE_DONE,
   ".openmausbot-server-child", "environment-id", "sessions.json", "tunnel-account.json",
-  "team-computers.json",
+  "team-computers.json", "confined-writes.json", "project-folders", // what a confined turn asked and nobody answered yet; external folders, which may hold keys
   // Identity provider grants (server/auth/idp-session.ts): bound to this server's
   // sessions, which are never carried over either.
   "idp-grants.enc", "idp-grants.key",
@@ -642,6 +642,7 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
   let skippedDependencies = 0;
   let skippedWorkLinks = 0;
   let copiedLinks = 0;
+  const leftLinks: string[] = [], leftSpecialFiles: string[] = [];
   let skippedEngineStores = 0;
   let skippedEngineSettings = 0;
   // what the reconnect list names, by category (counts only)
@@ -704,6 +705,8 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
         // a log folder's line counts are tied to this disk's files: counted again after a restore
         if (name === LINE_COUNTS_FILE) continue;
         if (excludedWorkspaceAuthPath(path)) { reconnect.path(path); continue; }
+        // A desktop's installed programs and caches stay on that computer.
+        if (excludedVmHomeRuntimePath(path)) continue;
         if (ephemeralWorkspaceTokenPath(path) || redownloadedOrgLibraryPath(path) || restoredLibraryIndexPath(path) || liveDataEnginePath(path) || confidentialDataScopePath(path)) continue;
         // #3063: macOS metadata in an engine's extensions or skills (an
         // AppleDouble `._voice-guard.ts` pi tried to load) is never content
@@ -742,9 +745,16 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
         }
         if (stat.isSymbolicLink()) {
           let target: string;
-          try { target = realpathSync(source); } catch { throw new Error(`Cannot back up dangling symbolic link: ${path}`); }
+          // In a local desktop's home, a link to nothing (a browser's
+          // SingletonLock) or to outside the data folder is left out and named in
+          // the backup's note; anywhere else it still stops the backup.
+          try { target = realpathSync(source); } catch {
+            if (canOmitRuntimeLink(path)) { leftLinks.push(path); continue; }
+            throw new Error(`Cannot back up dangling symbolic link: ${path}`);
+          }
           const rel = relative(root, target);
           if (rel === ".." || rel.startsWith(`..${process.platform === "win32" ? "\\" : "/"}`) || isAbsolute(rel)) {
+            if (canOmitRuntimeLink(path)) { leftLinks.push(path); continue; }
             throw new Error(`Cannot back up symbolic link outside the workspace: ${path}`);
           }
           const portableRel = rel.replaceAll("\\", "/");
@@ -768,6 +778,8 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
           stat = lstatSync(source);
           copiedLinks++;
         }
+        // A desktop's live socket or FIFO has nothing to copy and would block a read.
+        if (canOmitSpecialFile(path, stat)) { leftSpecialFiles.push(path); continue; }
         if (entries.length >= MAX_WORKSPACE_BACKUP_FILES) throw new Error("The workspace exceeds the 100,000-entry backup limit.");
         const destination = join(snapshot, "data", path);
         if (stat.isDirectory()) {
@@ -874,6 +886,8 @@ export async function createWorkspaceBackupSnapshot(dataDir: string, options: Cr
     if (skippedEngineSettings) warnings.push(`${skippedEngineSettings} engine settings file(s) could not be copied without their sign-in and were omitted.`);
     if (copiedLinks) warnings.push(`${copiedLinks} symbolic link(s) inside a workspace were saved as copies of what they point to; restoring creates regular files and folders there.`);
     if (skippedWorkLinks) warnings.push(`${skippedWorkLinks} symbolic link(s) in conversation work folders were omitted; what they point to is outside this backup.`);
+    if (leftLinks.length) warnings.push(`${leftLinks.length} symbolic link(s) in a local desktop home point to nothing or outside this backup and were left out: ${examplePaths(leftLinks)}.`);
+    if (leftSpecialFiles.length) warnings.push(`${leftSpecialFiles.length} live socket or FIFO file(s) in a local desktop home were left out: ${examplePaths(leftSpecialFiles)}.`);
     // Export the library index separately from its sealed installation store.
     const library = options.skillsLibraryIndex ?? skillsLibraryIndexForBackup(dataDir);
     let parts: Manifest["parts"];
@@ -1476,24 +1490,11 @@ function prepareRestore(dataDir: string, id: string, manifest: Manifest): string
       writeJson(newPrincipals, mergePrincipalFiles(destination, existsSync(newPrincipals) ? readable(newPrincipals) : undefined));
     }
   }
-  // Browser authentication lives alongside ordinary VM files. Copy only the
-  // destination's excluded subtrees into the install copy, never the archive.
-  // They then participate in the same top-level swap and crash rollback.
-  const browserHomes = ["vm-home"];
-  const vmHomes = join(dataDir, "vm-homes");
-  if (entryExists(vmHomes)) {
-    if (!lstatSync(vmHomes).isDirectory()) throw new Error("Stop managed desktops and repair the VM home directory before restoring.");
-    for (const name of readdirSync(vmHomes)) if (validRelative(name)) browserHomes.push(`vm-homes/${name}`);
-  }
-  for (const home of browserHomes) {
-    const homePath = join(dataDir, home);
-    if (!entryExists(homePath)) continue;
-    if (!lstatSync(homePath).isDirectory()) throw new Error("Stop managed desktops and repair the VM home directory before restoring.");
-    const source = join(dataDir, home, ".browser-profiles");
-    if (!entryExists(source)) continue;
-    folder(join(prepared, home));
-    cpSync(source, join(prepared, home, ".browser-profiles"), { recursive: true, dereference: false, verbatimSymlinks: true, errorOnExist: true, force: false });
-  }
+  // Browser authentication, installed programs and caches live alongside
+  // ordinary VM files. Copy only the destination's kept subtrees into the
+  // install copy, never the archive. They then participate in the same
+  // top-level swap and crash rollback.
+  preserveDestinationVmHomeDirs(dataDir, prepared, validRelative, folder);
   changeJson("routines.json", (value) => {
     if (!record(value)) throw new Error("Invalid routine definitions in workspace backup.");
     if (Array.isArray(value.routines)) for (const routine of value.routines) if (record(routine)) routine.enabled = false;

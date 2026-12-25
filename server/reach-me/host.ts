@@ -88,6 +88,7 @@ export interface ReachMeHost {
   reachMeService: ReachMe | null;
   reachMeTeams: ReachTeams | null;
   grokBridgeStore: GrokBridgeStore;
+  grokBridgeSecrets: GrokBridgeSecrets;
   grokBridgeService: GrokBridgeService;
 }
 
@@ -149,7 +150,7 @@ export function createReachMeHost(deps: ReachMeHostDeps): ReachMeHost {
           role: "user",
           kind: "text",
           text: prompt,
-          aiClient: true,
+          aiClient: true, provenance: "person",
         });
         // Start a turn so the bot answers in the unified chat. The person's own
         // turn (M-20261129-037, lot 5, #6559): the same computers, computer
@@ -268,5 +269,5 @@ export function createReachMeHost(deps: ReachMeHostDeps): ReachMeHost {
   }, 60_000).unref();
   // Telegram links still waiting after a restart: look again
   if (reachMeSettings.telegramLinks().length) reachMeTelegram.ensurePolling();
-  return { reachMeAnswerer, reachMeSettings, reachMeCodes, reachMeSecrets, reachMeTelegram, reachMeTeamsChannel, reachMeWhatsApp, reachMeService, reachMeTeams, grokBridgeStore, grokBridgeService };
+  return { reachMeAnswerer, reachMeSettings, reachMeCodes, reachMeSecrets, reachMeTelegram, reachMeTeamsChannel, reachMeWhatsApp, reachMeService, reachMeTeams, grokBridgeStore, grokBridgeSecrets, grokBridgeService };
 }

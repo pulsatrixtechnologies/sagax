@@ -1,3 +1,5 @@
+import { cpSync, lstatSync, readdirSync, rmSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { isMap, isScalar, isSeq, parseAllDocuments, visit as visitYaml } from "yaml";
 import { isStoreId } from "../store-id.ts";
 import { parseStoredConfig } from "../config.ts";
@@ -77,6 +79,77 @@ export function excludedWorkspaceAuthPath(path: string): boolean {
   return /^(?:(?:providers|caddy|chrome-profile|\.agent-browser)(?:\/|$)|workspace-credentials\.json$|external-runtimes\.json$|browser-engine-key$)/.test(path) ||
     /^(?:config\.json|webhooks\.json|workspace-credentials\.json|external-runtimes\.json|browser-engine-key|sessions\.json|tunnel-account\.json|idp-grants\.enc|idp-grants\.key)\.\d+(?:\.[0-9a-f-]+)?\.tmp$/.test(path) ||
     /^(?:vm-home|vm-homes\/[^/]+)\/\.browser-profiles(?:\/|$)/.test(path);
+}
+
+/** A local VM desktop's installed programs and disposable runtime caches under
+ * vm-home(s)/: they are reinstalled and rebuilt on that computer, are often
+ * larger than the whole workspace, and are put back in place on restore. */
+export function excludedVmHomeRuntimePath(path: string): boolean {
+  return /^(?:vm-home|vm-homes\/[^/]+)\/(?:apps|\.cache|\.dbus|\.local\/share\/Trash)(?:\/|$)/.test(path);
+}
+
+/** Folders of a local VM desktop kept where they are when a restore replaces
+ * the data folder: the sign-ins and caches above, and the browser profiles. */
+export const VM_HOME_KEPT_DIRS = [".browser-profiles", ".cache", ".dbus", "apps", ".local/share/Trash"] as const;
+
+/** A folder an agent, a bot or a desktop program writes runtime files in: a
+ * link there to nothing, or outside this backup, is left out with a note rather
+ * than failing the export (a browser's SingletonLock points at nothing once the
+ * browser is closed). Anything else is the person's own data and still refuses. */
+export function canOmitRuntimeLink(path: string): boolean {
+  return /^(?:task-workspaces|vm-home|vm-homes)\//.test(path);
+}
+
+/** A live UNIX domain socket or FIFO (Chromium's SingletonSocket): nothing to
+ * copy, and opening it would block. Only in the runtime folders above. */
+export function canOmitSpecialFile(path: string, stat: { isSocket(): boolean; isFIFO(): boolean }): boolean {
+  return (stat.isSocket() || stat.isFIFO()) && canOmitRuntimeLink(path);
+}
+
+/** The first few paths of a list, for a backup's note: a count, not a dump. */
+export function examplePaths(paths: readonly string[], limit = 5): string {
+  return paths.slice(0, limit).join(", ") + (paths.length > limit ? `, and ${paths.length - limit} more` : "");
+}
+
+/** Copies a destination's kept VM folders into the archive copy a restore is
+ * about to install, so the top-level swap does not take them away. A socket or
+ * FIFO in them is skipped, as in the export. */
+export function preserveDestinationVmHomeDirs(
+  dataDir: string,
+  prepared: string,
+  validName: (name: string) => boolean,
+  ensureFolder: (path: string) => void,
+): void {
+  const exists = (target: string): boolean => {
+    try { lstatSync(target); return true; } catch (error) {
+      if ((error as NodeJS.ErrnoException | null)?.code === "ENOENT") return false;
+      throw error;
+    }
+  };
+  const homes = ["vm-home"];
+  const vmHomes = join(dataDir, "vm-homes");
+  if (exists(vmHomes)) {
+    if (!lstatSync(vmHomes).isDirectory()) throw new Error("Stop managed desktops and repair the VM home directory before restoring.");
+    for (const name of readdirSync(vmHomes)) if (validName(name)) homes.push(`vm-homes/${name}`);
+  }
+  for (const home of homes) {
+    const homePath = join(dataDir, home);
+    if (!exists(homePath)) continue;
+    if (!lstatSync(homePath).isDirectory()) throw new Error("Stop managed desktops and repair the VM home directory before restoring.");
+    for (const kept of VM_HOME_KEPT_DIRS) {
+      const source = join(homePath, ...kept.split("/"));
+      if (!exists(source)) continue;
+      const destination = join(prepared, home, ...kept.split("/"));
+      ensureFolder(dirname(destination));
+      if (exists(destination)) rmSync(destination, { recursive: true, force: true });
+      cpSync(source, destination, {
+        recursive: true, dereference: false, verbatimSymlinks: true, errorOnExist: true, force: false,
+        filter: (from) => {
+          try { const stat = lstatSync(from); return !stat.isSocket() && !stat.isFIFO(); } catch { return false; }
+        },
+      });
+    }
+  }
 }
 
 /** The Organization library files Electron main downloads and verifies
@@ -306,7 +379,7 @@ const secretFlag = (arg: string): "next" | "inline" | null => {
 
 /** The positions of an argument list that hold a secret: a value shaped like
  * one, a `--secret=value`, and the argument after a `--secret` flag. */
-function secretArgs(items: readonly unknown[]): Set<number> {
+export function secretArgs(items: readonly unknown[]): Set<number> {
   const drop = new Set<number>();
   items.forEach((item, i) => {
     if (typeof item !== "string") return;

@@ -135,8 +135,9 @@ export type BotMcpServerAdd = DisabledMcpServerAdd & { moved?: Array<{ from: str
  * folder. `boxed`: no bot reaches another's folders, so a server using this bot's files becomes its own, and one using
  * another bot's files is refused; unboxed (desktop), every bot reaches them and the server stays every bot's. Once it
  * is known whether the server is this bot's own or shared, and before any file is copied, the one limit check
- * (server/mcp/mcp-server-cap.ts) runs on it: a shared server counts for every bot, an own one for this bot. */
-export function addBotMcpServer(current: Record<string, unknown>, body: unknown, botId: string, dataDir: string, boxed: boolean): BotMcpServerAdd {
+ * (server/mcp/mcp-server-cap.ts) runs on it: a shared server counts for every bot, an own one for this bot.
+ * `check`: only whether it could be added; no file is copied. */
+export function addBotMcpServer(current: Record<string, unknown>, body: unknown, botId: string, dataDir: string, boxed: boolean, check?: true): BotMcpServerAdd {
   const added = parseDisabledMcpServer(current, body);
   if (!added.ok) return added;
   const room = (server: object): BotMcpServerAdd | null => {
@@ -157,7 +158,7 @@ export function addBotMcpServer(current: Record<string, unknown>, body: unknown,
   }
   if (theirs) return room(added.server) ?? added;
   const refused = room(boxed ? { ...added.server, bot: botId } : added.server);
-  if (refused) return refused;
+  if (refused || check) return refused ?? added;
   const kept = keepInBotFolder(added.server, use, dataDir);
   if (!kept.ok) return { ok: false, status: 400, error: `This server could not be kept: ${kept.error}` };
   const server = boxed ? { ...kept.server, bot: botId } : kept.server;

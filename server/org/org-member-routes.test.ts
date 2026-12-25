@@ -277,16 +277,17 @@ describe("bots: one run state over every path (#4879)", () => {
   });
 
   // The member list and get_agent read one rule (`livePaths`) over
-  // index.ts's own reads of a thread: run them as the server does (the
+  // the server's own reads of a thread (server/agent-api/host.ts, moved out
+  // of index.ts by lot L7): run them as the server does (the
   // source-execution pattern of threads/viewer-bot-activity.test.ts).
   function serverReads(openCards: Set<string>) {
-    const source = readFileSync(new URL("../index.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+    const source = readFileSync(new URL("../agent-api/host.ts", import.meta.url), "utf8").replace(/\r\n/g, "\n");
     const extract = (signature: string) => {
-      const start = source.indexOf(`\n${signature}`);
-      const end = source.indexOf("\n}\n", start);
+      const start = source.indexOf(`\n  ${signature}`);
+      const end = source.indexOf("\n  }\n", start);
       expect(start).toBeGreaterThan(0);
       expect(end).toBeGreaterThan(start);
-      return source.slice(start + 1, end + 2);
+      return source.slice(start + 1, end + 4);
     };
     const code = transpileTs(["function memberThreadStatus(", "function agentConversationClientName(", "function agentConversationsOf(", "function botLiveVia("]
       .map(extract).join("\n"));
@@ -303,12 +304,18 @@ describe("bots: one run state over every path (#4879)", () => {
       taskByThread: (botId: string, threadId: string) => (botId === bot.id ? tasks.find((task) => task.threadId === threadId) : undefined),
     };
     const reads = new Function(
-      "store", "threadBusy", "openQuestionCard", "isAgentConversation", "viewerBotActivity", "livePaths", "ownChatStatus",
+      "deps", "isAgentConversation", "livePaths", "ownChatStatus",
       `${code}\nreturn { memberThreadStatus, agentConversationClientName, agentConversationsOf, botLiveVia };`,
     )(
-      store, () => false, (threadId: string) => openCards.has(threadId), isAgentConversation,
-      // the app's own view: an AI client's conversation draws no dot (#291)
-      () => ({ busy: false, activity: "idle" }), livePaths, ownChatStatus,
+      // the moved reads take their singletons through deps (host/README rule 1)
+      {
+        store,
+        threadBusy: () => false,
+        openQuestionCard: (threadId: string) => openCards.has(threadId),
+        // the app's own view: an AI client's conversation draws no dot (#291)
+        viewerBotActivity: () => ({ busy: false, activity: "idle" }),
+      },
+      isAgentConversation, livePaths, ownChatStatus,
     ) as {
       memberThreadStatus(threadId: string): ThreadStatus | null;
       agentConversationClientName(threadId: string): string | null;
@@ -498,6 +505,12 @@ describe("threads, approvals and nudges", () => {
     expect(replyAfter(read.messages, "m2")).toBeNull();
   });
 
+  it("names the application that wrote a line, never the person it acts for (#9826)", () => {
+    const line = { id: "m1", role: "user", kind: "text", text: "go", at: 1, sender: { name: "Bob" } };
+    const read = readThreadPage("t1", { messages: [{ ...line, application: "Osprey Desk" }, { ...line, id: "m2" }] }, null);
+    expect(read.messages.map((message) => message.sender)).toEqual([{ name: "Osprey Desk" }, { name: "Bob" }]);
+  });
+
   it("shows a routine run's result card in the chat it landed in (#3152)", () => {
     const page = { messages: [
       { id: "m1", role: "user", kind: "text", text: "hi", at: 1 },
@@ -532,6 +545,17 @@ describe("threads, approvals and nudges", () => {
     expect(performed.at(-1)!.request).toEqual({ method: "POST", path: "/api/nudges", body: { principalId: "pr_ann" } });
     expect((await call("POST", "people/nobody/nudge", token("bob"), {})).status).toBe(404);
     expect(recorded.map((r) => r.action)).toEqual(["client.approval", "client.nudge"]);
+  });
+
+  it("says that a card whose yes covers its text was given whole to the client, on an allow only", async () => {
+    people.get("bob")!.permissions.push("clients.approvalsAnswer");
+    const text = "Read the reports and say what changed. ".repeat(20).trim();
+    for (const [id, decision, wholeText] of [["req_1", "allow", text.length], ["req_2", "deny", text.length], ["req_3", "allow", undefined]] as const) {
+      serveCards([{ ...bashCard(), requestId: id, subtitle: text, wholeText }], { owner: "pr_ann" });
+      expect((await call("GET", "threads/t1", token("bob"))).body.approvals[0].subtitle, "what the client reads").toBe(text);
+      expect((await call("POST", `approvals/${id}`, token("bob"), { decision, threadId: "t1" })).status).toBe(200);
+      expect(respondCalls().at(-1)).toEqual({ requestId: id, behavior: decision, ...(id === "req_1" ? { shown: text.length } : {}) });
+    }
   });
 
   it("nudges from list_agents owner.principal_id alone (#1637)", async () => {

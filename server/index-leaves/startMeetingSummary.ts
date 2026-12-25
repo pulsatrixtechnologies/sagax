@@ -11,7 +11,7 @@ function startMeetingSummary(botId: string, threadId: string, prompt: string, op
   const host = getHost();
   const attempt = options.attempt ?? 0;
   const speaker = options.speaker ?? host.turnSpeakers.get(threadId);
-  void host.startTurn(botId, prompt, { threadId, cardContinuation: true, ...(speaker ? { speaker } : {}) }).catch((error) => {
+  void host.startTurn(botId, prompt, { threadId, cardContinuation: true, provenance: "unproven", ...(speaker ? { speaker } : {}) }).catch((error) => {
     if (!host.store.taskByThread(botId, threadId)) return;
     if (isTurnAdmissionBlocked(error) && attempt < 20) {
       setTimeout(() => startMeetingSummary(botId, threadId, prompt, { ...options, attempt: attempt + 1 }), 30_000).unref();

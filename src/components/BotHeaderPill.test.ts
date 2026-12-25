@@ -159,7 +159,7 @@ describe("bot chat header, like the reference app (#2141)", () => {
 
   it("writes \"Name · Title\" on one line, 14px medium, the title in the name's ink, as the reference (#4093, #4163)", () => {
     const html = header();
-    expect(html).toMatch(/<span data-bot-header-text="" title="Pepper\nResearch" class="[^"]*text-\[14px\] font-medium leading-5 text-ink[^"]*"><span data-bot-header-name="" class="[^"]*">Pepper<\/span><span aria-hidden="true" class="[^"]*">·<\/span><span data-bot-header-label="" class="[^"]*">Research<\/span><\/span>/);
+    expect(html).toMatch(/<span data-bot-header-text="" title="Pepper\nResearch" class="[^"]*text-\[14px\] font-medium leading-5 text-ink[^"]*"><span data-bot-header-name="" class="[^"]*">Pepper<\/span><span data-bot-header-tag="" class="[^"]*" style="[^"]*"><span aria-hidden="true" class="[^"]*">·<\/span><span data-bot-header-label="" class="[^"]*">Research<\/span><\/span><\/span>/);
     expect(html).not.toContain("text-ink-secondary");
     expect(html).not.toContain("flex-col");
     expect(html).toContain("h-10");
@@ -173,9 +173,22 @@ describe("bot chat header, like the reference app (#2141)", () => {
       onToggle: () => {},
       avatar: createElement("span", { "data-test-avatar": "" }),
     }));
-    expect(html).toMatch(/>Pepper<\/span><span aria-hidden="true"[^>]*>·<\/span><span data-bot-header-label="" class="[^"]*">Research<\/span>/);
+    expect(html).toMatch(/>Pepper<\/span><span data-bot-header-tag=""[^>]*><span aria-hidden="true"[^>]*>·<\/span><span data-bot-header-label="" class="[^"]*">Research<\/span>/);
     expect(html).not.toContain("text-ink-secondary");
     expect(html).not.toContain("flex-col");
+  });
+
+  it("keeps the name whole: only the dot and the title give way, and they leave together (#10218)", () => {
+    const html = header({ label: "Monthly reports and invoicing coordinator" });
+    const classes = (attribute: string) => new RegExp(`${attribute}="" class="([^"]*)"`).exec(html)![1]!.split(" ");
+    // the name never shares the shrinking: it is cut only past the line itself
+    expect(classes("data-bot-header-name")).toContain("max-w-full");
+    // the dot lives with the title, which wraps out of a one-line box when it has no room
+    const line = /data-bot-header-text="" [^>]*class="([^"]*)"/.exec(html)![1]!.split(" ");
+    expect(line).toEqual(expect.arrayContaining(["flex-wrap", "h-[1lh]", "overflow-hidden"]));
+    expect(classes("data-bot-header-tag")).toEqual(expect.arrayContaining(["grow", "max-w-max", "min-w-0"]));
+    expect(html).toContain("flex-basis:min(3em, 10.25em)");
+    expect(header({ label: "IT" })).toContain("flex-basis:min(3em, 0.5em)");
   });
 
   it("a long group name ends in an ellipsis on one line, the chevron stays, the full name on hover (the owner 2026-11-06)", () => {

@@ -521,7 +521,7 @@ it("refreshes due sign-ins with the resolved configuration", () => {
 });
 
 it("asks the vault's own grant rule, for the person of the turn, about a pointer a bot supplies", () => {
-  const source = readFileSync(fileURLToPath(new URL("../index.ts", import.meta.url)), "utf8");
+  const source = readFileSync(fileURLToPath(new URL("../internal-routes/host.ts", import.meta.url)), "utf8");
   const body = source.slice(source.indexOf("mcpKeyGranted: (itemId, botId, threadId) => {"), source.indexOf("mcpKeyGranted: (itemId, botId, threadId) => {") + 320);
   expect(body).toContain("const principal = vaultPrincipalForThread(threadId);");
   expect(body).toContain("credentialVault.secretGranted(principal!, itemId, botId, threadId)");

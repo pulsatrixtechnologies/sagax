@@ -44,6 +44,7 @@ const OUTSIDE_SOURCE: Record<OriginSource, string> = {
   guest: "a Cloud guest",
   peer: "another bot",
   api: "the local API",
+  contact: "a contact message",
 };
 
 const quote = (text: string | undefined, max: number): string => quoteInNote(text ?? "", max);

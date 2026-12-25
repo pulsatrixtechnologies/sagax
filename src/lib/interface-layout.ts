@@ -58,6 +58,8 @@ export interface InterfaceLayout {
     /** A model chosen in the box once the conversation holds a message: it
      * stays in that conversation, or a new one opens (Claude, #8701). */
     modelChange: "here" | "newChat";
+    /** The context and the plan's limits (#10385): `one` ring that opens one panel, or `two`, the context's ring beside the model and the plan's square at the start of the box, each with its panel (Claude). */
+    meter: "one" | "two";
     /** The one-line note under the box, on the left. */
     note: boolean;
     /** The empty box's words in a 1:1 conversation; null keeps "Message {bot}". */
@@ -104,7 +106,7 @@ const SAGAX: InterfaceLayout = {
   pinnedAs: "grid",
   top: "pill",
   panelIcon: "panel",
-  composer: { row: "stacked", voice: "menu", voiceWithDraft: "kept", model: "bar", modelMenu: "modes", modelChange: "here", note: false, placeholder: null, plus: "full" },
+  composer: { row: "stacked", voice: "menu", voiceWithDraft: "kept", model: "bar", modelMenu: "modes", modelChange: "here", meter: "one", note: false, placeholder: null, plus: "full" },
   lastReplyBar: "hover",
   pageCard: "preview",
   page: { opens: "stage", side: "left", header: "pill", tools: "menu" },
@@ -127,7 +129,7 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     quickEntry: true,
     left: "places",
     top: "breadcrumb",
-    composer: { row: "inline", voice: "split", voiceWithDraft: "kept", model: "under", modelMenu: "models", modelChange: "newChat", note: true, placeholder: "composer.placeholder.reply", plus: "connections" },
+    composer: { row: "inline", voice: "split", voiceWithDraft: "kept", model: "under", modelMenu: "models", modelChange: "newChat", meter: "two", note: true, placeholder: "composer.placeholder.reply", plus: "connections" },
     lastReplyBar: "beneath",
     pageCard: "file",
     page: { opens: "beside", side: "right", header: "tab", tools: "menu" },

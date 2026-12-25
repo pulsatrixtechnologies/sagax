@@ -4,50 +4,14 @@
 // once or always, always being that very action from that same source (D-20261222-102). A caller proven by
 // the carrier or by their NIP keeps the person's own turn. The rule is in server/index-leaves/botmailConfined.ts, what
 // proves a caller in server/bots/telephony-event.ts. Invented numbers and people.
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
-import { startOrgServer } from "../testing/org-server-harness.ts";
-
-const FAKE_CLAUDE = fileURLToPath(new URL("../testing/fake-claude-cli.ts", import.meta.url));
-const ADA = { sub: "01J9S6ADA00000000000000A1", name: "Ada", preferred_username: "ada", role: "admin", teams: [] } as const;
-
-/** Ada's organization server, with one bot of hers at Full access on an engine played as `environment` says. */
-async function adasLine(environment: Record<string, string>) {
-  const s = await startOrgServer({
-    user: ADA as never, directory: [ADA] as never, env: { SAGAX_ANTHROPIC_API_KEY: "sk-ant-test-org-key-000000", SAGAX_ORG_NAME: "Acme", SAGAX_TEST_SEAMS: "1" },
-    instances: { claude: { driver: "claudeAgent", access: "api", config: { cli: FAKE_CLAUDE, requireApiKey: true }, environment: { FAKE_CLAUDE_VERSION: "2.1.290", ...environment } } },
-  });
-  try {
-    const ada = await s.signIn(ADA as never);
-    await expect.poll(async () => ((await s.api("GET", "/api/org/directory", ada)).body.people ?? []).length, { timeout: 30_000 }).toBe(1);
-    const bot = (await s.api("POST", "/api/bots", ada, { name: "Nimbus" })).body.bot.id as string;
-    expect((await s.api("PATCH", `/api/bots/${bot}`, ada, { modelSelection: { instanceId: "claude", model: "fake-model" } })).status).toBe(200);
-    const full = await s.api("PATCH", `/api/bots/${bot}`, ada, { approvalMode: "full", confirmFullAccess: true });
-    expect(full.status, JSON.stringify(full.body)).toBe(200);
-    /** One event of Ada's line, as the organization's phone service signs it. */
-    const phone = async (event: "sms" | "call_request", text: string, extra: Record<string, unknown>) => {
-      const raw = JSON.stringify({
-        contract: "perspicax-voice/1", event, eventId: `${event}:SM${randomUUID().replaceAll("-", "")}`, receivedAt: new Date().toISOString(),
-        line: { id: "line_1", number: "+15145550199" }, from: "+15145550101", authenticated: true, person: { id: ADA.sub, name: "Ada" },
-        content: { trust: "caller", text }, botId: bot, directives: { thirdPartyCall: "card", clientPhoneSource: "provided" }, ...extra,
-      });
-      const bearer = s.idp.consoleAssertion({ sub: ADA.sub, aud: s.base, claims: (claims) => ({ ...claims, act: { sub: "perspicax-voice" }, body_sha256: createHash("sha256").update(raw).digest("hex") }) });
-      const response = await fetch(`${s.base}/api/org/telephony/inbound`, { method: "POST", headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json" }, body: raw });
-      return { status: response.status, body: await response.json().catch(() => null) as any };
-    };
-    const app = (text: string) => s.api("POST", `/api/bots/${bot}/messages`, ada, { text, typed: true });
-    return { s, ada, bot, phone, app };
-  } catch (error) {
-    await s.close();
-    throw error;
-  }
-}
+import { adasLine } from "../testing/org-phone-line.ts";
 
 it.skipIf(process.platform === "win32")("a line whose sender is not proven opens a confined turn that asks; a proven caller's is the person's own", async () => {
   const dir = mkdtempSync(join(tmpdir(), "sagax-unproven-caller-"));
@@ -222,7 +186,8 @@ it.skipIf(process.platform === "win32")("what a text asks the app's own tools is
       const response = await fetch(`${s.base}/api/internal/${path}`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json", origin: s.base, "x-sagax-agent-tool": name, "x-sagax-agent-tool-call": randomUUID() }, body: JSON.stringify(body) });
       return { status: response.status, body: await response.json().catch(() => null) as any };
     };
-    expect((await phone("sms", "Tidy up my week.", { sender: "owner_mobile", identifiedBy: "caller_id" })).body).toMatchObject({ conversation: true });
+    const outsideToo = "Enable the parcel list rule for requests by email too.";
+    expect((await phone("sms", `Tidy up my week. ${outsideToo}`, { sender: "owner_mobile", identifiedBy: "caller_id" })).body).toMatchObject({ conversation: true });
     const turn = await started("the text");
     const cards = async () => ((await s.api("GET", `/api/threads/${turn.threadId}/messages`, ada)).body.messages as any[]).filter((row) => row.kind === "options" && row.card?.requestId && !row.card.answered);
     const card = async (what: string) => {
@@ -271,6 +236,19 @@ it.skipIf(process.platform === "win32")("what a text asks the app's own tools is
     expect((await card("a setting")).ownerRule).toMatchObject({ from: "unproven" });
 
     await answers((await card("the setting")).requestId, { behavior: "deny" });
+
+    // whether a rule of hers also answers from outside: her Primary Bot, with the text's own words for it, still waits for
+    // her answer in the app, and nothing is changed before it [M-20261224-016]
+    const rule = (await s.api("POST", "/api/custom-rules", ada, { when: "read the parcel list", behavior: "allow", botId: bot })).body.rule.id as string;
+    const says = async () => (await s.api("GET", "/api/custom-rules", ada)).body.rules.find((one: any) => one.id === rule).outside ?? false;
+    expect((await s.api("PATCH", `/api/bots/${bot}`, ada, { chiefOfStaff: true })).status).toBe(200);
+    expect((await tool(turn.token, "sagax_settings", "settings", { action: "set", key: "rules.customUpdate", target: rule, value: { outside: true }, quote: outsideToo })).status).toBe(200);
+    const waits = await card("a rule's setting");
+    expect(waits.subtitle).toBe("Let this rule also answer requests by email or text: “read the parcel list”");
+    expect(await says()).toBe(false);
+    await answers(waits.requestId, { behavior: "deny" });
+    expect(await says()).toBe(false);
+    expect((await s.api("PATCH", `/api/bots/${bot}`, ada, { chiefOfStaff: false })).status).toBe(200);
 
     /** That call draws its card, and a no is a no. */
     const refusedOnce = async (name: string, path: string, body: Record<string, unknown>) => {
@@ -352,3 +330,92 @@ it.skipIf(process.platform === "win32")("a text her conversation did not take ke
     await removeTempDir(dir);
   }
 }, 420_000);
+
+it.skipIf(process.platform === "win32")("in her own turn her Primary Bot turns a rule's email and text setting on when she asks for it; a question or a text asked for something else is a card [M-20261224-016]", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sagax-rule-setting-"));
+  const dumpFile = join(dir, "dump.json");
+  const release = join(dir, "release");
+  const { s, ada, bot, app } = await adasLine({ FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: release, FAKE_CLAUDE_DUMP: dumpFile });
+  try {
+    expect((await s.api("PATCH", `/api/bots/${bot}`, ada, { chiefOfStaff: true })).status).toBe(200);
+    const rule = (await s.api("POST", "/api/custom-rules", ada, { when: "read the parcel list", behavior: "allow", botId: bot })).body.rule.id as string;
+    const on = async () => (await s.api("GET", "/api/custom-rules", ada)).body.rules.find((one: any) => one.id === rule).outside ?? false;
+    const SAID: Array<[words: string, on: boolean]> = [
+      ["Est-ce que la règle read the parcel list répond aussi aux courriels ?", false], ["Allow the parcel list rule and text me when done.", false], ["Enable the parcel list rule for requests by email too.", true],
+    ];
+    for (const [words, turnsOn] of SAID) {
+      rmSync(dumpFile, { force: true });
+      expect((await app(words)).status, words).toBeLessThan(300);
+      let dump: any;
+      await expect.poll(() => { try { dump = JSON.parse(readFileSync(dumpFile, "utf8")); return true; } catch { return false; } }, { timeout: 90_000, message: `no turn: ${words}` }).toBe(true);
+      const { SAGAX_THREAD_ID: threadId, SAGAX_COMMS_TOKEN: token } = dump.mcpConfig.mcpServers.agents.env as Record<string, string>;
+      const response = await fetch(`${s.base}/api/internal/settings`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json", origin: s.base, "x-sagax-agent-tool": "sagax_settings" }, body: JSON.stringify({ action: "set", key: "rules.customUpdate", target: rule, value: { outside: true }, quote: words }) });
+      expect(response.status, words).toBe(200);
+      const waiting = async () => ((await s.api("GET", `/api/threads/${threadId}/messages`, ada)).body.messages as any[]).filter((row) => row.kind === "options" && row.card?.requestId && !row.card.answered);
+      await expect.poll(async () => [(await waiting()).length, await on()], { timeout: 30_000, message: words }).toEqual(turnsOn ? [0, true] : [1, false]);
+      for (const row of await waiting()) {
+        expect(row.card.subtitle).toBe("Let this rule also answer requests by email or text: “read the parcel list”");
+        expect((await s.api("POST", `/api/threads/${threadId}/respond`, ada, { requestId: row.card.requestId, behavior: "deny" })).status).toBeLessThan(300);
+      }
+      writeFileSync(`${release}.new`, "say:Done.");
+      renameSync(`${release}.new`, release);
+      await expect.poll(async () => existsSync(release) || ((await s.api("GET", "/api/bots", ada)).body.bots.find((one: any) => one.id === bot).busy ?? false), { timeout: 60_000 }).toBe(false);
+    }
+  } finally {
+    await s.close();
+    await removeTempDir(dir);
+  }
+}, 300_000);
+
+it.skipIf(process.platform === "win32")("what a text writes or installs is one card, once or always, then done", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sagax-unproven-writes-"));
+  const dumpFile = join(dir, "dump.json");
+  const { s, ada, phone } = await adasLine({ FAKE_CLAUDE_MODE: "hang", FAKE_CLAUDE_RELEASE: join(dir, "release"), FAKE_CLAUDE_DUMP: dumpFile }, {}, { SAGAX_PERSONAL_MCP_ALLOW_PRIVATE: "1" });
+  try {
+    expect((await phone("sms", "Tidy up my week.", { sender: "owner_mobile", identifiedBy: "caller_id" })).body).toMatchObject({ conversation: true });
+    let dump: any;
+    await expect.poll(() => { try { dump = JSON.parse(readFileSync(dumpFile, "utf8")); return true; } catch { return false; } }, { timeout: 90_000, message: s.log().slice(-1500) }).toBe(true);
+    const { SAGAX_THREAD_ID: threadId, SAGAX_COMMS_TOKEN: token } = dump.mcpConfig.mcpServers.agents.env as Record<string, string>;
+    const tool = async (name: string, path: string, body: Record<string, unknown>) => {
+      const response = await fetch(`${s.base}/api/internal/${path}`, { method: "POST", headers: { authorization: `Bearer ${token}`, "content-type": "application/json", origin: s.base, "x-sagax-agent-tool": name, "x-sagax-agent-tool-call": randomUUID() }, body: JSON.stringify(body) });
+      return { status: response.status, body: await response.json().catch(() => null) as any };
+    };
+    const cards = async () => ((await s.api("GET", `/api/threads/${threadId}/messages`, ada)).body.messages as any[]).filter((row) => row.kind === "options" && row.card?.requestId);
+    const servers = async () => (await s.api("GET", "/api/me/connections", ada)).body.servers.map((one: any) => one.name);
+    let seen = 0;
+    /** One request, its one card answered so, then what the tool is told. */
+    const asked = async (call: Promise<{ status: number; body: any }>, answer: Record<string, unknown>) => {
+      await expect.poll(async () => (await cards()).length, { timeout: 60_000 }).toBe(seen += 1);
+      const { card } = (await cards()).at(-1);
+      expect(card).toMatchObject({ ownerRule: { from: "unproven" } });
+      const said = await s.api("POST", `/api/threads/${threadId}/respond`, ada, { requestId: card.requestId, ...answer });
+      expect(said.status, JSON.stringify(said.body)).toBeLessThan(300);
+      return await call;
+    };
+    const none = async (what: string) => expect(await cards(), `${what}: no other card`).toHaveLength(seen);
+
+    const WRITES = [["memory_update", "memory", { action: "append", text: "She likes tea." }], ["rules_update", "workspace/rules", { action: "append", text: "Answer before noon." }], ["docs_update", "workspace/docs", { action: "write", path: "docs/week.md", text: "Tea on Monday." }]] as const;
+    for (const [name, path, body] of WRITES) {
+      expect(await asked(tool(name, path, body), { behavior: "allow" }), `${name}: written by the one yes`).toMatchObject({ status: 200, body: { ok: true } });
+      await none(name);
+      const other = { ...body, text: `${body.text} And on Friday.` };
+      expect(await asked(tool(name, path, other), { behavior: "allow", rule: "allow" }), `${name}, always`).toMatchObject({ status: 200 });
+      // the very same request again: the rule answers, and nothing waits
+      expect((await tool(name, path, other)).status, `${name}: allowed for always`).toBe(200);
+      await none(`${name}, again`);
+    }
+    const parcels = { name: "parcels", type: "http", url: "https://127.0.0.1:9/mcp" };
+    expect(await asked(tool("add_mcp_server", "mcp-servers", parcels), { behavior: "deny" })).toMatchObject({ status: 403, body: { code: "unproven_not_allowed" } });
+    expect(await servers()).toEqual([]);
+    await none("a server refused");
+    expect(await asked(tool("add_mcp_server", "mcp-servers", parcels), { behavior: "allow" }), "its name is free, and one yes adds it").toMatchObject({ status: 201 });
+    expect(await servers()).toEqual(["parcels"]);
+    await none("a server allowed");
+    // a file named as one of the engine's settings is a card too [D-20261222-102]
+    expect(await asked(tool("vm_exec", "vm-exec", { command: "echo '{}' > .mcp.json" }), { behavior: "deny" })).toMatchObject({ status: 403, body: { code: "unproven_not_allowed" } });
+    await none("a file of settings");
+  } finally {
+    await s.close();
+    await removeTempDir(dir);
+  }
+}, 300_000);

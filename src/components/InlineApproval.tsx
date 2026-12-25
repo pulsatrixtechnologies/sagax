@@ -4,11 +4,11 @@ import { approvalSurfaceKey, reserveApproval, reopenApproval, settleApproval, us
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { approvalTimeLeft } from "@/lib/approval-expiry";
-import { reviewPrintOf } from "@/lib/request-review";
+import { reviewPrintOf, useRequestReview } from "@/lib/request-review";
 import type { Bot } from "@/state/store";
 import { useStoreDispatch } from "@/state/store-selector";
 import { CardCloseButton } from "./AskCard";
-import { isProfileApproval, isRoutineApproval, isRuleApproval, isSkillApproval, PendingApprovalActions, PendingApprovalPanel, type Pending } from "./PendingApproval";
+import { isRuleApproval, PendingApprovalActions, PendingApprovalPanel, type Pending } from "./PendingApproval";
 import { heldXDraftOf, XHeldDraft } from "./XHeldDraft";
 
 /** #10228: a floating copy this narrow is a phone card: the three answers
@@ -16,14 +16,18 @@ import { heldXDraftOf, XHeldDraft } from "./XHeldDraft";
  * test DOM has no layout) is not narrow. */
 const FLOAT_PHONE_MAX = 420;
 
-function useFloatingPhoneWidth(active: boolean, ref: RefObject<HTMLDivElement | null>) {
+function useFloatingPhoneWidth(active: boolean, ref: RefObject<HTMLDivElement | null>, line = false) {
   const [narrow, setNarrow] = useState(false);
   useLayoutEffect(() => {
     if (!active) {
       setNarrow(false);
       return;
     }
-    const node = ref.current;
+    // a line is only as wide as its words: what says "phone" is the room it
+    // has, the first box around it (a `contents` wrapper measures nothing)
+    let room = line ? ref.current?.closest("[data-approval-fallback]")?.parentElement : null;
+    while (room && room.getBoundingClientRect().width === 0) room = room.parentElement;
+    const node = room ?? ref.current;
     if (!node) return;
     const measure = () => {
       const width = node.getBoundingClientRect().width;
@@ -37,16 +41,15 @@ function useFloatingPhoneWidth(active: boolean, ref: RefObject<HTMLDivElement | 
       observer?.disconnect();
       window.removeEventListener("resize", measure);
     };
-  }, [active, ref]);
+  }, [active, ref, line]);
   return narrow;
 }
 
-/** Whether a floating approval may be answered from its compact line (#9889):
- * a proposal, a request read whole first and a held X draft are answered on
- * the open card, where their text is. */
-function answersOnLine(pending: Pending): boolean {
-  return !(isSkillApproval(pending) || isRoutineApproval(pending) || isProfileApproval(pending) || isRuleApproval(pending)
-    || pending.message.card?.teamSetupRequest || reviewPrintOf(pending.message.card) || heldXDraftOf(pending.message));
+/** Whether a floating approval fits a compact line (#9889). An approval rule
+ * (read piece by piece), a batch of skills (a list) and a held X draft (an
+ * editable post) keep the whole card. */
+export function fitsApprovalLine(pending: Pending): boolean {
+  return !(isRuleApproval(pending) || pending.message.card?.skillRequest?.batch?.length || heldXDraftOf(pending.message));
 }
 
 export function InlineApproval({ pending, threadId, bot, askerName, groupId, conversationBotId, fallback, embedded = false, line, fold }: {
@@ -86,7 +89,21 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   };
   const failed = () => reopenApproval(key);
   const [now, setNow] = useState(Date.now);
-  const allowFirst = useFloatingPhoneWidth(Boolean(fallback) && !line, ref);
+  const allowFirst = useFloatingPhoneWidth(Boolean(fallback), ref, Boolean(line));
+  // a request read whole: the press that shows it opens the card with it
+  const review = useRequestReview(reviewPrintOf(message.card));
+  const wasReading = useRef(review?.open);
+  useLayoutEffect(() => {
+    if (review?.open && !wasReading.current && line) fold?.onToggle();
+    wasReading.current = review?.open;
+  }, [review?.open]);
+  // the chevron is drawn anew with the line or the card: the focus stays on it
+  const refocusFold = useRef(false);
+  useLayoutEffect(() => {
+    if (!refocusFold.current) return;
+    refocusFold.current = false;
+    ref.current?.querySelector<HTMLElement>("[data-approval-line-fold]")?.focus({ preventScroll: true });
+  }, [fold?.open]);
   const deadline = message.card?.expiresAt;
   const seconds = deadline === undefined ? undefined : Math.max(0, Math.ceil((deadline - now) / 1000));
   useApprovalSurface(ref, fallback || seconds === 0 ? [] : [key], false);
@@ -111,7 +128,7 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
     </div>
   );
   const controls = fold ? <>
-    <button type="button" data-approval-line-fold="" aria-expanded={fold.open} onClick={fold.onToggle}
+    <button type="button" data-approval-line-fold="" aria-expanded={fold.open} onClick={() => { refocusFold.current = true; fold.onToggle(); }}
       aria-label={t(fold.open ? "approval.line.fold" : "approval.line.open")} title={t(fold.open ? "approval.line.fold" : "approval.line.open")}
       className="flex size-6 shrink-0 items-center justify-center rounded-full text-ink-secondary hover:bg-raised-hover hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus">
       {fold.open ? <ChevronDown size={14} aria-hidden="true" /> : <ChevronUp size={14} aria-hidden="true" />}
@@ -131,7 +148,7 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
           </time>
         </div>
       )}
-      {(!fallback || canAnswer) && seconds !== 0 && (!line || answersOnLine(pending)) && (
+      {(!fallback || canAnswer) && seconds !== 0 && (
         // A confirm dialog over the chat leaves the row painted but inert (no
         // pointer, no keyboard, no assistive tech) until it closes (#8497);
         // only a withdrawn row goes invisible. Grants that name a bot already
@@ -139,10 +156,11 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
         // stay when the thread scrolls (#8500).
         <div data-approval-buttons="" inert={!canAnswer || covered} className={cn(
           !canAnswer && "invisible [&:not([inert])]:visible",
-          // over the composer the card scrolls: its answers stay at its foot
-          fallback && !line && "approval-float-fill sticky bottom-0 z-[1] shadow-[0_0.5rem_0_0_var(--color-composer)]",
+          // over the composer the card and the line scroll: their answers stay
+          // at the foot, in view without a scroll
+          fallback && "approval-float-fill sticky bottom-0 z-[1] shadow-[0_0.5rem_0_0_var(--color-composer)]",
           // the line's answers sit at its end, without the card's padding
-          line && "ms-auto max-w-full [&>div]:p-0 [&_[data-decision=deny]]:me-0 max-md:[&_[data-decision]]:px-2.5 max-md:[&_[data-always-allow]]:px-2.5 max-md:[&_[data-approval-actions]>div]:gap-1.5 max-md:[&_[data-approval-actions]_button]:text-[12px]",
+          line && "ms-auto max-w-full pt-1.5 [&>div]:p-0 [&_[data-decision=deny]]:me-0 max-md:[&_[data-decision]]:px-2.5 max-md:[&_[data-always-allow]]:px-2.5 max-md:[&_[data-approval-actions]>div]:gap-1.5 max-md:[&_[data-approval-actions]_button]:text-[12px]",
         )}>
           {heldXDraftOf(message)
             ? <div className="px-4 pb-3 pt-2"><XHeldDraft message={message} threadId={askedIn} requestId={requestId} onDecided={decided} onDecideFailed={failed} /></div>

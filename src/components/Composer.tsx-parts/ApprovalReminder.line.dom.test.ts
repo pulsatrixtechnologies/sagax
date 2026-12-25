@@ -47,15 +47,24 @@ const message = {
 } as unknown as Message;
 const pending: Pending = pendingApprovals([message])[0]!;
 const key = approvalSurfaceKey(message, "report-thread");
-const pinned = {
-  approvalItems: [{ key, at: 1, item: { id: "request", threadId: "report-thread", botId: bot.id }, kind: "approval", pending }],
-} as unknown as PinnedWaiting;
+const PRINT = "print-of-the-request";
+/** The request on screen: a test sets its card over the default one. */
+let shown: Pending = pending;
+/** false: the request comes from another thread, with no card in this one. */
+let inTranscript = true;
+let parallelTitle: string | undefined;
+const ask = (card: Record<string, unknown>) => {
+  shown = pendingApprovals([{ ...message, card: { ...message.card, ownerRule: undefined, ...card } } as Message])[0]!;
+};
+const pinnedNow = () => ({
+  approvalItems: [{ key, at: 1, item: { id: "request", threadId: "report-thread", botId: bot.id }, kind: "approval", pending: { ...shown, ...(parallelTitle ? { parallelTitle, threadId: "report-thread" } : {}) } }],
+}) as unknown as PinnedWaiting;
 
 function Harness() {
   return createElement("div", { "data-approval-column": "" },
-    createElement(InlineApproval, { pending, threadId: "report-thread", bot }),
+    inTranscript && createElement(InlineApproval, { pending: shown, threadId: "report-thread", bot }),
     createElement(ApprovalReminder, {
-      pinned, threadId: "report-thread", storeBots: [bot] as unknown as Bot[], nameFor: () => bot.name, onCancelTurn: () => {},
+      pinned: pinnedNow(), threadId: "report-thread", storeBots: [bot] as unknown as Bot[], nameFor: () => bot.name, onCancelTurn: () => {},
     }),
   );
 }
@@ -70,8 +79,13 @@ async function mount() {
 }
 const click = (node: Element | null | undefined) => act(async () => { (node as HTMLElement).click(); });
 
+let room = 800;
 beforeEach(() => {
   reopenApproval(key);
+  shown = pending;
+  inTranscript = true;
+  parallelTitle = undefined;
+  room = 800;
   setLocale("en");
   interfaceLayoutChoice.set("grok");
   approvalLine.set("on");
@@ -85,6 +99,9 @@ beforeEach(() => {
   vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
     if (this.closest("[data-inline-approval]") && !this.closest("[data-approval-fallback]")) return new DOMRect(0, -500, 200, 80);
     if (this.closest("[data-approval-fallback]") || this.matches("[data-approval-fallback]")) return new DOMRect(16, 180, 560, 90);
+    // the reminder's own wrapper is `contents`: it measures nothing
+    if (this.querySelector(":scope > [data-approval-fallback]")) return new DOMRect();
+    if (this.matches("[data-approval-column]")) return new DOMRect(0, 0, room, 600);
     return original.call(this);
   });
   Object.defineProperty(document, "elementsFromPoint", { configurable: true, value: () => [] });
@@ -135,14 +152,177 @@ describe("the floating approval in the grok layout", () => {
     expect(scroll).toHaveBeenCalled();
   });
 
-  it("is placed or hidden by Customize", async () => {
+  it("is placed by Customize", async () => {
     positions.approvalLine.set("end");
     await mount();
     expect(floating()!.className).toContain("ms-auto");
-    await act(async () => { approvalLine.set("off"); });
-    expect(floating()).toBeNull();
-    // the conversation keeps its own card, with its answers
-    expect(inThread()!.querySelector("[data-decision=allow]")).not.toBeNull();
+  });
+
+  it.each([["with its card in the conversation", true], ["asked from another thread", false]])("hidden, gives its place to the whole card: %s", async (_name, here) => {
+    inTranscript = here;
+    approvalLine.set("off");
+    await mount();
+    const card = floating()!;
+    expect(card.hasAttribute("data-approval-line")).toBe(false);
+    expect(card.querySelector("[data-approval-line-head]")).toBeNull();
+    expect(card.querySelector("[data-approval-line-fold]")).toBeNull();
+    await click(card.querySelector("[data-decision=allow]"));
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "decideRequest", behavior: "allow" }));
+  });
+
+  it("shows what runs, why it is held, the parallel task and each value with its name", async () => {
+    ask({ tool: "Bash", subtitle: "rm -rf build", toolInput: undefined, held: "Waits because of your rule." });
+    parallelTitle = "Nightly cleanup";
+    await mount();
+    const line = () => floating()!.querySelector("[data-approval-line-head]")!;
+    expect(line().querySelector("[data-approval-command]")?.textContent).toBe("rm -rf build");
+    expect(line().querySelector("[data-approval-held]")?.textContent).toBe("Waits because of your rule.");
+    expect(line().querySelector("[data-approval-parallel]")?.textContent).toContain("Nightly cleanup");
+  });
+
+  it("never joins values without their names", async () => {
+    ask({ tool: "mcp__repo__cleanup", subtitle: "Clean up the repository", toolInput: '{"force":true,"recursive":true,"dry_run":false,"limit":500}' });
+    await mount();
+    const facts = [...floating()!.querySelectorAll("[data-approval-fact]")].map((fact) => fact.textContent!.replace(/\s+/g, " ").trim());
+    expect(facts).toEqual(["Force: true", "Recursive: true", "Dry run: false", "Limit: 500"]);
+  });
+
+  const buttons = () => floating()!.querySelector<HTMLElement>("[data-approval-buttons]")!;
+  const content = () => floating()!.querySelector<HTMLElement>("[data-approval-line-content]")!;
+
+  it("bounds a long content with its line breaks, the answers at the foot and the whole of it behind the chevron", async () => {
+    const body = Array.from({ length: 40 }, (_, index) => `Paragraph ${index + 1} of the message.`).join("\n");
+    ask({ tool: "mcp__mail__send_email", subtitle: "Send an email", toolInput: JSON.stringify({ to: "client@example.test", subject: "Report", body }) });
+    await mount();
+    const value = [...content().querySelectorAll<HTMLElement>("[data-approval-fact]")].find((fact) => fact.textContent!.includes("Paragraph 40"))!;
+    expect(value.textContent).toContain(body);
+    expect(value.className).toContain("whitespace-pre-wrap");
+    // its own bounded scroll: the answers are not inside it, and stick under it
+    expect(content().className).toMatch(/max-h-\[[^\]]+\].*overflow-y-auto/);
+    expect(content().contains(buttons())).toBe(false);
+    expect(buttons().className).toContain("sticky bottom-0");
+    await click(floating()!.querySelector("[data-approval-line-fold]"));
+    expect(floating()!.hasAttribute("data-approval-line")).toBe(false);
+    expect(floating()!.textContent).toContain(body);
+  });
+
+  it("fades the last line while more of the content waits below", async () => {
+    const tall = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(400);
+    vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(120);
+    ask({ tool: "mcp__files__write_file", subtitle: "Write the report", toolInput: JSON.stringify({ content: "one\ntwo" }) });
+    await mount();
+    expect(content().getAttribute("data-more")).toBe("below");
+    tall.mockReturnValue(120);
+    act(() => { content().dispatchEvent(new Event("scroll")); });
+    expect(content().hasAttribute("data-more")).toBe(false);
+  });
+
+  it("says an automatic review runs", async () => {
+    ask({ tool: "Bash", subtitle: "npm test", toolInput: undefined, reviewing: true });
+    await mount();
+    expect(floating()!.querySelector("[data-approval-line-head] [data-auto-review]")?.textContent).toBe(t("customRules.notice.reviewing"));
+  });
+
+  it("names the tool on the line and opens the server and arguments at one press, as the card does", async () => {
+    ask({ tool: "mcp__files__write_file", subtitle: "Write the report", toolInput: '{"file_path":"/work/reports/week.md"}' });
+    await mount();
+    expect(floating()!.querySelector("[data-approval-line-tool]")?.textContent?.trim()).toBe("Tool: write_file");
+    const details = () => floating()!.querySelector("[data-technical-details]")!;
+    expect(details().getAttribute("data-technical-details")).toBe("closed");
+    await click(details().querySelector("button"));
+    expect(details().textContent).toContain("files");
+    expect(details().querySelector("pre")?.textContent).toContain("/work/reports/week.md");
+    expect(floating()!.hasAttribute("data-approval-line")).toBe(true);
+  });
+
+  const link = (id: number) => `[#${id}](sagax://record/nimbus_desk/ticket/${id})`;
+
+  it.each([
+    ["the command", { tool: "Bash", subtitle: `close ${link(48151)}`, toolInput: undefined }, "[data-approval-command] + [data-card-record-refs]"],
+    ["an argument", { tool: "mcp__desk__add_note", subtitle: "Add a note", toolInput: JSON.stringify({ ticket: link(48151) }) }, "[data-approval-fact] [data-card-record-refs]"],
+    ["the summary", { tool: "mcp__desk__add_note", subtitle: `Add a note to ${link(48151)}`, toolInput: '{"note":"Done"}' }, "[data-approval-summary] [data-card-record-refs]"],
+  ])("offers the record named in %s as a chip that opens it, not the card", async (_name, card, chips) => {
+    ask(card);
+    await mount();
+    const scroll = vi.fn();
+    for (const node of [inThread()!, ...inThread()!.querySelectorAll<HTMLElement>("*")]) node.scrollIntoView = scroll;
+    const chip = content().querySelector(chips)?.querySelector("[data-card-record] > *");
+    expect(chip?.textContent).toContain("#48151");
+    await click(chip);
+    expect(scroll).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalledWith(expect.objectContaining({ type: "decideRequest" }));
+  });
+
+  it("never writes a secret of a long value on the line", async () => {
+    const secret = `ghp_${"A1b2C3d4E5f6G7h8I9j0".repeat(2).slice(0, 36)}`;
+    ask({ tool: "mcp__files__write_file", subtitle: "Write the file", toolInput: JSON.stringify({ content: `first line\ntoken: ${secret}\n${"more text ".repeat(30)}` }) });
+    await mount();
+    expect(content().textContent).toContain("first line");
+    expect(floating()!.textContent).not.toContain(secret);
+  });
+
+  const skill = { tool: "stage_skill", subtitle: "Summarise the weekly tickets", skillRequest: { action: "create", preview: "# Weekly summary", sha256: "a".repeat(64), name: "weekly-summary", files: [{ path: "SKILL.md", content: "# Weekly summary" }], warnings: [] } };
+  const routine = { tool: "schedule_routine", subtitle: "Weekdays at 09:00", routineRequest: { version: 1, requestId: "request", botId: bot.id, threadId: "report-thread", createdAt: 1, operation: { action: "delete", routineId: "r", expectedUpdatedAt: 1 } } };
+  const profile = { tool: "update_profile", subtitle: "Change the title to Bookkeeper", profileRequest: { version: 1, requestId: "request", botId: bot.id, threadId: "report-thread", targetBotId: bot.id, targetName: bot.name, createdAt: 1, changes: { title: "Bookkeeper" } } };
+
+  it.each([["a learned skill", skill], ["a routine", routine], ["a profile change", profile]])("answers %s from the line, with what the card says", async (_name, card) => {
+    ask(card);
+    await mount();
+    const line = floating()!;
+    expect(line.hasAttribute("data-approval-line")).toBe(true);
+    expect(line.querySelector("[data-proposal-body]")?.textContent).toContain(card.subtitle);
+    await click(line.querySelector("[data-decision=allow]"));
+    expect(send).toHaveBeenCalledWith(expect.objectContaining({ type: "decideRequest", behavior: "allow" }));
+  });
+
+  it("opens a request to be read whole into its card, the request shown, at the first press", async () => {
+    ask({ ...routine, subtitle: "Action: Create routine\nName: Invoices\nSaved logins and keys: once confirmed.\n\nInstructions:\nFile it.", routineRequest: { ...routine.routineRequest, reviewFirst: true, shown: PRINT } });
+    await mount();
+    expect(floating()!.hasAttribute("data-approval-line")).toBe(true);
+    await click(floating()!.querySelector("[data-decision=review]"));
+    expect(floating()!.hasAttribute("data-approval-line")).toBe(false);
+    expect(floating()!.querySelector("[data-request-text]")?.textContent).toContain("Saved logins and keys");
+    expect(floating()!.querySelector("[data-approval-buttons]")).not.toBeNull();
+  });
+
+  it("keeps the whole card for an approval rule", async () => {
+    ask({ tool: "propose_rule", subtitle: "Add this rule", ruleRequest: { version: 1, requestId: "request", botId: bot.id, threadId: "report-thread", ownerId: "person", scopeBotId: bot.id, scopeBotName: bot.name, createdAt: 1, reason: "Three reads.", sentence: "read the reports", operation: { action: "add", when: "read the reports", behavior: "allow", botId: bot.id } } });
+    await mount();
+    expect(floating()!.hasAttribute("data-approval-line")).toBe(false);
+    expect(floating()!.querySelector("[data-approval-line-fold]")).toBeNull();
+    expect(floating()!.querySelector("[data-decision=allow]")).not.toBeNull();
+  });
+
+  it.each([
+    ["a held X draft", { tool: "mcp__x__create_post", subtitle: "Post to X", toolInput: '{"text":"Our new release is out today."}' }],
+    ["a batch of skills", { ...skill, skillRequest: { ...skill.skillRequest, batch: [{ name: "weekly-summary", action: "create" }, { name: "triage", action: "create" }] } }],
+  ])("keeps the whole card for %s", async (_name, card) => {
+    ask(card);
+    await mount();
+    expect(floating()!.hasAttribute("data-approval-line")).toBe(false);
+    expect(floating()!.querySelector("[data-approval-line-fold]")).toBeNull();
+    expect(floating()!.querySelector("[data-approval-buttons] button")).not.toBeNull();
+  });
+
+  it("keeps the focus on the chevron when it opens and folds", async () => {
+    await mount();
+    const fold = () => floating()!.querySelector<HTMLElement>("[data-approval-line-fold]")!;
+    fold().focus();
+    await click(fold());
+    expect(document.activeElement).toBe(fold());
+    await click(fold());
+    expect(document.activeElement).toBe(fold());
+  });
+
+  it("puts Allow once first when it has a phone's room", async () => {
+    room = 360;
+    await mount();
+    expect(floating()!.querySelector("[data-allow-first]")).not.toBeNull();
+  });
+
+  it("keeps its answers in a row when there is room", async () => {
+    await mount();
+    expect(floating()!.querySelector("[data-allow-first]")).toBeNull();
   });
 
   it("keeps the whole card in the other layouts", async () => {

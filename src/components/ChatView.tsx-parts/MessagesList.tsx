@@ -165,6 +165,7 @@ export const MessagesList = memo(function MessagesList({
       selfBotId: botId,
       self: { id: botId, name: botName, color: selfColor },
       lookup: transcript,
+      applicationsInline: !showThreads,
     });
     const listed: ListedItem[] = [];
     const toolCard = showToolCalls && !appleMobileWeb ? recentToolSteps(transcript, liveTurns) : undefined;

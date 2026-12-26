@@ -179,6 +179,12 @@ export function waitingItemOf(row: InboxApproval, now: number): WaitingItem | nu
   };
 }
 
+/** What a bot parked on a sign-in or key card waits on, as its turn words it
+ * (#9864: the inbox reads the same words off a teammate's question). */
+export function handedWaits(message: { secret?: { label: string }; signIn?: { site: string } }): string {
+  return message.secret ? `provide ${message.secret.label}` : `sign in to ${message.signIn?.site}`;
+}
+
 /** Every item waiting on the viewer with the Today row it was read from,
  * oldest first. */
 export function waitingEntriesFrom(rows: readonly InboxApproval[], now: number): Array<{ item: WaitingItem; row: InboxApproval }> {

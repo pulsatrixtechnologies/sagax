@@ -9,6 +9,7 @@
 // listed twice. Pure: the host's checks come as deps.
 import { inboxKey, type InboxApproval } from "../../shared/approvals-inbox.ts";
 import { signInWaits } from "../../shared/sign-in-request.ts";
+import { handedWaits } from "../../shared/waiting-items.ts";
 import type { WireMessage } from "../../shared/wire.ts";
 import { copiesRunRequest } from "../routines/routine-notices.ts";
 
@@ -36,11 +37,6 @@ export interface HandedDeps {
   project(threadId: string, message: HandedMessage): unknown;
 }
 
-/** What the bot waits on, as its parked turn words it. */
-export function handedWaits(message: Pick<HandedMessage, "secret" | "signIn">): string {
-  return message.secret ? `provide ${message.secret.label}` : `sign in to ${message.signIn?.site}`;
-}
-
 function open({ signIn, secret }: HandedMessage): boolean {
   if (signIn) return signInWaits(signIn) && !signIn.stopped;
   return Boolean(secret && !secret.provided && !secret.dismissed && !secret.superseded && !secret.stopped);
@@ -49,7 +45,8 @@ function open({ signIn, secret }: HandedMessage): boolean {
 /** The one person a card was handed to. */
 function recipient(deps: HandedDeps, bot: HandedBot, threadId: string, before: readonly HandedMessage[], card: HandedMessage): string {
   if (deps.confidential(threadId)) return deps.ownerId(bot, threadId);
-  const saved = card.secret?.product?.for || card.secret?.savedFor;
+  // whose vault answers a saved-login card, or who a saved key is for
+  const saved = card.secret?.vault?.principalId || card.secret?.product?.for || card.secret?.savedFor;
   if (saved) return saved;
   // a bot's line, a routine or a webhook names nobody
   const asker = before.findLast((line) => line.role === "user" && !line.peerAsk && line.sender?.id)?.sender?.id;

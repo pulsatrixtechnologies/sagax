@@ -81,6 +81,12 @@ describe("work handed to a person", () => {
     expect(handedRows(deps([asked("ada"), card], {}, "ada"), [])).toEqual([]);
   });
 
+  it("follows the person whose vault answers a saved-login request", () => {
+    const card = key({ target: "vaultLogin", vault: { domain: "example.com", principalId: "grace" } });
+    expect(handedRows(deps([asked("ada"), card], {}, "grace"), [])).toHaveLength(1);
+    expect(handedRows(deps([asked("ada"), card], {}, "ada"), [])).toEqual([]);
+  });
+
   it("keeps a confidential conversation to its owner and marks it", () => {
     const over = { confidential: () => true, place: () => ({ threadTitle: "Payroll" }) };
     expect(handedRows(deps([asked("grace"), signIn()], over, "grace"), [])).toEqual([]);

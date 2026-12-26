@@ -3,6 +3,7 @@
 import { describeApproval } from "../../shared/approval-describe.ts";
 import { inboxKey } from "../../shared/approvals-inbox.ts";
 import { handedRows, type HandedDeps } from "../approvals/handed-rows.ts";
+import { openHandedCardRows } from "../messages/message-db.ts";
 import { adminViewCard } from "../approvals/admin-approval-views.ts";
 import { todayRows, type TodayDeps } from "../approvals/today-rows.ts";
 import { isSurfaceBot } from "../temporary-agents.ts";
@@ -54,7 +55,7 @@ function handedDepsFor(host: Host, auth: RequestAuth, viewer: InboxViewer): Hand
       : host.store.taskByThread(botId, threadId);
   };
   return {
-    rows: () => host.openHandedCardRows(),
+    rows: () => openHandedCardRows(),
     bot: (threadId, message) => {
       const bot = host.botForApproval(threadId, message);
       if (!bot || isSurfaceBot(bot)) return undefined;

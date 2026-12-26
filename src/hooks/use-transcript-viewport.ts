@@ -90,6 +90,8 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
    * changes) is not read as the reader scrolling up. */
   const previousScrollHeight = useRef(0);
   const touchY = useRef(0);
+  /** True from a search jump until the reader scrolls or follow is armed. */
+  const landingRef = useRef(false);
 
   // Windowed transcript: only a tail of the thread mounts (screenshots make
   // full threads DOM-heavy). The boundary is per owner+thread; a render-phase
@@ -145,6 +147,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
   smoothFollowRef.current = smoothBottomFollow(liveText, prefersReducedMotion());
   const setBottomFollow = useCallback((next: boolean) => {
     if (!next && scrollRef.current) haltBottomChase(scrollRef.current);
+    if (next) landingRef.current = false;
     followRef.current = next;
     setFollow(next);
   }, []);
@@ -175,6 +178,8 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
     appliedFocus.current = focus.nonce;
     const range = focusWindowRange(messages.length, targetIndex);
     setBottomFollow(false);
+    landingRef.current = true;
+    previousScrollHeight.current = scrollRef.current?.scrollHeight ?? 0;
     setTranscriptWindow({ key: transcriptKey, start: range.start, end: range.end });
   }, [threadId, messages, setBottomFollow, focusMessage, transcriptKey]);
   // A waiting card can arrive after the first page. Start the DOM retry
@@ -369,6 +374,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
     previousScrollTop,
     previousScrollHeight,
     touchY,
+    landingRef,
     setBottomFollow,
     canScrollUp,
     atEnd,

@@ -18138,7 +18138,7 @@
   "approval.fact.pageId": "Identifiant de la page",
   "approval.fact.intervalSeconds": "Intervalle en secondes",
   "approval.tool.createPage": "créer une page qui se rafraîchit toute seule",
-  "approval.confined.pageCreate": "Pendant le traitement d'un courriel ou d'un message téléphonique, {name} demande de créer une page qui se rafraîchit toute seule : « {text} »",
+  "approval.confined.pageCreate": "Pendant le traitement d'un courriel ou d'un message téléphonique reçu, {name} demande de créer une page qui se rafraîchit toute seule : « {text} »",
   "approval.confined.every": "toutes les {duration}",
   "approval.confined.readMessage": "Lire le message au complet",
   "approval.confined.minute": "chaque minute",

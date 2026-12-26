@@ -27,13 +27,16 @@ function sourceLabel(value: unknown): string {
   return settings ? `${label} (${settings})` : label;
 }
 
-// On an edit only changed fields travel in toolInput. The masked quote also
-// carries the effective source and interval, unless the server shortened it.
-function refresh(input: Record<string, unknown>, subtitle: string): string {
+// Older cards carried only the changes. If their quote was capped, keep
+// the original sentence instead of replacing the source with an interval.
+function refresh(input: Record<string, unknown>, subtitle: string) {
   const title = String(input.title ?? "");
-  const tail = subtitle.slice(subtitle.indexOf(`${title}: `) + title.length + 2);
+  const prefix = `${title}: `;
+  const offset = input.source && input.interval_seconds != null ? -1 : subtitle.indexOf(prefix);
+  const tail = offset < 0 ? "" : subtitle.slice(offset + prefix.length);
   const quoted = tail.match(/^(\{.*\})(?: · (\d+) s)?[\s»”"]*$/s);
   const source = sourceLabel(input.source ?? parseArgs(quoted?.[1]));
+  if (!source && subtitle) return undefined;
   const seconds = Number(input.interval_seconds ?? quoted?.[2]);
   const duration = seconds > 0 ? formatNumber(seconds % 60 ? seconds : seconds / 60, {
     style: "unit", unit: seconds % 60 ? "second" : "minute", unitDisplay: "long",
@@ -50,12 +53,16 @@ export function confinedWords(card: OptionCardData, botName?: string) {
   if (!input) return;
   const name = botName?.trim() || t("approval.someone");
   if (kind === "person-message" && typeof input.user === "string" && typeof input.text === "string") {
-    return { summary: t("approval.confined.personMessage", { name, text: named(input.user, input.text) }) };
+    const text = named(input.user, input.text);
+    const summary = t("approval.confined.personMessage", { name, text });
+    const start = summary.lastIndexOf(text);
+    return { summary, messageStart: start < 0 ? undefined : start + text.length - input.text.length };
   }
   if (kind !== "page-source") return;
+  const text = refresh(input, card.subtitle ?? "");
   const create = !("page_id" in input);
   return {
     action: create ? t("approval.tool.createPage") : undefined,
-    summary: t(create ? "approval.confined.pageCreate" : "approval.confined.pageSource", { name, text: refresh(input, card.subtitle ?? "") }),
+    summary: text === undefined ? card.subtitle : t(create ? "approval.confined.pageCreate" : "approval.confined.pageSource", { name, text }),
   };
 }

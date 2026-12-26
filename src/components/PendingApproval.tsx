@@ -28,6 +28,7 @@ import {
   toolLabel,
 } from "./approval-card-display";
 import { ApprovalFacts, approvalFacts } from "./ApprovalFacts";
+import { ExpandableText } from "./ExpandableText";
 import { ApprovalHeading, ApprovalLineHead, TechnicalDetails } from "./ApprovalParts";
 import { describeApproval, isTechnicalText } from "@/lib/approval-describe";
 import { reviewedSkillSha256 } from "../../shared/skill-request";
@@ -376,7 +377,10 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
       <ApprovalHeading
         title={<span aria-live="polite"><CardRecordText text={title} /></span>}
         summary={summary}
-        expandableMessage={inline && card?.confinedRequest?.kind === "person-message"}
+        summaryContent={inline && summary && view?.messageStart !== undefined ? <>
+          {summary.slice(0, view.messageStart)}
+          <ExpandableText key={summary} text={summary.slice(view.messageStart)} moreLabel={t("approval.confined.readMessage")} />
+        </> : undefined}
         risk={view?.risk}
         context={commandLine || whoLine || pending.parallelTitle ? (
           <div className="mt-0.5 flex min-w-0 flex-col text-[12px] leading-5 text-ink-tertiary">

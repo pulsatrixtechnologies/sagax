@@ -1,91 +1,46 @@
-# Approval cards in French
+# Confined approval cards
 
-Headless Chrome, using the floating approval gallery with fictional requests. The left column shows the original cards and the right column shows the same requests after the wording changes.
+Headless Chrome with fictional requests in the inline approval gallery. Each pair shows the same request on main and on this branch. Widths refer to the viewport. The card keeps its normal maximum width on a wide screen.
 
-## Message to a person
+The gallery covered Sagax, Grok Bot, Claude and Dots in both themes, in English and French, at 390 and 1440 px. These examples show the reported cases. The Grok Bot card is open after using its chevron.
 
-<table>
-<tr><th>Before</th><th>After</th></tr>
-<tr>
-<td><img src="message-390-light-before.png" alt="Message to a person, 390 px, light, before"><br>390 px, light, before</td>
-<td><img src="message-390-light-after.png" alt="Message to a person, 390 px, light, after"><br>390 px, light, after</td>
-</tr>
-<tr>
-<td><img src="message-390-dark-before.png" alt="Message to a person, 390 px, dark, before"><br>390 px, dark, before</td>
-<td><img src="message-390-dark-after.png" alt="Message to a person, 390 px, dark, after"><br>390 px, dark, after</td>
-</tr>
-<tr>
-<td><img src="message-1440-light-before.png" alt="Message to a person, 1440 px, light, before"><br>1440 px, light, before</td>
-<td><img src="message-1440-light-after.png" alt="Message to a person, 1440 px, light, after"><br>1440 px, light, after</td>
-</tr>
-<tr>
-<td><img src="message-1440-dark-before.png" alt="Message to a person, 1440 px, dark, before"><br>1440 px, dark, before</td>
-<td><img src="message-1440-dark-after.png" alt="Message to a person, 1440 px, dark, after"><br>1440 px, dark, after</td>
-</tr>
-</table>
+## Interval-only edit
+
+The last argument ends with Zone 7. The summary includes it and the new interval of 90 seconds.
+
+| Main | Revised |
+| --- | --- |
+| ![edit dots en 390 dark before](edit-dots-en-390-dark-before.png) | ![edit dots en 390 dark after](edit-dots-en-390-dark-after.png) |
+| ![edit sagax fr 1440 dark before](edit-sagax-fr-1440-dark-before.png) | ![edit sagax fr 1440 dark after](edit-sagax-fr-1440-dark-after.png) |
+| ![edit sagax fr 390 light before](edit-sagax-fr-390-light-before.png) | ![edit sagax fr 390 light after](edit-sagax-fr-390-light-after.png) |
+
+## Short message
+
+The entire message fits without a read control.
+
+| Main | Revised |
+| --- | --- |
+| ![short sagax fr 1440 dark before](short-sagax-fr-1440-dark-before.png) | ![short sagax fr 1440 dark after](short-sagax-fr-1440-dark-after.png) |
+| ![short sagax fr 390 light before](short-sagax-fr-390-light-before.png) | ![short sagax fr 390 light after](short-sagax-fr-390-light-after.png) |
+
+## Long message
+
+The greeting and beginning of the delivery instructions stay visible. The text appears once above the request details.
+
+| Main | Revised |
+| --- | --- |
+| ![long grok en 1440 light before](long-grok-en-1440-light-before.png) | ![long grok en 1440 light after](long-grok-en-1440-light-after.png) |
+| ![long sagax fr 1440 dark before](long-sagax-fr-1440-dark-before.png) | ![long sagax fr 1440 dark after](long-sagax-fr-1440-dark-after.png) |
+| ![long sagax fr 390 light before](long-sagax-fr-390-light-before.png) | ![long sagax fr 390 light after](long-sagax-fr-390-light-after.png) |
+
+[Expanded message at 390 px](long-sagax-fr-390-light-expanded-after.png)
 
 ## New page
 
-<table>
-<tr><th>Before</th><th>After</th></tr>
-<tr>
-<td><img src="create-390-light-before.png" alt="New page, 390 px, light, before"><br>390 px, light, before</td>
-<td><img src="create-390-light-after.png" alt="New page, 390 px, light, after"><br>390 px, light, after</td>
-</tr>
-<tr>
-<td><img src="create-390-dark-before.png" alt="New page, 390 px, dark, before"><br>390 px, dark, before</td>
-<td><img src="create-390-dark-after.png" alt="New page, 390 px, dark, after"><br>390 px, dark, after</td>
-</tr>
-<tr>
-<td><img src="create-1440-light-before.png" alt="New page, 1440 px, light, before"><br>1440 px, light, before</td>
-<td><img src="create-1440-light-after.png" alt="New page, 1440 px, light, after"><br>1440 px, light, after</td>
-</tr>
-<tr>
-<td><img src="create-1440-dark-before.png" alt="New page, 1440 px, dark, before"><br>1440 px, dark, before</td>
-<td><img src="create-1440-dark-after.png" alt="New page, 1440 px, dark, after"><br>1440 px, dark, after</td>
-</tr>
-</table>
+The introduction mentions the received email or phone message.
 
-## Existing page
-
-<table>
-<tr><th>Before</th><th>After</th></tr>
-<tr>
-<td><img src="edit-390-light-before.png" alt="Existing page, 390 px, light, before"><br>390 px, light, before</td>
-<td><img src="edit-390-light-after.png" alt="Existing page, 390 px, light, after"><br>390 px, light, after</td>
-</tr>
-<tr>
-<td><img src="edit-390-dark-before.png" alt="Existing page, 390 px, dark, before"><br>390 px, dark, before</td>
-<td><img src="edit-390-dark-after.png" alt="Existing page, 390 px, dark, after"><br>390 px, dark, after</td>
-</tr>
-<tr>
-<td><img src="edit-1440-light-before.png" alt="Existing page, 1440 px, light, before"><br>1440 px, light, before</td>
-<td><img src="edit-1440-light-after.png" alt="Existing page, 1440 px, light, after"><br>1440 px, light, after</td>
-</tr>
-<tr>
-<td><img src="edit-1440-dark-before.png" alt="Existing page, 1440 px, dark, before"><br>1440 px, dark, before</td>
-<td><img src="edit-1440-dark-after.png" alt="Existing page, 1440 px, dark, after"><br>1440 px, dark, after</td>
-</tr>
-</table>
-
-## Page deletion
-
-<table>
-<tr><th>Before</th><th>After</th></tr>
-<tr>
-<td><img src="delete-390-light-before.png" alt="Page deletion, 390 px, light, before"><br>390 px, light, before</td>
-<td><img src="delete-390-light-after.png" alt="Page deletion, 390 px, light, after"><br>390 px, light, after</td>
-</tr>
-<tr>
-<td><img src="delete-390-dark-before.png" alt="Page deletion, 390 px, dark, before"><br>390 px, dark, before</td>
-<td><img src="delete-390-dark-after.png" alt="Page deletion, 390 px, dark, after"><br>390 px, dark, after</td>
-</tr>
-<tr>
-<td><img src="delete-1440-light-before.png" alt="Page deletion, 1440 px, light, before"><br>1440 px, light, before</td>
-<td><img src="delete-1440-light-after.png" alt="Page deletion, 1440 px, light, after"><br>1440 px, light, after</td>
-</tr>
-<tr>
-<td><img src="delete-1440-dark-before.png" alt="Page deletion, 1440 px, dark, before"><br>1440 px, dark, before</td>
-<td><img src="delete-1440-dark-after.png" alt="Page deletion, 1440 px, dark, after"><br>1440 px, dark, after</td>
-</tr>
-</table>
+| Main | Revised |
+| --- | --- |
+| ![create claude en 390 light before](create-claude-en-390-light-before.png) | ![create claude en 390 light after](create-claude-en-390-light-after.png) |
+| ![create sagax fr 1440 dark before](create-sagax-fr-1440-dark-before.png) | ![create sagax fr 1440 dark after](create-sagax-fr-1440-dark-after.png) |
+| ![create sagax fr 390 light before](create-sagax-fr-390-light-before.png) | ![create sagax fr 390 light after](create-sagax-fr-390-light-after.png) |

@@ -23,7 +23,7 @@ function freshStore(): ArtifactStore {
 
 type Sent = { status: number; body: any };
 
-function internal(store: ArtifactStore, opts: { owns?: boolean; botId?: string; chat?: boolean } = {}) {
+function internal(store: ArtifactStore, opts: { owns?: boolean; botId?: string; chat?: boolean; confinedWrites?: Parameters<typeof createArtifactInternalRoutes>[0]["confinedWrites"] } = {}) {
   const chatRows: Array<{ id: string; artifactCard?: { artifactId: string; title: string; rev: number }; text?: string }> = [];
   let next = 1;
   const chat = opts.chat === false
@@ -46,6 +46,7 @@ function internal(store: ArtifactStore, opts: { owns?: boolean; botId?: string; 
     artifacts: () => store,
     ownsThread: () => opts.owns ?? true,
     speaker: () => "p-1",
+    confinedWrites: opts.confinedWrites,
     ...(chat ? { chat } : {}),
   });
   return Object.assign(async (body: Record<string, unknown>, path = "/api/internal/artifacts") => {
@@ -88,6 +89,21 @@ function client(store: ArtifactStore, over: Partial<ArtifactRouteDeps> = {}) {
 }
 
 describe("POST /api/internal/artifacts (the bot's tools)", () => {
+  it("shows the full effective source for an interval edit without changing the held call", async () => {
+    const store = freshStore();
+    const source = { kind: "command", command: "echo " + "blue ".repeat(130) + "end" };
+    const saved = await internal(store)({ tool: "save_artifact", args: { title: "Doors", html: "<p>Doors</p>", source, interval_seconds: 60 } });
+    const id = saved.sent?.body.artifact.id;
+    let held: unknown;
+    const call = internal(store, { confinedWrites: {
+      carries() {}, waits: () => true,
+      ask: (_, request) => { held = request; return { status: 202, body: {} }; },
+    } });
+    await call({ tool: "update_artifact", args: { artifact_id: id, interval_seconds: 90 } });
+    expect(held).toMatchObject({ input: { source, interval_seconds: 90 } });
+    expect(held).toHaveProperty("payload.args", { interval_seconds: 90 });
+  });
+
   it("saves, lists, updates and deletes for the capability's own bot", async () => {
     const store = freshStore();
     const call = internal(store);

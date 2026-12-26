@@ -109,6 +109,7 @@ export interface ToolApprovalView {
   title: string;
   action?: string;
   summary?: string;
+  messageStart?: number;
   risk?: ApprovalRisk;
   /** a command, URL or question: readable as is, shown under the title */
   plain?: string;
@@ -194,6 +195,7 @@ export function toolApprovalView(raw: OptionCardData, botName?: string): ToolApp
       ? t("approval.card.namedWantsTo", { name: botName.trim(), action })
       : t("approval.card.wantsTo", { action }),
     action: outbound?.headline || (action !== tool ? action : undefined),
+    messageStart: outbound?.summary ? undefined : confined?.messageStart,
     summary: outbound?.summary || confined?.summary || humanSubtitle || described.summary || (words.line !== shown ? words.line : undefined),
     risk: described.risk,
     plain: humanSubtitle ? undefined : shown,

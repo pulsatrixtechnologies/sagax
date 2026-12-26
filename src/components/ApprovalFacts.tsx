@@ -25,6 +25,7 @@ export function approvalFacts(view: ToolApprovalView, shownText?: string): Array
     const args: unknown = JSON.parse(redactSecretsInText(view.args ?? ""));
     if (args && Object.getPrototypeOf(args) === Object.prototype) {
       facts = Object.entries(args).flatMap(([key, value]) => {
+        if (key === "text" && view.messageStart !== undefined) return [];
         const scalar = (item: unknown) => typeof item === "string" || typeof item === "number" || typeof item === "boolean";
         const label = factName(view.tool === "message_user" && key === "user" ? "recipient" : key);
         if (scalar(value) && String(value) !== shownText) return [[label, String(value)]];

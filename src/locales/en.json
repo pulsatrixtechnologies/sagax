@@ -18138,7 +18138,7 @@
   "approval.fact.pageId": "Page ID",
   "approval.fact.intervalSeconds": "Interval in seconds",
   "approval.tool.createPage": "create a page that refreshes itself",
-  "approval.confined.pageCreate": "While handling an email or a phone message, {name} asks to create a page that refreshes itself: “{text}”",
+  "approval.confined.pageCreate": "While it handled an email or a phone message it received, {name} asks to create a page that refreshes itself: “{text}”",
   "approval.confined.every": "every {duration}",
   "approval.confined.readMessage": "Read the whole message",
   "approval.confined.minute": "every minute",

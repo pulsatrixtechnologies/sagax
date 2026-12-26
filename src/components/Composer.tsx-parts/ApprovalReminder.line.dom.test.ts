@@ -404,3 +404,54 @@ it("uses localized actions on receipts", () => {
   expect(toolLabel("update_artifact")).toContain("régler une page");
   expect(toolLabel("delete_page")).toBe("supprimer une page");
 });
+
+it.each(["Bonjour.", "Bonjour.\n\n" + "Colis livré. ".repeat(60) + "Fin."])("folds only the message at phone width (%#)", async (text) => {
+  interfaceLayoutChoice.set("sagax");
+  setLocale("fr");
+  room = 390;
+  ask({ tool: "message_user", confinedRequest: { kind: "person-message" }, subtitle: "Ada: Bonjour.", toolInput: JSON.stringify({ user: "Ada", text }) });
+  await mount();
+  const card = floating()!;
+  const summary = card.querySelector("[data-approval-summary]")!;
+  const body = summary.querySelector(".line-clamp-4")!;
+  expect(body.textContent).toContain(text);
+  expect(body.textContent).not.toContain("Ada");
+  expect(card.textContent?.split("Bonjour.")).toHaveLength(2);
+  const toggle = summary.querySelector("[data-expandable-toggle]");
+  if (text.length < 20) return expect(toggle).toBeNull();
+  await click(toggle);
+  expect(summary.textContent).toContain("Fin.");
+  expect(send).not.toHaveBeenCalled();
+});
+
+it.each(["en", "fr"] as const)("keeps the capped source visible on older interval edits in %s", async (locale) => {
+  interfaceLayoutChoice.set("sagax");
+  setLocale(locale);
+  const quote = "Colis: " + JSON.stringify({ ...source, args: { door: "blue ".repeat(150) } });
+  ask({ tool: "update_artifact", confinedRequest: { kind: "page-source" }, subtitle: quote.slice(0, 600) + "…",
+    toolInput: JSON.stringify({ page_id: "packages", title: "Colis", interval_seconds: 90 }) });
+  await mount();
+  expect(floating()?.querySelector("[data-approval-summary]")?.textContent).toContain("parcels__list");
+});
+
+it.each(["en", "fr"] as const)("mentions the received message on a new page in %s", async (locale) => {
+  interfaceLayoutChoice.set("sagax");
+  setLocale(locale);
+  ask({ tool: "update_artifact", confinedRequest: { kind: "page-source" }, toolInput: JSON.stringify({ title: "Colis", source, interval_seconds: 300 }) });
+  await mount();
+  expect(floating()?.querySelector("[data-approval-summary]")?.textContent).toContain(locale === "fr" ? "téléphonique reçu" : "message it received");
+});
+
+it.each(["en", "fr"] as const)("shows the complete effective source beyond the quote in %s", async (locale) => {
+  interfaceLayoutChoice.set("sagax");
+  setLocale(locale);
+  const effective = { ...source, args: { door: "blue ".repeat(150) + "north" } };
+  ask({ tool: "update_artifact", confinedRequest: { kind: "page-source" },
+    subtitle: ("Colis: " + JSON.stringify(effective)).slice(0, 600) + "…",
+    toolInput: JSON.stringify({ page_id: "packages", title: "Colis", source: effective, interval_seconds: 90 }) });
+  await mount();
+  const summary = floating()?.querySelector("[data-approval-summary]")?.textContent;
+  expect(summary).toContain("List · Parcels");
+  expect(summary).toContain("north");
+  expect(summary).toMatch(/90\ssecond/);
+});

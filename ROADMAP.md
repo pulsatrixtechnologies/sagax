@@ -76,13 +76,13 @@ The [changes on main](#shipping-now) below have not reached a release yet.
 | 22 | [Accessibility and preferences](#22-accessibility-and-preferences) | Next | Keyboard, screen reader and small screens. | [#9228](https://github.com/pulsatrixtechnologies/sagax/issues/9228) |
 | 23 | [Calls, meetings and voice](#23-calls-meetings-and-voice) | Next | Talk, point and review a decision without leaving the call. | [#9229](https://github.com/pulsatrixtechnologies/sagax/issues/9229) |
 | 24 | [Creation and media](#24-creation-and-media) | Later | Annotate an image and prepare a presentation from a conversation. | [#9230](https://github.com/pulsatrixtechnologies/sagax/issues/9230) |
-| 25 | [iPhone, iPad and Apple Watch](#25-iphone-ipad-and-apple-watch) | Being built | The iPad like the desktop; the phone and the watch for the essentials. | [#6033](https://github.com/pulsatrixtechnologies/sagax/issues/6033) |
+| 25 | [iPhone, iPad and Apple Watch](#25-iphone-ipad-and-apple-watch) | Being built | The iPad like the desktop; the phone and the watch for the essentials. | [#9952](https://github.com/pulsatrixtechnologies/sagax/issues/9952) |
 | 26 | [Everyday cards and purchases](#26-everyday-cards-and-purchases) | Later | Compare offers, confirm a purchase, find the receipt. | [#9231](https://github.com/pulsatrixtechnologies/sagax/issues/9231) |
 | 27 | [Working through a server outage](#27-working-through-a-server-outage) | Being built | A bot answers on a local model while the organization server is down. | [#9232](https://github.com/pulsatrixtechnologies/sagax/issues/9232) |
 | 28 | [Total customization](#28-total-customization) | Next | Place every element where you want it; the theme follows everywhere. | [#9233](https://github.com/pulsatrixtechnologies/sagax/issues/9233) |
 
-Release coordination ([#9208](https://github.com/pulsatrixtechnologies/sagax/issues/9208)), proposed additions ([#9234](https://github.com/pulsatrixtechnologies/sagax/issues/9234)),
-maintenance ([#5799](https://github.com/pulsatrixtechnologies/sagax/issues/5799))
+Release coordination ([#9208](https://github.com/pulsatrixtechnologies/sagax/issues/9208)),
+maintenance ([#9953](https://github.com/pulsatrixtechnologies/sagax/issues/9953))
 and documentation ([#9235](https://github.com/pulsatrixtechnologies/sagax/issues/9235)) span multiple themes.
 
 The [everyday work tracker](https://github.com/pulsatrixtechnologies/sagax/issues/9382) groups related batches across
@@ -100,28 +100,39 @@ being split into smaller modules ([#10485](https://github.com/pulsatrixtechnolog
 
 | Line | Theme |
 |---|---|
-| A request that arrives by email or text waits for your approval before it installs or writes anything ([#10067](https://github.com/pulsatrixtechnologies/sagax/pull/10067)), and a request quoted from a text or a call opens a card in the app ([#10413](https://github.com/pulsatrixtechnologies/sagax/pull/10413)). | 8 |
+| By default, a request that arrives by email or text waits for your approval before it installs or writes anything ([#10067](https://github.com/pulsatrixtechnologies/sagax/pull/10067)), and a request quoted from a text or a call opens a card in the app ([#10413](https://github.com/pulsatrixtechnologies/sagax/pull/10413)). | 8 |
+| A rule you turn on for outside requests also covers an application you authorized ([#10729](https://github.com/pulsatrixtechnologies/sagax/pull/10729)). Choose "Always" for a routine requested by text and the same request from the same number goes through without another card ([#10722](https://github.com/pulsatrixtechnologies/sagax/pull/10722)). | 8 |
 | A member who can only use a shared bot needs the owner's approval to change its rules ([#10469](https://github.com/pulsatrixtechnologies/sagax/pull/10469)). | 8 |
 | Question and approval cards: a question card never loses an answer already chosen ([#10528](https://github.com/pulsatrixtechnologies/sagax/pull/10528)), approval cards fit, read in the app's language and keep the focus ([#10532](https://github.com/pulsatrixtechnologies/sagax/pull/10532)), and saying no works or says why ([#10537](https://github.com/pulsatrixtechnologies/sagax/pull/10537)). | 8 |
+| A pinned multiple-choice question counts your selections beside Send ([#10739](https://github.com/pulsatrixtechnologies/sagax/pull/10739)). With reduced motion, an approval you can answer in the conversation stays there ([#10718](https://github.com/pulsatrixtechnologies/sagax/pull/10718)). After you answer, the command wraps between words and the label for hidden text follows the app's language ([#10708](https://github.com/pulsatrixtechnologies/sagax/pull/10708)). | 8 |
 | An approval card is never left under the waiting strip ([#8394](https://github.com/pulsatrixtechnologies/sagax/pull/8394)). | 2 |
 | A stale sign-in file no longer overrides an engine's own sign-out ([#10660](https://github.com/pulsatrixtechnologies/sagax/pull/10660)). | 2 |
-| Message bar: the context and the plan limits as rings, with a panel ([#10417](https://github.com/pulsatrixtechnologies/sagax/pull/10417), tracked in [#10385](https://github.com/pulsatrixtechnologies/sagax/issues/10385)). | 21 |
+| A finished ACP answer stays in the conversation if its receipt cannot be saved, and a weekly or monthly OpenCode limit lets another model take over ([#10711](https://github.com/pulsatrixtechnologies/sagax/pull/10711)). | 2 |
+| A conversation branch appears once it is saved. If Sagax cannot check what a delegated task already did, it asks you to check before trying again ([#10712](https://github.com/pulsatrixtechnologies/sagax/pull/10712)). | 2 |
+| Message bar: the context and the plan limits as rings, with a panel ([#10417](https://github.com/pulsatrixtechnologies/sagax/pull/10417), closed issue [#10385](https://github.com/pulsatrixtechnologies/sagax/issues/10385)). | 21 |
 | Back and forward between conversations and pages with shortcuts ([#10038](https://github.com/pulsatrixtechnologies/sagax/pull/10038)). | 21 |
+| Start a new topic from the sidebar, find documents from earlier topics with @ and open Projects from the command palette ([#10733](https://github.com/pulsatrixtechnologies/sagax/pull/10733)). A search keeps the matching text in view ([#10780](https://github.com/pulsatrixtechnologies/sagax/pull/10780)). | 21 |
+| Chat cards show long choices in full and name the one you picked. On touch screens, tools sit above an HTML widget, and you can restart a widget that stops on an error ([#10761](https://github.com/pulsatrixtechnologies/sagax/pull/10761)). | 21 |
+| Video titles have room for two lines on narrow cards ([#10727](https://github.com/pulsatrixtechnologies/sagax/pull/10727)). | 21 |
+| Move or hide message, video and diagram tools, and align suggestions below a reply to the left or right or hide them ([#10727](https://github.com/pulsatrixtechnologies/sagax/pull/10727)). | 28 |
 | Inspired by Grok Bot. The floating approval shows as a compact line ([#10525](https://github.com/pulsatrixtechnologies/sagax/pull/10525)), and a neutral round button jumps to the latest message ([#10534](https://github.com/pulsatrixtechnologies/sagax/pull/10534)). | 1 |
 | Inspired by Claude. The bot name stays whole in the header ([#10527](https://github.com/pulsatrixtechnologies/sagax/pull/10527)), short code blocks keep their label and tools ([#10529](https://github.com/pulsatrixtechnologies/sagax/pull/10529)), and the two folder rows of the icon rail are told apart ([#10531](https://github.com/pulsatrixtechnologies/sagax/pull/10531)). | 1 |
 | Inspired by Dots. The rail's places are reachable and movable on narrow windows ([#10517](https://github.com/pulsatrixtechnologies/sagax/pull/10517)), a long shortcut label wraps ([#10515](https://github.com/pulsatrixtechnologies/sagax/pull/10515)), and the work review sheet no longer shows one focus ring around it ([#10520](https://github.com/pulsatrixtechnologies/sagax/pull/10520)). | 1 |
-| iPhone and iPad: the missing conversation content, the conversation screen, offline states, a complete French interface, one skin for every screen, system menus and a choice of app icon ([#10614](https://github.com/pulsatrixtechnologies/sagax/pull/10614)). | 25 |
+| iPhone and iPad: the missing conversation content, the conversation screen, offline states, more of the interface in French, one skin for every screen, system menus and a choice of app icon ([#10614](https://github.com/pulsatrixtechnologies/sagax/pull/10614)). On iPhone, the weekly run count has its label again and the French wording matches the desktop for Find and Always allow ([#10706](https://github.com/pulsatrixtechnologies/sagax/pull/10706)). Some text still appears in English ([#10620](https://github.com/pulsatrixtechnologies/sagax/issues/10620)). | 25 |
 | iPhone and iPad: a call runs on the voice provider you chose ([#10225](https://github.com/pulsatrixtechnologies/sagax/pull/10225)). | 23 |
 | A computer that joined with the remote access app is controlled through the app's own stream, with consent each time ([#10054](https://github.com/pulsatrixtechnologies/sagax/pull/10054)). A remote session comes back after a server restart ([#10502](https://github.com/pulsatrixtechnologies/sagax/pull/10502)). | 3 |
 | Remote control: the whole path is exercised end to end with generated screen images ([#10523](https://github.com/pulsatrixtechnologies/sagax/pull/10523)). | 3 |
+| On Mac, Sagax asks for Accessibility and Screen Recording when you retry computer control and skips both prompts at startup ([#10704](https://github.com/pulsatrixtechnologies/sagax/pull/10704)). | 3 |
 | The server packaged with its own runtime ([#9172](https://github.com/pulsatrixtechnologies/sagax/pull/9172)). | 4 |
 | A half-finished MCP sign-in resumes ([#10112](https://github.com/pulsatrixtechnologies/sagax/pull/10112)), and a result over the size limit no longer drops the connection ([#10117](https://github.com/pulsatrixtechnologies/sagax/pull/10117)). | 7 |
 | Routine cards count missed runs and let you choose where a routine runs ([#10021](https://github.com/pulsatrixtechnologies/sagax/pull/10021)); a team's routine schedules can be exported ([#10104](https://github.com/pulsatrixtechnologies/sagax/pull/10104)). | 13 |
+| A routine tells you why it is waiting in the app's language ([#10691](https://github.com/pulsatrixtechnologies/sagax/pull/10691)). A retry notice explains when the model went quiet ([#10712](https://github.com/pulsatrixtechnologies/sagax/pull/10712)). | 13 |
 | A bot's project folder follows it from one computer to another ([#10122](https://github.com/pulsatrixtechnologies/sagax/pull/10122)). | 12 |
 | A bot follows up on a quiet conversation ([#9585](https://github.com/pulsatrixtechnologies/sagax/pull/9585)). | 14 |
 | Plugin site marks come from your server, not from a favicon service ([#10466](https://github.com/pulsatrixtechnologies/sagax/pull/10466), [#10498](https://github.com/pulsatrixtechnologies/sagax/pull/10498)). | 16 |
 | Link a Telegram group to a team ([#10110](https://github.com/pulsatrixtechnologies/sagax/pull/10110)); no screen yet, ask your bot. | 18 |
 | Authorize an outside application to act for you in one team, with the actions you choose ([#10118](https://github.com/pulsatrixtechnologies/sagax/pull/10118)). | 9 |
+| Your bot knows whether you have permission for defensive security work and can tell you where an administrator grants it ([#10716](https://github.com/pulsatrixtechnologies/sagax/pull/10716)). | 9 |
 
 ## Being built
 
@@ -247,7 +258,7 @@ State: Being built.
 
 | Line | State |
 |---|---|
-| Contacts between two Sagax without an organization ([#10073](https://github.com/pulsatrixtechnologies/sagax/issues/10073)): the contact records, device keys and safety rules are on `main` ([#10522](https://github.com/pulsatrixtechnologies/sagax/pull/10522), [#10524](https://github.com/pulsatrixtechnologies/sagax/pull/10524), [#10600](https://github.com/pulsatrixtechnologies/sagax/pull/10600), [#10612](https://github.com/pulsatrixtechnologies/sagax/pull/10612)), with no screen yet. | Being built |
+| Contacts between two Sagax without an organization ([#10073](https://github.com/pulsatrixtechnologies/sagax/issues/10073)): the contact records, device keys and safety rules are on `main` ([#10522](https://github.com/pulsatrixtechnologies/sagax/pull/10522), [#10524](https://github.com/pulsatrixtechnologies/sagax/pull/10524), [#10600](https://github.com/pulsatrixtechnologies/sagax/pull/10600), [#10612](https://github.com/pulsatrixtechnologies/sagax/pull/10612)). The rules keep track of which device added which, even after a contact forgets a device in the chain ([#10693](https://github.com/pulsatrixtechnologies/sagax/pull/10693)). There is no screen yet. | Being built |
 | Recents follow you between browsers; keyboard navigation in lists and pins. | Next |
 | Quote a selection as a chip; import a conversation by drag and drop. | Next |
 | A chat that is not saved, and a plain chat with a model without a bot. | Next |

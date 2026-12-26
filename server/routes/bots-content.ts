@@ -270,12 +270,13 @@ export function createBotsContentRoutes(deps: BotsContentRouteDeps): RouteHandle
       const threadId = asked && store.taskByThread?.(bot.id, asked) ? asked : bot.threadId;
       const usageOnly = url.searchParams.get("usage") === "1";
       if (usageOnly && (!asked || asked !== threadId)) return json(res, 404, { error: "Unknown conversation" });
-      const orphans: OrphanSkillSummary[] = listBotOrphanSkillDirs(bot.id)
-        .map(({ name, hasSkillMd, fileCount, unsafe }) => ({ name, hasSkillMd, fileCount, unsafe }));
       const owner = store.taskByThread?.(bot.id, threadId)?.ownerPrincipalId ?? effectiveBotOwner(bot);
       const visible = identity.kind === "solo" || samePerson(sessionPrincipal(auth), owner);
       const usage = skillUsage(visible && !store.isConfidentialThread?.(threadId) ? store.activePath?.(threadId) ?? [] : []);
       if (usageOnly) return json(res, 200, { usage: Object.fromEntries(usage) });
+      // The orphan scan walks the skills folder; only the listing answers for it.
+      const orphans: OrphanSkillSummary[] = listBotOrphanSkillDirs(bot.id)
+        .map(({ name, hasSkillMd, fileCount, unsafe }) => ({ name, hasSkillMd, fileCount, unsafe }));
       const counted = <T extends { name: string }>(skill: T) => ({ ...skill, uses: usage.get(skill.name) ?? 0 });
       const natives = listNativeBotSkills?.(bot, threadId) ?? [];
       if (skillsLibraryEnabled()) {

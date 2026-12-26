@@ -170,6 +170,7 @@ export function LiveBrowser({ bot, control: allowed = true, placeholder, teach =
       reconnectCount.current = 0;
     }
     let stopped = false;
+    let readyNow = false;
     let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
     viewer.current = ""; pendingOperation.current = null; haltMessage.current = "";
     urlEditing.current = false; startChecked.current = false; pageNow.current = null;
@@ -214,8 +215,11 @@ export function LiveBrowser({ bot, control: allowed = true, placeholder, teach =
       if (recordingNow.current) recordingViewer.current = expected;
     });
     // A ready event alone is not recovery: a flapping stream can open and
-    // fail immediately. Reset the retry budget only after a live heartbeat.
-    listen("heartbeat", () => { reconnectCount.current = 0; });
+    // fail immediately. Reset the retry budget only after this connection is
+    // ready AND a live heartbeat follows, so heartbeats that only keep a busy
+    // wait alive (the view never became ready) never spend the budget's zero.
+    listen("ready", () => { readyNow = true; });
+    listen("heartbeat", () => { if (readyNow) reconnectCount.current = 0; });
     listen("frame", (data) => { if (viewer.current) setFrame({ ...data, viewerId: viewer.current, generation: current }); });
     listen("tabs", (data) => {
       if (!Array.isArray(data.tabs)) return;

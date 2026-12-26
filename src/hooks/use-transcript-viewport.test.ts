@@ -134,7 +134,7 @@ class Scroller {
     this.listeners.get(type)?.delete(listener);
   }
   fire(type: string) {
-    for (const listener of [...(this.listeners.get(type) ?? [])]) listener();
+    for (const listener of this.listeners.get(type) ?? []) listener();
   }
   /** The browser's scroll event, after a move. */
   scrolled() {

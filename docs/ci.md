@@ -54,8 +54,9 @@ a `duration-sequencer:` line with its share.
 
 ### Shard count and caps
 
-The suite runs in twenty-four shards per platform, with a 30 minute cap on Linux
-and 45 on Windows and macOS. In November 2026 it had grown to about 2,900
+The suite runs in twenty-four shards per platform, with a 30 minute cap on Linux,
+45 on macOS and 75 on Windows, where shard 1 also runs the Electron unit tests
+step after its 42 to 45 minute vitest shard. In November 2026 it had grown to about 2,900
 files and three hours of tests on one runner, and its four shards no longer
 fit: every Linux shard was cancelled at 30 minutes with most of its files
 never run, and the Windows shards that finished took 42 to 45 of their 45

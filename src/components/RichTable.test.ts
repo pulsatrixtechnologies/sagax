@@ -1,3 +1,4 @@
+// @vitest-environment happy-dom
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
@@ -27,6 +28,11 @@ describe("rich table rendering", () => {
     expect(html).toContain("ui-code-chip");
   });
 
+  it("reserves space for the widget table search without exceeding its row", () => {
+    const html = renderToStaticMarkup(createElement(RichTable, { columns: [{ text: "ID" }], rows: [[{ text: "1" }]] }));
+    expect(html).toContain("min-w-[min(100%,15.5rem)]");
+  });
+
   it("uses the language plural rule for the toolbar row count", () => {
     setLocale("en");
     expect(tableRowLabel(1)).toBe("1 row");
@@ -44,6 +50,18 @@ describe("rich table rendering", () => {
     const button = html.match(/<button[^>]*aria-label="Open the table in full screen"[^>]*>/)?.[0] ?? "";
     expect(button).toContain("min-h-6");
     expect(button).toContain("min-w-6");
+  });
+  it("names the table region after its first column, 80 code points at most", () => {
+    setLocale("en");
+    const region = (text: string) =>
+      new DOMParser().parseFromString(`<!doctype html><body>${renderToStaticMarkup(createElement(ChatMarkdown, { text }))}</body>`, "text/html")
+        .querySelector<HTMLElement>("[role=region]")!;
+    expect(region("| Repo | Stars |\n| --- | --- |\n| a | 1 |").getAttribute("aria-label")).toBe("Repo");
+    // counted in code points, not UTF-16 units: 90 sprouts keep 80 of them
+    const long = region(`| ${"🌱".repeat(90)} | Stars |\n| --- | --- |\n| a | 1 |`).getAttribute("aria-label")!;
+    expect([...long]).toHaveLength(80);
+    // an empty first column falls back to the generic name
+    expect(region("|  | Stars |\n| --- | --- |\n| a | 1 |").getAttribute("aria-label")).toBe("Table");
   });
   it("bounds the DOM for a large table", () => {
     const html = renderToStaticMarkup(createElement(RichTable, { columns: [{ text: "ID" }], rows: Array.from({ length: 5000 }, (_, i) => [{ text: String(i) }]) }));

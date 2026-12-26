@@ -5625,12 +5625,14 @@ html[data-animations-paused] *::after {
 }
 /* The accent choice of a 1:1 (`data-chat-accent` on the conversation's root,
    src/lib/chat-accent.ts, #8695) fills the person's bubble and the key of the
-   picked choice. The thread's cards stay neutral (above), so their
+   picked choice unless the quiz has graded it. The thread's cards stay neutral (above), so their
    inks keep the contrast the theme was checked for. */
 [data-chat-accent] [data-sheet-key="on"] {
-  border-color: transparent;
-  background-color: var(--color-bubble-user);
-  color: var(--color-bubble-user-ink);
+  &:not(.bg-danger, .bg-success) {
+    border-color: transparent;
+    background-color: var(--color-bubble-user);
+    color: var(--color-bubble-user-ink);
+  }
 }
 /* A quiet row of a question ("Something else") keeps 4.5:1: the theme's
    second ink, not a 45% fade. */

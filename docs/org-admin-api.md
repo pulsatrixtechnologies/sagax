@@ -1176,7 +1176,10 @@ last 90 days, newest first.
 From the problem log (`<data>/problems/`, 180 days): every incident Sagax
 reports to a Primary Bot, written before its delivery rules. `detail` is the
 cause the person reads in the thread (redacted, at most 300 characters),
-never a message; a routine failure carries `routineId`.
+never a message; a routine failure carries `routineId`. `title` is a routine
+run's or a room's own name as it was written; for a conversation the log
+stores none, and the answer carries the title the conversation has now
+(`null` once it is gone, and for a private one).
 
 Room incidents recorded under D-20261212-007 are visible only to the
 report recipients who can still read the room. An administrator needs

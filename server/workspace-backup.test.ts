@@ -1,5 +1,5 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes, scryptSync } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { Stats, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -14,7 +14,7 @@ import { SessionRegistry } from "./auth/sessions.ts";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { recordTempDir } from "./testing/temp-dirs.ts";
 import {
-  applyPendingWorkspaceRestore, commitPendingWorkspaceRestore, createWorkspaceBackup,
+  applyPendingWorkspaceRestore, commitPendingWorkspaceRestore, createWorkspaceBackup, createWorkspaceBackupSnapshot,
   readLastWorkspaceRestore, readPendingWorkspaceRestoreMetadata, readStagedWorkspaceBackup,
   removeWorkspaceBackupJob, stageWorkspaceBackup, stripConfidentialMessages,
 } from "./workspace-backup.ts";
@@ -1573,20 +1573,44 @@ describe("encrypted full workspace backups", () => {
     expect(readFileSync(join(target, "vm-homes", "desktop", ".cache", "index"), "utf8")).toBe("destination cache");
   });
 
-  it("leaves out a live socket of a local desktop instead of failing the export", async () => {
-    // A short folder name keeps the socket path inside the platform's limit.
-    const source = mkdtempSync(join(tmpdir(), "sagax-bk-"));
-    scratch.push(source);
-    const home = join(source, "vm-homes", "desktop");
-    mkdirSync(home, { recursive: true });
-    const server = createNetServer();
-    await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(join(home, "SingletonSocket"), resolve); });
-    try {
-      const exported = await createWorkspaceBackup(source, { password: PASSWORD });
-      const staged = await stageWorkspaceBackup(directory(), exported.path, { password: PASSWORD });
-      expect(existsSync(join(source, ".backups", staged.id, "staged", "data", "vm-homes", "desktop", "SingletonSocket"))).toBe(false);
-    } finally {
-      await new Promise<void>((resolve) => server.close(() => resolve()));
-    }
-  });
+  it.each(process.platform === "win32" ? ["simulated"] : ["live", "simulated"])(
+    "leaves out a %s socket of a local desktop instead of failing the export", async (kind) => {
+      // A short folder name keeps the socket path inside the platform's limit.
+      const source = mkdtempSync(join(tmpdir(), "sagax-bk-"));
+      scratch.push(source);
+      const home = join(source, "vm-homes", "desktop");
+      mkdirSync(home, { recursive: true });
+      writeFileSync(join(home, "keep.txt"), "desktop note");
+      const socket = join(home, "SingletonSocket");
+      const server = createNetServer();
+      let restore: (() => void) | undefined;
+      try {
+        if (kind === "live") {
+          await new Promise<void>((resolve, reject) => { server.once("error", reject); server.listen(socket, resolve); });
+        } else {
+          // Windows named pipes never appear in a directory walk. Report just this
+          // entry as a socket and let the real exporter decide whether to copy it.
+          writeFileSync(socket, "must not be copied");
+          const marker = statSync(socket);
+          const original = Stats.prototype.isSocket;
+          const spy = vi.spyOn(Stats.prototype, "isSocket").mockImplementation(function (this: Stats) {
+            return (this.dev === marker.dev && this.ino === marker.ino) || original.call(this);
+          });
+          restore = () => spy.mockRestore();
+        }
+        // Run the worker implementation in this process for the simulated stat.
+        const exportBackup = kind === "live" ? createWorkspaceBackup : createWorkspaceBackupSnapshot;
+        const exported = await exportBackup(source, { password: PASSWORD });
+        expect(exported.summary.warnings.join(" ")).toContain("SingletonSocket");
+        const target = directory();
+        const staged = await stageWorkspaceBackup(target, exported.path, { password: PASSWORD });
+        const desktop = join(target, ".backups", staged.id, "staged", "data", "vm-homes", "desktop");
+        expect(readFileSync(join(desktop, "keep.txt"), "utf8")).toBe("desktop note");
+        expect(existsSync(join(desktop, "SingletonSocket"))).toBe(false);
+      } finally {
+        restore?.();
+        if (server.listening) await new Promise<void>((resolve) => server.close(() => resolve()));
+      }
+    },
+  );
 });

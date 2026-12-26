@@ -85,8 +85,12 @@ function readBlockScalar(lines: readonly string[], startIndex: number, header: R
     collected.push(next);
     cursor += 1;
   }
-  const blockIndent = indent ?? 0;
-  const contentLines = collected.map((line) => (leadingSpaces(line) >= blockIndent ? line.slice(blockIndent) : ""));
+  // Without a content line to set the indent, spaces are all indentation.
+  const contentLines = collected.map((line) => {
+    const spaces = leadingSpaces(line);
+    const blockIndent = indent ?? spaces;
+    return spaces >= blockIndent ? line.slice(blockIndent) : "";
+  });
   let trailingBlanks = 0;
   while (contentLines.at(-1) === "") {
     contentLines.pop();
@@ -97,32 +101,21 @@ function readBlockScalar(lines: readonly string[], startIndex: number, header: R
   if (style === "|") {
     text = contentLines.join("\n");
   } else {
-    // Folded: a break between two ordinary text lines is one space, a break
-    // around a blank line is kept, and a more-indented line keeps its breaks
-    // as text (the `yaml` package agrees; its BAD_INDENT cases stay empty).
-    // `collected` still carries the full indent, so the extra depth is readable.
-    const extraIndent = (index: number) => {
-      const full = collected[index]!;
-      return full.trim() === "" ? 0 : leadingSpaces(full) - blockIndent;
-    };
+    // Fold one break between ordinary lines. Keep every break next to
+    // more-indented text, including a tab after the block indentation.
     let out = "";
-    let prev: string | null = null;
-    let prevExtra = 0;
-    let leadingBreaks = 0;
-    for (let index = 0; index < contentLines.length; index += 1) {
-      const line = contentLines[index]!;
-      const extra = line === "" ? 0 : extraIndent(index);
-      if (line === "") {
-        if (prev !== null && prevExtra > 0) out += "\n";
-        leadingBreaks += 1;
-        prev = null;
-        continue;
-      }
-      const breaks = leadingBreaks > 0 ? "\n".repeat(leadingBreaks) : prev === null ? "" : prevExtra > 0 || extra > 0 ? "\n" : " ";
-      out += breaks + line;
-      leadingBreaks = 0;
-      prev = line;
-      prevExtra = extra;
+    let previous = -1;
+    let previousIndented = false;
+    for (const [index, line] of contentLines.entries()) {
+      if (line === "") continue;
+      const indented = /^[ \t]/.test(line);
+      const breaks = index - previous - 1;
+      if (previous < 0) out += "\n".repeat(breaks);
+      else if (previousIndented || indented) out += "\n".repeat(breaks + 1);
+      else out += breaks ? "\n".repeat(breaks) : " ";
+      out += line;
+      previous = index;
+      previousIndented = indented;
     }
     text = out;
   }

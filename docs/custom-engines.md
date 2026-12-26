@@ -124,7 +124,7 @@ that kind. Each installed CLI must answer `--version` or the build fails.
 |---|---|---|---|---|
 | Claude Code | `claudeAgent` | npm `@anthropic-ai/claude-code` | 2.1.355 | Anthropic Commercial Terms |
 | Codex (and the ChatGPT plan instance) | `codex` | npm `@openai/codex` | 0.174.0 | Apache-2.0 |
-| pi | `piAgent` | npm `@earendil-works/pi-coding-agent` | 1.11.0 | MIT |
+| pi | `piAgent` | npm `@earendil-works/pi-coding-agent` | 1.12.0 | MIT |
 | Gemini CLI | `geminiAgent` | npm `@google/gemini-cli` | 0.74.1 | Apache-2.0 |
 | Kimi Code | `kimiAgent` | npm `@moonshot-ai/kimi-code` | 2.11.0 | MIT |
 | Qwen Code | `qwenAgent` | npm `@qwen-code/qwen-code` | 0.31.1 | Apache-2.0 |
@@ -155,7 +155,8 @@ server" instead of "Not installed"):
   ([verification](verification/named-engines.md)).
 - **Command Code** (`commandCodeAgent`): it does ship on npm, so an app that
   has npm on PATH installs it itself (`npm install -g command-code`), the way
-  it installs Cline. Its sign-in is `cmd login`, or `COMMAND_CODE_API_KEY`.
+  it installs Cline. Its sign-in is `command-code login`, or `COMMAND_CODE_API_KEY`.
+  On Windows Sagax runs it as `command-code`: `cmd` is the system's own prompt there.
   Its package publishes no open-source licence, so the
   public image does not carry it. Qualified on 2026-11-29
   ([verification](verification/named-engines.md)).

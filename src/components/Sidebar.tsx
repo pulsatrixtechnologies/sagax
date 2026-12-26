@@ -1,5 +1,5 @@
-import { equalRows, peerBots, peerGroups } from "@/state/view-slices";
-import { shallowEqual, useStoreDispatch, useStoreGetter, useStoreSelector } from "@/state/store-selector";
+import { equalRows, peerBots } from "@/state/view-slices";
+import { shallowEqual, useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import {
   memo,
   useContext,
@@ -8,62 +8,36 @@ import {
   useMemo,
   useRef,
   useState,
-  useSyncExternalStore,
   type ComponentProps,
   type ReactNode,
   type RefObject,
 } from "react";
 import { createPortal } from "react-dom";
 import {
-  AppWindow,
   Archive,
-  Bell,
-  BellDot,
-  ListChecks,
   Check,
   ChevronRight,
-  ClipboardCopy,
-  ArrowLeftRight,
-  Star,
-  EyeOff,
-  FolderInput,
-  FolderPlus,
   Loader2,
   MoreHorizontal,
-  Pencil,
   Pin,
-  PinOff,
   Plus,
   Search,
-  Share2,
   Trash2,
   Users,
-  X,
-  PictureInPicture2,
-  UserRoundPen,
 } from "lucide-react";
 import {
   api,
   formatTime,
   visibleMessages,
-  currentTaskBot,
   openBot,
   openBotThread,
   openNotificationTarget,
-  startNewTopic,
-  type AppState,
   type Bot,
-  type BotProject,
-  type FolderOwnerKind,
   type Group,
   type Message,
 } from "@/state/store";
 
-import { viewerMayDeleteGroup, viewerOwnsGroup } from "@/lib/group-owner";
-import { canLeaveGroup } from "@/lib/group-leave";
 import { viewerActorId } from "@/lib/viewer";
-import { showBotArchive, showBotDelete, showBotRename, showServerSectionMove } from "@/lib/bot-capabilities";
-import { useAdvancedMode } from "@/lib/interface-mode";
 
 import { SidebarMascotAvatar, SidebarMascotProvider, useSidebarMascotState } from "./SidebarMascotAvatar";
 import { mascotRowAnimated } from "@/lib/mascot-animate";
@@ -72,16 +46,11 @@ import { cn } from "@/lib/cn";
 import { VirtualRow } from "./VirtualRow";
 import { CIRCLE_ICON, SIDEBAR_CIRCLE_BUTTON, SIDEBAR_RAIL_BARE_BUTTON } from "@/lib/circle-button";
 import { searchMatchesThreads, useSearchDisclosure } from "@/lib/search-disclosure";
-import { useHeldMenuMotion } from "./MenuMotion";
 import { navigate } from "@/lib/view-transitions";
-import { useBotThreadRowActions } from "./Sidebar.tsx-parts/useBotThreadRowActions";
-import { usePersonThreadRowActions, useRoomThreadRowActions } from "./Sidebar.tsx-parts/useGroupThreadRowActions";
-import { activeLocale, t } from "@/lib/i18n";
-import { copyText } from "@/lib/copy-text";
-import { canOpenBotInOwnWindow, openBotInOwnWindow } from "@/lib/chat-windows";
+import { t } from "@/lib/i18n";
 import { botShowsUnread } from "@/lib/bot-unread";
 import { lastVisibleStepFailed } from "@/lib/mascot";
-import { isViewersPrimaryBot, viewerOwnsBot } from "@/lib/primary-bot";
+import { isViewersPrimaryBot } from "@/lib/primary-bot";
 import { usePrimaryBotAsRow } from "@/lib/primary-bot-style";
 import { useOrgPeople } from "@/lib/perspicax-org";
 import { peopleDmPeer } from "@/lib/people-dm";
@@ -89,63 +58,22 @@ import { InstanceProviderMark } from "./ProviderIcons";
 import { BotRoleTag, PersonLabelTag } from "./LabelTag";
 import { ListeningBadge } from "./ListeningCard";
 import { LiveCallPill, LiveCallRowPill } from "./LiveCallPill";
-import { Layers, LogOut, PanelLeft, UserRound } from "lucide-react";
-import { backgroundThreads, isListedBotThread, listedRows, nextThreadListMode, personThreads, type ThreadListChoice, type ThreadListMode } from "../../shared/background-threads";
-import { hideFromSidebar } from "@/lib/sidebar-hidden";
+import { PanelLeft } from "lucide-react";
 import { PersonAvatar } from "./MessageAuthor";
 import { useGroupPicture } from "@/hooks/use-group-picture";
 import { botSharer } from "@/lib/bot-sharer";
 import { botShareState, sameBotShareState } from "@/lib/bot-share-state";
 import { BotShareIcon, botShareLabel } from "@/components/BotShareIcon";
 import { presenceLabel, usePresence } from "@/lib/presence";
-import { useConfirm } from "@/components/ConfirmProvider";
-import { BULK_THREAD_CONCURRENCY, bulkThreadTargets, runBounded, settled, type BulkThreadCandidate, type BulkThreadKind } from "@/lib/bulk-threads";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { WorkingDots } from "./WorkingIndicator";
-import { ultracodeFromSelection } from "@/lib/ultracode-chrome";
 import { StatusDot } from "./StatusDot";
 import { SidebarBotRowAvatar } from "./Sidebar.tsx-parts/SidebarBotRowAvatar";
-import { nextRename } from "@/lib/rename";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
 import { openCommandPalette } from "@/lib/command-palette-open";
 import { APP_NAME } from "@/lib/app-links";
-import { isBotFloating, subscribeFloatingBots, toggleFloatingBot } from "@/lib/floating-bots";
 import { isMacPlatform, SHORTCUT_GROUPS, shortcutKeysForPlatform } from "@/lib/keyboard-shortcuts";
 import { RenameTitle } from "./RenameTitle";
-import {
-  BotProjectDialog,
-  FolderActions,
-  FolderIcon,
-  FolderIconPopover,
-  FolderRenameField,
-  navigateThreadMenu,
-} from "./BotProjects";
-import { NewTaskFolderDialog } from "./NewTaskFolderDialog";
-import { newThreadChoices, type NewThreadChoice } from "@/lib/confidential-thread";
-import { useOwnerOrAdmin } from "@/lib/use-owner-or-admin";
-import {
-  draggedFolder,
-  draggedThread,
-  FOLDER_DRAG_TYPE,
-  THREAD_DRAG_TYPE,
-  moveFolder,
-  placeFolder,
-} from "@/lib/folder-order";
-import { folderUnreadThreadIds, markFolderRead, markGroupFolderRead } from "@/lib/folder-read";
-import { UngroupedThreads } from "./UngroupedThreads";
-import { personPickerThreads } from "@/lib/person-threads";
-import { liveActivityLabel } from "@/lib/live-activity";
-import {
-  orderedThreadList,
-  SidebarThreadRow,
-  keepWhenHidingSettled,
-  stampClock,
-  threadRecency,
-  useRelativeNow,
-  useSnoozeExpiry,
-  visibleSidebarThreads,
-} from "./SidebarThreadRow";
-import { useFolderMemory } from "./sidebar-folder-memory";
 import { SIDEBAR_RAIL_WIDTH, type SidebarDensity } from "@/lib/sidebar-preferences";
 import { botListItemPointerIntent } from "@/lib/sidebar-selection";
 import { PulsatrixMark } from "./PulsatrixMark";
@@ -154,13 +82,10 @@ import { SidebarFoot, SidebarFootExtras, SidebarRailFoot } from "./SidebarFoot";
 import { DotsWorkList } from "./DotsWorkList";
 import { DOTS_LIST_DRESS, DotsDrawerPlaces, DotsListFolds, DotsListHead, useRailLayout } from "./DotsList";
 import { useShowThreads, useThreadsMode } from "@/lib/thread-preferences";
-import { usePersonWorkThreads } from "@/lib/person-work-threads";
-import { hideSettledThreads, useHideSettledThreads } from "@/lib/hide-settled-threads";
-import { useSidebarBotThreads } from "@/lib/sidebar-bot-threads";
 import { openBotConversationActions } from "./thread-home";
 import { useShowSidebarLogo } from "@/lib/sidebar-logo-preferences";
 import { iconUnreadDotPosition } from "@/lib/bot-unread";
-import { closedActivityLeftover, roomThreadRows, sidebarBotActivityTasks } from "./SidebarBotActivity";
+import { closedActivityLeftover, sidebarBotActivityTasks } from "./SidebarBotActivity";
 import { groupMemberBots } from "@/lib/group-members";
 import { moveRailFocus } from "@/lib/sidebar-rail";
 import { readableError } from "@/lib/plain-error";
@@ -168,8 +93,6 @@ import { readableError } from "@/lib/plain-error";
 import {
   COMPOSE_DISMISS,
   useScrollFade,
-  usePersonalLayout,
-  assignPersonalSection,
   parseItemDrag,
   currentArchivableBot,
   botConfirmCopy,
@@ -194,11 +117,10 @@ import { useInterfaceLayout } from "@/lib/interface-layout";
 import { SidebarPinnedRows, TightRowBubble, TightRowTrail, tightActionRoom, tightRowState, tightTrailHasWords, tightUnreadDotPlace, TIGHT_ACTION, TIGHT_AVATAR, TIGHT_AVATAR_SLOT, TIGHT_DOT, TIGHT_ROW, TIGHT_ROW_ESTIMATE } from "./Sidebar.tsx-parts/SidebarTightRow";
 import { SidebarSectionList } from "./Sidebar.tsx-parts/SidebarSectionList";
 import { SidebarMultiSelectBar } from "./Sidebar.tsx-parts/SidebarMultiSelectBar";
-import { ThreadListMenu } from "./Sidebar.tsx-parts/ThreadListMenu";
 import { SidebarOverlays } from "./Sidebar.tsx-parts/SidebarOverlays";
 import { SidebarResizeHandle } from "./Sidebar.tsx-parts/SidebarResizeHandle";
 import { PlacesSidebar, PlacesSidebarFoot } from "./PlacesSidebar";
-import { MoveToSectionItem, MoveToTeamList } from "./Sidebar.tsx-parts/MoveToTeamList";
+import { MoveToTeamList } from "./Sidebar.tsx-parts/MoveToTeamList";
 import { SidebarUnreadPillAbove, SidebarUnreadPillBelow } from "./Sidebar.tsx-parts/SidebarUnreadPills";
 import { routineRunsWaiting } from "./parallel-approvals";
 import { UiMovable, useUiCustomize, useUiZoneProps } from "@/components/ui-customize";
@@ -209,14 +131,27 @@ import {
   sidebarComponentHidden,
   sidebarHeadOrder,
 } from "@/lib/ui-layout/sidebar-order";
-import { MENU_FIT_ROW, MENU_ROW, MENU_ROW_DANGER, MENU_SURFACE, MenuDivider, menuRow, useMenuInWindow } from "./menu-look";
 import { ProjectRosterViewer, waitsShownInProjects } from "./projects/project-attention";
 import { projectPresentation, projectRosterPresentation } from "@/lib/project-presentation";
 import { useProjectsOn } from "@/lib/project-view";
-import { ProjectFolderPlaceLine, SidebarProjects } from "./projects/SidebarProjects";
+import { SidebarProjects } from "./projects/SidebarProjects";
+import { BotContextMenu, openBotContextMenu } from "./Sidebar.tsx-parts/BotContextMenu";
+import type { MemberMenuItem } from "./Sidebar.tsx-parts/RoomContextMenu";
+import type { BulkThreadOwner } from "./Sidebar.tsx-parts/bulkThreadActions";
+import { RoomContextMenu } from "./Sidebar.tsx-parts/RoomContextMenu";
+import { BotThreadList, GroupThreadList, PersonThreadList, threadListIndent } from "./Sidebar.tsx-parts/ThreadLists";
 
-export type { MenuState, BotConfirmKind };
+export type { MenuState, BotConfirmKind, MemberMenuItem, BulkThreadOwner };
 export { parseItemDrag, currentArchivableBot, botConfirmCopy, roomDeleteCopy, sidebarListedBots, TeamMenuItems, MoveToTeamList };
+// The room and bot context menus, the bulk thread actions, the thread lists
+// under a row and the archived bots panel live in their own modules
+// (#9197); these re-exports keep every caller on its current import.
+export { RoomContextMenu } from "./Sidebar.tsx-parts/RoomContextMenu";
+export { memberMenuItems } from "./Sidebar.tsx-parts/RoomContextMenu";
+export { BotContextMenu, BotDeleteMenuItem, archivedDeleteAllCopy } from "./Sidebar.tsx-parts/BotContextMenu";
+export { botListedThreads, groupListedThreads, useBulkThreadActions } from "./Sidebar.tsx-parts/bulkThreadActions";
+export { BotThreadList, GroupThreadList, PersonThreadList, threadListIndent } from "./Sidebar.tsx-parts/ThreadLists";
+export { ArchivedBotRow, ArchivedBotsPanel } from "./Sidebar.tsx-parts/ArchivedBotsPanel";
 
 /** The head's round buttons (search, New): the header's 36px circle ("...",
  * gear, close), painted from the sidebar's own tokens (fill, ring, glyph), the
@@ -251,22 +186,6 @@ export function paletteShortcutLabel(isMac: boolean = isMacPlatform()): string {
   const item = SHORTCUT_GROUPS.flatMap((group) => group.items).find((entry) => entry.id === "command-palette");
   const keys = item ? shortcutKeysForPlatform(item, isMac) : isMac ? ["⌘", "K"] : ["Ctrl", "K"];
   return keys.join(isMac ? "" : "+");
-}
-
-/** Mark As Read from the row menu: every thread of the bot the person has
- * not read, by the same read route opening a bot uses; the server's frame
- * clears the dot. */
-function markBotRead(bot: Bot) {
-  const threads = (bot.tasks ?? []).filter((task) => task.unread && task.archivedAt === undefined).map((task) => task.threadId);
-  for (const threadId of threads.length ? threads : [bot.threadId]) {
-    api(`/api/bots/${bot.id}/read`, { method: "POST", body: JSON.stringify({ threadId }) }).catch(() => {});
-  }
-}
-
-/** The same point the bot row's context menu and "more" button already use. */
-function openBotContextMenu(onMenu: (menu: MenuState) => void, botId: string, event: React.MouseEvent) {
-  event.preventDefault();
-  onMenu({ botId, x: event.clientX, y: event.clientY });
 }
 
 /** A small member stack identifies a group without turning it into a card;
@@ -449,1139 +368,11 @@ export function GroupListItem({
 
 const MemoGroupListItem = memo(GroupListItem, sameSidebarRow);
 
-/** Sidebar mode: the threads under a bot, a room or a person nest the way
- * Grok Bot and Cursor nest threads under a project: each title starts under
- * the middle of the row's avatar (36px comfortable, 28px compact), inside
- * the name column, so the title keeps the width and the hierarchy still
- * reads (the maintainer, 2026-11-04: under the name, titles truncated after a few
- * words). The row's own pl-6 adds to this margin. Same for every kind of row. */
-export function threadListIndent(density: SidebarDensity): string {
-  return density === "tight" ? "ml-3" : density === "compact" ? "ml-4" : "ml-5";
-}
-
-/** Scroll the row of a thread the person asked to open into view, once the
- * switch has landed and that thread is the one on screen. `block: nearest`
- * keeps an already-visible row still. */
-function useRevealedThreadRow(reveal: AppState["revealThread"], currentThreadId: string | null) {
-  useEffect(() => {
-    if (!reveal || reveal.threadId !== currentThreadId) return;
-    const row = document.querySelector<HTMLElement>(`[data-sidebar-thread-row="${CSS.escape(reveal.threadId)}"]`);
-    row?.scrollIntoView({ block: "nearest" });
-  }, [reveal, currentThreadId]);
-}
-
-export function GroupThreadList({ group, selected, density = "comfortable", query = "" }: { group: Group; selected: boolean; density?: SidebarDensity; query?: string }) {
-  const state = useStoreSelector((current) => ({
-    bots: peerBots(current),
-    revealThread: current.revealThread,
-  }), (a, b) => equalRows(a.bots, b.bots) && Object.is(a.revealThread, b.revealThread));
-  const now = useRelativeNow();
-  const [showAll, setShowAll] = useState(false);
-  const tasks = roomThreadRows(group, state.bots);
-  const hideSettled = useHideSettledThreads();
-  const visible = orderedThreadList(visibleSidebarThreads(tasks, group.threadId, query, [], showAll, undefined, hideSettled));
-  const listCount = hideSettled ? tasks.filter((task) => keepWhenHidingSettled(task, group.threadId)).length : tasks.length;
-  useRevealedThreadRow(state.revealThread, selected ? group.threadId : null);
-  // One set of row actions per room, the ones its rows have in every list.
-  const actions = useRoomThreadRowActions(group);
-  const locale = activeLocale();
-  return <div className="mb-2 space-y-0.5" role="group" aria-label={t("task.namedList", { name: group.name })}>
-    {visible.map((task) => <VirtualRow key={task.threadId} rowKey={`thread:${density}:${task.threadId}`} initiallyShown eager={task.threadId === group.threadId} estimate={SIDEBAR_THREAD_ROW_ESTIMATE}>
-      <SidebarThreadRow task={task} ownerId={group.id} current={selected && task.threadId === group.threadId} compact={density === "compact" || density === "tight"}
-        now={stampClock(threadRecency(task), now)} locale={locale} {...actions} />
-    </VirtualRow>)}
-    {!query && !showAll && listCount > visible.length && <button type="button" onClick={() => setShowAll(true)} className="pl-6 pr-3 py-1.5 text-[11px] text-sidebar-ink-secondary hover:text-sidebar-ink">{t("task.showAll", { count: listCount })}</button>}
-  </div>;
-}
-
-export type MemberMenuItem = "viewProfile" | "copyConversationId" | "hide" | "unpin" | "moveTo" | "markUnread";
-
-/** Right-click on a person row (a people-DM). Unpin only while that row is
- * pinned. No rename, no delete, no force-stop. */
-export function memberMenuItems(row: { peer: boolean; pinned: boolean }): MemberMenuItem[] {
-  const items: MemberMenuItem[] = [];
-  if (row.peer) items.push("viewProfile");
-  items.push("copyConversationId", "hide");
-  if (row.pinned) items.push("unpin");
-  items.push("moveTo", "markUnread");
-  return items;
-}
-
-/** Copy for the room delete confirmation. Deleting a room drops its messages
- * and every thread in it and turns off the routines that run there; the bots
- * in it are untouched. Bot⇄bot rooms are labelled threads in the menu. */
-
-export function RoomContextMenu({
-  menu,
-  onClose,
-  onMoveToSection,
-  onDelete,
-  onLeave,
-}: {
-  menu: { groupId: string; x: number; y: number } | null;
-  onClose: () => void;
-  onMoveToSection: (groupId: string) => void;
-  onDelete: (groupId: string) => void;
-  /** #1480: leave a group you were added to (the caller confirms). */
-  onLeave?: (groupId: string) => void;
-}) {
-  const motion = useHeldMenuMotion(menu);
-  const shown = motion.value;
-  const dispatch = useStoreDispatch();
-  const state = useStoreSelector((current) => ({
-    config: current.config,
-    groups: peerGroups(current),
-  }), (a, b) => Object.is(a.config, b.config) && equalRows(a.groups, b.groups));
-  const remoteClient = window.ogb?.remoteClient?.active === true;
-  const group = shown ? state.groups.find((g) => g.id === shown.groupId) : undefined;
-  const threadsOn = useThreadsMode() !== "one";
-  const bulk = useBulkThreadActions();
-  const [renaming, setRenaming] = useState(false);
-  const [draft, setDraft] = useState(group?.name ?? "");
-  const roomMenuRef = useRef<HTMLDivElement>(null);
-  useMenuInWindow(roomMenuRef, shown && { left: shown.x, top: shown.y });
-
-  useEffect(() => {
-    if (!menu) return;
-    setDraft(state.groups.find((g) => g.id === menu.groupId)?.name ?? "");
-    setRenaming(false);
-  }, [menu]);
-  useEffect(() => {
-    if (!menu) return;
-    const onDown = (e: MouseEvent) => {
-      if (!(e.target instanceof Element) || !e.target.closest("[data-room-menu]")) onClose();
-    };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("blur", onClose);
-    return () => {
-      window.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("blur", onClose);
-    };
-  }, [menu, onClose]);
-
-  if (!motion.shown || !group || !shown) return null;
-  const isBotChat = Boolean(group.dm);
-  const peerId = group.peopleDm ? peopleDmPeer(group, viewerActorId(state.config), new Map())?.id : undefined;
-  const member = group.peopleDm ? memberMenuItems({ peer: Boolean(peerId), pinned: group.pinned === true }) : [];
-  const memberHas = (item: MemberMenuItem) => member.includes(item);
-  // Threads on: Archive all threads and Delete all threads of this room
-  // (a conversation with a person keeps its own menu).
-  const threadsOwner: BulkThreadOwner | null = threadsOn && !group.peopleDm && !remoteClient ? { kind: "group", id: group.id, tasks: groupListedThreads(group) } : null;
-  const ownsRoom = viewerOwnsGroup(group, state.config);
-  const mayDelete = viewerMayDeleteGroup(group, state.config);
-  const saveRename = () => {
-    const name = nextRename(group.name, draft);
-    if (name) dispatch({ type: "patchGroup", groupId: group.id, patch: { name } });
-    onClose();
-  };
-  return createPortal(
-    <div
-      ref={roomMenuRef}
-      data-room-menu
-      data-sidebar
-      data-member-menu={group.peopleDm ? "" : undefined}
-      style={{ top: shown.y, left: shown.x }}
-      className={cn(MENU_SURFACE, MENU_FIT_ROW, "fixed z-40 overflow-hidden", motion.className)} {...motion.exitProps}
-    >
-      {peerId && (
-        <button
-          onClick={() => {
-            onClose();
-            dispatch({ type: "openPersonPanel", personId: peerId });
-          }}
-          className={MENU_ROW}
-        >
-          <UserRound size={16} />
-          {t("personPanel.view")}
-        </button>
-      )}
-      {!group.peopleDm && !remoteClient && ownsRoom && (renaming ? (
-        <div className="flex items-center gap-1 px-0.5 py-0.5">
-          <input
-            autoFocus
-            value={draft}
-            maxLength={100}
-            aria-label={t("sidebar.room.renameAria", { name: group.name })}
-            onFocus={(event) => event.currentTarget.select()}
-            onChange={(event) => setDraft(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-                event.preventDefault();
-                saveRename();
-              }
-              if (event.key === "Escape") {
-                event.preventDefault();
-                onClose();
-              }
-            }}
-            className="min-w-0 flex-1 rounded-lg border border-border bg-ink/[0.03] px-2.5 py-1.5 text-[13px] leading-[18px] text-ink placeholder:text-ink-secondary focus:border-border-strong focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={saveRename}
-            aria-label={isBotChat ? t("sidebar.room.saveChatName") : t("sidebar.room.saveChannelName")}
-            title={t("common.save")}
-            className="flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-raised hover:text-ink"
-          >
-            <Check size={15} />
-          </button>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label={isBotChat ? t("sidebar.room.cancelChatRename") : t("sidebar.room.cancelChannelRename")}
-            title={t("common.cancel")}
-            className="flex size-8 shrink-0 items-center justify-center rounded-lg text-ink-secondary hover:bg-raised hover:text-ink"
-          >
-            <X size={15} />
-          </button>
-        </div>
-      ) : (
-        <button
-          onClick={() => {
-            setDraft(group.name);
-            setRenaming(true);
-          }}
-          className={MENU_ROW}
-        >
-          <Pencil size={16} />
-          {isBotChat ? t("sidebar.room.renameChat") : t("sidebar.room.renameChannel")}
-        </button>
-      ))}
-      {!remoteClient && !isBotChat && !group.peopleDm && (
-        <button
-          onClick={() => {
-            onClose();
-            onMoveToSection(group.id);
-          }}
-          className={MENU_ROW}
-        >
-          <FolderPlus size={16} />
-          {t("sidebar.section.moveToContext")}
-        </button>
-      )}
-      {threadsOwner && <>
-        <button type="button" role="menuitem" data-menu-item="archive-all-threads" disabled={bulk.count(threadsOwner, "archive") === 0}
-          onClick={() => { onClose(); void bulk.archiveAll(threadsOwner); }}
-          className={MENU_ROW}>
-          <Archive size={16} />
-          {t("task.archiveAll")}
-        </button>
-        <button type="button" role="menuitem" data-menu-item="delete-all-threads" disabled={bulk.count(threadsOwner, "delete") === 0}
-          onClick={() => { onClose(); void bulk.deleteAll(threadsOwner); }}
-          className={MENU_ROW_DANGER}>
-          <Trash2 size={16} />
-          {t("task.deleteAll")}
-        </button>
-      </>}
-      <button
-        onClick={() => {
-          void copyText(group.threadId);
-          onClose();
-        }}
-        className={MENU_ROW}
-      >
-        <ClipboardCopy size={16} />
-        {t("sidebar.copyConversationId")}
-      </button>
-      <button
-        onClick={() => {
-          if (peerId) hideFromSidebar("person", peerId);
-          else hideFromSidebar("group", group.id);
-          onClose();
-        }}
-        className={MENU_ROW}
-      >
-        <EyeOff size={16} />
-        {peerId ? t("sidebar.hidden.close") : t("sidebar.hidden.hide")}
-      </button>
-      {memberHas("unpin") && (
-        <button
-          type="button"
-          onClick={() => {
-            dispatch({ type: "patchGroup", groupId: group.id, patch: { pinned: false } });
-            onClose();
-          }}
-          className={MENU_ROW}
-        >
-          <PinOff size={16} />
-          {t("sidebar.bot.unpin")}
-        </button>
-      )}
-      {memberHas("moveTo") && (
-        <MoveToSectionItem
-          itemKind="group"
-          itemId={group.id}
-          fallbackSection={group.section}
-          dismissAttr="data-room-menu"
-          label={t("sidebar.bot.moveTo")}
-          onAssign={(section) => {
-            // Personal folders on an organization server. A people-DM refuses
-            // a section patch, so this never writes the server's section.
-            const failed = assignPersonalSection("group", group.id, section);
-            if (failed) dispatch({ type: "error", message: failed });
-            onClose();
-          }}
-        />
-      )}
-      {memberHas("markUnread") && (
-        <button
-          type="button"
-          onClick={() => {
-            dispatch({ type: "patchGroup", groupId: group.id, patch: { unread: true } });
-            onClose();
-          }}
-          className={MENU_ROW}
-        >
-          <BellDot size={16} />
-          {t("sidebar.bot.markUnread")}
-        </button>
-      )}
-      {onLeave && canLeaveGroup(group, state.config, remoteClient) && (
-        <button
-          type="button"
-          data-room-leave=""
-          onClick={() => {
-            onClose();
-            onLeave(group.id);
-          }}
-          className={MENU_ROW_DANGER}
-        >
-          <LogOut size={16} />
-          {t("groupPanel.leave")}
-        </button>
-      )}
-      {!group.peopleDm && !remoteClient && mayDelete && <button
-        onClick={() => {
-          onClose();
-          onDelete(group.id);
-        }}
-        className={MENU_ROW_DANGER}
-      >
-        <Trash2 size={16} />
-        {isBotChat ? t("sidebar.room.deleteChat") : t("sidebar.room.deleteChannel")}
-      </button>}
-    </div>,
-    document.body,
-  );
-}
-
-/** The threads a bot's sidebar list shows (BotThreadList), busy marked. */
-export function botListedThreads(bot: Pick<Bot, "id" | "threadId" | "busy" | "tasks">): BulkThreadCandidate[] {
-  return personThreads(bot.tasks ?? [], bot.threadId)
-    .map((task) => ({ ...task, busy: Boolean(task.busy || (task.threadId === bot.threadId && bot.busy)) }));
-}
-
-/** A room's threads, the one at work marked busy (GroupThreadList). */
-export function groupListedThreads(group: Pick<Group, "threadId" | "tasks" | "working" | "busyBotId">): BulkThreadCandidate[] {
-  return (group.tasks ?? []).map((task) => ({
-    ...task, busy: Boolean(task.working || task.busyBotId || (task.threadId === group.threadId && (group.working || group.busyBotId))),
-  }));
-}
-
-export type BulkThreadOwner = { kind: "bot" | "group"; id: string; tasks: BulkThreadCandidate[] };
-
-/** Archive all threads / Delete all threads (the maintainer, 2026-11-04): each thread
- * through the single Archive or Delete path, a few at a time
- * (src/lib/bulk-threads.ts). Delete all asks first, with the count, as the
- * single Delete thread does; Archive all needs no question (the single
- * Archive has none, nor an Undo). */
-export function useBulkThreadActions() {
-  const dispatch = useStoreDispatch();
-  const confirm = useConfirm();
-  return useMemo(() => {
-    const run = (owner: BulkThreadOwner, kind: BulkThreadKind, targets: BulkThreadCandidate[]) =>
-      runBounded(targets, BULK_THREAD_CONCURRENCY, (task) => settled((onSettled) => {
-        if (owner.kind === "bot") {
-          dispatch(kind === "archive"
-            ? { type: "updateTask", botId: owner.id, threadId: task.threadId, patch: { archivedAt: Date.now() }, onSettled }
-            : { type: "deleteTask", botId: owner.id, threadId: task.threadId, onSettled });
-        } else {
-          dispatch(kind === "archive"
-            ? { type: "updateGroupTask", groupId: owner.id, threadId: task.threadId, patch: { archivedAt: Date.now() }, onSettled }
-            : { type: "deleteGroupTask", groupId: owner.id, threadId: task.threadId, onSettled });
-        }
-      }));
-    return {
-      count: (owner: BulkThreadOwner, kind: BulkThreadKind) => bulkThreadTargets(owner.tasks, kind).length,
-      archiveAll: async (owner: BulkThreadOwner) => {
-        const targets = bulkThreadTargets(owner.tasks, "archive");
-        if (targets.length) await run(owner, "archive", targets);
-      },
-      deleteAll: async (owner: BulkThreadOwner) => {
-        const targets = bulkThreadTargets(owner.tasks, "delete");
-        if (!targets.length) return;
-        const count = targets.length;
-        if (!(await confirm({ title: t("task.deleteAllConfirm", { count }), body: t("task.deleteAllBody", { count }), confirmLabel: t("task.deleteAll"), tone: "danger" }))) return;
-        await run(owner, "delete", targets);
-      },
-    };
-  }, [dispatch, confirm]);
-}
-
-export function BotContextMenu({
-  menu,
-  onClose,
-  onArchive,
-  onDelete,
-  onMoveToSection,
-  onRename,
-  onMakePrimary,
-  onReplacePrimary,
-  variant = "sidebar",
-  onEditPersona,
-  onSelect,
-}: {
-  /** Starts a multi-selection with this bot (the sidebar row menu only). */
-  onSelect?: (botId: string) => void;
-  menu: MenuState | null;
-  onClose: () => void;
-  onArchive?: (bot: Bot) => void;
-  onDelete?: (bot: Bot) => void;
-  onMoveToSection?: (botId: string) => void;
-  onRename: (botId: string) => void;
-  /** "mascot": the bot panel's mascot menu (Edit persona, Rename, Put on the
-   * desktop, Make primary bot). "sidebar": the row menu. */
-  variant?: "sidebar" | "mascot";
-  /** Mascot menu: open the persona editor on this bot. */
-  onEditPersona?: (bot: Bot) => void;
-  /** Make this bot the viewer's Primary Bot (one per person). */
-  onMakePrimary?: (bot: Bot) => void;
-  /** Open "Choose a primary Bot" to hand the role to another of their bots. */
-  onReplacePrimary?: (bot: Bot) => void;
-}) {
-  const motion = useHeldMenuMotion(menu);
-  const shown = motion.value;
-  const dispatch = useStoreDispatch();
-  const getState = useStoreGetter();
-  const state = useStoreSelector((current) => ({
-    bots: peerBots(current),
-    config: current.config,
-    deletingBots: current.deletingBots,
-    selectedId: current.selectedId,
-    settingsOpen: current.settingsOpen,
-  }), (a, b) => equalRows(a.bots, b.bots) && Object.is(a.config, b.config) && Object.is(a.deletingBots, b.deletingBots) && Object.is(a.selectedId, b.selectedId) && Object.is(a.settingsOpen, b.settingsOpen));
-  const showThreads = useShowThreads();
-  const bulk = useBulkThreadActions();
-  const remoteClient = window.ogb?.remoteClient?.active === true;
-  const personal = usePersonalLayout();
-  const bot = shown ? state.bots.find((b) => b.id === shown.botId) : undefined;
-  const floating = useSyncExternalStore(subscribeFloatingBots, () => (shown ? isBotFloating(shown.botId) : false), () => false);
-  const menuRef = useRef<HTMLDivElement>(null);
-  // Menu length changes with thread settings, permissions, and locale:
-  // measured after every render; the viewport cap handles short windows.
-  useMenuInWindow(menuRef, shown && { left: shown.x, top: shown.y });
-  // Focus moves in once per open and back out on close. It stays apart from
-  // the listeners below: Sidebar passes a fresh onClose every render, and
-  // re-running this with them would pull focus back to the first item.
-  useEffect(() => {
-    if (!menu) return;
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    menuRef.current?.querySelector<HTMLButtonElement>("button:not([disabled])")?.focus();
-    return () => { if (opener?.isConnected) opener.focus(); };
-  }, [menu]);
-  useEffect(() => {
-    if (!menu) return;
-    const onDown = (e: MouseEvent) => {
-      if (!(e.target instanceof Element) || !e.target.closest("[data-bot-menu]")) onClose();
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("mousedown", onDown);
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("blur", onClose);
-    return () => {
-      window.removeEventListener("mousedown", onDown);
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("blur", onClose);
-    };
-  }, [menu, onClose]);
-
-  if (!motion.shown || !bot || !shown) return null;
-  const canRename = showBotRename(state.config, bot);
-  const canArchive = showBotArchive(state.config, bot);
-  const canDelete = showBotDelete(state.config, bot);
-  const canMoveSection = showServerSectionMove(state.config, personal !== null, [bot]);
-  const deleting = state.deletingBots[bot.id] === true;
-  const visibleBotCount = state.bots.filter((candidate) => !candidate.hidden).length;
-  const archiveBlocked = Boolean(bot.chiefOfStaff) || visibleBotCount <= 1;
-  const archiveHint = bot.chiefOfStaff
-    ? t("sidebar.bot.archiveBlockedChief")
-    : visibleBotCount <= 1
-      ? t("sidebar.bot.archiveBlockedLast")
-      : undefined;
-  // The rows above leave out when each topic was last written in (peerBots):
-  // what opens or starts a topic reads the bot itself, or every topic would
-  // pass for an empty one and New topic would do nothing (#10223).
-  const wholeBot = () => getState().bots.find((candidate) => candidate.id === bot.id) ?? bot;
-  // Another bot opens behind its settings as its row would (openBot); the
-  // bot on screen stays on the thread it shows.
-  const openForSettings = () => {
-    if (state.selectedId === bot.id) dispatch({ type: "select", id: bot.id });
-    else openBot(dispatch, wholeBot(), showThreads);
-  };
-  const item = (
-    icon: React.ReactNode,
-    label: string,
-    onClick?: () => void,
-    opts?: { danger?: boolean; disabled?: boolean; hint?: string; id?: string; showHint?: boolean; keepOpen?: boolean },
-  ) => (
-    <button
-      key={label}
-      type="button"
-      role="menuitem"
-      data-menu-item={opts?.id}
-      disabled={opts?.disabled}
-      onClick={() => {
-        onClick?.();
-        if (!opts?.keepOpen) onClose();
-      }}
-      title={opts?.hint}
-      className={cn(
-        menuRow(opts?.danger ? "danger" : "idle"),
-        opts?.showHint && opts.hint && "h-auto py-1.5",
-      )}
-    >
-      {icon}
-      {opts?.showHint && opts.hint ? (
-        <span className="flex min-w-0 flex-col">
-          <span>{label}</span>
-          <span data-menu-item-reason="" className="text-[11.5px] leading-4 text-ink-secondary">{opts.hint}</span>
-        </span>
-      ) : label}
-    </button>
-  );
-  const divider = (key: string) => <MenuDivider key={key} />;
-  // Put the bot on the desktop (or back): a floating character to chat with.
-  const floatItem = item(
-    <PictureInPicture2 size={16} />,
-    floating ? t("floatingBots.menu.unfloat") : t("floatingBots.menu.float"),
-    () => toggleFloatingBot(bot.id),
-    { id: floating ? "remove-from-desktop" : "put-on-desktop" },
-  );
-  // The Primary Bot (one per person): its own menu offers to hand the role
-  // to another of the viewer's bots; the viewer's other bots offer to take
-  // it. Someone else's bot shared with the viewer offers neither.
-  const viewerId = orgViewerId(state);
-  const primaryItem = isViewersPrimaryBot(bot, viewerId)
-    ? onReplacePrimary && item(<ArrowLeftRight size={16} />, t("sidebar.bot.replacePrimary"), () => onReplacePrimary(bot))
-    : viewerOwnsBot(bot, viewerId) && !bot.hidden
-      ? onMakePrimary && item(<Star size={16} />, t("sidebar.bot.makePrimary"), () => onMakePrimary(bot))
-      : null;
-
-  // Share opens the bot editor on its Sharing page, the flow the bot panel
-  // already has (people, teams and their level). Offered wherever the server
-  // has an organization to share in; every member shares their own bots, the
-  // server keeps its own rules about other people's.
-  const shareItem = state.config?.viewer?.principalId
-    ? item(<Share2 size={16} />, t("sidebar.bot.share"), () => dispatch({ type: "toggleSettings", open: true, botId: bot.id, section: "sharing" }), { id: "share" })
-    : null;
-
-  const menuFrame = (children: React.ReactNode) => createPortal(
-    <div
-      ref={menuRef}
-      data-bot-menu
-      data-sidebar
-      data-bot-menu-variant={variant}
-      role="menu"
-      aria-label={t("sidebar.bot.actions", { name: bot.name })}
-      onKeyDown={navigateThreadMenu}
-      style={{ top: shown.y, left: shown.x }}
-      className={cn(MENU_SURFACE, MENU_FIT_ROW, "fixed z-[60] max-h-[calc(100dvh-16px)] overflow-y-auto overscroll-contain", motion.className)} {...motion.exitProps}
-    >
-      {children}
-    </div>,
-    document.body,
-  );
-  if (variant === "mascot") {
-    // Rename stays where the name shows (the panel), and Make primary bot in
-    // the sidebar menu's More: this menu keeps the two avatar actions.
-    return menuFrame([
-      item(<UserRoundPen size={16} />, t("botPanel.editBot"), () => onEditPersona?.(bot), { id: "edit-persona" }),
-      item(
-        <PictureInPicture2 size={16} />,
-        floating ? t("floatingBots.menu.unfloat") : t("floatingBots.menu.float"),
-        () => toggleFloatingBot(bot.id),
-        { id: floating ? "remove-from-desktop" : "put-on-desktop" },
-      ),
-    ]);
-  }
-
-  const archiveItem = canArchive ? item(
-    <Archive size={16} />,
-    t("sidebar.bot.archive"),
-    () => onArchive?.(bot),
-    { id: "archive", disabled: archiveBlocked, hint: archiveHint },
-  ) : null;
-  // One label for the bot editor everywhere: "Edit bot". Without the
-  // editor (the companion connection) it opens the bot's panel.
-  const editItem = item(<UserRoundPen size={16} />, t("botPanel.editBot"), () => {
-    if (onEditPersona && !remoteClient) { onEditPersona(bot); return; }
-    openForSettings();
-    if (!state.settingsOpen) dispatch({ type: "toggleSettings", open: true });
-  }, { id: "edit" });
-  // "Move to ›" sits at the first level, right under Pin, in Simple and
-  // Advanced alike (2026-10-15): right-click is the way to file a bot.
-  const moveItem = canMoveSection ? <MoveToSectionItem
-    key="move"
-    itemKind="bot"
-    itemId={bot.id}
-    fallbackSection={bot.section}
-    dismissAttr="data-bot-menu"
-    label={t("sidebar.bot.moveTo")}
-    onAssign={(section) => {
-      if (personal) {
-        const failed = assignPersonalSection("bot", bot.id, section);
-        if (failed) dispatch({ type: "error", message: failed });
-      } else {
-        dispatch({ type: "updateBot", botId: bot.id, patch: { section: section || undefined } });
-      }
-      onClose();
-    }}
-  /> : null;
-
-  // New thread comes first (2026-10-15): #518 had left the sidebar with
-  // no way to start a conversation with a bot. newTask selects the bot too.
-  // Threads turned off (the single stream): New topic, a fresh context in
-  // the same conversation (docs/single-stream-orchestration.md).
-  // Threads on: Archive all threads and Delete all threads of this bot.
-  const threadsOwner: BulkThreadOwner | null = showThreads ? { kind: "bot", id: bot.id, tasks: botListedThreads(bot) } : null;
-  const newThreadItem = showThreads ? item(<Plus size={16} />, t("task.newShort"), () => {
-    dispatch({ type: "newTask", botId: bot.id });
-  }, { id: "new-thread" }) : item(<Plus size={16} />, t("stream.newTopic"), () => {
-    // a draft over the conversation, created with its first message
-    startNewTopic(dispatch, wholeBot());
-  }, { id: "new-topic" });
-
-  // One flat menu, no More. The reference's groups, in its order (owner,
-  // 2026-11-17, #4639): [Pin, Mark as Unread, New window] | [Hide from
-  // sidebar, Delete]. What the sidebar menu already had stays in its own
-  // groups around them: New thread first, Move to › under Pin, Rename, Edit
-  // bot, Share, Make primary bot, Put on the desktop after the first group,
-  // the bulk thread actions and Archive beside Hide and Delete. Mark all as
-  // read and Model… stay out (2026-10-15). Copy link and Copy conversation ID
-  // left this menu (owner, 2026-11-25, #5373): the link stays in the bot
-  // page's Share bubble and in the bot's "..." menu.
-  const unread = botShowsUnread(bot);
-  const markItem = item(
-    unread ? <Bell size={16} /> : <BellDot size={16} />,
-    unread ? t("sidebar.bot.markRead") : t("sidebar.bot.markUnread"),
-    () => {
-      if (unread) markBotRead(bot);
-      else dispatch({ type: "markUnread", botId: bot.id });
-    },
-    { id: unread ? "mark-read" : "mark-unread" },
-  );
-  // A second window of the bot's own chat: where this surface can open one
-  // (the desktop app, a browser); hidden where it cannot.
-  const windowItem = canOpenBotInOwnWindow()
-    ? item(<AppWindow size={16} />, t("sidebar.bot.newWindow"), () => { void openBotInOwnWindow(bot); }, { id: "new-window" })
-    : null;
-  const entries = remoteClient ? [
-    ...(newThreadItem ? [newThreadItem] : []),
-    floatItem,
-    ...(canMoveSection ? [item(<FolderInput size={16} />, t("sidebar.bot.moveTo"), () => {
-      onClose();
-      onMoveToSection?.(bot.id);
-    }, { id: "move" })] : []),
-    editItem,
-    ...(shareItem ? [shareItem] : []),
-    markItem,
-  ] : [
-    ...(newThreadItem ? [newThreadItem, divider("d-new")] : []),
-    item(
-      bot.pinned ? <PinOff size={16} /> : <Pin size={16} />,
-      bot.pinned ? t("sidebar.bot.unpin") : t("sidebar.bot.pin"),
-      () => dispatch({ type: "updateBot", botId: bot.id, patch: { pinned: !bot.pinned } }),
-      { id: "pin" },
-    ),
-    ...(moveItem ? [moveItem] : []),
-    markItem,
-    ...(windowItem ? [windowItem] : []),
-    ...(onSelect && variant === "sidebar" ? [item(<ListChecks size={16} />, t("sidebar.select.start"), () => onSelect(bot.id), { id: "select" })] : []),
-    divider("d-name"),
-    ...(canRename ? [item(<Pencil size={16} />, t("persona.menu.rename"), () => onRename(bot.id), { id: "rename" })] : []),
-    editItem,
-    ...(shareItem ? [shareItem] : []),
-    ...(primaryItem ? [primaryItem] : []),
-    floatItem,
-    ...(threadsOwner ? [
-      divider("d-threads"),
-      item(<Archive size={16} />, t("task.archiveAll"), () => { void bulk.archiveAll(threadsOwner); },
-        { id: "archive-all-threads", disabled: bulk.count(threadsOwner, "archive") === 0 }),
-      item(<Trash2 size={16} />, t("task.deleteAll"), () => { void bulk.deleteAll(threadsOwner); },
-        { id: "delete-all-threads", danger: true, disabled: bulk.count(threadsOwner, "delete") === 0 }),
-    ] : []),
-    divider("d-place"),
-    // Only this person's sidebar: the bot, its owner and everyone else
-    // keep it; Archive is the bot-wide action.
-    item(<EyeOff size={16} />, t("sidebar.hidden.hide"), () => hideFromSidebar("bot", bot.id), { id: "hide" }),
-    ...(archiveItem ? [archiveItem] : []),
-    ...(canDelete ? [<BotDeleteMenuItem
-      key="delete"
-      deleting={deleting}
-      onClick={() => {
-        onClose();
-        onDelete?.(bot);
-      }}
-    />] : []),
-  ];
-
-  return createPortal(
-    <div
-      ref={menuRef}
-      data-bot-menu
-      data-sidebar
-      role="menu"
-      aria-label={t("sidebar.bot.actions", { name: bot.name })}
-      onKeyDown={navigateThreadMenu}
-      style={{ top: shown.y, left: shown.x }}
-      className={cn(MENU_SURFACE, MENU_FIT_ROW, "fixed z-40 max-h-[calc(100dvh-16px)] overflow-y-auto overscroll-contain", motion.className)} {...motion.exitProps}
-    >
-      {entries}
-    </div>,
-    document.body,
-  );
-}
-
-export function archivedDeleteAllCopy() {
-  return {
-    title: t("sidebar.archived.deleteAllTitle"),
-    body: t("sidebar.archived.deleteAllBody"),
-    confirmLabel: t("sidebar.archived.deleteAll"),
-    tone: "danger" as const,
-  };
-}
-
-export function BotDeleteMenuItem({ deleting, onClick }: { deleting: boolean; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      role="menuitem"
-      data-menu-item="delete"
-      disabled={deleting}
-      aria-busy={deleting || undefined}
-      onClick={onClick}
-      title={deleting ? t("sidebar.bot.deleteCheckingTitle") : undefined}
-      className={cn(
-        MENU_ROW_DANGER,
-        deleting && "cursor-default",
-      )}
-    >
-      {deleting ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
-      {deleting ? t("sidebar.bot.deleteChecking") : t("common.delete")}
-    </button>
-  );
-}
-
 /** The bot's visible branch, worked out again only when its transcript or
  * active leaf changes, not on every change to the bot. */
 function useVisibleMessages(bot: Bot): Message[] {
   const { messages, activeLeafId } = bot;
   return useMemo(() => visibleMessages({ messages, activeLeafId }), [messages, activeLeafId]);
-}
-
-/** One row of a thread tree: what SidebarThreadRow reads, plus the folder
- * the thread is filed under. */
-type ThreadTreeTask = Parameters<typeof SidebarThreadRow>[0]["task"] & { projectId?: string; routineRunId?: string };
-type ThreadTreeActions = Omit<Parameters<typeof SidebarThreadRow>[0], "task" | "ownerId" | "current" | "compact" | "folders" | "activityLabel" | "now" | "locale">;
-
-/** The thread tree under one sidebar row: project folders (collapsed until
- * opened, or until the selected thread is in that folder), then ungrouped
- * rows. No section titles. Visibility folds old threads away. Pins stay,
- * then the newest update. Waiting and working stay visible as status, not
- * as a sort key.
- * One tree for every owner of threads: a bot (BotThreadList) and a
- * conversation with a person (PersonThreadList); the owner decides only
- * where its actions go. */
-function ThreadTree({ ownerId, ownerName, owner, folderOwner, openThreadId, tasks: ownTasks, projects, selected, density, query, hidden, actions, rowState, activeActivityLabel, onNew, onNewKind, onNewInFolder, onReorder, canMarkRead, markRead, bulk, background, apartRows, listChoice, children }: {
-  ownerId: string;
-  ownerName: string;
-  owner: FolderOwnerKind;
-  /** What the folder dialog edits (a bot, or the group). */
-  folderOwner: Parameters<typeof BotProjectDialog>[0]["bot"];
-  openThreadId: string;
-  tasks: ThreadTreeTask[];
-  projects: BotProject[];
-  selected: boolean;
-  density: SidebarDensity;
-  query: string;
-  hidden: boolean;
-  actions: ThreadTreeActions;
-  /** Live state a row shows beside the stored thread (a bot thread's turn). */
-  rowState?: (task: ThreadTreeTask) => Partial<ThreadTreeTask>;
-  activeActivityLabel?: string;
-  onNew: (projectId?: string) => void;
-  /** Bot threads: the New thread menu's two kinds, ordinary and confidential
-   * (src/lib/confidential-thread.ts newThreadChoices), in place of the
-   * single New thread item. Absent: the single item. */
-  onNewKind?: { choices: NewThreadChoice[]; create: (confidential: boolean) => void };
-  /** A new thread in a working folder the person picks (a bot's owner or an
-   * admin, Advanced mode): opens NewTaskFolderDialog. Absent: no such item. */
-  onNewInFolder?: () => void;
-  onReorder: (projectIds: string[], onSaved: () => void, onError: (message: string) => void) => void;
-  canMarkRead: (projectId: string) => boolean;
-  markRead: (projectId: string) => Promise<void>;
-  /** Archive all threads / Delete all threads in the list's menu: how many
-   * each would take, and the action (useBulkThreadActions). Absent: neither. */
-  bulk?: { archive: number; delete: number; onArchiveAll: () => void; onDeleteAll: () => void };
-  /** A bot's background threads (shared/background-threads.ts): never in the
-   * list, shown instead of it by the list menu's "Show background". */
-  background?: ThreadTreeTask[];
-  /** Rows that count toward six of their own in the folded list (the
-   * threads bots opened, with Show Bot threads on, #5289). */
-  apartRows?: (task: ThreadTreeTask) => boolean;
-  /** Present for a bot: the default list draws a swept thread open, and the
-   * archived view classifies the same rows before that projection. */
-  listChoice?: ThreadListChoice;
-  children?: React.ReactNode;
-}) {
-  const confirm = useConfirm();
-  const [listMode, setListMode] = useState<ThreadListMode>("default");
-  const backgroundShown = listMode === "background" && Boolean(background?.length);
-  const settledView = listMode === "archived";
-  // Archived wins over Show background. It reads the original rows, not the
-  // default list's copy that clears a sweep archive.
-  const tasks = settledView ? ownTasks : backgroundShown ? background! : listChoice ? listedRows(ownTasks, listChoice) : ownTasks;
-  const revealThread = useStoreSelector((current) => current.revealThread);
-  const dispatch = useStoreDispatch();
-  const now = useRelativeNow();
-  const [folderMenu, setFolderMenu] = useState<{ projectId: string; left: number; top: number } | null>(null);
-  const [markingRead, setMarkingRead] = useState(false);
-  const [readError, setReadError] = useState<string | null>(null);
-  const [readStatus, setReadStatus] = useState("");
-  const [reordering, setReordering] = useState(false);
-  const [reorderError, setReorderError] = useState<string | null>(null);
-  const [reorderStatus, setReorderStatus] = useState("");
-  const [folderDrop, setFolderDrop] = useState<{ id: string; place: "before" | "after" } | null>(null);
-  const draggingFolder = useRef<string | null>(null);
-  const [threadDrop, setThreadDrop] = useState<string | "out" | null>(null);
-  const [showAll, setShowAll] = useState(false);
-  const [creatingProject, setCreatingProject] = useState(false);
-  const [renamingProject, setRenamingProject] = useState<string | null>(null);
-  const [iconProject, setIconProject] = useState<string | null>(null);
-  const iconButtonRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
-  const createAnchorRef = useRef<HTMLDivElement>(null);
-  const [listMenu, setListMenu] = useState<{ left: number; top: number } | null>(null);
-  const listMenuRef = useRef<HTMLDivElement>(null);
-  const listMenuMotion = useHeldMenuMotion(listMenu);
-  const currentTask = tasks.find((task) => task.threadId === openThreadId);
-  const { isOpen, toggleFolder } = useFolderMemory(`${owner}:${ownerId}`, selected ? openThreadId : null, currentTask ? currentTask.projectId : null, revealThread);
-  useSnoozeExpiry(tasks);
-  // Pin, then newest update. Search keeps the same order among matches.
-  // Background threads are listed whole, archived ones included: the
-  // server archives them once they are done. Hiding settled threads folds
-  // archived and closed rows, including on show all (#7159).
-  const hideSettled = useHideSettledThreads();
-  const visibleTasks = orderedThreadList(visibleSidebarThreads(tasks, openThreadId, query, projects, showAll || backgroundShown, backgroundShown ? undefined : apartRows, hideSettled && !backgroundShown && !settledView, settledView));
-  // A folder rises with the thread of its that sits highest in that order.
-  // An empty index sorts last. Saved order breaks ties, and still governs
-  // move up and down.
-  const visibleProjectIndex = (projectId: string) => visibleTasks.findIndex((task) => task.projectId === projectId);
-  const folderRank = (projectId: string) => {
-    const index = visibleProjectIndex(projectId);
-    return index < 0 ? Number.POSITIVE_INFINITY : index;
-  };
-  const orderedProjects = query ? projects : [...projects].sort((a, b) => folderRank(a.id) - folderRank(b.id) || projects.indexOf(a) - projects.indexOf(b));
-  useRevealedThreadRow(revealThread, selected ? openThreadId : null);
-  const locale = activeLocale();
-  const renderThread = (task: ThreadTreeTask) => {
-    return <VirtualRow key={task.threadId} rowKey={`thread:${density}:${task.threadId}`} initiallyShown eager={task.threadId === openThreadId} estimate={SIDEBAR_THREAD_ROW_ESTIMATE}>
-      <SidebarThreadRow task={{ ...task, ...rowState?.(task) }} ownerId={ownerId} current={selected && task.threadId === openThreadId} compact={density === "compact" || density === "tight"} folders={projects} activityLabel={task.threadId === openThreadId ? activeActivityLabel : undefined}
-        now={stampClock(threadRecency(task), now)} locale={locale} {...actions} />
-    </VirtualRow>;
-  };
-  const projectIds = projects.map((project) => project.id);
-  const projectForIcon = projects.find((project) => project.id === iconProject);
-  const saveOrder = (ids: string[], onSaved?: () => void) => {
-    if (reordering || ids.every((id, index) => id === projectIds[index])) return;
-    setReordering(true); setReorderError(null); setReorderStatus(t("folder.reordering"));
-    onReorder(ids,
-      () => { setReordering(false); setReorderStatus(t("folder.reordered")); onSaved?.(); },
-      (message) => { setReordering(false); setReorderStatus(""); setReorderError(message); });
-  };
-  const resetFolderDrag = () => { draggingFolder.current = null; setFolderDrop(null); };
-  const readFolder = async (projectId: string, onSaved: () => void) => {
-    if (markingRead) return;
-    setMarkingRead(true); setReadError(null); setReadStatus(t("folder.markingRead"));
-    try {
-      await markRead(projectId);
-      setReadStatus(t("folder.markedRead"));
-      onSaved();
-    } catch (error) {
-      setReadError(readableError(error));
-      setReadStatus("");
-    } finally { setMarkingRead(false); }
-  };
-  const taskIds = tasks.map((task) => task.threadId);
-  const acceptThreadDrop = (event: React.DragEvent, target: string | "out") => {
-    if (!event.dataTransfer?.types.includes(THREAD_DRAG_TYPE) || !actions.onMove) return false;
-    event.preventDefault();
-    event.stopPropagation();
-    event.dataTransfer.dropEffect = "move";
-    setThreadDrop(target);
-    return true;
-  };
-  const dropThreadOn = (event: React.DragEvent, folderId: string | null) => {
-    if (!event.dataTransfer?.types.includes(THREAD_DRAG_TYPE) || !actions.onMove) return false;
-    event.preventDefault();
-    event.stopPropagation();
-    const threadId = draggedThread(event.dataTransfer.getData(THREAD_DRAG_TYPE), ownerId, taskIds);
-    setThreadDrop(null);
-    if (!threadId) return true;
-    const task = tasks.find((entry) => entry.threadId === threadId);
-    if (!task) return true;
-    const current = projects.some((project) => project.id === task.projectId) ? task.projectId ?? null : null;
-    if (current === folderId) return true;
-    actions.onMove(task, folderId);
-    return true;
-  };
-  useEffect(() => {
-    const clear = () => setThreadDrop(null);
-    window.addEventListener("dragend", clear);
-    return () => window.removeEventListener("dragend", clear);
-  }, []);
-  useEffect(() => {
-    if (!listMenu) return;
-    listMenuRef.current?.querySelector<HTMLButtonElement>("button")?.focus();
-    const outside = (event: MouseEvent) => {
-      if (event.target instanceof Node && !listMenuRef.current?.contains(event.target)) setListMenu(null);
-    };
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setListMenu(null); };
-    window.addEventListener("mousedown", outside);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("mousedown", outside);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [listMenu]);
-  const listMenuPosition = listMenuMotion.value && { left: listMenuMotion.value.left, top: listMenuMotion.value.top };
-  useMenuInWindow(listMenuRef, listMenuPosition);
-  return (
-    <div hidden={hidden} role="group" aria-label={t("task.namedList", { name: ownerName })}
-      onContextMenu={(event) => {
-        if (event.defaultPrevented) return;
-        event.preventDefault();
-        setListMenu({ left: event.clientX, top: event.clientY });
-      }}
-      onDragOver={(event) => {
-        if (acceptThreadDrop(event, "out")) return;
-        if (event.dataTransfer.types.includes(FOLDER_DRAG_TYPE)) event.stopPropagation();
-      }}
-      onDrop={(event) => {
-        if (dropThreadOn(event, null)) return;
-        if (event.dataTransfer.types.includes(FOLDER_DRAG_TYPE)) { event.preventDefault(); event.stopPropagation(); resetFolderDrag(); }
-      }}
-      data-sidebar-thread-drop={threadDrop === "out" ? "out" : undefined}
-      className={cn("relative mb-2 space-y-0.5", threadDrop === "out" && "rounded-md ring-1 ring-inset ring-accent/40")}>
-      {!hidden && <>
-      {orderedProjects.map((project) => {
-        const index = projects.indexOf(project);
-        const projectTasks = tasks.filter((task) => task.projectId === project.id);
-        const visible = visibleTasks.filter((task) => task.projectId === project.id);
-        if (query && visible.length === 0 && !project.name.toLowerCase().includes(query.toLowerCase())) return null;
-        const open = Boolean(query) || isOpen(project.id);
-        const waiting = projectTasks.some((task) => task.activity === "waiting-on-you");
-        const working = projectTasks.some((task) => task.busy);
-        return <div key={project.id} data-sidebar-project={project.id}>
-          <div data-sidebar-folder-row={project.id} data-sidebar-thread-drop={threadDrop === project.id ? "in" : undefined} draggable={!reordering}
-            onContextMenu={(event) => { event.preventDefault(); event.stopPropagation(); setFolderMenu({ projectId: project.id, left: event.clientX, top: event.clientY }); }}
-            onDragStart={(event) => {
-              event.stopPropagation();
-              event.dataTransfer.effectAllowed = "move";
-              event.dataTransfer.setData(FOLDER_DRAG_TYPE, JSON.stringify({ botId: ownerId, projectId: project.id }));
-              draggingFolder.current = project.id;
-            }}
-            onDragEnd={(event) => { event.stopPropagation(); resetFolderDrag(); }}
-            onDragOver={(event) => {
-              if (acceptThreadDrop(event, project.id)) return;
-              if (!event.dataTransfer.types.includes(FOLDER_DRAG_TYPE)) return;
-              event.stopPropagation();
-              if (!draggingFolder.current || reordering) { event.dataTransfer.dropEffect = "none"; return; }
-              event.preventDefault(); event.dataTransfer.dropEffect = "move";
-              const rect = event.currentTarget.getBoundingClientRect();
-              setFolderDrop({ id: project.id, place: event.clientY < rect.top + rect.height / 2 ? "before" : "after" });
-            }}
-            onDragLeave={(event) => {
-              if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
-                setFolderDrop(null);
-                setThreadDrop((current) => current === project.id ? null : current);
-              }
-            }}
-            onDrop={(event) => {
-              if (dropThreadOn(event, project.id)) return;
-              if (!event.dataTransfer.types.includes(FOLDER_DRAG_TYPE)) return;
-              event.preventDefault(); event.stopPropagation();
-              const from = draggedFolder(event.dataTransfer.getData(FOLDER_DRAG_TYPE), ownerId, projectIds);
-              const rect = event.currentTarget.getBoundingClientRect();
-              if (from) saveOrder(placeFolder(projectIds, from, project.id, event.clientY < rect.top + rect.height / 2 ? "before" : "after"));
-              resetFolderDrag();
-            }}
-            className={cn("group/folder flex items-center gap-0.5 rounded-md pl-0.5 text-sidebar-ink-secondary transition-colors duration-fast ease-out-quint hover:bg-sidebar-hover",
-              threadDrop === project.id && "bg-sidebar-hover ring-1 ring-inset ring-accent/50",
-              folderDrop?.id === project.id && draggingFolder.current !== project.id && (folderDrop.place === "before" ? "shadow-[0_-2px_var(--color-accent)]" : "shadow-[0_2px_var(--color-accent)]"))}>
-            <button type="button" aria-expanded={open} onClick={() => toggleFolder(project.id)} className="flex size-6 shrink-0 items-center justify-center rounded outline-none hover:text-sidebar-ink focus-visible:ring-1 focus-visible:ring-accent/60" aria-label={t(open ? "task.collapseNamed" : "task.expandNamed", { name: project.name })}>
-              <ChevronRight aria-hidden="true" size={11} className={cn("shrink-0 transition-transform", open && "rotate-90")} />
-            </button>
-            <button type="button" ref={(node) => { if (node) iconButtonRefs.current.set(project.id, node); else iconButtonRefs.current.delete(project.id); }} aria-label={t("folder.iconNamed", { name: project.name })} title={t("folder.iconNamed", { name: project.name })} aria-expanded={iconProject === project.id} aria-haspopup="dialog" onClick={() => setIconProject((current) => current === project.id ? null : project.id)} className="flex size-6 shrink-0 items-center justify-center rounded hover:bg-sidebar-hover"><FolderIcon emoji={project.emoji} size={14} /></button>
-            {renamingProject === project.id ? (
-              <FolderRenameField
-                name={project.name}
-                onCancel={() => setRenamingProject(null)}
-                onSave={(next) => {
-                  dispatch({ type: "updateProject", botId: folderOwner.id, owner, projectId: project.id, patch: { name: next }, onSaved: () => setRenamingProject(null), onError: () => setRenamingProject(null) });
-                }}
-              />
-            ) : (
-              <button type="button" data-sidebar-folder-label={project.id} draggable={!reordering} aria-expanded={open} onClick={() => toggleFolder(project.id)} className="flex min-h-8 min-w-0 flex-1 cursor-grab select-none items-center gap-1.5 py-1 text-left text-[13px] font-semibold active:cursor-grabbing" title={project.name}>
-                <span className="truncate">{project.name}</span>
-                <span className="shrink-0 text-[10px] font-normal opacity-50">{projectTasks.length}</span>
-                {!open && (waiting ? <span className="text-[10px] text-warning">{t("task.waiting")}</span> : working ? <Loader2 size={10} className="shrink-0 animate-spin text-success" /> : projectTasks.some((task) => task.unread) ? <span className="size-1.5 shrink-0 rounded-full bg-unread" aria-label={t("task.unreadMany")} /> : null)}
-              </button>
-            )}
-            {/* New thread here is in the folder's "..." menu: one place, not a
-                second hover button beside it. */}
-            <FolderActions project={project} canMoveUp={index > 0} canMoveDown={index < projects.length - 1} canMarkRead={canMarkRead(project.id)} saving={reordering || markingRead}
-              menu={folderMenu?.projectId === project.id ? folderMenu : null} onMenuChange={(menu) => setFolderMenu(menu ? { ...menu, projectId: project.id } : null)}
-              onEdit={() => setRenamingProject(project.id)} onMove={(direction, onSaved) => saveOrder(moveFolder(projectIds, project.id, direction), onSaved)}
-              onMarkRead={(onSaved) => { void readFolder(project.id, onSaved); }}
-              onNewThread={() => onNew(project.id)}
-              onDelete={() => {
-                void (async () => {
-                  if (!(await confirm({ title: t("folder.deleteBody"), confirmLabel: t("common.delete"), tone: "danger" }))) return;
-                  dispatch({ type: "deleteProject", botId: folderOwner.id, owner, projectId: project.id });
-                })();
-              }} />
-          </div>
-          <ProjectFolderPlaceLine folder={project} bot={owner === "bot" ? folderOwner : undefined} className="-mt-1 pl-[52px] pr-2" />
-          {open && <div role="group" aria-label={t("task.namedList", { name: project.name })}
-            onDragOver={(event) => { acceptThreadDrop(event, project.id); }}
-            onDrop={(event) => { dropThreadOn(event, project.id); }}>
-            {visible.map(renderThread)}
-          </div>}
-        </div>;
-      })}
-      {reorderError && <p role="alert" className="px-2.5 py-1 text-[12px] text-danger">{reorderError}</p>}
-      <span role="status" className="sr-only">{reorderStatus}</span>
-      {readError && <p role="alert" className="px-2.5 py-1 text-[12px] text-danger">{readError}</p>}
-      <span role="status" className="sr-only">{readStatus}</span>
-      {settledView && <div data-settled-view="" className="flex items-center gap-1.5 pl-6 pr-3 pt-1 pb-0.5 text-[11px] text-sidebar-ink-secondary"><span className="min-w-0 flex-1 truncate">{t("task.archived")}</span><button type="button" onClick={() => setListMode("default")} className="shrink-0 hover:text-sidebar-ink">{t("task.settled.hide")}</button></div>}
-      {backgroundShown && <div data-background-threads="" className="flex items-center gap-1.5 pl-6 pr-3 pt-1 pb-0.5 text-[11px] text-sidebar-ink-secondary">
-        <Layers size={11} aria-hidden="true" /><span className="min-w-0 flex-1 truncate">{t("task.background.heading", { count: background!.length })}</span>
-        <button type="button" onClick={() => setListMode("default")} className="shrink-0 hover:text-sidebar-ink">{t("task.background.hide")}</button>
-      </div>}
-      <UngroupedThreads tasks={tasks} visible={visibleTasks} projectIds={projectIds} activeId={openThreadId} apart={apartRows} hideSettled={hideSettled}
-        expanded={Boolean(query.trim()) || backgroundShown || settledView} showAll={showAll} setShowAll={setShowAll} render={renderThread} />
-      {children}
-      {listMenuMotion.shown && listMenuPosition && <ThreadListMenu menuRef={listMenuRef} position={listMenuPosition} motion={listMenuMotion} ownerName={ownerName}
-        onClose={() => setListMenu(null)} onNew={onNew} onNewKind={onNewKind} onNewInFolder={onNewInFolder} onNewFolder={() => setCreatingProject(true)}
-        backgroundCount={background ? background.length : undefined} backgroundShown={backgroundShown} onToggleBackground={() => setListMode((mode) => nextThreadListMode(mode, "background"))} bulk={bulk}
-        hideSettled={hideSettled} onToggleSettled={() => hideSettledThreads.set(hideSettled ? "off" : "on")}
-        settledView={settledView} onToggleSettledView={() => setListMode((mode) => nextThreadListMode(mode, "archived"))} />}
-      <div ref={createAnchorRef} className="pointer-events-none absolute left-2 top-2 size-0" aria-hidden="true" />
-      {creatingProject && <BotProjectDialog bot={folderOwner} owner={owner} anchorRef={createAnchorRef} onClose={() => setCreatingProject(false)} />}
-      {projectForIcon && (
-        <FolderIconPopover
-          bot={folderOwner}
-          owner={owner}
-          project={projectForIcon}
-          anchorRef={{ get current() { return iconButtonRefs.current.get(projectForIcon.id) ?? null; } }}
-          onClose={() => setIconProject(null)}
-        />
-      )}
-      </>}
-    </div>
-  );
-}
-
-/** The thread tree under one bot row (Settings > Threads location > In the
- * sidebar). */
-export function BotThreadList({ bot, selected, density = "comfortable", query = "", hidden = false }: {
-  bot: Bot; selected: boolean; density?: SidebarDensity; query?: string; hidden?: boolean;
-}) {
-  const dispatch = useStoreDispatch();
-  const pendingQueued = useStoreSelector((current) => current.pendingQueued);
-  // The person's own conversations (shared/background-threads.ts): a
-  // routine run, a hand-off, a thread a bot opened or an AI client's never
-  // shows here; the selected one stays reachable. "Show background" lists them.
-  // With Settings > Appearance > Sidebar "Person-work threads" or "Show Bot
-  // threads" on (both off by default), a hand-off and a thread a bot opened
-  // are rows here (#5289, D-20261127-040). Person-work alone lists them as
-  // regular rows; Show Bot threads alone keeps them in their own six (apart).
-  const listChoice: ThreadListChoice = { botThreads: useSidebarBotThreads(), personWorkThreads: usePersonWorkThreads(), hideSettled: useHideSettledThreads() };
-  // Original rows. The tree's default list still clears a sweep archive.
-  // Archive all keeps to the person's own threads (botListedThreads).
-  const tasks = personThreads(bot.tasks ?? [{ threadId: bot.threadId, title: t("task.newShort"), createdAt: 0 }], bot.threadId, listChoice)
-    .map((task) => ({ ...task, queued: Boolean(pendingQueued[task.threadId]?.length) }));
-  const apartRows = listChoice.botThreads ? (task: ThreadTreeTask) => isListedBotThread(task, listChoice) : undefined;
-  const background = backgroundThreads(bot.tasks ?? [], listChoice);
-  // the same live verb the chat pane derives from the visible tail
-  // ("Reading a file"), passed to the active thread's row while it works
-  const activeActivityLabel = liveActivityLabel(visibleMessages(bot).at(-1));
-  // A new thread in a chosen working folder: a host path, so the owner of
-  // this computer or an admin, and only in Advanced mode (upstream #2550).
-  const canChooseFolder = useOwnerOrAdmin() === true;
-  const advanced = useAdvancedMode();
-  const [folderDialog, setFolderDialog] = useState(false);
-  const confidentialByDefault = useStoreSelector((current) => current.config?.confidentialThreadsByDefault === true);
-  const actions = useBotThreadRowActions(bot);
-  const bulkActions = useBulkThreadActions();
-  const bulkOwner: BulkThreadOwner = { kind: "bot", id: bot.id, tasks: botListedThreads(bot) };
-  const bulk = {
-    archive: bulkActions.count(bulkOwner, "archive"), delete: bulkActions.count(bulkOwner, "delete"),
-    onArchiveAll: () => { void bulkActions.archiveAll(bulkOwner); }, onDeleteAll: () => { void bulkActions.deleteAll(bulkOwner); },
-  };
-  const rowState = (task: ThreadTreeTask) => {
-    const thread = currentTaskBot(bot, task.threadId);
-    return {
-      busy: thread.busy,
-      activity: thread.activity,
-      waitingForTeammates: thread.waitingForTeammates,
-      ultracode: Boolean(thread.busy && ultracodeFromSelection(thread.modelSelection)),
-    };
-  };
-  return (
-    <ThreadTree ownerId={bot.id} ownerName={bot.name} owner="bot" folderOwner={bot} openThreadId={bot.threadId} tasks={tasks} projects={bot.projects ?? []}
-      selected={selected} density={density} query={query} hidden={hidden} actions={actions} rowState={rowState} activeActivityLabel={activeActivityLabel} bulk={bulk}
-      background={background} apartRows={apartRows} listChoice={listChoice}
-      onNew={(projectId) => dispatch({ type: "newTask", botId: bot.id, ...(projectId ? { projectId } : {}) })}
-      onNewKind={{ choices: newThreadChoices(confidentialByDefault), create: (confidential) => dispatch({ type: "newTask", botId: bot.id, confidential }) }}
-      onNewInFolder={canChooseFolder && advanced ? () => setFolderDialog(true) : undefined}
-      onReorder={(projectIds, onSaved, onError) => dispatch({ type: "reorderProjects", botId: bot.id, projectIds, onSaved, onError })}
-      canMarkRead={(projectId) => folderUnreadThreadIds(bot, projectId).length > 0}
-      markRead={(projectId) => markFolderRead(bot, projectId, api, (updated) => dispatch({ type: "botPatched", bot: updated }))}>
-      {folderDialog && <NewTaskFolderDialog bot={bot} onClose={() => setFolderDialog(false)} onReturnFocus={() => {
-        document.querySelector<HTMLElement>(`[data-sidebar-bot-row="${CSS.escape(bot.id)}"]`)?.focus();
-      }} />}
-    </ThreadTree>
-  );
-}
-
-/** The thread tree under a person's row: a conversation with a person has
- * threads like a bot (server/people/people-dms.ts), with the same rows, menus and
- * folders. No generated title (it would send the pair's words to a model)
- * and no approval refresh (no bot). */
-export function PersonThreadList({ group, name, selected, density = "comfortable", query = "", hidden = false }: {
-  group: Group;
-  /** The person, as their row reads. */
-  name: string;
-  selected: boolean; density?: SidebarDensity; query?: string; hidden?: boolean;
-}) {
-  const dispatch = useStoreDispatch();
-
-  const tasks = personPickerThreads(group);
-  const actions = usePersonThreadRowActions(group);
-  return (
-    <ThreadTree ownerId={group.id} ownerName={name} owner="group" folderOwner={group} openThreadId={group.threadId} tasks={tasks} projects={group.projects ?? []}
-      selected={selected} density={density} query={query} hidden={hidden} actions={actions}
-      onNew={(projectId) => dispatch({ type: "newGroupTask", groupId: group.id, ...(projectId ? { projectId } : {}) })}
-      onReorder={(projectIds, onSaved, onError) => dispatch({ type: "reorderProjects", botId: group.id, owner: "group", projectIds, onSaved, onError })}
-      canMarkRead={(projectId) => folderUnreadThreadIds(group, projectId).length > 0}
-      markRead={(projectId) => markGroupFolderRead(group, projectId, api, (updated) => dispatch({ type: "groupPatched", group: updated }))} />
-  );
 }
 
 export function BotListItem({
@@ -1902,7 +693,6 @@ const MemoBotListItem = memo(BotListItem, sameSidebarRow);
    re-render only the rows in sight. They draw on their first render, so the
    list never paints an empty row; the open one always keeps its content. */
 const SIDEBAR_ROW_ESTIMATE = 44;
-const SIDEBAR_THREAD_ROW_ESTIMATE = 30;
 
 function VirtualBotListItem(props: ComponentProps<typeof BotListItem>) {
   const selected = useStoreSelector((current) => current.selectedId === props.bot.id);
@@ -1918,238 +708,6 @@ function VirtualGroupListItem(props: ComponentProps<typeof GroupListItem>) {
   return <VirtualRow rowKey={`room:${props.density ?? "comfortable"}:${props.group.id}`} initiallyShown eager={selected} estimate={props.density === "tight" ? TIGHT_ROW_ESTIMATE : SIDEBAR_ROW_ESTIMATE}>
     <MemoGroupListItem {...props} />
   </VirtualRow>;
-}
-
-export function ArchivedBotRow({
-  bot,
-  restoring,
-  deleting,
-  disabled,
-  showRestore = true,
-  showDelete = true,
-  onRestore,
-  onDelete,
-}: {
-  bot: Bot;
-  restoring: boolean;
-  deleting: boolean;
-  disabled: boolean;
-  /** Absent when archive is refused for this person. */
-  showRestore?: boolean;
-  /** Absent when delete is refused for this person. */
-  showDelete?: boolean;
-  onRestore: () => void;
-  onDelete: () => void;
-}) {
-  return (
-    <div className="flex min-h-[82px] items-center gap-3 border-b border-hairline/35 px-1 py-3">
-      <SidebarMascotAvatar botId={bot.id} bot={bot} state="happy" size={42} animated={false} />
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-[14px] font-medium text-ink">{bot.name}</div>
-        <div className="mt-0.5 truncate text-[12.5px] text-ink-secondary">{bot.title || t("sidebar.archived.botFallback")}</div>
-      </div>
-      {(showRestore || showDelete) && <div className="flex shrink-0 items-center gap-1.5">
-        {showRestore && <button
-          onClick={onRestore}
-          disabled={disabled || deleting}
-          className="flex min-w-[78px] items-center justify-center gap-1.5 rounded-full bg-raised px-3.5 py-2 text-[12.5px] text-ink hover:bg-raised-hover disabled:opacity-40"
-        >
-          {restoring && <Loader2 size={13} className="animate-spin" />}
-          {t("sidebar.archived.restore")}
-        </button>}
-        {showDelete && <button
-          type="button"
-          onClick={onDelete}
-          disabled={disabled || deleting}
-          aria-label={t("sidebar.archived.deleteAria", { name: bot.name })}
-          className="flex items-center justify-center gap-1.5 rounded-full px-3.5 py-2 text-[12.5px] text-danger hover:bg-danger/10 disabled:opacity-40"
-        >
-          {deleting ? <Loader2 size={13} className="animate-spin" /> : <Trash2 size={13} />}
-          {t("common.delete")}
-        </button>}
-      </div>}
-    </div>
-  );
-}
-
-export function ArchivedBotsPanel({
-  bots,
-  onClose,
-  onRestored,
-}: {
-  bots: Bot[];
-  onClose: () => void;
-  onRestored: (message: string) => void;
-}) {
-  const dispatch = useStoreDispatch();
-  const state = useStoreSelector((current) => ({
-    config: current.config,
-    deletingBots: current.deletingBots,
-  }), shallowEqual);
-  const showThreads = useShowThreads();
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [restoringAll, setRestoringAll] = useState(false);
-  const [pendingDelete, setPendingDelete] = useState<Bot | "all" | null>(null);
-  const [error, setError] = useState("");
-  const deleting = bots.some((bot) => Boolean(state.deletingBots[bot.id]));
-  const locked = restoringAll || Boolean(busyId) || deleting || Boolean(pendingDelete);
-  const allowRestore = (bot: Bot) => showBotArchive(state.config, bot);
-  const allowDelete = (bot: Bot) => showBotDelete(state.config, bot);
-
-  useEffect(() => {
-    if (bots.length === 0) onClose();
-  }, [bots.length, onClose]);
-
-  useEffect(() => {
-    dialogRef.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !locked) onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [locked, onClose]);
-
-  const restore = async (bot: Bot) => {
-    setBusyId(bot.id);
-    setError("");
-    try {
-      const response = await api(`/api/bots/${bot.id}`, {
-        method: "PATCH",
-        body: JSON.stringify({ hidden: false }),
-      });
-      dispatch({ type: "botPatched", bot: response.bot });
-      openBot(dispatch, response.bot, showThreads);
-      onRestored(t("sidebar.archived.restored", { name: bot.name }));
-      if (bots.length === 1) onClose();
-    } catch (cause) {
-      setError(readableError(cause));
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const restoreAll = async () => {
-    setRestoringAll(true);
-    setError("");
-    try {
-      const responses = await Promise.all(
-        bots.map((bot) =>
-          api(`/api/bots/${bot.id}`, {
-            method: "PATCH",
-            body: JSON.stringify({ hidden: false }),
-          }),
-        ),
-      );
-      for (const response of responses) dispatch({ type: "botPatched", bot: response.bot });
-      const first = responses[0]?.bot;
-      if (first) openBot(dispatch, first, showThreads);
-      onRestored(
-        bots.length === 1
-          ? t("sidebar.archived.restoredOne")
-          : t("sidebar.archived.restoredMany", { count: bots.length }),
-      );
-      onClose();
-    } catch (cause) {
-      setError(readableError(cause));
-    } finally {
-      setRestoringAll(false);
-    }
-  };
-
-  return createPortal(
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 sm:p-6"
-      onMouseDown={(event) => event.target === event.currentTarget && !locked && onClose()}
-      data-archived-bots-backdrop=""
-    >
-    <div
-      ref={dialogRef}
-      role="dialog"
-      aria-modal="true"
-      data-archived-bots-panel=""
-      aria-labelledby="archived-bots-title"
-      tabIndex={-1}
-      className="animate-pop-in flex max-h-[min(680px,calc(100dvh-2rem))] w-full max-w-[760px] flex-col overflow-hidden rounded-[14px] border border-border bg-elevated outline-none"
-    >
-      <header className="flex items-start justify-between gap-4 px-6 pb-4 pt-6 sm:px-8 sm:pt-7">
-        <div>
-          <h2 id="archived-bots-title" className="text-[17px] font-semibold leading-6 tracking-[-0.008em] text-ink">{t("sidebar.archived.title")}</h2>
-          <p className="mt-1 text-[13px] text-ink-secondary">{t("sidebar.archived.subtitle")}</p>
-        </div>
-        <div className="flex items-center gap-1">
-          {bots.length > 1 && bots.every(allowRestore) && (
-            <button
-              onClick={() => void restoreAll()}
-              disabled={locked}
-              className="ui-button gap-1.5 disabled:opacity-40"
-            >
-              {restoringAll && <Loader2 size={13} className="animate-spin" />}
-              {t("sidebar.archived.restoreAll")}
-            </button>
-          )}
-          {bots.length > 0 && bots.every(allowDelete) && (
-            <button
-              type="button"
-              onClick={() => setPendingDelete("all")}
-              disabled={locked}
-              className="flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[12.5px] text-danger hover:bg-danger/10 disabled:opacity-40"
-            >
-              <Trash2 size={13} />
-              {t("sidebar.archived.deleteAll")}
-            </button>
-          )}
-          <button
-            onClick={onClose}
-            disabled={locked}
-            className="flex size-8 items-center justify-center rounded-full text-ink-tertiary hover:bg-ink/10 hover:text-ink-secondary disabled:opacity-40"
-            aria-label={t("sidebar.archived.close")}
-          >
-            <X size={18} />
-          </button>
-        </div>
-      </header>
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-7 pt-3 sm:px-8">
-        <div className="mb-3 text-[12px] font-medium text-ink-secondary">{t("sidebar.archived.count", { count: bots.length })}</div>
-        <div className="grid grid-cols-1 gap-x-8 md:grid-cols-2">
-          {bots.map((bot) => (
-            <ArchivedBotRow
-              key={bot.id}
-              bot={bot}
-              restoring={busyId === bot.id}
-              deleting={Boolean(state.deletingBots[bot.id])}
-              disabled={locked}
-              showRestore={allowRestore(bot)}
-              showDelete={allowDelete(bot)}
-              onRestore={() => void restore(bot)}
-              onDelete={() => setPendingDelete(bot)}
-            />
-          ))}
-        </div>
-        {error && <div role="alert" className="mt-4 rounded-lg bg-danger/10 px-3 py-2 text-[12.5px] text-danger">{error}</div>}
-      </div>
-      <ConfirmDialog
-        open={pendingDelete !== null}
-        {...(pendingDelete === "all"
-          ? archivedDeleteAllCopy()
-          : botConfirmCopy("delete", pendingDelete?.name ?? ""))}
-        icon={<Trash2 size={18} />}
-        onCancel={() => setPendingDelete(null)}
-        onConfirm={() => {
-          if (!pendingDelete) return;
-          const target = pendingDelete;
-          setPendingDelete(null);
-          if (target === "all") {
-            for (const bot of bots) dispatch({ type: "deleteBot", botId: bot.id });
-            return;
-          }
-          dispatch({ type: "deleteBot", botId: target.id });
-        }}
-      />
-    </div>
-    </div>,
-    document.body,
-  );
 }
 
 /** A named team's context menu: add bots, rename, share the whole team,

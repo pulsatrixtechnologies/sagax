@@ -89,6 +89,7 @@ const LEDGER: Record<string, string> = {
   "server/desktop/desktop-bridge-power.ts": "desktop-computers",
   "server/desktop/desktop-bridge-routes.ts": "kept:audit",
   "server/desktop/desktop-bridge.ts": "desktop-computers",
+  "server/desktop/lid-return.ts": "desktop-computers",
   "server/desktop/desktop-local-models.ts": "local-models",
   "server/desktop/local-model-endpoint-keys.ts": "local-models",
   "server/drivers/acp/grok-mcp-isolation.ts": "engine-home-copies",
@@ -134,6 +135,7 @@ const LEDGER: Record<string, string> = {
   // the server's entry: its own stores are the modules of this list
   "server/index.ts": "deletion",
   "server/insights/events-store.ts": "nothing",
+  "server/lid-handoff.ts": "desktop-computers",
   "server/listening/listening-sessions.ts": "listening",
   "server/mail/mailer.ts": "nothing",
   "server/mcp/mcp-health.ts": "nothing",

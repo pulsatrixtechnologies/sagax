@@ -1000,10 +1000,27 @@ describe("opening a view while the bot holds the browser", () => {
     await vi.advanceTimersByTimeAsync(2_000);
     await opening;
     expect(res.id).toBeTruthy();
-    // Nothing but waiting reaches the view before it is ready.
-    expect(types(res).slice(0, 3)).toEqual(["waiting", "waiting", "ready"]);
+    // Nothing but the keep-alive and waiting reaches the view before it is ready.
+    expect(types(res).slice(0, 4)).toEqual(["heartbeat", "waiting", "waiting", "ready"]);
     expect(execute).toHaveBeenCalledTimes(3);
     expect(execute.mock.calls[0]?.[2]).toMatchObject({ timeout: 10_000, killSignal: "SIGKILL" });
+  });
+
+  it("keeps the stream alive with a heartbeat while the bot holds the browser", async () => {
+    // A proxy that cuts a silent connection would end the view before the
+    // browser ever answers, so the wait has to send something of its own.
+    vi.useFakeTimers();
+    execute.mockRejectedValue(busy());
+    const { res, opening } = start();
+    const settled = opening.then(() => "resolved", () => "rejected");
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(res.events("heartbeat").length).toBeGreaterThan(0);
+    // Once the viewer is gone the beats stop with it.
+    res.destroy();
+    const sent = res.events("heartbeat").length;
+    await vi.advanceTimersByTimeAsync(60_000);
+    await settled;
+    expect(res.events("heartbeat")).toHaveLength(sent);
   });
 
   it("does not show a peer's control changes before it is ready", async () => {

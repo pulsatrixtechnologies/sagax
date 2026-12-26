@@ -2,7 +2,7 @@
 // always-on place can read it: workspace files, the partial result, a
 // snapshot of the job queue, and a resume marker.
 //
-// Layout, under lidHandoffRoot(dataDir):
+// Layout, under a handoff root:
 //   <computerId>/<turnId>/bundle.json
 //   <computerId>/<turnId>/resume.json
 //   <computerId>/<turnId>/workspace/<relative path>
@@ -11,8 +11,17 @@
 // after every file is written, so a reader never sees a bundle without
 // its marker. A later poll while the lid stays closed does not write
 // again. Opening the lid leaves the directory where it is: taking the
-// work back is a separate step. Sleep is not a lid close. The sensor
-// reports the lid; this module does not ask the operating system.
+// work back is a separate step (server/desktop/lid-return.ts). The sensor
+// reports the lid; this module does not ask the operating system. The
+// product's trigger is the computer's sleep (server/desktop/lid-capture.ts),
+// which gives each person a root of their own, then each conversation a
+// folder, and records where each file goes back. Folders are the server
+// account's own (0700), files 0600. A bundle is conversation content: the
+// server seals its files under the conversation's key once they are written
+// (docs/content-encryption.md), so a reader is given the server's at-rest
+// reader (LidAtRest, server/desktop/lid-return-host.ts). This module, and the
+// bridge that loads it, cannot import the sealing module itself: its own
+// imports reach the desktop bridge.
 
 import {
   lstatSync,
@@ -32,6 +41,25 @@ export const LID_BUNDLE_FILE = "bundle.json";
 export const LID_MARKER_FILE = "resume.json";
 
 const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
+/** Whether a value is safe as one folder name of a bundle's path. */
+export const isLidId = (value: unknown): value is string => typeof value === "string" && ID.test(value);
+
+/** How the server keeps a bundle at rest, as it keeps the rest of a
+ * conversation (the pattern of server/turns/held-steers.ts): a file is
+ * written, then noted for sealing under its conversation's key, and read
+ * back through the at-rest reader. */
+export interface LidAtRest {
+  /** A file's text, opened when it is sealed. */
+  read(path: string): string;
+  /** A file just written: sealed under its conversation's key once idle. */
+  note(path: string, threadId: string): void;
+  /** Where bundles are kept and the files there, each with its conversation:
+   * the sealer finds what an earlier run left. */
+  register(root: string, files: () => Array<{ path: string; threadId: string }>): void;
+}
+type ReadText = LidAtRest["read"];
+const plainText: ReadText = (path) => readFileSync(path, "utf8");
+
 const SEGMENT = /^[A-Za-z0-9][A-Za-z0-9._ -]{0,120}$/;
 
 export type LidState = "open" | "closed" | "unknown";
@@ -84,6 +112,18 @@ export interface SimulatedDevice {
   work: DeviceWork | null;
 }
 
+/** Where one file of a sleep's bundle goes back on the computer. */
+export interface LidFileReturn {
+  /** The file's name under workspace/. */
+  path: string;
+  /** Its full path on the computer, as the bot's write named it. */
+  to: string;
+  /** The stored text is the file's bytes in base64. */
+  encoding?: "base64";
+  /** The computer had taken the write before it slept: it may be on its disk. */
+  sent?: true;
+}
+
 export interface LidHandoffBundle {
   version: typeof LID_HANDOFF_VERSION;
   reason: "lid-close";
@@ -94,6 +134,15 @@ export interface LidHandoffBundle {
   partialResult: string;
   jobQueue: LidJob[];
   workspaceFiles: Array<{ path: string; bytes: number }>;
+  /** The signed-in person this work belongs to. Absent on a bundle written
+   * before the sleep path recorded it. */
+  person?: string;
+  /** The bot whose turn was in progress. */
+  botId?: string;
+  /** The computer's sleep sequence this bundle was written on. */
+  sequence?: number;
+  /** One entry per workspace file: its own place on the computer. */
+  returns?: LidFileReturn[];
 }
 
 export interface LidResumeMarker {
@@ -104,6 +153,9 @@ export interface LidResumeMarker {
   turnId: string;
   threadId: string;
   writtenAt: string;
+  person?: string;
+  botId?: string;
+  sequence?: number;
 }
 
 export interface LidCloseResult {
@@ -157,6 +209,10 @@ export function handoffOnLidChange(input: {
   work: DeviceWork | null;
   handoffRoot: string;
   now?: () => Date;
+  person?: string;
+  botId?: string;
+  sequence?: number;
+  returns?: readonly LidFileReturn[];
 }): LidCloseResult {
   const lid = input.sensor.read();
   const closedNow = input.previous !== "closed" && lid === "closed";
@@ -168,6 +224,10 @@ export function handoffOnLidChange(input: {
     work: input.work,
     handoffRoot: input.handoffRoot,
     now: input.now ?? (() => new Date()),
+    person: input.person,
+    botId: input.botId,
+    sequence: input.sequence,
+    returns: input.returns,
   });
   return { lid, wrote: true, ...written };
 }
@@ -177,6 +237,10 @@ export function writeLidHandoff(input: {
   work: DeviceWork;
   handoffRoot: string;
   now: () => Date;
+  person?: string;
+  botId?: string;
+  sequence?: number;
+  returns?: readonly LidFileReturn[];
 }): { directory: string; bundlePath: string; markerPath: string } {
   const computerId = assertId(input.computerId);
   const turnId = assertId(input.work.turnId);
@@ -189,6 +253,10 @@ export function writeLidHandoff(input: {
   }
   const files = snapshotFiles(input.work.workspaceFiles);
   const jobQueue = snapshotJobs(input.work.jobQueue);
+  const person = optionalId(input.person);
+  const botId = optionalId(input.botId);
+  const sequence = optionalSequence(input.sequence);
+  const returns = optionalReturns(input.returns, files.map((file) => file.path));
   const writtenAt = input.now().toISOString();
   const bundle: LidHandoffBundle = {
     version: LID_HANDOFF_VERSION,
@@ -203,6 +271,10 @@ export function writeLidHandoff(input: {
       path: file.path,
       bytes: Buffer.byteLength(file.text, "utf8"),
     })),
+    ...(person ? { person } : {}),
+    ...(botId ? { botId } : {}),
+    ...(sequence !== undefined ? { sequence } : {}),
+    ...(returns ? { returns } : {}),
   };
   const marker: LidResumeMarker = {
     version: LID_HANDOFF_VERSION,
@@ -212,12 +284,15 @@ export function writeLidHandoff(input: {
     turnId,
     threadId,
     writtenAt,
+    ...(person ? { person } : {}),
+    ...(botId ? { botId } : {}),
+    ...(sequence !== undefined ? { sequence } : {}),
   };
   const directory = join(input.handoffRoot, computerId, turnId);
   publish(directory, (dir) => {
     for (const file of files) {
       const target = workspaceTarget(dir, file.path);
-      mkdirSync(dirname(target), { recursive: true });
+      mkdirSync(dirname(target), { recursive: true, mode: 0o700 });
       writeFileAtomic(target, file.text, { mode: 0o600 });
     }
     writeFileAtomic(join(dir, LID_BUNDLE_FILE), json(bundle), { mode: 0o600 });
@@ -230,16 +305,27 @@ export function writeLidHandoff(input: {
   };
 }
 
-/** What the always-on place reads. Null when the marker or the bundle is absent. */
-export function readLidHandoff(directory: string): ReadLidHandoff | null {
-  const markerRaw = readJsonFile(join(directory, LID_MARKER_FILE));
-  const bundleRaw = readJsonFile(join(directory, LID_BUNDLE_FILE));
+/** What the always-on place reads. Null when the marker or the bundle is
+ * absent. `read`: the server's at-rest reader, for files it has sealed. */
+export function readLidHandoff(directory: string, read: ReadText = plainText): ReadLidHandoff | null {
+  const markerRaw = readJsonFile(join(directory, LID_MARKER_FILE), read);
+  const bundleRaw = readJsonFile(join(directory, LID_BUNDLE_FILE), read);
   if (markerRaw === undefined || bundleRaw === undefined) return null;
   const marker = parseMarker(markerRaw);
   const bundle = parseBundle(bundleRaw);
   if (!marker || !bundle || !sameHandoff(marker, bundle)) throw new LidHandoffError("incomplete");
-  const workspace = bundle.workspaceFiles.map((file) => readWorkspaceFile(directory, file));
+  const workspace = bundle.workspaceFiles.map((file) => readWorkspaceFile(directory, file, read));
   return { bundle, marker, workspace };
+}
+
+/** Keep only these files of a bundle: the record first, in one step, then
+ * the others' text. A file that is back on its computer does not stay on the
+ * server because another one of its bundle still waits. */
+export function keepLidFiles(directory: string, bundle: LidHandoffBundle, keep: ReadonlySet<string>): void {
+  const kept = (file: { path: string }) => keep.has(file.path);
+  const next: LidHandoffBundle = { ...bundle, workspaceFiles: bundle.workspaceFiles.filter(kept), ...(bundle.returns ? { returns: bundle.returns.filter(kept) } : {}) };
+  writeFileAtomic(join(directory, LID_BUNDLE_FILE), json(next), { mode: 0o600 });
+  for (const file of bundle.workspaceFiles) if (!kept(file)) rmSync(workspaceTarget(directory, file.path), { force: true });
 }
 
 /** Directories whose resume marker is pending, for the always-on place. */
@@ -263,14 +349,17 @@ function sameHandoff(marker: LidResumeMarker, bundle: LidHandoffBundle): boolean
   return marker.writtenAt === bundle.writtenAt
     && marker.turnId === bundle.turnId
     && marker.threadId === bundle.threadId
-    && marker.computerId === bundle.computerId;
+    && marker.computerId === bundle.computerId
+    && marker.person === bundle.person
+    && marker.botId === bundle.botId
+    && marker.sequence === bundle.sequence;
 }
 
-function readWorkspaceFile(directory: string, file: { path: string; bytes: number }): WorkspaceFile {
+function readWorkspaceFile(directory: string, file: { path: string; bytes: number }, read: ReadText): WorkspaceFile {
   const target = workspaceTarget(directory, file.path);
   try {
     if (!lstatSync(target).isFile()) throw new LidHandoffError("incomplete");
-    const text = readFileSync(target, "utf8");
+    const text = read(target);
     if (Buffer.byteLength(text, "utf8") !== file.bytes) throw new LidHandoffError("incomplete");
     return { path: file.path, text };
   } catch (error) {
@@ -333,10 +422,10 @@ function workspaceTarget(turnDir: string, rel: string): string {
 
 function publish(finalDir: string, write: (dir: string) => void): void {
   const parent = dirname(finalDir);
-  mkdirSync(parent, { recursive: true });
+  mkdirSync(parent, { recursive: true, mode: 0o700 });
   const staging = join(parent, `.${basename(finalDir)}.incoming`);
   rmSync(staging, { recursive: true, force: true });
-  mkdirSync(join(staging, "workspace"), { recursive: true });
+  mkdirSync(join(staging, "workspace"), { recursive: true, mode: 0o700 });
   try {
     write(staging);
     swapPublished(finalDir, staging);
@@ -398,10 +487,10 @@ function namedDirs(dir: string): string[] {
   return out;
 }
 
-function readJsonFile(path: string): unknown | undefined {
+function readJsonFile(path: string, read: ReadText): unknown | undefined {
   try {
     if (!lstatSync(path).isFile()) throw new LidHandoffError("unsafe-path");
-    return JSON.parse(readFileSync(path, "utf8")) as unknown;
+    return JSON.parse(read(path)) as unknown;
   } catch (error) {
     if (error instanceof LidHandoffError) throw error;
     if ((error as { code?: string }).code === "ENOENT") return undefined;
@@ -420,6 +509,10 @@ function parseMarker(value: unknown): LidResumeMarker | null {
   if (!computerId || !turnId || !threadId || typeof record.writtenAt !== "string" || record.writtenAt === "") {
     return null;
   }
+  const person = optionalParsedId(record.person);
+  const botId = optionalParsedId(record.botId);
+  const sequence = optionalParsedSequence(record.sequence);
+  if (person === false || botId === false || sequence === false) return null;
   return {
     version: LID_HANDOFF_VERSION,
     status: "pending",
@@ -428,6 +521,9 @@ function parseMarker(value: unknown): LidResumeMarker | null {
     turnId,
     threadId,
     writtenAt: record.writtenAt,
+    ...(person ? { person } : {}),
+    ...(botId ? { botId } : {}),
+    ...(sequence !== undefined ? { sequence } : {}),
   };
 }
 
@@ -463,6 +559,11 @@ function parseBundle(value: unknown): LidHandoffBundle | null {
     if (path !== file.path) return null;
     workspaceFiles.push({ path, bytes: file.bytes });
   }
+  const person = optionalParsedId(record.person);
+  const botId = optionalParsedId(record.botId);
+  const sequence = optionalParsedSequence(record.sequence);
+  const returns = parsedReturns(record.returns, workspaceFiles.map((file) => file.path));
+  if (person === false || botId === false || sequence === false || returns === false) return null;
   return {
     version: LID_HANDOFF_VERSION,
     reason: "lid-close",
@@ -473,11 +574,69 @@ function parseBundle(value: unknown): LidHandoffBundle | null {
     partialResult: record.partialResult,
     jobQueue,
     workspaceFiles,
+    ...(person ? { person } : {}),
+    ...(botId ? { botId } : {}),
+    ...(sequence !== undefined ? { sequence } : {}),
+    ...(returns ? { returns } : {}),
   };
 }
 
 function idField(value: unknown): string | null {
   return typeof value === "string" && ID.test(value) ? value : null;
+}
+
+function optionalId(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  return assertId(value);
+}
+
+/** Absent is fine. Present and not an id is corrupt. */
+function optionalParsedId(value: unknown): string | undefined | false {
+  if (value === undefined) return undefined;
+  return idField(value) ?? false;
+}
+
+function optionalSequence(value: number | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  if (!Number.isSafeInteger(value) || value < 1) throw new LidHandoffError("unsafe-id");
+  return value;
+}
+
+function optionalParsedSequence(value: unknown): number | undefined | false {
+  if (value === undefined) return undefined;
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 1 ? value : false;
+}
+
+/** A path on the person's computer as a bot's write names it: any name the
+ * computer takes, so only what no path can hold is refused here. */
+function cleanDestination(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= 4096 && !value.includes("\0");
+}
+
+/** One entry per workspace file, each naming a file that is there, once. */
+function cleanReturns(value: readonly unknown[], paths: readonly string[]): LidFileReturn[] | null {
+  const left = new Set(paths);
+  const out: LidFileReturn[] = [];
+  for (const item of value) {
+    const entry = asRecord(item);
+    if (!entry || typeof entry.path !== "string" || !left.delete(entry.path) || !cleanDestination(entry.to)) return null;
+    if (entry.encoding !== undefined && entry.encoding !== "base64") return null;
+    if (entry.sent !== undefined && entry.sent !== true) return null;
+    out.push({ path: entry.path, to: entry.to, ...(entry.encoding ? { encoding: "base64" as const } : {}), ...(entry.sent ? { sent: true as const } : {}) });
+  }
+  return left.size === 0 ? out : null;
+}
+
+function optionalReturns(returns: readonly LidFileReturn[] | undefined, paths: readonly string[]): LidFileReturn[] | undefined {
+  if (returns === undefined) return undefined;
+  const clean = cleanReturns(returns, paths);
+  if (!clean) throw new LidHandoffError("unsafe-path");
+  return clean;
+}
+
+function parsedReturns(value: unknown, paths: readonly string[]): LidFileReturn[] | undefined | false {
+  if (value === undefined) return undefined;
+  return Array.isArray(value) ? cleanReturns(value, paths) ?? false : false;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | null {

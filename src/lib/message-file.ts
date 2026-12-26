@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { attachmentBasename } from "@/lib/composer-attachments";
 import { t } from "@/lib/i18n";
+import { isWindowsReservedName } from "../../shared/windows-reserved-name";
 
 // The message-file request and save helpers, split out of AttachmentPreview.tsx
 // so the file viewers (table, PDF, JSON, HTML) read them without importing the
@@ -62,8 +63,7 @@ export function safeDownloadFilename(value: string | null | undefined): string {
     .slice(0, 180)
     .join("");
   if (!bounded) return "download";
-  const stem = bounded.split(".", 1)[0]!.toUpperCase();
-  return /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/.test(stem) ? `_${bounded}` : bounded;
+  return isWindowsReservedName(bounded) ? `_${bounded}` : bounded;
 }
 
 /** Read the server-selected filename, preferring RFC 5987's UTF-8 form. */

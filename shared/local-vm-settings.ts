@@ -23,7 +23,8 @@ export function addLocalVmSettings(add: (spec: SettingSpec) => void, serverWide:
     key: "computer.localVmSharedFolder", family: "computer", target: "none", value: "string|null", label: "The folder of this computer the shared Local VM may read, read-only (null: none; its desktop is created again)", where: "Settings > Computer > Advanced > Local VM",
     read: () => ({ path: "/api/local-computer", field: "shared_folder" }),
     write: (_ids, v) => sharedFolderValue(v) ?? { method: "POST", path: "/api/local-computer/shared-folder", body: { folder: v } },
-    classes: serverWide,
+    // every bot on the shared desktop reads it, the speaking one included; taking it back widens nothing
+    classes: (v, ctx) => v === null || ctx.organization ? serverWide(v, ctx) : ["rule-change"],
   });
   add({
     key: "bot.localVmSharedFolder", family: "bot", target: "bot", value: "string|null", label: "The folder of this computer this bot's own Local VM may read, read-only (null: none; its desktop is created again)", where: "Settings > Computer > Advanced > Per-bot desktops",

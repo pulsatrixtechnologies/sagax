@@ -62,7 +62,8 @@ export interface LocalVmInventoryInstance {
   botId: string;
   name: string;
   destination: "auto" | "cloud" | "vm" | "local" | "browser" | "off";
-  container: "running" | "stopped";
+  /** missing: only its saved shared folder remains. */
+  container: "running" | "stopped" | "missing";
   ready: boolean;
   managed: boolean;
   problem: string | null;
@@ -128,6 +129,7 @@ export interface ComputerActionPlan {
 export type ComputerStateKind =
   | "unmanaged"
   | "in-use"
+  | "not-created"
   | "stopped"
   | "running"
   | "attention"

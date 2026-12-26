@@ -608,8 +608,10 @@ row in per-bot mode), or by `computer.localVmSharedFolder` and
 - `server/computer/desktop-mounts.ts` accepts a desktop whose mounts are exactly
   its writable workspace and its own shared folder, read-only. Any other mount
   makes it `unsafe`: never started, never used.
-- Mounts are fixed at creation: a change creates an existing desktop again and
-  keeps its workspace. A share that fails goes back to the earlier choice.
+- Mounts are fixed at creation: a change creates a running desktop again and
+  keeps its workspace. A stopped one is removed and created at its next use;
+  the settings page keeps its row while a folder is saved for it. A share that
+  fails goes back to the earlier choice.
 - After Docker or Podman starts it, every mount under the folder is read from
   inside the desktop. One left writable (another drive mounted in the folder)
   removes the desktop and refuses the folder (`shared_folder_writable`).

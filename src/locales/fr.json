@@ -6304,6 +6304,7 @@
   "vm.state.goingToSleep": "Mise en veille",
   "vm.state.inUse": "En cours d’utilisation",
   "vm.state.notManaged": "Non géré",
+  "vm.state.notCreated": "Pas créé",
   "vm.state.paused": "En pause",
   "vm.state.removing": "Suppression",
   "vm.state.restarting": "Redémarrage",

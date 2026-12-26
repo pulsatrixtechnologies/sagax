@@ -66,6 +66,12 @@ describe("Local VM inventory", () => {
       { ...status, container: "missing" } as ContainerComputerStatus,
       false,
     )).toBeNull();
+    // a desktop to create again keeps its row while a folder is saved for it (#9879)
+    expect(localVmInventoryEntry(
+      { id: "bot-2", name: "Missing" },
+      { ...status, container: "missing", managed: false, ready: false, shared_folder: "/plans" } as ContainerComputerStatus,
+      false,
+    )).toMatchObject({ botId: "bot-2", container: "missing", managed: true, sharedFolder: "/plans" });
   });
 
   it("arms idle cleanup only for a running container with verified ownership", () => {

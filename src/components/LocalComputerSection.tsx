@@ -25,7 +25,7 @@ import { cn } from "@/lib/cn";
 import type { AppState } from "@/state/store";
 import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { boatComputerEnabled, vpsComputerEnabled } from "@/lib/feature-flags";
-import { useDesktopBridgeStatus } from "@/lib/desktop-bridge";
+import { organizationBridge, useDesktopBridgeStatus } from "@/lib/desktop-bridge";
 import { canManageComputers } from "@/lib/viewer";
 import { OrgComputerSettings } from "./settings/OrgComputerSettings";
 import { ComputerCareSettings } from "./settings/ComputerCareSettings";
@@ -97,6 +97,7 @@ const destinationLabelKeys: Record<LocalVmInventoryInstance["destination"], Loca
 const stateLabelKeys: Record<ComputerStateKind, LocaleKey> = {
   unmanaged: "vm.state.notManaged",
   "in-use": "vm.state.inUse",
+  "not-created": "vm.state.notCreated",
   stopped: "vm.state.stopped",
   running: "vm.state.running",
   attention: "vm.state.attention",
@@ -115,6 +116,7 @@ export function computerStateLabel(kind: ComputerStateKind): string {
 export function localVmInventoryStateKind(instance: LocalVmInventoryInstance): ComputerStateKind {
   if (!instance.managed) return "unmanaged";
   if (instance.inUse) return "in-use";
+  if (instance.container === "missing") return "not-created";
   if (instance.container === "stopped") return "stopped";
   if (instance.ready) return "running";
   return "attention";
@@ -483,6 +485,8 @@ export function LocalVmInventoryCard({
   onDelete: (instance: LocalVmInventoryInstance) => void;
   onShareFolder?: (instance: LocalVmInventoryInstance, folder: string | null) => void;
 }) {
+  // a saved folder keeps its row while its desktop does not exist: it is no desktop
+  const created = instances.filter((instance) => instance.container !== "missing").length;
   return (
     <Card
       collapsible
@@ -490,11 +494,11 @@ export function LocalVmInventoryCard({
       title={t("vm.perBot.title")}
       summary={unavailableReason
         ? t("vm.perBot.inventoryUnavailable")
-        : t("vm.perBot.created", { count: instances.length, max: maxInstances })}
+        : t("vm.perBot.created", { count: created, max: maxInstances })}
       subtitle={t("vm.perBot.subtitle", {
         count: unavailableReason
           ? t("vm.perBot.inventoryUnavailable")
-          : t("vm.perBot.created", { count: instances.length, max: maxInstances }),
+          : t("vm.perBot.created", { count: created, max: maxInstances }),
       })}
     >
       <div className="flex items-center justify-between gap-3">
@@ -519,9 +523,9 @@ export function LocalVmInventoryCard({
           ? t("vm.perBot.checking")
           : unavailableReason
             ? t("vm.perBot.unavailable", { reason: unavailableReason })
-            : instances.length === 1
+            : created === 1
               ? t("vm.perBot.foundOne")
-              : t("vm.perBot.foundMany", { count: instances.length })}
+              : t("vm.perBot.foundMany", { count: created })}
       </p>
 
       <div
@@ -560,7 +564,7 @@ export function LocalVmInventoryCard({
                         ? "bg-warning/15 text-warning"
                         : instance.inUse || instance.ready
                           ? "bg-success/15 text-success"
-                          : instance.container === "stopped"
+                          : instance.container !== "running"
                             ? "bg-control text-ink-secondary"
                             : "bg-warning/15 text-warning",
                     )}
@@ -595,7 +599,7 @@ export function LocalVmInventoryCard({
                   </div>
                 )}
               </div>
-              {managed && <button
+              {managed && instance.container !== "missing" && <button
                 type="button"
                 onClick={() => onDelete(instance)}
                 disabled={loading || instance.inUse || deletingBotId !== null || sharingBotId !== null}
@@ -801,7 +805,8 @@ export function LocalComputerSection({ part = "main" }: {
   // An organization server (a desktop bridge status exists): the Local VM is
   // the one on the person's own computer, set up through their desktop app,
   // and their server environment sits beside it (OrgComputerSettings).
-  const orgBridge = useDesktopBridgeStatus();
+  const bridge = useDesktopBridgeStatus();
+  const orgBridge = part === "advanced" ? organizationBridge(bridge) : bridge;
   const [status, setStatus] = useState<Status | null>(null);
   const [loading, setLoading] = useState(true);
   const [pending, setPending] = useState<Action | null>(null);

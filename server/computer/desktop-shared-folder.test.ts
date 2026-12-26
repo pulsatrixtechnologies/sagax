@@ -38,6 +38,16 @@ const labels = {
 const workspaceMount = (target: LocalVmTarget) => ({ Type: "bind", Source: target.workspaceDir, Destination: VM_WORKSPACE_GUEST, RW: true });
 const folderMount = (source: string, RW = false) => ({ Type: "bind", Source: source, Destination: SHARED_FOLDER_GUEST, RW });
 
+/** The mounts a real runtime makes from `run`'s own --mount arguments (CSV, a
+ * quoted field when the path holds a comma), so a folder that never reaches
+ * the arguments never reaches the desktop. */
+const mountsOf = (args: string[]) => args.flatMap((arg, index) => {
+  if (args[index - 1] !== "--mount") return [];
+  const fields = [...arg.matchAll(/"((?:[^"]|"")*)"|([^,]+)/g)].map((field) => field[1]?.replaceAll('""', '"') ?? field[2]!);
+  const value = (name: string) => fields.find((field) => field.startsWith(`${name}=`))?.slice(name.length + 1);
+  return [{ Type: value("type"), Source: value("source"), Destination: value("target"), RW: !fields.includes("readonly") }];
+});
+
 /** A Docker holding at most one stopped, compatible desktop with these mounts. */
 function docker(target: LocalVmTarget, state: { mounts: unknown[] | null; mountinfo?: string }) {
   const calls: string[][] = [];
@@ -59,7 +69,7 @@ function docker(target: LocalVmTarget, state: { mounts: unknown[] | null; mounti
         Mounts: state.mounts,
       }]) };
     }
-    if (args[0] === "run") { state.mounts = [workspaceMount(target), folderMount(folder)]; return { stdout: "id" }; }
+    if (args[0] === "run") { state.mounts = mountsOf(args); return { stdout: "id" }; }
     if (args[0] === "rm") { state.mounts = null; return { stdout: "" }; }
     if (args[0] === "exec" && line.endsWith("cat /proc/self/mountinfo") && state.mountinfo !== undefined) return { stdout: state.mountinfo };
     throw new Error(`unexpected command: ${command} ${line}`);
@@ -109,6 +119,12 @@ describe("the folder shared with one desktop", () => {
     const sealed = docker(chosen, { mounts: null, mountinfo: line(SHARED_FOLDER_GUEST, "ro,relatime") });
     await containerComputerAction("run", sealed.run, "linux", chosen);
     expect(sealed.calls.some((call) => call[1] === "rm")).toBe(false);
+    // the chosen folder is in the desktop the runtime made, and only when chosen
+    expect((await containerComputerStatus(sealed.run, "linux", chosen)).persistence).toBe("durable");
+    expect(mountsOf(sealed.calls.find((call) => call[1] === "run")!)).toEqual([workspaceMount(chosen), folderMount(folder)]);
+    const without = docker(other, { mounts: null });
+    await containerComputerAction("run", without.run, "linux", other);
+    expect(mountsOf(without.calls.find((call) => call[1] === "run")!)).toEqual([workspaceMount(other)]);
 
     // another drive mounted inside the folder, which this Docker left writable
     const leaky = docker(chosen, { mounts: null, mountinfo: line(SHARED_FOLDER_GUEST, "ro,relatime") + line(`${SHARED_FOLDER_GUEST}/usb`, "rw,relatime") });

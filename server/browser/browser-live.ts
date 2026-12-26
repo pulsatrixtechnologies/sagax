@@ -35,17 +35,20 @@ function cpuTicks() {
   return { idle, total };
 }
 
-async function statusTimeout(signal: AbortSignal, sampleCpu: boolean) {
-  // The first probe of a view must go out at once: a blocking CPU sample here
-  // would delay the first status command on Windows and stall any caller that
-  // controls timers. Only retry probes, while the view already waits, sample.
-  if (process.platform !== "win32" || !sampleCpu) return STATUS_PROBE_MS;
+async function statusTimeout(signal: AbortSignal) {
+  if (process.platform !== "win32") return STATUS_PROBE_MS;
   // Windows has no load average. Sample recent activity, not uptime.
   const before = cpuTicks();
-  // Use globalThis.setTimeout so Vitest fake timers control this delay.
+  signal.throwIfAborted();
   await new Promise<void>((resolve, reject) => {
-    const timer = globalThis.setTimeout(() => { signal.removeEventListener("abort", onAbort); resolve(); }, 100);
-    const onAbort = () => { globalThis.clearTimeout(timer); reject(signal.reason); };
+    const timer = globalThis.setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, 100);
+    const onAbort = () => {
+      globalThis.clearTimeout(timer);
+      reject(signal.reason);
+    };
     signal.addEventListener("abort", onAbort, { once: true });
   });
   const after = cpuTicks();
@@ -510,10 +513,8 @@ export class BrowserLive {
     }
   }
 
-  /** Find (or start) the session's stream and make sure its browser runs.
-   * A retry probe (not the first one) may sample CPU on Windows to size its
-   * wait; the first probe of a view never does. */
-  private async connect(viewer: Viewer, retryProbe: boolean): Promise<number> {
+  /** Find (or start) the session's stream and make sure its browser runs. */
+  private async connect(viewer: Viewer): Promise<number> {
     // A failed launch already started this session's daemon teardown; wait
     // for it so the status probe meets a fresh daemon, not the stuck one.
     // Checked on every attempt: a reset can start while the view waits. An
@@ -521,7 +522,7 @@ export class BrowserLive {
     const resetting = this.sessionResets.get(viewer.session);
     if (resetting) await resetting;
     await this.runtime.settled(viewer.session);
-    let status = await this.command(viewer, ["stream", "status"], await statusTimeout(viewer.abort.signal, retryProbe));
+    let status = await this.command(viewer, ["stream", "status"], await statusTimeout(viewer.abort.signal));
     // A fill_credential write runs with the stream off (the stream sends
     // each command, script included): never turn it back on meanwhile.
     if (status.enabled !== true && typeof this.runtime.filling === "function" && this.runtime.filling(viewer.session)) throw new BrowserBusyError("The browser is typing a saved login. The live view comes back in a moment.");
@@ -561,7 +562,7 @@ export class BrowserLive {
   private async connectWhenFree(viewer: Viewer): Promise<number> {
     const deadline = Date.now() + BUSY_LIMIT_MS;
     for (let attempt = 0; ; attempt++) {
-      try { return await this.connect(viewer, attempt > 0); }
+      try { return await this.connect(viewer); }
       catch (error) {
         if (!(error instanceof BrowserBusyError) || !this.current(viewer)) throw error;
         if (Date.now() >= deadline) throw new BrowserBusyError("The bot is still using this browser. Reconnect when it has finished.");

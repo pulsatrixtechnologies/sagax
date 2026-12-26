@@ -1,7 +1,32 @@
-/* The mascot shapes (ShapeMascot.tsx) and Trombi as an avatar. The shapes are
-   drawn by the open-bot-avatar engine (#4145): the large ones, and the ones
-   of the sidebar (#5404), move on its own loop, the other small ones are
-   still images, so no CSS animates them. */
+/* The sidebar keeps the engine's still projection and depth order until a
+   pointer, move or active state needs new geometry. useFxVisibility pauses
+   these animations under data-fx-paused, just like the skin effects. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-shape-rest] > :is(svg, [data-shape-material-still]) {
+    animation: shape-breathe 10.2s ease-in-out infinite;
+    animation-delay: var(--shape-delay);
+  }
+
+  [data-shape-rest] :is([data-shape-body], [data-shape-eyes]) > g > :is(rect, path) {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: shape-blink 4.2s ease-in-out infinite;
+    animation-delay: var(--shape-delay);
+  }
+}
+
+/* Three breaths and two sways on one composited transform. */
+@keyframes shape-breathe {
+  0%, 100% { transform: rotate(1.6deg) translateY(0) scale(1.008, 0.988); }
+  16.667%, 83.333% { transform: rotate(-0.8deg) translateY(-0.9%) scale(0.992, 1.012); }
+  33.333%, 66.667% { transform: rotate(-0.8deg) translateY(0) scale(1.008, 0.988); }
+  50% { transform: rotate(1.6deg) translateY(-0.9%) scale(0.992, 1.012); }
+}
+
+@keyframes shape-blink {
+  0%, 46%, 50%, 100% { transform: scaleY(1); }
+  48% { transform: scaleY(0.15); }
+}
 
 /* In the sidebar a shape turns from its still image into the moving drawing
    and back while one looks at it (it comes on screen, takes its turn to

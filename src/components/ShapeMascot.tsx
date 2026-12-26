@@ -29,7 +29,7 @@
 //   drawing (the engine's reduced motion: no idle life, but it turns and its
 //   eyes follow), where off a stage it is the still image.
 import "./shape-mascot.css";
-import { cloneElement, Fragment, isValidElement, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { cloneElement, Fragment, isValidElement, useContext, useEffect, useId, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { avatarFrame, createAnimator, pointerGaze, type AvatarDefinition, type AvatarState, type EyeMark, type FrameShape, type Matrix } from "open-bot-avatar";
 import { requestFrame, subscribeFrames, trackPointer } from "open-bot-avatar/dom";
 import { isHexColor } from "@/lib/mascot";
@@ -43,6 +43,7 @@ import { ShapeStageContext } from "./shape-stage";
 import { mixHex, MOVE_TIMING, ShapeEngine, stillFrame as restFrame, isShapeMove, rainbowStops, type ShapeFrame, type ShapeMove } from "./shape-engine";
 import { loadBakedStill, useBakedStill } from "./shape-stills";
 import { shapeSkinLayers, type ShapeSkinBase, type ShapeSkinLayers } from "./skin-fx/shape-skins";
+import { useShapePointer } from "./shape-pointer";
 import { useAliveSeat } from "./shape-alive";
 import { createSmallCadence } from "./shape-small-cadence";
 import { EquipFx, MoveFx } from "./skin-fx/SkinFx";
@@ -69,7 +70,7 @@ export interface ShapeMascotProps {
   /**
    * Alive at any size, whatever `animated` says (the sidebar's rows and
    * tiles, #5404): the idle life and the six states, as the large mascot,
-   * on the same loop; still under reduced motion, off screen, and while it
+   * on CSS at rest and the engine during activity; still under reduced motion, off screen, and while it
    * waits for one of the page's seats (shape-alive.ts).
    */
   alive?: boolean | undefined;
@@ -257,7 +258,7 @@ function ShapeSvg({ uid, frame, color, ink, layers, paint, faceD, refs, live }: 
             <g ref={refs.face} transform={at} style={at ? undefined : { display: "none" }} data-shape-skin-face="">
               <SkinFace uid={uid} d={faceD} parts={face?.parts ?? []} layers={layers} paint={paint} />
             </g>
-            <g ref={refs.eyes} dangerouslySetInnerHTML={{ __html: shapesMarkup(skinEyes(frame), ink) }} />
+            <g ref={refs.eyes} data-shape-eyes="" dangerouslySetInnerHTML={{ __html: shapesMarkup(skinEyes(frame), ink) }} />
             {layers.around && (
               <g className="skin-fx-around" transform={at} data-skin-around="">
                 {layers.around}
@@ -610,7 +611,11 @@ export function ShapeMascot({
 
   const live = !reduced && (seated || shapeIsLive(size, animated, detail, reduced) || playing !== null);
   // the loop also runs for a reduced mascot on a stage: it turns and its eyes follow, with no idle life
-  const looping = live || onStage;
+  // Keep idle seats off the engine clock, including material canvases.
+  const canRest = seated && !onStage && detail !== "full" && !playing && motion === "idle";
+  const looking = useShapePointer(canRest && followPointer && settings.followPointer);
+  const resting = canRest && !looking;
+  const looping = (live && !resting) || onStage;
   // the skin's full look (filters, its moving layers) when large or asked for; it moves only while live
   const full = fxDetail(size, animated, detail) === "full";
   const faceD = frame ? skinFace(frame)?.union ?? null : null;
@@ -648,6 +653,8 @@ export function ShapeMascot({
     reduced,
   });
 
+  // Stagger blinks without a clock or a write to the list.
+  const delay = (parseInt(uid.replace(/[^a-z0-9]/gi, "").slice(-3), 36) * 997) % 4200;
   const palette = fxPalette(paint.fx, hex);
   let drawing: ReactNode = null;
   if (material) {
@@ -657,7 +664,7 @@ export function ShapeMascot({
       ? <ShapeCanvas definition={definition} material={material} color={body} ink={ink} depth={chosenDepth} pose={pose} followPointer={followPointer && settings.followPointer} live reduced={reduced} view={view} holdGaze={onStage && stage.holdGaze} />
       : <ShapeMaterialStill definition={definition} material={material} color={body} ink={ink} depth={chosenDepth} pose={pose} size={drawSize ?? size} />;
   } else if (frame) {
-    drawing = looping || !flatSkin
+    drawing = looping || !flatSkin || resting
       ? <ShapeSvg key={looping ? "live" : "still"} uid={uid} frame={frame} color={body} ink={ink} layers={flatSkin ? null : layers} paint={paint} faceD={faceD} refs={refs} live={looping} />
       : <img src={stillUrl(`${bakedId ?? definition.id}|${depth ?? ""}|${motion ?? `${pose.state}+${pose.mood}`}|${body}|${ink}`, frame, body, ink)} alt="" width={size} height={size} draggable={false} decoding="async" className="block h-[84%] w-[84%] select-none" />;
   }
@@ -665,7 +672,7 @@ export function ShapeMascot({
     <span
       ref={root}
       className={cn("shape-mascot relative inline-flex shrink-0 items-center justify-center", live && full && "skin-fx-live", burst && moveBody && `fx-body-move fx-body-${burst.move}`, equip && "fx-equip-pop", className)}
-      style={{ width: drawSize ?? size, height: drawSize ?? size }}
+      style={{ width: drawSize ?? size, height: drawSize ?? size, "--shape-delay": `-${delay}ms` } as CSSProperties}
       // a poke winks, on the click and never on the press (#4433): a move
       // turns a still image into the moving drawing, and doing it on
       // pointerdown took the pressed element off the page, so what holds the
@@ -676,6 +683,7 @@ export function ShapeMascot({
       data-skin-tier={paint.tier}
       data-mood={motion ?? pose.mood}
       data-agent-state={pose.state}
+      data-shape-rest={resting ? "" : undefined}
       data-shape-alive={seated ? "" : undefined}
       data-shape-material={settings.material}
       data-fx={full ? "full" : "static"}

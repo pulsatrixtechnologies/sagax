@@ -50,7 +50,7 @@ test("a denied lease read retries the ordinary ownership check exactly once", ()
   assert.throws(() => withWindowsLeaseAclRepair("fixture", () => { throw busy; }, () => assert.fail("unexpected repair")), (e) => e === busy);
 });
 
-test("Windows recovers inherited empty DACLs and still validates the original lease", { skip: process.platform !== "win32" }, () => {
+test("Windows keeps a replaced empty DACL denied until the file ACL is reset, then validates the lease", { skip: process.platform !== "win32" }, () => {
   const dir = mkdtempSync(join(tmpdir(), "sagax-inheritance-"));
   const env = { ...process.env, SAGAX_FIXTURE_DIR: dir };
   const system = join(process.env.SystemRoot, "System32");
@@ -77,9 +77,12 @@ test("Windows recovers inherited empty DACLs and still validates the original le
     const protectedDacl = () => ps("[IO.File]::GetAccessControl((Join-Path $env:SAGAX_FIXTURE_DIR 'protected.txt')).GetSecurityDescriptorSddlForm('Access')");
     const original = protectedDacl();
     env.SAGAX_FIXTURE_LEASE = recordPath;
-    // Model an older writer leaving an empty *unprotected* DACL. The legacy
-    // API sets that exact descriptor; normal SetAccessControl would inherit
-    // the private parent's entries immediately and never exercise recovery.
+    // Model an older writer leaving the fixture files with an empty,
+    // unprotected DACL: the state a parent with no inheritable grants leaves
+    // on a child, and the only empty-DACL state .NET can build from SDDL,
+    // RawSecurityDescriptor(string). The folder keeps its own inheritable
+    // ACEs; Windows never re-propagates the parent's grants onto a child
+    // whose DACL was replaced, so folder grants alone cannot restore it.
     const setEmptyFixtureDacls = () => ps(`
 Add-Type -Namespace Fixture -Name Native -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("advapi32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
@@ -100,13 +103,19 @@ foreach ($file in @($env:SAGAX_FIXTURE_LEASE, (Join-Path $env:SAGAX_FIXTURE_DIR 
 
     execFileSync(join(system, "icacls.exe"), [dir, "/grant:r", "*S-1-5-32-544:(OI)(CI)F"]);
     setEmptyFixtureDacls();
+    // The folder's full-control grant does not re-propagate onto the replaced
+    // DACLs, and the folder-level repair never rewrites a child's ACL: the
+    // denied read stays denied and the protected file keeps its own DACL.
     assert.throws(() => readFileSync(recordPath), (e) => ["EACCES", "EPERM"].includes(e.code));
-    assert.throws(acquire, /lease is invalid/);
-    assert.equal(readFileSync(recordPath, "utf8"), "invalid record");
-    assert.equal(readFileSync(join(dir, "fixture.txt"), "utf8"), "retained");
+    assert.throws(acquire, { code: "SAGAX_LEASE_READ_DENIED" });
     assert.equal(protectedDacl(), original);
 
-    // Once an old owner is provably gone, the usual claim succeeds.
+    // Resetting just the two files' ACLs re-grants them through inheritance;
+    // the usual claim then succeeds once the old owner is provably gone.
+    for (const file of [recordPath, join(dir, "fixture.txt")]) {
+      execFileSync(join(system, "icacls.exe"), [file, "/reset"]);
+    }
+    assert.equal(readFileSync(join(dir, "fixture.txt"), "utf8"), "retained");
     writeFileSync(recordPath, JSON.stringify({ ...oldRecord, pid: 0x7fffffff }));
     const recovered = acquire();
     assert.equal(recovered.release(), true);

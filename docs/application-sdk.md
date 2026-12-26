@@ -47,6 +47,11 @@ message asks for (a file, a command, a routine, a setting, a message to
 someone, the answer to a card) is a card the person answers in the app,
 whatever the agent's approval level. A saved secret is not used in such a turn.
 Always allow on such a card is kept for that application and that exact request.
+One exception, which the person chooses rule by rule: a rule of theirs with
+"Also for requests by email, by text or from an authorized application" turned
+on answers the same request from an application with no card, as it does in
+their own turn. It is off on every rule until they turn it on, and a Refuse or
+Ask first rule still comes first.
 `await_turn` says `waiting_for_approval` while a card is open. An agent whose
 engine cannot ask before each action refuses the prompt (`not_sent`).
 

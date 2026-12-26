@@ -6,7 +6,8 @@
 //   - a long command or record name wraps inside its card at phone width;
 //   - a sign-in card's fields share one height;
 //   - a week-long approval reads in days, and its three answers share one
-//     resting style.
+//     resting style;
+//   - with reduced motion, a card that just arrived is answered in the thread.
 // Each case runs its own server and raises its own card.
 //
 // Needs a Chromium for Playwright: its own download, or SAGAX_CAPTURE_CHROME
@@ -181,6 +182,19 @@ suite("the waiting cards of a chat", () => {
     expect(borders).toHaveLength(3);
     expect(new Set(borders.slice(0, 2))).toEqual(new Set(["rgba(0, 0, 0, 0)"]));
     await expectInside(card, "dl > div > dd", COMMAND);
+  }), 180_000);
+
+  // With reduced motion the probe read the answers as hidden, so the card was
+  // always held over the message bar, over an empty conversation (#9984).
+  it.each(["system", "in-app"])("answers a card that just arrived in the thread with reduced motion (%s)", (setting) => withApproval(async ({ page, ask }) => {
+    if (setting === "system") await page.emulateMedia({ reducedMotion: "reduce" });
+    else await page.evaluate(() => { document.documentElement.dataset.reducedMotion = "true"; });
+    await ask();
+    const answer = page.locator(`${APPROVAL} [data-approval-buttons] button`).last();
+    await answer.waitFor({ timeout: 30_000 });
+    await page.waitForTimeout(1_500);
+    expect(await answer.isVisible()).toBe(true);
+    expect(await page.locator("[data-approval-fallback]").count()).toBe(0);
   }), 180_000);
 
   // The summary line quotes the name of the record the action is about: one

@@ -14,7 +14,7 @@ import { ANSWER_WINDOW_MS, type ContactDeviceRules, type DeviceList, type Device
 /** How far two honest clocks may be apart. */
 export const CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
 /** What a contact keeps of one person, at most (docs/code/contact-devices.md, Limits). */
-export const KEPT = { removed: 5000, devices: 1000, sheets: 100 } as const;
+export const KEPT = { removed: 5000, devices: 1000, sheets: 100, lines: 1000 } as const;
 
 export type DeviceRules = Pick<ContactDeviceRules, "deviceLifeMs" | "renewalNeedsSecondDevice">;
 export interface Applied {
@@ -35,15 +35,49 @@ const ahead = (time: number, now: number) => time > now + CLOCK_SKEW_MS;
 const idsOf = (list: DeviceList) => list.devices.map((device) => device.id);
 const union = (a: readonly string[], b: readonly string[]) => [...new Set([...a, ...b])];
 
-/** The devices this one came in by, nearest first (KnownDevice.from). */
+/** The devices this one came in by, nearest first (KnownDevice.from), through
+ * the ones this contact forgot (KnownDevices.lines). */
 function lineOf(known: KnownDevices, device: string): string[] {
-  const line: string[] = [];
-  for (let at: string | undefined = device; at !== undefined;) {
-    const { from }: Partial<KnownDevice> = known.devices.find((entry) => entry.id === at) ?? {};
-    at = from !== undefined && from !== device && !line.includes(from) ? from : undefined;
-    if (at !== undefined) line.push(at);
+  const from = new Map([...(known.lines ?? []), ...known.devices].map((entry): [string, string | undefined] => [entry.id, entry.from]));
+  const line = new Set<string>();
+  for (let at = from.get(device); at !== undefined && at !== device && !line.has(at); at = from.get(at)) line.add(at);
+  return [...line];
+}
+
+/** `known` with these devices only. What a forgotten one came in by stays
+ * (KnownDevices.lines): a line does not stop at it. */
+function forget(known: KnownDevices, devices: KnownDevice[]): KnownDevices {
+  const stay = new Set(devices.map((device) => device.id));
+  const gone = known.devices.flatMap(({ id, from }) => (stay.has(id) || from === undefined ? [] : [{ id, from }]));
+  return gone.length ? { ...known, devices, lines: [...(known.lines ?? []), ...gone] } : { ...known, devices };
+}
+
+/** Only what a device still known came in through, or was put out by (it may
+ * answer by the one that came before), and KEPT.lines of it. Past that the
+ * names forgotten last go, and what came in by one of them then came in by the
+ * one before it: a line keeps its first device. */
+function linesKept(known: KnownDevices): KnownDevices {
+  const { lines: all = [], ...rest } = known;
+  const here = new Set(known.devices.map((device) => device.id));
+  const from = new Map(all.filter((line) => !here.has(line.id) && line.id !== line.from).map((line) => [line.id, line.from]));
+  const used = new Set<string>();
+  for (const device of known.devices) {
+    for (const first of [device.from, ...(device.out?.by ?? [])]) for (let at = first; at !== undefined && from.has(at) && !used.has(at); at = from.get(at)) used.add(at);
   }
-  return line;
+  let lines = [...from].filter(([id]) => used.has(id)).map(([id, by]) => ({ id, from: by }));
+  let { devices } = known;
+  const cut = new Map(lines.splice(KEPT.lines).map((line) => [line.id, line.from]));
+  if (cut.size) {
+    const before = (id: string): string => {
+      const seen = new Set<string>();
+      let at = id;
+      for (; cut.has(at) && !seen.has(at); at = cut.get(at)!) seen.add(at);
+      return at;
+    };
+    lines = lines.map((line) => ({ id: line.id, from: before(line.from) })).filter((line) => line.id !== line.from);
+    devices = devices.map((device) => (device.from !== undefined && cut.has(device.from) ? { ...device, from: before(device.from) } : device));
+  }
+  return { ...rest, devices, ...(lines.length ? { lines } : {}) };
 }
 
 /** Whether this list removes a device: by its name, or by the name of one it
@@ -110,8 +144,7 @@ export function settle(saved: KnownDevices, now: number, rules: DeviceRules): Kn
     if (due > now) break;
     const ended = known.sheets.filter((sheet) => sheetDue(sheet) === due && (sheet.out || (sheet.replaced && sheet.replaced.at + window === due)));
     known = {
-      ...known,
-      devices: known.devices.filter((device) => !device.out || deviceDue(device) !== due).map((device) => (deviceDue(device) === due ? { id: device.id, order: device.order, since: device.since, ...(device.from ? { from: device.from } : {}) } : device)),
+      ...forget(known, known.devices.filter((device) => !device.out || deviceDue(device) !== due).map((device) => (deviceDue(device) === due ? { id: device.id, order: device.order, since: device.since, ...(device.from ? { from: device.from } : {}) } : device))),
       sheets: known.sheets.filter((sheet) => !ended.includes(sheet)).map((sheet) => {
         if (sheetDue(sheet) !== due) return sheet;
         const { by: _by, backed: _backed, ...settled } = sheet;
@@ -186,18 +219,21 @@ function enforce(known: KnownDevices, signed: SignedDeviceList, makers: Makers, 
   const removed = union(known.removed.filter((id) => !lifted.includes(id)), list.removed);
   const stays = (id: string) => listed.includes(id) && !removed.includes(id);
   // A device answers with the last one that listed it, unless that one came in by it.
-  const fromOf = (device: KnownDevice) => (device.from === undefined ? {} : { from: device.id === makers.from || lineOf(known, makers.from).includes(device.id) ? device.from : makers.from });
+  const line = new Set(lineOf(known, makers.from));
+  const fromOf = (device: KnownDevice) => (device.from === undefined ? {} : { from: device.id === makers.from || line.has(device.id) ? device.from : makers.from });
+  // The same for one this contact forgot and that is listed again.
+  const before = (id: string) => (line.has(id) ? known.lines?.find((entry) => entry.id === id)?.from : undefined) ?? makers.from;
   const devices = putOut(known.devices, (device) => !stays(device.id), makers, now).map((device): KnownDevice => {
     if (!stays(device.id)) return device;
     if (device.fresh && makers.pairOrder === undefined) return device.out ? { id: device.id, order, since: now, fresh: true, ...fromOf(device) } : { ...device, ...fromOf(device) };
     return { id: device.id, order: device.order, since: device.since, ...fromOf(device) };
   });
   for (const id of listed) {
-    if (stays(id) && !devices.some((device) => device.id === id)) devices.push({ id, order, since: now, from: makers.from, ...(makers.pairOrder === undefined ? { fresh: true as const } : {}) });
+    if (stays(id) && !devices.some((device) => device.id === id)) devices.push({ id, order, since: now, from: before(id), ...(makers.pairOrder === undefined ? { fresh: true as const } : {}) });
   }
   const next = { ...known, devices, removed };
   const confirmed = makers.pairOrder !== undefined || !needsSecond(known, rules);
-  return { signed, devices, sheets: sheetsAfter(next, list, makers, order, now), removed, confirmedAt: confirmed ? list.version : known.confirmedAt };
+  return { signed, devices, sheets: sheetsAfter(next, list, makers, order, now), removed, ...(known.lines ? { lines: known.lines } : {}), confirmedAt: confirmed ? list.version : known.confirmedAt };
 }
 
 function dispute(known: KnownDevices, rank: 1 | 2, by: readonly string[], devices: readonly { id: string }[], sheet?: string): Applied {
@@ -304,7 +340,7 @@ function bounded(known: KnownDevices): KnownDevices {
     sheets = sheets.filter((sheet) => !excess.has(sheet));
   }
   if (removed.length > KEPT.removed) removed = removed.slice(-KEPT.removed);
-  return { ...known, devices, sheets, removed };
+  return linesKept({ ...forget(known, devices), sheets, removed });
 }
 
 /** One list over what is known. The same `known` back: nothing changed. */

@@ -167,6 +167,8 @@ describe("code blocks around a leak", () => {
   it("tracks a message starting on the opening fence line through its closing tag", () => {
     const partial = `${F}<SYSTEM_MESSAGE>\nexit code 0\n${F}\ninternal`;
     expect(stripLeakedSystemHarnessMessages(partial, { writing: true })).toBe(F);
+    expect(stripLeakedSystemHarnessMessages(partial)).toBe(F);
+    expect(stripLeakedSystemHarnessMessages(partial + "\n</SYSTEM_M")).toBe(F);
     expect(stripLeakedSystemHarnessMessages(`${partial}\n</SYSTEM_MESSAGE>\nDone`)).toBe(`${F}\nDone`);
   });
 

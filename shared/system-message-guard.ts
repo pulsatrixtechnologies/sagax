@@ -114,6 +114,9 @@ function messageLeavesBlock(text: string, from: number, to: number, writing: boo
   let open = false;
   for (const tag of text.slice(from, to).matchAll(TAG_REGEX)) open = !tag[1];
   if (!open) return false;
+  // The info string is not quoted code. Its unclosed tag can still own the
+  // text after the fence when a stream stops before the closing tag.
+  if (OPEN_REGEX.test(text.slice(from, lineEnd(text, from)))) return true;
   open = false;
   for (const tag of text.slice(to).matchAll(TAG_REGEX)) {
     if (tag[1] && !open) return true;
@@ -159,8 +162,8 @@ export function stripLeakedSystemHarnessMessages(text: string | null | undefined
     const start = tail.lastIndexOf("<");
     if (start >= 0) {
       const partial = tail.slice(start).toUpperCase();
-      if (SYSTEM_TAGS.some(tag => tag.length > partial.length && tag.startsWith(partial))) {
-        text = text.slice(0, -partial.length);
+      if (SYSTEM_TAGS.some((tag) => tag.length > partial.length && tag.startsWith(partial))) {
+        text = text.slice(0, start - tail.length);
       }
     }
   }

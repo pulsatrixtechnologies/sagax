@@ -10,7 +10,8 @@ import { addHeldSecretScrubber, HELD_SECRET_MASK } from "../../shared/redact.ts"
 import { checkInvariants } from "./invariants.ts";
 import { MAX_REQUESTS_PER_REQUESTER, MAX_REWORKS, Runtime, type BeginRequest } from "./runtime.ts";
 import { openRuntimeStore, type RuntimeStore } from "./store.ts";
-import { CUT_TWICE, INTERRUPTED_OUTWARD, loopStop, nextGuard, outwardDetail } from "./tree.ts";
+import { OUTWARD_UNVERIFIED } from "../../shared/restart-words.ts";
+import { CUT_TWICE, INTERRUPTED_OUTWARD, loopStop, nextGuard, outwardDetail, restartNote } from "./tree.ts";
 import type { Assignment, Clock, EnqueueRequest, Limits, RunInput, RunResult, TurnRunner } from "./types.ts";
 
 const flush = () => new Promise<void>(resolve => setImmediate(resolve));
@@ -1790,6 +1791,23 @@ describe("Runtime: a cut turn that already acted outward (contract §5)", () => 
     store.close();
   });
 
+  // #10724: the one-rerun policy of a root holds even when the record cannot
+  // be read; only a delegated turn stops for review on an unreadable record.
+  it("a root cut during its own turn keeps its one rerun when the outward record cannot be read", async () => {
+    const store = openRuntimeStore(":memory:");
+    const first = world(undefined, {}, store);
+    const root = first.runtime.begin(beginReq());
+    first.runtime.close();
+    const second = world(undefined, {}, store, { outward: () => { throw new Error("locked"); } });
+    expect(store.get(root.id)).toMatchObject({ status: "queued", restart: "rerun", restarts: 1, executions: 1 });
+    expect(store.get(root.id)?.outcome).toBeUndefined();
+    second.runtime.tick(); await flush();
+    expect(second.runner.runs).toHaveLength(1);
+    expect(store.get(root.id)).toMatchObject({ status: "completed", restarts: 1, executions: 2 });
+    invariants(second);
+    store.close();
+  });
+
   it("a root cut during its own turn that acted outward resumes once, naming the push, and is run", async () => {
     const store = openRuntimeStore(":memory:");
     const first = world(undefined, {}, store);
@@ -1824,6 +1842,14 @@ describe("Runtime: a cut turn that already acted outward (contract §5)", () => 
 });
 
 describe("tree.ts: the outward wording and the loop guard", () => {
+  // #10724: a teammate a restart stopped unverified is listed among the
+  // turns the restart cut, so the requester's next turn hears of it.
+  it("restartNote lists a teammate a restart stopped unverified", () => {
+    const stopped = { id: "a-unverified", restarts: 0, status: "failed", outcome: "interrupted", outcomeDetail: OUTWARD_UNVERIFIED } as unknown as Assignment;
+    const note = restartNote({ restart: "teammates" } as unknown as Assignment, [stopped], () => "Dev");
+    expect(note).toBe("A restart cut these teammates' turns: Dev (stopped after a restart with its outward actions unverified: see its result). Check their results as usual.\n");
+  });
+
   it("outwardDetail dedupes, trims and clips the labels, names at most four as verb phrases, and keeps the exact prefix and close", () => {
     expect(outwardDetail(["git push", "git push", "  GMAIL_SEND_EMAIL  "]))
       .toBe("Interrupted by a Sagax restart after it already pushed (git push), sent an email (GMAIL_SEND_EMAIL); not resumed, so nothing is done twice.");

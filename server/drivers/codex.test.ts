@@ -3729,7 +3729,8 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     const prefix = enginesPrefix();
     const offered = codexUpdateOfferCommand("codex", "0.161.0", "linux", true);
     expect(offered, "npm installs into the folder this app runs its engines from")
-      .toContain(`--prefix ${prefix.includes(" ") ? `'${prefix}'` : prefix}`);
+      // the same rule as the command: a Windows path holds characters a shell reads
+      .toContain(`--prefix ${/^[\w./@=-]+$/.test(prefix) ? prefix : `'${prefix}'`}`);
     expect(offered).toMatch(/^npm install -g /);
     expect(offered.split(" ").slice(-2)).toEqual(["--allow-scripts=@openai/codex", "@openai/codex@0.161.0"]);
     expect(codexUpdateOfferCommand("codex", "0.161.0", "linux", false), "another copy updates itself").toBe("codex update");

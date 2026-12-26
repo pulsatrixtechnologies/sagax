@@ -162,7 +162,7 @@ describe("the containers that hold the app", () => {
 
   it("hear of every fact from the element that carries it", () => {
     const sources = execFileSync("git", ["ls-files", "src/**/*.tsx", "business/**/*.tsx"], { cwd: ROOT, encoding: "utf8" }).split("\n")
-      .filter((file) => file && !/\.test\.tsx$/.test(file));
+      .filter((file) => file && !file.endsWith(".test.tsx"));
     const worn = new Map<RegExp, number>();
     const bare: string[] = [];
     for (const file of sources) {

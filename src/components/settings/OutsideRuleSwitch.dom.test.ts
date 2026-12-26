@@ -102,7 +102,7 @@ it("the rules in the person's words: not on one that refuses or asks first, nor 
 
 const creation = { ...RULE, tool: "sagax:routine", scope: { action: "create" }, description: "Create routines" };
 const exact = { ...creation, from: "unproven", scope: { source: "text", call: "digest" }, createsRoutine: true, description: "Morning brief" };
-const access = "If this rule creates a routine, it runs without the bot’s saved logins and keys.";
+const access = "If this rule creates a routine for a request from outside the app, that routine runs without the bot’s saved logins and keys.";
 
 it.each(LISTS)("%s explains exact creations only, even after a rename (#10770)", async (_name, shows) => {
   rows.organization = true;
@@ -117,6 +117,14 @@ it.each(LISTS)("%s omits the line for a pause, even with an outside setting", as
   rows.rules = [{ ...exact, createsRoutine: false, description: "Create routines" },
     { ...creation, id: "pause", scope: { action: "pause" }, outside: true }];
   await shows();
+  expect(host.textContent).not.toContain(access);
+});
+
+it.each(LISTS)("%s omits the routine notice for another tool's create action", async (_name, shows) => {
+  rows.organization = true;
+  rows.rules = [{ ...RULE, scope: { action: "create" }, outside: true }];
+  await shows();
+  expect(switches()[0]?.getAttribute("aria-checked")).toBe("true");
   expect(host.textContent).not.toContain(access);
 });
 

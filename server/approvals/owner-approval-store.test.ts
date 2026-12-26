@@ -42,6 +42,20 @@ it("keeps the creation hint separate from exact scope and editable words", () =>
   }
 });
 
+it("does not infer routine creation from an edited legacy description", () => {
+  const dir = mkdtempSync(join(tmpdir(), "routine-rules-"));
+  try {
+    const file = join(dir, "rules.json");
+    const rule = { id: "edited", ownerId: "owner", botId: "bot", tool: "sagax:routine", from: "unproven",
+      behavior: "allow", scope: { source: "text", call: "digest" }, description: "Create the routine “Morning”",
+      createdAt: 1, updatedAt: 2 };
+    writeFileSync(file, JSON.stringify({ version: 1, rules: [rule], modes: {}, defaults: {} }));
+    expect(new OwnerApprovalStore(file).rulesOf("owner")[0]?.createsRoutine).toBe(false);
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
 it("keeps a deleted account's rules, modes and default out of every later save", () => {
   const dir = mkdtempSync(join(tmpdir(), "owner-rules-forget-"));
   try {

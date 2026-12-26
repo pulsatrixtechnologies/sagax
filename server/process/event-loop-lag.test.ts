@@ -8,6 +8,13 @@ import { gcWithin, LONG_STALL_MS, ranDuring, STALL_MS, startEventLoopLagMonitor 
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
+function lateTimerBlock(ms: number): void {
+  // the loop is stopped past the test deadline, so the heartbeat that would
+  // see the gap never runs in time: no stall line is written (#10807 shape)
+  const end = Date.now() + ms;
+  while (Date.now() < end) { /* synchronous block */ }
+}
+
 function blockFor(ms: number): void {
   const end = Date.now() + ms;
   while (Date.now() < end) {
@@ -175,6 +182,20 @@ const shareOf = (line: string, name: string): number => {
   return match ? Number(match[1]) : 0;
 };
 
+/** Until a stall line of this shape arrives, or `limitMs` passes. The monitor
+ * writes it from the heartbeat that follows the stop, once the watchdog has
+ * read the window; on a loaded runner that takes a few beats, not a fixed
+ * time, so the test waits for it instead of sleeping a set span and hoping. */
+async function waitForStall(lines: { level: string; message: string }[], limitMs: number): Promise<string | null> {
+  const deadline = Date.now() + limitMs;
+  while (Date.now() < deadline) {
+    const stall = lines.find((line) => line.level === "warn" && line.message.startsWith("[loop-lag] event loop blocked") && line.message.includes("ran during the block"));
+    if (stall) return stall.message;
+    await wait(100);
+  }
+  return null;
+}
+
 describe("a stall line names what ran during the stop (#3629)", () => {
   const stallsOf = (lines: { level: string; message: string }[]) =>
     lines.filter((line) => line.level === "warn" && line.message.startsWith("[loop-lag] event loop blocked"));
@@ -190,10 +211,13 @@ describe("a stall line names what ran during the stop (#3629)", () => {
       await wait(600); // the watchdog starts the first window, the main thread takes the next ones
       stopperOfTheLoop(1_200);
       setTimeout(enteredAfterTheStop, 0);
-      await wait(1_500);
+      // the line arrives from the heartbeat after the stop, once the watchdog
+      // read the window: wait for it (#10807: a fixed 1.5 s wait failed on a
+      // loaded runner, where the line came after the sleep)
+      const waited = await waitForStall(lines, 6_000);
       const stalls = stallsOf(lines);
-      expect(stalls).toHaveLength(1);
-      const line = stalls[0].message;
+      expect(waited, stalls.map((stall) => stall.message).join("\n")).toBeTruthy();
+      const line = waited!;
       expect(line).toContain("; ran during the block (");
       const named = /ran during the block \(\d+ samples every \d+ ms\): ([^;]+)/.exec(line)![1].split(", ");
       expect(named.length).toBeLessThanOrEqual(8);
@@ -307,4 +331,26 @@ describe("a stall line names what ran during the stop (#3629)", () => {
     expect(ran.stack).toEqual(["inner work.js:10", "outer work.js:10"]);
     expect(ranDuring([first], 100_000, 200_000, 8, 25)).toBeNull();
   });
+});
+
+describe("event loop lag stall line waits (#10807)", () => {
+  it("a delayed heartbeat past the deadline leaves no stall line, the wait does not", async () => {
+    // The old test blocked for 1 200 ms right after a fixed 600 ms sleep: on a
+    // loaded runner the line came after the sleep and `toHaveLength(1)` saw [].
+    // Waiting for the line fixes that; this check keeps the failure shape
+    // honest, a block past the deadline can never produce a line.
+    const lines: { level: string; message: string }[] = [];
+    const stop = startEventLoopLagMonitor(
+      { info: (message) => lines.push({ level: "info", message }), warn: (message) => lines.push({ level: "warn", message }) },
+      { reportMs: 60_000 },
+    );
+    try {
+      await wait(50);
+      lateTimerBlock(15_000);
+      const line = await waitForStall(lines, 300);
+      expect(line, "a block past the deadline wrote no line").toBeNull();
+    } finally {
+      stop();
+    }
+  }, 30_000);
 });

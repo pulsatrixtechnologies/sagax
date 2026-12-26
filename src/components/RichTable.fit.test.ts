@@ -61,8 +61,10 @@ describe("a table in a reply", () => {
     expect(fitsColumns({ wrap: true, virtual: false, minimums, available: needed - 1 })).toBe(false);
     let report: () => void = () => undefined;
     vi.stubGlobal("ResizeObserver", class { constructor(callback: () => void) { report = callback; } observe() {} disconnect() {} });
-    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
-      return this.getAttribute("role") === "region" ? 300 : 0;
+    // the fit reads the bounding width, so a classic scrollbar cannot flip it
+    const width = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const w = this.getAttribute("role") === "region" ? 300 : 0;
+      return { width: w, height: 0, top: 0, right: w, bottom: 0, left: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
     });
     const host = document.createElement("div");
     const root = createRoot(host);
@@ -78,6 +80,43 @@ describe("a table in a reply", () => {
     } finally {
       root.unmount();
       width.mockRestore();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("holds the fit while a classic scrollbar comes and goes at the edge width", () => {
+    const minimums = columnMinimums(header, [row]);
+    const needed = minimums.reduce((sum, width) => sum + width + 24, 0);
+    const reports: Array<() => void> = [];
+    vi.stubGlobal("ResizeObserver", class { constructor(callback: () => void) { reports.push(callback); } observe() {} disconnect() {} });
+    // A classic scrollbar (Windows, Linux) takes client width in and out
+    // while the element's own box keeps its width: the fit must not chase it.
+    let inner = needed + 10;
+    const width = vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
+      return this.getAttribute("role") === "region" ? inner : 0;
+    });
+    const box = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+      const w = this.getAttribute("role") === "region" ? needed + 10 : 0;
+      return { width: w, height: 0, top: 0, right: w, bottom: 0, left: 0, x: 0, y: 0, toJSON: () => ({}) } as DOMRect;
+    });
+    const host = document.createElement("div");
+    const root = createRoot(host);
+    try {
+      flushSync(() => root.render(createElement(ChatMarkdown, { text: markdown })));
+      const viewport = () => host.querySelector<HTMLElement>("[role=region]")!;
+      expect(viewport().dataset.fit).toBe("true");
+      // the scrollbar appears: clientWidth drops, the bounding width does not
+      inner = needed - 5;
+      flushSync(() => { for (const report of reports) report(); });
+      expect(viewport().dataset.fit).toBe("true");
+      // and goes away again: the fit never moved, so the table never jitters
+      inner = needed + 10;
+      flushSync(() => { for (const report of reports) report(); });
+      expect(viewport().dataset.fit).toBe("true");
+    } finally {
+      root.unmount();
+      width.mockRestore();
+      box.mockRestore();
       vi.unstubAllGlobals();
     }
   });

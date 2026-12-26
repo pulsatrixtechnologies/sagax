@@ -489,7 +489,8 @@ export const Bubble = memo(function Bubble({
         {!user && (
           <MessageBar
             side="bot"
-            time={stamp === null ? null : formatTime(stamp ?? message.at)}
+            time={formatTime(stamp ?? message.at)}
+            blankTime={stamp === null}
             timeAtRest={typeof stamp === "number" && layout.runEnd === "rest"}
             visible={viewRaw || speaking || lastBeneath}
             beneath={lastBeneath}

@@ -7183,6 +7183,19 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
     align-items: center;
   }
 }
+/* The time a finished run keeps in sight (#9862) starts the row, under its
+   bubble, wherever the actions before it are hidden at rest: the hidden
+   buttons still hold their width. A finger's chat shows its actions. */
+@media (max-width: 767.98px) and (hover: hover) and (pointer: fine) {
+  [data-transcript-viewport] [data-message-bar][data-time-at-rest] > [data-message-time] {
+    order: -1;
+  }
+}
+@media (max-width: 767.98px), (hover: none), (pointer: coarse) {
+  [data-transcript-viewport] [data-room-message-bar][data-time-at-rest] > [data-room-time] {
+    order: -1;
+  }
+}
 /* A 44px row takes back the empty edge of its icons, so messages stay close. */
 @media (hover: none), (pointer: coarse) {
   [data-transcript-viewport] :is([data-message-bar], [data-room-message-bar]) {

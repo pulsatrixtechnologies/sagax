@@ -7,6 +7,7 @@ import { useEffect, useRef, useState } from "react";
 import { t, activeLocale } from "@/lib/i18n";
 import { useInterfaceLayout } from "@/lib/interface-layout";
 import type { RunStamp } from "@/lib/run-stamps";
+import { useUiCustomize } from "../ui-customize";
 import { formatTime, useStore, type Bot, type Group, type Message } from "@/state/store";
 import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
 import { cn } from "@/lib/cn";
@@ -48,6 +49,17 @@ function roomPin(group: Group, message: Message, dispatch: ReturnType<typeof use
     hint: t("room.pinHint"),
     onToggle: () => dispatch(pin.set(pinned ? null : message.id)),
   };
+}
+
+/** A room line's time: empty on a run's other lines, except in Customize. */
+function RoomTime({ at, blank, atRest }: { at: number; blank: boolean; atRest: boolean }) {
+  const { active } = useUiCustomize();
+  return (
+    <span data-room-time="" className={cn("select-none whitespace-nowrap px-1 text-[11px] leading-4 tabular-nums text-ink-tertiary transition-opacity group-hover:opacity-100",
+      atRest ? "opacity-100" : "opacity-0")}>
+      {blank && !active ? "\u00a0" : formatTime(at)}
+    </span>
+  );
 }
 
 /** A room line's actions with its time under them: one column that never
@@ -231,12 +243,10 @@ export function RoomTextMessage({
   // A finished run's time is on its last line (#9862); its other lines keep
   // the time's room, empty, so nothing moves when the run ends.
   const stamp = user ? undefined : runStamp;
+  const timeAtRest = typeof stamp === "number" && atRest;
   const time = (
     <MessageExtra id="time">
-      <span data-room-time="" className={cn("select-none whitespace-nowrap px-1 text-[11px] leading-4 tabular-nums text-ink-tertiary transition-opacity group-hover:opacity-100",
-        typeof stamp === "number" && atRest ? "opacity-100" : "opacity-0")}>
-        {stamp === null ? "\u00a0" : formatTime(stamp ?? m.at)}
-      </span>
+      <RoomTime at={stamp ?? m.at} blank={stamp === null} atRest={timeAtRest} />
     </MessageExtra>
   );
   return (
@@ -382,7 +392,7 @@ export function RoomTextMessage({
           </div>
         )}
         {!user && (
-          <div data-room-message-bar="bot" className={cn(ROOM_MESSAGE_BAR, "items-start")}>
+          <div data-room-message-bar="bot" className={cn(ROOM_MESSAGE_BAR, "items-start")} data-time-at-rest={timeAtRest ? "" : undefined}>
             <MessageActions
               side="bot"
               forceOpen={viewRaw || speaking}

@@ -2,6 +2,7 @@
 import { createElement, type ComponentProps } from "react";
 import { flushSync } from "react-dom";
 import { createRoot, type Root } from "react-dom/client";
+import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Bot, InstanceInfo, Message } from "@/state/store";
 import type { ApprovalModeSelector } from "./ApprovalModeSelector";
@@ -44,6 +45,8 @@ vi.mock("./ApprovalModeSelector", () => ({ ApprovalModeSelector: (_props: Compon
 const { ChatView } = await import("./ChatView");
 const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
 const { formatTime } = await import("@/state/store");
+const { UiCustomizeProvider, useUiCustomize } = await import("./ui-customize");
+const { ConfirmProvider } = await import("./ConfirmProvider");
 
 const bot: Bot = {
   id: "bot", threadId: "selected", name: "Pepper", title: "", description: "", color: "green",
@@ -129,5 +132,27 @@ describe("the end time of a run", () => {
       // Claude already keeps the last reply's bar beneath it; nothing more shows
       expect(botTimesAtRest(), layout).toEqual(layout === "claude" ? [formatTime(minute(13))] : []);
     }
+  });
+
+  // the row layout (narrow or touch) lays a bar on one line: the hidden
+  // actions must not stand between the bubble and the time
+  it("marks the bar whose time shows at rest, and the row layout puts that time first", () => {
+    render({ ...bot, messages: two() });
+    const marked = [...host.querySelectorAll("[data-message-bar][data-time-at-rest]")]
+      .map((bar) => bar.querySelector("[data-message-time]")!.getAttribute("data-time"));
+    expect(marked).toEqual([formatTime(minute(3)), formatTime(minute(13))]);
+    const css = readFileSync("src/styles.css", "utf8").replace(/\s+/g, " ");
+    // a mouse in a narrow window: the chat's actions are hidden at rest
+    expect(css).toContain("@media (max-width: 767.98px) and (hover: hover) and (pointer: fine) { [data-transcript-viewport] [data-message-bar][data-time-at-rest] > [data-message-time] { order: -1; }");
+    // a room's actions are hidden at rest on every row layout, touch included
+    expect(css).toContain("@media (max-width: 767.98px), (hover: none), (pointer: coarse) { [data-transcript-viewport] [data-room-message-bar][data-time-at-rest] > [data-room-time] { order: -1; }");
+  });
+
+  it("shows each message's own time while customizing, never an empty item", () => {
+    let api!: ReturnType<typeof useUiCustomize>;
+    const Probe = () => { api = useUiCustomize(); return null; };
+    flushSync(() => root.render(createElement(ConfirmProvider, null, createElement(UiCustomizeProvider, null, createElement(Probe), createElement(ChatView, { bot: { ...bot, messages: two() } })))));
+    flushSync(() => api.begin());
+    expect(botTimes()).toEqual([1, 2, 3, 11, 12, 13].map((n) => formatTime(minute(n))));
   });
 });

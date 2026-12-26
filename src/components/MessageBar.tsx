@@ -1,9 +1,17 @@
 import { useId, useState, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
 import { MessageExtra } from "./BlockActions";
+import { useUiCustomize } from "./ui-customize";
 import { MessageHoverActions, MessageMenuItem, type HoverReactions } from "./MessageHoverActions";
 
 export { MessageMenuItem };
+
+/** The painted time. A message that leaves the time to its run's last one
+ * keeps the line empty, except in Customize, where an item is never empty. */
+function BarTime({ time, blank }: { time: string; blank: boolean }) {
+  const { active } = useUiCustomize();
+  return <span data-message-time data-time={blank && !active ? "\u00a0" : time} className="select-none px-1 text-[11px] leading-4 whitespace-nowrap text-ink-tertiary" />;
+}
 
 /** The quiet controls beside a 1:1 message: react, reply and "…" in a row
  * (MessageHoverActions.tsx, the reference design's tray, 2026-10-15), the time under
@@ -27,14 +35,16 @@ export function MessageBar({
   beforeMore,
   persistent,
   timeAtRest = false,
+  blankTime = false,
   children,
   view,
 }: {
   side: "user" | "bot";
-  /** null keeps the time's line and draws nothing in it. */
-  time: string | null;
+  time: string;
   /** The time stays in sight while the actions wait for the pointer. */
   timeAtRest?: boolean;
+  /** Keep the time's line and draw nothing in it. */
+  blankTime?: boolean;
   /** The message's text, when it has any to copy. */
   copy?: string;
   onReply?: () => void;
@@ -60,6 +70,7 @@ export function MessageBar({
     <div
       data-testid="message-actions"
       data-message-bar
+      data-time-at-rest={timeAtRest ? "" : undefined}
       data-ui-id={`chat.message.actions:${requestId ?? pendingId}`}
       data-open={open ? "true" : undefined}
       className={cn(
@@ -80,7 +91,7 @@ export function MessageBar({
       {/* #10176: no tabular figures on the time: a static stamp does not
           jitter, and tabular digits put a digit's width around the colon. */}
       <MessageExtra id="time">
-        <span data-message-time data-time={time ?? "\u00a0"} className="select-none px-1 text-[11px] leading-4 whitespace-nowrap text-ink-tertiary" />
+        <BarTime time={time} blank={blankTime} />
       </MessageExtra>
     </div>
   );

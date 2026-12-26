@@ -1,6 +1,7 @@
 // One session as server/auth/sessions.ts keeps it on disk.
 import { z } from "zod";
 import { applicationGrantSchema } from "./application-access.ts";
+import { remoteSessionGrantSchema } from "./remote-session-access.ts";
 
 const scopeSchema = z.enum(["admin", "client"]);
 
@@ -59,6 +60,35 @@ export const sessionSchema = z.object({
    * actions (server/auth/application-access.ts). It never stands for the
    * person: only the request gate accepts it. */
   application: applicationGrantSchema.optional(),
+  /** #9646: opened by a one-time link, narrowed to this remote session
+   * (server/auth/remote-session-access.ts). Like an application, only the
+   * request gate accepts it. */
+  remoteSession: remoteSessionGrantSchema.optional(),
 });
 
 export type SessionRecord = z.infer<typeof sessionSchema>;
+
+/** The account a session signed in with. */
+export type SessionAccount = Pick<SessionRecord, "userId" | "email" | "membershipAuthority" | "idp">;
+
+/** What a credential made from a session keeps of its account, so it ends with
+ * the person's account or sign-in: never the grant itself. */
+export function accountOf(from: Readonly<SessionAccount> | undefined): SessionAccount {
+  return {
+    ...(from?.userId ? { userId: from.userId } : {}),
+    ...(from?.email ? { email: from.email } : {}),
+    ...(from?.membershipAuthority ? { membershipAuthority: from.membershipAuthority } : {}),
+    ...(from?.idp ? { idp: { iss: from.idp.iss, sub: from.idp.sub } } : {}),
+  };
+}
+
+/** What a pairing exchange redeems: a window of one kind never opens as another. */
+export type ExchangeKind = "device" | "browser" | "remote";
+export const exchangeKind = (of: { browser?: boolean; remoteSession?: unknown }): ExchangeKind => of.browser ? "browser" : of.remoteSession ? "remote" : "device";
+
+/** A credential given less than its person has: an application or a remote
+ * session link. Only the request gate accepts it, and no one else takes it
+ * for the person's own session. */
+export function isNarrowed(session: Pick<SessionRecord, "application" | "remoteSession">): boolean {
+  return session.application !== undefined || session.remoteSession !== undefined;
+}

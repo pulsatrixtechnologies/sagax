@@ -1,0 +1,47 @@
+// write_file with `exclusive` (#8850): the write the server uses to put a
+// file back on a person's computer without ever replacing one.
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+import { bridgeOperationError, executeBridgeOperation, validBridgeOperation } from "./desktop-bridge.mjs";
+
+function sandboxHome() {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), "omb-bridge-exclusive-"));
+  fs.mkdirSync(path.join(home, "app-data"));
+  fs.mkdirSync(path.join(home, "work"));
+  return home;
+}
+const deps = home => ({ home, attachmentsDir: path.join(home, "tmp", "attachments"), protectedPaths: [path.join(home, "app-data")], appDataPaths: [path.join(home, "app-data")] });
+const signal = () => new AbortController().signal;
+
+test("write_file with exclusive creates a file and never replaces one, a link included (#8850)", async () => {
+  const home = sandboxHome();
+  const d = deps(home);
+  const target = path.join(home, "work", "fresh.txt");
+  await executeBridgeOperation({ action: "write_file", path: target, content: "new", exclusive: true }, d, signal());
+  assert.equal(fs.readFileSync(target, "utf8"), "new");
+  // The name exists: the write fails with the code the server reads, and the file stays.
+  const taken = await executeBridgeOperation({ action: "write_file", path: target, content: "again", exclusive: true }, d, signal()).catch(bridgeOperationError);
+  assert.equal(taken.isError, true);
+  assert.match(taken.content[0].text, /^EEXIST\b/);
+  assert.equal(fs.readFileSync(target, "utf8"), "new");
+  // A broken link at the name is a name that exists: its target is never created.
+  const link = path.join(home, "work", "link.txt");
+  fs.symlinkSync(path.join(home, "elsewhere", "made.txt"), link);
+  const linked = await executeBridgeOperation({ action: "write_file", path: link, content: "x", exclusive: true }, d, signal()).catch(bridgeOperationError);
+  assert.match(linked.content[0].text, /^EEXIST\b/);
+  assert.equal(fs.existsSync(path.join(home, "elsewhere")), false);
+  assert.equal(fs.lstatSync(link).isSymbolicLink(), true);
+  // The ordinary write still replaces.
+  await executeBridgeOperation({ action: "write_file", path: target, content: "replaced" }, d, signal());
+  assert.equal(fs.readFileSync(target, "utf8"), "replaced");
+  assert.equal(validBridgeOperation({ action: "write_file", path: target, content: "x", exclusive: true }), true);
+  assert.equal(validBridgeOperation({ action: "write_file", path: target, content: "x", exclusive: false }), false);
+  assert.equal(validBridgeOperation({ action: "read_file", path: target, exclusive: true }), false);
+  // The protected folders stay closed to it, as to any write.
+  await assert.rejects(executeBridgeOperation({ action: "write_file", path: path.join(home, "app-data", "x"), content: "x", exclusive: true }, d, signal()), /cannot be accessed/);
+  fs.rmSync(home, { recursive: true, force: true });
+});

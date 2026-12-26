@@ -1034,7 +1034,11 @@ struct ChatView: View {
                     .padding(.top, desktopChat == nil ? 12 : 56 - Self.topBarHeight)
                     // the desktop column is `max-w-[960px]` inside its px-4 pane (chatColumnClass)
                     .frame(maxWidth: desktopChat == nil ? CompanionLayout.chatWidth : DesktopShellRules.chatColumn + 2 * Theme.Chat.bubbleLeading, alignment: .leading)
-                    .frame(maxWidth: .infinity)
+                    // Duet: the thread is at least as tall as the room it has, its
+                    // rows at the foot of it (`duetThreadRoom`). The same modifier
+                    // as before for every other layout (no height asked there): not
+                    // one more level above a row (#5159).
+                    .frame(maxWidth: .infinity, minHeight: duetThreadRoom, alignment: .bottom)
                     .environment(\.messageActions, messageActionContext)
                     .environment(\.recordAsk, { askAboutRecord($0) })
                     .environment(\.citeIntoComposer, citeIntoComposer)
@@ -1042,7 +1046,8 @@ struct ChatView: View {
                     .environment(\.conversationGallery, conversationGallery)
                     .environment(\.openPagePanel, openPagePanelAction)
                     .environment(\.desktopFindHit, desktopFindHit)
-                    .background(BottomFollowProbe(model: follow, endAnchored: desktopRoom == nil && ScrollAnchorSupport.keepsEdge))
+                    .background(BottomFollowProbe(model: follow, endAnchored: desktopRoom == nil && ScrollAnchorSupport.keepsEdge,
+                                                  settlesAtEnd: Theme.isDuet && desktopChat == nil))
 #if DEBUG && !STACK_MEASURE
                     // A Debug-only probe is one more layout level between the
                     // window and every transcript row, and a phone (Release)
@@ -1087,8 +1092,7 @@ struct ChatView: View {
                         if ConfidentialBanner.shows(for: current) {
                             ConfidentialBannerView(edge: .top)
                         }
-                        Color.clear.frame(height: (pinnedPreview == nil ? 0 : Self.pinnedBannerHeight)
-                            + (callPillShown ? CallBarMetrics.inset(scale: callBarScale) : 0))
+                        Color.clear.frame(height: roomUnderHeader)
                     }
                     // a desktop banner stack (a notice, a group's band) sits in
                     // the column's flow, opaque: the transcript never shows
@@ -1400,6 +1404,12 @@ struct ChatView: View {
     }
 
     // MARK: - Header
+
+    /// What stands under the header in the room kept at the top of the
+    /// thread: the pinned banner, then the call bar.
+    var roomUnderHeader: CGFloat {
+        (pinnedPreview == nil ? 0 : Self.pinnedBannerHeight) + (callPillShown ? CallBarMetrics.inset(scale: callBarScale) : 0)
+    }
 
     /// The top bar of reference 02: 44 pt glass circles 18 pt from the
     /// edges (back, computer) and the centred name capsule.

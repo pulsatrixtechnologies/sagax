@@ -29,6 +29,15 @@ final class BottomFollow: ObservableObject {
     /// app froze on opening a conversation under a tall earlier topic (#10147).
     var endAnchored = false
 
+    /// Duet [M-20261222-002]: a thread that follows its end rests on it, to
+    /// the point. SwiftUI's own update of the scroll view and a scroll to the
+    /// newest row place the same thread a pixel or two apart; with this on,
+    /// an offset within a point of the end is put on the end where it is set
+    /// (`TranscriptScrollPin.settleOffset`). Less than a point: no row is
+    /// drawn by it, so it is not a second mover in the layout pass (#10147).
+    var settlesAtEnd = false
+    private var settledThisTurn = 0
+
     private weak var scrollView: UIScrollView?
     private var observations: [NSKeyValueObservation] = []
 
@@ -75,6 +84,7 @@ final class BottomFollow: ObservableObject {
             MainActor.assumeIsolated {
                 self?.check(scroll)
                 self?.rescueBlank(scroll)
+                self?.settleAtEnd(scroll)
             }
         })
         // LazyVStack grows contentSize as rows appear. While following, pin
@@ -200,6 +210,21 @@ final class BottomFollow: ObservableObject {
         }
     }
 
+    /// With `settlesAtEnd`: a followed transcript a fraction of a point off
+    /// its end is put on it, at most three times in one turn of the run loop
+    /// (whoever keeps answering after that is left the last word).
+    private func settleAtEnd(_ scroll: UIScrollView) {
+        guard settlesAtEnd, following, !held, settledThisTurn < 3,
+              let y = TranscriptScrollPin.settleOffset(Self.geometry(scroll), userScrolling: Self.userScrolling(scroll)) else { return }
+        if settledThisTurn == 0 {
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated { self?.settledThisTurn = 0 }
+            }
+        }
+        settledThisTurn += 1
+        scroll.setContentOffset(CGPoint(x: scroll.contentOffset.x, y: y), animated: false)
+    }
+
     /// A short transcript is pinned too: SwiftUI bottom aligns it with a top
     /// inset, and its resting offset is `-inset.top` (#3992).
     private func pinToBottomIfFollowing(_ scroll: UIScrollView) {
@@ -270,11 +295,14 @@ struct BottomFollowProbe: UIViewRepresentable {
     let model: BottomFollow
     /// The scroll view is anchored to its bottom edge by SwiftUI.
     let endAnchored: Bool
+    /// Duet: the followed thread rests on its end, to the point.
+    var settlesAtEnd = false
 
     func makeUIView(context: Context) -> ProbeView {
         let view = ProbeView()
         view.model = model
         model.endAnchored = endAnchored
+        model.settlesAtEnd = settlesAtEnd
         view.isUserInteractionEnabled = false
         return view
     }
@@ -282,6 +310,7 @@ struct BottomFollowProbe: UIViewRepresentable {
     func updateUIView(_ view: ProbeView, context: Context) {
         view.model = model
         model.endAnchored = endAnchored
+        model.settlesAtEnd = settlesAtEnd
         view.attachIfPossible()
     }
 

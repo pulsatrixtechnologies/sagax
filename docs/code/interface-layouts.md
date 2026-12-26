@@ -75,6 +75,18 @@ blocks the composer. Advanced mode keeps inline rename on the greeting's name.
   take never changes, so the text does not move. While the bot works and
   nothing is typed, the bar's round is the Stop, and the working line shows
   none.
+- The thread rests at one place [M-20261222-002]. It is laid out at least as
+  tall as the room it has, its rows at the foot of it (`duetThreadRoom`, in
+  the frame that already gives it its width): the scroll view never holds a
+  short thread down itself. It did so with the free room counted twice each
+  time the screen was drawn again, and a thread shorter than its room came
+  down by that room at launch, when the + card opened and after a sheet. A
+  followed thread within a point of its end is put on it
+  (`BottomFollow.settlesAtEnd`, `TranscriptScrollPin.settleOffset`): the
+  scroll view's own update and a scroll to the newest row end a pixel or two
+  apart. Both in Duet only. Held by `ios/UITests/DuetThreadRestUITests.swift`
+  (by taps: launches in a row, the + card, a sheet, a turn of the phone),
+  `TranscriptSettleTests` and `ios/AppTests/BottomFollowSettleTests.swift`.
 - The other layouts open the system's menu from the message bar's + and from
   the home's apps button. Duet's apps button opens the same system menu
   (`HomeAppsMenuItems`); its + keeps the layout's own card in two steps

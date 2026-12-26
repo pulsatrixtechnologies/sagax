@@ -26,8 +26,7 @@ import {
   type NormalizedTriggerEvent, type TriggerDelivery,
   type TriggerAutomationStatus,
   type TriggerFilterKey,
-  type TriggerSourceConfig,
-  sourceConfinesRuns,
+  type TriggerSourceConfig, sourceConfinesRuns,
 } from "../../shared/trigger-sources.ts";
 import {
   handshakeAfterAuth,

@@ -327,6 +327,21 @@ function handoffWithheld(host: Host, nodeId: string | undefined): boolean {
   return false;
 }
 
+/** Which way what confines that conversation came, when it is no unproven line: the kind of the events that woke its runs
+ * at work, else its last run of that sort (an answer to a card goes on after it). An email, a phone message and what
+ * cannot be told are the email channel. */
+function channelOf(getHost: () => Host, threadId: string): string {
+  try {
+    const host = getHost();
+    const own = (runs: any[]) => runs.filter((run) => run.webhookId && host.botmailConfined.ran(run));
+    const active = own(host.routines.activeRunsForThread(threadId));
+    const runs = active.length ? active : own(host.routines.listRuns().filter((run: any) => run.threadId === threadId)).slice(0, 1);
+    const types = new Set(runs.map((run) => host.webhooks.list().find((hook: any) => hook.id === run.webhookId)?.source?.type ?? "botmail"));
+    const events = [...types].filter((type) => type !== "botmail" && type !== "telephony");
+    return !events.length ? MAIL_SOURCE : eventSource([...types].sort().join("+"));
+  } catch { return MAIL_SOURCE; }
+}
+
 /** Whether what reaches out from there asks the person whatever the bot's level, Full access included: a message to a
  * colleague, a file of this machine, a call [D-20261226-003]. It is confined; or a run such a trigger woke works in it, or
  * handed it its work, at the Full access its owner granted, which lifts the rest. What cannot be read asks. */
@@ -464,24 +479,9 @@ botmailConfined.asks = (threadId: string, turn?: any, text?: string): boolean =>
 botmailConfined.unprovenBy = unprovenBy;
 botmailConfined.handedOn = handedOn;
 
-/** Which way what confines that conversation came, when it is no unproven line: the kind of the events that woke its runs
- * at work, else its last run of that sort (an answer to a card goes on after it). An email, a phone message and what
- * cannot be told are the email channel. */
-function channelOf(threadId: string): string {
-  try {
-    const host = getHost();
-    const own = (runs: any[]) => runs.filter((run) => run.webhookId && botmailConfined.ran(run));
-    const active = own(host.routines.activeRunsForThread(threadId));
-    const runs = active.length ? active : own(host.routines.listRuns().filter((run: any) => run.threadId === threadId)).slice(0, 1);
-    const types = new Set(runs.map((run) => host.webhooks.list().find((hook: any) => hook.id === run.webhookId)?.source?.type ?? "botmail"));
-    const events = [...types].filter((type) => type !== "botmail" && type !== "telephony");
-    return !events.length ? MAIL_SOURCE : eventSource([...types].sort().join("+"));
-  } catch { return MAIL_SOURCE; }
-}
-
 /** Where what is asked here comes from, as "Always allow" keeps it: that source, or the channel an email or an event came
  * by; null in a turn of the person's own (M-20261224-016). */
-botmailConfined.askedBy = (threadId: string): string | null => unprovenBy(threadId) ?? (confined(threadId) ? channelOf(threadId) : null);
+botmailConfined.askedBy = (threadId: string): string | null => unprovenBy(threadId) ?? (confined(threadId) ? channelOf(getHost, threadId) : null);
 
 /** Whether what an email's turn is refused is a card in the app here: such a line confines the conversation, and no
  * email's work does. What cannot be read answers no. */
@@ -656,7 +656,7 @@ botmailConfined.mark = <T extends Record<string, any>>(threadId: string, message
 /** The source of the card written there. An ordinary turn's card already drawn stays as it was offered while an email's
  * work goes on beside it. What a turn that is not confined shows elsewhere is read by the conversation it is written in. */
 function keptBy(threadId: string, before?: any): string | null | undefined {
-  const source = showing?.confined && showing.from !== threadId ? showing.unprovenBy ?? channelOf(showing.from) : botmailConfined.askedBy(threadId);
+  const source = showing?.confined && showing.from !== threadId ? showing.unprovenBy ?? channelOf(getHost, showing.from) : botmailConfined.askedBy(threadId);
   return (source === MAIL_SOURCE || fromEvent(source ?? undefined)) && before && !before.confinedTurn ? null : source;
 }
 function marked<T extends Record<string, any>>(threadId: string, written: T, before?: any): T {

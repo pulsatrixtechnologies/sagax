@@ -222,6 +222,38 @@ export function createBeginRoomMemberOutcome(host: GroupMemberTurnHost) {
     });
     onProviderHandshakeStarted?.();
     ctx.providerDispatched = true;
+    // The setup below and the sendTurn arguments are built synchronously: a
+    // throw there never reaches the adapter, so the chained rejection cannot
+    // run - the dispatch takes this same failure path inline. The failure is
+    // reported and the room is released even when the failure row itself
+    // cannot be saved (#10558).
+    const dispatchFailed = (err: unknown) => {
+      onProviderHandshakeSettled?.();
+      clearCancelledProviderHandshake(threadId, retirementOwner);
+      if (abandoned) return;
+      let message = err instanceof Error ? err.message : "turn failed";
+      try {
+        try {
+          if (err instanceof EngineAccessLost) {
+            const engine = engineDisplayName(instance);
+            const card = accessCardFor(bot, err.refusal, engine, err.detail);
+            store.appendMessage(threadId, { role: "bot", kind: "access", from: { botId: bot.id, name: bot.name, color: bot.color }, access: card });
+            message = engineAccessNotice(err.refusal.reason, engine, err.refusal);
+            notifyAccess(deliverableNotification("turn-failed", bot, threadId, message, { avatarUrl: bot.avatarUrl }), card);
+          } else store.appendMessage(threadId, {
+            role: "bot",
+            kind: "activity",
+            from: { botId: bot.id, name: bot.name, color: bot.color },
+            tool: failedTurnTool(message)
+          });
+        } finally { onDispatchError?.(message); }
+      } catch { /* the failure row is lost; the report and the release still run */ }
+      finally {
+        watchdog.settle(threadId);
+        finish("dispatch_failed");
+      }
+    };
+    try {
     host.clearHeldReplay(group.id, bot.id, ctx.heldReplayIds ?? []);
     if (roomConsumedId) noteBotRead(readyBot.id, threadId, [roomConsumedId]);
     turnPromptBytes.set(threadId, turnPromptMetadata(roomSystem, ctx.summaryFollowUpBotId, instance.adapter.capabilities.images));
@@ -374,27 +406,10 @@ const sendRoomTurn = async (roomTurnAccess: TurnAccess | undefined) => {
         }
         onProviderHandshakeSettled?.();
       })
-      .catch((err) => {
-        onProviderHandshakeSettled?.();
-        clearCancelledProviderHandshake(threadId, retirementOwner);
-        if (abandoned) return;
-        let message = err instanceof Error ? err.message : "turn failed";
-        if (err instanceof EngineAccessLost) {
-          const engine = engineDisplayName(instance);
-          const card = accessCardFor(bot, err.refusal, engine, err.detail);
-          store.appendMessage(threadId, { role: "bot", kind: "access", from: { botId: bot.id, name: bot.name, color: bot.color }, access: card });
-          message = engineAccessNotice(err.refusal.reason, engine, err.refusal);
-          notifyAccess(deliverableNotification("turn-failed", bot, threadId, message, { avatarUrl: bot.avatarUrl }), card);
-        } else store.appendMessage(threadId, {
-          role: "bot",
-          kind: "activity",
-          from: { botId: bot.id, name: bot.name, color: bot.color },
-          tool: failedTurnTool(message)
-        });
-        onDispatchError?.(message);
-        watchdog.settle(threadId);
-        finish("dispatch_failed");
-      });
+      .catch(dispatchFailed);
+    } catch (err) {
+      dispatchFailed(err);
+    }
   });
   };
 }

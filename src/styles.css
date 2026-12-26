@@ -7153,6 +7153,9 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   :is([data-transcript-viewport], [data-exchange-chrome]) .justify-end > [data-chat-bubble] {
     max-width: min(88%, calc(100% - 44px));
   }
+}
+/* A finger's buttons do not fit beside a message at any width. */
+@media (max-width: 767.98px), (hover: none), (pointer: coarse) {
   :is([data-transcript-viewport], [data-exchange-chrome]) :is(.justify-start, .justify-end):has(> [data-chat-bubble]) {
     flex-direction: column;
     align-items: flex-start;
@@ -7168,6 +7171,33 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
     flex-direction: row;
     align-items: center;
   }
+}
+/* A 44px row takes back the empty edge of its icons, so messages stay close. */
+@media (hover: none), (pointer: coarse) {
+  [data-transcript-viewport] :is([data-message-bar], [data-room-message-bar]) {
+    margin-block: -6px -4px;
+  }
+  [data-block-tools] button,
+  .rich-table th button {
+    min-width: 44px;
+    min-height: 44px;
+  }
+  /* a column's title stays over its values: only the tools are centred */
+  [data-block-tools] button {
+    justify-content: center;
+  }
+}
+/* What a message holds never pushes its actions out of the window: the
+   bubble gives them their room (#10177). */
+[data-transcript-viewport] [data-chat-bubble] {
+  min-width: 0;
+}
+/* While customizing, the actions of every message show, under it when they
+   no longer fit beside it. */
+[data-ui-customize="1"] [data-transcript-viewport] {
+  & :is(.justify-start, .justify-end):has(> [data-chat-bubble]) { flex-wrap: wrap; }
+  & [data-testid="message-actions"], & [data-room-time] { opacity: 1; pointer-events: auto; }
+  & [data-hover-actions], & [data-message-bar] { max-width: 100%; flex-wrap: wrap; }
 }
 
 /* The composer's controls share the voice preview's touch target. */
@@ -7329,6 +7359,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   margin-top: var(--block-tools-height);
   position: relative;
   overflow: visible;
+  @media (hover: none), (pointer: coarse) { --block-tools-height: 44px; }
   & > [data-block-tools] {
     position: absolute;
     z-index: 3;

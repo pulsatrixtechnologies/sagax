@@ -237,6 +237,21 @@ export function routineRetryFailedText(failure: string, options: RoutineLimitWor
   return isFrench(options.language) ? `Échec après une nouvelle tentative automatique : ${failure}` : `Failed after one automatic retry: ${failure}`;
 }
 
+/** #10558: the model stopped answering (a quiet stream), said plainly in the person's language. */
+export function isStreamIdleFailure(failure: string): boolean {
+  return /Streaming idle timeout elapsed/i.test(failure);
+}
+export function routineStreamIdleRetryText(options: RoutineLimitWordsOptions = {}): string {
+  return isFrench(options.language)
+    ? "L'IA a cessé de répondre. Cette exécution réessaiera sous peu."
+    : "The AI stopped answering. This run will try again shortly.";
+}
+export function routineStreamIdleRetryFailedText(options: RoutineLimitWordsOptions = {}): string {
+  return isFrench(options.language)
+    ? "L'IA a cessé de répondre pendant la nouvelle tentative automatique. Relance l'automatisation pour réessayer une fois de plus."
+    : "The AI stopped answering during the automatic retry. Run the automation again to try once more.";
+}
+
 /** A run whose bot or thread is busy for now: it waits to start. */
 export function routineBusyWaitingText(failure: string, options: RoutineLimitWordsOptions = {}): string {
   return isFrench(options.language) ? `En attente de démarrage : ${failure}` : `Waiting to start: ${failure}`;

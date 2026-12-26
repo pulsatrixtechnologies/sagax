@@ -21,7 +21,7 @@ import { toolKeepBindTurn } from "../tools/tool-keep.ts";
 import { effortForTurn } from "./turn-effort.ts";
 import { personOwnAccount } from "../usage/limit-failover.ts";
 import { callLineMarksTurn } from "../voice/call-line-check.ts";
-import { confinementInput } from "./unproven-turn.ts";
+import { confinementInput, receptionTurn } from "./unproven-turn.ts";
 
 export function createDispatchStartTurn(host: StartTurnHost) {
   const {
@@ -207,7 +207,7 @@ export function createDispatchStartTurn(host: StartTurnHost) {
       // operation, or that call's warm, whose process its turns then take (voice/call-line-check.ts)
       ...(callLineMarksTurn(host, state.threadId, Boolean(state.warmOnly)) ? { callLine: true } : {}),
       toolScope: state.toolScope,
-      ...confinementInput(state.engineConfinement, () => confinedWhy(state.threadId)),
+      ...confinementInput(state.engineConfinement, () => confinedWhy(state.threadId), state.engineConfinement === "confined" && receptionTurn(host, state)),
       model: state.model,
       ...(subagentModel ? { subagentModel } : {}),
       ...(state.routineEffort ? { subagentEffort: turnEffort } : {}),

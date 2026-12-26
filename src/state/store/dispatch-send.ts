@@ -277,7 +277,7 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
                 if (reopen && (action.rule === "allow" || action.alwaysAllow)) reopen.ruleSaveError = readableError(error);
                 rawDispatch({ type: "decideFailed", threadId: action.threadId, requestId: action.requestId, ...(reopen ? { settle: reopen } : {}), ...(action.resumes ? { resumes: true } : {}) });
               }
-              action.onError?.(readableError(error));
+              action.onError?.(readableError(error), undefined, refusedByServer(error));
             });
           break;
         }
@@ -418,6 +418,12 @@ export function dispatchSendEffects(action: Action, env: DispatchEnv): void {
           break;
         }
   }
+}
+
+/** The server answered that it does not take this (a 4xx with words of its own): never a send that did not get there. */
+function refusedByServer(error: unknown): boolean {
+  const status = (error as { status?: unknown } | null)?.status;
+  return typeof status === "number" && status >= 400 && status < 500;
 }
 
 /** #4438: a server card's choice the server did at once names the place

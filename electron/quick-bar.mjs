@@ -186,6 +186,8 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
     });
   }
   const canPoint = () => Boolean(roster && permissions?.canPick);
+  // The key shown for pointing: none where the Quick bar's key only opens the bar on its quick entry.
+  const pointKey = () => (roster?.quickEntry ? undefined : key.accelerator || undefined);
   function pickHeld() {
     if (!held || !view || held.botId && view.selected !== held.botId) return;
     held = undefined;
@@ -209,7 +211,7 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
     const holds = key.sync(shortcut, wanted);
     commandLabel = roster && roster.labels.bar + "…" + (wanted && !holds ? " (" + roster.labels.unavailable + ")" : "");
     // Everything a menu draws from here: the app menu is rebuilt only when it changes.
-    const next = JSON.stringify([commandLabel, key.accelerator, canPoint() && roster.labels.point]);
+    const next = JSON.stringify([commandLabel, key.accelerator, pointKey(), canPoint() && roster.labels.point]);
     if (next === shown) return;
     shown = next;
     menuChanged?.();
@@ -217,8 +219,8 @@ export function createQuickBar({ platform, BrowserWindow, Menu, screen, ipcMain,
   function pointItem() {
     // A page from before this entry sends no words for it.
     if (!canPoint() || !roster.labels.point) return;
-    // The keys are shown, never taken here: the global shortcut is the Quick bar's own.
-    return { label: roster.labels.point + "…", accelerator: key.accelerator || undefined,
+    // The keys belong to the Quick bar's global shortcut; the entry only shows them.
+    return { label: roster.labels.point + "…", accelerator: pointKey(),
       registerAccelerator: false, click: () => point() };
   }
   function entry() {

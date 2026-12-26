@@ -864,6 +864,38 @@ export function createPublishedPageRoutes(deps: PublishedPageRouteDeps): RouteHa
     if (path === "/api/pages" && method === "GET") {
       return json(res, 200, { pages: publishedPageList(deps, auth, url.searchParams.get("include") === "shared", (page) => wire(page, req)) });
     }
+    const syncRoute = /^\/api\/pages\/sync(?:\/([A-Za-z0-9_-]+)(\/resolve)?)?$/.exec(path);
+    if (syncRoute && deps.sync) {
+      const sync = deps.sync;
+      const person = deps.owner(auth)?.toLowerCase() ?? "local";
+      const [, id, resolve] = syncRoute;
+      const status = () => json(res, 200, sync.status(person));
+      const invalid = () => json(res, 400, { code: "bad_request", error: "Invalid sync settings." });
+      if (!id && method === "GET") return status();
+      if (id && !resolve && method === "POST" && id === "all") {
+        for (const page of sync.owned(person)) sync.settings.setPageChoice(person, page.id, { synced: true });
+        return status();
+      }
+      if (id && !sync.owned(person).some(page => page.id === id)) return json(res, 404, { code: "not_found", error: "This page does not exist." });
+      const body = await readBody(req) as Record<string, unknown> | null;
+      if (!body || typeof body !== "object" || Array.isArray(body)) return invalid();
+      if (!id && method === "PUT") {
+        if (body.repository !== null && typeof body.repository !== "string") return invalid();
+        const result = sync.settings.setRepository(person, body.repository);
+        return result.ok ? status() : json(res, result.status, result);
+      }
+      if (id && !resolve && method === "PATCH") {
+        if (!("synced" in body || "includeRecords" in body)) return invalid();
+        const result = sync.settings.setPageChoice(person, id, body);
+        return result.ok ? status() : json(res, result.status, result);
+      }
+      if (id && resolve && method === "POST") {
+        if (typeof body.path !== "string" || (body.side !== "local" && body.side !== "remote")) return invalid();
+        const ok = await sync.run(person, { pageId: id, path: body.path, side: body.side });
+        return ok ? status() : json(res, 409, { code: "sync_failed", error: "Refresh the page sync status." });
+      }
+      return invalid();
+    }
     if (isPageSessionPath(path)) {
       const session = await handlePageSession(deps, { req, res, method, auth, json }, path);
       if (session !== PASS) return session;

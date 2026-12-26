@@ -71,15 +71,15 @@ it("syncs shared records only by choice, without touching reader data", async ()
   store.put(id, "items", { id: "a", scope: "shared", by: "one", value: 1 });
   store.put(id, "items", { id: "b", scope: "reader", by: "two", value: 2 });
   job.settings.setPageChoice("one", id, { includeRecords: true });
-  await job.tick();
+  await job.run("one");
   expect(JSON.parse(files.get("notes/records.json")!)).toEqual({ items: { a: 1 } });
   files.set("notes/records.json", JSON.stringify({ items: { c: 3 } }));
-  await job.tick();
+  await job.run("one");
   expect(store.get(id, "items", "c", { scope: "shared", reader: "one" })).toMatchObject({ value: 3 });
   expect(store.get(id, "items", "a", { scope: "shared", reader: "one" })).toBeNull();
   expect(store.get(id, "items", "b", { scope: "reader", reader: "two" })).toMatchObject({ value: 2 });
   job.settings.setPageChoice("one", id, { includeRecords: false });
-  await job.tick();
+  await job.run("one");
   expect(files.has("notes/records.json")).toBe(false);
   expect(store.get(id, "items", "c", { scope: "shared", reader: "one" })).toMatchObject({ value: 3 });
 });
@@ -87,7 +87,7 @@ it("syncs shared records only by choice, without touching reader data", async ()
 it("ignores stale choices for other people and checks the local version again after network reads", async () => {
   const { job, id, other, pages, request, files } = setup();
   job.settings.setPageChoice("one", other, { synced: true });
-  await job.tick();
+  await job.run("one");
   expect(files.size).toBe(2);
   files.set("notes/page.md", "remote");
   const normal = request.getMockImplementation()!;
@@ -95,9 +95,9 @@ it("ignores stale choices for other people and checks the local version again af
     pages.edit(id, { kind: "markdown", content: "during" });
     return normal(url, init);
   });
-  await job.tick();
+  await job.run("one");
   expect(pages.get(id)?.versions).toHaveLength(2);
   expect(pages.content(id, 2)).toBe("during");
-  await job.tick();
+  await job.run("one");
   expect(job.status("one").conflicts).toMatchObject([{ local: "during", remote: "remote" }]);
 });

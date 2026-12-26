@@ -45,7 +45,7 @@ export function settingsSandbox(turn: Pick<SendTurnInput, "botId" | "cwd" | "gue
     "(deny file-write* (require-all " + matches(skills + "(/|$)") + " (require-not "
       + matches(skills + "/[^/]+/.+" + outputs) + ")))",
     // Moving a containing directory away must not turn an existing settings file into an ordinary file.
-    "(deny file-write-unlink " + matches(engine + "(/[^/]+)?$") + " " + matches(start + "(/[.]config)?$") + " "
+    "(deny file-write-unlink (require-all (vnode-type DIRECTORY) " + matches(engine + "(/[^/]+)?$") + ") " + matches(start + "(/[.]config)?$") + " "
       + matches(base + "(/principals(/[^/]+)?|/org|/engine-policies)?$") + ")",
   ].join("\n");
 }

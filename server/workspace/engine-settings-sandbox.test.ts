@@ -39,6 +39,18 @@ describe.skipIf(process.platform !== "darwin")("confined engine descendants on m
     expect(result.stdout.trim().split("\n")).toEqual(allowed);
     for (const path of blocked) expect(existsSync(join(dir, path)), path).toBe(false);
   });
+  it("lets an engine open its state database and remove its rollback journal", () => {
+    const { dir, run } = setup();
+    mkdirSync(join(dir, ".codex"));
+    const result = run('exec "$1" --input-type=module -e "$2"', process.execPath, `
+      import { DatabaseSync } from "node:sqlite";
+      const db = new DatabaseSync(".codex/state.sqlite");
+      db.exec("CREATE TABLE turns (id INTEGER PRIMARY KEY)");
+      db.close();
+    `);
+    expect(result.status, result.stderr).toBe(0);
+    expect(existsSync(join(dir, ".codex/state.sqlite-journal"))).toBe(false);
+  });
   it("keeps a file readable through an alias and refuses truncation, unlink, replacement and moving its folder", () => {
     const { dir, run } = setup();
     mkdirSync(join(dir, ".claude"));

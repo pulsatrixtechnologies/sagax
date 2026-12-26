@@ -182,7 +182,7 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
           // no wider than a message bubble
           lines ? "w-fit max-w-[min(80%,560px,calc(100%-82px))] max-md:max-w-full" : "w-full max-w-full",
           lines && (place === "end" ? "ms-auto self-end" : "me-auto self-start"))
-        : "pointer-events-auto mb-2 flex max-h-[min(55dvh,32rem)] flex-col items-start gap-2 overflow-auto overscroll-contain p-1"}
+        : "pointer-events-auto mb-2 flex max-h-[min(55dvh,32rem)] has-[[data-confined-message]]:max-h-[min(65dvh,36rem)] flex-col items-start gap-2 overflow-auto overscroll-contain p-1"}
       style={oneSurface && drop > 0 ? {
         // the card keeps its bottom margin (mb-2), so its content does not
         // hop when the paint extends and the band's measure stays true
@@ -193,7 +193,7 @@ export function ApprovalReminder({ pinned, threadId, storeBots, nameFor, groupId
     >
       <div ref={bodyRef} className={oneSurface ? "flex min-h-0 w-full min-w-0 flex-col" : "contents"} data-approval-surface-body={oneSurface ? "" : undefined}>
         {!covers && !lines && reminder}
-        <div className={oneSurface ? "flex max-h-[min(55dvh,32rem)] min-h-0 w-full min-w-0 flex-col gap-2 overflow-auto overscroll-contain p-1.5 has-[[data-request-text]]:max-h-[min(max(55dvh,24rem),32rem)]" : "contents"}>
+        <div className={oneSurface ? "flex max-h-[min(55dvh,32rem)] has-[[data-confined-message]]:max-h-[min(65dvh,36rem)] min-h-0 w-full min-w-0 flex-col gap-2 overflow-auto overscroll-contain p-1.5 has-[[data-request-text]]:max-h-[min(max(55dvh,24rem),32rem)]" : "contents"}>
           {groupWaitingCards(fallback.map(([, item]) => item), pinnedWaitingFace).map((group) => {
             const draw = (item: typeof group.visible) => {
               const key = approvalSurfaceKey(item.pending.message, item.pending.threadId ?? item.item.threadId);

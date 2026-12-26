@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { ChevronDown, ChevronUp, Timer } from "lucide-react";
-import { approvalSurfaceKey, reserveApproval, reopenApproval, settleApproval, useApprovalLocations, useApprovalSurface, useModalOverlayCovered } from "@/lib/approval-visibility";
+import { approvalSurfaceKey, reserveApproval, reopenApproval, settleApproval, setMessageExpanded, useApprovalLocations, useApprovalSurface, useModalOverlayCovered } from "@/lib/approval-visibility";
 import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { approvalTimeLeft } from "@/lib/approval-expiry";
@@ -71,7 +71,7 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
   const dispatch = useStoreDispatch();
   const ref = useRef<HTMLDivElement>(null);
   const key = approvalSurfaceKey(message, pending.threadId ?? threadId);
-  const { locations, staticMarkup } = useApprovalLocations();
+  const { locations, staticMarkup, expandedMessages } = useApprovalLocations();
   const covered = useModalOverlayCovered();
   const surface = fallback?.source ?? ref.current;
   // Keep the scroll target and its geometry while the reminder owns this request.
@@ -139,7 +139,10 @@ export function InlineApproval({ pending, threadId, bot, askerName, groupId, con
     <div ref={ref} style={withdrawn ? { visibility: "hidden" } : undefined} tabIndex={!fallback ? -1 : undefined} data-inline-approval={message.id} data-tour="approval" className={embedded
       ? "w-full scroll-m-4 text-start focus-visible:outline-2 focus-visible:outline-focus"
       : "w-full max-w-[28rem] scroll-m-4 rounded-[20px] bg-composer pb-1 text-start ring-1 ring-composer-ring focus-visible:outline-2 focus-visible:outline-focus"}>
-      <PendingApprovalPanel inline pending={pending} count={1} index={0} bot={bot} askerName={askerName} controls={controls} line={line} />
+      <PendingApprovalPanel inline pending={pending} count={1} index={0} bot={bot} askerName={askerName} controls={controls} line={line}
+        messageFold={message.card?.confinedRequest?.kind === "person-message" ? {
+          expanded: expandedMessages.has(key), onToggle: (open) => setMessageExpanded(key, open), lines: fallback ? 2 : 4,
+        } : undefined} />
       {deadline !== undefined && seconds !== undefined && (
         <div className={cn("flex items-center gap-1.5 text-[12px] text-ink-secondary", line ? "ps-[23px]" : "mt-2 px-4")}>
           <Timer size={14} aria-hidden="true" />

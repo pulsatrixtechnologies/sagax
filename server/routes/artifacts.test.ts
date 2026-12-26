@@ -100,7 +100,8 @@ describe("POST /api/internal/artifacts (the bot's tools)", () => {
       ask: (_, request) => { held = request; return { status: 202, body: {} }; },
     } });
     await call({ tool: "update_artifact", args: { artifact_id: id, interval_seconds: 90 } });
-    expect(held).toMatchObject({ input: { source, interval_seconds: 90 } });
+    expect(held).toMatchObject({ effective: { source }, input: { interval_seconds: 90 } });
+    expect(held).not.toHaveProperty("input.source");
     expect(held).toHaveProperty("payload.args", { interval_seconds: 90 });
   });
 

@@ -1,46 +1,34 @@
 # Confined approval cards
 
-Headless Chrome with fictional requests in the inline approval gallery. Each pair shows the same request on main and on this branch. Widths refer to the viewport. The card keeps its normal maximum width on a wide screen.
+The same fictional requests in the floating approval gallery on main and on this branch. Headless Chrome ran at 390 by 844 and 1440 by 900 in both themes and languages across Sagax, Grok Bot, Claude and Dots.
 
-The gallery covered Sagax, Grok Bot, Claude and Dots in both themes, in English and French, at 390 and 1440 px. These examples show the reported cases. The Grok Bot card is open after using its chevron.
+For the keyboard check, focus the message control in the transcript. Press Enter, then Space to collapse, then Space again. Focus stays on the control. Leave it and scroll away. The reminder shows the same open message. Folding it sends no decision.
 
-## Interval-only edit
+## Floating reminder
 
-The last argument ends with Zone 7. The summary includes it and the new interval of 90 seconds.
+The message folds to two lines. The control stays above the decision buttons without scrolling inside the reminder. Grok Bot is shown after opening its compact line.
 
 | Main | Revised |
 | --- | --- |
-| ![edit dots en 390 dark before](edit-dots-en-390-dark-before.png) | ![edit dots en 390 dark after](edit-dots-en-390-dark-after.png) |
-| ![edit sagax fr 1440 dark before](edit-sagax-fr-1440-dark-before.png) | ![edit sagax fr 1440 dark after](edit-sagax-fr-1440-dark-after.png) |
-| ![edit sagax fr 390 light before](edit-sagax-fr-390-light-before.png) | ![edit sagax fr 390 light after](edit-sagax-fr-390-light-after.png) |
+| ![float sagax fr 390 light before](float-sagax-fr-390-light-before.png) | ![float sagax fr 390 light after](float-sagax-fr-390-light-after.png) |
+| ![float grok en 390 dark before](float-grok-en-390-dark-before.png) | ![float grok en 390 dark after](float-grok-en-390-dark-after.png) |
+| ![float claude fr 1440 dark before](float-claude-fr-1440-dark-before.png) | ![float claude fr 1440 dark after](float-claude-fr-1440-dark-after.png) |
+| ![float dots en 1440 light before](float-dots-en-1440-light-before.png) | ![float dots en 1440 light after](float-dots-en-1440-light-after.png) |
 
 ## Short message
 
-The entire message fits without a read control.
+The recipient is part of the introduction. The opening quote stays with the first word. A short message has no disclosure button.
 
 | Main | Revised |
 | --- | --- |
-| ![short sagax fr 1440 dark before](short-sagax-fr-1440-dark-before.png) | ![short sagax fr 1440 dark after](short-sagax-fr-1440-dark-after.png) |
 | ![short sagax fr 390 light before](short-sagax-fr-390-light-before.png) | ![short sagax fr 390 light after](short-sagax-fr-390-light-after.png) |
+| ![short dots en 1440 dark before](short-dots-en-1440-dark-before.png) | ![short dots en 1440 dark after](short-dots-en-1440-dark-after.png) |
 
-## Long message
+## Interval-only edit
 
-The greeting and beginning of the delivery instructions stay visible. The text appears once above the request details.
-
-| Main | Revised |
-| --- | --- |
-| ![long grok en 1440 light before](long-grok-en-1440-light-before.png) | ![long grok en 1440 light after](long-grok-en-1440-light-after.png) |
-| ![long sagax fr 1440 dark before](long-sagax-fr-1440-dark-before.png) | ![long sagax fr 1440 dark after](long-sagax-fr-1440-dark-after.png) |
-| ![long sagax fr 390 light before](long-sagax-fr-390-light-before.png) | ![long sagax fr 390 light after](long-sagax-fr-390-light-after.png) |
-
-[Expanded message at 390 px](long-sagax-fr-390-light-expanded-after.png)
-
-## New page
-
-The introduction mentions the received email or phone message.
+The current source informs the summary. Open the full request to check that its arguments do not claim a new source.
 
 | Main | Revised |
 | --- | --- |
-| ![create claude en 390 light before](create-claude-en-390-light-before.png) | ![create claude en 390 light after](create-claude-en-390-light-after.png) |
-| ![create sagax fr 1440 dark before](create-sagax-fr-1440-dark-before.png) | ![create sagax fr 1440 dark after](create-sagax-fr-1440-dark-after.png) |
-| ![create sagax fr 390 light before](create-sagax-fr-390-light-before.png) | ![create sagax fr 390 light after](create-sagax-fr-390-light-after.png) |
+| ![edit sagax fr 390 light before](edit-sagax-fr-390-light-before.png) | ![edit sagax fr 390 light after](edit-sagax-fr-390-light-after.png) |
+| ![edit dots en 1440 dark before](edit-dots-en-1440-dark-before.png) | ![edit dots en 1440 dark after](edit-dots-en-1440-dark-after.png) |

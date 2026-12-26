@@ -147,6 +147,7 @@ function maskedInput(input: string): string {
 export function maskedCard(card: OptionCardData): OptionCardData {
   return {
     ...card,
+    ...(card.confinedRequest?.effective && { confinedRequest: { ...card.confinedRequest, effective: maskedInput(card.confinedRequest.effective) } }),
     ...(typeof card.subtitle === "string" ? { subtitle: maskedInput(card.subtitle) } : {}),
     ...(card.toolInput === undefined ? {} : { toolInput: maskedInput(card.toolInput) }),
   };

@@ -33,6 +33,36 @@ const CONTROL = {
   quiet: "mt-0.5 text-[12px] leading-4 text-ink-secondary transition-colors hover:text-ink",
 } as const;
 
+// A native clamp can put its ellipsis immediately after a full stop.
+// Measure the folded quote in its own font and width, including soft wraps.
+function foldedQuote(el: HTMLElement, text: string, lines: number) {
+  const ending = (part: string) => part.replace(/[.…。\s]+$/u, "") + "…";
+  if (!el.clientHeight) {
+    const rows = text.split("\n", lines + 1);
+    return rows.length > lines ? ending(rows.slice(0, lines).join("\n")) : undefined;
+  }
+  const probe = el.cloneNode(false) as HTMLElement;
+  Object.assign(probe.style, { position: "absolute", visibility: "hidden", width: getComputedStyle(el).width });
+  el.after(probe);
+  try {
+    const fits = (part: string) => {
+      probe.textContent = part;
+      return probe.scrollHeight <= probe.clientHeight + 1;
+    };
+    if (fits(text)) return;
+    let low = 0;
+    let high = text.length;
+    while (high - low > 1) {
+      const mid = Math.floor((low + high) / 2);
+      if (fits(ending(text.slice(0, mid)))) low = mid;
+      else high = mid;
+    }
+    return ending(text.slice(0, low).replace(/[\uD800-\uDBFF]$/, ""));
+  } finally {
+    probe.remove();
+  }
+}
+
 /** Long text folded to `lines` lines with an ellipsis and one control under
  * it ("Show full question" / "Show less" by default). Text that fits shows
  * no control: on screen the clamp's overflow is measured, so the control
@@ -48,6 +78,7 @@ export function ExpandableText({
   expanded: controlled,
   onToggle,
   moreLabel,
+  quoted = false,
   lessLabel,
   tone = "accent",
   testId,
@@ -60,6 +91,7 @@ export function ExpandableText({
   expanded?: boolean;
   onToggle?: (expanded: boolean) => void;
   moreLabel?: string;
+  quoted?: boolean;
   lessLabel?: string;
   tone?: keyof typeof CONTROL;
   testId?: string;
@@ -70,11 +102,18 @@ export function ExpandableText({
   const [own, setOwn] = useState(false);
   const expanded = controlled ?? own;
   const ref = useRef<HTMLDivElement>(null);
+  const [preview, setPreview] = useState<string>();
   const [overflows, setOverflows] = useState(() => expandableTextIsLong(text, lines));
   useLayoutEffect(() => {
     const el = ref.current;
     if (!el || expanded) return;
     const measure = () => {
+      if (quoted) {
+        const folded = foldedQuote(el, text, lines);
+        setPreview(folded);
+        setOverflows(folded !== undefined || (!el.clientHeight && expandableTextIsLong(text, lines)));
+        return;
+      }
       // No layout (a unit render): keep the guess.
       if (el.clientHeight === 0) {
         setOverflows(expandableTextIsLong(text, lines));
@@ -87,7 +126,7 @@ export function ExpandableText({
     const observer = new ResizeObserver(measure);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [text, lines, expanded]);
+  }, [text, lines, expanded, quoted]);
   // Open text was folded before, so it always offers to fold back.
   const long = expanded || overflows;
   const toggle = () => {
@@ -98,7 +137,7 @@ export function ExpandableText({
   return (
     <div data-testid={testId} data-expandable={long ? (expanded ? "open" : "folded") : undefined}>
       <div ref={ref} className={cn(className, expandableTextClass(expanded, lines, markdown))}>
-        {markdown ? <CardMarkdown text={text} draftId={draftId} /> : text}
+        {markdown ? <CardMarkdown text={text} draftId={draftId} /> : quoted && !expanded ? preview ?? text : text}
       </div>
       {long && (
         <button

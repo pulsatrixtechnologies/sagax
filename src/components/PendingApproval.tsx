@@ -219,6 +219,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   controls,
   askerName,
   inline = false,
+  messageFold,
   hostNamesAsker = false,
   line,
 }: {
@@ -228,6 +229,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   /** who asks, for the "Name wants to" title */
   bot?: Pick<Bot, "id" | "name" | "allowedRecipients">;
   inline?: boolean;
+  messageFold?: { expanded: boolean; onToggle: (open: boolean) => void; lines: 2 | 4 };
   onPrevious?: () => void;
   onNext?: () => void;
   /** several read-only requests wait: allow them all at once */
@@ -379,7 +381,9 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
         summary={summary}
         summaryContent={inline && summary && view?.messageStart !== undefined ? <>
           {summary.slice(0, view.messageStart)}
-          <ExpandableText key={summary} text={summary.slice(view.messageStart)} moreLabel={t("approval.confined.readMessage")} />
+          <div data-confined-message="">
+            <ExpandableText quoted key={summary} {...messageFold} text={summary.slice(view.messageStart)} moreLabel={t("approval.confined.readMessage")} />
+          </div>
         </> : undefined}
         risk={view?.risk}
         context={commandLine || whoLine || pending.parallelTitle ? (

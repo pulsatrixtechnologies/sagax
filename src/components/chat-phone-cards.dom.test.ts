@@ -103,6 +103,14 @@ describe("a diagram on a phone (#10173)", () => {
     expect(narrowDiagramSource("sequenceDiagram\n  A->>B: LR")).toBe("sequenceDiagram\n  A->>B: LR");
   });
 
+  it("closes up a sequence, with room for a short message and a padding that keeps wrapped lines apart", () => {
+    const { sequence } = mermaidConfig("light", 14, {}, true) as unknown as { sequence: { width: number; actorMargin: number; wrap: boolean; wrapPadding: number } };
+    expect(sequence.wrap).toBe(true);
+    expect(sequence.width + sequence.actorMargin).toBeGreaterThanOrEqual(110);
+    expect(3 * sequence.width + 2 * sequence.actorMargin).toBeLessThanOrEqual(300);
+    expect(sequence.wrapPadding).toBeGreaterThan(0);
+  });
+
   it("gives a pie's larger legend words their own lines, around the same middle", () => {
     const line = (y: number) => `<g class="legend" transform="translate(216,${y})"><text>a</text></g>`;
     expect(spacePieLegend([-44, -22, 0, 22].map(line).join(""))).toBe([-80, -40, 0, 40].map(line).join(""));

@@ -146,8 +146,9 @@ export function mermaidConfig(scheme: "dark" | "light", fontSize: number, colors
   const fit: Partial<Record<(typeof TYPES)[number], Record<string, unknown>>> = {};
   for (const type of TYPES) fit[type] = { useMaxWidth: true };
   if (narrow) {
-    // a short message fits between two lifelines
-    fit.sequence = { ...fit.sequence, width: 74, actorMargin: 38, diagramMarginX: 4, boxMargin: 6, messageMargin: 30, wrap: true, wrapPadding: 4 };
+    // a short message fits between two lifelines, a longer one wraps before it
+    // meets them; without a padding Mermaid draws its lines on one another
+    fit.sequence = { ...fit.sequence, width: 74, actorMargin: 36, diagramMarginX: 4, boxMargin: 6, messageMargin: 30, wrap: true, wrapPadding: 1 };
     fit.flowchart = { ...fit.flowchart, nodeSpacing: 24, rankSpacing: 34, diagramPadding: 4 };
   }
   const themed = Object.keys(colors).length > 0;

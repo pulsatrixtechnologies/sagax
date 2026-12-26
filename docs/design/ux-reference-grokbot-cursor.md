@@ -3318,6 +3318,15 @@ focus au nom du fichier. Le dialogue du système choisit la destination.
 Une annulation reste silencieuse. Un fichier disparu ou un dossier ne propose
 pas de copie. [Captures en clair et en sombre](../mockups/save-copy/).
 
+#### Dernière capture d'une session (#9883)
+
+- Un tour qui a agi sur un ordinateur ou un navigateur laisse une seule rangée
+  compacte : vignette de taille fixe, « Écran final », loupe. Un clic ouvre l'image
+  dans la visionneuse habituelle. La capture que la personne a demandée reste
+  affichée en entier, sans rangée en double.
+- La rangée ne devient jamais la ligne d'aperçu dans la barre latérale et se masque
+  avec Personnaliser (Détails du message). iPhone et Android ne l'affichent pas.
+
 ### 8.5 Réglages
 
 #### Settings layout: one card level, sub-pages for long settings

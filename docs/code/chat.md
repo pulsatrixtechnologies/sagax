@@ -1143,8 +1143,13 @@ the person asked for are not views.
   "Request a new link", which sends the bot a message asking for a fresh
   link (`onRequestRefresh`). Gallery `?expanded=1`; captures
   `scripts/capture/video-widgets.mjs`.
-- Settled screenshot at the end of a computer turn: needs an ask ("screen");
-  the live screen panel is unchanged.
+- Settled screenshot at the end of a computer turn, drawn whole: needs an
+  ask ("screen"); the live screen panel is unchanged.
+- A direct turn that acted on a screen and was not asked leaves its last frame
+  as one `finalCapture` row instead (#9883): a thumbnail that opens the image,
+  never a preview line, hidden by Customize (Message details). A repeated
+  frame adds nothing. Rooms settle no capture; iOS and Android do not draw
+  the row.
 - Video and screen rows the server lets through carry `requested: true`;
   web (ChatView, GroupView) and iOS (`MessageRow`) draw only those, so older
   rows stay hidden.

@@ -392,7 +392,7 @@ export function RoomTextMessage({
           </div>
         )}
         {!user && (
-          <div data-room-message-bar="bot" className={cn(ROOM_MESSAGE_BAR, "items-start")} data-time-at-rest={timeAtRest ? "" : undefined}>
+          <div data-room-message-bar="bot" className={cn(ROOM_MESSAGE_BAR, "items-start", timeAtRest && "time-at-rest")}>
             <MessageActions
               side="bot"
               forceOpen={viewRaw || speaking}

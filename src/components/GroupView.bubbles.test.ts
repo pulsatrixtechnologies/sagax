@@ -243,6 +243,6 @@ describe("the end time of a run in a room (#9862)", () => {
     const botTimes = times(markup).filter((time) => time.atRest);
     expect(botTimes.map((time) => time.text)).toEqual([formatTime(t0 + 3 * min), formatTime(t0 + 7 * min)]);
     // the row layout orders these bars' time first (ChatView.run-end.dom.test.ts)
-    expect(markup.match(/data-time-at-rest=""/g)).toHaveLength(2);
+    expect(markup.match(/data-room-message-bar="bot" class="[^"]* time-at-rest"/g)).toHaveLength(2);
   });
 });

@@ -141,11 +141,22 @@ describe("the end time of a run", () => {
     const marked = [...host.querySelectorAll("[data-message-bar][data-time-at-rest]")]
       .map((bar) => bar.querySelector("[data-message-time]")!.getAttribute("data-time"));
     expect(marked).toEqual([formatTime(minute(3)), formatTime(minute(13))]);
-    const css = readFileSync("src/styles.css", "utf8").replace(/\s+/g, " ");
+    // the rules that move it must reach the painted time itself, which sits
+    // inside the customize wrapper (no box of its own, but a DOM parent)
+    const css = readFileSync("src/styles.css", "utf8").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\s+/g, " ");
+    const rule = (media: string) => {
+      const found = css.split(`@media ${media} { `).slice(1).map((block) => block.slice(0, block.indexOf("{ order: -1; }")).trim())
+        .find((selector) => selector && !selector.includes("{"));
+      expect(found, media).toBeTruthy();
+      return found!;
+    };
     // a mouse in a narrow window: the chat's actions are hidden at rest
-    expect(css).toContain("@media (max-width: 767.98px) and (hover: hover) and (pointer: fine) { [data-transcript-viewport] [data-message-bar][data-time-at-rest] > [data-message-time] { order: -1; }");
+    expect(host.querySelectorAll(rule("(max-width: 767.98px) and (hover: hover) and (pointer: fine)"))).toHaveLength(2);
     // a room's actions are hidden at rest on every row layout, touch included
-    expect(css).toContain("@media (max-width: 767.98px), (hover: none), (pointer: coarse) { [data-transcript-viewport] [data-room-message-bar][data-time-at-rest] > [data-room-time] { order: -1; }");
+    const room = document.body.appendChild(document.createElement("div"));
+    room.innerHTML = `<div data-transcript-viewport><div data-room-message-bar="bot" class="time-at-rest"><span style="display: contents"><span data-room-time></span></span></div></div>`;
+    expect(room.querySelectorAll(rule("(max-width: 767.98px), (hover: none), (pointer: coarse)"))).toHaveLength(1);
+    room.remove();
   });
 
   it("shows each message's own time while customizing, never an empty item", () => {

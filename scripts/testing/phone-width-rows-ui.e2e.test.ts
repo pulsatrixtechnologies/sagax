@@ -71,8 +71,8 @@ suite("phone width rows on the real renderer (#10221)", () => {
     await vite?.close();
   });
 
-  const open = async (width: number, url: string, ready: string) => {
-    const page = await browser!.newPage({ viewport: { width, height: 844 }, reducedMotion: "reduce" });
+  const open = async (width: number, url: string, ready: string, reducedMotion: "reduce" | "no-preference" = "reduce") => {
+    const page = await browser!.newPage({ viewport: { width, height: 844 }, reducedMotion });
     // a cold Vite server can drop the first documents while it optimizes dependencies
     for (let attempt = 1; ; attempt += 1) {
       await page.goto(`${base}/${url}`);
@@ -85,6 +85,60 @@ suite("phone width rows on the real renderer (#10221)", () => {
     }
     return page;
   };
+
+  it.each(["system", "app"])("keeps the overflow cue with reduced motion from the %s", async (source) => {
+    for (const [url, selector] of [
+      ["bot-profile.html?section=overview&lang=fr", "[data-bot-profile-tabs]"],
+      ["settings-pages.html?section=usage&usage=three&lang=fr", "[data-usage-segments] .tab-row"],
+    ] as const) {
+      const page = await open(320, url, selector, source === "app" ? "no-preference" : "reduce");
+      try {
+        if (source === "app") {
+          await page.evaluate(() => { document.documentElement.dataset.reducedMotion = "true"; });
+        }
+        const row = page.locator(selector);
+        await page.evaluate(() => document.fonts.ready);
+        expect(await row.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(true);
+        const edges = () => row.evaluate(el => {
+          const css = getComputedStyle(el);
+          return ["left", "right"].map(side => css.getPropertyValue("--tab-row-" + side).trim());
+        });
+        await expect.poll(edges).toEqual(["0px", "24px"]);
+        await row.evaluate(el => { el.scrollLeft = el.scrollWidth; });
+        await expect.poll(edges).toEqual(["24px", "0px"]);
+      } finally {
+        await page.close();
+      }
+    }
+  }, 240_000);
+
+  it("starts the profile pill at its previous screen position when selection scrolls the row", async () => {
+    const page = await open(320, "bot-profile.html?section=overview&lang=fr", "[data-bot-profile-tabs] [data-tab-indicator]", "no-preference");
+    try {
+      await page.evaluate(() => document.fonts.ready);
+      const row = page.locator("[data-bot-profile-tabs]");
+      for (const index of [2, 3, 0]) {
+        const step = await row.evaluate(async (el, at) => {
+          const pill = () => el.querySelector("[data-tab-indicator]")!;
+          const before = pill().getBoundingClientRect().left;
+          const scroll = el.scrollLeft;
+          // A DOM click avoids Playwright scrolling the target first.
+          el.querySelectorAll<HTMLElement>('[role="tab"]')[at]!.click();
+          await new Promise(requestAnimationFrame);
+          const animation = pill().getAnimations()[0]!;
+          animation.pause();
+          animation.currentTime = 0;
+          const start = pill().getBoundingClientRect().left;
+          animation.finish();
+          return { before, start, scrolled: el.scrollLeft !== scroll };
+        }, index);
+        expect(step.scrolled).toBe(true);
+        expect(Math.abs(step.start - step.before)).toBeLessThan(1);
+      }
+    } finally {
+      await page.close();
+    }
+  }, 240_000);
 
   it.each(WIDTHS)("draws the whole focus ring on the bot profile's tabs at %ipx", async (width) => {
     const page = await open(width, "bot-profile.html?section=overview&lang=fr", "[data-bot-profile-tabs] [role=tab]");

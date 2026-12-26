@@ -52,3 +52,37 @@ before this rework; the voice row also shows `origin/main`.
   `voice-row-320.png`
   `voice-row-390.png`
   `voice-row-1440.png`
+
+## Scroll cues and the first frame of selection (#10751)
+
+These crops show the French profile and Usage rows in headless Chrome with
+gallery data. Main is the baseline at `48f91b3653a1`. Before is the reviewed
+branch with that baseline merged. After includes both review fixes.
+
+The profile and Usage rows use system reduced motion. A fade marks the
+side with hidden tabs. No fade is needed when all tabs fit. The start
+images use normal motion, paused at the first frame of the move from
+Général to Connaissances. At 320 px the labels scroll, but the pill should
+start at its previous screen position. The browser test also checks the
+move to Analytique and the return to Général.
+
+| Width | Theme | Row or frame | Main | Before | After |
+| --- | --- | --- | --- | --- | --- |
+| 320 | light | profile | [main](review-main-profile-light-320.png) | [before](review-before-profile-light-320.png) | [after](review-after-profile-light-320.png) |
+| 320 | light | usage | [main](review-main-usage-light-320.png) | [before](review-before-usage-light-320.png) | [after](review-after-usage-light-320.png) |
+| 320 | light | start | [main](review-main-start-light-320.png) | [before](review-before-start-light-320.png) | [after](review-after-start-light-320.png) |
+| 320 | dark | profile | [main](review-main-profile-dark-320.png) | [before](review-before-profile-dark-320.png) | [after](review-after-profile-dark-320.png) |
+| 320 | dark | usage | [main](review-main-usage-dark-320.png) | [before](review-before-usage-dark-320.png) | [after](review-after-usage-dark-320.png) |
+| 320 | dark | start | [main](review-main-start-dark-320.png) | [before](review-before-start-dark-320.png) | [after](review-after-start-dark-320.png) |
+| 390 | light | profile | [main](review-main-profile-light-390.png) | [before](review-before-profile-light-390.png) | [after](review-after-profile-light-390.png) |
+| 390 | light | usage | [main](review-main-usage-light-390.png) | [before](review-before-usage-light-390.png) | [after](review-after-usage-light-390.png) |
+| 390 | light | start | [main](review-main-start-light-390.png) | [before](review-before-start-light-390.png) | [after](review-after-start-light-390.png) |
+| 390 | dark | profile | [main](review-main-profile-dark-390.png) | [before](review-before-profile-dark-390.png) | [after](review-after-profile-dark-390.png) |
+| 390 | dark | usage | [main](review-main-usage-dark-390.png) | [before](review-before-usage-dark-390.png) | [after](review-after-usage-dark-390.png) |
+| 390 | dark | start | [main](review-main-start-dark-390.png) | [before](review-before-start-dark-390.png) | [after](review-after-start-dark-390.png) |
+| 1440 | light | profile | [main](review-main-profile-light-1440.png) | [before](review-before-profile-light-1440.png) | [after](review-after-profile-light-1440.png) |
+| 1440 | light | usage | [main](review-main-usage-light-1440.png) | [before](review-before-usage-light-1440.png) | [after](review-after-usage-light-1440.png) |
+| 1440 | light | start | [main](review-main-start-light-1440.png) | [before](review-before-start-light-1440.png) | [after](review-after-start-light-1440.png) |
+| 1440 | dark | profile | [main](review-main-profile-dark-1440.png) | [before](review-before-profile-dark-1440.png) | [after](review-after-profile-dark-1440.png) |
+| 1440 | dark | usage | [main](review-main-usage-dark-1440.png) | [before](review-before-usage-dark-1440.png) | [after](review-after-usage-dark-1440.png) |
+| 1440 | dark | start | [main](review-main-start-dark-1440.png) | [before](review-before-start-dark-1440.png) | [after](review-after-start-dark-1440.png) |

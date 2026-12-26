@@ -4399,11 +4399,14 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
    cuts it: in a tab row it is drawn inward. */
 .tab-row button:focus-visible:not([data-pointer-focus]) { outline-offset: -2px; --tw-ring-inset: inset; }
 @supports (animation-timeline: scroll(self inline)) {
-  .tab-row {
+  .tab-row,
+  :root[data-reduced-motion="true"] .tab-row {
     -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--tab-row-left), #000 calc(100% - var(--tab-row-right)), transparent 100%);
     mask-image: linear-gradient(to right, transparent 0, #000 var(--tab-row-left), #000 calc(100% - var(--tab-row-right)), transparent 100%);
-    animation: tab-row-edges linear both;
-    animation-timeline: scroll(self inline);
+    /* This mask reports overflow even under the global reduced-motion reset.
+       Only scrolling changes it, never elapsed time. */
+    animation: tab-row-edges linear both !important;
+    animation-timeline: scroll(self inline) !important;
   }
 }
 /* A hover preview fades in over `micro` (120ms) with a 4px rise and a scale

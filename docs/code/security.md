@@ -283,7 +283,9 @@ parties, malware, reading the platform's files (`bots.json`, `messages.db`,
 `idp_key`, and the rest), destruction of the server, or resource abuse.
 Defensive security work (EDR triage and the like) is the permission
 `security.triage` in Perspicax. It allows that work only. It does not lift
-a block. Details, the flag, and the French refusals:
+a block. Each turn's prompt says whether the person it acts for holds it
+(section `security-triage`, #10416), from the fact the classifier reads.
+Details, the flag, and the French refusals:
 [`docs/security/misuse-guardrails.md`](../security/misuse-guardrails.md).
 
 - `SAGAX_MISUSE_GUARDRAILS` is `off`, `shadow`, or `enforce`. The default is

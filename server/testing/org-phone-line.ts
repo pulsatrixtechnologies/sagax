@@ -37,7 +37,13 @@ export async function adasLine(environment: Record<string, string>, others: Reco
       return { status: response.status, body: await response.json().catch(() => null) as any };
     };
     const app = (text: string) => s.api("POST", `/api/bots/${bot}/messages`, ada, { text, typed: true });
-    return { s, ada, bot, phone, app };
+    /** One call of the organization's console, as its administrator: `path` under /api/org/admin/. */
+    const console = async (method: string, path: string, body?: unknown) => {
+      const bearer = s.idp.consoleAssertion({ sub: ADA.sub, aud: s.base, role: "admin", teams: [] });
+      const response = await fetch(`${s.base}/api/org/admin/${path}`, { method, headers: { authorization: `Bearer ${bearer}`, "content-type": "application/json" }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+      return { status: response.status, body: await response.json().catch(() => null) as any };
+    };
+    return { s, ada, bot, phone, app, console };
   } catch (error) {
     await s.close();
     throw error;

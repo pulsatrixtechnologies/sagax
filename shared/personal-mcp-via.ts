@@ -41,10 +41,15 @@ export function urlOnPrivateNetwork(url: string): boolean {
   return parts.length === 1 || LOCAL_SUFFIXES.some((suffix) => host.endsWith(suffix));
 }
 
+/** A Tailscale address, by name or by range: it keeps its own path, their node. */
+export function urlReadsAsTailnet(url: string): boolean {
+  const host = hostOf(url);
+  return isTailnetAddress(host) || host.endsWith(".ts.net");
+}
+
 /** The place an address reads as while the person has chosen none. A Tailscale
  * address is their private network to them; the server keeps its own path. */
 export function personalMcpPathOf(url: string): PersonalMcpPathChoice {
-  const host = hostOf(url);
-  if (loopback(host)) return "computer";
-  return isTailnetAddress(host) || host.endsWith(".ts.net") || urlOnPrivateNetwork(url) ? "network" : "public";
+  if (loopback(hostOf(url))) return "computer";
+  return urlReadsAsTailnet(url) || urlOnPrivateNetwork(url) ? "network" : "public";
 }

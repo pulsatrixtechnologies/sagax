@@ -89,6 +89,10 @@ public struct MyConnections: Decodable, Equatable, Sendable {
             "computer_off": "Its address is on your own computer, which is not connected to this server: your bots reach it only through Sagax running there.",
             "computer_network_off": "Its address is on your own computer, where \"Route traffic through this computer\" is off: turn it on so your bots can reach it.",
             "computer_outdated": "Its address is on your own computer, where the Sagax app is too old to reach it: update Sagax on that computer.",
+            "enrolled_off": "It runs on a computer you enrolled for remote access, which is not answering right now: turn that computer on.",
+            "path_not_allowed": "Your rule for the computer that reaches it keeps your bots out: change it in Remote sessions.",
+            "network_computer_off": "It is on your private network, reached through Sagax running on your computer, which is not connected to this server.",
+            "network_routing_off": "It is on your private network, reached through your computer, where \"Route traffic through this computer\" is off: turn it on so your bots can reach it.",
         ]
 
         /// The add and edit forms meet five codes the row never shows.

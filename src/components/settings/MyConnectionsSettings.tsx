@@ -26,6 +26,8 @@ import {
   parseEnvLines, personalServerError, startGithubDevice, suggestServerName, updatePersonalServer,
   type MyConnections, type NewPersonalServer, type PersonalServer,
 } from "@/lib/my-connections";
+import { personalMcpPathOf, urlReadsAsTailnet, type PersonalMcpPathChoice } from "../../../shared/personal-mcp-via";
+import { fetchRemoteHosts, type RemoteHostCard } from "../remote-session/remote-hosts-client";
 import { PillSelect } from "../SettingsPrimitives";
 import { useSavedKeysUnreadable } from "../SavedKeysReset";
 
@@ -235,18 +237,46 @@ export function stateLabel(server: PersonalServer): string {
 
 type Auth = "none" | "token" | "oauth" | "github";
 
+const PATH_PLACEHOLDER: Record<PersonalMcpPathChoice, string> = {
+  public: "https://example.com/mcp", computer: "http://127.0.0.1:3000/mcp", enrolled: "http://127.0.0.1:3000/mcp", network: "http://192.168.1.20:3000/mcp",
+};
+
+/** The computers the person enrolled, asked once the form needs them. */
+function useEnrolledComputers(needed: boolean, initial?: RemoteHostCard[]): RemoteHostCard[] | null {
+  const [hosts, setHosts] = useState<RemoteHostCard[] | null>(initial ?? null);
+  const missing = needed && hosts === null;
+  useEffect(() => {
+    if (!missing) return;
+    const abort = new AbortController();
+    void fetchRemoteHosts(abort.signal).then((answer) => setHosts(answer.hosts), () => { if (!abort.signal.aborted) setHosts([]); });
+    return () => abort.abort();
+  }, [missing]);
+  return hosts?.filter((host) => host.state === "enrolled" && !host.shared) ?? null;
+}
+
 /** Plugins > Me > Add an MCP server, or Edit on one of the person's own
  * rows: a remote address (no sign-in, a token, OAuth, their GitHub account)
  * or a command in their server environment. Editing never shows the token
  * or the variables: left empty, they are kept. */
-export function PersonalServerForm({ data, editing, onDone, onCancel }: { data: MyConnections; editing?: PersonalServer; onDone: () => Promise<void>; onCancel: () => void }) {
+export function PersonalServerForm({ data, editing, computers, onDone, onCancel }: { data: MyConnections; editing?: PersonalServer; /** already read (tests, a preloaded view) */ computers?: RemoteHostCard[]; onDone: () => Promise<void>; onCancel: () => void }) {
   const [kind, setKind] = useState<"remote" | "stdio">(editing?.kind ?? "remote");
   const [name, setName] = useState(editing?.name ?? "");
   const named = useRef(Boolean(editing));
   const [wait, setWait] = useState(String(editing?.callTimeoutMinutes ?? ""));
   const [redirectUri, setRedirectUri] = useState(editing?.kind === "remote" ? editing.redirectUri ?? "" : "");
   const [url, setUrl] = useState(editing?.kind === "remote" ? editing.url : "");
-  const [auth, setAuth] = useState<Auth>(editing?.kind === "remote" ? editing.auth : "oauth");
+  const [chosenAuth, setAuth] = useState<Auth>(editing?.kind === "remote" ? editing.auth : "oauth");
+  // where it runs: what the address reads as, until the person chooses
+  const savedVia = editing?.kind === "remote" ? editing.via : undefined;
+  const [chosenPath, setPath] = useState<PersonalMcpPathChoice | null>(savedVia?.path ?? null);
+  const [hostId, setHostId] = useState(savedVia?.path === "enrolled" ? savedVia.hostId : "");
+  const path = chosenPath ?? personalMcpPathOf(url);
+  const onTailnet = urlReadsAsTailnet(url);
+  const enrolled = useEnrolledComputers(kind === "remote" && path === "enrolled", computers);
+  // a sign-in page is opened by this server, which reaches none of these places
+  const signsIn = path === "public" || onTailnet;
+  const auth: Auth = signsIn || chosenAuth === "token" ? chosenAuth : "none";
+  const via = path === "enrolled" ? { path, hostId } : path === "network" && !onTailnet ? { path } : null;
   const [token, setToken] = useState("");
   const [command, setCommand] = useState(editing?.kind === "stdio" ? editing.command : "");
   const [args, setArgs] = useState(editing?.kind === "stdio" ? editing.args.join(" ") : "");
@@ -259,6 +289,7 @@ export function PersonalServerForm({ data, editing, onDone, onCancel }: { data: 
   const githubPreset = () => {
     setKind("remote");
     setUrl(GITHUB_MCP_URL);
+    setPath(null);
     setAuth("github");
     if (!named.current) setName("github");
   };
@@ -269,7 +300,7 @@ export function PersonalServerForm({ data, editing, onDone, onCancel }: { data: 
       const finalName = name.trim() || suggestServerName(kind === "remote" ? url : command);
       let body: NewPersonalServer;
       if (kind === "remote") {
-        body = { name: finalName, url: url.trim(), auth, ...(auth === "oauth" && redirectUri.trim() ? { redirectUri: redirectUri.trim() } : {}), ...(auth === "token" && token.trim() ? { token: token.trim() } : {}) };
+        body = { name: finalName, url: url.trim(), ...(via || savedVia ? { via } : {}), auth, ...(auth === "oauth" && redirectUri.trim() ? { redirectUri: redirectUri.trim() } : {}), ...(auth === "token" && token.trim() ? { token: token.trim() } : {}) };
       } else {
         const parsed = parseEnvLines(env);
         if (!parsed.ok) throw new Error(t("myConnections.add.badEnv", { line: parsed.line }));
@@ -305,13 +336,28 @@ export function PersonalServerForm({ data, editing, onDone, onCancel }: { data: 
       <input value={name} onChange={(event) => { named.current = true; setName(event.target.value); }} placeholder={t("myConnections.add.namePlaceholder")} aria-label={t("myConnections.add.name")} className={inputClass} />
       {kind === "remote" ? (
         <>
-          <input value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://example.com/mcp" aria-label={t("myConnections.add.url")} className={inputClass} />
+          <div className="flex flex-wrap items-center gap-2 text-[12.5px] text-ink-secondary" data-personal-server-path={path}>
+            {t("myConnections.add.path")}
+            <PillSelect<PersonalMcpPathChoice> value={path} onChange={setPath} ariaLabel={t("myConnections.add.path")} options={[
+              { value: "public", label: t("myConnections.path.public") },
+              { value: "computer", label: t("myConnections.path.computer") },
+              { value: "enrolled", label: t("myConnections.path.enrolled") },
+              { value: "network", label: t("myConnections.path.network") },
+            ]} />
+            {path === "enrolled" && enrolled !== null && enrolled.length > 0 && <PillSelect<string> value={enrolled.some((host) => host.hostId === hostId) ? hostId : undefined} onChange={setHostId} ariaLabel={t("myConnections.path.chooseComputer")}
+              placeholder={t("myConnections.path.chooseComputer")} options={enrolled.map((host) => ({
+                value: host.hostId,
+                label: t(host.online ? "myConnections.path.computerOnline" : "myConnections.path.computerOffline", { name: host.hostname ?? t("remoteSessionsAdmin.hosts.unnamed") }),
+              }))} />}
+          </div>
+          {path !== "public" && <p className="text-[12px] leading-relaxed text-ink-secondary">{t(path === "enrolled" && enrolled?.length === 0 ? "myConnections.path.noComputer" : `myConnections.path.${path}Hint`)}</p>}
+          <input value={url} onChange={(event) => setUrl(event.target.value)} placeholder={PATH_PLACEHOLDER[path]} aria-label={t("myConnections.add.url")} className={inputClass} />
           <div className="flex items-center gap-2 text-[12.5px] text-ink-secondary">
             {t("myConnections.add.auth")}
             <PillSelect<Auth> value={auth} onChange={setAuth} ariaLabel={t("myConnections.add.auth")} options={[
-              { value: "oauth", label: t("myConnections.auth.oauth") },
+              ...(signsIn ? [{ value: "oauth" as const, label: t("myConnections.auth.oauth") }] : []),
               { value: "token", label: t("myConnections.auth.token") },
-              { value: "github", label: t("myConnections.auth.github") },
+              ...(signsIn ? [{ value: "github" as const, label: t("myConnections.auth.github") }] : []),
               { value: "none", label: t("myConnections.auth.none") },
             ]} />
           </div>
@@ -331,7 +377,7 @@ export function PersonalServerForm({ data, editing, onDone, onCancel }: { data: 
       <McpWaitField value={wait} onChange={setWait} />
       {error && <p role="alert" className="text-[12px] text-danger">{error}</p>}
       <div className="flex gap-2">
-        <button type="submit" className="ui-button ui-button-primary" disabled={busy || (kind === "remote" ? !url.trim() : !command.trim())}>{editing ? t("myConnections.edit.save") : t("myConnections.add.save")}</button>
+        <button type="submit" className="ui-button ui-button-primary" disabled={busy || (kind === "remote" ? !url.trim() || (path === "enrolled" && !hostId) : !command.trim())}>{editing ? t("myConnections.edit.save") : t("myConnections.add.save")}</button>
         <button type="button" className="ui-button" onClick={onCancel}>{t("myConnections.add.cancel")}</button>
       </div>
     </form>

@@ -6698,6 +6698,9 @@ bindLeafHost({
   get unattendedConsent() { return unattendedConsent; },
   get remoteSessionsAdmin() { return remoteSessionsAdmin; },
   get unattendedHosts() { return unattendedHosts; },
+  get remoteHostAccess() { return remoteHostAccess; },
+  get remoteHostSharing() { return remoteHostSharing; },
+  get remoteHostBotGate() { return remoteHostBotGate; },
   get remoteBotHosts() { return remoteBotHosts; },
   get resourceUsage() { return resourceUsage; },
   get remoteSupportSeats() { return remoteSupportSeats; },
@@ -13255,6 +13258,8 @@ async function updatePersonalMcpServer(principalId: string, name: string, body: 
   if (!previous) throw new PersonConnectionsError("No server with that name.", "not_found", 404);
   const next = { ...(body && typeof body === "object" && !Array.isArray(body) ? body as Record<string, unknown> : {}) };
   if (typeof next.name !== "string" || !next.name) next.name = name;
+  // a client that does not know the chosen path keeps it with the address (#9928)
+  if (previous.kind === "remote" && previous.via && next.via === undefined && next.url === previous.url) next.via = previous.via;
   if (previous.kind === "remote" && next.auth === "token" && !next.token && previous.token) next.token = previous.token;
   if (previous.kind === "remote" && next.auth === "token" && next.headerName === undefined && previous.headerName) next.headerName = previous.headerName;
   if (previous.kind === "stdio" && typeof next.command === "string" && (!next.env || Object.keys(next.env as object).length === 0)) next.env = previous.env;

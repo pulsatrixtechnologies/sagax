@@ -122,7 +122,7 @@ nothing mounts on a promise the store made an hour ago.
   person's proxy environment in their own environment, and a plugin's own MCP
   server comes onto the same per-person answer. My connections already names the
   path a server takes (lot 1); no new banner.
-- **Lot 4, the other two personal paths** (`http://` locally, and an enrolled
+- **Lot 4 (delivered, `docs/code/capabilities.md`), the other two personal paths** (`http://` locally, and an enrolled
   remote-access host) join the same rule and the same chooser, since the rule
   above is the shared piece they were asked to keep.
 

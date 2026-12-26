@@ -13,10 +13,10 @@ import { openPortStream, portForwardCommand, PORT_OPEN_MARK } from "./remote-por
 const servers: Server[] = [];
 afterEach(() => { for (const server of servers.splice(0)) server.close(); });
 
-async function listen(onLine: (line: Buffer) => Buffer | string, close = true): Promise<number> {
+async function listen(onLine: (line: Buffer) => Buffer, close = true): Promise<number> {
   const server = createServer((socket) => {
     socket.on("error", () => undefined);
-    socket.once("data", (chunk) => { if (close) socket.end(onLine(chunk)); else socket.write(onLine(chunk)); });
+    socket.once("data", (chunk: Buffer) => { if (close) socket.end(onLine(chunk)); else socket.write(onLine(chunk)); });
   });
   servers.push(server);
   server.listen(0, "127.0.0.1");
@@ -36,7 +36,7 @@ describe.skipIf(process.platform === "win32")("the forwarder on a macOS or Linux
   });
 
   it("uses nc where bash cannot open a port", async () => {
-    const port = await listen((asked) => `got ${asked.toString()}`);
+    const port = await listen((asked) => Buffer.concat([Buffer.from("got "), asked]));
     const noBash = portForwardCommand("linux", port).replace(/^bash /, "no-such-bash ");
     const stream = await openPortStream({ spawn: () => shell(noBash), openMs: 5_000 });
     stream.write("ping");
@@ -47,20 +47,21 @@ describe.skipIf(process.platform === "win32")("the forwarder on a macOS or Linux
   });
 
   it("says that nothing answers there when the port is closed", async () => {
-    const port = await listen(() => "");
+    const port = await listen(() => Buffer.alloc(0));
     servers.splice(0).forEach((server) => server.close());
     await expect(openPortStream({ spawn: () => shell(portForwardCommand("macos", port)), openMs: 5_000 })).rejects.toThrow(/nothing answers on that port/i);
   });
 
   it("ends the process when the caller leaves, and tells once it is gone", async () => {
-    const port = await listen(() => "held", false);
+    const port = await listen(() => Buffer.from("held"), false);
     const child = shell(portForwardCommand("linux", port));
     let gone = 0;
     const stream = await openPortStream({ spawn: () => child, openMs: 5_000, onGone: () => { gone += 1; } });
     stream.write("x");
     await once(stream, "data");
     stream.destroy();
-    await once(child, "close");
+    await once(child, "exit");
+    await new Promise((resolve) => setImmediate(resolve));
     expect(gone).toBe(1);
   });
 
@@ -70,7 +71,7 @@ describe.skipIf(process.platform === "win32")("the forwarder on a macOS or Linux
     const opening = openPortStream({ spawn: () => child, openMs: 20_000, signal: abort.signal });
     abort.abort();
     await expect(opening).rejects.toThrow();
-    await once(child, "close");
+    if (child.exitCode === null && child.signalCode === null) await once(child, "exit");
   });
 });
 

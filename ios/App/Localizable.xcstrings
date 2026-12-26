@@ -7390,18 +7390,18 @@
         }
       }
     },
-    "A remote server (an https address, or http on your own Tailscale network or your own computer) or a command that runs in your server environment, never on the Sagax server.": {
+    "A remote server (an https address, or http on one of your computers, your private network or your Tailscale network) or a command that runs in your server environment, never on the Sagax server.": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A remote server (an https address, or http on your own Tailscale network or your own computer) or a command that runs in your server environment, never on the Sagax server."
+            "value": "A remote server (an https address, or http on one of your computers, your private network or your Tailscale network) or a command that runs in your server environment, never on the Sagax server."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un serveur distant (adresse https, ou http sur ton propre réseau Tailscale ou ton propre ordinateur) ou une commande qui s'exécute dans ton environnement serveur, jamais sur le serveur Sagax."
+            "value": "Un serveur distant (adresse https, ou http sur un de tes ordinateurs, ton réseau privé ou ton réseau Tailscale) ou une commande qui s'exécute dans ton environnement serveur, jamais sur le serveur Sagax."
           }
         },
         "pt-BR": {
@@ -7417,13 +7417,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "A remote server (an https address, or http on your own Tailscale network or your own computer) or a command that runs in your server environment, never on the Sagax server."
+            "value": "A remote server (an https address, or http on one of your computers, your private network or your Tailscale network) or a command that runs in your server environment, never on the Sagax server."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Un serveur distant (adresse https, ou http sur ton propre réseau Tailscale ou ton propre ordinateur) ou une commande qui s'exécute dans ton environnement serveur, jamais sur le serveur Sagax."
+            "value": "Un serveur distant (adresse https, ou http sur un de tes ordinateurs, ton réseau privé ou ton réseau Tailscale) ou une commande qui s'exécute dans ton environnement serveur, jamais sur le serveur Sagax."
           }
         }
       }
@@ -42575,6 +42575,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "O endereço dele está no seu próprio computador, onde o roteamento do tráfego por este computador está desativado: ative-o para que seus bots cheguem a ele."
+          }
+        }
+      }
+    },
+    "It runs on a computer you enrolled for remote access, which is not answering right now: turn that computer on.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It runs on a computer you enrolled for remote access, which is not answering right now: turn that computer on."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il tourne sur un ordinateur que tu as inscrit pour l'accès à distance et qui ne répond pas en ce moment : allume cet ordinateur."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ele roda em um computador que você cadastrou para acesso remoto e que não está respondendo agora: ligue esse computador."
+          }
+        }
+      }
+    },
+    "Your rule for the computer that reaches it keeps your bots out: change it in Remote sessions.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Your rule for the computer that reaches it keeps your bots out: change it in Remote sessions."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ta règle pour l'ordinateur qui y mène garde tes bots dehors : change-la dans Sessions à distance."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sua regra para o computador que leva até ele mantém seus bots de fora: mude-a em Sessões remotas."
+          }
+        }
+      }
+    },
+    "It is on your private network, reached through Sagax running on your computer, which is not connected to this server.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is on your private network, reached through Sagax running on your computer, which is not connected to this server."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il est sur ton réseau privé, joint par Sagax ouvert sur ton ordinateur, qui n'est pas connecté à ce serveur."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ele está na sua rede privada, acessada pelo Sagax aberto no seu computador, que não está conectado a este servidor."
+          }
+        }
+      }
+    },
+    "It is on your private network, reached through your computer, where \"Route traffic through this computer\" is off: turn it on so your bots can reach it.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "It is on your private network, reached through your computer, where \"Route traffic through this computer\" is off: turn it on so your bots can reach it."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il est sur ton réseau privé, joint par ton ordinateur, où « Acheminer le trafic par cet ordinateur » est désactivé : active-le pour que tes bots y accèdent."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ele está na sua rede privada, acessada pelo seu computador, onde \"Route traffic through this computer\" está desativado: ative para que seus bots possam acessá-lo."
           }
         }
       }

@@ -3,6 +3,7 @@
 import { personalMcpPrecheck } from "../turns/turn-mounts.ts";
 import { mountTailnetUrl } from "../people/personal-mcp-route.ts";
 import { personalMcpDialUrl } from "../people/personal-mcp-path.ts";
+import { openPersonalVia } from "./personalViaPath.ts";
 import { START_WARM_MS, START_WARM_WAIT_PERSON_MS } from "../sandbox/sandbox-stdio-mcp.ts";
 import type { PersonalMcpLeftOutReason } from "../people/person-connections.ts";
 export type Host = Record<string, any>;
@@ -46,6 +47,10 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
   // #6000: start every warm first, then wait once on the turn's shared
   // deadline (personal and plugin mounts share one clock).
   const budgetMs = input.deadlineAt !== undefined ? Math.max(0, input.deadlineAt - Date.now()) : waitMs;
+  let closed = false;
+  const waitUntil = Date.now() + budgetMs;
+  // the servers behind a path the person chose, being opened (#9928)
+  const paths: Array<{ name: string; work: Promise<void>; settled: () => boolean }> = [];
   const pending: Array<{ name: string; spec: { argv: string[]; env: Record<string, string> | undefined } }> = [];
   // The ports of their own computer this turn mounts a server on: the only
   // ports of that computer's loopback the egress proxy will ask their desktop
@@ -86,6 +91,29 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
     }
     if (server.kind !== "remote") continue;
     let headers = check.headers;
+    if (server.via) {
+      // A computer they enrolled, or their private network: the address is
+      // judged, the bot's right to that computer asked and its session opened
+      // beside the turn. What is not ready when the turn's wait ends is listed
+      // as starting, and the next turn has it. A warm starts nothing.
+      if (input.warmOnly) continue;
+      let done = false;
+      const open = async () => {
+        const answer = await host.personalHostAnswerCached(server.url, principalId, server.via);
+        if (answer.refused) return answer.reason ?? "private_address";
+        const ready = await openPersonalVia(host, { principalId, botId: input.botId, threadId: input.threadId, via: server.via });
+        if (ready !== true) return ready;
+        return await mountTailnetUrl({ principalId, server: name, url: server.url, via: server.via, conversation: `${input.botId}\u0000${input.threadId}` }) ?? "enrolled_off";
+      };
+      const work = open().catch(() => "enrolled_off").then((out) => {
+        if (closed) return;
+        done = true;
+        if (typeof out === "string") leftOut.push({ name, reason: out });
+        else mount(name, { type: server.type, url: out.url, headers: { ...headers, ...out.headers } });
+      });
+      paths.push({ name, work, settled: () => done });
+      continue;
+    }
     // Checked again at each mount (cached, and per person): a name that now
     // resolves to a private address is not handed to the engine on this host,
     // and a tailnet address is handed over only for the person it belongs to.
@@ -155,11 +183,18 @@ async function mountPersonalMcp(   integrations: NonNullable<SendTurnInput["inte
   // said at every mount, an empty list included: a turn that mounts none of
   // them leaves no port of their computer open from the turn before
   host.egressProxy?.ownComputerPorts?.(input.threadId, principalId, input.botId, computerPorts);
+  if (paths.length) {
+    let timer;
+    await Promise.race([Promise.all(paths.map((one) => one.work)), new Promise((resolve) => { timer = setTimeout(resolve, Math.max(0, waitUntil - Date.now())); })]);
+    clearTimeout(timer);
+    closed = true;
+    for (const one of paths) if (!one.settled()) starting.push(one.name);
+  }
   if (pending.length && host.stdioRelay) {
     // #5976: one shared deadline only (personal + plugin). No extra grace
     // after it: turn-2 relaunch no longer pays 30 s, so buying late warms
     // with another 1.5 s per mount on every turn is not worth it.
-    await Promise.all(pending.map(({ name, spec }) => host.stdioRelay.waitKept(principalId, input.botId, name, spec, budgetMs)));
+    await Promise.all(pending.map(({ name, spec }) => host.stdioRelay.waitKept(principalId, input.botId, name, spec, paths.length ? Math.max(0, waitUntil - Date.now()) : budgetMs)));
     for (const { name, spec } of pending) {
       // kept, or refused by this person's own environment (not up yet, busy):
       // mount it, its first call starts the environment (#3181).

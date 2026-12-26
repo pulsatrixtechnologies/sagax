@@ -104,6 +104,8 @@ export function openPortStream(input: { spawn: () => ChildProcess; openMs: numbe
     timer.unref?.();
     child.once("error", () => ended(null));
     child.once("close", (code) => ended(code));
+    // stopped from here: what it started may keep its output open for a while
+    child.once("exit", (code) => { if (killer) { stdout?.destroy(); ended(code); } });
     if (input.signal?.aborted) onAbort();
     else input.signal?.addEventListener("abort", onAbort, { once: true });
     if (!stdin || !stdout) { fail("That computer did not open a path to its MCP server."); return; }

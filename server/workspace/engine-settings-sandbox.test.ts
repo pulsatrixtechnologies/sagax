@@ -15,7 +15,8 @@ describe.skipIf(process.platform !== "darwin")("confined engine descendants on m
     mkdirSync(cwd, { recursive: true });
     mkdirSync(join(dir, "project/.git"));
     const profile = (flags: { asksEach?: true; guestConfined?: true }) => settingsSandbox({ botId: "demo", cwd, ...flags },
-      { CODEX_HOME: join(dir, "private") }, dir, dir);
+      { CODEX_HOME: join(dir, "private") },
+      { data: dir, home: dir, workspaces: join(dir, "workspaces"), tasks: join(dir, "task-workspaces") });
     const run = (command: string, ...args: string[]) => spawnSync("/usr/bin/sandbox-exec",
       ["-p", profile({ asksEach: true })!, "/bin/sh", "-c", command, "test", ...args], { cwd: dir, encoding: "utf8", timeout: 10_000 });
     return { dir, profile, run };

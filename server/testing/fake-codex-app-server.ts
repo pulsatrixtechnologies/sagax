@@ -109,10 +109,12 @@
 //   FAKE_CODEX_USER_AGENT  initialize reply's userAgent (default codex_cli_rs/0.166.0)
 //
 // Keep this file dependency-free — it runs as a bare `node` subprocess.
-import { probeSettingsWrite } from "./settings-probe.ts";
 import { spawn } from "node:child_process";
 import { appendFileSync, existsSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+
+// The browser PATH fixture copies this file alone as a standalone module.
+const probeSettingsWrite = process.env.FAKE_SETTINGS_PROBE ? (await import("./settings-probe.ts")).probeSettingsWrite : undefined;
 
 
 const mode = process.env.FAKE_CODEX_MODE ?? "happy";
@@ -881,7 +883,7 @@ process.stdin.on("data", (chunk) => {
         }
         break;
       case "turn/start": {
-        probeSettingsWrite();
+        probeSettingsWrite?.();
         nativeTurnId = `turn-${++turnsStarted}`;
         if (process.env.FAKE_CODEX_CRASH_ONCE && !existsSync(process.env.FAKE_CODEX_CRASH_ONCE)) {
           writeFileSync(process.env.FAKE_CODEX_CRASH_ONCE, "1");

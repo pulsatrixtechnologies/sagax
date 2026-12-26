@@ -15,6 +15,7 @@ import { ProposalBody, proposalSummary } from "@/components/ProposalBody";
 import { ApprovalHeading, TechnicalDetails } from "@/components/ApprovalParts";
 import { StepRow } from "@/components/StepRow";
 import { CustomRuleNoticeLine, CustomRuleSavedInset } from "@/components/CustomRuleNotice";
+import { NoRuleKeptNote, OwnerRuleInset, RoutineRuleReceipt, withRule } from "./ApprovalCard.tsx-parts/RuleReceipt";
 import { readStep } from "@/lib/step-label";
 import { describeAllowRule } from "@/lib/approval-describe";
 import { outboundSummary } from "@/lib/approval-summary";
@@ -187,38 +188,6 @@ function AllowRuleInset({ rule }: { rule: string }) {
       </button>
     </div>
   );
-}
-
-/** 2026-10-14: the owner's rule saved with this answer, in its words, with
- * a way to the rules page. */
-function OwnerRuleInset({ rule }: { rule: NonNullable<OptionCardData["ruleSaved"]> }) {
-  const dispatch = useStoreDispatch();
-  return (
-    <div data-owner-rule-saved={rule.behavior} className="mt-2 rounded-lg bg-inset px-3 py-2 text-[12.5px] text-ink-secondary">
-      <div className="font-medium text-ink">{rule.behavior === "deny" ? t("approval.rule.savedDeny") : t("approval.rule.savedAllow")}</div>
-      {/* #10714: the saved rule's mask reads in the app's language, display only */}
-      <div className="mt-0.5">« {localizedMasked(redactSecretsInText(rule.description))} »</div>
-      <button
-        type="button"
-        className="mt-1 text-accent-text hover:underline"
-        onClick={() => dispatch({ type: "toggleSettings", open: true, section: "permissions" })}
-      >
-        {t("approval.rule.edit")}
-      </button>
-    </div>
-  );
-}
-
-/** D-20261226-002: what became of "Always allow" on a card whose yes covers its words, said with the receipt's own
- * status. Only where the person pressed it: a call that a kept rule lets through later says nothing of it (2026-10-28). */
-function withRule(label: string, card: Pick<OptionCardData, "answered" | "expired" | "undone" | "ruleKept">): string {
-  if (card.ruleKept === undefined || card.answered !== "allow" || card.expired || card.undone) return label;
-  return `${label} · ${t(card.ruleKept ? "approval.receipt.ruleKept" : "approval.receipt.noRuleKept")}`;
-}
-
-/** Why no rule was kept, in the receipt's detail. */
-function NoRuleKeptNote({ card, className }: { card: Pick<OptionCardData, "answered" | "ruleKept">; className?: string }) {
-  return card.answered === "allow" && card.ruleKept === false ? <div data-no-rule-kept="" className={className}>{t("approval.receipt.noRuleWhy")}</div> : null;
 }
 
 /** When a routine runs, in the plain words the receipt line uses. Never a
@@ -418,7 +387,7 @@ export function ApprovalCard({
   const schedule = message.widget?.routineScheduleId;
   if (schedule && card.answered === "allow" && !card.undone) {
     return <RoutineScheduleWidget key={schedule} routineId={schedule} fallbackText={message.text ?? card.subtitle ?? ""}
-      receipt={applied && <AppliedChangeLine compact card={card} name={bot?.name ?? t("approval.someone")} threadId={threadId} summary={applied} />} />;
+      receipt={applied ? <AppliedChangeLine compact card={card} name={bot?.name ?? t("approval.someone")} threadId={threadId} summary={applied} /> : <RoutineRuleReceipt card={card} />} />;
   }
   if (applied) return <AppliedChangeLine card={card} name={bot?.name ?? t("approval.someone")} threadId={threadId} summary={applied} />;
   const pending = pendingApprovals([message])[0];

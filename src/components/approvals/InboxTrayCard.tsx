@@ -21,6 +21,7 @@ import { cn } from "@/lib/cn";
 import { activeLocale, t } from "@/lib/i18n";
 import { readableError } from "@/lib/plain-error";
 import { api, type Bot, type Message } from "@/state/store";
+import { NoRuleKeptNote, withRuleKept } from "../ApprovalCard.tsx-parts/RuleReceipt";
 import { ASK_CHIP, ASK_CHIP_IDLE, ASK_PRIMARY_BUTTON } from "../AskCard";
 import { ageLabel, InboxAvatar } from "./ApprovalRow";
 import { bulkable, inboxSkipAction, type InboxDecision, type InboxOutcome, type InboxTrayList } from "./useInboxTrayList";
@@ -196,7 +197,7 @@ function CardBody({ entry, bot, list }: { entry: InboxApproval; bot?: Bot; list:
           bot={bot}
           variant="inline"
           onCancelTurn={() => list.cancelTurn(entry)}
-          onDecided={decided}
+          onDecided={(behavior, ruleKept) => list.onDecided(entry, behavior, undefined, ruleKept)}
           onDecideFailed={failed}
         />
       </div>
@@ -234,10 +235,11 @@ export function InboxOutcomeCard({ outcome, list }: { outcome: InboxOutcome; lis
       <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-[13px] leading-5 text-ink-secondary">
         <Icon size={14} strokeWidth={2.4} aria-hidden="true" className={cn("shrink-0", decision === "deny" ? "text-danger" : decision === "skip" ? "text-ink-tertiary" : "text-success")} />
         <span className="min-w-0 truncate">
-          {t(OUTCOME_LABEL[decision])}
+          {withRuleKept(t(OUTCOME_LABEL[decision]), outcome.ruleKept)}
           {detail && <>{t("pinned.foldedSeparator")}<span className={preview?.code && !outcome.detail ? "font-mono text-[12px]" : undefined}>{detail}</span></>}
         </span>
       </div>
+      <NoRuleKeptNote card={{ answered: decision, ruleKept: outcome.ruleKept }} className="text-[12.5px] leading-[18px] text-ink-secondary" />
       {decision !== "skip" && (
         <div className="text-[12.5px] leading-[18px] text-ink-tertiary">
           {t(decision === "deny" ? "approvals.outcome.deniedNext" : "approvals.outcome.resumes", { bot: entry.botName })}

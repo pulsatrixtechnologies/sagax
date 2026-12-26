@@ -13,11 +13,12 @@ import { useWordsLeft, watchWholeText, wholeTextShown } from "@/lib/request-revi
 import { ApprovalCard } from "./ApprovalCard";
 import { InlineApproval } from "./InlineApproval";
 import { pendingApprovals, PendingApprovalActions, PendingApprovalBox, PendingApprovalPanel } from "./PendingApproval";
+import { WidgetMessage } from "./widget/WidgetMessage";
 
 const send = vi.hoisted(() => vi.fn());
 const org = vi.hoisted(() => ({ alwaysAllow: true }));
 vi.mock("@/state/store", async (original) => ({ ...await original<typeof import("@/state/store")>(), useStore: () => ({ dispatch: send }) }));
-vi.mock("@/state/store-selector", async (original) => ({ ...await original<typeof import("@/state/store-selector")>(), useStoreDispatch: () => send }));
+vi.mock("@/state/store-selector", async (original) => ({ ...await original<typeof import("@/state/store-selector")>(), useStoreDispatch: () => send, useStoreFields: () => ({ routines: [], bots: [] }) }));
 vi.mock("@/lib/use-owner-or-admin", () => ({ useOwnerOrAdmin: () => true }));
 vi.mock("@/lib/org-approval-policy", () => ({ useOrgApprovalPolicy: () => ({ alwaysAllow: org.alwaysAllow, orgRules: 0 }), noteOrgAlwaysAllowOff: () => {} }));
 
@@ -207,6 +208,42 @@ it("a card that does not write all the words its yes covers says it: they are ou
   expect(host.querySelector("[data-left]")!.getAttribute("data-left"), "forgotten with the card").toBe("false");
 });
 
+describe("words that went out of the window, with the answers still in it", () => {
+  /** The words stand at `words`, the row of the answers at `answers`. */
+  const place = (words: number, answers: number) => vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return this.closest("[data-approval-actions], [data-approval-buttons]") ? new DOMRect(0, answers, 100, 50) : new DOMRect(0, words, 100, 100);
+  });
+  it.each([["in the chat", inline], ["beside its answers in a host's own box", beside]] as const)("a long card scrolled past before it was read says it, %s", async (_where, draw) => {
+    lines(20);
+    place(-900, 100);
+    const message = act();
+    show(draw(message));
+    await settled();
+    expect(warning()).toBe(EN);
+    host.querySelector<HTMLButtonElement>("[data-always-allow]")!.click();
+    expect(send.mock.calls[0]![0].settle).toMatchObject({ ruleKept: false });
+  });
+  it("words still below the window say it as well", async () => {
+    lines(20);
+    place(window.innerHeight + 10, 100);
+    show(beside(act()));
+    await settled();
+    expect(warning()).toBe(EN);
+  });
+  it("a card whose answers are out of the window too, or hidden, says nothing yet", async () => {
+    lines(20);
+    place(-900, -200);
+    const seen = watchWarning();
+    show(inline(act()));
+    await settled();
+    place(-900, 100);
+    host.querySelector<HTMLElement>("[data-approval-buttons]")!.style.visibility = "hidden";
+    document.dispatchEvent(new Event("scroll"));
+    await settled();
+    expect(seen).toEqual([]);
+  });
+});
+
 describe("says nothing where Always allow keeps its promise, or is not offered", () => {
   it.each([
     ["a card whose yes covers no words", { wholeText: undefined }],
@@ -271,5 +308,33 @@ describe("the receipt", () => {
     const { closed } = receipt({ botActRequest: undefined, tool: "schedule_routine", ruleKept: false,
       routineRequest: { version: 1, requestId: "r1", botId: "bot", threadId: "t1", createdAt: 1, operation: { action: "create", routine: {} } } });
     expect(closed).toContain("no rule kept");
+  });
+  // a confirmed routine is drawn as its schedule: by the approval card in a room, by the widget row in a bot's chat
+  describe.each([
+    ["the approval card", (message: Message) => createElement(ApprovalCard, { bot, message, threadId: "t1" })],
+    ["the conversation's widget row", (message: Message) => createElement(WidgetMessage, { botId: "bot", threadId: "t1", message })],
+  ] as const)("under a routine's schedule, drawn by %s", (_by, draw) => {
+    const settledRoutine = (card: Record<string, unknown>) => {
+      show(draw({ ...act({ answered: "allow", botActRequest: undefined, tool: "schedule_routine",
+        routineRequest: { version: 1, requestId: "r1", botId: "bot", threadId: "t1", createdAt: 1, operation: { action: "create", routine: {} } }, ...card }),
+      text: "Reports", widget: { v: 1, root: { type: "Card", id: "n0" }, routineScheduleId: "routine-1" } } as unknown as Message));
+      return host.querySelector<HTMLElement>("[data-testid=routine-rule-receipt]");
+    };
+    it("says that no rule was kept, and why", () => {
+      const row = settledRoutine({ ruleKept: false })!;
+      expect(row.textContent).toContain("Routine scheduled · no rule kept");
+      flushSync(() => row.querySelector("button")!.click());
+      expect(row.textContent).toContain("No rule was kept: part of the request had not been on screen.");
+    });
+    it("says that a rule was kept, and which", () => {
+      const row = settledRoutine({ ruleKept: true, ruleSaved: { id: "rule-1", behavior: "allow", description: "Create routines" } })!;
+      expect(row.textContent).toContain("Routine scheduled · rule kept");
+      flushSync(() => row.querySelector("button")!.click());
+      expect(row.textContent).toContain("Create routines");
+    });
+    it("says nothing after Confirm, nor for one a rule let through", () => {
+      expect(settledRoutine({})).toBeNull();
+      expect(settledRoutine({ ruleSaved: { id: "rule-1", behavior: "allow", description: "Create routines" } })).toBeNull();
+    });
   });
 });

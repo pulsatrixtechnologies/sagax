@@ -516,7 +516,8 @@ export function PendingApprovalActions({
   /** phone-width floating card (#10228): Allow once shown first */
   allowFirst?: boolean;
   /** told once an answer was sent (the Inbox tray shows what follows) */
-  onDecided?: (behavior: "allow" | "deny") => boolean | void;
+  /** `ruleKept`: what becomes of "Always allow" on a card whose yes covers its words (D-20261226-002) */
+  onDecided?: (behavior: "allow" | "deny", ruleKept?: boolean) => boolean | void;
   /** the server refused that answer (a 403, a 409): undo what onDecided showed */
   onDecideFailed?: () => void;
   answerAddress?: { threadId: string; requestId: string };
@@ -564,13 +565,15 @@ export function PendingApprovalActions({
   // "Toujours permettre ceci": a custom rule in the person's words, saved
   // from this card, then this request allowed (2026-10-16)
   const candidate = !durableRequest && !pending.message.card?.adminApproval ? pending.message.card?.customRuleCandidate : undefined;
+  const whole = pending.message.card?.wholeText;
+  /** Whether "Always allow" keeps its rule, on a card whose yes covers its words: for its receipt, as the server notes it. */
+  const keeps = (rule?: "allow" | "deny") => (rule === "allow" && whole !== undefined ? wholeTextShown(pending.message) : undefined);
   const sendDecision = (behavior: "allow" | "deny", always = false, rememberCommand = false, rule?: "allow" | "deny", ruleScope?: "folder" | "tool") => {
     const where = answerAddress?.threadId ?? pending.threadId ?? threadId;
     const requestId = answerAddress?.requestId ?? pending.message.card?.approvalOrigin?.requestId ?? pending.requestId;
     // a card whose yes covers its words: the answer says it showed them only once all of them were in view, a card
     // read whole first once it was (lib/request-review.ts wholeTextShown); else it is taken once and no "always" is
     // kept from it (server cardNotRead)
-    const whole = pending.message.card?.wholeText;
     const shown = whole !== undefined && wholeTextShown(pending.message);
     // #4489: one dispatch. The existing receipt (Allowed once, Routine
     // confirmed, Declined) stays in the thread at the click and the pin
@@ -598,8 +601,7 @@ export function PendingApprovalActions({
         ...(pending.message.card?.ruleSaveError ? { ruleSaveError: undefined } : {}),
         ...(always && pending.allowKey ? { alwaysAllowed: pending.allowKey } : {}),
         ...(rule && savedRule(ruleScope) && (shown || whole === undefined) ? { ruleSaved: { id: "saved", behavior: rule, description: savedRule(ruleScope)!.description } } : {}),
-        // the receipt says what became of "Always allow" on such a card, as the server notes it
-        ...(rule === "allow" && whole !== undefined ? { ruleKept: shown } : {}),
+        ...(keeps(rule) === undefined ? {} : { ruleKept: keeps(rule) }),
       },
       ...(durableRequest ? {} : { resumes: true }),
       ...(onDecideFailed ? { onError: () => onDecideFailed() } : {}),
@@ -615,7 +617,7 @@ export function PendingApprovalActions({
   // for their count, two frames (lib/request-review.ts answerWhenCounted)
   const decide: typeof sendDecision = (...args) => {
     answerWhenCounted(pending.message, args[0] === "allow", () => {
-      if (onDecided?.(args[0]) !== false) sendDecision(...args);
+      if (onDecided?.(args[0], keeps(args[3])) !== false) sendDecision(...args);
     });
   };
   const afterRuleSave = () => {

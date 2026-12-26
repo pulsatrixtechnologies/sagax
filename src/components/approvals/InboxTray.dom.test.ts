@@ -269,6 +269,34 @@ describe("the Inbox tray", () => {
     expect([badge(), tabCount()]).toEqual(["3", "Waiting3"]);
   });
 
+  // D-20261226-002: the line left after "Always allow" on a card whose yes covers its words says what became of the rule
+  it.each([
+    ["a routine", { tool: "schedule_routine", routineRequest: { version: 1, requestId: "req-w", botId: "b1", threadId: "t-w", createdAt: 1, operation: { action: "create", routine: {} } } }],
+    ["what a bot would do", { tool: "agents__sagax_act", botActRequest: { id: "req-w" } }],
+  ])("the answered line says that no rule was kept, and why: %s", async (_which, card) => {
+    const words = "Read the reports and say what changed.";
+    const base = permission("w", "b1", "Nova", 1, words);
+    const message = { ...base.message!, card: { ...(base.message as { card: object }).card, wholeText: words.length, ownerRule: { tool: "sagax:routine", scope: {}, description: "Create routines" }, ...card } };
+    fixture.payload = { pending: [{ ...base, message } as InboxApproval], history: [], scopes: { org: false, team: false } } as unknown as InboxPayload;
+    await open();
+    await click(q("[data-always-allow]"));
+    // no layout here, so no line was ever in sight; a request read whole is in scripts/testing/approval-shown-ui.e2e.test.ts
+    expect(decided().at(-1)!.settle).toMatchObject({ ruleKept: false });
+    const outcome = q("[data-outcome=allow]")!;
+    expect(outcome.textContent).toContain("Approved · no rule kept");
+    expect(outcome.textContent).toContain("No rule was kept: part of the request had not been on screen.");
+  });
+
+  it("the answered line says nothing of a rule after Allow once", async () => {
+    const words = "Read the reports and say what changed.";
+    const base = permission("w", "b1", "Nova", 1, words);
+    const message = { ...base.message!, card: { ...(base.message as { card: object }).card, wholeText: words.length } };
+    fixture.payload = { pending: [{ ...base, message } as InboxApproval], history: [], scopes: { org: false, team: false } } as unknown as InboxPayload;
+    await open();
+    await click(q("[data-decision=allow]"));
+    expect(q("[data-outcome=allow]")!.textContent).not.toContain("rule kept");
+  });
+
   it("answers Deny with a decline, and says the bot goes on without that step", async () => {
     await open();
     await click(opened()!.querySelector("[data-decision=deny]"));

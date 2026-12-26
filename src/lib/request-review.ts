@@ -462,8 +462,8 @@ export function watchWholeText(id: string, card: HTMLElement, text: string): () 
   let after = 0;
   /** something other than a scroll asked for the next look */
   let woken = false;
-  /** some of the card is in the window */
-  let near = true;
+  /** what stands in the window of the card and of the rows of its answers: its words may be past it, not its answers */
+  const near = new Set<Element>([card]);
   let stopped = false;
 
   const held = () => {
@@ -548,6 +548,11 @@ export function watchWholeText(id: string, card: HTMLElement, text: string): () 
   let changed = 0;
   let toCard = false;
   let telling: ReturnType<typeof setTimeout> | undefined;
+  /** The answers are on screen: a row of them that is drawn stands in the window, above what covers the conversation. */
+  const answersInView = () => [...(answerRows.get(id) ?? [])].some((row) => {
+    const box = row.getBoundingClientRect();
+    return box.height > 0 && box.bottom > 0 && box.top < Math.min(window.innerHeight, transcriptEnd(row)) && getComputedStyle(row).visibility !== "hidden";
+  });
   /** Once the page is still: some words are out of view. Said once, and until every one of them was on screen. */
   const tell = () => {
     telling = undefined;
@@ -557,7 +562,9 @@ export function watchWholeText(id: string, card: HTMLElement, text: string): () 
     if (frame || rest > 0) { telling = setTimeout(tell, Math.max(rest, 16)); return; }
     const drawn = held() ?? card;
     const box = drawn.getBoundingClientRect();
-    if (box.bottom <= 0 || box.top >= window.innerHeight || drawn.clientHeight <= 0 || getComputedStyle(drawn).visibility === "hidden") return;
+    if (drawn.clientHeight <= 0 || getComputedStyle(drawn).visibility === "hidden") return;
+    // all of them past an edge of the window: said by the answers, once these are on screen
+    if (box.bottom <= 0 || box.top >= window.innerHeight) { if (answersInView()) setLeft(id, true); return; }
     // words the card does not write whole, or cuts short on their line
     if (!holder || (drawn.scrollWidth > drawn.clientWidth + 1 && getComputedStyle(drawn).overflowX !== "visible")) return setLeft(id, true);
     if (!reading?.lines.length) return setLeft(id, drawn.scrollHeight > drawn.clientHeight + 2);
@@ -592,9 +599,13 @@ export function watchWholeText(id: string, card: HTMLElement, text: string): () 
     if (stopped || reached.has(place)) return;
     reached.add(place);
     for (const type of REACHED) place.addEventListener(type, reachedNow, { passive: true });
+    entries?.observe(place);
   };
   const leave = (place: HTMLElement) => {
-    if (reached.delete(place)) for (const type of REACHED) place.removeEventListener(type, reachedNow);
+    if (!reached.delete(place)) return;
+    for (const type of REACHED) place.removeEventListener(type, reachedNow);
+    entries?.unobserve(place);
+    near.delete(place);
   };
   /** The answers that wait for the look under way, and the timer that lets them go when no frame comes. */
   let waiters: Array<() => void> = [];
@@ -616,7 +627,7 @@ export function watchWholeText(id: string, card: HTMLElement, text: string): () 
     },
   };
   const scroll = (event: Event) => {
-    if (!near) return;
+    if (!near.size) return;
     // lines that scroll inside the box of the words, apart from it, are read again
     if (reading && holder && event.target instanceof Node && event.target !== holder && holder.contains(event.target)) reading.size = "";
     after = LOOK_AFTER.length;
@@ -646,7 +657,10 @@ export function watchWholeText(id: string, card: HTMLElement, text: string): () 
   if (seen()) return () => {};
 
   const sizes = typeof ResizeObserver === "function" ? new ResizeObserver(wake) : undefined;
-  const entries = typeof IntersectionObserver === "function" ? new IntersectionObserver((all) => { near = all.at(-1)!.isIntersecting; if (near) wake(); }) : undefined;
+  const entries = typeof IntersectionObserver === "function" ? new IntersectionObserver((all) => {
+    for (const { target, isIntersecting } of all) if (isIntersecting) near.add(target); else near.delete(target);
+    if (near.size) wake();
+  }) : undefined;
   // what the card writes changed: its words may be written elsewhere in it, or laid out anew
   const written = new MutationObserver((changes) => {
     if (holder?.isConnected && !changes.some(({ target }) => holder!.contains(target))) return;
@@ -657,7 +671,6 @@ export function watchWholeText(id: string, card: HTMLElement, text: string): () 
   });
   wholeWatches.add(told);
   sizes?.observe(card);
-  entries?.observe(card);
   written.observe(card, { childList: true, characterData: true, subtree: true });
   document.addEventListener("scroll", scroll, { capture: true, passive: true });
   window.addEventListener("resize", wake, { passive: true });

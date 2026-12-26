@@ -109,9 +109,13 @@ function count() {
   vi.stubGlobal("MutationObserver", watched(real.Mutation));
   vi.stubGlobal("ResizeObserver", watched(real.Resize));
   vi.stubGlobal("IntersectionObserver", watched(class {
-    constructor(told: (entries: Array<{ isIntersecting: boolean }>) => void) { entering.push(told); }
-    observe() {}
-    disconnect() {}
+    readonly places = new Set<unknown>();
+    constructor(told: (entries: Array<{ isIntersecting: boolean; target: unknown }>) => void) {
+      entering.push((entries) => told([...this.places].flatMap((target) => entries.map((entry) => ({ ...entry, target })))));
+    }
+    observe(place: unknown) { this.places.add(place); }
+    unobserve(place: unknown) { this.places.delete(place); }
+    disconnect() { this.places.clear(); }
   } as never));
   vi.stubGlobal("setTimeout", ((fn: () => void, ms?: number, ...rest: unknown[]) => {
     if (!own()) return real.timeout(fn, ms, ...rest);

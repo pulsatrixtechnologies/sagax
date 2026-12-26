@@ -307,6 +307,43 @@ describe("#9759: one bot's switch of a shared skill", () => {
       deleteLibrarySkill("weekly-check");
     }
   });
+
+  it("turns off the engine's skill of the same name too, then puts both back as they were", async () => {
+    const { deleteLibrarySkill, setLibrarySkillReviewState } = await import("../skills/skill-library.ts");
+    const { isNativeSkillEnabled, setNativeSkillEnabled } = await import("../skills/native-skill-choices.ts");
+    const name = "same-name";
+    expect(installLibrarySkill({ name, instructions: text(name), source: "local", reviewState: "approved" })).not.toHaveProperty("error");
+    const row = { ...bot, assignedSkills: [name] } as BotRecord;
+    const store = storeStub({ bots: [row], bot: () => row, patchBot: (_id, change) => Object.assign(row, change) });
+    const natives = () => [name, "engine-only"].map((one) => ({ ...baseDeps().listBotSkills(bot)[0]!, name: one, origin: "native" as const, enabled: isNativeSkillEnabled("b1", one) }));
+    const set = (enabled: boolean, one = name) => patch({ store, listNativeBotSkills: natives }, one, enabled);
+    const state = () => [row.assignedSkills!.includes(name), isNativeSkillEnabled("b1", name)];
+    try {
+      for (const engineOn of [true, false]) {
+        setNativeSkillEnabled("b1", name, engineOn);
+        expect((await set(false))[0]).toBe(200);
+        expect(state()).toEqual([false, false]);
+        // said twice, and another engine skill switched in between: still remembered
+        expect((await set(false))[0]).toBe(200);
+        await set(false, "engine-only");
+        await set(true, "engine-only");
+        expect((await set(true))[0]).toBe(200);
+        expect(state()).toEqual([true, engineOn]);
+      }
+      // no longer approved meanwhile: it stays off
+      expect((await set(false))[0]).toBe(200);
+      setLibrarySkillReviewState(name, "disabled");
+      expect((await set(true))[0]).toBe(409);
+      expect(state()).toEqual([false, false]);
+      // gone from the library: only the engine's own is left to switch
+      deleteLibrarySkill(name);
+      expect((await set(true))[0]).toBe(200);
+      expect(state()).toEqual([false, true]);
+    } finally {
+      deleteLibrarySkill(name);
+      for (const one of [name, "engine-only"]) setNativeSkillEnabled("b1", one, true);
+    }
+  });
 });
 
 it("keeps legacy row order and ignores hidden assignments when the library is off", async () => {

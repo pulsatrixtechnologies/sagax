@@ -2,6 +2,7 @@ import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import type { PersonalSkills } from "./personal-skills.ts";
 import { installLibrarySkill, listLibrarySkills, readSkillLibraryIndex, setPersonalLink, type LibrarySkillListing } from "./skill-library.ts";
+import { setNativeSkillWithShared, turnedOffWithShared } from "./native-skill-choices.ts";
 import { readFileNoFollow } from "./native-skills.ts";
 import { afterBotSkillRemoved } from "./skill-person-edit.ts";
 import { listMigratableSkills, listSkills, readSkillFile, removeSkill } from "./skills.ts";
@@ -70,7 +71,7 @@ export function changePersonalLink(
 
 /** #9759: a shared skill (the person's own or the installation library's) on or off for one bot, by that bot's link
  * alone: the skill's own state and the other bots stay as they are. Only an approved skill is turned on. Null when
- * the name is not a shared skill for this bot (its own copy, or one its engine loads while no link is set). */
+ * the name is not a shared skill for this bot (its own copy, or one its engine loads that no shared skill was hiding). */
 export function setSharedSkillForBot(args: {
   bot: { id: string; assignedSkills?: readonly string[] };
   name: string;
@@ -88,7 +89,8 @@ export function setSharedSkillForBot(args: {
   const assigned = bot.assignedSkills ?? [];
   const isAssigned = assigned.includes(name);
   const skill = [personal, shared].find(s => s?.enabled) ?? personal ?? shared;
-  if (!skill || (args.engineLoadsIt && !isLinked && !isAssigned)) return null;
+  const comesBack = enabled && turnedOffWithShared(bot.id, name);
+  if (!skill || (args.engineLoadsIt && !isLinked && !isAssigned && !comesBack)) return null;
   if (enabled && !skill.enabled) return { error: `The skill "${name}" is not approved, so it stays off.` };
   const usesPersonal = skill === personal;
   // Off drops both links: the person's copy hides the library's of the same name.
@@ -99,5 +101,7 @@ export function setSharedSkillForBot(args: {
   if (enabled ? !usesPersonal && !isAssigned : isAssigned) {
     args.assign(enabled ? [...assigned, name] : assigned.filter(other => other !== name));
   }
+  // The engine's own skill of that name would otherwise take over once the link is gone.
+  if (enabled ? comesBack : args.engineLoadsIt) setNativeSkillWithShared(bot.id, name, enabled);
   return { skill: { ...skill, enabled } };
 }

@@ -383,10 +383,57 @@ describe("the Claude layout's left column", () => {
     expect(q("[data-places-expand]")).not.toBeNull();
   });
 
+  it.each(["sagax", "grok", "dots", "claude"] as const)("keeps Claude creation and organization scoped to %s", async (layout) => {
+    projectsSwitch.set("on");
+    await draw(layout);
+    const places = all("[data-places-list='places'] [data-sidebar-place]").map(row => row.dataset.sidebarPlace);
+    if (layout !== "claude") {
+      expect(q("[data-places-organize]")).toBeNull();
+      expect(places).not.toContain("presentation");
+      return;
+    }
+    expect(places).toEqual(["new", "create", "project", "markdown", "presentation", "design"]);
+    expect(q("[data-places-organize]")).not.toBeNull();
+    const { currentDraftText } = await import("@/lib/drafts");
+    for (const kind of ["markdown", "presentation", "design"]) {
+      await act(async () => q(`[data-sidebar-place='${kind}']`)!.click());
+      const action = actions.at(-1)!;
+      if (action.type !== "newTask") throw Error("Missing new conversation");
+      const threadId = "demo-" + kind;
+      action.onThreadCreated!(bot("atlas", "Atlas", { threadId }));
+      expect(currentDraftText("bot:atlas:" + threadId)).toContain(t(`sidebar.places.${kind}`));
+    }
+  });
+
+  it("moves a conversation into a named section and restores it after reload", async () => {
+    await draw();
+    await act(async () => q("[data-places-organize] button")!.click());
+    const item = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(row => row.textContent?.includes(t("sidebar.section.new")));
+    await act(async () => item!.click());
+    const input = document.querySelector<HTMLInputElement>("[data-places-name]")!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, "Weekly");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await act(async () => input.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
+    const heading = q("[data-places-section]")!;
+    expect(heading.textContent).toContain("Weekly");
+    const dataTransfer = new DataTransfer();
+    await act(async () => {
+      q("[data-places-item='bot:atlas:t-atlas']")!.dispatchEvent(new DragEvent("dragstart", { bubbles: true, dataTransfer }));
+      heading.dispatchEvent(new DragEvent("drop", { bubbles: true, dataTransfer }));
+    });
+    await draw("grok");
+    await draw();
+    expect(q("[data-places-section] [data-sidebar-thread-row='t-atlas']")).not.toBeNull();
+    expect(q("[data-recent-threads] [data-sidebar-thread-row='t-atlas']")).toBeNull();
+  });
+
   it("offers project creation and navigation only when enabled", async () => {
     projectsSwitch.set("off");
     await draw();
-    expect(q("[data-sidebar-place='create']")).toBeNull();
+    expect(q("[data-sidebar-place='project']")).toBeNull();
+    expect(q("[data-sidebar-place='design']")).not.toBeNull();
     await act(async () => { projectsSwitch.set("on"); });
     await act(async () => { q("[data-sidebar-place='projects']")!.click(); });
     expect(actions.at(-1)).toEqual({ type: "showProjects" });

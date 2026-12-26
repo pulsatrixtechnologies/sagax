@@ -182,7 +182,7 @@ export function VoiceNoteBubble({
         disabled={onLiveCall && !playing}
         aria-label={playing ? t("chat.voiceNote.pause") : onLiveCall ? t("chat.voiceNote.onLiveCall") : t("chat.voiceNote.play")}
         title={playing ? t("chat.voiceNote.pause") : onLiveCall ? t("chat.voiceNote.onLiveCall") : t("chat.voiceNote.play")}
-        className="flex size-7 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink transition-opacity hover:opacity-90 disabled:opacity-40"
+        className="flex size-7 touch:size-11 shrink-0 items-center justify-center rounded-full bg-accent text-accent-ink transition-opacity hover:opacity-90 disabled:opacity-40"
       >
         {playing ? <Pause size={13} className="fill-current" /> : <Play size={13} className="translate-x-px fill-current" />}
       </button>
@@ -195,7 +195,7 @@ export function VoiceNoteBubble({
         value={Math.min(time, duration ?? time)}
         onChange={(event) => seek(Number(event.currentTarget.value))}
         disabled={!duration}
-        className="h-1 flex-1 accent-accent"
+        className="h-1 touch:h-11 min-w-0 flex-1 accent-accent"
       />
       <span className="shrink-0 text-[11px] tabular-nums text-ink-secondary">
         {clock(time)} / {duration === null ? "--:--" : clock(duration)}
@@ -206,7 +206,7 @@ export function VoiceNoteBubble({
         aria-label={t("chat.voiceNote.speed", { speed: speedLabel(speed) })}
         title={t("chat.voiceNote.speed", { speed: speedLabel(speed) })}
         data-voice-note-speed={speed}
-        className="h-6 min-w-9 shrink-0 rounded-full bg-ink/[0.06] px-1.5 text-[11px] font-medium tabular-nums text-ink-secondary transition-colors hover:bg-ink/[0.1] hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"
+        className="h-6 min-w-9 touch:h-11 touch:min-w-11 shrink-0 rounded-full bg-ink/[0.06] px-1.5 text-[11px] font-medium tabular-nums text-ink-secondary transition-colors hover:bg-ink/[0.1] hover:text-ink focus-visible:outline-2 focus-visible:outline-focus"
       >
         {speedLabel(speed)}
       </button>

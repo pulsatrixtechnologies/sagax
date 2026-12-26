@@ -4,7 +4,7 @@
 // builders and the app's bundle id.
 import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
@@ -96,7 +96,7 @@ describe("the simulator approval pushes of #5537", () => {
     try {
       const written = writePushRows(dir);
       expect(written.dir).toBe(dir);
-      expect(written.files.map((file) => file.split("/").pop())).toEqual(rows.map((one) => one.file));
+      expect(written.files.map((file) => basename(file))).toEqual(rows.map((one) => one.file));
       for (const file of written.files) {
         expect(existsSync(file), file).toBe(true);
         expect(() => JSON.parse(readFileSync(file, "utf8"))).not.toThrow();

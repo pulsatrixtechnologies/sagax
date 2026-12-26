@@ -103,13 +103,14 @@ export const OPENING_LAST_RESORT_ORDER: ReadonlyArray<{ id: string; label: strin
   { id: "credential", label: "Credentials" },
 ];
 
-/** Never left out: the security policy and the rules a bot obeys (identity,
- * standing instructions, RULES.md, work style, approval level, setup, the
- * trust rules of a webhook, an assignment or an AI client). The person's
- * request is the turn's text, never a section. */
+/** Never left out: the security policy, what the server says of its
+ * security.triage permission for the turn (#10416), and the rules a bot obeys
+ * (identity, standing instructions, RULES.md, work style, approval level,
+ * setup, the trust rules of a webhook, an assignment or an AI client). The
+ * person's request is the turn's text, never a section. */
 export const OPENING_KEPT: ReadonlySet<string> = new Set([
   "misuse-policy", "run-yourself", "verify-first", "persona", "soul", "rules", "finish-until", "work-style",
-  "approval-level", "setup", "webhook", "assignment", "ai-client",
+  "approval-level", "setup", "webhook", "assignment", "ai-client", "security-triage",
 ]);
 
 const labelOf = (id: string) => [...OPENING_DROP_ORDER, ...OPENING_LAST_RESORT_ORDER].find((entry) => entry.id === id);

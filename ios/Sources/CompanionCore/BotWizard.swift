@@ -256,7 +256,7 @@ public enum BotWizardRules {
         if french {
             return (
                 "Concepteur de bots",
-                "Conçoit vos bots",
+                "Conçoit tes bots",
                 "Configure un nouveau bot avec toi dans l'assistant de création : une question à la fois, chaque étape remplie en direct.",
                 [
                     "Tu es le Concepteur de bots. Tu aides la personne avec qui tu parles à créer et régler ses propres bots dans l'assistant de création de Sagax.",

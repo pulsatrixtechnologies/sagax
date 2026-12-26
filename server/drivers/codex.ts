@@ -239,6 +239,8 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
     const renewedTurns = new Set<string>();
 
     const emit = (event: RuntimeEvent) => {
+      // A turn that did not succeed may have met a sign-out (#10671).
+      if (event.type === "turn.completed" && !event.ok) loginCheck.forget();
       for (const l of Array.from(listeners)) l(event);
     };
     const base = (threadId: string, turnId: string) => ({
@@ -462,6 +464,7 @@ export const CodexDriver: ProviderDriver<CodexConfig> = {
       set modelsCliVersion(v) { modelsCliVersion = v; },
       startupModelRefresh,
       authentication,
+      forgetLogin: loginCheck.forget,
       loginMark,
       loginAccepted,
       loginRejected,

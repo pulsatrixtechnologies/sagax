@@ -36,7 +36,7 @@ export interface OrgServer {
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const cookiePair = (setCookie: string) => setCookie.split(";")[0]!;
 
-export async function startOrgServer(options: { user: FakeOidcUser; refreshAfterSeconds?: number; prefix?: string; directory?: readonly FakeOidcUser[]; env?: Record<string, string>; instances?: Record<string, unknown>; /** The person's own server instead: nobody signs in, a request of this computer is theirs. */ personal?: true }): Promise<OrgServer> {
+export async function startOrgServer(options: { user: FakeOidcUser; refreshAfterSeconds?: number; prefix?: string; directory?: readonly FakeOidcUser[]; env?: Record<string, string>; instances?: Record<string, unknown>; /** How long a start may take (30 s): longer when something it waits for at start is slow on purpose. */ startMs?: number; /** The person's own server instead: nobody signs in, a request of this computer is theirs. */ personal?: true }): Promise<OrgServer> {
   chmodSync(FAKE_CLI, 0o755);
   const idp = await startFakeOidcProvider({ user: options.user });
   const port = await freePortBlock([0, 1]);
@@ -78,7 +78,7 @@ export async function startOrgServer(options: { user: FakeOidcUser; refreshAfter
     spawned.stdin!.write(`${CLI_OWNER}\n`);
     spawned.stdout!.on("data", (chunk) => (output += chunk));
     spawned.stderr!.on("data", (chunk) => (output += chunk));
-    const deadline = Date.now() + 30_000;
+    const deadline = Date.now() + (options.startMs ?? 30_000);
     for (;;) {
       try {
         if ((await fetch(`${base}/api/health`)).ok) return;

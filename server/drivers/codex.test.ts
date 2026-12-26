@@ -3729,7 +3729,8 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
     const prefix = enginesPrefix();
     const offered = codexUpdateOfferCommand("codex", "0.161.0", "linux", true);
     expect(offered, "npm installs into the folder this app runs its engines from")
-      .toContain(`--prefix ${prefix.includes(" ") ? `'${prefix}'` : prefix}`);
+      // the same rule as the command: a Windows path holds characters a shell reads
+      .toContain(`--prefix ${/^[\w./@=-]+$/.test(prefix) ? prefix : `'${prefix}'`}`);
     expect(offered).toMatch(/^npm install -g /);
     expect(offered.split(" ").slice(-2)).toEqual(["--allow-scripts=@openai/codex", "@openai/codex@0.161.0"]);
     expect(codexUpdateOfferCommand("codex", "0.161.0", "linux", false), "another copy updates itself").toBe("codex update");
@@ -3917,6 +3918,65 @@ process.stdout.write(JSON.stringify({jsonrpc:'2.0',id:m.id,result})+'\\n');});`)
       expect(errors).toEqual([]);
       expect(done).toMatchObject({ ok: true });
       expect(recorder.events.some((e) => e.type === "turn.retrying")).toBe(false);
+    });
+
+    // #10671: what the login check answers when the status command fails, and
+    // when a remembered sign-in has to be asked about again.
+    const signedOutTurn = [expect.objectContaining({ message: codexNotSignedIn(), setup: true })];
+
+    it.each([["no auth.json", null], ["a corrupt auth.json", "{half"]])(
+      "ends the turn before Codex when the status check fails and there is %s (#10671)", async (_case, content) => {
+        const codexHome = join(scratch, ".codex");
+        mkdirSync(codexHome, { recursive: true });
+        if (content !== null) writeFileSync(join(codexHome, "auth.json"), content);
+        await create({ mode: "status-error", environment: { HOME: scratch, USERPROFILE: scratch, CODEX_HOME: codexHome } });
+        const spawn = vi.spyOn(procs, "spawnCli");
+        const { done, errors } = await runTurn("t-status-error-no-file");
+        expect(errors).toEqual(signedOutTurn);
+        expect(done).toMatchObject({ ok: false, stopReason: "auth_required" });
+        expect(spawn).not.toHaveBeenCalled();
+      });
+
+    const signOutFile = () => join(scratch, "signed-out");
+    /** A sign-in the check has remembered: one turn ran on this auth.json. */
+    const remembered = async () => {
+      await create({ environment: { ...signedIn(), FAKE_CODEX_SIGNOUT_FILE: signOutFile() } });
+      expect((await runTurn("t-remembered")).done).toMatchObject({ ok: true });
+    };
+    const expectSignedOutNext = async () => {
+      const { done, errors } = await runTurn("t-after-sign-out");
+      expect(errors).toEqual(signedOutTurn);
+      expect(done).toMatchObject({ ok: false, stopReason: "auth_required" });
+    };
+
+    it("asks again after Settings read a sign-out, though auth.json did not change (#10671)", async () => {
+      await remembered();
+      writeFileSync(signOutFile(), "1");
+      await expect(instance.snapshot()).resolves.toMatchObject({ authenticated: false });
+      await expectSignedOutNext();
+    });
+
+    it("asks again after Sagax signed Codex out, though auth.json stayed (#10671)", async () => {
+      await remembered();
+      await instance.signOut!();
+      await expectSignedOutNext();
+    });
+
+    it("asks again after a failed turn, though auth.json did not change (#10671)", async () => {
+      await remembered();
+      writeFileSync(signOutFile(), "1");
+      process.env.FAKE_CODEX_MODE = "legacy-error";
+      expect((await runTurn("t-failed")).done).toMatchObject({ ok: false });
+      await expectSignedOutNext();
+    });
+
+    it("asks before every turn when the sign-in has no stored file, so its sign-out stops the next turn (#10671)", async () => {
+      const codexHome = join(scratch, ".codex");
+      mkdirSync(codexHome, { recursive: true });
+      await create({ environment: { HOME: scratch, USERPROFILE: scratch, CODEX_HOME: codexHome, FAKE_CODEX_SIGNOUT_FILE: signOutFile() } });
+      expect((await runTurn("t-keyring")).done).toMatchObject({ ok: true });
+      writeFileSync(signOutFile(), "1");
+      await expectSignedOutNext();
     });
 
     it("says Codex isn't signed in when Codex ran a turn holding no login", async () => {

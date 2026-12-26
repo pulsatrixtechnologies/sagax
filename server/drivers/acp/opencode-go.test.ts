@@ -342,6 +342,47 @@ describe("OpenCode catalog", () => {
     }
   });
 
+  it("takes a login given in OPENCODE_AUTH_CONTENT, which `auth list` does not show (#10671)", async () => {
+    // Measured on OpenCode 2.6.7: a login held only in that variable answers
+    // an empty list, which says nothing about it.
+    const scratch = mkdtempSync(join(tmpdir(), "omb-opencode-content-"));
+    const cli = join(scratch, "opencode-fixture");
+    writeFileSync(cli, "#!/bin/sh\ncase \"$*\" in\n  'auth list'*) echo '[]' ;;\n  *) exec \"" + FAKE_CLI + "\" --version ;;\nesac\n");
+    chmodSync(cli, 0o755);
+    const driver = createOpenCodeDriver(async () => catalog("opencode-go/minimax-m3"));
+    const instance = await driver.create({
+      instanceId: "opencode-auth-content",
+      displayName: "OpenCode",
+      environment: {
+        HOME: scratch,
+        USERPROFILE: scratch,
+        XDG_DATA_HOME: scratch,
+        OPENCODE_API_KEY: "",
+        OPENCODE_AUTH_CONTENT: JSON.stringify({ openai: { type: "api", key: "content-fixture" } }),
+      },
+      enabled: true,
+      config: { cli, fullAuto: false },
+    });
+    try {
+      expect((await instance.snapshot()).authenticated).toBe(true);
+    } finally {
+      await instance.dispose();
+      await removeTempDir(scratch);
+    }
+  });
+
+  it("keeps the file's answer when the status check never answered and no auth.json exists (#10671)", async () => {
+    // A missing or timed-out CLI is not Codex's "Error checking login status":
+    // a keyring sign-in with no file must not be called missing for it.
+    const scratch = mkdtempSync(join(tmpdir(), "omb-codex-nocli-"));
+    const env = { HOME: scratch, USERPROFILE: scratch, CODEX_HOME: join(scratch, ".codex") };
+    try {
+      expect(await codexLoginCheck(join(scratch, "missing-cli"))(env)).toBe("present");
+    } finally {
+      rmSync(scratch, { recursive: true, force: true });
+    }
+  });
+
   it("a stale Codex auth.json does not override the CLI's explicit sign-out (#9041)", async () => {
     const scratch = mkdtempSync(join(tmpdir(), "omb-codex-stale-"));
     const codexHome = join(scratch, ".codex");
@@ -371,6 +412,9 @@ describe("OpenCode catalog", () => {
     expect(await openCodeCliReportsLogin({}, "opencode", answer(1, ""))).toBeNull();
     // Any answer that is not a list is not proof either way.
     expect(await openCodeCliReportsLogin({}, "opencode", answer(0, "not json"))).toBeNull();
+    // OpenCode 1.19.6 has no `--format`: it exits 1 with its help on stderr,
+    // so on 1.x the stored files are the answer.
+    expect(await openCodeCliReportsLogin({}, "opencode", answer(1, ""))).toBeNull();
   });
 
   it("falls back to the stored login when the CLI cannot answer", async () => {
@@ -800,6 +844,10 @@ describe("OpenCode catalog discovery from the ACP session", () => {
     expect(openCodeLimitFacts(said, "opencode/deepseek-v4.1-flash-free")).toEqual({ limit: "model" });
     expect(openCodeLimitFacts("GoUsageLimitError: monthly limit", "opencode-go/deepseek")).toEqual({ limit: "engine" });
     expect(openCodeLimitFacts("Monthly usage limit reached for this key")).toEqual({ limit: "engine" });
+    // A provider's own weekly/monthly window (#10556): it holds that model only,
+    // so a fallback on another provider of the same engine stays eligible.
+    expect(openCodeLimitFacts("[1310][Weekly/Monthly Limit Exhausted. Your limit will reset tomorrow]", "demo-plan/glm-5"))
+      .toEqual({ limit: "model" });
   });
 
   it("keeps reasoning variants when the first refresh selects another model", async () => {
@@ -941,6 +989,61 @@ describe("OpenCode turns without a sign-in gate", () => {
     const { done, events } = await f.run("t-anonymous", "opencode/longcat-2.5-preview-free");
     expect(done).toMatchObject({ ok: true });
     expect(events.some((event) => event.type === "runtime.error")).toBe(false);
+  });
+
+  it("turns off OpenCode 2's built-in automations, and leaves 1.x's configuration alone", async () => {
+    const mounted = (scratch: string) =>
+      (JSON.parse(readFileSync(join(scratch, "dump.json"), "utf8")) as { env: Record<string, string | undefined> }).env.OPENCODE_CONFIG_CONTENT;
+    const v2 = await open("opencode-automations-2", (scratch) => ({
+      FAKE_ACP_VERSION: "opencode 2.6.0", FAKE_ACP_MODELS: "opencode/big-pickle", FAKE_ACP_DUMP: join(scratch, "dump.json"),
+    }));
+    const second = await v2.run("t-auto-2", "opencode/big-pickle");
+    expect(second.done).toMatchObject({ ok: true });
+    // OpenCode 2.6+ would schedule its own automations, invisible here and
+    // failing to fire: the turn's configuration says false.
+    expect(JSON.parse(mounted(v2.scratch) ?? "{}")).toMatchObject({ automations: false });
+    const v1 = await open("opencode-automations-1", (scratch) => ({
+      FAKE_ACP_MODELS: "opencode/big-pickle", FAKE_ACP_DUMP: join(scratch, "dump.json"),
+    }));
+    const first = await v1.run("t-auto-1", "opencode/big-pickle");
+    expect(first.done).toMatchObject({ ok: true });
+    // OpenCode 1.x rejects unknown configuration keys: the key is absent.
+    expect(mounted(v1.scratch)).toBeUndefined();
+  });
+
+  it("turns off OpenCode 2's automations during model discovery too", async () => {
+    const scratch = mkdtempSync(join(tmpdir(), "omb-opencode-discover-auto-"));
+    try {
+      const dump = join(scratch, "dump.json");
+      await discoverOpenCodeModels({
+        ...process.env, HOME: scratch, FAKE_ACP_MODELS_LIST: "v2", FAKE_ACP_MODELS: "opencode/big-pickle",
+        FAKE_ACP_VERSION: "opencode 2.6.0", FAKE_ACP_DUMP: dump,
+      }, FAKE_CLI);
+      const env = (JSON.parse(readFileSync(dump, "utf8")) as { env: Record<string, string | undefined> }).env;
+      // A discovery session would schedule its own automations too: it runs
+      // with the same false the turns get.
+      expect(JSON.parse(env.OPENCODE_CONFIG_CONTENT ?? "{}")).toMatchObject({ automations: false });
+    } finally {
+      await removeTempDir(scratch);
+    }
+  });
+
+  it("keeps the person's own OpenCode configuration when it turns automations off", async () => {
+    const scratch = mkdtempSync(join(tmpdir(), "omb-opencode-discover-person-"));
+    try {
+      const dump = join(scratch, "dump.json");
+      await discoverOpenCodeModels({
+        ...process.env, HOME: scratch, FAKE_ACP_MODELS_LIST: "v2", FAKE_ACP_MODELS: "opencode/big-pickle",
+        FAKE_ACP_VERSION: "opencode 2.6.0", FAKE_ACP_DUMP: dump,
+        OPENCODE_CONFIG_CONTENT: '{"theme":"demo-mine","automations":true}',
+      }, FAKE_CLI);
+      const env = (JSON.parse(readFileSync(dump, "utf8")) as { env: Record<string, string | undefined> }).env;
+      // The merge adds automations:false beside what the person already keeps.
+      expect(JSON.parse(env.OPENCODE_CONFIG_CONTENT ?? "{}"))
+        .toEqual({ theme: "demo-mine", automations: false });
+    } finally {
+      await removeTempDir(scratch);
+    }
   });
 
   it("shows a fix-your-key card for a rejected key and keeps the process for the retry", async () => {

@@ -120,11 +120,12 @@ export function flushNativeLog(threadId: string): void {
   if (!items) return;
   const file = join(NATIVE_DIR, `${threadId}.ndjson`);
   try {
-    // sealed at rest under the thread's key (server/encryption/content-at-rest.ts), on
-    // disk when this returns, as before; the migration gathers the lines into
-    // blocks once the log is quiet
+    // sealed at rest under the thread's key (server/encryption/content-at-rest.ts), or
+    // under the workspace's while that key is missing, on disk when this
+    // returns, as before; the migration gathers the lines into blocks once the
+    // log is quiet
     const originals = items.map((item) => item.line);
-    const sealed = sealLogLines(file, items.map((item) => item.record), originals);
+    const sealed = sealLogLines(file, items.map((item) => item.record), originals, undefined, { shared: true });
     const data = `${sealed.join("\n")}\n`;
     appendFileSync(file, data, { mode: 0o600 });
     logAppended(file, originals, data);

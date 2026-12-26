@@ -11,8 +11,8 @@ const STRINGS = {
     title: "Mise à jour",
     message: (app, version) => (version ? `${app} ${version} est prête à installer` : `Une mise à jour de ${app} est prête à installer`),
     detail: {
-      win32: (app) => `${app} va se fermer. L'installateur affiche sa progression, puis ${app} se rouvre. Vos bots et votre travail ne bougent pas.`,
-      other: (app) => `${app} va redémarrer pour installer la mise à jour. Vos bots et votre travail ne bougent pas.`,
+      win32: (app) => `${app} va se fermer. L'installateur affiche sa progression, puis ${app} se rouvre. Tes bots et ton travail ne bougent pas.`,
+      other: (app) => `${app} va redémarrer pour installer la mise à jour. Tes bots et ton travail ne bougent pas.`,
     },
     install: "Redémarrer pour installer",
     later: "Plus tard",

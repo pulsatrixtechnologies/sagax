@@ -28,12 +28,14 @@ import {
   refreshOpenCodeModelCache,
   SELF_REFRESH_SETTLE_MS,
 } from "./opencode-go-refresh.ts";
+import { disableOpenCodeAutomations, parseJsonc } from "./opencode-config.ts";
+import { parseVersionTriple, versionFromProbe } from "./helpers.ts";
 import { titleCaseModelId } from "../../contracts.ts";
 import { engineStartGate } from "../../engines/engine-start-gate.ts";
 import { execCli, killCliTree, spawnCli } from "../../procs.ts";
 import { reportBackgroundError } from "../../background-error.ts";
 import { openCodePromptUnreachedModel } from "./opencode-unreached.ts";
-import { hasOpenCodeDatabaseLogin, openCodeCliReportsLogin, openCodeDataDirs, openCodeDatabaseLoginFingerprint, usableOpenCodeAuthEntry } from "./opencode-login-store.ts";
+import { hasOpenCodeDatabaseLogin, hasOpenCodeAuthContentLogin, openCodeCliReportsLogin, openCodeDataDirs, openCodeDatabaseLoginFingerprint, usableOpenCodeAuthEntry } from "./opencode-login-store.ts";
 export {
   classifyOpenCodeError,
   classifyOpenCodeGoError,
@@ -401,6 +403,29 @@ export async function probeOpenCodeSession(
   }));
 }
 
+export function isOpenCodeV2OrNewer(version: string | null | undefined): boolean {
+  const parsed = version ? parseVersionTriple(version) : null;
+  return parsed !== null && parsed[0] >= 2;
+}
+
+const OPENCODE_VERSION_TTL_MS = 5 * 60_000;
+const openCodeVersionCache = new Map<string, { version: string | null; at: number }>();
+
+/** The binary's own --version answer, cached per CLI and home for a few
+ * minutes: a turn, a one-shot call and a catalog read each ask it once. */
+function probeOpenCodeVersion(cli: string, environment: Record<string, string | undefined>): Promise<string | null> {
+  const key = `${cli}\0${environment.HOME ?? environment.USERPROFILE ?? ""}`;
+  const cached = openCodeVersionCache.get(key);
+  if (cached && Date.now() - cached.at < OPENCODE_VERSION_TTL_MS) return Promise.resolve(cached.version);
+  return new Promise((resolve) => {
+    execCli(cli, ["--version"], { timeout: 15_000, env: environment }, (error, stdout, stderr) => {
+      const version = error ? null : versionFromProbe(stdout, stderr);
+      openCodeVersionCache.set(key, { version, at: Date.now() });
+      resolve(version);
+    });
+  });
+}
+
 /** Ask the same OpenCode binary that will run ACP for its effective catalog.
  *
  * The list comes from an ACP session/new in the turn's own environment: it
@@ -424,6 +449,8 @@ export async function discoverOpenCodeModels(
   // models.dev fetch so short listing processes do not leave the catalog
   // lock held.
   const listing = settleMs ? environment : { ...environment, OPENCODE_DISABLE_MODELS_FETCH: "1" };
+  // OpenCode 2+ would run its own automations from a discovery session too.
+  if (isOpenCodeV2OrNewer(await probeOpenCodeVersion(cli, listing))) disableOpenCodeAutomations(listing);
   const probeSession = () => probeOpenCodeSession(cli, listing, undefined, DISCOVERY_TIMEOUT_MS, settleMs);
   const readMetadata = () => runOpenCodeModelsVerbose(cli, listing).then(parseOpenCodeModels);
   let [session, verbose] = await Promise.allSettled([probeSession(), readMetadata()]);
@@ -693,35 +720,6 @@ export function openCodeOwnedDirectories(botId?: string, cwd?: string): string[]
   return cwd ? directories.filter((directory) => !withinFolder(cwd, directory)) : directories;
 }
 
-/** JSON with comments and trailing commas, as OpenCode reads its config. */
-function parseJsonc(text: string): unknown {
-  let plain = "";
-  let inString = false;
-  for (let index = 0; index < text.length; index += 1) {
-    const character = text[index]!;
-    if (inString) {
-      plain += character;
-      if (character === "\\") plain += text[++index] ?? "";
-      else if (character === '"') inString = false;
-    } else if (character === '"') {
-      inString = true;
-      plain += character;
-    } else if (character === "/" && text[index + 1] === "/") {
-      while (index < text.length && text[index] !== "\n") index += 1;
-      plain += "\n";
-    } else if (character === "/" && text[index + 1] === "*") {
-      index += 2;
-      while (index < text.length && !(text[index] === "*" && text[index + 1] === "/")) index += 1;
-      index += 1;
-    } else plain += character;
-  }
-  try {
-    return JSON.parse(plain.replace(/,(\s*[}\]])/gu, "$1"));
-  } catch {
-    return undefined;
-  }
-}
-
 function readText(path: string): string | undefined {
   try {
     return readFileSync(path, "utf8");
@@ -913,6 +911,12 @@ const support = (loadCatalog: OpenCodeCatalogLoader): AcpSupport => ({
   modelVariants: true,
   resolveTurnModel: (model, env) => model ? ensureOpenCodeInjectModel(model, env) : model,
   transformEnv: withholdProviderKeysWhenManaged,
+  // OpenCode 2.6+ schedules its own automations unless the config says false;
+  // 1.x rejects unknown keys, so the version decides before the child starts.
+  resolveCommand: async (env, config) => {
+    if (isOpenCodeV2OrNewer(await probeOpenCodeVersion(config.cli, env))) disableOpenCodeAutomations(env);
+    return { command: config.cli };
+  },
   applyAccess: opencodeApplyAccess,
   spawnFingerprint: openCodeLoginsFingerprint,
   // Organization server: no shell, file, web, subagent or skill tool of
@@ -947,7 +951,7 @@ const support = (loadCatalog: OpenCodeCatalogLoader): AcpSupport => ({
   // Setup status only. Turns are never gated on it: a missing or rejected
   // key comes back from the prompt itself and is shown with its fix.
   isAuthenticated: async (env, config, instanceId) => {
-    if (env.OPENCODE_API_KEY) return true;
+    if (env.OPENCODE_API_KEY || hasOpenCodeAuthContentLogin(env)) return true;
     const stored = hasStoredOpenCodeAuth(env);
     // Nothing stored: nothing stale to contradict, the old answer stands.
     if (!stored) return canRunOpenCode(env, config.cli, loadCatalog, instanceId);

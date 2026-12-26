@@ -8,7 +8,9 @@ import { PAGE_ELEMENTS } from "./pages";
 const prefixes = {
   routineNotice: "chat.routineNotice",
   appearanceChoices: "settings.general", reviewChoices: "settings.security",
-  tableTools: "chat.tableTools", codeTools: "chat.codeTools",
+  tableTools: "chat.tableTools", codeTools: "chat.codeTools", widgetTools: "chat.widgetTools",
+  messageActions: "chat.messageActions", messageExtras: "chat.messageExtras",
+  videoTools: "chat.videoTools", diagramTools: "chat.diagramTools",
   composerBar: "chat.composer", conversationHeader: "chat.header", sidebar: "shell.sidebar",
   botPage: "bot.page", botPanelSections: "bot.sections", botPanelButtons: "bot.buttons", places: "shell.places",
 };

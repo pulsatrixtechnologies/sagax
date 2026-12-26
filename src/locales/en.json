@@ -6698,6 +6698,7 @@
   "rich.widget.crashed": "The widget stopped on an error.",
   "rich.widget.escaped": "The widget tried to leave its sandbox and was reset.",
   "rich.widget.imperfect": "Display may be imperfect",
+  "rich.widget.partial": "Part of this widget did not work.",
   "rich.widget.pending": "The widget is still being written. It runs once the message is complete.",
   "rich.widget.restart": "Restart widget",
   "rich.widget.title": "Interactive widget",

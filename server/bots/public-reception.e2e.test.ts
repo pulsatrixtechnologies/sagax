@@ -224,7 +224,13 @@ async function linesOf(kinds: readonly string[]) {
       await idle(bot, threadId);
     }
   };
-  return { s, ada, phone, rows, makes, sets, respond, waiting, held, free };
+  /** Every engine has been read. For a moment after a start none has, and a turn may then be placed on another account's
+   * engine (server/turns/start-turn-prepare-account.ts), one that can run it confined: another case than this file's. */
+  const enginesRead = () => expect.poll(async () => {
+    const read = ((await s.api("GET", "/api/instances", ada)).body.instances as any[]).filter((one) => one.snapshot?.state === "available" && one.snapshot.version).map((one) => one.instanceId);
+    return kinds.filter((kind) => !read.includes(`only-${kind}`));
+  }, { timeout: 60_000, message: "engines not read yet" }).toEqual([]);
+  return { s, ada, phone, rows, makes, sets, respond, waiting, held, free, enginesRead };
 }
 
 it.skipIf(process.platform === "win32")("on an engine that cannot run that turn, none runs: the caller's words and the card stay for the person, at every level, and the card put away gives her the conversation back", async () => {
@@ -279,7 +285,7 @@ it.skipIf(process.platform === "win32")("on an engine that cannot run that turn,
 
 it.skipIf(process.platform === "win32")("on such an engine, the card that waited through a restart of the server is put away the same way", async () => {
   const kinds = ["grokAgent", "geminiAgent", "cursorAgent", "opencodeGo"];
-  const { s, phone, makes, sets, waiting, held, respond, free } = await linesOf(kinds);
+  const { s, phone, makes, sets, waiting, held, respond, free, enginesRead } = await linesOf(kinds);
   try {
     const lines: Array<{ at: string; bot: string; threadId: string }> = [];
     for (const kind of kinds) {
@@ -294,6 +300,7 @@ it.skipIf(process.platform === "win32")("on such an engine, the card that waited
       }
     }
     await s.restart("SIGTERM");
+    await enginesRead();
     for (const { at, bot, threadId } of lines) {
       const [card] = await waiting(threadId);
       expect(card, `${at}: the card still waits once the server is back`).toMatchObject({ confinedTurn: true });

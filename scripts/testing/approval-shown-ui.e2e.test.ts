@@ -62,7 +62,7 @@ const read = (page: Page) => page.evaluate((words) => {
     }];
   });
 }, WORDS);
-const answers = (page: Page) => page.evaluate(() => (window as { __answers?: Array<{ behavior: string; shown?: number }> }).__answers ?? []);
+const answers = (page: Page) => page.evaluate(() => (window as { __answers?: Array<{ behavior: string; shown?: number; rule?: string }> }).__answers ?? []);
 /** The card's whole text, as the server counts it. */
 const whole = async (page: Page) => (await read(page))[0]!.length;
 /** Presses Confirm on the copy that holds the answers. */
@@ -71,6 +71,8 @@ const confirm = async (page: Page) => {
   const floating = copies.find((copy) => copy.allow)?.floating;
   expect(floating, "a Confirm in reach").not.toBeUndefined();
   await page.locator(`${floating ? CARD : `[data-inline-approval]:not(${CARD} *)`} [data-decision=allow]`).click();
+  // an answer that comes as a line comes in sight leaves two frames later
+  await expect.poll(async () => (await answers(page)).length, { timeout: 5_000, interval: 50 }).toBeGreaterThan(0);
   const said = await answers(page);
   expect(said).toHaveLength(1);
   return said[0]!;
@@ -170,6 +172,78 @@ suite("a card whose yes covers its words", () => {
         await page.close();
       }
     }, 240_000);
+  }
+
+  // Something lies over the page as the card comes (a sheet of the app), then leaves: no scroll, no change of size,
+  // nothing written. The card stands whole in sight, and the answer says so, however it is given: the answers are
+  // drawn beside the words, and a press by assistive tech comes with no pointer and no focus at all.
+  const COVER = "sagax-test-cover";
+  const uncovered = async (layout: string, width: number, height: number, over: boolean, touch: boolean) => {
+    const context = await browser!.newContext({ viewport: { width, height }, hasTouch: touch });
+    const page = await context.newPage();
+    await page.addInitScript((id) => {
+      document.addEventListener("DOMContentLoaded", () => {
+        const cover = document.createElement("div");
+        cover.id = id;
+        cover.style.cssText = "position:fixed;inset:0;z-index:2147483647;background:#202020";
+        document.body.append(cover);
+      });
+    }, COVER);
+    await page.goto(`${base}?layout=${layout}&lang=en&skin=daylight&card=approval&routine=short&words=1&reply=long`, { timeout: 120_000 });
+    await page.locator("[data-inline-approval]").first().waitFor({ state: "attached", timeout: 90_000 });
+    await page.evaluate(() => document.fonts.ready);
+    expect(await page.locator(`#${COVER}`).count(), "the cover").toBe(1);
+    // under the cover no wheel reaches the conversation: it is moved away from the card by its own scroll
+    if (over) await expect.poll(async () => {
+      if (await page.locator(CARD).count()) return true;
+      await page.evaluate(() => { document.querySelector("[data-transcript-viewport]")!.scrollTop -= 240; });
+      return false;
+    }, { timeout: 15_000, interval: 200 }).toBe(true);
+    else await page.waitForFunction(() => {
+      const pane = document.querySelector<HTMLElement & { restedAt?: number }>("[data-transcript-viewport]")!;
+      if (pane.scrollHeight - pane.scrollTop - pane.clientHeight > 1) pane.restedAt = undefined;
+      else pane.restedAt ??= performance.now();
+      return pane.restedAt !== undefined && performance.now() - pane.restedAt > 600;
+    });
+    // the watch's last looks at a page that went still are over
+    await page.waitForTimeout(1600);
+    for (const copy of await read(page)) expect(copy.lines.some(Boolean), "a line in sight under the cover").toBe(false);
+    await page.evaluate((id) => document.getElementById(id)!.remove(), COVER);
+    await page.waitForTimeout(1200);
+    expect((await read(page)).some((copy) => copy.lines.length > 0 && copy.lines.every(Boolean)), "a copy with every line in sight once the cover left").toBe(true);
+    return { context, page };
+  };
+
+  for (const [layout, width, height, over] of [["sagax", 1280, 800, false], ["grok", 390, 844, true], ["claude", 390, 600, true], ["dots", 1280, 800, false]] as const) {
+    for (const by of ["a tap", "the keyboard", "a press with no pointer and no focus"] as const) {
+      it(`${layout} at ${width} by ${height}, ${over ? "over the composer" : "in the thread"}: what lay over a short text left with no scroll; "Always allow" by ${by} says it was shown and keeps its rule`, async () => {
+        const { context, page } = await uncovered(layout, width, height, over, by === "a tap");
+        try {
+          const length = await whole(page);
+          const floating = (await read(page)).find((copy) => copy.allow)?.floating;
+          expect(floating, "an answer in reach").not.toBeUndefined();
+          const always = page.locator(`${floating ? CARD : `[data-inline-approval]:not(${CARD} *)`} [data-always-allow]`);
+          if (by === "a tap") {
+            const at = (await always.boundingBox())!;
+            const touch = await context.newCDPSession(page);
+            await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x: at.x + at.width / 2, y: at.y + at.height / 2 }] });
+            await page.waitForTimeout(90);
+            await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+          } else if (by === "the keyboard") {
+            await always.focus();
+            await page.waitForTimeout(300);
+            await page.keyboard.press("Enter");
+          } else await always.evaluate((button: HTMLElement) => button.click());
+          // the answer leaves once the lines in sight were counted: two frames at most
+          await expect.poll(async () => (await answers(page)).length, { timeout: 5_000, interval: 50 }).toBe(1);
+          expect((await answers(page))[0]).toMatchObject({ behavior: "allow", rule: "allow", shown: length });
+          await page.waitForTimeout(300);
+          expect(await answers(page), "one answer").toHaveLength(1);
+        } finally {
+          await context.close();
+        }
+      }, 240_000);
+    }
   }
 
   for (const [layout, width, height, over, card] of [["sagax", 1280, 800, true, "routine"], ["grok", 390, 844, true, "routine"], ["sagax", 1280, 800, false, "routine"], ["grok", 390, 844, true, "approval"], ["claude", 1280, 800, false, "approval"]] as const) {

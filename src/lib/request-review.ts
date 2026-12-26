@@ -376,8 +376,26 @@ interface Reading {
   last: Set<number>;
 }
 
-/** The pointer or the focus reaching a card: its answer may follow. */
+/** The pointer or the focus reaching a card or the row of its answers: its answer may follow. */
 const REACHED = ["pointerenter", "pointerdown", "focusin"] as const;
+
+/** A watch, for what is drawn beside the words it watches: the row of the card's answers, and an answer that comes. */
+interface WholeWatch {
+  /** the pointer or the focus reaching this place wakes the watch too */
+  reach: (place: HTMLElement) => void;
+  leave: (place: HTMLElement) => void;
+  /** a line stands whole in sight that was not counted yet */
+  owes: () => boolean;
+  /** looks now, and tells once no line waits for its second frame */
+  count: (done: () => void) => void;
+}
+/** By card, the watches of its words while they run, and the rows of its answers while they are drawn. */
+const wholeWatchesOf = new Map<string, Set<WholeWatch>>();
+const answerRows = new Map<string, Set<HTMLElement>>();
+/** The cards an answer of which waits for its count. */
+const answering = new Set<string>();
+/** An answer waits this long at most for the two frames of its count, in ms: frames may not come. */
+const ANSWER_WAIT = 1000;
 
 /** After a change, the words are looked at again this long after the page went still, in ms: what lay over a line
  * may leave with no scroll and no change of size. Then nothing runs until the next change. */
@@ -387,7 +405,8 @@ const LOOK_AFTER = [150, 700];
  * writes them: a line counts once it stood in sight in two frames on end, in a copy that is drawn and not cut short.
  * Nothing runs while the page is still. A look comes with what can bring a line into sight: a scroll while the card is
  * in the window, the card coming into the window, a change of its size or of what it writes, the window's size, the
- * pointer or the focus reaching it. The lines are read once for a copy, and again only when they are laid out anew. */
+ * pointer or the focus reaching it or the row of its answers, which is drawn beside it (answersRefOf), and an answer
+ * itself (answerWhenCounted). The lines are read once for a copy, and again only when they are laid out anew. */
 export function watchWholeText(id: string, card: HTMLElement, text: string): () => void {
   const words = squash(text);
   const seen = () => wholeSeen.get(id) === words;
@@ -438,8 +457,9 @@ export function watchWholeText(id: string, card: HTMLElement, text: string): () 
     return reading = { layout, size, lines, ...(letter && at !== undefined ? { end: letter, endAt: at - box.top + scrolled } : {}), read: kept?.read ?? new Set(), last: kept?.last ?? new Set() };
   };
   /** One look at the words. In a frame the lines in sight are noted, each once; `fresh` when more than a scroll asked
-   * for it. Answers whether a line still waits for its second frame. */
-  const look = (fresh: boolean, inFrame: boolean): boolean => {
+   * for it. Answers whether a line still waits for its second frame; to an answer that `asks`, whether a line stands
+   * in sight that was not counted yet, and nothing is noted. */
+  const look = (fresh: boolean, inFrame: boolean, asks = false): boolean => {
     if (seen()) return false;
     if (fresh) search ||= !holder;
     const drawn = held();
@@ -463,8 +483,7 @@ export function watchWholeText(id: string, card: HTMLElement, text: string): () 
     if (inFrame) {
       // a scroll that moved nothing of this copy shows no new line
       const at = `${box.top.toFixed(1)} ${box.left.toFixed(1)} ${scrolled.toFixed(1)} ${window.innerHeight} ${size}`;
-      if (!fresh && !last.size && was === reading && at === place) return false;
-      place = at;
+      if (!asks && !fresh && !last.size && was === reading && at === place) return false;
       const inSight = sight(drawn);
       const now = new Set<number>();
       lines.forEach((line, index) => {
@@ -473,9 +492,11 @@ export function watchWholeText(id: string, card: HTMLElement, text: string): () 
         const bottom = box.top + line.bottom - scrolled;
         // whole in sight, but for a pixel, which hides no letter
         if (!inSight(top + 1) || !inSight(bottom - 1, bottom - 2)) return;
-        if (last.has(index)) known.add(index);
+        if (last.has(index) && !asks) known.add(index);
         else now.add(index);
       });
+      if (asks) return now.size > 0;
+      place = at;
       reading!.last = now;
     }
     if (known.size >= lines.length) mark();
@@ -490,12 +511,42 @@ export function watchWholeText(id: string, card: HTMLElement, text: string): () 
     const waiting = look(fresh, true);
     if (stopped) return;
     if (waiting) return schedule();
+    counted();
     if (after > 0 && timer === undefined) {
       timer = setTimeout(() => { timer = undefined; after -= 1; woken = true; schedule(); }, LOOK_AFTER[LOOK_AFTER.length - after]);
     }
   };
   /** More than a scroll may have changed what is in sight. */
   const wake = () => { woken = true; after = LOOK_AFTER.length; schedule(); };
+  /** Where the pointer or the focus wakes the watch: the card, and the rows of its answers. */
+  const reached = new Set<HTMLElement>();
+  const reach = (place: HTMLElement) => {
+    if (stopped || reached.has(place)) return;
+    reached.add(place);
+    for (const type of REACHED) place.addEventListener(type, wake, { passive: true });
+  };
+  const leave = (place: HTMLElement) => {
+    if (reached.delete(place)) for (const type of REACHED) place.removeEventListener(type, wake);
+  };
+  /** The answers that wait for the look under way, and the timer that lets them go when no frame comes. */
+  let waiters: Array<() => void> = [];
+  let late: ReturnType<typeof setTimeout> | undefined;
+  const counted = () => {
+    clearTimeout(late);
+    late = undefined;
+    for (const done of waiters.splice(0)) done();
+  };
+  const self: WholeWatch = {
+    reach,
+    leave,
+    // a page that is hidden shows nothing to anyone, and draws no frame
+    owes: () => !stopped && document.visibilityState !== "hidden" && look(true, true, true),
+    count: (done) => {
+      waiters.push(done);
+      late ??= setTimeout(counted, ANSWER_WAIT);
+      wake();
+    },
+  };
   const scroll = (event: Event) => {
     if (!near) return;
     // lines that scroll inside the box of the words, apart from it, are read again
@@ -513,7 +564,10 @@ export function watchWholeText(id: string, card: HTMLElement, text: string): () 
     written.disconnect();
     document.removeEventListener("scroll", scroll, { capture: true });
     window.removeEventListener("resize", wake);
-    for (const type of REACHED) card.removeEventListener(type, wake);
+    for (const place of reached) leave(place);
+    const others = wholeWatchesOf.get(id);
+    if (others?.delete(self) && !others.size) wholeWatchesOf.delete(id);
+    counted();
   };
   const told = () => { if (seen()) stop(); };
   if (seen()) return () => {};
@@ -534,7 +588,8 @@ export function watchWholeText(id: string, card: HTMLElement, text: string): () 
   written.observe(card, { childList: true, characterData: true, subtree: true });
   document.addEventListener("scroll", scroll, { capture: true, passive: true });
   window.addEventListener("resize", wake, { passive: true });
-  for (const type of REACHED) card.addEventListener(type, wake, { passive: true });
+  wholeWatchesOf.set(id, (wholeWatchesOf.get(id) ?? new Set()).add(self));
+  for (const place of [card, ...(answerRows.get(id) ?? [])]) reach(place);
   // a page that lays out no line tells at once; a line waits for its two frames
   look(true, false);
   if (seen()) return () => {};
@@ -555,6 +610,49 @@ export function wholeTextShown(message: Pick<Message, "id" | "card">): boolean {
 export function useWholeTextRef(message: Pick<Message, "id" | "card">): (card: HTMLElement | null) => (() => void) | undefined {
   const text = message.card?.wholeText === undefined || reviewPrintOf(message.card) ? undefined : message.card.subtitle;
   return useCallback((card) => (card && text !== undefined ? watchWholeText(message.id, card, text) : undefined), [message.id, text]);
+}
+
+/** The ref of the row each card's answers are drawn in, by the card's own record: the same at every drawing of it. */
+const answerRefs = new WeakMap<object, (row: HTMLElement | null) => (() => void) | undefined>();
+
+/** For the row a card's answers are drawn in, beside its words and not in them: the pointer or the focus reaching it
+ * wakes the watch of those words, as reaching the words does. It listens only while a watch runs. No hook: the
+ * answers are also drawn outside a renderer. */
+export function answersRefOf(message: Pick<Message, "id" | "card">): ((row: HTMLElement | null) => (() => void) | undefined) | undefined {
+  if (message.card?.wholeText === undefined || reviewPrintOf(message.card)) return undefined;
+  const id = message.id;
+  let ref = answerRefs.get(message);
+  if (!ref) answerRefs.set(message, ref = (row) => {
+    if (!row) return undefined;
+    answerRows.set(id, (answerRows.get(id) ?? new Set()).add(row));
+    for (const watch of wholeWatchesOf.get(id) ?? []) watch.reach(row);
+    return () => {
+      const rows = answerRows.get(id);
+      if (rows?.delete(row) && !rows.size) answerRows.delete(id);
+      for (const watch of wholeWatchesOf.get(id) ?? []) watch.leave(row);
+    };
+  });
+  return ref;
+}
+
+/** Sends an answer to a card once the words in sight were counted: what it may say it showed is measured before it
+ * leaves. At once, as ever, but for a yes that comes while a line stands in sight that no look has counted (what lay
+ * over the card left with no scroll, and nothing reached the card before the answer): that yes waits for the two
+ * frames of that line. Answers false, and sends nothing, when an answer to the card already waits. */
+export function answerWhenCounted(message: Pick<Message, "id" | "card">, yes: boolean, send: () => void): boolean {
+  const id = message.id;
+  if (answering.has(id)) return false;
+  const owing = yes && !wholeTextShown(message) ? [...(wholeWatchesOf.get(id) ?? [])].filter((watch) => watch.owes()) : [];
+  if (!owing.length) { send(); return true; }
+  answering.add(id);
+  let left = owing.length;
+  const done = () => {
+    if ((left -= 1) > 0) return;
+    answering.delete(id);
+    send();
+  };
+  for (const watch of owing) watch.count(done);
+  return true;
 }
 
 export interface RequestReview extends Review {

@@ -17,7 +17,7 @@ import { t, tFromServer } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import { ProposalBody } from "@/components/ProposalBody";
 import { redactSecretsInText } from "../../shared/redact";
-import { reviewPrintOf, useRequestReview, useWholeTextRef, wholeTextShown } from "@/lib/request-review";
+import { answersRefOf, answerWhenCounted, reviewPrintOf, useRequestReview, useWholeTextRef, wholeTextShown } from "@/lib/request-review";
 import {
   adminWaitingLine,
   adminWaitsOnServerRight,
@@ -554,6 +554,8 @@ export function PendingApprovalActions({
   // confirmed only once its whole request was on screen
   const reviewPrint = reviewPrintOf(pending.message.card);
   const review = useRequestReview(reviewPrint);
+  // the answers are drawn beside the card's words: reaching them wakes the watch of those words too
+  const answersRef = answersRefOf(pending.message);
   const unread = Boolean(review && !(review.open && review.seen));
   const reviewedSha256 = pending.message.card?.skillRequest
     ? reviewedSkillSha256(pending.message.card.skillRequest)
@@ -606,13 +608,21 @@ export function PendingApprovalActions({
     if (click.byKeyboard) returnFocusToComposer();
   };
 
+  // what an answer may say it showed is measured before it leaves: a yes that comes as the words come in sight waits
+  // for their count, two frames (lib/request-review.ts answerWhenCounted)
   const decide: typeof sendDecision = (...args) => {
-    if (onDecided?.(args[0]) !== false) sendDecision(...args);
+    answerWhenCounted(pending.message, args[0] === "allow", () => {
+      if (onDecided?.(args[0]) !== false) sendDecision(...args);
+    });
   };
   const afterRuleSave = () => {
     if (!ruleDecision) return decide("allow");
-    ruleDecision.settle();
-    sendDecision("allow");
+    const send = () => {
+      ruleDecision.settle();
+      sendDecision("allow");
+    };
+    // the rule is saved and the card is held for this answer: it is never dropped
+    if (!answerWhenCounted(pending.message, true, send)) send();
   };
 
   // #3414: the answers are the chat's ask controls (AskCard), the same
@@ -790,7 +800,7 @@ export function PendingApprovalActions({
     <div role="alert" className="basis-full text-[12px] text-danger">{t("botPanel.rules.error", { error: ruleSaveError })}</div>
   );
   return (
-    <div className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2.5" data-approval-actions={active ? variant : undefined} onClickCapture={(event) => { click.byKeyboard = event.detail === 0; }}>
+    <div ref={answersRef} className="flex flex-wrap items-center gap-2 px-4 pb-3 pt-2.5" data-approval-actions={active ? variant : undefined} onClickCapture={(event) => { click.byKeyboard = event.detail === 0; }}>
       {appLine}
       {riskHint}
       {mailToolCovers}

@@ -35,9 +35,11 @@ the toolbar always has it.
 | `purchase-wide.png` | The other cards' corners, buttons and width |
 | `calls-phone.png` | Call cards: the other cards' corners and buttons, the name on two lines |
 | `calls-wide.png` | The same cards on a wide window |
-| `photos-phone.png` | Rows of pictures: one height, ordinary pictures whole, a panorama or a long screenshot cropped, no tile under 44 px |
+| `photos-phone.png` | Rows of pictures: one height, ordinary pictures whole, a panorama or a long screenshot cropped when it shares the row and whole when it is alone, no tile under 44 px. Refused version at 390 px, then now at 390 px light, dark and 320 px |
 | `photos-wide.png` | The same rows on a wide window |
-| `kinds-phone.png` | The other diagram types: every word reads on its shape, a source that names its theme keeps it |
+| `kinds-phone.png` | The other diagram types: every word reads on its shape, a source that names its theme keeps it. Mind map, git graph, Gantt, timeline and journey keep words of 11 px and move sideways in their frame. Refused version at 390 px, then now at 390 px light, dark and 320 px |
+| `real-wide-diagrams-phone.png` | The built app on a throwaway server, 390 px: mind map, git graph, Gantt, timeline and journey; a shade says the drawing goes on |
+| `real-source-phone.png` | The built app, 390 px: a timeline moved to its end by the keyboard, a journey in the dark, a timeline in the Grok Bot layout; Show source over a tall flowchart and over a mind map; a panorama sent alone |
 | `kinds-wide.png` | The same diagrams on a wide window |
 | `colors-sagax.png` | Colours of the charts, ordinary layout |
 | `colors-grok.png` | Colours of the charts, Grok layout |

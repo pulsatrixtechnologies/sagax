@@ -480,7 +480,9 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
   // Until the fence closes even its aspect ratio is unknown. Reserve the
   // inline height limit plus p-3 and center smaller drawings in that space.
   const reserved = useDiagramReservation(code, streaming);
-  const minHeight = reserved && box ? `calc(${inlineDiagramMaxHeight(box.viewport)}px + 1.5rem)` : undefined;
+  // The parent measures the opening bubble before the frame ref settles.
+  const viewport = box?.viewport ?? (typeof window === "undefined" ? undefined : window.innerHeight);
+  const minHeight = reserved ? `calc(${inlineDiagramMaxHeight(viewport)}px + 1.5rem)` : undefined;
   useDiagramReveal({ canvas, code, waiting: waiting && !reserved, width: box?.width, height: reserved ? undefined : fitted?.height });
 
   const openViewer = (event: { currentTarget: HTMLElement }) => setViewer(event.currentTarget);

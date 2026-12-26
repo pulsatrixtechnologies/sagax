@@ -15,6 +15,8 @@ const CASES: Array<[code: string, en: string, fr: string]> = [
   ["admin_route", "Only an administrator can do this on this server. Ask an administrator if you need it.", "Seul un administrateur peut faire ça sur ce serveur. Demande-le à un administrateur si tu en as besoin."],
   ["bot_owner_only", "Only this bot's owner, or someone who may edit it, can do this.", "Seul le propriétaire de ce bot, ou une personne qui peut le modifier, peut faire ça."],
   ["body_too_large", "This request is too large.", "Cette requête est trop volumineuse."],
+  // the person's own line beside a card of a turn an email or a phone message started, on an engine that cannot run one
+  ["confined_card_engine", "A card that came from an email or a phone message this bot received waits here, and this bot's engine can't work from it. Skip that card without answering to write here again, or use Claude or Codex for this bot.", "Une carte venue d'un courriel ou d'un message téléphonique reçu par ce bot attend ici, et le moteur de ce bot ne peut pas la traiter. Passe cette carte sans répondre pour écrire ici de nouveau, ou utilise Claude ou Codex pour ce bot."],
 ];
 
 describe("server refusals, in the app's language", () => {

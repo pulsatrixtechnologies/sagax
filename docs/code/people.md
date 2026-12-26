@@ -499,8 +499,20 @@ one person. `KEPT_PLACES` there says what stays and why.
 - A deletion that fails part of the way is tried again (the provider's push,
   the next start). `server/people/account-erasure-pending.ts` keeps the ids
   of the person's bots, conversations and browser profiles until it is
-  complete: the next try can no longer read them from the roster or from
-  their settings.
+  complete, and for each conversation what its removal needs: the next try
+  can no longer read them from the roster or from their settings. The file
+  names every person whose deletion started: a start goes on with each
+  (`eraseAccountsAlreadyErased`, `server/index-leaves/personStores.ts`).
+- The steps on a person's conversations
+  (`server/index-leaves/erasePersonThreads.ts`) run from those records at
+  every try, for the conversations any try removed from the roster; each step
+  only removes. The work folder of a conversation on another person's bot is
+  the one exception: only the try that removed the conversation touches it.
+- `server/people/account-erasure-stops.ts` is a test seam (`SAGAX_TEST_SEAMS=1`
+  and `SAGAX_TEST_ERASURE_STOPS=1`, never production) that stops a deletion at
+  a named step, by an exception or by a kill;
+  `server/people/account-erasure-replay.e2e.test.ts` stops one at each step
+  and compares what is left with a deletion in one go.
 - `server/people/account-erasure.e2e.test.ts` seeds every place on a real
   organization server, deletes one member and finds nothing of them, with the
   other member untouched.

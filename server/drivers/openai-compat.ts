@@ -456,8 +456,11 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
           const id = typeof row.id === "string" ? row.id : "";
           if (!id || seen.has(id)) continue;
           seen.add(id);
-          // some servers list the input kinds on the row itself, outside `architecture`
-          const sees = announcedImageInput(row) ?? announcedImageInput({ architecture: row });
+          // some servers list the input kinds on the row itself, outside `architecture`.
+          // An empty list there announces nothing, as announcedAudioFacts reads an empty
+          // list: the model keeps the picture it was sent before the root was read.
+          const rootInputs = Array.isArray(row.input_modalities) ? row.input_modalities : undefined;
+          const sees = announcedImageInput(row) ?? (rootInputs?.length ? announcedImageInput({ architecture: row }) : undefined);
           if (sees !== undefined) listedImageInputs.set(id, sees);
           const published = publishedContextWindow(row);
           const efforts = readsAnnouncedEfforts ? (localNetwork ? localModelEffort(row) : announcedModelEffortFacts(row)) : {};

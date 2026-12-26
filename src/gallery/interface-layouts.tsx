@@ -20,6 +20,7 @@
  * &customize=1 (open Customize mode on load) &name=short|long (the
  * conversation's name: short, the default medium, or very long, #9989)
  * &page=closed (no page beside the conversation in Claude's layout)
+ * &posted=1 (a post webhook's message)
  * &widgets=<case> (the chat widgets of #10171 and #10172, chat-widget-cases.ts)
  * &tools=1 (players, a diagram, a wide table and suggestions, each under its
  * own message, #10166 and #10177; the media addresses are made up) */
@@ -124,6 +125,13 @@ const conversation: Message[] = [
 conversation.push(...chatWidgetCase(params.get("widgets") ?? "", fr, "page", at + 8 * 60_000));
 // #10175's shots: a short code block and a table in the conversation, so the
 // code and table tools a layout reveals on hover have something to act on.
+// &posted=1: what a post webhook wrote, before the bot's own next line
+if (params.get("posted") === "1") {
+  conversation.push(
+    { ...line("posted", "bot", fr ? "Déploiement 42 terminé sans erreur." : "Deploy 42 finished with no error.", 20, "page"), webhookPost: true, relayVia: "webhook", relayAsk: { text: "", by: fr ? "Déploiements" : "Deploys" } } as Message,
+    line("after-posted", "bot", fr ? "J'ai vérifié les notes de version : rien à faire de ton côté." : "I checked the release notes: nothing for you to do.", 22, "posted"),
+  );
+}
 if (params.get("blocks") === "1") {
   const fence = "```";
   conversation.push(

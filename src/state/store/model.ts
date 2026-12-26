@@ -81,7 +81,7 @@ export type { OptionCardData, SecretRequestCardData } from "./model-cards";
 export type { PluginsPage, PluginsPageRequest } from "./plugins-page";
 import type { OptionCardData, SecretRequestCardData } from "./model-cards";
 
-export interface Message extends Pick<import("../../../shared/wire").WireMessage, "peerPost" | "widget" | "app" | "routineToggle" | "pagePublish" | "artifactCard" | "requested" | "outbound" | "dataContext" | "roster" | "signIn" | "relayVia" | "relayOf" | "relayTrace" | "relayAsk" | "relayGroup" | "recordText" | "attachmentDelivery" | "chatPost" | "followUpSuggestions" | "memoryLean" | "turnSucceeded"> {
+export interface Message extends Pick<import("../../../shared/wire").WireMessage, "peerPost" | "widget" | "app" | "routineToggle" | "pagePublish" | "artifactCard" | "requested" | "outbound" | "dataContext" | "roster" | "signIn" | "relayVia" | "webhookPost" | "relayOf" | "relayTrace" | "relayAsk" | "relayGroup" | "recordText" | "attachmentDelivery" | "chatPost" | "followUpSuggestions" | "memoryLean" | "turnSucceeded"> {
   id: string;
   role: import("../../../shared/outside-line").MessageRole;
   kind: "text" | "options" | "activity" | "screen" | "video" | "secret" | "productKey" | "signin" | "routine.run" | "goal.run" | "digest" | "compaction" | "access" | "nudge" | "call" | "widget" | "app" | "routines" | "roster";

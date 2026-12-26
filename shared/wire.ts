@@ -97,8 +97,8 @@ export type { PurchaseLine, PurchaseFlight, OutboundCallResult, OutboundTranscri
 import type { WaitingOnCard, WireTeammateWait } from "./waiting-on.ts";
 export type { WaitingOnCard, WireTeammateWait } from "./waiting-on.ts";
 import "./wire-confined.ts";
-/** A role fact as a banner row (visible roles, 2026-11-05); #4451: "organization": an organization approval in an admin's chat. */
-export type RelayVia = "mcp" | "routine" | "proactive" | "teammate" | "organization";
+/** A role fact as a banner row (visible roles, 2026-11-05); #4451: "organization": an organization approval in an admin's chat; "webhook": what a "post" webhook wrote. */
+export type RelayVia = "mcp" | "routine" | "proactive" | "teammate" | "organization" | "webhook";
 /** #2915: why a background turn left nothing to copy. */
 export type RelayTrace = "failed" | "stopped" | "silent";
 /** #2915: the request a mirrored background reply answers. */
@@ -1215,7 +1215,8 @@ export interface WireMessage extends WaitLineField {
     team?: import("./heavy-team.ts").HeavyTeamLine;
   } & WaitNoticeField);
   /** A bot line a "post" webhook wrote: whoever called the webhook chose
-   * its words. On a Cloud home a conversation holding one is someone else's
+   * its words; `relayVia` and `relayAsk.by` name the webhook in the chat (a
+   * row written before they did has this mark alone). On a Cloud home a conversation holding one is someone else's
    * for lending and memory (server/cloud-lending.ts reportsFromOthers). */
   webhookPost?: boolean;
   /** #4236: a bot row of a phone call (a hand-over, a handed bot's call

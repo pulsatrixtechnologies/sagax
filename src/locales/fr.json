@@ -1800,6 +1800,7 @@
   "chat.relayVia.label": "Provenance : {via}",
   "chat.relayVia.by": "{via} · {by}",
   "chat.relayVia.organization": "Approbation de l'organisation",
+  "chat.relayVia.webhook": "Webhook",
   "chat.relayVia.botForPerson": "{bot} pour {person}",
   "chat.parallel.state.done": "Terminée",
   "chat.parallel.state.failed": "Non terminée",

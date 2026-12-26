@@ -41,6 +41,14 @@ describe("RelayViaLabel (#2901)", () => {
     expect(html.replace(/<[^>]+>/g, " ")).toMatch(/Organization approval · Nimbus for Erin/);
   });
 
+  it("names the webhook that posted a message, and says Webhook on a row written before its name was kept [D-20261226-007]", () => {
+    const read = (message: Partial<Message>) => renderToStaticMarkup(createElement(RelayViaLabel, { message }));
+    const named = read({ relayVia: "webhook", webhookPost: true, relayAsk: { text: "", by: "Deploys" } });
+    expect(named).toContain('data-relay-via="webhook"');
+    expect(named.replace(/<[^>]+>/g, "")).toBe("Webhook · Deploys");
+    expect(read({ webhookPost: true }).replace(/<[^>]+>/g, "")).toBe("Webhook");
+  });
+
   it("renders nothing for the person's own conversation", () => {
     expect(renderToStaticMarkup(createElement(RelayViaLabel, { message: {} }))).toBe("");
   });

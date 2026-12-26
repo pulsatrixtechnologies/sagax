@@ -102,6 +102,7 @@ final class OutsideLineTests: XCTestCase {
         XCTAssertNotNil(row.range(of: #"if let via = message\.provenanceMark \{\s*RelayViaLabel\(via: via\)"#, options: .regularExpression))
         let label = try String(contentsOf: Self.root.appendingPathComponent("ios/App/Cards/ParallelTaskCardView.swift"), encoding: .utf8)
         XCTAssertTrue(label.contains(#"case "telegram": return ("Telegram","#))
+        XCTAssertTrue(label.contains(#"case "webhook": return ("Webhook","#))
     }
 
     func testAnOutsideLineHasNoPersonToOpenOrBlock() throws {

@@ -136,8 +136,9 @@ export interface WebhookManagerOptions {
   /** Sink for delivery:"post" webhooks: the payload text lands as the
    *  bot's own message in `threadId` -- the trigger's own stable
    *  destination from `resolvePostThread`, never a caller-supplied
-   *  "current" thread. */
-  post?: (botId: string, threadId: string, text: string) => void;
+   *  "current" thread. `webhookName`: which webhook, so the chat says
+   *  where the message came from. */
+  post?: (botId: string, threadId: string, text: string, webhookName: string) => void;
   /** Resolves the stable thread a delivery:"post" webhook's messages land
    *  in, creating it on first use. Mirrors RoutineManagerOptions'
    *  resolveResultsThread/isResultsThread pair (routines.ts): called on
@@ -1585,7 +1586,7 @@ export class WebhookManager {
     }
     // delivery:"post": the payload text becomes the bot's own chat message — no task,
     // no model turn. For notification-style webhooks (a scheduled brief, an alert)
-    // that should read like the bot said it. Dedup/rate/attempt bookkeeping is shared.
+    // shown as the webhook's own message [D-20261226-007]. Dedup/rate/attempt bookkeeping is shared.
     if (trigger.delivery === "post") {
       // Never fall through to a task run: a stored post webhook on a server
       // without a post sink is a configuration error, not a run request.
@@ -1605,7 +1606,7 @@ export class WebhookManager {
       const raw = event.payload as { text?: unknown } | null;
       const text =
         raw && typeof raw === "object" && typeof raw.text === "string" && raw.text.trim() ? raw.text : serializePayload(event.payload);
-      this.options.post(botId, threadId, cutAt(text, 20000));
+      this.options.post(botId, threadId, cutAt(text, 20000), webhookName);
       this.deliveries.push({ key: `${trigger.endpointId}:${deliveryId}`, runId: "post", at: now });
       if (this.deliveries.length > MAX_DELIVERIES) this.deliveries.splice(0, this.deliveries.length - MAX_DELIVERIES);
       trigger.lastReceivedAt = now;

@@ -1052,6 +1052,13 @@ A webhook triggers a MAUS task from outside (`server/triggers/webhooks.ts`,
   Typed triggers (below) are a separate path whose providers cannot send a
   bearer at all.
 
+A webhook with `delivery: "post"` writes its text in the bot's one conversation
+as the webhook's message: the row keeps `webhookPost`, `relayVia: "webhook"`
+and the webhook's name (`relayAsk.by`), and the chat says « Webhook · name »
+over it, like any line that came from elsewhere (`RelayViaLabel`). The turn it
+wakes when the bot is proactive is an ordinary one (D-20261226-007). Covered by
+`server/triggers/webhook-post-origin.e2e.test.ts`.
+
 ## Typed triggers: provider-signed sources (2026-10-16)
 
 A typed trigger is a webhook with a `source` (`shared/trigger-sources.ts`

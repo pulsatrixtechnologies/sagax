@@ -279,7 +279,10 @@ export class OwnerApprovalStore {
     const defaults = Object.fromEntries(Object.entries(this.data.defaults).filter(([owner]) => !theirs(owner)));
     if (rules.length === this.data.rules.length && Object.keys(modes).length === Object.keys(this.data.modes).length
       && Object.keys(defaults).length === Object.keys(this.data.defaults).length) return;
-    this.save({ ...this.data, rules, modes, defaults });
+    // the store's own copy too: the next save writes that copy
+    const data = { ...this.data, rules, modes, defaults };
+    this.save(data);
+    this.data = data;
   }
 
   forgetBot(botId: string): void {

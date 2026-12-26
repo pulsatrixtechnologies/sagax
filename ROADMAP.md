@@ -5,7 +5,7 @@ This page is the detail behind the
 [roadmap overview in the README](README.md#what-is-on-the-roadmap): the same
 themes, in the same order, with the same states.
 
-Last updated: 2026-12-25.
+Last updated: 2026-12-26.
 
 - [How to read this page](#how-to-read-this-page)
 - [Where the product stands](#where-the-product-stands)
@@ -101,20 +101,28 @@ being split into smaller modules ([#10485](https://github.com/pulsatrixtechnolog
 | Line | Theme |
 |---|---|
 | By default, a request that arrives by email or text waits for your approval before it installs or writes anything ([#10067](https://github.com/pulsatrixtechnologies/sagax/pull/10067)), and a request quoted from a text or a call opens a card in the app ([#10413](https://github.com/pulsatrixtechnologies/sagax/pull/10413)). | 8 |
-| A rule you turn on for outside requests also covers an application you authorized ([#10729](https://github.com/pulsatrixtechnologies/sagax/pull/10729)). Choose "Always" for a routine requested by text and the same request from the same number goes through without another card ([#10722](https://github.com/pulsatrixtechnologies/sagax/pull/10722)). | 8 |
-| A member who can only use a shared bot needs the owner's approval to change its rules ([#10469](https://github.com/pulsatrixtechnologies/sagax/pull/10469)). | 8 |
+| When your bot acts on an email or text, your bot asks before it sends a message to a colleague, changes how a page refreshes or deletes the page ([#10740](https://github.com/pulsatrixtechnologies/sagax/pull/10740)). | 8 |
+| A rule you turn on for outside requests also covers an application you authorized ([#10729](https://github.com/pulsatrixtechnologies/sagax/pull/10729)). Choose "Always" for a routine requested by text and the same request from the same number goes through without another card ([#10722](https://github.com/pulsatrixtechnologies/sagax/pull/10722)). Both rule cards mention authorized applications ([#10833](https://github.com/pulsatrixtechnologies/sagax/pull/10833)). In Settings, a new approval for creating one specific routine shows its name ([#10868](https://github.com/pulsatrixtechnologies/sagax/pull/10868)). | 8 |
+| A member who can only use a shared bot needs the owner's approval to change its rules ([#10469](https://github.com/pulsatrixtechnologies/sagax/pull/10469)). The request reaches the owner in their current conversation and the answer comes back in the member's conversation ([#10872](https://github.com/pulsatrixtechnologies/sagax/pull/10872)). | 8 |
 | Question and approval cards: a question card never loses an answer already chosen ([#10528](https://github.com/pulsatrixtechnologies/sagax/pull/10528)), approval cards fit, read in the app's language and keep the focus ([#10532](https://github.com/pulsatrixtechnologies/sagax/pull/10532)), and saying no works or says why ([#10537](https://github.com/pulsatrixtechnologies/sagax/pull/10537)). | 8 |
 | A pinned multiple-choice question counts your selections beside Send ([#10739](https://github.com/pulsatrixtechnologies/sagax/pull/10739)). With reduced motion, an approval you can answer in the conversation stays there ([#10718](https://github.com/pulsatrixtechnologies/sagax/pull/10718)). After you answer, the command wraps between words and the label for hidden text follows the app's language ([#10708](https://github.com/pulsatrixtechnologies/sagax/pull/10708)). | 8 |
 | An approval card is never left under the waiting strip ([#8394](https://github.com/pulsatrixtechnologies/sagax/pull/8394)). | 2 |
 | A stale sign-in file no longer overrides an engine's own sign-out ([#10660](https://github.com/pulsatrixtechnologies/sagax/pull/10660)). | 2 |
 | A finished ACP answer stays in the conversation if its receipt cannot be saved, and a weekly or monthly OpenCode limit lets another model take over ([#10711](https://github.com/pulsatrixtechnologies/sagax/pull/10711)). | 2 |
 | A conversation branch appears once it is saved. If Sagax cannot check what a delegated task already did, it asks you to check before trying again ([#10712](https://github.com/pulsatrixtechnologies/sagax/pull/10712)). | 2 |
+| On Windows, Sagax stays open if the update cannot start. The installer waits for the app to close and lets you retry ([#10837](https://github.com/pulsatrixtechnologies/sagax/pull/10837)). | 2 |
+| Sagax tells you when it cannot read the list of paired phones. The live view sends a signal while the bot's browser is busy to keep the connection open ([#10837](https://github.com/pulsatrixtechnologies/sagax/pull/10837)). | 2 |
+| A webhook reaches the server through its public tunnel ([#10837](https://github.com/pulsatrixtechnologies/sagax/pull/10837)). | 2 |
+| When the provider leaves out the context size, the meter uses the published limit for a recognized Claude model. Claude Code still controls which sizes you can choose ([#10840](https://github.com/pulsatrixtechnologies/sagax/pull/10840), [#10854](https://github.com/pulsatrixtechnologies/sagax/pull/10854)). A failed OpenCode version check runs again on the next turn ([#10841](https://github.com/pulsatrixtechnologies/sagax/pull/10841)). | 6 |
 | Message bar: the context and the plan limits as rings, with a panel ([#10417](https://github.com/pulsatrixtechnologies/sagax/pull/10417), closed issue [#10385](https://github.com/pulsatrixtechnologies/sagax/issues/10385)). | 21 |
 | Back and forward between conversations and pages with shortcuts ([#10038](https://github.com/pulsatrixtechnologies/sagax/pull/10038)). | 21 |
+| Open a file beside a conversation and you keep your place, even at the bottom. Back and Forward stay in the open window. Tables keep their width and screen readers name them by their first column. Text is easier to read on mid-tone backgrounds ([#10732](https://github.com/pulsatrixtechnologies/sagax/pull/10732)). | 21 |
 | Start a new topic from the sidebar, find documents from earlier topics with @ and open Projects from the command palette ([#10733](https://github.com/pulsatrixtechnologies/sagax/pull/10733)). A search keeps the matching text in view ([#10780](https://github.com/pulsatrixtechnologies/sagax/pull/10780)). | 21 |
 | Chat cards show long choices in full and name the one you picked. On touch screens, tools sit above an HTML widget, and you can restart a widget that stops on an error ([#10761](https://github.com/pulsatrixtechnologies/sagax/pull/10761)). | 21 |
-| Video titles have room for two lines on narrow cards ([#10727](https://github.com/pulsatrixtechnologies/sagax/pull/10727)). | 21 |
-| Move or hide message, video and diagram tools, and align suggestions below a reply to the left or right or hide them ([#10727](https://github.com/pulsatrixtechnologies/sagax/pull/10727)). | 28 |
+| Dismiss a warning in a running widget without losing what you typed. Folded lists show each choice in full and quiz answers keep their colours ([#10880](https://github.com/pulsatrixtechnologies/sagax/pull/10880)). | 21 |
+| The animated bots in the sidebar use less processing time while idle ([#10817](https://github.com/pulsatrixtechnologies/sagax/pull/10817)). | 21 |
+| Video titles have room for two lines on narrow cards ([#10727](https://github.com/pulsatrixtechnologies/sagax/pull/10727)). The player menu scrolls so you can reach every control ([#10806](https://github.com/pulsatrixtechnologies/sagax/pull/10806)). | 21 |
+| Move or hide message, video and diagram tools, and align suggestions below a reply to the left or right or hide them ([#10727](https://github.com/pulsatrixtechnologies/sagax/pull/10727)). When you restore the defaults, the confirmation stays above the list of hidden items ([#10806](https://github.com/pulsatrixtechnologies/sagax/pull/10806)). | 28 |
 | Inspired by Grok Bot. The floating approval shows as a compact line ([#10525](https://github.com/pulsatrixtechnologies/sagax/pull/10525)), and a neutral round button jumps to the latest message ([#10534](https://github.com/pulsatrixtechnologies/sagax/pull/10534)). | 1 |
 | Inspired by Claude. The bot name stays whole in the header ([#10527](https://github.com/pulsatrixtechnologies/sagax/pull/10527)), short code blocks keep their label and tools ([#10529](https://github.com/pulsatrixtechnologies/sagax/pull/10529)), and the two folder rows of the icon rail are told apart ([#10531](https://github.com/pulsatrixtechnologies/sagax/pull/10531)). | 1 |
 | Inspired by Dots. The rail's places are reachable and movable on narrow windows ([#10517](https://github.com/pulsatrixtechnologies/sagax/pull/10517)), a long shortcut label wraps ([#10515](https://github.com/pulsatrixtechnologies/sagax/pull/10515)), and the work review sheet no longer shows one focus ring around it ([#10520](https://github.com/pulsatrixtechnologies/sagax/pull/10520)). | 1 |
@@ -128,8 +136,12 @@ being split into smaller modules ([#10485](https://github.com/pulsatrixtechnolog
 | Routine cards count missed runs and let you choose where a routine runs ([#10021](https://github.com/pulsatrixtechnologies/sagax/pull/10021)); a team's routine schedules can be exported ([#10104](https://github.com/pulsatrixtechnologies/sagax/pull/10104)). | 13 |
 | A routine tells you why it is waiting in the app's language ([#10691](https://github.com/pulsatrixtechnologies/sagax/pull/10691)). A retry notice explains when the model went quiet ([#10712](https://github.com/pulsatrixtechnologies/sagax/pull/10712)). | 13 |
 | A bot's project folder follows it from one computer to another ([#10122](https://github.com/pulsatrixtechnologies/sagax/pull/10122)). | 12 |
+| When your computer goes to sleep, the server keeps the files your bot was writing. They come back when you reconnect, beside any file of the same name ([#10742](https://github.com/pulsatrixtechnologies/sagax/pull/10742)). Files with reserved Windows device names stay on the server and appear in the report ([#10865](https://github.com/pulsatrixtechnologies/sagax/pull/10865)). | 12 |
 | A bot follows up on a quiet conversation ([#9585](https://github.com/pulsatrixtechnologies/sagax/pull/9585)). | 14 |
+| A teammate's report goes back to the request that started the work, even if you asked another question in the meantime ([#10847](https://github.com/pulsatrixtechnologies/sagax/pull/10847)). | 14 |
 | Plugin site marks come from your server, not from a favicon service ([#10466](https://github.com/pulsatrixtechnologies/sagax/pull/10466), [#10498](https://github.com/pulsatrixtechnologies/sagax/pull/10498)). | 16 |
+| You can recover a skill folder missing from your bot's list ([#10737](https://github.com/pulsatrixtechnologies/sagax/pull/10737)). A handwritten skill keeps the line breaks around indented text and its description fits on one line ([#10737](https://github.com/pulsatrixtechnologies/sagax/pull/10737), [#10888](https://github.com/pulsatrixtechnologies/sagax/pull/10888)). | 16 |
+| When editing several bots at once, pressing Escape during text composition leaves the window open ([#10737](https://github.com/pulsatrixtechnologies/sagax/pull/10737)). | 16 |
 | Link a Telegram group to a team ([#10110](https://github.com/pulsatrixtechnologies/sagax/pull/10110)); no screen yet, ask your bot. | 18 |
 | Authorize an outside application to act for you in one team, with the actions you choose ([#10118](https://github.com/pulsatrixtechnologies/sagax/pull/10118)). | 9 |
 | Your bot knows whether you have permission for defensive security work and can tell you where an administrator grants it ([#10716](https://github.com/pulsatrixtechnologies/sagax/pull/10716)). | 9 |
@@ -209,7 +221,7 @@ State: Being built.
 
 | Line | State |
 |---|---|
-| Closing the lid hands the work to the server; on reopening, each file returns to where the bot was working, and a file of the same name is kept beside yours. | Being built |
+| After sleep, avoid a second copy of an identical file and keep your answer to a pending approval across a restart ([#10808](https://github.com/pulsatrixtechnologies/sagax/issues/10808)). | Being built |
 | A folder restriction survives a restart, and errors show where they happen. | Next |
 | One list of every machine the bots can reach. | Next |
 | Run a shell block on the machine you choose; remove an offline runtime once it is drained. | Next |

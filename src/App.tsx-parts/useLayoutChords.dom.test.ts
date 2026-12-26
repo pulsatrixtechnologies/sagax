@@ -141,7 +141,8 @@ describe("the grok layout's chords", () => {
     await mount("grok", "win32");
     await open("nova");
     await act(async () => { dispatch({ type: "togglePlugins", open: true }); });
-    expect((await press("[", { ctrlKey: true, code: "BracketLeft" })).taken).toBe(false);
+    // it has no step of its own here: consumed all the same (#10559)
+    expect(await press("[", { ctrlKey: true, code: "BracketLeft" })).toEqual({ taken: false, prevented: true });
     expect(state.selectedId).toBe("nova");
     await act(async () => { dispatch({ type: "togglePlugins", open: false }); });
     expect((await press("[", { ctrlKey: true, code: "BracketLeft" })).taken).toBe(true);

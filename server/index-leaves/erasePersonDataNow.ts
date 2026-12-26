@@ -3,6 +3,7 @@
 import { rmSync } from "node:fs";
 import { join, sep } from "node:path";
 import { erasePersonPlaces } from "../people/account-erasure.ts";
+import { PendingErasures } from "../people/account-erasure-pending.ts";
 import { forgetCallerSendReceipts } from "../commands.ts";
 import { isSurfaceBot } from "../temporary-agents.ts";
 import { setImmediate as yieldLoop } from "node:timers/promises";
@@ -24,6 +25,13 @@ async function erasePersonDataNow(principalId: string): Promise<{ bots: number; 
   // a stored file of their conversations that something else uses stays
   const usedElsewhere = (name: string) => attachmentInUse(host, name, { person, botIds: ownedBotIds });
   const browserProfileIds = host.personalBrowserProfileIds(person);
+  // kept until the deletion is complete: a try after one that failed part of the way no longer finds them
+  const pending = new PendingErasures(host.DATA_DIR);
+  const isTheirs = (bot, task) => (ownedBotIds.has(bot.id) ? !task.ownerPrincipalId || task.ownerPrincipalId === person : task.ownerPrincipalId === person);
+  const earlier = pending.remember(person, {
+    ownedBotIds: [...ownedBotIds], botIds, browserProfileIds,
+    threadIds: host.store.bots.flatMap((bot) => host.store.tasks(bot.id).filter((task) => isTheirs(bot, task)).map((task) => task.threadId)),
+  });
   // a bot that could not be deleted: the answer says so and it is tried again
   let botsLeft = 0;
   const ownedThreads: Array<{ botId: string; threadId: string; attachments: string[]; confidential: boolean }> = [];
@@ -149,8 +157,19 @@ async function erasePersonDataNow(principalId: string): Promise<{ bots: number; 
   for (const session of host.sessions.list()) if (session.principalId === principalId) host.sessions.revoke(session.id);
   // everything else the server keeps of them, last: their sessions are gone,
   // so nothing writes it again behind the deletion
+  // with what an earlier try read and removed since: a bot or a conversation that is still there is not theirs any more,
+  // or is found again above
+  const botsNow = new Set<string>(host.store.bots.map((bot) => bot.id));
+  const threadsNow = new Set<string>(host.store.bots.flatMap((bot) => host.store.tasks(bot.id).map((task) => task.threadId)));
   const failed = await erasePersonPlaces(
-    { id: person, ownedBotIds, botIds, threadIds: deletedThreadIds, browserProfileIds, toolServers: host.personToolServers() },
+    {
+      id: person,
+      ownedBotIds: new Set([...ownedBotIds, ...earlier.ownedBotIds.filter((id) => !botsNow.has(id))]),
+      botIds: [...new Set([...botIds, ...earlier.botIds])],
+      threadIds: new Set([...deletedThreadIds, ...earlier.threadIds.filter((id) => !threadsNow.has(id))]),
+      browserProfileIds: [...new Set([...browserProfileIds, ...earlier.browserProfileIds])],
+      toolServers: host.personToolServers(),
+    },
     host.personStores(),
   );
   host.principals.eraseMergedInto(person);
@@ -158,6 +177,7 @@ async function erasePersonDataNow(principalId: string): Promise<{ bots: number; 
   if (botsLeft || failed.length) {
     throw new Error(`account deletion is not complete (${botsLeft} bot(s) kept, not erased: ${failed.join(", ") || "none"}); it is tried again`);
   }
+  pending.done(person);
   return { bots, threads };
 
 }

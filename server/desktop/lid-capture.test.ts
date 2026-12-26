@@ -208,7 +208,7 @@ it("a desktop session that changed hands does not receive the earlier person's w
 
   // Even placed in Bob's own folder for that computer, it names Ada: not his.
   const [adas] = bundlesOnServer(made);
-  cpSync(adas!.directory, join(personHandoffRoot(made.root, BOB), bob.tag, basename(adas!.directory)), { recursive: true });
+  cpSync(adas!.directory, join(personHandoffRoot(made.root, BOB), THREAD, bob.tag, basename(adas!.directory)), { recursive: true });
   bob.connect();
   expect(await bob.work()).toEqual([]);
   expect(shared.files()).toEqual([]);
@@ -472,4 +472,126 @@ it("a bundle survives a server restart and a ten-day gap", async () => {
   expect(maple.text("notes.txt")).toBe(TEXT);
   expect(bundlesOnServer(later)).toEqual([]);
   expect(later.said.map((line) => line.report.returned)).toEqual([[maple.path("notes.txt")]]);
+});
+
+it("a write whose turn was stopped is not kept at the sleep, and nothing is written for it later", async () => {
+  const made = world();
+  const maple = desk(made, ADA, "ada-1", "Maple");
+  maple.connect();
+  // The bot's tool call, as its turn makes it: `active` says whether that turn still runs.
+  let running = true;
+  const write = (name: string, content: string) => {
+    const pending = made.bridges.request(ADA, desktopToolOperation("write_file", { path: maple.path(name), content }), () => running, undefined, maple.registration.id, { botId: BOT, threadId: THREAD });
+    pending.catch(() => { /* the stop, then the sleep, end it */ });
+  };
+  // One the computer had already taken, and one still waiting for it.
+  write("taken.txt", "taken, from a stopped turn\n");
+  expect((await maple.take())!.operation.path).toBe(maple.path("taken.txt"));
+  write("waiting.txt", "waiting, from a stopped turn\n");
+  void maple.write(maple.path("wanted.txt"), "still wanted\n", { botId: BOT, threadId: "thread-other" });
+  running = false;
+  maple.sleep(1);
+  expect(serverText(made)).not.toContain("from a stopped turn");
+  expect(bundlesOnServer(made).map((bundle) => bundle.threadId)).toEqual(["thread-other"]);
+  maple.connect();
+  await maple.work();
+  expect(maple.files()).toEqual(["wanted.txt"]);
+  expect(made.said.map((line) => line.report.returned)).toEqual([[maple.path("wanted.txt")]]);
+});
+
+it("a deleted conversation's bundle goes at the deletion, for everyone who had work open in it", async () => {
+  const made = world();
+  const maple = desk(made, ADA, "ada-1", "Maple");
+  const birch = desk(made, BOB, "bob-1", "Birch");
+  maple.connect();
+  birch.connect();
+  void maple.write(maple.path("notes.txt"), TEXT);
+  void maple.write(maple.path("kept.txt"), "kept\n", { botId: BOT, threadId: "thread-kept" });
+  void birch.write(birch.path("room.txt"), "Bob's text in the same room\n");
+  maple.sleep(1);
+  birch.sleep(1);
+  expect(bundlesOnServer(made)).toHaveLength(3);
+  // No connection, no return: the deletion itself removes them.
+  made.bridges.forgetThread(THREAD);
+  expect(bundlesOnServer(made).map((bundle) => bundle.threadId)).toEqual(["thread-kept"]);
+  expect(serverText(made)).not.toContain(TEXT);
+  expect(serverText(made)).not.toContain("Bob's text");
+  expect(serverFolders(made).filter((folder) => basename(folder.path) === THREAD)).toEqual([]);
+  maple.connect();
+  await maple.work();
+  birch.connect();
+  await birch.work();
+  expect(maple.files()).toEqual(["kept.txt"]);
+  expect(birch.files()).toEqual([]);
+});
+
+it("work held for a sleep not yet accepted goes with its conversation too", async () => {
+  const made = world();
+  const maple = desk(made, ADA, "ada-1", "Maple");
+  maple.connect();
+  void maple.write(maple.path("notes.txt"), TEXT);
+  void maple.write(maple.path("kept.txt"), "kept\n", { botId: BOT, threadId: "thread-kept" });
+  // The power record cannot be written: the jobs wait for this computer's replay.
+  const record = join(made.home, "devices.json.power");
+  mkdirSync(record);
+  expect(maple.sleep(1).sleepSequence).toBe(0);
+  rmdirSync(record);
+  made.bridges.forgetThread(THREAD);
+  expect(maple.connect(1).sleepSequence).toBe(1);
+  expect(serverText(made)).not.toContain(TEXT);
+  await maple.work();
+  expect(maple.files()).toEqual(["kept.txt"]);
+});
+
+it("a conversation deleted during its return stops the return and leaves nothing", async () => {
+  const made = world();
+  const maple = desk(made, ADA, "ada-1", "Maple");
+  maple.connect();
+  void maple.write(maple.path("one.txt"), "1\n");
+  void maple.write(maple.path("two.txt"), "2\n");
+  maple.sleep(1);
+  maple.connect();
+  let first = true;
+  await maple.work((operation) => {
+    if (!first || operation.action !== "write_file") return;
+    first = false;
+    // The person deletes the conversation while the first file is being written.
+    made.gone.add(THREAD);
+    made.bridges.forgetThread(THREAD);
+  });
+  expect(maple.files()).toEqual(["one.txt"]);
+  expect(made.said).toEqual([]);
+  expect(existsSync(made.root) ? serverText(made) : "").toBe("");
+  expect(bundlesOnServer(made)).toEqual([]);
+});
+
+it("a bundle is kept under its conversation's folder, and one moved under another conversation is not returned", async () => {
+  const made = world();
+  const maple = desk(made, ADA, "ada-1", "Maple");
+  maple.connect();
+  void maple.write(maple.path("notes.txt"), TEXT);
+  maple.sleep(1);
+  const [bundle] = bundlesOnServer(made);
+  expect(bundle!.directory.split("/").slice(-4)).toEqual([basename(personHandoffRoot(made.root, ADA)), THREAD, maple.tag, basename(bundle!.directory)]);
+  // The folder says the conversation: its key, its deletion and a backup go by it.
+  const elsewhere = join(personHandoffRoot(made.root, ADA), "thread-other", maple.tag, basename(bundle!.directory));
+  mkdirSync(dirname(elsewhere), { recursive: true });
+  cpSync(bundle!.directory, elsewhere, { recursive: true });
+  rmSync(bundle!.directory, { recursive: true });
+  maple.connect();
+  expect(await maple.work()).toEqual([]);
+  expect(maple.files()).toEqual([]);
+  expect(made.said).toEqual([]);
+});
+
+it("a full return leaves no folder named after the conversation or the computer", async () => {
+  const made = world();
+  const maple = desk(made, ADA, "ada-1", "Maple");
+  maple.connect();
+  void maple.write(maple.path("notes.txt"), TEXT);
+  maple.sleep(1);
+  maple.connect();
+  await maple.work();
+  expect(maple.text("notes.txt")).toBe(TEXT);
+  expect(serverFolders(made).map((folder) => folder.path)).toEqual([made.root, personHandoffRoot(made.root, ADA)]);
 });

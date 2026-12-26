@@ -3,7 +3,9 @@
 // its first dot, whatever the case, as the device. One list for the app
 // (a download's name, src/lib/message-file.ts) and for the server (a file
 // returned to a Windows computer, server/desktop/lid-return.ts).
-const RESERVED = /^(?:CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$/;
+// The console's own two names, and the ports numbered with a superscript
+// digit (¹ ² ³), are devices too.
+const RESERVED = /^(?:CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|COM[1-9¹²³]|LPT[1-9¹²³])$/;
 
 /** Whether Windows would read this file name as one of its devices. */
 export function isWindowsReservedName(name: string): boolean {

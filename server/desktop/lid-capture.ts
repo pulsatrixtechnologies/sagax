@@ -2,16 +2,26 @@
 // desktop jobs still open for each conversation, so a sleeping disk is not
 // read: every open write_file becomes one file of a bundle, with the full
 // path its bot named. The bundle belongs to the person and the computer the
-// work came from: it sits in that person's own folder, under that computer,
-// and names both. Returning it is lid-return.ts.
+// work came from: it sits in that person's own folder, under its conversation,
+// then that computer, and names all three. Returning it is lid-return.ts.
+//
+//   <root>/p-<person tag>/<conversation>/<computer>/<turn>/
 //
 // Only a write's own bytes and path are kept. No command, no other argument
 // of a job: the queue snapshot names each write's id and kind, nothing else.
+//
+// A bundle is kept as its conversation is (docs/content-encryption.md, the
+// pattern of server/turns/held-steers.ts): its files are written, then noted
+// for the at-rest sealer under the conversation's key, and read back through
+// the at-rest reader (LidAtRest, given by the server). The conversation's
+// folder is what a workspace backup leaves out for a confidential one
+// (server/workspace-backup.ts) and what the conversation's deletion removes
+// (removeThreadBundles).
 import { createHash } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { writeLidHandoff, type LidFileReturn, type WorkspaceFile } from "../lid-handoff.ts";
+import { isLidId, writeLidHandoff, type LidAtRest, type LidFileReturn, type WorkspaceFile } from "../lid-handoff.ts";
 import type { DesktopBridgeOperation } from "./desktop-bridge-operation.ts";
 
 /** Sleeps held at once, across everyone: the oldest goes first. */
@@ -65,6 +75,54 @@ export class HeldSleepWork {
   forgetPerson(person: string): void {
     for (const [key, entry] of this.held) if (entry.person === person) this.held.delete(key);
   }
+
+  /** A conversation is deleted: its open work is no longer anyone's to return. */
+  forgetThread(threadId: string): void {
+    for (const [key, entry] of this.held) {
+      const jobs = entry.jobs.filter((job) => job.threadId !== threadId);
+      if (jobs.length === 0) this.held.delete(key);
+      else if (jobs.length !== entry.jobs.length) this.held.set(key, { ...entry, jobs });
+    }
+  }
+}
+
+/** Every file kept under one conversation's folders, whoever the person. */
+function filesUnder(dir: string): string[] {
+  try {
+    return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => (entry.isDirectory() ? filesUnder(join(dir, entry.name)) : entry.isFile() ? [join(dir, entry.name)] : []));
+  } catch {
+    return [];
+  }
+}
+
+/** The conversation folders under a handoff root: [folder, conversation]. */
+function threadFolders(handoffRoot: string): Array<[string, string]> {
+  const out: Array<[string, string]> = [];
+  for (const person of names(handoffRoot)) {
+    if (!person.startsWith("p-")) continue;
+    for (const thread of names(join(handoffRoot, person))) if (isLidId(thread)) out.push([join(handoffRoot, person, thread), thread]);
+  }
+  return out;
+}
+
+function names(dir: string): string[] {
+  try {
+    return readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name);
+  } catch {
+    return [];
+  }
+}
+
+/** The files the at-rest sealer looks after, each with the conversation whose key it takes. */
+export function lidHandoffFiles(handoffRoot: string): Array<{ path: string; threadId: string }> {
+  return threadFolders(handoffRoot).flatMap(([folder, threadId]) => filesUnder(folder).map((path) => ({ path, threadId })));
+}
+
+/** A conversation is deleted: what a sleep left for it goes now, for every
+ * person who had work open in it. */
+export function removeThreadBundles(handoffRoot: string, threadId: string): void {
+  if (!isLidId(threadId)) return;
+  for (const [folder, thread] of threadFolders(handoffRoot)) if (thread === threadId) rmSync(folder, { recursive: true, force: true });
 }
 
 type HeldTurn = { threadId: string; botId: string; jobs: SleepJob[] };
@@ -79,6 +137,8 @@ export function captureSleepWork(input: {
   sequence: number;
   jobs: readonly SleepJob[];
   now?: () => Date;
+  /** The server's note for a file just written: sealed under its conversation's key. */
+  atRest?: Pick<LidAtRest, "note">;
 }): void {
   if (!input.person) return;
   const turns = new Map<string, HeldTurn>();
@@ -90,18 +150,20 @@ export function captureSleepWork(input: {
     turn.jobs.push(job);
     turns.set(key, turn);
   }
-  const root = personHandoffRoot(input.handoffRoot, input.person);
   const now = input.now ?? (() => new Date());
   for (const [key, turn] of turns) {
     const { files, returns } = heldWrites(turn.jobs);
-    if (files.length === 0) continue;
+    if (files.length === 0 || !isLidId(turn.threadId) || !isLidId(input.computerId)) continue;
+    // The person's folder, then the conversation's: what its deletion, its
+    // key and a backup go by.
+    const root = join(personHandoffRoot(input.handoffRoot, input.person), turn.threadId);
     // One folder per conversation and sleep, and never one that is there: a
     // later sleep, or a sequence that starts over, lands beside it.
     const base = `${digest(key).slice(0, 24)}-${input.sequence}`;
     let turnId = base;
     for (let copy = 2; existsSync(join(root, input.computerId, turnId)); copy += 1) turnId = `${base}.${copy}`;
     try {
-      writeLidHandoff({
+      const written = writeLidHandoff({
         handoffRoot: root,
         computerId: input.computerId,
         work: {
@@ -117,6 +179,8 @@ export function captureSleepWork(input: {
         sequence: input.sequence,
         returns,
       });
+      // Conversation content: sealed under its key once idle, as its messages are.
+      for (const path of filesUnder(written.directory)) input.atRest?.note(path, turn.threadId);
     } catch {
       // One conversation that cannot be written never stops the others.
     }

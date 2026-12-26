@@ -1,8 +1,9 @@
 // A computer reconnected: the bundles its sleep left (lid-capture.ts) go
 // back, each file to the full path its bot named [D-20261219-018].
 //
-// - Only the bundles of this person AND this computer: the folder is theirs,
-//   and the record inside must name both.
+// - Only the bundles of this person AND this computer: the folders are
+//   theirs, under the bundle's conversation, and the record inside must name
+//   all three.
 // - Every write goes through the bridge's ordinary request route, with the
 //   bundle's bot and conversation as context, so the person's access setting
 //   for that computer applies (Never allow refuses, Ask every time raises one
@@ -14,21 +15,26 @@
 //   cut after the write (a second sleep, a lost answer) finds its own copy
 //   by that note and adds no other. The same holds for the bot's first write
 //   when the computer had already taken it before it slept.
-// - A file the computer refuses is said and not sent again; the files after
-//   it still go. An unreachable computer leaves the bundle for next time.
-// - What came back, under which name, is said once in the conversation.
+// - Before each write, the organization's and the person's Refuse and Ask
+//   first rules are read for that very path, the name beside a taken one
+//   included, as for a write of an awake computer (docs/plans/lid-close.md).
+//   Refuse writes nothing and says so. Ask first raises the card and waits.
+// - A file the computer refuses, or a rule keeps off it, is said once and
+//   stays on the server; it is not sent again at each connection. The files
+//   after it still go. An unreachable computer leaves the bundle for next time.
+// - What came back, under which name, is said once in the conversation, and
+//   a file that is back does not stay on the server.
 import { createHash } from "node:crypto";
-import { readFileSync, readdirSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync, readdirSync, rmSync, rmdirSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
 
 import { isWindowsReservedName } from "../../shared/windows-reserved-name.ts";
 import { writeFileAtomic } from "../atomic.ts";
-import { readLidHandoff, type LidFileReturn } from "../lid-handoff.ts";
+import { LID_BUNDLE_FILE, isLidId, keepLidFiles, readLidHandoff, type LidAtRest, type LidFileReturn } from "../lid-handoff.ts";
 import type { DesktopBridgeOperation } from "./desktop-bridge-operation.ts";
 import { desktopToolResult, pullDesktopFile } from "./desktop-tool-result.ts";
 import { personHandoffRoot } from "./lid-capture.ts";
 
-const ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,80}$/;
 const JOURNAL_FILE = "return.json";
 /** How many names are tried beside a taken one. */
 const SIBLINGS = 999;
@@ -42,11 +48,22 @@ export type LidReturnReport = {
   returned: string[];
   /** A name that was taken: the file that was there, and where the returned one is. */
   keptBoth: Array<{ existing: string; returned: string }>;
-  /** Files the computer did not take, with its reason. */
+  /** Files the computer did not take, with its reason: kept on the server. */
   refused: Array<{ path: string; reason: string }>;
+  /** Files a rule keeps on the server: it refuses the write, or (`asked`)
+   * the person answered no to its card. */
+  ruled?: Array<{ path: string; id: string; rule: string; org?: true; own?: true; asked?: true }>;
   /** Files that wait on the server because the person answered no to the card. */
   denied?: number;
 };
+
+/** A rule that holds a write: Refuse, or Ask first. `words`: the rule as
+ * its author wrote it. `org`: the organization's. `own`: the person's rule
+ * on the tool itself, not one in words. */
+export type LidRule = { id: string; behavior: "deny" | "ask"; words: string; org?: true; own?: true };
+
+/** One write a return is about to make, as a rule reads it. */
+export type LidWrite = { person: string; botId: string; threadId: string; path: string; content: string; encoding?: "base64" };
 
 /** The conversation side of a return, given by the server (lid-return-host.ts). */
 export type LidReturnHost = {
@@ -54,6 +71,16 @@ export type LidReturnHost = {
   threadOpen(input: { person: string; botId: string; threadId: string }): boolean;
   /** One line in the conversation. */
   announce(input: { person: string; botId: string; threadId: string; report: LidReturnReport }): void;
+  /** The Refuse or Ask first rule, of the organization or of the person,
+   * that covers this write of this bot on this person's computer: read as
+   * for a write of an awake computer. Null: none. */
+  rule?(input: LidWrite): LidRule | null;
+  /** The Ask first card, in the conversation: the person's answer. */
+  ask?(input: LidWrite & { computer: string; rule: LidRule }): Promise<"allow" | "deny" | "timeout">;
+  /** How the server keeps conversation content at rest: a bundle's files and
+   * the return's notes are noted for sealing under the conversation's key,
+   * and read back through its reader. Absent: read as they are. */
+  atRest?: LidAtRest;
 };
 
 type Context = { botId: string; threadId: string; answers: Map<string, Promise<boolean>> };
@@ -72,7 +99,9 @@ export type LidReturnInput = {
   host?: LidReturnHost;
 };
 
-type FileState = { intended?: string; n?: number; at?: string; refused?: string; told?: true };
+/** The rule that keeps a file on the server, and the path it judged. */
+type HeldBy = LidRule & { path: string };
+type FileState = { intended?: string; n?: number; at?: string; refused?: string; rule?: HeldBy; told?: true };
 type Journal = { files: Record<string, FileState>; denied?: true; deniedTold?: true };
 
 /** The computer could not be reached, or the person's setting refused it. */
@@ -83,6 +112,9 @@ class Unreachable extends Error {
     this.code = (cause as { code?: unknown } | null)?.code;
   }
 }
+
+/** An Ask first card nobody answered: what is left waits for the next connection. */
+class Unanswered extends Error {}
 
 /** Return this person's bundles for this computer. One bundle that fails
  * never stops the next. */
@@ -100,22 +132,39 @@ export async function returnSleepWork(input: LidReturnInput): Promise<void> {
 export function bundlesOf(handoffRoot: string, person: string, computerId?: string): string[] {
   const root = personHandoffRoot(handoffRoot, person);
   const out: string[] = [];
-  for (const computer of computerId === undefined ? idDirs(root) : ID.test(computerId) ? [computerId] : []) {
-    for (const turn of idDirs(join(root, computer))) out.push(join(root, computer, turn));
+  if (computerId !== undefined && !isLidId(computerId)) return out;
+  for (const thread of idDirs(root)) {
+    for (const computer of computerId === undefined ? idDirs(join(root, thread)) : [computerId]) {
+      for (const turn of idDirs(join(root, thread, computer))) out.push(join(root, thread, computer, turn));
+    }
   }
   return out.sort();
 }
 
 /** The computers one person has bundles for. */
 export function computersWithBundles(handoffRoot: string, person: string): string[] {
-  return idDirs(personHandoffRoot(handoffRoot, person));
+  const root = personHandoffRoot(handoffRoot, person);
+  return [...new Set(idDirs(root).flatMap((thread) => idDirs(join(root, thread))))];
 }
 
 /** Everything kept for one person, or for one of their computers. */
 export function removeBundles(handoffRoot: string, person: string, computerId?: string): void {
   const root = personHandoffRoot(handoffRoot, person);
-  if (computerId !== undefined && !ID.test(computerId)) return;
-  rmSync(computerId === undefined ? root : join(root, computerId), { recursive: true, force: true });
+  if (computerId === undefined) { rmSync(root, { recursive: true, force: true }); return; }
+  if (!isLidId(computerId)) return;
+  for (const thread of idDirs(root)) {
+    rmSync(join(root, thread, computerId), { recursive: true, force: true });
+    try { rmdirSync(join(root, thread)); } catch { /* another computer's bundles are there */ }
+  }
+}
+
+/** One bundle, and the computer's and the conversation's folders when it was
+ * their last: no folder named after a conversation outlives its bundles. */
+function removeBundle(directory: string): void {
+  rmSync(directory, { recursive: true, force: true });
+  for (const parent of [dirname(directory), dirname(dirname(directory))]) {
+    try { rmdirSync(parent); } catch { return; }
+  }
 }
 
 /** A person connected: their bundles whose conversation is gone, or no
@@ -123,10 +172,8 @@ export function removeBundles(handoffRoot: string, person: string, computerId?: 
 export function removeClosedBundles(handoffRoot: string, person: string, host: LidReturnHost): void {
   for (const directory of bundlesOf(handoffRoot, person)) {
     try {
-      const bundle = readLidHandoff(directory)?.bundle;
-      if (bundle?.person === person && bundle.botId && !host.threadOpen({ person, botId: bundle.botId, threadId: bundle.threadId })) {
-        rmSync(directory, { recursive: true, force: true });
-      }
+      const bundle = readLidHandoff(directory, host.atRest?.read)?.bundle;
+      if (bundle?.person === person && bundle.botId && !host.threadOpen({ person, botId: bundle.botId, threadId: bundle.threadId })) removeBundle(directory);
     } catch {
       // An unreadable folder is not a bundle of this person's to judge.
     }
@@ -135,57 +182,97 @@ export function removeClosedBundles(handoffRoot: string, person: string, host: L
 
 function idDirs(dir: string): string[] {
   try {
-    return readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory() && ID.test(entry.name)).map((entry) => entry.name);
+    return readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory() && isLidId(entry.name)).map((entry) => entry.name);
   } catch {
     return [];
   }
 }
 
 async function returnBundle(directory: string, input: LidReturnInput): Promise<void> {
-  const read = readLidHandoff(directory);
+  const atRest = input.host?.atRest;
+  const read = readLidHandoff(directory, atRest?.read);
   if (!read) return;
   const { bundle } = read;
-  // The folder is this person's and this computer's; the record must say so too.
-  if (bundle.person !== input.person || bundle.computerId !== input.computerId || !bundle.botId || !bundle.returns) return;
+  // The folders are this person's, this conversation's and this computer's; the record must say so too.
+  if (bundle.person !== input.person || bundle.computerId !== input.computerId || bundle.threadId !== basename(dirname(dirname(directory))) || !bundle.botId || !bundle.returns) return;
   const where = { person: input.person, botId: bundle.botId, threadId: bundle.threadId };
-  const journal = loadJournal(directory);
+  const journal = loadJournal(directory, atRest);
   // Their no to the card stands until they change the computer's setting.
   if (journal.denied && input.access() === "ask") return;
   const context: Context = { botId: bundle.botId, threadId: bundle.threadId, answers: new Map() };
   const send = (operation: DesktopBridgeOperation) => input.send(operation, context).catch((error: unknown) => { throw new Unreachable(error); });
   const texts = new Map(read.workspace.map((file) => [file.path, file.text]));
+  const save = () => saveJournal(directory, journal, bundle.threadId, atRest);
   const note = (file: LidFileReturn, state: FileState) => {
     journal.files[file.path] = { ...journal.files[file.path], ...state };
-    saveJournal(directory, journal);
+    save();
   };
+  /** The rule that holds this write at this path, or null: it may go. */
+  const review = async (file: LidFileReturn, path: string, content: string): Promise<HeldBy | null> => {
+    const write: LidWrite = { ...where, path, content, ...(file.encoding ? { encoding: file.encoding } : {}) };
+    const rule = input.host?.rule?.(write) ?? null;
+    if (!rule) return null;
+    if (rule.behavior === "deny") return { ...rule, path };
+    // Their no to this rule's card for this very path is not asked again at each connection.
+    const before = journal.files[file.path]?.rule;
+    if (before?.behavior === "ask" && before.id === rule.id && before.path === path) return before;
+    // No card for a write the computer's own setting will not take.
+    const answer = input.host?.ask && input.access() !== "never" ? await input.host.ask({ ...write, computer: input.computer, rule }) : "timeout";
+    if (answer === "allow") return null;
+    if (answer === "deny") return { ...rule, path };
+    throw new Unanswered();
+  };
+  /** Still there, and still this person's to read. */
+  const open = () => !input.host || input.host.threadOpen(where);
+  let closed = false;
   try {
     for (const file of bundle.returns) {
       const state = journal.files[file.path] ?? {};
       if (state.at !== undefined || state.refused !== undefined) continue;
-      const outcome = await returnFile({ send, platform: input.platform, note: (next) => note(file, next) }, file, texts.get(file.path) ?? "", state);
-      note(file, outcome);
-      if (journal.denied) { delete journal.denied; delete journal.deniedTold; saveJournal(directory, journal); }
+      // The conversation was deleted meanwhile: nothing more is written, said or kept.
+      if (!open()) { closed = true; break; }
+      const text = texts.get(file.path) ?? "";
+      const outcome = await returnFile({ send, platform: input.platform, note: (next) => note(file, next), review: (path) => review(file, path, text) }, file, text, state);
+      journal.files[file.path] = settled(journal.files[file.path] ?? {}, outcome);
+      // A write that went through is their yes: an earlier no to the computer's card is over.
+      if (!("rule" in outcome)) { delete journal.denied; delete journal.deniedTold; }
+      save();
     }
   } catch (error) {
-    if (!(error instanceof Unreachable) || error.code !== "access_denied") throw error;
-    journal.denied = true;
-    saveJournal(directory, journal);
+    if (error instanceof Unreachable && error.code === "access_denied") { journal.denied = true; save(); }
+    else if (!(error instanceof Unanswered)) throw error;
   } finally {
-    tell(directory, journal, bundle.returns, input, where);
+    if (!closed && open()) tell(journal, bundle.returns, input, where, save);
   }
-  if (bundle.returns.every((file) => journal.files[file.path]?.at !== undefined || journal.files[file.path]?.refused !== undefined)) {
-    rmSync(directory, { recursive: true, force: true });
-  }
+  const left = bundle.returns.filter((file) => journal.files[file.path]?.at === undefined);
+  if (closed || left.length === 0) { removeBundle(directory); return; }
+  if (left.length === bundle.returns.length) return;
+  // What is back on the computer does not stay on the server because another file waits.
+  keepLidFiles(directory, bundle, new Set(left.map((file) => file.path)));
+  atRest?.note(join(directory, LID_BUNDLE_FILE), bundle.threadId);
+  for (const file of bundle.returns) if (!left.includes(file)) delete journal.files[file.path];
+  save();
+}
+
+/** A file's notes after one try. A rule that still holds it on the same path
+ * was already said; anything else is news. */
+function settled(before: FileState, outcome: { at: string } | { refused: string } | { rule: HeldBy }): FileState {
+  const { rule: held, told, ...rest } = before;
+  if (!("rule" in outcome)) return { ...rest, ...outcome };
+  const same = held !== undefined && held.id === outcome.rule.id && held.behavior === outcome.rule.behavior && held.path === outcome.rule.path;
+  return { ...rest, rule: outcome.rule, ...(same && told ? { told } : {}) };
 }
 
 type FileRun = {
   send: (operation: DesktopBridgeOperation) => Promise<unknown>;
   platform: string;
   note: (state: FileState) => void;
+  /** The rule that holds a write at this path, or null. */
+  review: (path: string) => Promise<HeldBy | null>;
 };
 
 /** One file: created at its own path, or beside it when that name is taken. */
-async function returnFile(run: FileRun, file: LidFileReturn, text: string, state: FileState): Promise<{ at: string } | { refused: string }> {
+async function returnFile(run: FileRun, file: LidFileReturn, text: string, state: FileState): Promise<{ at: string } | { refused: string } | { rule: HeldBy }> {
   const refusal = destinationRefusal(file.to, run.platform);
   if (refusal) return { refused: refusal };
   const bytes = Buffer.from(text, file.encoding === "base64" ? "base64" : "utf8");
@@ -195,6 +282,9 @@ async function returnFile(run: FileRun, file: LidFileReturn, text: string, state
   // name before it was cut, or the computer had taken the bot's own write.
   let own = state.intended !== undefined || file.sent === true;
   for (;;) {
+    // The rules judge the path about to be written, the name beside a taken one too.
+    const held = await run.review(candidate);
+    if (held) return { rule: held };
     run.note({ intended: candidate, n });
     const result = desktopToolResult(await run.send({ action: "write_file", path: candidate, content: text, encoding: file.encoding ?? "utf8", exclusive: true }));
     if (!result.isError) return (await sameOnComputer(run.send, candidate, bytes)) ? { at: candidate } : { refused: MISMATCH };
@@ -236,7 +326,7 @@ function sibling(to: string, n: number): string {
 }
 
 /** Say once what this run changed: what landed, what was refused, what waits. */
-function tell(directory: string, journal: Journal, returns: readonly LidFileReturn[], input: LidReturnInput, where: { person: string; botId: string; threadId: string }): void {
+function tell(journal: Journal, returns: readonly LidFileReturn[], input: LidReturnInput, where: { person: string; botId: string; threadId: string }, save: () => void): void {
   const report: LidReturnReport = { computer: input.computer, returned: [], keptBoth: [], refused: [] };
   const fresh: FileState[] = [];
   for (const file of returns) {
@@ -245,16 +335,18 @@ function tell(directory: string, journal: Journal, returns: readonly LidFileRetu
     if (state.at === file.to) report.returned.push(file.to);
     else if (state.at !== undefined) report.keptBoth.push({ existing: file.to, returned: state.at });
     else if (state.refused !== undefined) report.refused.push({ path: file.to, reason: state.refused });
+    else if (state.rule !== undefined) (report.ruled ??= []).push({ path: state.rule.path, id: state.rule.id, rule: state.rule.words, ...(state.rule.org ? { org: true as const } : {}), ...(state.rule.own ? { own: true as const } : {}), ...(state.rule.behavior === "ask" ? { asked: true as const } : {}) });
     else continue;
     fresh.push(state);
   }
   const denied = journal.denied === true && !journal.deniedTold;
-  if (denied) report.denied = returns.filter((file) => journal.files[file.path]?.at === undefined && journal.files[file.path]?.refused === undefined).length;
+  const waits = (state: FileState | undefined) => state?.at === undefined && state?.refused === undefined && state?.rule === undefined;
+  if (denied) report.denied = returns.filter((file) => waits(journal.files[file.path])).length;
   if (fresh.length === 0 && !denied) return;
   try { input.host?.announce({ ...where, report }); } catch { /* the files are back either way */ }
   for (const state of fresh) state.told = true;
   if (denied) journal.deniedTold = true;
-  try { saveJournal(directory, journal); } catch { /* the bundle is gone, or goes next */ }
+  try { save(); } catch { /* the bundle is gone, or goes next */ }
 }
 
 // oxlint-disable-next-line no-control-regex
@@ -262,9 +354,10 @@ const plain = (value: string) => value.replace(/[\u0000-\u001f\u007f]+/g, " ").t
 
 const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
 
-function loadJournal(directory: string): Journal {
+function loadJournal(directory: string, atRest: LidAtRest | undefined): Journal {
   try {
-    const raw = JSON.parse(readFileSync(join(directory, JOURNAL_FILE), "utf8")) as Partial<Journal> | null;
+    const file = join(directory, JOURNAL_FILE);
+    const raw = JSON.parse(atRest ? atRest.read(file) : readFileSync(file, "utf8")) as Partial<Journal> | null;
     const files: Record<string, FileState> = {};
     for (const [path, value] of Object.entries(raw?.files && typeof raw.files === "object" ? raw.files : {})) {
       const state = value as FileState | null;
@@ -274,6 +367,7 @@ function loadJournal(directory: string): Journal {
         ...(typeof state.n === "number" && Number.isSafeInteger(state.n) && state.n >= 1 ? { n: state.n } : {}),
         ...(typeof state.at === "string" ? { at: state.at } : {}),
         ...(typeof state.refused === "string" ? { refused: state.refused } : {}),
+        ...(heldBy(state.rule) ? { rule: heldBy(state.rule)! } : {}),
         ...(state.told === true ? { told: true as const } : {}),
       };
     }
@@ -283,6 +377,18 @@ function loadJournal(directory: string): Journal {
   }
 }
 
-function saveJournal(directory: string, journal: Journal): void {
-  writeFileAtomic(join(directory, JOURNAL_FILE), `${JSON.stringify(journal)}\n`, { mode: 0o600 });
+/** A stored rule, read back whole or not at all. */
+function heldBy(value: unknown): HeldBy | null {
+  const rule = value as Partial<HeldBy> | null;
+  if (!rule || typeof rule !== "object" || typeof rule.id !== "string" || typeof rule.words !== "string" || typeof rule.path !== "string") return null;
+  if (rule.behavior !== "deny" && rule.behavior !== "ask") return null;
+  return { id: rule.id, behavior: rule.behavior, words: rule.words, path: rule.path, ...(rule.org === true ? { org: true as const } : {}), ...(rule.own === true ? { own: true as const } : {}) };
+}
+
+/** The notes name paths of the person's computer: conversation content,
+ * sealed under its key once written, like the bundle itself. */
+function saveJournal(directory: string, journal: Journal, threadId: string, atRest: LidAtRest | undefined): void {
+  const file = join(directory, JOURNAL_FILE);
+  writeFileAtomic(file, `${JSON.stringify(journal)}\n`, { mode: 0o600 });
+  atRest?.note(file, threadId);
 }

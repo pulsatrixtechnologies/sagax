@@ -3,11 +3,12 @@
 // applies), never over a file that is there, once, and said in the
 // conversation. Every computer answers with the desktop app's own file code
 // (server/testing/lid-handoff-desk.ts).
-import { existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readFileSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 
-import { ADA, BOT, Desk, THREAD, bundlesOnServer, lidWorld, type LidWorld } from "../testing/lid-handoff-desk.ts";
+import { readLidHandoff } from "../lid-handoff.ts";
+import { ADA, BOT, Desk, THREAD, bundlesOnServer, lidWorld, serverText, type LidWorld } from "../testing/lid-handoff-desk.ts";
 
 const TEXT = "Week of the maple desk\n";
 const cleanup: Array<() => void> = [];
@@ -203,21 +204,45 @@ it("bytes sent in base64 and text holding a null byte come back exact", async ()
   expect(maple.text("odd.txt")).toBe("a\0b\n");
 });
 
-it("a file the computer refuses is said and skipped, and the next ones still arrive", async () => {
+it("a file the computer refuses is said once and stays on the server, and the next ones still arrive", async () => {
   const made = world();
-  const big = "x".repeat(1_200_000);
-  const maple = asleep(made, { "big.txt": big, "small.txt": "small\n" });
+  const big = `kept-on-the-server ${"x".repeat(1_200_000)}`;
+  const maple = asleep(made, { "big.txt": big, "small.txt": "small, back on the computer\n" });
   maple.connect();
   await maple.work();
   expect(maple.files()).toEqual(["small.txt"]);
   expect(made.said).toHaveLength(1);
   expect(made.said[0]!.report.returned).toEqual([maple.path("small.txt")]);
   expect(made.said[0]!.report.refused).toEqual([{ path: maple.path("big.txt"), reason: expect.stringMatching(/1 MiB/) }]);
-  // A refusal is not sent again at every connection.
-  expect(bundlesOnServer(made)).toEqual([]);
+  // The refused file is kept: its text and its place are still on the server, whole.
+  const [bundle] = bundlesOnServer(made);
+  expect(bundle).toBeDefined();
+  const kept = readLidHandoff(bundle!.directory)!;
+  expect(kept.bundle.returns).toEqual([{ path: "f1", to: maple.path("big.txt") }]);
+  expect(kept.workspace).toEqual([{ path: "f1", text: big }]);
+  // The file that is back does not stay on the server with it.
+  expect(serverText(made)).not.toContain("small, back on the computer");
+  expect(serverText(made)).not.toContain(maple.path("small.txt"));
+  // A refusal is not sent or said again at every connection, and the file is still kept.
   maple.connect();
   expect(await maple.work()).toEqual([]);
   expect(made.said).toHaveLength(1);
+  expect(readLidHandoff(bundle!.directory)!.workspace).toEqual([{ path: "f1", text: big }]);
+});
+
+it("a folder the computer cannot write in: the file stays on the server", async () => {
+  const made = world();
+  const maple = asleep(made, { "locked/plan.txt": "the plan, kept\n" });
+  if (process.platform === "win32" || process.getuid?.() === 0) return; // no read-only folder to make there
+  mkdirSync(maple.path("locked"));
+  chmodSync(maple.path("locked"), 0o555);
+  cleanup.push(() => chmodSync(maple.path("locked"), 0o755));
+  maple.connect();
+  await maple.work();
+  expect(maple.files()).toEqual([]);
+  expect(made.said.map((line) => line.report.refused)).toEqual([[{ path: maple.path("locked/plan.txt"), reason: expect.stringMatching(/EACCES|EPERM/) }]]);
+  expect(bundlesOnServer(made)).toHaveLength(1);
+  expect(serverText(made)).toContain("the plan, kept");
 });
 
 it("a refusal is remembered when the return is cut and resumes", async () => {
@@ -373,7 +398,24 @@ it("on Windows a reserved device name is refused before anything is sent, and sa
   expect(await pc.work()).toEqual([]);
   expect(made.said).toHaveLength(1);
   expect(made.said[0]!.report.refused).toEqual(names.map((name) => ({ path: `C:\\work\\${name}`, reason: expect.stringMatching(/reserved/i) })));
-  expect(bundlesOnServer(made)).toEqual([]);
+  // Refused, so kept on the server, and not said again.
+  expect(bundlesOnServer(made)).toHaveLength(1);
+  pc.connect();
+  expect(await pc.work()).toEqual([]);
+  expect(made.said).toHaveLength(1);
+});
+
+it("on Windows a reserved name is refused wherever it sits in the path, the console's names and the superscript ports included", async () => {
+  const made = world();
+  const pc = desk(made, "Tower", "win32");
+  const paths = ["C:\\work\\AUX\\inner.txt", "C:/work/nul/deep/inner.txt", "C:\\work\\CONIN$", "C:\\work\\conout$.log", "C:\\work\\COM\u00b9", "C:\\work\\lpt\u00b2.txt", "C:\\work\\COM\u00b3\\x.txt"];
+  pc.connect();
+  for (const path of paths) void pc.write(path, "lost\n");
+  pc.sleep(1);
+  pc.connect();
+  expect(await pc.work()).toEqual([]);
+  expect(made.said[0]!.report.refused).toEqual(paths.map((path) => ({ path, reason: expect.stringMatching(/reserved/i) })));
+  expect(made.said[0]!.report.refused.map((entry) => entry.reason.split('"')[1])).toEqual(["AUX", "nul", "CONIN$", "conout$.log", "COM\u00b9", "lpt\u00b2.txt", "COM\u00b3"]);
 });
 
 it("the same names are ordinary files on a Mac", async () => {
@@ -415,4 +457,58 @@ it("two open writes to one path return the last one, once", async () => {
   await maple.work();
   expect(maple.files()).toEqual(["draft.md"]);
   expect(maple.text("draft.md")).toBe("second draft\n");
+});
+
+it("a file of the same length at the noted name is not taken for the returned one", async () => {
+  const made = world();
+  const maple = desk(made);
+  maple.connect();
+  void maple.write(maple.path("plan.txt"), "bot's plan\n");
+  // The computer took the write, then slept before it ran it.
+  expect((await maple.take())!.operation.path).toBe(maple.path("plan.txt"));
+  maple.sleep(1);
+  // The person made a file there meanwhile: the same size, other words.
+  writeFileSync(maple.path("plan.txt"), "her own 12\n");
+  expect(Buffer.byteLength("her own 12\n")).toBe(Buffer.byteLength("bot's plan\n"));
+  maple.connect();
+  await maple.work();
+  expect(maple.text("plan.txt")).toBe("her own 12\n");
+  expect(maple.text("plan-2.txt")).toBe("bot's plan\n");
+  expect(made.said.map((line) => line.report.keptBoth)).toEqual([[{ existing: maple.path("plan.txt"), returned: maple.path("plan-2.txt") }]]);
+});
+
+it("a yes after a no ends the no, also when the return is cut part of the way", async () => {
+  const made = world();
+  const maple = asleep(made, { "one.txt": "1\n", "two.txt": "2\n" });
+  made.bridges.setAccess(ADA, "Maple", "ask");
+  made.state.answer = false;
+  maple.connect();
+  expect(await maple.work()).toEqual([]);
+  expect(made.asked).toHaveLength(1);
+  // They allow the computer: the first file is written, then the connection is cut.
+  made.bridges.setAccess(ADA, "Maple", "always");
+  maple.connect();
+  await maple.work((operation) => (operation.path === maple.path("two.txt") ? "drop" : undefined));
+  maple.quit();
+  await new Promise((resolve) => setImmediate(resolve));
+  expect(maple.files()).toEqual(["one.txt"]);
+  // Back to Ask every time: the earlier no is over, so what is left asks again.
+  made.bridges.setAccess(ADA, "Maple", "ask");
+  made.state.answer = true;
+  maple.connect();
+  await maple.work();
+  expect(made.asked).toHaveLength(2);
+  expect(maple.files()).toEqual(["one.txt", "two.txt"]);
+});
+
+it("the return's notes are the server account's own file", async () => {
+  const made = world();
+  const maple = asleep(made, { "one.txt": "1\n" });
+  made.bridges.setAccess(ADA, "Maple", "ask");
+  made.state.answer = false;
+  maple.connect();
+  expect(await maple.work()).toEqual([]);
+  const notes = join(bundlesOnServer(made)[0]!.directory, "return.json");
+  expect(existsSync(notes)).toBe(true);
+  if (process.platform !== "win32") expect(statSync(notes).mode & 0o777).toBe(0o600);
 });

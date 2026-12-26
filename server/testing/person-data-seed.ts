@@ -196,7 +196,7 @@ export const PERSON_SEEDS: readonly PersonSeed[] = [
       // A file a bot was writing when that laptop went to sleep (#8850).
       const person = c.person.trim().toLowerCase();
       const asleep = writeLidHandoff({
-        handoffRoot: personHandoffRoot(join(c.dataDir, LID_HANDOFF_DIR_NAME), person), computerId: sha256(c.person).slice(0, 16), now: () => new Date(),
+        handoffRoot: join(personHandoffRoot(join(c.dataDir, LID_HANDOFF_DIR_NAME), person), c.ownedThreadId), computerId: sha256(c.person).slice(0, 16), now: () => new Date(),
         work: { turnId: "seed-1", threadId: c.ownedThreadId, partialResult: "", workspaceFiles: [{ path: "f1", text: "kept while the lid was closed\n" }], jobQueue: [] },
         person, botId: c.ownedBotId, sequence: 1, returns: [{ path: "f1", to: "/Users/person/notes.txt" }],
       });

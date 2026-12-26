@@ -5,9 +5,35 @@
 import type { LidReturnReport } from "./lid-return.ts";
 
 const SHOWN = 10;
+const RULE_WORDS = 120;
+
+type Ruled = NonNullable<LidReturnReport["ruled"]>[number];
+
+/** Why a rule keeps a file on the server: it refuses the write, or the
+ * person answered no to its card. */
+function ruleReason(entry: Pick<Ruled, "rule" | "org" | "asked">, french: boolean): string {
+  const words = clean(entry.rule).slice(0, RULE_WORDS);
+  if (french) {
+    const rule = entry.org ? `la règle de ton organisation « ${words} »` : `ta règle « ${words} »`;
+    return entry.asked ? `tu as répondu non à la carte de ${rule}` : `${rule} le refuse`;
+  }
+  const rule = entry.org ? `your organization's rule "${words}"` : `your rule "${words}"`;
+  return entry.asked ? `you answered no to the card of ${rule}` : `${rule} refuses it`;
+}
+
+/** What the Ask first card says: the write, the computer, and the rule that asks. */
+export function lidReturnAskSummary(input: { path: string; computer: string; rule: string; org?: boolean }, language: string): string {
+  const french = language.toLowerCase().startsWith("fr");
+  const words = clean(input.rule).slice(0, RULE_WORDS);
+  const path = clean(input.path).slice(0, 200);
+  return french
+    ? `Écrire ${path} sur ${clean(input.computer)}, un fichier qui revient après sa mise en veille. ${input.org ? "La règle de ton organisation" : "Ta règle"} « ${words} » demande d'abord.`
+    : `Write ${path} on ${clean(input.computer)}, a file that returns after its sleep. ${input.org ? "Your organization's rule" : "Your rule"} "${words}" asks first.`;
+}
 
 /** One row per kind of news: what is back, what was kept beside a file that
- * was there, what the computer refused, what waits on the person's answer. */
+ * was there, what stays on the server (the computer refused it, or a rule
+ * keeps it there), what waits on the person's answer. */
 export function lidReturnLines(report: LidReturnReport, language: string): Array<{ text: string; ok: boolean }> {
   const french = language.toLowerCase().startsWith("fr");
   const computer = clean(report.computer);
@@ -27,9 +53,13 @@ export function lidReturnLines(report: LidReturnReport, language: string): Array
       : `${clean(pair.existing)} was already there and is untouched, the returned file is ${clean(pair.returned)}`)), "; ");
     lines.push({ ok: true, text: french ? `De retour sur ${computer}, sans rien remplacer : ${pairs}.` : `Back on ${computer}, replacing nothing: ${pairs}.` });
   }
-  if (report.refused.length) {
-    const files = list(report.refused.map((entry) => `${clean(entry.path)} (${clean(entry.reason)})`), "; ");
-    lines.push({ ok: false, text: french ? `Pas revenu sur ${computer} : ${files}.` : `Not returned to ${computer}: ${files}.` });
+  const kept = [
+    ...report.refused.map((entry) => `${clean(entry.path)} (${clean(entry.reason)})`),
+    ...(report.ruled ?? []).map((entry) => `${clean(entry.path)} (${ruleReason(entry, french)})`),
+  ];
+  if (kept.length) {
+    const files = list(kept, "; ");
+    lines.push({ ok: false, text: french ? `Pas revenu sur ${computer}, gardé sur le serveur : ${files}.` : `Not returned to ${computer}, kept on the server: ${files}.` });
   }
   if (report.denied) {
     const n = report.denied;

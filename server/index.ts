@@ -32603,7 +32603,7 @@ const toolResults = new ToolResults({ restore: (owner, id) => coordinator.heldRe
 // the conversation ending is what frees it. Task, room and bot deletion all
 // funnel through the store's own record deletion, so this one listener covers
 // every path; no caller has to remember to clear the cache.
-store.onChange((change) => { if (change.type === "thread.deleted") toolResults.dropThread(change.threadId); });
+store.onChange((change) => { if (change.type === "thread.deleted") { toolResults.dropThread(change.threadId); desktopBridges.forgetThread(change.threadId); /* #8850: what a computer's sleep left for it */ } });
 // check_widget (server/widgets/widget-check.ts): one warm headless browser for every
 // bot, never started while memory is high, the OOM killer's first pick.
 const widgetRenderer = new WidgetRenderer({

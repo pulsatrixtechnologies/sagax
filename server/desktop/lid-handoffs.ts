@@ -3,7 +3,7 @@
 // computer reconnects (lid-return.ts). Kept out of desktop-bridge.ts, which
 // only says when: a sleep disconnect, the accepted edge, a connection, an
 // account deletion.
-import { captureSleepWork, HeldSleepWork, type SleepJob } from "./lid-capture.ts";
+import { captureSleepWork, HeldSleepWork, lidHandoffFiles, removeThreadBundles, type SleepJob } from "./lid-capture.ts";
 import { computersWithBundles, removeBundles, removeClosedBundles, returnSleepWork, type LidReturnHost, type LidReturnInput } from "./lid-return.ts";
 
 /** Sign-in sessions remembered at once, to tell an ended one. */
@@ -28,6 +28,9 @@ export class LidHandoffs {
   constructor(root: string | undefined, host?: LidReturnHost) {
     this.root = root;
     this.host = host;
+    // Before any bundle sealed by an earlier run is opened, and so that the
+    // sealer finds the ones it left plain (the order held-steers keeps).
+    if (root) host?.atRest?.register(root, () => lidHandoffFiles(root));
   }
 
   /** A computer disconnected to sleep: its open writes wait for that edge.
@@ -41,7 +44,7 @@ export class LidHandoffs {
   /** The server accepted that sleep: its jobs, and only its own, are written. */
   capture(person: string, computerId: string, sequence: number): void {
     const jobs = this.held.take(person, computerId, sequence);
-    if (this.root && jobs) captureSleepWork({ handoffRoot: this.root, person, computerId, sequence, jobs });
+    if (this.root && jobs) captureSleepWork({ handoffRoot: this.root, person, computerId, sequence, jobs, atRest: this.host?.atRest });
   }
 
   /** Whether a job's context is a return's own request. */
@@ -82,6 +85,14 @@ export class LidHandoffs {
         this.waiting.delete(key);
         if (next) this.deliver(next);
       });
+  }
+
+  /** A conversation is deleted: what a sleep left for it goes with it, now,
+   * like the rest of what the server kept for it. A return in flight stops
+   * at its next file (lid-return.ts). */
+  forgetThread(threadId: string): void {
+    this.held.forgetThread(threadId);
+    if (this.root) removeThreadBundles(this.root, threadId);
   }
 
   /** Account deletion: this person's bundles and held work. */

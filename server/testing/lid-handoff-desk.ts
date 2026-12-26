@@ -12,7 +12,7 @@ import { join } from "node:path";
 import { bridgeOperationError, executeBridgeOperation } from "../../electron/desktop-bridge.mjs";
 import { DesktopBridges, type DesktopBridgeOperation, type DesktopBridgeRegistration, type DeviceAskContext } from "../desktop/desktop-bridge.ts";
 import { desktopToolOperation } from "../desktop/desktop-bridge-tools.ts";
-import type { LidReturnReport } from "../desktop/lid-return.ts";
+import type { LidReturnHost, LidReturnReport } from "../desktop/lid-return.ts";
 
 export const ADA = "pr_11111111-1111-4111-8111-111111111111";
 export const BOB = "pr_22222222-2222-4222-8222-222222222222";
@@ -23,8 +23,10 @@ export const THREAD = "thread-9";
 export type Said = { person: string; botId: string; threadId: string; report: LidReturnReport };
 export type Asked = { person: string; device: { id: string; name: string }; context: DeviceAskContext };
 
-/** Sessions named "ada…" are Ada's and "bob…" are Bob's, unless a test moves one. */
-export function lidWorld(restart?: { home: string; now: number }) {
+/** Sessions named "ada…" are Ada's and "bob…" are Bob's, unless a test moves one.
+ * `host`: the conversation side of the return, when a test brings the
+ * server's own (createLidReturnHost) in place of the recording one. */
+export function lidWorld(restart?: { home: string; now: number }, host?: LidReturnHost) {
   const home = restart?.home ?? mkdtempSync(join(tmpdir(), "lid-world-"));
   const owners = new Map<string, string | null>();
   const said: Said[] = [];
@@ -37,7 +39,7 @@ export function lidWorld(restart?: { home: string; now: number }) {
   };
   // The seventh argument is the conversation side of the return (#8850).
   const Bridges = DesktopBridges as unknown as new (...args: unknown[]) => DesktopBridges;
-  const bridges = new Bridges(personOf, () => restart?.now ?? 1_000_000, undefined, undefined, join(home, "devices.json"), undefined, {
+  const bridges = new Bridges(personOf, () => restart?.now ?? 1_000_000, undefined, undefined, join(home, "devices.json"), undefined, host ?? {
     threadOpen: (input: { threadId: string }) => !gone.has(input.threadId),
     announce: (input: Said) => { said.push(input); },
   });

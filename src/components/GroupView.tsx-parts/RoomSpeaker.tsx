@@ -31,7 +31,7 @@ export function RoomSpeaker({ bot, name, color, cluster, children }: {
           <BotAvatar
             bot={bot ?? { name, color: botColor }}
             state={normalizeState(bot?.mascotExpression) ?? "happy"}
-            size={28}
+            size={36}
             motion="none"
             motionKey={0}
             animated={false}

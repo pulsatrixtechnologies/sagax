@@ -22,7 +22,7 @@ let root: Root;
 // the popups are drawn in a portal on document.body
 const q = <T extends Element = HTMLElement>(selector: string) => document.querySelector<T & HTMLElement>(selector);
 const all = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)];
-const rowLabels = () => all("[data-hover-actions] > button").map((button) => button.getAttribute("aria-label"));
+const rowLabels = () => all("[data-hover-actions] button").map((button) => button.getAttribute("aria-label"));
 const key = (target: Element, name: string) =>
   act(async () => {
     target.dispatchEvent(new KeyboardEvent("keydown", { key: name, bubbles: true }));
@@ -66,7 +66,7 @@ describe("MessageHoverActions: the row", () => {
   it("holds react, reply and … in that order, 24px rounded buttons, nothing open", async () => {
     await render();
     expect(rowLabels()).toEqual(["Add reaction", "Reply to message", "Message actions"]);
-    for (const button of all("[data-hover-actions] > button")) {
+    for (const button of all("[data-hover-actions] button")) {
       expect(button.className).toContain("size-6");
       expect(button.className).toContain("rounded-[6px]");
     }
@@ -81,7 +81,7 @@ describe("MessageHoverActions: the row", () => {
 
   it("moves between its buttons with the arrows", async () => {
     await render();
-    const [smiley, reply] = all("[data-hover-actions] > button");
+    const [smiley, reply] = all("[data-hover-actions] button");
     smiley!.focus();
     await key(smiley!, "ArrowRight");
     expect(document.activeElement).toBe(reply);

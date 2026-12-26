@@ -27,7 +27,7 @@ import {
   toolApprovalView,
   toolLabel,
 } from "./approval-card-display";
-import { ApprovalFacts, approvalFacts } from "./ApprovalFacts";
+import { ApprovalFacts, approvalFacts, ReturnPaths, returnPathsOf } from "./ApprovalFacts";
 import { ApprovalHeading, ApprovalLineHead, TechnicalDetails } from "./ApprovalParts";
 import { describeApproval, isTechnicalText } from "@/lib/approval-describe";
 import { reviewedSkillSha256 } from "../../shared/skill-request";
@@ -263,6 +263,8 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
     ? t("chat.relayVia.botForPerson", { bot: relayAsk.by.trim(), person: relayAsk.for.trim() })
     : relayAsk?.by?.trim() || bot?.name;
   const view = !proposal && card ? toolApprovalView(card, inline ? undefined : titleName) : undefined;
+  const paths = card?.tool === "mcp__sagax-desktop__write_file" ? returnPathsOf(view) : undefined;
+  const files = paths && <ReturnPaths paths={paths} />;
   // #3414: the bot is named once, in the title. A background conversation's
   // card (another bot, a proactive wake) says who asked only when that is
   // not the bot the title already names. An empty askedBy (a conversation an
@@ -335,10 +337,11 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
             risk={view?.risk}
             command={commandLine}
             tool={view ? view.tool ?? pending.tool : undefined}
-            facts={view ? approvalFacts(view, commandLine) : []}
+            facts={view && !paths ? approvalFacts(view, commandLine) : []}
             aside={controls}
             onJump={line.onJump}
             notes={<>
+              {files}
               {skillName}
               {proposalBody}
               {whoLine && <div>{whoLine}</div>}
@@ -421,7 +424,8 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
           </>
         ) : undefined}
       />
-      {inline && view && <ApprovalFacts view={view} tool={pending.tool} shownText={commandLine} />}
+      {files}
+      {inline && view && !paths && <ApprovalFacts view={view} tool={pending.tool} shownText={commandLine} />}
       {!inline && !proposal && (visibleText || view?.args || pending.tool) && (
         // #3414: the raw detail (the command, the arguments) stays behind
         // one quiet, folded "Details", the way the chat's step rows open

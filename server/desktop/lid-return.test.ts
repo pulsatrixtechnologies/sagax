@@ -563,3 +563,19 @@ it("short drops do not accumulate into a new wake, a full offline interval does"
   await maple.work();
   expect(made.asked).toHaveLength(2);
 });
+
+it("an answer pending through a short reconnect still covers the same files", async () => {
+  const made = world();
+  const maple = asleep(made, { "one.txt": TEXT });
+  made.bridges.setAccess(ADA, "Maple", "ask");
+  let approve!: (answer: boolean) => void;
+  made.state.answer = new Promise<boolean>(resolve => { approve = resolve; });
+  maple.connect();
+  await maple.work();
+  maple.connect();
+  await maple.work();
+  approve(true);
+  await maple.work();
+  expect(maple.text("one.txt")).toBe(TEXT);
+  expect(made.asked).toHaveLength(1);
+});

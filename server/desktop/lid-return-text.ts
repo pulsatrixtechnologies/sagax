@@ -22,9 +22,14 @@ function ruleReason(entry: Pick<Ruled, "rule" | "org" | "asked">, french: boolea
 }
 
 /** What the Ask first card says: the write, the computer, and the rule that asks. */
-export function lidReturnAskSummary(input: { path: string; computer: string; rule: string; org?: boolean }, language: string): string {
+export function lidReturnAskSummary(input: { count?: number; path: string; computer: string; rule: string; org?: boolean }, language: string): string {
   const french = language.toLowerCase().startsWith("fr");
   const words = clean(input.rule).slice(0, RULE_WORDS);
+  if (input.count && input.count > 1) {
+    return french
+      ? `Remettre ${input.count} fichiers sur ${clean(input.computer)} après sa mise en veille. ${input.org ? "La règle de ton organisation" : "Ta règle"} « ${words} » demande d'abord.`
+      : `Return ${input.count} files to ${clean(input.computer)} after sleep. ${input.org ? "Your organization's rule" : "Your rule"} "${words}" asks first.`;
+  }
   const path = clean(input.path).slice(0, 200);
   return french
     ? `Écrire ${path} sur ${clean(input.computer)}, un fichier qui revient après sa mise en veille. ${input.org ? "La règle de ton organisation" : "Ta règle"} « ${words} » demande d'abord.`

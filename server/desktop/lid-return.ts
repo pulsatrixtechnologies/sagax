@@ -33,6 +33,7 @@ import { writeFileAtomic } from "../atomic.ts";
 import { LID_BUNDLE_FILE, isLidId, keepLidFiles, readLidHandoff, type LidAtRest, type LidFileReturn } from "../lid-handoff.ts";
 import type { DesktopBridgeOperation } from "./desktop-bridge-operation.ts";
 import { desktopToolResult, pullDesktopFile } from "./desktop-tool-result.ts";
+import { reviewGroups } from "./lid-return-groups.ts";
 import { personHandoffRoot } from "./lid-capture.ts";
 
 const JOURNAL_FILE = "return.json";
@@ -76,7 +77,7 @@ export type LidReturnHost = {
    * for a write of an awake computer. Null: none. */
   rule?(input: LidWrite): LidRule | null;
   /** The Ask first card, in the conversation: the person's answer. */
-  ask?(input: LidWrite & { computer: string; rule: LidRule }): Promise<"allow" | "deny" | "timeout">;
+  ask?(input: LidWrite & { paths: string[]; computer: string; rule: LidRule }): Promise<"allow" | "deny" | "timeout">;
   /** How the server keeps conversation content at rest: a bundle's files and
    * the return's notes are noted for sealing under the conversation's key,
    * and read back through its reader. Absent: read as they are. */
@@ -87,7 +88,6 @@ type Context = { botId: string; threadId: string; answers: Map<string, Promise<b
 
 export type LidReturnInput = {
   wakeId: string;
-  handoffRoot: string;
   person: string;
   computerId: string;
   /** The computer's name and platform, from its live registration. */
@@ -111,21 +111,6 @@ class Unreachable extends Error {
   constructor(cause: unknown) {
     super(cause instanceof Error ? cause.message : String(cause));
     this.code = (cause as { code?: unknown } | null)?.code;
-  }
-}
-
-/** An Ask first card nobody answered: what is left waits for the next connection. */
-class Unanswered extends Error {}
-
-/** Return this person's bundles for this computer. One bundle that fails
- * never stops the next. */
-export async function returnSleepWork(input: LidReturnInput): Promise<void> {
-  for (const directory of bundlesOf(input.handoffRoot, input.person, input.computerId)) {
-    try {
-      await returnBundle(directory, input);
-    } catch {
-      // Left as it is: the next connection takes it up where its notes say.
-    }
   }
 }
 
@@ -189,7 +174,7 @@ function idDirs(dir: string): string[] {
   }
 }
 
-async function returnBundle(directory: string, input: LidReturnInput): Promise<void> {
+export async function returnBundle(directory: string, input: LidReturnInput, answers: Context["answers"]): Promise<void> {
   const atRest = input.host?.atRest;
   const read = readLidHandoff(directory, atRest?.read);
   if (!read) return;
@@ -200,7 +185,7 @@ async function returnBundle(directory: string, input: LidReturnInput): Promise<v
   const journal = loadJournal(directory, atRest);
   // A reconnect while still online belongs to the same wake.
   if (journal.denied === input.wakeId && input.access() === "ask") return;
-  const context: Context = { botId: bundle.botId, threadId: bundle.threadId, answers: new Map() };
+  const context: Context = { botId: bundle.botId, threadId: bundle.threadId, answers };
   const send = (operation: DesktopBridgeOperation) => input.send(operation, context).catch((error: unknown) => { throw new Unreachable(error); });
   const texts = new Map(read.workspace.map((file) => [file.path, file.text]));
   const save = () => saveJournal(directory, journal, bundle.threadId, atRest);
@@ -208,32 +193,33 @@ async function returnBundle(directory: string, input: LidReturnInput): Promise<v
     journal.files[file.path] = { ...journal.files[file.path], ...state };
     save();
   };
-  /** The rule that holds this write at this path, or null: it may go. */
-  const review = async (file: LidFileReturn, path: string, content: string): Promise<HeldBy | null> => {
-    const write: LidWrite = { ...where, path, content, ...(file.encoding ? { encoding: file.encoding } : {}) };
-    const rule = input.host?.rule?.(write) ?? null;
-    if (!rule) return null;
-    if (rule.behavior === "deny") return { ...rule, path };
-    // Their no to this rule's card for this very path is not asked again at each connection.
-    const before = journal.files[file.path]?.rule;
-    if (before?.behavior === "ask" && before.id === rule.id && before.path === path) return before;
-    // No card for a write the computer's own setting will not take.
-    const answer = input.host?.ask && input.access() !== "never" ? await input.host.ask({ ...write, computer: input.computer, rule }) : "timeout";
-    if (answer === "allow") return null;
-    if (answer === "deny") return { ...rule, path };
-    throw new Unanswered();
-  };
-  /** Still there, and still this person's to read. */
   const open = () => !input.host || input.host.threadOpen(where);
+  if (!open()) { removeBundle(directory); return; }
+  const candidates = bundle.returns.flatMap(file => {
+    const state = journal.files[file.path];
+    if (state?.at !== undefined || state?.refused !== undefined) return [];
+    const write: LidWrite = { ...where, path: state?.intended ?? file.to, content: texts.get(file.path) ?? "", ...(file.encoding ? { encoding: file.encoding } : {}) };
+    return [{ file, write, before: state?.rule }];
+  });
+  // Record a no for the whole list before another write can lose its connection.
+  const eligible = candidates.filter(({ write }) => !destinationRefusal(write.path, input.platform));
+  const review = await reviewGroups(input, eligible, (writes, rule) => {
+    if (!open()) return;
+    const declined = new Set(writes);
+    for (const { file, write } of eligible) {
+      if (declined.has(write)) journal.files[file.path] = settled(journal.files[file.path] ?? {}, { rule: { ...rule, path: write.path } });
+    }
+    save();
+  });
   let closed = false;
   try {
-    for (const file of bundle.returns) {
+    for (const candidate of candidates) {
+      const { file, write } = candidate;
       const state = journal.files[file.path] ?? {};
-      if (state.at !== undefined || state.refused !== undefined) continue;
       // The conversation was deleted meanwhile: nothing more is written, said or kept.
       if (!open()) { closed = true; break; }
-      const text = texts.get(file.path) ?? "";
-      const outcome = await returnFile({ send, platform: input.platform, note: (next) => note(file, next), review: (path) => review(file, path, text) }, file, text, state);
+      const outcome = await returnFile({ send, platform: input.platform, note: (next) => note(file, next), review: (path) => review(candidate, path), open }, file, write.content, state);
+      if (!outcome) continue;
       journal.files[file.path] = settled(journal.files[file.path] ?? {}, outcome);
       // A write that went through is their yes: an earlier no to the computer's card is over.
       if (!("rule" in outcome)) { delete journal.denied; delete journal.deniedTold; }
@@ -241,7 +227,7 @@ async function returnBundle(directory: string, input: LidReturnInput): Promise<v
     }
   } catch (error) {
     if (error instanceof Unreachable && error.code === "access_denied") { journal.denied = input.wakeId; save(); }
-    else if (!(error instanceof Unanswered)) throw error;
+    else throw error;
   } finally {
     if (!closed && open()) tell(journal, bundle.returns, input, where, save);
   }
@@ -269,11 +255,12 @@ type FileRun = {
   platform: string;
   note: (state: FileState) => void;
   /** The rule that holds a write at this path, or null. */
-  review: (path: string) => Promise<HeldBy | null>;
+  open: () => boolean;
+  review: (path: string) => Promise<HeldBy | "timeout" | null>;
 };
 
 /** One file: created at its own path, or beside it when that name is taken. */
-async function returnFile(run: FileRun, file: LidFileReturn, text: string, state: FileState): Promise<{ at: string } | { refused: string } | { rule: HeldBy }> {
+async function returnFile(run: FileRun, file: LidFileReturn, text: string, state: FileState): Promise<{ at: string } | { refused: string } | { rule: HeldBy } | undefined> {
   const refusal = destinationRefusal(file.to, run.platform);
   if (refusal) return { refused: refusal };
   const bytes = Buffer.from(text, file.encoding === "base64" ? "base64" : "utf8");
@@ -285,6 +272,7 @@ async function returnFile(run: FileRun, file: LidFileReturn, text: string, state
   for (;;) {
     // The rules judge the path about to be written, the name beside a taken one too.
     const held = await run.review(candidate);
+    if (held === "timeout" || !run.open()) return;
     if (held) return { rule: held };
     run.note({ intended: candidate, n });
     const result = desktopToolResult(await run.send({ action: "write_file", path: candidate, content: text, encoding: file.encoding ?? "utf8", exclusive: true }));

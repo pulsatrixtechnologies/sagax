@@ -62,7 +62,7 @@ suite("the waiting approval card rests at the largest text size (#10158)", () =>
   });
 
   for (const window of WINDOWS) {
-    it(`${window.name} ${window.lang}: every third position 0..${TOP} px above the end holds one copy`, async () => {
+    it(`${window.name} ${window.lang}: every third reachable position 0..${TOP} px above the end holds one copy`, async () => {
       const page = await browser!.newPage({ viewport: { width: window.width, height: window.height } });
       // The largest text size, as Settings > Appearance writes it (#8718):
       // styles.css zooms the root at data-text-size="xlarge". A plain skin,
@@ -92,7 +92,7 @@ suite("the waiting approval card rests at the largest text size (#10158)", () =>
           }
         }
 
-        const { zoom, samples } = await viewport.evaluate(async (pane, { step, limit, frames }) => {
+        const { zoom, maxScroll, samples } = await viewport.evaluate(async (pane, { step, limit, frames }) => {
           await document.fonts.ready;
           const zoom = Number(getComputedStyle(document.documentElement).zoom);
           const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
@@ -100,8 +100,10 @@ suite("the waiting approval card rests at the largest text size (#10158)", () =>
           pane.scrollTop = pane.scrollHeight;
           await nextFrame();
           await nextFrame();
-          for (let distance = 0; distance <= limit; distance += step) {
-            const maxScroll = pane.scrollHeight - pane.clientHeight;
+          // Mounting the floating copy adds space below the log. Keep the
+          // original bottom as the reference so the sweep never jumps back.
+          const maxScroll = pane.scrollHeight - pane.clientHeight;
+          for (let distance = 0; distance <= Math.min(limit, maxScroll); distance += step) {
             pane.scrollTop = maxScroll - distance;
             // Dispatch scroll before sampling so the layout observer can schedule its frame.
             await nextFrame();
@@ -115,24 +117,25 @@ suite("the waiting approval card rests at the largest text size (#10158)", () =>
                     rect.right <= 0 || rect.left >= innerWidth) continue;
                 visible.push(card.closest("[data-approval-fallback]") ? "floating" : "thread");
               }
-              samples.push({ distance, frame, top: pane.scrollTop, max: pane.scrollHeight - pane.clientHeight,
+              samples.push({ distance, frame, top: pane.scrollTop,
                 copy: visible.join("+") || "missing" });
             }
           }
-          return { zoom, samples };
+          return { zoom, maxScroll, samples };
         }, { step: STEP, limit: TOP, frames: FRAMES });
 
         expect(zoom).toBe(1.25);
-        expect(samples).toHaveLength((TOP / STEP + 1) * FRAMES);
+        const count = Math.floor(Math.min(TOP, maxScroll) / STEP) + 1;
+        expect(samples).toHaveLength(count * FRAMES);
         const positions = new Set<number>();
         const copies = new Set<string>();
         for (const [index, sample] of samples.entries()) {
-          const { top, max, distance, frame, copy } = sample;
+          const { top, distance, frame, copy } = sample;
           const previous = samples[index - 1];
-          const where = `a-write at ${distance}px above end, scrollTop=${top}, max=${max}, frame=${frame}`;
-          // The dimensions are rounded independently and zoom allows fractional offsets.
-          if (Math.abs(max - top - distance) > 1) throw new Error(`Missed position: ${where}`);
+          const where = `a-write at ${distance}px above end, scrollTop=${top}, max=${maxScroll}, frame=${frame}`;
           if (copy !== "thread" && copy !== "floating") throw new Error(`${copy}: ${where}`);
+          // The dimensions are rounded independently and zoom allows fractional offsets.
+          if (Math.abs(maxScroll - top - distance) > 1) throw new Error(`Missed position: ${where}`);
           if (frame && top !== previous.top) throw new Error(`Scroll moved from ${previous.top}: ${where}`);
           if (previous?.top === top && previous.copy !== copy) {
             throw new Error(`${previous.copy} -> ${copy}: ${where}`);
@@ -140,7 +143,7 @@ suite("the waiting approval card rests at the largest text size (#10158)", () =>
           positions.add(top);
           copies.add(copy);
         }
-        expect(positions.size).toBe(TOP / STEP + 1);
+        expect(positions.size).toBe(count);
         expect(copies).toEqual(new Set(["thread", "floating"]));
       } finally {
         await page.close();

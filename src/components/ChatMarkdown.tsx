@@ -94,9 +94,10 @@ import { parseXDraftFence, parseXPostsFence } from "../../shared/x-post";
 import { WidgetFrame } from "./WidgetFrame";
 import { ChartBlock } from "./ChartBlock";
 import { RichTable, tableModelFromDelimited, tableModelFromMarkdown } from "./RichTable";
+import { cn } from "@/lib/cn";
 import { diagramIsSaveable } from "@/lib/diagram-save";
 import { BlockActions } from "./BlockActions";
-import { useDiagramReveal } from "./diagram-reveal";
+import { useDiagramReservation, useDiagramReveal } from "./diagram-reveal";
 import { downloadBlob, exportableMermaidSource, exportFileName, inlineDiagramMaxHeight, inlineDiagramSize, standaloneSvg, svgSize } from "@/lib/diagram-view";
 import { fenceBareSagaxVideos, parseSagaxVideoFence, youtubeVideoId } from "../../shared/video-widget.ts";
 import { SagaxVideoFenceView } from "./video/SagaxVideoFence";
@@ -476,7 +477,11 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
   // markup has no effects to draw it, so it keeps showing the source there.
   const failed = Boolean(error) && !held;
   const waiting = !markup && !failed && (pending || typeof window !== "undefined");
-  useDiagramReveal({ canvas, code, waiting, width: box?.width, height: fitted?.height });
+  // Until the fence closes even its aspect ratio is unknown. Reserve the
+  // inline height limit plus p-3 and center smaller drawings in that space.
+  const reserved = useDiagramReservation(code, streaming);
+  const minHeight = reserved && box ? `calc(${inlineDiagramMaxHeight(box.viewport)}px + 1.5rem)` : undefined;
+  useDiagramReveal({ canvas, code, waiting: waiting && !reserved, width: box?.width, height: reserved ? undefined : fitted?.height });
 
   const openViewer = (event: { currentTarget: HTMLElement }) => setViewer(event.currentTarget);
   const canSave = diagramIsSaveable(svg, svgCode, code);
@@ -505,12 +510,13 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
         </span>
         <div className="ms-auto flex min-w-0 flex-wrap items-center justify-end gap-1 whitespace-nowrap">
           <BlockActions zone="diagramTools">
-          {svg && !error && (
+          {((reserved && waiting) || (svg && !error)) && (
             <button
               key="expand"
+              disabled={waiting}
               type="button"
               onClick={openViewer}
-              className="inline-flex items-center justify-center gap-1 rounded px-1.5 py-0.5 text-[11px] touch:min-h-11 touch:min-w-11 text-ink-secondary transition-colors hover:bg-raised hover:text-ink"
+              className={cn(waiting && "invisible", "inline-flex items-center justify-center gap-1 rounded px-1.5 py-0.5 text-[11px] touch:min-h-11 touch:min-w-11 text-ink-secondary transition-colors hover:bg-raised hover:text-ink")}
               title={t("diagram.fullscreen")}
               aria-label={t("diagram.fullscreen")}
             >
@@ -581,15 +587,14 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
           <TechnicalDetails text={error!} />
         </div>
       )}
-      {/* #10178: the place is kept from the fence's first line, the same
-          640x280 box a chart reserves, until the diagram draws. */}
+      {/* A stored diagram without a live predecessor keeps the compact band. */}
       {waiting && (
-        <div className="px-3 py-3" role="status" aria-label={t("diagram.title")}>
-          <div aria-hidden="true" data-diagram-pending="" className="aspect-[640/280] w-full rounded bg-inset/40" />
+        <div className="grid px-3 py-3" style={{ minHeight }} role="status" aria-label={t("diagram.title")}>
+          <div aria-hidden="true" data-diagram-pending="" className={cn(!reserved && "aspect-[640/280]", "w-full rounded bg-inset/40")} />
         </div>
       )}
       {markup && (
-        <div ref={canvas} className="min-w-0 overflow-hidden p-3">
+        <div ref={canvas} style={{ minHeight }} className={cn(reserved && "grid items-center", "min-w-0 overflow-hidden p-3")}>
           <div
             data-mermaid-fit={fitted ? (fitted.cramped ? "cramped" : "fit") : "pending"}
             className={fitted

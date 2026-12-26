@@ -83,6 +83,33 @@ describe("LiveReply", () => {
     }
   });
 
+  it("opens a late chart from the last painted prose box without resizing the plot", () => {
+    const animate = vi.fn(() => ({ cancel: vi.fn() }));
+    let observe: ResizeObserverCallback | undefined;
+    vi.stubGlobal("ResizeObserver", class {
+      constructor(callback: ResizeObserverCallback) { observe = callback; }
+      observe() {}
+      disconnect() {}
+    });
+    try {
+      resetLivePace();
+      streaming = { [THREAD]: "Here." };
+      draw();
+      const reply = bubble()!.querySelector<HTMLElement>("[data-chat-bubble]")!;
+      Object.defineProperties(reply, { animate: { value: animate }, offsetWidth: { value: 360 }, offsetHeight: { value: 240 } });
+      observe?.([{ borderBoxSize: [{ inlineSize: 120, blockSize: 40 }] } as unknown as ResizeObserverEntry], {} as ResizeObserver);
+      streaming = { [THREAD]: "Here.\n\n```chart\n" };
+      draw();
+      expect(animate).toHaveBeenCalledWith([
+        expect.objectContaining({ maxHeight: "40px", clipPath: "inset(0 240px 0 0 round 18px)" }),
+        expect.objectContaining({ maxHeight: "240px" }),
+      ], expect.objectContaining({ duration: 320 }));
+    } finally {
+      vi.unstubAllGlobals();
+      resetLivePace();
+    }
+  });
+
   it("reserves the speak control's width so the reply does not narrow when it lands (#10178)", () => {
     resetLivePace();
     act(() => interfaceLayoutChoice.set("sagax"));

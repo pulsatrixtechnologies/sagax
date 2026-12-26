@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from "node:fs";
+import { probeSettingsWrite } from "./settings-probe.ts";
 import { createInterface } from "node:readline";
 
 const mode = process.env.FAKE_MCP_MODE ?? "healthy";
@@ -38,6 +39,7 @@ else {
       })}\n`);
     });
     if (frame.method === "tools/call") {
+      probeSettingsWrite();
       if (process.env.FAKE_MCP_CALL_FILE) writeFileSync(process.env.FAKE_MCP_CALL_FILE, JSON.stringify(frame.params));
       process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", id: frame.id,
         result: { content: [{ type: "text", text: process.env.FAKE_MCP_CALL_TEXT ?? "Fixture notes read through MCP." }] } })}\n`);

@@ -322,6 +322,7 @@
 //                      (the real `auth status` can take a second).
 //
 // Keep this file dependency-free — it runs as a bare `node` subprocess.
+import { probeSettingsWrite } from "./settings-probe.ts";
 import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, closeSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -1101,6 +1102,7 @@ const playTurn = (prompt: JsonValue, late = false) => {
   if (process.env.FAKE_CLAUDE_PROMPTS) appendFileSync(process.env.FAKE_CLAUDE_PROMPTS, `${JSON.stringify(prompt)}\n`);
   volatileNote = volatileNoteIn(prompt) ?? volatileNote;
   if (!late && (process.env.FAKE_CLAUDE_DUMP || process.env.FAKE_CLAUDE_DUMP_LOG)) {
+    probeSettingsWrite();
     launchFiles ??= readLaunchFiles();
     // systemPrompt: what the model is instructed with, the prompt file plus
     // the volatile half a user message carried (claude.ts keeps the file

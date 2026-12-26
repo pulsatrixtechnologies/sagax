@@ -74,6 +74,7 @@ function harness(over: { identity?: "solo" | "perspicax"; speaker?: TurnSpeaker 
     turnSpeakers: new Map(over.speaker === undefined ? [] : [["t-member", over.speaker], ["t-other", over.speaker]]),
     markTaskContextExternallyUpdated: sessionTold,
     effectiveBotOwner: () => OWNER,
+    conversationOrStart: vi.fn(() => "t-owner"),
     orgSpeakerPrincipal: (_bot: { ownerUserId?: unknown }, speaker: TurnSpeaker) => speakerPrincipal(speaker, OWNER).trim().toLowerCase(),
     authzViewerFromId: (id: string) => viewers[id],
     botFacts: () => ({ ownerPrincipalId: OWNER, grants }),
@@ -133,6 +134,26 @@ describe("member rules change (#10461)", () => {
     expect(h.json).toHaveBeenLastCalledWith(res, 200, { ok: true, outcome: "allowed-once" });
     expect(h.appendDecision).toHaveBeenCalledWith("/tmp/x", expect.objectContaining({ decision: "user-approved" }));
     expect(await h.lines()).toEqual([`The owner of Ada accepted your rules change. It is saved.\nAdd the rule: ${ask.text}`]);
+  });
+
+  it("addresses the original card and its decision to the owner when a member thread is selected (#10792)", () => {
+    const h = harness({ speaker: person(USER) });
+    const bot = { ...h.host.store.bot("bot-1"), threadId: "t-member" };
+    h.host.store.bot = () => bot;
+    expect(h.change.holdForOwner(res, "bot-1", "t-member", ask)).toBe(true);
+    expect(h.host.conversationOrStart).toHaveBeenCalledWith(bot, OWNER);
+    expect(h.messages.map((row) => row.threadId)).toEqual(["t-owner"]);
+    const requestId = h.cards()[0]!.card.requestId;
+    expect(h.appendDecision).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ threadId: "t-owner", requestId }));
+  });
+
+  it("never falls back to the selected chat or reports waiting without an owner conversation", () => {
+    const h = harness({ speaker: person(USER) });
+    h.host.conversationOrStart.mockReturnValue(undefined);
+    expect(h.change.holdForOwner(res, "bot-1", "t-member", ask)).toBe(true);
+    expect(h.json).toHaveBeenCalledWith(res, 404, { error: "no such conversation" });
+    expect(h.messages).toHaveLength(0);
+    expect(h.updateRules).not.toHaveBeenCalled();
   });
 
   it("the owner, members with edit or manage access, an org admin and no speaker write as before", () => {

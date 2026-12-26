@@ -8,8 +8,6 @@ import { useAdvancedMode } from "@/lib/interface-mode";
 import { upcomingRoutines } from "@/lib/routine-display";
 import { useCaptionChrome, useDesktopCapabilities } from "@/components/DesktopCapabilities";
 import type { CalendarCall } from "@/lib/calendar-calls";
-import { BOT_TASKS_EVENT } from "@/lib/bot-task-events";
-import type { CalendarWait } from "../../../shared/waits";
 import {
   addDays,
   atLocalTime,
@@ -35,6 +33,7 @@ import { readableError } from "@/lib/plain-error";
 import { t } from "@/lib/i18n";
 import type { CalendarEventItem, EventKind, EventSeed, OpenableEventItem } from "./types";
 import { nextHour, projectCalls, routineEditorAt } from "./helpers";
+import { useCalendarFeed } from "./useCalendarFeed";
 import { selectRoutinesPage, useInFlightRuns, useStableHandler } from "./routinesPageModel";
 
 export type RoutinesPageProps = {
@@ -81,7 +80,6 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
   };
   const [routineFilter, setRoutineFilter] = useState<string | undefined>(state.routinesFocus?.routineId);
   const [statusFilter, setStatusFilter] = useState<RoutineRunStatusFilter>(state.routinesFocus?.runStatus ?? "all");
-  const [calls, setCalls] = useState<CalendarCall[]>([]);
   const [quick, setQuick] = useState<EventSeed | null>(null);
   const [editor, setEditor] = useState<EventSeed | null>(null);
   const [selected, setSelected] = useState<OpenableEventItem | null>(null);
@@ -90,6 +88,7 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
   const [botsOpen, setBotsOpen] = profile ? profileRail : rail;
   const [webhookCreateRequest, setWebhookCreateRequest] = useState(0);
   const [error, setError] = useState("");
+  const { calls, setCalls, waits, loadCalls } = useCalendarFeed(routinesOnly, setError);
   const visibleBots = state.bots.filter((bot) => !bot.hidden);
   const rangeStart = viewDays === 7 ? startOfWeek(anchor) : startOfDay(anchor);
   const rangeEnd = addDays(rangeStart, viewDays);
@@ -111,27 +110,6 @@ export function useRoutinesPage({ onBack, onOpenRoom, embedded = false, fill = f
   // the routines in a wider scope.
   const botChoices = scoped.scope === "mine" ? visibleBots.map((bot) => ({ id: bot.id, name: bot.name })) : scoped.facets.botChoices;
 
-  const [waits, setWaits] = useState<CalendarWait[]>([]);
-  // Only the newest read's waits land: a slow answer never brings back a cancelled one.
-  const waitRead = useRef(0);
-  const loadCalls = useCallback(async (waitsOnly = false) => {
-    const read = ++waitRead.current;
-    try {
-      const response = await api("/api/calendar-calls");
-      if (!waitsOnly) setCalls(response.calls ?? []);
-      if (read === waitRead.current) setWaits(response.waits ?? []);
-    } catch (cause) {
-      setError(readableError(cause));
-    }
-  }, []);
-  useEffect(() => {
-    if (routinesOnly) return;
-    void loadCalls();
-    // A wait starting or ending is told as a change of the bot's task list (#9815).
-    const reread = () => void loadCalls(true);
-    window.addEventListener(BOT_TASKS_EVENT, reread);
-    return () => window.removeEventListener(BOT_TASKS_EVENT, reread);
-  }, [loadCalls, routinesOnly]);
   useDismissMenus([newMenuRef, navMenuRef, filtersMenuRef]);
 
   // The plans come from the schedules alone (scheduledRoutineItems ignores

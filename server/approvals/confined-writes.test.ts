@@ -150,7 +150,7 @@ describe("what a confined turn wants to write", () => {
   it("speaks the person's language", () => {
     const s = setup({ words: () => serverApprovalWords("fr", {}) });
     s.writes.ask(from, request("La porte bleue"));
-    expect(s.rows[0].card.subtitle).toBe("Pendant le traitement d'un courriel ou d'un message téléphonique reçu, Nimbus demande d'écrire ceci dans sa mémoire : « La porte bleue »");
+    expect(s.rows[0].card.subtitle).toBe("Pendant le traitement d'un courriel, d'un message téléphonique ou d'un événement reçu, Nimbus demande d'écrire ceci dans sa mémoire : « La porte bleue »");
   });
 
   it("goes on with no card once the person said Always allow to that very request, and to no other [D-20261222-102, M-20261224-016]", () => {

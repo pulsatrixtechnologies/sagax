@@ -56,8 +56,8 @@ beforeAll(async () => {
   botId = (await api("POST", "/api/bots", { name: "Wren" })).body.bot.id;
   await waitForExit(child, { signal: "SIGTERM" });
   // an open remote session of this computer's person, as an earlier run left it
-  const { principals } = JSON.parse(readFileSync(join(data, "principals.json"), "utf8")) as { principals: { id: string; kind: string }[] };
-  const person = principals.find((entry) => entry.kind === "local")!.id;
+  const { principals } = JSON.parse(readFileSync(join(data, "principals.json"), "utf8")) as { principals: { id: string; local?: boolean }[] };
+  const person = principals.find((entry) => entry.local)!.id;
   const earlier = createRemoteSessionService({
     dataDir: data,
     home: () => join(home, "flow"),

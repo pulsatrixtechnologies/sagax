@@ -31,6 +31,7 @@ type ScrollRefs = {
   previousScrollTop: { current: number };
   previousScrollHeight: { current: number };
   touchY: { current: number };
+  landingRef: { current: boolean };
   setBottomFollow: (next: boolean) => void;
   canScrollUp: () => boolean;
   atEnd: () => boolean;
@@ -44,6 +45,7 @@ export function transcriptScrollHandlers({
   previousScrollTop,
   previousScrollHeight,
   touchY,
+  landingRef,
   setBottomFollow,
   canScrollUp,
   atEnd,
@@ -57,6 +59,7 @@ export function transcriptScrollHandlers({
       if (el && e.target === el && e.nativeEvent.offsetX >= el.clientWidth) setBottomFollow(false);
     },
     onWheel: (e: WheelEvent<HTMLDivElement>) => {
+      landingRef.current = false;
       // A real upward move: not a mostly horizontal swipe, not momentum noise,
       // not a nested scroller (code block, table) that can still move up.
       if (e.deltaY < -1 && Math.abs(e.deltaY) >= Math.abs(e.deltaX) && !nestedCanScrollUp(e.target, scrollRef.current)) {
@@ -78,6 +81,7 @@ export function transcriptScrollHandlers({
       }
     },
     onTouchStart: (e: TouchEvent<HTMLDivElement>) => {
+      landingRef.current = false;
       touchY.current = e.touches[0]?.clientY ?? 0;
     },
     onTouchMove: (e: TouchEvent<HTMLDivElement>) => {
@@ -104,6 +108,10 @@ export function transcriptScrollHandlers({
       // browser then reports a different scrollTop. That is not the reader
       // leaving the bottom: follow stays, and the resize pin catches the end.
       const layoutShift = previousScrollHeight.current !== 0 && height !== previousScrollHeight.current;
+      // A search jump opens the folded message it lands on, and the row is short
+      // for one frame: the browser clamps the jump onto an end that is not the
+      // real one. Arming follow there pulled the reader off the match (#10764).
+      const clampedLanding = landingRef.current && height < previousScrollHeight.current;
       previousScrollHeight.current = height;
       const distanceFromBottom = height - scrollTop - el.clientHeight;
       const resume = shouldResumeBottomFollow({
@@ -122,7 +130,7 @@ export function transcriptScrollHandlers({
       // rest position must not detach follow; this does, once they have.
       if (followRef.current && scrollTop + 1 < prevScrollTop && !atRest && !layoutShift) {
         setBottomFollow(false);
-      } else if (resume || (!followRef.current && atRest)) {
+      } else if (!clampedLanding && (resume || (!followRef.current && atRest))) {
         setBottomFollow(true);
       } else if (!followRef.current && scrollTop <= AUTO_EXPAND_TOP_THRESHOLD) {
         triggerAutoEarlier();

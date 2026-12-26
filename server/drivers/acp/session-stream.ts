@@ -4,6 +4,7 @@ import { isMailboxTool } from "../../../shared/mailbox-user.ts";
 import { readUseToolCall } from "../../../shared/mcp-gateway-call.ts";
 import { searchedServerCall, toolIdOf } from "../../../shared/searched-tool-call.ts";
 import { keptSearchedServers } from "../../mcp/mcp-gate-search.ts";
+import { isOwnScreenToolName, ownScreenMounts } from "../../mcp/mcp-tool-images.ts";
 import { cwToolResult, commandSummary, toolDetailPreview } from "../../tools/tool-summary.ts";
 import { acpWrittenFiles, filesField } from "../../threads/thread-files.ts";
 import { acpLateToolInput, acpToolEndEvents } from "./tool-items.ts";
@@ -108,7 +109,9 @@ export function createStreamHandlers(deps: StreamHandlerDeps) {
             // #3126: grok sends use_tool's arguments only on a later update, so the start
             // read "{}". Carry the real arguments on the completion when they differ.
             const lateInput = keyed ? lateToolInput(keyed) : undefined;
-            for (const event of acpToolEndEvents(u, itemId, current.endedToolIds, fields, mailbox)) {
+            // The app's own screen/computer/browser captures never join the chat.
+            const own = { ids: current.ownScreenToolIds ?? new Set<string>(), servers: ownScreenMounts(current.mountedServers ?? []) };
+            for (const event of acpToolEndEvents(u, itemId, current.endedToolIds, fields, mailbox, own)) {
               const withInput = lateInput !== undefined && event.itemType === "tool" ? { ...event, ...lateInput } : event;
               emit({ ...base(threadId, current.turnId), ...withInput });
             }
@@ -173,6 +176,11 @@ export function createStreamHandlers(deps: StreamHandlerDeps) {
               // tool_call_update after it: end it here, and keep an unkeyed one out of the queue running calls pair by.
               const itemId = (typeof u.toolCallId === "string" && u.toolCallId) ? u.toolCallId
                 : finished ? `acp-tool-unkeyed-${allocUnkeyedToolSeq()}` : nextUnkeyedToolId(current);
+              // Record the app's own screen/computer/browser call now: its end
+              // update may carry no title, and the chat must get no capture.
+              if (isOwnScreenToolName(toolTitle ?? u.title, ownScreenMounts(current.mountedServers ?? []))) {
+                (current.ownScreenToolIds ??= new Set<string>()).add(itemId);
+              }
               const startInput = toolDetailPreview(useTool ? useTool.args : searched ? searched.input : u.rawInput);
               if (typeof u.toolCallId === "string" && u.toolCallId) {
                 (current.toolCalls ??= new Map()).set(u.toolCallId, {
@@ -216,7 +224,19 @@ export function createStreamHandlers(deps: StreamHandlerDeps) {
                   }
                 }
               }
-              if (finished) toolEnded((typeof u.toolCallId === "string" && u.toolCallId) ? u.toolCallId : current.unkeyedToolIds.shift());
+              // The queued synthetic id belongs to the call's terminal update:
+              // an in_progress update of an unkeyed call must not consume it,
+              // or the end would go out with no itemId and the row would hang.
+              // The queued synthetic id belongs to the call's terminal update:
+              // an in_progress update of an unkeyed call must not consume it,
+              // or the end would go out with no itemId and the row would hang.
+              const endId = (typeof u.toolCallId === "string" && u.toolCallId) ? u.toolCallId
+                : finished ? current.unkeyedToolIds.shift() : undefined;
+              // The end update may be the first to carry the namespaced title.
+              if (endId !== undefined && isOwnScreenToolName(u.title, ownScreenMounts(current.mountedServers ?? []))) {
+                (current.ownScreenToolIds ??= new Set<string>()).add(endId);
+              }
+              if (finished) toolEnded(endId);
               break;
             }
             case "usage_update": {

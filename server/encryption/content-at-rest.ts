@@ -79,6 +79,7 @@ import {
 import { contentAutoMigrate, contentEncryptionOn, contentKeyById, contentKeyForBot, contentKeyForOwner, contentKeyForThread, contentOwnerOfThread, onContentAtRest } from "../messages/message-db.ts";
 import { reportBackgroundError } from "../background-error.ts";
 import { lineCountAppended } from "../threads/log-line-count.ts";
+import { BLOCK_COMPACT, linesOfFrom, logNeedsWork, type LogKeys } from "./log-needs-work.ts";
 
 export type ContentScope = { thread: string } | { bot: string } | { owner: string };
 
@@ -890,8 +891,6 @@ export function logContext(file: string): string {
 
 /** The most records one block holds. */
 const BLOCK_MAX = 256;
-/** A migration rewrites a log into blocks of this many records. */
-const BLOCK_COMPACT = 64;
 
 /** Records as the physical lines to append (no newlines): consecutive
  * records under one key sealed as one block, a record without a key (off,
@@ -1027,11 +1026,15 @@ export function forgetLogMemory(file: string): void {
   forgetCachedBlocks(file);
 }
 
-export function sealLogLines(file: string, records: readonly Record<string, unknown>[], lines: readonly string[], blockMax = BLOCK_MAX, options: { remember?: boolean } = {}): string[] {
+export function sealLogLines(file: string, records: readonly Record<string, unknown>[], lines: readonly string[], blockMax = BLOCK_MAX, options: { remember?: boolean; shared?: boolean } = {}): string[] {
   const spec = logOf(file);
   if (!spec) return [...lines];
   const out: string[] = [];
   let run: { key: FileKey; lines: string[]; projections: Record<string, unknown>[] } | null = null;
+  // `shared` (a writer's append): a line whose own key is missing waits under
+  // the workspace's, never in the clear; the pass asked for below moves it
+  let shared: FileKey | null | undefined;
+  const waitingKey = () => (shared === undefined ? (shared = options.shared ? sealingKeySafe({ owner: WORKSPACE_OWNER }) : null) : shared);
   const flush = () => {
     if (run) {
       const sealed = sealBlock(run.key, logContext(file), run.lines, run.projections);
@@ -1047,9 +1050,12 @@ export function sealLogLines(file: string, records: readonly Record<string, unkn
     let key: FileKey | null;
     try { key = fileKey !== undefined ? fileKey : sealingKey(spec.scope(record, file)); } catch { key = null; }
     if (!key) {
+      if (contentEncryptionOn()) scheduleAtRest(graceMs + 50);
+      key = waitingKey();
+    }
+    if (!key) {
       flush();
       out.push(lines[i]!);
-      if (contentEncryptionOn()) scheduleAtRest(graceMs + 50);
       continue;
     }
     if (run && (run.key.keyId !== key.keyId || run.lines.length >= blockMax)) flush();
@@ -1062,8 +1068,8 @@ export function sealLogLines(file: string, records: readonly Record<string, unkn
 }
 
 /** One record as the line(s) to append, joined by newlines (no trailing one). */
-export function sealLogLine(file: string, record: Record<string, unknown>, line = JSON.stringify(record)): string {
-  return sealLogLines(file, [record], [line]).join("\n");
+export function sealLogLine(file: string, record: Record<string, unknown>, line = JSON.stringify(record), options: { shared?: boolean } = {}): string {
+  return sealLogLines(file, [record], [line], BLOCK_MAX, options).join("\n");
 }
 
 const projected = new WeakSet<object>();
@@ -1298,7 +1304,8 @@ const endsBlock = (raw: string) => !raw.startsWith(BLOCK_PREFIX) || raw.length !
  * does not open here is kept as it is. So is, with encryption on, a block
  * whose records' key is not available and a plain line in the same case
  * (`keep.plain`: the log is looked at again). At a change of hands the old
- * key may go right after: a conversation's block waits under the workspace's. */
+ * key may go right after: a block waits under the workspace's (in a log of
+ * many conversations, only its rows whose own key is missing). */
 function rewriteLines(spec: SealedLogSpec, file: string, items: readonly LogItem[], on: boolean, keep: { plain: boolean }, handover = false): string[] {
   if (!on) return items.map((item) => item.original ?? item.raw);
   const out: string[] = [];
@@ -1307,11 +1314,13 @@ function rewriteLines(spec: SealedLogSpec, file: string, items: readonly LogItem
   const sealed = (lines: string[]) => lines.every((line) => line.startsWith(BLOCK_PREFIX));
   const block = (part: typeof run): string[] => {
     const lines = seal(part);
-    if (sealed(lines) || !part[0]!.raw.startsWith(BLOCK_PREFIX) || (handover && !spec.perFile)) return lines;
+    if (sealed(lines) || !part[0]!.raw.startsWith(BLOCK_PREFIX)) return lines;
     const raws = part.map((item) => item.raw);
     const shared = handover ? sealingKeySafe({ owner: WORKSPACE_OWNER }) : null;
     if (!handover || parseBlockLine(raws[raws.length - 1]!)?.last?.keyId === shared?.keyId) return raws;
-    return shared ? sealBlock(shared, logContext(file), part.map((item) => item.original), part.map((item) => spec.projection(item.record))) : lines;
+    if (!shared) return lines;
+    if (!spec.perFile) return sealLogLines(file, part.map((item) => item.record), part.map((item) => item.original), BLOCK_COMPACT, { shared: true });
+    return sealBlock(shared, logContext(file), part.map((item) => item.original), part.map((item) => spec.projection(item.record)));
   };
   const flush = () => {
     if (!run.length) return;
@@ -1487,64 +1496,21 @@ export function migrateLogFileSync(file: string): ReplaceOutcome {
   }
 }
 
-/** Whether a log file still holds a plain record (on), small blocks to
- * gather (on, once idle), a block under another key (a thread's own log),
- * or a sealed line (off), from `offset`, read in chunks: the migration only
- * rewrites the files that need it. */
-async function logNeedsWork(file: string, on: boolean, offset: number, idle: boolean): Promise<{ needs: boolean; size: number; later?: boolean; locked?: boolean }> {
+/** Whose key a log's lines take now, for the check of what needs a rewrite
+ * (server/encryption/log-needs-work.ts). */
+function logKeys(file: string, on: boolean): LogKeys {
   const spec = logOf(file);
-  let size = 0;
-  try { size = (await lstat(file)).size; } catch { return { needs: false, size: 0 }; }
-  if (size <= offset) return { needs: false, size };
-  const want = on && spec?.perFile ? sealingKeySafe(spec.scope({}, file))?.keyId ?? null : null;
-  // its one key is not there yet: nothing of it can be sealed now
-  if (on && spec?.perFile && !want) return { needs: false, size, locked: true };
-  let blocks = 0;
-  let records = 0;
-  try {
-    let first = offset > 0;
-    for await (const { line } of linesOfFrom(file, offset, size)) {
-      // a check that starts mid-file skips its first (partial) line
-      if (first) { first = false; continue; }
-      if (!line) continue;
-      const block = line.startsWith(BLOCK_PREFIX);
-      if (!on && block) return { needs: true, size };
-      if (on && !block && line.startsWith("{")) return { needs: true, size };
-      if (on && block) {
-        records++;
-        const parsed = parseBlockLine(line);
-        if (parsed?.last) {
-          blocks++;
-          if (want && parsed.last.keyId !== want) return { needs: true, size };
-        }
-      }
-    }
-  } catch {
-    return { needs: false, size: 0 };
-  }
-  // small blocks (a log appended a line at a time) are gathered once it is quiet
-  const fragmented = on && records >= BLOCK_COMPACT && records / Math.max(1, blocks) < 16;
-  return { needs: fragmented && idle, size, ...(fragmented && !idle ? { later: true } : {}) };
-}
-
-async function* linesOfFrom(file: string, start: number, end: number): AsyncGenerator<{ line: string; complete: boolean }> {
-  const handle = await openHandle(file, "r");
-  try {
-    const buffer = Buffer.allocUnsafe(64 * 1024);
-    let carry = "";
-    for (let position = start; position < end;) {
-      const { bytesRead } = await handle.read(buffer, 0, Math.min(buffer.length, end - position), position);
-      if (!bytesRead) break;
-      position += bytesRead;
-      const parts = (carry + buffer.toString("utf8", 0, bytesRead)).split("\n");
-      carry = parts.pop()!;
-      for (const line of parts) yield { line, complete: true };
-      await new Promise((resolve) => setImmediate(resolve));
-    }
-    if (carry) yield { line: carry, complete: false };
-  } finally {
-    await handle.close().catch(() => undefined);
-  }
+  if (!on || !spec) return {};
+  if (spec.perFile) return { own: sealingKeySafe(spec.scope({}, file))?.keyId ?? null };
+  return {
+    shared: sealingKeySafe({ owner: WORKSPACE_OWNER })?.keyId ?? null,
+    rowKey: (clear) => {
+      const scope = spec.scope(clear, file);
+      // the workspace's own row (a room's, a conversation that is gone) is where it belongs
+      if ("owner" in scope ? scope.owner === WORKSPACE_OWNER : "thread" in scope && contentOwnerOfThread(scope.thread) === WORKSPACE_OWNER) return undefined;
+      return sealingKeySafe(scope)?.keyId ?? null;
+    },
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -1806,7 +1772,7 @@ export function runAtRestMigration(options: { sliceMs?: number; pauseMs?: number
         const offset = known && known.ino === stat.ino && known.on === on && stat.size >= known.size ? known.size : 0;
         if (offset === stat.size) continue;
         const quiet = Math.min(graceMs, LOG_IDLE_MS);
-        const check = await logNeedsWork(file, on, offset, quiet <= 0 || Date.now() - stat.mtimeMs >= quiet);
+        const check = await logNeedsWork(file, on, offset, quiet <= 0 || Date.now() - stat.mtimeMs >= quiet, logKeys(file, on));
         // small blocks of a log still written to: looked at again once it is quiet
         if (check.later) { pass.waiting++; continue; }
         if (check.locked) { pass.locked++; continue; }

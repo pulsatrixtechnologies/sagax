@@ -131,6 +131,10 @@ in chat is unchanged. Tests: `server/approvals/approval-level-prompt.test.ts`,
   every argument, the exact command and its folder, all that a proposal's card
   shows) and a digest of the source (the number shown and the way it came, or
   the application the person authorized, #9826). The card and the list say so.
+  A routine's card is kept by its request (`operation`, every field of the
+  routine), not by its lines, which tell the runs to come as the clock has
+  them, nor by its print, which holds the card's own id (#10519): the same
+  routine asked again later is that same request.
 - It answers that same request from that same source only, never an ordinary
   turn, an email's or a held card; no other rule answers for a text.
 - Deny and Ask first rules still come first. A request whose arguments are not
@@ -177,18 +181,25 @@ Settings > Security (`MyApprovalRules`, also `rules.owner` and
     nothing else. When the engine does not tell a request whole, it is the only
     Always allow offered.
   - A rule kept anywhere else answers there only when it says so: "Also for
-    requests by email or text" on the rule (`OwnerRule.outside`, `PATCH
-    /api/approval-rules/:id { outside }`), off on every rule until the person turns
-    it on where their rules are listed (`OutsideRuleSwitch`). It then answers what
-    it answers in their own turn, and no more. This makes D-20261222-067 precise.
+    requests by email, by text or from an authorized application" on the rule
+    (`OwnerRule.outside`, `PATCH /api/approval-rules/:id { outside }`), off on every
+    rule until the person turns it on where their rules are listed
+    (`OutsideRuleSwitch`). It then answers what it answers in their own turn, and no
+    more. This makes D-20261222-067 precise.
     What a text's act makes when such a rule answers it (a room's goal, a message
     posted later) goes through with no card and keeps its mark: only a rule kept on
     the card of that very request is their yes to it (`server/bots/bot-act.ts`).
-  - That setting is for email and text. What an application the person authorized
-    asks (#9826) keeps its card each time, whatever such a rule says, and is answered
-    only by the Always allow kept on its own card. Its source says by itself that it
-    is an application's (`applicationSource`, `server/messages/written-by.ts`), also
-    once several sources are read as one (`sourcesAsOne`).
+  - That one setting covers the three (D-20261225-002): on, the rule answers what an
+    application the person authorized asks (#9826) with no card, exactly as it
+    answers an email or a text (`answersOutside`, `server/approvals/mail-rule.ts`,
+    which no longer reads the source). Off, as on every rule by default, such a
+    request keeps its card each time and is answered only by the Always allow kept
+    on its own card. An application still reaches only its own route, the team and
+    the actions the person gave it, and what it sends stays a line that is not the
+    person's: its words turn no setting on and answer no card. Its source still
+    says by itself that it is an application's (`applicationSource`,
+    `server/messages/written-by.ts`), also once several sources are read as one
+    (`sourcesAsOne`); no rule lookup reads that any more.
   - A rule kept on an email's card before this says neither: it asks once again.
   - A Refuse or Ask first rule, a security key and the organization's switch come first,
     as everywhere.
@@ -199,8 +210,9 @@ Settings > Security (`MyApprovalRules`, also `rules.owner` and
   - A bot turns either setting on or off at once only on the person's own words for it
     (`askedChange`, `server/rules/outside-words.ts`): a question about it, a rule named
     for another reason, or an email or a text asked for something else waits on a card,
-    which says the setting and the rule in words. In an email's or a text's turn nothing is changed by
-    what that turn says.
+    which says the setting and the rule in words. Their words count when they name email
+    or text; words that name only an application wait on that card too. In an email's, a
+    text's or an application's turn nothing is changed by what that turn says.
 - A request of an email's turn that plainly writes, moves, replaces or deletes a
   settings file of the bot's own engine on this machine (the list is at the head of
   `server/workspace/engine-settings-files.ts`) is refused with no card and whatever rule

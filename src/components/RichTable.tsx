@@ -210,7 +210,7 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
   const revealTools = useInterfaceLayout().richBlockTools === "reveal" && !large;
   const [filter, setQuery] = useState("");
   const { draft } = useUiCustomize();
-  const query = revealTools && draft.zones.tableTools.hidden.includes("filter") ? "" : filter;
+  const query = !large && draft.zones.tableTools.hidden.includes("filter") ? "" : filter;
   const { copied, copy } = useCopyFeedback();
   const scroll = useTableScrollFade();
   const width = model.header.length;
@@ -253,7 +253,7 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
             ? t("rich.table.filtered", { shown: order.length, count: model.rows.length })
             : tableRowLabel(model.rows.length)}
         </span>
-        <BlockActions zone={revealTools ? "tableTools" : undefined}>
+        <BlockActions zone={large ? undefined : "tableTools"}>
           {filterable && (
             <label key="filter" data-block-part="" className="flex min-w-0 items-center gap-1 rounded border border-hairline/40 bg-panel px-1.5 py-0.5 focus-within:ring-2 focus-within:ring-accent/50">
               <Search size={11} aria-hidden="true" />
@@ -493,15 +493,18 @@ function GridTable({ columns, rows, name = t("table.title"), expanded = false, d
   const surface = (large: boolean) => (
     <div className="rich-table w-fit min-w-[min(100%,var(--chat-prose-max))] max-w-full overflow-hidden rounded-xl border border-hairline/50 bg-panel text-ink" dir="ltr">
       <div className="flex flex-wrap items-center gap-1 border-b border-hairline/40 px-2 py-1.5">
-        <label className="flex min-w-24 flex-1 items-center gap-2 px-1 text-ink-secondary">
+        {/* wide enough for its placeholder: with less room it takes a line of its own (#10171) */}
+        <label className="flex min-w-[min(100%,15.5rem)] flex-1 items-center gap-2 px-1 text-ink-secondary">
           <Search size={13} aria-hidden="true" />
           <input value={query} onChange={(event) => setQuery(event.target.value)} aria-label={t("table.search")}
             placeholder={t("table.search")} className="w-full min-w-0 bg-transparent py-1 text-xs text-ink outline-none placeholder:text-ink-tertiary focus-visible:ring-1 focus-visible:ring-accent" />
         </label>
+        <div className="ms-auto flex shrink-0 items-center gap-1">
         <button type="button" className="table-action" aria-label={t("table.wrap")} title={t("table.wrap")} aria-pressed={wrap} onClick={() => setWrap(!wrap)}><WrapText size={14} /></button>
         <button type="button" className="table-action" aria-label={t("table.copy")} title={t("table.copy")} onClick={() => void copy()}>{copyState === "copied" ? <Check size={14} /> : <Copy size={14} />}</button>
         <button type="button" className="table-action" aria-label={t("table.download")} title={t("table.download")} onClick={download}><Download size={14} /></button>
         {!large && <button type="button" className="table-action" aria-label={t("table.expand")} title={t("table.expand")} onClick={(event) => { trigger.current = event.currentTarget; setOpen(true); }}><Maximize2 size={14} /></button>}
+        </div>
       </div>
       <TableViewport columns={columns} rows={rows} order={order} name={name} wrap={wrap} large={large} sort={sort} direction={direction} headless={headless}
         onSort={(column) => setSort(sort?.column !== column ? { column, descending: false } : !sort.descending ? { column, descending: true } : null)} />

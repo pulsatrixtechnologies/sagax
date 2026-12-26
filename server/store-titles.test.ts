@@ -15,3 +15,7 @@ describe("titleFromMessage", () => {
     expect(titleFromMessage('<pasted-text index="1">\nnot closed')).toBe('<pasted-text index="1">');
   });
 });
+
+it("names a topic from readable document labels before cutting it", () => {
+  expect(titleFromMessage("Voir **[Plan.pdf](/api/threads/earlier-topic/files/document)** demain")).toBe("Voir Plan.pdf demain");
+});

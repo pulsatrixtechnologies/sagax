@@ -7,6 +7,8 @@ import { act, createElement, useRef, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { renderToStaticMarkup } from "react-dom/server";
+import { ComposerMentionMenu } from "./ComposerMentionMenu";
 import { setShowThreads } from "@/lib/thread-preferences";
 import type { Action, Bot, ConfigStatus, Group } from "@/state/store";
 import type { OrgDirectoryPerson } from "@/lib/perspicax-org";
@@ -96,6 +98,42 @@ afterEach(() => {
 describe("the room composer's @ list (Refs #5722)", () => {
   const earlier = Array.from({ length: 11 }, (_, i) => ({ threadId: `old-${i}`, title: `Topic ${i}`, createdAt: i + 1 }));
   const many = { ...bot, tasks: [...earlier, { threadId: bot.threadId, title: "Today", createdAt: 12 }] };
+
+  it("omits the document scope for a bot alone", () => {
+    expect(offeredNames("@Nov", false, [{ ...bot, id: "nova", name: "Nova" }], many)).toContain("Nova");
+    expect(commandsForTest.documentTopicLimit).toBeUndefined();
+  });
+
+  it("keeps a scoped search open with no selectable matches", () => {
+    expect(offeredNames("@Ancien", false, [], many)).toEqual([]);
+    expect(commandsForTest.mentionPickerOpen).toBe(true);
+    offeredNames("@Ancien", false, [], bot);
+    expect(commandsForTest.mentionPickerOpen).toBe(false);
+  });
+
+  function menu() {
+    return renderToStaticMarkup(createElement(ComposerMentionMenu, {
+      listRef: { current: null }, candidates: [{ id: "doc", documentId: "1", name: "Plan.pdf" }],
+      documentTopicLimit: 10, highlight: 0, roomPeopleCount: 0, mentionEveryoneCount: 0,
+      onPick: noop, onHighlight: noop,
+    }));
+  }
+
+  it("keeps the scope outside the scrolling options", () => {
+    host.innerHTML = menu();
+    const list = host.querySelector('[role="listbox"]')!;
+    expect(host.textContent).toContain("Documents from");
+    expect(list.textContent).not.toContain("Documents from");
+  });
+
+  it("specifies recency in French", () => {
+    setLocale("fr");
+    try {
+      expect(menu()).toContain("10 sujets précédents les plus récents");
+    } finally {
+      setLocale("en");
+    }
+  });
 
   it("reads only the newest ten earlier topics", () => {
     offeredNames("@plan", false, [], many);

@@ -17,3 +17,7 @@ describe("threadTitleForDisplay", () => {
     expect(threadTitleForDisplay(undefined)).toBe("");
   });
 });
+it("reads old topic links even when the destination was cut short", () => {
+  expect(threadTitleForDisplay("Voir [Plan.pdf](/api/threads/topic…")).toBe("Voir Plan.pdf");
+  expect(threadTitleForDisplay("Voir /api/threads/topic/files/doc")).toBe("Voir");
+});

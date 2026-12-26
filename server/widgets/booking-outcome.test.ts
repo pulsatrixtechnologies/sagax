@@ -312,6 +312,23 @@ describe("a press whose turn's end was never tied to it", () => {
     expect(rows[0]!.widget.booking).toMatchObject({ state: "failed", code: "check_calendar", detail: "outlook_calendar_event_create" });
   });
 
+  it("requires a full quiet interval after activity resumes", () => {
+    const { rows, at, outcome } = press("t-resumed");
+    outcome.sweep();
+    at.clock += QUIET_GRACE_MS - 1;
+    at.busy = true;
+    outcome.sweep();
+    at.busy = false;
+    at.clock += 1;
+    outcome.sweep();
+    at.clock += QUIET_GRACE_MS - 1;
+    outcome.sweep();
+    expect(rows[0]!.widget.booking!.state).toBe("pending");
+    at.clock += 1;
+    outcome.sweep();
+    expect(rows[0]!.widget.booking).toMatchObject({ state: "failed", code: "unconfirmed" });
+  });
+
   it("stays pending while a turn runs or while the press waits in the queue", () => {
     const working = press("t-busy");
     working.at.busy = true;

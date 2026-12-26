@@ -107,6 +107,16 @@ afterEach(() => {
 });
 
 describe("drawing a widget", () => {
+  it("keeps the product picture frame outside the clipped image", () => {
+    mount(row(sample("shopping")));
+    const pictures = all("[data-product-picture]");
+    expect(pictures.length).toBeGreaterThan(0);
+    for (const picture of pictures) {
+      expect(picture.classList.contains("ring-1")).toBe(true);
+      expect(picture.classList.contains("ring-ink/[0.16]")).toBe(true);
+    }
+  });
+
   it.each(Object.keys(WIDGET_SAMPLES))("draws the %s sample, to markup and into the page, without a React warning", (name) => {
     const warned = vi.spyOn(console, "error").mockImplementation(() => {});
     const message = row(sample(name));

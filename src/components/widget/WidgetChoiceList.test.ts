@@ -214,7 +214,7 @@ describe("a list the person picks one row from", () => {
 });
 
 describe("a long list (#10171)", () => {
-  const long = "Replace everything in a single weekend with a team of four people on site";
+  const long = "Replace everything in a single weekend with a team of four people on site for both days";
   const list = () => parsed({
     type: "ListView", name: "plan", title: `How do you want it: ${long}?`,
     children: [
@@ -228,13 +228,18 @@ describe("a long list (#10171)", () => {
   it("cuts neither its title nor a choice", () => {
     mount(row(list()));
     expect(host.querySelectorAll(".truncate")).toHaveLength(0);
-    expect(host.innerHTML).not.toContain("line-clamp");
+    const words = [...radios()[0]!.querySelectorAll("div")].filter((node) => node.textContent === long);
+    expect(words.length).toBeGreaterThanOrEqual(2);
+    for (const node of words) expect(node.style.overflow).not.toBe("hidden");
   });
 
-  it("folds into the choice that was made, and into the button when nothing was picked", () => {
+  it("folds into the entire choice even past the recorded label limit", () => {
     mount(row(list(), { settled: { ref: "confirm", label: "Pick this", tone: "confirm", at: 1, values: { plan: "one" } } }));
     expect(find('[data-ask-card="settled"] [aria-live]')!.textContent).toBe(long);
-    mount(row(list(), { settled: { ref: "cancel", label: "None", tone: "cancel", at: 1 } }));
+  });
+
+  it("folds into the cancel button even if the answer retains a picked value", () => {
+    mount(row(list(), { settled: { ref: "cancel", label: "None", tone: "cancel", at: 1, values: { plan: "one" } } }));
     expect(find('[data-ask-card="settled"] [aria-live]')!.textContent).toBe("None");
   });
 

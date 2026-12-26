@@ -395,7 +395,7 @@ it("sorts linked personal skills by last use and counts them in the library over
 });
 
 describe("#10561: recovering an orphaned skill folder through the route", () => {
-  it("archives a real request and leaves the folder gone", async () => {
+  it("lists an orphan with either library setting and archives it", async () => {
     const { existsSync, mkdirSync, rmSync, writeFileSync } = await import("node:fs");
     const { join } = await import("node:path");
     const { workspaceDir } = await import("../workspace/workspace.ts");
@@ -404,6 +404,14 @@ describe("#10561: recovering an orphaned skill folder through the route", () => 
     writeFileSync(join(orphansDir, "alpha", "SKILL.md"), "---\nname: alpha\ndescription: A skill the person wrote by hand.\n---\n\nDo the thing.\n", "utf8");
     const handler = createBotsContentRoutes(baseDeps());
     try {
+      for (const enabled of [true, false]) {
+        const list = createBotsContentRoutes(baseDeps({ skillsLibraryEnabled: () => enabled }));
+        const request = context("/api/bots/b1/skills", "GET", sessionOwner);
+        await list(request.ctx);
+        expect(request.json, `library enabled: ${enabled}`).toHaveBeenCalledWith(expect.anything(), 200, expect.objectContaining({
+          orphans: expect.arrayContaining([{ name: "alpha", hasSkillMd: true, fileCount: 1, unsafe: false }]),
+        }));
+      }
       const { ctx, json } = context("/api/bots/b1/skills/orphans/alpha/recover", "POST", sessionOwner, { action: "archive" });
       expect(await handler(ctx), "the route answers, it is not passed on").not.toBe(PASS);
       expect(json).toHaveBeenCalledWith(json.mock.calls[0]![0], 200, expect.objectContaining({ archived: true }));

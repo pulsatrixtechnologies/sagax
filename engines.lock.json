@@ -42,8 +42,8 @@
       "drivers": ["piAgent"],
       "kind": "npm",
       "package": "@earendil-works/pi-coding-agent",
-      "version": "1.11.0",
-      "integrity": "sha512-fbrXgetaUwe5gn6rU4KUe5kzqZOzuupjmerbTNCa+0KPtkdJpVUkQEMC1WF93T1zT6qC+oOk961uUFKv24WbPA==",
+      "version": "1.12.0",
+      "integrity": "sha512-DI7YaoRnLoudJD1Foj+eN1aqTuXowMkM8Biix+IAstlSNPOMSdcESqQO8/YGLenf/JZOBzt5Cgc4FZs+ZANtXQ==",
       "bin": "pi",
       "license": "MIT",
       "redistributable": true

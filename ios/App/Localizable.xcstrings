@@ -2160,16 +2160,6 @@
         }
       }
     },
-    "%@ of %@ runs OK this week": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ exécutions sur %@ réussies cette semaine"
-          }
-        }
-      }
-    },
     "%lld of %lld runs OK this week": {
       "localizations": {
         "fr": {

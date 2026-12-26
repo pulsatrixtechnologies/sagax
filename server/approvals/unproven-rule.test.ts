@@ -7,6 +7,7 @@ import { afterAll, describe, expect, it } from "vitest";
 
 import { unprovenSourceOf } from "../messages/written-by.ts";
 import { cardRuleCandidate, ownerDecision, unprovenRuleCandidate, type OwnerRule, type RuleCall } from "./owner-approval.ts";
+import { serverApprovalWords } from "./approval-words.ts";
 import { OwnerApprovalStore } from "./owner-approval-store.ts";
 import { argumentsDigest, cardProposal, cardState, exactCandidate, exactCard } from "./unproven-rule.ts";
 import { workingFor } from "../messages/work-source.ts";
@@ -181,6 +182,34 @@ describe("the card of a routine, as the request service draws it (#10519)", () =
     const card = rows[0]!.card as unknown as Record<string, any>;
     return { card, kept: exactCandidate(candidate, cardProposal({ ...card, ownerRule: candidate }), TEXT).scope };
   }
+
+  it.each(["en", "fr"])("lists each exact creation by its routine name in %s (#10771)", async (language) => {
+    const store = new OwnerApprovalStore(join(dir, `creations-${language}.json`));
+    const words = serverApprovalWords(language, {});
+    const names = ["Night count", "Day count"];
+    for (const name of names) {
+      const { card, kept } = await drawn("2026-08-28T10:00:00Z", { ...NIGHT, name });
+      const message = { card: { ...card, ownerRule: candidate } };
+      const rule = exactCard(message, TEXT, () => words).card.ownerRule;
+      expect(rule).toMatchObject({ scope: kept, from: "unproven" });
+      expect(exactCard(message, null, () => words).card.ownerRule).toEqual(candidate);
+      store.add({ ownerId: ADA, botId: BOT, behavior: "allow", ...rule });
+    }
+    const lines = store.rulesOf(ADA, BOT).map((rule) => rule.description);
+    expect(lines).toHaveLength(2);
+    for (const name of names) {
+      const action = language === "fr" ? `Créer la routine « ${name} »` : `Create the routine “${name}”`;
+      expect(lines).toContainEqual(expect.stringContaining(action));
+    }
+    expect(lines[0]).not.toBe(lines[1]);
+  });
+
+  it("keeps the target bot beside the routine and the exact request limit", () => {
+    const operation = { action: "create", routine: NIGHT, forBot: { botId: "bot-2", name: "Nimbus" } };
+    const card = { ownerRule: candidate, routineRequest: { operation } };
+    expect(exactCard({ card }, TEXT, () => undefined).card.ownerRule.description)
+      .toContain("Create the routine “Night count” (@Nimbus): this exact request only");
+  });
 
   it("is the same request when it is drawn again, the same day or days later", async () => {
     const first = await drawn("2026-08-28T10:00:00Z");

@@ -1298,7 +1298,8 @@ await import(${JSON.stringify(pathToFileURL(FAKE_ACP).href)});
 it("skips an oversized skill and keeps staged references readable and protected in a separate project", async () => {
   const fake = fakeRuntime();
   const instanceId = "google-skill-files";
-  const project = join(fake.directory, "project");
+  // Exercise JSON escaping on POSIX too. Windows paths already contain backslashes.
+  const project = join(fake.directory, process.platform === "win32" ? "project" : "project\\review");
   const workspace = join(fake.directory, "workspace");
   const source = join(fake.directory, "sources", "review");
   const oversized = join(fake.directory, "sources", "oversized");
@@ -1350,8 +1351,9 @@ createInterface({ input: process.stdin }).on('line', line => {
   } else if (msg.method === 'session/prompt') {
     prompt = msg.id;
     const text = msg.params.prompt.map(part => part.text).join(' ');
-    const file = text.match(/"([^"]*SKILL[.]md)"/)?.[1];
-    if (!file) return send({ id: prompt, error: { code: -32602, message: 'Skill path missing' } });
+    const quoted = text.match(/"[^"]*SKILL[.]md"/)?.[0];
+    if (!quoted) return send({ id: prompt, error: { code: -32602, message: 'Skill path missing' } });
+    const file = JSON.parse(quoted);
     path = join(dirname(file), 'references', 'check.md');
     if (![file, path].every(entry => realpathSync(entry).startsWith(project))) {
       return send({ id: prompt, error: { code: -32602, message: 'Skill outside session project' } });

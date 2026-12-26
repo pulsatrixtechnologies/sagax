@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { readFileSync } from "node:fs";
 import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -65,6 +66,12 @@ it("marks the wrong pick and the right answer apart, and only the pick as chosen
   show(quiz({ answers: [{ choice: 0, right: 1, correct: false }] }));
   const [wrong, right] = [...host.querySelectorAll<HTMLButtonElement>("[data-ask-choice]")];
   expect(wrong!.className).toContain("bg-danger");
+  const key = wrong!.querySelector('[data-sheet-key="on"]')!;
+  expect(key.classList.contains("bg-danger")).toBe(true);
+  // Use the conversation's real accent selector against the graded key.
+  const styles = readFileSync("src/styles.css", "utf8");
+  const accent = styles.match(/\[data-chat-accent\] \[data-sheet-key="on"\]\s*\{\s*(?:&([^{}]+)\{)?/)!;
+  expect(key.matches('[data-sheet-key="on"]' + (accent[1]?.trim() ?? ""))).toBe(false);
   expect(right!.className).toContain("bg-success");
   expect(wrong!.querySelector(".lucide-x")).not.toBeNull();
   expect(wrong!.querySelector(".lucide-check")).toBeNull();

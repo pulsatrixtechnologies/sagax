@@ -407,7 +407,9 @@ words out. Three locks, each on its own:
   and its channel's picture included. A diagram: Mermaid lays it out in
   `src/frames/diagram-frame.html` (`src/lib/diagram-frame.ts`), whose policy
   loads nothing from outside, and `src/lib/quiet-svg.ts` takes the outside
-  addresses out of the SVG before the app draws it.
+  addresses out of the SVG before the app draws it. The page says when it can
+  draw (`DIAGRAM_READY_EVENT`): its load event comes before the language pack
+  (`scripts/testing/diagram-languages-ui.e2e.test.ts`, on the built app).
 - The iPhone and iPad app follows the same rule with its own code. A video card
   (`VideoPlayerModel`) loads its media and the channel's picture after Play, only
   from the person's own server (`ServerAddress` in CompanionCore). The Links list

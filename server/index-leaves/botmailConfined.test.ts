@@ -1146,7 +1146,7 @@ describe("what a confined turn starts is confined", () => {
     expect(h.confined(threadId, looks, "Go on.")).toBe(true);
     expect(h.sends(threadId, undefined, "Thanks.", true)).toBe(false);
     expect(h.confined(opened({}), looks, "Look into it.")).toBe(false);
-    h.hooks.push({ id: "hook-1", source: { type: "botmail" } }, { id: "hook-2", source: { type: "github" } });
+    h.hooks.push({ id: "hook-1", source: { type: "botmail" } }, { id: "hook-2" });
     expect([{ webhookId: "hook-1" }, { webhookId: "hook-2" }, {}].map((run) => h.confined.ran({ id: "run", triggerSource: "webhook", botId: bot.id, threadId, ...run }))).toEqual([true, false, false]);
   });
 
@@ -2045,7 +2045,7 @@ describe("a turn of a room", () => {
 describe("what the person is told", () => {
   it("says in the one refusal what holds the conversation and how to lift it", () => {
     for (const refusal of [BOTMAIL_CONFINED_SECRET_REFUSED, BOTMAIL_CONFINED_PEER_REFUSED]) {
-      expect(refusal).toMatch(/^This conversation is confined while a run woken by an email or a phone message works in it, while a card drawn meanwhile waits for an answer, and for the turn that answers that card or a button drawn meanwhile: /);
+      expect(refusal).toMatch(/^This conversation is confined while a run woken by an email, a phone message or a trigger works in it, while a card drawn meanwhile waits for an answer, and for the turn that answers that card or a button drawn meanwhile: /);
       expect(refusal).toMatch(/Once that run has ended and that card is answered or cancelled, a new message sent after this reply runs as usual/);
       expect(refusal).not.toMatch(/[–—]/);
     }
@@ -2991,4 +2991,23 @@ describe("what an email's run reaches out with asks the person at Full access to
     (h.host.webhooks as { list: () => unknown }).list = () => { throw new Error("unreadable"); };
     expect(h.confined.reachAsks(threadId!)).toBe(true);
   });
+});
+
+it("an always kept on an event's card is that kind's: never an email's, nor another kind's [D-20261226-006]", async () => {
+  const h = harness();
+  h.hooks.push({ id: "hook-1", source: { type: "github" } });
+  h.wake("hook-1", "issue-1");
+  await h.routines.tick();
+  const { threadId } = h.routines.listRuns().find((run) => run.webhookId === "hook-1")!;
+  expect(h.confined(threadId!)).toBe(true);
+  expect(h.confined.askedBy(threadId!)).toBe("event:github");
+  // its turn is over, its card waits: what answers it is still that kind's
+  h.draws(threadId!, "File it?", true);
+  h.ends(threadId!);
+  expect(h.confined(threadId!)).toBe(true);
+  expect(h.confined.askedBy(threadId!)).toBe("event:github");
+  const other = harness();
+  const mail = other.wake(`mail-tag:${other.routine.id}`, "mail-1");
+  await other.routines.tick();
+  expect(other.confined.askedBy(other.listed(mail).threadId!)).toBe("email");
 });

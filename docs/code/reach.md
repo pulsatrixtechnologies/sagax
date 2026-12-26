@@ -121,7 +121,10 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   401 for it, the create answer has no `sourceSetup`. Filters: `sender`
   exact or `*` glob on the bare address only, `subject` CONTAINS
   (case-insensitive, `containsFilters`), `keyword` over subject and text.
-- Confined runs (S2): a run woken by a `botmail` trigger is confined like a
+- Confined runs (S2): a run woken by any typed source that brings something from
+  outside (`sourceConfinesRuns` in `shared/trigger-sources.ts`: bot email, bot
+  phone, Outlook, the calendar, GitHub and the others, one the server does not
+  know included, D-20261226-006) is confined like a
   guest's turn (`botmailConfined` in server/index.ts, `botmailRunConfined`
   in server/mail/bot-inbound-mail.ts): no shell or WebFetch (`guestConfined`,
   Claude `--restricted`), no rule the owner saved and no kept card answers
@@ -142,7 +145,11 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   An engine that cannot run confined refuses the run. The trigger's owner
   may opt in with `source.allowFullTools` (off by default, a switch with a
   warning in the trigger editor). A webhook run whose trigger is gone is
-  confined (fail closed).
+  confined (fail closed). The `perspicax` source, the person's own server, and
+  a plain webhook, whose caller holds the token its owner made, keep the bot's
+  usual tools. An "always" kept on the card of an event answers that very
+  request from that kind of event only (`channelOf`), and offers no choice for
+  the whole tool. Tests: `server/triggers/outside-triggers.e2e.test.ts`.
 - A message left at a phone line's public reception (a caller who is on no
   list, `server/bots/public-reception.ts`) is confined the same way
   (D-20261222-003): the turn that tells the person about it

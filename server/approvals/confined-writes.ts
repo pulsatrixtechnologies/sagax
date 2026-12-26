@@ -122,7 +122,7 @@ const RULE_QUOTED_MAX = 240;
  * comes from. Its answer starts no turn, so it holds no run (noHold): one would wait for ever. */
 export const CONFINED_PROPOSAL = { held: HELD_NOTE["approval.held.confined"], heldCode: "approval.held.confined", noHold: true as const };
 
-export const CONFINED_WRITE_WAITS = "Not done yet: this turn comes from an email or a phone message, so the person decides on the card now shown in this conversation. If they say yes, Sagax does exactly this by itself; if they refuse, nothing is kept. Do not ask for it again; go on with the rest.";
+export const CONFINED_WRITE_WAITS = "Not done yet: this turn comes from an email, a phone message or a trigger, so the person decides on the card now shown in this conversation. If they say yes, Sagax does exactly this by itself; if they refuse, nothing is kept. Do not ask for it again; go on with the rest.";
 
 const redacted = (value: unknown): unknown => typeof value === "string" ? redactSecretsInText(value) : Array.isArray(value) ? value.map(redacted)
   : value && typeof value === "object" ? Object.fromEntries(Object.entries(value).map(([key, one]) => [key, redacted(one)])) : value;

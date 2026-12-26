@@ -3,7 +3,7 @@
 import { cardNotRead } from "../approvals/aimed-answer.ts";
 import { routineReviewRefusal } from "../routines/routine-origin.ts";
 import { skillBatchReviewError, skillRuleCandidate } from "../skills/skill-batch.ts";
-import { MAIL_SOURCE } from "../approvals/mail-rule.ts";
+import { fromEvent, MAIL_SOURCE } from "../approvals/mail-rule.ts";
 import { exactCandidate } from "../approvals/unproven-rule.ts";
 export type Host = Record<string, any>;
 
@@ -79,7 +79,7 @@ function saveOwnerRuleFromCard(auth: RequestAuth, threadId: string, requestId: s
   // A text's card keeps the whole batch it shows, and nothing for one skill apart (D-20261222-102). An email's keeps each
   // skill it shows, with that exact content (M-20261224-016).
   const candidates = !multiple || wholeTool ? [candidate] : candidate.from !== "unproven" ? batch.map(skillRuleCandidate)
-    : candidate.scope.source === MAIL_SOURCE ? batch.map((item) => exactCandidate(skillRuleCandidate(item), null, MAIL_SOURCE, host.ruleWordsFor?.(threadId))) : [candidate];
+    : candidate.scope.source === MAIL_SOURCE || fromEvent(candidate.scope.source) ? batch.map((item) => exactCandidate(skillRuleCandidate(item), null, candidate.scope.source!, host.ruleWordsFor?.(threadId))) : [candidate];
   const inputs = candidates.map(item => ({
     ownerId, botId: savedBotId, tool: item.tool, scope: item.scope,
     ...(item.destructive ? { destructive: item.destructive } : {}),

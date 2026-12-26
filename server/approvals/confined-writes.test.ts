@@ -53,7 +53,7 @@ describe("what a confined turn wants to write", () => {
     expect(s.notify).toHaveBeenCalledTimes(1);
     const card = s.rows[0].card;
     expect(card).toMatchObject({ options: ["Allow", "Deny"], tool: "memory_update", confinedRequest: { kind: "memory" } });
-    expect(card.subtitle).toBe("While it handled an email or a phone message it received, Nimbus asks to write this in its memory: “The blue door”");
+    expect(card.subtitle).toBe("While it handled an email, a phone message or an event it received, Nimbus asks to write this in its memory: “The blue door”");
     expect(card.ownerRule, "Always allow, for this very request").toMatchObject({ tool: "confined:memory_update", scope: { call: expect.stringMatching(/^[0-9a-f]{32}$/) }, description: expect.stringContaining("The blue door") });
     expect(s.yes).not.toHaveBeenCalled();
     const again = setup({}, s.dir, s.rows);

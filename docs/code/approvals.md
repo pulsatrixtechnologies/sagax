@@ -169,7 +169,7 @@ Settings > Security (`MyApprovalRules`, also `rules.owner` and
   question. A meeting join card offers Always allow for that provider
   (`sagax:meeting`, #3367); the consent announcement in the meeting chat
   still runs for other participants.
-- What comes from outside (a confined turn: an email or a phone message woke it)
+- What comes from outside (a confined turn: an email, a phone message or another trigger woke it)
   keeps and is answered by its own rules (D-20261222-102, M-20261224-016):
   - "Always allow" on its card keeps that very request (the same tool, every
     argument, the same folder) from that source: the number for a text

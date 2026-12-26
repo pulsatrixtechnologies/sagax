@@ -1,6 +1,7 @@
 import { EventEmitter } from "node:events";
 import type { ServerResponse } from "node:http";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import os from "node:os";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { BrowserRuntime } from "./browser-runtime.ts";
 import { watchPageDialogs } from "./browser-dialogs.ts";
 import { BrowserActionFailedError, BrowserLive, browserStreamPort, normalizeBrowserLiveMessage, parseBrowserLiveAction } from "./browser-live.ts";
@@ -92,10 +93,24 @@ beforeEach(() => {
 });
 afterEach(() => { live.closeAll(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.useRealTimers(); });
 
+function useWindowsClock() {
+  vi.useFakeTimers();
+  const platform = process.platform;
+  Object.defineProperty(process, "platform", { value: "win32" });
+  const sample = vi.spyOn(os, "cpus").mockReturnValue([]);
+  onTestFinished(() => {
+    Object.defineProperty(process, "platform", { value: platform });
+    sample.mockRestore();
+  });
+  return sample;
+}
+
 async function open({ botId = "bot-a", session = "profile-a", owner = "admin-a", current = () => true, env = {} }: { botId?: string; session?: string; owner?: string; current?: () => boolean; env?: NodeJS.ProcessEnv } = {}) {
   const res = new ResponseFixture();
-  await live.open({ botId, session, owner, isCurrent: current, res: res as unknown as ServerResponse,
+  const opening = live.open({ botId, session, owner, isCurrent: current, res: res as unknown as ServerResponse,
     spec: { command: "/trusted/agent-browser", args: ["mcp", "--tools", "core"], env: { AGENT_BROWSER_SESSION: session, AGENT_BROWSER_SOCKET_DIR: "/isolated/socket", ...env } } });
+  if (vi.isFakeTimers() && process.platform === "win32") await vi.advanceTimersByTimeAsync(100);
+  await opening;
   return { res, socket: SocketFixture.instances.at(-1)!, action: (body: unknown) => live.action({ viewerId: res.id, botId, owner, body }) };
 }
 
@@ -396,11 +411,13 @@ describe("authenticated browser viewer relay", () => {
     expect(a.res.events("error")).toHaveLength(1);
   });
   it("does not write premature headers when another view takes control during startup", async () => {
+    useWindowsClock();
     const a = await open();
     let finish!: (value: ReturnType<typeof output>) => void;
     execute.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
     const res = new ResponseFixture();
     const opening = live.open({ botId: "b", session: "profile-a", owner: "admin-a", isCurrent: () => true, res: res as unknown as ServerResponse, spec: { command: "/engine" } });
+    await vi.advanceTimersByTimeAsync(100);
     await a.action({ type: "take" });
     expect(res.headersSent).toBe(false); expect(res.chunks).toHaveLength(0);
     finish(output(ready)); await opening;
@@ -987,29 +1004,59 @@ describe("opening a view while the bot holds the browser", () => {
   };
   const types = (res: ResponseFixture) => res.chunks.map((chunk) => chunk.slice("event: ".length, chunk.indexOf("\n")));
 
+  it("allows more time for the status read on a busy Windows computer", async () => {
+    const sample = useWindowsClock();
+    sample.mockReturnValueOnce([{ model: "", speed: 1, times: { user: 0, sys: 0, nice: 0, irq: 0, idle: 0 } }])
+      .mockReturnValue([{ model: "", speed: 1, times: { user: 100, sys: 0, nice: 0, irq: 0, idle: 0 } }]);
+    const { opening } = start();
+    await vi.advanceTimersByTimeAsync(99);
+    expect(execute).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute.mock.calls[0]?.[2].timeout).toBeGreaterThan(10_000);
+    await opening;
+  });
+
+  it.each(["before", "during"])("rejects when the viewer leaves %s the Windows CPU sample", async (when) => {
+    useWindowsClock();
+    const { res, opening } = start();
+    const rejected = vi.fn();
+    void opening.catch(rejected);
+    if (when === "during") {
+      await vi.advanceTimersByTimeAsync(50);
+      expect(vi.getTimerCount()).toBe(1);
+    }
+    res.destroy();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(rejected).toHaveBeenCalledOnce();
+    expect(execute).not.toHaveBeenCalled();
+  });
+
   it("waits in an open event stream and connects as soon as the browser answers", async () => {
-    vi.useFakeTimers();
+    const sample = useWindowsClock();
     execute.mockRejectedValueOnce(busy()).mockRejectedValueOnce(busy()).mockResolvedValue(output(ready));
     const { res, opening } = start();
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(100);
     expect(res.headers["Content-Type"]).toBe("text/event-stream");
     expect(res.events("waiting")).toEqual([{ reason: "busy" }]);
-    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(1_100);
     expect(res.events("waiting")).toHaveLength(2);
     expect(res.events("ready")).toHaveLength(0);
-    await vi.advanceTimersByTimeAsync(2_000);
+    await vi.advanceTimersByTimeAsync(2_100);
     await opening;
     expect(res.id).toBeTruthy();
     // Nothing but the keep-alive and waiting reaches the view before it is ready.
     expect(types(res).slice(0, 4)).toEqual(["heartbeat", "waiting", "waiting", "ready"]);
     expect(execute).toHaveBeenCalledTimes(3);
+    expect(sample).toHaveBeenCalledTimes(6);
     expect(execute.mock.calls[0]?.[2]).toMatchObject({ timeout: 10_000, killSignal: "SIGKILL" });
   });
 
   it("keeps the stream alive with a heartbeat while the bot holds the browser", async () => {
     // A proxy that cuts a silent connection would end the view before the
     // browser ever answers, so the wait has to send something of its own.
-    vi.useFakeTimers();
+    useWindowsClock();
     execute.mockRejectedValue(busy());
     const { res, opening } = start();
     const settled = opening.then(() => "resolved", () => "rejected");
@@ -1024,24 +1071,24 @@ describe("opening a view while the bot holds the browser", () => {
   });
 
   it("does not show a peer's control changes before it is ready", async () => {
-    vi.useFakeTimers();
+    useWindowsClock();
     const a = await open();
     execute.mockRejectedValueOnce(busy()).mockResolvedValue(output(ready));
     const { res, opening } = start();
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(100);
     await a.action({ type: "take" });
     expect(res.events("control")).toHaveLength(0);
-    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.advanceTimersByTimeAsync(1_100);
     await opening;
     expect(res.events("control").at(-1)).toMatchObject({ held: true, owned: false });
   });
 
   it("stops waiting, and stops asking the browser, when the viewer leaves", async () => {
-    vi.useFakeTimers();
+    useWindowsClock();
     execute.mockRejectedValue(busy());
     const { res, opening } = start();
     const settled = opening.then(() => "resolved", () => "rejected");
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(100);
     expect(res.events("waiting")).toHaveLength(1);
     res.destroy();
     await vi.advanceTimersByTimeAsync(60_000);
@@ -1052,7 +1099,7 @@ describe("opening a view while the bot holds the browser", () => {
   });
 
   it("gives up after a bounded wait with a reason, not an install hint and no automatic retry", async () => {
-    vi.useFakeTimers();
+    useWindowsClock();
     execute.mockRejectedValue(busy());
     const { res, opening } = start();
     await vi.advanceTimersByTimeAsync(11 * 60_000);
@@ -1143,19 +1190,4 @@ it.each(["auto", "never"])("checkpoints panel submissions only for saved browser
   await vi.advanceTimersByTimeAsync(3000);
   expect(running).toHaveBeenCalledTimes(mode === "auto" ? 1 : 0);
   if (mode === "auto") expect(running.mock.calls[0]?.[2]).toEqual(["state", "save", expect.stringMatching(/-profile-a\.json$/)]);
-});
-
-it("allows more time for the status read on a busy Windows computer", async () => {
-  const os = (await import("node:os")).default;
-  const sample = vi.spyOn(os, "cpus").mockReturnValueOnce([{ model: "", speed: 1, times: { user: 0, sys: 0, nice: 0, irq: 0, idle: 0 } }])
-    .mockReturnValue([{ model: "", speed: 1, times: { user: 100, sys: 0, nice: 0, irq: 0, idle: 0 } }]);
-  const platform = process.platform;
-  try {
-    Object.defineProperty(process, "platform", { value: "win32" });
-    await open();
-    expect(execute.mock.calls[0]?.[2].timeout).toBeGreaterThan(10_000);
-  } finally {
-    Object.defineProperty(process, "platform", { value: platform });
-    sample.mockRestore();
-  }
 });

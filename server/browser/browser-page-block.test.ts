@@ -4,7 +4,7 @@
 // must say what blocks it.
 import { createServer, type Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { OBSERVE_PAGE_SCRIPT, pageBlock, pageBlockNote, parsePageState, type PageState } from "./browser-tool-shape.ts";
+import { isPageBlockNote, OBSERVE_PAGE_SCRIPT, pageBlock, pageBlockNote, parsePageState, type PageState } from "./browser-tool-shape.ts";
 
 const page = (over: Partial<PageState> = {}): PageState => ({ url: "https://social.test/home", title: "Home", text: "Welcome\nLatest posts", ...over });
 
@@ -24,6 +24,36 @@ describe("pageBlock (#4394)", () => {
     expect(pageBlock(page({ title: "Home", text: "Verify you are human", challenge: true }), { landing: true })?.kind).toBe("challenge");
     expect(pageBlock(page({ title: "403 Forbidden", text: "Access denied" }), { landing: true })?.kind).toBe("refused");
     expect(pageBlock(page({ title: "Social", text: "Something went wrong.\nWe detected unusual traffic from your network." }), { landing: true })?.kind).toBe("challenge");
+  });
+
+  it("tells a block of the whole network from a challenge on one page", () => {
+    for (const text of [
+      "Error 1006\nThe owner of this website has banned your IP address.",
+      "Error 1005\nThe owner of this website has banned the autonomous system number (ASN) your IP address is in.",
+      "The owner of this website has banned you temporarily from accessing this website.",
+      "You've been blocked by network security.",
+      "Your IP address has been temporarily blocked.",
+      "Try again later\nYour computer or network may be sending automated queries.",
+      "Votre adresse IP a été bloquée.",
+    ]) {
+      // A CAPTCHA on such a page changes nothing: the network is what is blocked.
+      expect(pageBlock(page({ title: "Access denied", text, challenge: true }), { landing: true })?.kind, text).toBe("network");
+      expect(pageBlock(page({ text }), { landing: false })?.kind, text).toBe("network");
+    }
+    // A check the visitor can pass stays a challenge, even when it names the network.
+    expect(pageBlock(page({ title: "Sorry", text: "Our systems have detected unusual traffic from your computer network. This page checks to see if it's really you.", challenge: true }), { landing: true })?.kind).toBe("challenge");
+    // A conditional sentence, or an article that quotes a block, is not one.
+    expect(pageBlock(page({ text: "If your IP address is blocked, contact your administrator." }), { landing: true })).toBeNull();
+    expect(pageBlock(page({ text: `${"Sites may say: your IP address has been blocked. ".repeat(100)}` }), { landing: true })).toBeNull();
+  });
+
+  it("tells the bot a network block is not solved by a CAPTCHA", () => {
+    const note = pageBlockNote({ kind: "network", host: "social.test" });
+    expect(note).toMatch(/social\.test blocks the whole network/);
+    expect(note).toMatch(/CAPTCHA will not lift it/);
+    expect(note).toMatch(/own words/);
+    expect(note).not.toMatch(/request_sign_in with/);
+    expect(isPageBlockNote(note)).toBe(true);
   });
 
   it("leaves an ordinary page alone, an article about captchas included", () => {
@@ -67,6 +97,7 @@ const PAGES: Record<string, { status: number; html: string }> = {
   "/login": { status: 200, html: "<title>Log in to Social</title><h1>Sign in</h1><form><input name=user><input type=password name=pass><button>Log in</button></form>" },
   "/challenge": { status: 403, html: "<title>Just a moment...</title><p>Checking your browser before accessing the site.</p><div class=\"cf-turnstile\" data-sitekey=\"x\"></div>" },
   "/denied": { status: 403, html: "<title>403 Forbidden</title><h1>Access denied</h1>" },
+  "/banned": { status: 403, html: "<title>Access denied</title><h1>Error 1006</h1><p>The owner of this website has banned your IP address.</p>" },
   "/hidden-password": { status: 200, html: "<title>Feed</title><p>Posts</p><input type=password style=\"display:none\">" },
   // Working pages that load a captcha widget the way many sites do: the
   // reCAPTCHA v3 badge iframe (fixed, bottom right), an invisible widget, a
@@ -135,6 +166,7 @@ describe("pageBlock on real pages (#4394)", () => {
     expect(pageBlock(await observe("/login"), { landing: true })?.kind).toBe("sign-in");
     expect(pageBlock(await observe("/challenge"), { landing: true })?.kind).toBe("challenge");
     expect(pageBlock(await observe("/denied"), { landing: true })?.kind).toBe("refused");
+    expect(pageBlock(await observe("/banned"), { landing: true })?.kind).toBe("network");
     expect(pageBlock(await observe("/hidden-password"), { landing: true })).toBeNull();
     expect(pageBlock(await observe("/image-challenge"), { landing: false })?.kind).toBe("challenge");
   }, 30_000);

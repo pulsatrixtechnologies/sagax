@@ -968,6 +968,13 @@ export class BrowserRuntime {
           before = await observePage();
           beforeDispatch?.();
           if (this.gate(session).owner !== null) throw new Error(BROWSER_CONTROL_REFUSAL);
+          // A site that blocks the whole network cannot be passed: the action
+          // (a CAPTCHA click, a retry) is not sent. A single page's challenge is.
+          const blocked = before ? pageBlock(before, { landing: false }) : null;
+          if (blocked?.kind === "network") {
+            releaseKeys?.();
+            return toolText(pageBlockNote(blocked), true);
+          }
         }
         const engineStarted = performance.now();
         if (method === "tools/call") { dispatched = true; gate.dispatched++; }

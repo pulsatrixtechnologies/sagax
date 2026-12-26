@@ -327,6 +327,18 @@ function handoffWithheld(host: Host, nodeId: string | undefined): boolean {
   return false;
 }
 
+/** Whether what reaches out from there asks the person whatever the bot's level, Full access included: a message to a
+ * colleague, a file of this machine, a call [D-20261226-003]. It is confined; or a run such a trigger woke works in it, or
+ * handed it its work, at the Full access its owner granted, which lifts the rest. What cannot be read asks. */
+function reachAsks(getHost: () => Host, threadId: string, confined: (threadId: string) => boolean): boolean {
+  try {
+    const host = getHost();
+    const handed = host.turnSpeakers?.get(threadId)?.routineOwnerAuthorization?.runId;
+    return confined(threadId) || host.routines.activeRunsForThread(threadId).some((run: any) => byTrigger(host, run))
+      || Boolean(handed && byTrigger(host, listedRun(host.routines, handed)));
+  } catch { return true; }
+}
+
 export function createBotmailConfined(getHost: () => Host): any {
 /** What a confined turn shows is being written (botmailConfined.shownFor), and the conversation it comes from: one
  * write, no wait. */
@@ -477,17 +489,7 @@ botmailConfined.cards = (threadId: string, turn?: any, text?: string): boolean =
   try { return unprovenBy(threadId, turn, text) !== null && !mailToo(threadId, turn); } catch { return false; }
 };
 
-/** Whether what reaches out from there asks the person whatever the bot's level, Full access included: a message to a
- * colleague, a file of this machine, a call [D-20261226-003]. It is confined; or a run such a trigger woke works in it, or
- * handed it its work, at the Full access its owner granted, which lifts the rest. What cannot be read asks. */
-botmailConfined.reachAsks = (threadId: string): boolean => {
-  try {
-    const host = getHost();
-    const handed = host.turnSpeakers?.get(threadId)?.routineOwnerAuthorization?.runId;
-    return confined(threadId) || host.routines.activeRunsForThread(threadId).some((run: any) => byTrigger(host, run))
-      || Boolean(handed && byTrigger(host, listedRun(host.routines, handed)));
-  } catch { return true; }
-};
+botmailConfined.reachAsks = (threadId: string): boolean => reachAsks(getHost, threadId, confined);
 
 /** The source what that conversation's turn draws or hands on is asked by; null, an email or nothing. */
 function drawnBy(threadId: string): string | null {

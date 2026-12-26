@@ -374,13 +374,9 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
     };
     const reaches = confined.confined && !confined.asksInApp && passesSettingsDoor(path, method) ? engineSettingsRefusal({ botId: internalSender.id, body: await readInternalBody(), readsOnly: host.isReadOnlyCommand }) : null;
     if (reaches) { json(res, reaches.status, reaches.body); return true; }
-    if (confined.readsBody) {
-      const answer = await confinedInternalAction(host, { ...confined, capability: internalCapability, headers: req.headers, path, method, body: await readInternalBody() ?? {} });
-      if (answer === "allowed") goOnAnswered(internalCapability.threadId, res);
-      else if (answer) { json(res, answer.status, answer.body); return true; }
-    }
-    if (reachesOut(path)) {
-      const answer = await reachOutAnswer(host, { capability: internalCapability, headers: req.headers, path, method, body: await readInternalBody() ?? {} }, confined);
+    if (confined.readsBody || reachesOut(path)) {
+      const asked = { capability: internalCapability, headers: req.headers, path, method, body: await readInternalBody() ?? {} };
+      const answer = confined.readsBody ? await confinedInternalAction(host, { ...confined, ...asked }) : await reachOutAnswer(host, asked, confined);
       if (answer === "allowed") goOnAnswered(internalCapability.threadId, res);
       else if (answer) { json(res, answer.status, answer.body); return true; }
     }
@@ -575,8 +571,7 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
       json(res, 200, { result });
       return true;
     }
-    if (await host.dispatchInternalRoutes(host.INTERNAL_ROUTES, { res, path, method, json, capability: internalCapability, readBody: readInternalBody, url, headers: req.headers,
-      reachOut: (body) => reachOutAnswer(host, { capability: internalCapability, headers: req.headers, path, method, body }, confined) })) return true;
+    if (await host.dispatchInternalRoutes(host.INTERNAL_ROUTES, { res, path, method, json, capability: internalCapability, readBody: readInternalBody, url, headers: req.headers, reachOut: (body) => reachOutAnswer(host, { capability: internalCapability, headers: req.headers, path, method, body }, confined) })) return true;
     // #1388 I1: browser..computer-control moved to internal-environments
     // #1388 I5: ask-bot..create-room moved to internal-bot-chat / internal-rooms
     if (host.isInternalVoiceCallEnd(method, path)) {

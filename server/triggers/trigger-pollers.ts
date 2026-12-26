@@ -327,7 +327,7 @@ export function emailEvent(message: ImapMessage): NormalizedTriggerEvent {
 
 export interface PollerHttpRequest {
   url: string;
-  method: "GET" | "REPORT";
+  method: "GET" | "REPORT" | "PROPFIND";
   headers?: Record<string, string>;
   body?: string;
 }

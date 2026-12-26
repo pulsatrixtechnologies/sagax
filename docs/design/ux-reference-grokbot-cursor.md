@@ -149,6 +149,12 @@ code au repos. Le tableau agrandi et le code avec nom de fichier gardent leur ba
   Un fond léger suit la phrase, un fond plus marqué suit le mot. Un clic sur un mot
   y saute. Au clavier, les flèches déplacent le focus entre les mots et Entrée active
   le mot. Le mouvement réduit garde les deux surlignages et enlève leur transition.
+- Écouter son brouillon (#9709). Quand la boîte contient du texte et qu'une voix peut
+  le lire, le menu + offre « Lire le brouillon à voix haute » en première rangée ; pendant
+  la lecture, la même rangée l'arrête. Aucun bouton de plus dans la barre. Le mini-lecteur
+  des messages paraît au-dessus de la boîte, sans la déplacer ; un échec se dit dans la
+  bande d'avis du compositeur, et l'avis part dès que le brouillon change ou part. La
+  lecture ne modifie pas le brouillon et n'envoie rien, et quitter la conversation l'arrête.
 - Encre de la bulle de la personne (#4096) : la référence écrit toute bulle en couleur
   d'accent en blanc (son jeton « texte sur primaire », blanc en clair et presque blanc en
   sombre), jamais en foncé, et elle garde pour chaque teinte sa propre nuance de bulle,

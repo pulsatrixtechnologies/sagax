@@ -660,7 +660,9 @@ posixOnly("deletions asked from the app, and deletions that fail part of the way
     // no longer names that bot
     await stop(server);
     carol.probes.set("bot-leftovers", PERSON_SEEDS.find((entry) => entry.place === "bot-leftovers")!.seed(carol.context));
-    expect(present(carol.probes)).toEqual(all);
+    // (a failure here says whether the data folder itself is still there, and what the server last did)
+    const folder = `the data folder ${existsSync(join(dataDir, "principals.json")) ? "holds" : "has lost"} its accounts file, ${readdirSync(dataDir).length} entries`;
+    expect(present(carol.probes), `${folder}\n${server.log.slice(-6000)}`).toEqual(all);
     await start(server, true);
     for (const deadline = Date.now() + 20_000; present(carol.probes).length && Date.now() < deadline;) await sleep(200);
     await sleep(1000);

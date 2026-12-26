@@ -116,6 +116,9 @@ export function madgeProcessEnv(source: NodeJS.ProcessEnv = process.env): NodeJS
   return env;
 }
 
+/** Each scan takes about 30 s; a machine busy with other work can make it wait minutes, and says nothing of the code. */
+const SCAN_LIMIT_MS = 600_000;
+
 function circularCount(root: keyof typeof MAX): number {
   const launch = madgeLaunch(root);
   const result = spawnSync(launch.command, launch.args, {
@@ -262,15 +265,15 @@ describe("madge circular dependencies", () => {
     }
   });
 
-  it("shared stays at its ceiling", { timeout: hostTimeout(120_000) }, () => {
+  it("shared stays at its ceiling", { timeout: hostTimeout(SCAN_LIMIT_MS) }, () => {
     expect(circularCount("shared")).toBe(MAX.shared);
   });
 
-  it("src stays at its ceiling", { timeout: hostTimeout(180_000) }, () => {
+  it("src stays at its ceiling", { timeout: hostTimeout(SCAN_LIMIT_MS) }, () => {
     expect(circularCount("src")).toBe(MAX.src);
   });
 
-  it("server stays at its ceiling", { timeout: hostTimeout(180_000) }, () => {
+  it("server stays at its ceiling", { timeout: hostTimeout(SCAN_LIMIT_MS) }, () => {
     expect(circularCount("server")).toBe(MAX.server);
   });
 });

@@ -299,3 +299,31 @@ it("another rule that holds the file later is news: it is said, once", async () 
   expect(rows).toHaveLength(2);
   expect(maple.files()).toEqual([]);
 });
+
+it("a file a rule holds is no yes to the computer's own card: an earlier no still stands", async () => {
+  const { made, ownerApprovals, rows } = world();
+  const maple = asleep(made);
+  made.bridges.setAccess(ADA, "Maple", "ask");
+  made.state.answer = false;
+  maple.connect();
+  expect(await maple.work()).toEqual([]);
+  expect(made.asked).toHaveLength(1);
+  // The computer is allowed for a while, but a rule holds the file: nothing is sent.
+  const rule = folderRule(ownerApprovals, ADA, maple.path("guarded/plan.txt"), "deny");
+  made.bridges.setAccess(ADA, "Maple", "always");
+  maple.connect();
+  expect(await maple.work()).toEqual([]);
+  expect(rows.at(-1)!.text).toContain("refuses it");
+  // Back to Ask every time, the rule gone: no write went through meanwhile, so their no was never answered over.
+  ownerApprovals.remove(ADA, rule.id);
+  made.bridges.setAccess(ADA, "Maple", "ask");
+  made.state.answer = true;
+  maple.connect();
+  expect(await maple.work()).toEqual([]);
+  expect(made.asked).toHaveLength(1);
+  expect(maple.files()).toEqual([]);
+  made.bridges.setAccess(ADA, "Maple", "always");
+  maple.connect();
+  await maple.work();
+  expect(maple.text("guarded/plan.txt")).toBe(PLAN);
+});

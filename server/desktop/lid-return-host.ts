@@ -73,7 +73,8 @@ export function createLidReturnHost(getHost: () => unknown): LidReturnHost {
     const call: CustomRuleCall = { tool: DESKTOP_WRITE, input, summary: `Write ${write.path}`, ...(bot.modelSelection?.instanceId ? { providerInstanceId: bot.modelSelection.instanceId } : {}) };
     const words = reviewCustomRules(customRules.rulesOf(write.person, bot.id), call, bot.id, serverHome(), ruleProductsOf(bot.id)).decision;
     const inWords = (behavior: "deny" | "ask"): LidRule | null => (words.kind === behavior ? { id: words.rule.id, behavior, words: words.rule.when, ...(words.rule.org ? { org: true as const } : {}) } : null);
-    const own = matchOwnerRule(ownerApprovals.rulesOf(write.person, bot.id).filter((candidate) => candidate.behavior !== "allow"), { ownerId: write.person, botOwnerId: effectiveBotOwner(bot), botId: bot.id, tool: DESKTOP_WRITE, input });
+    // The strongest rule that covers the call: Refuse, then Ask first, then an allow, which holds nothing.
+    const own = matchOwnerRule(ownerApprovals.rulesOf(write.person, bot.id), { ownerId: write.person, botOwnerId: effectiveBotOwner(bot), botId: bot.id, tool: DESKTOP_WRITE, input });
     const onTool = (behavior: "deny" | "ask"): LidRule | null => (own?.behavior === behavior ? { id: own.id, behavior, words: own.description, own: true } : null);
     return inWords("deny") ?? onTool("deny") ?? inWords("ask") ?? onTool("ask");
   };

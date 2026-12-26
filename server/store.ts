@@ -2401,8 +2401,7 @@ patchGroup(id: string, patch: Partial<Pick<GroupRecord, "name" | "avatarUrl" | "
   /** Screen frames are ~100-500KB of base64 each; keeping every frame of a
    * long computer session bloats the transcript for nothing the client
    * would ever show. The newest few keep their pixels; older ones stay in
-   * the transcript as placeholders. Final-capture rows (#9883) count apart,
-   * so a row nobody asked for never takes an asked screenshot's place.
+   * the transcript as placeholders. Final-capture rows (#9883) count apart.
    * Returns the messages whose pixels were dropped so the caller can
    * persist exactly those. */
   private pruneScreenFrames(t: { messages: Message[] }, keep = 4): Message[] {

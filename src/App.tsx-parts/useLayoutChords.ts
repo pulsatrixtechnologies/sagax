@@ -36,7 +36,7 @@ export function useLayoutChords({ stepBot, setDrawerOpen }: {
   const dispatch = useStoreDispatch();
   const getState = useStoreGetter();
   // back and forward (#8697, #9858): one history for every layout
-  const { move, answer: historyChord } = usePlaceHistory({ chords, setDrawerOpen });
+  const { move, answer: historyChord, underWindow } = usePlaceHistory({ chords, setDrawerOpen });
 
   // the Dots layout's own list (#8717)
   const dotsChord = useDotsChords();
@@ -59,9 +59,9 @@ export function useLayoutChords({ stepBot, setDrawerOpen }: {
       return true;
     }
     if (chord === "history-back" || chord === "history-forward") {
-      // a window with pages keeps its own back step (src/lib/back-shortcut.ts)
-      const current = getState();
-      if (modal || current.pluginsOpen || current.botCatalogOpen || current.botWizard) return false;
+      // a window with pages keeps its own back step (src/lib/back-shortcut.ts);
+      // the key it leaves is consumed after it (usePlaceHistory)
+      if (modal || underWindow()) return false;
       const delta = chord === "history-forward" ? 1 : -1;
       event.preventDefault();
       move(delta);
@@ -85,5 +85,5 @@ export function useLayoutChords({ stepBot, setDrawerOpen }: {
     else if (current.panelOwner) dispatch({ type: "toggleSettings", open: true, owner: null });
     else for (const action of botPillActions((current.settingsOpen || current.computerOpen) && !current.panelOwner)) dispatch(action);
     return true;
-  }, [chords, dispatch, getState, stepBot, move, historyChord, dotsChord]);
+  }, [chords, dispatch, getState, stepBot, move, historyChord, underWindow, dotsChord]);
 }

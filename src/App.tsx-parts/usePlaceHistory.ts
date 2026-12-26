@@ -40,6 +40,26 @@ function windowHolds(state: AppState): boolean {
     Array.from(document.querySelectorAll(MODAL)).some(coversThePage);
 }
 
+/** Back and forward under a window over the page: the window may have a step of
+ * its own for the key (a bot's page in Browse Bots). When nothing answered, the
+ * key is consumed all the same, or the web version would go back in the
+ * browser's own history behind the window (#10559). Each press puts the
+ * listener after every other one of the window's, so it is asked last. */
+function useConsumedUnderWindow(holds: () => boolean): void {
+  useEffect(() => {
+    const consume = (event: KeyboardEvent) => event.preventDefault();
+    const arm = (event: KeyboardEvent) => {
+      window.removeEventListener("keydown", consume);
+      if (historyStepFor(event) && holds()) window.addEventListener("keydown", consume);
+    };
+    window.addEventListener("keydown", arm, true);
+    return () => {
+      window.removeEventListener("keydown", arm, true);
+      window.removeEventListener("keydown", consume);
+    };
+  }, [holds]);
+}
+
 /** The window's one history, for back and forward, in the window's memory
  * alone (src/lib/visit-history.ts). The grok layout keeps the conversations
  * visited, as before (#8697); every other layout keeps each conversation,
@@ -52,6 +72,8 @@ export function usePlaceHistory({ chords, setDrawerOpen }: {
   move: (delta: -1 | 1) => void;
   /** Cmd/Ctrl+[ and ] in every other layout: true when the key press is one. */
   answer: (event: KeyboardEvent) => boolean;
+  /** A window over the page holds the keys: they move nothing. */
+  underWindow: () => boolean;
 } {
   const grok = chords === "grok";
   const dispatch = useStoreDispatch();
@@ -122,15 +144,16 @@ export function usePlaceHistory({ chords, setDrawerOpen }: {
     });
   }, [grok, getState, destination, move]);
 
+  const underWindow = useCallback(() => {
+    const current = getState();
+    // in the grok layout Connect apps is no place of the history: a window
+    return windowHolds(current) || (grok && current.pluginsOpen);
+  }, [getState, grok]);
+  useConsumedUnderWindow(underWindow);
+
   const answer = useCallback((event: KeyboardEvent): boolean => {
     const delta = historyStepFor(event);
-    if (!delta) return false;
-    // A window over the page holds the keyboard: the key is consumed so the
-    // web's own history cannot go back behind it, and nothing moves.
-    if (windowHolds(getState())) {
-      event.preventDefault();
-      return true;
-    }
+    if (!delta || windowHolds(getState())) return false;
     // Connect apps takes back itself: its own pages first, then the history
     if (delta === -1 && document.querySelector(CONNECT_APPS)) return false;
     // answered at an end too: the web's own history must not take over
@@ -139,5 +162,5 @@ export function usePlaceHistory({ chords, setDrawerOpen }: {
     return true;
   }, [getState, move]);
 
-  return { move, answer };
+  return { move, answer, underWindow };
 }

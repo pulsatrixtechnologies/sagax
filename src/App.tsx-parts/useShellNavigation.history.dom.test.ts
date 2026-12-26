@@ -4,12 +4,13 @@
 // real keyboard's do.
 import { act, createElement, useReducer } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useStoreDispatch } from "@/state/store-selector";
 import { BotEditorStore, initialState, reducer, type Action, type AppState, type Bot } from "@/state/store";
 import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUT_KEY, interfaceLayoutChoice, type InterfaceLayoutId } from "@/lib/interface-layout";
 import { historyTakesBack } from "@/lib/place-history";
 import { SHOW_THREADS_KEY } from "@/lib/thread-preferences";
+import { BotCatalogModal } from "@/components/bot-catalog/BotCatalogModal";
 import { InlineEditableText } from "@/components/bot-settings/InlineEditableText";
 import { useShellNavigation } from "./useShellNavigation";
 
@@ -33,6 +34,8 @@ const SIDE_PANELS: Array<[string, Record<string, string>]> = [
   ["the Dots layout's card", { "data-dots-profile-card": "", role: "dialog" }],
 ];
 let panelMarkup = SIDE_PANELS[0]![1];
+/** The real Browse Bots window, mounted for one test. */
+let browseBots = false;
 /** The bot panel's name field, open for one test. */
 let nameField = false;
 const nameSaves: Array<{ name: string; selected: string }> = [];
@@ -61,7 +64,8 @@ function Harness() {
       send({ type: "updateBot", botId: selected, patch: { name: next } });
     },
   }) : null;
-  return createElement(BotEditorStore, { value: value as never, children: [createElement(Shell, { key: "shell" }), createElement("div", { key: "panel" }, panel), name] });
+  return createElement(BotEditorStore, { value: value as never, children: [createElement(Shell, { key: "shell" }), createElement("div", { key: "panel" }, panel), name,
+    browseBots && current.botCatalogOpen ? createElement(BotCatalogModal, { key: "catalog" }) : null] });
 }
 
 async function mount(layout: InterfaceLayoutId) {
@@ -106,7 +110,9 @@ afterEach(async () => {
   container.remove();
   document.body.innerHTML = "";
   delete (window as unknown as { ogb?: unknown }).ogb;
+  vi.unstubAllGlobals();
   nameField = false;
+  browseBots = false;
   nameSaves.length = 0;
   interfaceLayoutChoice.set("sagax");
   localStorage.removeItem(INTERFACE_LAYOUT_KEY);
@@ -308,21 +314,6 @@ describe.each(others)("back and forward in the %s layout", (layout) => {
     expect(state.bots.find((entry) => entry.id === "nova")?.name).toBe("North");
     expect(at()).toBe("atlas");
   });
-
-  it("waits under a window over the conversation", async () => {
-    await mount(layout);
-    await go({ type: "select", id: "nova" });
-    const dialog = document.createElement("div");
-    dialog.setAttribute("role", "dialog");
-    document.body.append(dialog);
-    // the key is consumed while the window holds the page: the web version's
-    // own history must not go back behind it, and nothing moves
-    expect(await back()).toBe(true);
-    expect(at()).toBe("nova");
-    expect(await forward()).toBe(true);
-    expect(at()).toBe("nova");
-    dialog.remove();
-  });
 });
 
 describe("back and forward in the grok layout", () => {
@@ -335,5 +326,55 @@ describe("back and forward in the grok layout", () => {
     expect(at()).toBe("nova");
     await back();
     expect(at()).toBe("atlas");
+  });
+});
+
+// #10559: the web version must not go back in the browser's own history
+// behind a window
+describe.each(INTERFACE_LAYOUT_IDS)("back and forward under a window in the %s layout", (layout) => {
+  const windows: Array<[string, () => Promise<void> | void]> = [
+    ["Settings", () => go({ type: "toggleAppSettings", open: true })],
+    ["a dialog (the palette, an image)", () => document.body.insertAdjacentHTML("beforeend", `<div role="dialog" aria-modal="true"></div>`)],
+    ["an alert", () => document.body.insertAdjacentHTML("beforeend", `<div role="alertdialog"></div>`)],
+  ];
+  it.each(windows)("consumes both keys and nothing moves: %s", async (_name, open) => {
+    await mount(layout);
+    await go({ type: "select", id: "nova" });
+    await open();
+    expect([await back(), at()]).toEqual([true, "nova"]);
+    expect([await forward(), at()]).toEqual([true, "nova"]);
+  });
+
+  it("moves again once the window is closed", async () => {
+    await mount(layout);
+    await go({ type: "select", id: "nova" });
+    await go({ type: "toggleAppSettings", open: true });
+    await back();
+    await go({ type: "toggleAppSettings", open: false });
+    expect([await back(), at()]).toEqual([true, "atlas"]);
+  });
+
+  it("leaves every other key alone", async () => {
+    await mount(layout);
+    await go({ type: "toggleAppSettings", open: true });
+    await back();
+    expect(await bracket("[", {})).toBe(false);
+    expect(await bracket("[", { metaKey: true, altKey: true })).toBe(false);
+  });
+
+  it("lets Browse Bots step back from a bot's page first", async () => {
+    vi.stubGlobal("fetch", vi.fn(() => new Promise(() => {})));
+    browseBots = true;
+    await mount(layout);
+    await go({ type: "openBotCatalog" });
+    const home = () => document.querySelector("[data-bot-catalog-home]") !== null;
+    await act(async () => { Array.from(document.querySelectorAll<HTMLElement>("[data-bot-catalog-home] button")).find((button) => button.textContent?.includes("Scout"))!.click(); });
+    expect(home()).toBe(false);
+    expect(await back()).toBe(true);
+    expect(home()).toBe(true);
+    // nothing to step back from on the list: consumed, and the window stays
+    expect(await back()).toBe(true);
+    expect(await forward()).toBe(true);
+    expect([home(), state.botCatalogOpen, at()]).toEqual([true, true, "atlas"]);
   });
 });

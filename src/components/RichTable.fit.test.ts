@@ -139,6 +139,7 @@ describe("a table in a reply", () => {
     const blocks = css.split("[data-reveal-tools] {")[1].split('[data-reveal-tools="table"]')[0];
     expect(blocks).not.toContain("margin-top:");
     expect(blocks).not.toContain("position: absolute");
+    expect(blocks).toContain("z-index: 3");
     expect(blocks).not.toContain("& > [data-block-part]");
     expect(blocks).toContain("& [data-ui-movable] > [data-block-part]");
     expect(blocks).toContain("flex-wrap: nowrap");

@@ -7368,6 +7368,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
 [data-reveal-tools] {
   & > [data-block-tools] {
     position: relative;
+    z-index: 3; /* Keep Copy above the positioned code lines. */
     flex-wrap: nowrap;
     white-space: nowrap;
     background: var(--color-inset);

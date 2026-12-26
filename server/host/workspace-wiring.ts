@@ -16,31 +16,6 @@ export function buildDataSheets({ DataSheetRegistry, broadcast, dataFrameAudienc
   return dataSheets;
 }
 
-export function buildComputerControl({
-  ComputerControl, SHARED_LOCAL_VM_CONTROL_KEY, botComputerControlKey, inheritedTeamComputer,
-  computerControlRevision, postDesktopPrivateMessage, broadcast,
-}: Record<string, any>, liveDeps: Record<string, any>) {
-  const computerControl = new ComputerControl((key, snapshot) => {
-    const members = key === SHARED_LOCAL_VM_CONTROL_KEY
-      ? liveDeps.store.bots.filter(bot => botComputerControlKey(bot) === key).map(bot => bot.id)
-      : key.startsWith("computer_")
-      ? liveDeps.store.bots.filter(bot => inheritedTeamComputer(bot)?.id === key.slice("computer_".length)).map(bot => bot.id)
-      : [key];
-    for (const botId of members) {
-    computerControlRevision.set(botId, (computerControlRevision.get(botId) ?? 0) + 1);
-    // One-way, fail-closed mirror into the Electron process that owns the
-    // native browser. Never send release: a loopback caller can influence the
-    // server record, while only the trusted Browser panel may clear Electron's
-    // local gate after its server-first release succeeds.
-    if (snapshot.held && /^[A-Za-z0-9_-]{1,120}$/.test(botId)) {
-      postDesktopPrivateMessage({ type: "openmausbot:browser-control", botId, held: true });
-    }
-    broadcast({ kind: "computer-control", botId, held: snapshot.held, helpReason: snapshot.helpReason, ...(snapshot.help ? { help: snapshot.help } : {}) });
-    }
-  });
-  return computerControl;
-}
-
 export function buildHeadlessTasks({
   createHeadlessTaskRunner, DATA_DIR, newId, syncHeadlessTeam, headlessBotByName, teammateEngineProblem,
   askBotAndWait, HEADLESS_TASK_WAIT_MS,

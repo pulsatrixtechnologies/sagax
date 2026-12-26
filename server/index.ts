@@ -6,7 +6,7 @@ import {
   buildMyChrome,
 } from "./host/startup-wiring.ts";
 import {
-  buildDataSheets, buildComputerControl, buildHeadlessTasks, buildMcpServersHost, buildUserSandbox,
+  buildDataSheets, buildHeadlessTasks, buildMcpServersHost, buildUserSandbox,
   buildBotTailscaleService, buildSummaryTasks, buildPersonAboutMe, buildGithubConnect,
   buildMarketplaceCredentials, buildPluginMarketplaces, buildBotPlugins, buildPersonalPlugins,
   buildDefaultInstalls, buildOrgCapabilities, buildPageReaderConnectors, buildPublishedPageRouteDeps,
@@ -11242,10 +11242,24 @@ function perspicaxSubOf(principalId: string): string | null {
 // they hold it, the bot's computer proxies refuse every action. The record
 // lives here; the proxies consult it over loopback with the boot token.
 const computerControlRevision = new Map<string, number>();
-const computerControl = buildComputerControl({
-  ComputerControl, SHARED_LOCAL_VM_CONTROL_KEY, botComputerControlKey, inheritedTeamComputer,
-  computerControlRevision, postDesktopPrivateMessage, broadcast,
-}, { get store() { return store; } });
+const computerControl = new ComputerControl((key, snapshot) => {
+  const members = key === SHARED_LOCAL_VM_CONTROL_KEY
+    ? store.bots.filter(bot => botComputerControlKey(bot) === key).map(bot => bot.id)
+    : key.startsWith("computer_")
+    ? store.bots.filter(bot => inheritedTeamComputer(bot)?.id === key.slice("computer_".length)).map(bot => bot.id)
+    : [key];
+  for (const botId of members) {
+  computerControlRevision.set(botId, (computerControlRevision.get(botId) ?? 0) + 1);
+  // One-way, fail-closed mirror into the Electron process that owns the
+  // native browser. Never send release: a loopback caller can influence the
+  // server record, while only the trusted Browser panel may clear Electron's
+  // local gate after its server-first release succeeds.
+  if (snapshot.held && /^[A-Za-z0-9_-]{1,120}$/.test(botId)) {
+    postDesktopPrivateMessage({ type: "openmausbot:browser-control", botId, held: true });
+  }
+  broadcast({ kind: "computer-control", botId, held: snapshot.held, helpReason: snapshot.helpReason, ...(snapshot.help ? { help: snapshot.help } : {}) });
+  }
+});
 
 /** The loopback endpoint a bot's computer proxy polls before acting. With a
  * Boat id, the same turn-scoped token also serves that Boat's tools at

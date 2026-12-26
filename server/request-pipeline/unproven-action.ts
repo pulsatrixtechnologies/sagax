@@ -120,11 +120,11 @@ export async function unprovenActionRefusal(host: Record<string, any>, request: 
   path: string;
   method: string;
   body: Record<string, unknown>;
-}): Promise<{ status: number; body: { error: string; code: string } } | "allowed" | null> {
+}, reach?: { tool: string; said: string }): Promise<{ status: number; body: { error: string; code: string } } | "allowed" | null> {
   const { capability, headers, path } = request;
   const named = headers[AGENT_TOOL_HEADER];
-  const tool = typeof named === "string" && named ? named.slice(0, 120) : undefined;
-  if (capability.kind !== "agents" || !(asksFirst({ path, method: request.method, body: request.body, ...(tool ? { tool } : {}) }) || putsAway(host, capability, path, request.body))) return null;
+  const tool = reach?.tool ?? (typeof named === "string" && named ? named.slice(0, 120) : undefined);
+  if (!reach && (capability.kind !== "agents" || !(asksFirst({ path, method: request.method, body: request.body, ...(tool ? { tool } : {}) }) || putsAway(host, capability, path, request.body)))) return null;
   const input = Object.fromEntries(Object.entries(request.body).filter(([key]) => !CALLER_FIELDS.has(key)));
   const answers = path === APPROVALS && (input.action === "answer" || input.action === "cancel");
   const name = answers ? ANSWER_TOOL : `agents__${tool ?? path.slice(path.lastIndexOf("/") + 1).replace(/-/g, "_")}`;
@@ -134,7 +134,7 @@ export async function unprovenActionRefusal(host: Record<string, any>, request: 
   if (!waiting) {
     const aimed = answers ? aimedAnswer(host, capability, input, wordsFor(host, capability), startedBy(host, capability.threadId)) : undefined;
     if (aimed && "refused" in aimed) return aimed.refused;
-    waiting = { answer: ask(host, capability, name, input, aimed), ...(aimed ? { aimed } : {}) };
+    waiting = { answer: ask(host, capability, name, input, aimed, reach?.said), ...(aimed ? { aimed } : {}) };
     asked.set(key, waiting);
     if (asked.size > KEPT) asked.delete(asked.keys().next().value!);
   }
@@ -155,14 +155,14 @@ export async function unprovenActionRefusal(host: Record<string, any>, request: 
 /** The words of who answers the cards there. */
 const wordsFor = (host: Record<string, any>, { botId, threadId }: { botId: string; threadId: string }) => host.serverApprovalWords(host.languageOfPerson(host.approvalOwnerId(host.store.bot(botId), threadId)));
 
-async function ask(host: Record<string, any>, capability: { botId: string; threadId: string }, tool: string, input: Record<string, unknown>, aimed?: AimedAnswer): Promise<Answer> {
+async function ask(host: Record<string, any>, capability: { botId: string; threadId: string }, tool: string, input: Record<string, unknown>, aimed?: AimedAnswer, reach?: string): Promise<Answer> {
   const { botId, threadId } = capability;
   const bot = host.store.bot(botId);
   const toolInput = JSON.stringify(aimed?.shown ?? input);
   const words = wordsFor(host, capability);
   const plain = approvalPlain({ botName: bot?.name, tool, toolInput }, words);
   // the words it would send or hand on are what the person decides on
-  const said = ["message", "text", "prompt", "instructions", "title", "name"].map((field) => input[field]).find((value) => typeof value === "string" && value.trim());
+  const said = reach ?? ["message", "text", "prompt", "instructions", "title", "name"].map((field) => input[field]).find((value) => typeof value === "string" && value.trim());
   host.watchdog?.setWaitingOnHuman?.(threadId, true);
   host.store.setTaskActivity?.(botId, threadId, "waiting-on-you");
   try {
@@ -179,6 +179,31 @@ async function ask(host: Record<string, any>, capability: { botId: string; threa
     host.watchdog?.setWaitingOnHuman?.(threadId, false);
     if (host.store.taskByThread?.(botId, threadId)?.activity === "waiting-on-you") host.store.setTaskActivity?.(botId, threadId, "working");
   }
+}
+
+/** What reaches out of the conversation on the bot's own yes at Full access, and the tool each is. */
+const REACHES: ReadonlyMap<string, string> = new Map([
+  ["/api/internal/message-person", "message_person"], ["/api/internal/message-user", "message_user"],
+  ["/api/internal/phone-call", "place_phone_call"], ["/api/internal/place-call", "place_phone_call"], ["/api/internal/phone-call/owner", "phone_call_owner"],
+]);
+const FILE = "/api/internal/attach-file";
+/** Asked before its route; a file is asked by its own, which alone knows where it is (routes/internal-sessions-files.ts). */
+export const reachesOut = (path: string): boolean => REACHES.has(path);
+interface ReachRequest { capability: Capability; headers: Record<string, string | string[] | undefined>; path: string; method: string; body: Record<string, unknown> }
+
+/** In a turn that something from outside woke, at Full access: one card in the app before it writes to a colleague, takes a
+ * file of this machine or places a call, once or always, on every engine since it is asked here [D-20261226-003]. Below
+ * Full access each has its own card or is refused, and a text's turn is asked above. Null: it goes on as it would. */
+export async function reachOutAnswer(host: Record<string, any>, request: ReachRequest, asked: { confined: boolean; asksInApp: boolean }): ReturnType<typeof unprovenActionRefusal> {
+  const { capability: { botId, threadId }, path, method, body } = request;
+  const tool = path === FILE ? "attach_file" : REACHES.get(path);
+  if (!tool || method !== "POST" || asked.asksInApp || !host.botmailConfined.reachAsks?.(threadId) || host.sourceApprovalMode(botId, threadId) !== "full") return null;
+  // a confined turn's waits for the yes on a card of its own, at every level (approvals/confined-writes.ts)
+  if (tool === "message_user" && asked.confined) return null;
+  const to = tool === "message_person" && typeof body.principalId === "string" ? host.personDisplayName(host.principals.byId(body.principalId.trim())) : body.user ?? body.to;
+  const words = [to, body.message ?? body.text ?? body.objective ?? body.path].filter((one) => typeof one === "string" && one.trim()).join(": ");
+  const answer = await unprovenActionRefusal(host, request, { tool, said: words });
+  return answer === "allowed" && !host.internalCapabilityIsActive(request.capability) ? { status: 401, body: { error: "the internal turn capability has expired", code: "expired" } } : answer;
 }
 
 /** Whether a wait asked for in that conversation is the person's own to set, though a text asked: it has passed the gate

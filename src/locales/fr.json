@@ -18143,6 +18143,8 @@
   "approval.tool.renameConversation": "renommer cette conversation",
   "approval.tool.installService": "installer un service",
   "approval.tool.messagePerson": "écrire à une personne de ton organisation",
+  "approval.tool.attachFile": "joindre un fichier qui est hors de son dossier",
+  "approval.tool.placeCall": "lancer un appel téléphonique",
   "approval.tool.pageSource": "régler une page qui se rafraîchit toute seule",
   "approval.tool.deletePage": "supprimer une page",
   "approval.ruleCard.titleAdd": "Ajouter cette règle d'approbation ?",

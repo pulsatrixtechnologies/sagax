@@ -13,6 +13,7 @@
  * &sheet=shortcuts (the keyboard shortcuts sheet, open over the window)
  * &skin=<id> (daylight for light, pulsatrix for dark, as the capture script sends)
  * &color=<a bot colour> (the selected bot's colour; default pink)
+ * &card=reach|reach-call|reach-file (what an email's run asks at Full access)
  * &card=question (a question card closes the conversation, #8695)
  * &card=routine (a routine card confirmed only once it was read whole; &routine=short|long|<number of steps>)
  * &reply=long (the last answer is several paragraphs, a list and a line of code)
@@ -176,6 +177,21 @@ if (params.get("card") === "question") {
         questionRequest: { version: 1, questions: [{ question: fr ? "Quel site je migre en premier ?" : "Which site do I migrate first?", options: (fr ? ["Le siège", "L'entrepôt"] : ["The head office", "The warehouse"]).map((label) => ({ label })) }] },
       } } as unknown as Message,
   );
+}
+// &card=reach|reach-call|reach-file: an email's run at Full access asks before it writes to a colleague, calls or attaches
+// a file of the machine (server/request-pipeline/unproven-action.ts)
+const reach = {
+  reach: ["agents__message_person", fr ? "Atlas veut écrire à une personne de ton organisation : Ada : La facture est classée." : "Atlas wants to write to a person of your organization: Ada: The invoice is filed.", { principalId: "Ada", message: fr ? "La facture est classée." : "The invoice is filed." }],
+  "reach-call": ["agents__place_phone_call", fr ? "Atlas veut lancer un appel téléphonique : +15145550142 : Confirmer la livraison de vendredi." : "Atlas wants to place a phone call: +15145550142: Confirm Friday's delivery.", { to: "+15145550142", objective: fr ? "Confirmer la livraison de vendredi." : "Confirm Friday's delivery." }],
+  "reach-file": ["agents__attach_file", fr ? "Atlas veut joindre un fichier qui est hors de son dossier : /srv/reports/ledger.csv" : "Atlas wants to attach a file that is outside its folder: /srv/reports/ledger.csv", { path: "/srv/reports/ledger.csv" }],
+}[params.get("card") ?? ""] as [string, string, Record<string, string>] | undefined;
+if (reach) {
+  const [tool, subtitle, input] = reach;
+  const rule = { tool: `safety:${tool}`, from: "unproven", scope: { call: "c1", source: "mail" }, description: fr ? "Cette demande exacte, par courriel" : "This exact request, by email" };
+  conversation.push({ id: "a-reach", role: "bot", kind: "options", at: at + 9 * 60_000, text: "", parentId: "page", confinedTurn: true, card: {
+    title: "Approval needed", subtitle, tool, toolInput: JSON.stringify(input), options: ["Allow", "Deny"], requestId: "req-reach", heldCode: "approval.held.native", ownerRule: rule,
+    ownerRuleTool: { ...rule, scope: { source: "mail" }, description: fr ? "Toute demande de cet outil, par courriel" : "Every request of this tool, by email" },
+  } } as unknown as Message);
 }
 if (params.get("card") === "approval") {
   // an open tool approval (a pending floating card over the composer) with

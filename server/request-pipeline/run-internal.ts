@@ -7,7 +7,7 @@ import { json, readBody } from "../harness/http.ts";
 import { answeredInApp, goOnAnswered } from "../approvals/answered-in-app.ts";
 import { BOTMAIL_CONFINED_SECRET_REFUSED, botmailConfinedInternalRefusal } from "../mail/bot-inbound-mail.ts";
 import { closeMessageDb } from "../messages/message-db.ts";
-import { confinedInternalAction, confinedInternalCall, waitPassed } from "./unproven-action.ts";
+import { confinedInternalAction, confinedInternalCall, reachesOut, reachOutAnswer, waitPassed } from "./unproven-action.ts";
 import { ROUTINE_WITHHELD_REFUSED } from "../routines/routine-origin.ts";
 import { reachablePeers } from "../peers/peer-roster.ts";
 import { serveWork } from "../messages/work-source.ts";
@@ -379,6 +379,11 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
       if (answer === "allowed") goOnAnswered(internalCapability.threadId, res);
       else if (answer) { json(res, answer.status, answer.body); return true; }
     }
+    if (reachesOut(path)) {
+      const answer = await reachOutAnswer(host, { capability: internalCapability, headers: req.headers, path, method, body: await readInternalBody() ?? {} }, confined);
+      if (answer === "allowed") goOnAnswered(internalCapability.threadId, res);
+      else if (answer) { json(res, answer.status, answer.body); return true; }
+    }
     // whose words the turn answers, for what its tools make here that acts later
     if (internalCapability.kind === "agents" && method !== "GET") serveWork(host.botmailConfined.writes?.(internalCapability.threadId), res);
     const requireActiveInternalCapability = () => {
@@ -570,7 +575,8 @@ async function runInternal(req: IncomingMessage, res: ServerResponse, url: URL, 
       json(res, 200, { result });
       return true;
     }
-    if (await host.dispatchInternalRoutes(host.INTERNAL_ROUTES, { res, path, method, json, capability: internalCapability, readBody: readInternalBody, url, headers: req.headers })) return true;
+    if (await host.dispatchInternalRoutes(host.INTERNAL_ROUTES, { res, path, method, json, capability: internalCapability, readBody: readInternalBody, url, headers: req.headers,
+      reachOut: (body) => reachOutAnswer(host, { capability: internalCapability, headers: req.headers, path, method, body }, confined) })) return true;
     // #1388 I1: browser..computer-control moved to internal-environments
     // #1388 I5: ask-bot..create-room moved to internal-bot-chat / internal-rooms
     if (host.isInternalVoiceCallEnd(method, path)) {

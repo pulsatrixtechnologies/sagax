@@ -90,6 +90,9 @@ export function waitingItemOf(row: InboxApproval, now: number): WaitingItem | nu
     ...(row.threadTitle ? { threadTitle: row.threadTitle } : {}),
     ...(row.confidential ? { confidential: true } : {}),
   };
+  // #9864: a sign-in or key card is already in its chat, with its own
+  // buttons: the inbox lists it, nothing is pinned over the composer
+  if (row.kind === "handoff") return null;
   if (row.kind === "attention") {
     const attention = objectOf(message?.attention);
     const lines = (Array.isArray(attention?.items) ? attention!.items as unknown[] : []).map((item) => textOf(objectOf(item)?.text)).filter(Boolean);

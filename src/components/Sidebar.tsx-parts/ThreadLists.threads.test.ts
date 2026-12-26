@@ -6,7 +6,6 @@ import { GroupThreadList } from "./ThreadLists";
 import { formatUpdatedAt } from "../SidebarThreadRow";
 import { GroupTaskPicker, TaskPicker } from "../TaskPicker";
 
-vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({}) }));
 // The header pickers follow the threads setting; server rendering reads it as off.
 const threads = vi.hoisted(() => ({ show: false }));
 vi.mock("@/lib/thread-preferences", async (importOriginal) => ({

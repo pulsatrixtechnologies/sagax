@@ -17,7 +17,6 @@ vi.mock("react-dom", async (importOriginal) => {
   const original = await importOriginal<typeof import("react-dom")>();
   return { ...original, createPortal: (node: ReactNode) => { fixture.portal = node; return node; } };
 });
-vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({}) }));
 vi.mock("@/lib/thread-preferences", () => ({ useShowThreads: () => true }));
 vi.mock("@/lib/floating-bots", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/floating-bots")>()),

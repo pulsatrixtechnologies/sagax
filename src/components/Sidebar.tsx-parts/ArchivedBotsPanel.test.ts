@@ -4,10 +4,6 @@ import { describe, expect, it, vi } from "vitest";
 
 import type { Bot } from "@/state/store";
 
-vi.mock("./DesktopCapabilities", () => ({
-  useDesktopCapabilities: () => ({}),
-}));
-
 import { ArchivedBotRow } from "./ArchivedBotsPanel";
 import { archivedDeleteAllCopy } from "./BotContextMenu";
 

@@ -12791,7 +12791,7 @@
   "approval.action.alwaysAllowRequest": "Toujours permettre cette demande",
   "approval.action.alwaysAllowMailTool": "Toujours permettre cet outil par courriel",
   "approval.action.alwaysAllowMailToolCovers": "« Toujours permettre cet outil par courriel » couvre toutes les commandes de cet outil demandées par courriel.",
-  "approval.keepsNoRule": "Une partie de la demande est encore hors de vue : « Toujours permettre » ne gardera aucune règle.",
+  "approval.keepsNoRule": "« Toujours permettre » ne gardera aucune règle : une partie de la demande est encore hors de vue.",
   "approval.receipt.ruleKept": "règle gardée",
   "approval.receipt.noRuleKept": "aucune règle gardée",
   "approval.receipt.noRuleWhy": "Aucune règle n'a été gardée : une partie de la demande n'avait pas été à l'écran.",

@@ -12774,7 +12774,7 @@
   "approval.action.alwaysAllowRequest": "Always allow this request",
   "approval.action.alwaysAllowMailTool": "Always allow this tool by email",
   "approval.action.alwaysAllowMailToolCovers": "“Always allow this tool by email” covers every command of this tool asked by email.",
-  "approval.keepsNoRule": "Part of this request is still out of view: “Always allow” will keep no rule.",
+  "approval.keepsNoRule": "“Always allow” will keep no rule: part of this request is still out of view.",
   "approval.receipt.ruleKept": "rule kept",
   "approval.receipt.noRuleKept": "no rule kept",
   "approval.receipt.noRuleWhy": "No rule was kept: part of the request had not been on screen.",

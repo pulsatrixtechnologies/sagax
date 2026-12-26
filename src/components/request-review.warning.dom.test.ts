@@ -23,8 +23,8 @@ vi.mock("@/lib/org-approval-policy", () => ({ useOrgApprovalPolicy: () => ({ alw
 
 vi.setConfig({ testTimeout: 30_000 });
 
-const EN = "Part of this request is still out of view: “Always allow” will keep no rule.";
-const FR = "Une partie de la demande est encore hors de vue\u00a0: «\u00a0Toujours permettre\u00a0» ne gardera aucune règle.";
+const EN = "“Always allow” will keep no rule: part of this request is still out of view.";
+const FR = "«\u00a0Toujours permettre\u00a0» ne gardera aucune règle\u00a0: une partie de la demande est encore hors de vue.";
 const TEXT = "Nimbus · Every day at 9:00 AM · Read the reports and say what changed. The end of it.";
 const bot = { id: "bot", name: "Nimbus" } as unknown as Bot;
 const RULE = { tool: "sagax:routine", scope: { action: "create" }, description: "Create routines" };
@@ -53,7 +53,8 @@ const lines = (count: number) => vi.spyOn(Range.prototype, "getClientRects").moc
   return Array.from({ length: count }, (_, line) => new DOMRect(0, at(line), 80, 18)) as unknown as DOMRectList;
 });
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
-const settled = () => wait(600);
+/** The page went still, and a line that folds away is gone: counted in frames too, for a loaded machine. */
+const settled = async () => { await wait(600); for (let left = 12; left; left -= 1) await new Promise((done) => requestAnimationFrame(done)); };
 beforeEach(() => {
   setLocale("en");
   org.alwaysAllow = true;
@@ -99,7 +100,8 @@ const watchWarning = () => {
 const read = async (to: number) => {
   scrolled = to;
   document.dispatchEvent(new Event("scroll"));
-  await wait(150);
+  // a line counts in two frames on end, however slow the machine
+  for (let left = 6; left; left -= 1) await new Promise((done) => requestAnimationFrame(done));
 };
 
 describe.each([["in the chat", inline], ["over the composer", box], ["beside its answers in a host's own box", beside], ["on one line", asLine]] as const)("a request longer than what is in view, %s", (_where, draw) => {
@@ -180,7 +182,8 @@ it("a card that settles in place, line after line, says nothing on its way", asy
   scrolled = -80;
   const seen = watchWarning();
   show(inline(act()));
-  for (const to of [-60, -40, -20, 0]) { await wait(90); scrolled = to; document.dispatchEvent(new Event("scroll")); }
+  // longer on its way than the page takes to be still
+  for (let to = -76; to <= 0; to += 4) { await new Promise((done) => requestAnimationFrame(done)); scrolled = to; document.dispatchEvent(new Event("scroll")); }
   await settled();
   expect(seen).toEqual([]);
 });

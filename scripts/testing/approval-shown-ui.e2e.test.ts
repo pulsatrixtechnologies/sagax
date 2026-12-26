@@ -62,6 +62,12 @@ const read = (page: Page) => page.evaluate((words) => {
     }];
   });
 }, WORDS);
+/** The lines in the window that say "Always allow" will keep no rule, and whether a click on their card's answers lands. */
+const warned = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>("[data-keeps-no-rule]")]
+  .filter((line) => getComputedStyle(line).visibility !== "hidden").map((line) => {
+    const inView = (element: Element) => { const box = element.getBoundingClientRect(); return element.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)); };
+    return { line: inView(line), answers: [...line.closest("[data-approval-actions]")!.querySelectorAll("button")].map(inView) };
+  }));
 const answers = (page: Page) => page.evaluate(() => (window as { __answers?: Array<{ behavior: string; shown?: number; rule?: string }> }).__answers ?? []);
 /** The card's whole text, as the server counts it. */
 const whole = async (page: Page) => (await read(page))[0]!.length;
@@ -106,6 +112,8 @@ suite("a card whose yes covers its words", () => {
     await page.mouse.move(pane.x + pane.width / 2, pane.y + 60);
     // scrolled away from the card, the floating copy takes it
     if (over) await expect.poll(async () => {
+      // a scroll under way can bring it and take it back: it is there once it stays
+      if (await page.locator(CARD).count()) await page.waitForTimeout(500);
       if (await page.locator(CARD).count()) return true;
       await page.mouse.wheel(0, -120);
       return false;
@@ -135,6 +143,8 @@ suite("a card whose yes covers its words", () => {
         const copies = await read(page);
         expect(copies.length, "copies that draw the text").toBeGreaterThan(0);
         for (const copy of copies) expect(copy.lines.filter((line) => !line).length, "lines out of sight").toBeGreaterThan(0);
+        // D-20261226-002: a card that offers "Always allow" says it will keep no rule, in view with its three answers
+        await expect.poll(() => warned(page), { timeout: 5_000, interval: 100 }).toEqual(card === "approval" ? [{ line: true, answers: [true, true, true] }] : []);
         const said = await confirm(page);
         expect(said.behavior).toBe("allow");
         expect(said.shown, "what the answer says it showed").toBeUndefined();
@@ -166,6 +176,7 @@ suite("a card whose yes covers its words", () => {
         expect([...unread], "lines never whole in sight").toEqual([]);
         await page.waitForTimeout(300);
         const length = await whole(page);
+        await expect.poll(() => warned(page), { timeout: 5_000, interval: 100 }).toEqual([]);
         const said = await confirm(page);
         expect(said).toMatchObject({ behavior: "allow", shown: length });
       } finally {
@@ -226,6 +237,7 @@ suite("a card whose yes covers its words", () => {
           const length = await whole(page);
           const floating = (await read(page)).find((copy) => copy.allow)?.floating;
           expect(floating, "an answer in reach").not.toBeUndefined();
+          expect(await warned(page), "a text whole in sight is not warned about").toEqual([]);
           const always = page.locator(`${floating ? CARD : `[data-inline-approval]:not(${CARD} *)`} [data-always-allow]`);
           if (by === "a tap") {
             const at = (await always.boundingBox())!;
@@ -257,6 +269,7 @@ suite("a card whose yes covers its words", () => {
         const copies = await read(page);
         expect(copies.some((copy) => copy.lines.length > 0 && copy.lines.every(Boolean)), "a copy with every line in sight").toBe(true);
         const length = await whole(page);
+        await expect.poll(() => warned(page), { timeout: 5_000, interval: 100 }).toEqual([]);
         const said = await confirm(page);
         expect(said).toMatchObject({ behavior: "allow", shown: length });
       } finally {

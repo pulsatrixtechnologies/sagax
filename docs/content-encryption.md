@@ -250,6 +250,7 @@ same setting (`SAGAX_CONTENT_ENCRYPTION`).
 | product rows (off by default) | `insights/YYYY-MM.jsonl` | the workspace | the 7-day purge, by their clear name and time |
 | video jobs | `video-jobs/<jobId>.json` | the job's thread | video generation resume and status |
 | held steers | `held-steers/<threadId>.json` | the thread's key | restart recovery of messages accepted into a running turn |
+| lid-close bundles | `lid-handoff/<person tag>/<threadId>/<computer>/<turn>/`: the files a bot was writing when a computer went to sleep, where each one goes back, and the return's notes | the thread's key | the return of those files when that computer reconnects |
 | listening sessions | `listening/<threadId>/<sessionId>.json` (the final lines a person's device heard, never audio) | the thread's key | the listening routes, the session's chat row |
 | tool use | `tool-uses/<threadId>.json` (the MCP tools a conversation called in its log's newest events) | the thread's key, sealed as it is written | the compact prompt's pinned tools |
 

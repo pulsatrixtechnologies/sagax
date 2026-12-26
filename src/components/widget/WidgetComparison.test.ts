@@ -36,6 +36,7 @@ describe("WidgetComparison", () => {
     expect(html).toContain("Failed: not signed in");
     expect(html).toContain("Running…");
     expect(html).toContain("First answer");
+    expect(html.match(/<article [^>]*data-comparison-column=[^>]*class="[^"]* inset-ring inset-ring-ink/g)).toHaveLength(columns.length);
   });
 
   it("shows the duration and cost that were measured, and nothing for what was not", () => {

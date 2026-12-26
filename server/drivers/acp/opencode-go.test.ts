@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { MODEL_ACCESS_DISABLED_MESSAGE } from "../../../shared/model-access-disabled.ts";
 import { execFileSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -291,6 +291,16 @@ describe("OpenCode catalog", () => {
     }
   });
 
+  function signedOutOpenCode(scratch: string) {
+    const cli = join(scratch, "opencode-fixture");
+    writeFileSync(cli, `#!/usr/bin/env node
+const args = process.argv.slice(2);
+if (args[0] === "auth" && args[1] === "list") console.log("[]");
+else console.log("fake-acp 1.0.0");
+`, { mode: 0o755 });
+    return cli;
+  }
+
   it("reads the sign-in from the CLI's answer, not the files it leaves behind (#9041)", async () => {
     // `opencode auth list` reads auth.json (v1), the database (v2) and a
     // provider key the CLI was given: after an `opencode auth logout` its
@@ -299,9 +309,7 @@ describe("OpenCode catalog", () => {
     const authDir = join(scratch, "opencode");
     mkdirSync(authDir, { recursive: true });
     writeFileSync(join(authDir, "auth.json"), JSON.stringify({ "opencode-go": { type: "api", key: "stale-fixture" } }));
-    const cli = join(scratch, "opencode-fixture");
-    writeFileSync(cli, "#!/bin/sh\ncase \"$*\" in\n  'auth list'*) echo '[]' ;;\n  *) exec \"" + FAKE_CLI + "\" --version ;;\nesac\n");
-    chmodSync(cli, 0o755);
+    const cli = signedOutOpenCode(scratch);
     const driver = createOpenCodeDriver(async () => catalog("opencode-go/minimax-m3"));
     const instance = await driver.create({
       instanceId: "opencode-stale-auth",
@@ -323,9 +331,7 @@ describe("OpenCode catalog", () => {
     // nothing stored, an empty list still means "no login", never "signed out":
     // a catalog the CLI can run stays usable without a saved key.
     const scratch = mkdtempSync(join(tmpdir(), "omb-opencode-nologin-"));
-    const cli = join(scratch, "opencode-fixture");
-    writeFileSync(cli, "#!/bin/sh\ncase \"$*\" in\n  'auth list'*) echo '[]' ;;\n  *) exec \"" + FAKE_CLI + "\" --version ;;\nesac\n");
-    chmodSync(cli, 0o755);
+    const cli = signedOutOpenCode(scratch);
     const driver = createOpenCodeDriver(async () => catalog("opencode-go/minimax-m3"));
     const instance = await driver.create({
       instanceId: "opencode-nologin",
@@ -346,9 +352,7 @@ describe("OpenCode catalog", () => {
     // Measured on OpenCode 2.6.7: a login held only in that variable answers
     // an empty list, which says nothing about it.
     const scratch = mkdtempSync(join(tmpdir(), "omb-opencode-content-"));
-    const cli = join(scratch, "opencode-fixture");
-    writeFileSync(cli, "#!/bin/sh\ncase \"$*\" in\n  'auth list'*) echo '[]' ;;\n  *) exec \"" + FAKE_CLI + "\" --version ;;\nesac\n");
-    chmodSync(cli, 0o755);
+    const cli = signedOutOpenCode(scratch);
     const driver = createOpenCodeDriver(async () => catalog("opencode-go/minimax-m3"));
     const instance = await driver.create({
       instanceId: "opencode-auth-content",
@@ -389,9 +393,13 @@ describe("OpenCode catalog", () => {
     mkdirSync(codexHome, { recursive: true });
     writeFileSync(join(codexHome, "auth.json"), JSON.stringify({ tokens: { access_token: "access-fixture", refresh_token: "refresh-fixture" } }));
     const cli = join(scratch, "codex-fixture");
-    writeFileSync(cli, "#!/bin/sh\ncase \"$*\" in 'login status') echo 'Not logged in' >&2; exit 1 ;; *) echo 'codex-cli 1.0.0' ;; esac\n");
-    chmodSync(cli, 0o755);
-    const env = { HOME: scratch, USERPROFILE: scratch, CODEX_HOME: codexHome };
+    writeFileSync(cli, `#!/usr/bin/env node
+if (process.argv.slice(2).join(" ") === "login status") {
+  console.error("Not logged in");
+  process.exitCode = 1;
+} else console.log("codex-cli 1.0.0");
+`, { mode: 0o755 });
+    const env = { PATH: dirname(process.execPath), HOME: scratch, USERPROFILE: scratch, CODEX_HOME: codexHome };
     try {
       expect(await codexLoginCheck(cli)(env)).toBe("missing");
     } finally {

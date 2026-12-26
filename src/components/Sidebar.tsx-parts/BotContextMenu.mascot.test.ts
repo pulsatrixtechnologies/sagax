@@ -17,7 +17,6 @@ vi.mock("react-dom", async (importOriginal) => {
   const original = await importOriginal<typeof import("react-dom")>();
   return { ...original, createPortal: (node: ReactNode) => { fixture.portal = node; return node; } };
 });
-vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({}) }));
 vi.mock("@/lib/thread-preferences", () => ({ useShowThreads: () => true }));
 vi.mock("@/lib/floating-bots", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/floating-bots")>()),
@@ -28,7 +27,7 @@ vi.mock("@/state/store", async (importOriginal) => {
   return { ...original, useStore: () => ({ state: { ...original.initialState, ...fixture.state }, dispatch: vi.fn() }) };
 });
 
-const { BotContextMenu } = await import("./Sidebar");
+const { BotContextMenu } = await import("./BotContextMenu");
 
 const bot = {
   id: "dumpling", threadId: "thread", name: "Dumpling", title: "", description: "", notifications: true,

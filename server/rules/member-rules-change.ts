@@ -147,12 +147,20 @@ export function createMemberRulesChange(getHost: () => Record<string, any>) {
       return Boolean(waiting && !closed(card) && waiting.botId === botId && waiting.threadId === threadId && waiting.requestedBy === principal
         && waiting.action === ask.action && waiting.text === ask.text && waiting.oldText === ask.oldText && (waiting.set ?? "") === (ask.set ?? ""));
     });
-    if (!open) openCard(host, bot, { threadId, ownerId, principal, ask });
+    if (!open) {
+      // After deletion the bot's selected conversation can belong to a member.
+      const ownerThread = ownerId && host.conversationOrStart(bot, ownerId);
+      if (!ownerThread) {
+        json(res, 404, { error: "no such conversation" });
+        return true;
+      }
+      openCard(host, bot, ownerThread, { threadId, ownerId, principal, ask });
+    }
     json(res, 200, { ok: true, waiting: true, message: WAITING });
     return true;
   }
 
-  function openCard(host: Record<string, any>, bot: { id: string; name?: string; color?: string; threadId: string }, request: { threadId: string; ownerId: string; principal: string; ask: RulesChangeAsk }): void {
+  function openCard(host: Record<string, any>, bot: { id: string; name?: string; color?: string }, ownerThread: string, request: { threadId: string; ownerId: string; principal: string; ask: RulesChangeAsk }): void {
     const { threadId, ownerId, principal, ask } = request;
     const botId = bot.id;
     const language = host.languageOfPerson(ownerId) === "en" ? "en" : "fr";
@@ -174,14 +182,14 @@ export function createMemberRulesChange(getHost: () => Record<string, any>) {
       createdAt: Date.now(),
     };
     // full-access: isolation: another person's rules, the owner answers
-    host.store.appendMessage(bot.threadId, {
+    host.store.appendMessage(ownerThread, {
       role: "bot",
       kind: "options",
       card: { ...copy, options: ["Confirm", "Cancel"], requestId, tool: "rules_update", rulesChangeRequest: payload },
       from: { botId: bot.id, name: bot.name ?? "", color: bot.color ?? "#888" },
     });
     host.appendDecision(host.DATA_DIR, {
-      threadId: bot.threadId, requestId, botId, botName: bot.name,
+      threadId: ownerThread, requestId, botId, botName: bot.name,
       tool: "rules_update", summary: copy.detail, decision: "card-shown", source: "member-card",
     });
   }

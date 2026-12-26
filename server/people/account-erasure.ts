@@ -274,7 +274,7 @@ export const PERSON_PLACES: readonly PersonPlace[] = [
   { id: "remote-host-access", path: "remote-host-access.json", erase: (person, stores) => stores.remoteHostAccess.forgetPerson(person.id) },
   { id: "remote-host-teams", path: "remote-host-teams.json", erase: (person, stores) => stores.remoteHostTeams.forgetPerson(person.id) },
   { id: "remote-host-sharing", path: "remote-host-sharing.json", erase: (person, stores) => stores.remoteHostSharing.forgetPerson(person.id) },
-  { id: "desktop-computers", path: "desktop-*.json, computer-order.json", erase: (person, stores) => stores.desktopBridges.forgetPerson(person.id) },
+  { id: "desktop-computers", path: "desktop-*.json, computer-order.json, lid-handoff/", erase: (person, stores) => stores.desktopBridges.forgetPerson(person.id) },
   { id: "computer-care", path: "computer-maintenance.json", erase: (person, stores) => stores.computerCare.remove(`person:${person.id}`) },
   { id: "local-models", path: "desktop-local-models.json, local-model-endpoint-keys.enc", erase: (person, stores) => stores.desktopModels.forgetPerson(person.id) },
 

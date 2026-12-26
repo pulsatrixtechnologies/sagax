@@ -404,5 +404,7 @@ describe("a lasting routine problem raises one keyed fix card (#4233 Q2)", () =>
     for (const kind of ["question", "items", "goal"] as const) expect(lastingProblem(need(kind))).toBeNull();
     const input = routineProblemCardInput({ id: "r1", name: "Sweep" }, need("problem"), { summary: "", count: 0 }, ENGLISH_WORDS);
     expect(input).toMatchObject({ key: "routine-problem:r1", wait: false, decision: true, title: "I couldn’t investigate Sweep", question: "I couldn’t investigate Sweep" });
+    const paused = routineProblemCardInput({ id: "r1", name: "Sweep" }, need("paused"), { summary: "", count: 0 }, ENGLISH_WORDS);
+    expect(paused.options).toEqual(["Retry the investigation", "Open the routine"]);
   });
 });

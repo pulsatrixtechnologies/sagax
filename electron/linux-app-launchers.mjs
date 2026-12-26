@@ -28,12 +28,13 @@ const APP_ID = /^[A-Za-z0-9_-]{8,40}$/;
 export const DESKTOP_FILE_PREFIX = "sagax-app-";
 
 /** Where entries go: the person's own applications folder, or the test
- * folder. Pure. */
+ * folder. Pure. A .desktop entry lives on Linux, whose paths are POSIX ones:
+ * the POSIX separator is used whatever the platform running the check. */
 export function applicationsDirectory({ env = process.env, home = os.homedir() } = {}) {
   const override = typeof env.SAGAX_APP_LAUNCHERS_DIR === "string" ? env.SAGAX_APP_LAUNCHERS_DIR.trim() : "";
-  if (override) return path.resolve(override);
-  const base = typeof env.XDG_DATA_HOME === "string" && env.XDG_DATA_HOME.trim() ? env.XDG_DATA_HOME.trim() : path.join(home, ".local", "share");
-  return path.join(base, "applications");
+  if (override) return path.posix.resolve(override);
+  const base = typeof env.XDG_DATA_HOME === "string" && env.XDG_DATA_HOME.trim() ? env.XDG_DATA_HOME.trim() : path.posix.join(home, ".local", "share");
+  return path.posix.join(base, "applications");
 }
 
 /** The entry of one app. Pure. */

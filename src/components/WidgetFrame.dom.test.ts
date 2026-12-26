@@ -8,7 +8,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { WIDGET_DOCUMENT_MESSAGE, WIDGET_LOADED_MESSAGE } from "@/lib/rich-blocks";
 import { isHideable } from "@/lib/ui-layout/registry";
-import { WIDGET_HEALTH_MESSAGE, widgetEdgeMask } from "@/lib/widget-health";
+import { WIDGET_HEALTH, WIDGET_HEALTH_MESSAGE, widgetEdgeMask } from "@/lib/widget-health";
 import { WIDGET_THEME_MESSAGE } from "@/lib/widget-kit";
 import { WidgetFrame } from "./WidgetFrame";
 
@@ -151,8 +151,73 @@ describe("what a widget says about itself (#10172)", () => {
     const host = mount("<p>x</p>");
     const tools = host.querySelector("[data-widget-tools]")!;
     expect(tools.className).toContain("touch:static");
+    for (const button of tools.querySelectorAll("button")) expect(button.classList.contains("touch:size-11")).toBe(true);
     expect([...tools.querySelectorAll("[data-ui-movable]")].map((tool) => tool.getAttribute("data-ui-id")))
       .toEqual(["chat.widgetTools.source", "chat.widgetTools.restart", "chat.widgetTools.fullscreen"]);
     expect(["source", "restart", "fullscreen"].every((id) => isHideable("widgetTools", id))).toBe(true);
+  });
+});
+
+describe("the sandbox health script (#10793)", () => {
+  function sandbox() {
+    const events = new EventTarget();
+    const scroll = { scrollLeft: 0, clientWidth: 200, scrollWidth: 400 };
+    const say = vi.fn();
+    const doc = { body: { innerText: "Copy", querySelectorAll: () => [] }, readyState: "loading", scrollingElement: scroll, querySelectorAll: () => [] };
+    new Function("parent", "addEventListener", "document", "getComputedStyle", "setTimeout", WIDGET_HEALTH)(
+      { postMessage: say }, events.addEventListener.bind(events), doc, () => ({ direction: "ltr" }), vi.fn(),
+    );
+    return { doc, scroll, say, emit: (name: string) => events.dispatchEvent(new Event(name)) };
+  }
+
+  it("keeps a counter alive after refused clipboard writes and dismisses the warning in place", async () => {
+    const code = `<button onclick="n++; show(n); return navigator.clipboard.writeText('x')">Copy</button>
+      <output></output><script>let n=0;function show(n){document.querySelector('output').value=n}</script>`;
+    const host = mount(code);
+    const frame = host.querySelector("iframe")!;
+    const { doc, say, emit } = sandbox();
+    doc.readyState = "complete";
+    const body = document.createElement("div");
+    body.innerHTML = code;
+    const clipboard = { writeText: () => Promise.reject(new Error("denied")) };
+    const press = new Function("document", "navigator", body.querySelector("script")!.textContent +
+      "\nreturn () => {" + body.querySelector("button")!.getAttribute("onclick")! + "}")(
+      body, { clipboard },
+    ) as () => Promise<void>;
+    for (const count of [1, 2]) {
+      await press().catch(() => emit("unhandledrejection"));
+      expect(body.querySelector("output")!.value).toBe(String(count));
+      expect(say).toHaveBeenCalledTimes(count);
+    }
+    for (const event of ["unhandledrejection", "error"]) {
+      say.mockClear();
+      emit(event);
+      expect(say).toHaveBeenCalledWith({ type: WIDGET_HEALTH_MESSAGE, crashed: false }, "*");
+      await act(async () => { window.dispatchEvent(new MessageEvent("message", { source: frame.contentWindow, data: say.mock.calls[0]![0] })); });
+      const alert = host.querySelector('[role="alert"]')!;
+      expect(alert.textContent).toBe("Part of this widget did not work.Close");
+      act(() => alert.querySelector("button")!.click());
+      expect(host.querySelector('[role="alert"]')).toBeNull();
+      expect(host.querySelector("iframe")).toBe(frame);
+    }
+  });
+
+  it("offers a restart after a late exception leaves an empty frame", () => {
+    const { doc, say, emit } = sandbox();
+    doc.readyState = "complete";
+    doc.body.innerText = "";
+    emit("error");
+    expect(say).toHaveBeenCalledWith({ type: WIDGET_HEALTH_MESSAGE, crashed: true }, "*");
+  });
+
+  it("reports a startup exception and both scroll edges", () => {
+    const { scroll, say, emit } = sandbox();
+    emit("error");
+    expect(say).toHaveBeenCalledWith({ type: WIDGET_HEALTH_MESSAGE, crashed: true }, "*");
+    emit("scroll");
+    expect(say).toHaveBeenLastCalledWith({ type: WIDGET_HEALTH_MESSAGE, left: false, right: true }, "*");
+    scroll.scrollLeft = 200;
+    emit("scroll");
+    expect(say).toHaveBeenLastCalledWith({ type: WIDGET_HEALTH_MESSAGE, left: true, right: false }, "*");
   });
 });

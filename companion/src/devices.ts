@@ -98,6 +98,11 @@ const LAST_SEEN_WRITE_MS = 60_000;
 /** Hex digest. Tokens live on disk as one of these and never in the clear. */
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 
+/** A read that found no file at all, as opposed to one that found a file and
+ * could not use it. */
+const isMissingFile = (error: unknown): boolean =>
+  (error as NodeJS.ErrnoException | undefined)?.code === "ENOENT";
+
 /** Constant-time compare of two hex digests of the same length. A plain ===
  * on a token hash leaks its prefix through timing; cheap to avoid. */
 function sameDigest(a: string, b: string): boolean {
@@ -160,7 +165,13 @@ function locked(retryAt: number): { error: string; code: string; retryAt: number
  * one short-lived window in which a new phone may join it. Backed by a file,
  * loaded once at construction and written on every change. */
 export class DeviceRegistry {
+  /** Overridable only so a test can read a fleet file it just wrote; the
+   * companion always uses the default. */
+  private readonly file: string;
   private devices: DeviceRecord[] = [];
+  /** The fleet file exists but could not be used, so this empty list is not
+   * proof that no phone is paired. A save that succeeded proves otherwise. */
+  private listUnreadable = false;
   private window: PairingWindow | null = null;
   private sourceFailures = new Map<string, SourceFailures>();
   private replay: PairingReplay | null = null;
@@ -177,20 +188,29 @@ export class DeviceRegistry {
    * over: what a half-written or hand-edited file used to produce was a UI
    * saying "undefined", last seen "NaN min ago". Defaults are cheaper than
    * either dropping the device or teaching every reader to doubt the type. */
-  constructor() {
+  constructor(file = DEVICES_FILE) {
+    this.file = file;
     try {
-      const parsed = JSON.parse(readFileSync(DEVICES_FILE, "utf8"));
-      if (Array.isArray(parsed?.devices)) {
-        this.devices = parsed.devices
-          .filter(
-            (d: unknown): d is Partial<DeviceRecord> & { id: string; tokenHash: string } =>
-              typeof (d as DeviceRecord)?.id === "string" &&
-              typeof (d as DeviceRecord)?.tokenHash === "string",
-          )
-          .map(normalizeDevice);
-      }
-    } catch {
-      /* first run, or a file we can't read — start with no paired devices */
+      const parsed = JSON.parse(readFileSync(this.file, "utf8"));
+      if (!Array.isArray(parsed?.devices)) throw new Error("devices.json does not hold a device list");
+      // A non-empty list that holds no usable record is a shape error, not an
+      // empty fleet: every entry without id and tokenHash can neither be
+      // revoked nor authenticate, so the file cannot be read as a fleet.
+      const devices = parsed.devices
+        .filter(
+          (d: unknown): d is Partial<DeviceRecord> & { id: string; tokenHash: string } =>
+            typeof (d as DeviceRecord)?.id === "string" &&
+            typeof (d as DeviceRecord)?.tokenHash === "string",
+        )
+        .map(normalizeDevice);
+      if (parsed.devices.length > 0 && devices.length === 0) throw new Error("devices.json holds no usable device record");
+      this.devices = devices;
+    } catch (error) {
+      // No file at all is the first run: nothing is paired, and that is the
+      // whole story. Any other failure (a torn write, a permission error, a
+      // hand-edited file) also leaves the list empty here, but that emptiness
+      // must not read as "nothing paired" on the control page.
+      this.listUnreadable = !isMissingFile(error);
     }
   }
 
@@ -198,12 +218,18 @@ export class DeviceRegistry {
    * would sign every phone out with no way to tell why. */
   private persist() {
     ensureDataDir();
-    writeFileAtomic(DEVICES_FILE, JSON.stringify({ devices: this.devices }, null, 2));
+    writeFileAtomic(this.file, JSON.stringify({ devices: this.devices }, null, 2));
   }
 
   /** Every paired device, without the hash — this is what the page renders. */
   list(): PublicDevice[] {
     return this.devices.map(({ tokenHash: _tokenHash, ...rest }) => rest);
+  }
+
+  /** True when the fleet file was there but unreadable, so `list()` being
+   * empty says nothing about the phones that may still be paired. */
+  get unreadable(): boolean {
+    return this.listUnreadable;
   }
 
   /** How many phones are paired, against MAX_DEVICES. */
@@ -369,6 +395,10 @@ export class DeviceRegistry {
     // so, so the user retries now rather than discovering it days later.
     try {
       this.persist();
+      // The save just wrote a fleet this registry can read back: whatever
+      // made the earlier load unusable is gone. Clear the alert so the
+      // control page does not warn about a file that was just replaced.
+      this.listUnreadable = false;
     } catch (e) {
       this.devices = previous;
       return { error: `could not save the pairing: ${(e as Error).message}` };

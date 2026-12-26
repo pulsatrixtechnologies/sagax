@@ -4,7 +4,15 @@
 import Foundation
 
 public enum ServerText {
-    public static func localized(_ text: String) -> String {
+    /// Looks a catalog key up, falling back to the key itself (Bundle.main in
+    /// the app; tests inject the app's catalog, which Bundle.main lacks).
+    public typealias Lookup = (String) -> String
+
+    nonisolated(unsafe) private static var lookup: Lookup = {
+        Bundle.main.localizedString(forKey: $0, value: $0, table: nil)
+    }
+
+    public static func localized(_ text: String, lookup: Lookup? = nil) -> String {
         if let locked = lockedPairing(text) { return locked }
         if let notes = teamNotes(text) { return notes }
         if let stopped = stoppedTurn(text) { return stopped }
@@ -13,7 +21,7 @@ public enum ServerText {
         // catalog does not: the desktop already says those sentences with a
         // colon, and the phone looks the server sentence up in that form.
         // An unknown sentence still comes back as the server wrote it.
-        return Bundle.main.localizedString(forKey: catalogKey(text), value: text, table: nil)
+        return (lookup ?? self.lookup)(catalogKey(text))
     }
 
     /// Catalog key for a server sentence: an em dash or en dash becomes a colon.

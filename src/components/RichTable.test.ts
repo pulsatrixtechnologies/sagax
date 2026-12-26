@@ -27,6 +27,11 @@ describe("rich table rendering", () => {
     expect(html).toContain("ui-code-chip");
   });
 
+  it("reserves space for the widget table search without exceeding its row", () => {
+    const html = renderToStaticMarkup(createElement(RichTable, { columns: [{ text: "ID" }], rows: [[{ text: "1" }]] }));
+    expect(html).toContain("min-w-[min(100%,15.5rem)]");
+  });
+
   it("uses the language plural rule for the toolbar row count", () => {
     setLocale("en");
     expect(tableRowLabel(1)).toBe("1 row");

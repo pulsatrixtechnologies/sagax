@@ -56,7 +56,7 @@ function bookingProblem(booking: WidgetBookingState): string {
 /** What the folded line says: the row that was picked in a list, else the button that was pressed (issue 10171). */
 function settledWords(root: WidgetNode, settled: WidgetSettled): string {
   const picked = root.type === "ListView" && typeof root.name === "string" && settled.tone !== "cancel" ? settled.values?.[root.name] : undefined;
-  return (picked ? widgetFieldOptions(root).find((option) => option.value === picked)?.label : undefined) ?? settled.label;
+  return (picked ? widgetFieldOptions(root, "display").find((option) => option.value === picked)?.label : undefined) ?? settled.label;
 }
 
 /** Whether the card holds a Booking, which shows its own answer instead of folding into a line. */

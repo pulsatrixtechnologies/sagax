@@ -183,6 +183,46 @@ describe("a room's run that starts with tool steps", () => {
   });
 });
 
+// One trailing edge for every date: the same slot on every row, and nothing
+// that moves the date when the menu shows.
+describe("the dates of the list", () => {
+  const botRow = (unread: boolean) => {
+    bare(createElement(BotListItem, { bot: bot({ unread }), density: "comfortable", onMenu: vi.fn() }));
+    return {
+      row: host.querySelector("[data-sidebar-bot-row]")!.className,
+      column: host.querySelector("[data-sidebar-row-name]")!.className,
+      date: host.querySelector("[data-sidebar-row-date]")!.className,
+    };
+  };
+  const roomRow = () => {
+    const room = { id: "room", threadId: "t-room", name: "Release", memberIds: [], defaultResponder: { kind: "everyone" }, bulletin: "", unread: false, createdAt: 1, messages: [reply] } as unknown as Group;
+    bare(createElement(GroupListItem, { group: room, density: "comfortable", onMenu: vi.fn() }));
+    return {
+      row: host.querySelector("[data-sidebar-group-row]")!.className,
+      column: host.querySelector("[data-sidebar-row-name]")!.className,
+      date: host.querySelector("[data-sidebar-row-date]")!.className,
+    };
+  };
+  const trailing = (classes: string) => classes.split(" ").filter((name) => /(^|:)(mr|pr)-/.test(name)).sort();
+
+  it("end on one edge: read, unread and room rows keep the same trailing slot", () => {
+    wear("grok");
+    const [read, unread, room] = [botRow(false), botRow(true), roomRow()];
+    expect(trailing(unread.column)).toEqual(trailing(read.column));
+    expect(trailing(room.column)).toEqual(trailing(read.column));
+    expect(trailing(room.row)).toEqual(trailing(read.row));
+    expect(trailing(read.column)).toContain("mr-4");
+  });
+
+  it("do not move on hover or focus: the menu shows in the date's place", () => {
+    wear("grok");
+    const { row, column, date } = botRow(true);
+    expect([...trailing(row), ...trailing(column)].filter((name) => name.startsWith("group-"))).toEqual([]);
+    expect(date).toContain("group-hover:invisible");
+    expect(date).toContain("group-focus-within:invisible");
+  });
+});
+
 describe("repeated calls of the live tool card", () => {
   const step = (id: string, name: string): Message =>
     ({ id, at: NOON, role: "bot", kind: "activity", turnId: "turn", tool: { name, ok: true, durationMs: 100 } }) as unknown as Message;
@@ -224,6 +264,16 @@ describe("a room's bot message", () => {
     expect(host.querySelector('[data-room-speaker="beside"]')).not.toBeNull();
     expect(host.querySelector("[data-speaker-mascot]")).not.toBeNull();
     expect(host.textContent).toContain("Nova");
+  });
+
+  // a name that wraps makes the label taller: the mascot hangs from the lines
+  // under it, never from a fixed offset above them
+  it("anchors the mascot to the block under the name", () => {
+    wear("grok");
+    render();
+    const block = host.querySelector("[data-speaker-mascot]")!.parentElement!;
+    expect(block.textContent).toContain("Done");
+    expect(block.textContent).not.toContain("Nova");
   });
 
   it.each(OTHERS)("keeps the mascot on the name's line in %s", (layout) => {

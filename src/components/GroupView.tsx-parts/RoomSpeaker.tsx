@@ -24,22 +24,24 @@ export function RoomSpeaker({ bot, name, color, cluster, children }: {
   const botColor = (bot?.color ?? color) as Bot["color"];
   return (
     // gap-3 is the chat column's own, so the run keeps its rhythm
-    <div data-room-speaker="beside" className="relative flex min-w-0 flex-col gap-3 ps-9">
-      {cluster && (
-        // level with the first bubble: under the label (mt-3 + 16px - 6px) and one gap
-        <span data-speaker-mascot="" aria-hidden="true" className="absolute start-0 top-[37px] flex size-7 items-center justify-center">
-          <BotAvatar
-            bot={bot ?? { name, color: botColor }}
-            state={normalizeState(bot?.mascotExpression) ?? "happy"}
-            size={36}
-            motion="none"
-            motionKey={0}
-            animated={false}
-          />
-        </span>
-      )}
+    <div data-room-speaker="beside" className="flex min-w-0 flex-col gap-3 ps-9">
       {label}
-      {children}
+      {/* the mascot hangs from the lines, however tall the name above runs */}
+      <div className="relative flex min-w-0 flex-col gap-3">
+        {cluster && (
+          <span data-speaker-mascot="" aria-hidden="true" className="absolute -start-9 top-0 flex size-7 items-center justify-center">
+            <BotAvatar
+              bot={bot ?? { name, color: botColor }}
+              state={normalizeState(bot?.mascotExpression) ?? "happy"}
+              size={36}
+              motion="none"
+              motionKey={0}
+              animated={false}
+            />
+          </span>
+        )}
+        {children}
+      </div>
     </div>
   );
 }

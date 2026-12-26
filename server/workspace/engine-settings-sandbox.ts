@@ -41,10 +41,13 @@ export function settingsSandbox(turn: Pick<SendTurnInput, "botId" | "cwd" | "gue
   const outputs = OUTPUTS.source;
   return [
     "(version 1)(allow default)",
-    "(deny file-write* " + matches(base + "/config[.]json$") + " " + matches(start + "/" + either(AT_START) + "$") + ")",
-    "(deny file-write* " + matches(inside + either([...SETTINGS, ...AT_START]) + "$") + " "
+    "(deny job-creation appleevent-send)",
+    '(deny mach-lookup (global-name "com.apple.coreservices.launchservicesd") (global-name "com.apple.coreservices.appleevents"))',
+    '(deny process-exec (literal "/bin/launchctl") (literal "/usr/bin/open"))',
+    "(deny file-write* file-link " + matches(base + "/config[.]json$") + " " + matches(start + "/" + either(AT_START) + "$") + ")",
+    "(deny file-write* file-link " + matches(inside + either([...SETTINGS, ...AT_START]) + "$") + " "
       + matches(inside + either(PARTS.filter(name => name !== "skills")) + "(/|$)") + ")",
-    "(deny file-write* (require-all " + matches(skills + "(/|$)") + " (require-not "
+    "(deny file-write* file-link (require-all " + matches(skills + "(/|$)") + " (require-not "
       + matches(skills + "/[^/]+/.+" + outputs) + ")))",
     // Moving a containing directory away must not turn an existing settings file into an ordinary file.
     "(deny file-write-unlink (require-all (vnode-type DIRECTORY) " + matches(engine + "(/[^/]+)?$") + ") " + matches(start + "(/[.]config)?$") + " "

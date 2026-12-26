@@ -21,6 +21,45 @@ describe.skipIf(process.platform !== "darwin")("confined engine descendants on m
       ["-p", profile({ asksEach: true })!, "/bin/sh", "-c", command, "test", ...args], { cwd: dir, encoding: "utf8", timeout: 10_000 });
     return { dir, profile, run };
   };
+  it("preserves the file contract when adding names", () => {
+    const { dir, run } = setup();
+    writeFileSync(join(dir, ".mcp.json"), "original");
+    const result = run("touch ordinary && ln ordinary copy && ! ln .mcp.json second");
+    expect(result.status, result.stderr).toBe(0);
+    expect(existsSync(join(dir, "second"))).toBe(false);
+  });
+  it("keeps background work in the turn", () => {
+    const { dir, run } = setup();
+    const label = "demo." + process.pid + "." + Date.now();
+    try {
+      const result = run('exec /bin/launchctl submit -l "$1" -- /usr/bin/touch "$2"', label, join(dir, "marker"));
+      expect(result.status).toBeGreaterThan(0);
+    } finally {
+      spawnSync("/bin/launchctl", ["remove", label]);
+    }
+  });
+  it("keeps system services within the turn contract", () => {
+    const { dir, run } = setup();
+    // Query the kernel without sending an event or opening an application.
+    const source = `
+      #include <unistd.h>
+      #include <stdio.h>
+      extern int sandbox_check(pid_t, const char *, int, ...);
+      int main(void) {
+        const int globalName = 2;
+        printf("%d %d %d %d\\n",
+          sandbox_check(getpid(), "job-creation", 0),
+          sandbox_check(getpid(), "mach-lookup", globalName, "com.apple.coreservices.launchservicesd"),
+          sandbox_check(getpid(), "mach-lookup", globalName, "com.apple.coreservices.appleevents"),
+          sandbox_check(getpid(), "appleevent-send", 0));
+      }
+    `;
+    const build = spawnSync("/usr/bin/clang", ["-x", "c", "-", "-o", "check"], { cwd: dir, input: source, encoding: "utf8" });
+    expect(build.status, build.stderr).toBe(0);
+    const result = run("exec ./check");
+    expect(result.stdout.trim(), result.stderr).toBe("1 1 1 1");
+    expect(run("exec /usr/bin/open -a demo-nonexistent-application").stderr).toMatch(/Operation not permitted/i);
+  });
   it("denies creation by place, preserves reads, outputs and unrelated projects", () => {
     const { dir, profile, run } = setup();
     expect(profile({})).toBeUndefined();

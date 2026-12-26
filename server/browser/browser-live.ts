@@ -3,7 +3,6 @@ import { randomUUID } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import { BROWSER_VIEWPORT_ARGS, attachesToChrome, browserRuntimeEnv, ownsBrowserViewport, type BrowserRuntime } from "./browser-runtime.ts";
 import os from "node:os";
-import { setTimeout as delay } from "node:timers/promises";
 import { join } from "node:path";
 import { browserRestoreKey, browserSessionsDirectory, inRunningBrowser, closeBrowserSession } from "./browser-engine.ts";
 import { browserInContainer } from "./browser-container.ts";
@@ -40,7 +39,12 @@ async function statusTimeout(signal: AbortSignal) {
   if (process.platform !== "win32") return STATUS_PROBE_MS;
   // Windows has no load average. Sample recent activity, not uptime.
   const before = cpuTicks();
-  await delay(100, undefined, { signal });
+  // Use globalThis.setTimeout so Vitest fake timers control this delay.
+  await new Promise<void>((resolve, reject) => {
+    const timer = globalThis.setTimeout(() => { signal.removeEventListener("abort", onAbort); resolve(); }, 100);
+    const onAbort = () => { globalThis.clearTimeout(timer); reject(signal.reason); };
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
   const after = cpuTicks();
   const elapsed = after.total - before.total;
   if (elapsed <= 0) return STATUS_PROBE_MS;

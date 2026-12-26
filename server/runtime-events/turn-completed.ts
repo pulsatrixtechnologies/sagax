@@ -20,6 +20,7 @@ import { wakeTopicOf } from "../routines/routine-run-card.ts";
 import { heavyUsage } from "../heavy-team.ts";
 import { silentTurnCause } from "../turns/silent-turn.ts";
 import { personLanguageCode, personWord } from "../people/person-words.ts";
+import { settledTurnSelection } from "../turns/turn-run.ts";
 import { settledTurnUsageFields } from "../usage/usage-turn-fields.ts";
 import { effectiveCompactPoint, knownContextWindow } from "../context/context-budget.ts";
 /** Whether a finished routine run rings "done": a completed result the
@@ -351,10 +352,13 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // #10557: a dispatch is already gone here on a turn that succeeded
       // (limitFailover.turnSucceeded clears it before this handler reads it), so a
       // direct turn falls back to the selection its own turn started on: the
-      // conversation's model, Auto's pick or the photo model, whichever ran it.
-      const ran = dispatched
+      // conversation's model, Auto's pick or the photo model, whichever ran it. When the
+      // engine moved this turn to another model, that model answered it.
+      const started = speaker ? speaker.selection : dispatched
         ? (!event.providerInstanceId || dispatched.instanceId === event.providerInstanceId ? dispatched : undefined)
         : host.directTurnBots.get(event.threadId)?.modelSelection;
+      const ran = settledTurnSelection(host.modelFallbackByThread.get(event.threadId),
+        { turnId: event.turnId, providerInstanceId: event.providerInstanceId, succeeded: event.ok && !stopped }, started);
       settleTurnTask(event, ctx, host, { ran, internal, reviewAnswer, reply, clientStopped, stopped, lastReported, lastContext, failureCause,
         reconnecting, signInHandled: signInHandled || signInHeld });
       if (speaker) {
@@ -679,7 +683,7 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
     // against the workspace cap and the ledger. Book it under the speaker.
     const tokens = event.usage ?? lastReported;
     const speakingBot = host.store.bot(speaker.botId);
-    const selection = speaker.selection ?? speakingBot?.modelSelection;
+    const selection = ran ?? speakingBot?.modelSelection;
     host.roomMemberContexts.record(event.threadId, speaker.botId, lastContext, selection?.model,
       selection ? host.registry.get(selection.instanceId)?.models : undefined);
     const promptBytes = host.turnPromptBytes.get(event.threadId);

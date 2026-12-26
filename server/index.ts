@@ -549,7 +549,7 @@ import { limitFailoverText, resetClockText, type LimitFailoverLine } from "../sh
 import { isTechnicalNoticeName } from "../shared/chat-notices.ts";
 import { renewalPrompt } from "./context/context-renewal.ts";
 import { ModelCatalogStore } from "./model-catalog/catalog.ts";
-import { turnRunFor, type TurnRun } from "./turns/turn-run.ts";
+import { turnRunFor, type TurnFallback, type TurnRun } from "./turns/turn-run.ts";
 import { attachmentsInText, autoModelRecord, explainPick, isModelRefusal, nextInChain, type AutoChainEntry, type AutoEngine, type AutoHarnesses, type CatalogFacts } from "./models/model-auto.ts";
 import type { AutoModelRecord } from "../shared/auto-model.ts";
 import { decodeGeneratedImage } from "./media/generated-image.ts";
@@ -8960,7 +8960,7 @@ function liveSessionPerson(sessionId: string): string | null {
 // traffic leaves through it (server/desktop/desktop-egress.ts).
 const desktopBridges = new DesktopBridges(liveSessionPerson, Date.now, join(DATA_DIR, "desktop-computer-names.json"), join(DATA_DIR, "desktop-mac-apps.json"), join(DATA_DIR, "desktop-devices.json"), join(DATA_DIR, "computer-order.json"));
 /** The last model fallback per thread (session.model-fallback). */
-const modelFallbackByThread = new Map<string, { requested: string; actual: string }>();
+const modelFallbackByThread = new Map<string, TurnFallback>();
 /** #1154: the last model fallback per person, engine and picked model, so a
  * new conversation's first turn names the model that really answers. */
 const modelFallbackByPayer = new Map<string, string>();

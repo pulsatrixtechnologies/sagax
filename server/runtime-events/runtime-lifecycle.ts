@@ -60,7 +60,7 @@ export function handleRuntimeLifecycle(event: any, ctx: any, host: any): void {
     case "session.model-fallback":
       // #1154: the model the engine really ran, kept so the next turn's
       // prompt tells the bot (modelPrompt) instead of the pick it keeps.
-      host.modelFallbackByThread.set(event.threadId, { requested: event.requested, actual: event.actual });
+      host.modelFallbackByThread.set(event.threadId, { requested: event.requested, actual: event.actual, turnId: event.turnId, instanceId: event.providerInstanceId });
       host.modelFallbackByPayer.set(host.modelFallbackPayerKey(event.threadId, event.providerInstanceId, event.requested), event.actual);
       // The reply's line names the model that wrote it, and the pick it replaced.
       {

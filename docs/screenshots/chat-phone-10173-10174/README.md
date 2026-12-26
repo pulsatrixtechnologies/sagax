@@ -6,7 +6,12 @@ rows of `src/gallery/phone-cards-scene.ts`, taken by
 `scripts/capture/chat-phone-cards.mjs`. French, headless Chrome only.
 
 Each `-phone` sheet holds 390 px light, 390 px dark and 320 px light. Each
-`-wide` sheet holds 1440 px light before and after, then dark after.
+`-wide` sheet holds 1440 px light before and after, then dark after. `colors-`
+sheets hold the charts of one layout before and after, light and dark, in
+normal vision and as a deuteranope and a protanope see them.
+
+Expand under a drawing shows only when the drawing is under 60 % of its size;
+the toolbar always has it.
 
 | File | What it shows |
 | --- | --- |
@@ -23,12 +28,18 @@ Each `-phone` sheet holds 390 px light, 390 px dark and 320 px light. Each
 | `x-wide.png` | The counters keep one row on a wide window |
 | `email-phone.png` | The recipient is said once, whole |
 | `email-wide.png` | The same draft on a wide window |
-| `purchase-phone.png` | Line totals with the unit price beside the quantity, every delivery step whole |
+| `purchase-phone.png` | A line's price as it was given, the unit price only when it divides exactly, every delivery step whole |
 | `purchase-wide.png` | The other cards' corners, buttons and width |
 | `calls-phone.png` | Call cards: the other cards' corners and buttons, the name on two lines |
 | `calls-wide.png` | The same cards on a wide window |
-| `images-phone.png` | Six pictures with a caption: one height, each picture whole, no band |
-| `images-wide.png` | The same pictures on a wide window |
+| `photos-phone.png` | Rows of pictures: one height, ordinary pictures whole, a panorama or a long screenshot cropped, no tile under 44 px |
+| `photos-wide.png` | The same rows on a wide window |
+| `kinds-phone.png` | The other diagram types: every word reads on its shape, a source that names its theme keeps it |
+| `kinds-wide.png` | The same diagrams on a wide window |
+| `colors-sagax.png` | Colours of the charts, ordinary layout |
+| `colors-grok.png` | Colours of the charts, Grok layout |
+| `colors-claude.png` | Colours of the charts, Claude layout |
+| `colors-dots.png` | Colours of the charts, Dots layout |
 | `records-phone.png` | Records laid out as blocks: status and hours in view, an expired contract in red, French decimals |
 | `records-wide.png` | The table stays a table on a wide window |
 | `dots-wide.png` | Dots layout, before and after: purchase and call cards on the column's margin |

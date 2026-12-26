@@ -118,7 +118,7 @@ export function phoneCards(set: string, fr: boolean, at: number): Partial<Messag
       return [
         { kind: "text", text: "", outbound: { ...base, id: "pay_0000000000000001", status: "pending" } } as unknown as Partial<Message>,
         // delivery is in the total: a line's price stays what the bot gave
-        { kind: "text", text: "", outbound: { ...base, id: "pay_0000000000000003", status: "pending", amount: "44.00", items: [{ name: fr ? "Paquet de piles" : "Pack of batteries", quantity: 2, price: "10.00" }, { name: fr ? "Feuilles de papier" : "Sheets of paper", quantity: 3, price: "9.99" }] } } as unknown as Partial<Message>,
+        { kind: "text", text: "", outbound: { ...base, id: "pay_0000000000000003", status: "pending", amount: "64.00", items: [{ name: fr ? "Paquet de piles" : "Pack of batteries", quantity: 2, price: "10.00" }, { name: fr ? "Feuilles de papier" : "Sheets of paper", quantity: 3, price: "10.00" }] } } as unknown as Partial<Message>,
         { kind: "text", text: "", outbound: { ...base, id: "pay_0000000000000002", status: "done", orderRef: "BA-20931", declared: true, tracking: { step: "out_for_delivery", carrier: "Postes Canada", number: "LM123456789CA", url: "https://suivi.example.com/LM123456789CA", eta: "2026-11-02", updatedAt: at } } } as unknown as Partial<Message>,
       ];
     }

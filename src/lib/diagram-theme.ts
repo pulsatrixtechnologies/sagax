@@ -147,7 +147,7 @@ export function mermaidConfig(scheme: "dark" | "light", fontSize: number, colors
   for (const type of TYPES) fit[type] = { useMaxWidth: true };
   if (narrow) {
     // a short message fits between two lifelines
-    fit.sequence = { ...fit.sequence, width: 80, actorMargin: 26, diagramMarginX: 4, boxMargin: 6, messageMargin: 30, wrap: true, wrapPadding: 4 };
+    fit.sequence = { ...fit.sequence, width: 74, actorMargin: 38, diagramMarginX: 4, boxMargin: 6, messageMargin: 30, wrap: true, wrapPadding: 4 };
     fit.flowchart = { ...fit.flowchart, nodeSpacing: 24, rankSpacing: 34, diagramPadding: 4 };
   }
   const themed = Object.keys(colors).length > 0;

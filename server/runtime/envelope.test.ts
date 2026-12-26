@@ -474,7 +474,7 @@ describe("composeResume", () => {
   const resume = composeResume(base, names, reports);
 
   it("opens with the legacy sentence and reviews the results against the quoted assignment", () => {
-    expect(resume.startsWith("Your downstream room requests have settled. Review the results against your assignment: \"Add a CSV export to the reports page and push the branch.\".")).toBe(true);
+    expect(resume.startsWith("Your downstream room requests have settled. This finishes the request that started it, not the latest message. Finish that report. Review the results against your assignment: \"Add a CSV export to the reports page and push the branch.\".")).toBe(true);
   });
 
   it("reviews a root's results against the request, not an assignment", () => {
@@ -514,7 +514,7 @@ describe("composeResume", () => {
     expect(text).not.toContain("sk-ant-api03-aaaa");
     expect(marks(text)).toBe(0);
     const long = composeResume(assignment({ brief: "x".repeat(5_000) }), names, []);
-    expect(long.split("\n")[0]!.length).toBeLessThan(2_500);
+    expect(long.split("\n")[0]!.length).toBeLessThan(2_700);
     expect(long).toContain("…");
   });
 });

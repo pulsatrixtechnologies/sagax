@@ -14614,6 +14614,10 @@ const coordinator: Coordinator = createCoordinator({
         thread
       };
     },
+    // The request a root's resume reviews its reports against (#10558): the
+    // message the request arrived under, stored in this conversation, so the
+    // line never quotes the person's later lines. Absent reads as unknown.
+    messageOf: (id, threadId) => store.messageById(threadId, id) ?? undefined,
     // A report cut to its reading budget (runtime/envelope.ts) keeps its
     // whole text in the requester's own conversation, where tool_result_read
     // reads it back (review of #5708): never a reason to ask the teammate to

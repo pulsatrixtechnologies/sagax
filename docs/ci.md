@@ -54,7 +54,7 @@ a `duration-sequencer:` line with its share.
 
 ### Shard count and caps
 
-The suite runs in twenty shards per platform, with a 30 minute cap on Linux
+The suite runs in twenty-four shards per platform, with a 30 minute cap on Linux
 and 45 on Windows and macOS. In November 2026 it had grown to about 2,900
 files and three hours of tests on one runner, and its four shards no longer
 fit: every Linux shard was cancelled at 30 minutes with most of its files
@@ -72,9 +72,10 @@ keeps them equal.
 How long a run takes now, measured on the first complete run of every
 platform (November 2026, 3,579 test files): each Linux shard took 8 to 12
 minutes, each Windows shard 7 to 15 and each macOS shard 8 to 15, with
-setup. A push to main runs the twenty Linux shards with `max-parallel: 12`
-(twelve at a time, so the quick checks of open pull requests get a runner),
-so its tests finish in about 25 minutes after `typecheck + lint`. A run of every
+setup, with twenty shards. A push to main runs the twenty-four Linux shards
+with `max-parallel: 12` (twelve at a time, so the quick checks of open pull
+requests get a runner); with twenty shards its tests finished in about 25
+minutes after `typecheck + lint`. A run of every
 platform (the nightly run, a manual run) takes longer, because the macOS
 shards run three at a time (see "macOS runners").
 
@@ -107,8 +108,8 @@ half hours. Now:
   same shards and steps as `vitest` (YAML anchors) and `max-parallel: 3`.
   GitHub allows five hosted macOS jobs at a time on Free, Pro and Team plans
   ("Actions limits" in GitHub's documentation), and the macOS smokes and the
-  Swift job take one each. When all twenty macOS shards were asked for at
-  once, the last ones waited about an hour and GitHub dropped six of them and
+  Swift job take one each. When all the macOS shards (twenty then) were asked
+  for at once, the last ones waited about an hour and GitHub dropped six of them and
   the Swift job unstarted ("not acquired by Runner of type hosted even after
   multiple attempts", #3672). A shard that has not started now waits in the
   workflow, not in GitHub's runner queue. No paid runner is used.

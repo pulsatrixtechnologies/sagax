@@ -574,6 +574,7 @@ function QuestionBody({
       fieldOpen={fieldOpen}
       typed={typed}
       pinnedFoot={pinnedFoot}
+      checked={{ count: picked.length, total: choices.length }}
       fieldValue={draft.custom}
       type={type}
       fieldSend={fieldSend}

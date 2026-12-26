@@ -87,8 +87,17 @@ async function scene(lang: Lang): Promise<void> {
         await page.goto(base, { waitUntil: "load" });
         const shown = page.locator(ready).filter({ visible: true }).first();
         await shown.waitFor({ timeout: 30_000 }).catch(async (error) => { await page.screenshot({ path: join(tmpdir(), `sagax-capture-email-failed-${name}.png`) }); throw error; });
-        await shown.scrollIntoViewIfNeeded();
+        // The conversation can keep moving the button between frames (#10721).
+        // Scroll directly, then check the target in the finished viewport.
+        await shown.evaluate((element, center) => {
+          element.scrollIntoView({ behavior: "instant", block: center ? "center" : "nearest" });
+        }, name === "rules");
         await page.waitForTimeout(900);
+        const inView = await shown.evaluate((element) => {
+          const { left, top, width, height } = element.getBoundingClientRect();
+          return element.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+        });
+        if (!inView) throw new Error(`Hidden target: ${name} ${lang} ${skin} ${width}`);
         // a label cut short or out of the window is a failure, not a picture
         const bad = await page.evaluate((selector) => [...document.querySelectorAll<HTMLElement>(selector)].flatMap((one) => {
           const box = one.getBoundingClientRect();

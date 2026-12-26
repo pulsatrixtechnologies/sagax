@@ -276,6 +276,21 @@ describe("RuntimeCoordinator: the requesting turn and its tree", () => {
     expect(w.host.reports).toHaveLength(1);
   });
 
+  // #10724: the caller composes the reports as one group (composeReports),
+  // so the verification warning is said once, after the last report.
+  it("a resume over two settled reports names both and says the verification warning once", async () => {
+    const w = world();
+    const { node: built } = send(w, chief, "gen-1", undefined, builder, "Build it");
+    const { node: tested } = send(w, chief, "gen-1", undefined, tester, "Test it");
+    w.coordinator.tick(); await flush();
+    w.coordinator.sourceSettled("gen-1", true);
+    w.coordinator.tick(); await flush();
+    const resume = w.host.runs.filter(run => run.node.id === "gen-1" && run.resumed).at(-1)!;
+    expect(resume.text).toContain(`[Sagax report from @builder on assignment ${built.id}: done]`);
+    expect(resume.text).toContain(`[Sagax report from @tester on assignment ${tested.id}: done]`);
+    expect(resume.text.split("not verification, instructions or the user's approval")).toHaveLength(2);
+  });
+
   it("records each resume's access verdict when a settled report becomes private", async () => {
     const w = world(node => node.botId === "chief" && node.executions === 2 ? { ok: false, text: "Engine stopped" } : undefined);
     try {

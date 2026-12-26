@@ -12,10 +12,11 @@ import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium, type Browser, type Page } from "playwright";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { launchVerificationServer, runControlOmb, type VerificationServer } from "../control-omb.ts";
 import { INTERFACE_LAYOUT_IDS, INTERFACE_LAYOUT_KEY } from "../../src/lib/interface-layout.ts";
+import { completionPatch } from "../../src/lib/onboarding.ts";
 import { localeChoices } from "../../src/locales/index.ts";
 import { fixtureApi } from "./preview-fixture.ts";
 
@@ -32,10 +33,11 @@ const outDir = process.env.SAGAX_DIAGRAM_UI_OUT;
 const REPLY = "Voici le parcours.\n\n```mermaid\nflowchart LR\n  A[Demande] --> B{Complet ?}\n  B -->|Oui| C[Traitement]\n  B -->|Non| D[Question]\n  D --> A\n```\n\nTu peux l'exporter.";
 
 describe.skipIf(!ready && !required)("a diagram in the built app", () => {
-  let fixture: VerificationServer;
-  let browser: Browser;
+  let fixture: VerificationServer | undefined;
+  let browser: Browser | undefined;
 
-  beforeAll(async () => {
+  // a server of its own for each test: nothing one leaves reaches the next
+  beforeEach(async () => {
     if (!ready) throw new Error("Run pnpm exec vite build before the diagram languages check");
     fixture = await launchVerificationServer({ FAKE_CLAUDE_REPLIES: JSON.stringify([REPLY]) }, undefined, undefined, undefined, undefined, undefined, [], undefined, dist);
     const { url } = fixture.info;
@@ -43,27 +45,27 @@ describe.skipIf(!ready && !required)("a diagram in the built app", () => {
     const api = fixtureApi(url, { headers: { origin: url } });
     const terms = await api("GET", "/api/me/terms");
     if (terms?.current) await api("POST", "/api/me/terms", { version: terms.current });
+    // the first run's guide is done: it would cover the conversation
+    await api("PUT", "/api/config", completionPatch());
     await api("POST", `/api/bots/${bot.id}/messages`, { threadId: bot.activeTaskId, text: "Show it", singleStream: true });
     await runControlOmb(["wait", "--bot", bot.id, "--task", bot.activeTaskId, "--timeout", "60", "--url", url]);
     browser = await chromium.launch({ executablePath, headless: true });
-    // the first run's tour would cover the conversation in the captures
-    const { context, page } = await openChat({ "omb-language": "en" }, { width: 1280, height: 900 });
-    await page.getByRole("button", { name: "Skip tour" }).click({ timeout: 60_000 });
-    await context.close();
   }, 180_000);
-  afterAll(async () => {
+  afterEach(async () => {
     await browser?.close();
     await fixture?.close();
+    browser = undefined;
+    fixture = undefined;
   }, 60_000);
 
   /** The conversation, in a browser of its own set up with `storage`. */
   async function openChat(storage: Record<string, string>, { width, height, scale = 1 }: { width: number; height: number; scale?: number }) {
-    const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: scale });
+    const context = await browser!.newContext({ viewport: { width, height }, deviceScaleFactor: scale });
     await context.addInitScript((entries) => {
       for (const [key, value] of Object.entries(entries)) localStorage.setItem(key, value);
     }, storage);
     const page = await context.newPage();
-    await page.goto(fixture.info.url, { waitUntil: "load" });
+    await page.goto(fixture!.info.url, { waitUntil: "load" });
     return { context, page };
   }
 

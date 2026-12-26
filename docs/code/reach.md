@@ -268,8 +268,12 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   person's yes on a card (`server/approvals/confined-writes.ts`): a service and
   its skill, a tool server (`add_mcp_server`), the bot's, the group's and the
   person's memory, the daily log, the rules, the documents (HEARTBEAT.md
-  included, whose approved lines still start confined runs) and the title of a
-  room thread. The yes carries out exactly what was asked, kept in
+  included, whose approved lines still start confined runs), the title of a
+  room thread and what a page refreshes itself with (`save_artifact` or
+  `update_artifact` with a source or an interval; the page's document is
+  written at once). So do what it writes to a person of the organization
+  with `message_user` and the page it deletes (`delete_page`). The yes carries
+  out exactly what was asked, kept in
   `confined-writes.json` until then, a server's address, command, arguments and
   keys sealed with the vault key, and that file in no backup. Nothing
   is saved anywhere else before the yes, so a refusal, a skip, a Stop or the

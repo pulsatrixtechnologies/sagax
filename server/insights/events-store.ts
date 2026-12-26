@@ -17,7 +17,7 @@
 // Off unless explicitly enabled (the productInsights feature flag,
 // server/config-features.ts): while it is off nothing is captured, nothing
 // is written and no file is created.
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, unlinkSync } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { DATA_DIR, loadConfig } from "../config.ts";
@@ -33,6 +33,9 @@ const DIR = "insights";
 /** The month files' earlier folder: its rows are still purged. */
 const PREVIOUS_DIR = "events";
 const MONTH_FILE = /^(\d{4})-(\d{2})\.jsonl$/;
+/** The suffix of a month file's atomic-rewrite temporary: a purge stopped
+ * before its rename leaves one of these beside the file it rewrites. */
+const TEMP_SUFFIX = ".tmp";
 /** Raw rows are deleted after 7 days (P3, C2). */
 export const INSIGHT_RETENTION_DAYS = 7;
 const DAY_MS = 24 * 60 * 60_000;
@@ -277,8 +280,20 @@ async function purgeFolder(folder: string, cutoff: number): Promise<number> {
   }
   let removed = 0;
   for (const name of dir.sort()) {
-    if (!MONTH_FILE.test(name)) continue;
     const file = join(folder, name);
+    // a stopped purge leaves a temporary sibling of the rewrite; it is not a
+    // month file, so nothing reads it, and its rows would outlive the week:
+    // remove it here so nothing of the insight rows stays past 7 days
+    if (!MONTH_FILE.test(name)) {
+      if (name.endsWith(TEMP_SUFFIX)) {
+        try {
+          unlinkSync(file);
+        } catch {
+          /* best-effort cleanup */
+        }
+      }
+      continue;
+    }
     await withLogFileLock(file, async () => {
       const month = readMonthRows(file);
       if (!month) return;

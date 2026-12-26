@@ -409,7 +409,7 @@ export function isOpenCodeV2OrNewer(version: string | null | undefined): boolean
 }
 
 const OPENCODE_VERSION_TTL_MS = 5 * 60_000;
-const openCodeVersionCache = new Map<string, { version: string | null; at: number }>();
+const openCodeVersionCache = new Map<string, { version: string; at: number }>();
 
 /** The binary's own --version answer, cached per CLI and home for a few
  * minutes: a turn, a one-shot call and a catalog read each ask it once. */
@@ -420,7 +420,7 @@ function probeOpenCodeVersion(cli: string, environment: Record<string, string | 
   return new Promise((resolve) => {
     execCli(cli, ["--version"], { timeout: 15_000, env: environment }, (error, stdout, stderr) => {
       const version = error ? null : versionFromProbe(stdout, stderr);
-      openCodeVersionCache.set(key, { version, at: Date.now() });
+      if (version && parseVersionTriple(version)) openCodeVersionCache.set(key, { version, at: Date.now() });
       resolve(version);
     });
   });

@@ -2,9 +2,16 @@
 // the threshold is reported once the loop is back, with what ran during it
 // (#3629: the sampled window, else the stack after it), and the periodic
 // summary carries p99/max.
-import { describe, expect, it } from "vitest";
+import { EventEmitter } from "node:events";
+import { describe, expect, it, vi } from "vitest";
 
 import { gcWithin, LONG_STALL_MS, ranDuring, STALL_MS, startEventLoopLagMonitor } from "./event-loop-lag.ts";
+
+const replay = vi.hoisted(() => ({ enabled: false }));
+vi.mock("node:worker_threads", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:worker_threads")>();
+  return { ...actual, get Worker() { return replay.enabled ? ReplayWatchdog : actual.Worker; } };
+});
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -141,19 +148,27 @@ describe("event loop lag monitor from one second (#3524)", () => {
   });
 });
 
-function stopperOfTheLoop(ms: number): void {
-  const end = Date.now() + ms;
-  while (Date.now() < end) {
-    /* the function that does the work of the stop */
-  }
+// A 1,200 ms busy wait can fall just short of the 1,000 ms stall threshold
+// after the 200 ms heartbeat is deducted. Replay a fixed profile instead.
+function replayStop(stall: [number, number]) {
+  const node = (id: number, functionName: string, children: number[] = []) => ({
+    id, callFrame: { functionName, url: "file:///srv/process/event-loop-lag.test.ts", lineNumber: id }, children,
+  });
+  const nodes = [node(1, "caller", [2, 3]), node(2, "stopperOfTheLoop"), node(3, "enteredAfterTheStop")];
+  // Six caller samples and 54 blocker samples through the heartbeat. The
+  // later function would win if the profiler included the rest of the window.
+  const samples = [...Array(6).fill(1), ...Array(54).fill(2), ...Array(61).fill(3)];
+  const endHr = samples.length * 20_000;
+  const profile = { nodes, samples, startTime: 0, endTime: endHr, timeDeltas: samples.map(() => 20_000) };
+  return ranDuring([{ profile, startHr: 0, endHr }], ...stall, 8, 25);
 }
 
-function enteredAfterTheStop(): number {
-  // the first function entered once the loop is back: a pause landed here
-  let n = 0;
-  const end = Date.now() + 40;
-  while (Date.now() < end) n += JSON.stringify({ n }).length;
-  return n;
+class ReplayWatchdog extends EventEmitter {
+  unref() {}
+  terminate() {}
+  postMessage(message: { stall?: [number, number] }) {
+    if (message.stall) this.emit("message", { window: "read", ran: replayStop(message.stall), interval: 20 });
+  }
 }
 
 function firstHalfOfTheStop(ms: number): void {
@@ -179,7 +194,11 @@ describe("a stall line names what ran during the stop (#3629)", () => {
   const stallsOf = (lines: { level: string; message: string }[]) =>
     lines.filter((line) => line.level === "warn" && line.message.startsWith("[loop-lag] event loop blocked"));
 
-  it("names the function that stopped the loop first, with its share, not the one entered after", async () => {
+  it("names the function that stopped the loop first, with its share, not the one entered after", () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval", "setTimeout", "clearTimeout"] });
+    const clock = vi.spyOn(performance, "now").mockReturnValue(0);
+    const hr = vi.spyOn(process.hrtime, "bigint").mockReturnValue(0n);
+    replay.enabled = true;
     const lines: { level: string; message: string }[] = [];
     const windows: string[] = [];
     const stop = startEventLoopLagMonitor(
@@ -187,10 +206,10 @@ describe("a stall line names what ran during the stop (#3629)", () => {
       { reportMs: 60_000, onWindow: (event) => windows.push(event) },
     );
     try {
-      await wait(600); // the watchdog starts the first window, the main thread takes the next ones
-      stopperOfTheLoop(1_200);
-      setTimeout(enteredAfterTheStop, 0);
-      await wait(1_500);
+      clock.mockReturnValue(1_200);
+      hr.mockReturnValue(1_200_000_000n);
+      vi.advanceTimersToNextTimer(); // delayed heartbeat
+      vi.advanceTimersByTime(1_500);
       const stalls = stallsOf(lines);
       expect(stalls).toHaveLength(1);
       const line = stalls[0].message;
@@ -198,7 +217,7 @@ describe("a stall line names what ran during the stop (#3629)", () => {
       const named = /ran during the block \(\d+ samples every \d+ ms\): ([^;]+)/.exec(line)![1].split(", ");
       expect(named.length).toBeLessThanOrEqual(8);
       expect(named[0]).toMatch(/^stopperOfTheLoop event-loop-lag\.test\.ts:\d+ \d+%$/);
-      expect(shareOf(line, "stopperOfTheLoop"), line).toBeGreaterThan(80);
+      expect(shareOf(line, "stopperOfTheLoop"), line).toBe(90);
       expect(line).not.toContain("enteredAfterTheStop");
       // the heaviest stack: innermost frame first, the file without its folder, no column
       expect(line).toMatch(/heaviest stack:\n {2}stopperOfTheLoop event-loop-lag\.test\.ts:\d+\n/);
@@ -206,8 +225,12 @@ describe("a stall line names what ran during the stop (#3629)", () => {
       expect(windows).toContain("read");
     } finally {
       stop();
+      replay.enabled = false;
+      hr.mockRestore();
+      clock.mockRestore();
+      vi.useRealTimers();
     }
-  }, 15_000);
+  });
 
   it("gives both functions of a stop made of two, each with its share", async () => {
     const lines: { level: string; message: string }[] = [];

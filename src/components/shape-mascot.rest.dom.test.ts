@@ -76,7 +76,7 @@ it("draws its own shadow while its bitmap moves, and takes the skin's filter oth
   await draw();
   expect(host.querySelector(".shape-mascot[data-own-shadow] canvas[data-shape-live]")).toBeTruthy();
   // past the mascot's box, and never a reason for a list to scroll
-  expect(host.querySelector("canvas[data-shape-live]")!.parentElement!.className).toContain("contain-layout");
+  expect(host.querySelector("canvas[data-shape-shadow]")!.parentElement!.className).toContain("contain-layout");
   await draw({ agentState: "working" });
   expect(host.querySelector("[data-own-shadow]")).toBeNull();
   await draw({ alive: false });

@@ -1,10 +1,23 @@
 // The shadow of a shape that lives in the sidebar, drawn by the shape itself (mascot-shadow.ts, #10188): one picture
-// per outline, drawn under the body wherever the body has moved. A breath, a tilt or a step moves the picture; only a
-// body turned far enough to show another outline casts a new one.
+// per outline, on a bitmap of its own under the body's, wherever the body has moved. A breath, a tilt or a step moves
+// the picture; only a body turned far enough to show another outline casts a new one. The body's bitmap is left as it
+// is, to the pixel.
 import type { Matrix } from "open-bot-avatar";
 import { isMarkSlice, type StillFrame } from "./shape-avatar";
-import { bitmapTransform, paintBitmap, type BitmapBox } from "./shape-bitmap";
+import { paintBitmap } from "./shape-bitmap";
 import { castShadows, shadowInk, surface } from "./mascot-shadow";
+
+/** The body's bitmap is `size` pixels wide; the shadow's reaches `edge` pixels further on every side. */
+export interface ShadowBox {
+  size: number;
+  edge: number;
+}
+
+/** From the 0..100 box to the shadow's bitmap (paintBitmap's own scale). */
+const onto = ({ size, edge }: ShadowBox): Matrix => {
+  const scale = size / 150;
+  return [scale, 0, 0, scale, edge + 25 * scale, edge + 25 * scale];
+};
 
 /** A shadow, and where the body stood when it was cast. */
 interface Shadow {
@@ -58,18 +71,31 @@ export function bodyPlace(frame: StillFrame): { at: Matrix; turn: string } | nul
   };
 }
 
+/** The bitmaps that hold a shadow, so one left in a skin that casts none is wiped once. */
+const shaded = new WeakSet<HTMLCanvasElement>();
+
 /** Draws the body's shadow where the body is in this frame, or nothing in a skin that casts none. `name` tells the
  * body and its pose from every other. */
-export function paintShadow(ctx: CanvasRenderingContext2D, name: string, frame: StillFrame, box: BitmapBox, ratio: number) {
-  const colors = shadowInk(ctx.canvas);
+export function paintShadow(canvas: HTMLCanvasElement, name: string, frame: StillFrame, box: ShadowBox, ratio: number) {
+  const colors = shadowInk(canvas);
   const place = colors && bodyPlace(frame);
-  if (!place) return;
+  if (!place && !shaded.has(canvas)) return;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.resetTransform();
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  if (!place) {
+    shaded.delete(canvas);
+    return;
+  }
   const key = `${name}|${place.turn}|${box.size}|${ratio}|${colors.join("|")}`;
   let shadow = shadows.get(key);
   if (shadow) shadows.delete(key);
   else {
+    const body = surface(box.size);
+    paintBitmap(body, frame, "#000", "#000");
     const cast = surface(box.size + 2 * box.edge);
-    paintBitmap(cast, frame, "#000", "#000", box);
+    cast.getContext("2d")?.drawImage(body, box.edge, box.edge);
     shadow = { picture: castShadows(cast, ratio, colors), from: place.at };
   }
   // the most recent last: the oldest goes first when the shelf is full
@@ -77,7 +103,8 @@ export function paintShadow(ctx: CanvasRenderingContext2D, name: string, frame: 
   if (shadows.size > SHADOWS_MAX) shadows.delete(shadows.keys().next().value as string);
   const back = inverse(shadow.from);
   if (!back) return;
-  const onto = bitmapTransform(box);
-  ctx.setTransform(...mul(mul(onto, mul(place.at, back)), inverse(onto)!));
+  const base = onto(box);
+  ctx.setTransform(...mul(mul(base, mul(place.at, back)), inverse(base)!));
   ctx.drawImage(shadow.picture, 0, 0);
+  shaded.add(canvas);
 }

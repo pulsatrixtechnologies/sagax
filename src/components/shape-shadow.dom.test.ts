@@ -64,7 +64,7 @@ function mascot(filter: string) {
   host.style.setProperty("--mascot-shadow-color", "rgba(0,0,0,0.35)");
   host.style.setProperty("--mascot-shadow-wide", "rgba(0,0,0,0.18)");
   const canvas = host.appendChild(document.createElement("canvas"));
-  return { canvas, ctx: canvas.getContext("2d")! };
+  return canvas;
 }
 
 it("casts the shadows the skin's filter casts", () => {
@@ -74,10 +74,10 @@ it("casts the shadows the skin's filter casts", () => {
 });
 
 it("blurs once for a body that breathes, and moves that picture with it", () => {
-  const { canvas, ctx } = mascot("drop-shadow(0 0 1px black)");
+  const canvas = mascot("drop-shadow(0 0 1px black)");
   const frames = Array.from({ length: 60 }, (_, i) => breath(i / 15));
   const turns = new Set(frames.map((frame) => bodyPlace(frame)!.turn));
-  for (const frame of frames) paintShadow(ctx, "breath", frame, BOX, 2);
+  for (const frame of frames) paintShadow(canvas, "breath", frame, BOX, 2);
   // the three shadows of each outline the breath shows, and no more however many frames pass
   expect(turns.size).toBeLessThan(10);
   expect(blurs).toHaveLength(3 * turns.size);
@@ -86,7 +86,7 @@ it("blurs once for a body that breathes, and moves that picture with it", () => 
   expect(places).toHaveLength(60);
   expect(new Set(places).size).toBeGreaterThan(1);
   const before = blurs.length;
-  for (const frame of frames) paintShadow(ctx, "breath", frame, BOX, 2);
+  for (const frame of frames) paintShadow(canvas, "breath", frame, BOX, 2);
   expect(blurs).toHaveLength(before);
 });
 
@@ -96,14 +96,14 @@ it("tells the place of a still as of a frame", () => {
 
 it("shares one picture between the mascots of a shape", () => {
   const still = moodFrame(runtimeStill(definition), "idle");
-  paintShadow(mascot("drop-shadow(0 0 1px black)").ctx, "shared", still, BOX, 2);
-  paintShadow(mascot("drop-shadow(0 0 1px black)").ctx, "shared", still, BOX, 2);
+  paintShadow(mascot("drop-shadow(0 0 1px black)"), "shared", still, BOX, 2);
+  paintShadow(mascot("drop-shadow(0 0 1px black)"), "shared", still, BOX, 2);
   expect(blurs).toHaveLength(3);
 });
 
 it("draws nothing in a skin that casts no shadow", () => {
-  const { ctx } = mascot("none");
-  paintShadow(ctx, "dark", breath(0), BOX, 2);
+  const canvas = mascot("none");
+  paintShadow(canvas, "dark", breath(0), BOX, 2);
   expect(blurs).toEqual([]);
   expect(drawn).toEqual([]);
 });

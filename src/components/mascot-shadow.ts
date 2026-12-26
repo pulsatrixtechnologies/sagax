@@ -1,7 +1,7 @@
 // The light skins' mascot shadow, blurred once (#10188). styles.css shades a mascot with a `filter`
 // (`--mascot-filter`), and a filter around something that moves is blurred again on every frame: the graphics chip
 // never rested. This file blurs the same three shadows once, as a picture the drawing then carries with it:
-// shape-shadow.ts for the shapes' bitmap, mascot-still-shadow.ts for the characters drawn in SVG.
+// shape-shadow.ts for the shapes, mascot-still-shadow.ts for the characters drawn in SVG.
 
 /** How far the shadow reaches past the drawing, in CSS px: 3px down, then the widest blur three times over. */
 export const SHADOW_REACH = 27;

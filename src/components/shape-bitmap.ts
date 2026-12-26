@@ -1,4 +1,4 @@
-import type { EyeMark, Matrix } from "open-bot-avatar";
+import type { EyeMark } from "open-bot-avatar";
 import type { StillFrame } from "./shape-avatar";
 
 // One transparent surface per seated flat body. Leave room around the
@@ -24,20 +24,7 @@ function paintEye(ctx: CanvasRenderingContext2D, mark: EyeMark, ink: string) {
   ctx.fill();
 }
 
-/** The surface: the drawing's own box (its 84% viewport and the room around it) and, past it on every side, `edge`
- * pixels where only the shadow falls. */
-export interface BitmapBox {
-  size: number;
-  edge: number;
-}
-
-/** Every body path drawn in the 0..100 box, scaled onto the surface. */
-export function bitmapTransform({ size, edge }: BitmapBox): Matrix {
-  const scale = size / 150;
-  return [scale, 0, 0, scale, edge + 25 * scale, edge + 25 * scale];
-}
-
-export function paintBitmap(canvas: HTMLCanvasElement, frame: StillFrame, color: string, ink: string, box: BitmapBox, shadow?: (ctx: CanvasRenderingContext2D) => void) {
+export function paintBitmap(canvas: HTMLCanvasElement, frame: StillFrame, color: string, ink: string) {
   const ctx = canvas.getContext("2d");
   if (!ctx) return;
   let cache = paths.get(canvas);
@@ -45,8 +32,8 @@ export function paintBitmap(canvas: HTMLCanvasElement, frame: StillFrame, color:
   const sections = new Map(frame.paths.map(path => [path[0], path]));
   ctx.resetTransform();
   ctx.clearRect(0, 0, canvas.width, canvas.height);
-  shadow?.(ctx);
-  ctx.setTransform(...bitmapTransform(box));
+  const scale = canvas.width / 150;
+  ctx.setTransform(scale, 0, 0, scale, 25 * scale, 25 * scale);
   ctx.transform(...frame.root);
   for (const shape of frame.shapes) {
     ctx.save();

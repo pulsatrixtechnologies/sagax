@@ -30,9 +30,9 @@
 //   drawing (the engine's reduced motion: no idle life, but it turns and its
 //   eyes follow), where off a stage it is the still image.
 import "./shape-mascot.css";
-import { paintBitmap, type BitmapBox } from "./shape-bitmap";
+import { paintBitmap } from "./shape-bitmap";
 import { SHADOW_REACH } from "./mascot-shadow";
-import { paintShadow } from "./shape-shadow";
+import { paintShadow, type ShadowBox } from "./shape-shadow";
 import { cloneElement, Fragment, isValidElement, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { avatarFrame, createAnimator, pointerGaze, type AvatarDefinition, type AvatarState, type EyeMark, type FrameShape, type Matrix } from "open-bot-avatar";
 import { requestFrame, subscribeFrames, trackPointer } from "open-bot-avatar/dom";
@@ -218,6 +218,8 @@ function SkinFace({ uid, d, parts, layers, paint }: { uid: string; d: string; pa
  */
 interface DrawRefs {
   bitmap: React.RefObject<HTMLCanvasElement | null>;
+  /** The bitmap's shadow, on a wider bitmap under it. */
+  shadow: React.RefObject<HTMLCanvasElement | null>;
   paths: React.RefObject<SVGDefsElement | null>;
   move: React.RefObject<SVGGElement | null>;
   back: React.RefObject<SVGGElement | null>;
@@ -363,7 +365,7 @@ const smallCadence = createSmallCadence(SMALL_FRAME_S, 0.002, {
 interface LiveInput {
   definition: AvatarDefinition;
   still: BakedStill | undefined;
-  /** Draws a frame on the bitmap, its shadow under it. */
+  /** Draws a frame on the bitmap, and its shadow on the one under it. */
   paint: (canvas: HTMLCanvasElement, frame: StillFrame) => void;
   color: string;
   ink: string;
@@ -633,6 +635,7 @@ export function ShapeMascot({
   useReplayMove(root, burst && moveBody ? burst.key : null);
   const refs: DrawRefs = {
     bitmap: useRef<HTMLCanvasElement>(null),
+    shadow: useRef<HTMLCanvasElement>(null),
     paths: useRef<SVGDefsElement>(null),
     move: useRef<SVGGElement>(null),
     back: useRef<SVGGElement>(null),
@@ -646,9 +649,11 @@ export function ShapeMascot({
   const bitmap = refs.bitmap;
   const stillName = `${bakedId ?? definition.id}|${depth ?? ""}|${motion ?? `${pose.state}+${pose.mood}`}`;
   const ratio = (typeof window !== "undefined" && window.devicePixelRatio) || 1;
-  const box: BitmapBox = { size: Math.ceil((drawSize ?? size) * 1.26 * ratio), edge: Math.ceil(SHADOW_REACH * ratio) };
-  const paintFrame = (canvas: HTMLCanvasElement, now: StillFrame) =>
-    paintBitmap(canvas, now, body, ink, box, (ctx) => paintShadow(ctx, stillName, now, box, ratio));
+  const box: ShadowBox = { size: Math.ceil((drawSize ?? size) * 1.26 * ratio), edge: Math.ceil(SHADOW_REACH * ratio) };
+  const paintFrame = (canvas: HTMLCanvasElement, now: StillFrame) => {
+    paintBitmap(canvas, now, body, ink);
+    if (refs.shadow.current) paintShadow(refs.shadow.current, stillName, now, box, ratio);
+  };
   const initial = useRef({ frame, paintFrame });
   initial.current = { frame, paintFrame };
   const mountBitmap = useMemo(() => (node: HTMLCanvasElement | null) => {
@@ -675,7 +680,7 @@ export function ShapeMascot({
   });
 
   const palette = fxPalette(paint.fx, hex);
-  // the bitmap of a shape that lives draws its own shadow (#10188), in place of the skin's filter around the mascot
+  // a shape that lives draws its own shadow (#10188), in place of the skin's filter around the mascot
   let ownShadow = false;
   let drawing: ReactNode = null;
   if (material) {
@@ -688,13 +693,16 @@ export function ShapeMascot({
     && (pose.state === "idle" || pose.state === "waiting") && typeof Path2D !== "undefined") {
     // Keep the engine clock, gaze and depth order. Only the paint target changes.
     const side = box.size + 2 * box.edge;
-    // the bitmap reaches past the mascot for its shadow, and that never gives a list room to scroll (contain-layout)
     const around = `calc(126% + ${(2 * box.edge) / ratio}px)`;
     ownShadow = true;
     drawing = (
-      <span className="pointer-events-none absolute inset-0 flex items-center justify-center contain-layout">
-        <canvas key={side} ref={mountBitmap} width={side} height={side} data-shape-live="" className="absolute max-w-none" style={{ width: around, height: around }} />
-      </span>
+      <>
+        {/* wider than the mascot, and never a reason for a list to scroll (contain-layout) */}
+        <span className="pointer-events-none absolute inset-0 flex items-center justify-center contain-layout">
+          <canvas key={side} ref={refs.shadow} width={side} height={side} data-shape-shadow="" className="absolute max-w-none" style={{ width: around, height: around }} />
+        </span>
+        <canvas key={box.size} ref={mountBitmap} width={box.size} height={box.size} data-shape-live="" className="pointer-events-none absolute h-[126%] w-[126%] max-w-none" />
+      </>
     );
   } else if (frame) {
     drawing = looping || !flatSkin

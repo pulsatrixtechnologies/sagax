@@ -30,7 +30,7 @@
 // AUTHZ_MATRIX_OUT=<file> writes the whole matrix (every probe, its status)
 // as JSON, for review.
 import { spawn, type ChildProcess } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -624,6 +624,34 @@ posixOnly("authorization matrix: person and person, member and admin (2026-10-27
     }
     expect(failures).toEqual([]);
   }, 300_000);
+
+  it("#10561: a member recovers an orphaned skill folder of her own bot, never one of another person's bot", async () => {
+    const orphan = (bot: string) => {
+      const folder = join(home, ".sagax", "workspaces", bot, "skills", "zz-orphan");
+      mkdirSync(folder, { recursive: true });
+      writeFileSync(join(folder, "SKILL.md"), "---\nname: zz-orphan\ndescription: Left behind by hand.\n---\n\nDo the thing.\n");
+      return { folder, path: `/api/bots/${bot}/skills/orphans/zz-orphan/recover` };
+    };
+    const mine = orphan(a.things.bot!);
+    const listed = await api("GET", `/api/bots/${a.things.bot}/skills`, a.auth);
+    expect((listed.body.orphans as Array<{ name: string }> | undefined)?.map((row) => row.name), listed.text).toEqual(["zz-orphan"]);
+    expect(await api("POST", mine.path, a.auth, { action: "archive" })).toMatchObject({ status: 200, body: { ok: true, archived: true } });
+    expect(existsSync(mine.folder)).toBe(false);
+    orphan(a.things.bot!);
+    expect(await api("POST", mine.path, a.auth, { action: "reimport" })).toMatchObject({ status: 201, body: { ok: true, skill: { name: "zz-orphan" } } });
+    // B's private bot does not exist for A; the one B shares with A at `use`
+    // keeps its skills to its owner. Neither folder moves.
+    for (const [bot, status] of [[b.things.bot!, 404], [shared.bot!, 403]] as const) {
+      const theirs = orphan(bot);
+      for (const action of ["archive", "reimport"]) {
+        const refused = await api("POST", theirs.path, a.auth, { action });
+        expect(refused.status, refused.text).toBe(status);
+        expect(existsSync(join(theirs.folder, "SKILL.md"))).toBe(true);
+      }
+      // the owner is a member too: no administrator is needed
+      expect(await api("POST", theirs.path, b.auth, { action: "archive" })).toMatchObject({ status: 200, body: { archived: true } });
+    }
+  }, 60_000);
 
   it("webhooks: aimed only at one's own bots or a bot shared at run, never moved to another's", async () => {
     const mine = await api("POST", "/api/webhooks", a.auth, { name: "Ari hook", prompt: "x", botId: a.things.bot, runOn: "maus" });

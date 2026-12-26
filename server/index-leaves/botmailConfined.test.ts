@@ -2965,9 +2965,11 @@ describe("a line nothing proves the sender of (a text, a call known by the numbe
 describe("what an email's run reaches out with asks the person at Full access too [D-20261226-003]", () => {
   it("though its owner granted that run Full access, there and where it handed its work; never the person's own turn", async () => {
     const h = harness("full");
-    const mail = h.wake(`mail-tag:${h.routine.id}`, "mail-1");
+    h.hooks.push({ id: "hook-1", routineId: h.routine.id, source: { type: "botmail" } });
+    const mail = h.wake("hook-1", "mail-1");
     await h.routines.tick();
     const { threadId } = h.listed(mail);
+    expect(h.confined(threadId!), "the grant lifts the rest").toBe(false);
     expect(h.confined.reachAsks(threadId!)).toBe(true);
     // a teammate at work for that run, by the reference the server gave it
     const speakers = h.host.turnSpeakers as Map<string, unknown>;
@@ -2988,7 +2990,8 @@ describe("what an email's run reaches out with asks the person at Full access to
     expect(h.confined.reachAsks(threadId!)).toBe(false);
     (h.hooks[0] as { source?: unknown }).source = { type: "botmail" };
     expect(h.confined.reachAsks(threadId!)).toBe(true);
-    (h.host.webhooks as { list: () => unknown }).list = () => { throw new Error("unreadable"); };
+    (h.hooks[0] as { source?: unknown }).source = { type: "botmail", allowFullTools: true };
+    h.host.turnSpeakers = { get: () => { throw new Error("unreadable"); } };
     expect(h.confined.reachAsks(threadId!)).toBe(true);
   });
 });

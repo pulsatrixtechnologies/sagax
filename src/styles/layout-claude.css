@@ -20,8 +20,8 @@
   --app-topbar-height: 45px;
   --font-display: "Source Serif 4", "Iowan Old Style", Georgia, serif;
   /* the quiet surfaces, one step from the page in light and in dark */
-  --home-card: var(--color-composer);
-  --home-card-foot: color-mix(in srgb, var(--color-app) 80%, var(--color-composer));
+  --home-card: var(--color-card);
+  --home-card-foot: var(--color-app);
   --home-card-edge: color-mix(in srgb, var(--color-ink) 16%, transparent);
   --quiet-link: #1c6bd0;
   --places-unread: #2474dd;
@@ -447,6 +447,28 @@
 }
 
 :root[data-interface-layout="claude"] {
+  /* ── Customize: a place keeps its line between its grip and its eye ── */
+  & [data-places-list="places"] .ui-movable[data-ui-zone="places"] {
+    display: flex;
+    align-items: flex-start;
+    & > :is(.ui-movable-handle, .ui-movable-hide) {
+      margin-top: 8px;
+    }
+    & > :not(.ui-movable-handle, .ui-movable-hide) {
+      flex: 1;
+      min-width: 0;
+    }
+    & > span.contents > * {
+      flex: 1;
+      min-width: 0;
+    }
+  }
+  /* the box is taller by its drop zones */
+  &[data-ui-customize="1"],
+  & [data-ui-customize="1"] {
+    --home-under: 15.4rem;
+  }
+
   /* ── The pages: Projects, the library, Plugins, Scheduled ─────────── */
   /* one 956 px column, a serif title 26 px, its controls 28 px tall */
   --page-column: max(24px, calc((100% - 956px) / 2));
@@ -478,7 +500,7 @@
   & [data-page-header]:not([data-page-look]) [data-page-title] {
     flex: 1 1 auto;
   }
-  & [data-page-header]:not([data-page-look]) [data-page-title] :is(svg, [data-page-count]) {
+  & [data-page-header]:not([data-page-look]) [data-page-title] :is(svg:not([data-page-back] svg), [data-page-count]) {
     display: none;
   }
   & [data-page-header]:not([data-page-look]) [data-page-subtitle] {
@@ -548,22 +570,37 @@
     font-weight: 500;
   }
 
+  /* a project's own page: the message box's shape, and its cards as quiet as a project's */
+  & [data-project-start] {
+    border: 1px solid var(--composer-edge, color-mix(in srgb, var(--color-ink) 12%, transparent));
+    border-radius: 14px;
+    box-shadow: none;
+  }
+  & [data-project-start] button {
+    border-radius: 8px;
+  }
+  & [data-project-card-section] {
+    border-color: transparent;
+    border-radius: 14px;
+    background: color-mix(in srgb, var(--color-ink) 5%, var(--color-app));
+  }
+
   /* the library: what to make, then each page as a drawing on a quiet ground */
   & [data-library-make-kind] > :first-child {
-    background: #323232;
-    color: #d6d6d6;
+    background: var(--make-ground, #ececec);
+    color: var(--make-ink, #4b4b4b);
   }
-  & [data-library-make-kind="markdown"] > :first-child {
-    background: #17386b;
-    color: #9cc6fb;
+  & [data-library-make-kind="markdown"] {
+    --make-ground: #dbe8fb;
+    --make-ink: #1d56a5;
   }
-  & [data-library-make-kind="presentation"] > :first-child {
-    background: #58270f;
-    color: #f6ab84;
+  & [data-library-make-kind="presentation"] {
+    --make-ground: #fbe3d6;
+    --make-ink: #a3441a;
   }
-  & [data-library-make-kind="design"] > :first-child {
-    background: #33236e;
-    color: #bcaef8;
+  & [data-library-make-kind="design"] {
+    --make-ground: #e6e0fb;
+    --make-ink: #5a3fc0;
   }
   & [data-library-look] {
     & section > h2 {
@@ -684,8 +721,12 @@
     margin-inline: auto;
   }
 
-  & [data-plugins-as-page] [data-plugins-head] {
+  /* no window's X to stand clear of: both rows end where the content does */
+  & [data-plugins-as-page] :is([data-plugins-head], [data-plugins-search-row]) {
     padding-right: 32px;
+    @media (width < 640px) {
+      padding-right: 16px;
+    }
   }
   & [data-plugins-as-page] :is([data-plugins-chip], [data-card-action] button, [data-discover-card] button, [data-plugins-main] button.rounded-full) {
     border-radius: 8px;
@@ -720,6 +761,21 @@
   }
   & [data-profile-view="routines"] [data-page-segment] > [aria-pressed="true"] {
     background: color-mix(in srgb, var(--color-ink) 15%, transparent);
+  }
+
+  /* its cards, as quiet as a project's */
+  & [data-profile-view="routines"] .bg-card.rounded-2xl {
+    border-color: transparent;
+    background: color-mix(in srgb, var(--color-ink) 5%, var(--color-app));
+  }
+  & [data-profile-view="routines"] .ui-circle-button {
+    border-color: transparent;
+    border-radius: 8px;
+    background: transparent;
+    box-shadow: none;
+  }
+  & [data-profile-view="routines"] .ui-circle-button:hover {
+    background: color-mix(in srgb, var(--color-ink) 8%, transparent);
   }
 
   /* ── The windows ──────────────────────────────────────────────────── */
@@ -763,6 +819,18 @@
     background-color: color-mix(in srgb, var(--color-ink) 6%, transparent);
     font-size: 14px;
   }
+  /* a list's own arrow, clear of the field's edge as its text is; one grey
+     that reads on the light field and on the dark one */
+  & [data-dialog-frame] [data-dialog-body] select {
+    appearance: none;
+    padding-inline-end: 36px;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%23808080' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+    background-position: right 12px center;
+    background-repeat: no-repeat;
+  }
+  & [data-dialog-frame] [data-dialog-body] select:dir(rtl) {
+    background-position-x: 12px;
+  }
   & [data-dialog-frame] [data-dialog-body] :is(input:not([type="radio"], [type="checkbox"]), textarea, select):focus {
     border-color: var(--places-unread);
     outline: 2px solid color-mix(in srgb, var(--places-unread) 35%, transparent);
@@ -780,12 +848,26 @@
 :root[data-interface-layout="claude"][data-skin="claude-dark"] {
   --layout-user-bubble: #242424;
   --composer-edge: #3b3b3b;
+  --home-card: var(--color-composer);
+  --home-card-foot: color-mix(in srgb, var(--color-app) 80%, var(--color-composer));
   --home-card-edge: #444444;
   --quiet-link: #6aa9f0;
-}
 
-@media (width < 640px) {
-  :root[data-interface-layout="claude"] [data-transcript-viewport] > [role="log"] {
-    padding-inline: 2px;
+  & [data-library-make-kind] {
+    --make-ground: #323232;
+    --make-ink: #d6d6d6;
+  }
+  & [data-library-make-kind="markdown"] {
+    --make-ground: #17386b;
+    --make-ink: #9cc6fb;
+  }
+  & [data-library-make-kind="presentation"] {
+    --make-ground: #58270f;
+    --make-ink: #f6ab84;
+  }
+  & [data-library-make-kind="design"] {
+    --make-ground: #33236e;
+    --make-ink: #bcaef8;
   }
 }
+

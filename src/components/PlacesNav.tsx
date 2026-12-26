@@ -50,11 +50,13 @@ const MODES = [
 export function PlacesTitleBar({ onCollapse }: { onCollapse: (() => void) | null }) {
   const { capabilities, sidebarInStrip } = useDesktopCapabilities();
   const dispatch = useStoreDispatch();
+  // Customize widens the strip's button by its grip and its eye
+  const customizing = useUiCustomize().active;
   const code = useStoreSelector((state) => state.activeView === "code");
   return (
     <div data-sidebar-head data-places-titlebar="" className="window-drag flex h-[46px] shrink-0 items-center gap-0.5 pl-3 pr-2.5">
       {/* room for the window's own buttons, and for the one the Mac strip draws beside them */}
-      {capabilities.windowChrome === "mac-inset" && <span aria-hidden="true" className={cn("shrink-0", sidebarInStrip ? "w-[98px]" : "w-[68px]")} />}
+      {capabilities.windowChrome === "mac-inset" && <span aria-hidden="true" className={cn("shrink-0", !sidebarInStrip ? "w-[68px]" : customizing ? "w-[140px]" : "w-[98px]")} />}
       {onCollapse && (
         <button type="button" data-places-collapse="" aria-expanded onClick={onCollapse} aria-label={t("sidebar.collapse")} title={t("sidebar.collapse")} className={BAR_BUTTON}>
           <PanelLeft size={18} strokeWidth={1.6} aria-hidden="true" />
@@ -75,7 +77,7 @@ export function PlacesTitleBar({ onCollapse }: { onCollapse: (() => void) | null
 }
 
 /** The places, then More. `rail`: the icons alone. */
-export function PlacesNav({ rail, startNew }: { rail: boolean; startNew: () => void }) {
+export function PlacesNav({ rail, startNew, onNavigate }: { rail: boolean; startNew: () => void; onNavigate?: () => void }) {
   const handlers = usePlaceHandlers(startNew);
   const activeView = useStoreSelector((state) => state.activeView);
   const ownProfile = useStoreSelector(ownProfileShown);
@@ -92,7 +94,7 @@ export function PlacesNav({ rail, startNew }: { rail: boolean; startNew: () => v
   const { list, more } = layOutPlaces("places", zone, context);
   const creation = useCreation();
   const view = { activeView, ownProfile };
-  const open = (place: Place) => () => openPlace(place, handlers, context);
+  const open = (place: Place) => () => { onNavigate?.(); openPlace(place, handlers, context); };
   const lit = (place: Place) => place.id === "new" ? fresh : place.active?.(view) ?? false;
   const rows: SidebarPlace[] = list.map((place) => ({
     key: place.id, label: t(place.label), icon: place.icon, active: lit(place),

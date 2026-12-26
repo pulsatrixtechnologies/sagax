@@ -3,6 +3,7 @@
 // chord alone; every other layout gets the main column back untouched.
 import { useCallback, useEffect, useLayoutEffect, useState, type ReactNode } from "react";
 import "../styles/layout-claude.css";
+import "../styles/layout-claude-small.css";
 import { useLayoutMainBot } from "@/components/layout-main-bot";
 import { WorkReview } from "@/components/WorkReview";
 import { DOTS_WORK_REVIEW_EVENT } from "@/lib/dots-events";

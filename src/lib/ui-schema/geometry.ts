@@ -28,6 +28,11 @@ export const boxes = {
   },
   composerContext: { project: [0, 0, 78, 28], bot: [0, 0, 84, 28], place: [86, 0, 68, 28] },
   home: { greeting: [0, 0, 296, 40], pages: [0, 0, 656, 178] },
+  library: {
+    search: [716, 3, 240, 28], view: [792, 48, 56, 28], create: [860, 48, 96, 28],
+    recents: [0, 46, 52, 32], pages: [78, 46, 40, 32], chats: [144, 46, 92, 32], scheduled: [262, 46, 48, 32],
+    make: [0, 108, 956, 134],
+  },
   conversationHeader: {
     historyArrows: [20, 10, 76, 36],
     title: [335, 12, 50, 34], botPanel: [491, 11, 36, 36],

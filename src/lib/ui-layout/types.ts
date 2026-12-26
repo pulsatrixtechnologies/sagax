@@ -11,7 +11,7 @@ export const ZONE_IDS = [
   "messageActions", "messageExtras", "videoTools", "diagramTools",
   "composerBar",
   // a layout's own chips under the box and its new conversation's home (Claude, #10941)
-  "composerContext", "home",
+  "composerContext", "home", "library",
   "sidebar",
   "conversationHeader",
   "botPage",

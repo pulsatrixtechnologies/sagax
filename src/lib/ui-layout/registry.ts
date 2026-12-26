@@ -144,13 +144,30 @@ export const ZONE_REGISTRY: Record<ZoneId, ZoneSpec> = {
       { id: "place", labelKey: "ui.customize.item.contextPlace" },
     ].map(item => ({ ...item, hideable: true, fixed: false })),
   },
-  // Each has one place on the page: it hides, it does not move.
+  // One above the box, the other under it: moving one swaps them.
   home: {
     id: "home",
     labelKey: "ui.customize.zone.home",
     components: [
       { id: "greeting", labelKey: "ui.customize.item.greeting" },
       { id: "pages", labelKey: "chat.home.pages" },
+    ].map(item => ({ ...item, hideable: true, fixed: false })),
+  },
+  // Claude's library (LibraryView.tsx, #10941): its tools, the first beside the
+  // title and the others at the end of the tabs, then the tabs. "Make
+  // something new" has one place: it hides, it does not move.
+  library: {
+    id: "library",
+    labelKey: "botPanel.tab.library",
+    components: [
+      { id: "search", labelKey: "sidebar.search" },
+      { id: "view", labelKey: "library.view" },
+      { id: "create", labelKey: "sidebar.new" },
+      { id: "recents", labelKey: "library.tab.recents" },
+      { id: "pages", labelKey: "palette.typed.pages" },
+      { id: "chats", labelKey: "sidebar.places.conversations" },
+      { id: "scheduled", labelKey: "sidebar.places.scheduled" },
+      { id: "make", labelKey: "library.makeNew" },
     ].map(item => ({ ...item, hideable: true, fixed: false })),
   },
   sidebar: {

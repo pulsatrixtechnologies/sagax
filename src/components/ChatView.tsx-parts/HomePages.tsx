@@ -31,7 +31,7 @@ function HomePage({ page, look }: { page: PublishedPageSummary; look: { theme: "
   return (
     <button type="button" data-home-page={page.id} aria-label={t("pages.cardOpen", { title })} onClick={open}
       className="group/card flex h-[142px] min-w-0 flex-col overflow-hidden rounded-xl border border-[var(--home-card-edge)] bg-[var(--home-card-foot)] text-left outline-none transition-colors focus-visible:ring-2 focus-visible:ring-focus">
-      <span aria-hidden="true" className="relative block min-h-0 flex-1 overflow-hidden border-b border-[var(--home-card-edge)] bg-[var(--home-card)]">
+      <span aria-hidden="true" data-home-page-drawing="" className="relative block min-h-0 flex-1 overflow-hidden border-b border-[var(--home-card-edge)] bg-[var(--home-card)]">
         {src && !failed && <img src={src} alt="" loading="lazy" decoding="async" referrerPolicy="same-origin" onError={() => setFailed(true)}
           className="absolute left-1/2 top-[22px] w-[76%] -translate-x-1/2 rounded-t-lg object-cover object-top transition-transform duration-moderate ease-out-quint group-hover/card:-translate-y-1 motion-reduce:transition-none" />}
         {drawing && <span className="absolute inset-x-[12%] bottom-0 top-[22px] overflow-hidden rounded-t-lg">
@@ -64,7 +64,7 @@ export function HomePages() {
         <h2 className="font-normal">{t("chat.home.pages")}</h2>
         <button type="button" data-home-pages-all="" className="rounded-md outline-none hover:text-ink focus-visible:ring-2 focus-visible:ring-focus" onClick={() => dispatch({ type: "showPublishedPages" })}>{t("sidebar.recents.viewAll")}</button>
       </div>
-      <div className="mt-2 grid grid-cols-3 gap-3 max-sm:grid-cols-1">
+      <div data-home-page-cards="" className="mt-2 grid grid-cols-3 gap-3">
         {pages.map((page) => <HomePage key={page.id} page={page} look={{ theme: look.scheme, skin: encodeSkinTokens(look.tokens) }} />)}
       </div>
     </section>

@@ -35,7 +35,7 @@ vi.mock("./ModelPicker", () => ({ ModelPicker: (_props: ComponentProps<typeof Mo
 const { ChatView } = await import("./ChatView");
 const { interfaceLayoutChoice } = await import("@/lib/interface-layout");
 const { defaultUiLayout, getUiLayout, setUiLayout } = await import("@/lib/ui-layout/preference");
-const { hideInZone } = await import("@/lib/ui-layout/draft");
+const { hideInZone, moveInZone } = await import("@/lib/ui-layout/draft");
 const { setLocale } = await import("@/lib/i18n");
 setLocale("en");
 
@@ -137,6 +137,20 @@ describe("the Claude layout's home", () => {
       expect(q("[data-home-pages]")).not.toBeNull();
       act(() => setUiLayout(hideInZone(getUiLayout(), "home", "pages")));
       expect(q("[data-home-pages]")).toBeNull();
+    } finally { act(() => setUiLayout(defaultUiLayout())); }
+  });
+
+  it("swaps the greeting and the latest pages around the box once the person moves one (#10941)", async () => {
+    await render("claude");
+    expect(q("[data-home-above] [data-greeting-home]")).not.toBeNull();
+    expect(q("[data-home-under] [data-home-pages]")).not.toBeNull();
+    try {
+      act(() => setUiLayout(moveInZone(getUiLayout(), "home", "pages", 0)));
+      expect(q("[data-home-above] [data-home-pages]")).not.toBeNull();
+      expect(q("[data-home-under] [data-greeting-home]")).not.toBeNull();
+      // alone, each keeps the place it has by default
+      act(() => setUiLayout(hideInZone(getUiLayout(), "home", "greeting")));
+      expect(q("[data-home-under] [data-home-pages]")).not.toBeNull();
     } finally { act(() => setUiLayout(defaultUiLayout())); }
   });
 

@@ -31,6 +31,7 @@ export function defaultUiLayout(): LoadedLayout {
       },
       composerContext: { order: defaultZoneOrder("composerContext"), hidden: [] },
       home: { order: defaultZoneOrder("home"), hidden: [] },
+      library: { order: defaultZoneOrder("library"), hidden: [] },
       sidebar: {
         order: defaultZoneOrder("sidebar"),
         hidden: [],

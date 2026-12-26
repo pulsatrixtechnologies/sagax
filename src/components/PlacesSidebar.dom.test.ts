@@ -63,9 +63,9 @@ function Probe() {
   customize = useUiCustomize();
   return null;
 }
-async function draw(layout: import("@/lib/interface-layout").InterfaceLayoutId = "claude", palette = false) {
+async function draw(layout: import("@/lib/interface-layout").InterfaceLayoutId = "claude", palette = false, drawer?: (open: boolean) => void) {
   await act(async () => { interfaceLayoutChoice.set(layout); });
-  const sidebar = createElement(AppSidebar, { drawerOpen: false, onDrawerOpenChange: () => {}, composeOpen: false, onCompose: () => {} });
+  const sidebar = createElement(AppSidebar, { drawerOpen: Boolean(drawer), onDrawerOpenChange: drawer ?? (() => {}), composeOpen: false, onCompose: () => {} });
   await act(async () => { root.render(createElement(BotEditorStore, { value: { state, dispatch, ...commands } as never, children: palette ? createElement("div", null, sidebar, createElement(CommandPalette)) : createElement(UiCustomizeProvider, null, sidebar, createElement(Probe)) })); });
 }
 
@@ -535,6 +535,16 @@ describe("the Claude layout's left column", () => {
     expect(q("[data-sidebar-thread-row='t-blank']")).not.toBeNull();
     await act(async () => { q("[data-sidebar-place='new']")!.click(); });
     expect(actions.at(-1)).toEqual({ type: "newTask", botId: "atlas" });
+  });
+
+  it("closes a phone's drawer on the place already on screen too (#10941)", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: false, media: query, addEventListener() {}, removeEventListener() {} }));
+    const drawer = vi.fn();
+    state = { ...state, bots: state.bots.map((item) => item.id === "atlas" ? bot("atlas", "Atlas", { tasks: [{ threadId: "t-atlas", title: "New thread", createdAt: at(17, 8), updatedAt: at(17, 8) }] as Bot["tasks"] }) : item) } as AppState;
+    await draw("claude", false, drawer);
+    await act(async () => { q("[data-sidebar-place='new']")!.click(); });
+    expect(actions.at(-1)).toEqual({ type: "select", id: "atlas" });
+    expect(drawer).toHaveBeenLastCalledWith(false);
   });
 
   it("folds Recents, opens the library and reaches published pages", async () => {

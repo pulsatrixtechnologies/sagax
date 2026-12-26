@@ -36,7 +36,7 @@ import { ApiError } from "@/state/store";
 import { useStoreFields, useStoreDispatch } from "@/state/store-selector";
 import { PAGE_PREVIEW_PREFIX, type PublishedPageSummary } from "../../shared/published-pages";
 import { useInterfaceLayout } from "@/lib/interface-layout";
-import { LibraryConversations, LibraryHead, LibraryMakeNew, LibraryRecents, LibraryScheduled, libraryLook, libraryMatch, libraryTab } from "./LibraryView";
+import { LibraryConversations, LibraryHead, LibraryMakeNew, LibraryRecents, LibraryScheduled, libraryLook, libraryMatch, useLibraryTabs } from "./LibraryView";
 import { moveToSection } from "./PlacesOrganizer";
 import { PageFrame } from "./PageFrame";
 import { PageBody, PageEmpty, PageHeader, PageMenuItem, PageSection, PageTopStrip, RowMenu } from "./content-page";
@@ -216,7 +216,7 @@ function PublishedPagesList({ cache }: { cache: ReturnType<typeof usePagesSessio
   const [error, setError] = useState("");
   // the Claude layout's library: this page with its tabs (LibraryView.tsx, #10941)
   const library = useInterfaceLayout().toolPages === true;
-  const tab = libraryTab.use();
+  const { tab } = useLibraryTabs();
   const libraryLayout = libraryLook.use();
   const [query, setQuery] = useState("");
   const [managed, setManaged] = useState<Managed | null>(null);

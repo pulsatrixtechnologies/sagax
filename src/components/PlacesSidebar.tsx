@@ -37,11 +37,13 @@ export function PlacesSidebar(props: Parameters<typeof PlacesColumn>[0]) {
   return <PlacesOrganizer key={viewer} viewer={viewer}><PlacesColumn {...props} /></PlacesOrganizer>;
 }
 
-function PlacesColumn({ rail, onCollapse, onCompose, pinnedBots, renderBot, fold }: {
+function PlacesColumn({ rail, onNavigate, onCollapse, onCompose, pinnedBots, renderBot, fold }: {
   /** the collapsed sidebar: the places as icons */
   rail: boolean;
   /** Collapse sidebar, where the window has room for the column (null in the drawer and the automatic rail) */
   onCollapse: (() => void) | null;
+  /** the drawer closes on a place, the one on screen included */
+  onNavigate?: () => void;
   onCompose: () => void;
   pinnedBots: Bot[];
   renderBot: (bot: Bot) => ReactNode;
@@ -50,7 +52,7 @@ function PlacesColumn({ rail, onCollapse, onCompose, pinnedBots, renderBot, fold
   const startNew = useNewConversation(onCompose);
   const dispatch = useStoreDispatch();
   const showAll = () => { libraryTab.set("chats"); dispatch({ type: "showPublishedPages" }); };
-  const nav = <PlacesNav rail={rail} startNew={startNew} />;
+  const nav = <PlacesNav rail={rail} startNew={startNew} onNavigate={onNavigate} />;
   if (rail) {
     return <>
       <div data-sidebar-head className="window-drag h-12 shrink-0" />

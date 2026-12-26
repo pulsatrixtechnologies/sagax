@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { extractMcpImages } from "../../mcp/mcp-tool-images.ts";
+import { extractMcpImages, isOwnScreenToolName } from "../../mcp/mcp-tool-images.ts";
 import { foreignMailboxAccessDenied } from "../../../shared/mailbox-user.ts";
 import { toolFailureText } from "../../../shared/tool-failure-text.ts";
 import { toolDetailPreview } from "../../tools/tool-summary.ts";
@@ -42,11 +42,12 @@ export function acpFailedToolText(
  * driver's own fields (a structured tool result) to the completion.
  */
 export function acpToolEndEvents(
-  update: { status?: unknown; rawOutput?: unknown; content?: unknown },
+  update: { status?: unknown; rawOutput?: unknown; content?: unknown; title?: unknown },
   itemId: string | undefined,
   ended: Set<string>,
   toolFields: Record<string, unknown> = {},
   call?: { tool?: string; input?: unknown },
+  own?: { ids: Set<string>; servers: ReadonlySet<string> },
 ): AcpToolEndEvent[] {
   if (itemId !== undefined) {
     if (ended.has(itemId)) return [];
@@ -56,12 +57,24 @@ export function acpToolEndEvents(
   const output = (failed ? acpFailedToolText(update.rawOutput, update.content, call) : undefined)
     ?? toolDetailPreview(update.rawOutput ?? update.content)
     ?? (update.rawOutput !== undefined && update.rawOutput !== null ? toolDetailPreview(update.content) : undefined);
+  // The app's own screen/computer/browser captures stay out of the chat: the
+  // call is named by this update or was recorded when it started (own.ids).
+  const ownScreen = own !== undefined
+    && ((itemId !== undefined && own.ids.delete(itemId)) || isOwnScreenToolName(update.title, own.servers));
   return [
     { type: "item.completed", itemType: "tool", itemId, ok: !failed,
       ...(output !== undefined ? { output } : {}), ...toolFields },
-    ...extractMcpImages(update.content ?? update.rawOutput).map((img): AcpToolEndEvent =>
+    ...(ownScreen ? [] : toolResultImages(update)).map((img): AcpToolEndEvent =>
       ({ type: "item.completed", itemType: "assistant_image", data: img.data, fromTool: true })),
   ];
+}
+
+/** The images a finished call's result carries: ACP v1 may wrap them in
+ * `{type:"content", content}` blocks, and some agents keep them in rawOutput
+ * only when content carries text. */
+function toolResultImages(update: { content?: unknown; rawOutput?: unknown }) {
+  const fromContent = extractMcpImages(update.content);
+  return fromContent.length ? fromContent : extractMcpImages(update.rawOutput);
 }
 
 /** #3126: the arguments a call ended with, when they differ from what its start

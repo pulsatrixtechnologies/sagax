@@ -219,7 +219,7 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
   const revealTools = useInterfaceLayout().richBlockTools === "reveal" && !large;
   const [filter, setQuery] = useState("");
   const { draft } = useUiCustomize();
-  const query = revealTools && draft.zones.tableTools.hidden.includes("filter") ? "" : filter;
+  const query = !large && draft.zones.tableTools.hidden.includes("filter") ? "" : filter;
   const { copied, copy } = useCopyFeedback();
   const scroll = useTableScrollFade();
   const width = model.header.length;
@@ -265,7 +265,7 @@ function ModelTable({ model, dir, caption, large = false }: ModelTableProps & { 
             ? t("rich.table.filtered", { shown: order.length, count: model.rows.length })
             : tableRowLabel(model.rows.length)}
         </span>
-        <BlockActions zone={revealTools ? "tableTools" : undefined}>
+        <BlockActions zone={large ? undefined : "tableTools"}>
           {filterable && (
             <label key="filter" data-block-part="" className="flex min-w-0 items-center gap-1 rounded border border-hairline/40 bg-panel px-1.5 py-0.5 focus-within:ring-2 focus-within:ring-accent/50">
               <Search size={11} aria-hidden="true" />

@@ -7363,23 +7363,13 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   }
 }
 
-/* Reserve one row outside the card so revealing tools neither covers
-   the preceding message nor moves content under the pointer. */
+/* Keep the language and row count in the card. Only the actions fade,
+   so revealing them never moves the text or leaves a blank row (#10175). */
 [data-reveal-tools] {
-  --block-tools-height: 40px;
-  margin-top: var(--block-tools-height);
-  position: relative;
-  overflow: visible;
-  @media (hover: none), (pointer: coarse) { --block-tools-height: 44px; }
   & > [data-block-tools] {
-    position: absolute;
-    z-index: 3;
-    inset-inline: 0;
-    bottom: 100%;
-    height: var(--block-tools-height);
+    position: relative;
     flex-wrap: nowrap;
     white-space: nowrap;
-    border-radius: var(--radius-lg);
     background: var(--color-inset);
   }
   &:has(.ui-movable) > [data-block-tools] {
@@ -7392,12 +7382,7 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   @media (hover: hover) and (pointer: fine) {
     &:not(:has(.ui-movable)):not([data-filtered]):not(:hover, :has(:focus-visible), :has([aria-expanded="true"])) > [data-block-tools] {
       pointer-events: none;
-      background: transparent;
-      border-color: transparent;
-      /* Every tool but Copy wears data-block-part. The parts are named for the
-         same reason as the pinned card's: nothing unnamed after :has(). */
-      & > [data-block-part],
-      & > [data-ui-movable],
+      /* Copy stays available in the corner of the code. */
       & [data-ui-movable] > [data-block-part] {
         opacity: 0;
       }
@@ -7418,10 +7403,6 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
     &[data-filtered] > [data-block-tools] {
       & > svg, & label > svg { display: none; }
     }
-  }
-  & > [data-block-tools] + div {
-    overflow: hidden;
-    border-radius: inherit;
   }
   & table {
     font-size: inherit;

@@ -134,11 +134,13 @@ describe("a table in a reply", () => {
     expect(table).not.toMatch(/width:/);
   });
 
-  it("reserves a single row for tools above the table and code", () => {
+  it("keeps the code and table headers in flow without an empty row (#10175)", () => {
     const css = readFileSync(join(process.cwd(), "src/styles.css"), "utf8");
     const blocks = css.split("[data-reveal-tools] {")[1].split('[data-reveal-tools="table"]')[0];
-    expect(blocks).toContain("margin-top: var(--block-tools-height)");
-    expect(blocks).toContain("height: var(--block-tools-height)");
+    expect(blocks).not.toContain("margin-top:");
+    expect(blocks).not.toContain("position: absolute");
+    expect(blocks).not.toContain("& > [data-block-part]");
+    expect(blocks).toContain("& [data-ui-movable] > [data-block-part]");
     expect(blocks).toContain("flex-wrap: nowrap");
   });
 

@@ -183,7 +183,11 @@ it("reveals tools only for inline tables and untitled code when switching to a l
       createElement(CodeBlock, { code: "42", lang: "text" }),
       createElement(CodeBlock, { code: "42", lang: "text", title: "answer.txt" }),
     )));
-    expect(host.querySelector("[data-reveal-tools]")).toBeNull();
+    for (const layout of ["sagax", "claude", "dots"] as const) {
+      act(() => interfaceLayoutChoice.set(layout));
+      expect(host.querySelector("[data-reveal-tools]")).toBeNull();
+      expect(host.querySelectorAll("[data-block-tools]")).toHaveLength(3);
+    }
     act(() => interfaceLayoutChoice.set("grok"));
     expect(host.querySelector('[data-reveal-tools="table"] [data-block-tools]')).not.toBeNull();
     expect(host.querySelector('[data-reveal-tools="code"] [data-code-copy]')).not.toBeNull();

@@ -631,6 +631,18 @@ describe("Plugins, driven like the owner does", () => {
     expect(section("connectors")!.querySelectorAll("[data-installed-entry]").length).toBeGreaterThanOrEqual(3);
   });
 
+  it("opens a pinned account connector directly over Manage", async () => {
+    try {
+      Object.assign(state, { pluginsPage: "manage", pluginsFocusApps: ["account:Gmail"] });
+      await open(true);
+      expect($('[data-account-page="claude:Gmail"]')).not.toBeNull();
+      await click($("[data-plugins-back]"));
+      expect(selected()).toBe("installed");
+    } finally {
+      Object.assign(state, { pluginsPage: null, pluginsFocusApps: null });
+    }
+  });
+
   it("an old link to My accounts or Providers opens Manage, with the Providers section; a link to the pages opens Pages", async () => {
     try {
       for (const old of ["accounts", "providers"]) {

@@ -150,11 +150,15 @@ function SectionDialog({ id }: { id: string }) {
     </form>} />;
 }
 
-export function OrganizeMenu() {
+export function OrganizeMenu({ create = [] }: { create?: SidebarPlace[] }) {
   const { menu } = useOrganizer();
+  const items: SidebarMenuItem[] = [
+    ...create.map((choice, index) => ({ key: "create-" + choice.key, label: choice.label, icon: <choice.icon size={16} />, onSelect: choice.onSelect, ...(index === 0 ? { heading: t("sidebar.places.create") } : {}) })),
+    ...menu.map((item, index) => index === 0 && create.length ? { ...item, separatorBefore: true } : item),
+  ];
   return <span data-places-organize="" className="opacity-0 touch:opacity-100 group-hover/library:opacity-100 focus-within:opacity-100">
-    <SidebarPopoverMenu placement="below-start" restoreOnSelect ariaLabel={t("sidebar.places.organize")} items={menu}
-      renderTrigger={() => <span className="flex size-8 items-center justify-center rounded-md hover:bg-sidebar-hover"><Plus size={16} /></span>} />
+    <SidebarPopoverMenu placement="below-start" restoreOnSelect ariaLabel={t("sidebar.places.organize")} items={items}
+      renderTrigger={() => <span className="flex size-7 items-center justify-center rounded-md hover:bg-sidebar-hover"><Plus size={16} /></span>} />
   </span>;
 }
 

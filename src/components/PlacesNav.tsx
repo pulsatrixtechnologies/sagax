@@ -1,0 +1,123 @@
+// Claude's column, top to bottom (#10941, M-20261226-019): the title bar
+// (collapse, back, forward, then Chat and Code), and the places: New, Search,
+// Projects, Library, Scheduled, Plugins, then More, whose menu holds every
+// other place and "Edit sidebar". Every row is an item of the Customize zone
+// `places`: it moves and hides there, and a hidden one waits under More.
+import { useLayoutEffect, useState } from "react";
+import { ChevronLeft, ChevronRight, Code2, Ellipsis, MessagesSquare, PanelLeft } from "lucide-react";
+import { cn } from "@/lib/cn";
+import { t } from "@/lib/i18n";
+import { layOutPlaces, openPlace, type Place } from "@/lib/places";
+import { useProjectsOn } from "@/lib/project-view";
+import { isRoutineProblemRun } from "@/lib/routines";
+import { useShowThreads } from "@/lib/thread-preferences";
+import { useUiLayout } from "@/lib/ui-layout/preference";
+import { ownProfileShown } from "@/state/store/reduce-profile";
+import { useStoreDispatch, useStoreSelector } from "@/state/store-selector";
+import { useDesktopCapabilities } from "./DesktopCapabilities";
+import { CreationRows, useCreation } from "./PlacesCreation";
+import { PLACE_CONTEXT, movablePlace, placeMenuItem, usePlaceHandlers } from "./PlacesList";
+import { OrganizeMenu } from "./PlacesOrganizer";
+import { SidebarPlaces, placeRowClass, type SidebarPlace } from "./SidebarPlaces";
+import { SidebarPopoverMenu, type SidebarMenuItem } from "./SidebarPopoverMenu";
+import { useUiCustomize } from "./ui-customize";
+import { ShortcutHint } from "./ShortcutHint";
+
+const BAR_BUTTON = "window-no-drag flex size-7 items-center justify-center rounded-md text-sidebar-ink outline-none hover:bg-sidebar-hover focus-visible:ring-2 focus-visible:ring-focus disabled:text-sidebar-ink-secondary disabled:opacity-60 disabled:hover:bg-transparent";
+
+/** Back and forward among the places seen (src/App.tsx-parts/usePlaceHistory.ts). */
+function HistoryArrows() {
+  const [available, setAvailable] = useState({ back: false, forward: false });
+  useLayoutEffect(() => {
+    const update = (event: Event) => setAvailable((event as CustomEvent<typeof available>).detail);
+    window.addEventListener("conversation-history", update);
+    window.dispatchEvent(new Event("conversation-history-request"));
+    return () => window.removeEventListener("conversation-history", update);
+  }, []);
+  return <>
+    <button type="button" data-history-back="" disabled={!available.back} title={t("browser.nav.back")} aria-label={t("browser.nav.back")} className={BAR_BUTTON}
+      onClick={() => window.dispatchEvent(new Event("conversation-back"))}><ChevronLeft size={19} strokeWidth={1.6} aria-hidden="true" /></button>
+    <button type="button" data-history-forward="" disabled={!available.forward} title={t("browser.nav.forward")} aria-label={t("browser.nav.forward")} className={BAR_BUTTON}
+      onClick={() => window.dispatchEvent(new Event("conversation-forward"))}><ChevronRight size={19} strokeWidth={1.6} aria-hidden="true" /></button>
+  </>;
+}
+
+const MODES = [
+  { id: "chat", label: () => t("shortcuts.group.chat"), icon: MessagesSquare, action: { type: "showChat" } },
+  { id: "code", label: () => t("code.title"), icon: Code2, action: { type: "showCode" } },
+] as const;
+
+export function PlacesTitleBar({ onCollapse }: { onCollapse: (() => void) | null }) {
+  const { capabilities, sidebarInStrip } = useDesktopCapabilities();
+  const dispatch = useStoreDispatch();
+  const code = useStoreSelector((state) => state.activeView === "code");
+  return (
+    <div data-sidebar-head data-places-titlebar="" className="window-drag flex h-[46px] shrink-0 items-center gap-0.5 pl-3 pr-2.5">
+      {/* room for the window's own buttons, and for the one the Mac strip draws beside them */}
+      {capabilities.windowChrome === "mac-inset" && <span aria-hidden="true" className={cn("shrink-0", sidebarInStrip ? "w-[98px]" : "w-[68px]")} />}
+      {onCollapse && (
+        <button type="button" data-places-collapse="" aria-expanded onClick={onCollapse} aria-label={t("sidebar.collapse")} title={t("sidebar.collapse")} className={BAR_BUTTON}>
+          <PanelLeft size={18} strokeWidth={1.6} aria-hidden="true" />
+        </button>
+      )}
+      <HistoryArrows />
+      <span role="group" aria-label={t("sidebar.places.view")} data-places-modes="" className="window-no-drag ml-auto flex h-7 items-center rounded-lg bg-sidebar-hover">
+        {MODES.map(({ id, label, icon: Icon, action }) => {
+          const on = (id === "code") === code;
+          return <button key={id} type="button" data-places-mode={id} aria-pressed={on} aria-label={label()} title={label()} onClick={() => dispatch(action)}
+            className={cn("flex h-7 w-[35px] items-center justify-center rounded-lg text-sidebar-ink outline-none transition-colors focus-visible:ring-2 focus-visible:ring-focus", on ? "bg-sidebar-selected" : "hover:bg-sidebar-hover")}>
+            <Icon size={16} strokeWidth={1.6} aria-hidden="true" />
+          </button>;
+        })}
+      </span>
+    </div>
+  );
+}
+
+/** The places, then More. `rail`: the icons alone. */
+export function PlacesNav({ rail, library, toggleLibrary, startNew }: { rail: boolean; library: boolean; toggleLibrary: () => void; startNew: () => void }) {
+  const handlers = { ...usePlaceHandlers(startNew), library: toggleLibrary };
+  const activeView = useStoreSelector((state) => state.activeView);
+  const ownProfile = useStoreSelector(ownProfileShown);
+  const threads = useShowThreads();
+  // an open conversation nothing was written in is New's own page
+  const fresh = useStoreSelector((state) => state.activeView === "chat" && state.bots.some((bot) => bot.id === state.selectedId && bot.messages.length === 0 && !bot.busy && (threads || state.freshTopic[bot.id]?.threadId === bot.threadId)));
+  const failed = useStoreSelector((state) => state.routineRuns.some((run) => isRoutineProblemRun(run) && !run.seenAt));
+  const context = { ...PLACE_CONTEXT, projects: useProjectsOn() };
+  const layout = useUiLayout();
+  const customize = useUiCustomize();
+  const { list, more } = layOutPlaces("places", (customize.active ? customize.draft : layout).zones.places, context);
+  const creation = useCreation();
+  const view = { activeView, ownProfile };
+  const open = (place: Place) => () => openPlace(place, handlers, context);
+  const lit = (place: Place) => place.id === "library" ? library : place.id === "new" ? fresh && !library : place.active?.(view) ?? false;
+  const rows: SidebarPlace[] = list.map((place) => ({
+    key: place.id, label: t(place.label), icon: place.icon, active: lit(place),
+    ...(place.id === "library" ? { expanded: library } : {}),
+    ...(place.id === "routines" && failed ? { attention: true } : {}),
+    onSelect: open(place),
+  }));
+  const movable = movablePlace(list.map((place) => place.id), "block w-full");
+  const items: SidebarMenuItem[] = [
+    ...more.map((place) => ({ ...placeMenuItem(place, { active: lit(place), onSelect: open(place) }), attention: place.id === "routines" && failed })),
+    { key: "edit-sidebar", label: t("sidebar.places.edit"), separatorBefore: true, onSelect: () => customize.begin({ zoneId: "places", id: null }) },
+  ];
+  return <nav aria-label={t("sidebar.places.destinations")} data-places-list="places" className="flex w-full flex-col gap-0.5">
+    <SidebarPlaces iconOnly={rail} divider={false} places={rows} wrap={(place, row) => movable(place, rail ? row
+      : place.key === "library" ? <div className="group/library relative">
+        {row}
+        <OrganizeMenu create={creation.choices} />
+        {customize.active && <CreationRows choices={creation.choices} ids={creation.ids} />}
+      </div>
+      : place.key === "search" ? <div className="group/search relative">{row}
+        <span aria-hidden="true" data-places-chord="" className="pointer-events-none absolute inset-y-0 right-3 flex items-center opacity-0 transition-opacity group-hover/search:opacity-100"><ShortcutHint id="command-palette" /></span>
+      </div> : row)} />
+    <SidebarPopoverMenu restoreOnSelect ariaLabel={t("chat.more")} placement="below-start" items={items}
+      renderTrigger={({ open: shown, attention }) => <span data-places-more="" className={cn(placeRowClass(false, rail), shown && "bg-sidebar-hover")}>
+        <Ellipsis size={18} strokeWidth={1.6} aria-hidden="true" className="shrink-0" />
+        {!rail && <span className="min-w-0 flex-1 truncate">{t("chat.more")}</span>}
+        {attention && <span data-routine-failure="" className="absolute right-2 top-2 size-2 rounded-full bg-danger" />}
+      </span>} />
+    {creation.dialog}
+  </nav>;
+}

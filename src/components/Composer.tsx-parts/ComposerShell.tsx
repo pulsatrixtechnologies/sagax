@@ -42,6 +42,7 @@ import { ModelPicker } from "../ModelPicker";
 import { botWithViewerSettings, useViewerBotOverride, viewerLocalBotSettings } from "@/lib/viewer-bot-overrides";
 import { COMPOSER_FOLDED_SLOT, COMPOSER_WIDE_ONLY } from "../ComposerControls";
 import { CallButton } from "../CallView";
+import { ComposerContext } from "./ComposerContext";
 import { VoiceMessagePreview } from "./VoiceMessagePreview";
 import { sendBlockStops } from "@/lib/send-state";
 import { ComposerVoiceButton } from "../ComposerVoiceButton";
@@ -579,7 +580,8 @@ function composerSlotNodes(p: AnyProps) {
   // over the box's backdrop, which starts in this row
   const aboveMeter = outMeter("above", null, null);
   const beside = meters.byModel ? movable("context", contextRing) : null;
-  const underNote = under.note && bot && !group ? t("composer.note", { name: bot.name }) : null;
+  const underNote = under.context && bot && !group ? <ComposerContext bot={bot} threadId={threadId} />
+    : under.note && bot && !group ? t("composer.note", { name: bot.name }) : null;
   const underModelChip = modelUnder && bot ? <>{meters.byModel === "before" && beside}{underModel(layout, customize, <ModelPicker inComposer key={`under-${bot.threadId}`} bot={pickerBot} threadId={threadId} viewerLocal={viewerLocal} menuControl={modelMenu} fallbackAnchor={() => (composerRowRef.current?.querySelector("[data-composer-plus]") as HTMLElement | null) ?? null} />)}{meters.byModel === "after" && beside}</> : null;
   const belowRow = planRing && placement === "below"
     ? outMeter("below", underNote, underModelChip)

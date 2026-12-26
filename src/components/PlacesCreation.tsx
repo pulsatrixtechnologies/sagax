@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { FileText, FolderPlus, PenTool, Plus, Presentation, SquarePen } from "lucide-react";
+import { FileText, FolderPlus, PenTool, Presentation } from "lucide-react";
 import { appendComposerDraft } from "@/lib/drafts";
 import { t } from "@/lib/i18n";
 import { useProjectsOn } from "@/lib/project-view";
@@ -11,8 +11,10 @@ import { NewProjectDialog, projectBots } from "./projects/NewProjectDialog";
 import { SidebarPlaces, type SidebarPlace } from "./SidebarPlaces";
 import { UiMovableBlock, useUiCustomize } from "./ui-customize";
 
-export function CreationRows({ startNew, rail = false }: { startNew: () => void; rail?: boolean }) {
-  const nav = useRef<HTMLElement>(null);
+/** What the person can start from the library's "+": a project, a document, a
+ * presentation, a design, in the order they gave them, and the window that
+ * makes a project. */
+export function useCreation() {
   const wasCreating = useRef(false);
   const dispatch = useStoreDispatch();
   const projects = useProjectsOn();
@@ -23,10 +25,9 @@ export function CreationRows({ startNew, rail = false }: { startNew: () => void;
   const layout = useUiLayout();
   const customize = useUiCustomize();
   const zone = (customize.active ? customize.draft : layout).zones.sidebar;
-  const [expanded, setExpanded] = useState(true);
   const [creating, setCreating] = useState(false);
   useEffect(() => {
-    if (wasCreating.current && !creating) nav.current?.querySelector<HTMLElement>('[data-sidebar-place="project"]')?.focus();
+    if (wasCreating.current && !creating) document.querySelector<HTMLElement>("[data-places-organize] button")?.focus();
     wasCreating.current = creating;
   }, [creating]);
   const choices: SidebarPlace[] = [];
@@ -47,19 +48,19 @@ export function CreationRows({ startNew, rail = false }: { startNew: () => void;
     }
   }
   const ids = orderedSidebarSections(zone, choices.map(choice => "create-" + choice.key));
-  const available = ids.length > 0;
-  return <nav ref={nav} aria-label={t("sidebar.places.creation")} data-places-list="places" className={rail ? "mx-2" : "mb-3"}>
-    <SidebarPlaces iconOnly={rail} divider={false} places={[
-      { key: "new", label: t("sidebar.places.start"), icon: SquarePen, onSelect: startNew },
-      ...(available ? [{ key: "create", label: t("sidebar.places.create"), icon: Plus, expanded, onSelect: () => setExpanded(!expanded) }] : []),
-    ]} />
-    {available && expanded && <div className={rail ? undefined : "ml-5 border-l border-sidebar-hairline pl-2"}>
-      <SidebarPlaces iconOnly={rail} divider={false} places={ids.map(id => choices.find(choice => "create-" + choice.key === id)!)}
-        wrap={(place, row) => <UiMovableBlock zoneId="sidebar" id={"create-" + place.key} label={place.label} list={ids}>{row}</UiMovableBlock>} />
-    </div>}
-    {projects && bot && creating && <NewProjectDialog onClose={() => setCreating(false)} onCreated={(botId, projectId) => {
-      setCreating(false);
-      dispatch({ type: "showProjects", botId, projectId });
-    }} />}
-  </nav>;
+  const ordered = ids.map(id => choices.find(choice => "create-" + choice.key === id)!);
+  const dialog = projects && bot && creating ? <NewProjectDialog onClose={() => setCreating(false)} onCreated={(botId, projectId) => {
+    setCreating(false);
+    dispatch({ type: "showProjects", botId, projectId });
+  }} /> : null;
+  return { choices: ordered, ids, dialog };
+}
+
+/** In Customize the same choices stand in the column, so each moves and hides there. */
+export function CreationRows({ choices, ids }: Pick<ReturnType<typeof useCreation>, "choices" | "ids">) {
+  if (!choices.length) return null;
+  return <div data-places-creation="" className="pl-6">
+    <SidebarPlaces divider={false} places={choices}
+      wrap={(place, row) => <UiMovableBlock zoneId="sidebar" id={"create-" + place.key} label={place.label} list={ids}>{row}</UiMovableBlock>} />
+  </div>;
 }

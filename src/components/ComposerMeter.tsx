@@ -115,7 +115,8 @@ export function MeterScope({ facts, places, planOn = true, contextOn = true, onO
   const back = !plan && planStops(facts);
   // hidden in Settings, the context's ring still comes back then, and once it is nearly full
   const wanted = places.context && (contextOn || back || (facts.context?.percent ?? 0) >= CONTEXT_WARNING_PERCENT);
-  const chat = !(hideZeroContext && facts.context?.percent === 0);
+  // a layout with two rings draws the context's once there is one to show (Claude, #10941)
+  const chat = !(hideZeroContext && (meter === "two" ? !facts.context?.percent : facts.context?.percent === 0));
   const together = meter === "one" && places.paired && wanted && plan;
   const state: MeterState = {
     facts,

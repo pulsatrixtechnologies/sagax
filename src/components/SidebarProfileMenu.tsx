@@ -51,6 +51,7 @@ import {
   Settings as SettingsIcon,
   ShieldCheck,
   Trophy,
+  ChevronDown,
 } from "lucide-react";
 import { useUiCustomize } from "@/components/ui-customize";
 import { useUiLayout } from "@/lib/ui-layout/preference";
@@ -589,7 +590,7 @@ function FootAvatar({ url, initials, size }: { url?: string | null; initials: st
   );
 }
 
-export function SidebarProfileMenu({ avatarOnly = false, withName = false, places = [], memberLine = true, noticesInStack = false }: {
+export function SidebarProfileMenu({ avatarOnly = false, withName = false, line = false, places = [], memberLine = true, noticesInStack = false }: {
   /** just the avatar, for the collapsed (icons) rail; the name moves to the
    * tooltip and the menu keeps its width */
   avatarOnly?: boolean;
@@ -597,6 +598,8 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
   /** with avatarOnly: the wide foot's rounded pill, the avatar then the
    * name (the foot's own update and routines buttons stay beside it) */
   withName?: boolean;
+  /** with withName: one quiet line, a small avatar, the name, the points, a chevron (Claude's foot, #10941) */
+  line?: boolean;
   /** Items listed before the profile items (Archived bots). */
   places?: SidebarMenuItem[];
   /** the title and points line under the name; false while the sidebar
@@ -789,7 +792,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
   // sibling laid over the account button (never nested in it), so a click
   // never opens the account menu. Placed from the avatar's box in each
   // variant: its left edge, its size, centred vertically in the trigger.
-  const dotAt = avatarOnly && withName ? { left: 2, size: 36 } : avatarOnly ? { left: 0, size: 36 } : { left: 0, size: 40 };
+  const dotAt = avatarOnly && withName ? { left: 2, size: line ? 20 : 36 } : avatarOnly ? { left: 0, size: 36 } : { left: 0, size: 40 };
   const approvalsDotLabel = t("sidebar.profile.openApprovals", { count: approvalsWaiting });
   const approvalsDot = approvalsWaiting > 0 && !noticesInStack ? (
     <button
@@ -833,7 +836,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
           )}
         >
           <span className="relative flex shrink-0">
-            {avatar(36)}
+            {avatar(line ? 20 : 36)}
             {noteworthy && (
               <span
                 title={noteworthy.label}
@@ -846,7 +849,16 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
             )}
           </span>
           <WhenOpen open={open} onChange={onMenuOpenChange} />
-          {showLine ? (
+          {line ? (
+            <span data-account-pill-line="" className="flex min-w-0 flex-1 items-center gap-1.5 text-[14px] leading-5 text-sidebar-ink">
+              <span data-account-pill-name="" className="min-w-0 truncate">{name}</span>
+              {showLine && pointsText && <>
+                <span aria-hidden="true" className="-mr-1 text-sidebar-ink-secondary">·</span>
+                <GamertagSlot points={pointsText} size={12} slotRef={setGamertagSlot} />
+              </>}
+              <ChevronDown size={14} strokeWidth={1.75} aria-hidden="true" className="shrink-0 text-sidebar-ink-secondary" />
+            </span>
+          ) : showLine ? (
             // name on top, then the viewer's title and points (the same line
             // as the account row); the row's custom property grows both foot
             // tiles to fit it (styles.css, --foot-tile-h)
@@ -1037,6 +1049,8 @@ export function GamertagButton({ points, label, size, slot, root, onOpen }: { po
     const observer = new ResizeObserver(measure);
     observer.observe(slot);
     observer.observe(root);
+    // on one line the name beside it moves it
+    for (const beside of slot.parentElement?.children ?? []) if (beside !== slot) observer.observe(beside);
     return () => observer.disconnect();
   }, [slot, root, points]);
   if (!box) return null;

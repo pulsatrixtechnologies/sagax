@@ -9,11 +9,13 @@ import { t } from "@/lib/i18n";
 import type { LocaleKey } from "@/locales";
 import type { Bot } from "@/state/store";
 import { useStoreSelector } from "@/state/store-selector";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { BotAvatar } from "../Avatar";
+import { HomePages } from "./HomePages";
 
 /** The conversation's column on the home: the box under the greeting, at the
  * greeting's width (the column's own dock, moved, never a second box). */
-export const GREETING_HOST = "[&_[data-chat-column]_[data-composer-dock]]:bottom-auto [&_[data-chat-column]_[data-composer-dock]]:top-[calc(24%+8.5rem)]";
+export const GREETING_HOST = "[&_[data-chat-column]_[data-composer-dock]]:bottom-auto [&_[data-chat-column]_[data-composer-dock]]:top-[max(9rem,46%)]";
 
 /** Morning from 5 to noon, afternoon to 6 pm, evening after (the app's own three words). */
 export function greetingKey(hour: number): LocaleKey {
@@ -31,14 +33,16 @@ export function greetingLine(hour: number, fullName: string | undefined): string
 
 export function GreetingHome({ bot }: { bot: Bot }) {
   const name = useStoreSelector((state) => state.config?.profile?.name);
-  return (
-    <div data-greeting-home="" className="pointer-events-none absolute inset-x-0 top-[24%] z-[4] flex flex-col items-center gap-4 px-6 text-center">
+  const pages = useInterfaceLayout().homePages;
+  return <>
+    <div data-greeting-home="" className="pointer-events-none absolute inset-x-0 bottom-[calc(100%-max(9rem,46%)+18px)] z-[4] flex flex-col items-center px-6 text-center">
       {/* #10229: a long name wraps inside the column instead of being cut on
           both sides by the truncate on a phone. */}
-      <div className="flex min-w-0 max-w-full items-center gap-3">
-        <BotAvatar bot={bot} size={40} />
-        <span data-greeting-line="" className="min-w-0 break-words text-[34px] font-normal leading-tight tracking-[-0.01em] text-ink">{greetingLine(new Date().getHours(), name)}</span>
+      <div className="flex min-w-0 max-w-full items-center gap-2.5">
+        <BotAvatar bot={bot} size={34} />
+        <span data-greeting-line="" className="min-w-0 break-words [font-family:var(--font-display,var(--font-sans))] text-[32px] font-[420] leading-tight tracking-[-0.02em] text-ink">{greetingLine(new Date().getHours(), name)}</span>
       </div>
     </div>
-  );
+    {pages && <div className="pointer-events-none absolute inset-x-0 top-[calc(max(9rem,46%)+13.4rem)] z-[1] flex justify-center px-4"><HomePages /></div>}
+  </>;
 }

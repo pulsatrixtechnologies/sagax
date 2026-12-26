@@ -62,6 +62,8 @@ export interface InterfaceLayout {
     meter: "one" | "two";
     /** The one-line note under the box, on the left. */
     note: boolean;
+    /** Under the box, on the left: who answers and where they work (Claude, #10941); the note is then its tooltip. */
+    context?: true;
     /** The empty box's words in a 1:1 conversation; null keeps "Message {bot}". */
     placeholder: LocaleKey | null;
     /** What the + menu offers besides the rows: the composer's whole add list
@@ -69,6 +71,14 @@ export interface InterfaceLayout {
      * bot's connections and the conversation's memory switch (Claude's, #8701). */
     plus: "full" | "connections";
   };
+  /** A bot's reply is written straight on the page, never in a bubble (Claude, #10941). */
+  repliesOnPage?: true;
+  /** The reading column and the box, in px; absent: the shared 960 (src/lib/chat-bubble-width.ts). */
+  readingPx?: 750;
+  /** The left column's width until the person drags it; absent: the shared default. */
+  leftPx?: number;
+  /** The latest pages, three cards under the box of a new conversation. */
+  homePages?: true;
   /** Copy, read aloud and retry: on hover, or kept beneath the last reply. */
   lastReplyBar: "hover" | "beneath";
   /** A page in the conversation: the card with its preview, or a file card (glyph, title, state). */
@@ -129,8 +139,12 @@ export const INTERFACE_LAYOUTS: Readonly<Record<InterfaceLayoutId, InterfaceLayo
     quickEntry: true,
     left: "places",
     top: "breadcrumb",
-    composer: { row: "inline", voice: "split", voiceWithDraft: "kept", model: "under", modelMenu: "models", modelChange: "newChat", meter: "two", note: true, placeholder: "composer.placeholder.reply", plus: "connections" },
+    composer: { row: "inline", voice: "split", voiceWithDraft: "kept", model: "under", modelMenu: "models", modelChange: "newChat", meter: "two", hideZeroContext: true, note: false, context: true, placeholder: "composer.placeholder.reply", plus: "connections" },
     lastReplyBar: "beneath",
+    repliesOnPage: true,
+    readingPx: 750,
+    leftPx: 320,
+    homePages: true,
     pageCard: "file",
     page: { opens: "beside", side: "right", header: "tab", tools: "menu" },
     empty: "greeting",

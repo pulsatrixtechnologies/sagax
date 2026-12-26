@@ -460,6 +460,8 @@ export function ModelPicker({
     ? () => { closeAll(); openModelWindow(bot.id); }
     : undefined;
 
+  // Claude's layout writes the name, then the effort in grey (#10941)
+  const chipEffort = modelsOnly && !choose && !modeChip && !autoOn && !selectedVariantLabel && selection.effort ? effortLabel(selection.effort) : undefined;
   const trigger = ModelPickerTrigger({
     plain: contained && surface === "plain",
     windowOnly,
@@ -473,10 +475,11 @@ export function ModelPicker({
     triggerRef,
     menu,
     toggleMenu: () => toggleMenu(),
-    composerLabel,
+    composerLabel: chipEffort ? modelPickerComposerLabel({ ...pickedChip, selection: { ...selection, effort: undefined } }) : composerLabel,
     composerLine: heldReason ? `${composerLine}\n${heldReason}` : composerLine,
     accountHeld: heldReason,
-    chipGlyph: modeUi && modeNow !== "auto" ? (modeNow ? MODE_GLYPHS[modeNow] : CUSTOM_GLYPH) : undefined,
+    chipEffort,
+    chipGlyph: modelsOnly ? undefined : modeUi && modeNow !== "auto" ? (modeNow ? MODE_GLYPHS[modeNow] : CUSTOM_GLYPH) : undefined,
     followLine: followLine + servedLine,
     summary,
     selection,

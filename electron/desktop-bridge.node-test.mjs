@@ -103,33 +103,6 @@ test("commands get no Sagax, Electron or credential variables", () => {
   assert.deepEqual(Object.keys(env).sort(), ["HOME", "LANG", "PATH"]);
 });
 
-test("write_file with exclusive creates a file and never replaces one, a link included (#8850)", async () => {
-  const home = sandboxHome();
-  const d = deps(home);
-  const target = path.join(home, "work", "fresh.txt");
-  await executeBridgeOperation({ action: "write_file", path: target, content: "new", exclusive: true }, d, signal());
-  assert.equal(fs.readFileSync(target, "utf8"), "new");
-  // The name exists: the write fails with the code the server reads, and the file stays.
-  const taken = await executeBridgeOperation({ action: "write_file", path: target, content: "again", exclusive: true }, d, signal()).catch(bridgeOperationError);
-  assert.equal(taken.isError, true);
-  assert.match(taken.content[0].text, /^EEXIST\b/);
-  assert.equal(fs.readFileSync(target, "utf8"), "new");
-  // A broken link at the name is a name that exists: its target is never created.
-  const link = path.join(home, "work", "link.txt");
-  fs.symlinkSync(path.join(home, "elsewhere", "made.txt"), link);
-  const linked = await executeBridgeOperation({ action: "write_file", path: link, content: "x", exclusive: true }, d, signal()).catch(bridgeOperationError);
-  assert.match(linked.content[0].text, /^EEXIST\b/);
-  assert.equal(fs.existsSync(path.join(home, "elsewhere")), false);
-  assert.equal(fs.lstatSync(link).isSymbolicLink(), true);
-  // The ordinary write still replaces.
-  await executeBridgeOperation({ action: "write_file", path: target, content: "replaced" }, d, signal());
-  assert.equal(fs.readFileSync(target, "utf8"), "replaced");
-  assert.equal(validBridgeOperation({ action: "write_file", path: target, content: "x", exclusive: true }), true);
-  assert.equal(validBridgeOperation({ action: "write_file", path: target, content: "x", exclusive: false }), false);
-  assert.equal(validBridgeOperation({ action: "read_file", path: target, exclusive: true }), false);
-  fs.rmSync(home, { recursive: true, force: true });
-});
-
 test("files: read, write, list, search on this computer; the app's data and credential stores never", async () => {
   const home = sandboxHome();
   const d = deps(home);

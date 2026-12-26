@@ -403,3 +403,16 @@ it("the desktop's own path rules hold at the return: its protected folders, and 
     { path: "../outside/fine.txt", reason: expect.stringMatching(/absolute path/) },
   ]);
 });
+
+it("two open writes to one path return the last one, once", async () => {
+  const made = world();
+  const maple = desk(made);
+  maple.connect();
+  void maple.write(maple.path("draft.md"), "first draft\n");
+  void maple.write(maple.path("draft.md"), "second draft\n");
+  maple.sleep(1);
+  maple.connect();
+  await maple.work();
+  expect(maple.files()).toEqual(["draft.md"]);
+  expect(maple.text("draft.md")).toBe("second draft\n");
+});

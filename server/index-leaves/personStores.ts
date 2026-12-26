@@ -8,6 +8,7 @@ import { forgetPersonRefusals } from "../engines/engine-refusals.ts";
 import { forgetMirrorMap } from "../memory/console-memory-mirror.ts";
 import { offlineReturnStore } from "../offline-return-store.ts";
 import type { PersonStores } from "../people/account-erasure.ts";
+import { PendingErasures } from "../people/account-erasure-pending.ts";
 import { personalProfilePartition, personSettingsPrincipal } from "../people/person-settings.ts";
 import { forgetPersonSectionContexts } from "../rooms/section-context.ts";
 import { forgetToolKeepPerson } from "../tools/tool-keep.ts";
@@ -90,10 +91,16 @@ export function createPersonStores(getHost: () => Host, serverStores: () => Serv
     };
   }
 
-  /** Once per start: an account erased by an earlier release loses what that
+  /** Once per start: a deletion a stop of the server cut goes on from what it kept
+   * (server/people/account-erasure-pending.ts), and an account erased by an earlier release loses what that
    * release left behind (the same deletion again; it finds nothing else). */
   async function eraseAccountsAlreadyErased(): Promise<void> {
     const host = getHost();
+    for (const person of new PendingErasures(host.DATA_DIR).people()) {
+      // marked erased already: the pass below takes it
+      if (host.principals.byId(person)?.erasedAt !== undefined) continue;
+      await host.deletePersonData(person).catch(host.reportBackgroundError);
+    }
     for (const person of host.principals.list()) {
       // a sign-in since the list was read means the account is in use again
       if (host.principals.byId(person.id)?.erasedAt === undefined) continue;

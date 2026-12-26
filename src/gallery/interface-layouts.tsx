@@ -10,13 +10,15 @@
  * &screen=chat|home (chat: one page in the conversation; home: the selected
  * bot and the Primary Bot hold no message, so the layout's welcome is drawn)
  * &lang=fr|en (default fr)
- * &sheet=shortcuts (the keyboard shortcuts sheet, open over the window)
+ * &sheet=shortcuts (the keyboard shortcuts sheet, open over the window; it closes as in the app)
  * &skin=<id> (daylight for light, pulsatrix for dark, as the capture script sends)
  * &color=<a bot colour> (the selected bot's colour; default pink)
  * &card=question (a question card closes the conversation, #8695)
  * &card=routine (a routine card confirmed only once it was read whole; &routine=short|long|<number of steps>)
  * &words=1 (with &card=routine or &card=approval: the card's yes covers its words, wire.ts `wholeText`, &routine= steps
  * long; every answer is kept on window.__answers)
+ * &late=1 (with &card=approval: the card is left out at first and comes when a test calls window.__bringCard(), as a
+ * card that comes while something lies over the page)
  * &reply=long (the last answer is several paragraphs, a list and a line of code)
  * &responseFont=serif (the response font of #8704, stamped for this page only)
  * &customize=1 (open Customize mode on load) &name=short|long (the
@@ -237,6 +239,8 @@ if (screen === "chat" && layout.page.opens === "beside" && params.get("page") !=
 // welcome is drawn only when the conversation holds none (ChatViewShell).
 // Its thread was never written to either (updatedAt is createdAt), as a
 // conversation nothing was sent in is on the server.
+/** &late=1: the approval card, kept out of the conversation until a test brings it. */
+const lateCard = params.get("late") === "1" && params.get("card") === "approval" ? conversation.pop() : undefined;
 const noMessage = (id: string) => ({ messages: [] as Message[], activeLeafId: undefined,
   tasks: [{ threadId: `t-${id}`, title: fr ? "Général" : "General", createdAt: at, updatedAt: at }] as Bot["tasks"] });
 const team: Bot[] = [
@@ -284,6 +288,10 @@ if (nameParam) {
 }
 
 function galleryReducer(state: AppState, action: Action): AppState {
+  // &late=1: the card that was left out comes now
+  if ((action as { type: string }).type === "galleryBringCard") {
+    return lateCard ? { ...state, bots: state.bots.map((each) => (each.id === "atlas" ? { ...each, messages: [...(each.messages ?? []), lateCard], activeLeafId: lateCard.id } : each)) } : state;
+  }
   try {
     return reducer(state, action);
   } catch {
@@ -297,6 +305,7 @@ const commands = { flushBotPatches: async () => null, refreshInstances: async ()
  * frame around the real conversation. */
 function ShellRow() {
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(params.get("sheet") === "shortcuts");
   const selected = useStoreSelector((current) => current.bots.find((entry) => entry.id === current.selectedId));
   useEffect(() => {
     document.documentElement.setAttribute("data-interface-layouts-ready", layout.id);
@@ -312,7 +321,7 @@ function ShellRow() {
           </LayoutFrame>
         </div>
       </div>
-      {params.get("sheet") === "shortcuts" && <KeyboardShortcutsModal open onClose={() => {}} />}
+      {sheetOpen && <KeyboardShortcutsModal open onClose={() => setSheetOpen(false)} />}
     </div>
   );
 }
@@ -324,6 +333,7 @@ function Gallery() {
     apply(action);
   }, []);
   const value = useMemo(() => ({ state, dispatch, ...commands }), [state, dispatch]);
+  useEffect(() => { Object.assign(window, { __bringCard: () => apply({ type: "galleryBringCard" } as unknown as Action) }); }, []);
   const children: ReactNode = <ShellRow />;
   return (
     <BotEditorStore value={value as never}>

@@ -174,14 +174,16 @@ suite("a card whose yes covers its words", () => {
     }, 240_000);
   }
 
-  // Something lies over the page as the card comes (a sheet of the app), then leaves: no scroll, no change of size,
-  // nothing written. The card stands whole in sight, and the answer says so, however it is given: the answers are
-  // drawn beside the words, and a press by assistive tech comes with no pointer and no focus at all.
+  // Something lies over the page, the card comes under it, then it leaves: no scroll, no change of size, nothing
+  // written. The card stands whole in sight, and the answer says so, however it is given: the answers are drawn
+  // beside the words, and a press by assistive tech comes with no pointer and no focus at all. What lies over the
+  // page is the app's own shortcuts sheet, closed by Escape (the conversation at its end), or a plain cover that is
+  // taken away (the conversation scrolled away from the card, which is then drawn over the composer).
   const COVER = "sagax-test-cover";
-  const uncovered = async (layout: string, width: number, height: number, over: boolean, touch: boolean) => {
+  const uncovered = async (layout: string, width: number, height: number, sheet: boolean, touch: boolean) => {
     const context = await browser!.newContext({ viewport: { width, height }, hasTouch: touch });
     const page = await context.newPage();
-    await page.addInitScript((id) => {
+    if (!sheet) await page.addInitScript((id) => {
       document.addEventListener("DOMContentLoaded", () => {
         const cover = document.createElement("div");
         cover.id = id;
@@ -189,35 +191,37 @@ suite("a card whose yes covers its words", () => {
         document.body.append(cover);
       });
     }, COVER);
-    await page.goto(`${base}?layout=${layout}&lang=en&skin=daylight&card=approval&routine=short&words=1&reply=long`, { timeout: 120_000 });
-    await page.locator("[data-inline-approval]").first().waitFor({ state: "attached", timeout: 90_000 });
+    await page.goto(`${base}?layout=${layout}&lang=en&skin=daylight&card=approval&routine=short&words=1&reply=long&late=1${sheet ? "&sheet=shortcuts" : ""}`, { timeout: 120_000 });
+    await page.locator(sheet ? "dialog[open]" : "[data-transcript-viewport]").first().waitFor({ state: "attached", timeout: 90_000 });
     await page.evaluate(() => document.fonts.ready);
-    expect(await page.locator(`#${COVER}`).count(), "the cover").toBe(1);
+    if (!sheet) expect(await page.locator(`#${COVER}`).count(), "the cover").toBe(1);
+    // the page is still, then the card comes, under what lies over the page
+    await page.waitForTimeout(1500);
+    expect(await page.locator("[data-inline-approval]").count(), "no card yet").toBe(0);
+    await page.evaluate(() => (window as unknown as { __bringCard: () => void }).__bringCard());
+    await page.locator("[data-inline-approval]").first().waitFor({ state: "attached", timeout: 30_000 });
     // under the cover no wheel reaches the conversation: it is moved away from the card by its own scroll
-    if (over) await expect.poll(async () => {
+    if (!sheet) await expect.poll(async () => {
       if (await page.locator(CARD).count()) return true;
       await page.evaluate(() => { document.querySelector("[data-transcript-viewport]")!.scrollTop -= 240; });
       return false;
     }, { timeout: 15_000, interval: 200 }).toBe(true);
-    else await page.waitForFunction(() => {
-      const pane = document.querySelector<HTMLElement & { restedAt?: number }>("[data-transcript-viewport]")!;
-      if (pane.scrollHeight - pane.scrollTop - pane.clientHeight > 1) pane.restedAt = undefined;
-      else pane.restedAt ??= performance.now();
-      return pane.restedAt !== undefined && performance.now() - pane.restedAt > 600;
-    });
     // the watch's last looks at a page that went still are over
-    await page.waitForTimeout(1600);
-    for (const copy of await read(page)) expect(copy.lines.some(Boolean), "a line in sight under the cover").toBe(false);
-    await page.evaluate((id) => document.getElementById(id)!.remove(), COVER);
-    await page.waitForTimeout(1200);
-    expect((await read(page)).some((copy) => copy.lines.length > 0 && copy.lines.every(Boolean)), "a copy with every line in sight once the cover left").toBe(true);
+    await page.waitForTimeout(2500);
+    for (const copy of await read(page)) expect(copy.lines.some(Boolean), "a line in sight under what lies over the page").toBe(false);
+    if (sheet) {
+      await page.keyboard.press("Escape");
+      await page.locator("dialog[open]").waitFor({ state: "detached", timeout: 15_000 });
+    } else await page.evaluate((id) => document.getElementById(id)!.remove(), COVER);
+    await page.waitForTimeout(1500);
+    expect((await read(page)).some((copy) => copy.lines.length > 0 && copy.lines.every(Boolean)), "a copy with every line in sight once it left").toBe(true);
     return { context, page };
   };
 
-  for (const [layout, width, height, over] of [["sagax", 1280, 800, false], ["grok", 390, 844, true], ["claude", 390, 600, true], ["dots", 1280, 800, false]] as const) {
+  for (const [layout, width, height, sheet] of [["sagax", 1280, 800, true], ["grok", 390, 844, false], ["claude", 390, 600, false], ["dots", 1280, 800, true]] as const) {
     for (const by of ["a tap", "the keyboard", "a press with no pointer and no focus"] as const) {
-      it(`${layout} at ${width} by ${height}, ${over ? "over the composer" : "in the thread"}: what lay over a short text left with no scroll; "Always allow" by ${by} says it was shown and keeps its rule`, async () => {
-        const { context, page } = await uncovered(layout, width, height, over, by === "a tap");
+      it(`${layout} at ${width} by ${height}, ${sheet ? "the shortcuts sheet closed over the conversation at its end" : "a cover taken away, the conversation scrolled away from the card"}: what lay over a short text left with no scroll; "Always allow" by ${by} says it was shown and keeps its rule`, async () => {
+        const { context, page } = await uncovered(layout, width, height, sheet, by === "a tap");
         try {
           const length = await whole(page);
           const floating = (await read(page)).find((copy) => copy.allow)?.floating;

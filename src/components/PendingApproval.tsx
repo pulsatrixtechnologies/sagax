@@ -28,6 +28,7 @@ import {
   toolLabel,
 } from "./approval-card-display";
 import { ApprovalFacts, approvalFacts } from "./ApprovalFacts";
+import { ExpandableText } from "./ExpandableText";
 import { ApprovalHeading, ApprovalLineHead, TechnicalDetails } from "./ApprovalParts";
 import { describeApproval, isTechnicalText } from "@/lib/approval-describe";
 import { reviewedSkillSha256 } from "../../shared/skill-request";
@@ -218,6 +219,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   controls,
   askerName,
   inline = false,
+  messageFold,
   hostNamesAsker = false,
   line,
 }: {
@@ -227,6 +229,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   /** who asks, for the "Name wants to" title */
   bot?: Pick<Bot, "id" | "name" | "allowedRecipients">;
   inline?: boolean;
+  messageFold?: { expanded: boolean; onToggle: (open: boolean) => void; lines: 2 | 4 };
   onPrevious?: () => void;
   onNext?: () => void;
   /** several read-only requests wait: allow them all at once */
@@ -262,7 +265,7 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
   const titleName = relayAsk?.by?.trim() && relayAsk.for?.trim()
     ? t("chat.relayVia.botForPerson", { bot: relayAsk.by.trim(), person: relayAsk.for.trim() })
     : relayAsk?.by?.trim() || bot?.name;
-  const view = !proposal && card ? toolApprovalView(card, inline ? undefined : titleName) : undefined;
+  const view = !proposal && card ? toolApprovalView(card, inline && !card.confinedRequest ? undefined : titleName ?? askerName) : undefined;
   // #3414: the bot is named once, in the title. A background conversation's
   // card (another bot, a proactive wake) says who asked only when that is
   // not the bot the title already names. An empty askedBy (a conversation an
@@ -376,6 +379,12 @@ export const PendingApprovalPanel = memo(function PendingApprovalPanel({
       <ApprovalHeading
         title={<span aria-live="polite"><CardRecordText text={title} /></span>}
         summary={summary}
+        summaryContent={inline && summary && view?.messageStart !== undefined ? <>
+          {summary.slice(0, view.messageStart)}
+          <div data-confined-message="">
+            <ExpandableText quoted key={summary} {...messageFold} text={summary.slice(view.messageStart)} moreLabel={t("approval.confined.readMessage")} />
+          </div>
+        </> : undefined}
         risk={view?.risk}
         context={commandLine || whoLine || pending.parallelTitle ? (
           <div className="mt-0.5 flex min-w-0 flex-col text-[12px] leading-5 text-ink-tertiary">

@@ -15,6 +15,8 @@ import { setLocale, t } from "@/lib/i18n";
 import { interfaceLayoutChoice } from "@/lib/interface-layout";
 import type { Bot, Message } from "@/state/store";
 import { pendingApprovals, type Pending } from "../PendingApproval";
+import { approvalFacts } from "../ApprovalFacts";
+import { toolApprovalView, toolLabel } from "../approval-card-display";
 import { InlineApproval } from "../InlineApproval";
 import { ApprovalReminder } from "./ApprovalReminder";
 import type { PinnedWaiting } from "./PinnedWaitingCard";
@@ -331,4 +333,253 @@ describe("the floating approval in the grok layout", () => {
     expect(floating()!.hasAttribute("data-approval-line")).toBe(false);
     expect(floating()!.querySelector("[data-approval-line-fold]")).toBeNull();
   });
+});
+
+it("opens the entire long message from the floating card", async () => {
+  interfaceLayoutChoice.set("sagax");
+  room = 390;
+  const text = "Livraison à la porte bleue. ".repeat(30) + "Merci.";
+  ask({ tool: "message_user", confinedRequest: { kind: "person-message" }, subtitle: "Ada: Livraison…", toolInput: JSON.stringify({ user: "Ada", text }) });
+  await mount();
+  const summary = floating()?.querySelector("[data-approval-summary]");
+  const toggle = summary?.querySelector("[data-expandable-toggle]");
+  expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+  await click(toggle);
+  expect(toggle?.getAttribute("aria-expanded")).toBe("true");
+  expect(summary?.textContent).toContain(text);
+  expect(send).not.toHaveBeenCalled();
+});
+
+const source = { kind: "tool", tool: "parcels__list", args: { door: "blue" } };
+function page(extra: Record<string, unknown> = {}) {
+  return toolApprovalView({
+    title: "Approval", options: ["Allow", "Deny"], tool: "update_artifact", confinedRequest: { kind: "page-source" },
+    subtitle: `« Colis: ${JSON.stringify(source)} · 300 s »`,
+    toolInput: JSON.stringify({ title: "Colis", source, interval_seconds: 300, ...extra }),
+  }, "Ada");
+}
+
+it.each(["en", "fr"] as const)("describes the refresh in %s and keeps raw details", (locale) => {
+  setLocale(locale);
+  const view = page({ page_id: "packages" });
+  expect(view.summary).toContain(locale === "fr" ? "Colis : données de l’outil" : "Colis: List · Parcels");
+  expect(view.summary).toContain("blue");
+  expect(view.summary).toMatch(/5\sminutes/);
+  expect(view.summary).not.toMatch(/[{}]|__|300 s/);
+  expect(view.args).toContain("parcels__list");
+});
+
+it("keeps the unchanged source and interval on a partial update", () => {
+  const view = page({ page_id: "packages", source: undefined, interval_seconds: undefined });
+  expect(view.summary).toContain("List · Parcels");
+  expect(view.summary).toMatch(/5\sminutes/);
+});
+
+it("distinguishes creation from a change", () => {
+  expect(page().summary).toContain("create a page");
+  setLocale("fr");
+  expect(page().action).toContain("créer une page");
+  expect(page().summary).toContain("créer une page");
+  expect(page({ page_id: "packages" }).action).toContain("régler une page");
+});
+
+it("quotes the whole message with French spacing and preserves its punctuation", () => {
+  setLocale("fr");
+  const view = toolApprovalView({
+    title: "Approval", options: [], tool: "message_user", confinedRequest: { kind: "person-message" },
+    subtitle: "« Ada: Rendez-vous… »", toolInput: JSON.stringify({ user: "Ada", text: "Rendez-vous à 10:30" }),
+  }, "Orla");
+  expect(view.summary).toContain("à Ada :\n«\u00a0Rendez-vous à 10:30\u00a0»");
+});
+
+it("names all three fields in French", () => {
+  setLocale("fr");
+  const facts = approvalFacts({ title: "", tool: "message_user", args: '{"user":"Ada","page_id":"packages","interval_seconds":300}' });
+  expect(facts.map(([name]) => name.text)).toEqual(["Destinataire", "Identifiant de la page", "Intervalle en secondes"]);
+});
+
+it("uses localized actions on receipts", () => {
+  setLocale("fr");
+  expect(toolLabel("message_user")).toContain("écrire à une personne");
+  expect(toolLabel("update_artifact")).toContain("régler une page");
+  expect(toolLabel("delete_page")).toBe("supprimer une page");
+});
+
+it.each(["Bonjour.", "Bonjour.\n\n" + "Colis livré. ".repeat(60) + "Fin."])("folds only the message at phone width (%#)", async (text) => {
+  interfaceLayoutChoice.set("sagax");
+  setLocale("fr");
+  room = 390;
+  ask({ tool: "message_user", confinedRequest: { kind: "person-message" }, subtitle: "Ada: Bonjour.", toolInput: JSON.stringify({ user: "Ada", text }) });
+  await mount();
+  const card = floating()!;
+  const summary = card.querySelector("[data-approval-summary]")!;
+  const body = summary.querySelector(".line-clamp-2")!;
+  expect(body).not.toBeNull();
+  expect(body.textContent).toContain(text.length < 20 ? "«\u00a0Bonjour.\u00a0»" : "«\u00a0Bonjour…\u00a0»");
+  expect(summary.textContent).toContain("Ada");
+  expect(body.textContent).not.toContain("Ada");
+  expect(card.textContent?.split("Bonjour")).toHaveLength(2);
+  const toggle = summary.querySelector("[data-expandable-toggle]");
+  if (text.length < 20) return expect(toggle).toBeNull();
+  await click(toggle);
+  expect(summary.textContent).toContain("Fin.");
+  expect(send).not.toHaveBeenCalled();
+});
+
+it.each(["en", "fr"] as const)("keeps the capped source visible on older interval edits in %s", async (locale) => {
+  interfaceLayoutChoice.set("sagax");
+  setLocale(locale);
+  const quote = "Colis: " + JSON.stringify({ ...source, args: { door: "blue ".repeat(150) } });
+  ask({ tool: "update_artifact", confinedRequest: { kind: "page-source" }, subtitle: quote.slice(0, 600) + "…",
+    toolInput: JSON.stringify({ page_id: "packages", title: "Colis", interval_seconds: 90 }) });
+  await mount();
+  expect(floating()?.querySelector("[data-approval-summary]")?.textContent).toContain("parcels__list");
+});
+
+it.each(["en", "fr"] as const)("mentions the received message on a new page in %s", async (locale) => {
+  interfaceLayoutChoice.set("sagax");
+  setLocale(locale);
+  ask({ tool: "update_artifact", confinedRequest: { kind: "page-source" }, toolInput: JSON.stringify({ title: "Colis", source, interval_seconds: 300 }) });
+  await mount();
+  expect(floating()?.querySelector("[data-approval-summary]")?.textContent).toContain(locale === "fr" ? "téléphonique reçu" : "message it received");
+});
+
+it.each(["en", "fr"] as const)("shows the complete effective source beyond the quote in %s", async (locale) => {
+  interfaceLayoutChoice.set("sagax");
+  setLocale(locale);
+  const effective = { ...source, args: { door: "blue ".repeat(150) + "north" } };
+  ask({ tool: "update_artifact", confinedRequest: { kind: "page-source" },
+    subtitle: ("Colis: " + JSON.stringify(effective)).slice(0, 600) + "…",
+    toolInput: JSON.stringify({ page_id: "packages", title: "Colis", source: effective, interval_seconds: 90 }) });
+  await mount();
+  const summary = floating()?.querySelector("[data-approval-summary]")?.textContent;
+  expect(summary).toContain(locale === "fr" ? "données de l’outil" : "List · Parcels");
+  expect(summary).toContain("north");
+  expect(summary).toMatch(/90\ssecond/);
+});
+
+it("keeps the opening quote with the first word and a single ellipsis at the fold", async () => {
+  interfaceLayoutChoice.set("sagax");
+  setLocale("fr");
+  const text = "Reçu.\nLivré.\n" + "Merci. ".repeat(60);
+  ask({ tool: "message_user", confinedRequest: { kind: "person-message" }, toolInput: JSON.stringify({ user: "Ada", text }) });
+  await mount();
+  const folded = floating()!.querySelector("[data-expandable]")!;
+  expect(folded.textContent).toContain("«\u00a0Reçu.\nLivré…\u00a0»");
+  await click(folded.querySelector("button"));
+  expect(folded.textContent).toContain(text);
+});
+
+it("names the tool and every argument of a page's source in French", async () => {
+  interfaceLayoutChoice.set("sagax");
+  setLocale("fr");
+  const settings = { ...source, args: { door: "A", floor: 2, zones: ["Nord"], filter_key: "Ada" } };
+  ask({ tool: "save_artifact", confinedRequest: { kind: "page-source" }, toolInput: JSON.stringify({ title: "Colis", source: settings }) });
+  await mount();
+  const summary = floating()!.querySelector("[data-approval-summary]")!.textContent;
+  expect(summary).toContain("données de l’outil List · Parcels (");
+  expect(summary).toMatch(/porte : A.*étage : 2.*zones : Nord.*filter key : Ada/i);
+  expect(summary).not.toMatch(/__|filter_key|door|floor/);
+});
+
+it.each(["en", "fr"] as const)("asks to delete a page in the words of the app in %s", (locale) => {
+  setLocale(locale);
+  const view = toolApprovalView({
+    title: "Approval", options: [], tool: "delete_page", confinedRequest: { kind: "page-delete" },
+    subtitle: "While it handled an email or a phone message it received, Ada asks to delete this page: “Colis”",
+    toolInput: JSON.stringify({ page_id: "packages", title: "Colis" }),
+  }, "Ada");
+  expect(view.summary).toBe(t("approval.confined.pageDelete", { name: "Ada", text: "Colis" }));
+});
+
+it("opens only the sent arguments on an interval change", async () => {
+  interfaceLayoutChoice.set("sagax");
+  ask({ tool: "update_artifact", confinedRequest: { kind: "page-source", effective: JSON.stringify({ source }) },
+    subtitle: "Colis…", toolInput: JSON.stringify({ page_id: "packages", title: "Colis", interval_seconds: 90 }) });
+  await mount();
+  const card = floating()!;
+  await click(card.querySelector("[data-technical-details] button"));
+  expect(card.querySelector("[data-technical-details]")?.textContent).not.toContain("source");
+  expect(card.querySelector("[data-approval-summary]")?.textContent).toContain("blue");
+});
+
+it("keeps the same message open when the reminder hands it back", async () => {
+  interfaceLayoutChoice.set("sagax");
+  ask({ tool: "message_user", confinedRequest: { kind: "person-message" },
+    toolInput: JSON.stringify({ user: "Ada", text: "Received. ".repeat(50) }) });
+  await mount();
+  await click(floating()!.querySelector("[data-expandable-toggle]"));
+  expect(inThread()!.querySelector("[data-expandable-toggle]")?.getAttribute("aria-expanded")).toBe("true");
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("keeps a focused message toggle in the transcript when expansion pushes the answers out of view", async () => {
+  interfaceLayoutChoice.set("sagax");
+  ask({ tool: "message_user", confinedRequest: { kind: "person-message" },
+    toolInput: JSON.stringify({ user: "Ada", text: "Received. ".repeat(50) }) });
+  // Hit testing sees the answers until the message grows above them.
+  const buttons = () => Array.from(inThread()?.querySelectorAll("[data-approval-buttons] button") ?? []);
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return new DOMRect(buttons().indexOf(this) * 20, 100, 20, 20);
+  });
+  Object.defineProperty(document, "elementsFromPoint", { configurable: true, value: (x: number) =>
+    inThread()?.querySelector('[data-expandable="open"]') ? [] : [buttons()[Math.floor(x / 20)]] });
+  await mount();
+  const toggle = inThread()!.querySelector<HTMLElement>("[data-expandable-toggle]")!;
+  toggle.focus();
+  await click(toggle);
+  await act(async () => { await new Promise<void>((resolve) => requestAnimationFrame(() => resolve())); });
+  expect(toggle.getAttribute("aria-expanded")).toBe("true");
+  expect(floating()).toBeNull();
+  expect(document.activeElement).toBe(toggle);
+});
+
+/** The card of the conversation where every box is laid out, its answers under the composer. */
+function threadCardAt(top: () => number) {
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    return this.closest("[data-inline-approval]") && !this.closest("[data-approval-fallback]") ? new DOMRect(0, top(), 200, 300) : new DOMRect(0, 0, room, 600);
+  });
+  const buttons = () => inThread()?.querySelectorAll("[data-approval-buttons] button") ?? [];
+  Object.defineProperty(document, "elementsFromPoint", { configurable: true, value: () => [...buttons()].slice(0, 1).map((button) => button.parentElement) });
+}
+
+it("keeps the card in the conversation while the keyboard is on any of its controls, and hands it over once the card is gone", async () => {
+  interfaceLayoutChoice.set("sagax");
+  ask({ tool: "message_user", confinedRequest: { kind: "person-message" },
+    toolInput: JSON.stringify({ user: "Ada", text: "Received. ".repeat(50) }) });
+  let top = 100;
+  threadCardAt(() => top);
+  const frame = () => act(async () => { await new Promise<void>((resolve) => requestAnimationFrame(() => resolve())); });
+  // every answer is under what the first box holds: only the focus keeps the card
+  inTranscript = true;
+  await mount();
+  expect(floating()).not.toBeNull();
+  for (const control of ["[data-expandable-toggle]", "[data-technical-details] button"]) {
+    const node = inThread()!.querySelector<HTMLElement>(control)!;
+    node.focus();
+    await act(async () => { window.dispatchEvent(new Event("resize")); });
+    await frame();
+    expect(floating(), control).toBeNull();
+    expect(document.activeElement).toBe(node);
+  }
+  inThread()!.querySelector<HTMLElement>("[data-expandable-toggle]")!.focus();
+  top = -900;
+  await act(async () => { window.dispatchEvent(new Event("resize")); });
+  await frame();
+  expect(document.activeElement).toBe(floating()!.querySelector("[data-expandable-toggle]"));
+});
+
+it.each([
+  ["a low window: they go under its foot by what is missing", 300, "-146px"],
+  ["a tall one: they stay whole at its foot", 520, ""],
+])("shows what is asked before the answers in %s", async (_what, height, bottom) => {
+  interfaceLayoutChoice.set("sagax");
+  ask({ tool: "message_user", confinedRequest: { kind: "person-message" }, toolInput: JSON.stringify({ user: "Ada", text: "Received." }) });
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+    if (!this.closest("[data-approval-fallback]")) return new DOMRect(0, -500, 200, 80);
+    if (this.matches("[data-approval-buttons]")) return new DOMRect(16, 0, 300, 230);
+    return new DOMRect(16, 0, 300, this.matches("[data-approval-summary]") ? 200 : this.className.includes("overflow-auto") ? height : 90);
+  });
+  await mount();
+  expect(floating()!.querySelector<HTMLElement>("[data-approval-buttons]")!.style.bottom).toBe(bottom);
 });

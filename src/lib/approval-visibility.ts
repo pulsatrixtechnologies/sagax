@@ -64,6 +64,7 @@ let snapshot = {
   destinations: new Map<HTMLElement, Destination>(),
   jumps: new Map<string, HTMLElement>(),
   answered,
+  expandedMessages: new Set<string>(),
   modal: false,
   staticMarkup: false,
 };
@@ -201,8 +202,27 @@ function freeWithoutStrip(element: HTMLElement) {
   });
 }
 
+/** The keyboard is on one of the card's controls and some of the card is in
+ * the pane: hiding it would drop the focus on the page (#10796). An open
+ * message can push the answers out of the pane, and each Tab brings its own
+ * control into view. The card itself takes the focus only when the reminder
+ * jumps to it: that says nothing of where the reader goes next. */
+function holdsFocus(element: HTMLElement) {
+  const focused = element.ownerDocument.activeElement;
+  if (!focused || focused === element || !element.contains(focused)) return false;
+  const box = element.getBoundingClientRect();
+  const view = element.closest(pane)?.getBoundingClientRect();
+  const dock = element.closest(column)?.querySelector("[data-composer-dock]")?.getBoundingClientRect();
+  const bottom = Math.min(window.innerHeight, view?.bottom ?? Infinity, dock?.height ? dock.top : Infinity);
+  if (box.bottom <= Math.max(0, view?.top ?? 0) || box.top >= bottom) return false;
+  // a panel over the card is not the composer the control may have slid under
+  const over = hit(focused as HTMLElement);
+  return !over || element.contains(over) || Boolean(over.closest("[data-composer-dock]") || element.closest(pane)?.contains(over));
+}
+
 /** Whether the thread's own card takes the answer. */
 function answersInThread(element: HTMLElement, id: string) {
+  if (holdsFocus(element)) return true;
   if (!onScreen(element) && !(stripYields(element, id) && onScreen(element, true))) return false;
   return !snapshot.locations.get(id)?.fallback || freeWithoutStrip(element);
 }
@@ -281,7 +301,7 @@ function publish({ deferFallback = false } = {}) {
     && sameEntries(snapshot.destinations, destinations, (a, b) => a.node === b.node && a.floating === b.floating)
     && sameEntries(snapshot.jumps, jumps, (a, b) => a === b) && snapshot.modal === modal
     && snapshot.answered === answered) return;
-  snapshot = { locations, destinations, jumps, answered, modal, staticMarkup: false };
+  snapshot = { ...snapshot, locations, destinations, jumps, answered, modal, staticMarkup: false };
   for (const listener of listeners) listener();
 }
 
@@ -300,7 +320,7 @@ function requestSample() {
 // animating overlay. Coalesce those changes and leave a static chat idle.
 function watchLayout() {
   const listener = () => requestSample();
-  const events = ["scroll", "resize", "load", "transitionend", "transitioncancel", "animationend", "animationcancel"];
+  const events = ["focusout", "scroll", "resize", "load", "transitionend", "transitioncancel", "animationend", "animationcancel"];
   for (const event of events) window.addEventListener(event, listener, true);
   const moving = (event: Event) => {
     if (!(event.target instanceof Element)) return;
@@ -380,6 +400,17 @@ export function approvalSurfaceKey(message: Message, threadId: string) {
   return JSON.stringify([origin?.threadId ?? threadId, origin?.requestId ?? message.card?.requestId, origin?.messageId ?? message.id]);
 }
 
+// The transcript and reminder draw the same request, even when one of
+// them unmounts. Forget the fold when the last surface leaves.
+export function setMessageExpanded(id: string, open: boolean) {
+  if (snapshot.expandedMessages.has(id) === open) return;
+  const expandedMessages = new Set(snapshot.expandedMessages);
+  if (open) expandedMessages.add(id);
+  else expandedMessages.delete(id);
+  snapshot = { ...snapshot, expandedMessages };
+  for (const listener of listeners) listener();
+}
+
 // Rule saves can start before the response request. Hold the decision
 // across surface changes while the rule is being written.
 export function reserveApproval(id: string, source?: HTMLElement) {
@@ -411,6 +442,13 @@ export function useApprovalSurface(ref: RefObject<HTMLElement | null>, ids: read
     if (!idKey || !element) return;
     sources.set(element, { element, ids: idKey.split("\u0000"), fallback });
     update();
-    return () => { sources.delete(element); update(); };
+    return () => {
+      const leaving = sources.get(element);
+      sources.delete(element);
+      for (const id of leaving?.ids ?? []) {
+        if (snapshot.expandedMessages.has(id) && ![...sources.values()].some((source) => source.ids.includes(id))) setMessageExpanded(id, false);
+      }
+      update();
+    };
   }, [ref, idKey, fallback]);
 }

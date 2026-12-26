@@ -47,6 +47,7 @@ export function RiskChip({ risk }: { risk: ApprovalRisk }) {
 export function ApprovalHeading({
   title,
   summary,
+  summaryContent,
   risk,
   context,
   aside,
@@ -54,6 +55,7 @@ export function ApprovalHeading({
 }: {
   title: ReactNode;
   summary?: string;
+  summaryContent?: ReactNode;
   risk?: ApprovalRisk;
   /** a quiet line on where it comes from (another bot, a parallel task) */
   context?: ReactNode;
@@ -96,7 +98,10 @@ export function ApprovalHeading({
             {risk && <RiskChip risk={risk} />}
             {risk && line && !folded && <span aria-hidden="true">·</span>}
             {/* M-20261210-001: the line may quote what runs: its words whole, a record beside them */}
-            {line && <span data-approval-line="" className="min-w-0 break-words">{line}<CardRecordRefs text={line} /></span>}
+            {line && <div data-approval-line="" className="min-w-0 break-words">
+              {summaryContent ?? line}
+              <CardRecordRefs text={line} />
+            </div>}
           </div>
         )}
         {context}

@@ -280,7 +280,9 @@ export function createArtifactInternalRoutes(deps: {
     if (again && current && runs && current.botId === botId && reaches(current, reach)) {
       const asked = deps.confinedWrites!.ask(from, {
         kind: "page-source", payload: { ...kept, id, args: changes }, text: `${again.title ?? current.title}: ${runsAgain(runs, again.intervalSeconds ?? current.intervalSeconds)}`,
-        input: { page_id: id, title: again.title ?? current.title, ...(again.source ? { source: again.source } : {}), ...(again.intervalSeconds ? { interval_seconds: again.intervalSeconds } : {}) }, exact: { tool, id, args: changes },
+        input: { page_id: id, title: again.title ?? current.title, ...(again.source && { source: again.source }), ...(again.intervalSeconds && { interval_seconds: again.intervalSeconds }) },
+        effective: { ...(!again.source && { source: runs }), ...(!again.intervalSeconds && { interval_seconds: current.intervalSeconds }) },
+        exact: { tool, id, args: changes },
       });
       if (asked) return json(res, asked.status, asked.body);
     }

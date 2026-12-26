@@ -3,19 +3,26 @@
 // the person gave them in Customize and leave when hidden, in every layout.
 import { act, createElement, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
 import { savePositions } from "@/lib/compact-positions";
+import { FollowUpComposer } from "@/lib/follow-up-composer";
 import { followUpSuggestions } from "@/lib/follow-up-preference";
 import { interfaceLayoutChoice, INTERFACE_LAYOUT_IDS } from "@/lib/interface-layout";
 import { setLocale } from "@/lib/i18n";
 import { hideInZone, moveInZone } from "@/lib/ui-layout/draft";
 import { defaultUiLayout, setUiLayout } from "@/lib/ui-layout/preference";
+import { MermaidDiagram } from "./ChatMarkdown";
+import { RichTable, tableModelFromDelimited } from "./RichTable";
+import { WidgetSuggestions } from "./widget/WidgetSuggestions";
 import { CodeBlock } from "./CodeBlock";
 import { ConfirmProvider } from "./ConfirmProvider";
 import { MessageBar } from "./MessageBar";
 import { UiCustomizeProvider } from "./ui-customize";
 import { VideoPlayerWidget } from "./video/VideoPlayerWidget";
+
+// A pending diagram exposes the real tools without needing a rendering frame.
+vi.mock("@/lib/diagram-frame", () => ({ warmDiagramRenderer: () => {} }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -81,11 +88,35 @@ it("keeps a tool hidden from the player out of its menu too", async () => {
   expect(labels(".vpc-controls button")).toContain("Full screen");
 });
 
-it("hides a code tool in every layout, not only where tools show on hover", async () => {
-  setUiLayout(hideInZone(defaultUiLayout(), "codeTools", "wrap"));
-  await show(createElement(CodeBlock, { code: "42", lang: "text" }));
-  expect(host.querySelector("[data-code-copy]")).not.toBeNull();
-  expect(host.querySelector('[data-ui-movable="wrap"]')).toBeNull();
+it.each([
+  ["codeTools", "wrap", "Wrap long lines", createElement(CodeBlock, { code: "42", lang: "text" })],
+  ["tableTools", "csv", "Copy as CSV", createElement(RichTable, { model: tableModelFromDelimited("Name,Count\nBlue,2")! })],
+  ["diagramTools", "source", "Show diagram source", createElement(MermaidDiagram, { code: "graph TD; A-->B", pending: true, streaming: true })],
+] as const)("hides the actual %s button in every layout (#10748)", async (zone, id, label, block) => {
+  for (const layout of INTERFACE_LAYOUT_IDS) {
+    await act(async () => {
+      interfaceLayoutChoice.set(layout);
+      setUiLayout(defaultUiLayout());
+    });
+    await show(block);
+    const before = labels("button");
+    expect(before, layout).toContain(label);
+    await act(async () => setUiLayout(hideInZone(defaultUiLayout(), zone, id)));
+    expect(labels("button"), layout).toEqual(before.filter(name => name !== label));
+  }
+});
+
+it("aligns suggestions on the right and removes them when hidden (#10748)", async () => {
+  const reply = { id: "reply", role: "bot", kind: "text", text: "Ready", at: 1 } as const;
+  savePositions({ followUpSuggestions: "end" });
+  await show(createElement(FollowUpComposer.Provider, { value: { replyId: reply.id, conversation: "demo", send: () => {} } },
+    createElement(WidgetSuggestions, { reply: { ...reply, followUpSuggestions: ["Continue"] } })));
+  const group = host.querySelector('[role="group"]')!;
+  expect(group.textContent).toContain("Continue");
+  expect([...group.classList]).toEqual(expect.arrayContaining(["justify-end", "max-sm:items-end"]));
+  await act(async () => savePositions({ followUpSuggestions: "hidden" }));
+  expect(host.textContent).not.toContain("Continue");
+  expect(host.querySelector('[role="group"]')).toBeNull();
 });
 
 it("writes the suggestions' own switch, never a second one", () => {

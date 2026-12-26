@@ -33,71 +33,15 @@ import { writeFileAtomic } from "../atomic.ts";
 import { LID_BUNDLE_FILE, isLidId, keepLidFiles, readLidHandoff, type LidAtRest, type LidFileReturn } from "../lid-handoff.ts";
 import type { DesktopBridgeOperation } from "./desktop-bridge-operation.ts";
 import { desktopToolResult, pullDesktopFile } from "./desktop-tool-result.ts";
+import type { Context, LidReturnHost, LidReturnInput, LidReturnReport, LidRule, LidWrite } from "./lid-return-types.ts";
+export type { LidReturnHost, LidReturnInput, LidReturnReport, LidRule, LidWrite } from "./lid-return-types.ts";
+import { reviewGroups } from "./lid-return-groups.ts";
 import { personHandoffRoot } from "./lid-capture.ts";
 
 const JOURNAL_FILE = "return.json";
 /** How many names are tried beside a taken one. */
 const SIBLINGS = 999;
 const MISMATCH = "the copy on the computer does not read back as sent";
-
-/** What one return did, for the line in the conversation. */
-export type LidReturnReport = {
-  /** The computer's name, as the person sees it. */
-  computer: string;
-  /** Files back at their own place. */
-  returned: string[];
-  /** A name that was taken: the file that was there, and where the returned one is. */
-  keptBoth: Array<{ existing: string; returned: string }>;
-  /** Files the computer did not take, with its reason: kept on the server. */
-  refused: Array<{ path: string; reason: string }>;
-  /** Files a rule keeps on the server: it refuses the write, or (`asked`)
-   * the person answered no to its card. */
-  ruled?: Array<{ path: string; id: string; rule: string; org?: true; own?: true; asked?: true }>;
-  /** Files that wait on the server because the person answered no to the card. */
-  denied?: number;
-};
-
-/** A rule that holds a write: Refuse, or Ask first. `words`: the rule as
- * its author wrote it. `org`: the organization's. `own`: the person's rule
- * on the tool itself, not one in words. */
-export type LidRule = { id: string; behavior: "deny" | "ask"; words: string; org?: true; own?: true };
-
-/** One write a return is about to make, as a rule reads it. */
-export type LidWrite = { person: string; botId: string; threadId: string; path: string; content: string; encoding?: "base64" };
-
-/** The conversation side of a return, given by the server (lid-return-host.ts). */
-export type LidReturnHost = {
-  /** Whether this conversation is still there and still this person's to read. */
-  threadOpen(input: { person: string; botId: string; threadId: string }): boolean;
-  /** One line in the conversation. */
-  announce(input: { person: string; botId: string; threadId: string; report: LidReturnReport }): void;
-  /** The Refuse or Ask first rule, of the organization or of the person,
-   * that covers this write of this bot on this person's computer: read as
-   * for a write of an awake computer. Null: none. */
-  rule?(input: LidWrite): LidRule | null;
-  /** The Ask first card, in the conversation: the person's answer. */
-  ask?(input: LidWrite & { computer: string; rule: LidRule }): Promise<"allow" | "deny" | "timeout">;
-  /** How the server keeps conversation content at rest: a bundle's files and
-   * the return's notes are noted for sealing under the conversation's key,
-   * and read back through its reader. Absent: read as they are. */
-  atRest?: LidAtRest;
-};
-
-type Context = { botId: string; threadId: string; answers: Map<string, Promise<boolean>> };
-
-export type LidReturnInput = {
-  wakeId: string;
-  person: string;
-  computerId: string;
-  /** The computer's name and platform, from its live registration. */
-  computer: string;
-  platform: string;
-  /** The person's setting for this computer, read when it is needed. */
-  access: () => "always" | "ask" | "never";
-  /** The bridge's request route, on this computer's live registration. */
-  send: (operation: DesktopBridgeOperation, context: Context) => Promise<unknown>;
-  host?: LidReturnHost;
-};
 
 /** The rule that keeps a file on the server, and the path it judged. */
 type HeldBy = LidRule & { path: string };
@@ -112,9 +56,6 @@ class Unreachable extends Error {
     this.code = (cause as { code?: unknown } | null)?.code;
   }
 }
-
-/** An Ask first card nobody answered: what is left waits for the next connection. */
-class Unanswered extends Error {}
 
 /** The bundle folders of one person, for one of their computers or all. */
 export function bundlesOf(handoffRoot: string, person: string, computerId?: string): string[] {
@@ -195,32 +136,33 @@ export async function returnBundle(directory: string, input: LidReturnInput, ans
     journal.files[file.path] = { ...journal.files[file.path], ...state };
     save();
   };
-  /** The rule that holds this write at this path, or null: it may go. */
-  const review = async (file: LidFileReturn, path: string, content: string): Promise<HeldBy | null> => {
-    const write: LidWrite = { ...where, path, content, ...(file.encoding ? { encoding: file.encoding } : {}) };
-    const rule = input.host?.rule?.(write) ?? null;
-    if (!rule) return null;
-    if (rule.behavior === "deny") return { ...rule, path };
-    // Their no to this rule's card for this very path is not asked again at each connection.
-    const before = journal.files[file.path]?.rule;
-    if (before?.behavior === "ask" && before.id === rule.id && before.path === path) return before;
-    // No card for a write the computer's own setting will not take.
-    const answer = input.host?.ask && input.access() !== "never" ? await input.host.ask({ ...write, computer: input.computer, rule }) : "timeout";
-    if (answer === "allow") return null;
-    if (answer === "deny") return { ...rule, path };
-    throw new Unanswered();
-  };
-  /** Still there, and still this person's to read. */
   const open = () => !input.host || input.host.threadOpen(where);
+  if (!open()) { removeBundle(directory); return; }
+  const candidates = bundle.returns.flatMap(file => {
+    const state = journal.files[file.path];
+    if (state?.at !== undefined || state?.refused !== undefined) return [];
+    const write: LidWrite = { ...where, path: state?.intended ?? file.to, content: texts.get(file.path) ?? "", ...(file.encoding ? { encoding: file.encoding } : {}) };
+    return [{ file, write, before: state?.rule }];
+  });
+  // Record a no for the whole list before another write can lose its connection.
+  const eligible = candidates.filter(({ write }) => !destinationRefusal(write.path, input.platform));
+  const review = await reviewGroups(input, eligible, (writes, rule) => {
+    if (!open()) return;
+    const declined = new Set(writes);
+    for (const { file, write } of eligible) {
+      if (declined.has(write)) journal.files[file.path] = settled(journal.files[file.path] ?? {}, { rule: { ...rule, path: write.path } });
+    }
+    save();
+  });
   let closed = false;
   try {
-    for (const file of bundle.returns) {
+    for (const candidate of candidates) {
+      const { file, write } = candidate;
       const state = journal.files[file.path] ?? {};
-      if (state.at !== undefined || state.refused !== undefined) continue;
       // The conversation was deleted meanwhile: nothing more is written, said or kept.
       if (!open()) { closed = true; break; }
-      const text = texts.get(file.path) ?? "";
-      const outcome = await returnFile({ send, platform: input.platform, note: (next) => note(file, next), review: (path) => review(file, path, text) }, file, text, state);
+      const outcome = await returnFile({ send, platform: input.platform, note: (next) => note(file, next), review: (path) => review(candidate, path), open }, file, write.content, state);
+      if (!outcome) continue;
       journal.files[file.path] = settled(journal.files[file.path] ?? {}, outcome);
       // A write that went through is their yes: an earlier no to the computer's card is over.
       if (!("rule" in outcome)) { delete journal.denied; delete journal.deniedTold; }
@@ -228,7 +170,7 @@ export async function returnBundle(directory: string, input: LidReturnInput, ans
     }
   } catch (error) {
     if (error instanceof Unreachable && error.code === "access_denied") { journal.denied = input.wakeId; save(); }
-    else if (!(error instanceof Unanswered)) throw error;
+    else throw error;
   } finally {
     if (!closed && open()) tell(journal, bundle.returns, input, where, save);
   }
@@ -256,11 +198,12 @@ type FileRun = {
   platform: string;
   note: (state: FileState) => void;
   /** The rule that holds a write at this path, or null. */
-  review: (path: string) => Promise<HeldBy | null>;
+  open: () => boolean;
+  review: (path: string) => Promise<HeldBy | "timeout" | null>;
 };
 
 /** One file: created at its own path, or beside it when that name is taken. */
-async function returnFile(run: FileRun, file: LidFileReturn, text: string, state: FileState): Promise<{ at: string } | { refused: string } | { rule: HeldBy }> {
+async function returnFile(run: FileRun, file: LidFileReturn, text: string, state: FileState): Promise<{ at: string } | { refused: string } | { rule: HeldBy } | undefined> {
   const refusal = destinationRefusal(file.to, run.platform);
   if (refusal) return { refused: refusal };
   const bytes = Buffer.from(text, file.encoding === "base64" ? "base64" : "utf8");
@@ -272,6 +215,7 @@ async function returnFile(run: FileRun, file: LidFileReturn, text: string, state
   for (;;) {
     // The rules judge the path about to be written, the name beside a taken one too.
     const held = await run.review(candidate);
+    if (held === "timeout" || !run.open()) return;
     if (held) return { rule: held };
     run.note({ intended: candidate, n });
     const result = desktopToolResult(await run.send({ action: "write_file", path: candidate, content: text, encoding: file.encoding ?? "utf8", exclusive: true }));

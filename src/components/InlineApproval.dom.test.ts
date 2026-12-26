@@ -227,3 +227,12 @@ it("drops a line that differs from the command only by its line breaks and space
   show({ ...message, card: { ...message.card!, subtitle: "printf one printf two" } });
   expect(summaryText()).not.toContain("printf");
 });
+
+it.each(INTERFACE_LAYOUT_IDS)("lists every sleep return path before the answer in %s", layout => {
+  interfaceLayoutChoice.set(layout);
+  const message = held(Date.now() + 60000);
+  const returnPaths = Array.from({ length: 20 }, (_, i) => `/work/reports/report-${i}.txt`);
+  Object.assign(message.card!, { tool: "mcp__sagax-desktop__write_file", subtitle: "Return 20 files", toolInput: JSON.stringify({ returnPaths }) });
+  show(message);
+  expect([...host.querySelectorAll("[data-return-paths] li")].map(row => row.textContent)).toEqual(returnPaths);
+});

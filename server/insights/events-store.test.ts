@@ -149,7 +149,7 @@ describe("raw rows are purged after 7 days (P3)", () => {
     expect(readFileSync(eventsFileFor(dir, now), "utf8")).toBe(before);
   });
 
-  it("drops a sealed row 9 days old and keeps a fresh one", async () => {
+  it("drops only the old sealed block beside a torn placeholder or a fresh block", async () => {
     const dir = tempDataDir();
     const previousKey = process.env.SAGAX_MCP_OAUTH_KEY;
     process.env.SAGAX_MCP_OAUTH_KEY = "cd".repeat(32);
@@ -179,6 +179,13 @@ describe("raw rows are purged after 7 days (P3)", () => {
       const seal = (records: typeof oldRows) => sealLogLines(file, records, records.map((item) => JSON.stringify(item)), 8);
       const sealedOld = seal(oldRows);
       const sealedFresh = seal(freshRows);
+      // A torn write left only the first placeholder of a different block.
+      const torn = seal(freshRows)[0]!;
+      expect(torn).not.toBe(sealedOld[0]);
+      writeFileSync(file, [torn, ...sealedOld, ""].join("\n"));
+      expect(await purgeInsightEvents(dir, now)).toBe(3);
+      expect(readFileSync(file, "utf8")).toBe(`${torn}\n`);
+
       expect(sealedOld).toHaveLength(3);
       expect(sealedOld[0]).not.toContain(oldAt);
       expect(sealedOld[2]).toContain(oldAt);

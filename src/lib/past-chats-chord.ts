@@ -21,7 +21,7 @@ type ChordEvent = Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "shiftKey"
 // copy, paste, cut, select all, undo, redo, reload, close, new tab, quit,
 // print, save, open, history, downloads, view source, the developer tools,
 // zoom, the function keys and the editing keys: never taken from the person
-const RESERVED = /^(?![a-z+]*alt\+)(?:ctrl\+)?(?:meta\+)?(?:shift\+)?(?:[0achijopqrstuvwxyz=\-]|arrow[a-z]+|page[a-z]+|backspace|delete|insert|home|end|tab|enter|f\d+)$/;
+const RESERVED = /^(?![a-z+]*alt\+)(?:ctrl\+)?(?:meta\+)?(?:shift\+)?(?:[0achijopqrstuvwxyz=-]|arrow[a-z]+|page[a-z]+|backspace|delete|insert|home|end|tab|enter|f\d+)$/;
 
 /** Whether a chord belongs to text editing or the browser. */
 export const isReservedChord = (chord: string): boolean => RESERVED.test(chord);

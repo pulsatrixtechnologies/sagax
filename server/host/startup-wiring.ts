@@ -1,4 +1,5 @@
 // @ts-nocheck
+import type { WireAccessCard } from "../../shared/wire.ts";
 
 export function buildRoutineNeedsWatch({ RoutineNeedsWatch, routineOnWire, broadcast }: Record<string, any>, liveDeps: Record<string, any>) {
   /** #4098: each routine's need on the live frames as fresh as the chat. */
@@ -110,6 +111,13 @@ export function buildPushHub({
 }
 
 export function buildTellPerson({ createTellPerson, signalLedger, withItemLevel, notifyAccess, notify }: Record<string, any>) {
+  /** #4250: a proactive item for the person, as `notify` (or its access
+   * variant) takes it. */
+  interface ProactiveNotice {
+    notification: Parameters<typeof notify>[0];
+    access?: WireAccessCard;
+    routineRunId?: string;
+  }
   /** #4250: the one way a proactive item reaches notify: told once per key and
    * step, in the person's ledger, with one log line. */
   const tellPerson = createTellPerson<ProactiveNotice>({

@@ -316,7 +316,7 @@ import { DataFailure } from "./data/types.ts";
 import { DATA_DOWNLOADS_DIR } from "./data/engine.ts";
 import { TeamComputers, teamComputerOwner, type TeamComputerRecord } from "./computer/team-computers.ts";
 import { instructionsLead } from "../shared/instructions-lead.ts";
-import { type BotVisibility, type RelayVia, type ResolvedSender, type WireAccessCard } from "../shared/wire.ts";
+import { type BotVisibility, type RelayVia, type ResolvedSender } from "../shared/wire.ts";
 import { backgroundCardHome as backgroundCardHomeOf, backgroundRelayAllowed, earlierThreadCardHome, mcpThreadAnswerer, relayViaOf as backgroundRelayVia } from "./turns/background-relay.ts";
 import { isPersistentQuestionCard, shouldSettleRequestCard, visibleQuestionAnswer } from "../shared/ask-question.ts";
 import { TURN_CUT_BY_RESTART } from "../shared/restart-words.ts";
@@ -9101,13 +9101,6 @@ const signalGate = new PersonSignalGate((person) => {
 /** #4250 (S1): the signal ledger, one store per person on disk of what was
  * noticed and told (server/proactive/signal-ledger.ts). */
 const signalLedger = new SignalLedger({ storage: signalLedgerDirStorage(join(DATA_DIR, "signal-ledger")) });
-/** #4250: a proactive item for the person, as `notify` (or its access
- * variant) takes it. */
-interface ProactiveNotice {
-  notification: Parameters<typeof notify>[0];
-  access?: WireAccessCard;
-  routineRunId?: string;
-}
 const tellPerson = buildTellPerson({ createTellPerson, signalLedger, withItemLevel, notifyAccess, notify });
 /** #4250: the ledger kind of a run's own notice (failed, waiting, skipped). */
 const ROUTINE_RUN_SIGNAL_KIND = "routine-run";

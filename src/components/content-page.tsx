@@ -21,7 +21,7 @@ import { createContext, useContext, useEffect, useRef, useState, type CSSPropert
 import { ArrowLeft, Check, ChevronRight, Menu, MoreHorizontal, Search, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { CIRCLE_BUTTON, CIRCLE_ICON } from "@/lib/circle-button";
 import { cn } from "@/lib/cn";
-import { scrollTabsWithWheel, TAB_ROW, useChosenTabInView } from "@/lib/tab-wheel-scroll";
+import { scrollTabsWithWheel, showFocusedTab, TAB_ROW, useChosenTabInView } from "@/lib/tab-wheel-scroll";
 import { t } from "@/lib/i18n";
 import { AnchoredMenu, useAnchoredDismiss } from "./AnchoredMenu";
 import { useDesktopCapabilities } from "./DesktopCapabilities";
@@ -298,7 +298,7 @@ export function PageSegment<T extends string | number>({ label, value, options, 
     );
   }
   return (
-    <div {...rest} ref={row} role="group" onWheel={compact ? scrollTabsWithWheel : undefined}
+    <div {...rest} ref={row} role="group" onWheel={compact ? scrollTabsWithWheel : undefined} onFocus={compact ? showFocusedTab : undefined}
       className={compact
         ? cn("flex h-6 items-center rounded-full *:shrink-0", TAB_ROW, SEGMENT_TRACK)
         : "flex shrink-0 items-center rounded-lg border border-hairline/50 bg-panel p-0.5"}

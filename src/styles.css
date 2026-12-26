@@ -4395,6 +4395,9 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   12%, 88% { --tab-row-left: 24px; --tab-row-right: 24px; }
   100% { --tab-row-left: 24px; --tab-row-right: 0px; }
 }
+/* A keyboard focus ring sits outside its control, where a row that scrolls
+   cuts it: in a tab row it is drawn inward. */
+.tab-row button:focus-visible:not([data-pointer-focus]) { outline-offset: -2px; --tw-ring-inset: inset; }
 @supports (animation-timeline: scroll(self inline)) {
   .tab-row {
     -webkit-mask-image: linear-gradient(to right, transparent 0, #000 var(--tab-row-left), #000 calc(100% - var(--tab-row-right)), transparent 100%);

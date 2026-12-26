@@ -44,6 +44,14 @@ it("scrolls a compact segment to the chosen tab, clear of the fading edge", () =
   expect(row.scrollLeft).toBe(76);
 });
 
+// Tab moves focus without choosing, and a browser leaves a tab it already shows in part where it is
+it("scrolls a compact segment to the tab the keyboard reaches", () => {
+  act(() => root.render(segment("a")));
+  const row = host.querySelector<HTMLElement>('[role="group"]')!;
+  act(() => row.querySelectorAll("button")[2]!.focus());
+  expect(row.scrollLeft).toBe(124);
+});
+
 it("keeps pill tabs on one line where asked, and wrapping elsewhere", () => {
   act(() => root.render(pills("d", true)));
   const row = host.querySelector<HTMLElement>('[role="tablist"]')!;
@@ -58,4 +66,12 @@ it("asks for one line on the bot profile, and an ellipsis on the email field", (
   const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
   expect(source("./bot-profile/BotProfilePage.tsx-parts/BotProfileTabs.tsx")).toContain("oneLine={!uiCustomize.active}");
   expect(source("./settings/AccountCard.tsx")).toMatch(/type="email"[^>]*text-ellipsis|type="email".*text-ellipsis/);
+});
+
+// each of these undone leaves the row cut or the label broken at phone width
+it("lets the usage tabs shrink inside their card, and keeps each voice test button whole", () => {
+  const source = (path: string) => readFileSync(new URL(path, import.meta.url), "utf8");
+  expect(source("./UsageSection.tsx")).toContain('<div data-usage-segments={active} className="min-w-0 max-w-full">');
+  expect(source("./settings/VoiceProviderSettings.tsx")).toContain('cn(PILL, "shrink-0 gap-1.5 whitespace-nowrap disabled:cursor-not-allowed")');
+  expect(source("./VoiceSettings.tsx")).toContain("`${PILL} shrink-0 gap-1.5 whitespace-nowrap`");
 });

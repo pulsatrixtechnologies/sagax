@@ -2,7 +2,8 @@
 
 The real pages in their galleries, synthetic data, French, long values, before
 (`origin/main`) and after, 390 and 1440 px. Taken by
-`scripts/capture/phone-width-rows.mjs`. Nothing changes at 1440 px.
+`scripts/capture/phone-width-rows.mjs`. At 1440 px nothing moves; only the
+keyboard focus ring of a tab is now drawn inside the tab.
 
 - Settings > Bot, the voice row: the test button keeps to one line:
   `before-voice-light-390.png`, `after-voice-light-390.png`
@@ -34,3 +35,20 @@ The real pages in their galleries, synthetic data, French, long values, before
   `before-profile-dark-390.png`, `after-profile-dark-390.png`
   `before-profile-light-1440.png`, `after-profile-light-1440.png`
   `before-profile-dark-1440.png`, `after-profile-dark-1440.png`
+
+After review: the keyboard focus ring and the chosen voice, French and
+English, light and dark, at 320, 390 and 1440 px. "Before" is the branch
+before this rework; the voice row also shows `origin/main`.
+
+- Bot profile tabs, keyboard focus on the first, a middle and the last tab:
+  `focus-profile-320.png`
+  `focus-profile-390.png`
+  `focus-profile-1440.png`
+- Usage tabs, keyboard focus on the first and the last tab:
+  `focus-usage-320.png`
+  `focus-usage-390.png`
+  `focus-usage-1440.png`
+- Voice row: at 320 px the test button goes under the list, which keeps the name readable:
+  `voice-row-320.png`
+  `voice-row-390.png`
+  `voice-row-1440.png`

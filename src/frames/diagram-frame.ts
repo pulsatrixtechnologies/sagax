@@ -22,6 +22,20 @@ window.Image = function (width?: number, height?: number) {
   return image;
 } as unknown as typeof Image;
 
+/** The SVG with the size of its smallest words on it, in its own units: a phone
+ * never draws them too small to read (#10754). Read here, where it is laid out. */
+function withTextSize(svg: string): string {
+  const page = document.createElement("div");
+  page.innerHTML = svg;
+  document.body.append(page);
+  const sizes = [...page.querySelectorAll("svg *")]
+    .filter((element) => !["style", "title", "desc"].includes(element.localName) && [...element.childNodes].some((node) => node.nodeType === Node.TEXT_NODE && node.textContent!.trim()))
+    .map((element) => Number.parseFloat(getComputedStyle(element).fontSize))
+    .filter((size) => size > 0);
+  page.remove();
+  return sizes.length ? svg.replace("<svg", `<svg data-text-px="${Math.min(...sizes)}"`) : svg;
+}
+
 const draw: DrawDiagram = async (id, code, configJson) => {
   const [{ default: mermaid }] = await Promise.all([
     import("mermaid"),
@@ -29,7 +43,7 @@ const draw: DrawDiagram = async (id, code, configJson) => {
     document.fonts.load('14px "Geist Variable"').catch(() => undefined),
   ]);
   mermaid.initialize(JSON.parse(configJson));
-  return (await mermaid.render(id, code)).svg;
+  return withTextSize((await mermaid.render(id, code)).svg);
 };
 window.drawDiagram = draw;
 window.frameElement?.dispatchEvent(new Event(DIAGRAM_READY_EVENT));

@@ -96,8 +96,8 @@ import { ChartBlock } from "./ChartBlock";
 import { RichTable, tableModelFromDelimited, tableModelFromMarkdown } from "./RichTable";
 import { diagramIsSaveable } from "@/lib/diagram-save";
 import { BlockActions } from "./BlockActions";
-import { useDiagramReveal } from "./diagram-reveal";
-import { downloadBlob, exportableMermaidSource, exportFileName, inlineDiagramMaxHeight, inlineDiagramSize, standaloneSvg, svgSize } from "@/lib/diagram-view";
+import { CANVAS_PADDING_PX, useDiagramReveal } from "./diagram-reveal";
+import { DIAGRAM_PHONE_GANTT_WIDTH, DIAGRAM_PHONE_WIDTH, diagramPans, downloadBlob, exportableMermaidSource, exportFileName, inlineDiagramMaxHeight, inlineDiagramSize, isGantt, standaloneSvg, svgSize, svgTextPx } from "@/lib/diagram-view";
 import { fenceBareSagaxVideos, parseSagaxVideoFence, youtubeVideoId } from "../../shared/video-widget.ts";
 import { SagaxVideoFenceView } from "./video/SagaxVideoFence";
 import { ChatMediaLink } from "./video/ChatMediaLink";
@@ -117,8 +117,10 @@ import { OutsideDrawing } from "./OutsideImage";
 // calls that failed and may have left an orphan element behind
 let mermaidRenderId = 0;
 
-// the text size is part of the key: diagrams follow the app's text scale
-const mermaidKey = (scheme: "dark" | "light", code: string, fontSize: number) => `${scheme}:${fontSize}:${hash(code)}`;
+// the text size is part of the key: diagrams follow the app's text scale. So is
+// the Gantt chart laid out for a phone's column (#10754).
+const mermaidKey = (scheme: "dark" | "light", code: string, fontSize: number, phone: boolean) =>
+  `${scheme}:${fontSize}:${phone && isGantt(code) ? "phone:" : ""}${hash(code)}`;
 
 // A markdown link whose target is a file on this machine: bots hand over
 // bot-created documents as absolute paths or file:// URLs. Web links stay
@@ -316,7 +318,7 @@ function mermaidFontPx(element: HTMLElement | null): number {
 // Every diagram type scales to its container (useMaxWidth); the inline frame
 // then sets the exact size (inlineDiagramSize) so nothing overflows the column.
 const MERMAID_FIT = { useMaxWidth: true } as const;
-function mermaidConfig(scheme: "dark" | "light", fontSize: number) {
+function mermaidConfig(scheme: "dark" | "light", fontSize: number, phone: boolean) {
   return {
     startOnLoad: false,
     securityLevel: "strict" as const,
@@ -324,17 +326,19 @@ function mermaidConfig(scheme: "dark" | "light", fontSize: number) {
     theme: scheme === "light" ? "default" as const : "dark" as const,
     fontFamily: MERMAID_FONT,
     themeVariables: { fontSize: `${fontSize}px` },
-    flowchart: MERMAID_FIT, sequence: MERMAID_FIT, gantt: MERMAID_FIT, class: MERMAID_FIT, state: MERMAID_FIT,
+    flowchart: MERMAID_FIT, sequence: MERMAID_FIT, gantt: phone ? { ...MERMAID_FIT, useWidth: DIAGRAM_PHONE_GANTT_WIDTH } : MERMAID_FIT, class: MERMAID_FIT, state: MERMAID_FIT,
     er: MERMAID_FIT, journey: MERMAID_FIT, pie: MERMAID_FIT, mindmap: MERMAID_FIT, timeline: MERMAID_FIT,
     gitGraph: MERMAID_FIT, quadrantChart: MERMAID_FIT, requirement: MERMAID_FIT, sankey: MERMAID_FIT,
     xyChart: MERMAID_FIT, block: MERMAID_FIT, packet: MERMAID_FIT, architecture: MERMAID_FIT, c4: MERMAID_FIT,
   };
 }
 
-async function renderMermaid(code: string, scheme: "dark" | "light", fontSize: number): Promise<string> {
+async function renderMermaid(code: string, scheme: "dark" | "light", fontSize: number, phone: boolean): Promise<string> {
   mermaidRenderId += 1;
-  return renderDiagram(`omb-mermaid-${mermaidRenderId}`, code, mermaidConfig(scheme, fontSize));
+  return renderDiagram(`omb-mermaid-${mermaidRenderId}`, code, mermaidConfig(scheme, fontSize, phone));
 }
+
+const isPhoneColumn = (width: number) => width > 0 && width < DIAGRAM_PHONE_WIDTH;
 
 const DiagramViewer = lazy(() => import("./DiagramViewer"));
 
@@ -374,17 +378,20 @@ function useDiagramBox(element: HTMLElement | null): { width: number; viewport: 
  * Inline, the diagram fits the column: scaled to its width and under a
  * height cap (inlineDiagramSize), never past its natural size. When fitting
  * makes the labels too small to read, the frame says so and opens the full
- * window viewer (pan, zoom, export) on a click.
+ * window viewer (pan, zoom, export) on a click. In a phone's column the labels
+ * stay 11 px or more: the kinds that cannot close up move sideways in the
+ * frame, and any other drawing with smaller ones offers that viewer under it.
  *
  * @param props - Component props containing the mermaid source.
  * @returns Rendered diagram, or the source with the parse error.
  */
 let drawnFontPx: number | null = null;
+let drawnForPhone = false;
 
 function cachedDiagram(code: string): string | null {
   const root = typeof document === "undefined" ? null : document.documentElement;
   // the size the last diagram on screen was drawn at, else the page's own
-  return mermaidCache.get(mermaidKey(mermaidScheme(root), code, drawnFontPx ?? mermaidFontPx(root))) ?? null;
+  return mermaidCache.get(mermaidKey(mermaidScheme(root), code, drawnFontPx ?? mermaidFontPx(root), drawnForPhone)) ?? null;
 }
 
 export function MermaidDiagram({ code, pending = false, streaming = false }: MermaidDiagramProps) {
@@ -417,7 +424,14 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
   const markup = useMemo(() => (svg ? { __html: svg } : null), [svg]);
   const natural = useMemo(() => (svg ? svgSize(svg) : null), [svg]);
   const box = useDiagramBox(host);
-  const fitted = natural && box && box.width > 0 ? inlineDiagramSize(natural, box.width, inlineDiagramMaxHeight(box.viewport)) : null;
+  const phone = box !== null && isPhoneColumn(box.width);
+  const textPx = phone ? ((svg && svgTextPx(svg)) || mermaidFontPx(frame.current)) : 0;
+  const fitted = natural && box && box.width > 0
+    ? inlineDiagramSize(natural, phone ? box.width - CANVAS_PADDING_PX : box.width, inlineDiagramMaxHeight(box.viewport), phone ? { textPx, pans: diagramPans(code) } : undefined)
+    : null;
+  const pans = phone && fitted !== null && fitted.width > box!.width - CANVAS_PADDING_PX;
+  // a Gantt chart is laid out again when its column becomes a phone's, or stops
+  const phoneGantt = phone && isGantt(code);
   const [error, setError] = useState<string | null>(null);
   const [showSource, setShowSource] = useState(false);
   const [viewer, setViewer] = useState<HTMLElement | null>(null);
@@ -439,22 +453,24 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
   useLayoutEffect(() => {
     if (held) return;
     drawnFontPx = mermaidFontPx(frame.current);
-    const cached = mermaidCache.get(mermaidKey(mermaidScheme(frame.current), code, drawnFontPx));
+    drawnForPhone = isPhoneColumn(frame.current?.clientWidth ?? 0);
+    const cached = mermaidCache.get(mermaidKey(mermaidScheme(frame.current), code, drawnFontPx, drawnForPhone));
     if (!cached) return;
     setDrawn(cached);
     setSvgCode(code);
     setError(null);
-  }, [code, skinEpoch, held]);
+  }, [code, skinEpoch, held, phoneGantt]);
 
   useEffect(() => {
     // while the fence is still written, only the renderer is made ready
     if (held) return warmDiagramRenderer();
     const scheme = mermaidScheme(frame.current);
     const fontSize = mermaidFontPx(frame.current);
-    const key = mermaidKey(scheme, code, fontSize);
+    const forPhone = isPhoneColumn(frame.current?.clientWidth ?? 0);
+    const key = mermaidKey(scheme, code, fontSize, forPhone);
     if (mermaidCache.get(key)) return;
     let alive = true;
-    renderMermaid(code, scheme, fontSize)
+    renderMermaid(code, scheme, fontSize, forPhone)
       .then((out) => {
         if (!alive) return;
         mermaidCache.set(key, out);
@@ -470,7 +486,7 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
     return () => {
       alive = false;
     };
-  }, [code, skinEpoch, held]);
+  }, [code, skinEpoch, held, phoneGantt]);
 
   // The band stands for a diagram that has neither drawn nor failed. Static
   // markup has no effects to draw it, so it keeps showing the source there.
@@ -589,7 +605,9 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
         </div>
       )}
       {markup && (
-        <div ref={canvas} className="min-w-0 overflow-hidden p-3">
+        // wider than a phone's column, it moves sideways in its frame, and the page stays still
+        <div ref={canvas} {...(pans ? { "data-diagram-pan": "", role: "region", tabIndex: 0, "aria-label": t("diagram.title") } : {})}
+          className={pans ? "diagram-pan min-w-0 overflow-x-auto overflow-y-hidden overscroll-x-contain p-3 focus-visible:-outline-offset-2!" : "min-w-0 overflow-hidden p-3"}>
           <div
             data-mermaid-fit={fitted ? (fitted.cramped ? "cramped" : "fit") : "pending"}
             className={fitted
@@ -605,14 +623,28 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
                 className="absolute inset-0 flex items-end justify-end rounded bg-transparent p-1.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
                 aria-label={t("diagram.tooSmall")}
                 title={t("diagram.tooSmall")}
+                // on a phone the button under the drawing is the named one; a tap on the drawing still opens it
+                {...(phone ? { tabIndex: -1, "aria-hidden": true } : {})}
               >
-                <span className="inline-flex items-center gap-1 rounded-md border border-hairline/50 bg-panel/95 px-2 py-1 text-[11px] font-medium text-ink shadow-sm">
-                  <Maximize2 size={12} aria-hidden="true" />
-                  {t("diagram.expand")}
-                </span>
+                {!phone && (
+                  <span className="inline-flex items-center gap-1 rounded-md border border-hairline/50 bg-panel/95 px-2 py-1 text-[11px] font-medium text-ink shadow-sm">
+                    <Maximize2 size={12} aria-hidden="true" />
+                    {t("diagram.expand")}
+                  </span>
+                )}
               </button>
             )}
           </div>
+        </div>
+      )}
+      {/* under the drawing on a phone, never over its shapes (#10754) */}
+      {markup && phone && fitted?.cramped && (
+        <div data-diagram-expand-under="" className="flex justify-end px-3 pb-2">
+          <button type="button" onClick={openViewer} aria-label={t("diagram.tooSmall")} title={t("diagram.tooSmall")}
+            className="inline-flex min-h-6 items-center gap-1 rounded-md border border-hairline/50 bg-panel px-2 py-1 text-[11px] font-medium text-ink shadow-sm touch:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60">
+            <Maximize2 size={12} aria-hidden="true" />
+            {t("diagram.expand")}
+          </button>
         </div>
       )}
       {outside && !full && (
@@ -632,7 +664,7 @@ export function MermaidDiagram({ code, pending = false, streaming = false }: Mer
             code={code}
             title={t("diagram.title")}
             background={exportBackground()}
-            renderForExport={async () => quietSvg(await renderMermaid(exportableMermaidSource(code), scheme, mermaidFontPx(frame.current))).svg}
+            renderForExport={async () => quietSvg(await renderMermaid(exportableMermaidSource(code), scheme, mermaidFontPx(frame.current), phone)).svg}
             onClose={() => setViewer(null)}
             returnFocus={viewer}
           />

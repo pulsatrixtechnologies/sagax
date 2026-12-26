@@ -2876,6 +2876,16 @@
 .chat-md > [role="heading"]:first-child {
   margin-top: 0;
 }
+/* A diagram wider than a phone's column (#10754): a shade at the edge where it
+   goes on, gone once that end is reached. Drawn by the scroll itself. */
+.diagram-pan {
+  --pan-shade: color-mix(in srgb, var(--color-ink) 16%, transparent);
+  background:
+    linear-gradient(to right, var(--color-inset) 40%, transparent) left / 28px 100% no-repeat local,
+    linear-gradient(to left, var(--color-inset) 40%, transparent) right / 28px 100% no-repeat local,
+    linear-gradient(to right, var(--pan-shade), transparent) left / 12px 100% no-repeat scroll,
+    linear-gradient(to left, var(--pan-shade), transparent) right / 12px 100% no-repeat scroll;
+}
 .chat-md .chat-heading-anchor {
   opacity: 0;
   transition: opacity var(--transition-duration-micro) var(--ease-standard);

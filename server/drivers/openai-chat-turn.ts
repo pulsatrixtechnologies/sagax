@@ -224,7 +224,7 @@ async function mountOpenAIChatTurnTools(ctx: OpenAIChatTurnCtx): Promise<{
   const tight = tightChatWindow(turn.threadId, window);
   if (compact && original && tight) compact = chatTurnCore(original);
   const settingsProfile = settingsSandbox(turn);
-  let toolsFp = chatToolsFingerprint(mountIntegrations, {
+  const fingerprint = () => chatToolsFingerprint(mountIntegrations, {
     settingsProfile,
     computerUse: Boolean(options.computerUse),
     toolScope: turn.toolScope,
@@ -233,9 +233,11 @@ async function mountOpenAIChatTurnTools(ctx: OpenAIChatTurnCtx): Promise<{
     schemaProfile: schemaProfile?.id,
     ...(compact ? { compact } : {}),
   });
+  let toolsFp = fingerprint();
   let tools: ChatToolSession;
   let toolsReused = false;
   const resultFolder = turn.cwd ?? turn.toolResultFolder;
+  const mount = () => mountChatTools(mountIntegrations, abort.signal, options.computerUse, scope, turn.mcpCallTimeoutMs, toolLimit, resultFolder, safeText, schemaProfile, compact, settingsProfile);
   const cached = mountIntegrations ? warmToolSessions.get(turn.threadId, toolsFp, warmResourcePerson(turn)) : undefined;
   if (cached) {
     tools = cached;
@@ -246,7 +248,7 @@ async function mountOpenAIChatTurnTools(ctx: OpenAIChatTurnCtx): Promise<{
     warmToolSessions.claim(turn.threadId);
     turnTrace(turn.threadId, "tools-reused");
   } else {
-    tools = await mountChatTools(mountIntegrations, abort.signal, options.computerUse, scope, turn.mcpCallTimeoutMs, toolLimit, resultFolder, safeText, schemaProfile, compact, settingsProfile);
+    tools = await mount();
     if (mountIntegrations) {
       warmToolSessions.set(turn.threadId, toolsFp, tools, { person: warmResourcePerson(turn), active: true });
       toolsReused = true; // The cache owns cleanup for new mounts too.
@@ -273,16 +275,8 @@ async function mountOpenAIChatTurnTools(ctx: OpenAIChatTurnCtx): Promise<{
     if (toolsReused) await warmToolSessions.release(turn.threadId);
     else await tools.close();
     compact = fallback;
-    toolsFp = chatToolsFingerprint(mountIntegrations, {
-      settingsProfile,
-      computerUse: Boolean(options.computerUse),
-      toolScope: turn.toolScope,
-      toolLimit,
-      callTimeoutMs: turn.mcpCallTimeoutMs,
-      schemaProfile: schemaProfile?.id,
-      compact,
-    });
-    tools = await mountChatTools(mountIntegrations, abort.signal, options.computerUse, scope, turn.mcpCallTimeoutMs, toolLimit, resultFolder, safeText, schemaProfile, compact, settingsProfile);
+    toolsFp = fingerprint();
+    tools = await mount();
     toolsReused = false;
     if (mountIntegrations) {
       warmToolSessions.set(turn.threadId, toolsFp, tools, { person: warmResourcePerson(turn), active: true });

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// #9901: the Grok Bot layout's small window adjustments, and the other
+// #9901: the grok layout's small window adjustments, and the other
 // layouts left as they were: a conversation row is its name and date, calls
 // repeated back to back read once with a count, a room's bot mascot stands
 // beside its bubble, and the sidebar footer has no trophy.
@@ -78,7 +78,7 @@ describe("a conversation row", () => {
   const row = (quiet = false, candidate = bot()) =>
     markup(createElement(BotListItem, { bot: candidate, density: "comfortable", quiet, onMenu: vi.fn() }));
 
-  it("is the name and the date in the Grok Bot layout", () => {
+  it("is the name and the date in the grok layout", () => {
     wear("grok");
     const html = row();
     expect(html).toContain("Atlas");
@@ -110,7 +110,7 @@ describe("repeated calls of the live tool card", () => {
     renderStep: (message: Message) => createElement("span", { "data-step": message.id }, "one call"),
   })));
 
-  it("read once with a count in the Grok Bot layout", () => {
+  it("read once with a count in the grok layout", () => {
     wear("grok");
     card();
     expect(host.textContent).toContain("×3");
@@ -136,7 +136,7 @@ describe("a room's bot message", () => {
     showToolCalls: true, memberOf: () => nova, state: { bots: [nova], routines: [], config: {} } as never, dispatch: () => {},
   } as unknown as Parameters<typeof RoomMessageItem>[0]))));
 
-  it("has the mascot beside the bubble, under its name, in the Grok Bot layout", () => {
+  it("has the mascot beside the bubble, under its name, in the grok layout", () => {
     wear("grok");
     render();
     expect(host.querySelector('[data-room-speaker="beside"]')).not.toBeNull();
@@ -165,7 +165,7 @@ describe("the sidebar footer", () => {
     return markup(createElement(SidebarProfileMenu, { avatarOnly: true, withName: true }));
   };
 
-  it("keeps the title and the points without a trophy in the Grok Bot layout", () => {
+  it("keeps the title and the points without a trophy in the grok layout", () => {
     wear("grok");
     const html = footer();
     expect(html).toContain(">Commander<");

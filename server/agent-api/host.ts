@@ -42,7 +42,7 @@ import { reportBackgroundError } from "../background-error.ts";
 import { requestPeerApproval } from "../peers/peer-approval.ts";
 import { routineNotice } from "../request-speaker.ts";
 import { serverApprovalWords } from "../approvals/approval-words.ts";
-import { sharedBotSpeech } from "../voice/shared-bot-speech.ts";
+import { callerBotSpeech } from "../voice/shared-bot-speech.ts";
 import { workspaceDir } from "../workspace/workspace.ts";
 import type { AdminPerson } from "../org/org-admin-routes.ts";
 import type { AgentCaller, AgentWorkspace, CreateAgentInput, FileInput, Refusal as AgentRefusal, SendReceipt } from "../agent-api.ts";
@@ -445,8 +445,7 @@ export function createAgentApiHost(deps: AgentApiHostDeps) {
         // page persona, and its speech with the caller's own voice preference
         persona: botPersona(bot),
         ...(caller.kind === "person" ? {
-          speech: await sharedBotSpeech(deps.voiceModeDeps.preference?.({ principalId: caller.id.trim().toLowerCase() }), { id: bot.id, voiceLanguage: bot.voiceLanguage, voiceSpeed: bot.voiceSpeed, persona: bot.soul },
-            () => deps.voiceModeRoutes.autoSpeakingProvider(deps.voiceSpeakerOf(caller.id.trim().toLowerCase()))),
+          speech: await callerBotSpeech(deps, caller.id.trim().toLowerCase(), bot),
           // #4879: which of the person's paths to this bot is live now
           live_via: botLiveVia(bot, caller.id),
         } : {}),

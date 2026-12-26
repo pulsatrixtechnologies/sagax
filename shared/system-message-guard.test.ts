@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { digestPromptLine } from "../server/digest.ts";
 import { isPureLeakedSystemHarnessMessage, stripLeakedSystemHarnessMessages } from "./system-message-guard.ts";
 
 describe("system-message-guard", () => {
@@ -77,5 +78,75 @@ That is all it said.`;
     const onlyFence = "```\nThe following is a <SYSTEM_MESSAGE> task finished\n```";
     expect(stripLeakedSystemHarnessMessages(onlyFence)).toBe(onlyFence);
     expect(isPureLeakedSystemHarnessMessage(onlyFence)).toBe(false);
+  });
+});
+
+const F = "```";
+const LEAK = "<SYSTEM_MESSAGE>internal</SYSTEM_MESSAGE>";
+
+describe("the record of an earlier turn (digestPromptLine), echoed", () => {
+  const record = digestPromptLine({
+    turnId: "t", botId: "b", threadId: "th", at: 0, durationMs: 1, toolCalls: 3,
+    tools: [{ name: "Bash", count: 3, failed: 0 }], files: { changed: ["retry.ts"], added: [], deleted: [] },
+    memory: [], reply: "See [1] <b>now</b>.", hookCoverage: "full",
+  }, "Scout [ops]");
+
+  it("removes the line from a reply", () => {
+    expect(stripLeakedSystemHarnessMessages(`Fini.\n\n${record}\nAutre chose ?`)).toBe("Fini.\n\nAutre chose ?");
+    expect(isPureLeakedSystemHarnessMessage(`Fini.\n${record}`)).toBe(false);
+  });
+
+  it("hides a reply made only of such lines", () => {
+    for (const text of [record, `${record}\n\n${record}\n`]) {
+      expect(stripLeakedSystemHarnessMessages(text)).toBe("");
+      expect(isPureLeakedSystemHarnessMessage(text)).toBe(true);
+    }
+  });
+
+  it("never shows it while it is being written", () => {
+    const start = record.indexOf(":") + 1;
+    for (let length = start; length <= record.length; length++) {
+      expect(stripLeakedSystemHarnessMessages(`Fini.\n${record.slice(0, length)}`)).toBe("Fini.");
+    }
+  });
+
+  it("keeps it inside a code block, and a sentence that only mentions it", () => {
+    for (const text of [`${F}\n${record}\n${F}`, `J'ai vu ${record} dans le contexte.`, "[What Scout did in an earlier turn: Bash ×3] est une note interne."]) {
+      expect(stripLeakedSystemHarnessMessages(text)).toBe(text);
+      expect(isPureLeakedSystemHarnessMessage(text)).toBe(false);
+    }
+  });
+});
+
+describe("code blocks around a leak", () => {
+  it.each([
+    ["a system message holding a code block", `<SYSTEM_MESSAGE>\ndone\n${F}\nlog\n${F}\ninternal\n</SYSTEM_MESSAGE>\nVoici.`, "Voici."],
+    ["the same, never closed", `The following is a <SYSTEM_MESSAGE> done\n<SYSTEM_MESSAGE>\n${F}\nlog\n${F}\ninternal`, ""],
+    ["a system message closed inside its own code block", `<SYSTEM_MESSAGE>\n${F}\nlog </SYSTEM_MESSAGE>\n${F}\nVoici.\n${LEAK}`, "Voici."],
+    ["the other delimiter inside a block, then a leak", `${F}\n~~~\n${F}\nok\n${LEAK}`, `${F}\n~~~\n${F}\nok`],
+    ["a longer fence holding a shorter one, then a leak", `${F}\`md\n${F}\ncode\n${F}\`\nok\n${LEAK}`, `${F}\`md\n${F}\ncode\n${F}\`\nok`],
+    ["a fence line with a language, which closes nothing", `${F}\na\n${F}js\nb\n${F}\nok\n${LEAK}`, `${F}\na\n${F}js\nb\n${F}\nok`],
+    ["a code block never closed", `${F}\ncode\n${LEAK}`, `${F}\ncode`],
+    ["a code block closed by a shorter fence only", `${F}\`\ncode\n${F}\n${LEAK}`, `${F}\`\ncode\n${F}`],
+    ["a leak that leaves the list item its code block is in", `- a\n  ${F}\n${LEAK}\n  ${F}`, `- a\n  ${F}\n\n  ${F}`],
+    ["a leak that leaves the quote its code block is in", `> ${F}\n${LEAK}\n> ${F}`, `> ${F}\n\n> ${F}`],
+    ["a fence that opens nothing in a paragraph", `a\n    ~~~\n    ${LEAK}\n    ~~~`, "a\n    ~~~\n    \n    ~~~"],
+    ["a fence that opens nothing in raw HTML", `<div>\n${F}\n\n${LEAK}\n${F}`, `<div>\n${F}\n\n\n${F}`],
+    ["a leak in a quote", `> cité\n> ${LEAK}\n\nok`, "> cité\n> \n\nok"],
+    ["a leak in a list item", `- un\n- ${LEAK}\n- deux`, "- un\n- \n- deux"],
+    ["a leak that names its tag twice", `The following is a <SYSTEM_MESSAGE> x</SYSTEM_MESSAGE> y\n${LEAK}\nok`, "ok"],
+  ])("strips %s", (_name, text, shown) => {
+    expect(stripLeakedSystemHarnessMessages(text)).toBe(shown);
+  });
+
+  it.each([
+    ["in a list item", `1. Vois :\n\n   ${F}\n   ${LEAK}\n   ${F}`],
+    ["right after a list marker", `- ${F}\n  ${LEAK}\n\n  fin\n  ${F}`],
+    ["in a quote", `> ${F}\n> ${LEAK}\n>\n> ${F}`],
+    ["in a longer fence that holds a shorter one", `${F}\`md\n${F}\n${LEAK}\n${F}\n${F}\``],
+    ["in a tilde fence", `~~~ log\n${LEAK}\n~~~~`],
+  ])("keeps a message quoted in a code block %s, and what follows", (_name, block) => {
+    expect(stripLeakedSystemHarnessMessages(`${block}\n\nC'est tout.`)).toBe(`${block}\n\nC'est tout.`);
+    expect(isPureLeakedSystemHarnessMessage(block)).toBe(false);
   });
 });

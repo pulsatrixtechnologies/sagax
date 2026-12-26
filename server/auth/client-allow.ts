@@ -235,6 +235,10 @@ export const CLIENT_ALLOW: ReadonlyArray<ClientRoute> = [
   // The person's own OpenAPI document (server/routes/openapi-connector.ts).
   // Their bots only. No admin right. Header values are never answered.
   { methods: ["GET", "PUT", "DELETE"], path: /^\/api\/me\/openapi$/ },
+  // The person's own iCloud calendar (server/routes/icloud-calendar.ts). No
+  // admin right. The password is never answered.
+  { methods: ["GET", "DELETE"], path: /^\/api\/me\/icloud-calendar$/ },
+  { methods: ["PUT"], path: /^\/api\/me\/icloud-calendar\/credentials$/ },
   // The person's YAML workflows (server/routes/workflows.ts). No admin right.
   // Steps do not start a model turn. An approval waits for their answer.
   { methods: ["GET", "PUT"], path: /^\/api\/me\/workflows$/ },

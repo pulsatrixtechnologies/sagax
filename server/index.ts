@@ -379,6 +379,8 @@ import { BotTailscaleService } from "./bots/bot-tailscale.ts";
 import { applySignedBrowserHeaders } from "./auth/web-bot-auth-apply.ts";
 import { browserOwner, signBrowserVisit, signatureStillCovers, visitTarget, WebBotAuthStore, webBotAuthScope } from "./auth/web-bot-auth.ts";
 import { createOpenApiRoutes } from "./routes/openapi-connector.ts";
+import { createIcloudCalendarRoutes } from "./routes/icloud-calendar.ts";
+import { checkIcloudAccount, IcloudCalendars } from "./calendar/icloud-connection.ts";
 import { createOpenApiInternalRoutes } from "./routes/openapi-internal.ts";
 import { personalIntegrationDeps } from "./index-leaves/personalIntegrationDeps.ts";
 import { OpenApiStore, openApiScope } from "./mcp/openapi-connector.ts";
@@ -891,7 +893,7 @@ import { assertModelVariantSupported, memberTurnSelection } from "./turns/member
 import { WebhookManager } from "./triggers/webhooks.ts";
 import { EXEC_USE_BOT_COMPUTER, ownPlaceRefusal, webhookExecTargetAdminOnly, workplaceIsBotComputer } from "./exec-target.ts";
 import { GraphSubscriptions, graphConnectorOptions, type GraphTokenSource } from "./graph-subscriptions.ts";
-import { TriggerPollers } from "./triggers/trigger-pollers.ts";
+import { guardedHttp, TriggerPollers } from "./triggers/trigger-pollers.ts";
 import { TriggerPollerCredentials } from "./triggers/trigger-poller-credentials.ts";
 import { openTriggerSeenStore } from "./triggers/trigger-seen-store.ts";
 import type { WebhookTrigger } from "../shared/webhooks.ts";
@@ -27150,6 +27152,15 @@ ROUTES.push(createBotTailscaleRoutes({
 ROUTES.push(createOpenApiRoutes({
   store: openApiStore,
   scope: (auth) => openApiScope(IDENTITY.kind === "perspicax", sessionPrincipal(auth))
+}));
+// The person's own iCloud calendar (#9803): theirs to connect and revoke.
+ROUTES.push(createIcloudCalendarRoutes({
+  calendars: new IcloudCalendars({
+    connections: personConnections,
+    check: (account) => checkIcloudAccount(account, guardedHttp(false)),
+    active: (principalId) => principals.byId(principalId)?.erasedAt === undefined,
+  }),
+  person: cloudAgentPrincipal,
 }));
 ROUTES.push(createWorkflowRoutes({
   store: workflowStore,

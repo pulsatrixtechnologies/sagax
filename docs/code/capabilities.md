@@ -818,6 +818,16 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   person, `ownsState` routes `/api/mcp-oauth/callback` to it). No answer
   carries a token. An app that registers no client but reads client identities
   gets this server's public one (`server/mcp/mcp-client-identity.ts`, #9766).
+- iCloud calendar (#9803, `server/calendar/icloud-connection.ts`): one more
+  entry of that same file, an Apple Account and an app-specific password.
+  `PUT /api/me/icloud-calendar/credentials` asks `caldav.icloud.com` who the
+  account is, then saves it; a refusal keeps the connection there was. `GET`
+  and `DELETE /api/me/icloud-calendar` read its state and revoke it, for the
+  request's own person only, on a solo server too, with no admin. A revoke
+  (or an account deletion) during the check wins over it. The password is in
+  no answer, and the credentials route is off for bots' tools. Nothing reads
+  the calendar yet. Tests: `server/calendar/icloud-connection.test.ts`,
+  `server/routes/icloud-calendar.test.ts`.
 - A personal server mounts for the turn's person only (`mountPersonalMcp`:
   the speaker, the owner for a routine; the workplace decision's person),
   never under a name already taken, never while it needs a sign-in, a token
@@ -1374,7 +1384,8 @@ list says, and is never switched on again under that name. It is not silent:
 ## Connectors
 
 Any bot, on any engine, calls any connector of the person it serves
-(#3286, design `docs/design/connectors-across-engines.md`). Sagax builds no
+(#3286, design `docs/design/connectors-across-engines.md`). Apart from a
+person's iCloud calendar account (#9803, above), Sagax builds no
 GitHub, Outlook, Teams, calendar or SharePoint integration of its own (no
 Graph client, no Teams bot registration, no mailbox), and stores no
 provider token: each provider's CLI keeps its own sign-in.

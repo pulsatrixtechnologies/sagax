@@ -64,11 +64,13 @@ export function ownerScopedRoute(route: string): boolean {
 
 // Routes whose handler binds every operation to the signed-in person and
 // never takes another person's id (server/auth/client-allow.ts lets a member
-// reach them): their provider keys and model servers, their approval rules,
+// reach them): their provider keys and model servers, their iCloud calendar, their approval rules,
 // their custom review rules, their sidebar teams, their routines' "always"
 // answers, the records of their own Memory.
 const PERSONAL: readonly RegExp[] = [
   /^me\/(?:providers|voice-keys|pi-model-servers|engines|perspicax\/products|records|memory-records)(?:\/|\(|$)/,
+  // the state and the revoke; its credentials route stays off for tools
+  /^me\/icloud-calendar$/,
   new RegExp(`^approval-rules\\/${ID}$`),
   new RegExp(`^custom-rules(?:\\/${ID})?$`),
   /^sidebar-sections$/,

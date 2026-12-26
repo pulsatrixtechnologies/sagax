@@ -7,7 +7,7 @@
 // bot's page and a routine's page.
 import { useRef, type ReactNode } from "react";
 import { cn } from "@/lib/cn";
-import { scrollTabsWithWheel, TAB_ROW, useChosenTabInView } from "@/lib/tab-wheel-scroll";
+import { TAB_ROW, useTabRow } from "@/lib/tab-wheel-scroll";
 import { TabIndicator, TabIndicatorGroup } from "@/components/TabIndicator";
 
 export function PillTabs<T extends string>({ tabs, tab, onTab, ariaLabel, idPrefix, label, after, tabAttributes, tabClassName, wrapTab, className, variant = "pill", oneLine = false, ...rest }: {
@@ -32,12 +32,12 @@ export function PillTabs<T extends string>({ tabs, tab, onTab, ariaLabel, idPref
   oneLine?: boolean;
 } & Record<`data-${string}`, string>) {
   const row = useRef<HTMLDivElement>(null);
-  useChosenTabInView(row, tab);
+  useTabRow(row, tab, oneLine);
   return (
     <div
       ref={row}
       role="tablist"
-      onWheel={oneLine ? scrollTabsWithWheel : undefined}
+      data-native-scrollbar={oneLine ? "" : undefined}
       {...rest}
       aria-label={ariaLabel}
       onKeyDown={(event) => {

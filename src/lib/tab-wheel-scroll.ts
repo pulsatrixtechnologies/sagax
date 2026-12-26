@@ -1,14 +1,17 @@
-import { useLayoutEffect, type FocusEvent, type RefObject, type WheelEvent } from "react";
+import { useLayoutEffect, type FocusEvent, type RefObject, type WheelEvent as ReactWheelEvent } from "react";
 
 /** A plain mouse wheel only scrolls vertically. Over a horizontal tab row
  * that is too narrow for its tabs, this turns that vertical wheel into a
  * sideways scroll of the row, so every tab is reachable without a trackpad
  * or the Shift key. It acts only when the row overflows and the gesture is
  * mostly vertical; a sideways gesture the browser already handles, and a row
- * that fits, are left alone. No preventDefault: React's wheel listeners are
- * passive, and nothing behind the row scrolls. */
-export function scrollTabsWithWheel(event: WheelEvent<HTMLElement>): void {
-  const row = event.currentTarget;
+ * that fits, are left alone. */
+export function scrollTabsWithWheel(event: ReactWheelEvent<HTMLElement>): void {
+  moveTabs(event.currentTarget, event);
+}
+
+function moveTabs(row: HTMLElement, event: Pick<WheelEvent, "deltaX" | "deltaY" | "ctrlKey">) {
+  if (event.ctrlKey) return;
   if (Math.abs(event.deltaY) <= Math.abs(event.deltaX) || row.scrollWidth <= row.clientWidth) return;
   row.scrollLeft += event.deltaY;
 }
@@ -27,7 +30,21 @@ function bringTabInView(box: HTMLElement, tab: Element) {
   else if (at.right > frame.right - TAB_FADE) box.scrollLeft += at.right - frame.right + TAB_FADE;
 }
 
-export function useChosenTabInView(row: RefObject<HTMLElement | null>, chosen: string | number) {
+export function useTabRow(row: RefObject<HTMLElement | null>, chosen: string | number, scrollable: boolean) {
+  // React's passive wheel handler cannot cancel the page scroll. Let the
+  // page take over at either end, when the row no longer moves.
+  useLayoutEffect(() => {
+    const box = row.current;
+    if (!box || !scrollable) return;
+    const onWheel = (event: WheelEvent) => {
+      const before = box.scrollLeft;
+      moveTabs(box, event);
+      if (box.scrollLeft !== before) event.preventDefault();
+    };
+    box.addEventListener("wheel", onWheel, { passive: false });
+    return () => box.removeEventListener("wheel", onWheel);
+  }, [row, scrollable]);
+
   useLayoutEffect(() => {
     const box = row.current;
     const tab = box?.querySelector('[aria-selected="true"], [aria-pressed="true"]');

@@ -115,7 +115,7 @@ export function useVoicePicker(botId?: string) {
 }
 
 /** The chosen voice keeps at least this much of its row (#10221). */
-export const VOICE_NAME = "inline-flex min-w-[7.5rem] flex-[1_1_7.5rem] justify-end";
+export const VOICE_NAME = "inline-flex min-w-0 flex-[1_1_13rem] justify-end";
 
 /** The voice and its test button, which goes under it when the two no longer fit. */
 export function VoiceAndTest({ children }: { children: ReactNode }) {

@@ -4395,6 +4395,10 @@ button[aria-haspopup="menu"]:has(> [data-sidebar-account-pill]):focus-visible {
   12%, 88% { --tab-row-left: 24px; --tab-row-right: 24px; }
   100% { --tab-row-left: 24px; --tab-row-right: 0px; }
 }
+/* Keep all four short Usage labels visible in a narrow card. */
+@container (width < 320px) {
+  [data-usage-segments] .tab-row button { padding-inline: 0.3125rem; }
+}
 /* A keyboard focus ring sits outside its control, where a row that scrolls
    cuts it: in a tab row it is drawn inward. */
 .tab-row button:focus-visible:not([data-pointer-focus]) { outline-offset: -2px; --tw-ring-inset: inset; }

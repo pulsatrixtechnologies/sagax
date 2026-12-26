@@ -19,6 +19,9 @@ export class LidHandoffs {
   /** The returns in flight, by bundle, and the connection that
    * arrived meanwhile: it takes over when the one in flight ends. */
   private readonly running = new Set<string>();
+  /** Rule cards wait independently. Only one request at a time reaches
+   * a computer, including the wait for its own approval card. */
+  private readonly sending = new Map<string, Promise<void>>();
   private readonly waiting = new Map<string, LidDelivery>();
   /** The contexts of a return's own requests: never captured as new work. */
   private readonly returning = new WeakSet<object>();
@@ -99,9 +102,20 @@ export class LidHandoffs {
     this.running.add(key);
     const send: LidDelivery["send"] = (operation, context) => {
       this.returning.add(context);
-      const latest = this.waiting.get(key);
-      const connection = latest?.wakeId === input.wakeId ? latest : input;
-      return connection.send(operation, context);
+      const computer = JSON.stringify([input.person, input.computerId]);
+      const previous = this.sending.get(computer) ?? Promise.resolve();
+      const request = previous.then(() => {
+        const latest = this.waiting.get(key);
+        const connection = latest?.wakeId === input.wakeId ? latest : input;
+        return connection.send(operation, context);
+      });
+      // Pass the original rejection to the bundle. Either outcome frees the next request.
+      const release = () => {
+        if (this.sending.get(computer) === tail) this.sending.delete(computer);
+      };
+      const tail = request.then(release, release);
+      this.sending.set(computer, tail);
+      return request;
     };
     void returnBundle(key, { ...input, send, host: this.host }, answers)
       .catch(() => { /* the next connection tries again */ })

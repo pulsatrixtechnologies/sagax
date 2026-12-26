@@ -120,7 +120,7 @@ const appTag = (session: string) => createHash("sha256").update(`sagax-desktop-a
 export type DesktopChatUpdates = { chunk(value: unknown): Promise<boolean> };
 type JobUpdates = ((message: string) => void) | DesktopChatUpdates;
 type Job = { id: string; operation: DesktopBridgeOperation; active: () => boolean; sent: boolean; resolve: (result: unknown) => void; reject: (error: Error) => void; cancel: () => void; progress?: (message: string) => void; progressCount: number; chat?: DesktopChatUpdates; context?: DeviceAskContext };
-type Bridge = { registration: DesktopBridgeRegistration; session: string; person: string; secret: string; seen: number; connectedAt: number; jobs: Map<string, Job>; wake?: () => void; polls: number; system?: DesktopSystemInfo };
+type Bridge = { registration: DesktopBridgeRegistration; session: string; person: string; secret: string; seen: number; connectedAt: number; jobs: Map<string, Job>; onSpace?: () => void; wake?: () => void; polls: number; system?: DesktopSystemInfo };
 
 const failure = (message: string, status = 409, code?: string) => Object.assign(new Error(message), { status, ...(code ? { code } : {}) });
 const normalize = (value: string | null | undefined) => value?.trim().toLowerCase() || null;
@@ -412,7 +412,13 @@ export class DesktopBridges {
       wakeId: this.handoffs.wakeId(person, computerId, this.now(), ONLINE_MS),
       person, computerId, computer: this.nameOf(bridge), platform: bridge.registration.platform,
       access: () => this.accessOf(person, bridge.registration.name),
-      send: (operation, context) => this.request(person, operation, () => true, undefined, bridge.registration.id, context),
+      send: async (operation, context) => {
+        // Returns are serialized per computer. Ordinary jobs can still occupy every slot.
+        while (bridge.jobs.size >= MAX_QUEUED) {
+          await new Promise<void>(resolve => { bridge.onSpace = resolve; });
+        }
+        return this.request(person, operation, () => true, undefined, bridge.registration.id, context);
+      },
     });
   }
 
@@ -918,6 +924,8 @@ export class DesktopBridges {
   private finish(entry: Bridge, job: Job, error: Error | null, result?: unknown) {
     job.cancel();
     if (!entry.jobs.delete(job.id)) return;
+    entry.onSpace?.();
+    delete entry.onSpace;
     if (error) job.reject(error); else job.resolve(result);
   }
 }

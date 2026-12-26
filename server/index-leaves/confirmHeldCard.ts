@@ -3,7 +3,7 @@
 import { alwaysAllowHolds } from "../approvals/always-allow-holds.ts";
 import { randomUUID } from "node:crypto";
 import { destructiveKindOf, wholeCallDigest } from "../approvals/owner-approval.ts";
-import { openSafetyHold, safetyHoldOpen } from "../safety/safety-review.ts";
+import { openSafetyHold } from "../safety/safety-review.ts";
 import { HELD_NOTE } from "../approvals/auto-approve.ts";
 import { argumentRecordTexts } from "../../shared/card-record-texts.ts";
 export type Host = Record<string, any>;
@@ -11,7 +11,7 @@ export type Host = Record<string, any>;
 export function createConfirmHeldCard(getHost: () => Host): any {
 async function confirmHeldCard(request: { threadId?: string; botId?: string; tool?: string; summary: string; allowKey?: string; fingerprint?: string; toolInput?: string; ruleDescription?: string; toolHints?: { product: string; productId: string };
   /** How long the card waits, when not the safety review's own time; all that is asked, for a rule that keeps it exactly; the card's plain words. */
-  waitMs?: number; proposed?: unknown; /** what is asked is not known whole: no rule can be kept for it, and none answers it */ once?: boolean; lidReturn?: true; plain?: NonNullable<Message["card"]>["plain"] }) {
+  waitMs?: number; proposed?: unknown; /** what is asked is not known whole: no rule can be kept for it, and none answers it */ once?: boolean; plain?: NonNullable<Message["card"]>["plain"] }) {
   const host = getHost();
   const { DATA_DIR, appendDecision, deliverableNotification } = host;
 
@@ -35,16 +35,6 @@ async function confirmHeldCard(request: { threadId?: string; botId?: string; too
   }
   // QA 0.8.67 G5: the hold belongs to this conversation's turn; when the
   // turn ends (turn.completed) it is retired and the card marked expired.
-  // A restart loses the in-memory hold but keeps the conversation. Only
-  // retire sleep returns here. Other native approvals can use the same tool.
-  if (request.lidReturn) {
-    for (const { id, card } of host.store.messagesFor(threadId)) {
-      if (!card?.lidReturn || card.answered || card.dismissed || !card.requestId || safetyHoldOpen(card.requestId)) continue;
-      host.store.patchMessage(threadId, id, {
-        card: { ...card, answered: "unavailable", dismissed: true, expired: true, options: [] }
-      });
-    }
-  }
   const held = openSafetyHold(request.waitMs, { threadId, ...(bot?.id ? { botId: bot.id } : {}) });
   // never reached at Full (safety-review.ts reads the turn's level);
   // full-access: safety-confirm
@@ -56,7 +46,6 @@ async function confirmHeldCard(request: { threadId?: string; botId?: string; too
       subtitle: summary || "This action needs approval",
       options: ["Allow", "Deny"],
       requestId: held.requestId,
-      ...(request.lidReturn ? { lidReturn: true } : {}),
       ...(request.tool ? { tool: request.tool } : {}),
       ...(request.toolInput ? { toolInput: request.toolInput } : {}),
       // M-20261210-001: an argument that is the id of a record the turn's person read here

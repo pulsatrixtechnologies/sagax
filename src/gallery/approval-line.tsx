@@ -55,17 +55,7 @@ const paragraphs = Array.from({ length: 14 }, (_, index) => (fr
 const record = "[#48151](sagax://record/nimbus_desk/ticket/48151)";
 // a made-up token, spelled in two halves so no scanner reads one in this file
 const fakeToken = `ghp_${"A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"}`;
-const files = Array.from({ length: 20 }, (_, i) => `/work/reports/${i === 9 ? "annual-financial-statements-and-review-notes-" : "report-"}${i + 1}.md`);
-const grouped = params.has("grouped");
 const CASES: Record<string, Record<string, unknown>> = {
-  sleep: {
-    tool: "mcp__sagax-desktop__write_file",
-    subtitle: grouped
-      ? fr ? "Remettre 20 fichiers sur Maple après sa mise en veille. Ta règle « Rapports » demande d'abord." : 'Return 20 files to Maple after sleep. Your rule "Reports" asks first.'
-      : fr ? "Écrire /work/reports/report-1.md sur Maple, un fichier qui revient après sa mise en veille. Ta règle « Rapports » demande d'abord." : 'Write /work/reports/report-1.md on Maple, a file that returns after its sleep. Your rule "Reports" asks first.',
-    toolInput: JSON.stringify(grouped ? { returnPaths: files } : { path: files[0] }),
-    heldCode: "approval.held.native",
-  },
   email: { tool: "mcp__mail__send_email", subtitle: fr ? "Envoyer un courriel" : "Send an email", toolInput: JSON.stringify({ to: "client@example.test", subject: fr ? "Rapport" : "Report", body: paragraphs }), allowSession: true },
   write: { tool: "Write", subtitle: "/work/reports/summary.md", toolInput: JSON.stringify({ file_path: "/work/reports/summary.md", content: paragraphs }), allowSession: true },
   reviewing: { tool: "Bash", subtitle: "npm publish", reviewing: true, allowSession: true },

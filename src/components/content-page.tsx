@@ -298,10 +298,11 @@ export function PageSegment<T extends string | number>({ label, value, options, 
     );
   }
   return (
-    <div {...rest} ref={row} role="group" data-native-scrollbar={compact ? "" : undefined} onFocus={compact ? showFocusedTab : undefined}
+    <div {...rest} ref={row} role="group" onFocus={compact ? showFocusedTab : undefined}
       className={compact
         ? cn("flex h-6 items-center rounded-full *:shrink-0", TAB_ROW, SEGMENT_TRACK)
         : "flex shrink-0 items-center rounded-lg border border-hairline/50 bg-panel p-0.5"}
+      data-native-scrollbar={compact ? "" : undefined}
       aria-label={label}>
       {options.map((option) => {
         const Icon = option.icon;

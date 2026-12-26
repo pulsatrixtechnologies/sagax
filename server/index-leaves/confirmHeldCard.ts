@@ -18,12 +18,14 @@ async function confirmHeldCard(request: { threadId?: string; botId?: string; too
   const threadId = request.threadId;
   if (!threadId) return "deny";
   const bot = (request.botId ? host.store.bot(request.botId) : undefined) ?? host.store.botByThread(threadId);
-  const summary = request.summary.replace(/\s+/g, " ").trim().slice(0, 500);
+  const said = request.summary.replace(/\s+/g, " ").trim();
+  // a cut line says so: the card then does not say it again above its whole words
+  const summary = said.length > 500 ? `${said.slice(0, 499).trimEnd()}…` : said;
   // 2026-10-19 ("Toujours permettre" on every card): Always allow keeps
   // this exact held action (its fingerprint) for this bot; kept, it passes
   // and the journal names the rule
   // #2091: a held action without a fingerprint keeps the digest of its summary
-  const fingerprint = request.fingerprint ?? wholeCallDigest(summary || request.tool || "action");
+  const fingerprint = request.fingerprint ?? wholeCallDigest(said.slice(0, 500) || request.tool || "action");
   // on a turn nothing proves the sender of, only a rule kept for this very request from that source answers (D-20261222-102)
   const destructive = destructiveKindOf({ tool: request.tool ?? "", ...(request.toolInput ? { input: request.toolInput } : {}) });
   const offered = { tool: `safety:${request.tool ?? "action"}`, scope: { action: fingerprint }, description: request.ruleDescription ?? (summary || "This exact action"), ...(destructive ? { destructive } : {}) };

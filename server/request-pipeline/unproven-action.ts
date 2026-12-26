@@ -180,7 +180,7 @@ async function ask(host: Record<string, any>, capability: { botId: string; threa
       threadId, botId, tool, toolInput, waitMs: WAIT_MS, proposed: aimed?.proposed ?? { tool, input },
       summary: aimed?.line ?? reach?.said ?? `${plain?.line ?? tool}${typeof said === "string" ? `: ${said}` : ""}`,
       ...(reach ? { heldCode: "approval.held.confined", source: host.botmailConfined.reachSource?.(threadId) } : {}),
-      ...(aimed ? { ruleDescription: aimed.rule, once: aimed.once } : {}),
+      ...(aimed ? { ruleDescription: aimed.rule, once: aimed.once } : reach && plain ? { ruleDescription: `${plain.action.slice(0, 1).toLocaleUpperCase()}${plain.action.slice(1)}, ${reach.said}`.slice(0, 380).replace(/[.\s]+$/, "") } : {}),
       ...(plain ? { plain: { title: plain.title, line: aimed?.line ?? reach?.said ?? plain.line, action: plain.action, locale: words.locale ?? "en", ...(plain.risk ? { risk: plain.risk } : {}) } } : {}),
     });
   } catch (error) {
@@ -201,7 +201,7 @@ const REACHES: ReadonlyMap<string, string> = new Map([
 const BY_ROUTE: ReadonlyMap<string, string> = new Map([["/api/internal/attach-file", "attach_file"], ["/api/internal/post-to-room", "post_to_room"]]);
 /** Asked before its route. */
 export const reachesOut = (path: string): boolean => REACHES.has(path);
-/** Its tool, what its card says, and what it shows of the request (never a person's id). */
+/** Its tool, what its card says, and what it shows of the request (never an id). */
 interface Reach { tool: string; said: string; shown: Record<string, unknown> }
 interface ReachRequest { capability: Capability; headers: Record<string, string | string[] | undefined>; path: string; method: string; body: Record<string, unknown> }
 
@@ -218,7 +218,7 @@ export async function reachOutAnswer(host: Record<string, any>, request: ReachRe
   const text = (value: unknown): string => (typeof value === "string" ? value.trim() : "");
   const id = text(body.principalId ?? body.principal_id);
   const to = tool === "message_person" ? id && (host.personDisplayName(host.principals.byId(id)) || "?") : text(body.user ?? body.room);
-  const { principalId: _id, principal_id: _other, ...rest } = Object.fromEntries(Object.entries(body).filter(([key]) => !CALLER_FIELDS.has(key)));
+  const { principalId: _id, principal_id: _other, group_id: _room, ...rest } = Object.fromEntries(Object.entries(body).filter(([key]) => !CALLER_FIELDS.has(key)));
   const said = [to, text(body.message ?? body.text ?? body.objective ?? body.path)].filter(Boolean).join(": ");
   const answer = await unprovenActionRefusal(host, request, { tool, said, shown: { ...(to ? { to } : {}), ...rest } });
   return answer === "allowed" && !host.internalCapabilityIsActive(request.capability) ? { status: 401, body: { error: "the internal turn capability has expired", code: "expired" } } : answer;

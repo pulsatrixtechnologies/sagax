@@ -234,3 +234,9 @@ describe("a Grok gateway connector call (#1931)", () => {
     expect(spokenApprovalPrompt(pending!, "Quasar")).not.toMatch(/\b23\b|cursor/);
   });
 });
+
+it("what reaches out of a turn woken from outside is named in the reader's language, on the card and once answered", () => {
+  setLocale("fr");
+  for (const [tool, said] of [["message_person", "écrire à une personne de ton organisation"], ["message_user", "écrire à une personne de ton organisation"], ["post_to_room", "écrire à une personne de ton organisation"],
+    ["attach_file", "joindre un fichier qui est hors de son dossier"], ["place_phone_call", "lancer un appel téléphonique"], ["phone_call_owner", "lancer un appel téléphonique"]] as const) expect(toolLabel(tool), tool).toBe(said);
+});

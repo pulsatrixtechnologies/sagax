@@ -187,7 +187,7 @@ suite("the card of a message an email's turn asks to send", () => {
   it.each([
     ["page-source", "fr", 390, 600], ["page-source", "en", 390, 600], ["page-source", "fr", 390, 667],
     ["person-message", "fr", 390, 600], ["person-message", "en", 390, 600], ["person-message", "fr", 390, 667],
-    ["person-message-names", "fr", 390, 844], ["person-message-names", "en", 390, 844], ["person-message-names", "fr", 390, 667],
+    ["person-message-names", "fr", 390, 844], ["person-message-names", "en", 390, 844], ["person-message-names", "fr", 390, 767], ["person-message-names", "fr", 390, 667],
   ])("keeps Deny and Allow once in reach, says when more waits below, and cuts no line: %s %s %ix%i", async (card, lang, width, height) => {
     const page = await open("sagax", width, height, card, lang);
     try {
@@ -196,7 +196,7 @@ suite("the card of a message an email's turn asks to send", () => {
       const at = await foot(page);
       expect(at).toMatchObject({ deny: true, allow: true, cut: 0 });
       expect(at.more, "says it exactly when an answer is not whole").toBe(at.hidden);
-      if (card === "person-message" || height === 844) expect(at.toggle, "the way to read the message").toBe(true);
+      if (card === "person-message" || height > 700) expect(at.toggle, "the way to read the message").toBe(true);
       if (!at.more) return;
       await page.locator(`${FLOAT} [data-approval-more] button`).click();
       await expect.poll(async () => { const { hidden, more } = await foot(page); return { hidden, more }; }).toEqual({ hidden: false, more: false });

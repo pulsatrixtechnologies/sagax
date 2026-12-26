@@ -40,7 +40,7 @@ The message is opened with Enter, then Tab is pressed once. Before, the card of 
 
 ## Floating card
 
-The conversation is scrolled away from the card. In a low window the answers go under the foot of the card by what is missing, so the recipient, the message and its control read first; the rest of the answers is one scroll of the card away. Where there is room nothing moves. Grok Bot is shown after opening its compact line.
+The conversation is scrolled away from the card. In a low window Deny and Allow once share the first row, which never goes under the foot of the card; the wider answers do, by what is missing, and "More answers" says so and brings them up. In the 390x600 sheets before is the head refused at the fourth review, each pair light then dark. Where there is room nothing moves. Grok Bot is shown after opening its compact line.
 
 ### Sagax
 
@@ -89,3 +89,15 @@ The French sentence names the tool and every argument.
 | --- | --- |
 | 390x844 | ![delete fr 390x844](delete-fr-390x844.jpg) |
 | 1440x900 | ![delete fr 1440x900](delete-fr-1440x900.jpg) |
+
+## The real app
+
+The built app on an organization server with throwaway data, invented people and a fake engine; the cards come from real runs of an email trigger. Before is the head refused at the fourth review.
+
+| What | Sheet |
+| --- | --- |
+| The conversation opened from the phone's list, French, 390x844: a short message and very long names in the dark, then a short message in English. The card stays in the conversation | ![real open](real-open-390x844.jpg) |
+| Very long names, 390x844, French light then English dark, before and after: Deny is beside Allow once, and the control that opens the message keeps clear of the foot | ![real names](real-names-390x844.jpg) |
+| A new page, 390x600, French light then dark, before and after, then the other answers brought up | ![real page](real-page-390x600.jpg) |
+| A long message, 390x600, before and after, French light, English light, then opened | ![real message](real-message-390x600.jpg) |
+| The same page card in the Grok Bot and Dots layouts, 390x600 | ![real layouts](real-layouts-390x600.jpg) |

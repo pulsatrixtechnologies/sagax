@@ -37,6 +37,44 @@ afterEach(() => {
 });
 
 describe("orphaned skill folders (#10561)", () => {
+  it("excludes an installed skill from listing and both recovery actions", () => {
+    const name = "installed";
+    expect(installSkill(bot, "local:test", [{ path: "SKILL.md", content: SKILL(name) }])).toMatchObject({ name });
+    expect(listBotOrphanSkillDirs(bot)).toEqual([]);
+    expect(reimportOrphanSkillDir(bot, name)).toMatchObject({ notFound: true });
+    expect(archiveOrphanSkillDir(bot, name)).toMatchObject({ notFound: true });
+    expect(existsSync(join(orphanDir(name), "SKILL.md"))).toBe(true);
+  });
+
+  it("refuses recovery when the registry cannot be parsed", () => {
+    makeOrphan("notes");
+    const state = join(DATA_DIR, "skill-state", bot);
+    mkdirSync(state, { recursive: true });
+    writeFileSync(join(state, "skills.json"), "{");
+    expect(listBotOrphanSkillDirs(bot)).toEqual([]);
+    expect(reimportOrphanSkillDir(bot, "notes")).toMatchObject({ error: expect.stringContaining("could not read skill manifest") });
+    expect(archiveOrphanSkillDir(bot, "notes")).toMatchObject({ error: expect.stringContaining("could not read skill manifest") });
+    expect(readFileSync(join(orphanDir("notes"), "SKILL.md"), "utf8")).toBe(SKILL("notes"));
+  });
+
+  it("never follows a linked skills root", () => {
+    const target = join(workspaceDir(bot), "target");
+    mkdirSync(target, { recursive: true });
+    symlinkSync(target, skillsRoot, "junction");
+    makeOrphan("notes");
+    expect(listBotOrphanSkillDirs(bot)).toEqual([]);
+    expect(reimportOrphanSkillDir(bot, "notes")).toMatchObject({ notFound: true });
+    expect(archiveOrphanSkillDir(bot, "notes")).toMatchObject({ notFound: true });
+    expect(readFileSync(join(target, "notes", "SKILL.md"), "utf8")).toBe(SKILL("notes"));
+  });
+
+  it("restores an oversized SKILL.md in place without changing its contents", () => {
+    const text = SKILL("notes").padEnd(256 * 1024 + 1, "x");
+    makeOrphan("notes", text);
+    expect(reimportOrphanSkillDir(bot, "notes")).toEqual({ error: "SKILL.md is larger than 256KB" });
+    expect(readFileSync(join(orphanDir("notes"), "SKILL.md"), "utf8")).toBe(text);
+  });
+
   it("blocks the import until the owner archives the folder", () => {
     makeOrphan("notes-helper");
     const blocked = installSkill(bot, "local:test", [{ path: "SKILL.md", content: SKILL("notes-helper") }]);

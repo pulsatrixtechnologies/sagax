@@ -5250,6 +5250,7 @@
   "rich.widget.crashed": "Le widget s'est arrêté à cause d'une erreur.",
   "rich.widget.escaped": "Le widget a tenté de quitter son bac à sable et a été réinitialisé.",
   "rich.widget.imperfect": "Affichage imparfait",
+  "rich.widget.partial": "Une partie du widget n’a pas fonctionné.",
   "rich.widget.pending": "Le widget est en cours de rédaction. Il s'exécutera une fois le message terminé.",
   "rich.widget.restart": "Redémarrer le widget",
   "rich.widget.title": "Widget interactif",

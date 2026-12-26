@@ -931,7 +931,7 @@ import { continuationSpeaker } from "./turns/continuation-speaker.ts";
 import { acquireDataDirLeaseForProcess } from "./data-dir-lease.ts";
 import { publicEnvironmentDescriptor, environmentDescriptor, environmentLabel, linkVersion, loadEnvironmentId, releaseVersion, serverVersion } from "./environment.ts";
 import { deployFacts, hostFacts, overviewRoutes, readBackupStatus, selfCheckEngines } from "./org/org-admin-overview.ts";
-import { appendProblem, pruneProblemLog, readProblems } from "./org/org-problem-log.ts";
+import { appendProblem, conversationTitleNow, pruneProblemLog, readProblems } from "./org/org-problem-log.ts";
 import { WorkspaceBackupMaintenance, type MaintenanceQueue } from "./backup/workspace-backup-maintenance.ts";
 import { createWorkspaceBackupRoutes, isWorkspaceRestoreRoute, isWorkspaceBackupRoute, isWorkspaceBackupSessionControl } from "./backup/workspace-backup-http.ts";
 import { applyPendingWorkspaceRestore, readLastWorkspaceRestore, type WorkspaceRestoreResult } from "./workspace-backup.ts";
@@ -14614,11 +14614,8 @@ const coordinator: Coordinator = createCoordinator({
         thread
       };
     },
-    // A report cut to its reading budget (runtime/envelope.ts) keeps its
-    // whole text in the requester's own conversation, where tool_result_read
-    // reads it back (review of #5708): never a reason to ask the teammate to
-    // redo the work. Under the report's own id when it has one, so each
-    // resume that shows it again keeps one entry in place.
+    messageOf: (id, threadId) => store.messageById(threadId, id) ?? undefined,
+    // A report cut to its reading budget (runtime/envelope.ts) keeps its whole text in the requester's own conversation, where tool_result_read reads it back (review of #5708): never a reason to ask the teammate to redo the work. Under the report's own id when it has one, so each resume that shows it again keeps one entry in place.
     holdReport: (reader, text, id) => {
       const owner = { botId: reader.botId, threadId: reader.threadId };
       return (id ? toolResults.saveAs(owner, id, text) : null) ?? toolResults.save(owner, text);
@@ -29282,7 +29279,7 @@ const orgOverviewDeps = {
       ownerPrincipalId: bot ? effectiveBotOwner(bot) || null : null, runAsPrincipalId: run.runAs ?? null
     };
   }),
-  problems: (from: number) => readProblems(DATA_DIR, { from }),
+  problems: (from: number) => readProblems(DATA_DIR, { from }, conversationTitleNow(store)),
   backup: () => readBackupStatus(process.env.SAGAX_BACKUP_STATUS_FILE?.trim() || join(DATA_DIR, "backup-status.json"))
 };
 
@@ -29981,7 +29978,7 @@ const orgOpsDeps: OpsDeps = {
     return { ok: false, reason: "unknown_kind", label: null };
   },
   logs: (input) => serverLog.read(input),
-  problems: (from) => readProblems(DATA_DIR, { from }),
+  problems: (from) => readProblems(DATA_DIR, { from }, conversationTitleNow(store)),
   roomReadable: (threadId, person, probing) => roomReadable(getLeafHost(), threadId, person, probing),
   botsOwnedBy: (principalId) => store.bots.filter((bot) => effectiveBotOwner(bot) === principalId).map((bot) => bot.id),
   settings: () => {

@@ -772,11 +772,18 @@ What changes:
   person.
   What goes is the inventory in `server/people/account-erasure.ts`: their
   folder `principals/<id>/` whole, and what each other store keeps of them.
+  The pages they published go with the account, shared ones included: their
+  reading links stop working, and what readers wrote or added on those pages
+  goes with them.
   What stays is listed there with its reason (`KEPT_PLACES`): the emptied
   record, the billing ledger, audit trails, moderation reports, shared
   history, project files of their bots and backups. A bot that could not be
-  deleted or a place that failed makes the answer a failure, so it is tried
-  again. At each start, accounts erased earlier go through the same deletion.
+  deleted or a place that failed makes the answer a failure (`500
+  account_deletion_pending` from the app, once their sessions are closed), so
+  it is tried again: what that try needs and can no longer read (the ids of
+  their bots, conversations and browser profiles) waits in
+  `account-erasures.json` until the deletion is complete. At each start,
+  accounts erased earlier go through the same deletion.
 - The person is found by the Perspicax account (`iss` + `sub`), never by
   email: the address, name and login are attributes refreshed at each
   sign-in. `GET /api/auth/session` shows `principalId`, `email`, `name`,

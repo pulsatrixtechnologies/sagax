@@ -5,7 +5,7 @@ import { createOutsideVoice } from "./outsideVoice.ts";
 
 const PEOPLE = [{ id: "ada", names: ["Ada", undefined] }, { id: "ben", names: ["Ben Roy", "ben"] }];
 const outside = createOutsideVoice({ people: () => PEOPLE, numbersOf: (id) => (id === "ben" ? [undefined, "+15145550199", "+15145550142"] : []) });
-const verdict = (from: string) => `unproven:${unprovenSourceOf(from, "call")}`;
+const verdict = (from: string) => `unproven:${unprovenSourceOf(from, from === "n" ? "call" : "heard")}`;
 
 it("a turn is confined by a voice from outside, or one the server cannot name [D-20261226-008]", () => {
   expect(outside({ from: "m", names: ["Ada", " ben roy "] }), "people of the organization").toBeUndefined();

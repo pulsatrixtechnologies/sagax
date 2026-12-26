@@ -56,14 +56,14 @@ describe.skipIf(process.platform === "win32")("the turn that sums up what people
         const outside = label !== "Ada";
         const row = async () => (await s.messages(threadId)).find((one) => one.listening);
         if (engine === "cannot" && outside) {
-          await expect.poll(async () => (await s.messages(threadId)).map((one) => one.tool?.name ?? "").join("\n"), { timeout: 60_000, message: at }).toMatch(/could not start: someone from outside your organization may have spoken/);
+          await expect.poll(async () => (await s.messages(threadId)).map((one) => one.tool?.name ?? "").join("\n"), { timeout: 60_000, message: at }).toMatch(/The summary could not be written: someone from outside your organization may have spoken/);
         } else if (engine === "withheld" || engine === "cannot") {
           await expect.poll(async () => (await s.messages(threadId)).some((one) => one.role === "bot" && !one.listening), { timeout: 60_000, message: `${at}: it answered` }).toBe(true);
           expect.soft((await s.messages(threadId)).map((one) => one.tool?.name ?? "").join("\n"), at).not.toMatch(/may have spoken/);
         } else if (outside) {
           await expect.poll(async () => (await waiting(threadId)).length, { timeout: 60_000, message: `${at}: its action asks` }).toBe(1);
           const [card] = await waiting(threadId);
-          expect.soft(card, `${at}: a confined turn's card`).toMatchObject({ confinedTurn: true, unprovenBy: expect.stringMatching(/^[0-9a-f]{32}$/) });
+          expect.soft(card, `${at}: a confined turn's card`).toMatchObject({ confinedTurn: true, unprovenBy: expect.stringMatching(/^a9910119[0-9a-f]{24}$/), card: { ownerRule: { description: expect.stringContaining("about the same meeting or conversation") } } });
           expect((await s.respond(threadId, card.card.requestId, "allow")).status, at).toBe(200);
         } else {
           if (engine === "mail") await expect.poll(() => existsSync(ran) ? readFileSync(ran, "utf8").trim().split("\n").length : 0, { timeout: 60_000, message: `${at}: it acts` }).toBe(1);

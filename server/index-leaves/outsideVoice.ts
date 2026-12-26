@@ -10,7 +10,8 @@ import type { MeetingServiceDeps } from "../meetings/meeting-requests.ts";
 import { confinedByUnproven, unprovenSourceOf } from "../messages/written-by.ts";
 
 export interface Heard {
-  /** What names it, kept as a digest: an "Always allow" given there answers for that one alone. */
+  /** What names it, kept as a digest: an "Always allow" given there answers for that one alone, and for a number called,
+   * for its other calls and texts too. */
   from: string;
   /** The names the voices carry. */
   names?: readonly string[];
@@ -30,7 +31,7 @@ const digits = (number: string | undefined): string => (number ?? "").replace(/\
 export function createOutsideVoice(deps: OutsideVoiceDeps) {
   /** What confines the turn, or undefined when every voice is one of the organization's. */
   return (heard: Heard): ConfinedBy | undefined => {
-    const verdict = confinedByUnproven(unprovenSourceOf(heard.from, "call"));
+    const verdict = confinedByUnproven(unprovenSourceOf(heard.from, heard.numbers ? "call" : "heard"));
     try {
       const names = heard.names ?? [], numbers = heard.numbers ?? [];
       if (!names.length && !numbers.length) return verdict;

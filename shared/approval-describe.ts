@@ -167,6 +167,8 @@ export const APPROVAL_EN: Readonly<Record<string, string>> = Object.freeze({
   "approval.confined.pageSource": "While it handled an email or a phone message it received, {name} asks to set what a page refreshes itself with: “{text}”",
   "approval.confined.pageDelete": "While it handled an email or a phone message it received, {name} asks to delete this page: “{text}”",
   "approval.rule.confined": "{action}: this exact request only, asked while the bot handles an email",
+  "approval.rule.heard": "{action}: this exact request only, asked about the same meeting or conversation",
+  "approval.heard.noEngine": "The summary could not be written: someone from outside your organization may have spoken, and this bot's engine can't ask you before each action. Use Claude or Codex for this bot.",
   "approval.rule.mailTool": "{action}: every request of this tool that comes by email",
   "approval.tool.writeMemory": "write in its memory",
   "approval.tool.changeRules": "change its rules",

@@ -6,7 +6,6 @@ import { AlarmClock, Hourglass } from "lucide-react";
 
 import { AnchoredPopover } from "@/components/AnchoredPopover";
 import { MENU_BOX, MENU_ROW_SHAPE } from "@/components/menu-look";
-import { cardSpan } from "@/lib/calendar-day-layout";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
 import { niceTime } from "@/lib/schedule-label";
@@ -18,14 +17,13 @@ export const calendarWaitIcon = (wait: CalendarWait) => wait.kind === "check_bac
 const calendarWaitMeta = (wait: CalendarWait, at: number, botName?: string) =>
   [niceTime(at), calendarWaitKindLabel(wait), botName].filter(Boolean).join(" · ");
 
-export const CalendarWaitCard = memo(function CalendarWaitCard({ wait, at, botName, column, columns, reserveRight, edge, hourHeight, titleOnly }: {
+export const CalendarWaitCard = memo(function CalendarWaitCard({ wait, at, botName, column, columns, reserveRight, hourHeight, titleOnly }: {
   wait: CalendarWait;
   at: number;
   botName?: string;
   column: number;
   columns: number;
   reserveRight: number;
-  edge?: number;
   hourHeight: number;
   /** A narrow column: the label alone, the rest in the details. */
   titleOnly: boolean;
@@ -72,7 +70,8 @@ export const CalendarWaitCard = memo(function CalendarWaitCard({ wait, at, botNa
         }}
         className={cn("absolute z-10 flex flex-col overflow-hidden rounded-md border border-dashed border-accent/60 bg-card text-left text-ink focus:z-20 focus:outline-none focus:ring-2 focus:ring-accent", titleOnly ? "px-1" : "px-2")}
         style={{
-          ...cardSpan(column, columns, reserveRight, edge),
+          left: `calc(${(column / columns) * 100}% + 2px)`,
+          width: `calc(${100 / columns}% - ${4 + reserveRight}px)`,
           top: `${((time.getHours() * 60 + time.getMinutes()) / 60) * hourHeight}px`,
           height: `${Math.max(16, hourHeight / 2)}px`,
         }}

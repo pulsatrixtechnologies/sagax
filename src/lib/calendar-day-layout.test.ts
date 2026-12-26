@@ -13,9 +13,9 @@ describe("layoutCalendarDay", () => {
     expect(day.layouts.get("a")!.columns).toBe(2);
     expect(day.overflow).toHaveLength(1);
     expect(ids(day.overflow[0]!.items)).toEqual(["w", "c"]);
-    expect(day.overflow[0]!.edge).toBe(true);
-    // the marker's room comes from every card it sits beside, not from one of them
-    expect([...day.besideEdge].sort()).toEqual(["a", "b"]);
+    expect(day.overflow[0]!.own).toBe(true);
+    // its row stands under the routines, so it takes none of their width
+    expect(day.overflow[0]!.top).toBe(at(13, 30));
     expect(day.crowded.size).toBe(0);
   });
 
@@ -36,7 +36,7 @@ describe("layoutCalendarDay", () => {
     expect(ids(day.shown)).toEqual(["a"]);
     expect(day.overflow).toHaveLength(1);
     expect(ids(day.overflow[0]!.items)).toEqual(["b", "d", "w"]);
-    expect(day.overflow[0]!.edge).toBe(false);
+    expect(day.overflow[0]!.own).toBe(false);
     expect([...day.crowded]).toEqual(["a"]);
   });
 

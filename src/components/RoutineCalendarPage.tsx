@@ -102,7 +102,7 @@ import { RoutinesPageView } from "./RoutineCalendarPage.tsx-parts/RoutinesPageVi
 import type { CalendarGridProps } from "./routines/RoutinesProfileCalendar";
 import { RoutinesProfileView } from "./routines/RoutinesProfileView";
 import { RoutineWakeBar } from "./routines/RoutineWake";
-import { cardSpan, EDGE_MARKER_ROOM, layoutCalendarDay } from "@/lib/calendar-day-layout";
+import { layoutCalendarDay } from "@/lib/calendar-day-layout";
 import { CalendarWaitCard, CalendarWaitMenuRow } from "./routines/CalendarWaitCard";
 import { useProfileLook } from "./content-page";
 
@@ -376,7 +376,6 @@ const CalendarEventCard = memo(function CalendarEventCard({
   column,
   columns,
   reserveRight = 0,
-  edge,
   past, profile = false, hourHeight,
   onOpen,
   onResize,
@@ -391,8 +390,6 @@ const CalendarEventCard = memo(function CalendarEventCard({
   columns: number;
   /** Room kept free for the "+N" marker of a crowded half hour. */
   reserveRight?: number;
-  /** Room kept free at the day's edge for a "+N" of waits. */
-  edge?: number;
   /** The occurrence is in the past (a plan there no longer moves). */
   past: boolean;
   profile?: boolean;
@@ -479,7 +476,8 @@ const CalendarEventCard = memo(function CalendarEventCard({
       onClick={(event) => { event.stopPropagation(); onOpen(item); }}
       className={cn("group absolute z-10 overflow-hidden rounded-md border text-left transition hover:z-20 hover:brightness-110 focus:z-20 focus:outline-none focus:ring-2 focus:ring-accent", profile ? isCall ? "border-accent/40 bg-accent/25 text-ink" : "border-accent/25 bg-accent/10 text-ink" : "shadow-sm", profile && titleOnly ? "px-1 py-0" : previewDuration < 30 ? "px-1.5 py-0" : "px-2 py-1.5", (status === "cancelled" || deletedRoutine) && "opacity-55", deletedRoutine && "border-dashed", (status === "failed" || status === "missed") && "border-danger/60")}
       style={{
-        ...cardSpan(column, columns, reserveRight, edge),
+        left: `calc(${(column / columns) * 100}% + 2px)`,
+        width: `calc(${100 / columns}% - ${4 + reserveRight}px)`,
         top: `${((new Date(item.at).getHours() * 60 + new Date(item.at).getMinutes()) / 60) * hourHeight}px`,
         height: `${Math.max(16, (previewDuration / 60) * hourHeight)}px`,
         ...(profile ? {} : { background: `linear-gradient(110deg, color-mix(in srgb, ${color} 58%, #242424), color-mix(in srgb, ${color} 28%, #181818))`, borderColor: `color-mix(in srgb, ${color} 70%, transparent)` }),
@@ -678,7 +676,7 @@ const CalendarGrid = memo(function CalendarGrid({
         <div className="relative border-r border-hairline/40">
           {hourLabels.map((label, hour) => <div key={hour} className={cn("absolute -translate-y-1/2 tabular-nums", phone ? "right-1 text-[10px]" : "right-2 text-[11px]", "text-ink-tertiary")} data-hour-label="" style={{ top: hour * hourHeight }}>{label}</div>)}
         </div>
-        {dayLayouts.map(({ start, shown: dayItems, overflow, layouts: collisionLayouts, crowded, besideEdge }) => {
+        {dayLayouts.map(({ start, shown: dayItems, overflow, layouts: collisionLayouts, crowded }) => {
           const now = new Date(minuteNow);
           const nowTop = ((now.getHours() * 60 + now.getMinutes()) / 60) * hourHeight;
           const selected = selection?.day === start ? selection : null;
@@ -691,8 +689,8 @@ const CalendarGrid = memo(function CalendarGrid({
               {!selected && pending && startOfDay(pending.at) === start && <div data-calendar-pending="" className="pointer-events-none absolute inset-x-1 z-10 overflow-hidden rounded-md border border-accent/70 bg-accent/15 px-2 py-1 text-[12px] font-medium text-accent-text" style={{ top: ((new Date(pending.at).getHours() * 60 + new Date(pending.at).getMinutes()) / 60) * hourHeight, height: Math.max(16, (pending.durationMinutes / 60) * hourHeight) }}>{pending.kind === "call" ? t("routineCalendar.newEvent") : t("routineEditor.titleNew")}</div>}
               {preview && <div className="pointer-events-none absolute inset-x-1 z-20 rounded-md border border-accent/80 bg-accent/25 shadow-sm" style={{ top: ((new Date(preview.at).getHours() * 60 + new Date(preview.at).getMinutes()) / 60) * hourHeight, height: hourHeight / 2 }}><div className="px-2 py-1 text-[11px] font-medium text-accent">{niceTime(preview.at)}</div></div>}
               {dayItems.map((item) => item.kind === "wait"
-                ? <CalendarWaitCard key={item.id} wait={item.wait} at={item.at} botName={bots.find((bot) => bot.id === item.wait.botId)?.name} titleOnly={days === 7 || (profile && days === 3)} hourHeight={hourHeight} column={(collisionLayouts.get(item.id) ?? SINGLE_COLUMN).column} columns={(collisionLayouts.get(item.id) ?? SINGLE_COLUMN).columns} reserveRight={crowded.has(item.id) ? 34 : 0} edge={besideEdge.has(item.id) ? EDGE_MARKER_ROOM : 0} />
-                : <CalendarEventCard key={item.id} item={item} bots={bots} groups={groups} compact={days === 7 || (profile && days === 3)} hourHeight={hourHeight} profile={profile} column={(collisionLayouts.get(item.id) ?? SINGLE_COLUMN).column} columns={(collisionLayouts.get(item.id) ?? SINGLE_COLUMN).columns} reserveRight={crowded.has(item.id) ? 34 : 0} edge={besideEdge.has(item.id) ? EDGE_MARKER_ROOM : 0} past={item.at < minuteNow} onOpen={onOpen} onResize={onResize} />)}
+                ? <CalendarWaitCard key={item.id} wait={item.wait} at={item.at} botName={bots.find((bot) => bot.id === item.wait.botId)?.name} titleOnly={days === 7 || (profile && days === 3)} hourHeight={hourHeight} column={(collisionLayouts.get(item.id) ?? SINGLE_COLUMN).column} columns={(collisionLayouts.get(item.id) ?? SINGLE_COLUMN).columns} reserveRight={crowded.has(item.id) ? 34 : 0} />
+                : <CalendarEventCard key={item.id} item={item} bots={bots} groups={groups} compact={days === 7 || (profile && days === 3)} hourHeight={hourHeight} profile={profile} column={(collisionLayouts.get(item.id) ?? SINGLE_COLUMN).column} columns={(collisionLayouts.get(item.id) ?? SINGLE_COLUMN).columns} reserveRight={crowded.has(item.id) ? 34 : 0} past={item.at < minuteNow} onOpen={onOpen} onResize={onResize} />)}
               {(markers ?? NO_MARKERS).filter((marker) => startOfDay(marker.at) === start).map((marker) => (
                 <LimitResetMarker
                   key={marker.engine}
@@ -703,9 +701,9 @@ const CalendarGrid = memo(function CalendarGrid({
               ))}
               {overflow.map((group) => {
                 const layout = collisionLayouts.get(group.id.slice("more-".length)) ?? { column: 0, columns: 1 };
-                const top = ((new Date(group.at).getHours() * 60 + new Date(group.at).getMinutes()) / 60) * hourHeight;
+                const top = ((new Date(group.top).getHours() * 60 + new Date(group.top).getMinutes()) / 60) * hourHeight;
                 return (
-                  <div key={group.id} data-slot-more className={cn("absolute", moreOpen === group.id ? "z-40" : "z-20")} style={{ left: group.edge ? `calc(100% - ${EDGE_MARKER_ROOM}px)` : `calc(${((layout.column + 1) / layout.columns) * 100}% - 34px)`, width: group.edge ? EDGE_MARKER_ROOM - 2 : 30, top, height: Math.max(16, hourHeight / 2) }}>
+                  <div key={group.id} data-slot-more className={cn("absolute", moreOpen === group.id ? "z-40" : "z-20")} style={{ left: group.own ? 2 : `calc(${((layout.column + 1) / layout.columns) * 100}% - 34px)`, width: group.own ? "calc(100% - 4px)" : 30, top, height: Math.max(16, hourHeight / 2) }}>
                     <button ref={moreOpen === group.id ? moreButtonRef : undefined} type="button" aria-haspopup={profile ? "menu" : undefined} aria-expanded={moreOpen === group.id} aria-label={t("routineCalendar.moreAt", { count: group.items.length, time: niceTime(group.at) })} onPointerDown={(event) => event.stopPropagation()} onClick={(event) => { event.stopPropagation(); setMoreOpen((current) => current === group.id ? null : group.id); }} className="h-full w-full rounded-md border border-hairline/60 bg-raised px-0.5 text-center text-[11px] font-semibold text-ink-secondary hover:text-ink focus:outline-none focus:ring-2 focus:ring-accent">+{group.items.length}</button>
                     {moreOpen === group.id && (
                       <AnchoredPopover anchorRef={moreButtonRef} role="menu" data-slot-more="" maxHeight={256} onPointerDown={(event) => event.stopPropagation()} className={cn(MENU_SURFACE, MENU_FIT_ROW, "max-h-64 overflow-y-auto")}>

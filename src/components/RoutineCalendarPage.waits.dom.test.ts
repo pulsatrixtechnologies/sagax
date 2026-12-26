@@ -119,7 +119,7 @@ describe("reading a wait's details", () => {
 });
 
 describe("a week that is busy at one time", () => {
-  it("keeps both calls side by side and puts the wait in a +N at the day's edge", async () => {
+  it("keeps both calls side by side and puts the wait in a +N row under them", async () => {
     act(() => root.unmount());
     container.remove();
     const noon = new Date().setHours(13, 0, 0, 0);
@@ -131,7 +131,9 @@ describe("a week that is busy at one time", () => {
     expect(container.querySelector("[data-calendar-wait]")).toBeNull();
     const marker = container.querySelector<HTMLElement>("div[data-slot-more]")!;
     expect(marker.textContent).toContain("+1");
-    expect(marker.style.left).toContain("100% - 22px");
+    expect(marker.style.width).toContain("100% - 4px");
+    // 1:30 PM in a 64px hour: just under the two calls
+    expect(marker.style.top).toBe("864px");
   });
 });
 

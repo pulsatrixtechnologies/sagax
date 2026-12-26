@@ -24,8 +24,8 @@ export type Said = { person: string; botId: string; threadId: string; report: Li
 export type Asked = { person: string; device: { id: string; name: string }; context: DeviceAskContext };
 
 /** Sessions named "ada…" are Ada's and "bob…" are Bob's, unless a test moves one. */
-export function lidWorld() {
-  const home = mkdtempSync(join(tmpdir(), "lid-world-"));
+export function lidWorld(restart?: { home: string; now: number }) {
+  const home = restart?.home ?? mkdtempSync(join(tmpdir(), "lid-world-"));
   const owners = new Map<string, string | null>();
   const said: Said[] = [];
   const asked: Asked[] = [];
@@ -37,7 +37,7 @@ export function lidWorld() {
   };
   // The seventh argument is the conversation side of the return (#8850).
   const Bridges = DesktopBridges as unknown as new (...args: unknown[]) => DesktopBridges;
-  const bridges = new Bridges(personOf, () => 1_000_000, undefined, undefined, join(home, "devices.json"), undefined, {
+  const bridges = new Bridges(personOf, () => restart?.now ?? 1_000_000, undefined, undefined, join(home, "devices.json"), undefined, {
     threadOpen: (input: { threadId: string }) => !gone.has(input.threadId),
     announce: (input: Said) => { said.push(input); },
   });
@@ -61,7 +61,7 @@ export class Desk {
   readonly seen: DesktopBridgeOperation[] = [];
   /** A desktop app from before the create-only write. */
   older = false;
-  private readonly world: LidWorld;
+  world: LidWorld;
   readonly person: string;
   readonly session: string;
   readonly name: string;
@@ -110,7 +110,7 @@ export class Desk {
   /** Run one job with the desktop app's own code, without answering. */
   async run(operation: DesktopBridgeOperation): Promise<unknown> {
     try {
-      return await executeBridgeOperation(operation, { home: this.disk, attachmentsDir: join(this.disk, ".attachments"), protectedPaths: [] });
+      return await executeBridgeOperation(operation, { home: this.disk, attachmentsDir: join(this.disk, ".attachments"), protectedPaths: [join(this.disk, "app-data")] });
     } catch (error) {
       return bridgeOperationError(error);
     }

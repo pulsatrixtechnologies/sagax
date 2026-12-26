@@ -118,6 +118,21 @@ export function removeBundles(handoffRoot: string, person: string, computerId?: 
   rmSync(computerId === undefined ? root : join(root, computerId), { recursive: true, force: true });
 }
 
+/** A person connected: their bundles whose conversation is gone, or no
+ * longer theirs to read, are removed, whichever computer they wait for. */
+export function removeClosedBundles(handoffRoot: string, person: string, host: LidReturnHost): void {
+  for (const directory of bundlesOf(handoffRoot, person)) {
+    try {
+      const bundle = readLidHandoff(directory)?.bundle;
+      if (bundle?.person === person && bundle.botId && !host.threadOpen({ person, botId: bundle.botId, threadId: bundle.threadId })) {
+        rmSync(directory, { recursive: true, force: true });
+      }
+    } catch {
+      // An unreadable folder is not a bundle of this person's to judge.
+    }
+  }
+}
+
 function idDirs(dir: string): string[] {
   try {
     return readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isDirectory() && ID.test(entry.name)).map((entry) => entry.name);
@@ -133,10 +148,6 @@ async function returnBundle(directory: string, input: LidReturnInput): Promise<v
   // The folder is this person's and this computer's; the record must say so too.
   if (bundle.person !== input.person || bundle.computerId !== input.computerId || !bundle.botId || !bundle.returns) return;
   const where = { person: input.person, botId: bundle.botId, threadId: bundle.threadId };
-  if (input.host && !input.host.threadOpen(where)) {
-    rmSync(directory, { recursive: true, force: true });
-    return;
-  }
   const journal = loadJournal(directory);
   // Their no to the card stands until they change the computer's setting.
   if (journal.denied && input.access() === "ask") return;

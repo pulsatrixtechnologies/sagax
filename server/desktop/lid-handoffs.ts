@@ -4,7 +4,7 @@
 // only says when: a sleep disconnect, the accepted edge, a connection, an
 // account deletion.
 import { captureSleepWork, HeldSleepWork, type SleepJob } from "./lid-capture.ts";
-import { computersWithBundles, removeBundles, returnSleepWork, type LidReturnHost, type LidReturnInput } from "./lid-return.ts";
+import { computersWithBundles, removeBundles, removeClosedBundles, returnSleepWork, type LidReturnHost, type LidReturnInput } from "./lid-return.ts";
 
 /** Sign-in sessions remembered at once, to tell an ended one. */
 const SESSIONS_MAX = 2000;
@@ -48,7 +48,8 @@ export class LidHandoffs {
 
   /** A computer connected under this sign-in session. The bundles of the
    * person's computers whose session is known to have ended go: no computer
-   * can ever connect as them again. */
+   * can ever connect as them again. So do the bundles of a conversation
+   * that is gone. */
   connected(person: string, computerId: string, session: string, ended: (session: string) => boolean): void {
     this.sessions.delete(computerId);
     this.sessions.set(computerId, session);
@@ -58,6 +59,7 @@ export class LidHandoffs {
       const known = other === computerId ? undefined : this.sessions.get(other);
       if (known !== undefined && ended(known)) removeBundles(this.root, person, other);
     }
+    if (this.host) removeClosedBundles(this.root, person, this.host);
   }
 
   /** Return this computer's bundles on its live registration. One return at

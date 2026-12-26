@@ -13,7 +13,7 @@ import { createDesktopBridge } from "../../electron/desktop-bridge.mjs";
 import { DesktopBridges } from "./desktop-bridge.ts";
 import { createDesktopBridgeRoutes } from "./desktop-bridge-routes.ts";
 import { desktopToolOperation } from "./desktop-bridge-tools.ts";
-import { HeldSleepWork, captureSleepWork } from "./lid-capture.ts";
+import { HeldSleepWork, captureSleepWork, personHandoffRoot } from "./lid-capture.ts";
 import { ADA, BOB, BOT, Desk, SECRET, THREAD, bundlesOnServer, lidWorld, serverFolders, serverText, type LidWorld } from "../testing/lid-handoff-desk.ts";
 
 const TEXT = "Week of the maple desk\n";
@@ -195,9 +195,18 @@ it("a desktop session that changed hands does not receive the earlier person's w
   const bob = new Desk(made, BOB, "front-desk", "Front desk");
   cleanup.push(() => bob.remove());
   bob.connect();
+  expect(bob.tag).toBe(shared.tag);
   expect(await bob.work()).toEqual([]);
   expect(bob.files()).toEqual([]);
   expect(bundlesOnServer(made).map((bundle) => bundle.person)).toEqual([ADA]);
+
+  // Even placed in Bob's own folder for that computer, it names Ada: not his.
+  const [adas] = bundlesOnServer(made);
+  cpSync(adas!.directory, join(personHandoffRoot(made.root, BOB), bob.tag, basename(adas!.directory)), { recursive: true });
+  bob.connect();
+  expect(await bob.work()).toEqual([]);
+  expect(shared.files()).toEqual([]);
+  expect(made.said).toEqual([]);
 });
 
 it("a bundle moved under another person or another computer is not returned there", async () => {
@@ -378,6 +387,23 @@ it("a sleeping namesake whose sign-in is still open keeps its bundle", async () 
   expect(second.files()).toEqual([]);
 });
 
+it("a deleted conversation's bundle goes at that person's next connection, from any computer", async () => {
+  const made = world();
+  const maple = desk(made, ADA, "ada-1", "Maple");
+  const oak = desk(made, ADA, "ada-2", "Oak");
+  const bob = desk(made, BOB, "bob-1", "Birch");
+  maple.connect();
+  void maple.write(maple.path("notes.txt"), TEXT);
+  void maple.write(maple.path("kept.txt"), "kept\n", { botId: BOT, threadId: "thread-kept" });
+  maple.sleep(1);
+  made.gone.add(THREAD);
+  bob.connect();
+  expect(bundlesOnServer(made)).toHaveLength(2);
+  oak.connect();
+  expect(bundlesOnServer(made).map((bundle) => bundle.threadId)).toEqual(["thread-kept"]);
+  expect(serverText(made)).not.toContain(TEXT);
+});
+
 it("a deleted conversation's bundle is removed, and nothing is written", async () => {
   const made = world();
   const ada = desk(made, ADA, "ada-1", "Maple");
@@ -421,4 +447,20 @@ it("a sleep sequence that starts over never replaces a bundle that is still ther
   expect(bundlesOnServer(made)).toHaveLength(2);
   expect(serverText(made)).toContain("first\n");
   expect(serverText(made)).toContain("second\n");
+});
+
+it("a bundle survives a server restart and a ten-day gap", async () => {
+  const made = world();
+  const maple = desk(made, ADA, "ada-1", "Maple");
+  maple.connect();
+  void maple.write(maple.path("notes.txt"), TEXT);
+  maple.sleep(1);
+  made.bridges.close();
+  const later = lidWorld({ home: made.home, now: 1_000_000 + 10 * 24 * 60 * 60_000 });
+  maple.world = later;
+  maple.connect();
+  await maple.work();
+  expect(maple.text("notes.txt")).toBe(TEXT);
+  expect(bundlesOnServer(later)).toEqual([]);
+  expect(later.said.map((line) => line.report.returned)).toEqual([[maple.path("notes.txt")]]);
 });

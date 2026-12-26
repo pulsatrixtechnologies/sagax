@@ -4,6 +4,7 @@
 // conversation. Every computer answers with the desktop app's own file code
 // (server/testing/lid-handoff-desk.ts).
 import { existsSync, lstatSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterEach, expect, it } from "vitest";
 
 import { ADA, BOT, Desk, THREAD, bundlesOnServer, lidWorld, type LidWorld } from "../testing/lid-handoff-desk.ts";
@@ -381,4 +382,24 @@ it("the same names are ordinary files on a Mac", async () => {
   maple.connect();
   await maple.work();
   expect(maple.files()).toEqual(["aux.txt", "con"]);
+});
+
+it("the desktop's own path rules hold at the return: its protected folders, and no relative path", async () => {
+  const made = world();
+  const maple = asleep(made, { "app-data/settings.json": "{}\n", "fine.txt": "fine\n" });
+  // A record changed on the server to a relative path.
+  const [bundle] = bundlesOnServer(made);
+  const file = join(bundle!.directory, "bundle.json");
+  const target = JSON.stringify(maple.path("fine.txt")).slice(1, -1);
+  writeFileSync(file, readFileSync(file, "utf8").replace(target, "../outside/fine.txt"));
+  mkdirSync(maple.path("app-data"));
+  maple.connect();
+  await maple.work();
+  expect(maple.files()).toEqual([]);
+  expect(existsSync(join(maple.disk, "..", "outside"))).toBe(false);
+  expect(made.said[0]!.report.returned).toEqual([]);
+  expect(made.said[0]!.report.refused).toEqual([
+    { path: maple.path("app-data/settings.json"), reason: expect.stringMatching(/cannot be accessed/) },
+    { path: "../outside/fine.txt", reason: expect.stringMatching(/absolute path/) },
+  ]);
 });

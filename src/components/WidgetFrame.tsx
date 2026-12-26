@@ -119,7 +119,7 @@ function SandboxedFrame({ srcDoc, title, theme, fill = false, onEscaped, onFailu
   );
 }
 
-const TOOL = "flex size-6 items-center justify-center rounded-md text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:pointer-events-none disabled:opacity-40 touch:size-9";
+const TOOL = "flex size-6 items-center justify-center rounded-md text-ink-secondary hover:bg-raised hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/60 disabled:pointer-events-none disabled:opacity-40 touch:size-11";
 
 /** An action can fail while the rest of the widget keeps its state. */
 function useWidgetFailure(run: string | number, restart: () => void, className?: string) {

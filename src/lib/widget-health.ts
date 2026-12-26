@@ -29,7 +29,9 @@ export function widgetEdgeMask({ left, right }: WidgetEdges): string | undefined
 // rule, written again because a minified function cannot be quoted here.
 export const WIDGET_HEALTH = `(function(){var up=parent,crashed=false,last="";
 function say(m){m.type=${JSON.stringify(WIDGET_HEALTH_MESSAGE)};up.postMessage(m,"*")}
-function crash(e){if(crashed||/ResizeObserver loop/.test(e&&e.message||""))return;crashed=e.type==="error"&&document.readyState==="loading";say({crashed:crashed})}
+function empty(){var b=document.body;if(!b)return true;if(b.innerText.trim())return false;
+return !Array.prototype.some.call(b.querySelectorAll("*"),function(n){var r=n.getBoundingClientRect();return r.width>0&&r.height>0})}
+function crash(e){if(crashed||/ResizeObserver loop/.test(e&&e.message||""))return;crashed=e.type==="error"&&(document.readyState==="loading"||empty());say({crashed:crashed})}
 addEventListener("error",crash);addEventListener("unhandledrejection",crash);
 function sides(s){var room=s.scrollWidth-s.clientWidth,x=s.scrollLeft;if(getComputedStyle(s).direction==="rtl")x+=room;return{left:room>1&&x>1,right:room>1&&x<room-1}}
 function mask(e){return e.left||e.right?"linear-gradient(to right,"+(e.left?"transparent,#000 36px":"#000")+","+(e.right?"#000 calc(100% - 36px),transparent":"#000")+")":""}

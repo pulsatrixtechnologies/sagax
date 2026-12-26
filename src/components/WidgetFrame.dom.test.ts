@@ -151,6 +151,7 @@ describe("what a widget says about itself (#10172)", () => {
     const host = mount("<p>x</p>");
     const tools = host.querySelector("[data-widget-tools]")!;
     expect(tools.className).toContain("touch:static");
+    for (const button of tools.querySelectorAll("button")) expect(button.classList.contains("touch:size-11")).toBe(true);
     expect([...tools.querySelectorAll("[data-ui-movable]")].map((tool) => tool.getAttribute("data-ui-id")))
       .toEqual(["chat.widgetTools.source", "chat.widgetTools.restart", "chat.widgetTools.fullscreen"]);
     expect(["source", "restart", "fullscreen"].every((id) => isHideable("widgetTools", id))).toBe(true);
@@ -162,7 +163,7 @@ describe("the sandbox health script (#10793)", () => {
     const events = new EventTarget();
     const scroll = { scrollLeft: 0, clientWidth: 200, scrollWidth: 400 };
     const say = vi.fn();
-    const doc = { readyState: "loading", scrollingElement: scroll, querySelectorAll: () => [] };
+    const doc = { body: { innerText: "Copy", querySelectorAll: () => [] }, readyState: "loading", scrollingElement: scroll, querySelectorAll: () => [] };
     new Function("parent", "addEventListener", "document", "getComputedStyle", "setTimeout", WIDGET_HEALTH)(
       { postMessage: say }, events.addEventListener.bind(events), doc, () => ({ direction: "ltr" }), vi.fn(),
     );
@@ -199,6 +200,14 @@ describe("the sandbox health script (#10793)", () => {
       expect(host.querySelector('[role="alert"]')).toBeNull();
       expect(host.querySelector("iframe")).toBe(frame);
     }
+  });
+
+  it("offers a restart after a late exception leaves an empty frame", () => {
+    const { doc, say, emit } = sandbox();
+    doc.readyState = "complete";
+    doc.body.innerText = "";
+    emit("error");
+    expect(say).toHaveBeenCalledWith({ type: WIDGET_HEALTH_MESSAGE, crashed: true }, "*");
   });
 
   it("reports a startup exception and both scroll edges", () => {

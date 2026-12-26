@@ -348,8 +348,12 @@ appended during the copy carried over in a last short step. An upload keeps
 the key it was sealed with. A key that is not available (Key Vault not
 answering, a key not created yet) leaves the file exactly as it was, plain
 (`on`) or sealed (`off`), and the pass is tried again; a log's sealed block
-whose new key is not available keeps the key it has until then, and events
-appended meanwhile wait under the workspace's key. The memory index rows
+whose new key is not available keeps the key it has until then, and lines
+appended meanwhile (events, native messages, decision rows, memory journal
+rows) wait under the workspace's key, as do the rows of a decision block that
+is scrubbed. The pass gives them their own key once it opens. With the
+workspace's key missing too, they are written plain until a key is back. The
+memory index rows
 migrate with the transcripts (`runContentMigration`), verified the same way.
 
 **Key not available**: a read of a sealed file or line fails
@@ -366,7 +370,7 @@ another thread may show them) and, for a bot that changed owner, its memory.
 A confidential thread's old key is destroyed once nothing is under it. A key
 not available at that moment (Key Vault creating the new owner's) leaves
 that content in the clear, never under the old owner's key; its event and
-native logs wait under the workspace's key instead.
+native logs and its decision rows wait under the workspace's key instead.
 
 **Erasure**: a person's erasure destroys their keys, so their bots' memory,
 their uploads and the lines of their threads that are still sealed under

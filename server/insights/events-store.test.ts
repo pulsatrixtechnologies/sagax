@@ -202,6 +202,126 @@ describe("raw rows are purged after 7 days (P3)", () => {
       closeMessageDb();
     }
   });
+
+  /** A data folder whose insight rows are sealed under the workspace's key, as on a server with encryption on. */
+  async function withSealedRows(run: (dir: string, eventsDir: string) => Promise<void>): Promise<void> {
+    const dir = tempDataDir();
+    const previousKey = process.env.SAGAX_MCP_OAUTH_KEY;
+    process.env.SAGAX_MCP_OAUTH_KEY = "cd".repeat(32);
+    configureContentEncryption({
+      mode: "on",
+      autoMigrate: false,
+      resolveBotOwner: () => WORKSPACE_OWNER,
+      resolveOwner: () => ({ owner: WORKSPACE_OWNER, confidential: false }),
+    });
+    const eventsDir = join(dir, "insights");
+    registerSealedLog({
+      id: "insights-fixture",
+      dir: eventsDir,
+      scope: () => ({ owner: WORKSPACE_OWNER }),
+      projection: (record) => ({ n: record.n, t: record.t }),
+    });
+    mkdirSync(eventsDir, { recursive: true });
+    try {
+      await run(dir, eventsDir);
+    } finally {
+      configureContentEncryption({ mode: "off", autoMigrate: false });
+      if (previousKey === undefined) delete process.env.SAGAX_MCP_OAUTH_KEY;
+      else process.env.SAGAX_MCP_OAUTH_KEY = previousKey;
+      closeMessageDb();
+    }
+  }
+  const now = at("2026-12-20T12:00:00.000Z");
+  const daysAgo = (days: number) => insightTimeOf(new Date(now.getTime() - days * 24 * 60 * 60_000));
+  const sealedTogether = (file: string, records: Array<Record<string, unknown>>) => sealLogLines(file, records, records.map((item) => JSON.stringify(item)), 8);
+  /** The clear part of a block's last line: how many rows it holds and what it shows of each. */
+  const clearOf = (line: string) => JSON.parse(line) as { n: number; p: Array<{ n: string; t: string }> };
+
+  it("writes a sealed block of mixed ages again without its old rows (#10638)", async () => {
+    await withSealedRows(async (dir) => {
+      const oldAt = daysAgo(9);
+      const freshAt = daysAgo(1);
+      const file = eventsFileFor(dir, now);
+      // one block, as the at-rest migration gathers rows: two old, then two fresh
+      const block = sealedTogether(file, [
+        { n: "turn.stopped", t: oldAt, b: "b1", x: "old-0" },
+        { n: "turn.stopped", t: oldAt, b: "b1", x: "old-1" },
+        { n: "feature.used", t: freshAt, b: "b1", x: "fresh-0" },
+        { n: "feature.used", t: freshAt, b: "b1", x: "fresh-1" },
+      ]);
+      expect(block).toHaveLength(4);
+      expect(clearOf(block[3]!).n).toBe(4);
+      writeFileSync(file, `${block.join("\n")}\n`);
+      expect(await purgeInsightEvents(dir, now)).toBe(2);
+      const text = readFileSync(file, "utf8");
+      const left = text.trim().split("\n");
+      expect(left).toHaveLength(2);
+      // nothing of the old rows stays: not their clear time, not their sealed text
+      expect(text).not.toContain(oldAt);
+      expect(text).not.toContain(block[3]!.slice(0, 40));
+      expect(clearOf(left[1]!)).toMatchObject({ n: 2, p: [{ n: "feature.used", t: freshAt }, { n: "feature.used", t: freshAt }] });
+      const reader = new LogReader(file, undefined, { fromDisk: true });
+      expect(reader.at(left, 0)).toEqual({ n: "feature.used", t: freshAt, b: "b1", x: "fresh-0" });
+      expect(reader.at(left, 1)).toEqual({ n: "feature.used", t: freshAt, b: "b1", x: "fresh-1" });
+      // a second pass finds nothing more, and a week later the rest goes
+      expect(await purgeInsightEvents(dir, now)).toBe(0);
+      expect(readFileSync(file, "utf8")).toBe(text);
+      expect(await purgeInsightEvents(dir, new Date(now.getTime() + 7 * 24 * 60 * 60_000))).toBe(2);
+      expect(readFileSync(file, "utf8")).toBe("");
+    });
+  });
+
+  it("keeps the fresh rows of a block whose last row is the old one (#10638)", async () => {
+    await withSealedRows(async (dir) => {
+      const oldAt = daysAgo(8);
+      const freshAt = daysAgo(2);
+      const file = eventsFileFor(dir, now);
+      // the old row last: its line is the one that holds the sealed text of them all
+      const block = sealedTogether(file, [
+        { n: "feature.used", t: freshAt, b: "b1", x: "fresh-0" },
+        { n: "turn.stopped", t: oldAt, b: "b1", x: "old-0" },
+        { n: "feature.used", t: freshAt, b: "b1", x: "fresh-1" },
+        { n: "turn.stopped", t: oldAt, b: "b1", x: "old-1" },
+      ]);
+      const plainBefore = JSON.stringify({ n: "answer.copied", t: daysAgo(10), x: "plain-old" });
+      const plainAfter = JSON.stringify({ n: "answer.copied", t: daysAgo(0), x: "plain-fresh" });
+      writeFileSync(file, `${[plainBefore, ...block, plainAfter].join("\n")}\n`);
+      expect(await purgeInsightEvents(dir, now)).toBe(3);
+      const text = readFileSync(file, "utf8");
+      const left = text.trim().split("\n");
+      expect(left).toHaveLength(3);
+      expect(text).not.toContain(oldAt);
+      const reader = new LogReader(file, undefined, { fromDisk: true });
+      expect(reader.all(left)).toEqual([
+        { n: "feature.used", t: freshAt, b: "b1", x: "fresh-0" },
+        { n: "feature.used", t: freshAt, b: "b1", x: "fresh-1" },
+        { n: "answer.copied", t: daysAgo(0), x: "plain-fresh" },
+      ]);
+    });
+  });
+
+  it("keeps whole a mixed block that does not open here, and drops it once every row is old (#10638)", async () => {
+    await withSealedRows(async (dir) => {
+      const oldAt = daysAgo(9);
+      const freshAt = daysAgo(1);
+      const file = eventsFileFor(dir, now);
+      const block = sealedTogether(file, [
+        { n: "turn.stopped", t: oldAt, b: "b1", x: "old-0" },
+        { n: "feature.used", t: freshAt, b: "b1", x: "fresh-0" },
+      ]);
+      // sealed under a key this launch does not hold
+      const keyId = /"sealed":"([^:"]+):/.exec(block[1]!)![1]!;
+      const locked = [block[0]!, block[1]!.replace(`"sealed":"${keyId}:`, `"sealed":"${"0".repeat(keyId.length)}:`)];
+      const text = `${locked.join("\n")}\n`;
+      writeFileSync(file, text);
+      // it cannot be written again without the old row: nothing is cut out of it, the fresh row is not lost
+      expect(await purgeInsightEvents(dir, now)).toBe(0);
+      expect(readFileSync(file, "utf8")).toBe(text);
+      // every row past 7 days: the block goes whole, no key needed
+      expect(await purgeInsightEvents(dir, new Date(now.getTime() + 7 * 24 * 60 * 60_000))).toBe(2);
+      expect(readFileSync(file, "utf8")).toBe("");
+    });
+  });
 });
 
 describe("the flag gates every write", () => {

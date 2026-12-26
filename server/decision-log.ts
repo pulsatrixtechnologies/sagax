@@ -336,7 +336,8 @@ function rewriteScrubbed(file: string, raw: readonly string[], changed: Readonly
       originals.push(original);
       try { records.push(JSON.parse(original) as Record<string, unknown>); } catch { records.push({}); }
     }
-    out.push(...sealLogLines(file, records, originals));
+    // a row whose own key is missing waits under the workspace's, as an appended one
+    out.push(...sealLogLines(file, records, originals, undefined, { shared: true }));
     i = end + 1;
   }
   return out;
@@ -437,7 +438,8 @@ async function writeDecision(dataDir: string, record: DecisionRow): Promise<void
   await mkdir(join(dataDir, DIR), { recursive: true, mode: 0o700 });
   const file = decisionFileFor(dataDir, at);
   const link = sealLink(lastChainHash(dataDir), decisionSealFields(record));
-  await appendLog(file, sealLogLine(file, record as unknown as Record<string, unknown>) + "\n", { mode: 0o600 });
+  // while its conversation's key is missing a row waits under the workspace's
+  await appendLog(file, sealLogLine(file, record as unknown as Record<string, unknown>, undefined, { shared: true }) + "\n", { mode: 0o600 });
   await appendFile(chainFile(dataDir), JSON.stringify(link) + "\n", { mode: 0o600 });
   if (at.getTime() - (lastPrune.get(dataDir) ?? 0) >= PRUNE_EVERY_MS) {
     lastPrune.set(dataDir, at.getTime());

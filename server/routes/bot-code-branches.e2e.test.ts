@@ -373,7 +373,8 @@ describe("Coding branches: on the bot's own computer", () => {
     expect(body.state.changes).toEqual([{ path: "x.ts", status: "untracked" }]);
   });
 
-  it("acts in the folder the person chose on that computer, not in the thread's folder on this server", async () => {
+  // The bot's computer is played by this host's /bin/sh, which Windows lacks.
+  it.skipIf(process.platform === "win32")("acts in the folder the person chose on that computer, not in the thread's folder on this server", async () => {
     const api = await serve(deps({ ...remoteOverrides(online), tasks: () => [{ threadId: "t-remote", title: "On the bot", cwd: join(dir, "not-a-repo"), remoteCwd: botRepo }] }));
     const { body } = await api.get(`/api/bots/pepper/code/branch?${qr()}`);
     expect(body).toMatchObject({ place: "remote", canPublish: true });

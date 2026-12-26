@@ -11752,7 +11752,7 @@ const store = new Store(
   newBotGreetingLanguage,
   true,
 );
-storeReady = true; store.onChange((change) => memberRulesChange.observe(change));
+storeReady = true; memberRulesChange.seed(); store.onChange((change) => memberRulesChange.observe(change));
 const sweepThreadFollowUps = createThreadFollowUps(store, newBotGreetingLanguage);
 // #3609: a stop written by an older release kept the cut turns' speakers in
 // its own file; they move into their threads once, before the runtime's
@@ -12190,7 +12190,7 @@ bus.subscribe((event: RuntimeEvent) => {
   else if (event.type === "turn.completed" || event.type === "session.exited") credentialVault.turnPhase(event.threadId, "ended");
 });
 // A Booking card is booked only when the person's calendar tool confirms it (server/widgets/booking-outcome.ts).
-const bookingOutcome = createBookingOutcome(store, Date.now, bookingWatchFiles(DATA_DIR));
+const bookingOutcome = createBookingOutcome(store, Date.now, bookingWatchFiles(DATA_DIR), (threadId) => { const room = store.groupByThread(threadId); return room ? groupThreadIsWorking(room.id, threadId) : threadBusy(store.botByThread(threadId)?.id ?? "", threadId); });
 bus.subscribe((event: RuntimeEvent) => bookingOutcome.observe(event)); bus.subscribe(forgetWritingAtTurnEdge); // a turn's writing stamps end with it (server/widgets/writing-phases.ts)
 // a restart keeps a pressed time pending and watched (booking-outcome.ts); one no resumed turn takes over settles after a short wait
 bookingOutcome.restore();

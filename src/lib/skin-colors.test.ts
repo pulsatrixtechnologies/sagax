@@ -108,6 +108,15 @@ describe("the colours of a ring (#10173)", () => {
     expect(wrong).toEqual([]);
   }, 120_000);
 
+  it("gives a small ring with colours of its own no two that look alike", () => {
+    const close = base.flatMap((skin) => [3, 4, 5, 6].flatMap((slices) => {
+      const ring = skinChartColors(skin.read, skin.scheme, slices, true).slice(0, slices);
+      if (String(ring) === String(skinChartColors(skin.read, skin.scheme, slices).slice(0, slices))) return [];
+      return ring.flatMap((color, at) => ring.slice(0, at).filter((other) => colorDistance(rgb(color), rgb(other)) < 0.14).map((other) => `${skin.id} ${slices}: ${other} ${color}`));
+    }));
+    expect(close).toEqual([]);
+  }, 60_000);
+
   it("leaves the colours of bars and lines as they are", () => {
     const skin = base.find(({ id }) => id === "sagax-dark")!;
     expect(skinChartColors(skin.read, "dark", 8)).toEqual(palette(skin, 8));

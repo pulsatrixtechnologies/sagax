@@ -299,7 +299,11 @@ export function skinChartColors(read: ReturnType<typeof skinReader>, scheme: "li
   // the ring closes on a colour too near its first: one of its own, for the
   // slices it has. Its first slice stays the skin's own colour while it can.
   const slices = Math.min(count, shared.length);
-  return search(`ring ${count}`, (held, share) => pick(candidates(false), slices, held, ends, 4) ?? pick(candidates(false), slices, held, ends, 16)
+  // Few slices leave room for no two of them to look alike, touching or not.
+  const plain = (held: Distances, normal: number): Distances => ({ ...held, any: held.any.map((row) => row.map((floor, vision) => (vision ? floor : Math.max(floor, normal)))) });
+  return search(`ring ${count}`, (held, share) => (share === 1 && slices <= 6
+    ? pick(candidates(false), slices, plain(held, 0.17), ends, 16) ?? pick(candidates(false), slices, plain(held, 0.14), ends, 16) : null)
+    ?? pick(candidates(false), slices, held, ends, 4) ?? pick(candidates(false), slices, held, ends, 16)
     ?? (share === 1 ? pick(candidates(true), slices, held, ends, 24) : null)
     ?? pick(candidates(share === 1), slices, held, ends, 120));
 }

@@ -18,6 +18,9 @@ the toolbar always has it.
 | `charts-phone.png` | Axis words at 11 px, days on two lines rather than cut, colours of the theme |
 | `charts-wide.png` | Same drawing on a wide window, colours of the theme |
 | `diagrams-phone.png` | The whole drawing in view and readable, no glow in the dark, Expand under the drawing |
+| `sequence-phone.png` | A sequence with conditions and a loop at 390 px: main, the version refused in the second review, now light and dark; no word is cut |
+| `retro98-phone.png` | A flowchart in the retro98 skin at 390 px, main and now: the bubble there is as wide as its content |
+| `rings-phone.png` | Rings of 4, 6, 8 and 12 slices in the dark: main, the refused version, now, and now as a deuteranope sees it; the last slice never looks like the first |
 | `diagrams-wide.png` | The last box is no longer cut, colours of the theme |
 | `toolbar-768.png` | A medium window with the sidebar open: every tool in reach, title whole |
 | `consent-phone.png` | Consent, sign in and key cards: titles on two lines, no English quotes nor long dash |
@@ -28,7 +31,7 @@ the toolbar always has it.
 | `x-wide.png` | The counters keep one row on a wide window |
 | `email-phone.png` | The recipient is said once, whole |
 | `email-wide.png` | The same draft on a wide window |
-| `purchase-phone.png` | A line's price as it was given, the unit price only when it divides exactly, every delivery step whole |
+| `purchase-phone.png` | A line's price as it was given, the unit price only when it divides exactly in the currency's own amounts, every delivery step whole |
 | `purchase-wide.png` | The other cards' corners, buttons and width |
 | `calls-phone.png` | Call cards: the other cards' corners and buttons, the name on two lines |
 | `calls-wide.png` | The same cards on a wide window |

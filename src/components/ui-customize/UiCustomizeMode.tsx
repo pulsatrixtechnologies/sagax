@@ -33,9 +33,10 @@ import {
 import { mergeSidebarSections } from "@/lib/ui-layout/sidebar-order";
 import { editMessageBar, seated } from "@/lib/composer-meter-seats";
 import { stepComposerItem, stepInList } from "@/lib/ui-layout/bot-panel-order";
-import { defaultPositions, pieces, positions, savePositions, type Piece, type Position, type PositionDraft } from "@/lib/compact-positions";
+import { defaultPositions, layoutPieces, pieces, positions, savePositions, type Piece, type Position, type PositionDraft } from "@/lib/compact-positions";
 import { composerBarIds, type UiLayoutV1, type UsagePlacement, type ZoneId } from "@/lib/ui-layout/types";
 import { useInterfaceLayout } from "@/lib/interface-layout";
+import { INTERFACE_PRESETS } from "@/lib/interface-presets";
 
 /** What the gesture (or the keyboard) pointed at: one element of a zone, or the
  * zone itself when the point landed on its surface and not on an element (M-20261129-029). */
@@ -86,6 +87,11 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
   const composer = layout.composer;
   const meter = composer.meter;
   const compact = layout.search === "split";
+  // Reset gives each piece the place this layout has it at: Dots shows no suggestions of its own.
+  const home = useMemo<PositionDraft>(() => ({
+    ...defaultPositions(layoutPieces(compact)),
+    ...(INTERFACE_PRESETS[layout.id].followUps === "off" ? { followUpSuggestions: "hidden" as const } : {}),
+  }), [compact, layout.id]);
   const [changes, setChanges] = useState<PositionDraft>({});
   const position = useCallback((id: Piece, value: Position) => {
     setChanges(current => ({ ...current, [id]: value }));
@@ -139,13 +145,13 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const resetAndLeave = useCallback(() => {
-    if (compact) savePositions(defaultPositions());
+    savePositions(home);
     const next = resetUiLayoutToDefaults();
     setDraft(cloneLayout(next));
     setDragging(null);
     setSelected(null);
     setActive(false);
-  }, [compact]);
+  }, [home]);
 
   const requestReset = useCallback(() => {
     void confirm({
@@ -156,13 +162,13 @@ export function UiCustomizeProvider({ children }: { children: ReactNode }) {
     }).then((ok) => {
       if (!ok) return;
       // Reset draft to defaults while staying in mode so the person can Save or keep editing.
-      if (compact) setChanges(defaultPositions());
+      setChanges(home);
       const from = resetLayoutDraft(saved);
       setOrigin(from);
       setDraft(from);
       setDragging(null);
     });
-  }, [confirm, compact, saved]);
+  }, [confirm, home, saved]);
 
   useEffect(() => {
     if (typeof document === "undefined") return;

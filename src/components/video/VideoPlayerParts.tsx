@@ -158,8 +158,8 @@ export function ExpiredLinkPanel({
   );
 }
 
-/** The "more" menu (quality, zoom) and the expand button of the control bar. */
-export function VideoExtraControls({
+/** The "more" menu (quality, zoom) of the control bar. */
+export function VideoMoreMenu({
   menuOpen,
   setMenuOpen,
   levels,
@@ -167,8 +167,6 @@ export function VideoExtraControls({
   onPickLevel,
   zoom,
   setZoomTo,
-  expanded,
-  setExpand,
   narrowItems,
 }: {
   menuOpen: boolean;
@@ -179,87 +177,89 @@ export function VideoExtraControls({
   onPickLevel: (index: number) => void;
   zoom: number;
   setZoomTo: (next: number) => void;
-  expanded: boolean;
-  setExpand: (next: boolean) => void;
   /** The bar's buttons a narrow card has no room for (seek, picture in
    * picture, open in a new tab): listed here, shown only on such a card. */
   narrowItems?: ReadonlyArray<{ key: string; label: string; icon: ReactNode; onSelect: () => void }>;
 }) {
   return (
-    <>
-      <div className="vpc-menu-wrap">
-        <button
-          type="button"
-          className="vpc-icon"
-          aria-label={t("video.moreOptions")}
-          aria-haspopup="menu"
-          aria-expanded={menuOpen}
-          onClick={() => setMenuOpen((o) => !o)}
-        >
-          <MoreHorizontal size={18} />
-        </button>
-        {menuOpen && (
-          <div className="vpc-menu" role="menu" aria-label={t("video.moreOptions")}>
-            {narrowItems && narrowItems.length > 0 && (
-              <div className="vpc-menu-narrow">
-                {narrowItems.map((item) => (
-                  <button
-                    key={item.key}
-                    type="button"
-                    role="menuitem"
-                    className="vpc-menu-item"
-                    onClick={() => {
-                      item.onSelect();
-                      setMenuOpen(() => false);
-                    }}
-                  >
-                    <span>{item.label}</span>
-                    {item.icon}
-                  </button>
-                ))}
-              </div>
-            )}
-            {levels.length > 0 && (
-              <>
-                <p className="vpc-menu-label">{t("video.quality")}</p>
-                {[{ index: -1, label: t("video.qualityAuto") }, ...levels].map((q) => (
-                  <button
-                    key={q.index}
-                    type="button"
-                    role="menuitemradio"
-                    aria-checked={level === q.index}
-                    className="vpc-menu-item"
-                    onClick={() => onPickLevel(q.index)}
-                  >
-                    <span>{q.label}</span>
-                    {level === q.index && <Check size={14} aria-hidden />}
-                  </button>
-                ))}
-              </>
-            )}
-            <p className="vpc-menu-label">{t("video.zoom")}</p>
-            <div className="vpc-menu-row">
-              <button type="button" role="menuitem" className="vpc-icon" aria-label={t("video.zoomOut")} onClick={() => setZoomTo(zoom - ZOOM_STEP)} disabled={zoom <= 1}>
-                <ZoomOut size={16} />
-              </button>
-              <button type="button" role="menuitem" className="vpc-menu-zoom" aria-label={t("video.zoomReset")} onClick={() => setZoomTo(1)}>
-                {Math.round(zoom * 100)}%
-              </button>
-              <button type="button" role="menuitem" className="vpc-icon" aria-label={t("video.zoomIn")} onClick={() => setZoomTo(zoom + ZOOM_STEP)} disabled={zoom >= 4}>
-                <ZoomIn size={16} />
-              </button>
-            </div>
-          </div>
-        )}
-      </div>
+    <div className="vpc-menu-wrap">
       <button
         type="button"
         className="vpc-icon"
-        aria-label={expanded ? t("video.collapse") : t("video.expand")}
-        onClick={() => setExpand(!expanded)}
+        aria-label={t("video.moreOptions")}
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        onClick={() => setMenuOpen((o) => !o)}
       >
-        {expanded ? <Minimize size={18} /> : <Maximize size={18} />}
+        <MoreHorizontal size={18} />
       </button>
-    </>
+      {menuOpen && (
+        <div className="vpc-menu" role="menu" aria-label={t("video.moreOptions")}>
+          {narrowItems && narrowItems.length > 0 && (
+            <div className="vpc-menu-narrow">
+              {narrowItems.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  role="menuitem"
+                  className="vpc-menu-item"
+                  onClick={() => {
+                    item.onSelect();
+                    setMenuOpen(() => false);
+                  }}
+                >
+                  <span>{item.label}</span>
+                  {item.icon}
+                </button>
+              ))}
+            </div>
+          )}
+          {levels.length > 0 && (
+            <>
+              <p className="vpc-menu-label">{t("video.quality")}</p>
+              {[{ index: -1, label: t("video.qualityAuto") }, ...levels].map((q) => (
+                <button
+                  key={q.index}
+                  type="button"
+                  role="menuitemradio"
+                  aria-checked={level === q.index}
+                  className="vpc-menu-item"
+                  onClick={() => onPickLevel(q.index)}
+                >
+                  <span>{q.label}</span>
+                  {level === q.index && <Check size={14} aria-hidden />}
+                </button>
+              ))}
+            </>
+          )}
+          <p className="vpc-menu-label">{t("video.zoom")}</p>
+          <div className="vpc-menu-row">
+            <button type="button" role="menuitem" className="vpc-icon" aria-label={t("video.zoomOut")} onClick={() => setZoomTo(zoom - ZOOM_STEP)} disabled={zoom <= 1}>
+              <ZoomOut size={16} />
+            </button>
+            <button type="button" role="menuitem" className="vpc-menu-zoom" aria-label={t("video.zoomReset")} onClick={() => setZoomTo(1)}>
+              {Math.round(zoom * 100)}%
+            </button>
+            <button type="button" role="menuitem" className="vpc-icon" aria-label={t("video.zoomIn")} onClick={() => setZoomTo(zoom + ZOOM_STEP)} disabled={zoom >= 4}>
+              <ZoomIn size={16} />
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Opens the card over the window, and back. */
+export function VideoExpandButton({ expanded, setExpand }: { expanded: boolean; setExpand: (next: boolean) => void }) {
+  return (
+    <button
+      type="button"
+      className="vpc-icon"
+      aria-label={expanded ? t("video.collapse") : t("video.expand")}
+      onClick={() => setExpand(!expanded)}
+    >
+      {expanded ? <Minimize size={18} /> : <Maximize size={18} />}
+    </button>
   );
 }

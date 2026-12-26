@@ -224,7 +224,7 @@ public enum WrittenSkill {
     public static let instructionsMax = 16_000
     public static let descriptionMax = 1024
     public static let nameMax = 64
-    static let reserved: Set<String> = ["goal", "learn", "setup"]
+    static let reserved: Set<String> = ["goal", "learn", "setup", "swarm", "burst"]
 
     public enum Problem: String, Sendable { case name, reserved, taken, description, instructions }
 

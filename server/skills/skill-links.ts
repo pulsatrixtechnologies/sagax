@@ -1,13 +1,16 @@
 import { lstatSync } from "node:fs";
 import { join } from "node:path";
 import type { PersonalSkills } from "./personal-skills.ts";
-import { installLibrarySkill, readSkillLibraryIndex, setPersonalLink } from "./skill-library.ts";
+import { installLibrarySkill, listLibrarySkills, readSkillLibraryIndex, setPersonalLink, type LibrarySkillListing } from "./skill-library.ts";
+import { setNativeSkillWithShared, turnedOffWithShared } from "./native-skill-choices.ts";
 import { readFileNoFollow } from "./native-skills.ts";
 import { afterBotSkillRemoved } from "./skill-person-edit.ts";
-import { listMigratableSkills, readSkillFile, removeSkill } from "./skills.ts";
+import { listMigratableSkills, listSkills, readSkillFile, removeSkill } from "./skills.ts";
 import { notePluginFolderChanged } from "../sandbox/sandbox-plugin-digests.ts";
 
-export { linked } from "./skill-visibility.ts";
+import { linked } from "./skill-visibility.ts";
+
+export { linked };
 
 function savePrivate(root: string, bot: string, name: string) {
   const copy = listMigratableSkills(bot).find(s => s.name === name);
@@ -64,4 +67,41 @@ export function changePersonalLink(
   } catch {
     return { error: action === "attach" ? "Could not attach this library skill to the bot." : "Could not save the skill in your library." };
   }
+}
+
+/** #9759: a shared skill (the person's own or the installation library's) on or off for one bot, by that bot's link
+ * alone: the skill's own state and the other bots stay as they are. Only an approved skill is turned on. Null when
+ * the name is not a shared skill for this bot (its own copy, or one its engine loads that no shared skill was hiding). */
+export function setSharedSkillForBot(args: {
+  bot: { id: string; assignedSkills?: readonly string[] };
+  name: string;
+  enabled: boolean;
+  /** The person's own library, when the caller is the bot's owner. */
+  mine?: { library: PersonalSkills; person: string };
+  engineLoadsIt: boolean;
+  assign: (skills: string[]) => void;
+}): { skill: LibrarySkillListing } | { error: string } | null {
+  const { bot, name, enabled, mine } = args;
+  if (listSkills(bot.id).some(s => s.name === name)) return null;
+  const personal = mine?.library.list(mine.person).find(s => s.name === name);
+  const shared = listLibrarySkills().find(s => s.name === name);
+  const isLinked = Boolean(mine && personal && linked(readSkillLibraryIndex(mine.library.root(mine.person))[name], bot.id));
+  const assigned = bot.assignedSkills ?? [];
+  const isAssigned = assigned.includes(name);
+  const skill = [personal, shared].find(s => s?.enabled) ?? personal ?? shared;
+  const comesBack = enabled && turnedOffWithShared(bot.id, name);
+  if (!skill || (args.engineLoadsIt && !isLinked && !isAssigned && !comesBack)) return null;
+  if (enabled && !skill.enabled) return { error: `The skill "${name}" is not approved, so it stays off.` };
+  const usesPersonal = skill === personal;
+  // Off drops both links: the person's copy hides the library's of the same name.
+  if (mine && personal && (enabled ? usesPersonal && !isLinked : isLinked)) {
+    const changed = changePersonalLink(mine.library, mine.person, bot.id, name, enabled ? "attach" : "me");
+    if ("error" in changed) return { error: changed.error ?? "The skill could not be changed for this bot." };
+  }
+  if (enabled ? !usesPersonal && !isAssigned : isAssigned) {
+    args.assign(enabled ? [...assigned, name] : assigned.filter(other => other !== name));
+  }
+  // The engine's own skill of that name would otherwise take over once the link is gone.
+  if (enabled ? comesBack : args.engineLoadsIt) setNativeSkillWithShared(bot.id, name, enabled);
+  return { skill: { ...skill, enabled } };
 }

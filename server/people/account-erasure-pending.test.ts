@@ -1,6 +1,6 @@
 // What a deletion that did not finish keeps for its next try
 // (server/people/account-erasure-pending.ts).
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -23,6 +23,8 @@ describe("the ids of an account deletion that is not complete", () => {
     // the next try, after a restart: their bot, conversations and settings are gone
     const again = new PendingErasures(dir);
     expect(again.remember("p1", { ...none, botIds: ["b9"] })).toEqual({ ownedBotIds: ["b1"], botIds: ["b1", "b9"], threadIds: ["t1", "t2"], browserProfileIds: ["w1"] });
+    // the owner's file only
+    if (process.platform !== "win32") expect(statSync(file()).mode & 0o777).toBe(0o600);
     again.done("p1");
     expect(JSON.parse(readFileSync(file(), "utf8"))).toEqual({ version: 1, people: { p2: { ...none, threadIds: ["t7"] } } });
     again.done("p2");
@@ -32,8 +34,18 @@ describe("the ids of an account deletion that is not complete", () => {
   it("write nothing for a person with no bot, conversation or browser profile to lose track of", () => {
     const pending = new PendingErasures(dir);
     expect(pending.remember("p1", { ...none, botIds: ["b9"] })).toEqual({ ...none, botIds: ["b9"] });
+    expect(existsSync(file())).toBe(false);
     pending.done("p1");
     expect(existsSync(file())).toBe(false);
+    // beside someone whose deletion waits: still no entry of their own
+    pending.remember("p2", { ...none, threadIds: ["t7"] });
+    pending.remember("p1", { ...none, botIds: ["b9"] });
+    expect(Object.keys(JSON.parse(readFileSync(file(), "utf8")).people)).toEqual(["p2"]);
+  });
+
+  it("read ids only: an entry that is not text is left out", () => {
+    writeFileSync(file(), JSON.stringify({ version: 1, people: { p1: { ownedBotIds: ["b1", 7, null, { id: "b2" }], botIds: "b9", threadIds: ["t1", ["t2"]] } } }));
+    expect(new PendingErasures(dir).remember("p1", none)).toEqual({ ownedBotIds: ["b1"], botIds: [], threadIds: ["t1"], browserProfileIds: [] });
   });
 
   it("go on from what is read now when the file does not read", () => {

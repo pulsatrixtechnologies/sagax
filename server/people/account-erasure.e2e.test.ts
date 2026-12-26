@@ -535,7 +535,7 @@ posixOnly("an administrator who leaves", () => {
 posixOnly("deletions asked from the app, and deletions that fail part of the way", () => {
   /** Kept under the ids of their bot, their conversation and their browser profile: what a second try no longer reads. */
   const KEYED = ["browser-profiles", "turn-files", "bot-leftovers"];
-  type Member = { user: FakeOidcUser; auth: Auth; id: string; context: SeedContext; probes: Map<string, Probe>; blocked: string[] };
+  type Member = { user: FakeOidcUser; auth: Auth; id: string; context: SeedContext; probes: Map<string, Probe>; blocked: string[]; turnFiles: string[] };
 
   it("finish at the next try, with the bots, conversations and browser profiles the first one read", async () => {
     const server = await makeServer();
@@ -557,7 +557,7 @@ posixOnly("deletions asked from the app, and deletions that fail part of the way
       expect((await api(server, "POST", `/api/bots/${botId}/messages`, auth, { text: "hello" })).status).toBeLessThan(300);
       const bot = (JSON.parse(savedRoster(dataDir)) as Array<{ id: string; threadId: string }>).find((row) => row.id === botId)!;
       members[user.preferred_username === "bobbin" ? "bob" : user.preferred_username as "alice" | "carol" | "dana"] = {
-        user, auth, id: idOf(user), context: { dataDir, person: idOf(user), ownedBotId: botId, ownedThreadId: bot.threadId, otherBotId: "" }, probes: new Map(), blocked: [],
+        user, auth, id: idOf(user), context: { dataDir, person: idOf(user), ownedBotId: botId, ownedThreadId: bot.threadId, otherBotId: "" }, probes: new Map(), blocked: [], turnFiles: [],
       };
     }
     await sleep(1500); // the turns settle
@@ -569,7 +569,10 @@ posixOnly("deletions asked from the app, and deletions that fail part of the way
       mkdirSync(memory, { recursive: true });
       writeFileSync(join(memory, "MEMORY.md"), "what the engine noted about them");
       member.probes.set("auto-memory", () => existsSync(memory));
-      member.blocked = [memory, join(dataDir, "held-steers"), join(dataDir, "agent-browser-profiles")];
+      // made read-only for a try that must fail: each holds a file only their deletion removes (a start takes the
+      // held steers by itself, so that folder would not always stop the try)
+      member.turnFiles = [join(dataDir, "handoffs", `cap-${member.context.ownedThreadId.slice(0, 8)}-turn-1.md`), join(dataDir, "booking-watches", `${member.context.ownedThreadId}.json`)];
+      member.blocked = [memory, ...member.turnFiles.map((file) => dirname(file)), join(dataDir, "agent-browser-profiles")];
     }
     const { alice, bob, carol, dana } = members;
     const all = [...KEYED, "auto-memory"].sort();
@@ -632,6 +635,9 @@ posixOnly("deletions asked from the app, and deletions that fail part of the way
 
     // places that cannot be removed: the deletion says it did not finish, by either path
     await signInAgain(server, CAROL, carol.auth);
+    const turnFilesLeft = (member: Member) => member.turnFiles.filter((file) => existsSync(file)).length;
+    // what makes the tries fail is there, however long the start took
+    expect([bob, carol].map(turnFilesLeft)).toEqual([2, 2]);
     const blocked = [...new Set([...bob.blocked, ...carol.blocked])];
     for (const dir of blocked) chmodSync(dir, 0o555);
     try {
@@ -644,14 +650,17 @@ posixOnly("deletions asked from the app, and deletions that fail part of the way
     }
     // their sessions are gone all the same, and what could be removed is
     expect((await api(server, "GET", "/api/bots", carol.auth)).status).toBe(401);
-    for (const member of [bob, carol]) expect(present(member.probes)).toEqual(["auto-memory", "browser-profiles", "turn-files"]);
+    for (const member of [bob, carol]) expect([present(member.probes), turnFilesLeft(member)]).toEqual([["auto-memory", "browser-profiles", "turn-files"], 2]);
 
     // the provider pushes again: that try finishes it
     await purge(server, BOB);
     await sleep(1000);
     expect(present(bob.probes)).toEqual([]);
-    // and the next start finishes the other one
+    // and the next start finishes the other one, with what a try left under their own bot too: by then the roster
+    // no longer names that bot
     await stop(server);
+    carol.probes.set("bot-leftovers", PERSON_SEEDS.find((entry) => entry.place === "bot-leftovers")!.seed(carol.context));
+    expect(present(carol.probes)).toEqual(all);
     await start(server, true);
     for (const deadline = Date.now() + 20_000; present(carol.probes).length && Date.now() < deadline;) await sleep(200);
     await sleep(1000);

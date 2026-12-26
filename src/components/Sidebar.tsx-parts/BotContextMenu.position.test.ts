@@ -18,14 +18,13 @@ vi.mock("react-dom", async (importOriginal) => {
     return node;
   } };
 });
-vi.mock("./DesktopCapabilities", () => ({ useDesktopCapabilities: () => ({}) }));
 vi.mock("@/lib/thread-preferences", () => ({ useShowThreads: () => true }));
 vi.mock("@/state/store", async (importOriginal) => {
   const original = await importOriginal<typeof import("@/state/store")>();
   return { ...original, useStore: () => ({ state: { ...original.initialState, bots: [bot, { ...bot, id: "other" }] }, dispatch: vi.fn() }) };
 });
 
-const { BotContextMenu } = await import("./Sidebar");
+const { BotContextMenu } = await import("./BotContextMenu");
 const bot: Bot = {
   id: "dumpling", threadId: "thread", name: "Dumpling", title: "", description: "", notifications: true,
   color: "green", unread: false, messages: [], modelSelection: { instanceId: "test", model: "test" },

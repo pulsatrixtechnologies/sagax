@@ -11,7 +11,7 @@
 // lower the matching number in the same PR (strict equality).
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { tmpdir, userInfo } from "node:os";
 import { join, posix, win32, type PlatformPath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -116,13 +116,20 @@ export function madgeProcessEnv(source: NodeJS.ProcessEnv = process.env): NodeJS
   return env;
 }
 
+/** Each scan takes about 30 s; a machine busy with other work can make it wait minutes, and says nothing of the code. */
+const SCAN_LIMIT_MS = 600_000;
+const KEPT_DOWNLOADS = join(userInfo().homedir, ".cache", "sagax-import-cycle-guard");
+
 function circularCount(root: keyof typeof MAX): number {
   const launch = madgeLaunch(root);
   const result = spawnSync(launch.command, launch.args, {
     cwd: ROOT,
     encoding: "utf8",
     maxBuffer: 8 * 1024 * 1024,
-    env: madgeProcessEnv(),
+    // Only what pnpm downloads is kept between runs, under the account's home.
+    // HOME stays the throwaway one of the test setup: madge and pnpm would read
+    // personal settings there, and a ~/.madgerc can hide a cycle.
+    env: { ...madgeProcessEnv(), XDG_CACHE_HOME: join(KEPT_DOWNLOADS, "cache"), XDG_DATA_HOME: join(KEPT_DOWNLOADS, "data") },
     // Never a shell: cmd.exe and the pnpm batch shim would each parse the caret.
     shell: false,
   });
@@ -259,15 +266,15 @@ describe("madge circular dependencies", () => {
     }
   });
 
-  it("shared stays at its ceiling", { timeout: hostTimeout(120_000) }, () => {
+  it("shared stays at its ceiling", { timeout: hostTimeout(SCAN_LIMIT_MS) }, () => {
     expect(circularCount("shared")).toBe(MAX.shared);
   });
 
-  it("src stays at its ceiling", { timeout: hostTimeout(180_000) }, () => {
+  it("src stays at its ceiling", { timeout: hostTimeout(SCAN_LIMIT_MS) }, () => {
     expect(circularCount("src")).toBe(MAX.src);
   });
 
-  it("server stays at its ceiling", { timeout: hostTimeout(180_000) }, () => {
+  it("server stays at its ceiling", { timeout: hostTimeout(SCAN_LIMIT_MS) }, () => {
     expect(circularCount("server")).toBe(MAX.server);
   });
 });

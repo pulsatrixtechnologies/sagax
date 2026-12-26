@@ -132,6 +132,8 @@ export const USER_PREFERENCE_KEYS = [
   // a bot's reply drawn in a bubble, "on" | "off"; absent is on (src/lib/bot-reply-bubbles.ts)
   "sagax.botReplyBubbles.v1",
   FOLLOW_UP_SUGGESTIONS_KEY,
+  // the side Customize put them on, "start" | "end" (src/lib/compact-positions.ts, #10177)
+  "sagax.followUpSuggestions.position.v1",
   "sagax.keepAvatarOnFailure.v1",
   // Settings > Appearance > Conversation: reading (960), wide (1280) or full (#2004)
   "sagax.chatWidth.v1",

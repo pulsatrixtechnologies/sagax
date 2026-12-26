@@ -2,10 +2,11 @@
 // #1388 wave 4 step 3: startTurn prompt build (sections through state.prompt).
 // Never imports server/index.ts.
 import { hideServerPathsInSections } from "../server-path-prompt.ts";
+import { misuseTurnTriage } from "../safety/misuse-guardrails.ts";
 import { turnTracePayloadHash } from "./turn-trace.ts";
 import { agentsListingEnv } from "../drivers/agents-listing.ts";
 import { toolPurposeLines } from "../drivers/agents-tool-cues.ts";
-import { FEEDBACK_PROMPT, IMAGE_PROMPT, mcpPromptParts, routineExecutionPromptFor } from "../system-prompt.ts";
+import { FEEDBACK_PROMPT, IMAGE_PROMPT, mcpPromptParts, routineExecutionPromptFor, securityTriagePart } from "../system-prompt.ts";
 import { progressPrompt } from "../progress-registry.ts";
 import { hasPerspicaxConventions } from "../perspicax/perspicax-conventions.ts";
 import { localStandingRoutes, onDemandPromptParts, promptReferencesAvailable } from "../context/prompt-references.ts";
@@ -50,6 +51,28 @@ function fillToolPurposes(state: TurnState): void {
   state.promptParts = state.promptParts.map((part: { id: string }) => part.id === "tool-cues" ? { ...part, text: cues } : part);
 }
 
+// What limit failover remembers of a dispatched turn: who pays, on which
+// engine, and what a retry needs.
+function createNoteTurnDispatch(host: StartTurnHost) {
+  const { autoPayerKey, isLocalModelId, limitFailover, limitScopeFor, ownerPaysForMember } = host;
+
+  return function noteTurnDispatch(state: TurnState): void {
+    const payer = autoPayerKey(state.bot, state.speaker);
+    const scope = limitScopeFor(payer, state.instance.instanceId);
+    limitFailover.noteDispatch(state.threadId, {
+      botId: state.bot.id, engine: { instanceId: state.instance.instanceId, driverKind: state.instance.driverKind }, selection: state.bot.modelSelection,
+      payer, ...(scope ? { scope } : {}), ...(ownerPaysForMember(state.bot, state.speaker, state.opts?.trigger?.kind === "user" ? state.opts.trigger.principalId : state.opts?.sender?.id) ? { owner: true } : {}), speaker: state.speaker, ...(state.opts?.trigger ? { trigger: state.opts.trigger } : {}), at: Date.now(),
+      // A `host::model` row, or an engine pointed at a server on this network
+      // ("Another server"): neither has a usage limit, so its 429 is a busy
+      // queue and the failover must never put the person's message off (#5933).
+      ...(isLocalModelId(state.bot.modelSelection.model) || state.instance.localModel === true ? { local: true } : {}),
+      ...(state.fastDetour ? { detour: true as const } : {}),
+      ...(state.opts?.accountRetry ? { accountRetry: state.opts.accountRetry } : {}),
+      ...(state.speaker?.origin === "peer" ? { peer: true as const, peerRetry: peerLimitRetryFor(state, host) } : {})
+    });
+  };
+}
+
 export function createPromptStartTurn(host: StartTurnHost) {
   const {
     AUTO_COMPUTER_RULES,
@@ -69,7 +92,6 @@ export function createPromptStartTurn(host: StartTurnHost) {
     aiClientThreadPerson,
     approvalLevelPrompt,
     approvalModeForTurn,
-    autoPayerKey,
     autoRecallPrompt,
     botUserName,
     botUserProfile,
@@ -93,10 +115,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
     githubWithheldPrompt,
     mcpStartingPrompt,
     idleEngines,
-    isLocalModelId,
     lightenColdPrompt,
-    limitFailover,
-    limitScopeFor,
     localVmMode,
     longCommandsPrompt,
     markWorkspaceUse,
@@ -111,7 +130,6 @@ export function createPromptStartTurn(host: StartTurnHost) {
     orgSpeakerPrincipal,
     piTurnPerson,
     outstandingAssignmentsPrompt,
-    ownerPaysForMember,
     parseLocalPromptMode,
     peerContactPrompt,
     peerName,
@@ -160,6 +178,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
     serverPathView,
     renderSkillInstructions,
   } = host;
+  const noteTurnDispatch = createNoteTurnDispatch(host);
 
   return async function promptStartTurn(state: TurnState): Promise<void> {
     state.computerPromptKind = resolveComputerPromptKind({
@@ -247,6 +266,8 @@ export function createPromptStartTurn(host: StartTurnHost) {
       { id: "claude-ai", label: "Connectors", text: engineConnectorsPromptFor(state.liveBot ?? state.bot, state.instance, state.speaker, { level: promptApprovalLevel, perspicaxConventions: hasPerspicaxConventions(state.perspicaxPrompt), threadId: state.threadId, agents: Boolean(state.integrations.agents), toolScope: state.toolScope, ...(state.connectorPlan ? { plan: state.connectorPlan } : {}) }) },
       // the level this turn really runs at (approvalModeForTurn), so Full never asks for a typed GO
       { id: "approval-level", label: "Approval level", text: approvalLevelPrompt(promptApprovalLevel) },
+      // #10416: the policy allows defensive security work "only when the server says" so; the server says it here
+      securityTriagePart(misuseTurnTriage(state.threadId), organization),
       // #1819: effective ask-before-contact (Full skips the Sagax peer card)
       { id: "peer-contact", label: "Peer contact", text: peerContactPrompt({ canContact: Boolean(state.coordinationPrompt), asksBeforeContact: peerReviewRequired(state.liveBot ?? state.bot, state.threadId) }) },
       // 2026-10-30: the bot knows it is proactive, and how (server/proactive/proactive-wake.ts)
@@ -417,21 +438,7 @@ export function createPromptStartTurn(host: StartTurnHost) {
       });
     }
     runningTurnEngines.set(state.threadId, state.instance);
-    if (!state.warmOnly) {
-      const payer = autoPayerKey(state.bot, state.speaker);
-      const scope = limitScopeFor(payer, state.instance.instanceId);
-      limitFailover.noteDispatch(state.threadId, {
-        botId: state.bot.id, engine: { instanceId: state.instance.instanceId, driverKind: state.instance.driverKind }, selection: state.bot.modelSelection,
-        payer, ...(scope ? { scope } : {}), ...(ownerPaysForMember(state.bot, state.speaker, state.opts?.trigger?.kind === "user" ? state.opts.trigger.principalId : state.opts?.sender?.id) ? { owner: true } : {}), speaker: state.speaker, ...(state.opts?.trigger ? { trigger: state.opts.trigger } : {}), at: Date.now(),
-        // A `host::model` row, or an engine pointed at a server on this network
-        // ("Another server"): neither has a usage limit, so its 429 is a busy
-        // queue and the failover must never put the person's message off (#5933).
-        ...(isLocalModelId(state.bot.modelSelection.model) || state.instance.localModel === true ? { local: true } : {}),
-        ...(state.fastDetour ? { detour: true as const } : {}),
-        ...(state.opts?.accountRetry ? { accountRetry: state.opts.accountRetry } : {}),
-        ...(state.speaker?.origin === "peer" ? { peer: true as const, peerRetry: peerLimitRetryFor(state, host) } : {})
-      });
-    }
+    if (!state.warmOnly) noteTurnDispatch(state);
     idleEngines.noteBusy(state.threadId);
     // The prompt carries the soul as saved now. If it changed during setup,
     // decide again from what is actually sent — except on a continuation

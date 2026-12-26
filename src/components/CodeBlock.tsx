@@ -279,7 +279,7 @@ export function CodeBlock({ code, lang, title, highlightedLines, collapseAfter =
           )}
         </div>
         <div className="flex shrink-0 items-center gap-1 whitespace-nowrap">
-          <BlockActions zone={revealTools ? "codeTools" : undefined}>
+          <BlockActions zone={title ? undefined : "codeTools"}>
             <button key="wrap"
               type="button"
               data-block-part=""

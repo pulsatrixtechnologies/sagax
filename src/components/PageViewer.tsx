@@ -71,7 +71,7 @@ import { PageSharePopover } from "./PageShare";
 import { PageModeSide } from "./page-mode-panels/PageModeSide";
 import { designSwatches, MAX_ANNOTATIONS, republishBody, type Annotation, type DesignSystemEntry } from "./page-mode-panels/page-mode-data";
 import { useWidgetTheme } from "./WidgetFrame";
-import { encodeSkinTokens } from "@/lib/page-theme";
+import { usePageSkin } from "@/lib/page-look-sync";
 import { PageCapabilityStrip, useCapabilityStripVisible, usePageCapabilityBroker } from "./PageCapabilityStrip";
 import { PageSelectionAsk } from "./PageSelectionAsk";
 import { followedVersion, PageEditUndo, PageUpdatedLine, undoEditPlan, type PageEdit } from "./PageEditUndo";
@@ -272,7 +272,7 @@ export function PageSurface({ pageId, version: initialVersion, initialTitle = ""
   // Fullscreen API; the label follows enter/leave-full-screen.
   const { fullscreen, set: setFullscreen } = useOsFullscreen();
   // the person's skin goes with the theme: the page's default theme takes it
-  const skin = useMemo(() => encodeSkinTokens(look.tokens), [look]);
+  const skin = usePageSkin(look);
 
   // own desktop window only: always-on-top via the narrow preload (#2046)
   const windowSelf = typeof window !== "undefined" ? window.artifactWindowSelf : undefined;

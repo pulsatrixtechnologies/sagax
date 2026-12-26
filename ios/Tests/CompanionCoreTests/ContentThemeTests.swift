@@ -48,8 +48,17 @@ final class ContentThemeTests: XCTestCase {
     func testAPaletteGivesTheDesktopTokens() {
         let tokens = SkinPalette.black.contentTokens
         XCTAssertEqual(tokens["--code-color-scheme"], "dark")
-        for name in WidgetKitGenerated.tokenNames where name != "--identity-purple" {
+        for name in WidgetKitGenerated.tokenNames {
             XCTAssertNotNil(ContentTheme.safeTokenValue(tokens[name]), name)
         }
+        // the address leaves out what the fallback skin gives anyway
+        XCTAssertLessThanOrEqual(ContentTheme.skinParam(tokens)?.count ?? .max, 4096)
+    }
+
+    func testTheAddressStaysUnderTheCapWhateverTheTheme() throws {
+        var tokens = ["--code-color-scheme": "dark", "--color-ink": "#eef2fb"]
+        for name in WidgetKitGenerated.tokenNames where tokens[name] == nil { tokens[name] = String(repeating: "a", count: 200) }
+        let skin = try XCTUnwrap(ContentTheme.skinParam(tokens))
+        XCTAssertLessThanOrEqual(skin.count, 4096)
     }
 }

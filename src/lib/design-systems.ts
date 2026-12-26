@@ -13,7 +13,7 @@
  * code by the bot, design_tokens) are kept per person by the server
  * (server/pages/published-pages.ts). Pure. */
 import { OPEN_DESIGN_SYSTEMS } from "./design-systems-vendored.ts";
-import { safeTokenValue } from "./widget-kit.ts";
+import { onSpacingScale, safeTokenValue } from "./widget-kit.ts";
 
 export interface DesignSystem {
   /** "sagax", a vendored id, or "own-<slug>" for a person's own system */
@@ -142,7 +142,7 @@ export function designScreens(content: string): Array<{ name: string; device: st
  * theme's layer, so the design's own styles win. Printing puts one screen
  * per sheet. A body holding screens becomes the canvas (:has), so the bot's
  * own <body> markup stays as written. */
-export const DESIGN_CANVAS_CSS = [
+export const DESIGN_CANVAS_CSS = onSpacingScale([
   "html{background:var(--secondary,#f4f4f5)}",
   "body:has(>section[data-screen]){margin:0;min-height:100vh;padding:56px 40px;box-sizing:border-box;display:flex;flex-wrap:wrap;gap:72px 48px;align-items:flex-start;justify-content:center;",
   "background-color:var(--secondary,#f4f4f5);background-image:radial-gradient(color-mix(in srgb,var(--foreground,#111) 14%,transparent) 1px,transparent 1px);background-size:20px 20px;",
@@ -154,13 +154,13 @@ export const DESIGN_CANVAS_CSS = [
   // the frame theme colors headings and quiet text with its own ink: inside a
   // screen that ink is the screen's, or a dark skin writes white on white
   "--foreground:var(--fg,#111);--card-foreground:var(--fg,#111);--muted-foreground:var(--fg-2,#555);",
-  "border-radius:36px;box-shadow:0 0 0 1px var(--canvas-edge,rgba(0,0,0,.12)),0 24px 60px rgba(0,0,0,.14)}",
-  "body:has(>section[data-screen])>section[data-device=tablet]{width:820px;min-height:1180px;border-radius:24px}",
-  "body:has(>section[data-screen])>section[data-device=desktop]{width:1280px;min-height:800px;border-radius:12px}",
+  "border-radius:min(calc(var(--radius-xl)*3),48px);box-shadow:0 0 0 1px var(--canvas-edge,rgba(0,0,0,.12)),var(--float-shadow)}",
+  "body:has(>section[data-screen])>section[data-device=tablet]{width:820px;min-height:1180px;border-radius:min(calc(var(--radius-xl)*2),48px)}",
+  "body:has(>section[data-screen])>section[data-device=desktop]{width:1280px;min-height:800px;border-radius:var(--radius-xl)}",
   "body:has(>section[data-screen])>section[data-screen]::before{content:attr(data-screen);position:absolute;top:-28px;left:4px;font:500 13px/18px Geist,system-ui,sans-serif;color:var(--canvas-label,#555);white-space:nowrap}",
   "body:has(>section[data-screen])>section[data-screen]{overflow:visible}",
   "body:has(>section[data-screen])>section[data-screen]>*:first-child{border-top-left-radius:inherit;border-top-right-radius:inherit}",
   "@media print{html,body:has(>section[data-screen]){background:none}body:has(>section[data-screen]){display:block;padding:0}",
   "body:has(>section[data-screen])>section[data-screen]{margin:0 auto;box-shadow:none;break-after:page;break-inside:avoid}",
   "body:has(>section[data-screen])>section[data-screen]::before{display:none}}",
-].join("");
+].join(""));

@@ -35,11 +35,11 @@ import {
 } from "../routes/published-pages.ts";
 import type { Message } from "../store.ts";
 import type { PageRecord } from "./published-pages.ts";
-import { encodeSkinTokens, PAGE_THEME_LAYER, PAGE_THEME_STYLE_ID } from "../../src/lib/page-theme.ts";
+import { encodeSkinTokens, PAGE_THEME_LAYER, PAGE_THEME_STYLE_ID, themeRevision } from "../../src/lib/page-theme.ts";
 import { PAGE_LIMITS, PAGE_OPEN_MESSAGE, pageCsp, pageFrameSandbox, parsePageProposal, validExpiry } from "../../shared/published-pages.ts";
 import { parseReaderBoot, READER_BOOT_ID, READER_MASCOT_ID, readerNotice } from "../../shared/page-reader.ts";
 import { holdContrast } from "../../src/lib/bot-accent-colors.ts";
-import { fallbackWidgetTokens } from "../../src/lib/widget-kit.ts";
+import { fallbackWidgetTokens, WIDGET_THEME_TOKENS } from "../../src/lib/widget-kit.ts";
 
 const dirs: string[] = [];
 afterEach(() => {
@@ -1945,6 +1945,64 @@ describe("a reading link in its person's look", () => {
     expect(frame!.body).toMatch(/prefers-color-scheme:dark\)\{:root\{[^}]*--background:#1d1812/);
     // the warning stays, word for word, in the bar (tu since #3268)
     expect(wrapper.body).toContain("n&#39;y entre jamais de mot de passe");
+  });
+
+  const LARGE = { "--spacing": "6px", "--shadow-xs": "0 2px 9px 0 rgb(1 2 3 / 0.4)", "--identity-green": "#0a7a55" };
+
+  it("a second person reads the page in their own look, the bar staying its person's (#9949)", async () => {
+    const { pages } = store();
+    pages.setLook("pr_alice", { light: LIGHT, dark: DARK });
+    pages.setLook("pr_bob", { light: { "--color-panel": "#eafff4", ...LARGE }, dark: { "--color-panel": "#03251a", ...LARGE } });
+    const { path } = published(pages, "org", "pr_alice");
+    const bob = await read(pages, path, { principalId: "pr_bob", computerOwner: false });
+    expect(bob.wrapper.body).toContain("--sb-bg:#fbf7ee");
+    const [light] = bob.frame!.body.split("@media screen and (prefers-color-scheme:dark)");
+    expect(light).toContain("--background:#eafff4");
+    expect(light).toContain("--space-unit:6px");
+    expect(light).toContain("--shadow-xs:0 2px 9px 0 rgb(1 2 3 / 0.4)");
+    expect(bob.frame!.body).toMatch(/prefers-color-scheme:dark\)\{:root\{[^}]*--background:#03251a/);
+    // no look of their own: the page's person's; none at all: the shipped skin
+    const carol = await read(pages, path, { principalId: "pr_carol", computerOwner: false });
+    expect(carol.frame!.body).toContain("--background:#fbf7ee");
+  });
+
+  it("a preview address refers to the look the server keeps, the person's own only", async () => {
+    const { pages, dir } = store();
+    const { page } = proposed(pages, "pr_alice");
+    const theme = { ...DARK, ...LARGE };
+    pages.setLook("pr_alice", { dark: theme });
+    const skin = encodeSkinTokens(theme, themeRevision(theme));
+    const draw = async (from: PublishedPages, value: string) => {
+      const mine = options(from, { principalId: "pr_alice", computerOwner: false });
+      const preview = await hit(mine, `/pages/preview/${page.id}/1?theme=dark&skin=${value}`);
+      return (await hit(mine, frameSrc(preview.body), { "sec-fetch-dest": "iframe" })).body;
+    };
+    for (const from of [pages, new PublishedPages(dir)]) {
+      const body = await draw(from, skin);
+      expect(body).toContain("--background:#1d1812");
+      expect(body).toContain("--space-unit:6px");
+      expect(body).toContain("--chart-2:#0a7a55");
+    }
+    // another theme worn since (a second computer): the first is still known
+    pages.setLook("pr_alice", { dark: { ...theme, "--spacing": "3px" } });
+    expect(await draw(pages, skin)).toContain("--space-unit:6px");
+    // someone else's look is never reached by its revision
+    pages.setLook("pr_bob", { dark: { ...theme, "--spacing": "9px" } });
+    const theirs = await draw(pages, encodeSkinTokens(theme, themeRevision({ ...theme, "--spacing": "9px" })));
+    expect(theirs).toContain("--background:#1d1812");
+    expect(theirs).toContain("--space-unit:4px");
+  });
+
+  it("the saved looks stay what an older build reads", () => {
+    const { pages, dir } = store();
+    const large = Object.fromEntries(WIDGET_THEME_TOKENS.map((name) => [name, "a".repeat(60)]));
+    expect(pages.setLook("pr_alice", { light: large, dark: large })).not.toBeNull();
+    const saved = JSON.parse(readFileSync(join(dir, "published-pages-looks.json"), "utf8"));
+    expect(JSON.stringify(saved.looks.pr_alice).length).toBeLessThanOrEqual(8 * 1024);
+    expect(new PublishedPages(dir).look("pr_alice")).toEqual(pages.look("pr_alice"));
+    expect(pages.look("pr_alice")?.dark?.["--identity-wine"]).toBe("a".repeat(60));
+    pages.forgetPerson("pr_alice");
+    expect(readFileSync(join(dir, "published-pages-looks.json"), "utf8")).not.toContain("pr_alice");
   });
 
   it("without a look the bar and the frame wear the default theme", async () => {

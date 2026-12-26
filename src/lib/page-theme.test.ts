@@ -4,7 +4,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { buildWidgetDocument } from "./rich-blocks.ts";
-import { decodeSkinTokens, encodeSkinTokens, pageThemeCss, pageThemeVars, PAGE_THEME_LAYER } from "./page-theme.ts";
+import { decodeSkinTokens, encodeSkinTokens, pageThemeCss, pageThemeVars, PAGE_THEME_LAYER, SKIN_PARAM_MAX, skinRevision, skinTokensFit, themeRevision, themeTokens } from "./page-theme.ts";
+import { fallbackWidgetTokens, onSpacingScale, WIDGET_CORE_TOKENS, WIDGET_KIT_CSS, WIDGET_THEME_TOKENS, widgetThemeFromTokens, type WidgetThemeTokens } from "./widget-kit.ts";
+import { WIDGET_TOKEN_FAMILIES } from "./widget-tokens.generated.ts";
+import { widgetTokensSource } from "../../scripts/gen-widget-tokens.mjs";
 import { iosWidgetKitSource } from "./page-theme-ios.ts";
 import { pageDocument } from "../../server/pages/published-pages-render.ts";
 import { WIDGET_KIT_PROMPT } from "../../server/system-prompt.ts";
@@ -67,6 +70,92 @@ describe("the page theme", () => {
     for (const bad of ["", "%%%", "a".repeat(5000), Buffer.from("[1]").toString("base64url"), Buffer.from("nope").toString("base64url")]) {
       expect(decodeSkinTokens(bad)).toBeUndefined();
     }
+  });
+});
+
+/** A theme that changes every token, each value as long as a real one gets. */
+const FULL: WidgetThemeTokens = Object.fromEntries(WIDGET_THEME_TOKENS.map((name, index) => [name,
+  name === "--code-color-scheme" ? "dark"
+    : name.startsWith("--radius") ? "20px"
+    : name === "--spacing" ? "6px"
+    : /shadow/.test(name) ? `0 ${index}px 40px 0 rgb(10 20 30 / 0.5), 0 2px 5px 0 rgb(10 20 30 / 0.25)`
+    : name === "--app-glow" ? "radial-gradient(ellipse 90% 60% at 18% 0%, #ff4fd8, transparent 70%)"
+    : `#${(0x100000 + index).toString(16)}`]));
+
+describe("the whole theme (#9949)", () => {
+  it("knows every token family of the app's stylesheets", () => {
+    const file = join(process.cwd(), "src", "lib", "widget-tokens.generated.ts");
+    expect(readFileSync(file, "utf8")).toBe(widgetTokensSource());
+    for (const [family, names] of Object.entries(WIDGET_TOKEN_FAMILIES)) {
+      expect(names.length, family).toBeGreaterThan(0);
+      for (const name of names) expect(WIDGET_THEME_TOKENS).toContain(name);
+    }
+    // no token without a fallback: a page is drawn when there is no look
+    for (const scheme of ["light", "dark"] as const) for (const name of WIDGET_THEME_TOKENS) expect(fallbackWidgetTokens(scheme)[name], name).toBeTruthy();
+  });
+
+  it("draws widgets and every kind of page with the radius, spacing, shadows and identity colors", () => {
+    const widget = widgetThemeFromTokens(FULL).css;
+    const pages = (["html", "markdown", "presentation", "design"] as const).map((kind) => pageThemeCss({ kind, scheme: "dark", tokens: FULL }));
+    for (const css of [widget, ...pages]) {
+      expect(css).toContain("--space-unit:6px");
+      expect(css).toContain("--radius-xl:20px");
+      expect(css).toContain(`--shadow-xs:${FULL["--shadow-xs"]}`);
+      expect(css).toContain(`--float-shadow:${FULL["--float-shadow"]}`);
+      expect(css).toContain(`--identity-blue:${FULL["--identity-blue"]}`);
+      expect(css).toContain(`--chart-2:${FULL["--identity-green"]}`);
+    }
+    for (const css of pages) {
+      expect(css).toContain("--space-4:24px");
+      expect(css).toContain(`--page-glow:${FULL["--app-glow"]}`);
+    }
+    // a widget sits on the bubble: no ground, no glow
+    expect(widget).toContain("--page-glow:none");
+    // and the components read them
+    expect(WIDGET_KIT_CSS).toMatch(/\.card\{[^}]*border-radius:var\(--radius-card\)[^}]*box-shadow:var\(--shadow-xs\)/);
+    expect(WIDGET_KIT_CSS).toContain(".card-content{padding:calc(var(--space-unit)*3) calc(var(--space-unit)*3.5)}");
+    expect(WIDGET_KIT_CSS).toMatch(/\.badge\{[^}]*border-radius:var\(--radius-pill\)/);
+    expect(pages[3]).toContain("border-radius:min(calc(var(--radius-xl)*3),48px)");
+    expect(pages[3]).toContain("var(--float-shadow)}");
+  });
+
+  it("square corners square the pills; paper keeps the light fallback whole", () => {
+    expect(widgetThemeFromTokens({ "--radius-xl": "0px" }).css).toContain("--radius-pill:0px");
+    expect(widgetThemeFromTokens({ "--radius-xl": "12px" }).css).toContain("--radius-pill:999px");
+    const print = /@media print\{([\s\S]*)\}$/.exec(pageThemeVars("dark", FULL))![1]!;
+    expect(print).toBe(pageThemeVars("light").split("@media print")[0]);
+  });
+
+  it("puts paddings, margins and gaps on the spacing scale, nothing else", () => {
+    expect(onSpacingScale(".a{padding:10px 14px;margin:0 0 8px;gap:2px;height:32px;margin-top:-6.5px;padding-inline-end:30PX}"))
+      .toBe(".a{padding:calc(var(--space-unit)*2.5) calc(var(--space-unit)*3.5);margin:0 0 calc(var(--space-unit)*2);gap:2px;height:32px;margin-top:-6.5px;padding-inline-end:30PX}");
+  });
+
+  it("keeps the address under the cap whatever the size of the theme", () => {
+    expect(skinTokensFit(FULL)).toBe(false);
+    const alone = encodeSkinTokens(FULL);
+    expect(alone.length).toBeGreaterThan(0);
+    expect(alone.length).toBeLessThanOrEqual(SKIN_PARAM_MAX);
+    // what shows most is what it kept
+    expect(decodeSkinTokens(alone)).toMatchObject(Object.fromEntries([...WIDGET_CORE_TOKENS, "--spacing"].map((name) => [name, FULL[name as keyof WidgetThemeTokens]])));
+    const huge = Object.fromEntries(WIDGET_THEME_TOKENS.map((name) => [name, "a".repeat(800)]));
+    for (const value of [encodeSkinTokens(huge), encodeSkinTokens(huge, "abc")]) expect(value.length).toBeLessThanOrEqual(SKIN_PARAM_MAX);
+    // a shipped look fits, and says only what differs from the fallback skin
+    expect(decodeSkinTokens(encodeSkinTokens({ ...fallbackWidgetTokens("dark"), "--spacing": "5px" }))).toEqual({
+      ...Object.fromEntries(WIDGET_CORE_TOKENS.map((name) => [name, fallbackWidgetTokens("dark")[name]])), "--spacing": "5px" });
+  });
+
+  it("names the look the server keeps, with the core tokens only", () => {
+    const revision = themeRevision(FULL);
+    const value = encodeSkinTokens(FULL, revision);
+    expect(skinRevision(value)).toBe(revision);
+    expect(Object.keys(decodeSkinTokens(value)!).sort()).toEqual([...WIDGET_CORE_TOKENS].sort());
+    expect(themeRevision(themeTokens(FULL))).toBe(revision);
+    expect(themeRevision({ ...FULL, "--spacing": "7px" })).not.toBe(revision);
+    // a bot's accent is not another theme
+    expect(themeRevision({ ...FULL, "--color-accent": "#123456" })).toBe(revision);
+    expect(skinRevision(encodeSkinTokens(FULL))).toBeUndefined();
+    expect(skinRevision(Buffer.from(JSON.stringify({ "@": "../x", "--color-ink": "#111" })).toString("base64url"))).toBeUndefined();
   });
 });
 

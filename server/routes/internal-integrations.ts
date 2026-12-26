@@ -204,7 +204,7 @@ export interface InternalIntegrationsDeps extends ConfinedInstallDeps {
   turnMediaPrincipal(threadId: string): string | null;
   botOwner(bot: InternalIntegrationsBot): string;
   /** #9673: the voice a bot's note speaks with, its own or its owner's. */
-  noteVoice?(bot: InternalIntegrationsBot, ownerPrincipalId: string): string | undefined;
+  noteVoice(bot: InternalIntegrationsBot, ownerPrincipalId: string): string | undefined;
   speakVoiceNote(input: {
     text: string;
     voice: string | undefined;
@@ -634,7 +634,7 @@ export function createInternalIntegrationsRoutes(deps: InternalIntegrationsDeps)
       );
       const spoken = await deps.speakVoiceNote({
         text,
-        voice: deps.noteVoice?.(voiceBot, deps.botOwner(sender)) ?? voiceBot.voice,
+        voice: deps.noteVoice(voiceBot, deps.botOwner(sender)),
         principalId: deps.turnMediaPrincipal(capability.threadId) ?? deps.botOwner(sender),
         organizationXaiGiven: voiceGiven,
       });

@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { Readable } from "node:stream";
+import { PassThrough, Readable } from "node:stream";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -1738,9 +1738,42 @@ describe("a bot speaks with its owner's default voice (#9673)", () => {
     expect(await heard(shared(), "leo")).toBe("leo");
   });
 
+  it("plays the voice previewed when another one is saved for the bot", async () => {
+    // the person's own bot, and a shared one: the default previewed over a saved pick
+    for (const [botId, auth] of [["b-ada", ada], ["b-quasar", ada]] as const) {
+      const h = shared({ listener: { voice: "rex", bots: { [botId]: { voices: { xai: "leo" } } } } });
+      const body = { text: "Hi", tts: "auto", voice: "rex", voices: { xai: "leo" } };
+      expect((await h.call({ method: "POST", path: `/api/bots/${botId}/voice/speak`, body, auth })).status).toBe(200);
+      expect(h.xai.synthesize.mock.calls.at(-1)?.[1]).toBe("rex");
+    }
+  });
+
+  it("opens the live voice with the owner's default, not the one in the page's address", async () => {
+    const sent: Array<{ session?: { voice?: string } }> = [];
+    const upstream = { readyState: 1, send: (text: string) => { sent.push(JSON.parse(text)); }, close: () => {}, onopen: null as null | (() => void), onmessage: null, onerror: null, onclose: null };
+    const socket = new PassThrough();
+    const h = harness({
+      orgMeansForMembers: () => true,
+      target: (_auth, botId) => ({ botId, botName: "Quasar", threadId: "t-ada", ownerPrincipalId: "p-owner" }),
+      preference: (speaker) => ({ voice: speaker.principalId === "p-owner" ? "eve" : "rex" }),
+      upgrade: () => ({ socket, head: Buffer.alloc(0), release: () => {} }),
+      realtime: {
+        openUpstream: () => { queueMicrotask(() => upstream.onopen?.()); return upstream; },
+        session: () => ({ work: async () => ({ kind: "answer" as const, text: "" }), respond: async () => true }),
+      },
+    });
+    const req = { headers: { upgrade: "websocket", "sec-websocket-version": "13", "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==" } };
+    const res = { setHeader: () => {}, detachSocket: () => {} };
+    const url = new URL("http://localhost/api/bots/b-quasar/voice/realtime?voice=rex");
+    const opened = h.route({ req, res, url, path: url.pathname, method: "GET", auth: ada, json: () => {}, readBody: async () => ({}) } as unknown as RouteContext);
+    await vi.waitFor(() => expect(sent[0]?.session?.voice).toBe("eve"));
+    socket.destroy();
+    void opened;
+  });
+
   it("does the same for the live voice", () => {
     const url = new URL("http://localhost/api/bots/b-quasar/voice/realtime?voice=rex");
     const preference = inheritedVoicePreference({ voice: "rex" }, { voice: "eve" }, "b-quasar");
-    expect(requestedChoice("realtime", url, null, preference, "b-quasar", { xai: "rex" }).voices.xai).toBe("eve");
+    expect(requestedChoice("realtime", url, null, preference, "b-quasar", () => "rex").voices.xai).toBe("eve");
   });
 });

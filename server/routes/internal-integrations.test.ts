@@ -70,6 +70,7 @@ function deps(over: Partial<InternalIntegrationsDeps> = {}): InternalIntegration
     orgXaiMediaGiven: () => false,
     turnMediaPrincipal: () => "person-1",
     botOwner: () => "person-1",
+    noteVoice: (voiceBot) => voiceBot.voice,
     speakVoiceNote: async () => ({ bytes: new Uint8Array([1, 2]), mime: "audio/mpeg" }),
     requireActive: () => undefined,
     liveTurnId: () => "turn-1",
@@ -474,6 +475,14 @@ describe("createInternalIntegrationsRoutes", () => {
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("POST /voice-note speaks with the voice resolved for the bot and its owner (#9673)", async () => {
+    const speakVoiceNote = vi.fn(async () => ({ error: { status: 409, message: "stop here" } }));
+    const route = createInternalIntegrationsRoutes(deps({ noteVoice: () => "eve", speakVoiceNote }));
+    const { run } = call(route, { path: "/api/internal/voice-note", body: { text: "hello" } });
+    await run();
+    expect(speakVoiceNote).toHaveBeenCalledWith(expect.objectContaining({ voice: "eve" }));
   });
 
   it("POST /voice-note answers 500 when the saved audio file never landed", async () => {

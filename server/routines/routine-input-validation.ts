@@ -12,7 +12,7 @@ import { isTriggerSchedule, scheduleHasKnownEnd } from "../../shared/routines.ts
 import { cleanRoutineAutoPauseAfter } from "../../shared/routine-auto-pause.ts";
 import { cleanRoutineFolder } from "../../shared/routine-folders.ts";
 import { cleanOutcomeId } from "../../shared/outcome-records.ts";
-import { type Routine, type RoutineInput } from "./routines.ts";
+import type { Routine, RoutineInput } from "./routine-definition-types.ts";
 
 /** An update's goal: the same words and deadline keep the stored progress. */
 export function goalPatch(value: RoutineInput["goal"], previous: RoutineGoal | undefined): RoutineGoal | null {

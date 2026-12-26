@@ -11,7 +11,7 @@ import { type RoutineAlert, type RoutineFailureFacts } from "./routine-recovery.
 import type { SignalLedger } from "../proactive/signal-ledger.ts";
 import { type RoutineUsageLimit } from "./routine-limit-words.ts";
 import { type RoutineRunInterruptions } from "./routine-stops.ts";
-import { type Routine, type RoutineSuspendReason, type RoutineAdmission, type RoutineHandedOutOutcome, type RoutineEnabledChange, type RoutineChangeNote, type RoutineClaimedCardContext, type ROUTINE_CLAIM_ALREADY_OPEN } from "./routines.ts";
+import type { Routine, RoutineSuspendReason, RoutineAdmission, RoutineHandedOutOutcome, RoutineEnabledChange, RoutineChangeNote, RoutineClaimedCardContext, ROUTINE_CLAIM_ALREADY_OPEN } from "./routine-definition-types.ts";
 
 export interface RoutineManagerOptions extends RoutineRunInterruptions, RoutineStartHooks, RoutineTargetLookup {
   /** #3990: this run's routine posts each completed result in the chat

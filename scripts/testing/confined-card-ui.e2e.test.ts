@@ -126,7 +126,7 @@ suite("the card of a message an email's turn asks to send", () => {
     const page = await open(layout, width, height);
     try {
       await away(page);
-      // Grok Bot's line opens into the card
+      // the compact line opens into the card
       const fold = page.locator(`${FLOAT} [data-approval-line-fold]`);
       if (await fold.count()) await fold.click();
       await page.waitForTimeout(300);

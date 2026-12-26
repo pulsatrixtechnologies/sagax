@@ -540,9 +540,7 @@ function threadCardAt(top: () => number) {
     return this.closest("[data-inline-approval]") && !this.closest("[data-approval-fallback]") ? new DOMRect(0, top(), 200, 300) : new DOMRect(0, 0, room, 600);
   });
   const buttons = () => inThread()?.querySelectorAll("[data-approval-buttons] button") ?? [];
-  let covered = false;
-  Object.defineProperty(document, "elementsFromPoint", { configurable: true, value: () => (covered ? [] : [buttons()[0]?.closest("[data-approval-buttons]")!]) });
-  return { cover: () => { covered = true; } };
+  Object.defineProperty(document, "elementsFromPoint", { configurable: true, value: () => [...buttons()].slice(0, 1).map((button) => button.parentElement) });
 }
 
 it("keeps the card in the conversation while the keyboard is on any of its controls, and hands it over once the card is gone", async () => {

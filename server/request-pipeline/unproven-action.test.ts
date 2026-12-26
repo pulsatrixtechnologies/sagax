@@ -152,7 +152,7 @@ describe("a call, a line to a colleague and a file of the server in a turn somet
     });
     const turn = { botId: "bot-1", threadId, generation: "g-1" };
     return { cards, answers, calls: (objective: string, unasked = true) => callAnswer(host, turn, { tool: "place_phone_call", to: "+15145550142", objective }, unasked),
-      posts: (path: string, body: Record<string, unknown>) => reachOutAnswer(host, { capability: { kind: "agents", ...turn }, headers: {}, path, method: "POST", body }, { confined: false, asksInApp: false }),
+      posts: (path: string, body: Record<string, unknown>) => reachOutAnswer(host, { capability: { kind: "agents", ...turn }, headers: { [AGENT_TOOL_CALL_HEADER]: `call-${++calls}` }, path, method: "POST", body }, { confined: false, asksInApp: false }),
       itself: (tool: string, args: unknown) => callAsksItself(host, threadId, tool, args) };
   }
   const NO = { status: 403, body: { error: UNPROVEN_DENIED, code: "unproven_not_allowed" } };
@@ -161,7 +161,7 @@ describe("a call, a line to a colleague and a file of the server in a turn somet
     const h = reach("t-one");
     const [first, second] = [h.calls("Say hello."), h.calls("Say hello.")];
     await vi.waitFor(() => expect(h.cards).toHaveLength(1));
-    expect(h.cards[0]).toMatchObject({ tool: "place_phone_call", heldCode: "approval.held.confined", summary: "+15145550142: Say hello.", proposed: { tool: "place_phone_call", input: { to: "+15145550142", objective: "Say hello." } } });
+    expect(h.cards[0]).toMatchObject({ tool: "place_phone_call", heldCode: "approval.held.confined", summary: "+15145550142: Say hello.", ruleDescription: "Place a phone call, +15145550142: Say hello", proposed: { tool: "place_phone_call", input: { to: "+15145550142", objective: "Say hello." } } });
     h.answers("deny");
     expect([await first, await second, await h.calls("Say hello.")]).toEqual([NO, NO, NO]);
     const both = [h.calls("Say goodbye."), h.calls("Say goodbye.")];
@@ -205,8 +205,12 @@ describe("a call, a line to a colleague and a file of the server in a turn somet
     void h.posts("/api/internal/message-person", { principalId: "pr_2", message: "Hi." });
     await vi.waitFor(() => expect(h.cards).toHaveLength(2));
     void h.posts("/api/internal/post-to-room", { room: "Launch", message: "Ready.", group_id: "g" });
+    void h.posts("/api/internal/post-to-room", { room: "Launch", message: "Ready.", group_id: "g" });
     await vi.waitFor(() => expect(h.cards).toHaveLength(3));
-    expect(h.cards[2]).toMatchObject({ tool: "post_to_room", summary: "Launch: Ready." });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(h.cards, "two calls of the tool, one card").toHaveLength(3);
+    expect(h.cards[2]).toMatchObject({ tool: "post_to_room", summary: "Launch: Ready.", proposed: { input: { group_id: "g" } } });
+    expect(h.cards[2]!.toolInput, "no id is shown").not.toContain("group_id");
     expect(await reach("t-level", { level: "ask" }).posts("/api/internal/post-to-room", { room: "Launch", message: "Ready." })).toBeNull();
   });
 });

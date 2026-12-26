@@ -81,6 +81,8 @@ export function diagramColors(element: Element | null, scheme: "light" | "dark")
     ...each("fillType", 8, (at) => soft[at % soft.length]!),
     ...each("git", 8, (at) => series[at % series.length]!),
     ...each("gitBranchLabel", 8, () => c.ink!),
+    // a highlighted commit, over its branch
+    ...each("gitInv", 8, () => c.ink!),
     commitLabelColor: c.ink!, commitLabelBackground: c.ground!, tagLabelColor: c.ink!, tagLabelBackground: c.box!, tagLabelBorder: c.edge!,
     // black in Mermaid whatever the theme
     packet: { startByteColor: c.ink!, endByteColor: c.ink!, labelColor: c.ink!, titleColor: c.ink!, blockStrokeColor: c.edge!, blockFillColor: c.box! },

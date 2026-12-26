@@ -329,12 +329,15 @@ export function skinPieColors(read: ReturnType<typeof skinReader>, scheme: "ligh
     const mermaid = MERMAID_PIE[scheme];
     const worn = drawn.slice(0, mermaid.length).map((at) => mixColors(parsed(mermaid[at % mermaid.length]!), ground, MERMAID_PIE_SHARE));
     const { pair, any, closing } = distances(worn);
-    const floors = { pair, closing, any: any.map((row) => row.map((floor) => Math.min(floor, 0.05))) };
+    // two slices that do not touch still have their own line in the legend: as
+    // plainly another colour as they can be
+    const held = (normal: number) => ({ pair, closing, any: any.map((row) => row.map((floor, vision) => (vision ? Math.min(floor, 0.05) : normal))) });
     const ends = ringEnds(drawn.length, worn.length);
     const candidates = (wide: boolean) => [...own, ...shared].flatMap((color, base) => steps(color, base, ground, wide));
-    const found = pick(candidates(false), worn.length, floors, ends, 8)
+    const look = (wide: boolean, normal: number) => pick(candidates(wide), worn.length, held(normal), ends, 8);
+    const found = look(false, 0.17) ?? look(false, 0.12) ?? look(false, 0.05)
       // more steps to choose from, where the search stays short
-      ?? (worn.length <= 10 ? pick(candidates(true), worn.length, floors, ends, 8) : null);
+      ?? (worn.length <= 10 ? look(true, 0.05) : null);
     colors = (found?.map(({ color }) => color) ?? worn).map(toHex);
     keepPalette(key, colors);
   }

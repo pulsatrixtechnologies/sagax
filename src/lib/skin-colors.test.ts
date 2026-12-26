@@ -125,6 +125,14 @@ describe("the colours of a ring (#10173)", () => {
     expect(wrong).toEqual([]);
   }, 120_000);
 
+  it("gives a pie of a few slices colours no two of which are alike", () => {
+    const close = base.flatMap((skin) => [3, 4, 5].flatMap((slices) => {
+      const colors = skinPieColors(skin.read, skin.scheme, Array.from({ length: slices }, (_, at) => at))!;
+      return colors.flatMap((color, at) => colors.slice(0, at).filter((other) => colorDistance(rgb(color), rgb(other)) < 0.12).map((other) => `${skin.id} ${slices}: ${other} ${color}`));
+    }));
+    expect(close).toEqual([]);
+  }, 60_000);
+
   it("writes each share in the ink that reads on its slice, and counts the slices Mermaid draws", () => {
     const asked: (readonly number[])[] = [];
     const drawing = diagramDrawing(`pie\n  "Big" : 60\n  "Tiny" : 0.1\n  "Rest" : 39.9`, { scheme: "light", fontSize: 14, narrow: true, colors: { background: "#ffffff" },

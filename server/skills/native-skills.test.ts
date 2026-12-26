@@ -51,8 +51,12 @@ describe("skills the engine loads by itself", () => {
       writeFileSync(join(SHARED, name, "SKILL.md"), `---\ndescription: Only for the model.\nuser-invocable: ${value}\n---\n\nSteps.\n`);
     }
 
+    mkdirSync(join(SHARED, "folded-desc"), { recursive: true });
+    writeFileSync(join(SHARED, "folded-desc", "SKILL.md"), "---\nname: folded-desc\ndescription: >\n  Works with\n  folded-desc.\n---\n\nFollow the steps.\n");
+
     const natives = nativeSkills(claude, { claudeUserSkills: false, cwd, home: HOME }).map(nativeSkillListing);
-    expect(listed(natives)).toEqual(["bot-notes:native", "growth-data-expert:native", "mine:native", "no-frontmatter:native"]);
+    expect(listed(natives)).toEqual(["bot-notes:native", "folded-desc:native", "growth-data-expert:native", "mine:native", "no-frontmatter:native"]);
+    expect(natives.find((skill) => skill.name === "folded-desc")?.description).toBe("Works with folded-desc.");
     expect(natives.find((skill) => skill.name === "no-frontmatter")?.description).toBe("Just do the thing.");
     expect(natives.find((skill) => skill.name === "bot-notes")).toMatchObject({ enabled: true, editable: false });
     const growth = nativeSkills(claude, { claudeUserSkills: false, cwd, home: HOME }).find((skill) => skill.name === "growth-data-expert")!;

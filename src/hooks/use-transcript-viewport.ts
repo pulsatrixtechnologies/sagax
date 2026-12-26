@@ -92,6 +92,8 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
   const touchY = useRef(0);
   /** True from a search jump until the reader scrolls or follow is armed. */
   const landingRef = useRef(false);
+  /** The end a resized pane was brought back to for a reader who does not follow. */
+  const keptEndRef = useRef<number | null>(null);
 
   // Windowed transcript: only a tail of the thread mounts (screenshots make
   // full threads DOM-heavy). The boundary is per owner+thread; a render-phase
@@ -158,7 +160,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
     const el = scrollRef.current;
     return Boolean(el && el.scrollHeight - el.clientHeight > BOTTOM_FOLLOW_THRESHOLD && el.scrollTop > 0);
   };
-  useBottomFollowResize(scrollRef, transcriptRef, followRef, transcriptShown ? transcriptKey : null, smoothFollowRef);
+  useBottomFollowResize(scrollRef, transcriptRef, followRef, transcriptShown ? transcriptKey : null, smoothFollowRef, landingRef, keptEndRef);
 
   // A thread switch keeps the same owner, so the key is the transcript.
   // The search-focus effect below still turns follow off for a jump.
@@ -375,6 +377,7 @@ export function useTranscriptViewport<T extends { id: string; role?: string; sen
     previousScrollHeight,
     touchY,
     landingRef,
+    keptEndRef,
     setBottomFollow,
     canScrollUp,
     atEnd,

@@ -1140,8 +1140,7 @@ it("a five-minute routine: ten runs leave one card in the chat, the investigatio
   // #4876 (#4873): after the third problem run in a row the routine's own bot
   // investigates in a hidden task; what the person gets is one card keyed to
   // the routine. Here the engine neither repairs nor asks, so the card is the
-  // fallback one: Retry the investigation, and Open the routine since this
-  // fixture switches the schedule off between runs (Pause the routine when on).
+  // fallback one: Retry the investigation and Pause the routine.
   const problemCards = async () => (await f.messages(main))
     .filter((message) => message.kind === "options" && message.card?.askKey === `routine-problem:${routine.id}`);
   const seen: { runs: number; problems: any[] }[] = [];
@@ -1152,10 +1151,11 @@ it("a five-minute routine: ten runs leave one card in the chat, the investigatio
     await f.api(`/api/routines/${routine.id}`, { enabled: true, schedule: { type: "interval", everyMinutes: 5, anchorAt: Date.now() + 1_500 } }, "PATCH");
     await expect.poll(async () => (await routineRuns(f, routine.id)).filter((run) => ["completed", "failed", "blocked"].includes(run.status)).length,
       { timeout: 60_000, interval: 250 }).toBe(index + 1);
+    // Keep the schedule enabled until the investigation posts its card. Disabling
+    // it first can change Pause to Open before the server sees the streak.
+    if (index === 4) await expect.poll(async () => (await problemCards()).length, { timeout: 90_000, interval: 250 }).toBe(1);
     await f.api(`/api/routines/${routine.id}`, { enabled: false }, "PATCH");
     await settledBots(f, [owner.id]);
-    // the third problem run in a row: the investigation runs and ends with its card
-    if (index === 4) await expect.poll(async () => (await problemCards()).length, { timeout: 90_000, interval: 250 }).toBe(1);
     // the first good run: that same card is retired in place
     if (index === 6) await expect.poll(async () => (await problemCards())[0]?.card?.options, { timeout: 60_000, interval: 250 }).toEqual([]);
     seen.push({ runs: (await runCards()).length, problems: await problemCards() });
@@ -1169,7 +1169,7 @@ it("a five-minute routine: ten runs leave one card in the chat, the investigatio
   expect(seen.slice(0, 4).map((step) => step.problems.length)).toEqual([0, 0, 0, 0]);
   // told once, after the third: which routine, the recorded cause, what the person can do
   const told = seen[4]!.problems[0]!;
-  expect(told.card).toMatchObject({ title: expect.stringContaining("Work watch"), options: ["Retry the investigation", "Open the routine"] });
+  expect(told.card).toMatchObject({ title: expect.stringContaining("Work watch"), options: ["Retry the investigation", "Pause the routine"] });
   expect(told.card.subtitle).toContain("the queue still holds the same two branches");
   // the fourth: still that one card, nothing more
   expect(seen[5]!.problems.map((message) => message.id)).toEqual([told.id]);

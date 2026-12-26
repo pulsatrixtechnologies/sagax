@@ -471,10 +471,26 @@ Date.now = () => { let ahead = 0; try { ahead = Number(readFileSync(${JSON.strin
     expect((await outcomeLines(carl, turn.threadId)).filter((line) => line.includes("Member rule eleven."))).toHaveLength(1);
     expect(await rulesText()).not.toContain("Member rule eleven.");
     // asking again opens a new card, in the owner's conversation of now
+    const deletedChat = ownerChat;
     ownerChat = String(((await api("GET", "/api/bots", owen)).body.bots as Array<{ id: string; threadId: string }>).find((bot) => bot.id === botId)!.threadId);
     const again = await heldTurn(carl, "add a rule");
     void ask(again, "Member rule eleven.");
-    expect((await openCard("Member rule eleven.")).card.rulesChangeRequest.threadId).toBe(again.threadId);
+    expect(ownerChat).not.toBe(deletedChat);
+    const { card } = await openCard("Member rule eleven.");
+    expect(card.rulesChangeRequest.threadId).toBe(again.threadId);
+    expect((await api("GET", `/api/threads/${ownerChat}/messages`, owen)).status).toBe(200);
+    const memberChat = await api("GET", `/api/threads/${again.threadId}/messages`, carl);
+    expect(memberChat.status).toBe(200);
+    expect(memberChat.body.messages.some((row: { card?: { requestId?: string } }) => row.card?.requestId === card.requestId)).toBe(false);
+    for (const other of [carl, dana, vera]) {
+      expect((await api("GET", `/api/threads/${ownerChat}/messages`, other)).status).toBe(404);
+      expect((await answer(card.requestId, "allow", other)).status).toBe(404);
+    }
+    const allowed = await answer(card.requestId, "allow");
+    expect(allowed.status, allowed.text).toBe(200);
+    expect(await told(carl, again.threadId, /accepted your rules change[\s\S]*Member rule eleven/)).toBeTruthy();
+    expect(await rulesText()).toContain("Member rule eleven.");
+    expect((await api("GET", `/api/threads/${deletedChat}/messages`, owen)).status).toBe(404);
     await interrupt(carl, again.threadId);
   }, 240_000);
 

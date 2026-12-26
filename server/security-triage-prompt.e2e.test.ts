@@ -23,6 +23,9 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { createSagaxClient } from "../shared/sagax-sdk.ts";
+import { ownTurnText } from "./testing/room-handoff-agent.ts";
+import type { TurnDump } from "./testing/turn-dump-log.ts";
 import { MISUSE_POLICY_PROMPT } from "../shared/misuse-guardrails.ts";
 import { MEMBER_ALWAYS_PERMISSIONS, MEMBER_DEFAULT_PERMISSIONS } from "../shared/permissions.ts";
 import { removeTempDir, waitForExit } from "./testing/cleanup.ts";
@@ -104,6 +107,8 @@ posixOnly("organization server: the bot is told whether the person holds securit
   const auth: Record<string, Auth> = {};
   const dump = () => join(home, "turn-dump.json");
 
+  const turnLog = () => join(home, "turns.jsonl");
+  const plan = () => join(home, "room-plan.json");
   beforeAll(async () => {
     chmodSync(FAKE_CLAUDE, 0o755);
     idp = await startFakeOidcProvider({ user: ALICE });
@@ -111,6 +116,7 @@ posixOnly("organization server: the bot is told whether the person holds securit
     PORT = await freePortBlock([0, 1]);
     BASE = `http://127.0.0.1:${PORT}`;
     home = mkdtempSync(join(tmpdir(), "omb-security-triage-"));
+    writeFileSync(plan(), "{}");
     const data = join(home, ".sagax");
     mkdirSync(data, { recursive: true });
     mkdirSync(join(home, "link"), { recursive: true, mode: 0o750 });
@@ -120,7 +126,7 @@ posixOnly("organization server: the bot is told whether the person holds securit
     writeFileSync(join(data, "config.json"), JSON.stringify({
       instances: {
         // the organization's API key runs the fake engine, which dumps what it was sent
-        claude: { driver: "claudeAgent", access: "api", environment: { FAKE_CLAUDE_DUMP: join(home, "turn-dump.json") }, config: { cli: FAKE_CLAUDE, requireApiKey: true, fullAuto: true } },
+        claude: { driver: "claudeAgent", access: "api", environment: { FAKE_CLAUDE_DUMP: dump(), FAKE_CLAUDE_DUMP_LOG: turnLog(), FAKE_CLAUDE_ROOM_PLAN: plan() }, config: { cli: FAKE_CLAUDE, requireApiKey: true, fullAuto: true } },
       },
     }));
     child = spawn(process.execPath, [join(SERVER_DIR, "index.ts")], {
@@ -217,5 +223,117 @@ posixOnly("organization server: the bot is told whether the person holds securit
   it("admin: an organization administrator holds every key", async () => {
     const system = await promptOf(auth.alice!, await botOf(auth.alice!, "Yarrow"), DEFENSIVE);
     expect(system).toContain(HOLDS);
+  }, 60_000);
+
+  async function turnFor(marker: string, botId?: string) {
+    return waitFor(async () => {
+      if (!existsSync(turnLog())) return null;
+      for (const line of readFileSync(turnLog(), "utf8").split("\n")) {
+        if (!line) continue;
+        let record: TurnDump;
+        try { record = JSON.parse(line); } catch { continue; }
+        if (botId && record.mcpConfig?.mcpServers?.agents?.env?.SAGAX_BOT_ID !== botId) continue;
+        if (ownTurnText(record.prompt).includes(marker)) return record;
+      }
+      return null;
+    });
+  }
+
+  async function verdict(marker: string, holds: boolean, botId?: string) {
+    const turn = await turnFor(marker, botId);
+    const system = turn.systemPrompt ?? "";
+    expect(system.includes(HOLDS), marker).toBe(holds);
+    expect(system.includes(WITHHELD), marker).toBe(!holds);
+    if (!holds) expect(system.includes("bot permissions page (/sagax/permissions)"), marker).toBe(true);
+    return turn.pid;
+  }
+
+  it("follows the room speaker and carries their verdict to the teammate", async () => {
+    const owner = auth.carol!;
+    const lead = await botOf(owner, "Finch");
+    const peer = await botOf(owner, "Lark");
+    const person = async (who: Auth) => (await api("GET", "/api/config", who)).body.viewer.principalId;
+    const guest = await person(auth.zoe!);
+    for (const id of [lead, peer]) {
+      const grant = await api("PUT", `/api/bots/${id}/grants`, owner, { target: `user:${guest}`, level: "use" });
+      expect(grant.status, grant.text).toBe(200);
+    }
+    const created = await api("POST", "/api/groups", owner, {
+      name: "Reports", memberIds: [lead, peer], humanIds: [await person(owner), guest],
+      setup: { bulletin: "", defaultResponder: { kind: "member", botId: lead } },
+    });
+    expect(created.status, created.text).toBe(201);
+    const { id, threadId } = created.body.group;
+    const handoff = "Check the blue report totals";
+    const request = "Delegate the blue report";
+    writeFileSync(plan(), JSON.stringify({
+      [lead]: { script: [
+        { key: "delegate", match: [request], steps: [{ arguments: { bot_ids: [peer], message: handoff } }] },
+        { key: "answer", match: [], repeat: true },
+      ] },
+    }));
+    const send = async (who: Auth, text: string, holds: boolean) => {
+      const sent = await api("POST", `/api/groups/${id}/messages`, who, { text, threadId });
+      expect(sent.status, sent.text).toBe(202);
+      await verdict(text, holds, lead);
+    };
+    await send(owner, "Read the green report", true);
+    await waitFor(async () => {
+      const groups = (await api("GET", "/api/bots?messages=0", owner)).body.groups as { id: string; working: boolean }[];
+      return groups.find((group) => group.id === id)?.working === false;
+    });
+    await send(auth.zoe!, request, false);
+    await verdict(handoff, false, peer);
+  }, 60_000);
+
+  it.each(["carol", "zoe"])("uses the permission of the person running the routine (%s)", async (login) => {
+    const who = auth[login]!;
+    const botId = await botOf(who, "Pine");
+    const prompt = `Prepare the daily report for ${login}`;
+    const made = await api("POST", "/api/routines", who, {
+      botId, name: "Daily report", prompt, enabled: false,
+      schedule: { type: "daily", time: "09:00", weekdays: [1, 2, 3, 4, 5] },
+    });
+    expect(made.status, made.text).toBe(201);
+    const started = await api("POST", `/api/routines/${made.body.routine.id}/run`, who);
+    expect(started.status, started.text).toBe(201);
+    await verdict(prompt, login === "carol");
+  }, 60_000);
+
+  it.each(["carol", "zoe"])("uses the permission of the person who authorized the application (%s)", async (login) => {
+    const who = auth[login]!;
+    const botId = await botOf(who, "Cedar");
+    const team = await api("POST", "/api/sidebar-sections", who, { name: "Reports", botIds: [botId] });
+    expect(team.status).toBe(200);
+    const made = await api("POST", "/api/me/applications", who, { name: "Desk", space: "Reports", actions: ["agents.read", "agents.send"] });
+    expect(made.status).toBe(201);
+    const app = createSagaxClient({ url: BASE, token: made.body.token });
+    const prompt = `Summarize the application report for ${login}`;
+    expect((await app.sendPrompt(botId, prompt, { mode: "async" })).accepted).toBe(true);
+    await verdict(prompt, login === "carol");
+  }, 60_000);
+
+  it("updates the verdict in the same engine process after a directory grant", async () => {
+    const who = auth.zoe!;
+    const bot = await botOf(who, "Spruce");
+    const before = "Read the weekly report";
+    await promptOf(who, bot, before);
+    const pid = await verdict(before, false);
+    const person = idp.directoryPeople.find((entry) => entry.sub === ZOE.sub)!;
+    const previous = person.permissions;
+    try {
+      person.permissions = [...MEMBER_DEFAULT_PERMISSIONS];
+      await waitFor(async () => (await api("GET", "/api/config", who)).body.viewer.permissions.includes("security.triage"));
+      const after = "Read the monthly report";
+      await promptOf(who, bot, after);
+      // A warm process receives only the changed sections in the next user message.
+      const update = await turnFor(after);
+      expect(update.pid).toBe(pid);
+      const message = ownTurnText(update.prompt);
+      expect(message.includes(HOLDS)).toBe(true);
+      expect(message.includes(WITHHELD)).toBe(false);
+    } finally {
+      person.permissions = previous;
+    }
   }, 60_000);
 });

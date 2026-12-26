@@ -19,7 +19,7 @@ vi.mock("./api", () => ({
 
 let state: AppState;
 const shown: unknown[] = [];
-const errors: Array<{ message: string; settledElsewhere?: boolean }> = [];
+const errors: Array<{ message: string; settledElsewhere?: boolean; refused?: boolean }> = [];
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 function env(): DispatchEnv {
@@ -63,7 +63,7 @@ async function answerLocally() {
   // ...then sends it; the server answers 409.
   run({
     type: "decideRequest", threadId: "a-now", requestId: "r1", behavior: "answer", message: "Oui",
-    onError: (message: string, settledElsewhere?: boolean) => errors.push({ message, settledElsewhere }),
+    onError: (message: string, settledElsewhere?: boolean, refused?: boolean) => errors.push({ message, settledElsewhere, ...(refused !== undefined ? { refused } : {}) }),
   } as unknown as Action);
   await settle();
   await settle();
@@ -87,6 +87,13 @@ describe("question card settled elsewhere (409)", () => {
       expect(shownOnCard()).toEqual({ answer: null, closed: true });
       expect(errors.at(-1)?.settledElsewhere).toBe(true);
     }
+  });
+
+  it("refused for another reason (the bot's engine cannot take it): not settled, and the card is told the server refused", async () => {
+    refusal = { code: "confined_card_engine", error: "A card waits." };
+    await answerLocally();
+    expect(errors.at(-1)).toEqual({ message: "settled", settledElsewhere: undefined, refused: true });
+    expect(shown).toHaveLength(1);
   });
 
   it("gone: the card reads closed without an answer", async () => {

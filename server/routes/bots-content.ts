@@ -63,7 +63,7 @@ import { composeSkillMd, parseSkillMd, scanSkillText } from "../../shared/skill-
 import { permissionRefusal, type PermissionKey } from "../../shared/permissions.ts";
 import type { SkillsLibrarySkillWire } from "../../shared/wire.ts";
 import type { GitHubSkillOrigin } from "../../shared/skill-import.ts";
-import { PASS, type RouteHandler } from "./table.ts";
+import { PASS, type RouteContext, type RouteHandler } from "./table.ts";
 
 export interface BotsContentStore {
   readonly bots: readonly BotRecord[];
@@ -142,6 +142,38 @@ function moveLibraryAssignments(store: BotsContentStore, from: string, to: strin
   }
 }
 
+/** An orphaned skill folder blocks the import of its name (#10561): the
+ * bot's owner re-imports it or archives it aside; no administrator. */
+async function handleOrphanRecover(
+  match: RegExpMatchArray,
+  method: string,
+  deps: BotsContentRouteDeps,
+  ctx: Pick<RouteContext, "req" | "res" | "readBody" | "json">,
+): Promise<boolean> {
+  const { req, res, readBody, json } = ctx;
+  if (method !== "POST") return false;
+  if (!deps.store.bot(match[1]!)) { json(res, 404, { error: "no such bot" }); return true; }
+  const parsed = z.strictObject({ action: z.enum(["archive", "reimport"]) }).safeParse(await readBody(req));
+  if (!parsed.success) { json(res, 400, { error: 'action must be "archive" or "reimport"' }); return true; }
+  if (parsed.data.action === "archive") {
+    const result = archiveOrphanSkillDir(match[1]!, match[2]!);
+    if ("error" in result) { json(res, result.notFound ? 404 : 422, { error: result.error }); return true; }
+    json(res, 200, { ok: true, archived: true, ...("unlinkedSymlink" in result ? { unlinkedSymlink: true } : {}) });
+    return true;
+  }
+  const result = reimportOrphanSkillDir(match[1]!, match[2]!);
+  if ("error" in result) { json(res, result.notFound ? 404 : 422, { error: result.error }); return true; }
+  json(res, 201, { ok: true, skill: result.skill, skipped: result.skipped, archivedOriginal: result.archivedOriginal });
+  return true;
+}
+
+const ORPHAN_RECOVER_PATH = /^\/api\/bots\/([\w-]+)\/skills\/orphans\/([a-z0-9-]+)\/recover$/;
+
+/** Every bot skill path this file owns, one pattern for the refusal gate and
+ * the handler: a path the handler answers must pass the first gate too, or the
+ * request is dropped before any handler runs. */
+const BOT_SKILL_PATH = /^\/api\/bots\/([\w-]+)\/(?:skill-template|skills(?:\/[a-z0-9-]+(?:\/(?:review|files|history(?:\/restore)?))?|\/orphans\/[a-z0-9-]+\/recover)?|skills-library)$/;
+
 export function createBotsContentRoutes(deps: BotsContentRouteDeps): RouteHandler {
   const moveAssignments = (from: string, to: string) => moveLibraryAssignments(deps.store, from, to);
   /** A rename the library noted and nobody finished (the app stopped part way, or another path renamed the skill) is
@@ -155,7 +187,7 @@ export function createBotsContentRoutes(deps: BotsContentRouteDeps): RouteHandle
     if (method === "GET" && path === "/api/skills") {
       return json(res, 400, { error: "Choose a bot and use GET /api/bots/:botId/skills." });
     }
-    const botSkillGate = /^\/api\/bots\/([\w-]+)\/(?:skill-template|skills(?:\/[a-z0-9-]+(?:\/(?:review|files|history(?:\/restore)?))?)?|skills-library)$/.exec(path);
+    const botSkillGate = BOT_SKILL_PATH.exec(path);
     const libraryGate = path === "/api/skills-library" || /^\/api\/skills-library\/[a-z0-9-]+(?:\/(?:review|files))?$/.test(path);
     if (!botSkillGate && !libraryGate) return PASS;
     settlePendingRenames();
@@ -198,15 +230,9 @@ export function createBotsContentRoutes(deps: BotsContentRouteDeps): RouteHandle
       return !listSkills(botId).some((skill) => skill.name === name);
     };
 
-    // Bot skills, skill-template and library skill assignment: owner /
-    // manage / admin for changes (#3091: the assignment is open to a member
-    // for their own bot, so it takes the same refusal).
-    {
-      const skillRoute = /^\/api\/bots\/([\w-]+)\/(?:skill-template|skills(?:\/[a-z0-9-]+(?:\/(?:review|files|history(?:\/restore)?))?|\/orphans\/[a-z0-9-]+\/recover)?|skills-library)$/.exec(path);
-      if (skillRoute) {
-        const refused = botSkillsRefusal(auth, skillRoute[1]!, method !== "GET");
-        if (refused) return json(res, refused.status, refused.body);
-      }
+    if (botSkillGate) {
+      const refused = botSkillsRefusal(auth, botSkillGate[1]!, method !== "GET");
+      if (refused) return json(res, refused.status, refused.body);
     }
 
     const author = () => {
@@ -215,22 +241,8 @@ export function createBotsContentRoutes(deps: BotsContentRouteDeps): RouteHandle
     };
     let m: RegExpMatchArray | null;
 
-    // An orphaned skill folder blocks the import of its name (#10561): the
-    // bot's owner re-imports it or archives it aside; no administrator.
-    m = path.match(/^\/api\/bots\/([\w-]+)\/skills\/orphans\/([a-z0-9-]+)\/recover$/);
-    if (m && method === "POST") {
-      if (!store.bot(m[1]!)) return json(res, 404, { error: "no such bot" });
-      const parsed = z.strictObject({ action: z.enum(["archive", "reimport"]) }).safeParse(await readBody(req));
-      if (!parsed.success) return json(res, 400, { error: 'action must be "archive" or "reimport"' });
-      if (parsed.data.action === "archive") {
-        const result = archiveOrphanSkillDir(m[1]!, m[2]!);
-        if ("error" in result) return json(res, result.notFound ? 404 : 422, { error: result.error });
-        return json(res, 200, { ok: true, archived: true, ...("unlinkedSymlink" in result ? { unlinkedSymlink: true } : {}) });
-      }
-      const result = reimportOrphanSkillDir(m[1]!, m[2]!);
-      if ("error" in result) return json(res, result.notFound ? 404 : 422, { error: result.error });
-      return json(res, 201, { ok: true, skill: result.skill, skipped: result.skipped, archivedOriginal: result.archivedOriginal });
-    }
+    m = path.match(ORPHAN_RECOVER_PATH);
+    if (m && await handleOrphanRecover(m, method, deps, { req, res, readBody, json })) return;
 
     m = path.match(/^\/api\/bots\/([\w-]+)\/skill-template$/);
     if (m && method === "POST") {

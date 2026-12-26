@@ -28,6 +28,8 @@ function qualityBackup(host: Host, botId: string, threadId: string) {
 export function createScheduleUnfinishedTurn(getHost: () => Host): any {
 function scheduleUnfinishedTurn(botId: string, threadId: string, turnId: string | undefined, outcome: {
   ok: boolean; stopped: boolean; personTurn: boolean; failureCause?: string; stopReason?: string | null;
+  afterSettlement?: (resume: (current: boolean) => void) => void;
+  onNotStarted?: () => void;
   checkLocal?: boolean; messageId?: string; emptyAnswer?: boolean; localModel?: boolean;
   actionNudged?: boolean; answerFailure?: "rejected" | "cut";
 }) {
@@ -73,7 +75,7 @@ function scheduleUnfinishedTurn(botId: string, threadId: string, turnId: string 
     };
     host.appendStep(DATA_DIR, { ts: new Date().toISOString(), botId, threadId, tool: "sagax.unfinished_turn", ok: true, class: "guard", code: `unfinished_${kind}` });
     console.log(`[unfinished-turn] thread=${threadId.slice(0, 8)} kind=${kind}: continuing once`);
-    const timer = setTimeout(() => {
+    const dispatch = async () => {
       let started = false;
       try {
         // The person wrote, stopped or another turn took the thread: theirs leads.
@@ -92,17 +94,24 @@ function scheduleUnfinishedTurn(botId: string, threadId: string, turnId: string 
         const speaker = host.turnSpeakers.get(threadId);
         // the turn this line opened, or joined
         host.botmailConfined.goesOn(threadId);
+        await host.startTurn(botId, failure ? localAnswerPrompt(failure) : host.unfinishedTurnPrompt(kind), { threadId, cardContinuation: true, ...(backup ? { qualityBackup: backup } : {}), ...(speaker ? { speaker } : {}) });
         started = true;
-        void host.startTurn(botId, failure ? localAnswerPrompt(failure) : host.unfinishedTurnPrompt(kind), { threadId, cardContinuation: true, ...(backup ? { qualityBackup: backup } : {}), ...(speaker ? { speaker } : {}) })
-          .catch((error) => console.warn(`[unfinished-turn] thread ${threadId}: the continuation could not start: ${error instanceof Error ? error.message : String(error)}`))
-          .finally(release).catch(host.reportBackgroundError);
       } catch (error) {
         console.warn("[unfinished-turn] continuation failed", error);
       } finally {
-        if (!started) release();
+        release();
+        if (!started) outcome.onNotStarted?.();
       }
-    }, host.UNFINISHED_TURN_DELAY_MS);
-    timer.unref?.();
+    };
+    const resume = (current: boolean) => {
+      if (!current) return release();
+      const timer = setTimeout(() => {
+        void dispatch().catch(host.reportBackgroundError);
+      }, host.UNFINISHED_TURN_DELAY_MS);
+      timer.unref?.();
+    };
+    if (outcome.afterSettlement) outcome.afterSettlement(resume);
+    else resume(true);
     return true;
   } catch (error) {
     console.warn("[unfinished-turn] check failed", error);

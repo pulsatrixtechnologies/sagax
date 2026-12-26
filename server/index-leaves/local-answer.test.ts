@@ -36,7 +36,7 @@ function fixture(calls: object[], options: { auto?: boolean; enabled?: boolean; 
   const check = (outcome = {}) => schedule("bot", "thread", "one", {
     ok: true, stopped: false, personTurn: true, localModel: true, checkLocal: true, ...outcome,
   });
-  return { check, startTurn, bot, person };
+  return { check, startTurn, bot, person, holds: host.continuationHolds };
 }
 afterEach(() => vi.useRealTimers());
 
@@ -97,4 +97,27 @@ it("does not re-ask after an in-driver nudge, a stale request or a permission re
 it("leaves a failed command with the person when the reply asks a question", () => {
   const question = { kind: "text", text: "Two tests fail. Should I update the snapshots or fix the code?" };
   expect(fixture([failed("pnpm test"), question]).check()).toBeFalsy();
+});
+
+it.each(["unavailable", "rejected"])("reports a held failure when the backup is %s", async reason => {
+  const { check, startTurn, bot } = fixture([]);
+  const onNotStarted = vi.fn();
+  expect(check({ ...empty, onNotStarted })).toBe(true);
+  if (reason === "unavailable") bot.modelSelection.auto = false;
+  else startTurn.mockRejectedValueOnce(new Error("Unavailable"));
+  await vi.advanceTimersByTimeAsync(20);
+  expect(onNotStarted).toHaveBeenCalledTimes(1);
+});
+
+it.each([true, false])("holds the retry until settlement and releases it (current: %s)", async current => {
+  const { check, startTurn, holds } = fixture([]);
+  let settle!: (current: boolean) => void;
+  expect(check({ ...empty, afterSettlement: (resume: typeof settle) => { settle = resume; } })).toBe(true);
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(startTurn).not.toHaveBeenCalled();
+  expect(holds.has("thread")).toBe(true);
+  settle(current);
+  await vi.advanceTimersByTimeAsync(20);
+  expect(startTurn).toHaveBeenCalledTimes(current ? 1 : 0);
+  expect(holds.has("thread")).toBe(false);
 });

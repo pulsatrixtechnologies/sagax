@@ -373,6 +373,23 @@ describe("handleTurnCompleted and a turn that ended silent", () => {
     }) }]);
   });
 
+  it("restores the empty-turn report if a reserved local backup cannot start", () => {
+    let notStarted: (() => void) | undefined;
+    const appended = settle({ ok: true }, [person], {
+      directRequestOwners: { get: () => ({ localModel: true, messageId: "m-1", origin: { kind: "user" } }) },
+      scheduleUnfinishedTurn: (_bot: string, _thread: string, _turn: string, outcome: { emptyAnswer?: boolean; onNotStarted?: () => void }) => {
+        if (!outcome.emptyAnswer) return false;
+        notStarted = outcome.onNotStarted;
+        return true;
+      },
+    });
+    expect(appended).toEqual([]);
+    expect(notStarted).toBeTypeOf("function");
+    notStarted?.();
+    expect(appended).toHaveLength(1);
+    expect(appended[0]!.message.tool.name).toMatch(/^error: The bot's engine ended this turn without an answer/);
+  });
+
   it("leaves an empty turn quiet when it resends the original message", () => {
     const resent: unknown[][] = [];
     const rows = [person, { role: "bot", kind: "activity", turnId: "turn-1", tool: { name: "read_file", ok: true } }];

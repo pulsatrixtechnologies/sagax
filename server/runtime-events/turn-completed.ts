@@ -257,11 +257,16 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // replay the request. The ordinary silent-turn check below also knows
       // about reaction-only replies and attachments.
       const localModel = request?.localModel === true || dispatch?.local === true;
+      let resumeLocal: ((current: boolean) => void) | undefined;
       const tryLocalRetry = (emptyAnswer: boolean) => localModel && bot && messageId && !request.stopped &&
         request.origin?.kind === "user" && !internal && !routineRun && !host.routines?.runForThread(event.threadId) &&
         !limitTaken && !accountRetry && !signedOut && !lazyClaimAlreadyReported && !computerParked && !emptyShape.silent &&
         !cutCallTurn && !event.denials?.length && !event.refusedAfterReply &&
         host.scheduleUnfinishedTurn(bot.id, event.threadId, completedTurnId, {
+          afterSettlement: (resume: (current: boolean) => void) => { resumeLocal = resume; },
+          onNotStarted: () => {
+            if (host.store.botByThread(event.threadId)?.id === bot.id) reportFailure();
+          },
           checkLocal: true, messageId, localModel, actionNudged: event.actionNudged, answerFailure: event.answerFailure,
           emptyAnswer, personTurn: true, ok: event.ok, stopped, failureCause, stopReason: event.stopReason,
         }) === true;
@@ -283,14 +288,6 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
         host.emptyResponseRetry.clear(event.threadId);
         host.signInRefusalResent.delete(event.threadId);
       }
-      if (!localRetry && ((emptyAfterWork && !emptyRetried) || emptyAfterAnnounce) && bot && !routineRun && !host.routines?.runForThread(event.threadId)) {
-        const language = personLanguageCode(host.languageOfPerson?.(host.effectiveBotOwner?.(bot) ?? host.recordedBotOwner?.(bot)));
-        host.store.appendMessage(event.threadId, {
-          role: "bot", kind: "text",
-          text: personWord(language, "chat.emptyOk.continue"),
-          turnId: completedTurnId,
-        });
-      }
       // #2057: a sign-in refusal held for its renew reports when it settles.
       const signInHeld = host.signInRefusalHeld.delete(event.threadId);
       // shared/failure-dedup.ts: one error per bot and cause, so a refused turn
@@ -305,7 +302,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // #3315: one incident per bot for this stretch of refused access.
       const signedOutAgain = Boolean(refused && !limitTaken && !firstSignedOut(refused.instanceId, account, `incident:${bot.id}`));
       if (!limitTaken) onReconnect?.();
-      const handedOff = localRetry || (limitTaken && !peerResend);
+      const handedOff = limitTaken && !peerResend;
       const broken = !event.ok && !stopped && !handedOff && !emptyRetried && !signInHeld && !signedOutAgain &&
         !lazyClaimAlreadyReported && !computerParked && !host.routines?.runForThread(event.threadId)
         ? bot ?? (speaker ? host.store.bot(speaker.botId) : undefined)
@@ -338,11 +335,18 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
           placedReaction: host.placedBotReactions?.get(`${event.threadId}:${bot.id}`),
         });
       }
-      if (silentCause && event.ok && !reply.trim() && tryLocalRetry(true)) {
+      if (!localRetry && silentCause && event.ok && !reply.trim() && tryLocalRetry(true)) {
         localRetry = true;
-        silentCause = null;
       }
       const reportFailure = () => {
+        if (((emptyAfterWork && !emptyRetried) || emptyAfterAnnounce) && bot && !routineRun && !host.routines?.runForThread(event.threadId)) {
+          const language = personLanguageCode(host.languageOfPerson?.(host.effectiveBotOwner?.(bot) ?? host.recordedBotOwner?.(bot)));
+          host.store.appendMessage(event.threadId, {
+            role: "bot", kind: "text",
+            text: personWord(language, "chat.emptyOk.continue"),
+            turnId: completedTurnId,
+          });
+        }
         if (broken) host.reportIncident({ kind: "failed", bot: broken, threadId: event.threadId, detail: failureCause ?? "the run ended without a result" });
         if (!silentCause) return;
         console.warn(`[silent-turn] ${event.threadId}: its failed-turn row says: ${silentCause.slice(0, 160)}`);
@@ -354,7 +358,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
         void peerResend.then((sent: boolean) => {
           if (!sent && host.store.botByThread(event.threadId)?.id === bot.id) reportFailure();
         }).catch(host.reportBackgroundError);
-      } else reportFailure();
+      } else if (!localRetry) reportFailure();
       const lastReported = host.turnUsage.get(event.threadId);
       host.turnUsage.delete(event.threadId);
       const lastContext = host.turnContext.get(event.threadId);
@@ -364,7 +368,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // 1:1 task turns are tallied for now.
       const reconnecting = !event.ok && !stopped && !onComputer && (signInHeld || signedOut || signInHandled);
       settleTurnTask(event, ctx, host, { internal, reviewAnswer, reply, clientStopped, stopped, lastReported, lastContext, failureCause,
-        localModel, localRetry, reconnecting, signInHandled: signInHandled || signInHeld });
+        localModel, localRetry, resumeLocal, reconnecting, signInHandled: signInHandled || signInHeld });
       if (speaker) {
         host.releaseTurnResources(host.turnResourceOwners.get(event.threadId));
         host.groupSpeakers.delete(event.threadId);
@@ -432,7 +436,10 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
         host.releaseLocalVmThread(event.threadId);
       }
       host.releaseTurnResources(resourceOwner);
-      if (!isCurrent()) return;
+      if (!isCurrent()) {
+        turn.resumeLocal?.(false);
+        return;
+      }
       // A barge-in's lines wait in the queue for the one turn that answers
       // them (#6627). The drain that ran when the cut turn completed still
       // found the queue held behind the stop's mark; clear the mark and
@@ -460,6 +467,9 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
           waiting ? { settledQuestion: true } : undefined);
       }
       host.directTurnBots.delete(event.threadId);
+      // Arm the reserved retry only after the folder diff and final screen
+      // capture have finished and this turn has released the thread.
+      turn.resumeLocal?.(true);
       if (host.continueComputerSelection(event.threadId, generation, event.ok)) return;
       // Ordinary completion still drains from the existing bus subscribers.
       // An asynchronous screenshot finishes after those subscribers ran.

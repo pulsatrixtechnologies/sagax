@@ -865,6 +865,9 @@ interface SealedLogSpec {
   projection(record: Record<string, unknown>): Record<string, unknown>;
   /** the key is the file's (a thread's or a bot's log), not each row's */
   perFile?: boolean;
+  /** files of the folder that hold no content and stay plain (a chain of hashes): never sealed, and opened again
+   * by the migration if an earlier one sealed them */
+  plainFiles?: readonly string[];
 }
 
 const logs: SealedLogSpec[] = [];
@@ -882,6 +885,11 @@ export function registerSealedLog(spec: SealedLogSpec): void {
 function logOf(file: string): SealedLogSpec | null {
   const dir = dirname(file);
   return logs.find((entry) => entry.dir === dir) ?? null;
+}
+
+/** Whether a file of a sealed log's folder is one that stays plain. */
+function staysPlain(spec: SealedLogSpec, file: string): boolean {
+  return spec.plainFiles?.includes(basename(file)) === true;
 }
 
 /** The context of a log's lines: its folder and file name. */
@@ -1028,7 +1036,7 @@ export function forgetLogMemory(file: string): void {
 
 export function sealLogLines(file: string, records: readonly Record<string, unknown>[], lines: readonly string[], blockMax = BLOCK_MAX, options: { remember?: boolean; shared?: boolean } = {}): string[] {
   const spec = logOf(file);
-  if (!spec) return [...lines];
+  if (!spec || staysPlain(spec, file)) return [...lines];
   const out: string[] = [];
   let run: { key: FileKey; lines: string[]; projections: Record<string, unknown>[] } | null = null;
   // `shared` (a writer's append): a line whose own key is missing waits under
@@ -1316,8 +1324,14 @@ function rewriteLines(spec: SealedLogSpec, file: string, items: readonly LogItem
     const lines = seal(part);
     if (sealed(lines) || !part[0]!.raw.startsWith(BLOCK_PREFIX)) return lines;
     const raws = part.map((item) => item.raw);
-    const shared = handover ? sealingKeySafe({ owner: WORKSPACE_OWNER }) : null;
-    if (!handover || parseBlockLine(raws[raws.length - 1]!)?.last?.keyId === shared?.keyId) return raws;
+    const shared = sealingKeySafe({ owner: WORKSPACE_OWNER });
+    if (shared && parseBlockLine(raws[raws.length - 1]!)?.last?.keyId === shared.keyId) {
+      // it waits under the workspace's key. In a log of many conversations a row whose own key is there now takes
+      // it, and the others go on waiting; with no such row the block stays byte for byte
+      const ready = (item: (typeof run)[number]) => { const own = sealingKeySafe(spec.scope(item.record, file)); return own !== null && own.keyId !== shared.keyId; };
+      return !spec.perFile && part.some(ready) ? sealLogLines(file, part.map((item) => item.record), part.map((item) => item.original), BLOCK_COMPACT, { shared: true }) : raws;
+    }
+    if (!handover) return raws;
     if (!shared) return lines;
     if (!spec.perFile) return sealLogLines(file, part.map((item) => item.record), part.map((item) => item.original), BLOCK_COMPACT, { shared: true });
     return sealBlock(shared, logContext(file), part.map((item) => item.original), part.map((item) => spec.projection(item.record)));
@@ -1443,6 +1457,10 @@ export function migrateLogFile(file: string, on: boolean): Promise<{ outcome: Re
       if (last.ino !== now.ino || last.size !== now.size) return { outcome: "changed" as const, plainLeft: keep.plain || locked };
       await out.close();
       out = null;
+      // the close gave the event loop a turn: a line appended meanwhile is in the old file only, so this copy is
+      // dropped and the log is looked at again. Nothing runs between this look and the rename.
+      const closed = lstatSync(file);
+      if (inFlight.get(file) || closed.ino !== now.ino || closed.size !== now.size) return { outcome: "changed" as const, plainLeft: keep.plain || locked };
       renameSync(temp, file);
       // its old blocks are gone: so is what was kept of them
       forgetCachedBlocks(file);
@@ -1610,6 +1628,14 @@ function resealMoved(threadIds: readonly string[], botIds: readonly string[]): v
         const file = join(spec.dir, `${threadId}.ndjson`);
         if (existsSync(file)) migrateLogFileSync(file);
       }
+      // a bot's own log (its memory journal): the same, by the bot the file is of
+      for (const botId of new Set(botIds)) {
+        const file = join(spec.dir, `${botId}.ndjson`);
+        if (!existsSync(file)) continue;
+        let scope: ContentScope;
+        try { scope = spec.scope({}, file); } catch { continue; }
+        if ("bot" in scope && scope.bot === botId) migrateLogFileSync(file);
+      }
       continue;
     }
     // a log of many threads: the files that hold one of them (their clear projection names it)
@@ -1768,23 +1794,25 @@ export function runAtRestMigration(options: { sliceMs?: number; pauseMs?: number
         const file = join(spec.dir, name);
         let stat: Stats;
         try { stat = statSync(file); } catch { continue; }
+        // a file that stays plain is treated as every log is with encryption off: a sealed line of it is opened
+        const sealedHere = on && !staysPlain(spec, file);
         const known = logSeen.get(file);
-        const offset = known && known.ino === stat.ino && known.on === on && stat.size >= known.size ? known.size : 0;
+        const offset = known && known.ino === stat.ino && known.on === sealedHere && stat.size >= known.size ? known.size : 0;
         if (offset === stat.size) continue;
         const quiet = Math.min(graceMs, LOG_IDLE_MS);
-        const check = await logNeedsWork(file, on, offset, quiet <= 0 || Date.now() - stat.mtimeMs >= quiet, logKeys(file, on));
+        const check = await logNeedsWork(file, sealedHere, offset, quiet <= 0 || Date.now() - stat.mtimeMs >= quiet, logKeys(file, sealedHere));
         // small blocks of a log still written to: looked at again once it is quiet
         if (check.later) { pass.waiting++; continue; }
         if (check.locked) { pass.locked++; continue; }
-        if (!check.needs) { logSeen.set(file, { ino: stat.ino, size: check.size, on }); continue; }
+        if (!check.needs) { logSeen.set(file, { ino: stat.ino, size: check.size, on: sealedHere }); continue; }
         await whilePaused();
-        const result = await (current = migrateLogFile(file, on));
+        const result = await (current = migrateLogFile(file, sealedHere));
         await breathe(1 + stat.size / (1024 * 1024));
         if (result.outcome === "done") pass.logs++;
         else if (result.outcome === "changed") pass.waiting++;
         if (result.plainLeft) pass.locked++;
         if (result.outcome === "done" && !result.plainLeft) {
-          try { const after = statSync(file); logSeen.set(file, { ino: after.ino, size: after.size, on }); } catch { /* gone */ }
+          try { const after = statSync(file); logSeen.set(file, { ino: after.ino, size: after.size, on: sealedHere }); } catch { /* gone */ }
         }
       }
     }

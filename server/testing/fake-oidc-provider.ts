@@ -128,6 +128,8 @@ export interface FakeOidcProvider {
   lastAuthorize: Record<string, string> | null;
   /** Refresh grants answered 200. */
   refreshCount: number;
+  /** 2026-10-17: the accounts erased by their own person (POST /api/v1/pulsabot/people/me/erase), by sub. */
+  erasedOwnAccounts: string[];
   /** Slice 6: every refresh answered 200, with whether its family is a
    * routine delegation. */
   refreshes: Array<{ sub: string; delegation: boolean; at: number }>;
@@ -281,6 +283,8 @@ export async function startFakeOidcProvider(options: { clientId?: string; user?:
   /** The person each sign-in code was issued to, by sub. */
   const signedInUsers = new Map<string, FakeOidcUser>();
   const exchanged = new Map<string, { sub: string; profile: string | null; exp: number; revoked: boolean }>();
+  /** Access tokens of a sign-in made again with the erasure marker: the only ones that open an erasure. */
+  const erasureTokens = new Set<string>();
   const newAccess = (sub: string) => {
     const token = `pxlo1.${randomBytes(16).toString("hex")}`;
     accessTokens.set(token, { sub, exp: Date.now() + 3_600_000 });
@@ -367,6 +371,7 @@ export async function startFakeOidcProvider(options: { clientId?: string; user?:
       key = newKey();
     },
     linkToken: `pxat1.${randomBytes(32).toString("base64url")}`,
+    erasedOwnAccounts: [],
     serverId: "01j9s3fake0000000000server",
     directoryPeople: [],
     directoryTeams: [],
@@ -493,6 +498,18 @@ export async function startFakeOidcProvider(options: { clientId?: string; user?:
       res.writeHead(200, { "content-type": type, "cache-control": "no-store", etag: `"${provider.avatarVersion(sub)}"` });
       res.end(bytes);
       return;
+    }
+    // 2026-10-17: the person erases their own account (PerspicaxDirectory.eraseOwnAccount), with the access token of
+    // the sign-in they made again for it; any other token is refused as Perspicax does
+    if (req.method === "POST" && url.pathname === "/api/v1/pulsabot/people/me/erase") {
+      res.setHeader("x-perspicax-erasure", "1");
+      if (req.headers.authorization !== `Bearer ${provider.linkToken}`) return send(res, 401, { error: "unauthorized" });
+      const token = req.headers["x-perspicax-subject-token"];
+      const subject = typeof token === "string" ? accessTokens.get(token) : undefined;
+      if (!subject) return send(res, 403, { code: "subject" });
+      if (!erasureTokens.has(token as string)) return send(res, 403, { code: "reauth_required" });
+      provider.erasedOwnAccounts.push(subject.sub);
+      return send(res, 200, { erased: true, sub: subject.sub, audit_id: "au_fake" });
     }
     if (req.method === "POST" && ["/api/v1/pulsabot/provider-keys/list", "/api/v1/pulsabot/provider-keys/save", "/api/v1/pulsabot/provider-servers/save"].includes(url.pathname)) {
       let raw = "";
@@ -719,12 +736,15 @@ export async function startFakeOidcProvider(options: { clientId?: string; user?:
           endDelegationsOf(grant.user.sub);
           delegations.set(family, { sub: grant.user.sub, consentedAt: Date.now(), renewedAt: Date.now() });
         }
+        const erasure = !provider.tamper.omitEraseMarker && asked.includes(ERASE_MARKER) && asked.includes("openid") && Boolean(grant.resource);
+        const access = newAccess(grant.user.sub);
+        if (erasure) erasureTokens.add(access);
         return send(res, 200, {
-          access_token: newAccess(grant.user.sub),
+          access_token: access,
           ...(provider.tamper.noRefreshToken ? {} : { refresh_token: issueRefresh(family, grant.user, grant.resource) }),
           token_type: "Bearer",
           expires_in: 3600,
-          scope: !provider.tamper.omitEraseMarker && asked.includes(ERASE_MARKER) && asked.includes("openid") && Boolean(grant.resource)
+          scope: erasure
             ? `openid ${ERASE_MARKER}`
             : marked ? `openid profile email offline_access ${MARKER}` : "openid profile email offline_access",
           ...(provider.tamper.noIdToken ? {} : { id_token: idToken(withTeams(grant.user), grant.nonce) }),

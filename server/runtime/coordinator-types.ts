@@ -272,6 +272,10 @@ export interface CoordinatorHost {
    * (an assignment id of another shape), any fresh id does. Optional:
    * absent, the cut only says what was left out. */
   holdReport?(reader: HandoffView, text: string, id?: string): { id: string } | null | undefined;
+  /** A stored message by id, for the resume's line tying the reports to the
+   * request that started the work (#10558). Absent, or a message gone, reads
+   * as unknown: the resume then says the request without quoting it. */
+  messageOf?(id: string, threadId: string): { text?: string } | undefined;
   /** A teammate ended its turn on a question for the person: show it where
    * the work was asked for. `restored` is the restart's re-park: it shows the
    * question again only if no card for it is still open. For a root parked

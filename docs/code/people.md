@@ -11,7 +11,9 @@ now means the section of that title in one of the files of `docs/code/`.
 A bot messages another person of the organization with `message_user`
 (rooms family, permission `people:message`, member scope `own-account`):
 the person's own approval card and level (Allow, Always allow, Ask, Deny,
-Full access), no extra guard. Sagax posts the message as the bot in the
+Full access). In a turn started by a received email or phone message it
+waits for the owner's yes on a card, and Sagax sends it once they said it
+(`server/approvals/confined-writes.ts`, `docs/code/reach.md`). Sagax posts the message as the bot in the
 group whose people are exactly the bot's owner and that person, with the
 bot in it (`server/people/bot-message-user.ts` `findBotPersonGroup`); when
 missing, `POST /api/internal/message-user` creates it in the same request
@@ -496,6 +498,11 @@ one person. `KEPT_PLACES` there says what stays and why.
   that writes to disk, names a person and says nothing about deletion.
 - A store that keeps its file in memory is asked through its own
   `forgetPerson`, never by editing the file behind it.
+- A deletion that fails part of the way is tried again (the provider's push,
+  the next start). `server/people/account-erasure-pending.ts` keeps the ids
+  of the person's bots, conversations and browser profiles until it is
+  complete: the next try can no longer read them from the roster or from
+  their settings.
 - `server/people/account-erasure.e2e.test.ts` seeds every place on a real
   organization server, deletes one member and finds nothing of them, with the
   other member untouched.

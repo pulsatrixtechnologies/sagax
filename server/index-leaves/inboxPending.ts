@@ -66,7 +66,8 @@ function handedDepsFor(host: Host, auth: RequestAuth, viewer: InboxViewer): Hand
     confidential: (threadId) => host.store.isConfidentialThread(threadId),
     ownerId: (bot, threadId) => host.approvalOwnerId(bot, threadId),
     starterId: (threadId) => host.threadStarters.get(threadId),
-    shared: () => host.sharedMembership(),
+    // an organization server keeps no sign-in list: sharedMembership is false there
+    shared: () => host.teamMemoryShared(),
     isViewer: (person) => person.toLowerCase() === viewer.principalId.toLowerCase()
       || (auth.kind === "session" && (person === host.personKey(auth.session) || person === host.legacyPersonKey(auth.session))),
     mayAnswer: (threadId) => host.viewerMayAnswerOnThread(threadId, viewerId),

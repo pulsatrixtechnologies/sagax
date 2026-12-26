@@ -647,3 +647,19 @@ it("removes an ignored request and keeps the organization and team filters appli
     { threadId: "t-team", requestId: "req-team", ignored: true },
   ]);
 });
+
+// #9864: the button names the bot; a long name is cut inside the card, never past it
+it("keeps the chat button of a handed-work card inside the card, whatever the bot's name", async () => {
+  const botName = "Quarterly Compliance Reporting Assistant";
+  fixture.payload = { ...fixture.payload, pending: [{
+    key: "t-h:handoff:m-h", threadId: "t-h", requestId: "handoff:m-h", messageId: "m-h", botId: "b1", botName,
+    scope: "mine", kind: "handoff", at: Date.now(), decidable: true, bulk: "special",
+    message: { id: "m-h", role: "bot", kind: "signin", at: Date.now(), signIn: { url: "https://example.com/", site: "example.com", place: "browser" } },
+  }] };
+  await open();
+  const button = q("[data-inbox-in-thread] button")!;
+  expect(button.className.split(" ")).toContain("max-w-full");
+  const label = button.querySelector("span")!;
+  expect(label.className.split(" ")).toEqual(expect.arrayContaining(["min-w-0", "truncate"]));
+  expect(label.textContent).toBe(`Open ${botName}'s chat`);
+});

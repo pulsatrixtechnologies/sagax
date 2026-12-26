@@ -78,7 +78,8 @@ test("2026-12-06: the connect carries the other names, and an older server that 
 });
 
 test("the newest offer says a file can be created without replacing one, and an older server still gets the computer (#8850)", async () => {
-  const base = { shell: true, files: true, fetch: true, browser: false, computer: false, localVm: true };
+  // The capabilities a computer registers, written as pairs: the first is the "shell" capability.
+  const base = Object.fromEntries([["shell", true], ["files", true], ["fetch", true], ["browser", false], ["computer", false], ["localVm", true]]);
   const offers = capabilityOffers({ capabilities: base }, false, null);
   assert.equal(offers[0].exclusiveWrite, true);
   assert.deepEqual(offers[1], Object.fromEntries(Object.entries(offers[0]).filter(([key]) => key !== "exclusiveWrite")));

@@ -1149,11 +1149,15 @@ it("allows more time for the status read on a busy Windows computer", async () =
   const os = (await import("node:os")).default;
   const sample = vi.spyOn(os, "cpus").mockReturnValueOnce([{ model: "", speed: 1, times: { user: 0, sys: 0, nice: 0, irq: 0, idle: 0 } }])
     .mockReturnValue([{ model: "", speed: 1, times: { user: 100, sys: 0, nice: 0, irq: 0, idle: 0 } }]);
+  // Only a retry probe samples the CPU: the first probe of a view must go
+  // out at once. Make the first status read busy so a retry probe happens.
+  execute.mockRejectedValueOnce(Object.assign(new Error("Command failed: agent-browser stream status --json --no-webmcp"), { killed: true, signal: "SIGKILL", code: null }));
   const platform = process.platform;
   try {
     Object.defineProperty(process, "platform", { value: "win32" });
     await open();
-    expect(execute.mock.calls[0]?.[2].timeout).toBeGreaterThan(10_000);
+    expect(execute.mock.calls[0]?.[2].timeout).toBe(10_000);
+    expect(execute.mock.calls[1]?.[2].timeout).toBeGreaterThan(10_000);
   } finally {
     Object.defineProperty(process, "platform", { value: platform });
     sample.mockRestore();

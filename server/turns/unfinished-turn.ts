@@ -401,7 +401,7 @@ function endedOnFailedTool(rows: Parameters<typeof unfinishedTurnKind>[0], failu
 
 /** Only an unresolved failure counts. A permission decision never asks
  * another model to try the same operation. */
-export function localAnswerFailure(rows: readonly Row[], context: UnfinishedTurnContext & { emptyAnswer?: boolean }) {
+export function localAnswerFailure(rows: readonly Row[], context: UnfinishedTurnContext & { emptyAnswer?: boolean; answerFailure?: "rejected" | "cut" }) {
   if (!context.localModel || context.automated || context.stopped || context.voiceCall || context.relaunches || context.wasContinuation) return null;
   if (rows.some(row => ASKS_THE_PERSON.has(row.kind) && !permissionCard(row))) return null;
   const refused = cardRefusedCalls(rows);
@@ -412,7 +412,8 @@ export function localAnswerFailure(rows: readonly Row[], context: UnfinishedTurn
   const stop = context.stopReason ?? "";
   const cut = providerReplyCutOf(cause);
   if (cut === "content_filter") return null;
-  if (cut || /^(?:length|max_tokens|max_output_tokens|truncated|stream_truncated)$/.test(stop)) return "cut";
+  if (context.answerFailure) return context.answerFailure;
+  if (cut || cause === "Stream ended before completion" || /^(?:length|max_tokens|max_output_tokens|truncated|stream_truncated)$/.test(stop)) return "cut";
   if (context.emptyAnswer || isEngineEmptyFailure(cause) || isEngineEmptyFailure(stop) || /\bempty response\b/i.test(cause)) return "empty";
   if (!last || !callFailed(last, refused) || (!context.ok && !endedOnFailedTool(rows, cause, stop))) return null;
   const name = callNames(last).at(-1)!;
@@ -516,7 +517,7 @@ export function decideUnfinishedTurn(rows: Parameters<typeof unfinishedTurnKind>
   if (context.stopped || context.voiceCall || context.relaunches || context.wasContinuation) return null;
   if (!context.ok) return endedOnFailedTool(rows, context.failureCause, context.stopReason) ? "tool_failure" : null;
   const kind = unfinishedTurnKind(rows, context.localModel);
-  if (kind === "announced" && context.actionNudged) return null;
+  if (kind === "announced" && (context.actionNudged || (context.localModel && giveUpOnRefusal(rows)))) return null;
   if (kind === "give_up" && giveUpOnRefusal(rows)) return null;
   if (!context.automated || kind !== "after_tools") return kind;
   const last = callRows(rows).at(-1);

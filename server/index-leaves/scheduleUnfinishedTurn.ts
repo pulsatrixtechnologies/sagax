@@ -5,7 +5,6 @@ import { localAnswerFailure, localAnswerPrompt } from "../turns/unfinished-turn.
 
 export type Host = Record<string, any>;
 
-export function createScheduleUnfinishedTurn(getHost: () => Host): any {
 function qualityBackup(host: Host, botId: string, threadId: string) {
   const current = host.store.projectBotForTask(botId, threadId);
   const ran = host.autoTurnsByThread.get(threadId)?.entry;
@@ -26,7 +25,12 @@ function qualityBackup(host: Host, botId: string, threadId: string) {
   }
 }
 
-function scheduleUnfinishedTurn(botId: string, threadId: string, turnId: string | undefined, outcome: { ok: boolean; stopped: boolean; personTurn: boolean; qualityOnly?: boolean; emptyAnswer?: boolean; localModel?: boolean; actionNudged?: boolean; failureCause?: string; stopReason?: string | null }) {
+export function createScheduleUnfinishedTurn(getHost: () => Host): any {
+function scheduleUnfinishedTurn(botId: string, threadId: string, turnId: string | undefined, outcome: {
+  ok: boolean; stopped: boolean; personTurn: boolean; failureCause?: string; stopReason?: string | null;
+  checkLocal?: boolean; messageId?: string; emptyAnswer?: boolean; localModel?: boolean;
+  actionNudged?: boolean; answerFailure?: "rejected" | "cut";
+}) {
   const host = getHost();
   const { DATA_DIR, assertWithinBudget, hasQueuedSteeredMessages } = host;
   try {
@@ -39,6 +43,7 @@ function scheduleUnfinishedTurn(botId: string, threadId: string, turnId: string 
     const start = path.findIndex((message) => message.turnId === turnId);
     const rows = start < 0 ? [] : path.slice(start).filter((message) => message.turnId === turnId || (message.kind === "options" && message.card?.requestType === "permission" && message.card.requestId));
     const context = {
+      answerFailure: outcome.answerFailure,
       emptyAnswer: outcome.emptyAnswer,
       localModel: outcome.localModel,
       actionNudged: outcome.actionNudged,
@@ -51,10 +56,14 @@ function scheduleUnfinishedTurn(botId: string, threadId: string, turnId: string 
       relaunches: Boolean(bot.finishUntil) || host.soloGoals.get(threadId)?.status === "working",
       wasContinuation: !person || host.unfinishedTurns.continued(threadId, person.id),
     };
-    const failure = outcome.qualityOnly ? localAnswerFailure(rows, context) : null;
-    if (outcome.qualityOnly && (!failure || !qualityBackup(host, botId, threadId))) return;
+    if (outcome.messageId && outcome.messageId !== person?.id) return;
+    const failure = outcome.checkLocal ? localAnswerFailure(rows, context) : null;
+    if (failure && !qualityBackup(host, botId, threadId)) return;
     const kind = failure ?? host.decideUnfinishedTurn(rows, context);
     if (!kind || !person) return;
+    // Reserve the re-ask before settlement. Other unfinished shapes still
+    // belong to the normal post-settlement continuation.
+    if (outcome.checkLocal && !failure && (!outcome.localModel || kind !== "announced")) return;
     host.unfinishedTurns.mark(threadId, person.id);
     host.continuationHolds.add(threadId);
     const release = () => {

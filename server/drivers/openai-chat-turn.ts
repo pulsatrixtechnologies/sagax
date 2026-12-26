@@ -166,6 +166,7 @@ type OpenAIChatTurnState = {
   denials: string[];
   seenCalls: Set<string>;
   nudged: boolean;
+  repeatedRejection: boolean;
   unread: Array<{ text: string; steerId?: string }>;
   /** Steering texts delivered into this turn, for the cap handoff. */
   deliveredAsides: string[];
@@ -368,6 +369,7 @@ async function finalizeOpenAIChatTurn(ctx: OpenAIChatTurnCtx, state: OpenAIChatT
       usage: { input: usage.input, output: usage.output, ...(cachedInput !== undefined ? { cachedInput } : {}) },
     } : {}),
     ...(denials.length ? { denials } : {}),
+    ...(options.localModel && state.repeatedRejection ? { answerFailure: "rejected" as const } : {}),
     ...(options.localModel && state.nudged ? { actionNudged: true } : {}),
     ...(!ok && stopReason === "tool_error" && state.refusedAfterReply ? { refusedAfterReply: true } : {}),
   });
@@ -403,6 +405,7 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
   const denials: string[] = [];
   const seenCalls = new Set<string>();
   let nudged = false;
+  let repeatedRejection = false;
   const repeats = options.localModel ? new ChatRepeatGuard() : undefined;
   let unreadable = false, askedAgain = false;
   // Asides spliced into the request that is in flight. Cleared once the
@@ -451,6 +454,7 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
       }
       native("out", options.nativeLog.outgoing(turn, messages, model, tools.definitions));
       let attempt = 0;
+      let rejectedCalls = 0;
       let resized = false;
       let completion: Completion, cutOff = false, busyRetries = 0;
       for (;;) {
@@ -557,12 +561,16 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
           // the next attempt's. Streamed thinking stays thinking. Each
           // refusal, failed_generation included, goes to the native log.
           if (error instanceof RejectedToolCallError) {
+            rejectedCalls++;
             native("in", { refused: "tool_use_failed", attempt: attempt + 1, error: error.refusal });
             if (!answerStreamed && !abort.signal.aborted && attempt < RETRY_MAX_ATTEMPTS - 1) {
               emit({ ...base(turn.threadId, turnId), type: "turn.retrying", attempt: ++attempt, delayMs: 0, reason: "tool_use_failed" });
               continue;
             }
-            if (!abort.signal.aborted) throw new ChatProtocolError(refusedToolCallFailure(error, seenCalls.size > 0));
+            if (!abort.signal.aborted) {
+              repeatedRejection = rejectedCalls >= 2;
+              throw new ChatProtocolError(refusedToolCallFailure(error, seenCalls.size > 0));
+            }
           }
           // Only our optional question changed a previously plain request.
           // A structured parameter rejection has executed nothing; never
@@ -863,7 +871,7 @@ async function executeOpenAIChatTurn(ctx: OpenAIChatTurnCtx): Promise<void> {
   } finally {
     await finalizeOpenAIChatTurn(ctx, {
       tools, mountIntegrations, toolsFp, toolsReused, usage, hasUsage, costUsd, cachedInput, ok, stopReason, failure,
-      toolFailed, toolStopped, refusedAfterReply: toolStopped && refusal.holds, correctiveRounds, denials, seenCalls, nudged, unread, deliveredAsides, model,
+      toolFailed, toolStopped, refusedAfterReply: toolStopped && refusal.holds, correctiveRounds, denials, seenCalls, nudged, repeatedRejection, unread, deliveredAsides, model,
     });
   }
 }

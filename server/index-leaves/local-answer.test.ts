@@ -34,7 +34,7 @@ function fixture(calls: object[], options: { auto?: boolean; enabled?: boolean; 
   };
   const schedule = createScheduleUnfinishedTurn(() => host);
   const check = (outcome = {}) => schedule("bot", "thread", "one", {
-    ok: true, stopped: false, personTurn: true, localModel: true, qualityOnly: true, ...outcome,
+    ok: true, stopped: false, personTurn: true, localModel: true, checkLocal: true, ...outcome,
   });
   return { check, startTurn, bot, person };
 }
@@ -45,6 +45,9 @@ it.each([
   ["failed command", [failed("run_command"), answer], {}],
   ["test at the end", [failed("pnpm test")], { ok: false, stopReason: "tool_error" }],
   ["empty", [], empty],
+  ["provider rejection", [], { ok: false, answerFailure: "rejected" }],
+  ["stream cut", [answer], { ok: false, failureCause: "Stream ended before completion" }],
+  ["length signal", [answer], { answerFailure: "cut" }],
   ["silent", [], { emptyAnswer: true }],
   ["cut", [answer], { ok: false, failureCause: providerReplyCutMessage("length") }],
 ] as const)("continues a local Auto answer once after %s", async (_, calls, outcome) => {
@@ -74,4 +77,19 @@ it("rechecks the person's latest choice before dispatch", async () => {
   bot.modelSelection.auto = false;
   await vi.advanceTimersByTimeAsync(20);
   expect(startTurn).not.toHaveBeenCalled();
+});
+
+it("reserves one local re-ask before the request settles, even with Auto off", async () => {
+  const { check, startTurn } = fixture([{ kind: "text", text: "Opening the report now." }], { auto: false });
+  expect(check()).toBe(true);
+  await vi.advanceTimersByTimeAsync(20);
+  expect(startTurn).toHaveBeenCalledWith("bot", expect.stringContaining("announced"), { threadId: "thread", cardContinuation: true });
+  expect(check()).toBeFalsy();
+});
+
+it("does not re-ask after an in-driver nudge, a stale request or a permission refusal", () => {
+  const line = { kind: "text", text: "Opening the report now." };
+  expect(fixture([line]).check({ actionNudged: true })).toBeFalsy();
+  expect(fixture([line]).check({ messageId: "previous" })).toBeFalsy();
+  expect(fixture([failed("bash", "Denied by the user."), line]).check()).toBeFalsy();
 });

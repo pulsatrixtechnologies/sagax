@@ -89,6 +89,9 @@ export type RuntimeEvent = RuntimeEventBase &
         refusedAfterReply?: boolean;
         /** The local driver already re-asked for the announced action. */
         actionNudged?: true;
+        /** A provider can reject a call before there is a tool row, or
+         * report a length stop alongside otherwise successful text. */
+        answerFailure?: "rejected" | "cut";
         /** THIS turn's token total, as the provider reports it at the end.
          * The one figure the harness accumulates — thread.token-usage.updated
          * is a live indicator whose meaning differs per driver (a per-call

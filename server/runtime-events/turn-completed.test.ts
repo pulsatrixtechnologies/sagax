@@ -259,7 +259,7 @@ describe("handleTurnCompleted and a turn that ended silent", () => {
       const schedule = createScheduleUnfinishedTurn(() => host);
       overrides.scheduleUnfinishedTurn = (...args: [string, string, string | undefined, { ok: boolean; stopped: boolean; personTurn: boolean; failureCause?: string; stopReason?: string | null }]) => {
         scheduled.push(args[3]);
-        if (input.local && "qualityOnly" in args[3] && args[3].qualityOnly) {
+        if (input.local && "checkLocal" in args[3] && args[3].checkLocal) {
           steps.push("backup");
           return true;
         }

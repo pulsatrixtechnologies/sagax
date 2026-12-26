@@ -38,7 +38,7 @@ import { ASK_SMALL_PILL, keyFromElsewhere, returnFocusToComposer } from "./AskCa
 import { AskFactsTable } from "./AskFactsTable";
 import { CardMarkdown } from "./CardMarkdown";
 import { ExpandableText } from "./ExpandableText";
-import { picksInAnswer, QuestionSheet, SHEET_FIELD, SheetChoices, SheetField, SheetNote, SheetSend, type SheetChoice } from "./QuestionSheet";
+import { AnswerFailedLine, picksInAnswer, QuestionSheet, SHEET_FIELD, SheetChoices, SheetField, SheetNote, SheetSend, type SheetChoice } from "./QuestionSheet";
 
 /** One row's draft: the picks of a choice, or the words or numbers typed. */
 interface RowDraft {
@@ -216,7 +216,7 @@ function FormWizard({
   facts?: readonly AskFact[];
   questions: readonly AskQuestion[];
   embedded: boolean;
-  failed: boolean;
+  failed: boolean | string;
   readOnly: boolean;
   onSend: (answer: string) => void;
   onDismiss?: () => void;
@@ -518,7 +518,7 @@ function FormWizard({
         </div>
       )}
 
-      {failed && <div role="alert" className="mt-2 text-[12.5px] leading-snug text-danger">{t("question.answerFailed")}</div>}
+      <AnswerFailedLine failed={failed} />
       {/* #10167: a long form's card scrolls (the pinned card's frame, a short
           window): its actions stay at its lower edge, never below it */}
       <div data-wizard-actions="" className={cn("sticky bottom-0 z-10 -mb-1 mt-1 flex items-center gap-2 py-1", embedded ? "bg-composer" : "bg-card")}>
@@ -574,7 +574,8 @@ export function QuestionForm({
   closedNote?: string;
   answeredBy?: string;
   embedded?: boolean;
-  failed?: boolean;
+  /** the last answer was not taken; in words, why the server refused it */
+  failed?: boolean | string;
   /** a room card addressed to someone else: shown, not answered here */
   readOnly?: boolean;
   onSend: (answer: string) => void;
@@ -666,7 +667,7 @@ export function QuestionForm({
             onPick={(key) => update(0, { picked: picked.includes(key) ? picked.filter((entry) => entry !== key) : [...picked, key] })}
           />
         </div>
-        {failed && <div role="alert" className="mt-2 text-[12.5px] leading-snug text-danger">{t("question.answerFailed")}</div>}
+        <AnswerFailedLine failed={failed} />
         {/* the main action last, where the eye ends */}
         {!readOnly && <SheetSend actions={[...actions.slice(1), actions[0]!].map((action) => ({ label: action, onClick: () => send(action) }))} />}
       </QuestionSheet>

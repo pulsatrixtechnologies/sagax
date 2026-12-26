@@ -348,7 +348,13 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // tally is not the right home for a shared room's spend, so only
       // 1:1 task turns are tallied for now.
       const reconnecting = !event.ok && !stopped && !onComputer && (signInHeld || signedOut || signInHandled);
-      const ran = dispatched && (!event.providerInstanceId || dispatched.instanceId === event.providerInstanceId) ? dispatched : undefined;
+      // #10557: a dispatch is already gone here on a turn that succeeded
+      // (limitFailover.turnSucceeded clears it before this handler reads it), so a
+      // direct turn falls back to the selection its own turn started on: the
+      // conversation's model, Auto's pick or the photo model, whichever ran it.
+      const ran = dispatched
+        ? (!event.providerInstanceId || dispatched.instanceId === event.providerInstanceId ? dispatched : undefined)
+        : host.directTurnBots.get(event.threadId)?.modelSelection;
       settleTurnTask(event, ctx, host, { ran, internal, reviewAnswer, reply, clientStopped, stopped, lastReported, lastContext, failureCause,
         reconnecting, signInHandled: signInHandled || signInHeld });
       if (speaker) {

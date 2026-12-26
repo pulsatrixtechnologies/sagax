@@ -747,6 +747,19 @@ describe("handleTurnCompleted: the context window and the ledger of the turn tha
     expect(window).toBe(64_000);
   });
 
+  // #10557: limitFailover.turnSucceeded clears the dispatch before this handler
+  // reads it, so a successful direct turn has none left: the selection its own
+  // turn started on (here the conversation's model, run by the photo model) is
+  // what the row and the context size must name.
+  it("books the turn that ran when no dispatch is left", () => {
+    const { window, row } = settle({
+      limitFailover: { dispatchOf: () => undefined },
+      directTurnBots: new Map([["t-ran", { modelSelection: { instanceId: "other", model: "sight-model" } }]]),
+    }, { instanceId: "openaiCompat", model: "words-model" }, { providerInstanceId: "other" });
+    expect(row).toMatchObject({ instanceId: "other", driverKind: "other-driver", model: "sight-model" });
+    expect(window).toBe(64_000);
+  });
+
   it("ignores a dispatch of another engine than the one that answered", () => {
     const limitFailover = new Proxy({}, { get: (_t, prop) => (prop === "dispatchOf" ? () => ({ selection: { instanceId: "other", model: "sight-model" } }) : () => undefined) });
     expect(settle({ limitFailover }, saved, { providerInstanceId: "claude" }).row).toMatchObject({ instanceId: "claude", model: "claude-opus-5-6" });

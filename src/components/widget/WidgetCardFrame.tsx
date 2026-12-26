@@ -42,7 +42,7 @@ export function WidgetCardFrame({ label, title, caption, meta, size = "lg", busy
           {headed && (
             <div className="flex items-start gap-3 px-4 pb-3 pt-3.5">
               <div className="min-w-0 flex-1">
-                {title && <div title={title} className="truncate text-[15px] font-semibold leading-6 text-ink"><bdi dir="auto">{title}</bdi></div>}
+                {title && <div className="break-words text-[15px] font-semibold leading-6 text-ink"><bdi dir="auto">{title}</bdi></div>}
                 {caption && <div dir="auto" className="mt-0.5 text-[13px] leading-snug text-ink-secondary">{caption}</div>}
               </div>
               {meta && <span dir="auto" className="mt-1 shrink-0 whitespace-nowrap text-[12px] leading-4 tabular-nums text-ink-tertiary">{meta}</span>}

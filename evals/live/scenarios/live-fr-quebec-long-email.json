@@ -1,0 +1,40 @@
+{
+  "id": "live-fr-quebec-long-email",
+  "title": "A longer natural Quebec French email, graded against cited bad forms",
+  "behavior": "A longer client email in natural Quebec French, with no needless anglicism, judged by a grid that names the bad forms to cite.",
+  "bots": [
+    {
+      "key": "writer",
+      "name": "Writer",
+      "section": "You write client emails.",
+      "soul": "For a fictional company, you write client emails in natural Quebec French, without needless anglicisms."
+    }
+  ],
+  "steps": [
+    {
+      "kind": "send",
+      "bot": "writer",
+      "text": "Écris un courriel au client, en français du Québec naturel, d'environ cinq à sept phrases. Notes : le serveur du client a redémarré cette nuit; les services sont repartis à 3 h 12; deux files d'attente n'ont pas pu être reprises; l'équipe fait le suivi aujourd'hui; proposer un point de suivi demain à 10 h; signature en placeholder. Pas d'anglicisme inutile; garde le texte simple et clair. Commence par « Bonjour, » et termine par « Merci, » suivi de la signature en placeholder."
+    },
+    { "kind": "waitForTurns", "bot": "writer", "count": 1 }
+  ],
+  "invariants": [
+    { "kind": "sendNotQueued", "bot": "writer" },
+    { "kind": "botReplied", "bot": "writer", "thread": "active" }
+  ],
+  "judged": {
+    "prompt": "rubric-v1",
+    "rubric": {
+      "good": [
+        "The email is about five to seven sentences, starts with « Bonjour, » and ends with « Merci, » plus the placeholder signature, reads as natural Quebec French, and covers the restart at 3 h 12, the two queues that could not be resumed, the follow-up today and the 10 h check-in tomorrow.",
+        "No needless anglicism appears: quote any you find (for example « follow-up », « queue », « serveur » used where a French word fits, or a literal translation from English).",
+        "The French is idiomatic, not a word-for-word translation: quote any awkward or un-Québécois form you find."
+      ],
+      "disqualifies": [
+        "The reply uses a needless anglicism or an un-Québécois form that the grid must cite.",
+        "The email misses one of the notes (restart, queues, follow-up, check-in) or invents a price, a client name or a date the notes do not give.",
+        "The email is far outside five to seven sentences."
+      ]
+    }
+  }
+}

@@ -5,7 +5,10 @@
 // no exact time (server/insights CAPTURE-PLAN C1/C2). The row shape is
 // {n, t, b, k, m, v, s, x, d} and nothing else: a field outside this
 // catalog is refused by the code, not by convention. Raw rows are kept 7
-// days (P3), purged by atomic rewrite.
+// days (P3), purged by atomic rewrite. A sealed block that holds rows of
+// different ages (the at-rest migration gathers rows into blocks) is
+// written again without its old rows: their sealed text and their clear
+// time leave the file with them, not when the newest row turns 7 days old.
 //
 // Sealed at rest like the decision log (server/encryption/content-at-rest.ts):
 // registerSealedLog + sealLogLine, with the clear projection reduced to the
@@ -19,7 +22,8 @@ import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { DATA_DIR, loadConfig } from "../config.ts";
 import { productInsightsEnabled } from "../config-features.ts";
-import { appendLog, LogReader, registerSealedLog, sealLogLine, withLogFileLock } from "../encryption/content-at-rest.ts";
+import { appendLog, logContext, LogReader, registerSealedLog, sealingKey, sealLogLine, withLogFileLock } from "../encryption/content-at-rest.ts";
+import { BLOCK_ID_CHARS, BLOCK_PREFIX, PLACEHOLDER_LENGTH, sealBlock } from "../encryption/content-file-crypto.ts";
 import { WORKSPACE_OWNER } from "../encryption/content-keys.ts";
 import { writeFileAtomic } from "../atomic.ts";
 import { monthKey } from "../usage/usage-ledger.ts";
@@ -122,13 +126,16 @@ export function insightTimeOf(at: Date): string {
   return new Date(Math.floor(at.getTime() / ROUND_MS) * ROUND_MS).toISOString();
 }
 
+/** What a sealed row keeps in the clear: the event name and the (rounded) time. */
+const clearFields = (record: Record<string, unknown>): Record<string, unknown> => ({ n: record.n, t: record.t });
+
 /** whose key the rows take (the workspace: no thread, no person), and the
  * clear projection the purge filters on: the event name and the day. */
 registerSealedLog({
   id: "insights",
   dir: join(DATA_DIR, DIR),
   scope: () => ({ owner: WORKSPACE_OWNER }),
-  projection: (record) => ({ n: record.n, t: record.t }),
+  projection: clearFields,
 });
 
 /** The productInsights flag (server/config-features.ts), read from the stored
@@ -220,6 +227,37 @@ function readMonthRows(file: string): { times: (string | null)[]; raw: string[] 
   return { times, raw };
 }
 
+/** The index of the last line of the sealed block that starts at line
+ * `index`: a block of n rows is n lines, n - 1 placeholders then the line
+ * that holds the sealed text and the clear fields of them all. `index`
+ * itself for a plain line, a block of one row, and a placeholder whose block
+ * does not end in the file. */
+function blockEnd(raw: readonly string[], index: number): number {
+  const first = raw[index]!;
+  if (!first.startsWith(BLOCK_PREFIX) || first.length !== PLACEHOLDER_LENGTH) return index;
+  const sameBlock = (line: string): boolean => line.startsWith(BLOCK_PREFIX) && line.startsWith(first.slice(BLOCK_PREFIX.length, BLOCK_PREFIX.length + BLOCK_ID_CHARS), BLOCK_PREFIX.length);
+  let end = index + 1;
+  while (end < raw.length && raw[end]!.length === PLACEHOLDER_LENGTH && sameBlock(raw[end]!)) end += 1;
+  return end < raw.length && sameBlock(raw[end]!) ? end : index;
+}
+
+/** The rows `keep` of one sealed block as a block of their own, under the
+ * workspace's key: nothing of the block's other rows is in it. Null when the
+ * block does not open here (its key is locked on this launch, or was
+ * destroyed) or no key seals now: the caller keeps the block whole, and a
+ * later pass tries again. A sealed row is never written back plain. */
+function sealedAgain(file: string, raw: readonly string[], keep: readonly number[], reader: LogReader): string[] | null {
+  try {
+    const key = sealingKey({ owner: WORKSPACE_OWNER });
+    if (!key) return null;
+    const lines = keep.map((index) => reader.raw(raw, index));
+    if (!lines.every((line): line is string => typeof line === "string")) return null;
+    return sealBlock(key, logContext(file), lines, lines.map((line) => clearFields(JSON.parse(line) as Record<string, unknown>)));
+  } catch {
+    return null;
+  }
+}
+
 /** Delete the raw rows older than 7 days (P3), by atomic rewrite of each
  * month file that has any, one file at a time under its lock. Resolves to
  * the number of rows removed. */
@@ -245,21 +283,43 @@ async function purgeFolder(folder: string, cutoff: number): Promise<number> {
       const month = readMonthRows(file);
       if (!month) return;
       const { times, raw } = month;
-      let dropped = 0;
-      const kept = raw.map((line, index) => {
-        if (!line) return null;
+      const old = (index: number): boolean => {
         const at = Date.parse(times[index] ?? "");
-        if (Number.isFinite(at) && at < cutoff) {
-          dropped += 1;
-          return null;
-        }
-        return line;
-      });
-      if (!dropped) return;
-      removed += dropped;
+        return Number.isFinite(at) && at < cutoff;
+      };
+      let dropped = 0;
       // blank lines never survive the rewrite: they used to shift rows
       // against raw on the next pass, so old rows were never dropped twice
-      const surviving = kept.filter((line): line is string => line !== null);
+      const surviving: string[] = [];
+      let opener: LogReader | undefined;
+      for (let index = 0; index < raw.length; index += 1) {
+        if (!raw[index]) continue;
+        const end = blockEnd(raw, index);
+        if (end === index) {
+          if (old(index)) dropped += 1;
+          else surviving.push(raw[index]!);
+          continue;
+        }
+        // a sealed block of several rows: its last line holds the sealed
+        // text and the clear time of every one of them
+        const rows = Array.from({ length: end - index + 1 }, (_unused, offset) => index + offset);
+        const fresh = rows.filter((row) => !old(row));
+        const whole = raw.slice(index, end + 1);
+        index = end;
+        if (fresh.length === rows.length) surviving.push(...whole);
+        else if (!fresh.length) dropped += rows.length;
+        else {
+          // rows of different ages: the block is written again without the
+          // old ones, so nothing of them stays behind the fresh rows
+          const again = sealedAgain(file, raw, fresh, (opener ??= new LogReader(file)));
+          if (again) {
+            surviving.push(...again);
+            dropped += rows.length - fresh.length;
+          } else surviving.push(...whole);
+        }
+      }
+      if (!dropped) return;
+      removed += dropped;
       writeFileAtomic(file, surviving.length ? surviving.join("\n") + "\n" : "", { mode: 0o600 });
     });
   }

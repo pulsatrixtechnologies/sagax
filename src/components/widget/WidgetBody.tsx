@@ -147,7 +147,7 @@ function ChoiceRows({ rows, name, required }: { rows: WidgetNode[]; name: string
             {/* the key every question card shows (QuestionSheet), so a
                 widget's one choice reads like any other question */}
             <SheetKey letter={sheetKey(index)} on={checked} invalid={invalid} />
-            {kids(row).map((child, at) => <WidgetNodeView key={child.id ?? at} node={child} where={{ axis: "row", gap, item: true, lead: at === 0 }} />)}
+            {kids(row).map((child, at) => <WidgetNodeView key={child.id ?? at} node={child} where={{ axis: "row", gap, item: true, whole: true, lead: at === 0 }} />)}
           </div>
         );
       })}

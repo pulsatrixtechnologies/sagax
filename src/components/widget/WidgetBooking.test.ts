@@ -173,3 +173,12 @@ describe("the Booking card is honest about the calendar tool", () => {
     expect(host.querySelector('[role="alert"]')!.textContent).toBe("Check your calendar: the booking could not be confirmed.");
   });
 });
+
+it("names the month on every day once the days cross into another one (#10171)", () => {
+  const parsed = parseWidgetInput({ type: "Card", children: [{ type: "Booking", timeZone: "America/Toronto", slots: ["2026-11-30T10:00:00-05:00", "2026-12-01T10:00:00-05:00"] }] });
+  if (!parsed.ok) throw new Error(parsed.error);
+  mount(row(parsed.value));
+  expect(all("[data-booking-month]").map((month) => month.textContent)).toEqual(["Nov", "Dec"]);
+  mount(row(sample()));
+  expect(all("[data-booking-month]")).toHaveLength(0);
+});

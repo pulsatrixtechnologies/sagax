@@ -34,6 +34,19 @@ describe("screen frame preview", () => {
     expect(html).not.toContain("role=\"dialog\"");
   });
 
+  it("draws a finished session's last frame as one compact row with a small thumbnail", () => {
+    const html = renderToStaticMarkup(createElement(ScreenFrame, { threadId: "t1", message: shot({ finalCapture: true }) }));
+
+    expect(html.match(/<button/g)).toHaveLength(1);
+    expect(html).toContain("Final screen");
+    expect(html).toContain("src=\"/api/threads/t1/messages/shot%201/image\"");
+    // a fixed thumbnail box, never the whole picture in the thread
+    expect(html).toContain("h-10 w-16");
+    expect(html).not.toContain("max-w-[min(42rem,78%)]");
+    expect(html).toContain("data-ui-movable=\"finalCapture\"");
+    expect(html).not.toContain("role=\"dialog\"");
+  });
+
   it("renders nothing for a screen message with no image", () => {
     expect(renderToStaticMarkup(createElement(ScreenFrame, { threadId: "t1", message: shot({ hasImage: undefined }) }))).toBe("");
   });

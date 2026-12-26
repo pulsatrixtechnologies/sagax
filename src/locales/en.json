@@ -2150,6 +2150,7 @@
   "chat.announce.repliedEmpty": "{name} replied",
   "chat.assistant": "Assistant",
   "chat.botScreen": "Bot's screen",
+  "chat.finalScreen": "Final screen",
   "engineSetup.cursor.connectedAccount": "Cursor connected on this server",
   "engineSetup.cursor.description": "Sign in from here. Sagax opens Cursor's page and finishes the sign-in on this computer.",
   "engineSetup.cursor.start": "Sign in to Cursor",

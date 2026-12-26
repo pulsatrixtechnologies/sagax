@@ -1714,6 +1714,7 @@
   "chat.activity.writeFile": "Écrit un fichier",
   "chat.assistant": "Assistant",
   "chat.botScreen": "Écran du bot",
+  "chat.finalScreen": "Écran final",
   "chat.chiefOfStaff": "Bot principal",
   "chat.conversationWith": "Conversation avec {name}",
   "chat.copyMessage": "Copier le message",

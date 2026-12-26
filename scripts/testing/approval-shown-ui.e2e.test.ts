@@ -103,9 +103,9 @@ suite("a card whose yes covers its words", () => {
     if (cacheDir) await removeTempDir(cacheDir);
   });
 
-  const open = async (layout: string, width: number, height: number, steps: "short" | number, over: boolean, card: "routine" | "approval" = "routine") => {
+  const open = async (layout: string, width: number, height: number, steps: "short" | number, over: boolean, card: "routine" | "approval" = "routine", more = "") => {
     const page = await browser!.newPage({ viewport: { width, height } });
-    await page.goto(`${base}?layout=${layout}&lang=en&skin=daylight&card=${card}&routine=${steps}&words=1&reply=long`, { timeout: 120_000 });
+    await page.goto(`${base}?layout=${layout}&lang=en&skin=daylight&card=${card}&routine=${steps}&words=1&reply=long${more}`, { timeout: 120_000 });
     await page.locator("[data-inline-approval]").first().waitFor({ timeout: 90_000 });
     await page.evaluate(() => document.fonts.ready);
     const pane = (await page.locator("[data-transcript-viewport]").first().boundingBox())!;
@@ -276,5 +276,68 @@ suite("a card whose yes covers its words", () => {
         await page.close();
       }
     }, 240_000);
+  }
+
+  // The words went past the top of the window, or never came down to it, and the answers are what is left on screen.
+  for (const [layout, width, height] of [["sagax", 1440, 900], ["grok", 1440, 900], ["claude", 390, 844], ["dots", 390, 844]] as const) {
+    it(`${layout} at ${width} by ${height}, in the thread: a long action card scrolled past warns by its answers, and says no rule was kept`, async () => {
+      const page = await open(layout, width, height, 40, false, "approval", "&facts=60&page=closed");
+      try {
+        const copy = (await read(page)).find((each) => each.allow)!;
+        expect(copy.floating, "the card of the conversation").toBe(false);
+        const text = await page.evaluate((words) => words.map((selector) => document.querySelector(`[data-inline-approval] ${selector}`)).find(Boolean)!.getBoundingClientRect().bottom, WORDS);
+        expect(text, "the words stand above the window").toBeLessThanOrEqual(0);
+        await expect.poll(() => warned(page), { timeout: 5_000, interval: 100 }).toEqual([{ line: true, answers: [true, true, true] }]);
+        await page.locator("[data-inline-approval] [data-always-allow]").click();
+        await expect.poll(async () => (await answers(page)).length, { timeout: 5_000, interval: 50 }).toBe(1);
+        expect((await answers(page))[0]!.shown).toBeUndefined();
+        await expect.poll(() => page.locator("[data-approval-receipt]").innerText(), { timeout: 5_000 }).toContain("no rule kept");
+      } finally {
+        await page.close();
+      }
+    }, 240_000);
+  }
+
+  for (const [layout, width, height] of [["sagax", 1440, 900], ["grok", 390, 844], ["claude", 1440, 900], ["dots", 390, 844]] as const) {
+    for (const kept of [true, false]) {
+      it(`${layout} at ${width} by ${height}: a routine allowed for good, ${kept ? "read whole" : "part of it out of view"}, says under its schedule that ${kept ? "a" : "no"} rule was kept`, async () => {
+        const page = await open(layout, width, height, kept ? "short" : 60, false, "routine", "&rule=1");
+        try {
+          await expect.poll(async () => (await warned(page)).length, { timeout: 5_000, interval: 100 }).toBe(kept ? 0 : 1);
+          await page.locator("[data-inline-approval] [data-always-allow]").first().click();
+          const receipt = page.locator("[data-widget-frame=routine-schedule] [data-testid=routine-rule-receipt]");
+          await receipt.waitFor({ timeout: 10_000 });
+          expect((await receipt.innerText()).trim()).toBe(`Routine scheduled · ${kept ? "rule kept" : "no rule kept"}`);
+          await receipt.getByRole("button").click();
+          await expect.poll(() => receipt.innerText()).toContain(kept ? "Create routines" : "No rule was kept: part of the request had not been on screen.");
+        } finally {
+          await page.close();
+        }
+      }, 240_000);
+    }
+  }
+
+  for (const card of ["routine", "act"] as const) {
+    for (const [steps, kept, width] of [[1, true, 1440], [80, false, 1440], [80, false, 390]] as const) {
+      it(`the Inbox tray at ${width}, ${card}, ${kept ? "whole in sight" : "longer than the tray"}: the line left after "Always allow" says that ${kept ? "a" : "no"} rule was kept`, async () => {
+        const page = await browser!.newPage({ viewport: { width, height: 844 } });
+        try {
+          await page.goto(`${base.replace("interface-layouts", "app-shell-sidebar")}?lang=en&skin=daylight&tray=${card}&steps=${steps}`, { timeout: 120_000 });
+          const always = page.locator("[data-inbox-open] [data-always-allow]");
+          await always.waitFor({ timeout: 90_000 });
+          await page.waitForTimeout(600);
+          if (!kept) await always.scrollIntoViewIfNeeded();
+          await expect.poll(() => page.locator("[data-inbox-open] [data-keeps-no-rule]").count(), { timeout: 5_000, interval: 100 }).toBe(kept ? 0 : 1);
+          await always.click();
+          const outcome = page.locator("[data-outcome=allow]");
+          await outcome.waitFor({ timeout: 10_000 });
+          const said = await outcome.innerText();
+          expect(said).toContain(kept ? "Approved · rule kept" : "Approved · no rule kept");
+          expect(said.includes("No rule was kept: part of the request had not been on screen.")).toBe(!kept);
+        } finally {
+          await page.close();
+        }
+      }, 240_000);
+    }
   }
 });

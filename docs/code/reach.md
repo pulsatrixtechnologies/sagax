@@ -235,8 +235,10 @@ covered by `server/mail/bot-inbound-mail.test.ts`,
   that comes while a line stands in sight uncounted waits for its two frames
   (`answerWhenCounted`). While some of it is still out of view once the page is
   still, the card says by its answers that "Always allow" will keep no rule
-  (`KeepsNoRule`), and no answer is taken away; the receipt then says whether a
-  rule was kept (`card.ruleKept`). Without it the yes is taken once, as before
+  (`KeepsNoRule`), also when all of it is past an edge of the window and the
+  answers are what is left on screen, and no answer is taken away; the receipt,
+  the line under a confirmed routine's schedule and the one left in the Inbox
+  tray then say whether a rule was kept (`card.ruleKept`, `RuleReceipt.tsx`). Without it the yes is taken once, as before
   the answer said anything, and makes none of it their word: what it makes keeps its mark
   and asks as it runs, and no "always" is kept from it (`cardNotRead`), that
   request or the whole tool by email: so for an app that does not say it. A

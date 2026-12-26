@@ -96,6 +96,12 @@ it("a plain disconnect with open work writes nothing", async () => {
   maple.connect();
   expect(await maple.work()).toEqual([]);
   expect(maple.files()).toEqual([]);
+  // A sleep the server only hears of at the next connection has no work of
+  // its own: what was open at the quit is not that sleep's.
+  expect(maple.connect(1).sleepSequence).toBe(1);
+  expect(bundlesOnServer(made)).toEqual([]);
+  expect(await maple.work()).toEqual([]);
+  expect(maple.files()).toEqual([]);
 });
 
 it("a sleep the server did not accept never hands its work to another person's sleep", async () => {
@@ -227,6 +233,8 @@ it("a bundle moved under another person or another computer is not returned ther
   // Ada's bundle copied beside Bob's, and beside her other computer's.
   cpSync(adaBundle.directory, join(dirname(of(BOB, bob.tag).directory), `${basename(adaBundle.directory)}x`), { recursive: true });
   cpSync(adaBundle.directory, join(dirname(of(ADA, oak.tag).directory), `${basename(adaBundle.directory)}x`), { recursive: true });
+  // And her other computer's bundle copied into the first one's folder.
+  cpSync(of(ADA, oak.tag).directory, join(dirname(adaBundle.directory), `${basename(of(ADA, oak.tag).directory)}y`), { recursive: true });
 
   bob.connect();
   await bob.work();

@@ -40,7 +40,8 @@ vi.mock("@/state/store", async (importOriginal) => {
   };
 });
 
-const { BotContextMenu, RoomContextMenu, memberMenuItems } = await import("./Sidebar");
+const { BotContextMenu } = await import("./BotContextMenu");
+const { RoomContextMenu, memberMenuItems } = await import("./RoomContextMenu");
 
 const baseGroup = {
   memberIds: [] as string[],

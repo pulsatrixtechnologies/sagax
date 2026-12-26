@@ -17,6 +17,7 @@ it("only an admin can read enabled product counts from the sealed event log", as
     expect((await server.api("GET", "/api/insights", client)).status).toBe(403);
     expect((await read("?groupBy=user")).status).toBe(400);
     expect((await read("?userId=someone")).status).toBe(400);
+    expect((await read("?groupBy=day&groupBy=bot")).status).toBe(400);
     expect((await read()).body).toEqual({ groupBy: "product", rows: [] });
     const events = Array(6).fill({ n: "feature.used", d: { name: "voice" } });
     expect((await server.api("POST", "/api/insights/events", client, { events })).status).toBe(200);

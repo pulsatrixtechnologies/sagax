@@ -3,7 +3,9 @@
 // once the bar's page has published its conversation.
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
+import { readFileSync } from "node:fs";
 import test from "node:test";
+import vm from "node:vm";
 import { createQuickBar } from "./quick-bar.mjs";
 import { createPointing } from "./quick-bar-point.mjs";
 import { createReadChannel } from "./quick-bar-read-channel.mjs";
@@ -183,4 +185,49 @@ test("a page that sends no words for the entry adds none", t => {
   const { bar } = setup(t);
   bar.sync({ ...roster, labels: { bar: "Quick bar" } }, true);
   assert.equal(bar.pointItem(), undefined);
+});
+
+test("where the key only opens the bar, the entry shows none and still starts pointing", t => {
+  const { bar, changes, overlays, load } = setup(t);
+  bar.sync({ ...roster, quickEntry: true }, true);
+  assert.equal(changes.at(-1).accelerator, undefined, "the menu is rebuilt without the key");
+  assert.equal(bar.pointItem().accelerator, undefined);
+  bar.pointItem().click();
+  load();
+  assert.equal(overlays().length, 1);
+  bar.sync(roster, true);
+  assert.equal(changes.at(-1).accelerator, "Alt+Space", "and with it again in another layout");
+});
+
+// The two lines of main.mjs that put the entry in the real menu, run as written.
+const main = readFileSync(new URL("./main.mjs", import.meta.url), "utf8");
+
+test("the application menu is built with the pointing entry", () => {
+  const source = main.match(/^function refreshApplicationMenu\(\) \{[\s\S]+?^\}/m)?.[0];
+  assert.ok(source);
+  const item = { label: "Point at the screen…" };
+  let built;
+  vm.runInNewContext(source + "\nrefreshApplicationMenu();", {
+    Menu: { setApplicationMenu() {} }, buildApplicationMenu: input => (built = input),
+    usageTray: { isShown: () => true }, quickBar: { entry: () => ({}), pointItem: () => item },
+    artifactWindowsMenu: { entries: () => [] }, environmentsState: { environments: [] },
+    settingsFileMenuActions: () => ({}), serverModeEnvironment: () => null, SERVER_PORT: 0, DESKTOP_MUTATION_HEADER: "", shell: {}, fs: {}, dialog: {},
+    process: { platform: "darwin" },
+  });
+  assert.equal(built.pointItem, item);
+});
+
+test("a change to the entry rebuilds the menu, with the menu bar icon shown too", () => {
+  const source = main.match(/^const quickBar = createQuickBar\(\{[\s\S]+?^\}\);/m)?.[0];
+  assert.ok(source);
+  let options, rebuilt = 0;
+  vm.runInNewContext(source, {
+    createQuickBar: input => (options = input), macCardOptions: () => undefined, createPointing: () => undefined,
+    quickBarPage: {}, refreshApplicationMenu: () => rebuilt++, usageTray: { isShown: () => true },
+    app: {}, systemPreferences: {}, osPermissionStatus() {}, openPermissionPane() {}, relaunchAfterDesktopRemoteChange() {},
+    APP_ICON: "", desktopCapturer: {}, nativeImage: {}, process: { platform: "darwin" }, Menu: {}, globalShortcut: {},
+    focusShell() {}, openUsageDetail() {}, slog() {},
+  });
+  options.menuChanged();
+  assert.equal(rebuilt, 1);
 });

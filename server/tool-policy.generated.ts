@@ -888,6 +888,7 @@ export const TOOL_POLICY_ROWS: readonly ToolPolicy[] = [
   {"method":"ANY","kind":"pattern","route":"^\\/api\\/pages\\/(art_[\\w-]+)$","tier":"write","readOnly":false,"scope":"pages:write","defaultEnabled":true},
   {"method":"DELETE","kind":"pattern","route":"^\\/api\\/pages\\/design-systems\\/(own-[a-z0-9-]+)$","tier":"admin","readOnly":false,"scope":"pages:admin","defaultEnabled":false,"destructive":true},
   {"method":"POST","kind":"pattern","route":"^\\/api\\/pages\\/samples\\/([a-z0-9-]+)\\/copy$","tier":"write","readOnly":false,"scope":"pages:write","defaultEnabled":true},
+  {"method":"ANY","kind":"pattern","route":"^\\/api\\/pages\\/sync(?:\\/([A-Za-z0-9_-]+)(\\/resolve)?)?$","tier":"write","readOnly":false,"scope":"pages:write","defaultEnabled":true},
   {"method":"GET","kind":"pattern","route":"^\\/api\\/people\\/([\\w-]{1,80})\\/avatar$","tier":"read","readOnly":true,"scope":"people:read","defaultEnabled":true},
   {"method":"GET","kind":"pattern","route":"^\\/api\\/people\\/([\\w-]{1,80})\\/library$","tier":"read","readOnly":true,"scope":"people:read","defaultEnabled":true},
   {"method":"PUT","kind":"pattern","route":"^\\/api\\/people\\/(pr_[0-9a-f-]{36})\\/label$","tier":"write","readOnly":false,"scope":"people:write","defaultEnabled":true},

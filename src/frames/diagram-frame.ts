@@ -2,7 +2,7 @@
 // label measures here what it takes in the message.
 import "../styles.css";
 
-import type { DrawDiagram } from "../lib/diagram-frame.ts";
+import { DIAGRAM_READY_EVENT, type DrawDiagram } from "../lib/diagram-frame.ts";
 
 /** The size a picture of a diagram is given while it is not loaded (Mermaid reads it to lay the shape out). */
 const UNLOADED_PICTURE = 120;
@@ -32,3 +32,4 @@ const draw: DrawDiagram = async (id, code, configJson) => {
   return (await mermaid.render(id, code)).svg;
 };
 window.drawDiagram = draw;
+window.frameElement?.dispatchEvent(new Event(DIAGRAM_READY_EVENT));

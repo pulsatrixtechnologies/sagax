@@ -1,6 +1,6 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
-import { Readable } from "node:stream";
+import { PassThrough, Readable } from "node:stream";
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -13,7 +13,8 @@ import { refusal } from "../tts/grok.ts";
 import { VOICE_KEY_REFUSAL_TTL_MS } from "./voice-keys.ts";
 import { catalogVoiceWord } from "../tts/catalog-voice-words.ts";
 import { personWord } from "../people/person-words.ts";
-import { audioMime, createVoiceModeRoutes, listenTranscriptFrame, resolveVoiceKey, resolveVoiceKeys, VOICE_MODE_RATE, type VoiceModeDeps, type VoiceSpeaker, type VoiceUsage } from "./voice-mode.ts";
+import { inheritedVoicePreference } from "../../shared/voice-mode.ts";
+import { audioMime, createVoiceModeRoutes, listenTranscriptFrame, requestedChoice, resolveVoiceKey, resolveVoiceKeys, VOICE_MODE_RATE, type VoiceModeDeps, type VoiceSpeaker, type VoiceUsage } from "./voice-mode.ts";
 
 // Fake keys only. Long and distinct so a fragment would be caught too.
 const ORG_KEY = "xai-ORGfake7Lm2Pq9Wz4Rt6Yb";
@@ -1679,5 +1680,100 @@ describe("the provider a person's Auto speaks with (#4231)", () => {
     expect(await route.autoSpeakingProvider(person)).toBe("openai");
     const none = harness({ serverKey: () => undefined });
     expect(await none.route.autoSpeakingProvider(person)).toBeUndefined();
+  });
+});
+
+describe("a bot speaks with its owner's default voice (#9673)", () => {
+  const owner: RequestAuth = { ...ada, session: { id: "s-owner", label: "web", scopes: ["client"], createdAt: 1, lastSeenAt: 1, principalId: "p-owner" } as SessionRecord } as RequestAuth;
+  function shared(options: { owner?: unknown; listener?: unknown; botVoice?: string } = {}) {
+    const preferences: Record<string, unknown> = { "p-owner": options.owner ?? { voice: "eve" }, "p-ada": options.listener ?? { voice: "rex" } };
+    return harness({
+      orgMeansForMembers: () => true,
+      people: { "p-ada": { principalId: "p-ada", sub: "sub-ada" }, "p-owner": { principalId: "p-owner", sub: "sub-owner" } },
+      // b-quasar is the owner's, shared with Ada; b-ada is Ada's own
+      target: (_auth, botId, threadId) => ({
+        botId, botName: "Quasar", threadId: threadId ?? "t-ada",
+        ownerPrincipalId: botId === "b-ada" ? "p-ada" : "p-owner",
+        ...(botId === "b-quasar" && options.botVoice ? { ownVoice: { provider: "xai" as const, voice: options.botVoice } } : {}),
+      }),
+      preference: (speaker) => preferences[speaker.principalId],
+    });
+  }
+  /** What the app sends: the listener's own effective voice for that bot. */
+  async function heard(h: ReturnType<typeof shared>, voice: string | undefined, botId = "b-quasar", auth = ada): Promise<string | undefined> {
+    const body = { text: "Hi", ...(voice === undefined ? {} : { tts: "auto", voice, voices: voice ? { xai: voice } : {} }) };
+    expect((await h.call({ method: "POST", path: `/api/bots/${botId}/voice/speak`, body, auth })).status).toBe(200);
+    return h.xai.synthesize.mock.calls.at(-1)?.[1];
+  }
+
+  it("lets two accounts each hear their own default on their own bots", async () => {
+    const h = shared();
+    expect(await heard(h, "eve", "b-quasar", owner)).toBe("eve");
+    expect(await heard(h, "rex", "b-ada")).toBe("rex");
+  });
+
+  it("speaks a shared bot with its owner's default, not the listener's", async () => {
+    const h = shared();
+    expect(await heard(h, "rex")).toBe("eve");
+    // a phone that names no voice gets the same
+    expect(await heard(h, undefined)).toBe("eve");
+  });
+
+  it("keeps the owner's default when neither has picked anything", async () => {
+    expect(await heard(shared({ listener: {} }), "ara")).toBe("eve");
+    // the owner left the voice unset: the listener's default does not take its place
+    expect(await heard(shared({ owner: { voice: "" } }), "rex")).toBeUndefined();
+  });
+
+  it("lets a voice set on the bot win over the default", async () => {
+    expect(await heard(shared({ owner: { voice: "eve", bots: { "b-quasar": { voices: { xai: "leo" } } } } }), "rex")).toBe("leo");
+    expect(await heard(shared({ botVoice: "sal" }), "rex")).toBe("sal");
+    expect(await heard(shared({ botVoice: "sal" }), "eve", "b-quasar", owner)).toBe("sal");
+  });
+
+  it("keeps what the listener picks for that bot", async () => {
+    // saved for this bot
+    expect(await heard(shared({ listener: { voice: "rex", bots: { "b-quasar": { voices: { xai: "rex" } } } } }), "rex")).toBe("rex");
+    // a preview of another voice
+    expect(await heard(shared(), "leo")).toBe("leo");
+  });
+
+  it("plays the voice previewed when another one is saved for the bot", async () => {
+    // the person's own bot, and a shared one: the default previewed over a saved pick
+    for (const [botId, auth] of [["b-ada", ada], ["b-quasar", ada]] as const) {
+      const h = shared({ listener: { voice: "rex", bots: { [botId]: { voices: { xai: "leo" } } } } });
+      const body = { text: "Hi", tts: "auto", voice: "rex", voices: { xai: "leo" } };
+      expect((await h.call({ method: "POST", path: `/api/bots/${botId}/voice/speak`, body, auth })).status).toBe(200);
+      expect(h.xai.synthesize.mock.calls.at(-1)?.[1]).toBe("rex");
+    }
+  });
+
+  it("opens the live voice with the owner's default, not the one in the page's address", async () => {
+    const sent: Array<{ session?: { voice?: string } }> = [];
+    const upstream = { readyState: 1, send: (text: string) => { sent.push(JSON.parse(text)); }, close: () => {}, onopen: null as null | (() => void), onmessage: null, onerror: null, onclose: null };
+    const socket = new PassThrough();
+    const h = harness({
+      orgMeansForMembers: () => true,
+      target: (_auth, botId) => ({ botId, botName: "Quasar", threadId: "t-ada", ownerPrincipalId: "p-owner" }),
+      preference: (speaker) => ({ voice: speaker.principalId === "p-owner" ? "eve" : "rex" }),
+      upgrade: () => ({ socket, head: Buffer.alloc(0), release: () => {} }),
+      realtime: {
+        openUpstream: () => { queueMicrotask(() => upstream.onopen?.()); return upstream; },
+        session: () => ({ work: async () => ({ kind: "answer" as const, text: "" }), respond: async () => true }),
+      },
+    });
+    const req = { headers: { upgrade: "websocket", "sec-websocket-version": "13", "sec-websocket-key": "dGhlIHNhbXBsZSBub25jZQ==" } };
+    const res = { setHeader: () => {}, detachSocket: () => {} };
+    const url = new URL("http://localhost/api/bots/b-quasar/voice/realtime?voice=rex");
+    const opened = h.route({ req, res, url, path: url.pathname, method: "GET", auth: ada, json: () => {}, readBody: async () => ({}) } as unknown as RouteContext);
+    await vi.waitFor(() => expect(sent[0]?.session?.voice).toBe("eve"));
+    socket.destroy();
+    void opened;
+  });
+
+  it("does the same for the live voice", () => {
+    const url = new URL("http://localhost/api/bots/b-quasar/voice/realtime?voice=rex");
+    const preference = inheritedVoicePreference({ voice: "rex" }, { voice: "eve" }, "b-quasar");
+    expect(requestedChoice("realtime", url, null, preference, "b-quasar", () => "rex").voices.xai).toBe("eve");
   });
 });

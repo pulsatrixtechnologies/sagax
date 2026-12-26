@@ -10,6 +10,11 @@ declare global {
   interface Window { drawDiagram?: DrawDiagram }
 }
 
+/** What that page's script sends to its own frame element once it can draw. */
+export const DIAGRAM_READY_EVENT = "sagax-diagram-ready";
+/** How long a page that opened may take to say so before it counts as broken. */
+const READY_WAIT_MS = 30_000;
+
 let opening: Promise<HTMLIFrameElement> | null = null;
 
 function openFrame(): Promise<HTMLIFrameElement> {
@@ -21,16 +26,28 @@ function openFrame(): Promise<HTMLIFrameElement> {
     frame.setAttribute("aria-hidden", "true");
     // laid out, so its text can be measured, but never seen or reached
     frame.style.cssText = "position:fixed;top:0;left:-200vw;border:0;visibility:hidden;pointer-events:none";
+    let wait: ReturnType<typeof setTimeout> | undefined;
+    const fail = () => {
+      clearTimeout(wait);
+      frame.remove();
+      reject(new Error("the diagram page did not open"));
+    };
+    // The page says when it can draw. Its load event says nothing of it: the
+    // built script still waits for the language pack then (#10909).
+    frame.addEventListener(DIAGRAM_READY_EVENT, () => {
+      clearTimeout(wait);
+      frame.onload = null;
+      resolve(frame);
+    }, { once: true });
     frame.onload = () => {
-      let ready = false;
+      let opened = false;
       try {
-        ready = Boolean(frame.contentWindow?.drawDiagram);
+        opened = frame.contentWindow?.location.pathname === FRAMED_PAGES.diagram;
       } catch {
         // refused: another origin's error page
       }
-      if (ready) return resolve(frame);
-      frame.remove();
-      reject(new Error("the diagram page did not open"));
+      if (!opened) return fail();
+      wait = setTimeout(fail, READY_WAIT_MS);
     };
     document.body.append(frame);
   });

@@ -7000,6 +7000,13 @@ svg[data-owl-motion][data-owl-offscreen] :is([data-part="nearWing"], [data-part=
   --settings-card: color-mix(in srgb, var(--color-ink) 5.7%, var(--color-app));
   --settings-card-line: color-mix(in srgb, var(--color-ink) 11.5%, var(--color-app));
 }
+/* #9901: the reference skins' groups stand further from the window's ground
+   than the shared mix above draws them (1.2:1 and more). */
+[data-skin="reference-light"]:root,
+[data-skin="reference-dark"]:root {
+  --settings-card: color-mix(in srgb, var(--color-ink) 9.5%, var(--color-app));
+  --settings-card-line: color-mix(in srgb, var(--color-ink) 17%, var(--color-app));
+}
 /* D-20261221-213: the "New" badge and dot of Settings (SettingsNews.tsx) wear
    the theme's own colour here; the other themes name none and keep the blue. */
 :is([data-skin="sagax-light"], [data-skin="sagax-dark"]) {

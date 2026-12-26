@@ -114,6 +114,11 @@ describe("the table: each layout gives every slot its look (plan section 3)", ()
       floatingApproval: "line",
       // #9901: a neutral round button brings the latest message back
       jumpToLatest: "round",
+      // #9901: name and date rows, repeated calls counted, a room's mascot beside the bubble, no trophy in the footer
+      conversationRows: "nameDate",
+      repeatedCalls: "counted",
+      roomSpeaker: "beside",
+      footerPoints: "words",
       panelIcon: "gear",
       // #8693: the reference app picks the model itself, so this layout's box holds no model control
       // #8694: its reference shows the live voice control only while the box is empty; dictation stays with a draft

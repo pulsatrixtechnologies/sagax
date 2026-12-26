@@ -706,6 +706,9 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
   const uiCustomize = useUiCustomize();
   const storedLayout = useUiLayout();
   const interfaceLayout = useInterfaceLayout();
+  // #9901: a layout that keeps the footer to words says the points without the trophy
+  const trophy = interfaceLayout.footerPoints !== "words";
+  const footPoints = pointsText && !trophy ? t("achievements.panel.points", { points: pointsText }) : pointsText;
   const placeHandlers = usePlaceHandlers();
   const accountUsageHidden = uiCustomize.active
     ? uiCustomize.draft.zones.sidebar.hidden.includes("accountUsage")
@@ -855,7 +858,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
               <span data-member-line="" className="flex min-w-0 items-center gap-1.5 text-[12px] leading-[16px] text-sidebar-ink-secondary">
                 {titleName && <span data-member-title="" className="min-w-0 truncate">{titleName}</span>}
                 {pointsText && (
-                  <GamertagSlot points={pointsText} size={12} slotRef={setGamertagSlot} />
+                  <GamertagSlot points={footPoints!} size={12} slotRef={setGamertagSlot} trophy={trophy} />
                 )}
               </span>
             </span>
@@ -915,7 +918,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
               <span data-member-line="" className="flex min-w-0 items-center gap-2 text-[13px] leading-[18px] text-sidebar-ink-secondary">
                 {titleName && <span data-member-title="" className="min-w-0 truncate">{titleName}</span>}
                 {pointsText && (
-                  <GamertagSlot points={pointsText} size={13} slotRef={setGamertagSlot} />
+                  <GamertagSlot points={footPoints!} size={13} slotRef={setGamertagSlot} trophy={trophy} />
                 )}
               </span>
             )}
@@ -967,7 +970,7 @@ export function SidebarProfileMenu({ avatarOnly = false, withName = false, place
   return (
     <div ref={setFootRoot} className={cn("relative", avatarOnly && withName && "min-w-[3.5rem] flex-1")} data-foot-profile={avatarOnly && withName ? "" : undefined}>
       {pointsText && gamertagSlot && (
-        <GamertagButton points={pointsText} label={gamertagLabel} size={avatarOnly ? 12 : 13} slot={gamertagSlot} root={footRoot} onOpen={openAchievements} />
+        <GamertagButton points={footPoints!} label={gamertagLabel} size={avatarOnly ? 12 : 13} slot={gamertagSlot} root={footRoot} onOpen={openAchievements} trophy={trophy} />
       )}
       {avatarOnly && approvalsBadge}
       {avatarOnly ? <div className="relative">{accountRow}{approvalsDot}</div> : (
@@ -1013,17 +1016,17 @@ export function AccountMenuUpdateBanner({ onInstall }: { onInstall: () => void }
  * button cannot hold a second button, so inside it this is only the
  * invisible slot that keeps the room; the real control is `GamertagButton`,
  * a native button laid over the slot outside the account button. */
-export function GamertagSlot({ points, size, slotRef }: { points: string; size: number; slotRef: (node: HTMLSpanElement | null) => void }) {
+export function GamertagSlot({ points, size, slotRef, trophy = true }: { points: string; size: number; slotRef: (node: HTMLSpanElement | null) => void; trophy?: boolean }) {
   return (
     <span ref={slotRef} data-gamertag-slot="" aria-hidden="true" className="achievement-gamertag invisible shrink-0 hover:!bg-transparent" data-footer="">
-      <Trophy size={size} strokeWidth={2.4} />
+      {trophy && <Trophy size={size} strokeWidth={2.4} />}
       <span>{points}</span>
     </span>
   );
 }
 
 /** Opens Achievements; its own tab stop, name and tooltip. */
-export function GamertagButton({ points, label, size, slot, root, onOpen }: { points: string; label: string; size: number; slot: HTMLElement | null; root: HTMLElement | null; onOpen: () => void }) {
+export function GamertagButton({ points, label, size, slot, root, onOpen, trophy = true }: { points: string; label: string; size: number; slot: HTMLElement | null; root: HTMLElement | null; onOpen: () => void; trophy?: boolean }) {
   const [box, setBox] = useState<{ left: number; top: number; width: number; height: number } | null>(null);
   useLayoutEffect(() => {
     if (!slot || !root) { setBox(null); return; }
@@ -1052,7 +1055,7 @@ export function GamertagButton({ points, label, size, slot, root, onOpen }: { po
       style={{ left: box.left, top: box.top, width: box.width, height: box.height }}
       className="achievement-gamertag absolute z-10 shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
     >
-      <Trophy size={size} strokeWidth={2.4} aria-hidden="true" />
+      {trophy && <Trophy size={size} strokeWidth={2.4} aria-hidden="true" />}
       <span>{points}</span>
     </button>
   );

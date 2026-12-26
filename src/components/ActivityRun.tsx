@@ -20,8 +20,9 @@ import { t } from "@/lib/i18n";
 import { ToolStateIcon } from "./ToolActivity";
 import type { Message } from "@/state/store";
 import { describeRun } from "@/lib/activity-runs";
-import { mergeSteps, stepGroupWords, summarizeSteps } from "@/lib/step-group";
+import { mergeSteps, stepGroupWords, summarizeSteps, type StepEntry } from "@/lib/step-group";
 import { stepDuration, type StepNameOf } from "@/lib/step-label";
+import { useInterfaceLayout } from "@/lib/interface-layout";
 import { StepBoundary, stepFallbackText, stepIdOf } from "./MessageBoundary";
 import { StepRow } from "./StepRow";
 
@@ -51,7 +52,7 @@ export function ActivityRun({
   live?: boolean;
   toolCard?: boolean;
 }) {
-  if (toolCard) return <ToolCallGroup messages={messages} elapsedMs={elapsedMs} startedAt={cardStartedAt} focusedId={focusedId} renderStep={renderStep} live={live} />;
+  if (toolCard) return <ToolCallGroup messages={messages} elapsedMs={elapsedMs} startedAt={cardStartedAt} focusedId={focusedId} nameOf={nameOf} renderStep={renderStep} live={live} />;
   const summary = summarizeSteps(messages);
   const words = stepGroupWords(summary, elapsedMs, live);
   const narrated = messages.some((message) => message.kind !== "activity");
@@ -81,34 +82,46 @@ export function ActivityRun({
                   </div>
                 );
               }
-              return (
-                <StepRow
-                  key={entry.id}
-                  testId="activity-run-repeat"
-                  label={`${entry.label} ×${entry.messages.length}`}
-                  target={entry.target}
-                  phase={entry.phase}
-                  duration={stepDuration(entry.durationMs)}
-                  forceOpen={Boolean(focusedId) && entry.messages.some((message) => message.id === focusedId)}
-                >
-                  {() => (
-                    <div className="flex flex-col gap-0.5 py-0.5">
-                      {entry.messages.map((message) => (
-                        <div key={message.id} className="contents">
-                          <StepBoundary stepId={stepIdOf(message)} fallbackText={stepFallbackText(message)}>
-                            {renderStep(message)}
-                          </StepBoundary>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </StepRow>
-              );
+              return <RepeatedStep key={entry.id} entry={entry} focusedId={focusedId} renderStep={renderStep} />;
             })}
           </div>
         )}
       </StepRow>
     </div>
+  );
+}
+
+/** The same call made back to back: one row with its count, opening to each. */
+function RepeatedStep({ entry, focusedId, renderStep, card = false }: {
+  entry: Extract<StepEntry, { kind: "steps" }>;
+  focusedId?: string | null;
+  renderStep: (message: Message) => ReactNode;
+  /** a row of the live tool card, in that card's own look */
+  card?: boolean;
+}) {
+  return (
+    <StepRow
+      testId="activity-run-repeat"
+      label={`${entry.label} ×${entry.messages.length}`}
+      target={entry.target}
+      phase={entry.phase}
+      tone={card ? "tool-call" : undefined}
+      icon={card ? <ToolStateIcon phase={entry.phase} /> : undefined}
+      duration={stepDuration(entry.durationMs)}
+      forceOpen={Boolean(focusedId) && entry.messages.some((message) => message.id === focusedId)}
+    >
+      {() => (
+        <div className="flex flex-col gap-0.5 py-0.5">
+          {entry.messages.map((message) => (
+            <div key={message.id} className="contents">
+              <StepBoundary stepId={stepIdOf(message)} fallbackText={stepFallbackText(message)}>
+                {renderStep(message)}
+              </StepBoundary>
+            </div>
+          ))}
+        </div>
+      )}
+    </StepRow>
   );
 }
 
@@ -127,7 +140,8 @@ function cardElapsed(messages: Message[], elapsedMs?: number, startedAt?: number
   return Math.max(0, elapsedMs ?? 0, end - start);
 }
 
-function ToolCallGroup({ messages, elapsedMs, startedAt, focusedId, renderStep, live }: {
+function ToolCallGroup({ messages, elapsedMs, startedAt, focusedId, nameOf, renderStep, live }: {
+  nameOf?: StepNameOf;
   elapsedMs?: number;
   startedAt?: number;
   messages: Message[];
@@ -136,6 +150,12 @@ function ToolCallGroup({ messages, elapsedMs, startedAt, focusedId, renderStep, 
   live: boolean;
 }) {
   const liveTools = useContext(LiveToolsContext);
+  // #9901: a layout that counts the same call made back to back (mergeSteps,
+  // the rule of the older folds); a call still running keeps its own row.
+  const counted = useInterfaceLayout().repeatedCalls === "counted";
+  const entries: StepEntry[] = counted
+    ? mergeSteps(messages, nameOf)
+    : messages.map((message) => ({ kind: "message", id: message.id, message }));
   const { tools, failed } = summarizeSteps(messages);
   const isRunning = (message: Message) => message.tool?.ok === undefined &&
     (liveTools.has(message.id) || (live && message.turnId === undefined));
@@ -166,13 +186,18 @@ function ToolCallGroup({ messages, elapsedMs, startedAt, focusedId, renderStep, 
       >
         {() => (
           <ol className="m-0 list-none divide-y divide-hairline/40 border-t border-hairline/60 p-0 pb-1" role="list">
-            {messages.map((message) => (
-              <li key={message.id} className="min-w-0">
-                <StepBoundary stepId={stepIdOf(message)} fallbackText={stepFallbackText(message)}>
-                  {renderStep(message)}
-                </StepBoundary>
-              </li>
-            ))}
+            {entries.map((entry) => {
+              const only = entry.kind === "message" ? entry.message : entry.messages.length === 1 ? entry.messages[0]! : null;
+              return (
+                <li key={entry.id} className="min-w-0">
+                  {only ? (
+                    <StepBoundary stepId={stepIdOf(only)} fallbackText={stepFallbackText(only)}>
+                      {renderStep(only)}
+                    </StepBoundary>
+                  ) : entry.kind === "steps" && <RepeatedStep entry={entry} focusedId={focusedId} renderStep={renderStep} card />}
+                </li>
+              );
+            })}
           </ol>
         )}
       </StepRow>

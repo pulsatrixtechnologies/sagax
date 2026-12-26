@@ -114,6 +114,8 @@ import { useSidebarRoster } from "./Sidebar.tsx-parts/useSidebarRoster";
 import { SidebarPinnedGrid } from "./Sidebar.tsx-parts/SidebarPinnedGrid";
 import { SidebarPinnedTileRows } from "./Sidebar.tsx-parts/SidebarPinnedTileRows";
 import { useInterfaceLayout } from "@/lib/interface-layout";
+import { lastSpokenLine } from "@/lib/receipts";
+import { sidebarRowDate } from "@/lib/sidebar-row-date";
 import { SidebarPinnedRows, TightRowBubble, TightRowTrail, tightActionRoom, tightRowState, tightTrailHasWords, tightUnreadDotPlace, TIGHT_ACTION, TIGHT_AVATAR, TIGHT_AVATAR_SLOT, TIGHT_DOT, TIGHT_ROW, TIGHT_ROW_ESTIMATE } from "./Sidebar.tsx-parts/SidebarTightRow";
 import { SidebarSectionList } from "./Sidebar.tsx-parts/SidebarSectionList";
 import { SidebarMultiSelectBar } from "./Sidebar.tsx-parts/SidebarMultiSelectBar";
@@ -290,7 +292,10 @@ export function GroupListItem({
   // The person's presence, also in the rail's accessible name (no text there).
   const peerPresence = usePresence(peer?.id);
   // No achievement title or points here: they live in the person panel.
-  const previewShown = density !== "tight" && !expanded && (!quiet || groupStatus);
+  // A layout whose rows are the name and the date (#9901) drops the last
+  // message and the label, and dates every row.
+  const nameDate = useInterfaceLayout().conversationRows === "nameDate" && density !== "icons" && density !== "tight";
+  const previewShown = density !== "tight" && !expanded && (!(quiet || nameDate) || groupStatus);
   return (
     <>
     <div className="group relative">
@@ -333,9 +338,9 @@ export function GroupListItem({
         <div className="flex items-baseline justify-between gap-2">
           <span className={cn("flex min-w-0 grow items-center gap-1.5 text-[14px] leading-5 text-sidebar-ink", (selected && !expanded) || group.unread ? "font-semibold" : "font-medium")}>
             <span className="min-w-0 truncate">{rowName}</span>
-            {peer && !quiet && <PersonLabelTag principalId={peer.id} className="max-w-[46%] shrink" />}
+            {peer && !quiet && !nameDate && <PersonLabelTag principalId={peer.id} className="max-w-[46%] shrink" />}
           </span>
-          {selected && last && !expanded && <span className="shrink-0 text-[12px] leading-4 text-sidebar-ink-secondary">{formatTime(last.at)}</span>}
+          {(selected || nameDate) && last && !expanded && <span data-sidebar-row-date={nameDate ? "" : undefined} className="shrink-0 text-[12px] leading-4 text-sidebar-ink-secondary">{nameDate ? sidebarRowDate(last.at) : formatTime(last.at)}</span>}
           {group.unread && <span className="sr-only">{t("task.unreadMany")}</span>}
         </div>
         {previewShown && <div className="flex items-center justify-between gap-2">
@@ -488,6 +493,10 @@ export function BotListItem({
   // quiet rows drop the last-message preview but keep a line that reports
   // something happening now; an idle bot is just its name
   const statusLine = deleting || lineWorking || waiting || teammateWait || queued;
+  // A layout whose rows are the name and the date (#9901): quiet rows, dated,
+  // without the marks beside the name.
+  const nameDate = useInterfaceLayout().conversationRows === "nameDate" && !iconOnly && !tight;
+  const rowAt = nameDate ? lastSpokenLine(visible)?.at : undefined;
   const primary = isViewersPrimaryBot(bot, orgViewerId({ config }));
   const sharer = botSharer(bot, orgViewerId({ config }), useOrgPeople());
   // #2615: the viewer's own bot that reaches someone else, marked after its
@@ -514,7 +523,7 @@ export function BotListItem({
       <div data-sidebar-row-name className={cn("flex min-w-0 flex-1 flex-col gap-px", iconOnly && "hidden", trailingDot && !tightState && cn("mr-4 group-hover:mr-0 group-focus-within:mr-0", !tight && "max-drawer:mr-0 touch:mr-0"))}>
         <div data-sidebar-bot-title className="flex min-w-0 items-center gap-1">
           <span className="flex min-w-0 shrink items-center gap-1 text-[14px] font-medium leading-5 text-sidebar-ink">
-            {bot.pinned && !tight && <Pin size={12} className="shrink-0 text-sidebar-ink-secondary" />}
+            {bot.pinned && !tight && !nameDate && <Pin size={12} className="shrink-0 text-sidebar-ink-secondary" />}
             <RenameTitle
               key={iconOnly ? "icons" : "expanded"}
               value={bot.name}
@@ -537,17 +546,18 @@ export function BotListItem({
             />
           </span>
           {share && !renaming && <BotShareIcon state={share} />}
-          {title && !renaming && !tightTrailHasWords(tightState) && <BotRoleTag text={title} className={tight ? "min-w-0" : undefined} />}
-          {!iconOnly && !renaming && instances[0] && bot.modelSelection.model && (
+          {title && !renaming && !nameDate && !tightTrailHasWords(tightState) && <BotRoleTag text={title} className={tight ? "min-w-0" : undefined} />}
+          {!iconOnly && !renaming && !nameDate && instances[0] && bot.modelSelection.model && (
             <span role="img" aria-label={bot.modelSelection.model} title={bot.modelSelection.model} className="inline-flex shrink-0 text-sidebar-ink-secondary">
               <InstanceProviderMark instance={instances[0]} size={14} />
             </span>
           )}
           {!renaming && <ListeningBadge botId={bot.id} />}
           {!renaming && <LiveCallRowPill botId={bot.id} />}
+          {rowAt !== undefined && !renaming && <span data-sidebar-row-date="" className="ms-auto shrink-0 ps-1 text-[12px] leading-4 text-sidebar-ink-secondary">{sidebarRowDate(rowAt)}</span>}
           {unread && <span className="sr-only">{t("task.unreadMany")}</span>}
         </div>
-        {tight ? <span className="sr-only" role={statusLine ? "status" : undefined}>{tightLine}</span> : (!quiet || statusLine) && <div className="flex min-h-[18px] min-w-0 items-center gap-1">
+        {tight ? <span className="sr-only" role={statusLine ? "status" : undefined}>{tightLine}</span> : (!(quiet || nameDate) || statusLine) && <div className="flex min-h-[18px] min-w-0 items-center gap-1">
           {deleting ? (
             <span role="status" className="flex min-w-0 items-center gap-1.5 truncate text-[13px] leading-[18px] text-sidebar-ink-secondary">
               <Loader2 size={12} className="shrink-0 animate-spin" />

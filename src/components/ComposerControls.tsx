@@ -150,7 +150,8 @@ export function ComposerPlusMenu({
   const [open, setOpen] = useState(initialOpen);
   const openChange = useRef(onOpenChange);
   openChange.current = onOpenChange;
-  useEffect(() => {
+  // Before paint: a row the owner adds as the menu opens is there in its first frame.
+  useLayoutEffect(() => {
     openChange.current?.(open);
   }, [open]);
   const motion = useMenuMotion(open);

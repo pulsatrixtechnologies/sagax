@@ -7,6 +7,7 @@ import type { DictationEngine } from "@/lib/composer-dictation";
 import type { MyChromeRecordingResult } from "@/lib/my-chrome";
 import { COMPOSER_NARROW_ONLY, COMPOSER_ROWS_ALWAYS, ComposerPlusMenu, type PlusMenuItem } from "../ComposerControls";
 import { useLayoutPlusItems, type ResearchToggle } from "./useLayoutPlusItems";
+import { usePlusPointing } from "./usePlusPointing";
 import { MemePicker, type MemeAttachmentPick } from "../MemePicker";
 import { TeachChooserDialog, TeachStepsDialog } from "../TeachStepsDialog";
 import { MyChromeRecordDialog } from "../MyChromeRecordDialog";
@@ -108,14 +109,15 @@ export function ComposerPlusCluster({
       }]
       : [item])
     : plusItems;
-  const { items, dialog } = useLayoutPlusItems(withGif, bot, group, research);
+  const pointing = usePlusPointing(withGif, bot, group);
+  const { items, dialog } = useLayoutPlusItems(pointing.items, bot, group, research);
   if (locked) return null;
   const plusAnchorRef = {
     get current() { return composerRowRef.current?.querySelector<HTMLElement>("[data-composer-plus]") ?? null; },
   };
   return (
     <>
-      <ComposerPlusMenu items={[...prompts.items, ...items]} onOpenChange={prompts.setOpen} rows={plusRows} rowsClassName={rowsAlways ? COMPOSER_ROWS_ALWAYS : COMPOSER_NARROW_ONLY} align={trailing ? "end" : "start"} />
+      <ComposerPlusMenu items={[...prompts.items, ...items]} onOpenChange={(open) => { prompts.setOpen(open); pointing.onOpenChange(open); }} rows={plusRows} rowsClassName={rowsAlways ? COMPOSER_ROWS_ALWAYS : COMPOSER_NARROW_ONLY} align={trailing ? "end" : "start"} />
       {dialog}
       {onSendMeme && (
         <MemePicker

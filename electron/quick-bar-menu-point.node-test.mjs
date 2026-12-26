@@ -178,3 +178,46 @@ test("without the Mac permission the entry shows the bar's guide, not a selector
   assert.equal(overlays().length, 0);
   assert.equal(panels()[0].webContents.sent.at(-1)[1].permission.state, "before");
 });
+
+// The composer's + menu (#9689) asks the same starter, for its own bot.
+test("the app's page reads the key held, and no other sender learns anything", t => {
+  const { bar, emit, source } = setup(t);
+  assert.deepEqual(emit("quick:pointing", source).returnValue, { shortcut: "Alt+Space" });
+  assert.equal(emit("quick:pointing", { mainFrame: {} }).returnValue, null);
+  bar.syncKey(false);
+  assert.deepEqual(emit("quick:pointing", source).returnValue, { shortcut: null });
+  bar.sync(null);
+  assert.equal(emit("quick:pointing", source).returnValue, null);
+});
+
+const two = { ...roster, bots: [{ id: "wren", name: "Wren" }, { id: "finch", name: "Finch" }] };
+
+test("asked for a bot, the closed bar opens on it and the selector picks for it", t => {
+  const { bar, overlays, panels, load, emit, source } = setup(t);
+  bar.sync(two, true);
+  emit("quick:point", source, "finch");
+  panels()[0].webContents.emit("did-finish-load");
+  assert.deepEqual(source.sent.at(-1), ["quick:action", { kind: "start", botId: "finch" }]);
+  load("finch");
+  assert.equal(overlays().length, 1);
+});
+
+test("asked for another bot than the open bar's, the pick waits for the bar to turn to it", t => {
+  const { bar, keys, overlays, load, emit, source } = setup(t);
+  bar.sync(two, true);
+  keys.get("Alt+Space")();
+  load("wren");
+  emit("quick:point", source, "finch");
+  assert.equal(overlays().length, 0);
+  assert.deepEqual(source.sent.at(-1), ["quick:action", { kind: "start", botId: "finch" }]);
+  emit("quick:snapshot", source, snapshot("finch"));
+  assert.equal(overlays().length, 1);
+});
+
+test("a page that is not the app's, or a bot the bar does not list, starts nothing", t => {
+  const { emit, source, panels } = setup(t);
+  emit("quick:point", { mainFrame: {} }, "wren");
+  emit("quick:point", source, "stranger");
+  emit("quick:point", source, { id: "wren" });
+  assert.equal(panels().length, 0);
+});

@@ -12,6 +12,8 @@ export interface RoomSpeaker {
   name: string;
   color: string;
   since?: number;
+  /** #10557: the engine and model this turn runs (Auto's pick, the person's own default). */
+  selection?: { instanceId: string; model: string };
 }
 
 /** Long enough for setup to reach the engine, short enough that a dead turn does not strand the room. */

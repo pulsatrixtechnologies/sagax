@@ -423,7 +423,7 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
           issue = issueForStatus(response.status, false);
           return;
         }
-        type Row = { id?: unknown; name?: unknown; created?: unknown; endpoints?: unknown; ready?: unknown; owned_by?: unknown };
+        type Row = { id?: unknown; name?: unknown; created?: unknown; endpoints?: unknown; ready?: unknown; owned_by?: unknown; input_modalities?: unknown };
         const json = await chatResponseJson(response) as { data?: Row[]; models?: Row[] } | Row[];
         let rows = Array.isArray(json) ? json : Array.isArray(json.data) ? json.data : [];
         // A private Cohere deployment lists `{ models: [{ name, endpoints }] }`
@@ -456,7 +456,11 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
           const id = typeof row.id === "string" ? row.id : "";
           if (!id || seen.has(id)) continue;
           seen.add(id);
-          const sees = announcedImageInput(row);
+          // some servers list the input kinds on the row itself, outside `architecture`.
+          // An empty list there announces nothing, as announcedAudioFacts reads an empty
+          // list: the model keeps the picture it was sent before the root was read.
+          const rootInputs = Array.isArray(row.input_modalities) ? row.input_modalities : undefined;
+          const sees = announcedImageInput(row) ?? (rootInputs?.length ? announcedImageInput({ architecture: row }) : undefined);
           if (sees !== undefined) listedImageInputs.set(id, sees);
           const published = publishedContextWindow(row);
           const efforts = readsAnnouncedEfforts ? (localNetwork ? localModelEffort(row) : announcedModelEffortFacts(row)) : {};
@@ -464,6 +468,8 @@ export const OpenAICompatDriver: ProviderDriver<OpenAICompatConfig> = {
           options.push(withEffort({
             id,
             label: typeof row.name === "string" && row.name.trim() ? row.name : id,
+            // #10557: a listed text-only model is never offered nor kept as the photo model
+            ...(sees === false ? { images: false } : {}),
             // The endpoint's own window wins over the hardcoded table.
             ...(published ? { contextWindow: published } : {}),
             ...(announcedEfforts.has(id) ? { effortLevels: [...efforts.effortLevels!], ...(efforts.defaultEffort ? { defaultEffort: efforts.defaultEffort } : {}) } : {}),

@@ -14,6 +14,9 @@ import { t } from "@/lib/i18n";
 import { VoiceProviderSettings } from "./settings/VoiceProviderSettings";
 import { CompactRow, DescribedRow, GROUP_CARD, PILL, PillSelect, SettingsGroup, Switch, useSettingsSurface } from "./SettingsPrimitives";
 
+/** #10557: the paired Mac's voice with its language, "Samantha (en-US)". */
+export const macVoiceLabel = (voice: { label: string; locale?: string }) => voice.locale ? `${voice.label} (${voice.locale})` : voice.label;
+
 export function VoiceSettings({ bot, onPatch, workspaceConfigurationLocked = false, providers = true }: {
   bot: Bot;
   onPatch: (patch: Partial<Pick<Bot, "voice" | "speakReplies" | "voiceNotes">>) => void;
@@ -24,7 +27,7 @@ export function VoiceSettings({ bot, onPatch, workspaceConfigurationLocked = fal
   const localMacClient = workspaceConfigurationLocked && localSystemVoicesAvailable();
   const [deviceProvider, setDeviceProvider] = useState<RemoteVoiceProvider>(() => remoteVoiceProvider());
   const [deviceVoice, setDeviceVoice] = useState(() => remoteSystemVoice(bot.id));
-  const [voices, setVoices] = useState<Array<{ id: string; label: string }>>([]);
+  const [voices, setVoices] = useState<Array<{ id: string; label: string; locale?: string }>>([]);
   const usesLocalSystem = localMacClient && deviceProvider === "system";
   // The bot's profile page (#2313): the voice rows sit in one plain card
   // under the rail's own label ("Voice"), like every other card there.
@@ -56,7 +59,7 @@ export function VoiceSettings({ bot, onPatch, workspaceConfigurationLocked = fal
                 options={[
                   { value: "", label: t("botPanel.voice.macDefault") },
                   ...(deviceVoice && !voices.some((voice) => voice.id === deviceVoice) ? [{ value: deviceVoice, label: t("botPanel.voice.current") }] : []),
-                  ...voices.map((voice) => ({ value: voice.id, label: voice.label })),
+                  ...voices.map((voice) => ({ value: voice.id, label: macVoiceLabel(voice) })),
                 ]} />
             </span>
             <button type="button" onClick={() => void speaker.speak(t("botPanel.voice.sample"), { botId: bot.id })}

@@ -359,7 +359,8 @@ export function createClaimRoomMemberTurn(host: GroupMemberTurnHost) {
   // The finally block must release exactly this setup, never a newer turn.
   // `since`: when the claim took the room, so the stale-speaker sweep can tell a turn still setting up (its grace)
   // from one that died and left its entry behind (server/host/room-speaker.ts, upstream #7886).
-  roomSpeaker = { botId: bot.id, name: bot.name, color: bot.color, since: Date.now() };
+  const { instanceId, model } = roomTurnSelection(bot);
+  roomSpeaker = { botId: bot.id, name: bot.name, color: bot.color, since: Date.now(), selection: { instanceId, model } };
   ctx.roomSpeaker = roomSpeaker;
   groupSpeakers.set(threadId, roomSpeaker);
   store.patchGroup(readyGroup.id, { busyBotId: bot.id });

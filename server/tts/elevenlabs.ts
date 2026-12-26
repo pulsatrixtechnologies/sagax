@@ -31,6 +31,7 @@ export interface Voice {
   isDefault?: boolean;
   id: string;
   label: string;
+  locale?: string;
   description?: string;
 }
 

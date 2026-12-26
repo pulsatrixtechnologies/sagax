@@ -20,8 +20,9 @@ import { wakeTopicOf } from "../routines/routine-run-card.ts";
 import { heavyUsage } from "../heavy-team.ts";
 import { silentTurnCause } from "../turns/silent-turn.ts";
 import { personLanguageCode, personWord } from "../people/person-words.ts";
+import { settledTurnSelection } from "../turns/turn-run.ts";
 import { settledTurnUsageFields } from "../usage/usage-turn-fields.ts";
-import { effectiveCompactPoint } from "../context/context-budget.ts";
+import { effectiveCompactPoint, knownContextWindow } from "../context/context-budget.ts";
 /** Whether a finished routine run rings "done": a completed result the
  * routine posts, never a quiet one, never one whose items for the person
  * rang "needs you" from its card. #3695, #3990: any other run of a routine
@@ -58,7 +59,9 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       const memoryLean = takeTurnLean(event.threadId);
       // [M-20261210-005] a turn on a model of a computer used no account of its engine: its
       // refusal never holds that account, and its reply never clears that account's refusal
-      const onComputer = runsOnNoAccount(host.limitFailover?.dispatchOf?.(event.threadId)?.selection?.model ?? bot?.modelSelection.model);
+      // #10557: what this turn was sent to (Auto's pick, the photo model), read before a failover replaces it
+      const dispatched = host.limitFailover?.dispatchOf?.(event.threadId)?.selection;
+      const onComputer = runsOnNoAccount(dispatched?.model ?? bot?.modelSelection.model);
       if (event.ok && bot && !onComputer) {
         const instance = host.registry.get(event.providerInstanceId ?? bot.modelSelection.instanceId);
         const access = host.turnAccessByThread.get(event.threadId);
@@ -346,7 +349,17 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // tally is not the right home for a shared room's spend, so only
       // 1:1 task turns are tallied for now.
       const reconnecting = !event.ok && !stopped && !onComputer && (signInHeld || signedOut || signInHandled);
-      settleTurnTask(event, ctx, host, { internal, reviewAnswer, reply, clientStopped, stopped, lastReported, lastContext, failureCause,
+      // #10557: a dispatch is already gone here on a turn that succeeded
+      // (limitFailover.turnSucceeded clears it before this handler reads it), so a
+      // direct turn falls back to the selection its own turn started on: the
+      // conversation's model, Auto's pick or the photo model, whichever ran it. When the
+      // engine moved this turn to another model, that model answered it.
+      const started = speaker ? speaker.selection : dispatched
+        ? (!event.providerInstanceId || dispatched.instanceId === event.providerInstanceId ? dispatched : undefined)
+        : host.directTurnBots.get(event.threadId)?.modelSelection;
+      const ran = settledTurnSelection(host.modelFallbackByThread.get(event.threadId),
+        { turnId: event.turnId, providerInstanceId: event.providerInstanceId, succeeded: event.ok && !stopped }, started);
+      settleTurnTask(event, ctx, host, { ran, internal, reviewAnswer, reply, clientStopped, stopped, lastReported, lastContext, failureCause,
         reconnecting, signInHandled: signInHandled || signInHeld });
       if (speaker) {
         host.releaseTurnResources(host.turnResourceOwners.get(event.threadId));
@@ -389,7 +402,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
 function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
   const { DATA_DIR, deliverableNotification, flushUsageLedger } = host;
   const { bot, group, speaker, routineRun, completedTurnId } = ctx;
-  const { internal, reviewAnswer, reply, clientStopped, stopped, lastReported, lastContext } = turn;
+  const { ran, internal, reviewAnswer, reply, clientStopped, stopped, lastReported, lastContext } = turn;
   if (bot) {
     const resourceOwner = host.turnResourceOwners.get(event.threadId);
     const generation = host.directTurnGenerationByThread.get(event.threadId);
@@ -461,14 +474,17 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
     // (turn.completed.usage) is authoritative; a driver that only
     // streams the running indicator falls back to its last value.
     const tokens = event.usage ?? lastReported;
-    // the context figure: what the last model call's prompt held, with
-    // the window from the driver or, failing that, the model's family
-    const contextModel = host.store.taskByThread(bot.id, event.threadId)?.modelSelection?.model ?? bot.modelSelection.model;
+    // the context figure: what the last model call's prompt held, with the window from the driver or, failing that,
+    // the size the bot chose, the engine's catalog, then the model's name
+    const contextSelection = ran ?? host.store.taskByThread(bot.id, event.threadId)?.modelSelection ?? bot.modelSelection;
+    const contextModel = contextSelection.model;
+    const contextEngine = host.registry.get(contextSelection.instanceId);
     const promptBytes = host.turnPromptBytes.get(event.threadId);
     const promptSize = promptBytes ? promptBytes.stable + promptBytes.volatile : 0;
     const buckets = host.turnContextBuckets.get(event.threadId);
     // #10414: the conversation's fold point ("Auto"'s value), banked with the reading
-    const contextWindow = lastContext?.window ?? host.modelContextWindow(contextModel);
+    const contextWindow = lastContext?.window ?? (contextEngine && host.turnContextWindow(bot, contextEngine, contextModel))
+      ?? knownContextWindow(contextModel, contextEngine?.models);
     const compactPoint = effectiveCompactPoint({
       botCompactAt: bot.compactAt, serverCompactAt: host.cfg.context?.compactAt,
       driverKind: host.registry.get((host.directTurnBots.get(event.threadId)?.modelSelection ?? bot.modelSelection).instanceId)?.driverKind ?? "",
@@ -501,13 +517,14 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
       ? `${measuredSelection.instanceId}:${measuredSelection.model}` : undefined });
     host.turnPromptBytes.delete(event.threadId);
     host.turnContextBuckets.delete(event.threadId);
+    const booked = ran ?? selection;
     host.bookTurnUsage({
       botId: bot.id,
       botName: bot.name,
       threadId: event.threadId,
-      instanceId: selection.instanceId,
-      driverKind: host.registry.get(selection.instanceId)?.driverKind ?? "unknown",
-      model: selection.model,
+      instanceId: booked.instanceId,
+      driverKind: host.registry.get(booked.instanceId)?.driverKind ?? "unknown",
+      model: booked.model,
       ...(event.models?.length ? { models: event.models } : {}),
       input: tokens?.input ?? 0,
       output: tokens?.output ?? 0,
@@ -666,7 +683,7 @@ function settleTurnTask(event: any, ctx: any, host: any, turn: any): void {
     // against the workspace cap and the ledger. Book it under the speaker.
     const tokens = event.usage ?? lastReported;
     const speakingBot = host.store.bot(speaker.botId);
-    const selection = speakingBot?.modelSelection;
+    const selection = ran ?? speakingBot?.modelSelection;
     host.roomMemberContexts.record(event.threadId, speaker.botId, lastContext, selection?.model,
       selection ? host.registry.get(selection.instanceId)?.models : undefined);
     const promptBytes = host.turnPromptBytes.get(event.threadId);

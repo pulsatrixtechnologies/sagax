@@ -12791,6 +12791,8 @@
   "approval.action.alwaysAllowRequest": "Toujours permettre cette demande",
   "approval.action.alwaysAllowMailTool": "Toujours permettre cet outil par courriel",
   "approval.action.alwaysAllowMailToolCovers": "« Toujours permettre cet outil par courriel » couvre toutes les commandes de cet outil demandées par courriel.",
+  "approvalRules.routineAccess": "Si cette règle crée une routine pour une demande venue de l’extérieur de l’app, cette routine s’exécute sans les identifiants et les clés enregistrés du bot.",
+  "approvalRules.routineCreated": "Cette routine a été créée sans les identifiants et les clés enregistrés du bot.",
   "approvalRules.outside": "Vaut aussi pour les demandes par courriel, par texto ou d'une application autorisée",
   "approval.answer.allow": "approuver une demande du bot {bot}",
   "approval.answer.always": "approuver une demande du bot {bot} et toujours la permettre ensuite",

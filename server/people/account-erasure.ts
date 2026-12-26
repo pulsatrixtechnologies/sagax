@@ -432,7 +432,7 @@ export const KEPT_PLACES: readonly { id: string; path: string; why: string }[] =
   { id: "project-files", path: "task-workspaces/ and parallel-worktrees/ of their own bots, folders they chose", why: "Project files: deleting a bot keeps them." },
   { id: "organization-settings", path: "config.json", why: "Sign-in lists an administrator manages." },
   { id: "backups", path: ".backups/", why: "Workspace backup and safety copies, restored or removed by an administrator." },
-  { id: "erasure-queues", path: "idp-revocations.enc, user-sandbox-deletions.json, account-erasures.json", why: "Finish the revocations, the environment removal and a deletion that failed part of the way (ids only, gone when it completes)." },
+  { id: "erasure-queues", path: "idp-revocations.enc, user-sandbox-deletions.json, account-erasures.json", why: "Finish the revocations, the environment removal and a deletion that stopped part of the way (ids, store names and the paths of files staged for a conversation, gone when it completes)." },
 ];
 
 /** Erases every place, one after the other: a place that fails never stops the
@@ -442,10 +442,13 @@ export async function erasePersonPlaces(
   person: ErasedPerson,
   stores: PersonStores,
   warn: (line: string) => void = (line) => console.warn(line),
+  /** Test seam only (server/people/account-erasure-stops.ts): called before each place with `place:<id>`. */
+  step: (name: string) => void = () => undefined,
 ): Promise<string[]> {
   const failed: string[] = [];
   for (const place of PERSON_PLACES) {
     try {
+      step(`place:${place.id}`);
       await place.erase(person, stores);
     } catch (error) {
       failed.push(place.id);

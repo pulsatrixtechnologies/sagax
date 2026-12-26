@@ -40,6 +40,7 @@ const ruleSchema = z.object({
   destructive: z.enum(["delete", "bulk", "external-message"]).optional(),
   behavior: z.enum(RULE_BEHAVIORS),
   description: z.string().max(MAX_DESCRIPTION),
+  createsRoutine: z.boolean().optional(),
   from: z.enum(RULE_SITUATIONS).optional(),
   manual: z.literal(true).optional(),
   outside: z.literal(true).optional(),
@@ -71,6 +72,7 @@ export interface NewRule {
   destructive?: DestructiveKind;
   behavior: RuleBehavior;
   description: string;
+  createsRoutine?: boolean;
   /** owner-approval.ts OwnerRule.from */
   from?: RuleSituation;
   manual?: true;
@@ -113,6 +115,13 @@ export class OwnerApprovalStore {
     }
     try {
       this.data = fileSchema.parse(JSON.parse(raw));
+      // Older exact choices only kept the generated action in their original
+      // English or French label. Never infer it from an edited description.
+      for (const rule of this.data.rules) {
+        if (rule.tool === "sagax:routine" && rule.from === "unproven" && rule.createsRoutine === undefined) {
+          rule.createsRoutine = rule.createdAt === rule.updatedAt && /^(?:Create the routine “|Créer la routine « |Create routines(?: for |:| :))/.test(rule.description);
+        }
+      }
     } catch {
       // never overwrite a file this process could not read
       this.unreadable = true;
@@ -207,6 +216,7 @@ export class OwnerApprovalStore {
       ...(input.destructive ? { destructive: input.destructive } : {}),
       behavior: input.behavior,
       description: input.description.slice(0, MAX_DESCRIPTION),
+      ...(input.createsRoutine === undefined ? {} : { createsRoutine: input.createsRoutine }),
       ...(input.from ? { from: input.from } : {}),
       ...(input.manual ? { manual: true as const } : {}),
       // said on the rule, so saving it again from a card does not take it back

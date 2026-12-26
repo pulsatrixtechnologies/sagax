@@ -17961,6 +17961,7 @@
   "myConnections.path.computerHint": "The address the server has on the computer where you run Sagax. A bot reaches it when it works on that computer.",
   "myConnections.path.enrolledHint": "The address the server has on that computer. Only your bots reach it, through your remote access.",
   "myConnections.path.networkHint": "An address on your network. Only your bots reach it, through Sagax running on your computer. A Tailscale address goes through your own node.",
+  "myConnections.path.mismatch": "The address does not match \"Where it runs\": change one or the other.",
   "myConnections.path.chooseComputer": "Choose a computer",
   "myConnections.path.computerOnline": "{name} (online)",
   "myConnections.path.computerOffline": "{name} (offline)",

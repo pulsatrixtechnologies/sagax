@@ -17961,6 +17961,7 @@
   "myConnections.path.computerHint": "L'adresse du serveur sur l'ordinateur où tu ouvres Sagax. Un bot y accède quand il travaille sur cet ordinateur.",
   "myConnections.path.enrolledHint": "L'adresse du serveur sur cet ordinateur. Seuls tes bots y accèdent, par ton accès à distance.",
   "myConnections.path.networkHint": "Une adresse de ton réseau. Seuls tes bots y accèdent, par Sagax ouvert sur ton ordinateur. Une adresse Tailscale passe par ton propre nœud.",
+  "myConnections.path.mismatch": "L'adresse ne correspond pas à « Où il tourne » : change l'un ou l'autre.",
   "myConnections.path.chooseComputer": "Choisis un ordinateur",
   "myConnections.path.computerOnline": "{name} (en ligne)",
   "myConnections.path.computerOffline": "{name} (hors ligne)",

@@ -14,9 +14,10 @@
  *   option "Route traffic through this computer". Never from this server. */
 import type { PersonalMcpVia } from "../../shared/personal-mcp-via.ts";
 import { hostOwnedByPerson, unattendedHostOnline, type UnattendedHostRow } from "../../shared/remote-unattended-host.ts";
+import { deviceAskContext } from "../desktop/desktop-model-grant.ts";
 import type { PersonalMcpViaRefusal } from "../people/personal-mcp-address.ts";
 import { attachViaRoute, viaRouteReady } from "../people/personal-mcp-route.ts";
-import { HOST_SESSION_LIFE_MS, withinLimit } from "../remote-support/host-gateway-bound.ts";
+import { withinLimit } from "../remote-support/host-gateway-bound.ts";
 import { personalServerStillSaved } from "./personalTailnetRoute.ts";
 export type Host = Record<string, any>;
 
@@ -25,8 +26,9 @@ export type Host = Record<string, any>;
 const HOSTS_FRESH_MS = 30_000;
 const HOSTS_KEPT_MS = 5 * 60_000;
 const HOSTS_WAIT_MS = 5_000;
-/** An enrolled computer opens a session, waits its turn, then opens the port. */
-const ENROLLED_OPEN_MS = 100_000;
+/** An enrolled computer opens a session, waits its turn, then opens the port;
+ * and on either path the person may have a card to answer first. */
+const VIA_OPEN_MS = 100_000;
 
 type Listed = { at: number; rows: UnattendedHostRow[]; asking?: Promise<void> };
 const hostLists = new WeakMap<object, Map<string, Listed>>();
@@ -64,50 +66,51 @@ export async function personalViaState(host: Host, principalId: string | null | 
   return host.remoteHostAccess?.get(principalId, via.hostId) === "never" ? "path_not_allowed" : true;
 }
 
-/** The answers to Ask every time, per person, conversation and computer: one
- * card, then its answer for as long as a session on a computer lives. The rule
- * itself is read at every call, so Never is obeyed at once. */
-const answers = new Map<string, { until: number; answer: Promise<boolean> }>();
-function answeredOnce(key: string, ask: () => Promise<boolean>): Promise<boolean> {
-  const now = Date.now();
-  for (const [held, one] of answers) if (one.until <= now) answers.delete(held);
-  const known = answers.get(key);
-  if (known) return known.answer;
-  const entry = { until: Number.POSITIVE_INFINITY, answer: Promise.resolve(false) };
-  entry.answer = ask().catch(() => false).finally(() => { entry.until = Date.now() + HOST_SESSION_LIFE_MS; });
-  answers.set(key, entry);
-  return entry.answer;
-}
-
 type Caller = { principalId: string; botId: string; threadId: string; via: PersonalMcpVia };
 
-/** Whether this bot may use that path: the rules and the card a bot meets on
- * those computers already, asked again at every call. */
-export async function personalViaAllowed(host: Host, { principalId, botId, threadId, via }: Caller): Promise<boolean> {
-  if (!botId || !threadId) return false;
-  const memo = (target: string) => [principalId, botId, threadId, target].join("\u0000");
-  if (via.path === "network") {
-    const desktopId = host.desktopTunnels.selectedBridge(principalId);
-    const access = host.desktopBridges.accessFor(principalId, desktopId);
-    if (access !== "ask") return access === "always";
-    return answeredOnce(memo(`desktop:${desktopId}`), () => host.desktopBridges.allows(principalId, desktopId, { botId, threadId }));
-  }
+/** The person's rule for the computer behind that path, for this bot. */
+function viaAccess(host: Host, { principalId, botId, threadId, via }: Caller): "always" | "ask" | "never" {
+  if (!botId || !threadId) return "never";
+  if (via.path === "network") return host.desktopBridges.accessFor(principalId, host.desktopTunnels.selectedBridge(principalId));
   const scope = host.remoteHostSharing.botScope(principalId, via.hostId);
   const bot = host.store.bot(botId);
   // All bots is every bot of the person; another person's bot only by name
-  if (scope ? !scope.includes(botId) : !bot || host.effectiveBotOwner(bot)?.trim().toLowerCase() !== principalId) return false;
-  const access = host.remoteHostAccess.get(principalId, via.hostId);
-  if (access !== "ask") return access === "always";
-  return answeredOnce(memo(via.hostId), async () => await host.remoteHostBotGate({ botId, threadId, principalId, hostId: via.hostId }) === null);
+  if (scope ? !scope.includes(botId) : !bot || host.effectiveBotOwner(bot)?.trim().toLowerCase() !== principalId) return "never";
+  return host.remoteHostAccess.get(principalId, via.hostId);
 }
 
-/** Before a turn mounts such a server: the path is allowed for this bot, and a
+/** Whether a call of this bot may take that path. Ask every time raises one card
+ * per computer for the turn, and its answer, a refusal too, ends with the turn:
+ * the answers are the turn's own (`deviceAskContext`), so its other requests on
+ * the same desktop wait on the same one. The rule itself is read at every call. */
+async function personalViaAllowed(host: Host, caller: Caller): Promise<boolean> {
+  const access = viaAccess(host, caller);
+  if (access !== "ask") return access === "always";
+  const { principalId, botId, threadId, via } = caller;
+  // no context: the turn is someone else's, whom this person pays for. Paying is
+  // no agreement to open their own servers to it.
+  const context = deviceAskContext({ botId, threadId }, principalId);
+  if (!context) return false;
+  if (via.path === "network") return host.desktopBridges.allows(principalId, host.desktopTunnels.selectedBridge(principalId), context);
+  const key = `${principalId}/host:${via.hostId}`;
+  let answer = context.answers!.get(key);
+  if (!answer) {
+    answer = Promise.resolve(host.remoteHostBotGate({ botId, threadId, principalId, hostId: via.hostId })).then((refusal) => refusal === null, () => false);
+    context.answers!.set(key, answer);
+  }
+  return answer;
+}
+
+/** Before a turn mounts such a server: the rule does not refuse this bot, and a
  * session is open on the enrolled computer, so the engine's first call does not
- * wait for one. Later turns do not wait: a call opens a session again. */
+ * wait for one. Later turns do not wait: a call opens a session again. On Ask
+ * every time nothing is opened or asked here, before the turn has begun: its
+ * first call raises the card. */
 const opened = new Set<string>();
 export async function openPersonalVia(host: Host, caller: Caller): Promise<true | PersonalMcpViaRefusal> {
-  if (!await personalViaAllowed(host, caller)) return "path_not_allowed";
-  if (caller.via.path === "network") return true;
+  const access = viaAccess(host, caller);
+  if (access === "never") return "path_not_allowed";
+  if (caller.via.path === "network" || access === "ask") return true;
   const { principalId, botId, via } = caller;
   const key = `${principalId}\u0000${via.hostId}`;
   if (host.hostComputers.hasSession(principalId, via.hostId)) { opened.add(key); return true; }
@@ -132,7 +135,8 @@ export function personalViaRouteReady(host: Host, path: PersonalMcpVia["path"]):
   };
   attachViaRoute(path, {
     direct: true,
-    ...(path === "enrolled" ? { oneAtATime: true, openMs: ENROLLED_OPEN_MS } : {}),
+    openMs: VIA_OPEN_MS,
+    ...(path === "enrolled" ? { oneAtATime: true } : {}),
     saved: (principalId, server, url, via) => personalServerStillSaved(host, principalId, server, url, via),
     dial: async ({ principalId, url, conversation, via }) => {
       const botId = await guarded(principalId, conversation, via);

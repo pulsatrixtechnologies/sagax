@@ -1078,8 +1078,10 @@ had no gh. Keep these rules, each covered by `server/org/org-connections.e2e.tes
   themselves and online, never one a colleague shared (`enrolled_off`); their
   own desktop tunnel (`network_computer_off`), with "Route traffic through this
   computer" on (`network_routing_off`). The rules a bot meets on those computers
-  apply unchanged: Always, Ask every time with its one card, Never, and the bots
-  a computer is kept to (`path_not_allowed`). Both ride the per-person loopback
+  apply unchanged: Always, Never, the bots a
+  computer is kept to (`path_not_allowed`), and Ask every time: the turn's first
+  call raises the card, never the mount, and the answer is the turn's
+  (`deviceAskContext`), a refusal included. Both ride the per-person loopback
   route of the tailnet path (`attachViaRoute`), so every engine gets a local
   address and a key bound to that person, server, address, path and
   conversation. A call to an enrolled computer holds the person's remote session

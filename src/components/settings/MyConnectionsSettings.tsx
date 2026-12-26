@@ -265,7 +265,7 @@ export function PersonalServerForm({ data, editing, computers, onDone, onCancel 
   const [wait, setWait] = useState(String(editing?.callTimeoutMinutes ?? ""));
   const [redirectUri, setRedirectUri] = useState(editing?.kind === "remote" ? editing.redirectUri ?? "" : "");
   const [url, setUrl] = useState(editing?.kind === "remote" ? editing.url : "");
-  const [chosenAuth, setAuth] = useState<Auth>(editing?.kind === "remote" ? editing.auth : "oauth");
+  const [chosenAuth, setAuth] = useState<Auth | null>(editing?.kind === "remote" ? editing.auth : null);
   // where it runs: what the address reads as, until the person chooses
   const savedVia = editing?.kind === "remote" ? editing.via : undefined;
   const [chosenPath, setPath] = useState<PersonalMcpPathChoice | null>(savedVia?.path ?? null);
@@ -275,7 +275,8 @@ export function PersonalServerForm({ data, editing, computers, onDone, onCancel 
   const enrolled = useEnrolledComputers(kind === "remote" && path === "enrolled", computers);
   // a sign-in page is opened by this server, which reaches none of these places
   const signsIn = path === "public" || onTailnet;
-  const auth: Auth = signsIn || chosenAuth === "token" ? chosenAuth : "none";
+  // what is saved or chosen stays: one that cannot work there is refused in words
+  const auth: Auth = chosenAuth ?? (signsIn ? "oauth" : "none");
   const via = path === "enrolled" ? { path, hostId } : path === "network" && !onTailnet ? { path } : null;
   const [token, setToken] = useState("");
   const [command, setCommand] = useState(editing?.kind === "stdio" ? editing.command : "");
@@ -294,6 +295,11 @@ export function PersonalServerForm({ data, editing, computers, onDone, onCancel 
     if (!named.current) setName("github");
   };
   const submit = async () => {
+    // these two are what the address says, so a choice it denies is said, not saved
+    if (kind === "remote" && (path === "computer" || (path === "public" && !onTailnet)) && personalMcpPathOf(url) !== path) {
+      setError(t("myConnections.path.mismatch"));
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
@@ -355,9 +361,9 @@ export function PersonalServerForm({ data, editing, computers, onDone, onCancel 
           <div className="flex items-center gap-2 text-[12.5px] text-ink-secondary">
             {t("myConnections.add.auth")}
             <PillSelect<Auth> value={auth} onChange={setAuth} ariaLabel={t("myConnections.add.auth")} options={[
-              ...(signsIn ? [{ value: "oauth" as const, label: t("myConnections.auth.oauth") }] : []),
+              ...(signsIn || auth === "oauth" ? [{ value: "oauth" as const, label: t("myConnections.auth.oauth") }] : []),
               { value: "token", label: t("myConnections.auth.token") },
-              ...(signsIn ? [{ value: "github" as const, label: t("myConnections.auth.github") }] : []),
+              { value: "github", label: t("myConnections.auth.github") },
               { value: "none", label: t("myConnections.auth.none") },
             ]} />
           </div>

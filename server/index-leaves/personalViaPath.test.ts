@@ -4,6 +4,7 @@
 // computer's session router and the forwarder are the real ones; only the
 // gateway, the tunnel's binary and the desktop's socket are fakes. Example names.
 import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server } from "node:http";
@@ -13,6 +14,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 
 import type { PersonalMcpVia } from "../../shared/personal-mcp-via.ts";
+import { DesktopBridges } from "../desktop/desktop-bridge.ts";
+import { beginDeviceAskTurn, deviceAskContext } from "../desktop/desktop-model-grant.ts";
 import { RemoteMcpClient } from "../mcp/mcp-http.ts";
 import { listingOf, parsePersonalMcpInput, type PersonalMcpServer } from "../people/person-connections.ts";
 import { closeTailnetRoute, ROUTE_KEY_HEADER } from "../people/personal-mcp-route.ts";
@@ -230,20 +233,24 @@ describe.skipIf(process.platform === "win32")("a personal server on an enrolled 
     expect(Object.keys((await turn(host({ servers, scope: ["owl"] }), ADA, { botId: "owl" })).custom)).toEqual(["stock"]);
   });
 
-  it("Ask every time shows one card; a rule turned to Never closes a path already mounted", async () => {
+  it("Ask every time: one card per turn, at its first call; a refusal ends with its turn; Never is obeyed at once", async () => {
     const there = await mcpServer();
-    let allow: (answer: string | null) => void = () => undefined;
-    const h = host({ servers: { [ADA]: { stock: saved(`http://127.0.0.1:${there.port}/mcp`, ENROLLED) } }, access: "ask", answer: () => new Promise((resolve) => { allow = resolve; }) });
-    const waiting = await turn(h, ADA, { threadId: "same", deadlineAt: Date.now() + 100 });
-    // the turn does not wait for the person: the server is starting
-    expect(waiting).toMatchObject({ custom: {}, leftOut: [], starting: ["stock"] });
-    allow(null);
-    const { custom } = await turn(h, ADA, { threadId: "same" });
+    let answer: string | null = "no";
+    const h = host({ servers: { [ADA]: { stock: saved(`http://127.0.0.1:${there.port}/mcp`, ENROLLED) } }, access: "ask", answer: async () => answer });
+    beginDeviceAskTurn("wren", "same");
+    const { custom, starting } = await turn(h, ADA, { threadId: "same" });
+    // the mount asks nothing and opens nothing: the turn's first call does
+    expect({ starting, cards: h.log.cards, opened: h.log.opened }).toEqual({ starting: [], cards: 0, opened: [] });
+    const call = () => fetch(custom.stock!.url, { method: "POST", headers: custom.stock!.headers, body: "{}" });
+    expect([(await call()).status, (await call()).status]).toEqual([502, 502]);
+    expect(h.log).toMatchObject({ cards: 1, opened: [] });
+    answer = null;
+    beginDeviceAskTurn("wren", "same");
     await useTool(custom.stock!);
-    expect(h.log.cards).toBe(1);
+    expect(h.log.cards).toBe(2);
     h.setup.access = "never";
-    const refused = await fetch(custom.stock!.url, { method: "POST", headers: custom.stock!.headers, body: "{}" });
-    expect(refused.status).toBe(502);
+    expect((await call()).status).toBe(502);
+    expect(h.log.cards).toBe(2);
   }, 30_000);
 
   it("stops at once when the server is removed, turned off or moved to another computer", async () => {
@@ -295,11 +302,42 @@ describe("a personal server on the private network", () => {
   it("follows that computer's option and rule", async () => {
     const servers = { [ADA]: { stock: saved(LAN, NETWORK) } };
     expect((await turn(host({ servers, desktops: [ADA], networkOff: true }), ADA)).leftOut).toEqual([{ name: "stock", reason: "network_routing_off" }]);
-    const asked = host({ servers, desktops: [ADA], desktopAccess: "ask", answer: async () => "no" });
-    expect((await turn(asked, ADA, { threadId: "ask" })).leftOut).toEqual([{ name: "stock", reason: "path_not_allowed" }]);
-    await turn(asked, ADA, { threadId: "ask" });
-    expect(asked.log.cards).toBe(1);
+    expect((await turn(host({ servers, desktops: [ADA], desktopAccess: "never" }), ADA)).leftOut).toEqual([{ name: "stock", reason: "path_not_allowed" }]);
   });
+
+  it("Ask every time, through the real desktop rule: one card per turn, shared with the turn's other requests, and a new one next turn", async () => {
+    const there = await mcpServer();
+    const bridges = new DesktopBridges(() => ADA);
+    closers.push(() => bridges.close());
+    const desk = { id: randomUUID(), name: "Work laptop", platform: "darwin", attachmentsDir: "/tmp/acme", capabilities: { shell: true, files: true, fetch: true, browser: true, computer: false, localVm: true } } as const;
+    bridges.register(desk as never, "ada-1", "a".repeat(64));
+    bridges.setAccess(ADA, desk.id, "ask");
+    const answers = [true, false, true];
+    const cards: string[] = [];
+    bridges.setAskHook(async ({ device, context }) => { cards.push(`${device.name} ${context.botId} ${context.threadId}`); return answers[cards.length - 1]!; });
+    const h = host({ servers: { [ADA]: { stock: saved(LAN, NETWORK) } }, desktops: [ADA], lanPort: there.port });
+    h.desktopBridges = bridges;
+    h.desktopTunnels.selectedBridge = () => desk.id;
+    beginDeviceAskTurn("wren", "real");
+    const { custom, starting } = await turn(h, ADA, { threadId: "real" });
+    expect({ starting, cards }).toEqual({ starting: [], cards: [] });
+    // the first turn: allowed once for its calls and for its other requests on that computer
+    await useTool(custom.stock!);
+    expect(await bridges.allows(ADA, desk.id, deviceAskContext({ botId: "wren", threadId: "real" }, ADA)!)).toBe(true);
+    expect(cards).toEqual(["Work laptop wren real"]);
+    // the next turn asks again, whatever the last answer; a refusal holds for that turn
+    const call = async () => (await fetch(custom.stock!.url, { method: "POST", headers: custom.stock!.headers, body: "{}" })).status;
+    beginDeviceAskTurn("wren", "real");
+    expect([await call(), await call()]).toEqual([502, 502]);
+    expect(cards).toHaveLength(2);
+    beginDeviceAskTurn("wren", "real");
+    await useTool(custom.stock!);
+    expect(cards).toHaveLength(3);
+    // Never closes it within the turn that was allowed
+    bridges.setAccess(ADA, desk.id, "never");
+    expect(await call()).toBe(502);
+    expect(cards).toHaveLength(3);
+  }, 30_000);
 });
 
 describe("the choice in My connections", () => {

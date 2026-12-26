@@ -78,6 +78,39 @@ describe("where a personal server runs", () => {
     expect(calls.add.mock.calls[0]![0]).toMatchObject({ url: "http://127.0.0.1:3000/mcp", auth: "none", via: { path: "enrolled", hostId: STUDIO } });
   });
 
+  const save = () => flushSync(() => button("Save").click());
+
+  it("an Edit saved unchanged keeps the sign-in of a server on this computer", async () => {
+    form({ editing: server({ auth: "github", authState: "connected", ownComputer: true }) });
+    expect(path()).toBe("computer");
+    expect(button("Sign-in").textContent).toBe("My GitHub account");
+    save();
+    await vi.waitFor(() => expect(calls.update).toHaveBeenCalled());
+    expect(calls.update.mock.calls[0]).toEqual(["stock", { name: "stock", url: "http://127.0.0.1:3000/mcp", auth: "github" }]);
+  });
+
+  it("never replaces a saved sign-in when the path changes: the person changes it", () => {
+    form({ editing: server({ url: "https://mcp.acme.example/mcp", auth: "oauth", authState: "connected" }) });
+    choose("Where it runs", "Enrolled computer");
+    expect(button("Sign-in").textContent).toBe("OAuth (sign in)");
+    choose("Sign-in", "Token");
+    expect(button("Sign-in").textContent).toBe("Token");
+  });
+
+  it("says when the address is not one of the chosen place, and saves nothing", async () => {
+    for (const [choice, address, saved] of [["This computer", "https://mcp.example.com/mcp", false], ["Public address", "http://127.0.0.1:3000/mcp", false], ["This computer", "https://desk.example.ts.net/mcp", false], ["Public address", "https://desk.example.ts.net/mcp", true]] as const) {
+      vi.clearAllMocks();
+      flushSync(() => root.render(null));
+      form();
+      type("Address", address);
+      choose("Where it runs", choice);
+      flushSync(() => button("Add").click());
+      if (saved) { await vi.waitFor(() => expect(calls.add).toHaveBeenCalled()); continue; }
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain("does not match");
+      expect(calls.add).not.toHaveBeenCalled();
+    }
+  });
+
   it("says when no computer is enrolled yet", () => {
     form({ computers: [] });
     choose("Where it runs", "Enrolled computer");

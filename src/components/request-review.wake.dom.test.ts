@@ -423,6 +423,16 @@ describe("the row of a card's answers, drawn apart from its words", () => {
     expect(wholeTextShown(second)).toBe(true);
   });
 
+  it("is heard by a watch that starts after it was drawn: a host that draws the answers before the words", async () => {
+    const before = (message: Message) => createElement("div", null,
+      createElement(PendingApprovalActions, { pending: pendingOf(message), threadId: "t1", bot, onCancelTurn: () => {} }),
+      createElement(PendingApprovalPanel, { pending: pendingOf(message), count: 1, index: 0, bot }));
+    const message = await uncovered(before as unknown as Draw);
+    button("allow").dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    await frames();
+    expect(wholeTextShown(message)).toBe(true);
+  });
+
   it("has one ref for a card, the same at every drawing, and none for a card whose words are not watched", () => {
     const message = act(TEXT);
     expect(answersRefOf(message)).toBeTypeOf("function");

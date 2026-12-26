@@ -133263,6 +133263,16 @@
         }
       }
     },
+    "The last way back to Customize cannot be hidden.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Le dernier accès à Personnaliser ne peut pas être masqué."
+          }
+        }
+      }
+    },
     "Call buttons": {
       "localizations": {
         "fr": {

@@ -107,6 +107,17 @@ blocks the composer. Advanced mode keeps inline rename on the greeting's name.
   that are only shown or hidden (`.duetParts`: dictation, working pill, AI
   note, empty conversation card, call menu, the drawer's search and settings).
   Every round of the call page can be hidden, the one that hangs up included (`duetCallButtons`).
+- Every part hides, except the last way back to Customize that is still on
+  screen [D-20261225-004, #10681]: the + and the places (touch and hold), the
+  apps, the account and the drawer's Settings (Settings > Appearance), listed
+  in `UILayout.duetWays`. The model's button is not one of them: it is drawn
+  only for a person who may change the model. In Duet's editor the switch of
+  the last one is off and one line says why (`UILayout.isLastDuetWay`,
+  `toggle(_:_:keepingDuetWay:)`, `UILayoutEditor`). The other looks keep their
+  home and its account button: their editor hides the + as before. A stored
+  layout with every way hidden (saved under another look, or by another
+  client) is drawn in Duet with its + (`UILayout.drawnInDuet`,
+  `SidebarPrefsModel.uiLayout`).
 - Duet's face follows the person's text size (`SkinPalette.textScale`).
 - The first screen's conversation stands in a hosting controller of its own
   (`DuetDetached`, #5159): a row is laid out no deeper than in a pushed
@@ -119,5 +130,8 @@ blocks the composer. Advanced mode keeps inline rename on the greeting's name.
   to another bot (`DuetRules.leftFirstScreen`).
 - Tests: `ios/Tests/CompanionCoreTests/DuetLayoutTests.swift`; by taps,
   `ios/UITests/DuetSettingsUITests.swift` (Settings keep their page when Duet
-  is picked or left in Appearance) and `ios/UITests/DuetPlacesUITests.swift`
-  (the places open the computer, the tasks and the pages, and come back).
+  is picked or left in Appearance), `ios/UITests/DuetPlacesUITests.swift`
+  (the places open the computer, the tasks and the pages, and come back) and
+  `ios/UITests/DuetCustomizeUITests.swift` (every part asked to hide, saved,
+  read back after the app starts again: one way to Customize is left). The
+  rule of the last way: `ios/Tests/CompanionCoreTests/UILayoutDuetWayTests.swift`.

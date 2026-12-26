@@ -25,19 +25,24 @@ struct UILayoutEditor: View {
         case move(UILayout.Zone, String, String)
         case reset(UILayout.Zone)
 
-        func apply(to layout: inout UILayout) {
+        func apply(to layout: inout UILayout, keepingDuetWay: Bool) {
             switch self {
             case let .visibility(zone, id, hidden):
-                if layout.hidden(zone).contains(id) != hidden { layout.toggle(zone, id) }
+                if layout.hidden(zone).contains(id) != hidden { layout.toggle(zone, id, keepingDuetWay: keepingDuetWay) }
             case let .move(zone, id, neighbour): layout.move(zone, id, beside: neighbour)
             case let .reset(zone): layout.reset(zone)
             }
         }
     }
 
+    /// Duet's editor: the last way back to Customize on screen stays shown
+    /// [D-20261225-004]. The other looks keep their home and its account
+    /// button, so nothing is held there.
+    private var keepsDuetWay: Bool { zones.contains(.duetHeader) }
+
     private var layout: UILayout {
         var layout = prefs.uiLayout
-        for edit in edits { edit.apply(to: &layout) }
+        for edit in edits { edit.apply(to: &layout, keepingDuetWay: keepsDuetWay) }
         return layout
     }
 
@@ -79,7 +84,7 @@ struct UILayoutEditor: View {
             Spacer(minLength: 0)
             Button {
                 prefs.changeUILayout(session) { layout in
-                    for edit in edits { edit.apply(to: &layout) }
+                    for edit in edits { edit.apply(to: &layout, keepingDuetWay: keepsDuetWay) }
                 }
                 finish()
             } label: {
@@ -133,10 +138,16 @@ struct UILayoutEditor: View {
         let hidden = index == nil || (id == "suggestions" && !prefs.showSuggestions)
             || (id == "permissions" && !prefs.showPanelPermissions)
         let label = Self.label(id)
+        // the last way back to Customize on screen: its switch is off, and one line says why
+        let lastWay = keepsDuetWay && !hidden && layout.isLastDuetWay(zone, id)
         let labels = VStack(alignment: .leading, spacing: 2) {
             Text(label).foregroundStyle(hidden ? Theme.textTertiary : Theme.textPrimary)
             if let note = note(id) {
                 Text(note).font(.caption).foregroundStyle(Theme.textSecondary)
+            }
+            if lastWay {
+                Text("The last way back to Customize cannot be hidden.").font(.caption).foregroundStyle(Theme.textSecondary)
+                    .accessibilityIdentifier("layout.lastWay")
             }
         }
         let controls = HStack(spacing: 0) {
@@ -150,7 +161,7 @@ struct UILayoutEditor: View {
                 }
             }
             if id != "field" {
-                control(hidden ? Text("Show \(Text(label))") : Text("Hide \(Text(label))"), icon: hidden ? "eye.slash" : "eye", enabled: true) {
+                control(hidden ? Text("Show \(Text(label))") : Text("Hide \(Text(label))"), icon: hidden ? "eye.slash" : "eye", enabled: !lastWay) {
                     toggle(zone, id)
                 }
             }
@@ -227,7 +238,7 @@ struct UILayoutEditor: View {
 
     private func apply(_ edit: Edit) {
         if finish == nil {
-            prefs.changeUILayout(session) { edit.apply(to: &$0) }
+            prefs.changeUILayout(session) { edit.apply(to: &$0, keepingDuetWay: keepsDuetWay) }
         } else {
             edits.append(edit)
         }

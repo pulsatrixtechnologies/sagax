@@ -146,10 +146,57 @@ public struct UILayout {
         return beforeField ? Array(composer.order.prefix(left)) : Array(composer.order.dropFirst(left))
     }
 
-    public mutating func toggle(_ zone: Zone, _ id: String) {
+    // MARK: - Duet's ways back to Customize
+
+    /// The parts of Duet that always lead to Customize: touch and hold on the
+    /// + or on a place opens it; the apps, the account and the drawer's
+    /// Settings open Settings, where Appearance holds it. The model button is
+    /// not one of them: it is drawn only for a person who may change the model.
+    public static var duetWays: [(zone: Zone, id: String)] {
+        [
+            (zone: .composerBar, id: "plus"),
+            (zone: .duetPlaces, id: "conversation"), (zone: .duetPlaces, id: "tasks"),
+            (zone: .duetPlaces, id: "pages"), (zone: .duetPlaces, id: "computer"),
+            (zone: .duetHeader, id: "apps"), (zone: .duetHeader, id: "account"),
+            (zone: .duetParts, id: "drawerSettings"),
+        ]
+    }
+
+    /// The ways to Customize that are on screen in Duet.
+    public var duetWaysShown: [(zone: Zone, id: String)] {
+        var shown: [(zone: Zone, id: String)] = []
+        for way in Self.duetWays where !hidden(way.zone).contains(way.id) { shown.append(way) }
+        return shown
+    }
+
+    /// The one way to Customize left on screen in Duet: every part hides but
+    /// this one, or nothing would lead back to Customize nor to Settings
+    /// [D-20261225-004].
+    public func isLastDuetWay(_ zone: Zone, _ id: String) -> Bool {
+        let shown = duetWaysShown
+        return shown.count == 1 && shown[0].zone == zone && shown[0].id == id
+    }
+
+    /// The layout Duet draws: a stored layout with every way hidden (saved
+    /// under another look, or by another client) keeps its + on screen, at
+    /// the message bar's leading end, where it stands by default.
+    public var drawnInDuet: UILayout {
+        guard duetWaysShown.isEmpty else { return self }
+        var kept = self
+        kept.toggle(.composerBar, "plus")
+        let first = kept.composerItems(beforeField: true).first ?? kept.composerItems(beforeField: false).first
+        if let first, first != "plus" { kept.move(.composerBar, "plus", beside: first) }
+        if kept.composerItems(beforeField: true).first != "plus" { kept.move(.composerBar, "plus", beside: "field") }
+        return kept
+    }
+
+    /// Hides or shows `id`. With `keepingDuetWay`, the last way to Customize
+    /// on screen in Duet stays shown.
+    public mutating func toggle(_ zone: Zone, _ id: String, keepingDuetWay: Bool = false) {
         // The Stop is not listed in the message bar, so it is never hidden or
         // shown here; the bar's other buttons hide and come back like the web.
         guard zone.items.contains(id), !["suggestions", "permissions"].contains(id) else { return }
+        if keepingDuetWay, isLastDuetWay(zone, id) { return }
         var current = state(zone)
         if let offset = current.hidden.firstIndex(of: id) {
             current.hidden.remove(at: offset)

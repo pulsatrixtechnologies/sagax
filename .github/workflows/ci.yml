@@ -137,10 +137,14 @@ jobs:
     # (2,900 files): four Linux shards were cancelled at 30 minutes with most
     # of their files not run, and Windows shards took 42 to 45 of their 45
     # (#3521). Twenty-four shards are planned at about 15 minutes each, so Ubuntu
-    # keeps 30 and Windows and macOS 45, both with room to grow;
-    # scripts/testing/duration-sequencer.test.ts fails when the recorded
-    # seconds no longer fit, before a run is cancelled. docs/ci.md.
-    timeout-minutes: ${{ matrix.os == 'ubuntu-latest' && 30 || 45 }}
+    # keeps 30 and macOS 45, both with room to grow; Windows keeps 75 because
+    # shard 1 also runs the Electron unit tests step after its vitest shard,
+    # and a Windows shard of 42 to 45 minutes plus that step never fit in 45:
+    # the nightly Windows shard 1 was cancelled at the cap for weeks, so those
+    # tests never ran there. scripts/testing/duration-sequencer.test.ts fails
+    # when the recorded seconds no longer fit, before a run is cancelled.
+    # docs/ci.md.
+    timeout-minutes: ${{ matrix.os == 'ubuntu-latest' && 30 || (matrix.os == 'windows-latest' && 75 || 45) }}
     steps: &vitest-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: pnpm/action-setup@ff378ebe6b225b0680b81c1ad4498ae0d1d3a5e3 # v6.0.10

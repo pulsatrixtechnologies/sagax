@@ -5,7 +5,11 @@
 //
 // Rows carry the bot, the thread, a reason code and the cause the person
 // already reads in the thread (redacted by the caller, at most 300
-// characters); never a message text, an instruction or a credential.
+// characters); never a message text, an instruction or a credential. A
+// conversation's title is words of its person (it starts as the first words
+// of their message), so a row never stores it: a reader gives readProblems
+// the way to read the title from the conversation as it is now. A routine's
+// failure and a room's keep their own name.
 // Same discipline as the usage ledger: 0600 files, serialized appends,
 // fire-and-forget, a torn line is skipped.
 import { randomUUID } from "node:crypto";
@@ -39,6 +43,8 @@ export interface ProblemRow {
   /** Room reports are scoped even for a console administrator. */
   roomAudience?: string[];
   threadId: string | null;
+  /** A routine run's or a room's own name, as written; for a conversation, null on disk and read from the
+   * conversation when the row is shown (readProblems). */
   title: string | null;
   /** The engine instance, when the run named one. */
   engine: string | null;
@@ -144,8 +150,20 @@ const isRow = (value: unknown): value is ProblemRow => {
     && (PROBLEM_KINDS as readonly string[]).includes(row.kind) && typeof row.botId === "string" && typeof row.reason === "string";
 };
 
-/** Rows at or after `from` (ms), newest first, at most `max`. */
-export function readProblems(dataDir: string, input: { from?: number; max?: number } = {}): ProblemRow[] {
+/** Rows at or after `from` (ms), newest first, at most `max`. `titleOf`: the title a conversation has now, for a
+ * row that stores none (null when it is gone, or private). */
+export function readProblems(dataDir: string, input: { from?: number; max?: number } = {}, titleOf?: (botId: string, threadId: string) => string | null): ProblemRow[] {
+  const rows = storedProblems(dataDir, input);
+  if (!titleOf) return rows;
+  return rows.map((row) => (row.title === null && row.threadId ? { ...row, title: titleOf(row.botId, row.threadId) } : row));
+}
+
+/** The title a conversation has now, for readProblems: null when it is gone, and never a private one's. */
+export function conversationTitleNow(store: { isConfidentialThread(threadId: string): boolean; taskByThread(botId: string, threadId: string): { title?: string } | undefined }): (botId: string, threadId: string) => string | null {
+  return (botId, threadId) => (store.isConfidentialThread(threadId) ? null : store.taskByThread(botId, threadId)?.title ?? null);
+}
+
+function storedProblems(dataDir: string, input: { from?: number; max?: number }): ProblemRow[] {
   const from = input.from ?? Number.NEGATIVE_INFINITY;
   const max = input.max ?? 50_000;
   let months: string[];

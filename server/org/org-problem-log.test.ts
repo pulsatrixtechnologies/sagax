@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 
 import { removeTempDir } from "../testing/cleanup.ts";
-import { appendProblem, flushProblemLog, problemFileFor, problemReason, readProblems, reasonLabel } from "./org-problem-log.ts";
+import { appendProblem, conversationTitleNow, flushProblemLog, problemFileFor, problemReason, readProblems, reasonLabel } from "./org-problem-log.ts";
 
 const DASHES = new RegExp(`[${String.fromCharCode(0x2013)}${String.fromCharCode(0x2014)}]`);
 const dir = mkdtempSync(join(tmpdir(), "omb-problems-"));
@@ -53,5 +53,26 @@ describe("problem log", () => {
     expect(readProblems(dir, { from: base + 500 }).map((row) => row.botId)).toEqual(["b2"]);
     if (process.platform !== "win32") expect(statSync(problemFileFor(dir, new Date(base))).mode & 0o777).toBe(0o600);
     expect(readFileSync(problemFileFor(dir, new Date(base)), "utf8").split("\n").filter(Boolean)).toHaveLength(2);
+  });
+
+  it("stores no title for a conversation and reads it from the conversation as it is now", async () => {
+    const base = Date.UTC(2026, 10, 8, 12);
+    const row = { kind: "failed" as const, botName: "One", ownerPrincipalId: "p1", engine: null, detail: "x" };
+    await appendProblem(dir, { ...row, botId: "b1", threadId: "t-open", title: null, at: base });
+    await appendProblem(dir, { ...row, botId: "b1", threadId: "t-private", title: null, at: base + 1 });
+    await appendProblem(dir, { ...row, botId: "b1", threadId: "t-gone", title: null, at: base + 2 });
+    await appendProblem(dir, { ...row, kind: "routine-failed", botId: "b1", threadId: "t-open", title: "Morning digest", at: base + 3 });
+    await appendProblem(dir, { ...row, botId: "b2", threadId: null, title: null, at: base + 4 });
+    await flushProblemLog(dir);
+    const store = {
+      isConfidentialThread: (threadId: string) => threadId === "t-private",
+      taskByThread: (botId: string, threadId: string) => (botId === "b1" && threadId !== "t-gone" ? { title: `title of ${threadId} now` } : undefined),
+    };
+    const titles = (rows: ReturnType<typeof readProblems>) => rows.map((entry) => entry.title).reverse();
+    // a routine's own name is kept as written; a conversation that is private or gone shows none
+    expect(titles(readProblems(dir, { from: base - 1 }, conversationTitleNow(store)))).toEqual(["title of t-open now", null, null, "Morning digest", null]);
+    // without a way to read the conversations, the rows as they are on disk
+    expect(titles(readProblems(dir, { from: base - 1 }))).toEqual([null, null, null, "Morning digest", null]);
+    expect(readFileSync(problemFileFor(dir, new Date(base)), "utf8")).not.toContain("title of");
   });
 });

@@ -1583,6 +1583,11 @@ export function writeThreadRead(threadId: string, participantId: string, message
     .run(threadId, participantId, messageId, at);
 }
 
+/** Account deletion: a person's read positions go from every thread that stays. */
+export function forgetThreadReadsOf(participantId: string): void {
+  db().prepare("DELETE FROM thread_reads WHERE participant_id = ?").run(participantId);
+}
+
 /** The stored-upload-name index (server/messages/message-db-attachment-names.ts),
  * which threadsReferencing answers an upload-shaped name from. Exported so a
  * test can see how often it was rebuilt. */

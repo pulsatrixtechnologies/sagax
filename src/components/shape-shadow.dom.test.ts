@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { skinBlockSheets } from "../../scripts/skin-stylesheets.mjs";
 import { engineFrame, runtimeStill, moodFrame, shapeDefinition, type StillFrame } from "./shape-avatar";
+import { inheritCustomProperties } from "./mascot-shadow.fixture";
 import { SHADOW_LAYERS } from "./mascot-shadow";
 import { bodyPlace, paintShadow } from "./shape-shadow";
 import { skinFace, skinRims } from "./ShapeMascot";
@@ -14,22 +15,6 @@ const BOX = { size: 101, edge: 54 };
 let blurs: number[] = [];
 let strokes: number[][] = [];
 let drawn: { canvas: HTMLCanvasElement; at: number[] }[] = [];
-
-/** Custom properties as a browser inherits them. */
-function inheritCustomProperties() {
-  const real = window.getComputedStyle.bind(window);
-  vi.stubGlobal("getComputedStyle", (element: HTMLElement) => {
-    const style = real(element);
-    return {
-      opacity: "1",
-      overflow: element.style?.overflow || "visible",
-      getPropertyValue(name: string) {
-        for (let at: HTMLElement | null = element; at && name.startsWith("--"); at = at.parentElement) if (at.style?.getPropertyValue(name)) return at.style.getPropertyValue(name);
-        return style.getPropertyValue(name);
-      },
-    };
-  });
-}
 
 beforeEach(() => {
   inheritCustomProperties();

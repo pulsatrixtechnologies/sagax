@@ -8,6 +8,7 @@ import { FrogMascot } from "./FrogMascot";
 import { GrumpMascot } from "./GrumpMascot";
 import { OgreMascot } from "./OgreMascot";
 import { ShibaMascot } from "./ShibaMascot";
+import { inheritCustomProperties, stubPictures } from "./mascot-shadow.fixture";
 import { STILL_SHADOW_MAX } from "./mascot-still-shadow";
 
 interface Props { size?: number; animated?: boolean; mood?: "idle" | "listening"; skin?: string; detail?: "full" }
@@ -17,32 +18,10 @@ const CHARACTERS: [string, Mascot][] = [["bunbu-body", BunbuMascot], ["shiba-who
 let host: HTMLElement;
 let root: Root;
 let stills: string[] = [];
-/** Custom properties as a browser inherits them. */
-function inheritCustomProperties() {
-  const real = window.getComputedStyle.bind(window);
-  vi.stubGlobal("getComputedStyle", (element: HTMLElement) => {
-    const style = real(element);
-    return {
-      opacity: "1",
-      overflow: element.style?.overflow || "visible",
-      getPropertyValue(name: string) {
-        for (let at: HTMLElement | null = element; at && name.startsWith("--"); at = at.parentElement) if (at.style?.getPropertyValue(name)) return at.style.getPropertyValue(name);
-        return style.getPropertyValue(name);
-      },
-    };
-  });
-}
-
 beforeEach(() => {
   inheritCustomProperties();
   vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true);
-  stills = [];
-  vi.stubGlobal("Image", class {
-    src = "";
-    decode() { stills.push(decodeURIComponent(this.src)); return Promise.resolve(); }
-  });
-  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ resetTransform() {}, drawImage() {} } as never);
-  vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue("data:image/png;base64,shadow");
+  stills = stubPictures();
   host = document.body.appendChild(document.createElement("div"));
   skin("drop-shadow(0 0 1px black)");
   root = createRoot(host);

@@ -618,11 +618,21 @@ decision):
   Fluffy, 27.7% Glass, the second run), eight already fall to 34 and 29, twenty to 23 and
   27, thirty to 18 and 26. Every live canvas makes the compositor draw
   again the drop shadow of the canvases near it (`--mascot-filter`,
-  `styles.css`; flat shapes and small characters draw their own shadow,
-  blurred once, `mascot-shadow.ts`, #10188). Open as #5414,
-  whose ways out change a look or how a still is drawn: the owner's call.
+  `styles.css`). #5414 made a material at rest a painted still, so only the
+  live ones still do.
   In a window of the usual height the light skins hold 60 (the first
   table).
+
+Whose shadow is drawn once (#10188). A filter around something that moves is
+blurred again on every frame, so these draw the light skins' shadow
+themselves, blurred once and moved with the body (`mascot-shadow.ts`,
+`OwlShadow.tsx`): the owl; a shape in the sidebar in any skin, at rest or
+waiting; Bunbu, Shiba, Grump, Ogre, Frog and Crab up to 48 px and at rest.
+Still under the filter, each named in
+`src/lib/mascot-moving-filter.dom.test.ts`, which refuses any other: Trombi, a
+shape in Fluffy or Glass, a shape at work, a shape of 88 px and up or on a
+skin's card, a character over 48 px or in another mood, the Glitch skin's
+large look, the profile page's mascot and the desktop mascot.
 
 Covered by
 `scripts/testing/sidebar-mascot-quality.e2e.test.ts` (a real browser at a

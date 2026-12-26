@@ -101,3 +101,67 @@ it("ignores stale choices for other people and checks the local version again af
   await job.run("one");
   expect(job.status("one").conflicts).toMatchObject([{ local: "during", remote: "remote" }]);
 });
+
+it.each(["local", "remote"] as const)("applies only a current %s choice and reuses the folder after rename", async side => {
+  const { job, pages, files, id, create, request } = setup();
+  await job.tick(0);
+  request.mockClear();
+  await job.tick(59_999);
+  expect(request).not.toHaveBeenCalled();
+  const second = create("one");
+  job.settings.setPageChoice("one", second, { synced: true });
+  pages.rename(id, "Renamed");
+  pages.edit(id, { kind: "markdown", content: "local" });
+  files.set("notes/page.md", "remote");
+  await job.tick(60_000);
+  expect([...files.keys()].filter(name => /^notes-[\da-f]{6}\/page.md$/.test(name))).toHaveLength(1);
+  expect(job.status("one").conflicts).toHaveLength(1);
+  const choice = { pageId: id, path: "page.md", side };
+  files.set("notes/page.md", "later");
+  expect(await job.run("one", choice)).toBe(false);
+  expect(files.get("notes/page.md")).toBe("later");
+  files.set("notes/page.md", "remote");
+  expect(await job.run("one", choice)).toBe(true);
+  expect(job.status("one").conflicts).toEqual([]);
+  expect(files.get("notes/page.md")).toBe(side);
+  expect(pages.content(id, pages.get(id)!.versions.at(-1)!.n)).toBe(side);
+  expect(JSON.parse(files.get("notes/meta.json")!).title).toBe("Renamed");
+});
+
+it("does not import malformed rows or overwrite data after a failed fetch", async () => {
+  const { job, store, id, files, request } = setup();
+  store.put(id, "items", { scope: "shared", by: "one", id: "a", value: 1 });
+  job.settings.setPageChoice("one", id, { includeRecords: true });
+  await job.tick();
+  files.set("notes/records.json", '{"items":{"b":2,"bad key":3}}');
+  expect(await job.run("one")).toBe(false);
+  expect(store.sharedRows(id)).toEqual({ items: { a: 1 } });
+  request.mockResolvedValueOnce(new Response(null, { status: 403 }));
+  expect(await job.run("one")).toBe(false);
+  expect(job.status("one").error).toBe("sync_failed");
+  expect(files.get("notes/records.json")).toContain("bad key");
+});
+
+it("skips disconnected people, concurrent passes and choices switched off during a read", async () => {
+  const { job, id, files, connect } = setup();
+  job.settings.setPageChoice("one", id, { synced: false });
+  await job.tick();
+  expect(connect).not.toHaveBeenCalled();
+  job.settings.setPageChoice("one", id, { synced: true });
+  const running = job.run("one");
+  expect(await job.run("one")).toBe(false);
+  job.settings.setRepository("one", null);
+  await running;
+  expect(files.size).toBe(0);
+});
+
+it("keeps a local edit when the remote file disappeared and allows restoring it", async () => {
+  const { job, files, id, pages } = setup();
+  await job.tick();
+  pages.edit(id, { kind: "markdown", content: "new" });
+  files.delete("notes/page.md");
+  await job.run("one");
+  expect(job.status("one").conflicts).toMatchObject([{ local: "new", remote: null }]);
+  expect(await job.run("one", { pageId: id, path: "page.md", side: "local" })).toBe(true);
+  expect(files.get("notes/page.md")).toBe("new");
+});

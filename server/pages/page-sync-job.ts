@@ -48,7 +48,7 @@ export class PageSyncJob {
 
   owned(person: string) {
     const { pages, active } = this.deps;
-    return pages.list(pages.organizationServer() ? person : undefined)
+    return pages.list(person === "local" && !pages.organizationServer() ? undefined : person)
       .filter(page => !page.conversationOnly && (!active || active(page)));
   }
 

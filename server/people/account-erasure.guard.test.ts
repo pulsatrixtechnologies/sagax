@@ -175,6 +175,7 @@ const LEDGER: Record<string, string> = {
   "server/pages/page-source-migration.ts": "moved-artifacts",
   "server/pages/page-source-store.ts": "pages",
   "server/pages/page-store.ts": "page-reader-documents",
+  "server/pages/page-sync-job.ts": "pages",
   "server/pages/page-sync-settings.ts": "pages",
   "server/pages/published-pages.ts": "pages",
   "server/pages/published-teams.ts": "nothing",

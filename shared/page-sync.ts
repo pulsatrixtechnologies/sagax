@@ -64,8 +64,8 @@ export function pageContentHash(content: string): string {
 /** The hash of a side that may not hold the file: a value distinct from any
  * content hash for "no file", so a file one side alone holds can be told
  * from a file both sides changed. */
-function sideHash(content: string | undefined): string {
-  return content === undefined ? "none" : pageContentHash(content);
+function sideHash(content: string | null | undefined): string {
+  return content == null ? "none" : pageContentHash(content);
 }
 
 /** The name of a page's folder in the repository: its title as a slug of

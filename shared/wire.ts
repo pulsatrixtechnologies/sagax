@@ -1215,8 +1215,7 @@ export interface WireMessage extends WaitLineField {
     team?: import("./heavy-team.ts").HeavyTeamLine;
   } & WaitNoticeField);
   /** A bot line a "post" webhook wrote: whoever called the webhook chose
-   * its words; `relayVia` and `relayAsk.by` name the webhook in the chat (a
-   * row written before they did has this mark alone). On a Cloud home a conversation holding one is someone else's
+   * its words, and `relayAsk.by` names it (absent on an older row). On a Cloud home a conversation holding one is someone else's
    * for lending and memory (server/cloud-lending.ts reportsFromOthers). */
   webhookPost?: boolean;
   /** #4236: a bot row of a phone call (a hand-over, a handed bot's call

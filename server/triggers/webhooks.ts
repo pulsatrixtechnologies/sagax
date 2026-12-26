@@ -136,8 +136,7 @@ export interface WebhookManagerOptions {
   /** Sink for delivery:"post" webhooks: the payload text lands as the
    *  bot's own message in `threadId` -- the trigger's own stable
    *  destination from `resolvePostThread`, never a caller-supplied
-   *  "current" thread. `webhookName`: which webhook, so the chat says
-   *  where the message came from. */
+   *  "current" thread. `webhookName` is what the chat names it by. */
   post?: (botId: string, threadId: string, text: string, webhookName: string) => void;
   /** Resolves the stable thread a delivery:"post" webhook's messages land
    *  in, creating it on first use. Mirrors RoutineManagerOptions'

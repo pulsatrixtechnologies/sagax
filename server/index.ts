@@ -20658,8 +20658,7 @@ const webhooks = new WebhookManager({
   cancelQueued: (webhookId, message) => routines!.cancelQueuedWebhook(webhookId, message),
   pendingRuns: (webhookId) => routines!.activeWebhookRunCount(webhookId),
   // delivery:"post" webhooks land in a dedicated "Updates" task, never
-  // bot.threadId (the bot's currently-selected task) -- see
-  // resolvePostThread below. Fixes
+  // bot.threadId (the bot's currently-selected task) -- see resolvePostThread below.
   // Post to the thread named by the routine. The bot's selected thread may
   // have changed while the routine was running.
   post: (botId, threadId, text, webhookName) => {

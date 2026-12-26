@@ -65,6 +65,26 @@ describe("recording a chord", () => {
     expect(pastChatsChord.get()).toBe("ctrl+shift+f");
   });
 
+  it("stops reading on Escape, and keeps nothing", async () => {
+    await record();
+    expect(await press(document.body, "Escape")).toBe(true);
+    expect(button().textContent).toBe("Assign");
+    expect(status()).toBe("Not assigned");
+    // the keys are the app's again
+    expect(await press(document.body, "F", { ctrlKey: true, shiftKey: true })).toBe(false);
+    expect(pastChatsChord.get()).toBeNull();
+  });
+
+  it("clears the assigned chord with Remove", async () => {
+    await record();
+    await press(document.body, "F", { ctrlKey: true, shiftKey: true });
+    expect(button().textContent).toBe("Remove");
+    await record();
+    expect(pastChatsChord.get()).toBeNull();
+    expect(button().textContent).toBe("Assign");
+    expect(status()).toBe("Not assigned");
+  });
+
   it("keeps the label and the button on one line and the status on its own, in every state", async () => {
     const lines = () => Array.from(host.querySelectorAll<HTMLElement>("[data-shortcut-assign-line]"), (line) => line.dataset.shortcutAssignLine);
     const shape = () => [lines(), host.querySelector('[data-shortcut-assign-line="label"]')!.querySelector("button") !== null];

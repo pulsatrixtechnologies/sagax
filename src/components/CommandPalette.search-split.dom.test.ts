@@ -182,6 +182,16 @@ describe("the past chats search (an assigned chord in the Dots layout)", () => {
     expect(host.textContent).toContain("Type to search your past chats");
     expect(host.textContent).not.toContain("Nothing to show yet");
   });
+
+  it("goes back to everything with ⌘K instead of closing", async () => {
+    await mount("dots");
+    await act(async () => { openPastChatSearch(); });
+    await settle();
+    await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true })); });
+    await settle();
+    expect(dialog()!.dataset.paletteScope).toBe("all");
+    expect(rows("cmd:")).toContain("cmd:settings");
+  });
 });
 
 describe("⌘K goes on into older messages (grok layout)", () => {

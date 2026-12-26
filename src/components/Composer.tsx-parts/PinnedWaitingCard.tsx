@@ -69,7 +69,8 @@ export function usePinnedWaiting(served: readonly ServedWaitingItem[], threadId 
   const [hiddenHere, setHiddenHere] = useState<ReadonlySet<string>>(() => new Set());
   const answered = stillListed(answeredHere, served);
   const hidden = stillListed(hiddenHere, served);
-  const waiting = pinnedItemsFrom(served, threadId, fresh, approvals, answered).filter((item) => !hidden.has(item.key));
+  const open = pinnedItemsFrom(served, threadId, fresh, approvals, answered);
+  const waiting = open.filter((item) => !hidden.has(item.key));
   const approvalItems = inlineApprovals ? waiting.filter((item) => item.kind === "approval") : [];
   const items = inlineApprovals ? waiting.filter((item) => item.kind !== "approval") : waiting;
   // Alike cards fold under the newest. `items` stays the full list so the
@@ -86,6 +87,8 @@ export function usePinnedWaiting(served: readonly ServedWaitingItem[], threadId 
   const current = groups[index]?.visible;
   return {
     items,
+    // #9817: an item hidden from the pin still waits, so it still counts
+    sole: open.length === 1,
     groups,
     approvalItems,
     index,
@@ -217,7 +220,7 @@ export function PinnedWaitingCard({
   const skip = adminPin
     ? () => pinned.hide(current.key)
     : pinnedItemSkip(current, askedIn, cardBotId, dispatch, groupId);
-  const skipButton = <PinnedCardAction key={current.key} item={current} threadId={askedIn}
+  const skipButton = <PinnedCardAction key={current.key} item={current} threadId={askedIn} sole={pinned.sole}
     onAnswered={() => pinned.answered(current.key)} onSkip={skip} />;
   const controls = <>{jumpButton}{stepper}{foldButton}{skipButton}</>;
   // the chat's ask surface (AskCard): no outline, no shadow at rest

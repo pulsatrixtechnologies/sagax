@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPinnedHold, PinnedHoldContext } from "@/lib/pinned-waiting";
 import { mockApprovalGeometry } from "@/testing/approval-geometry";
 import { loadLocale } from "@/lib/i18n";
+import { getUiLayout, setUiLayout } from "@/lib/ui-layout/preference";
 import type { Bot, Message } from "@/state/store";
 import type { Pending } from "../PendingApproval";
 import { ComposerPendingStrip } from "./ComposerPendingStrip";
@@ -467,24 +468,27 @@ describe("the pinned card skips every kind (#3471)", () => {
     expect(JSON.parse(String(done![1].body))).toEqual({ botId: "orla", threadId: "main", messageId: "digest" });
   });
 
-  it("marks only the folded report handled and leaves the newer report open", async () => {
+  // #9817: with several requests open no card offers "done"; each keeps the
+  // skip, so none is left without a way to close it
+  it("offers done on neither of two open reports, and on the one left after a skip", async () => {
     const report = (id: string, at: number) => ({ id, at, role: "bot", kind: "text", from: { botId: "orla" },
       attention: { kind: "question", botId: "orla", botName: "Orla", threadId: "work", sourceMessageId: id,
         routineRunId: "one", items: [{ text: "Which folder?" }] } } as unknown as Message);
     await renderItems([served(report("older", 5), "earlier"), served(report("newer", 6), "earlier")]);
     await act(async () => { host.querySelector<HTMLButtonElement>("[data-waiting-group-toggle]")!.click(); });
+    expect(host.querySelector("[data-report-done]")).toBeNull();
     const folded = host.querySelector("[data-waiting-folded]");
-    const done = folded?.querySelector<HTMLButtonElement>("[data-report-done]");
-    expect(done).toBeTruthy();
-    expect(folded?.querySelector("[data-card-skip]")).toBeNull();
-    await act(async () => { done!.click(); });
+    await act(async () => { folded!.querySelector<HTMLButtonElement>("[data-card-skip]")!.click(); });
     await flush();
-    const handled = () => calls().filter(([url]) => String(url).includes("/api/approvals/handled"))
-      .map(([, init]) => JSON.parse(String(init.body)));
-    expect(handled()).toEqual([{ botId: "orla", threadId: "earlier", messageId: "older" }]);
-    expect(host.querySelector("[data-waiting-group-toggle]")).toBeNull();
+    await act(async () => { snapshot.current!.answered("earlier:attention:older"); });
     await act(async () => { host.querySelector<HTMLButtonElement>("[data-report-done]")!.click(); });
-    expect(handled()[1]).toEqual({ botId: "orla", threadId: "earlier", messageId: "newer" });
+    await flush();
+    const handled = calls().filter(([url]) => String(url).includes("/api/approvals/handled"))
+      .map(([, init]) => JSON.parse(String(init.body)));
+    expect(handled).toEqual([
+      { botId: "orla", threadId: "earlier", messageId: "older", skip: true },
+      { botId: "orla", threadId: "earlier", messageId: "newer" },
+    ]);
   });
 
   it("skips a question in words a routine run left, through the card's skip", async () => {
@@ -762,5 +766,76 @@ describe("alike waiting cards fold and stay open", () => {
     expect(answers[0]).toMatchObject({ requestId: "req-new", behavior: "answer" });
     expect(host.textContent).toContain("time sheet of week 46");
     expect(host.querySelector("[data-waiting-group-toggle]")).toBeNull();
+  });
+});
+
+// #9817: the conversation's only open request is marked done from its card.
+describe("the only open request is marked done (#9817)", () => {
+  const done = () => host.querySelector<HTMLButtonElement>("[data-report-done]");
+  const skip = () => host.querySelector<HTMLButtonElement>("[data-pinned-waiting] [data-card-skip]");
+  const calls = () => (globalThis.fetch as unknown as { mock: { calls: Array<[string, RequestInit]> } }).mock.calls;
+  const handoff = (id: string, at: number) => ({ id, at, role: "bot", kind: "text", from: { botId: "orla" },
+    attention: { kind: "human", botId: "orla", botName: "Orla", threadId: "work", sourceMessageId: id,
+      items: [{ text: `Check report ${id}` }] } } as unknown as Message);
+  const parked = (id: string, at: number) => ({ id, at, role: "bot", kind: "activity", from: { botId: "orla", name: "Orla" },
+    tool: { name: "needs input", ok: true },
+    inputRequest: { botId: "orla", threadId: "work", botName: "Orla", question: "Which site?" } } as unknown as Message);
+
+  it("closes a sole request and removes its wait, the card leaving at once", async () => {
+    await render([], [], [handoff("one", 1)]);
+    expect(done()?.textContent).toBe("Mark as handled");
+    expect(skip()).not.toBeNull();
+    await act(async () => { done()!.click(); });
+    await flush();
+    const sent = calls().filter(([url]) => String(url).includes("/api/approvals/handled"));
+    expect(sent.map(([, init]) => JSON.parse(String(init.body)))).toEqual([{ botId: "orla", threadId: "main", messageId: "one" }]);
+    expect(card()).toBeNull();
+  });
+
+  it("offers it on a parked question drawn from its input request row", async () => {
+    await render([], [], [parked("row", 1)]);
+    expect(done()).not.toBeNull();
+  });
+
+  it("offers it on the folded card's one line too", async () => {
+    await render([], [], [handoff("one", 1)]);
+    await act(async () => { host.querySelector<HTMLButtonElement>("[data-pinned-fold]")!.click(); });
+    expect(done()).not.toBeNull();
+  });
+
+  it("is not offered with two open requests, of the same kind or not", async () => {
+    await render([], [], [handoff("one", 1), handoff("two", 2)]);
+    expect(done()).toBeNull();
+    await render([], [ask("q1", 1, "Which one?")], [handoff("one", 2)]);
+    await act(async () => { snapshot.current!.go(1); });
+    expect(host.textContent).toContain("Check report one");
+    expect(done()).toBeNull();
+    await render([approval("a1", 2)], [], [handoff("one", 1)]);
+    expect(host.textContent).toContain("Check report one");
+    expect(done()).toBeNull();
+  });
+
+  it("is not offered for a sole question or approval, which need their answer", async () => {
+    await render([], [ask("q1", 1, "Which one?")]);
+    expect(done()).toBeNull();
+    await render([approval("a1", 1)], []);
+    expect(done()).toBeNull();
+  });
+
+  it("hidden from Customize, it gives the report its skip back", async () => {
+    const report = { id: "digest", at: 5, role: "bot", kind: "text", from: { botId: "orla" },
+      attention: { kind: "question", botId: "orla", botName: "Orla", threadId: "work", sourceMessageId: "run:one",
+        routineRunId: "one", items: [{ text: "Which folder?" }] } } as unknown as Message;
+    await render([], [], [report]);
+    expect(done()?.closest("[data-ui-movable]")?.getAttribute("data-ui-zone")).toBe("waitingActions");
+    expect(skip()).toBeNull();
+    const layout = getUiLayout();
+    try {
+      await act(async () => { setUiLayout({ ...layout, zones: { ...layout.zones, waitingActions: { order: ["done"], hidden: ["done"] } } }); });
+      expect(done()).toBeNull();
+      expect(skip()).not.toBeNull();
+    } finally {
+      await act(async () => { setUiLayout(layout); });
+    }
   });
 });

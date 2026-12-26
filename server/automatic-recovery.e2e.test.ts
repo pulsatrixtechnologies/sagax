@@ -129,8 +129,9 @@ async function withRecoveryFixture(
   }
 
   try {
-    // Same-model accounts are interchangeable until the preferred account lists
-    // the model. Wait for all three so history cannot take the primary's turn.
+    // Health can go green before discovery finishes. The account pool filters
+    // by model before breaking ties by preference, so a partial catalog can
+    // send history to a failing account or a failure case to healthy history.
     await expect.poll(async () => {
       const { instances } = await api("GET", "/api/instances") as {
         instances: Array<{ instanceId: string; models?: { options: Array<{ id: string }> } }>;

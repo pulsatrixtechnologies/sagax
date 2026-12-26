@@ -11,7 +11,7 @@
 // (ask_person and the bots' flat asks, in a chat, a room or a bot-to-bot
 // thread) and the Approvals screen through QuestionCard. iOS draws the same
 // card in ios/App/Cards/QuestionSheet.swift.
-import { Fragment, type KeyboardEvent, type Ref, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, type KeyboardEvent, type Ref, type ReactNode } from "react";
 import { ArrowUp, Box, Check, FileText, LayoutDashboard, Sparkles, X, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/cn";
 import { t } from "@/lib/i18n";
@@ -415,11 +415,21 @@ export function SheetSend({ label, note, disabled = false, onClick, actions }: {
   );
 }
 
-/** A line under the rows: the answer given in words, or why the card closed. */
 /** The line under a question whose last answer was not taken: the server's own sentence when it refused the answer
- * (`failed` in words), else that the answer did not get there. */
-export const answerFailedLine = (failed: boolean | string): string => (typeof failed === "string" && failed ? failed : t("question.answerFailed"));
+ * (`failed` in words), else that the answer did not get there. Brought into view: on a small screen the card scrolls, and
+ * the way out must not stay under its edge (the margin leaves room for the card's own foot). */
+export function AnswerFailedLine({ failed }: { failed: boolean | string }) {
+  const line = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (failed) line.current?.scrollIntoView?.({ block: "nearest" }); }, [failed]);
+  if (!failed) return null;
+  return (
+    <div ref={line} role="alert" className="mt-2 scroll-mb-14 text-[12.5px] leading-snug text-danger">
+      {typeof failed === "string" ? failed : t("question.answerFailed")}
+    </div>
+  );
+}
 
+/** A line under the rows: the answer given in words, or why the card closed. */
 export function SheetNote({ children, closed = false }: { children: ReactNode; closed?: boolean }) {
   return (
     <div dir="auto" aria-live="polite" className="mt-2 flex items-start gap-1.5 whitespace-pre-wrap break-words text-[12.5px] leading-snug text-ink-secondary">

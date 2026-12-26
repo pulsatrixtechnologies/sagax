@@ -788,6 +788,7 @@ const BUILTIN_ACTION: Record<string, string> = {
   add_mcp_server: "approval.tool.installService",
   message_user: "approval.tool.messagePerson",
   message_person: "approval.tool.messagePerson",
+  post_to_room: "approval.tool.messagePerson",
   attach_file: "approval.tool.attachFile",
   place_phone_call: "approval.tool.placeCall",
   phone_call_owner: "approval.tool.placeCall",

@@ -10,7 +10,7 @@ import { WEB_SEARCH_TOOL_NAME } from "../../shared/web-search.ts";
 import { answeredInApp, goOnAnswered } from "../approvals/answered-in-app.ts";
 import { botmailConfinedInternalRefusal } from "../mail/bot-inbound-mail.ts";
 import { READ_ONLY_AGENT_TOOL_NAMES } from "../tools/agent-tool-policy.ts";
-import { asksFirst, unprovenActionRefusal, UNPROVEN_DENIED, UNPROVEN_UNANSWERED } from "./unproven-action.ts";
+import { asksFirst, callAnswer, callAsksItself, reachOutAnswer, unprovenActionRefusal, UNPROVEN_DENIED, UNPROVEN_UNANSWERED } from "./unproven-action.ts";
 
 afterEach(() => { vi.useRealTimers(); });
 
@@ -28,7 +28,7 @@ function harness() {
       headers: { ...(tool ? { [AGENT_TOOL_HEADER]: tool } : {}), [AGENT_TOOL_CALL_HEADER]: id }, path, method: "POST", body });
     return { refused, id };
   };
-  return { cards, ask, answers: (value: "allow" | "deny" | "timeout") => answer(value) };
+  return { cards, host, ask, answers: (value: "allow" | "deny" | "timeout") => answer(value) };
 }
 
 describe("an action a text asks for", () => {
@@ -40,7 +40,7 @@ describe("an action a text asks for", () => {
       expect(asksFirst({ path, method: "POST" }), path).toBe(true);
     }
     // a card of their own whatever the turn: never two for one action
-    for (const path of ["routine-requests", "profile-requests", "model-requests", "rule-requests", "act", "settings", "meetings/join", "call-connector"]) expect(asksFirst({ path: `/api/internal/${path}`, method: "POST", tool: "any" }), path).toBe(false);
+    for (const path of ["routine-requests", "profile-requests", "model-requests", "rule-requests", "act", "settings", "meetings/join", "call-connector", "phone-call", "place-call", "phone-call/owner"]) expect(asksFirst({ path: `/api/internal/${path}`, method: "POST", tool: "any" }), path).toBe(false);
   });
 
   it("is any tool that writes, one not known here included; a read, a search or a word in the conversation is none", () => {
@@ -138,5 +138,75 @@ describe("an action a text asks for", () => {
     expect(await again.refused).toBe("allowed");
     expect(await h.ask("/api/internal/thread-title", { title: "Digest" }, "start_thread", first.id).refused).toBe("allowed");
     expect(h.cards).toHaveLength(1);
+  });
+});
+
+describe("a call, a line to a colleague and a file of the server in a turn something from outside woke", () => {
+  /** `outside`: such a turn; `text`: one a text started; `ended`: that turn is over. */
+  function reach(threadId: string, state: { outside?: boolean; text?: boolean; ended?: boolean; level?: string } = {}) {
+    const { cards, host, answers } = harness();
+    Object.assign(host, {
+      botmailConfined: { reachAsks: () => state.outside !== false, cards: () => state.text === true }, sourceApprovalMode: () => state.level ?? "full",
+      activeInternalGenerationByThread: { get: () => (state.ended ? "g-2" : "g-1") }, internalCapabilityIsActive: () => !state.ended,
+      personDisplayName: () => "Ben", principals: { byId: () => ({}) },
+    });
+    const turn = { botId: "bot-1", threadId, generation: "g-1" };
+    return { cards, answers, calls: (objective: string, unasked = true) => callAnswer(host, turn, { tool: "place_phone_call", to: "+15145550142", objective }, unasked),
+      posts: (path: string, body: Record<string, unknown>) => reachOutAnswer(host, { capability: { kind: "agents", ...turn }, headers: {}, path, method: "POST", body }, { confined: false, asksInApp: false }),
+      itself: (tool: string, args: unknown) => callAsksItself(host, threadId, tool, args) };
+  }
+  const NO = { status: 403, body: { error: UNPROVEN_DENIED, code: "unproven_not_allowed" } };
+
+  it("a call is one card however it is asked for; her no holds for that call, and one yes is one call", async () => {
+    const h = reach("t-one");
+    const [first, second] = [h.calls("Say hello."), h.calls("Say hello.")];
+    await vi.waitFor(() => expect(h.cards).toHaveLength(1));
+    expect(h.cards[0]).toMatchObject({ tool: "place_phone_call", heldCode: "approval.held.confined", summary: "+15145550142: Say hello.", proposed: { tool: "place_phone_call", input: { to: "+15145550142", objective: "Say hello." } } });
+    h.answers("deny");
+    expect([await first, await second, await h.calls("Say hello.")]).toEqual([NO, NO, NO]);
+    const both = [h.calls("Say goodbye."), h.calls("Say goodbye.")];
+    await vi.waitFor(() => expect(h.cards).toHaveLength(2));
+    h.answers("allow");
+    expect([await both[0], await both[1]]).toEqual(["allowed", expect.objectContaining({ status: 409 })]);
+    void h.calls("Say goodbye.");
+    await vi.waitFor(() => expect(h.cards, "asked again the next time").toHaveLength(3));
+  });
+
+  it("nothing is asked of her own turn, nor of a call that has its own card; a text's is asked at every level; a turn that is over places nothing", async () => {
+    expect(await reach("t-own", { outside: false }).calls("Say hello.")).toBeNull();
+    expect(await reach("t-card").calls("Say hello.", false)).toBeNull();
+    const text = reach("t-text", { text: true });
+    const asked = text.calls("Say hello.", false);
+    await vi.waitFor(() => expect(text.cards).toHaveLength(1));
+    text.answers("allow");
+    expect(await asked).toBe("allowed");
+    const over = reach("t-over", { ended: true });
+    const late = over.calls("Say hello.");
+    await vi.waitFor(() => expect(over.cards).toHaveLength(1));
+    over.answers("allow");
+    expect(await late).toMatchObject({ status: 401 });
+  });
+
+  it("the engine's own ask of the connector's call goes on in such a turn only, and never for another tool or a dry run", () => {
+    const h = reach("t-engine");
+    expect(h.itself("mcp__perspicax__voice_call", { to: "+15145550142" })).toBe(true);
+    expect(h.itself("mcp__perspicax__call_tool", { name: "voice_call", arguments: {} })).toBe(true);
+    expect(h.itself("mcp__perspicax__voice_sms", {})).toBe(false);
+    expect(h.itself("mcp__perspicax__voice_call", { _dry_run: true })).toBe(false);
+    expect(reach("t-own-engine", { outside: false }).itself("mcp__perspicax__voice_call", {})).toBe(false);
+  });
+
+  it("two people of one name are two requests, and a room says its name", async () => {
+    const h = reach("t-names");
+    const first = h.posts("/api/internal/message-person", { principalId: "pr_1", message: "Hi." });
+    await vi.waitFor(() => expect(h.cards).toHaveLength(1));
+    h.answers("deny");
+    expect(await first).toEqual(NO);
+    void h.posts("/api/internal/message-person", { principalId: "pr_2", message: "Hi." });
+    await vi.waitFor(() => expect(h.cards).toHaveLength(2));
+    void h.posts("/api/internal/post-to-room", { room: "Launch", message: "Ready.", group_id: "g" });
+    await vi.waitFor(() => expect(h.cards).toHaveLength(3));
+    expect(h.cards[2]).toMatchObject({ tool: "post_to_room", summary: "Launch: Ready." });
+    expect(await reach("t-level", { level: "ask" }).posts("/api/internal/post-to-room", { room: "Launch", message: "Ready." })).toBeNull();
   });
 });

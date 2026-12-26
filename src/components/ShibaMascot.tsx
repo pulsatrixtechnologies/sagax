@@ -354,7 +354,7 @@ export function ShibaMascot({ skin = "plain", color, size = 44, mood = "idle", e
   const shown = (running && live ? discrete : null) ?? stillFace ?? heldFace;
   const face = shown?.expression ?? expression ?? shibaExpressionForMood(mood);
   const palette = fxPalette(paint.fx, hex);
-  useStillShadow(root, ".shiba-whole", animated && !reduced && mood === "idle" && !running && !burst && !equip, size, `${known}|${hex}|${face}`);
+  useStillShadow(root, ".shiba-whole", animated && !reduced && mood === "idle" && !running && !burst && !equip, size, `${known}|${hex}|${face}|${full}`);
   return (
     <span
       ref={root}

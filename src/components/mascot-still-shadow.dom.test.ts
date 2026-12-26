@@ -79,6 +79,23 @@ it.each(["neon", "molten", "crystal"])("keeps the shadow under the glow of the %
   expect(shadow.style.zIndex).toBe("-1");
 });
 
+it("casts no shadow for the particles that come and go around a skin", async () => {
+  await show(ShibaMascot as Mascot, { skin: "gold", detail: "full" });
+  expect(own()!.querySelector(".fx-twinkle")).toBeTruthy();
+  expect(stills).toHaveLength(1);
+  expect(stills[0]).not.toMatch(/fx-(twinkle|glint|ember|heat)"/);
+  // small, they stand still and are part of the outline
+  await show(CrabMascot as Mascot, { skin: "galaxy" });
+  expect(stills[1]).toContain("fx-twinkle");
+});
+
+it("keeps the filter around the ghosts of the Glitch skin, only while they jump", async () => {
+  await show(FrogMascot as Mascot, { skin: "glitch", detail: "full" });
+  expect(own()).toBeNull();
+  await show(FrogMascot as Mascot, { skin: "glitch" });
+  expect(own()).toBeTruthy();
+});
+
 it("moves in step with the body, paused or not", async () => {
   const body = { startTime: 1200 as number | null, currentTime: 300 };
   const shadow: { startTime?: number; currentTime?: number } = {};

@@ -480,7 +480,7 @@ export function GrumpMascot({ skin = "plain", color, size = 44, mood = "idle", e
   const shown = (running && live ? discrete : null) ?? stillFace ?? heldFace;
   const face = shown?.expression ?? expression ?? grumpExpressionForMood(mood);
   const palette = fxPalette(paint.fx, hex);
-  useStillShadow(root, ".grump-whole", animated && !reduced && mood === "idle" && !running && !burst && !equip, size, `${known}|${hex}|${face}`);
+  useStillShadow(root, ".grump-whole", animated && !reduced && mood === "idle" && !running && !burst && !equip, size, `${known}|${hex}|${face}|${full}`);
   return (
     <span
       ref={root}

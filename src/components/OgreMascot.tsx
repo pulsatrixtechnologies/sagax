@@ -352,7 +352,7 @@ export function OgreMascot({ skin = "plain", color, size = 44, mood = "idle", ex
   }, [face, reducedMove]);
   const frame = rigFrame ?? still;
   const fxPal = fxPalette(paint.fx, hex);
-  useStillShadow(root, ".ogre-whole", animated && !reduced && mood === "idle" && !rigFrame && !burst && !equip, size, `${known}|${hex}|${frame.expression}`);
+  useStillShadow(root, ".ogre-whole", animated && !reduced && mood === "idle" && !rigFrame && !burst && !equip, size, `${known}|${hex}|${frame.expression}|${full}`);
   return (
     <span
       ref={root}

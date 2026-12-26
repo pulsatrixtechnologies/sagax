@@ -181,7 +181,7 @@ export function BunbuMascot({ skin = "plain", color, size = 44, mood = "idle", a
     </g>
   );
 
-  useStillShadow(root, ".bunbu-body", animated && !reduced && mood === "idle" && !shown && !burst && !equip, size, `${known}|${hex}`);
+  useStillShadow(root, ".bunbu-body", animated && !reduced && mood === "idle" && !shown && !burst && !equip, size, `${known}|${hex}|${full}`);
   return (
     <span
       ref={root}

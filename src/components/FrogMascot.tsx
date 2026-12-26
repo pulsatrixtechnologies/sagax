@@ -448,7 +448,7 @@ export function FrogMascot({ skin = "plain", color, size = 44, mood = "idle", ex
   const rigOn = running && live;
   // reduced motion: a held pond or pad shows as a still frame
   const stillPose = !rigOn && reducedShown && (reducedShown.water < 100 || reducedShown.pad > 0) ? { ...frogRestPose(), water: reducedShown.water, pad: reducedShown.pad } : null;
-  useStillShadow(root, ".frog-whole", animated && !reduced && mood === "idle" && !running && !burst && !equip, size, `${known}|${hex}|${face}`);
+  useStillShadow(root, ".frog-whole", animated && !reduced && mood === "idle" && !running && !burst && !equip, size, `${known}|${hex}|${face}|${full}`);
   return (
     <span
       ref={root}

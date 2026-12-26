@@ -18,15 +18,22 @@ function squareOf(svg: SVGSVGElement): { x: number; y: number; side: number } | 
   return { x: x! - (side - width) / 2, y: y! - (side - height) / 2, side };
 }
 
+/** The particles of a premium skin (skin-fx.css) that come and go around the character. They cast nothing here: a still
+ * shadow would stay behind as a grey spot once its star is out. On a small mascot they stand still, and cast. */
+const PARTICLES = ".skin-fx-live :is(.fx-twinkle, .fx-glint, .fx-ember, .fx-heat)";
+
 /** The drawing at rest as an SVG document, `room` units wider on every side. The page's own stylesheet does not reach
  * a picture, so what it hides by opacity is written on the copy. */
 function stillDocument(svg: SVGSVGElement, square: { x: number; y: number; side: number }, room: number, side: number): string {
   const copy = svg.cloneNode(true) as SVGSVGElement;
   const parts = svg.querySelectorAll("[class]");
+  const gone: Element[] = [];
   copy.querySelectorAll("[class]").forEach((part, i) => {
     const opacity = getComputedStyle(parts[i]!).opacity;
     if (opacity && opacity !== "1") part.setAttribute("opacity", opacity);
+    if (parts[i]!.matches(PARTICLES)) gone.push(part);
   });
+  for (const particle of gone) particle.remove();
   // the drawing keeps its own box inside the wider one, so what that box cuts off casts nothing either
   for (const [name, value] of Object.entries({ x: square.x, y: square.y, width: square.side, height: square.side, viewBox: `${square.x} ${square.y} ${square.side} ${square.side}`, overflow: clips(svg) ? "hidden" : "visible" })) copy.setAttribute(name, String(value));
   copy.removeAttribute("class");
@@ -41,6 +48,10 @@ function stillDocument(svg: SVGSVGElement, square: { x: number; y: number; side:
 
 /** Whether the drawing's own box cuts it (the crab's does). */
 const clips = (svg: SVGSVGElement) => getComputedStyle(svg).overflow !== "visible";
+
+/** Whether a skin's own effect moves the outline: the Glitch skin's two ghosts jump from side to side, two steps a
+ * second, and one still picture cannot follow them. */
+const outlineJumps = (host: HTMLElement) => host.querySelector(".skin-fx-live :is(.fx-glitch-r, .fx-glitch-b)") !== null;
 
 /** A drawing of the same box, uncut, put under the character's own: its one group carries `image` and moves in step
  * with the character's (the same class, so the same breath or bob). */
@@ -71,8 +82,8 @@ async function shadowUrl(svg: SVGSVGElement, square: { x: number; y: number; sid
   return castShadows(cast, ratio, colors).toDataURL();
 }
 
-/** Puts the character's own shadow under its drawing, moving with its group `body`, while `on`, in place of the skin's filter around it.
- * `look` names everything that changes the outline. Until the picture is ready, and in every other state, the filter
+/** Puts the character's own shadow under its drawing while `on`, moving with its group `body`, in place of the skin's
+ * filter around it. `look` names everything that changes the outline. Until the picture is ready, and in every other state, the filter
  * is there: a mascot is never without its shadow. */
 export function useStillShadow(root: RefObject<HTMLElement | null>, body: string, on: boolean, size: number, look: string) {
   useLayoutEffect(() => {
@@ -96,7 +107,7 @@ export function useStillShadow(root: RefObject<HTMLElement | null>, body: string
       const svg = host.querySelector("svg");
       const group = svg?.querySelector<SVGGElement>(body);
       const square = svg && squareOf(svg);
-      if (!svg || !group || !colors || !square) return;
+      if (!svg || !group || !colors || !square || outlineJumps(host)) return;
       const ratio = window.devicePixelRatio || 1;
       const edge = Math.ceil(SHADOW_REACH * ratio);
       const unit = square.side / (size * ratio);

@@ -5,6 +5,7 @@
 import { useState } from "react";
 
 import { t } from "@/lib/i18n";
+import { usePerspicaxOrg } from "@/lib/perspicax-org";
 import { readableError } from "@/lib/plain-error";
 import { api } from "@/state/store";
 import type { CustomRule } from "../../../shared/custom-rules";
@@ -21,7 +22,15 @@ export function OutsideRuleSwitch({ rule, onSaved, onError }: {
   onSaved: (rule: OwnerRuleRow) => unknown;
   onError: (message: string) => void;
 }) {
+  // Exact choices hide the action in a digest. An email choice can cover the whole tool.
+  if (rule.behavior === "allow" && rule.tool === "sagax:routine" && rule.from === "unproven") {
+    return <RoutineAccess />;
+  }
   return saysOutside(rule) ? <OutsideSwitch on={rule.outside === true} path={`/api/approval-rules/${encodeURIComponent(rule.id)}`} onSaved={onSaved} onError={onError} /> : null;
+}
+
+function RoutineAccess() {
+  return usePerspicaxOrg() ? <p className="mt-1 text-[12px] leading-4 text-ink-secondary">{t("approvalRules.routineAccess")}</p> : null;
 }
 
 /** The same setting on a rule the person wrote in their own words: an allow of theirs only. */

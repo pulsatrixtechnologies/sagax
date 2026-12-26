@@ -1,3 +1,5 @@
+import englishCatalog from "../../src/locales/en.json" with { type: "json" };
+import frenchCatalog from "../../src/locales/fr.json" with { type: "json" };
 import { routineScheduleCard, routineScheduleCardZone, routineScheduleDates, type RoutineScheduleCard } from "./routine-schedule-card.ts";
 import { asRequestSchedule, cardLocale, formatInstant, routineScheduleSummary, scheduleText, type CardLocale } from "./routine-schedule-copy.ts";
 import { listedRoutine, listedRoutineWhere } from "./routine-lookup.ts";
@@ -623,7 +625,7 @@ export type ResolveRoutineRequestResult =
       message?: string;
       /** The owner copies the new key in the app. Never the key itself. */
       ownerCopiesKey?: true;
-      /** To say once to the person, where they answered (routine-origin.ts routineWithoutSecretsLine). */
+      /** What the bot must know about access after an outside or saved answer. */
       notice?: string;
     };
 
@@ -2339,8 +2341,23 @@ export class RoutineRequestService {
     const group = this.store.groupByThread?.(threadId);
     const schedule = target && !isTriggerSchedule(target.schedule) && (!group || target.groupId === group.id)
       ? this.appliedScheduleCard(target, payload.botId, threadId, appliedAt) : undefined;
+    // A kept answer goes through "bot" like direct application, but only the
+    // former settles a visible card. Mail can mark the card at settlement.
+    const outside = payload.madeFrom || ("heldCode" in card && card.heldCode === "approval.held.confined");
+    const byRule = through === "bot" && !card.dismissed && outside && payload.operation.action === "create" && this.recordsCreator?.();
+    let subtitle = card.subtitle;
+    let notice: string | undefined;
+    if (byRule) {
+      const french = cardLocale(this.language?.(payload.botId, threadId)) === "fr";
+      notice = (french ? frenchCatalog : englishCatalog)["approvalRules.routineCreated"];
+      // Only a fully shown card has this line, before the instructions.
+      if (payload.reviewFirst) {
+        const grant = french ? KEEPS_SECRETS_LINE_FR : KEEPS_SECRETS_LINE;
+        subtitle = subtitle.replace(`\n${grant}\n`, `\n${notice}\n`);
+      }
+    }
     const settled = this.store.patchMessage(threadId, messageId, {
-      card: { ...card, answered: "allow", held: undefined, routineRequest: applied },
+      card: { ...card, subtitle, ...(card.wholeText === undefined || subtitle === card.subtitle ? {} : { wholeText: subtitle.length }), answered: "allow", held: undefined, routineRequest: applied },
       ...schedule,
     });
     if (!settled) throw new RoutineRequestError("This routine confirmation card is no longer available", 409);
@@ -2353,7 +2370,7 @@ export class RoutineRequestService {
       action: payload.operation.action,
       resultId,
       ...(copiesKey ? { ownerCopiesKey: true as const } : {}),
-      ...this.toldOutside(payload.operation, payload.requestId, resultId, payload.botId, threadId, through),
+      ...(notice ? { notice } : this.toldOutside(payload.operation, payload.requestId, resultId, payload.botId, threadId, through)),
     };
   }
 

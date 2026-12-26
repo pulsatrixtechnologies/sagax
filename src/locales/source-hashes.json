@@ -16785,6 +16785,8 @@
       "approval.action.alwaysAllowRequest": "e1a258eb70c07b3c2f6da21f1733f6fc4c0db9972d4cfd966d992dda418bbc1a",
       "approval.action.alwaysAllowMailTool": "abb0d9745a868acb836cca8661377f6b02fbe29ab6573d9b28a19616e426666f",
       "approval.action.alwaysAllowMailToolCovers": "cfcca5de98190912038f777a0d6856c22069223a3b1aa69759cbe118c3814097",
+      "approvalRules.routineAccess": "f34268e01063e472d61e066a7e869d9d03909301b4a5414e87362af3ce5e45e3",
+      "approvalRules.routineCreated": "5261e24b1c45ae7515b144ccc1ccbd899a84fc773cedfd1b789b51ae9d267916",
       "approvalRules.outside": "440f2ccb5bc5cca13aaf890f7e4e73209a6465a184f1f980674557f797e09f56",
       "approval.answer.allow": "f2acb7f5df475a45dfa4aa6b744cc99dd43b718d3ed8af85b857814668f050e7",
       "approval.answer.always": "34054822eda0f8808fca53a9004155f2ae599ce4e1ac8b4ad720e4239c2b7cea",

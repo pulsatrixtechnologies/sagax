@@ -14,7 +14,11 @@ import { MyApprovalRules } from "./MyApprovalRules";
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const RULE: OwnerRuleRow = { id: "rule-1", botId: "bot-1", tool: "parcels__write_file", scope: {}, behavior: "allow", description: "Change files" };
-const rows = vi.hoisted(() => ({ rules: [] as unknown[], refuse: false }));
+vi.mock("@/lib/perspicax-org", async (original) => ({
+  ...await original<typeof import("@/lib/perspicax-org")>(),
+  usePerspicaxOrg: () => rows.organization ? {} : null,
+}));
+const rows = vi.hoisted(() => ({ organization: false, rules: [] as unknown[], refuse: false }));
 vi.mock("@/state/store", async (importOriginal) => ({
   ...await importOriginal<typeof import("@/state/store")>(),
   api: vi.fn(async (path: string, init?: { method?: string; body?: string }) => {
@@ -29,7 +33,7 @@ vi.mock("@/state/store-selector", async (importOriginal) => ({ ...await importOr
 
 let host: HTMLDivElement;
 let root: Root;
-beforeEach(() => { setLocale("en"); rows.refuse = false; vi.mocked(api).mockClear(); host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
+beforeEach(() => { setLocale("en"); rows.organization = false; rows.refuse = false; vi.mocked(api).mockClear(); host = document.createElement("div"); document.body.append(host); root = createRoot(host); });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 
 const LISTS: Array<[string, () => Promise<void>]> = [
@@ -94,4 +98,19 @@ it("the rules in the person's words: not on one that refuses or asks first, nor 
   await act(async () => root.render(createElement(CustomRulesCard, { bot: { id: "bot-1", name: "Cora" } })));
   expect(host.querySelectorAll("[data-custom-rule-row]")).toHaveLength(3);
   expect(switches()).toHaveLength(0);
+});
+
+it.each(LISTS)("%s explains saved routine access once per applicable choice (#10770)", async (_name, shows) => {
+  rows.organization = true;
+  const rule = { ...RULE, tool: "sagax:routine", from: "unproven", description: "Create Brief" };
+  rows.rules = [rule, { ...rule, id: "mail", scope: { source: "email", call: "*" } },
+    { ...rule, id: "deny", behavior: "deny" }, { ...RULE, id: "other", from: "unproven" }];
+  await shows();
+  expect(host.textContent!.split("without the bot’s saved logins and keys")).toHaveLength(3);
+});
+
+it("keeps solo approval rows free of the organization notice", async () => {
+  rows.rules = [{ ...RULE, tool: "sagax:routine", from: "unproven" }];
+  await LISTS[1]![1]();
+  expect(host.textContent).not.toContain("without the bot’s saved logins and keys");
 });

@@ -91,7 +91,7 @@ it("ignores stale choices for other people and checks the local version again af
   expect(files.size).toBe(2);
   files.set("notes/page.md", "remote");
   const normal = request.getMockImplementation()!;
-  request.mockImplementationOnce((url, init) => {
+  request.mockImplementationOnce(normal).mockImplementationOnce((url, init) => {
     pages.edit(id, { kind: "markdown", content: "during" });
     return normal(url, init);
   });
@@ -142,7 +142,7 @@ it("does not import malformed rows or overwrite data after a failed fetch", asyn
   expect(files.get("notes/records.json")).toContain("bad key");
 });
 
-it("skips disconnected people, concurrent passes and choices switched off during a read", async () => {
+it("skips disabled pages, concurrent passes and choices switched off during a read", async () => {
   const { job, id, files, connect } = setup();
   job.settings.setPageChoice("one", id, { synced: false });
   await job.tick();

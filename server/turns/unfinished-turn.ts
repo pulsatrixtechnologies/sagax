@@ -72,6 +72,8 @@ const ASKS_THE_PERSON = new Set(["options", "widget", "app", "access", "secret",
 const ANNOUNCE_EN = /^(?:ok(?:ay)?[,.!]?\s+|sure[,.!]?\s+|got it[,.!]?\s+|alright[,.!]?\s+)?(?:i(?:'|’)ll|i will|i(?:'|’)m going to|i am going to|let me|i(?:'|’)m (?:now )?(?:opening|checking|looking|searching|finding|pulling|running|starting|fetching|creating|updating|loading))\b(?!\s+know\b)(?!\s+(?:be|stay|wait|keep)\b)/i;
 const ANNOUNCE_FR = /^(?:ok[,.!]?\s+|d(?:'|’)accord[,.!]?\s+|parfait[,.!]?\s+|bien re[çc]u[,.!]?\s+)?(?:je vais|je m(?:'|’)en occupe|laisse[- ]moi|je (?:lance|regarde|cherche|v[ée]rifie|r[ée]cup[eè]re|pr[ée]pare|cr[ée]e|ouvre|m(?:'|’)occupe)|j(?:'|’)(?:ouvre|y vais|v[ée]rifie)|un instant)\b(?!\s+(?:rester|attendre|patienter)\b)/i;
 
+const QUESTION_END = /\?\s*["»)]?$/;
+
 /** The last sentence of a reply, without markdown decoration. */
 function lastSentence(text: string): string {
   const lines = text.trim().split(/\n+/).map((line) => line.replace(/^[\s>*\-#\d.)]+/, "").replace(/[*_`]+/g, "").trim()).filter(Boolean);
@@ -84,7 +86,7 @@ function lastSentence(text: string): string {
  * question to the person is never one. */
 export function endsWithAnnouncement(text: string, localModel = false): boolean {
   const sentence = lastSentence(text);
-  if (!sentence || /\?\s*["»)]?$/.test(sentence)) return false;
+  if (!sentence || QUESTION_END.test(sentence)) return false;
   // "I'll find the draft and open it." and "Opening it now..." both read as
   // an action under way; anything longer than a short line is an answer.
   if (sentence.length > 240) return false;
@@ -103,7 +105,7 @@ const GIVE_UP_FR = /^(?:(?:je suis |nous sommes )?d(?:e|é)sol(?:e|é)e?[,.!]?\s
  * to the person is never one. */
 export function endsWithGiveUp(text: string): boolean {
   const sentence = lastSentence(text);
-  if (!sentence || /\?\s*["»)]?$/.test(sentence)) return false;
+  if (!sentence || QUESTION_END.test(sentence)) return false;
   // a give-up runs on with the reason it gives; long answers that open with
   // these words report, not refuse
   if (sentence.length > 240) return false;
@@ -123,7 +125,7 @@ export function unfinishedTurnKind(rows: readonly Pick<Message, "role" | "kind" 
     if (!toolAfter) return endsWithGiveUp(text) ? "give_up" : endsWithAnnouncement(text, localModel) ? "announced" : null;
     // words, then tools, then nothing: a question before the tools still
     // waits on the person's answer
-    if (/\?\s*["»)]?$/.test(lastSentence(text))) return null;
+    if (QUESTION_END.test(lastSentence(text))) return null;
     return "after_tools";
   }
   return toolAfter ? "after_tools" : null;
@@ -404,6 +406,8 @@ function endedOnFailedTool(rows: Parameters<typeof unfinishedTurnKind>[0], failu
 export function localAnswerFailure(rows: readonly Row[], context: UnfinishedTurnContext & { emptyAnswer?: boolean; answerFailure?: "rejected" | "cut" }) {
   if (!context.localModel || context.automated || context.stopped || context.voiceCall || context.relaunches || context.wasContinuation) return null;
   if (rows.some(row => ASKS_THE_PERSON.has(row.kind) && !permissionCard(row))) return null;
+  const reply = rows.findLast(row => row.role === "bot" && row.kind === "text" && row.text?.trim());
+  if (reply?.text && QUESTION_END.test(lastSentence(reply.text))) return null;
   const refused = cardRefusedCalls(rows);
   const calls = callRows(rows).filter(tool => failedTurnCause(tool.name) === null && !tool.name.startsWith("notice:"));
   const last = calls.at(-1);

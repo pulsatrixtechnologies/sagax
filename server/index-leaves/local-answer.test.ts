@@ -93,3 +93,8 @@ it("does not re-ask after an in-driver nudge, a stale request or a permission re
   expect(fixture([line]).check({ messageId: "previous" })).toBeFalsy();
   expect(fixture([failed("bash", "Denied by the user."), line]).check()).toBeFalsy();
 });
+
+it("leaves a failed command with the person when the reply asks a question", () => {
+  const question = { kind: "text", text: "Two tests fail. Should I update the snapshots or fix the code?" };
+  expect(fixture([failed("pnpm test"), question]).check()).toBeFalsy();
+});

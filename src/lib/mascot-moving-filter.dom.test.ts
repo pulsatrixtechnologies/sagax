@@ -2,7 +2,7 @@
 // #10188: a filter around something that moves is blurred again on every frame. Every mascot, in every skin, is drawn
 // here as the app draws it, and each element that carries a filter is refused when something under it is animated,
 // unless the case is one of the exceptions named below.
-import { act, createElement, type ComponentType } from "react";
+import { act, createElement, type ComponentType, type ReactElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -154,7 +154,7 @@ function draw({ character, skin, size, state, detail, material }: Case) {
 }
 /** The classes that hold it there (MascotLookPreview.tsx, FloatingBotStage.tsx). */
 const PLACES = { profile: ["profile-mascot-shadow"], desktop: ["fb-root", "fb-stage", "fb-body"] };
-const placed = (one: Case) => (one.place ? PLACES[one.place] : [""]).reduceRight((held, className) => createElement("div", { className }, held), draw(one));
+const placed = (one: Case) => (one.place ? PLACES[one.place] : [""]).reduceRight<ReactElement>((held, className) => createElement("div", { className }, held), draw(one));
 const nameOf = (c: Case) => [c.character, c.skin, c.material, `${c.size}px`, c.detail, c.state, c.place].filter(Boolean).join(" ");
 
 /* ------------------------------------------------------------- the guard */

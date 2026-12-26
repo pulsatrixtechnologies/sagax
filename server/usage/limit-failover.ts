@@ -122,8 +122,6 @@ export interface LimitDispatch {
   /** The turn ran on a local or computer-shared model: it has no usage
    * limit, so its failure is never one (limitKindOf's `local`). */
   local?: boolean;
-  /** Includes personal network servers, independently of account limits. */
-  localAnswer?: true;
   /** Sagax picked this turn's model instead of the conversation's own (a
    * proactive wake's or a call's fast model, #1694): a limit that refuses it
    * is that model's or that engine's, not the conversation's. */

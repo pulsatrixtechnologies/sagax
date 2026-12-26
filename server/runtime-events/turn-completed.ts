@@ -256,7 +256,7 @@ export function handleTurnCompleted(event: any, ctx: any, host: any): void {
       // Reserve a single continuation before the empty-response resend can
       // replay the request. The ordinary silent-turn check below also knows
       // about reaction-only replies and attachments.
-      const localModel = dispatch?.local === true || dispatch?.localAnswer === true;
+      const localModel = request?.localModel === true || dispatch?.local === true;
       const tryLocalRetry = (emptyAnswer: boolean) => localModel && bot && messageId && !request.stopped &&
         request.origin?.kind === "user" && !internal && !routineRun && !host.routines?.runForThread(event.threadId) &&
         !limitTaken && !accountRetry && !signedOut && !lazyClaimAlreadyReported && !computerParked && !emptyShape.silent &&

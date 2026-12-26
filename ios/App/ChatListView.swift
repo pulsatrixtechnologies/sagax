@@ -373,6 +373,8 @@ struct ChatListView: View {
             openApp: openHomeApp,
             account: selectAccount,
             openProfile: openMyProfile,
+            openUpdates: { showingUpdates = true },
+            openConnections: { openHomeApp(.connectApps) },
             covered: { !path.isEmpty }
         )
         return DuetShell(

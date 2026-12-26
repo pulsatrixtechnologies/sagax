@@ -84,6 +84,10 @@ struct MarkdownText: View {
 
     /// The desktop's gap above block `index`: 4 between list items, 8 otherwise.
     private func desktopGap(_ blocks: [MarkdownBlock], _ index: Int) -> CGFloat {
+        // Duet: tight list items, as on the desktop shell, in its own measures
+        if desktop == nil, Theme.isDuet, index > 0 {
+            return Self.isListItem(blocks[index]) && Self.isListItem(blocks[index - 1]) ? 4 : Theme.Chat.paragraphSpacing
+        }
         guard desktop != nil, index > 0 else { return 0 }
         return Self.isListItem(blocks[index]) && Self.isListItem(blocks[index - 1])
             ? DesktopChatMetrics.listItemGap : DesktopChatMetrics.paragraphGap
@@ -134,7 +138,7 @@ struct MarkdownText: View {
         // widgets and email cards wait for it (ChatMarkdown `pendingAt`).
         let openFence = parsed.openFence
         let lastCode = blocks.lastIndex { if case .code = $0 { return true }; return false }
-        VStack(alignment: .leading, spacing: desktop == nil ? Theme.Chat.paragraphSpacing : 0) {
+        VStack(alignment: .leading, spacing: desktop == nil && !Theme.isDuet ? Theme.Chat.paragraphSpacing : 0) {
             let firstTable = blocks.firstIndex { if case .table = $0 { return true }; return false }
             ForEach(Array(blocks.enumerated()), id: \.offset) { item in
                 let isTail = caret && item.offset == blocks.count - 1
@@ -517,6 +521,12 @@ struct MarkdownText: View {
                 // Geist has no italic face and `.italic()` does not slant a
                 // custom font: skew it, as the browser's synthesized oblique does
                 attributed[run.range].font = italic ? MarkdownParseCache.slanted(upright) : Font(upright as CTFont)
+            }
+            // Duet's variable face takes no weight from the intent either
+            if desktop == nil, Theme.isDuet {
+                for run in attributed.runs where run.inlinePresentationIntent?.contains(.stronglyEmphasized) == true {
+                    attributed[run.range].font = Theme.font(15, .semibold)
+                }
             }
             // Code spans: the mono face on the bubble itself, no chip; on the
             // desktop shell at 0.92 em of the text (`.ui-code-chip`).

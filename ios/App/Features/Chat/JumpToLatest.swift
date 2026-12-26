@@ -32,6 +32,12 @@ final class BottomFollow: ObservableObject {
     private weak var scrollView: UIScrollView?
     private var observations: [NSKeyValueObservation] = []
 
+    /// The reader is well away from the end: Duet's bottom bar folds. A wider
+    /// step than `following`, with room between the two, so the bar never
+    /// flickers where a finger rests.
+    /// Kept apart: only the bars draw again when it turns, never the conversation.
+    let reading = DuetReading()
+
     /// Set by `hold()`: the end does not re-arm the follow on its own, and
     /// the transcript was moved by the app, not left by the reader, so no
     /// Jump to latest (the desktop's follow only breaks on the reader's
@@ -165,6 +171,8 @@ final class BottomFollow: ObservableObject {
 
     /// The at-end check of `onScroll`: reaching the end re-arms the follow.
     private func check(_ scroll: UIScrollView) {
+        let left = distance(scroll)
+        if reading.away ? left < 24 : left > 60 && !following { reading.away.toggle() }
         let arrived = arrival.reachesEnd(Self.geometry(scroll), within: Self.threshold)
         guard !following, !held else { return }
         if arrived { following = true } else { lookAgainOnceStill(scroll) }

@@ -1,0 +1,493 @@
+// The bottom of Duet (#9616): the message bar over a bar of places. Reading
+// back folds the places into one round and the message bar comes down beside
+// it; the end of the conversation opens them again. The room both take never
+// changes, so the text does not move while the bars do.
+import CompanionCore
+import SwiftUI
+
+enum DuetBarMetrics {
+    static let field: CGFloat = 51
+    static let places: CGFloat = 60
+    /// 302 pt on a 402 pt phone; a narrower phone keeps the computer's round
+    /// whole beside the places (375 pt: 275).
+    static var placesWidth: CGFloat { min(302, UIScreen.main.bounds.width - 2 * Duet.edge - 8 - places) }
+    static let gap: CGFloat = 13
+    /// From the screen's bottom edge to the lowest bar.
+    static let bottom: CGFloat = 34
+    /// How far the message bar comes down once the places are folded.
+    static let descent: CGFloat = places + gap
+    static let jump: CGFloat = 38
+}
+
+/// The app's line icons for the places, drawn in one weight.
+struct DuetGlyph: View {
+    enum Kind { case chat, tasks, pages, laptop }
+    let kind: Kind
+    var filled = false
+    var size: CGFloat = 25
+
+    private var paths: [String] {
+        switch kind {
+        case .chat: ["M7.9 20A9 9 0 1 0 4 16.1L2.6 21.4Z"]
+        case .tasks: ["M2.6 6.2 4.8 8.4 9 4", "M8.4 17.2A2.7 2.7 0 1 1 3 17.2A2.7 2.7 0 1 1 8.4 17.2Z", "M13 6.4H22", "M13 17.2H22"]
+        case .pages: ["M12.4 3.2 18.9 4.3A2 2 0 0 1 20.6 6.6L18.9 16.9A2 2 0 0 1 16.6 18.5L10.7 17.5A2 2 0 0 1 9 15.2L10.1 4.9A2 2 0 0 1 12.4 3.2Z", "M9.6 7 5.4 7.8A2 2 0 0 0 3.8 10.1L5.4 19A2 2 0 0 0 7.7 20.6L13.4 19.5"]
+        case .laptop: ["M5 15.6V7A2 2 0 0 1 7 5H17A2 2 0 0 1 19 7V15.6", "M2.6 15.8H21.4V17A2 2 0 0 1 19.4 19H4.6A2 2 0 0 1 2.6 17Z"]
+        }
+    }
+
+    var body: some View {
+        Canvas { context, canvas in
+            let scale = canvas.width / 24
+            context.scaleBy(x: scale, y: scale)
+            for d in paths {
+                let path = Path(SVGPath.cached(d))
+                if filled { context.fill(path, with: .foreground) }
+                context.stroke(path, with: .foreground, style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round))
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The message bar on its way: the places fold first, then it comes down
+/// into the room they left.
+struct DuetFieldFold: ViewModifier, Animatable {
+    var progress: CGFloat
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let down = duetSpan(progress, 0.4, 1)
+        content
+            .padding(.leading, DuetBarMetrics.places * duetSpan(down, 0, 0.34))
+            .offset(y: DuetBarMetrics.descent * down)
+    }
+}
+
+/// Whether the reader is away from the end, for the bars alone: the
+/// conversation, which can be long, is not drawn again when it turns.
+@MainActor
+final class DuetReading: ObservableObject {
+    @Published var away = false
+}
+
+private extension View {
+    func duetFolds(_ progress: CGFloat, still: Bool) -> some View {
+        animation(still ? .easeInOut(duration: 0.2) : .spring(response: 0.38, dampingFraction: 0.86), value: progress)
+    }
+}
+
+/// Draws the places for how far they are folded, 0 or 1, and moves between
+/// the two.
+struct DuetFolding<Folded: View>: View {
+    @ObservedObject var reading: DuetReading
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ViewBuilder let folded: (CGFloat) -> Folded
+
+    var body: some View {
+        let progress: CGFloat = reading.away ? 1 : 0
+        folded(progress).duetFolds(progress, still: reduceMotion)
+    }
+}
+
+/// What follows the fold: the message bar comes down beside the round, with
+/// the way back to the end over it, in the room the bar left.
+struct DuetFoldMove: ViewModifier {
+    @ObservedObject var reading: DuetReading
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// The places are on screen: without them nothing folds.
+    let on: Bool
+    let jump: () -> Void
+
+    func body(content: Content) -> some View {
+        let progress: CGFloat = on && reading.away ? 1 : 0
+        content
+            .overlay(alignment: .topTrailing) {
+                if progress == 1 {
+                    DuetJumpButton(action: jump).padding(.trailing, -3).offset(y: -(DuetBarMetrics.jump + DuetBarMetrics.gap + 3))
+                }
+            }
+            .modifier(DuetFieldFold(progress: progress))
+            .duetFolds(progress, still: reduceMotion)
+    }
+}
+
+/// The places of Duet: the conversation, what waits, the bot's pages, and its
+/// computer in a round of its own.
+struct DuetPlaces: View, Animatable {
+    @Environment(\.themePalette) private var palette
+    /// 0 open, 1 folded into the round.
+    var progress: CGFloat
+    let news: Bool
+    let computerBusy: Bool
+    let conversation: () -> Void
+    let tasks: () -> Void
+    let pages: () -> Void
+    let computer: () -> Void
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    private typealias M = DuetBarMetrics
+
+    var body: some View {
+        let c = duetSpan(progress, 0, 0.6)
+        let folded = progress >= 0.5
+        HStack(alignment: .bottom, spacing: 8) {
+            ZStack(alignment: .leading) {
+                HStack(spacing: 0) {
+                    place("Conversation", id: "duet-place-conversation", on: true, action: conversation) { Color.clear.frame(width: 25, height: 25) }
+                    place("Tasks", id: "duet-place-tasks", dot: news, action: tasks) { DuetGlyph(kind: .tasks) }
+                    place("Pages", id: "duet-place-pages", action: pages) { DuetGlyph(kind: .pages) }
+                }
+                .padding(5)
+                .frame(width: M.placesWidth, height: M.places)
+                .opacity(Double(max(0, 1 - c * 6)))
+                .allowsHitTesting(!folded)
+                .accessibilityHidden(folded)
+                .fixedSize()
+                // the conversation's mark slides to the middle of the round
+                ZStack {
+                    DuetGlyph(kind: .chat, filled: true).opacity(Double(1 - duetSpan(c, 0.3, 0.8)))
+                    DuetGlyph(kind: .chat)
+                }
+                .foregroundStyle(palette.textPrimary.color)
+                .compositingGroup()
+                // from the middle of the first place to the middle of the round
+                .offset(x: (M.placesWidth / 6 - 9.17) * (1 - c) + 13 * c)
+                .allowsHitTesting(false)
+            }
+            .frame(width: M.placesWidth - (M.placesWidth - M.field) * c, height: M.places - (M.places - M.field) * c, alignment: .leading)
+            .clipShape(Capsule())
+            .contentShape(Capsule())
+            .overlay {
+                if folded {
+                    Button(action: conversation) { Color.clear.contentShape(Circle()) }
+                        .accessibilityLabel(Text("Conversation"))
+                        .accessibilityHint(Text("Jump to latest messages"))
+                        .accessibilityIdentifier("duet-place-folded")
+                }
+            }
+            .duetGlass(Capsule())
+            .duetProbe("tabs", kind: .float)
+            Button {
+                Haptics.selection()
+                computer()
+            } label: {
+                DuetGlyph(kind: .laptop, size: 26)
+                    .foregroundStyle(palette.textPrimary.color)
+                    .frame(width: M.places, height: M.places)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(DuetPress())
+            .duetGlass(Circle())
+            .overlay(alignment: .topTrailing) { if computerBusy { dot.offset(x: -9, y: 9) } }
+            .scaleEffect(1 - 0.35 * c)
+            .opacity(Double(1 - min(1, c * 1.6)))
+            .allowsHitTesting(!folded)
+            .accessibilityHidden(folded)
+            .accessibilityLabel(Text("Computer"))
+            .accessibilityIdentifier("duet-place-computer")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, Duet.edge)
+    }
+
+    private var dot: some View {
+        Circle().fill(palette.unreadDot.color).frame(width: 8, height: 8).allowsHitTesting(false)
+    }
+
+    private func place<Mark: View>(_ title: LocalizedStringKey, id: String, on: Bool = false, dot shows: Bool = false,
+                                   action: @escaping () -> Void, @ViewBuilder mark: () -> Mark) -> some View {
+        Button {
+            Haptics.selection()
+            action()
+        } label: {
+            mark()
+                .foregroundStyle(palette.textPrimary.color)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background {
+                    if on {
+                        Capsule().fill(palette.isDark ? Color.white.opacity(0.13) : Color.black.opacity(0.07))
+                            .overlay(Capsule().strokeBorder(palette.textPrimary.color.opacity(0.10), lineWidth: 0.6))
+                    }
+                }
+                .overlay(alignment: .topTrailing) { if shows { dot.offset(x: -30, y: 6) } }
+                .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(title))
+        .accessibilityValue(shows ? Text("Waiting on you") : Text(verbatim: ""))
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier(id)
+    }
+}
+
+/// The + menu grows out of its button: small in the corner, then whole.
+struct DuetUnfold: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var open: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .modifier(Drawn(progress: reduceMotion ? 1 : open))
+            .onAppear { withAnimation(.spring(response: 0.38, dampingFraction: 0.82)) { open = 1 } }
+    }
+
+    private struct Drawn: ViewModifier, Animatable {
+        var progress: CGFloat
+        var animatableData: CGFloat {
+            get { progress }
+            set { progress = newValue }
+        }
+
+        func body(content: Content) -> some View {
+            content
+                .scaleEffect(0.35 + 0.65 * progress, anchor: .bottomLeading)
+                .opacity(Double(duetSpan(progress, 0, 0.3)))
+        }
+    }
+}
+
+/// Back to the newest message: a glass round over the message bar.
+struct DuetJumpButton: View {
+    @Environment(\.themePalette) private var palette
+    let action: () -> Void
+
+    var body: some View {
+        Button {
+            Haptics.selection()
+            action()
+        } label: {
+            Image(systemName: "arrow.down").font(.system(size: 16)).foregroundStyle(palette.textPrimary.color)
+                .frame(width: DuetBarMetrics.jump, height: DuetBarMetrics.jump)
+                .duetGlass(Circle())
+                // a finger's room around the round
+                .padding(3)
+                .contentShape(Circle())
+        }
+        .buttonStyle(DuetPress())
+        .accessibilityLabel(Text("Jump to latest messages"))
+        .accessibilityIdentifier("jump-to-latest")
+        .transition(.scale(scale: 0.6).combined(with: .opacity))
+    }
+}
+
+/// What scrolls leaves before it meets the bars: a wash of the page's own
+/// colour, over the last lines only.
+struct DuetBottomFade: View {
+    @Environment(\.themePalette) private var palette
+
+    var body: some View {
+        LinearGradient(colors: [palette.bg.color.opacity(0), palette.bg.color], startPoint: .top, endPoint: .bottom)
+            .frame(height: 34)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+/// What Duet watches in a conversation: the tap that brings the end back, the
+/// message bar taking the keyboard, and the keyboard itself (an answer typed
+/// in a card). One clear view beside the scroll (`observeBeside`): none of it
+/// is a level between the window and a row (#5159).
+struct DuetThreadObservers: View {
+    let jump: Int
+    let focused: Bool
+    let toEnd: () -> Void
+    let keepEnd: () -> Void
+    let typing: (Bool) -> Void
+
+    var body: some View {
+        Color.clear
+            .onValueChange(of: jump) { _ in toEnd() }
+            .onValueChange(of: focused) { focused in if focused { keepEnd() } }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in typing(true) }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in typing(false) }
+    }
+}
+
+// MARK: - In the conversation
+
+extension ChatView {
+    /// The places stand under this conversation: Duet's first screen, while
+    /// nothing is being typed.
+    var showsDuetPlaces: Bool { duetHome != nil && !composerFocused && !duetTyping && openPage == nil }
+
+    /// The space under the message bar.
+    var composerBottomSpace: CGFloat {
+        guard Theme.isDuet else { return composerFocused ? 8 : Theme.Chat.composerBottom }
+        if composerFocused || duetTyping { return 8 }
+        return DuetBarMetrics.bottom + (showsDuetPlaces ? DuetBarMetrics.descent : 0)
+    }
+
+    var composerSide: CGFloat {
+        guard Theme.isDuet else { return Theme.Chat.composerMargin }
+        return composerFocused || duetTyping ? 8 : Duet.edge
+    }
+
+    @ViewBuilder
+    var duetPlaces: some View {
+        if showsDuetPlaces, let home = duetHome {
+            DuetFolding(reading: follow.reading) { fold in
+                DuetPlaces(
+                    progress: fold,
+                    news: !session.state.updates.isEmpty,
+                    computerBusy: current.busy,
+                    conversation: { jumpToEnd += 1 },
+                    tasks: home.openUpdates,
+                    pages: {
+                        panelTab = .library
+                        showingPanel = true
+                    },
+                    computer: { showingComputer = true }
+                )
+            }
+            .padding(.bottom, DuetBarMetrics.bottom)
+            .transition(.opacity)
+        }
+    }
+
+    // MARK: +
+
+    /// Duet's +: it opens the layout's own card and turns into its close.
+    /// The other layouts open the system's menu from theirs.
+    var duetPlusButton: some View {
+        Button {
+            dictation.stop()
+            composerFocused = false
+            if !showingPlus { duetPlusMore = false }
+            withAnimation(.snappy(duration: 0.28)) { showingPlus.toggle() }
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: 20, weight: .regular))
+                .foregroundStyle(Theme.textPrimary)
+                .rotationEffect(.degrees(showingPlus ? 45 : 0))
+                .frame(width: 32, height: 32)
+                .frame(width: 44, height: DuetBarMetrics.field)
+                .contentShape(Rectangle())
+        }
+        .contextMenu { customizeComposerButton }
+    }
+
+    /// Duet's + card over the conversation, above the message bar; a touch
+    /// anywhere else, or the x the + became, puts it away.
+    @ViewBuilder
+    var duetPlusSheet: some View {
+        if showingPlus, Theme.isDuet, desktopChat == nil {
+            ZStack(alignment: .bottom) {
+                Color.black.opacity(Theme.palette.isDark ? 0.35 : 0.2)
+                    .ignoresSafeArea()
+                    .onTapGesture { withAnimation(.snappy(duration: 0.28)) { showingPlus = false } }
+
+                // Every action fits on a tall phone; on a shorter one (or with
+                // larger text) the list scrolls instead of leaving the screen.
+                ViewThatFits(in: .vertical) {
+                    duetPlusList
+                    ScrollView(showsIndicators: false) { duetPlusList }
+                }
+                // the second step holds longer names
+                .frame(width: duetPlusMore ? 300 : 252)
+                // a ground of the glass's own colour over it: a bubble or a card's
+                // button behind the menu no longer shows through its rows
+                .background(Theme.glassFill.opacity(0.8), in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .duetGlass(RoundedRectangle(cornerRadius: 28, style: .continuous))
+                .modifier(DuetUnfold())
+                .padding(.top, 70)
+                .frame(maxWidth: CompanionLayout.chatWidth, alignment: .leading)
+                .padding(.horizontal, composerSide)
+                // above the message bar
+                .padding(.bottom, composerBottomSpace + DuetBarMetrics.field + 10 - DuetBarMetrics.descent * (showsDuetPlaces && follow.reading.away ? 1 : 0))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .transition(.scale(scale: 0.6, anchor: .bottomLeading).combined(with: .opacity))
+            }
+            .transition(.opacity)
+        }
+    }
+
+    /// The + menu of Duet: what goes with a message, then where the bot can
+    /// go, and everything else one step further.
+    @ViewBuilder
+    var duetPlusList: some View {
+        let actions = plusActions
+        let attach = ["camera", "photos", "files"].compactMap { id in actions.first { $0.id == id } }
+        let rest = actions.filter { !["camera", "photos", "files"].contains($0.id) }
+        VStack(alignment: .leading, spacing: 0) {
+            if duetPlusMore {
+                duetPlusRow("chevron.left", "Back", quiet: true, id: "plus-back") { withAnimation(.spring(response: 0.34, dampingFraction: 0.88)) { duetPlusMore = false } }
+                duetPlusRule
+                ForEach(rest) { action in duetPlusRow(action) }
+                if case .bot = current, let label = composerModelLabel {
+                    duetPlusRule
+                    duetPlusRow("brain", "Model", value: label, id: "plus-model") {
+                        closeDuetPlus()
+                        dictation.stop()
+                        showingModelMenu = true
+                    }
+                }
+            } else {
+                ForEach(attach) { action in duetPlusRow(action) }
+                duetPlusRule
+                if let home = duetHome {
+                    duetPlusRow("puzzlepiece.extension", "Connections", id: "plus-connections") {
+                        closeDuetPlus()
+                        home.openConnections()
+                    }
+                }
+                if case .bot = current {
+                    duetPlusRow("scroll", "Skills", id: "plus-skills") {
+                        closeDuetPlus()
+                        panelSection = .skills
+                        showingPanel = true
+                    }
+                }
+                duetPlusRule
+                duetPlusRow("ellipsis", "More", quiet: true, chevron: true, id: "plus-more") { withAnimation(.spring(response: 0.34, dampingFraction: 0.88)) { duetPlusMore = true } }
+            }
+        }
+        .padding(.vertical, 8)
+    }
+
+    private func closeDuetPlus() { withAnimation(.snappy(duration: 0.28)) { showingPlus = false } }
+
+    private var duetPlusRule: some View {
+        Rectangle().fill(Theme.textPrimary.opacity(0.13)).frame(height: 0.6).padding(.horizontal, 24).padding(.vertical, 6)
+    }
+
+    private func duetPlusRow(_ action: PlusAction) -> some View {
+        duetPlusRow(action.systemImage, action.title, destructive: action.destructive, id: "plus-\(action.id)") {
+            closeDuetPlus()
+            action.run()
+        }
+        .disabled(action.disabled)
+        .opacity(action.disabled ? 0.45 : 1)
+        .accessibilityHint(Text(action.subtitle))
+    }
+
+    private func duetPlusRow(_ symbol: String, _ title: LocalizedStringKey, value: String? = nil, quiet: Bool = false, chevron: Bool = false,
+                             destructive: Bool = false, id: String, action: @escaping () -> Void) -> some View {
+        Button {
+            Haptics.selection()
+            action()
+        } label: {
+            HStack(spacing: 0) {
+                Image(systemName: symbol).font(.system(size: 18)).frame(width: 26).padding(.leading, 23)
+                Text(title).font(Theme.font(16.5)).lineLimit(1).minimumScaleFactor(0.85).padding(.leading, 15).padding(.trailing, value == nil ? 18 : 0)
+                Spacer(minLength: 6)
+                if let value { Text(verbatim: value).font(Theme.font(14)).foregroundStyle(Theme.textSecondary).lineLimit(1).padding(.trailing, 20) }
+                if chevron { Image(systemName: "chevron.right").font(.system(size: 12, weight: .semibold)).padding(.trailing, 20) }
+            }
+            .foregroundStyle(destructive ? Theme.destructiveMenu : quiet ? Theme.textSecondary : Theme.textPrimary)
+            .frame(minHeight: 45)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityIdentifier(id)
+    }
+}

@@ -80,6 +80,33 @@ struct MessageMenu: View {
     }
 
     var body: some View {
+        if Theme.isDuet { duet } else { every }
+    }
+
+    /// Duet: the reactions in one row, the four things one does with a
+    /// message, everything else under More.
+    @ViewBuilder private var duet: some View {
+        if canReact {
+            ControlGroup {
+                ForEach(Self.reactionChoices.prefix(4), id: \.self) { emoji in
+                    Button(emoji) {
+                        Haptics.selection()
+                        Task { await session.react(to: message, in: chat.threadId, emoji: emoji) }
+                    }
+                }
+            }
+            .modifier(CompactMenuGroup())
+        }
+        if let reply = actions.reply { Button("Reply", systemImage: "arrowshape.turn.up.left", action: reply) }
+        if !visibleText.isEmpty {
+            Button("Copy", systemImage: "square.on.square") { PlatformBridge.copyToPasteboard(visibleText) }
+            ShareLink(item: visibleText) { Label("Share", systemImage: "square.and.arrow.up") }
+        }
+        if let report = actions.report { Button("Report", systemImage: "flag", action: report) }
+        Menu { every } label: { Label("More", systemImage: "ellipsis") }
+    }
+
+    @ViewBuilder private var every: some View {
         if canReact {
             reactionRow
             if let addReaction {
@@ -151,6 +178,13 @@ struct MessageMenu: View {
                 Text("Picked by Jev · \(routedBy.percent)%")
             }
         }
+    }
+}
+
+/// The small row of controls at the top of a menu, where the system has it.
+private struct CompactMenuGroup: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 16.4, *) { content.controlGroupStyle(.compactMenu) } else { content }
     }
 }
 

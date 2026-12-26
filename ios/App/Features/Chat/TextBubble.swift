@@ -75,12 +75,15 @@ struct TextBubble: View {
     var body: some View {
         let mine = message.role == .user
         let customCard = parsedDiff != nil
+        // Duet's own measures (App/Duet/DuetThread.swift); nil in every other look
+        let duet = desktop == nil && !customCard
+            ? DuetBubble.of(mine: mine, text: message.text ?? "", attached: !message.generatedImages.isEmpty || !message.voiceNotes.isEmpty) : nil
         // rooms attribute each line to the member who said it
         let speaker = message.from
         // No face beside the bubble: the bot's face is in the header, and in
         // a room the name line says who spoke. The bubble sits at the edge.
         HStack(alignment: .bottom, spacing: 0) {
-            if mine { Spacer(minLength: desktop == nil ? Theme.Chat.bubbleTrailingGap : 0) }
+            if mine { Spacer(minLength: duet != nil ? DuetThread.mineLead : desktop == nil ? Theme.Chat.bubbleTrailingGap : 0) }
 
             VStack(alignment: .leading, spacing: desktop == nil ? 4 : 0) {
                 if let speaker, !mine {
@@ -275,15 +278,15 @@ struct TextBubble: View {
             .background {
                 if mine, let sendID = message.sendId { latencyProbe(.outgoing(sendID)) }
             }
-            .frame(maxWidth: desktopFills(mine: mine) ? .infinity : nil, alignment: .leading)
+            .frame(maxWidth: desktopFills(mine: mine) || duet?.fills == true ? .infinity : nil, alignment: .leading)
             .padding(.horizontal, customCard || (!mine && !bubblePrefs.botReplyBubbles) ? 0 : (desktop != nil ? DesktopChatMetrics.bubblePadding.leading : Theme.Chat.bubblePaddingH))
-            .padding(.vertical, customCard ? 0 : (desktop != nil ? DesktopChatMetrics.bubblePadding.top : Theme.Chat.bubblePaddingV))
+            .padding(.vertical, customCard ? 0 : (desktop != nil ? DesktopChatMetrics.bubblePadding.top : duet?.vertical ?? Theme.Chat.bubblePaddingV))
             // No tail (reference 02): your message is a bubble in the accent,
             // the bot's reply one in a quiet grey (2026-10-28).
             .background(
                 Group {
                     if !customCard {
-                        RoundedRectangle(cornerRadius: desktop != nil ? DesktopChatMetrics.bubbleRadius : Theme.Metric.bubbleRadius, style: .continuous)
+                        RoundedRectangle(cornerRadius: desktop != nil ? DesktopChatMetrics.bubbleRadius : duet?.radius ?? Theme.Metric.bubbleRadius, style: .continuous)
                             .fill(bubbleFill(mine: mine))
                     }
                 }
@@ -326,7 +329,7 @@ struct TextBubble: View {
             // shorter bubble sits centred in that height
             .frame(minHeight: desktop != nil && hoverActions != nil ? Self.desktopBarHeight : nil)
 
-            if !mine { Spacer(minLength: desktop == nil ? Theme.Chat.bubbleTrailingGap : 0) }
+            if !mine { Spacer(minLength: desktop == nil && duet?.fills != true ? Theme.Chat.bubbleTrailingGap : 0) }
         }
         .onHover { hovering = $0 }
     }

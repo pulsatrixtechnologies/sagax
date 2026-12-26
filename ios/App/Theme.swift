@@ -278,10 +278,10 @@ enum Theme {
         static let bubblePaddingH: CGFloat = 14
         static let bubblePaddingV: CGFloat = 10
         /// Extra space between paragraphs and list items.
-        static let paragraphSpacing: CGFloat = 9.21
+        static var paragraphSpacing: CGFloat { Theme.isDuet ? 10.5 : 9.21 }
         /// Bullet: 5 pt dot 5 pt in from the text column, text at +26.
-        static let bulletDot: CGFloat = 5
-        static let bulletDotInset: CGFloat = 5
+        static var bulletDot: CGFloat { Theme.isDuet ? 6 : 5 }
+        static var bulletDotInset: CGFloat { Theme.isDuet ? 11 : 5 }
         static let bulletIndent: CGFloat = 26
         /// Name capsule: 12 pt leading, 24 pt mascot, 10 pt gap, 15 pt trailing.
         static let capsuleMascot: CGFloat = 24

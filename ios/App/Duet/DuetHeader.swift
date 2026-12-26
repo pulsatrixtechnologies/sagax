@@ -13,6 +13,9 @@ struct DuetHome {
     var openApp: (HomeApp) -> Void
     var account: (AccountMenuItem) -> Void
     var openProfile: () -> Void
+    /// What waits on the person, across their bots.
+    var openUpdates: () -> Void
+    var openConnections: () -> Void
     /// Another conversation is on screen over this one.
     var covered: () -> Bool
 }

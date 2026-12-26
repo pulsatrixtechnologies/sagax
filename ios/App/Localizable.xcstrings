@@ -132825,6 +132825,16 @@
         }
       }
     },
+    "%@ is an AI and can make mistakes.": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ est une IA et peut se tromper."
+          }
+        }
+      }
+    },
     "Turn on Duet with %@": {
       "localizations": {
         "fr": {

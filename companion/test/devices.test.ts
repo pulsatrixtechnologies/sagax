@@ -5,7 +5,7 @@ import { readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { DATA_DIR } from "../src/state.ts";
+import { DATA_DIR, ensureDataDir } from "../src/state.ts";
 import {
   bearerToken,
   cleanDeviceName,
@@ -336,10 +336,50 @@ describe("DeviceRegistry", () => {
     expect(new DeviceRegistry().authenticate(phone.token)).toBeNull();
   });
 
-  it("treats a corrupt devices.json as no paired devices", () => {
+  it("treats a corrupt devices.json as no paired devices, and says the list could not be read", () => {
     pair(new DeviceRegistry());
     writeFileSync(join(DATA_DIR, "devices.json"), "{ not json");
     expect(new DeviceRegistry().count()).toBe(0);
+    expect(new DeviceRegistry().unreadable).toBe(true);
+  });
+
+  it("does not call an absent devices.json unreadable", () => {
+    // First run: no file, no phones. That emptiness is the whole truth.
+    expect(new DeviceRegistry().unreadable).toBe(false);
+  });
+
+  it("treats a valid JSON file with an unreadable shape as unreadable", () => {
+    // `{}`, `{"devices":"invalid"}` or entries with no id parse, but they are
+    // not a fleet: an empty list from them must not read as "no phone paired".
+    for (const shape of [{}, { devices: "invalid" }, { devices: [{ name: "no id" }] }, { devices: [null, 3] }]) {
+      ensureDataDir();
+      writeFileSync(join(DATA_DIR, "devices.json"), JSON.stringify(shape));
+      const registry = new DeviceRegistry();
+      expect(registry.count()).toBe(0);
+      expect(registry.unreadable).toBe(true);
+    }
+  });
+
+  it("does not call a valid empty device list unreadable", () => {
+    // The file says the fleet is empty, with a well-formed list. That is a
+    // real answer, the same as the first run.
+    pair(new DeviceRegistry());
+    ensureDataDir();
+    writeFileSync(join(DATA_DIR, "devices.json"), JSON.stringify({ devices: [] }));
+    const registry = new DeviceRegistry();
+    expect(registry.count()).toBe(0);
+    expect(registry.unreadable).toBe(false);
+  });
+
+  it("clears the unreadable signal after a successful pairing", () => {
+    // The alert must not outlive the problem: one saved device proves the
+    // fleet file was written and read back, so the page stops warning.
+    ensureDataDir();
+    writeFileSync(join(DATA_DIR, "devices.json"), "{}");
+    const registry = new DeviceRegistry();
+    expect(registry.unreadable).toBe(true);
+    pair(registry);
+    expect(registry.unreadable).toBe(false);
   });
 
   it("replaces the phone's own device on a re-pair and starts that device with fresh grants", () => {
